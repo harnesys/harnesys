@@ -41,6 +41,8 @@ import { RunHumanTasks } from './run-human-tasks';
 import { RunInspector } from './run-inspector';
 import { RunPageHeader } from './run-page-header';
 import { RunLoadingState } from './run-states';
+import { RunTimelineView } from './run-timeline-view';
+import { buildRunTimeline, resolveRunTimelineTarget } from '../model/run-timeline';
 import { useRunActions } from './use-run-actions';
 import type { UseRunLiveResult } from './use-run-live';
 import { useRunNow } from './use-run-now';
@@ -161,6 +163,8 @@ export function RunPageWorkspace({
   const [drillPath, setDrillPath] = useState<WorkflowDrillStep[]>([]);
   const [itemIndexes, setItemIndexes] = useState<Record<string, number>>({});
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedTimelineStepId, setSelectedTimelineStepId] = useState<string | null>(null);
+  const [centerView, setCenterView] = useState<'graph' | 'timeline'>('graph');
   const [amendOpen, setAmendOpen] = useState(false);
 
   useEffect(() => {
@@ -170,6 +174,8 @@ export function RunPageWorkspace({
     setDrillPath([]);
     setItemIndexes({});
     setSelectedNodeId(null);
+    setSelectedTimelineStepId(null);
+    setCenterView('graph');
     setAmendOpen(false);
   }, [orgId, run.id]);
 
@@ -213,6 +219,21 @@ export function RunPageWorkspace({
     selectedNodeId === null ? undefined : overlays.matches[selectedNodeId];
   const crumbs = drillBreadcrumbs(spec.graph, drillPath);
   const drillable = isDrillableSelected(scope.graph, selectedNodeId);
+  const timelineEntries = buildRunTimeline(spec, live.state.steps, now);
+
+  const openTimelineTarget = (pathKey: string): void => {
+    const target = resolveRunTimelineTarget(spec.graph, pathKey);
+    if (target === null) {
+      return;
+    }
+    setDrillPath(target.drillPath);
+    setItemIndexes(target.itemIndexes);
+    setSelectedNodeId(target.nodeId);
+  };
+  const selectGraphNode = (nodeId: string | null): void => {
+    setSelectedNodeId(nodeId);
+    setSelectedTimelineStepId(null);
+  };
 
   const drillNode = (nodeId: string): void => {
     const next = enterDrillAtNode(spec.graph, drillPath, nodeId);
@@ -221,19 +242,23 @@ export function RunPageWorkspace({
     }
     setDrillPath(next.path);
     setSelectedNodeId(null);
+    setSelectedTimelineStepId(null);
   };
   const exitOneLevel = (): void => {
     const next = pathAfterExitingDrill(drillPath);
     setDrillPath(next.path);
     setSelectedNodeId(next.focusedNodeId);
+    setSelectedTimelineStepId(null);
   };
   const navigateDrill = (path: readonly WorkflowDrillStep[]): void => {
     setDrillPath([...path]);
     setSelectedNodeId(null);
+    setSelectedTimelineStepId(null);
   };
   const selectItem = (index: number | null): void => {
     setItemIndexes((current) => selectItemIndex(current, drillPathKey(drillPath), index));
     setSelectedNodeId(null);
+    setSelectedTimelineStepId(null);
   };
 
   return (
@@ -284,38 +309,97 @@ export function RunPageWorkspace({
             className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-3 py-1.5"
             data-testid="run-breadcrumb-bar"
           >
-            <WorkflowBreadcrumbs
-              crumbs={crumbs}
-              onNavigate={navigateDrill}
-              testId="run-breadcrumbs"
-            />
-            <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-              Enter to open container · Esc to go up
-            </span>
-          </div>
-          <div className="flex min-h-0 min-w-0 flex-1">
-            {scope.container === null ? null : (
-              <RunForeachItemsPanel
-                title={containerView.title}
-                items={containerView.items}
-                selectedIndex={scope.container.selectedIndex}
-                progress={containerView.progress}
-                onSelect={selectItem}
+            {centerView === 'timeline' ? (
+              <span className="text-xs font-medium" data-testid="run-timeline-title">
+                Run timeline
+              </span>
+            ) : (
+              <WorkflowBreadcrumbs
+                crumbs={crumbs}
+                onNavigate={navigateDrill}
+                testId="run-breadcrumbs"
               />
             )}
-            <RunGraphView
-              graph={scope.graph}
-              scopeKey={`${scope.pathPrefix}:${scope.container?.path ?? ''}`}
-              overlays={overlays.overlays}
-              edgeOverlays={overlays.edgeOverlays}
-              selectedNodeId={selectedNodeId}
-              activeNode={activeNode}
-              activeNodeLabel={activeNodeLabel}
-              onSelectNode={setSelectedNodeId}
-              onDrillNode={drillNode}
-              onExitDrill={exitOneLevel}
-              canExitDrill={drillPath.length > 0}
-            />
+            <div className="ml-auto flex items-center gap-2">
+              <div className="inline-flex items-center gap-0.5 rounded-md border p-0.5">
+                <button
+                  type="button"
+                  className={cn(
+                    'rounded px-2 py-0.5 text-[11px] transition-colors',
+                    centerView === 'graph'
+                      ? 'bg-muted font-medium text-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                  aria-pressed={centerView === 'graph'}
+                  data-testid="run-view-graph"
+                  onClick={() => setCenterView('graph')}
+                >
+                  Graph
+                </button>
+                <button
+                  type="button"
+                  className={cn(
+                    'rounded px-2 py-0.5 text-[11px] transition-colors',
+                    centerView === 'timeline'
+                      ? 'bg-muted font-medium text-foreground'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                  aria-pressed={centerView === 'timeline'}
+                  data-testid="run-view-timeline"
+                  onClick={() => setCenterView('timeline')}
+                >
+                  Timeline
+                </button>
+              </div>
+              {centerView === 'graph' ? (
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  Enter to open container · Esc to go up
+                </span>
+              ) : null}
+            </div>
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-1">
+            {centerView === 'timeline' ? (
+              <RunTimelineView
+                entries={timelineEntries}
+                selectedStepId={selectedTimelineStepId}
+                selectedNodeId={selectedNodeId}
+                onSelect={(entry) => {
+                  setSelectedTimelineStepId(entry.stepId);
+                  openTimelineTarget(entry.pathKey);
+                }}
+                onShowInGraph={(entry) => {
+                  setSelectedTimelineStepId(entry.stepId);
+                  openTimelineTarget(entry.pathKey);
+                  setCenterView('graph');
+                }}
+              />
+            ) : (
+              <>
+                {scope.container === null ? null : (
+                  <RunForeachItemsPanel
+                    title={containerView.title}
+                    items={containerView.items}
+                    selectedIndex={scope.container.selectedIndex}
+                    progress={containerView.progress}
+                    onSelect={selectItem}
+                  />
+                )}
+                <RunGraphView
+                  graph={scope.graph}
+                  scopeKey={`${scope.pathPrefix}:${scope.container?.path ?? ''}`}
+                  overlays={overlays.overlays}
+                  edgeOverlays={overlays.edgeOverlays}
+                  selectedNodeId={selectedNodeId}
+                  activeNode={activeNode}
+                  activeNodeLabel={activeNodeLabel}
+                  onSelectNode={selectGraphNode}
+                  onDrillNode={drillNode}
+                  onExitDrill={exitOneLevel}
+                  canExitDrill={drillPath.length > 0}
+                />
+              </>
+            )}
           </div>
         </div>
         <div
@@ -335,7 +419,7 @@ export function RunPageWorkspace({
             events={live.state.events}
             actions={actions}
             onDrill={drillable ? (nodeId) => drillNode(nodeId) : null}
-            onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+            onSelectNode={selectGraphNode}
             now={now}
           />
         </div>
