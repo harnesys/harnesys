@@ -92,6 +92,7 @@ interface PreflightState {
   scripts: Map<string, WorkflowPreflightScript>;
   warnings: WorkflowPreflightWarning[];
   hasSubflow: boolean;
+  usesDecision: boolean;
 }
 
 function readInputArray(expr: string, inputs: Record<string, unknown>): unknown[] | null {
@@ -211,6 +212,16 @@ function visitNode(
     case 'agent':
       recordAgent(state, node.agentId, node.id, multiplicity);
       break;
+    case 'decision':
+      state.usesDecision = true;
+      if (node.model === undefined) {
+        addWarning(state, {
+          code: 'decision_model_default',
+          message: `decision "${node.id}" does not set model; the org default or first available decision model will be used`,
+          nodeId: node.id,
+        });
+      }
+      break;
     case 'script':
       if (!state.scripts.has(node.id)) {
         state.scripts.set(node.id, {
@@ -292,10 +303,10 @@ function agentListOf(state: PreflightState): WorkflowPreflightAgent[] {
 }
 
 function costEstimateFor(state: PreflightState): WorkflowEstimate {
-  if (state.agents.size === 0 && !state.hasSubflow) {
+  if (state.agents.size === 0 && !state.hasSubflow && !state.usesDecision) {
     return exactEstimate(0);
   }
-  if (state.hasSubflow) {
+  if (state.hasSubflow || state.usesDecision) {
     return unknownEstimate();
   }
   const minAgentCalls = minValueOf(state.agentCalls) ?? 0;
@@ -314,11 +325,17 @@ export function buildWorkflowPreflight(
     scripts: new Map(),
     warnings: [],
     hasSubflow: false,
+    usesDecision: false,
   };
   visitGraph(spec.graph.nodes, exactEstimate(1), state);
   appendLimitWarnings(state);
   const costUsd = costEstimateFor(state);
-  if (state.agents.size > 0) {
+  if (state.usesDecision) {
+    addWarning(state, {
+      code: 'cost_estimate_unknown',
+      message: 'cost estimate is unknown because decision model token usage is not statically known',
+    });
+  } else if (state.agents.size > 0) {
     addWarning(state, {
       code: 'cost_estimate_unknown',
       message: 'agent step cost is not statically known without model pricing',

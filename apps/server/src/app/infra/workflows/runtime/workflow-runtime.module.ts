@@ -43,6 +43,7 @@ import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
@@ -149,6 +150,7 @@ import { WORKFLOW_RUNTIME_INFRA_PROVIDERS } from './workflow-runtime.providers.t
     WorkflowScriptPlacementPort,
     WorkflowScriptExecutorPort,
     WorkflowAgentStepPort,
+    WorkflowDecisionStepPort,
     WorkflowEventLogService,
     WorkflowActorResolver,
     WorkflowRunLauncher,

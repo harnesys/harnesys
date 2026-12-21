@@ -1,3 +1,4 @@
+import { Logger } from '@harnesys/brix';
 import type { WorkflowExpressionPort } from 'harnesys';
 import { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { NotificationService } from '../../../application/notifications/notification.service.ts';
@@ -24,7 +25,11 @@ import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.p
 import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { ModelGateFactoryPort } from '../../../domain/model-quota/model-gate.port.ts';
+import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
+import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
@@ -54,6 +59,9 @@ import { LocalWorkflowThreadEventAdapter } from './local-workflow-thread-event.a
 import { WorkflowRunKicker } from '../../../application/workflows/runs/workflow-run-kicker.ts';
 import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
 import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent-step-runner.ts';
+import { OrgMemorySettingsStore } from '../../memory/org-memory-settings.store.ts';
+import { recordModelCall } from '../../usage/record-model-call.ts';
+import { WorkflowDecisionStepAdapter } from './decision/workflow-decision.adapter.ts';
 import { EventBusWorkflowWaitAdapter } from './event-bus-workflow-wait.adapter.ts';
 import { HybridWorkflowScriptExecutor } from './local-workflow-script.executor.ts';
 import { WorkflowRunSqlRepository } from './sql/workflow-run.sql.repository.ts';
@@ -232,6 +240,35 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
     ],
   },
   { provide: WorkflowAgentStepPort, useClass: WorkflowAgentStepAdapter },
+  {
+    provide: WorkflowDecisionStepPort,
+    useFactory: (
+      providers: LlmProviderPort,
+      models: LlmModelPort,
+      secrets: SecretStorePort,
+      persistence: PersistenceProvider,
+      gateFactory: ModelGateFactoryPort,
+      logger: Logger,
+    ) => {
+      const settings = new OrgMemorySettingsStore(persistence);
+      return new WorkflowDecisionStepAdapter({
+        providers,
+        models,
+        secrets,
+        gateFactory,
+        decisionModelId: (orgId) => settings.decisionModelId(orgId),
+        record: (orgId, entry) => recordModelCall({ provider: persistence, logger }, orgId, entry),
+      });
+    },
+    inject: [
+      LlmProviderPort,
+      LlmModelPort,
+      SecretStorePort,
+      PersistenceProvider,
+      ModelGateFactoryPort,
+      Logger,
+    ],
+  },
   {
     provide: WORKFLOW_NOTIFICATION_SINK,
     useFactory: (service: NotificationService) => service,

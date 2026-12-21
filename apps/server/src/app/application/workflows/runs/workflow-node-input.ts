@@ -1,4 +1,7 @@
-import type { WorkflowNode } from '@harnesys/contracts';
+import type {
+  DecisionQuestions,
+  WorkflowNode,
+} from '@harnesys/contracts';
 import {
   renderTemplate,
   renderTemplatesDeep,
@@ -39,6 +42,8 @@ export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionCo
   switch (node.type) {
     case 'agent':
       return renderTemplate(node.prompt, context);
+    case 'decision':
+      return buildDecisionInput(node, context);
     case 'script':
     case 'transform':
     case 'branch':
@@ -65,6 +70,76 @@ export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionCo
     default:
       return null;
   }
+}
+
+function buildDecisionInput(
+  node: Extract<WorkflowNode, { type: 'decision' }>,
+  context: WorkflowExpressionContext,
+): Record<string, unknown> {
+  const state =
+    typeof node.state === 'string'
+      ? renderTemplate(node.state, context)
+      : (renderTemplatesDeep(node.state, context) as Record<string, unknown>);
+  const images =
+    node.images === undefined
+      ? undefined
+      : node.images.map((image) => renderTemplate(image, context));
+  const questions = renderDecisionQuestions(node.questions, context);
+  return {
+    state,
+    ...(images === undefined ? {} : { images }),
+    questions,
+    ...(node.model === undefined ? {} : { model: node.model }),
+  };
+}
+
+function renderDecisionQuestions(
+  questions: DecisionQuestions,
+  context: WorkflowExpressionContext,
+): DecisionQuestions {
+  const rendered: DecisionQuestions = {};
+  for (const [questionId, question] of Object.entries(questions)) {
+    const instructions = renderTemplate(question.instructions, context);
+    switch (question.type) {
+      case 'boolean':
+        rendered[questionId] = {
+          type: 'boolean',
+          instructions,
+          ...(question.criteria === undefined
+            ? {}
+            : {
+                criteria: {
+                  ...(question.criteria.true === undefined
+                    ? {}
+                    : { true: renderTemplate(question.criteria.true, context) }),
+                  ...(question.criteria.false === undefined
+                    ? {}
+                    : { false: renderTemplate(question.criteria.false, context) }),
+                },
+              }),
+        };
+        break;
+      case 'choice': {
+        const criteria: Record<string, string> = {};
+        for (const [optionKey, description] of Object.entries(question.criteria)) {
+          criteria[optionKey] = renderTemplate(description, context);
+        }
+        rendered[questionId] = { type: 'choice', instructions, criteria };
+        break;
+      }
+      case 'score':
+        rendered[questionId] = {
+          type: 'score',
+          instructions,
+          criteria: question.criteria.map((level) => renderTemplate(level, context)),
+        };
+        break;
+      case 'box':
+        rendered[questionId] = { type: 'box', instructions };
+        break;
+    }
+  }
+  return rendered;
 }
 
 function contextSnapshot(

@@ -46,6 +46,7 @@ import {
   FakeAgentSteps,
   FakeAgents,
   FakeAudit,
+  FakeDecisionSteps,
   FakeDefinitions,
   FakeScriptExecutor,
   FakeVersionWriter,
@@ -102,6 +103,7 @@ export function createRuntimeHarness(
   } as unknown as LocalExecutorPort;
   const admission = new FakeAdmission();
   const agentSteps = new FakeAgentSteps();
+  const decisionSteps = new FakeDecisionSteps();
   const scripts = new FakeScriptExecutor();
   const waitEvents = new FakeWaitEvents();
   const expressions = expressionsForTests();
@@ -166,6 +168,7 @@ export function createRuntimeHarness(
     agents,
     admission,
     agentSteps,
+    decisionSteps,
     scripts,
     humanTasks: humanTaskRepo,
     humanTaskService,
@@ -327,6 +330,7 @@ export function createRuntimeHarness(
     executor,
     admission,
     agentSteps,
+    decisionSteps,
     scripts,
     waitEvents,
     expressions,

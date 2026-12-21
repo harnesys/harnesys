@@ -210,4 +210,61 @@ describe('workflow preflight', () => {
       expect.objectContaining({ code: 'agent_calls_exceed_limit', severity: 'error' }),
     );
   });
+
+  test('decision node counts as a step, not an agent call, and warns on default model', () => {
+    const spec = WorkflowSpecSchema.parse({
+      meta: { name: 'Decision' },
+      graph: {
+        nodes: [
+          { id: 'start', type: 'start' },
+          {
+            id: 'judge',
+            type: 'decision',
+            state: 'Check the artifact',
+            questions: { pass: { type: 'boolean', instructions: 'Is it good?' } },
+          },
+          { id: 'done', type: 'end' },
+        ],
+        edges: [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'judge' },
+          { id: 'e2', from: 'judge', fromHandle: 'out', to: 'done' },
+        ],
+      },
+    });
+    const result = buildWorkflowPreflight(spec);
+    expect(result.steps).toEqual({ kind: 'exact', value: 3 });
+    expect(result.agentCalls).toEqual({ kind: 'exact', value: 0 });
+    expect(result.agents).toEqual([]);
+    expect(result.scripts).toEqual([]);
+    expect(result.costUsd).toEqual({ kind: 'unknown' });
+    expect(result.confirmationRequired).toBe(true);
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ code: 'decision_model_default', nodeId: 'judge', severity: 'warning' }),
+    );
+    expect(result.warnings).toContainEqual(
+      expect.objectContaining({ code: 'cost_estimate_unknown', severity: 'warning' }),
+    );
+
+    const explicitSpec = WorkflowSpecSchema.parse({
+      ...spec,
+      graph: {
+        ...spec.graph,
+        nodes: spec.graph.nodes.map((node) =>
+          node.id === 'judge'
+            ? { ...node, model: { provider: 'openrouter', model: 'decider' } }
+            : node,
+        ),
+      },
+    });
+    const explicit = buildWorkflowPreflight(explicitSpec);
+    expect(explicit.steps).toEqual({ kind: 'exact', value: 3 });
+    expect(explicit.agentCalls).toEqual({ kind: 'exact', value: 0 });
+    expect(explicit.costUsd).toEqual({ kind: 'unknown' });
+    expect(explicit.warnings.some((warning) => warning.code === 'decision_model_default')).toBe(
+      false,
+    );
+    expect(explicit.warnings.some((warning) => warning.code === 'cost_estimate_unknown')).toBe(
+      true,
+    );
+  });
 });

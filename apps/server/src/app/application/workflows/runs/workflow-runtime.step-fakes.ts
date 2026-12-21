@@ -1,10 +1,19 @@
-import type { WorkflowJsonSchema } from '@harnesys/contracts';
+import type {
+  DecisionQuestion,
+  DecisionQuestions,
+  WorkflowDecisionOutput,
+  WorkflowJsonSchema,
+} from '@harnesys/contracts';
 import {
   type WorkflowAgentStepStartOutcome,
   type WorkflowAgentStepStartRequest,
   type WorkflowAgentStepState,
   WorkflowAgentStepPort,
 } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import {
+  type WorkflowDecisionStepRequest,
+  WorkflowDecisionStepPort,
+} from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
 import type {
   WorkflowScriptRunInput,
@@ -88,6 +97,58 @@ export class FakeAgentSteps extends WorkflowAgentStepPort {
   override async cancel(input: { orgId: string; threadId: string; runId: string }): Promise<boolean> {
     this.cancels.push({ orgId: input.orgId, threadId: input.threadId, runId: input.runId });
     return true;
+  }
+}
+
+function defaultDecisionAnswer(question: DecisionQuestion): WorkflowDecisionOutput['answers'][string] {
+  switch (question.type) {
+    case 'boolean':
+      return { type: 'boolean', probability: 0.5 };
+    case 'choice':
+      return { type: 'choice', choice: Object.keys(question.criteria)[0] ?? 'option' };
+    case 'score':
+      return { type: 'score', score: 0 };
+    case 'box':
+      return { type: 'box', box: { top: 0.1, bottom: 0.9, left: 0.1, right: 0.9 } };
+  }
+}
+
+export function defaultDecisionOutput(
+  request: { questions: DecisionQuestions; model?: { provider: string; model: string } },
+): WorkflowDecisionOutput {
+  const answers: WorkflowDecisionOutput['answers'] = {};
+  const confidence: WorkflowDecisionOutput['confidence'] = {};
+  for (const [questionId, question] of Object.entries(request.questions)) {
+    answers[questionId] = defaultDecisionAnswer(question);
+    confidence[questionId] = 0.5;
+  }
+  return {
+    answers,
+    confidence,
+    legend: {},
+    usage: { inputTokens: 1, outputTokens: 1, totalTokens: 2, cost: 0 },
+    warnings: [],
+    modelId: 'fake-decision-model-id',
+    model: request.model ?? { provider: 'fake-provider', model: 'fake-decision' },
+  };
+}
+
+export class FakeDecisionSteps extends WorkflowDecisionStepPort {
+  requests: WorkflowDecisionStepRequest[] = [];
+  onEvaluate:
+    | ((
+        request: WorkflowDecisionStepRequest,
+      ) => WorkflowDecisionOutput | Promise<WorkflowDecisionOutput>)
+    | null = null;
+
+  override async evaluate(
+    request: WorkflowDecisionStepRequest,
+  ): Promise<WorkflowDecisionOutput> {
+    this.requests.push(request);
+    if (this.onEvaluate !== null) {
+      return await this.onEvaluate(request);
+    }
+    return defaultDecisionOutput(request);
   }
 }
 

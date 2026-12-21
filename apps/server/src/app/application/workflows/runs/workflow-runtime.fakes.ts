@@ -7,7 +7,9 @@ import type {
 import type { Logger } from '@harnesys/brix';
 export {
   agentState,
+  defaultDecisionOutput,
   FakeAgentSteps,
+  FakeDecisionSteps,
   FakeScriptExecutor,
   FakeWaitEvents,
   MemoryArtifactStore,

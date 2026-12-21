@@ -2,6 +2,7 @@ import type { WorkflowIssueOperations } from '@harnesys/contracts';
 import type { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import type { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
 import type { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import type { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
@@ -22,6 +23,7 @@ import type { WorkflowHumanTaskService } from '../human/workflow-human-task.serv
 import type { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
 import type { AttemptContext, AttemptOutcome, LeafStepResult, PreAttemptResult, PreAttemptDecline, PreAttemptFailure } from './workflow-node-context.ts';
 import { executeScriptAttempt, scriptPreAttempt, type ScriptHandlerDeps } from './workflow-script.handler.ts';
+import { executeDecisionAttempt, type DecisionHandlerDeps } from './workflow-decision.handler.ts';
 import { executeBranchAttempt, executeTransformAttempt } from './workflow-transform.handler.ts';
 import type { WorkflowRunLauncher } from './workflow-run-launcher.ts';
 import type { WorkflowStepLifecycle } from './workflow-step.lifecycle.ts';
@@ -35,6 +37,7 @@ export interface WorkflowNodeExecutorDeps {
   agents: AgentRegistryPort;
   admission?: AgentStepAdmissionPort;
   agentSteps: WorkflowAgentStepPort;
+  decisionSteps: WorkflowDecisionStepPort;
   scripts: WorkflowScriptExecutorPort;
   humanTasks: WorkflowHumanTaskRepositoryPort;
   humanTaskService: WorkflowHumanTaskService;
@@ -57,6 +60,7 @@ export interface RunLeafInput {
 
 export class WorkflowNodeExecutor {
   private readonly agentDeps: AgentHandlerDeps;
+  private readonly decisionDeps: DecisionHandlerDeps;
   private readonly scriptDeps: ScriptHandlerDeps;
   private readonly actionDeps: ActionHandlerDeps;
 
@@ -66,6 +70,9 @@ export class WorkflowNodeExecutor {
       ...(deps.admission === undefined ? {} : { admission: deps.admission }),
       stepRunner: deps.agentSteps,
       ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
+    };
+    this.decisionDeps = {
+      port: deps.decisionSteps,
     };
     this.scriptDeps = {
       executor: deps.scripts,
@@ -124,6 +131,8 @@ export class WorkflowNodeExecutor {
     switch (node.type) {
       case 'agent':
         return await executeAgentAttempt(ctx, this.agentDeps);
+      case 'decision':
+        return await executeDecisionAttempt(ctx, this.decisionDeps);
       case 'script':
         return await executeScriptAttempt(ctx, this.scriptDeps);
       case 'transform':

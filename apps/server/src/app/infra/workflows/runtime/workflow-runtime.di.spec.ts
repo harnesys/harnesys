@@ -7,6 +7,7 @@ import { Brix, type DynamicModule, Module } from '@harnesys/brix';
 import type { AppConfig } from '../../../../config.schema.ts';
 import { AppConfigSchema } from '../../../../config.schema.ts';
 import { AppModule } from '../../../app.module.ts';
+import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
@@ -15,6 +16,7 @@ import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/work
 import { WorkflowRunSqlRepository } from './sql/workflow-run.sql.repository.ts';
 import { WorkflowStepSqlRepository } from './sql/workflow-step.sql.repository.ts';
 import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
+import { WorkflowDecisionStepAdapter } from './decision/workflow-decision.adapter.ts';
 import { WorkflowDefinitionReaderAdapter } from './workflow-definition-reader.adapter.ts';
 import { WorkflowWorkspaceResolverAdapter } from './workflow-workspace.resolver.ts';
 
@@ -77,6 +79,10 @@ describe('WorkflowRuntime DI registration', () => {
         WorkflowScriptPlacementPort,
       );
       expect(placement).toBeInstanceOf(WorkflowWorkspaceResolverAdapter);
+      const decisionSteps = await container.resolve<WorkflowDecisionStepPort>(
+        WorkflowDecisionStepPort,
+      );
+      expect(decisionSteps).toBeInstanceOf(WorkflowDecisionStepAdapter);
       const boardStart = await container.resolve<WorkflowBoardStartAdapter>(
         WorkflowBoardStartAdapter,
       );
