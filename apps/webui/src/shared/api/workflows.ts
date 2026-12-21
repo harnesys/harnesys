@@ -3,6 +3,7 @@ import type {
   CreateWorkflowAmendmentBody,
   CreateWorkflowBody,
   CreateWorkflowTemplateBody,
+  GetWorkflowAgentStepExecutionResponse,
   GetWorkflowRunResponse,
   ImportWorkflowBody,
   InstantiateWorkflowTemplateBody,
@@ -187,6 +188,15 @@ export const listWorkflowRuns = async (orgId?: string, query?: ListWorkflowRunsQ
 };
 export const getWorkflowRun = (orgId: string, runId: string): Promise<GetWorkflowRunResponse> =>
   getJson<GetWorkflowRunResponse>(runPath(orgId, runId));
+export const getWorkflowAgentStepExecution = (
+  orgId: string,
+  runId: string,
+  pathKey: string,
+  attempt: number,
+): Promise<GetWorkflowAgentStepExecutionResponse> =>
+  getJson<GetWorkflowAgentStepExecutionResponse>(
+    `${runPath(orgId, runId)}/steps/${encodeURIComponent(pathKey)}/attempts/${attempt}/execution`,
+  );
 export const controlWorkflowRun = (orgId: string, runId: string, body: ControlWorkflowRunBody) =>
   sendField<WorkflowRun, 'run'>(`${runPath(orgId, runId)}/control`, 'POST', 'run', body);
 export const retryWorkflowRun = (orgId: string, runId: string, body: RetryWorkflowRunBody = {}) =>
@@ -370,3 +380,9 @@ export const workflowRunQueryKey = (orgId: string, runId: string) =>
   ['workflow-runs', orgId, runId] as const;
 export const workflowRunQuery = (orgId: string, runId: string) =>
   queryOn(workflowRunQueryKey(orgId, runId), () => getWorkflowRun(orgId, runId), Boolean(runId));
+export const workflowAgentStepExecutionQueryKey = (
+  orgId: string,
+  runId: string,
+  pathKey: string,
+  attempt: number,
+) => ['workflow-runs', orgId, runId, 'agent-execution', pathKey, attempt] as const;
