@@ -1,5 +1,5 @@
 import type { WorkflowDefinition } from '@harnesys/contracts';
-import { AlertTriangleIcon, ChevronRightIcon, LayersIcon, Trash2Icon, WorkflowIcon } from 'lucide-react';
+import { AlertTriangleIcon, LayersIcon, Trash2Icon, WorkflowIcon } from 'lucide-react';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -7,9 +7,6 @@ import { workflowDefinitionMeta } from '../model/workflow-library';
 import type { WorkflowTreeAvailability, WorkflowTreeNode } from '../model/workflow-tree';
 
 interface WorkflowDefinitionTreeBaseProps {
-  collapsedKeys: readonly string[];
-  searchActive: boolean;
-  onToggle: (key: string) => void;
   onOpen: (definition: WorkflowDefinition) => void;
   onDelete?: (definition: WorkflowDefinition) => void;
   deleting?: boolean;
@@ -21,9 +18,6 @@ export interface WorkflowDefinitionTreeProps extends WorkflowDefinitionTreeBaseP
 
 export function WorkflowDefinitionTree({
   nodes,
-  collapsedKeys,
-  searchActive,
-  onToggle,
   onOpen,
   onDelete,
   deleting,
@@ -35,9 +29,6 @@ export function WorkflowDefinitionTree({
           key={node.key}
           node={node}
           depth={0}
-          collapsedKeys={collapsedKeys}
-          searchActive={searchActive}
-          onToggle={onToggle}
           onOpen={onOpen}
           onDelete={onDelete}
           deleting={deleting}
@@ -50,9 +41,6 @@ export function WorkflowDefinitionTree({
 function WorkflowDefinitionTreeBranch({
   node,
   depth,
-  collapsedKeys,
-  searchActive,
-  onToggle,
   onOpen,
   onDelete,
   deleting,
@@ -61,28 +49,10 @@ function WorkflowDefinitionTreeBranch({
   depth: number;
 }) {
   const hasChildren = node.children.length > 0;
-  const expanded = hasChildren && (searchActive || !collapsedKeys.includes(node.key));
   const badgeCount = hasChildren ? node.children.length : node.subflowCount;
   return (
     <div data-tree-key={node.key} data-depth={depth}>
-      <div className="flex items-stretch gap-0.5" style={{ paddingLeft: depth * 14 }}>
-        {hasChildren ? (
-          <button
-            type="button"
-            className="flex w-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
-            aria-expanded={expanded}
-            aria-label={expanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
-            data-testid={`workflow-definition-toggle-${node.key}`}
-            onClick={() => onToggle(node.key)}
-          >
-            <ChevronRightIcon
-              className={cn('size-3.5 transition-transform', expanded && 'rotate-90')}
-              aria-hidden="true"
-            />
-          </button>
-        ) : (
-          <span className="w-5 shrink-0" aria-hidden="true" />
-        )}
+      <div className="flex items-stretch" style={{ paddingLeft: depth * 14 }}>
         <DefinitionTreeRow
           node={node}
           badgeCount={badgeCount}
@@ -91,13 +61,10 @@ function WorkflowDefinitionTreeBranch({
           deleting={deleting}
         />
       </div>
-      {expanded ? (
+      {hasChildren ? (
         <div className="ml-[10px] border-border/50 border-l">
           <WorkflowDefinitionTree
             nodes={node.children}
-            collapsedKeys={collapsedKeys}
-            searchActive={searchActive}
-            onToggle={onToggle}
             onOpen={onOpen}
             onDelete={onDelete}
             deleting={deleting}
