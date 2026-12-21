@@ -7,6 +7,7 @@ import {
   PlusIcon,
 } from 'lucide-react';
 import { AgentRecordAvatar } from '@/entities/agent';
+import { useAgentAnecdote } from '@/features/agent-anecdote';
 import { openAgentWindow } from '@/features/desktop-shell';
 import { openNewThread } from '@/features/switch-thread';
 import { env } from '@/shared/config/env';
@@ -20,6 +21,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
 import { useAssistantChatStore } from '../model/assistant-chat.store';
+import { ensureAssistantThread } from '../model/assistant-thread';
 import { useAssistantChat } from '../model/use-assistant-chat';
 
 interface AssistantChatHeaderProps {
@@ -40,41 +42,65 @@ export function AssistantChatHeader({
   const setThread = useAssistantChatStore((state) => state.setThread);
   const pinned = useAssistantChatStore((state) => state.pinned);
   const togglePinned = useAssistantChatStore((state) => state.togglePinned);
+  const onAgentAvatarClick = useAgentAnecdote({
+    agentId: agent?.id ?? null,
+    threadId: thread?.id ?? null,
+    ensureThreadId: agent
+      ? () =>
+          ensureAssistantThread(agent.id, orgId ?? agent.orgId).then((threadId) => {
+            if (threadId) {
+              setThread(agent.id, threadId);
+            }
+            return threadId;
+          })
+      : undefined,
+  });
   let agentBlock = <span className="px-1 text-muted-foreground text-xs">No agents</span>;
   if (agent) {
     agentBlock = (
-      <DropdownMenu>
-        <DropdownMenuTrigger
+      <div className="flex min-w-0 items-center gap-2">
+        <button
+          type="button"
           data-no-drag
-          className="flex min-w-0 items-center gap-2 rounded-md px-1 py-2 outline-none"
-          title="Switch agent"
-          aria-label="Switch agent"
-          data-testid="assistant-chat-agent"
+          className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label={`${agent.name} avatar`}
+          data-testid="assistant-chat-agent-avatar"
+          onClick={onAgentAvatarClick}
         >
           <AgentRecordAvatar agent={agent} size="md" className="size-8" />
-          <span className="flex min-w-0 flex-col items-start leading-tight">
-            <span className="max-w-32 truncate font-medium text-sm">{agent.name}</span>
-            <span className="max-w-32 truncate text-[11px] text-muted-foreground">
-              {agent.role}
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            data-no-drag
+            className="flex min-w-0 items-center gap-2 rounded-md px-1 py-2 outline-none"
+            title="Switch agent"
+            aria-label="Switch agent"
+            data-testid="assistant-chat-agent"
+          >
+            <span className="flex min-w-0 flex-col items-start leading-tight">
+              <span className="max-w-32 truncate font-medium text-sm">{agent.name}</span>
+              <span className="max-w-32 truncate text-[11px] text-muted-foreground">
+                {agent.role}
+              </span>
             </span>
-          </span>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side="bottom" className="max-w-64">
-          {agents.map((item) => (
-            <DropdownMenuItem
-              key={item.id}
-              className="gap-2"
-              onClick={() => {
-                setAgent(item.id);
-              }}
-            >
-              <AgentRecordAvatar agent={item} size="sm" />
-              <span className="min-w-0 flex-1 truncate">{item.name}</span>
-              {item.id === agent.id ? <CheckIcon className="size-3.5" /> : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" side="bottom" className="max-w-64">
+            {agents.map((item) => (
+              <DropdownMenuItem
+                key={item.id}
+                className="gap-2"
+                onClick={() => {
+                  setAgent(item.id);
+                }}
+              >
+                <AgentRecordAvatar agent={item} size="sm" />
+                <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                {item.id === agent.id ? <CheckIcon className="size-3.5" /> : null}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     );
   }
   return (

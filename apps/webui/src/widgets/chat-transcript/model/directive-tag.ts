@@ -1,3 +1,5 @@
+import { isHiddenPromptOnly, stripHiddenPrompts } from '@harnesys/studio-shared';
+
 export type DirectiveBadge =
   | {
       kind: 'mode';
@@ -30,24 +32,30 @@ function unescapeXml(value: string): string {
 export function splitDirectiveTags(text: string): {
   text: string;
   badges: DirectiveBadge[];
+  hidden: boolean;
 } {
   const badges: DirectiveBadge[] = [];
-  const afterMode = text.replace(MODE_TAG_RE, (_match, id: string, name: string, inner: string) => {
-    const instructions = innerTag(inner, 'instructions');
-    const skills = innerTag(inner, 'mode-skills');
-    if (id) {
-      badges.push({
-        kind: 'mode',
-        id,
-        name: name ? unescapeXml(name) : '',
-        body: [instructions, skills].filter(Boolean).join('\n\n'),
-      });
-    }
-    if (skills) {
-      badges.push({ kind: 'skills', body: skills });
-    }
-    return '';
-  });
+  const hidden = isHiddenPromptOnly(text);
+  const visible = stripHiddenPrompts(text);
+  const afterMode = visible.replace(
+    MODE_TAG_RE,
+    (_match, id: string, name: string, inner: string) => {
+      const instructions = innerTag(inner, 'instructions');
+      const skills = innerTag(inner, 'mode-skills');
+      if (id) {
+        badges.push({
+          kind: 'mode',
+          id,
+          name: name ? unescapeXml(name) : '',
+          body: [instructions, skills].filter(Boolean).join('\n\n'),
+        });
+      }
+      if (skills) {
+        badges.push({ kind: 'skills', body: skills });
+      }
+      return '';
+    },
+  );
   const body = afterMode.replace(SKILLS_TAG_RE, (_match, names: string) => {
     const seen = new Set<string>();
     for (const raw of names.split(',').map(unescapeXml)) {
@@ -59,5 +67,5 @@ export function splitDirectiveTags(text: string): {
     }
     return '';
   });
-  return { text: body.replace(/^\n+/, ''), badges };
+  return { text: body.replace(/^\n+/, ''), badges, hidden };
 }

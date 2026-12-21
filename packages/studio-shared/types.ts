@@ -172,6 +172,12 @@ export {
   THRESHOLD_SUMMARY_NAME,
   withChatGenerationParameters,
 } from './src/harnesys-bridge.ts';
+export {
+  HIDDEN_PROMPT_TAG,
+  hiddenPromptBlock,
+  isHiddenPromptOnly,
+  stripHiddenPrompts,
+} from './src/hidden-prompt.ts';
 export type {
   AskPayload,
   ConfirmPayload,

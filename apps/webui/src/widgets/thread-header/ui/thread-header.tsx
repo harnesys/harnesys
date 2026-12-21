@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, useThreadStore, viewerMutedIn } from '@/entities/thread';
+import { useAgentAnecdote } from '@/features/agent-anecdote';
 import { refreshThread, useDeskStore, useThreadWaiting } from '@/features/desk';
 import {
   openAgentConfigDialog,
@@ -52,6 +53,12 @@ export function ThreadHeader({
     thread,
     agentName: agent?.name ?? null,
     entries,
+  });
+  const readOnly = thread.kind === 'workflow';
+  const onAgentAvatarClick = useAgentAnecdote({
+    agentId: agent?.id ?? null,
+    threadId: thread.id,
+    disabled: readOnly,
   });
   const openSettings = () => {
     useDeskStore.getState().setInspectorTab('settings');
@@ -108,12 +115,18 @@ export function ThreadHeader({
     void mutateThread(() => updateThreadReadState(thread.id, { muted: !muted }));
   };
   const isConversation = thread.kind !== 'issue';
-  const readOnly = thread.kind === 'workflow';
   const canDelete = !readOnly && canDeleteThread(thread);
   return (
     <PageHeader
       nowrap
-      icon={<ThreadHeaderIcon thread={thread} agent={agent} viewerActorId={viewerActorId} />}
+      icon={
+        <ThreadHeaderIcon
+          thread={thread}
+          agent={agent}
+          viewerActorId={viewerActorId}
+          onAgentAvatarClick={onAgentAvatarClick}
+        />
+      }
       title={thread.title || 'Untitled thread'}
       badge={
         <span className="flex shrink-0 items-center gap-1.5">
@@ -177,10 +190,12 @@ function ThreadHeaderIcon({
   thread,
   agent,
   viewerActorId,
+  onAgentAvatarClick,
 }: {
   thread: Thread;
   agent: Agent | null;
   viewerActorId: string | null;
+  onAgentAvatarClick: () => void;
 }) {
   if (thread.kind === 'group') {
     return (
@@ -214,11 +229,20 @@ function ThreadHeaderIcon({
   }
   if (agent) {
     return (
-      <AgentRecordAvatar
-        agent={agent}
-        title={agent.name}
-        className="size-7 rounded-lg text-[11px]"
-      />
+      <button
+        type="button"
+        className="shrink-0 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        aria-label={`${agent.name} avatar`}
+        data-testid="thread-header-agent-avatar"
+        disabled={thread.kind === 'workflow'}
+        onClick={onAgentAvatarClick}
+      >
+        <AgentRecordAvatar
+          agent={agent}
+          title={agent.name}
+          className="size-7 rounded-lg text-[11px]"
+        />
+      </button>
     );
   }
   if (thread.kind === 'workflow') {

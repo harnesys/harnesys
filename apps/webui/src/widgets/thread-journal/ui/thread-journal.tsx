@@ -1,5 +1,5 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
-import { issueCode, threadWakeView } from '@harnesys/studio-shared';
+import { issueCode, stripHiddenPrompts, threadWakeView } from '@harnesys/studio-shared';
 import { type ReactNode, useEffect } from 'react';
 import type { Agent } from '@/entities/agent';
 import {
@@ -174,7 +174,7 @@ function runTask(events: SessionEvent[]): string {
   if (!(first && first.type === 'user')) {
     return '';
   }
-  const text = first.text ?? '';
+  const text = stripHiddenPrompts(first.text ?? '');
   const view = threadWakeView(text, first.origin);
   if (view?.kind === 'issue' && view.code) {
     const label = view.title || view.badge;

@@ -67,13 +67,16 @@ export function UserSegment({
   const seq = event.threadSeq;
   const anchored = isAnchorSeq(anchorSeq, seq);
   const toggleAnchor = toggleHandlerOf(onToggleAnchor, seq);
-  const { text: visibleText, badges } = splitDirectiveTags(rawText);
+  const { text: visibleText, badges, hidden } = splitDirectiveTags(rawText);
   const clientEventId = event.clientEventId;
   const sidecarSkills =
     !badges.some((badge) => badge.kind === 'skill') && clientEventId
       ? useSessionStore.getState().sentSkillsFor(clientEventId)
       : undefined;
   const [editing, setEditing] = useState(false);
+  if (hidden) {
+    return null;
+  }
   const sendInput = buildSendInput(atts, sidecarSkills, event.quote);
   const onReply = replyHandlerOf(threadId, quoteOfEvent(event));
   const editable = Boolean(

@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { HitlPrompt } from '@/features/send-message';
-import { openNewThread } from '@/features/switch-thread';
 import { cn } from '@/shared/lib/utils';
 import { AppBackground } from '@/shared/ui/app-background';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -8,6 +7,7 @@ import { toast } from '@/shared/ui/toast';
 import { ChatComposer } from '@/widgets/chat-composer';
 import { ThreadPanel } from '@/widgets/chat-transcript';
 import { useAssistantChatStore } from '../model/assistant-chat.store';
+import { ensureAssistantThread } from '../model/assistant-thread';
 import { useAssistantChat } from '../model/use-assistant-chat';
 
 export function AssistantChatBody({ open }: { open: boolean }) {
@@ -56,7 +56,7 @@ function useEnsureThread(open: boolean) {
       return;
     }
     creating.current = true;
-    void openNewThread(agent.id, agent.orgId)
+    void ensureAssistantThread(agent.id, agent.orgId)
       .then((threadId) => {
         if (threadId) {
           setThread(agent.id, threadId);

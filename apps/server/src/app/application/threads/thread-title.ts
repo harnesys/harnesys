@@ -1,4 +1,8 @@
-import { parseThreadEventText, parseTriggerTaskText } from '@harnesys/studio-shared';
+import {
+  parseThreadEventText,
+  parseTriggerTaskText,
+  stripHiddenPrompts,
+} from '@harnesys/studio-shared';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import type { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { DEFAULT_THREAD_TITLE } from './thread.helpers.ts';
@@ -31,15 +35,16 @@ function deriveThreadTitle(text: string, maxChars = 48): string | undefined {
 }
 
 function titleSourceOf(text: string): string {
-  const event = parseThreadEventText(text);
+  const visible = stripHiddenPrompts(text);
+  const event = parseThreadEventText(visible);
   if (event !== null) {
-    return event.title || event.badge || text;
+    return event.title || event.badge || visible;
   }
-  const trigger = parseTriggerTaskText(text);
+  const trigger = parseTriggerTaskText(visible);
   if (trigger === null) {
-    return text;
+    return visible;
   }
-  return trigger.title || trigger.label || text;
+  return trigger.title || trigger.label || visible;
 }
 
 interface MarkdownLink {

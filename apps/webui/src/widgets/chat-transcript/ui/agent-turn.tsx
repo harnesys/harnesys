@@ -1,3 +1,4 @@
+import { isHiddenPromptOnly } from '@harnesys/studio-shared';
 import { RotateCcwIcon, TerminalIcon, Trash2Icon } from 'lucide-react';
 import { useAgentStore } from '@/entities/agent';
 import type { FeedRun, FeedSegment } from '@/entities/session';
@@ -84,7 +85,9 @@ export function AssistantMessageView({
   continued?: boolean;
   showMessageActions?: boolean;
 }) {
-  const segments = run.segments;
+  const segments = run.segments.filter(
+    (segment) => segment.kind !== 'user' || !isHiddenPromptOnly(segment.event.text ?? ''),
+  );
   const { anchorSeq, toggle } = useThreadHistoryAnchor(threadId);
   const anchorId = run.runId;
   const onToggleAnchor = anchorId ? (threadSeq: number) => toggle(anchorId, threadSeq) : undefined;
