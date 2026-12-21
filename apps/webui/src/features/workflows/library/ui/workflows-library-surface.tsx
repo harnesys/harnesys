@@ -25,12 +25,7 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { useWorkflowsWatch } from '../model/use-workflows-watch';
 import { filterWorkflowDefinitions, workflowTags } from '../model/workflow-library';
-import {
-  buildWorkflowTree,
-  collectWorkflowTreeExpandableKeys,
-  filterWorkflowTree,
-} from '../model/workflow-tree';
-import { useWorkflowTreeExpand } from '../model/workflow-tree-expand.store';
+import { buildWorkflowTree, filterWorkflowTree } from '../model/workflow-tree';
 import { applyWorkflowDeletedMutation } from '../model/workflow-watch';
 import { WorkflowDefinitionTree } from './workflow-definition-tree';
 import { openWorkflowCreateDialog, openWorkflowImportDialog } from './workflow-dialogs';
@@ -75,10 +70,6 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
     deleteMutation.mutate(definition);
   };
   const tags = workflowTags(definitions);
-  const collapsedKeys = useWorkflowTreeExpand((state) => state.collapsedKeys);
-  const toggleTreeKey = useWorkflowTreeExpand((state) => state.toggleCollapsed);
-  const expandAllTree = useWorkflowTreeExpand((state) => state.expandAll);
-  const collapseTreeKeys = useWorkflowTreeExpand((state) => state.collapseKeys);
   const fullTree = buildWorkflowTree(definitions);
   const searchActive = isSearchableQuery(query);
   const activeTag = tag === '__all__' ? null : tag;
@@ -97,7 +88,6 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
         return filterWorkflowDefinitions([node.definition], query, activeTag).length > 0;
       })
     : fullTree;
-  const expandableKeys = collectWorkflowTreeExpandableKeys(visibleTree);
   const openWorkflow = (definition: WorkflowDefinition) => {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
@@ -141,33 +131,8 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   } else {
     definitionsContent = (
       <div className="flex flex-col gap-1.5" data-testid="workflows-definitions-list">
-        {expandableKeys.length > 0 ? (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={expandAllTree}
-              data-testid="workflows-tree-expand-all"
-            >
-              Expand all
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => collapseTreeKeys(expandableKeys)}
-              data-testid="workflows-tree-collapse-all"
-            >
-              Collapse all
-            </Button>
-          </div>
-        ) : null}
         <WorkflowDefinitionTree
           nodes={visibleTree}
-          collapsedKeys={collapsedKeys}
-          searchActive={hasFilter}
-          onToggle={toggleTreeKey}
           onOpen={openWorkflow}
           onDelete={(definition) => void deleteDefinition(definition)}
           deleting={deleteMutation.isPending}

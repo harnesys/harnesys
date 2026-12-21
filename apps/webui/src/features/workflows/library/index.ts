@@ -34,10 +34,6 @@ export {
   workflowTreeAvailability,
 } from './model/workflow-tree';
 export {
-  useWorkflowTreeExpand,
-  WORKFLOW_TREE_EXPAND_STORAGE_KEY,
-} from './model/workflow-tree-expand.store';
-export {
   applyWorkflowDefinitionMutation,
   applyWorkflowDeletedMutation,
   applyWorkflowHumanTaskToRunCache,
