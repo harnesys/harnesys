@@ -2,15 +2,13 @@ import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type {
   ActorRef,
   WorkflowBudget,
+  WorkflowPreflightResponse,
+  WorkflowPreflightWarning,
   WorkflowRunOrigin,
   WorkflowRunOriginRef,
+  WorkflowSpec,
 } from '@harnesys/contracts';
-import {
-  compileWorkflow,
-  preflightWorkflow,
-  validateWorkflowInputs,
-  WorkflowValidationError,
-} from 'harnesys';
+import { compileWorkflow, validateWorkflowInputs, WorkflowValidationError } from 'harnesys';
 import { OrgMemorySettingsPort } from '../../../domain/agent/agent-memory.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
@@ -30,6 +28,11 @@ import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow
 import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { workflowDecisionPreflightWarnings } from '../definitions/workflow-decision-preflight.ts';
+import {
+  dedupeWorkflowPreflightWarnings,
+  expandWorkflowPreflight,
+  type WorkflowSubflowResolution,
+} from '../definitions/workflow-preflight-expansion.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 
 export interface LaunchWorkflowRunInput {
@@ -125,18 +128,14 @@ export class WorkflowRunLauncher {
         { code: 'validation_error', errors: inputValidation.errors },
       );
     }
-    const preflight = preflightWorkflow(spec, input.inputs, {
-      limits: { agentConcurrencyDefault: runtimeSettings.workflowAgentConcurrency },
-    });
-    const vaultWarnings = await workflowVaultPreflightWarnings(input.orgId, spec, this.secrets);
-    const decisionWarnings = await workflowDecisionPreflightWarnings({
+    const { preflight, warnings } = await this.evaluatePreflight({
       orgId: input.orgId,
+      workflowId: input.workflowId,
+      resolvedVersionId: resolved.versionId,
+      inputs: input.inputs,
       spec,
-      providers: this.providers,
-      models: this.models,
-      decisionModelId: () => this.memorySettings.decisionModelId(input.orgId),
+      agentConcurrencyDefault: runtimeSettings.workflowAgentConcurrency,
     });
-    const warnings = [...vaultWarnings, ...decisionWarnings, ...preflight.warnings];
     const blocking = warnings.filter((warning) => warning.severity === 'error');
     if (blocking.length > 0) {
       throw new WorkflowRunValidationException(
@@ -245,6 +244,61 @@ export class WorkflowRunLauncher {
     this.events.emitRun(inserted, 'created');
     this.kicker.kick(input.orgId, inserted.id);
     return inserted;
+  }
+
+  private async evaluatePreflight(input: {
+    orgId: string;
+    workflowId: string;
+    resolvedVersionId: string;
+    inputs: Record<string, unknown>;
+    spec: WorkflowSpec;
+    agentConcurrencyDefault: number;
+  }): Promise<{ preflight: WorkflowPreflightResponse; warnings: WorkflowPreflightWarning[] }> {
+    const expansion = await expandWorkflowPreflight({
+      spec: input.spec,
+      inputs: input.inputs,
+      limits: { agentConcurrencyDefault: input.agentConcurrencyDefault },
+      currentWorkflowId: input.workflowId,
+      rootWorkflow: { workflowId: input.workflowId, versionId: input.resolvedVersionId },
+      resolveSubflow: (workflowId, versionId) =>
+        this.resolveSubflow(input.orgId, workflowId, versionId),
+    });
+    const vaultWarnings: WorkflowPreflightWarning[] = [];
+    const decisionWarnings: WorkflowPreflightWarning[] = [];
+    for (const expandedSpec of expansion.expandedSpecs) {
+      vaultWarnings.push(
+        ...(await workflowVaultPreflightWarnings(input.orgId, expandedSpec, this.secrets)),
+      );
+      decisionWarnings.push(
+        ...(await workflowDecisionPreflightWarnings({
+          orgId: input.orgId,
+          spec: expandedSpec,
+          providers: this.providers,
+          models: this.models,
+          decisionModelId: () => this.memorySettings.decisionModelId(input.orgId),
+        })),
+      );
+    }
+    return {
+      preflight: expansion.preflight,
+      warnings: dedupeWorkflowPreflightWarnings([
+        ...vaultWarnings,
+        ...decisionWarnings,
+        ...expansion.preflight.warnings,
+      ]),
+    };
+  }
+
+  private async resolveSubflow(
+    orgId: string,
+    workflowId: string,
+    versionId?: string,
+  ): Promise<WorkflowSubflowResolution> {
+    const child = await this.definitions.resolvePublishedVersion(orgId, workflowId, versionId);
+    if (child === undefined) {
+      return { ok: false, missing: versionId === undefined ? 'workflow' : 'version' };
+    }
+    return { ok: true, spec: child.spec };
   }
 }
 

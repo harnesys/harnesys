@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { workflowRunStatusVisual } from '@/features/workflows/common';
 import {
   filterWorkflowRuns,
   openWorkflowCreateDialog,
@@ -23,7 +22,7 @@ import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { StatusDot } from '@/shared/ui/status-dot';
+import { RowActivityTrailing, workflowRunActivity } from '../model/row-status';
 import { useSectionSearchStore } from '../model/section-search.store';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
@@ -178,11 +177,7 @@ function RunsContent({
   return (
     <div className="flex flex-col gap-0.5" data-testid="sidebar-workflow-runs">
       {runs.map((run) => (
-        <SidebarRunRow
-          key={run.id}
-          run={run}
-          onOpen={() => onOpen(run.id, run.definitionId)}
-        />
+        <SidebarRunRow key={run.id} run={run} onOpen={() => onOpen(run.id, run.definitionId)} />
       ))}
     </div>
   );
@@ -190,7 +185,6 @@ function RunsContent({
 
 function SidebarRunRow({ run, onOpen }: { run: WorkflowRun; onOpen: () => void }) {
   const timeZone = useOrgTimeZone();
-  const visual = workflowRunStatusVisual(run.status);
   const duration = formatRunDurationBetween(run.startedAt, run.settledAt, Date.now());
   const version = run.versionNumber === undefined ? null : `v${run.versionNumber}`;
   return (
@@ -199,28 +193,18 @@ function SidebarRunRow({ run, onOpen }: { run: WorkflowRun; onOpen: () => void }
       dataAttributes={{ 'data-run-status': run.status }}
       tooltip={`${workflowRunLabel(run)} · ${workflowRunOriginLabel(run.origin)} · ${run.id}`}
       leading={
-        <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
+        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
           <WorkflowIcon className="size-3.5" aria-hidden="true" />
-          <span className="absolute -top-0.5 -right-0.5 flex">
-            <StatusDot
-              tone={visual.tone}
-              label={visual.label}
-              className="size-2 ring-2 ring-sidebar"
-            />
-          </span>
         </span>
       }
       title={workflowRunLabel(run)}
-      tags={
-        <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
-          <StatusDot tone={visual.tone} label={visual.label} />
-          {visual.label}
-        </span>
-      }
       meta={formatDayTime(run.createdAt, timeZone)}
       metaRight={
-        <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
-          {version === null ? duration : `${version} · ${duration}`}
+        <span className="flex shrink-0 items-center gap-1.5">
+          <RowActivityTrailing activity={workflowRunActivity(run)} />
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+            {version === null ? duration : `${version} · ${duration}`}
+          </span>
         </span>
       }
       onClick={onOpen}

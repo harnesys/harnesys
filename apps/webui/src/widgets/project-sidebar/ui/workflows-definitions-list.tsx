@@ -1,4 +1,4 @@
-import type { WorkflowDefinition, WorkflowRun, WorkflowRunStatus } from '@harnesys/contracts';
+import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import { AlertTriangleIcon, LayersIcon, WorkflowIcon } from 'lucide-react';
 import {
   buildWorkflowTree,
@@ -10,7 +10,7 @@ import {
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { type StatusDotTone, StatusDot } from '@/shared/ui/status-dot';
+import { RowActivityTrailing, workflowRunActivity } from '../model/row-status';
 import { workflowRowTestId, workflowSubflowBadgeCount } from '../model/workflows-section-view';
 import { SectionSearchEmpty } from './section-search';
 import { SidebarCardRow } from './sidebar-card-row';
@@ -127,20 +127,6 @@ function pickActiveRun(runs: readonly WorkflowRun[] | undefined): WorkflowRun | 
   return best;
 }
 
-function runActivity(run: WorkflowRun): { label: string; tone: StatusDotTone } {
-  const status: WorkflowRunStatus = run.status;
-  if (status === 'running') {
-    return { label: 'Running', tone: 'live' };
-  }
-  if (status === 'waiting' || status === 'waiting_capacity') {
-    return { label: status === 'waiting' ? 'Waiting' : 'Waiting', tone: 'wait' };
-  }
-  if (status === 'paused') {
-    return { label: 'Paused', tone: 'warn' };
-  }
-  return { label: 'Queued', tone: 'info' };
-}
-
 function WorkflowTreeBranch({
   node,
   depth,
@@ -160,7 +146,7 @@ function WorkflowTreeBranch({
   const definitionId = definition?.id ?? node.definitionId;
   const definitionRuns = runsByDefinition.get(definitionId);
   const activeRun = pickActiveRun(definitionRuns);
-  const activity = activeRun === null ? null : runActivity(activeRun);
+  const activity = activeRun === null ? null : workflowRunActivity(activeRun);
   return (
     <div data-tree-key={node.key} data-depth={depth}>
       <div>
@@ -197,20 +183,21 @@ function WorkflowTreeBranch({
                   definitionRuns === undefined ? undefined : definitionRuns.length,
                 )
           }
+          metaRight={
+            activity !== null && activeRun !== null ? (
+              <span
+                className="inline-flex shrink-0 items-center"
+                title={`Workflow run ${activeRun.id.slice(0, 8)} is ${activeRun.status}`}
+                data-testid={`workflow-row-activity-${node.key}`}
+                data-run-status={activeRun.status}
+              >
+                <RowActivityTrailing activity={activity} />
+              </span>
+            ) : null
+          }
           tags={
-            activity !== null || badgeCount > 0 || node.cycle ? (
+            badgeCount > 0 || node.cycle ? (
               <span className="flex shrink-0 items-center gap-1">
-                {activity !== null && activeRun !== null ? (
-                  <span
-                    className="inline-flex items-center gap-1 rounded bg-muted px-1 py-0.5 text-[9px] text-muted-foreground"
-                    title={`Workflow run ${activeRun.id.slice(0, 8)} is ${activeRun.status}`}
-                    data-testid={`workflow-row-activity-${node.key}`}
-                    data-run-status={activeRun.status}
-                  >
-                    <StatusDot tone={activity.tone} label={activity.label} />
-                    {activity.label}
-                  </span>
-                ) : null}
                 {badgeCount > 0 ? (
                   <span
                     className="inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 font-mono text-[9px] text-muted-foreground"

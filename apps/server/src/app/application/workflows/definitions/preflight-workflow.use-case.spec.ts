@@ -57,6 +57,30 @@ function setup() {
   };
 }
 
+function twoScriptSpec(env?: Record<string, string>): WorkflowSpec {
+  return WorkflowSpecSchema.parse({
+    meta: { name: 'Child scripts' },
+    graph: {
+      nodes: [
+        { id: 'start', type: 'start' },
+        { id: 'first', type: 'script', command: 'echo first' },
+        {
+          id: 'second',
+          type: 'script',
+          command: 'echo second',
+          ...(env === undefined ? {} : { env }),
+        },
+        { id: 'done', type: 'end' },
+      ],
+      edges: [
+        { id: 'e1', from: 'start', fromHandle: 'out', to: 'first' },
+        { id: 'e2', from: 'first', fromHandle: 'out', to: 'second' },
+        { id: 'e3', from: 'second', fromHandle: 'out', to: 'done' },
+      ],
+    },
+  });
+}
+
 function vaultScriptSpec(): WorkflowSpec {
   return WorkflowSpecSchema.parse({
     meta: { name: 'Vault script' },
@@ -116,7 +140,7 @@ describe('preflight workflow use-case', () => {
       body: { spec: minimalSpec(), inputs: {} },
     });
     expect(bySpec.workflowId).toBeUndefined();
-    expect(bySpec.steps).toEqual({ kind: 'exact', value: 2 });
+    expect(bySpec.steps).toEqual({ kind: 'exact', value: 0 });
 
     await expect(
       ctx.preflight.execute({
@@ -164,6 +188,93 @@ describe('preflight workflow use-case', () => {
     expect(missingVersion.warnings).toContainEqual(
       expect.objectContaining({ code: 'subflow_version_missing', severity: 'error' }),
     );
+  });
+
+  test('expands subflow scripts, confirmation and vault warnings recursively', async () => {
+    const ctx = setup();
+    const child = await ctx.create.execute({
+      orgId: TEST_ORG_ID,
+      principal,
+      body: {
+        name: 'Child scripts',
+        slug: 'child-scripts',
+        spec: twoScriptSpec({ TOKEN: 'secret:NOPE' }),
+      },
+    });
+    await ctx.publish.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: child.id,
+      principal,
+      body: {},
+    });
+    const parent = await ctx.preflight.execute({
+      orgId: TEST_ORG_ID,
+      body: { spec: subflowSpec(child.id), inputs: {} },
+    });
+    expect(parent.scripts).toHaveLength(2);
+    expect(parent.scripts.map((script) => script.command)).toEqual(['echo first', 'echo second']);
+    expect(parent.confirmationRequired).toBe(true);
+    expect(parent.agentCalls).toEqual({ kind: 'exact', value: 0 });
+    expect(parent.warnings).toContainEqual(
+      expect.objectContaining({
+        code: 'vault_secret_missing',
+        severity: 'error',
+        nodeId: 'second',
+      }),
+    );
+  });
+
+  test('includes nested subflow decision preflight warnings', async () => {
+    const ctx = setup();
+    const openrouter = ctx.providers.add(TEST_ORG_ID, {
+      name: 'OpenRouter',
+      driver: 'openrouter',
+    });
+    ctx.models.add(TEST_ORG_ID, { providerId: openrouter.id, name: 'pplx', kind: 'decision' });
+    const childSpec = WorkflowSpecSchema.parse({
+      meta: { name: 'Child decision' },
+      graph: {
+        nodes: [
+          { id: 'start', type: 'start' },
+          {
+            id: 'judge',
+            type: 'decision',
+            state: 'Locate the defect',
+            images: ['data:image/png;base64,iVBORw0KGgo='],
+            model: { provider: 'OpenRouter', model: 'pplx' },
+            questions: { where: { type: 'box', instructions: 'Where is the defect?' } },
+          },
+          { id: 'done', type: 'end' },
+        ],
+        edges: [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'judge' },
+          { id: 'e2', from: 'judge', fromHandle: 'out', to: 'done' },
+        ],
+      },
+    });
+    const child = await ctx.create.execute({
+      orgId: TEST_ORG_ID,
+      principal,
+      body: { name: 'Child decision', slug: 'child-decision', spec: childSpec },
+    });
+    await ctx.publish.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: child.id,
+      principal,
+      body: {},
+    });
+    const parent = await ctx.preflight.execute({
+      orgId: TEST_ORG_ID,
+      body: { spec: subflowSpec(child.id), inputs: {} },
+    });
+    expect(parent.warnings).toContainEqual(
+      expect.objectContaining({
+        code: 'decision_box_unsupported',
+        severity: 'error',
+        nodeId: 'judge',
+      }),
+    );
+    expect(parent.confirmationRequired).toBe(true);
   });
 
   test('warns when script env vault references are missing and clears once seeded', async () => {

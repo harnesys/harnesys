@@ -60,7 +60,10 @@ missing/empty key; message names the storage key, script node and env key), `dec
 (a `decision` node has a `box` question but the resolved decision model driver — e.g. OpenRouter —
 cannot evaluate boxes; use a typesafe provider such as Alibaba/Qwen or remove the box question),
 `decision_model_unavailable` / `decision_model_not_decision` (box-decision model is missing, disabled
-or not kind Decision), invalid inputs and limit overflow. Runs with decision or agent/script steps set
+or not kind Decision), invalid inputs and limit overflow. Preflight recursively expands subflows
+(scripts, agents, decisions, estimates, warnings and confirmation), and reports unresolved subflow
+dependencies/versions, cycles (`subflow_cycle`) and depth overflow (`subflow_depth_exceeded`) as
+errors. Runs with decision or agent/script steps — including scripts/agents inside subflows — set
 `confirmationRequired: true` and need explicit confirmation.
 
 `run.stopReason`: `user-stop`, `user-cancel`, `deadline`, `budget-exhausted`, `step-error`,

@@ -21,8 +21,8 @@ import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { StatusDot } from '@/shared/ui/status-dot';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
+import { RowActivityTrailing } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { IssueThreadsSection } from './issue-threads-section';
@@ -208,28 +208,21 @@ function IssueBoardRow({
       leading={
         <span
           className={cn(
-            'relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
             entityColorTintClass(color),
           )}
           style={entityColorTintStyle(color)}
         >
           <BoardIcon className="size-4" />
-          {active ? (
-            <span
-              className="absolute -top-0.5 -left-0.5 flex"
-              data-testid={`issue-board-active-${boardId}`}
-            >
-              <StatusDot
-                tone="live"
-                label="Issue threads running"
-                className="size-2 ring-2 ring-sidebar"
-              />
-            </span>
-          ) : null}
         </span>
       }
       title={name}
       meta={statsText}
+      metaRight={
+        active ? (
+          <RowActivityTrailing activity="running" testId={`issue-board-active-${boardId}`} />
+        ) : null
+      }
       draggable
       onDragStart={(event) => {
         event.dataTransfer.effectAllowed = 'copy';

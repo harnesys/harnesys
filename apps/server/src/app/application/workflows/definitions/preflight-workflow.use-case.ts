@@ -16,8 +16,6 @@ import {
   WorkflowVersionNotFound,
 } from '../../../domain/workflow/definition/workflow-definition.error.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
-import { collectWorkflowSubflowRefs } from '../../../domain/workflow/definition/workflow-export.ts';
-import { buildWorkflowPreflight } from '../../../domain/workflow/definition/workflow-preflight.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import { workflowVaultPreflightWarnings } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
 import {
@@ -26,6 +24,11 @@ import {
   requireWorkflowDefinition,
 } from './workflow.helpers.ts';
 import { workflowDecisionPreflightWarnings } from './workflow-decision-preflight.ts';
+import {
+  dedupeWorkflowPreflightWarnings,
+  expandWorkflowPreflight,
+  type WorkflowSubflowResolution,
+} from './workflow-preflight-expansion.ts';
 
 export interface PreflightWorkflowRequest {
   orgId: string;
@@ -51,36 +54,68 @@ export class PreflightWorkflowUseCase {
 
   async execute(request: PreflightWorkflowRequest): Promise<WorkflowPreflightResponse> {
     const target = await this.resolveTarget(request.orgId, request.body);
-    const preflight = buildWorkflowPreflight(target.spec, request.body.inputs ?? {});
-    const dependencyWarnings = await this.dependencyWarnings(
-      request.orgId,
-      target.spec,
-      target.workflowId,
-    );
-    const vaultWarnings = await workflowVaultPreflightWarnings(
-      request.orgId,
-      target.spec,
-      this.secrets,
-    );
-    const decisionWarnings = await workflowDecisionPreflightWarnings({
-      orgId: request.orgId,
+    const expansion = await expandWorkflowPreflight({
       spec: target.spec,
-      providers: this.providers,
-      models: this.models,
-      decisionModelId: () => this.memorySettings.decisionModelId(request.orgId),
+      inputs: request.body.inputs ?? {},
+      ...(target.workflowId === undefined ? {} : { currentWorkflowId: target.workflowId }),
+      ...(target.workflowId === undefined
+        ? {}
+        : {
+            rootWorkflow: {
+              workflowId: target.workflowId,
+              ...(target.versionId === undefined ? {} : { versionId: target.versionId }),
+            },
+          }),
+      resolveSubflow: (workflowId, versionId) =>
+        this.resolveSubflow(request.orgId, workflowId, versionId),
     });
+    const preflight = expansion.preflight;
+    const vaultWarnings: WorkflowPreflightWarning[] = [];
+    const decisionWarnings: WorkflowPreflightWarning[] = [];
+    for (const spec of expansion.expandedSpecs) {
+      vaultWarnings.push(
+        ...(await workflowVaultPreflightWarnings(request.orgId, spec, this.secrets)),
+      );
+      decisionWarnings.push(
+        ...(await workflowDecisionPreflightWarnings({
+          orgId: request.orgId,
+          spec,
+          providers: this.providers,
+          models: this.models,
+          decisionModelId: () => this.memorySettings.decisionModelId(request.orgId),
+        })),
+      );
+    }
     const response: WorkflowPreflightResponse = {
       ...preflight,
       ...(target.workflowId === undefined ? {} : { workflowId: target.workflowId }),
       ...(target.versionId === undefined ? {} : { versionId: target.versionId }),
-      warnings: [
+      warnings: dedupeWorkflowPreflightWarnings([
         ...preflight.warnings,
-        ...dependencyWarnings,
         ...vaultWarnings,
         ...decisionWarnings,
-      ],
+      ]),
     };
     return WorkflowPreflightResponseSchema.parse(response);
+  }
+
+  private async resolveSubflow(
+    orgId: string,
+    workflowId: string,
+    versionId?: string,
+  ): Promise<WorkflowSubflowResolution> {
+    const definition = await this.repository.getDefinition(orgId, workflowId);
+    if (definition === null) {
+      return { ok: false, missing: 'workflow' };
+    }
+    const version =
+      versionId === undefined
+        ? await this.pickVersion(orgId, definition.id, definition.activeVersionId)
+        : await this.repository.getVersion(orgId, definition.id, versionId);
+    if (version === null) {
+      return { ok: false, missing: 'version' };
+    }
+    return { ok: true, spec: version.spec };
   }
 
   private async resolveTarget(
@@ -149,45 +184,5 @@ export class PreflightWorkflowUseCase {
     }
     const versions = await this.repository.listVersions(orgId, workflowId);
     return latestVersionOf(versions);
-  }
-
-  private async dependencyWarnings(
-    orgId: string,
-    spec: WorkflowSpec,
-    currentWorkflowId: string | undefined,
-  ): Promise<WorkflowPreflightWarning[]> {
-    const warnings: WorkflowPreflightWarning[] = [];
-    const seen = new Set<string>();
-    for (const ref of collectWorkflowSubflowRefs(spec)) {
-      const key = `${ref.workflowId}:${ref.versionId ?? ''}`;
-      if (seen.has(key)) {
-        continue;
-      }
-      seen.add(key);
-      const target = await this.repository.getDefinition(orgId, ref.workflowId);
-      if (target === null) {
-        if (ref.workflowId !== currentWorkflowId) {
-          warnings.push({
-            code: 'subflow_dependency_missing',
-            message: `subflow "${ref.nodeId}" references missing workflow ${ref.workflowId}`,
-            severity: 'error',
-            nodeId: ref.nodeId,
-          });
-        }
-        continue;
-      }
-      if (ref.versionId !== undefined) {
-        const version = await this.repository.getVersion(orgId, target.id, ref.versionId);
-        if (version === null) {
-          warnings.push({
-            code: 'subflow_version_missing',
-            message: `subflow "${ref.nodeId}" references missing version ${ref.versionId}`,
-            severity: 'error',
-            nodeId: ref.nodeId,
-          });
-        }
-      }
-    }
-    return warnings;
   }
 }

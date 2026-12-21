@@ -1,12 +1,14 @@
+import type { WorkflowRun } from '@harnesys/contracts';
 import type { Thread } from '@/entities/thread';
 import { cn } from '@/shared/lib/utils';
 
-export type RowActivity = 'running' | 'queued' | 'waiting' | 'error';
+export type RowActivity = 'running' | 'queued' | 'waiting' | 'paused' | 'error';
 
 const ACTIVITY_LABELS: Record<RowActivity, string> = {
   running: 'Running',
   queued: 'Queued',
   waiting: 'Waiting',
+  paused: 'Paused',
   error: 'Error',
 };
 
@@ -14,6 +16,7 @@ const ACTIVITY_TEXT_CLASSES: Record<RowActivity, string> = {
   running: 'text-live',
   queued: 'text-muted-foreground',
   waiting: 'text-status-warn',
+  paused: 'text-muted-foreground',
   error: 'text-destructive',
 };
 
@@ -39,6 +42,26 @@ export function threadActivity(
     return 'queued';
   }
   return null;
+}
+
+export function workflowRunActivity(run: Pick<WorkflowRun, 'status'>): RowActivity | null {
+  switch (run.status) {
+    case 'running':
+      return 'running';
+    case 'waiting':
+    case 'waiting_capacity':
+      return 'waiting';
+    case 'paused':
+      return 'paused';
+    case 'queued':
+      return 'queued';
+    case 'failed':
+    case 'timeout':
+      return 'error';
+    case 'completed':
+    case 'cancelled':
+      return null;
+  }
 }
 
 function LiveBars() {
@@ -119,12 +142,22 @@ export function FoldStatsTrailing({ stats }: { stats: FoldStats }) {
   );
 }
 
-export function RowActivityTrailing({ activity }: { activity: RowActivity | null }) {
+export function RowActivityTrailing({
+  activity,
+  title,
+  testId,
+}: {
+  activity: RowActivity | null;
+  title?: string;
+  testId?: string;
+}) {
   if (!activity) {
     return null;
   }
   return (
     <span
+      title={title}
+      data-testid={testId}
       className={cn(
         'flex shrink-0 items-center gap-1.5 font-medium text-[11px]',
         ACTIVITY_TEXT_CLASSES[activity],

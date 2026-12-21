@@ -32,9 +32,9 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { useEvalsFilter } from '../model/evals-filter.store';
+import { RowActivityTrailing } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { EvalThreadsSection } from './eval-threads-section';
@@ -162,20 +162,21 @@ function EvalBenchRow({
         'data-archived': archived ? 'true' : 'false',
       }}
       leading={
-        <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
+        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-teal-500/15 text-teal-600 dark:text-teal-400">
           <FlaskConicalIcon className="size-4" />
-          {running ? (
-            <span
-              className="absolute -top-0.5 -left-0.5 flex"
-              data-testid={`eval-bench-active-${bench.id}`}
-            >
-              <StatusDot tone="live" label="Eval running" className="size-2 ring-2 ring-sidebar" />
-            </span>
-          ) : null}
         </span>
       }
       title={bench.title}
-      meta={<span className={running ? 'text-live' : undefined}>{evalMeta(bench)}</span>}
+      meta={evalMeta(bench)}
+      metaRight={
+        running ? (
+          <RowActivityTrailing activity="running" testId={`eval-bench-active-${bench.id}`} />
+        ) : (
+          <span className="shrink-0 font-medium text-[11px] text-muted-foreground">
+            {benchStatusLabel(bench.status)}
+          </span>
+        )
+      }
       actions={
         <SidebarCardAction
           label={archived ? 'Restore eval' : 'Archive eval'}
@@ -197,8 +198,7 @@ function EvalBenchRow({
 }
 
 function evalMeta(bench: EvalBenchSummary): string {
-  const panes = `${bench.participantCount} ${bench.participantCount === 1 ? 'participant' : 'participants'}`;
-  return `${benchStatusLabel(bench.status)} · ${panes}`;
+  return `${bench.participantCount} ${bench.participantCount === 1 ? 'participant' : 'participants'}`;
 }
 
 export function EvalsSection({

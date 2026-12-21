@@ -330,8 +330,8 @@ success only; warnings are reported in the result). `merge` is not part of the i
 Compiled capabilities (`WorkflowVersion.capabilities`) collect `agents: [{ agentId, nodeIds }]`,
 `tools`, `usesScripts`, `usesIssueOps`, `usesNotify`, `usesHuman`, `usesWorktrees`, `usesSubflows`,
 `subflowWorkflowIds`. Preflight (`preflightWorkflow`) estimates steps/agent calls/cost ranges from
-the spec + inputs (including decision steps inside `foreach`/`loop`/`parallel`), lists
-agents/scripts, and warns about dynamic/large fan-out, unknown cost (`cost_estimate_unknown`,
+the spec + inputs (including decision steps inside `foreach`/`loop`/`parallel` and subflows expanded
+recursively), lists agents/scripts, and warns about dynamic/large fan-out, unknown cost (`cost_estimate_unknown`,
 including decision steps whose token usage is not statically known), the default decision model
 (`decision_model_default`), missing script Vault keys (`vault_secret_missing`, severity `error`),
 invalid inputs and limit overflow. Runs with decision steps require

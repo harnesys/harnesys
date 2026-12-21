@@ -1,6 +1,7 @@
 import type { Thread } from '@/entities/thread';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
+import { RowActivityTrailing } from '../model/row-status';
 import { SidebarCardRow } from './sidebar-card-row';
 import { ThreadKindIcon } from './thread-kind-icon';
 
@@ -33,16 +34,10 @@ export function InboxThreadRow({
       title={thread.title}
       meta={`${agentName} · ${formatDayTime(thread.updatedAt, timeZone)}`}
       metaRight={
-        thread.lastError ? (
-          <span
-            className="shrink-0 font-mono text-[8px] text-destructive"
-            title={thread.lastError.message}
-          >
-            error
-          </span>
-        ) : (
-          <span className="shrink-0 font-mono text-[8px] text-status-warn">waiting</span>
-        )
+        <RowActivityTrailing
+          activity={thread.lastError ? 'error' : 'waiting'}
+          title={thread.lastError?.message}
+        />
       }
       tooltip={thread.lastError ? `${thread.title} — ${thread.lastError.message}` : thread.title}
       className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center"
