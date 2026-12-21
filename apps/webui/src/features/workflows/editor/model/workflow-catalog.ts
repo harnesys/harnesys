@@ -32,6 +32,11 @@ export const WORKFLOW_NODE_CATALOG: readonly WorkflowNodeTypeInfo[] = [
   { type: 'start', group: 'flow', description: 'Entry point of the graph.' },
   { type: 'end', group: 'flow', description: 'Finish the workflow or subgraph.' },
   { type: 'agent', group: 'steps', description: 'Run an agent in a hidden thread.' },
+  {
+    type: 'decision',
+    group: 'steps',
+    description: 'Ask a decision model to classify, score or locate in the input.',
+  },
   { type: 'script', group: 'steps', description: 'Run a shell command in the workspace.' },
   { type: 'transform', group: 'steps', description: 'Pure sandboxed JS transformation.' },
   { type: 'human', group: 'steps', description: 'Wait for a person: approval, form or question.' },
@@ -107,6 +112,19 @@ export function defaultWorkflowNode(
         type: 'agent',
         prompt: 'Do the task.',
         agentId: options.agentId ?? PLACEHOLDER_UUID,
+      };
+    case 'decision':
+      return {
+        id,
+        type: 'decision',
+        state: { text: '{{ inputs }}' },
+        questions: {
+          classification: {
+            type: 'choice',
+            instructions: 'Classify the input',
+            criteria: { a: 'Option A', b: 'Option B' },
+          },
+        },
       };
     case 'script':
       return {

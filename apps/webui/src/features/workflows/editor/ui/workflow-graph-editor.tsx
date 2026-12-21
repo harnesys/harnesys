@@ -38,6 +38,7 @@ export function WorkflowGraphEditor(props: WorkflowGraphEditorProps) {
 }
 
 function WorkflowGraphEditorInner({
+  orgId,
   workflowId,
   spec,
   onChange,
@@ -192,6 +193,7 @@ function WorkflowGraphEditorInner({
             workflowOptions={workflowOptions}
             issues={issues}
             graphNodes={currentGraph.nodes}
+            orgId={orgId}
             readOnly={readOnly}
             onDrill={editor.drillInto}
             onNodeChange={editor.onNodeChange}

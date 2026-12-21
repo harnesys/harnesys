@@ -58,12 +58,25 @@ const SCRIPT: WorkflowNode = {
   shell: 'bash',
   timeoutS: 30,
 };
+const DECISION: WorkflowNode = {
+  id: 'decision',
+  type: 'decision',
+  state: { text: '{{ inputs }}' },
+  questions: {
+    classification: {
+      type: 'choice',
+      instructions: 'Classify the input',
+      criteria: { a: 'Option A', b: 'Option B' },
+    },
+  },
+};
 
 describe('workflow node handles', () => {
   test('matches the contract handle mapping for every node kind', () => {
     expect(workflowNodeHandleIds(START)).toEqual(['out']);
     expect(workflowNodeHandleIds(END)).toEqual([]);
     expect(workflowNodeHandleIds(AGENT)).toEqual(['out', 'error']);
+    expect(workflowNodeHandleIds(DECISION)).toEqual(['out', 'error']);
     expect(workflowNodeHandleIds(SCRIPT)).toEqual(['out', 'error']);
     expect(workflowNodeHandleIds(PARALLEL)).toEqual(['done', 'error']);
     expect(workflowNodeHandleIds(FOREACH)).toEqual(['done', 'empty', 'error']);
