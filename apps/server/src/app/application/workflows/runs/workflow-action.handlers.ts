@@ -3,9 +3,9 @@ import type {
   IssueOpNode,
   NoteNode,
   NotifyNode,
-  WorkflowErrorCode,
+  WorkflowRunErrorCode,
 } from '@harnesys/contracts';
-import { WorkflowErrorCodeSchema } from '@harnesys/contracts';
+import { WorkflowRunErrorCodeSchema } from '@harnesys/contracts';
 import { renderTemplate } from 'harnesys';
 import type { WorkflowIssueOperations } from '@harnesys/contracts';
 import { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
@@ -124,8 +124,8 @@ export async function executeNoteAttempt(ctx: AttemptContext): Promise<AttemptOu
 
 export async function executeFailAttempt(ctx: AttemptContext): Promise<AttemptOutcome> {
   const node = ctx.node as FailNode;
-  const parsed = WorkflowErrorCodeSchema.safeParse(node.code);
-  const code: WorkflowErrorCode = parsed.success ? parsed.data : 'internal_error';
+  const parsed = WorkflowRunErrorCodeSchema.safeParse(node.code);
+  const code: WorkflowRunErrorCode = parsed.success ? parsed.data : 'internal_error';
   const message = renderTemplate(node.message, ctx.expressionContext);
   return {
     kind: 'failed',
@@ -135,7 +135,6 @@ export async function executeFailAttempt(ctx: AttemptContext): Promise<AttemptOu
       nodeId: node.id,
       pathKey: ctx.pathKey,
       ...(node.details === undefined ? {} : { details: node.details }),
-      ...(parsed.success ? {} : { details: { slug: node.code, rawDetails: node.details ?? null } }),
     },
     failureKind: 'failed',
   };

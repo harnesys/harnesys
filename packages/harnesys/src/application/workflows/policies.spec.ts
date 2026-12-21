@@ -118,6 +118,7 @@ describe('failure mapping and resolution', () => {
     expect(stopReasonForErrorCode('policy_denied')).toBe('policy-denied');
     expect(stopReasonForErrorCode('capacity_unavailable')).toBe('capacity-timeout');
     expect(stopReasonForErrorCode('internal_error')).toBe('step-error');
+    expect(stopReasonForErrorCode('lab-fail-node')).toBe('step-error');
 
     expect(mapRunOutcome({ stopReason: 'user-cancel' })).toEqual({
       outcome: 'cancelled',
@@ -141,6 +142,11 @@ describe('failure mapping and resolution', () => {
     });
     expect(isTimeoutErrorCode('wait_timeout')).toBe(true);
     expect(isTimeoutErrorCode('agent_failed')).toBe(false);
+    expect(isTimeoutErrorCode('lab-fail-node')).toBe(false);
+    expect(mapRunOutcome({ error: { code: 'lab-fail-node' } })).toEqual({
+      outcome: 'failed',
+      status: 'failed',
+    });
   });
 
   test('resolves retry, error-edge, fail and indeterminate paths', () => {
@@ -236,5 +242,8 @@ describe('failure mapping and resolution', () => {
       nodeId: 'n',
       details: { a: 1 },
     });
+    expect(
+      createWorkflowRunError({ code: 'lab-fail-node', message: 'custom', nodeId: 'n' }),
+    ).toEqual({ code: 'lab-fail-node', message: 'custom', nodeId: 'n' });
   });
 });

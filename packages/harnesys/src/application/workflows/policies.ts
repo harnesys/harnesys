@@ -7,6 +7,7 @@ import {
   type WorkflowPathKey,
   type WorkflowRetry,
   type WorkflowRunError,
+  type WorkflowRunErrorCode,
   type WorkflowStopReason,
 } from '@harnesys/contracts';
 import { isWorkflowEffectNode, WORKFLOW_RETRY_DEFAULT_ON } from './types.ts';
@@ -97,7 +98,7 @@ export function effectiveStepTimeoutMs(
 }
 
 export function createWorkflowRunError(input: {
-  code: WorkflowErrorCode;
+  code: WorkflowRunErrorCode;
   message: string;
   nodeId?: string;
   pathKey?: WorkflowPathKey;
@@ -155,7 +156,7 @@ export function defaultFailureErrorCode(
   }
 }
 
-export function stopReasonForErrorCode(code: WorkflowErrorCode): WorkflowStopReason {
+export function stopReasonForErrorCode(code: WorkflowRunErrorCode): WorkflowStopReason {
   switch (code) {
     case 'deadline_exceeded':
       return 'deadline';
@@ -235,7 +236,7 @@ const TIMEOUT_ERROR_CODES: ReadonlySet<string> = new Set([
   'deadline_exceeded',
 ]);
 
-export function isTimeoutErrorCode(code: WorkflowErrorCode): boolean {
+export function isTimeoutErrorCode(code: WorkflowRunErrorCode): boolean {
   return TIMEOUT_ERROR_CODES.has(code);
 }
 

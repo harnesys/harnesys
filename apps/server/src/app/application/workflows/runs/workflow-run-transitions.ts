@@ -4,6 +4,7 @@ import {
   stopReasonForErrorCode,
   validateWorkflowOutputs,
 } from 'harnesys';
+import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
 import type { WorkflowBudgetAskService } from './workflow-budget-ask.service.ts';
 import type { GraphResult } from './workflow-graph.types.ts';
 import type { WorkflowRunSettlementService } from './workflow-run-settlement.service.ts';
@@ -12,6 +13,7 @@ import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 export interface WorkflowRunTransitionsDeps {
   settlement: WorkflowRunSettlementService;
   budgetAsk: WorkflowBudgetAskService;
+  canceller: WorkflowRunCanceller;
 }
 
 export class WorkflowRunTransitions {
@@ -119,27 +121,24 @@ export class WorkflowRunTransitions {
 
   async refreshAfterPending(
     session: WorkflowExecutionSession,
-    lease: { owner: string; epoch: number },
+    _lease: { owner: string; epoch: number },
   ): Promise<void> {
     if (session.run.status === 'paused') {
       return;
     }
     const steps = session.allSteps();
-    const runningAttempts = await hasRunningAttempts(session);
     if (session.run.stopReason === 'user-stop') {
-      if (!runningAttempts) {
-        await this.deps.settlement.settle({
-          orgId: session.run.orgId,
-          runId: session.run.id,
-          status: 'cancelled',
-          outcome: 'cancelled',
-          stopReason: 'user-stop',
-          error: { code: 'cancelled', message: 'workflow run soft-stopped after active steps' },
-          lease,
-        });
-      } else {
+      const hasActiveStep = steps.some((step) => step.status === 'running');
+      if (hasActiveStep) {
         await session.updateRun({ status: 'running', waitingReason: 'soft-stop' });
         session.emitRun('updated');
+      } else {
+        await this.deps.canceller.cancelRun({
+          orgId: session.run.orgId,
+          runId: session.run.id,
+          stopReason: 'user-stop',
+          reason: 'workflow run soft-stopped',
+        });
       }
       return;
     }

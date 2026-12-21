@@ -6,6 +6,7 @@ import type { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-
 import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import type { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
+import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
 import { WorkflowBudgetAskService } from './workflow-budget-ask.service.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 import type { WorkflowGraphRunner } from './workflow-graph-runner.ts';
@@ -30,6 +31,7 @@ export interface WorkflowRunCoordinatorDeps {
   graphRunner: WorkflowGraphRunner;
   kicker: WorkflowRunKickPort;
   clock: WorkflowClockPort;
+  canceller: WorkflowRunCanceller;
 }
 
 export class WorkflowRunCoordinator {
@@ -53,6 +55,7 @@ export class WorkflowRunCoordinator {
     this.transitions = new WorkflowRunTransitions({
       settlement: deps.settlement,
       budgetAsk: this.budgetAsk,
+      canceller: deps.canceller,
     });
     const kicker = deps.kicker as unknown as {
       register?: (handler: (orgId: string, runId: string) => Promise<void>) => void;

@@ -54,12 +54,12 @@ describe('workflow decision handler', () => {
     let received: Parameters<NonNullable<typeof h.decisionSteps.onEvaluate>>[0] | undefined;
     h.decisionSteps.onEvaluate = (request) => {
       received = request;
-      return fullOutput();
+      return fullOutput({ model: { provider: 'Alibaba', model: 'qwen-vl' } });
     };
     const node = decisionNode({
       state: { summary: '{{ inputs.summary }}', count: 2 },
       images: ['{{ inputs.screenshot }}'],
-      model: { provider: 'openrouter', model: 'decider' },
+      model: { provider: 'Alibaba', model: 'qwen-vl' },
       timeoutMs: 5_000,
       questions: {
         pass: {
@@ -113,7 +113,7 @@ describe('workflow decision handler', () => {
       timeoutMs: 5_000,
       state: { summary: 'Hello', count: 2 },
       images: [PNG_DATA_URL],
-      model: { provider: 'openrouter', model: 'decider' },
+      model: { provider: 'Alibaba', model: 'qwen-vl' },
     });
     expect(received?.questions).toEqual({
       pass: {
@@ -149,7 +149,7 @@ describe('workflow decision handler', () => {
     const step = await h.step(run.id, 'root/decision:judge');
     expect(step.status).toBe('ok');
     expect(WorkflowDecisionOutputSchema.safeParse(step.output).success).toBe(true);
-    expect(step.output).toEqual(fullOutput());
+    expect(step.output).toEqual(fullOutput({ model: { provider: 'Alibaba', model: 'qwen-vl' } }));
     const attempts = await h.steps.listAttempts(step.id);
     expect(attempts).toHaveLength(1);
     expect(attempts[0]).toMatchObject({ status: 'ok', costUsd: 0.125, tokens: 15 });

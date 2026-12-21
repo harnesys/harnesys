@@ -7,6 +7,8 @@ import {
   type WorkflowSpec,
   type WorkflowVersion,
 } from '@harnesys/contracts';
+import { OrgMemorySettingsPort } from '../../../domain/agent/agent-memory.port.ts';
+import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import {
   WorkflowConflict,
@@ -23,6 +25,7 @@ import {
   latestVersionOf,
   requireWorkflowDefinition,
 } from './workflow.helpers.ts';
+import { workflowDecisionPreflightWarnings } from './workflow-decision-preflight.ts';
 
 export interface PreflightWorkflowRequest {
   orgId: string;
@@ -41,6 +44,9 @@ export class PreflightWorkflowUseCase {
     private readonly repository: WorkflowDefinitionRepositoryPort,
     private readonly validator: WorkflowSpecValidatorPort,
     private readonly secrets: SecretStorePort,
+    private readonly providers: LlmProviderPort,
+    private readonly models: LlmModelPort,
+    private readonly memorySettings: OrgMemorySettingsPort,
   ) {}
 
   async execute(request: PreflightWorkflowRequest): Promise<WorkflowPreflightResponse> {
@@ -56,11 +62,23 @@ export class PreflightWorkflowUseCase {
       target.spec,
       this.secrets,
     );
+    const decisionWarnings = await workflowDecisionPreflightWarnings({
+      orgId: request.orgId,
+      spec: target.spec,
+      providers: this.providers,
+      models: this.models,
+      decisionModelId: () => this.memorySettings.decisionModelId(request.orgId),
+    });
     const response: WorkflowPreflightResponse = {
       ...preflight,
       ...(target.workflowId === undefined ? {} : { workflowId: target.workflowId }),
       ...(target.versionId === undefined ? {} : { versionId: target.versionId }),
-      warnings: [...preflight.warnings, ...dependencyWarnings, ...vaultWarnings],
+      warnings: [
+        ...preflight.warnings,
+        ...dependencyWarnings,
+        ...vaultWarnings,
+        ...decisionWarnings,
+      ],
     };
     return WorkflowPreflightResponseSchema.parse(response);
   }

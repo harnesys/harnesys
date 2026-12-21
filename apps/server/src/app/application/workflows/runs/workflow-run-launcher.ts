@@ -11,6 +11,8 @@ import {
   validateWorkflowInputs,
   WorkflowValidationError,
 } from 'harnesys';
+import { OrgMemorySettingsPort } from '../../../domain/agent/agent-memory.port.ts';
+import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { workflowVaultPreflightWarnings } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
@@ -27,6 +29,7 @@ import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-k
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
+import { workflowDecisionPreflightWarnings } from '../definitions/workflow-decision-preflight.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 
 export interface LaunchWorkflowRunInput {
@@ -58,6 +61,9 @@ export class WorkflowRunLauncher {
     private readonly clock: WorkflowClockPort,
     private readonly threadEvents: WorkflowThreadEventPort,
     private readonly secrets: SecretStorePort,
+    private readonly providers: LlmProviderPort,
+    private readonly models: LlmModelPort,
+    private readonly memorySettings: OrgMemorySettingsPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('workflow-run-launcher');
@@ -123,7 +129,14 @@ export class WorkflowRunLauncher {
       limits: { agentConcurrencyDefault: runtimeSettings.workflowAgentConcurrency },
     });
     const vaultWarnings = await workflowVaultPreflightWarnings(input.orgId, spec, this.secrets);
-    const warnings = [...vaultWarnings, ...preflight.warnings];
+    const decisionWarnings = await workflowDecisionPreflightWarnings({
+      orgId: input.orgId,
+      spec,
+      providers: this.providers,
+      models: this.models,
+      decisionModelId: () => this.memorySettings.decisionModelId(input.orgId),
+    });
+    const warnings = [...vaultWarnings, ...decisionWarnings, ...preflight.warnings];
     const blocking = warnings.filter((warning) => warning.severity === 'error');
     if (blocking.length > 0) {
       throw new WorkflowRunValidationException(

@@ -20,6 +20,7 @@ import type { GraphResult, RunGraphInput } from './workflow-graph.types.ts';
 import { toExpressionContextValue } from './workflow-execution.context.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { ContainerRunDeps } from './workflow-container.runner.ts';
+import type { WorkflowStepRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { scopeOutcomeOf } from './workflow-scope-outcome.ts';
 
 export interface LoopRunInput {
@@ -54,21 +55,45 @@ function loopContext(
   iteration: number,
 ): WorkflowExpressionContext {
   const containerPrefix = `${scopePrefix}/loop:${node.id}`;
-  const inner = session
-    .allSteps()
-    .filter(
-      (step) =>
-        step.pathKey.startsWith(`${containerPrefix}[`) &&
-        step.nodeType !== 'loop' &&
-        step.nodeType !== 'foreach' &&
-        step.nodeType !== 'parallel',
-    )
-    .sort((left, right) => (left.settledAt ?? '').localeCompare(right.settledAt ?? ''));
+  const inner: Array<{ step: WorkflowStepRecord; iterationIndex: number }> = [];
+  for (const step of session.allSteps()) {
+    if (step.nodeType === 'loop' || step.nodeType === 'foreach' || step.nodeType === 'parallel') {
+      continue;
+    }
+    const iterationIndex = loopIterationIndex(step.pathKey, containerPrefix);
+    if (iterationIndex === undefined || iterationIndex > iteration) {
+      continue;
+    }
+    inner.push({ step, iterationIndex });
+  }
+  inner.sort((left, right) => {
+    if (left.iterationIndex !== right.iterationIndex) {
+      return left.iterationIndex - right.iterationIndex;
+    }
+    return (left.step.settledAt ?? '').localeCompare(right.step.settledAt ?? '');
+  });
   const steps: Record<string, WorkflowStepContextValue> = { ...base.steps };
-  for (const step of inner) {
+  for (const { step } of inner) {
     steps[step.nodeId] = toExpressionContextValue(step);
   }
   return deriveExpressionContext(base, { iteration, steps });
+}
+
+function loopIterationIndex(pathKey: string, containerPrefix: string): number | undefined {
+  const marker = `${containerPrefix}[`;
+  if (!pathKey.startsWith(marker)) {
+    return undefined;
+  }
+  const remainder = pathKey.slice(marker.length);
+  const closing = remainder.indexOf(']');
+  if (closing <= 0) {
+    return undefined;
+  }
+  const rawIndex = remainder.slice(0, closing);
+  if (!/^\d+$/.test(rawIndex)) {
+    return undefined;
+  }
+  return Number(rawIndex);
 }
 
 export async function runLoopContainer(input: LoopRunInput): Promise<GraphResult> {

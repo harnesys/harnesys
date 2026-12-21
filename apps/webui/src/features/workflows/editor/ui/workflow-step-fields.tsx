@@ -1,5 +1,7 @@
 import type { HumanNode, ScriptNode, TransformNode, WaitNode } from '@harnesys/contracts';
 import { useOrgId } from '@/shared/config/location';
+import { monacoLanguageForShell } from '../model/workflow-code-language';
+import { CodeInspectorField } from './workflow-code-field';
 import {
   JsonInspectorField,
   SchemaInspectorField,
@@ -25,13 +27,13 @@ export function ScriptFields({
   const orgId = useOrgId() ?? '';
   return (
     <div className="flex flex-col gap-2.5">
-      <TextInspectorField
+      <CodeInspectorField
         id="wf-node-script-command"
         label="Command"
         value={node.command}
-        multiline
-        mono
-        rows={3}
+        language={monacoLanguageForShell(node.shell)}
+        path={`inmemory://workflow/${encodeURIComponent(node.id)}/command.sh`}
+        height={120}
         onChange={(value) => onChange({ ...node, command: value })}
       />
       <ListTextInspectorField
@@ -118,13 +120,13 @@ export function TransformFields({
 }) {
   return (
     <div className="flex flex-col gap-2.5">
-      <TextInspectorField
+      <CodeInspectorField
         id="wf-node-transform-code"
         label="Code"
         value={node.code}
-        multiline
-        mono
-        rows={6}
+        language="javascript"
+        path={`inmemory://workflow/${encodeURIComponent(node.id)}/transform.js`}
+        height={180}
         onChange={(value) => onChange({ ...node, code: value })}
       />
       <ExpressionInspectorField

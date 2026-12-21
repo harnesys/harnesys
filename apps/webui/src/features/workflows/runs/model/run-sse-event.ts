@@ -1,7 +1,6 @@
 import {
   WorkflowAmendmentSchema,
   WorkflowArtifactSchema,
-  WorkflowErrorCodeSchema,
   type WorkflowEvent,
   type WorkflowEventType,
   type WorkflowHumanTask,
@@ -10,6 +9,7 @@ import {
   type WorkflowHumanTaskStatus,
   WorkflowOutcomeSchema,
   type WorkflowRun,
+  WorkflowRunErrorCodeSchema,
   WorkflowRunErrorSchema,
   WorkflowRunSchema,
   type WorkflowRunStatus,
@@ -80,7 +80,7 @@ function applyRunDiagnostics(run: WorkflowRun, payload: Record<string, unknown>)
   const next: WorkflowRun = { ...run };
   let changed = false;
   if (payload.errorCode !== undefined) {
-    const parsed = WorkflowErrorCodeSchema.safeParse(payload.errorCode);
+    const parsed = WorkflowRunErrorCodeSchema.safeParse(payload.errorCode);
     if (parsed.success) {
       next.errorCode = parsed.data;
       changed = true;

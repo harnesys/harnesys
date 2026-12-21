@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { WorkflowPathKeySchema } from './workflows-common.ts';
 import { WorkflowHumanTaskKindSchema } from './workflows-human.ts';
 import {
-  WorkflowErrorCodeSchema,
   WorkflowOutcomeSchema,
+  WorkflowRunErrorCodeSchema,
   WorkflowRunOriginSchema,
   WorkflowStopReasonSchema,
 } from './workflows-status.ts';
@@ -48,7 +48,7 @@ export const WorkflowRunSettledPayloadSchema = z.object({
   outcome: WorkflowOutcomeSchema,
   verdict: z.string().nullable().optional(),
   stopReason: WorkflowStopReasonSchema.nullable().optional(),
-  errorCode: WorkflowErrorCodeSchema.nullable().optional(),
+  errorCode: WorkflowRunErrorCodeSchema.nullable().optional(),
   parentRunId: z.string().uuid().nullable().optional(),
   parentStepPath: WorkflowPathKeySchema.nullable().optional(),
   settledAt: z.string().min(1),

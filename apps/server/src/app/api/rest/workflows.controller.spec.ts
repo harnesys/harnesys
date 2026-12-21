@@ -22,6 +22,11 @@ import {
   TEST_USER_ID,
   testTemplate,
 } from '../../application/workflows/definitions/workflow-test.fixtures.ts';
+import {
+  StubMemorySettings,
+  StubModels,
+  StubProviders,
+} from '../../application/workflows/definitions/workflow-test.model-stubs.ts';
 import { CreateWorkflowTemplateUseCase } from '../../application/workflows/templates/create-workflow-template.use-case.ts';
 import { InstantiateWorkflowTemplateUseCase } from '../../application/workflows/templates/instantiate-workflow-template.use-case.ts';
 import { ListWorkflowTemplatesUseCase } from '../../application/workflows/templates/list-workflow-templates.use-case.ts';
@@ -55,7 +60,14 @@ function setup() {
     new GetWorkflowVersionUseCase(repository),
     new PublishWorkflowUseCase(repository, validator, actors, audit),
     new ValidateWorkflowUseCase(validator),
-    new PreflightWorkflowUseCase(repository, validator, new StubSecretStore()),
+    new PreflightWorkflowUseCase(
+      repository,
+      validator,
+      new StubSecretStore(),
+      new StubProviders(),
+      new StubModels(),
+      new StubMemorySettings(),
+    ),
     new ExportWorkflowUseCase(repository),
     new ImportWorkflowUseCase(repository, validator, actors, audit),
     new ListWorkflowTemplatesUseCase(orgTemplates, bundled),

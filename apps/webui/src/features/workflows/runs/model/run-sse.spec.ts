@@ -100,6 +100,23 @@ describe('run SSE batching', () => {
     expect(settled.state.run?.status).toBe('completed');
     expect(settled.state.run?.outcome).toBe('completed');
     expect(settled.state.run?.settledAt).toBe('2026-01-01T00:00:10.000Z');
+    const customFailed = applyRunSseFrame(
+      settled.state,
+      eventFrame({
+        seq: 4,
+        type: 'run.settled',
+        payload: {
+          status: 'failed',
+          outcome: 'failed',
+          errorCode: 'lab-fail-node',
+          stopReason: 'step-error',
+          error: { code: 'lab-fail-node', message: 'custom failure' },
+        },
+      }),
+    );
+    expect(customFailed.state.run?.errorCode).toBe('lab-fail-node');
+    expect(customFailed.state.run?.stopReason).toBe('step-error');
+    expect(customFailed.state.run?.error?.code).toBe('lab-fail-node');
   });
 
   test('step events without an existing step or path request a cache sync', () => {

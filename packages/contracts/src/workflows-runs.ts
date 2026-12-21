@@ -11,8 +11,8 @@ import {
 import { WorkflowSpecSchema } from './workflows-spec.ts';
 import {
   WorkflowAttemptStatusSchema,
-  WorkflowErrorCodeSchema,
   WorkflowOutcomeSchema,
+  WorkflowRunErrorCodeSchema,
   WorkflowRunErrorSchema,
   WorkflowRunOriginRefSchema,
   WorkflowRunOriginSchema,
@@ -61,7 +61,7 @@ export const WorkflowRunSchema = z.object({
   parentStepPath: WorkflowPathKeySchema.nullable().optional(),
   idempotencyKey: WorkflowIdempotencyKeySchema.nullable().optional(),
   stopReason: WorkflowStopReasonSchema.nullable().optional(),
-  errorCode: WorkflowErrorCodeSchema.nullable().optional(),
+  errorCode: WorkflowRunErrorCodeSchema.nullable().optional(),
   error: WorkflowRunErrorSchema.nullable().optional(),
   waitingReason: z.string().min(1).nullable().optional(),
   createdAt: z.string().min(1),

@@ -1,8 +1,8 @@
 import type {
   WorkflowBudget,
-  WorkflowErrorCode,
   WorkflowOutcome,
   WorkflowRunError,
+  WorkflowRunErrorCode,
   WorkflowRunOrigin,
   WorkflowRunOriginRef,
   WorkflowRunStatus,
@@ -110,7 +110,7 @@ export function runFromRow(row: WorkflowRunRow): WorkflowRunRecord {
     leaseExpiresAt: row.lease_expires_at,
     leaseEpoch: Number(row.lease_epoch ?? 0),
     stopReason: row.stop_reason as WorkflowStopReason | null,
-    errorCode: row.error_code as WorkflowErrorCode | null,
+    errorCode: row.error_code as WorkflowRunErrorCode | null,
     error,
     waitingReason: row.waiting_reason,
     createdAt: row.created_at,

@@ -53,8 +53,7 @@ describe('workflow-authoring skill docs', () => {
       const spec = parsed as Record<string, unknown>;
       expect({ index, schemaVersion: spec.schemaVersion }).toEqual({ index, schemaVersion: 1 });
       const meta = spec.meta as Record<string, unknown> | undefined;
-      const metaName = meta?.name;
-      expect(typeof metaName).toBe('string');
+      const metaName = typeof meta?.name === 'string' ? meta.name : '';
       expect(metaName.length).toBeGreaterThan(0);
       const graph = spec.graph as Record<string, unknown> | undefined;
       expect(Array.isArray(graph?.nodes)).toBe(true);

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { WorkflowNodeIdSchema, WorkflowPathKeySchema } from './workflows-common.ts';
+import {
+  WorkflowNodeIdSchema,
+  WorkflowPathKeySchema,
+  WorkflowSlugSchema,
+} from './workflows-common.ts';
 
 export const WORKFLOW_OUTCOMES = ['completed', 'failed', 'cancelled', 'timeout'] as const;
 export type WorkflowOutcome = (typeof WORKFLOW_OUTCOMES)[number];
@@ -123,6 +127,11 @@ export const WORKFLOW_ERROR_CODES = [
 export type WorkflowErrorCode = (typeof WORKFLOW_ERROR_CODES)[number];
 export const WorkflowErrorCodeSchema = z.enum(WORKFLOW_ERROR_CODES);
 
+export const WorkflowRunErrorCodeSchema = z
+  .union([WorkflowErrorCodeSchema, WorkflowSlugSchema])
+  .describe('Workflow error code or custom fail-node slug');
+export type WorkflowRunErrorCode = z.infer<typeof WorkflowRunErrorCodeSchema>;
+
 export const WORKFLOW_RUN_ORIGINS = [
   'ui',
   'thread',
@@ -154,7 +163,7 @@ export const WorkflowRunOriginRefSchema = z.object({
 export type WorkflowRunOriginRef = z.infer<typeof WorkflowRunOriginRefSchema>;
 
 export const WorkflowRunErrorSchema = z.object({
-  code: WorkflowErrorCodeSchema,
+  code: WorkflowRunErrorCodeSchema,
   message: z.string().min(1),
   nodeId: WorkflowNodeIdSchema.optional(),
   pathKey: WorkflowPathKeySchema.optional(),

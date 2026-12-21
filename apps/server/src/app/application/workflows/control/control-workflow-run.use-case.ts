@@ -143,6 +143,14 @@ export class ControlWorkflowRunUseCase {
         { runId: run.id, status: run.status },
       );
     }
+    if (run.status !== 'running') {
+      return await this.canceller.cancelRun({
+        orgId: run.orgId,
+        runId: run.id,
+        stopReason: 'user-stop',
+        reason: reason ?? 'workflow run soft-stopped',
+      });
+    }
     if (run.stopReason === 'user-stop') {
       return run;
     }

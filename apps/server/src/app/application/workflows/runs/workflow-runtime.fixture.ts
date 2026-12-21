@@ -21,6 +21,11 @@ import { ControlWorkflowRunUseCase } from '../control/control-workflow-run.use-c
 import { RetryWorkflowRunUseCase } from '../control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../control/retry-workflow-step.use-case.ts';
 import { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
+import {
+  StubMemorySettings,
+  StubModels,
+  StubProviders,
+} from '../definitions/workflow-test.model-stubs.ts';
 import { ListWorkflowHumanTasksUseCase } from '../human/list-workflow-human-tasks.use-case.ts';
 import { RespondWorkflowHumanTaskUseCase } from '../human/respond-workflow-human-task.use-case.ts';
 import { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
@@ -107,6 +112,14 @@ export function createRuntimeHarness(
   const decisionSteps = new FakeDecisionSteps();
   const scripts = new FakeScriptExecutor();
   const secrets = new FakeSecrets();
+  const providers = new StubProviders();
+  const models = new StubModels();
+  const memorySettings = new StubMemorySettings();
+  const defaultProvider = providers.add(ORG_ID, { name: 'openrouter', driver: 'openrouter' });
+  models.add(ORG_ID, { providerId: defaultProvider.id, name: 'decider', kind: 'decision' });
+  models.add(ORG_ID, { providerId: defaultProvider.id, name: 'org-decider', kind: 'decision' });
+  const alibaba = providers.add(ORG_ID, { name: 'Alibaba', driver: 'alibaba' });
+  models.add(ORG_ID, { providerId: alibaba.id, name: 'qwen-vl', kind: 'decision' });
   const waitEvents = new FakeWaitEvents();
   const expressions = expressionsForTests();
   const audit = new FakeAudit();
@@ -148,6 +161,9 @@ export function createRuntimeHarness(
     clock,
     threadEvents,
     secrets,
+    providers,
+    models,
+    memorySettings,
     logger,
   );
   const plans = new WorkflowPlanLoader(definitions, amendments);
@@ -204,6 +220,7 @@ export function createRuntimeHarness(
       graphRunner,
       kicker,
       clock,
+      canceller,
     },
     logger,
   );
@@ -337,6 +354,9 @@ export function createRuntimeHarness(
     decisionSteps,
     scripts,
     secrets,
+    providers,
+    models,
+    memorySettings,
     waitEvents,
     expressions,
     audit,

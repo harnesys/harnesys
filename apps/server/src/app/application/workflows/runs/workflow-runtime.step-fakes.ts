@@ -182,6 +182,7 @@ export class FakeScriptExecutor extends WorkflowScriptExecutorPort {
 }
 
 export class FakeWaitEvents extends WorkflowWaitEventPort {
+  readonly cancels: Array<{ orgId: string; runId: string; stepPathKey: string }> = [];
   private readonly waits = new Map<string, { startedAtMs: number; timeoutMs: number; matched?: unknown; matchedFlag?: boolean; timedOut?: boolean }>();
 
   private key(orgId: string, runId: string, stepPathKey: string): string {
@@ -230,6 +231,7 @@ export class FakeWaitEvents extends WorkflowWaitEventPort {
   }
 
   override async cancel(input: { orgId: string; runId: string; stepPathKey: string }): Promise<void> {
+    this.cancels.push(input);
     this.waits.delete(this.key(input.orgId, input.runId, input.stepPathKey));
   }
 }

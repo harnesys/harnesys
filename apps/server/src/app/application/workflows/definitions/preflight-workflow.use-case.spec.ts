@@ -21,6 +21,7 @@ import {
   TEST_SUBFLOW_ID,
   TEST_USER_ID,
 } from './workflow-test.fixtures.ts';
+import { StubMemorySettings, StubModels, StubProviders } from './workflow-test.model-stubs.ts';
 
 const principal: UserPrincipal = {
   kind: 'user',
@@ -35,11 +36,24 @@ function setup() {
   const actors = new StubWorkflowActors();
   const audit = new RecordingOrgAudit();
   const secrets = new StubSecretStore();
+  const providers = new StubProviders();
+  const models = new StubModels();
+  const memorySettings = new StubMemorySettings();
   return {
     secrets,
+    providers,
+    models,
+    memorySettings,
     create: new CreateWorkflowUseCase(repository, validator, actors, audit),
     publish: new PublishWorkflowUseCase(repository, validator, actors, audit),
-    preflight: new PreflightWorkflowUseCase(repository, validator, secrets),
+    preflight: new PreflightWorkflowUseCase(
+      repository,
+      validator,
+      secrets,
+      providers,
+      models,
+      memorySettings,
+    ),
   };
 }
 

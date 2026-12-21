@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { WorkflowRunSettledPayloadSchema } from './workflows-events.ts';
 import { RespondWorkflowHumanTaskBodySchema, WorkflowHumanTaskSchema } from './workflows-human.ts';
 import {
   ControlWorkflowRunBodySchema,
@@ -21,6 +22,7 @@ import {
   WorkflowRunSchema,
   WorkflowStepSchema,
 } from './workflows-runs.ts';
+import { WorkflowRunErrorSchema } from './workflows-status.ts';
 
 const WORKFLOW_ID = '22222222-2222-4222-8222-222222222222';
 const VERSION_ID = '33333333-3333-4333-8333-333333333333';
@@ -85,6 +87,52 @@ describe('runs, steps, attempts, events and human tasks', () => {
       settledAt: null,
     });
     expect(attempt.costUsd).toBe(0);
+  });
+
+  test('run error codes accept custom fail-node slugs and reject invalid codes', () => {
+    expect(WorkflowRunErrorSchema.parse({ code: 'agent_failed', message: 'known' }).code).toBe(
+      'agent_failed',
+    );
+    expect(WorkflowRunErrorSchema.parse({ code: 'lab-fail-node', message: 'custom' }).code).toBe(
+      'lab-fail-node',
+    );
+    expect(WorkflowRunErrorSchema.safeParse({ code: 'lab_fail', message: 'bad' }).success).toBe(
+      false,
+    );
+    expect(WorkflowRunErrorSchema.safeParse({ code: 'LAB-FAIL', message: 'bad' }).success).toBe(
+      false,
+    );
+    const baseRun = {
+      id: RUN_ID,
+      orgId: ORG_ID,
+      definitionId: WORKFLOW_ID,
+      versionId: VERSION_ID,
+      origin: 'ui',
+      status: 'failed',
+      inputs: {},
+      createdAt: '2026-01-01T00:00:00Z',
+      startedAt: '2026-01-01T00:00:01Z',
+      settledAt: '2026-01-01T00:00:02Z',
+    };
+    const customRun = WorkflowRunSchema.parse({
+      ...baseRun,
+      errorCode: 'lab-fail-node',
+      error: { code: 'lab-fail-node', message: 'custom' },
+    });
+    expect(customRun.errorCode).toBe('lab-fail-node');
+    expect(customRun.error?.code).toBe('lab-fail-node');
+    expect(WorkflowRunSchema.safeParse({ ...baseRun, errorCode: 'lab_fail' }).success).toBe(false);
+    expect(
+      WorkflowRunSettledPayloadSchema.parse({
+        runId: RUN_ID,
+        workflowId: WORKFLOW_ID,
+        versionId: VERSION_ID,
+        status: 'failed',
+        outcome: 'failed',
+        errorCode: 'lab-fail-node',
+        settledAt: '2026-01-01T00:00:02Z',
+      }).errorCode,
+    ).toBe('lab-fail-node');
   });
 
   test('events, SSE frames, amendments and artifacts parse', () => {

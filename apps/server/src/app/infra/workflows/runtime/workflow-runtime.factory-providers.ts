@@ -130,6 +130,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         graphRunner: WorkflowGraphRunner,
         kicker: WorkflowRunKickPort,
         clock: WorkflowClockPort,
+        canceller: WorkflowRunCanceller,
         logger: Logger,
       ) =>
         new WorkflowRunCoordinator(
@@ -145,6 +146,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
             graphRunner,
             kicker,
             clock,
+            canceller,
           },
           logger,
         ),
@@ -160,6 +162,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         WorkflowGraphRunner,
         WorkflowRunKickPort,
         WorkflowClockPort,
+        WorkflowRunCanceller,
         Logger,
       ],
     },

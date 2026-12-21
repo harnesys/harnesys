@@ -253,4 +253,82 @@ describe('workflow runtime nodes', () => {
     await h.driveUntil(async () => (await h.run(unmatched.id)).status === 'failed');
     expect((await h.run(unmatched.id)).error?.code).toBe('branch_no_match');
   });
+
+  test('launcher rejects box decisions on openrouter and accepts them on typesafe providers', async () => {
+    const boxSpec = (provider: string, model: string) =>
+      makeSpec({
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          {
+            id: 'locate',
+            type: 'decision',
+            state: 'Find the defect',
+            images: ['data:image/png;base64,iVBORw0KGgo='],
+            model: { provider, model },
+            questions: { where: { type: 'box', instructions: 'Where is it?' } },
+          },
+          endNode('end', { top: '{{ steps.locate.output.answers.where.box.top }}' }),
+        ],
+        edges: [edge('start', 'locate'), edge('locate', 'end')],
+      });
+
+    const rejected = createRuntimeHarness();
+    const openrouter = rejected.providers.add(rejected.orgId, {
+      name: 'OpenRouter',
+      driver: 'openrouter',
+    });
+    rejected.models.add(rejected.orgId, {
+      providerId: openrouter.id,
+      name: 'pplx',
+      kind: 'decision',
+    });
+    rejected.registerWorkflow(WORKFLOW_ID, boxSpec('OpenRouter', 'pplx'));
+    const error = await rejected.start(WORKFLOW_ID, {}).then(
+      () => undefined,
+      (caught: unknown) => caught,
+    );
+    const details = (
+      error as {
+        details?: {
+          code?: string;
+          warnings?: Array<{
+            code: string;
+            message: string;
+            severity?: string;
+            nodeId?: string;
+          }>;
+        };
+      }
+    ).details;
+    expect(details?.code).toBe('validation_error');
+    expect(details?.warnings).toContainEqual({
+      code: 'decision_box_unsupported',
+      severity: 'error',
+      nodeId: 'locate',
+      message:
+        'decision "locate" has a box question but model "OpenRouter/pplx" (driver "openrouter") does not support box questions; use a typesafe decision provider (Alibaba/Qwen) or remove the box question',
+    });
+    expect(
+      (await rejected.listRuns.execute({ orgId: rejected.orgId, query: { limit: 50 } })).items,
+    ).toHaveLength(0);
+
+    const accepted = createRuntimeHarness();
+    const alibaba = accepted.providers.add(accepted.orgId, {
+      name: 'Alibaba',
+      driver: 'alibaba',
+    });
+    accepted.models.add(accepted.orgId, {
+      providerId: alibaba.id,
+      name: 'qwen-vl',
+      kind: 'decision',
+    });
+    accepted.registerWorkflow(WORKFLOW_ID, boxSpec('Alibaba', 'qwen-vl'));
+    const run = await accepted.start(WORKFLOW_ID, {});
+    await accepted.driveUntil(async () => (await accepted.run(run.id)).status === 'completed');
+    expect((await accepted.run(run.id)).status).toBe('completed');
+    expect((await accepted.run(run.id)).outputs).toEqual({ top: 0.1 });
+    expect(accepted.decisionSteps.requests).toHaveLength(1);
+    expect(accepted.decisionSteps.requests[0]?.questions.where).toMatchObject({ type: 'box' });
+  });
 });

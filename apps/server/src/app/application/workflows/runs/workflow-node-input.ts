@@ -25,17 +25,47 @@ export function inputContextForNode(
     orderIndex.set(nodeId, index);
   }
   const currentIndex = orderIndex.get(node.id) ?? Number.MAX_SAFE_INTEGER;
+  const descendantNodeIds = new Set<string>();
+  collectDescendantNodeIds(graph, descendantNodeIds);
   const steps: WorkflowExpressionContext['steps'] = {};
   for (const [nodeId, value] of Object.entries(context.steps)) {
     if (nodeId === node.id) {
       continue;
     }
     const index = orderIndex.get(nodeId);
-    if (index === undefined || index < currentIndex) {
+    if (index !== undefined) {
+      if (index < currentIndex) {
+        steps[nodeId] = value;
+      }
+      continue;
+    }
+    // Outer-scope steps stay visible to body nodes, but steps from nested container
+    // graphs are not part of this graph's input snapshot.
+    if (!descendantNodeIds.has(nodeId)) {
       steps[nodeId] = value;
     }
   }
   return { ...context, steps };
+}
+
+function collectDescendantNodeIds(graph: CompiledWorkflowGraph, out: Set<string>): void {
+  for (const compiled of Object.values(graph.nodes)) {
+    if (compiled.body !== undefined) {
+      collectGraphNodeIds(compiled.body, out);
+    }
+    if (compiled.branches !== undefined) {
+      for (const branch of compiled.branches) {
+        collectGraphNodeIds(branch.graph, out);
+      }
+    }
+  }
+}
+
+function collectGraphNodeIds(graph: CompiledWorkflowGraph, out: Set<string>): void {
+  for (const nodeId of Object.keys(graph.nodes)) {
+    out.add(nodeId);
+  }
+  collectDescendantNodeIds(graph, out);
 }
 
 export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionContext): unknown {

@@ -56,8 +56,11 @@ decision node omits `model` (org default/first available decision model is used)
 non-static, `dynamic_fanout`, `large_fanout`. Preflight errors (severity `error`, block
 `workflow_run` and are returned by the preflight API/run dialog): `subflow_dependency_missing`,
 `subflow_version_missing`, `vault_secret_missing` (a `script.env` Vault reference points to a
-missing/empty key; message names the storage key, script node and env key), invalid inputs and
-limit overflow. Runs with decision or agent/script steps set
+missing/empty key; message names the storage key, script node and env key), `decision_box_unsupported`
+(a `decision` node has a `box` question but the resolved decision model driver — e.g. OpenRouter —
+cannot evaluate boxes; use a typesafe provider such as Alibaba/Qwen or remove the box question),
+`decision_model_unavailable` / `decision_model_not_decision` (box-decision model is missing, disabled
+or not kind Decision), invalid inputs and limit overflow. Runs with decision or agent/script steps set
 `confirmationRequired: true` and need explicit confirmation.
 
 `run.stopReason`: `user-stop`, `user-cancel`, `deadline`, `budget-exhausted`, `step-error`,
