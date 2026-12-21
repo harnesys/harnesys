@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { HumanNode } from '@harnesys/contracts';
+import { renderTemplate, type WorkflowExpressionContext } from 'harnesys';
 import type {
   WorkflowHumanTaskRecord,
   WorkflowRunRecord,
@@ -32,6 +33,7 @@ export class WorkflowHumanTaskService {
     run: WorkflowRunRecord;
     step: WorkflowStepRecord;
     node: HumanNode;
+    expressionContext?: WorkflowExpressionContext;
   }): Promise<WorkflowHumanTaskRecord> {
     const nowMs = this.clock.nowMs();
     const nowIso = new Date(nowMs).toISOString();
@@ -39,6 +41,17 @@ export class WorkflowHumanTaskService {
       input.node.timeoutMs === undefined
         ? null
         : new Date(nowMs + input.node.timeoutMs).toISOString();
+    const context = input.expressionContext;
+    const title =
+      context === undefined ? input.node.title : renderTemplate(input.node.title, context);
+    const prompt =
+      context === undefined || input.node.prompt === undefined
+        ? input.node.prompt
+        : renderTemplate(input.node.prompt, context);
+    const options =
+      context === undefined || input.node.options === undefined
+        ? input.node.options
+        : input.node.options.map((option) => renderTemplate(option, context));
     const task: WorkflowHumanTaskRecord = {
       id: this.clock.newId(),
       orgId: input.run.orgId,
@@ -48,9 +61,9 @@ export class WorkflowHumanTaskService {
       kind: input.node.kind,
       ...(input.node.schema === undefined ? {} : { schema: input.node.schema }),
       payload: {
-        title: input.node.title,
-        ...(input.node.prompt === undefined ? {} : { prompt: input.node.prompt }),
-        ...(input.node.options === undefined ? {} : { options: input.node.options }),
+        title,
+        ...(prompt === undefined ? {} : { prompt }),
+        ...(options === undefined ? {} : { options }),
         allowAttachments: input.node.allowAttachments,
       },
       ...(input.node.assignee === undefined ? {} : { assignee: input.node.assignee }),

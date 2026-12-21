@@ -31,11 +31,12 @@ export class WorkflowNotificationService {
       orgId: input.run.orgId,
       kind: 'workflow',
       sourceKind: 'workflow_run',
-      sourceId: input.task.id,
+      sourceId: input.run.id,
       title: input.task.payload.title,
       text: input.task.payload.prompt ?? input.task.payload.title,
       fields: [
         { label: 'Run', value: input.run.id },
+        { label: 'Workflow', value: input.run.definitionId },
         { label: 'Task', value: input.task.id },
       ],
       recipientActorIds: recipients,
@@ -83,7 +84,10 @@ export class WorkflowNotificationService {
     title: string;
     text: string;
   }): Promise<void> {
-    const initiator = input.run.initiator?.id;
+    const recipients = await this.recipients.resolveRunInitiatorOrLeaders(
+      input.run.orgId,
+      input.run,
+    );
     await this.sink.notify({
       orgId: input.run.orgId,
       kind: 'workflow',
@@ -95,7 +99,7 @@ export class WorkflowNotificationService {
         { label: 'Run', value: input.run.id },
         { label: 'Status', value: input.run.status },
       ],
-      recipientActorIds: initiator === undefined ? [] : [initiator],
+      recipientActorIds: recipients,
       dedupeKey: `workflow-run-settled:${input.run.id}`,
     });
   }

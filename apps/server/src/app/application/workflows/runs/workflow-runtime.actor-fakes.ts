@@ -1,4 +1,8 @@
-import type { ActorRef } from '@harnesys/contracts';
+import type {
+  ActorRef,
+  NotificationField,
+  NotificationSourceKind,
+} from '@harnesys/contracts';
 import type { ActorRecord } from '../../../domain/actor/actor.ts';
 import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { MembershipRepository } from '../../../domain/identity/membership-repository.port.ts';
@@ -8,7 +12,7 @@ import { WorkflowNotificationService } from '../notifications/workflow-notificat
 import { WorkflowRecipientResolver } from '../notifications/workflow-recipient-resolver.ts';
 import { WorkflowActorResolver } from './workflow-actor.resolver.ts';
 
-const ACTOR_ID = 'actor-user-1';
+const ACTOR_ID = '00000000-0000-4000-8000-0000000000a1';
 
 function actorRecord(
   orgId: string,
@@ -68,13 +72,30 @@ export function createRuntimeActorMocks(orgId: string, userId: string) {
     lookup: async () => ({ assigneeActorId: 'actor-assignee', authorActorId: 'actor-author' }),
   } as unknown as WorkflowIssueActorsPort;
   const actorsResolver = new WorkflowActorResolver(appActorDirectory, actorPort);
-  const sinkCalls: Array<{ title: string; recipientActorIds: readonly string[]; dedupeKey?: string }> = [];
+  const sinkCalls: Array<{
+    title: string;
+    recipientActorIds: readonly string[];
+    dedupeKey?: string;
+    sourceKind: NotificationSourceKind;
+    sourceId: string;
+    fields: readonly NotificationField[];
+  }> = [];
   const sink = {
-    notify: async (input: { title: string; recipientActorIds: readonly string[]; dedupeKey?: string }) => {
+    notify: async (input: {
+      title: string;
+      recipientActorIds: readonly string[];
+      dedupeKey?: string;
+      sourceKind: NotificationSourceKind;
+      sourceId: string;
+      fields?: readonly NotificationField[];
+    }) => {
       sinkCalls.push({
         title: input.title,
         recipientActorIds: input.recipientActorIds,
         ...(input.dedupeKey === undefined ? {} : { dedupeKey: input.dedupeKey }),
+        sourceKind: input.sourceKind,
+        sourceId: input.sourceId,
+        fields: input.fields ?? [],
       });
       return {
         delivered: input.recipientActorIds.length,

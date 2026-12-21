@@ -20,6 +20,7 @@ export async function executeHumanAttempt(
       run: ctx.session.run,
       step: ctx.step,
       node,
+      expressionContext: ctx.expressionContext,
     });
     await ctx.patchAttempt({ humanTaskId: task.id });
     await ctx.patchStep({ status: 'waiting' });

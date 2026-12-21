@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { WorkflowNode } from '@harnesys/contracts';
+import type { ActorRef, WorkflowNode } from '@harnesys/contracts';
 import { WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 
@@ -18,7 +18,7 @@ describe('workflow runtime nodes', () => {
           prompt: 'Please approve',
           allowAttachments: false,
           onTimeout: 'fail',
-          assignee: { actorIds: ['00000000-0000-4000-8000-000000000001'] },
+          assignee: { actorIds: [h.actor.id] },
         },
         endNode('end', { decision: '{{ steps.approve.output.decision }}' }),
       ],
@@ -33,9 +33,16 @@ describe('workflow runtime nodes', () => {
     expect(tasks[0]).toMatchObject({ kind: 'approval', status: 'pending', pathKey: 'root/human:approve' });
     expect(h.sinkCalls[0]).toMatchObject({
       title: 'Ship it?',
-      recipientActorIds: ['00000000-0000-4000-8000-000000000001'],
+      recipientActorIds: [h.actor.id],
+      sourceKind: 'workflow_run',
+      sourceId: run.id,
       dedupeKey: `workflow-human:${run.id}:${tasks[0]?.id}`,
     });
+    expect(h.sinkCalls[0]?.fields).toEqual([
+      { label: 'Run', value: run.id },
+      { label: 'Workflow', value: WORKFLOW_ID },
+      { label: 'Task', value: tasks[0]!.id },
+    ]);
     const answered = await h.respondHumanTask.execute({
       orgId: h.orgId,
       taskId: tasks[0]!.id,
@@ -48,6 +55,108 @@ describe('workflow runtime nodes', () => {
     const events = (await h.runEvents(run.id)).map((event) => event.type);
     expect(events).toContain('human.requested');
     expect(events).toContain('human.responded');
+  });
+
+  test('human task renders title, prompt and options templates once at creation', async () => {
+    const h = createRuntimeHarness();
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        {
+          id: 'rank',
+          type: 'transform',
+          code: 'return { okCount: 2, failedCount: 1, ranked: "A, B" };',
+        },
+        {
+          id: 'confirm',
+          type: 'human',
+          kind: 'question',
+          title: 'Подтвердить разбор обращений? ({{ steps.rank.output.okCount }})',
+          prompt:
+            'Разобрано обращений: {{ steps.rank.output.okCount }}, ошибок: {{ steps.rank.output.failedCount }}. Рейтинг: {{ steps.rank.output.ranked }}',
+          options: [
+            'Принять {{ steps.rank.output.ranked }}',
+            'Отклонить ({{ steps.rank.output.failedCount }})',
+          ],
+          allowAttachments: false,
+          onTimeout: 'fail',
+        },
+        endNode('end', { answer: '{{ steps.confirm.output.answer }}' }),
+      ],
+      edges: [edge('start', 'rank'), edge('rank', 'confirm'), edge('confirm', 'end')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.driveUntil(async () => (await h.run(run.id)).status === 'waiting');
+    const tasks = await h.tasks(run.id);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]?.payload).toEqual({
+      title: 'Подтвердить разбор обращений? (2)',
+      prompt: 'Разобрано обращений: 2, ошибок: 1. Рейтинг: A, B',
+      options: ['Принять A, B', 'Отклонить (1)'],
+      allowAttachments: false,
+    });
+    expect(JSON.stringify(tasks[0]?.payload)).not.toContain('{{');
+    await h.tick();
+    const afterTick = await h.tasks(run.id);
+    expect(afterTick).toHaveLength(1);
+    expect(afterTick[0]?.id).toBe(tasks[0]?.id);
+    expect(afterTick[0]?.payload).toEqual(tasks[0]?.payload);
+  });
+
+  test('human task with agent initiator and no assignee notifies org users instead of the agent', async () => {
+    const h = createRuntimeHarness();
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        {
+          id: 'approve',
+          type: 'human',
+          kind: 'approval',
+          title: 'Approve spend?',
+          allowAttachments: false,
+          onTimeout: 'fail',
+        },
+        endNode(),
+      ],
+      edges: [edge('start', 'approve'), edge('approve', 'end')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const agentRef: ActorRef = {
+      id: 'actor-agent-1',
+      kind: 'agent',
+      displayName: 'Genie',
+      handle: null,
+      avatar: null,
+      color: null,
+      status: 'active',
+    };
+    const run = await h.launcher.launch({
+      orgId: h.orgId,
+      workflowId: WORKFLOW_ID,
+      inputs: {},
+      origin: 'api',
+      initiator: agentRef,
+      confirm: true,
+    });
+    await h.driveUntil(async () => (await h.run(run.id)).status === 'waiting');
+    const tasks = await h.tasks(run.id);
+    expect(tasks).toHaveLength(1);
+    const call = h.sinkCalls.find((entry) => entry.title === 'Approve spend?');
+    expect(call?.recipientActorIds).toEqual([h.actor.id]);
+    expect(call?.recipientActorIds).not.toContain(agentRef.id);
+    expect(call).toMatchObject({
+      sourceKind: 'workflow_run',
+      sourceId: run.id,
+      dedupeKey: `workflow-human:${run.id}:${tasks[0]?.id}`,
+    });
+    expect(call?.fields).toEqual([
+      { label: 'Run', value: run.id },
+      { label: 'Workflow', value: WORKFLOW_ID },
+      { label: 'Task', value: tasks[0]!.id },
+    ]);
   });
 
   test('wait timer survives ticks and resumes after deadline', async () => {
