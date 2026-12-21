@@ -14,7 +14,6 @@ import {
   WorkflowPanelSection,
   WorkflowStatusOverlay,
   WorkflowStepStatusBadge,
-  workflowNodeAppearance,
   workflowNodeLabel,
 } from '@/features/workflows/common';
 import { Button } from '@/shared/ui/button';
@@ -31,6 +30,7 @@ import {
 } from '../model/run-format';
 import { humanTasksForStep, pendingHumanTasks } from '../model/run-human';
 import type { RunForeachItem } from '../model/run-items';
+import { runNodeAppearance } from '../model/run-node-appearance';
 import type { RunNodeMatch } from '../model/run-overlays';
 import { WorkflowAgentExecutionSection } from './agent-execution-section';
 import { RunAttemptList } from './run-attempt-list';
@@ -39,6 +39,7 @@ import { ArtifactsSection, DefinitionSection, ItemInspector } from './run-inspec
 import { RunJsonBlock } from './run-json-block';
 import { RunStepActions } from './run-step-actions';
 import type { UseRunActionsResult } from './use-run-actions';
+import { WorkflowDecisionResultSection } from './workflow-decision-result-section';
 import { WorkflowHumanForm } from './workflow-human-form';
 
 export interface RunInspectorProps {
@@ -195,7 +196,7 @@ export function RunInspector(props: RunInspectorProps) {
   }
   const matchedSteps = match?.steps ?? [];
   const representative = pickRepresentativeStep(matchedSteps);
-  const appearance = workflowNodeAppearance(node.type);
+  const appearance = runNodeAppearance(node.type);
   const Icon = appearance.icon;
   const stepTasks = matchedSteps.flatMap((step) => humanTasksForStep(humanTasks, step));
   const pendingTasks = pendingHumanTasks(stepTasks);
@@ -275,6 +276,9 @@ export function RunInspector(props: RunInspectorProps) {
           now={now}
         />
         <DefinitionSection node={node} />
+        {node.type === 'decision' ? (
+          <WorkflowDecisionResultSection node={node} output={representative?.output} />
+        ) : null}
         {node.type === 'agent' ? (
           <WorkflowAgentExecutionSection
             orgId={orgId}

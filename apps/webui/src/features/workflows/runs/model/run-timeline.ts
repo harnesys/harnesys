@@ -6,11 +6,13 @@ import type {
   WorkflowStep,
   WorkflowStepStatus,
 } from '@harnesys/contracts';
-import {
-  isWorkflowBodyContainer,
-  type WorkflowDrillStep,
-} from '../../common';
+import { isWorkflowBodyContainer, type WorkflowDrillStep } from '../../common';
 import { drillPathKey, workflowNodeLabel } from '../../common/model/graph-drill';
+import {
+  buildDecisionTimelineSummary,
+  type DecisionTimelineSummary,
+  parseDecisionOutput,
+} from './run-decision';
 import { parseRunPathKey } from './run-paths';
 
 export interface RunTimelineEntry {
@@ -28,6 +30,7 @@ export interface RunTimelineEntry {
   childWorkflowRunId: string | null;
   depth: number;
   isContainer: boolean;
+  decisionSummary: DecisionTimelineSummary | null;
 }
 
 export interface RunTimelineTarget {
@@ -36,17 +39,31 @@ export interface RunTimelineTarget {
   nodeId: string;
 }
 
-function collectNodeLabels(graph: WorkflowGraph, labels: Map<string, string>): void {
+function collectGraphNodes(graph: WorkflowGraph, nodes: Map<string, WorkflowNode>): void {
   for (const node of graph.nodes) {
-    labels.set(node.id, workflowNodeLabel(node));
+    nodes.set(node.id, node);
     if (node.type === 'parallel') {
       for (const branch of node.branches) {
-        collectNodeLabels(branch.graph, labels);
+        collectGraphNodes(branch.graph, nodes);
       }
     } else if (node.type === 'foreach' || node.type === 'loop') {
-      collectNodeLabels(node.body, labels);
+      collectGraphNodes(node.body, nodes);
     }
   }
+}
+
+function decisionSummaryOf(
+  node: WorkflowNode | undefined,
+  output: unknown,
+): DecisionTimelineSummary | null {
+  if (node?.type !== 'decision') {
+    return null;
+  }
+  const parsed = parseDecisionOutput(output);
+  if (parsed.state !== 'ok') {
+    return null;
+  }
+  return buildDecisionTimelineSummary(node, parsed.output);
 }
 
 function durationOf(step: WorkflowStep, now: number): number | null {
@@ -57,7 +74,8 @@ function durationOf(step: WorkflowStep, now: number): number | null {
   if (Number.isNaN(start)) {
     return null;
   }
-  const end = step.settledAt === null || step.settledAt === undefined ? now : Date.parse(step.settledAt);
+  const end =
+    step.settledAt === null || step.settledAt === undefined ? now : Date.parse(step.settledAt);
   if (Number.isNaN(end)) {
     return null;
   }
@@ -81,17 +99,18 @@ export function buildRunTimeline(
   steps: readonly WorkflowStep[],
   now: number,
 ): RunTimelineEntry[] {
-  const labels = new Map<string, string>();
-  collectNodeLabels(spec.graph, labels);
+  const nodes = new Map<string, WorkflowNode>();
+  collectGraphNodes(spec.graph, nodes);
   const entries: RunTimelineEntry[] = steps.map((step) => {
     const pathSegments = parseRunPathKey(step.pathKey);
     const lastSegment = pathSegments[pathSegments.length - 1];
+    const node = nodes.get(step.nodeId);
     return {
       stepId: step.id,
       pathKey: step.pathKey,
       nodeId: step.nodeId,
       nodeType: step.nodeType,
-      label: labels.get(step.nodeId) ?? step.nodeId,
+      label: node === undefined ? step.nodeId : workflowNodeLabel(node),
       status: step.status,
       attempt: step.currentAttempt,
       startedAt: step.startedAt ?? null,
@@ -103,10 +122,12 @@ export function buildRunTimeline(
       isContainer:
         isContainerType(lastSegment?.nodeType ?? step.nodeType) &&
         lastSegment?.nodeId === step.nodeId,
+      decisionSummary: decisionSummaryOf(node, step.output),
     };
   });
   return entries.sort((left, right) => {
-    const leftTime = left.startedAt === null ? Number.POSITIVE_INFINITY : Date.parse(left.startedAt);
+    const leftTime =
+      left.startedAt === null ? Number.POSITIVE_INFINITY : Date.parse(left.startedAt);
     const rightTime =
       right.startedAt === null ? Number.POSITIVE_INFINITY : Date.parse(right.startedAt);
     const leftKey = Number.isNaN(leftTime) ? Number.POSITIVE_INFINITY : leftTime;
