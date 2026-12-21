@@ -1,10 +1,73 @@
-import type { WorkflowNode } from '@harnesys/contracts';
+import type { DecisionNode, WorkflowNode } from '@harnesys/contracts';
+import { formatDecisionModelRef } from '../model/run-decision';
 
 export interface InspectorFact {
   label: string;
   value: string;
   mono?: boolean;
   multiline?: boolean;
+}
+
+const MAX_FACT_TEXT_LENGTH = 4000;
+
+function clipFactText(value: string, maxLength = MAX_FACT_TEXT_LENGTH): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+  return `${value.slice(0, maxLength)}\n… (${value.length - maxLength} more characters)`;
+}
+
+function decisionStateValue(node: DecisionNode): string {
+  if (typeof node.state === 'string') {
+    return node.state;
+  }
+  return JSON.stringify(node.state, null, 2);
+}
+
+function decisionQuestionsValue(node: DecisionNode): string {
+  return Object.entries(node.questions)
+    .map(([qid, question]) => {
+      const lines = [`${qid} (${question.type}) — ${question.instructions}`];
+      if (question.type === 'boolean' && question.criteria !== undefined) {
+        const criteria: string[] = [];
+        if (question.criteria.true !== undefined) {
+          criteria.push(`true: ${question.criteria.true}`);
+        }
+        if (question.criteria.false !== undefined) {
+          criteria.push(`false: ${question.criteria.false}`);
+        }
+        if (criteria.length > 0) {
+          lines.push(`  ${criteria.join(' / ')}`);
+        }
+      } else if (question.type === 'choice') {
+        for (const [key, description] of Object.entries(question.criteria)) {
+          lines.push(`  ${key}: ${description}`);
+        }
+      } else if (question.type === 'score') {
+        lines.push(
+          `  ${question.criteria.map((description, index) => `${index}: ${description}`).join(', ')}`,
+        );
+      }
+      return lines.join('\n');
+    })
+    .join('\n');
+}
+
+function decisionImagesValue(node: DecisionNode): string | null {
+  if (node.images === undefined) {
+    return null;
+  }
+  const lines = [`${node.images.length} ${node.images.length === 1 ? 'image' : 'images'}`];
+  node.images.forEach((image, index) => {
+    if (image.includes('{{')) {
+      lines.push(`${index + 1}. ${clipFactText(image, 500)}`);
+      return;
+    }
+    const comma = image.indexOf(',');
+    const mime = comma > 0 ? image.slice(0, comma) : 'image';
+    lines.push(`${index + 1}. ${mime}… (${image.length} chars)`);
+  });
+  return lines.join('\n');
 }
 
 function jsonFact(label: string, value: unknown): InspectorFact | null {
@@ -45,6 +108,31 @@ function stepExecutionFacts(node: WorkflowNode): Array<InspectorFact | null> | n
         jsonFact('Workspace', node.workspace),
         node.stallMs === undefined ? null : { label: 'Stall window', value: `${node.stallMs} ms` },
       ];
+    case 'decision': {
+      const images = decisionImagesValue(node);
+      return [
+        {
+          label: 'Model',
+          value:
+            node.model === undefined
+              ? 'Org decision model (default)'
+              : formatDecisionModelRef(node.model),
+          mono: node.model !== undefined,
+        },
+        {
+          label: 'State',
+          value: clipFactText(decisionStateValue(node)),
+          mono: true,
+          multiline: true,
+        },
+        {
+          label: 'Questions',
+          value: clipFactText(decisionQuestionsValue(node)),
+          multiline: true,
+        },
+        images === null ? null : { label: 'Images', value: images, mono: true, multiline: true },
+      ];
+    }
     case 'script':
       return [
         { label: 'Command', value: node.command, mono: true, multiline: true },

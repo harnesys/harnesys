@@ -1,13 +1,15 @@
 import { ArrowUpRightIcon, SearchIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { WorkflowStepStatusBadge, workflowNodeAppearance } from '@/features/workflows/common';
+import { WorkflowStepStatusBadge } from '@/features/workflows/common';
 import { formatClockSeconds } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Input } from '@/shared/ui/input';
 import { formatRunDuration } from '../model/run-format';
+import { runNodeAppearance } from '../model/run-node-appearance';
 import type { RunTimelineEntry } from '../model/run-timeline';
 import { TimelineAgentCalls } from './run-timeline-agent-calls';
+import { TimelineDecisionSummary } from './run-timeline-decision';
 
 export interface RunTimelineViewProps {
   orgId: string;
@@ -48,7 +50,7 @@ function TimelineRow({
   onSelect: (entry: RunTimelineEntry) => void;
   onShowInGraph: (entry: RunTimelineEntry) => void;
 }) {
-  const appearance = workflowNodeAppearance(entry.nodeType);
+  const appearance = runNodeAppearance(entry.nodeType);
   const Icon = appearance.icon;
   return (
     <li
@@ -132,6 +134,7 @@ function TimelineRow({
       {entry.nodeType === 'agent' ? (
         <TimelineAgentCalls orgId={orgId} runId={runId} entry={entry} />
       ) : null}
+      {entry.nodeType === 'decision' ? <TimelineDecisionSummary entry={entry} /> : null}
     </li>
   );
 }
