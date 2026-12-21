@@ -93,4 +93,33 @@ describe('context and tool output knobs', () => {
     expect(parsed.maxConcurrentRuns).toBe(3);
     expect(toAgentDraft(parsed).maxConcurrentRuns).toBe(3);
   });
+
+  test('avatar mode and live emoji choice round-trip through the draft', () => {
+    const fields = agentFieldsFrom({
+      name: 'Coder',
+      role: 'Operator',
+      instructions: '',
+      color: 'cyan',
+      avatar: null,
+      avatarMode: 'emoji',
+      avatarEmoji: 'fox',
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(parsed.avatarMode).toBe('emoji');
+    expect(parsed.avatarEmoji).toBe('fox');
+    const draft = toAgentDraft(parsed);
+    expect(draft.avatarMode).toBe('emoji');
+    expect(draft.avatarEmoji).toBe('fox');
+  });
+
+  test('legacy agents without explicit avatar fields default to initials and the robot mascot', () => {
+    const fields = agentFieldsFrom({
+      name: 'Coder',
+      role: 'Operator',
+      instructions: '',
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(parsed.avatarMode).toBe('initials');
+    expect(parsed.avatarEmoji).toBe('robot');
+  });
 });

@@ -1,4 +1,4 @@
-import type { AgentHook } from '@harnesys/contracts';
+import type { AgentAvatarEmoji, AgentAvatarMode, AgentHook } from '@harnesys/contracts';
 import type { Edge, Node, PackAssignment, PermissionMap } from 'harnesys';
 import type { AgentGenerationSettings, PortRef, ToolOutputSettings } from './harnesys-bridge.ts';
 import type { AgentMode } from './modes.ts';
@@ -47,6 +47,8 @@ export interface AgentRecord {
   permissions?: PermissionMap | null;
   color?: string | null;
   avatar?: string | null;
+  avatarMode?: AgentAvatarMode | null;
+  avatarEmoji?: AgentAvatarEmoji | null;
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   defaultModeId?: string | null;

@@ -77,4 +77,14 @@ describe('agent config payload capabilities', () => {
     writeCapabilities(config, { capabilitiesJson: { files: {} } }, {}, true);
     expect(config).toEqual({ capabilitiesJson: {}, capabilitiesExplicit: true });
   });
+
+  test('avatar mode and live emoji choice reach the stored config', () => {
+    const config = mergeAgentConfigFromDraft(
+      { color: 'green' },
+      draft({ avatar: 'data:image/webp;base64,AAA', avatarMode: 'emoji', avatarEmoji: 'owl' }),
+    );
+    expect(config.avatarMode).toBe('emoji');
+    expect(config.avatarEmoji).toBe('owl');
+    expect(config.avatar).toBe('data:image/webp;base64,AAA');
+  });
 });

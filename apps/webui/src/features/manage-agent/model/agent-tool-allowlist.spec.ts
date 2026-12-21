@@ -74,6 +74,8 @@ function agentFixture(tools: string[] | undefined): Agent {
     sourceLevels: {},
     color: null,
     avatar: null,
+    avatarMode: 'initials',
+    avatarEmoji: 'robot',
     hooks: [],
     enabledPlugins: {},
     defaultModeId: null,

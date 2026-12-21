@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type { Thread } from '@/entities/thread';
-import { threadHeaderStatus, threadHeaderSubtitle } from './thread-header';
+import {
+  threadHeaderAvatarStatus,
+  threadHeaderStatus,
+  threadHeaderSubtitle,
+} from './thread-header';
 
 function thread(overrides: Partial<Thread> = {}): Thread {
   return {
@@ -38,6 +42,29 @@ describe('threadHeaderStatus', () => {
     );
     expect(threadHeaderStatus({ phase: 'idle', waiting: false, hasError: false }).label).toBe(
       'Idle',
+    );
+  });
+});
+
+describe('threadHeaderAvatarStatus', () => {
+  test('maps waiting, running, queued, error and idle states to mascot moods', () => {
+    expect(threadHeaderAvatarStatus({ phase: 'live', waiting: true, hasError: false })).toBe(
+      'waiting',
+    );
+    expect(threadHeaderAvatarStatus({ phase: 'parked', waiting: false, hasError: true })).toBe(
+      'waiting',
+    );
+    expect(threadHeaderAvatarStatus({ phase: 'live', waiting: false, hasError: false })).toBe(
+      'running',
+    );
+    expect(threadHeaderAvatarStatus({ phase: 'queued', waiting: false, hasError: false })).toBe(
+      'waiting',
+    );
+    expect(threadHeaderAvatarStatus({ phase: 'idle', waiting: false, hasError: true })).toBe(
+      'error',
+    );
+    expect(threadHeaderAvatarStatus({ phase: 'idle', waiting: false, hasError: false })).toBe(
+      'idle',
     );
   });
 });

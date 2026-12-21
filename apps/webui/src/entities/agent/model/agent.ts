@@ -1,9 +1,15 @@
-import type {
-  ActorRef,
-  AgentHook,
-  AgentPrimaryModel,
-  AgentSourceLevel,
-  WorkspaceRef,
+import {
+  type ActorRef,
+  AGENT_AVATAR_EMOJIS,
+  AGENT_AVATAR_MODES,
+  type AgentAvatarEmoji,
+  AgentAvatarEmojiSchema,
+  type AgentAvatarMode,
+  AgentAvatarModeSchema,
+  type AgentHook,
+  type AgentPrimaryModel,
+  type AgentSourceLevel,
+  type WorkspaceRef,
 } from '@harnesys/contracts';
 import type {
   AgentBudget,
@@ -46,6 +52,8 @@ export interface Agent {
   sourceLevels: Record<string, AgentSourceLevel>;
   color: string | null;
   avatar: string | null;
+  avatarMode: AgentAvatarMode;
+  avatarEmoji: AgentAvatarEmoji;
   hooks: AgentHook[];
   enabledPlugins: Record<string, boolean>;
   defaultModeId: string | null;
@@ -82,6 +90,8 @@ export interface AgentDraft {
   sourceLevels?: Record<string, AgentSourceLevel>;
   color?: string | null;
   avatar?: string | null;
+  avatarMode?: AgentAvatarMode | null;
+  avatarEmoji?: AgentAvatarEmoji | null;
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   defaultModeId?: string | null;
@@ -112,6 +122,10 @@ export type AgentPatch = Partial<
     | 'defaultWorkspaceRef'
     | 'executionProfileId'
     | 'modes'
+    | 'color'
+    | 'avatar'
+    | 'avatarMode'
+    | 'avatarEmoji'
   >
 >;
 export interface AgentCapabilitiesPatch {
@@ -131,6 +145,49 @@ export function isTopLevelAgent(agent: { parentId?: string | null }): boolean {
 export function topLevelAgents<T extends { parentId?: string | null }>(agents: readonly T[]): T[] {
   return agents.filter(isTopLevelAgent);
 }
+
+export function parseAgentAvatarMode(value: unknown): AgentAvatarMode | null {
+  const parsed = AgentAvatarModeSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function parseAgentAvatarEmoji(value: unknown): AgentAvatarEmoji | null {
+  const parsed = AgentAvatarEmojiSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+export function configuredAgentAvatarEmoji(value: unknown): AgentAvatarEmoji {
+  return parseAgentAvatarEmoji(value) ?? AGENT_AVATAR_EMOJIS[0];
+}
+
+/** Stored mode for an agent: an explicit valid mode, or the legacy image/initials inference. */
+export function configuredAgentAvatarMode(input: {
+  avatar?: string | null;
+  avatarMode?: string | null;
+}): AgentAvatarMode {
+  return parseAgentAvatarMode(input.avatarMode) ?? (input.avatar ? 'image' : 'initials');
+}
+
+/** Mode actually rendered: "image" without an uploaded picture falls back to initials. */
+export function resolvedAgentAvatarMode(input: {
+  avatar?: string | null;
+  avatarMode?: string | null;
+}): AgentAvatarMode {
+  const mode = configuredAgentAvatarMode(input);
+  if (mode === 'image' && !input.avatar) {
+    return 'initials';
+  }
+  return mode;
+}
+
+export {
+  AGENT_AVATAR_EMOJIS,
+  AGENT_AVATAR_MODES,
+  type AgentAvatarEmoji,
+  AgentAvatarEmojiSchema,
+  type AgentAvatarMode,
+  AgentAvatarModeSchema,
+};
 
 export function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

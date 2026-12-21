@@ -1,16 +1,27 @@
 export { entityColorClass as agentColorClass } from '@/shared/lib/entity-colors';
 export { findModelLabel } from '@/shared/lib/model-label';
 export {
+  AGENT_AVATAR_EMOJIS,
+  AGENT_AVATAR_MODES,
   AGENT_STATUSES,
   type Agent,
+  type AgentAvatarEmoji,
+  AgentAvatarEmojiSchema,
+  type AgentAvatarMode,
+  AgentAvatarModeSchema,
   type AgentCapabilitiesPatch,
   type AgentDraft,
   type AgentPatch,
   type AgentStatus,
   agentStarters,
+  configuredAgentAvatarEmoji,
+  configuredAgentAvatarMode,
   formatContextWindow,
   initialsFromName,
   isTopLevelAgent,
+  parseAgentAvatarEmoji,
+  parseAgentAvatarMode,
+  resolvedAgentAvatarMode,
   statusLabel,
   statusTone,
   topLevelAgents,
@@ -33,3 +44,4 @@ export {
   compactionMarks,
 } from './model/compaction-marks';
 export { AgentAvatar, type AgentAvatarSize, AgentRecordAvatar } from './ui/agent-avatar';
+export { AgentLiveEmoji } from './ui/agent-live-emoji';

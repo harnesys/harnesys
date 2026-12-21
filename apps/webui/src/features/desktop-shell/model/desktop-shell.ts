@@ -1,4 +1,5 @@
 import { listen } from '@tauri-apps/api/event';
+import type { AgentAvatarEmoji, AgentAvatarMode } from '@/entities/agent';
 import { env } from '@/shared/config/env';
 
 export interface AgentMenuAgentPayload {
@@ -7,6 +8,8 @@ export interface AgentMenuAgentPayload {
   role: string;
   color?: string | null;
   avatar?: string | null;
+  avatarMode?: AgentAvatarMode | null;
+  avatarEmoji?: AgentAvatarEmoji | null;
 }
 
 export interface AgentMenuOrgPayload {

@@ -1,3 +1,4 @@
+import { AgentAvatarModeSchema } from '@harnesys/contracts';
 import type { ActorPatch, ActorRecord, ActorSyncInput } from '../../domain/actor/actor.ts';
 import { type AgentRecord, isEphemeralLabAgent } from '../../domain/agent/agent.ts';
 import type { UserRecord } from '../../domain/identity/user-repository.port.ts';
@@ -10,11 +11,19 @@ export function agentActorInput(orgId: string, agent: AgentRecord): ActorSyncInp
     refId: agent.id,
     displayName: agent.name,
     handle: handleOf(agent.name),
-    avatar: typeof agent.config.avatar === 'string' ? agent.config.avatar : null,
+    avatar: agentActorAvatarOf(agent.config),
     color: typeof agent.config.color === 'string' ? agent.config.color : null,
     status: agent.status === 'archived' ? 'inactive' : 'active',
     listed: agent.parentId === null && !isEphemeralLabAgent(agent),
   };
+}
+
+function agentActorAvatarOf(config: Record<string, unknown>): string | null {
+  const mode = AgentAvatarModeSchema.safeParse(config.avatarMode);
+  if (mode.success && mode.data !== 'image') {
+    return null;
+  }
+  return typeof config.avatar === 'string' && config.avatar.length > 0 ? config.avatar : null;
 }
 
 export function userActorInput(orgId: string, user: UserRecord): ActorSyncInput {

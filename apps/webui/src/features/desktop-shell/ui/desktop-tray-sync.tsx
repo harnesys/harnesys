@@ -108,6 +108,8 @@ export function DesktopTraySync() {
               role: agent.role,
               color: client.color,
               avatar: client.avatar,
+              avatarMode: client.avatarMode,
+              avatarEmoji: client.avatarEmoji,
             };
           }),
       })),

@@ -205,6 +205,8 @@ function MentionAvatar({ option }: { option: MentionOption }) {
         initials={option.initials}
         color={option.color}
         src={option.avatar}
+        mode={option.avatarMode}
+        emoji={option.avatarEmoji}
         title={option.label}
         size="sm"
       />

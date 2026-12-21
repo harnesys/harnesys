@@ -1,6 +1,14 @@
 import { ForbiddenException } from '@harnesys/brix';
 import type { ActorRef, AgentPublic } from '@harnesys/contracts';
-import { DEFAULT_MODE_ID } from '@harnesys/contracts';
+import {
+  AGENT_AVATAR_EMOJI_CONFIG_KEY,
+  AGENT_AVATAR_EMOJIS,
+  AGENT_AVATAR_MODE_CONFIG_KEY,
+  AGENT_AVATAR_MODES,
+  AgentAvatarEmojiSchema,
+  AgentAvatarModeSchema,
+  DEFAULT_MODE_ID,
+} from '@harnesys/contracts';
 import { type ActorRecord, toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
@@ -25,6 +33,26 @@ export function assertAllowedAgentConfig(config: Record<string, unknown>): void 
   const forbiddenKey = forbiddenAgentConfigKeyOf(config);
   if (forbiddenKey !== null) {
     throw new AgentValidationException(`config contains forbidden key: ${forbiddenKey}`);
+  }
+  const avatarMode = config[AGENT_AVATAR_MODE_CONFIG_KEY];
+  if (
+    avatarMode !== undefined &&
+    avatarMode !== null &&
+    !AgentAvatarModeSchema.safeParse(avatarMode).success
+  ) {
+    throw new AgentValidationException(
+      `config.${AGENT_AVATAR_MODE_CONFIG_KEY} must be one of: ${AGENT_AVATAR_MODES.join(', ')}`,
+    );
+  }
+  const avatarEmoji = config[AGENT_AVATAR_EMOJI_CONFIG_KEY];
+  if (
+    avatarEmoji !== undefined &&
+    avatarEmoji !== null &&
+    !AgentAvatarEmojiSchema.safeParse(avatarEmoji).success
+  ) {
+    throw new AgentValidationException(
+      `config.${AGENT_AVATAR_EMOJI_CONFIG_KEY} must be one of: ${AGENT_AVATAR_EMOJIS.join(', ')}`,
+    );
   }
 }
 

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { AgentRecordAvatar } from '@/entities/agent';
 import { useAgentAnecdote } from '@/features/agent-anecdote';
+import { useAgentLiveStatus } from '@/features/desk';
 import { openAgentWindow } from '@/features/desktop-shell';
 import { openNewThread } from '@/features/switch-thread';
 import { env } from '@/shared/config/env';
@@ -38,6 +39,7 @@ export function AssistantChatHeader({
   onDragCancel,
 }: AssistantChatHeaderProps) {
   const { agent, agents, threads, thread, orgId } = useAssistantChat();
+  const agentStatus = useAgentLiveStatus(agent?.id ?? '');
   const setAgent = useAssistantChatStore((state) => state.setAgent);
   const setThread = useAssistantChatStore((state) => state.setThread);
   const pinned = useAssistantChatStore((state) => state.pinned);
@@ -67,7 +69,13 @@ export function AssistantChatHeader({
           data-testid="assistant-chat-agent-avatar"
           onClick={onAgentAvatarClick}
         >
-          <AgentRecordAvatar agent={agent} size="md" className="size-8" />
+          <AgentRecordAvatar
+            agent={agent}
+            size="md"
+            state={agentStatus}
+            animated
+            className="size-8"
+          />
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger

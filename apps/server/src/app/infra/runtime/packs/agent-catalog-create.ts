@@ -183,6 +183,12 @@ async function buildCatalogConfig(
   if (input.color !== undefined) {
     config.color = input.color;
   }
+  if (input.avatarMode !== undefined) {
+    config.avatarMode = input.avatarMode;
+  }
+  if (input.avatarEmoji !== undefined) {
+    config.avatarEmoji = input.avatarEmoji;
+  }
   if (graphNeedsModelSeed(config)) {
     const ref =
       input.model === undefined

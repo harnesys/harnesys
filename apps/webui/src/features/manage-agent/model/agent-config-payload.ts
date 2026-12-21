@@ -38,6 +38,12 @@ export function mergeAgentConfigFromDraft(
   if (draft.avatar !== undefined) {
     config.avatar = draft.avatar ?? undefined;
   }
+  if (draft.avatarMode !== undefined) {
+    config.avatarMode = draft.avatarMode ?? undefined;
+  }
+  if (draft.avatarEmoji !== undefined) {
+    config.avatarEmoji = draft.avatarEmoji ?? undefined;
+  }
   if (draft.modes !== undefined) {
     config.modesJson = draft.modes;
   }

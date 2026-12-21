@@ -1,7 +1,14 @@
 import { defaultAgentCompaction } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 import { randomUUID } from '@/shared/lib/random-uuid';
-import { type Agent, type AgentDraft, type AgentPatch, initialsFromName } from './agent';
+import {
+  type Agent,
+  type AgentDraft,
+  type AgentPatch,
+  configuredAgentAvatarEmoji,
+  configuredAgentAvatarMode,
+  initialsFromName,
+} from './agent';
 import { primaryModelOfGraph } from './agent-primary';
 
 interface AgentStore {
@@ -14,9 +21,28 @@ interface AgentStore {
   update: (agentId: string, patch: AgentPatch) => void;
   remove: (agentId: string) => void;
 }
+function avatarFieldsOf(input: {
+  avatar?: string | null;
+  avatarMode?: string | null;
+  avatarEmoji?: string | null;
+}): Pick<Agent, 'avatar' | 'avatarMode' | 'avatarEmoji'> {
+  const avatar = input.avatar ?? null;
+  return {
+    avatar,
+    avatarMode: configuredAgentAvatarMode({ avatar, avatarMode: input.avatarMode ?? null }),
+    avatarEmoji: configuredAgentAvatarEmoji(input.avatarEmoji ?? null),
+  };
+}
 function patchedAgent(agent: Agent, patch: AgentPatch, name?: string): Agent {
+  const avatar = avatarFieldsOf({
+    avatar: patch.avatar !== undefined ? patch.avatar : agent.avatar,
+    avatarMode: patch.avatarMode !== undefined ? patch.avatarMode : agent.avatarMode,
+    avatarEmoji: patch.avatarEmoji !== undefined ? patch.avatarEmoji : agent.avatarEmoji,
+  });
   return {
     ...agent,
+    ...avatar,
+    color: patch.color !== undefined ? patch.color : agent.color,
     name: name ?? agent.name,
     role: patch.role !== undefined ? patch.role.trim() || agent.role : agent.role,
     instructions: patch.instructions !== undefined ? patch.instructions.trim() : agent.instructions,
@@ -49,6 +75,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
   const now = new Date().toISOString();
   const graph = draft.graph ?? { nodes: {}, edges: [] };
   const primaryModel = primaryModelOfGraph(graph);
+  const avatar = avatarFieldsOf(draft);
   return {
     id: randomUUID(),
     orgId,
@@ -74,7 +101,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     sharedSourceIds: draft.sharedSourceIds ?? [],
     sourceLevels: draft.sourceLevels ?? {},
     color: draft.color ?? null,
-    avatar: draft.avatar ?? null,
+    ...avatar,
     hooks: draft.hooks ?? [],
     enabledPlugins: draft.enabledPlugins ?? {},
     defaultModeId: draft.defaultModeId ?? null,

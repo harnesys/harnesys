@@ -1,4 +1,5 @@
 import { issueCode } from '@harnesys/studio-shared';
+import type { AgentStatus } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 import type { RunPhase } from '@/features/send-message';
 import { relativeTimeText } from '@/shared/lib/relative-time';
@@ -42,6 +43,30 @@ export function threadHeaderStatus({
     };
   }
   return { label: 'Idle', className: 'text-muted-foreground' };
+}
+
+export function threadHeaderAvatarStatus({
+  phase,
+  waiting,
+  hasError,
+}: {
+  phase: RunPhase;
+  waiting: boolean;
+  hasError: boolean;
+}): AgentStatus {
+  if (waiting || phase === 'parked') {
+    return 'waiting';
+  }
+  if (phase === 'live') {
+    return 'running';
+  }
+  if (phase === 'queued') {
+    return 'waiting';
+  }
+  if (hasError) {
+    return 'error';
+  }
+  return 'idle';
 }
 
 export function threadHeaderSubtitle({

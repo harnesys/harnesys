@@ -27,6 +27,8 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
     modes: draft.modes ?? [],
     color: draft.color !== undefined ? draft.color : current.color,
     avatar: draft.avatar !== undefined ? draft.avatar : current.avatar,
+    avatarMode: draft.avatarMode !== undefined ? draft.avatarMode : current.avatarMode,
+    avatarEmoji: draft.avatarEmoji !== undefined ? draft.avatarEmoji : current.avatarEmoji,
     permissions: draft.permissions !== undefined ? draft.permissions : current.permissions,
   });
   const record = await updateAgentInOrg(orgId, agentId, {

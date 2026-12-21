@@ -114,6 +114,10 @@ struct AgentMenuAgent {
     color: Option<String>,
     #[serde(default)]
     avatar: Option<String>,
+    #[serde(default)]
+    avatar_mode: Option<String>,
+    #[serde(default)]
+    avatar_emoji: Option<String>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

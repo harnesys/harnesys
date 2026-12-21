@@ -1,0 +1,239 @@
+@keyframes agent-live-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.025);
+  }
+}
+
+@keyframes agent-live-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  93% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes agent-live-antenna-sway {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(5deg);
+  }
+}
+
+@keyframes agent-live-orb-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes agent-live-bob {
+  0%,
+  100% {
+    transform: translateY(0.55px);
+  }
+  50% {
+    transform: translateY(-0.75px);
+  }
+}
+
+@keyframes agent-live-scan {
+  0%,
+  100% {
+    transform: translateX(-1.9px);
+  }
+  50% {
+    transform: translateX(1.9px);
+  }
+}
+
+@keyframes agent-live-antenna-fast {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes agent-live-orb-fast {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.22);
+    opacity: 1;
+  }
+}
+
+@keyframes agent-live-tilt {
+  0%,
+  100% {
+    transform: translateY(0.3px) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-0.5px) rotate(2deg);
+  }
+}
+
+@keyframes agent-live-look-up {
+  0%,
+  100% {
+    transform: translate(0.9px, -1.55px);
+  }
+  50% {
+    transform: translate(-0.9px, -1.95px);
+  }
+}
+
+@keyframes agent-live-antenna-wait {
+  0%,
+  100% {
+    transform: rotate(4deg);
+  }
+  50% {
+    transform: rotate(13deg);
+  }
+}
+
+@keyframes agent-live-shake {
+  0%,
+  78%,
+  100% {
+    transform: translateX(0);
+  }
+  82% {
+    transform: translateX(-1.15px);
+  }
+  86% {
+    transform: translateX(1.15px);
+  }
+  90% {
+    transform: translateX(-0.75px);
+  }
+  94% {
+    transform: translateX(0.75px);
+  }
+}
+
+@keyframes agent-live-antenna-droop {
+  0%,
+  100% {
+    transform: rotate(22deg);
+  }
+  50% {
+    transform: rotate(27deg);
+  }
+}
+
+@keyframes agent-live-orb-dim {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes agent-live-antenna-sleep {
+  0%,
+  100% {
+    transform: rotate(30deg);
+  }
+  50% {
+    transform: rotate(34deg);
+  }
+}
+
+@keyframes agent-live-tentacles-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes agent-live-tentacles-fast {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  33% {
+    transform: rotate(2deg);
+  }
+  66% {
+    transform: rotate(7deg);
+  }
+}
+
+@keyframes agent-live-tentacles-wait {
+  0%,
+  100% {
+    transform: rotate(5deg);
+  }
+  50% {
+    transform: rotate(12deg);
+  }
+}
+
+@keyframes agent-live-limb-sway {
+  0%,
+  100% {
+    transform: rotate(-5deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes agent-live-limb-fast {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+}
+
+@keyframes agent-live-limb-sleep {
+  0%,
+  100% {
+    transform: rotate(-2deg);
+  }
+  50% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes agent-live-twinkle {
+  0%,
+  100% {
+    transform: scale(0.88);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.7;
+  }
+}

@@ -1,4 +1,4 @@
-import { ENTITY_COLOR_NAMES } from '@harnesys/contracts';
+import { AGENT_AVATAR_EMOJIS, AGENT_AVATAR_MODES, ENTITY_COLOR_NAMES } from '@harnesys/contracts';
 import type { AgentDefinition, AgentModelRef } from '../../domain/agent-definition.ts';
 import { primaryModelRefOfGraph } from '../../domain/agent-graph-model.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
@@ -83,6 +83,8 @@ export async function agentListEntry(input: AgentListEntryInput): Promise<Record
     ...(withInstructions ? { instructions: row.instructions } : {}),
     ...agentCapabilityFields(def),
     ...(row.color !== undefined ? { color: row.color } : {}),
+    ...(row.avatarMode !== undefined ? { avatarMode: row.avatarMode } : {}),
+    ...(row.avatarEmoji !== undefined ? { avatarEmoji: row.avatarEmoji } : {}),
     level: rowLevel(row),
     ...(row.parentId ? { parent: parentNames.get(row.parentId) ?? row.parentId } : {}),
   };
@@ -94,7 +96,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
     tool('agents_list', {
       group: 'agents',
       description:
-        "List agents available to you, split into top-level agents and your own subagents: returns { agents, subagents, otherSubagents? }. Each row: {id, name, role, tools (the agent's tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, hooks?, budget?, permissions, model? (default graph node) {provider, model, effort?}, color?, level top|delegate|plugin, parent?}. By default returns top-level org agents in agents and only your own subagents in subagents; subagents of other agents are never shown. scope: 'org' loads only top-level agents, 'subagents' loads only your own subagents, and 'all' additionally returns subagents of other agents under otherSubagents (explicit opt-in; has parent names). instructions are omitted unless verbose: true or a role/name filter (exact match; role is not unique) isolates one agent across the returned groups. permissions are read-only here: patch them via agents_update (requires user approval) or the project UI; hooks too. Call it before agents_create to reuse an existing agent. Spawned children are one-shot with no interactive user: judge fit by tools/model before agents_spawn. tools_catalog shows the exact tool names before you assign them.",
+        "List agents available to you, split into top-level agents and your own subagents: returns { agents, subagents, otherSubagents? }. Each row: {id, name, role, tools (the agent's tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, hooks?, budget?, permissions, model? (default graph node) {provider, model, effort?}, color?, avatarMode? (image|emoji|initials), avatarEmoji? (robot|cat|ghost|alien|blob|owl|jelly|fox), level top|delegate|plugin, parent?}. By default returns top-level org agents in agents and only your own subagents in subagents; subagents of other agents are never shown. scope: 'org' loads only top-level agents, 'subagents' loads only your own subagents, and 'all' additionally returns subagents of other agents under otherSubagents (explicit opt-in; has parent names). instructions are omitted unless verbose: true or a role/name filter (exact match; role is not unique) isolates one agent across the returned groups. permissions are read-only here: patch them via agents_update (requires user approval) or the project UI; hooks too. Call it before agents_create to reuse an existing agent. Spawned children are one-shot with no interactive user: judge fit by tools/model before agents_spawn. tools_catalog shows the exact tool names before you assign them.",
       input: {
         type: 'object',
         properties: {
@@ -204,6 +206,17 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
             type: 'string',
             description: `Optional avatar color, one of: ${ENTITY_COLOR_NAMES.join(', ')} (same palette as the user interface swatches).`,
           },
+          avatarMode: {
+            type: 'string',
+            enum: [...AGENT_AVATAR_MODES],
+            description:
+              'Optional avatar style: image (uploaded picture), emoji (built-in live emoji mascot that reacts to agent state), or initials. Defaults to initials without an uploaded image.',
+          },
+          avatarEmoji: {
+            type: 'string',
+            enum: [...AGENT_AVATAR_EMOJIS],
+            description: `Optional live emoji mascot: ${AGENT_AVATAR_EMOJIS.join(', ')}.`,
+          },
           model: AGENT_MODEL_INPUT,
           permissions: {
             type: 'object',
@@ -282,6 +295,17 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           color: {
             type: 'string',
             description: `Optional avatar color, one of: ${ENTITY_COLOR_NAMES.join(', ')} (same palette as the user interface swatches).`,
+          },
+          avatarMode: {
+            type: 'string',
+            enum: [...AGENT_AVATAR_MODES],
+            description:
+              'Optional avatar style: image (uploaded picture), emoji (built-in live emoji mascot that reacts to agent state), or initials. Defaults to initials without an uploaded image.',
+          },
+          avatarEmoji: {
+            type: 'string',
+            enum: [...AGENT_AVATAR_EMOJIS],
+            description: `Optional live emoji mascot: ${AGENT_AVATAR_EMOJIS.join(', ')}.`,
           },
         },
         required: ['name', 'role', 'instructions', 'tools'],

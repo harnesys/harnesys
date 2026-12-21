@@ -1,5 +1,6 @@
 import type { AgentCatalogPatch } from 'harnesys';
 import {
+  assertAllowedAgentConfig,
   stripHookConfig,
   validateDefaultModeId,
 } from '../../../application/agents/agent.helpers.ts';
@@ -10,6 +11,7 @@ import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset
 const OWNER_CONFIG_KEYS: Record<string, string> = {
   permissionsJson: 'permissions',
   permissions: 'permissions',
+
   capabilitiesJson: 'packs',
   capabilities: 'packs',
   capabilitiesExplicit: 'packs',
@@ -42,6 +44,7 @@ export function buildConfigPatch(
   }
   if (patch.config !== undefined) {
     assertNoOwnerConfigKeys(patch.config);
+    assertAllowedAgentConfig(patch.config);
     config = {
       ...(config ?? agent.config),
       ...stripHookConfig(patch.config),

@@ -1,6 +1,6 @@
 import { MessagesSquareIcon, SquareKanbanIcon, UserRoundIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
-import { type Agent, AgentRecordAvatar } from '@/entities/agent';
+import { type Agent, AgentRecordAvatar, type AgentStatus } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, useThreadStore, viewerMutedIn } from '@/entities/thread';
 import { useAgentAnecdote } from '@/features/agent-anecdote';
@@ -22,7 +22,11 @@ import { ChannelIcon } from '@/shared/ui/icon';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { toast } from '@/shared/ui/toast';
 import { UserAvatar } from '@/shared/ui/user-avatar';
-import { threadHeaderStatus, threadHeaderSubtitle } from '../model/thread-header';
+import {
+  threadHeaderAvatarStatus,
+  threadHeaderStatus,
+  threadHeaderSubtitle,
+} from '../model/thread-header';
 import { ThreadHeaderMenu } from './thread-header-menu';
 
 export function ThreadHeader({
@@ -44,11 +48,13 @@ export function ThreadHeader({
   const deleteThread = useThreadDeleteAction();
   const toggleArchive = useThreadArchiveAction();
   const archived = (thread.archivedAt ?? null) !== null;
+  const hasError = thread.lastError !== null && thread.lastError !== undefined;
   const status = threadHeaderStatus({
     phase,
     waiting,
-    hasError: thread.lastError !== null && thread.lastError !== undefined,
+    hasError,
   });
+  const avatarState = threadHeaderAvatarStatus({ phase, waiting, hasError });
   const subtitle = threadHeaderSubtitle({
     thread,
     agentName: agent?.name ?? null,
@@ -124,6 +130,7 @@ export function ThreadHeader({
           thread={thread}
           agent={agent}
           viewerActorId={viewerActorId}
+          avatarState={avatarState}
           onAgentAvatarClick={onAgentAvatarClick}
         />
       }
@@ -190,11 +197,13 @@ function ThreadHeaderIcon({
   thread,
   agent,
   viewerActorId,
+  avatarState,
   onAgentAvatarClick,
 }: {
   thread: Thread;
   agent: Agent | null;
   viewerActorId: string | null;
+  avatarState: AgentStatus;
   onAgentAvatarClick: () => void;
 }) {
   if (thread.kind === 'group') {
@@ -240,6 +249,8 @@ function ThreadHeaderIcon({
         <AgentRecordAvatar
           agent={agent}
           title={agent.name}
+          state={avatarState}
+          animated
           className="size-7 rounded-lg text-[11px]"
         />
       </button>

@@ -210,7 +210,7 @@ function AssistantChatSurface() {
             aria-hidden="true"
           />
           {agent ? (
-            <AgentRecordAvatar agent={agent} size="md" className="size-9" />
+            <AgentRecordAvatar agent={agent} size="md" state={status} animated className="size-9" />
           ) : (
             <SparklesIcon className="size-5 text-muted-foreground" />
           )}

@@ -14,7 +14,12 @@ import {
   type ToolOutputSettings,
 } from '@harnesys/studio-shared';
 import type { Edge, Node, PermissionMap } from 'harnesys';
-import { type Agent, initialsFromName } from './agent';
+import {
+  type Agent,
+  configuredAgentAvatarEmoji,
+  configuredAgentAvatarMode,
+  initialsFromName,
+} from './agent';
 import { primaryModelOfGraph } from './agent-primary';
 
 export function toClientAgent(record: AgentRecord): Agent {
@@ -46,6 +51,11 @@ export function toClientAgent(record: AgentRecord): Agent {
     sourceLevels: {},
     color: record.color ?? null,
     avatar: record.avatar ?? null,
+    avatarMode: configuredAgentAvatarMode({
+      avatar: record.avatar ?? null,
+      avatarMode: record.avatarMode ?? null,
+    }),
+    avatarEmoji: configuredAgentAvatarEmoji(record.avatarEmoji ?? null),
     hooks: record.hooks ?? [],
     enabledPlugins: record.enabledPlugins ?? {},
     defaultModeId: record.defaultModeId ?? null,
@@ -64,6 +74,7 @@ export function toClientAgent(record: AgentRecord): Agent {
 export function toClientAgentFromPublic(record: AgentPublic): Agent {
   const config = record.config ?? {};
   const capabilities = capabilityStateOf(config);
+  const avatar = typeof config.avatar === 'string' ? config.avatar : null;
   return {
     id: record.id,
     orgId: record.orgId,
@@ -92,7 +103,12 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     sharedSourceIds: record.sharedSourceIds ?? [],
     sourceLevels: sanitizeLevels(record.sourceLevels),
     color: typeof config.color === 'string' ? config.color : null,
-    avatar: typeof config.avatar === 'string' ? config.avatar : null,
+    avatar,
+    avatarMode: configuredAgentAvatarMode({
+      avatar,
+      avatarMode: typeof config.avatarMode === 'string' ? config.avatarMode : null,
+    }),
+    avatarEmoji: configuredAgentAvatarEmoji(config.avatarEmoji),
     hooks: record.hooks ?? [],
     enabledPlugins: record.enabledPlugins ?? {},
     defaultModeId: record.defaultModeId,

@@ -1,4 +1,4 @@
-import type { Agent } from '@/entities/agent';
+import type { Agent, AgentAvatarEmoji, AgentAvatarMode } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 
 export type MentionKind = 'agent' | 'user';
@@ -11,6 +11,8 @@ export interface MentionOption {
   initials: string;
   color: string | null;
   avatar: string | null;
+  avatarMode: AgentAvatarMode | null;
+  avatarEmoji: AgentAvatarEmoji | null;
 }
 
 const MAX_MENTIONS = 8;
@@ -72,6 +74,8 @@ export function threadMentionOptions(
       initials: agent?.initials ?? initialsOf(actor.displayName),
       color: actor.color ?? agent?.color ?? null,
       avatar: agent?.avatar ?? actor.avatar,
+      avatarMode: agent?.avatarMode ?? null,
+      avatarEmoji: agent?.avatarEmoji ?? null,
     };
   });
 }

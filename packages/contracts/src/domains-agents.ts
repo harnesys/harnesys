@@ -1,5 +1,13 @@
 export {
+  AGENT_AVATAR_EMOJI_CONFIG_KEY,
+  AGENT_AVATAR_EMOJIS,
+  AGENT_AVATAR_MODE_CONFIG_KEY,
+  AGENT_AVATAR_MODES,
   AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY,
+  type AgentAvatarEmoji,
+  AgentAvatarEmojiSchema,
+  type AgentAvatarMode,
+  AgentAvatarModeSchema,
   AgentConfigSchema,
   type AgentLevel,
   AgentLevelSchema,

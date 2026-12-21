@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { AgentAvatar, initialsFromName } from '@/entities/agent';
+import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
 import {
   deciderLabel,
   type InboxApprovalRecord,
@@ -86,18 +86,32 @@ function ApprovalMeta({
   agentName: string | null;
 }) {
   const timeZone = useOrgTimeZone();
+  const agent = useAgentStore((state) => state.byId(approval.agentId));
+  let avatar: ReactNode = null;
+  if (agent) {
+    avatar = (
+      <AgentRecordAvatar
+        agent={agent}
+        size="sm"
+        title={agent.name}
+        className="size-[18px] text-[7px]"
+      />
+    );
+  } else if (agentName) {
+    avatar = (
+      <AgentAvatar
+        initials={initialsFromName(agentName)}
+        color={null}
+        size="sm"
+        title={agentName}
+        className="size-[18px] text-[7px]"
+      />
+    );
+  }
   return (
     <>
       <span className="inline-flex min-w-0 items-center gap-1.5 text-foreground/80">
-        {agentName ? (
-          <AgentAvatar
-            initials={initialsFromName(agentName)}
-            color={null}
-            size="sm"
-            title={agentName}
-            className="size-[18px] text-[7px]"
-          />
-        ) : null}
+        {avatar}
         <span className="truncate font-medium">
           {agentName ?? `${approval.agentId.slice(0, 8)}…`}
         </span>

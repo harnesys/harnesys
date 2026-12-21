@@ -13,6 +13,7 @@ import type {
   AgentsCatalogPort,
   PackInventoryGroup,
 } from '../../ports/agents-catalog.ts';
+import { parseAgentAvatarEmoji, parseAgentAvatarMode } from './agent-avatar.ts';
 import { parseAgentColor } from './agent-color.ts';
 
 interface CreateInputRaw {
@@ -98,14 +99,23 @@ export function prepareCreateInput(
   packs: Record<string, PackAssignment | null>,
   parentId?: string,
 ): PreparedCreateInput {
-  const check = parseAgentColor(raw.color);
+  const colorCheck = parseAgentColor(raw.color);
+  const avatarModeCheck = parseAgentAvatarMode(raw.avatarMode);
+  const avatarEmojiCheck = parseAgentAvatarEmoji(raw.avatarEmoji);
   const next: AgentCatalogCreateInput = {
     ...raw,
     packs,
     ...(parentId !== undefined ? { parentId } : {}),
-    ...(check.color !== undefined ? { color: check.color } : {}),
+    ...(colorCheck.color !== undefined ? { color: colorCheck.color } : {}),
+    ...(avatarModeCheck.avatarMode !== undefined ? { avatarMode: avatarModeCheck.avatarMode } : {}),
+    ...(avatarEmojiCheck.avatarEmoji !== undefined
+      ? { avatarEmoji: avatarEmojiCheck.avatarEmoji }
+      : {}),
   };
-  return { input: next, error: check.error };
+  return {
+    input: next,
+    error: colorCheck.error ?? avatarModeCheck.error ?? avatarEmojiCheck.error,
+  };
 }
 
 export interface PrepareToolCreateInput {

@@ -1,4 +1,5 @@
 import { ConflictException } from '@harnesys/brix';
+import { AgentAvatarEmojiSchema, AgentAvatarModeSchema } from '@harnesys/contracts';
 import type {
   AgentCatalogCreated,
   AgentCatalogCreateInput,
@@ -81,14 +82,20 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
       }
       return true;
     });
-    const base = rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      role: row.role,
-      instructions: row.instructions,
-      parentId: row.parentId,
-      ...(typeof row.config.color === 'string' ? { color: row.config.color } : {}),
-    }));
+    const base = rows.map((row) => {
+      const avatarMode = AgentAvatarModeSchema.safeParse(row.config.avatarMode);
+      const avatarEmoji = AgentAvatarEmojiSchema.safeParse(row.config.avatarEmoji);
+      return {
+        id: row.id,
+        name: row.name,
+        role: row.role,
+        instructions: row.instructions,
+        parentId: row.parentId,
+        ...(typeof row.config.color === 'string' ? { color: row.config.color } : {}),
+        ...(avatarMode.success ? { avatarMode: avatarMode.data } : {}),
+        ...(avatarEmoji.success ? { avatarEmoji: avatarEmoji.data } : {}),
+      };
+    });
     const plugin = await this.enabledPluginAgents(scope);
     return [...base, ...plugin.map(toPluginSummary)];
   }

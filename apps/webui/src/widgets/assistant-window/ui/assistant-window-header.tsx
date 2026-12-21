@@ -73,6 +73,8 @@ export function AssistantWindowHeader({
         role: agent.role,
         color: agent.color,
         avatar: agent.avatar,
+        avatarMode: agent.avatarMode,
+        avatarEmoji: agent.avatarEmoji,
       };
       const existing = base.find((entry) => entry.orgId === orgId);
       if (existing) {
@@ -160,6 +162,8 @@ export function AssistantWindowHeader({
                           initials={initialsFromName(item.name)}
                           color={item.color ?? null}
                           src={item.avatar ?? null}
+                          mode={item.avatarMode ?? null}
+                          emoji={item.avatarEmoji ?? null}
                           size="sm"
                           className="size-4"
                         />

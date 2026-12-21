@@ -1,0 +1,265 @@
+.agent-live-emoji {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  perspective: 14em;
+}
+
+.agent-live-emoji__stage,
+.agent-live-emoji__rig {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+}
+
+.agent-live-emoji__stage {
+  transform: rotateX(var(--agent-tilt-x, 0deg)) rotateY(var(--agent-tilt-y, 0deg));
+}
+
+.agent-live-emoji--animated .agent-live-emoji__stage,
+.agent-live-emoji--animated .agent-live-emoji__rig {
+  will-change: transform;
+}
+
+.agent-live-emoji__layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+
+.agent-live-emoji__layer--back {
+  transform: translateZ(-0.38em);
+}
+
+.agent-live-emoji__layer--mid {
+  transform: translateZ(0);
+}
+
+.agent-live-emoji__layer--face {
+  transform: translateZ(0.3em);
+}
+
+.agent-live-emoji__layer--front {
+  transform: translateZ(0.55em);
+}
+
+.agent-live-emoji__gloss {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle at 32% 25%, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 46%);
+  opacity: 0.7;
+  transform: translate3d(var(--agent-gloss-x, 0em), var(--agent-gloss-y, 0em), 0.6em);
+}
+
+.agent-live-emoji__ground-shadow {
+  fill: currentColor;
+  opacity: 0.14;
+}
+
+.agent-live-emoji__shell,
+.agent-live-emoji__soft {
+  fill: currentColor;
+  fill-opacity: 0.16;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linejoin: round;
+}
+
+.agent-live-emoji__shell {
+  stroke-width: 1.35;
+}
+
+.agent-live-emoji__solid {
+  fill: currentColor;
+}
+
+.agent-live-emoji__head-oval {
+  fill: currentColor;
+  fill-opacity: 0.14;
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.agent-live-emoji__line-soft,
+.agent-live-emoji__beak-open {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.65;
+}
+
+.agent-live-emoji__beak-open {
+  fill: currentColor;
+  fill-opacity: 0.2;
+  opacity: 0.9;
+  stroke-width: 1.4;
+}
+
+.agent-live-emoji__eye-disc {
+  fill: currentColor;
+  fill-opacity: 0.1;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+.agent-live-emoji__seam,
+.agent-live-emoji__ear-line,
+.agent-live-emoji__shine,
+.agent-live-emoji__stem,
+.agent-live-emoji__mouth,
+.agent-live-emoji__lid,
+.agent-live-emoji__lid-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-live-emoji__seam {
+  stroke-width: 1.2;
+  opacity: 0.7;
+}
+
+.agent-live-emoji__badge {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  opacity: 0.75;
+}
+
+.agent-live-emoji__badge-dot {
+  fill: currentColor;
+  opacity: 0.9;
+}
+
+.agent-live-emoji__ear {
+  fill: currentColor;
+  fill-opacity: 0.5;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.agent-live-emoji__ear-line {
+  stroke-width: 1.3;
+  opacity: 0.95;
+}
+
+.agent-live-emoji__head {
+  fill: currentColor;
+  fill-opacity: 0.14;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.agent-live-emoji__shine {
+  stroke-width: 1.1;
+  opacity: 0.45;
+}
+
+.agent-live-emoji__sclera {
+  fill: currentColor;
+  fill-opacity: 0.08;
+  stroke: currentColor;
+  stroke-width: 1.55;
+}
+
+.agent-live-emoji__iris-outer {
+  fill: currentColor;
+  fill-opacity: 0.42;
+}
+
+.agent-live-emoji__iris-inner {
+  fill: currentColor;
+  opacity: 0.92;
+}
+
+.agent-live-emoji__glint,
+.agent-live-emoji__orb-glint {
+  fill: #fff;
+  fill-opacity: 0.85;
+}
+
+.agent-live-emoji__lid {
+  stroke-width: 1.8;
+  opacity: 0.9;
+}
+
+.agent-live-emoji__lid-line {
+  stroke-width: 1.8;
+}
+
+.agent-live-emoji__cheek {
+  fill: currentColor;
+  opacity: 0.32;
+}
+
+.agent-live-emoji__mouth {
+  stroke-width: 1.6;
+}
+
+.agent-live-emoji__mouth-o {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+}
+
+.agent-live-emoji__stem {
+  stroke-width: 1.45;
+}
+
+.agent-live-emoji__orb {
+  fill: currentColor;
+  opacity: 0.9;
+}
+
+.agent-live-emoji__sparkles {
+  fill: currentColor;
+  opacity: 0.45;
+}
+
+.agent-live-emoji__eye,
+.agent-live-emoji__iris,
+.agent-live-emoji__orb {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.agent-live-emoji__antenna,
+.agent-live-emoji__tentacles,
+.agent-live-emoji__sparkles,
+.agent-live-emoji__tail,
+.agent-live-emoji__tail-flip {
+  transform-box: fill-box;
+}
+
+.agent-live-emoji__antenna {
+  transform-origin: 50% 100%;
+}
+
+.agent-live-emoji__tentacles {
+  transform-origin: 50% 0%;
+}
+
+.agent-live-emoji__sparkles {
+  transform-origin: center;
+}
+
+.agent-live-emoji__tail {
+  transform-origin: 15% 85%;
+}
+
+.agent-live-emoji__tail-flip {
+  transform-origin: 85% 85%;
+}

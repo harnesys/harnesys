@@ -24,6 +24,8 @@ export function agentDraftFromPreset(preset: AgentPresetRecord): Agent {
     instructions: preset.instructions,
     color: preset.color ?? null,
     avatar: null,
+    avatarMode: 'initials',
+    avatarEmoji: 'robot',
     generation: null,
     toolOutput: null,
     budget: preset.budget ?? null,

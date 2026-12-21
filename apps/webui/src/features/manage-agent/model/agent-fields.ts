@@ -1,4 +1,12 @@
-import { type ActorRef, type WorkspaceRef, WorkspaceRefSchema } from '@harnesys/contracts';
+import {
+  type ActorRef,
+  type AgentAvatarEmoji,
+  AgentAvatarEmojiSchema,
+  type AgentAvatarMode,
+  AgentAvatarModeSchema,
+  type WorkspaceRef,
+  WorkspaceRefSchema,
+} from '@harnesys/contracts';
 import type {
   AgentBudget,
   AgentGenerationSettings,
@@ -7,6 +15,7 @@ import type {
 } from '@harnesys/studio-shared';
 import type { PermissionMap } from 'harnesys';
 import { z } from 'zod';
+import { configuredAgentAvatarEmoji, configuredAgentAvatarMode } from '@/entities/agent';
 import { generationSettingsOf } from './agent-generation-settings';
 import { agentModesSchema, fieldsToMode, modeToFields } from './agent-mode-fields';
 
@@ -80,6 +89,8 @@ export const agentFieldsSchema = z.object({
     .optional(),
   color: z.string().nullable().optional(),
   avatar: z.string().nullable().optional(),
+  avatarMode: AgentAvatarModeSchema,
+  avatarEmoji: AgentAvatarEmojiSchema,
   memoryPolicy: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 export type AgentFieldsInput = z.input<typeof agentFieldsSchema>;
@@ -139,6 +150,8 @@ export function emptyAgentFields(): AgentFieldsInput {
     permissions: null,
     color: null,
     avatar: null,
+    avatarMode: 'initials',
+    avatarEmoji: 'robot',
     memoryPolicy: null,
   };
 }
@@ -161,6 +174,8 @@ export function agentFieldsFrom(agent: {
   permissions?: PermissionMap | null;
   color?: string | null;
   avatar?: string | null;
+  avatarMode?: string | null;
+  avatarEmoji?: string | null;
   memoryPolicy?: Record<string, unknown> | null;
   maxConcurrentRuns?: number | null;
 }): AgentFieldsInput {
@@ -179,6 +194,11 @@ export function agentFieldsFrom(agent: {
     permissions: agent.permissions ?? null,
     color: agent.color ?? null,
     avatar: agent.avatar ?? null,
+    avatarMode: configuredAgentAvatarMode({
+      avatar: agent.avatar ?? null,
+      avatarMode: agent.avatarMode ?? null,
+    }),
+    avatarEmoji: configuredAgentAvatarEmoji(agent.avatarEmoji ?? null),
     memoryPolicy: agent.memoryPolicy ?? null,
     temperature: '',
     topP: '',
@@ -234,6 +254,8 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   permissions: PermissionMap | null;
   color: string | null;
   avatar: string | null;
+  avatarMode: AgentAvatarMode;
+  avatarEmoji: AgentAvatarEmoji;
   memoryPolicy: Record<string, unknown> | null;
   maxConcurrentRuns: number | null;
 } {
@@ -286,6 +308,8 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     permissions: values.permissions ?? null,
     color: values.color ?? null,
     avatar: values.avatar ?? null,
+    avatarMode: values.avatarMode,
+    avatarEmoji: values.avatarEmoji,
     memoryPolicy: values.memoryPolicy ?? null,
     maxConcurrentRuns: values.maxConcurrentRuns ?? null,
   };

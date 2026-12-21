@@ -1,5 +1,7 @@
 import type {
   ActorRef,
+  AgentAvatarEmoji,
+  AgentAvatarMode,
   CreateModePresetBody,
   ModePresetPublic,
   UpdateModePresetBody,
@@ -34,6 +36,8 @@ export interface AgentCatalogSummary {
   instructions: string;
   parentId?: string | null;
   color?: string;
+  avatarMode?: AgentAvatarMode;
+  avatarEmoji?: AgentAvatarEmoji;
   plugin?: boolean;
 }
 export interface AgentCatalogDefinition {
@@ -55,6 +59,8 @@ export interface AgentCatalogCreateInput {
   parentId?: string;
   permissions?: PermissionMap;
   color?: string;
+  avatarMode?: AgentAvatarMode;
+  avatarEmoji?: AgentAvatarEmoji;
   modeId?: string;
 }
 export interface AgentCatalogModel {

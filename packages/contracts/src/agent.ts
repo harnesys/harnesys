@@ -14,6 +14,27 @@ export const AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY = 'maxConcurrentRuns';
 
 export const AgentMaxConcurrentRunsSchema = z.number().int().positive();
 
+export const AGENT_AVATAR_MODE_CONFIG_KEY = 'avatarMode';
+export const AGENT_AVATAR_EMOJI_CONFIG_KEY = 'avatarEmoji';
+
+export const AGENT_AVATAR_MODES = ['image', 'emoji', 'initials'] as const;
+export const AGENT_AVATAR_EMOJIS = [
+  'robot',
+  'cat',
+  'ghost',
+  'alien',
+  'blob',
+  'owl',
+  'jelly',
+  'fox',
+] as const;
+
+export const AgentAvatarModeSchema = z.enum(AGENT_AVATAR_MODES);
+export type AgentAvatarMode = z.infer<typeof AgentAvatarModeSchema>;
+
+export const AgentAvatarEmojiSchema = z.enum(AGENT_AVATAR_EMOJIS);
+export type AgentAvatarEmoji = z.infer<typeof AgentAvatarEmojiSchema>;
+
 function validateForbiddenConfigKeys(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
   for (const key of Object.keys(config)) {
     if (!isForbiddenEvalLabConfigKey(key)) {
@@ -27,8 +48,36 @@ function validateForbiddenConfigKeys(config: Record<string, unknown>, ctx: z.Ref
   }
 }
 
+function validateAvatarConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  const avatarMode = config[AGENT_AVATAR_MODE_CONFIG_KEY];
+  if (
+    avatarMode !== undefined &&
+    avatarMode !== null &&
+    !AgentAvatarModeSchema.safeParse(avatarMode).success
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [AGENT_AVATAR_MODE_CONFIG_KEY],
+      message: `avatarMode must be one of: ${AGENT_AVATAR_MODES.join(', ')}`,
+    });
+  }
+  const avatarEmoji = config[AGENT_AVATAR_EMOJI_CONFIG_KEY];
+  if (
+    avatarEmoji !== undefined &&
+    avatarEmoji !== null &&
+    !AgentAvatarEmojiSchema.safeParse(avatarEmoji).success
+  ) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [AGENT_AVATAR_EMOJI_CONFIG_KEY],
+      message: `avatarEmoji must be one of: ${AGENT_AVATAR_EMOJIS.join(', ')}`,
+    });
+  }
+}
+
 function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
   validateForbiddenConfigKeys(config, ctx);
+  validateAvatarConfig(config, ctx);
   for (const key of COMPACTION_CONFIG_KEYS) {
     const raw = config[key];
     if (raw === undefined || raw === null) {
