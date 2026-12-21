@@ -20,6 +20,7 @@ import { formatWorkflowDuration, workflowStepStatusVisual } from '../model/step-
 import { useWorkflowCanvasActions } from './workflow-canvas-context';
 import { WorkflowInlineGroupView } from './workflow-inline-group';
 import { workflowNodeAppearance } from './workflow-node-appearance';
+import { WorkflowNodeDecisionSummary } from './workflow-node-decision-summary';
 import { WorkflowSourceHandles, WorkflowTargetHandle } from './workflow-node-handles';
 import { WorkflowForeachProgress } from './workflow-status';
 
@@ -370,6 +371,7 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
         {lockIndicator}
         <NodeIssuesBadge nodeId={node.id} errors={errors} warnings={warnings} />
       </div>
+      <WorkflowNodeDecisionSummary node={node} />
       <NodeStatusRow overlay={overlay} />
       {overlay?.progress === undefined ? null : (
         <div className="px-2.5 pb-2">

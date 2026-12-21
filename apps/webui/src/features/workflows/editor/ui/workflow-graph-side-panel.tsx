@@ -24,6 +24,7 @@ export interface WorkflowGraphSidePanelProps {
   workflowOptions: readonly WorkflowOption[];
   issues: readonly WorkflowCanvasIssueInput[];
   graphNodes: readonly { id: string }[];
+  orgId?: string;
   readOnly: boolean;
   onDrill: (step: WorkflowDrillStep) => void;
   onNodeChange: (node: WorkflowNode) => void;
@@ -46,6 +47,7 @@ export function WorkflowGraphSidePanel({
   workflowOptions,
   issues,
   graphNodes,
+  orgId,
   readOnly,
   onDrill,
   onNodeChange,
@@ -107,6 +109,7 @@ export function WorkflowGraphSidePanel({
                 agents={agents}
                 workflowOptions={workflowOptions}
                 issues={nodeIssues}
+                {...(orgId === undefined ? {} : { orgId })}
                 onChange={(next) => {
                   if (!readOnly) {
                     onNodeChange(next);

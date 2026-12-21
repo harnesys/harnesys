@@ -1,3 +1,4 @@
+import type { WorkflowNode } from '@harnesys/contracts';
 import { ExternalLinkIcon, LockIcon, XIcon } from 'lucide-react';
 import {
   type WorkflowInlineEdgeSelection,
@@ -89,6 +90,7 @@ export function WorkflowInlineInspector({
               {node.subflow?.message === undefined ? null : (
                 <InlineFact label="Status" value={node.subflow.message} />
               )}
+              <DecisionNodeFacts node={node.node} />
             </>
           )}
         </dl>
@@ -114,6 +116,25 @@ export function WorkflowInlineInspector({
         </Button>
       </div>
     </div>
+  );
+}
+
+function DecisionNodeFacts({ node }: { node: WorkflowNode }) {
+  if (node.type !== 'decision') {
+    return null;
+  }
+  return (
+    <>
+      <InlineFact label="Questions" value={String(Object.keys(node.questions).length)} />
+      <InlineFact
+        label="Model"
+        value={
+          node.model === undefined ? 'Org default' : `${node.model.provider} / ${node.model.model}`
+        }
+        mono={node.model !== undefined}
+      />
+      <InlineFact label="State" value={typeof node.state === 'string' ? 'Text' : 'JSON object'} />
+    </>
   );
 }
 

@@ -24,6 +24,7 @@ describe('workflow node catalog', () => {
       WORKFLOW_NODE_TYPES.length,
     );
     expect(workflowNodeCatalogInfo('agent').group).toBe('steps');
+    expect(workflowNodeCatalogInfo('decision').group).toBe('steps');
     expect(workflowNodeCatalogInfo('foreach').description.length).toBeGreaterThan(0);
   });
 
@@ -42,6 +43,17 @@ describe('workflow node catalog', () => {
       maxItems: WORKFLOW_FANOUT_MAX_ITEMS,
       body: { nodes: [{ id: 'start' }, { id: 'end' }], edges: [{ id: 'edge-start-end' }] },
     });
+    expect(defaultWorkflowNode('decision', 'decision')).toMatchObject({
+      type: 'decision',
+      state: { text: '{{ inputs }}' },
+      questions: {
+        classification: {
+          type: 'choice',
+          instructions: 'Classify the input',
+          criteria: { a: 'Option A', b: 'Option B' },
+        },
+      },
+    });
   });
 
   test('default spec is a valid start -> end workflow', () => {
@@ -57,5 +69,7 @@ describe('workflow node catalog', () => {
     expect(nextWorkflowNodeId('agent', ['agent'])).toBe('agent-2');
     expect(nextWorkflowNodeId('agent', ['agent', 'agent-2'])).toBe('agent-3');
     expect(nextWorkflowNodeId('issueOp', [])).toBe('issue-op');
+    expect(nextWorkflowNodeId('decision', [])).toBe('decision');
+    expect(nextWorkflowNodeId('decision', ['decision'])).toBe('decision-2');
   });
 });

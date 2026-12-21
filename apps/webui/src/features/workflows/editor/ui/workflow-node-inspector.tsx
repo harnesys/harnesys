@@ -13,6 +13,7 @@ import {
   ParallelFields,
   SubflowFields,
 } from './workflow-control-fields';
+import { DecisionFields } from './workflow-decision-fields';
 import {
   NumberInspectorField,
   SelectInspectorField,
@@ -39,6 +40,7 @@ export interface WorkflowNodeInspectorProps {
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
   issues: readonly WorkflowNodeIssue[];
+  orgId?: string;
   onChange: (node: WorkflowNode) => void;
   onDelete: () => void;
   onClose?: () => void;
@@ -64,6 +66,7 @@ export function WorkflowNodeInspector({
   agents,
   workflowOptions,
   issues,
+  orgId,
   onChange,
   onDelete,
   onClose,
@@ -220,6 +223,7 @@ export function WorkflowNodeInspector({
               variables={variables}
               agents={agents}
               workflowOptions={workflowOptions}
+              {...(orgId === undefined ? {} : { orgId })}
               onChange={onChange}
             />
           </div>
@@ -234,12 +238,14 @@ function TypeFields({
   variables,
   agents,
   workflowOptions,
+  orgId,
   onChange,
 }: {
   node: WorkflowNode;
   variables: readonly string[];
   agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
+  orgId?: string;
   onChange: (node: WorkflowNode) => void;
 }) {
   switch (node.type) {
@@ -253,6 +259,14 @@ function TypeFields({
       return <EndFields node={node} onChange={onChange} />;
     case 'agent':
       return <AgentFields node={node} variables={variables} agents={agents} onChange={onChange} />;
+    case 'decision':
+      return (
+        <DecisionFields
+          node={node}
+          {...(orgId === undefined ? {} : { orgId })}
+          onChange={onChange}
+        />
+      );
     case 'script':
       return <ScriptFields node={node} onChange={onChange} />;
     case 'transform':

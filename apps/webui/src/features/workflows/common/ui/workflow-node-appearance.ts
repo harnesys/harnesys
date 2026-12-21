@@ -2,6 +2,7 @@ import type { WorkflowNodeType } from '@harnesys/contracts';
 import {
   BellIcon,
   BracesIcon,
+  BrainCircuitIcon,
   CirclePlayIcon,
   CircleXIcon,
   FlagIcon,
@@ -49,6 +50,12 @@ const TINTS = {
     handle: '!bg-[color:var(--sidebar-ring)]',
     labelClass: 'text-[color:var(--sidebar-ring)]',
   },
+  decision: {
+    iconWrap:
+      'bg-[color-mix(in_oklab,var(--status-violet)_20%,transparent)] text-[color:var(--status-violet)]',
+    handle: '!bg-[color:var(--status-violet)]',
+    labelClass: 'text-[color:var(--status-violet)]',
+  },
   danger: {
     iconWrap: 'bg-destructive/10 text-destructive',
     handle: '!bg-destructive',
@@ -62,6 +69,7 @@ const NODE_TYPES: Record<WorkflowNodeType, { label: string; icon: LucideIcon; ti
   start: { label: 'Start', icon: CirclePlayIcon, tint: 'core' },
   end: { label: 'End', icon: FlagIcon, tint: 'core' },
   agent: { label: 'Agent', icon: SparklesIcon, tint: 'agent' },
+  decision: { label: 'Decision', icon: BrainCircuitIcon, tint: 'decision' },
   script: { label: 'Script', icon: TerminalIcon, tint: 'tool' },
   transform: { label: 'Transform', icon: BracesIcon, tint: 'tool' },
   branch: { label: 'Branch', icon: GitForkIcon, tint: 'control' },
