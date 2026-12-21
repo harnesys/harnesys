@@ -11,6 +11,13 @@ import type {
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { loadPackInventory, prepareToolCreate } from './agent-create-input.ts';
 import { permissionsAskGate } from './agent-permissions.ts';
+import {
+  AGENTS_LIST_SCOPES,
+  type AgentsListInput,
+  agentListScope,
+  partitionAgentRows,
+  selectedAgentRows,
+} from './agents-list-scope.ts';
 import { AGENT_MODEL_INPUT } from './agents-model-input.ts';
 import { BUDGET_TUNING_TEXT, budgetJsonSchema } from './budget-json-schema.ts';
 import { HOOKS_CREATE_INPUT, HOOKS_SUBAGENT_CREATE_INPUT } from './hooks-json-schema.ts';
@@ -23,12 +30,6 @@ export interface CreateAgentsToolsParams {
   resolveScope: () => CapabilityScope;
   ownDelegatesOnly?: boolean;
 }
-interface AgentsListInput {
-  role?: string;
-  name?: string;
-  verbose?: boolean;
-}
-
 export function rowLevel(row: { plugin?: boolean; parentId?: string | null }): string {
   if (row.plugin) {
     return 'plugin';
@@ -93,12 +94,18 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
     tool('agents_list', {
       group: 'agents',
       description:
-        "List this project's agents: {id, name, role, tools (the agent's tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, hooks?, budget?, permissions, model? (default graph node) {provider, model, effort?}, color?, level top|delegate|plugin, parent?}. Every agent in the project is listed, including delegates of other agents; level and parent show where each one sits. instructions are omitted unless verbose: true or a role/name filter (exact match; role is not unique) isolates one agent. permissions are read-only here: patch them via agents_update (requires user approval) or the project UI; hooks too. Call it before agents_create to reuse an existing agent. Spawned children are one-shot with no interactive user: judge fit by tools/model before agents_spawn. tools_catalog shows the exact tool names before you assign them.",
+        "List agents available to you, split into top-level agents and your own subagents: returns { agents, subagents, otherSubagents? }. Each row: {id, name, role, tools (the agent's tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, hooks?, budget?, permissions, model? (default graph node) {provider, model, effort?}, color?, level top|delegate|plugin, parent?}. By default returns top-level org agents in agents and only your own subagents in subagents; subagents of other agents are never shown. scope: 'org' loads only top-level agents, 'subagents' loads only your own subagents, and 'all' additionally returns subagents of other agents under otherSubagents (explicit opt-in; has parent names). instructions are omitted unless verbose: true or a role/name filter (exact match; role is not unique) isolates one agent across the returned groups. permissions are read-only here: patch them via agents_update (requires user approval) or the project UI; hooks too. Call it before agents_create to reuse an existing agent. Spawned children are one-shot with no interactive user: judge fit by tools/model before agents_spawn. tools_catalog shows the exact tool names before you assign them.",
       input: {
         type: 'object',
         properties: {
           role: { type: 'string', description: 'Filter by role (exact match)' },
           name: { type: 'string', description: 'Filter by name (exact match)' },
+          scope: {
+            type: 'string',
+            enum: [...AGENTS_LIST_SCOPES],
+            description:
+              'Which agents to load: visible (default: top-level agents + your own subagents), org (top-level agents only), subagents (your own subagents only), all (also includes subagents of other agents under otherSubagents).',
+          },
           verbose: {
             type: 'boolean',
             description: "Include each agent's full instructions text.",
@@ -109,14 +116,20 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
         runGuard(async () => {
           const scope = scopeFor(deps, execCtx);
           const input = (raw ?? {}) as AgentsListInput;
+          const selectedScope = agentListScope(input.scope);
+          if (typeof selectedScope !== 'string') {
+            return selectedScope;
+          }
           const filter =
             input.role !== undefined || input.name !== undefined
               ? { role: input.role, name: input.name }
               : undefined;
           const rows = await deps.agents.list(scope, filter);
           const parentNames = new Map(rows.map((row) => [row.id, row.name]));
+          const grouped = selectedAgentRows(partitionAgentRows(rows, scope.agentId), selectedScope);
+          const selectedRows = Object.values(grouped).flat();
           const withInstructions =
-            input.verbose === true || (filter !== undefined && rows.length === 1);
+            input.verbose === true || (filter !== undefined && selectedRows.length === 1);
           const definitions =
             deps.agents.listDefinitions !== undefined
               ? new Map(
@@ -126,8 +139,8 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
                   ]),
                 )
               : undefined;
-          return await Promise.all(
-            rows.map((row) =>
+          const entries = await Promise.all(
+            selectedRows.map((row) =>
               agentListEntry({
                 deps,
                 scope,
@@ -138,6 +151,13 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
                   definitions === undefined ? undefined : (definitions.get(row.id) ?? null),
               }),
             ),
+          );
+          const entriesById = new Map(entries.map((entry) => [entry.id as string, entry]));
+          return Object.fromEntries(
+            Object.entries(grouped).map(([key, groupRows]) => [
+              key,
+              groupRows.map((row) => entriesById.get(row.id)),
+            ]),
           );
         }),
     }),

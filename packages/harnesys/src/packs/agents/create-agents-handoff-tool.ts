@@ -39,7 +39,9 @@ export function createAgentsHandoffTool(deps: CreateAgentsToolsParams): ToolDefi
           return { error: 'agentId must be a non-empty string' };
         }
         const scope = scopeFor(deps, execCtx);
-        const rows = (await deps.agents.list(scope)).filter((row) => !row.plugin);
+        const rows = (await deps.agents.list(scope)).filter(
+          (row) => !row.plugin && (row.parentId == null || row.parentId === scope.agentId),
+        );
         const target = resolveHandoffTarget(id, rows, scope.agentId);
         if ('error' in target) {
           return target;

@@ -2,7 +2,7 @@ import { PLATFORM_TRIGGER_OWNER, type TriggerInstanceView } from '@harnesys/cont
 import { useQuery } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useAgentStore } from '@/entities/agent';
+import { topLevelAgents, useAgentStore } from '@/entities/agent';
 import { useThreadStore } from '@/entities/thread';
 import { archiveOrgAddonTrigger, restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
 import {
@@ -78,7 +78,7 @@ export function SubscriptionsSection() {
       orgId,
       addonId: PLATFORM_TRIGGER_OWNER,
       kind: SUBSCRIPTION_TRIGGER_ID,
-      agents: useAgentStore.getState().inOrg(orgId),
+      agents: topLevelAgents(useAgentStore.getState().inOrg(orgId)),
       automation: instance ? subscriptionAutomationOf(instance, orgId) : null,
     });
   };

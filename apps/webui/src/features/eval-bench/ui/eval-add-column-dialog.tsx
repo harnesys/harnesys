@@ -2,6 +2,7 @@ import type { EvalParticipantTarget } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { BotIcon, LayersIcon, PlusIcon, SearchIcon, TerminalIcon } from 'lucide-react';
 import { useState } from 'react';
+import { topLevelAgents } from '@/entities/agent';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { evalRunnersQuery } from '@/shared/api/eval-bench';
 import { evalVariantsQuery } from '@/shared/api/eval-lab';
@@ -51,7 +52,9 @@ export function EvalAddColumnDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const normalizedQuery = query.trim().toLowerCase();
-  const agents = (agentsQuery.data?.items ?? []).filter((agent) => agent.status === 'active');
+  const agents = topLevelAgents(
+    (agentsQuery.data?.items ?? []).filter((agent) => agent.status === 'active'),
+  );
   const variants = variantsQuery.data?.items ?? [];
   const runners = runnersQuery.data?.runners ?? [];
   const filteredAgents = agents.filter((agent) => agentMatches(agent, normalizedQuery));

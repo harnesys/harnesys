@@ -288,6 +288,43 @@ describe('prepareSpawn', () => {
     expect(prepared.targets[1]?.spawnId).toBeDefined();
     expect(prepared.targets.every((t) => t.call.spawnId === t.spawnId)).toBe(true);
   });
+
+  test('denies subagents of other agents without listing them in available targets', () => {
+    const own = { ...CHILD, id: 'own-child' };
+    const foreign = { ...CHILD, id: 'foreign-child' };
+    const agents: AgentsResolve = {
+      resolve: (id) => {
+        if (id === CHILD.id) {
+          return CHILD;
+        }
+        if (id === own.id) {
+          return own;
+        }
+        return id === foreign.id ? foreign : undefined;
+      },
+      list: () => [
+        { id: CHILD.id, name: 'Top Agent', parentId: null },
+        { id: own.id, name: 'Own Child', parentId: PARENT.id },
+        { id: foreign.id, name: 'Foreign Child', parentId: 'other-parent' },
+      ],
+    };
+    const { parent } = wiredOpts({ agents });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: {
+        spawns: [
+          { agentId: foreign.id, input: 'x', budget: { maxSteps: 10 } },
+          { agentId: own.id, input: 'y', budget: { maxSteps: 10 } },
+        ],
+      },
+    });
+    expect(prepared.targets.map((target) => target.def.id)).toEqual([own.id]);
+    expect(prepared.denied).toHaveLength(1);
+    const message = prepared.denied[0]?.error.message ?? '';
+    expect(message).toContain('Top Agent');
+    expect(message).toContain('Own Child');
+    expect(message).not.toContain('Foreign Child');
+  });
 });
 
 describe('executeSpawn background mode', () => {

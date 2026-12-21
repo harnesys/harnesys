@@ -15,7 +15,7 @@ Required grants for the master agent (each a tool group in its `tools` allowlist
 - `org-admin` — these `org_*` tools.
 - `directory` — `org_directory` and `org_unit_get` for actor and unit ids, statuses and warnings.
 - `issues` — `issue_board_list`, `issue_get` and the rule tools when the task names a board or an escalation subject.
-- `agents` — `agents_list` when the task names an agent that is not already in the directory output.
+- `agents` — `agents_list` when the task names an agent that is not already in the directory output (`scope: "org"` for top-level agents only, `scope: "all"` to include subagents of other agents).
 - `automations` — only when the owner asks for a notification subscription around a configuration change.
 
 Resolve every id from a read before writing. Never invent a unit, actor, agent or board id.

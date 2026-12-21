@@ -123,6 +123,15 @@ export interface AgentCapabilitiesPatch {
   capabilitiesTouched?: boolean;
   compaction?: unknown;
 }
+export function isTopLevelAgent(agent: { parentId?: string | null }): boolean {
+  return !agent.parentId;
+}
+
+/** Pickers and org-level selections expose only top-level agents; subagents belong to their parent. */
+export function topLevelAgents<T extends { parentId?: string | null }>(agents: readonly T[]): T[] {
+  return agents.filter(isTopLevelAgent);
+}
+
 export function initialsFromName(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) {

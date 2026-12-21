@@ -68,7 +68,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'agents_list',
         description:
-          'List agents in this project (id, name, role, tools, model (graph default node) {provider, model, effort?}, budget, level, parent). Every agent is listed, including delegates of other agents; level and parent show where each one sits. Optional role/name filters; role is not unique. instructions are omitted by default — a role/name filter that isolates a single agent, or verbose: true, returns them in full. tools is the exact allowlist of tool names the agent can call. Prefer reuse via agents_list before agents_create. Spawned children are one-shot with no interactive user: judge fit by tools/model before agents_spawn.',
+          "List agents available to the caller, split into { agents: top-level org agents, subagents: the caller's own subagents, otherSubagents? }. Rows carry id, name, role, tools, model (graph default node) {provider, model, effort?}, budget, level top|delegate|plugin, parent?. Subagents of other agents are hidden by default; optional scope: org (top-level only), subagents (own only) or all (explicit opt-in that adds other agents' subagents under otherSubagents). Optional role/name filters; role is not unique. instructions are omitted by default — a role/name filter that isolates a single agent, or verbose: true, returns them in full. tools is the exact allowlist of tool names the agent can call. Prefer reuse via agents_list before agents_create. Spawned children are one-shot with no interactive user: judge fit by tools/model before agents_spawn.",
       },
       {
         name: 'agents_create',

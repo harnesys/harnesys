@@ -3,7 +3,7 @@ import { automationTargetKindOf } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlusIcon } from 'lucide-react';
 import { useState } from 'react';
-import { useAgentStore } from '@/entities/agent';
+import { topLevelAgents, useAgentStore } from '@/entities/agent';
 import type { ClientAutomation } from '@/entities/automation';
 import { openAddonTriggerConfigDialog } from '@/features/manage-automations/ui/addon-trigger-config-dialog';
 import {
@@ -114,7 +114,7 @@ function TriggerList({ orgId, addonId }: { orgId: string; addonId: string }) {
       orgId,
       addonId,
       kind: `${addonId}.${instance.triggerId}`,
-      agents: useAgentStore.getState().inOrg(orgId),
+      agents: topLevelAgents(useAgentStore.getState().inOrg(orgId)),
       automation: automationFromInstance(instance, orgId, addonId),
     });
   };
@@ -225,7 +225,7 @@ function NewTriggerButton({
       orgId,
       addonId: detail.addonId,
       kind: `${detail.addonId}.${kind}`,
-      agents: useAgentStore.getState().inOrg(orgId),
+      agents: topLevelAgents(useAgentStore.getState().inOrg(orgId)),
       automation: null,
     });
   };

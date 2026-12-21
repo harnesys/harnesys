@@ -344,6 +344,23 @@ describe('tools allowlist', () => {
   });
 });
 
+describe('capability subagent grants', () => {
+  test('hides subagents of other agents from the roster', () => {
+    const set = resolveCapabilitySet(defWith({}), {
+      registrations: [],
+      baseRegistry: new Map(),
+      roster: [
+        { id: 'top', name: 'Top', parentId: null },
+        { id: 'own', name: 'Own', parentId: 'agent-1' },
+        { id: 'foreign', name: 'Foreign', parentId: 'other' },
+      ],
+      makeLoadTools: () => toolOf('load_tools'),
+    });
+    expect(set.subagents.map((entry) => entry.id)).toEqual(['top', 'own']);
+    expect(set.explain.some((entry) => entry.item === 'Foreign')).toBe(false);
+  });
+});
+
 describe('capability boundaries', () => {
   test('separates owner-disabled, not-granted, and runtime-unavailable packs', () => {
     const set = resolveCapabilitySet(

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { type Agent, useAgentStore } from '@/entities/agent';
+import { type Agent, topLevelAgents, useAgentStore } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { useDeskStore } from '@/features/desk';
 
@@ -111,7 +111,7 @@ function resolveSelection({
 export function usePreviewInsertTarget(orgId: string | null) {
   const agents = useAgentStore(
     useShallow((state) =>
-      orgId ? state.items.filter((item) => item.orgId === orgId) : EMPTY_AGENTS,
+      orgId ? topLevelAgents(state.items.filter((item) => item.orgId === orgId)) : EMPTY_AGENTS,
     ),
   );
   const orgThreads = useThreadStore(

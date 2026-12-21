@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { topLevelAgents } from '@/entities/agent';
 import { triggerDescriptorsFromDetail } from '@/features/manage-addons/lib/view-sections';
 import { CronComposer } from '@/features/manage-automations/ui/cron-composer';
 import { orgAddonTriggersQuery } from '@/shared/api/addon-triggers';
@@ -42,7 +43,7 @@ export function AddonTriggerConfigDialog({
   const instances = useQuery(
     orgAddonTriggersQuery(data?.orgId ?? '', data?.addonId ?? '', archived),
   );
-  const agents = data?.agents ?? [];
+  const agents = topLevelAgents(data?.agents ?? []);
   if (!data) {
     return null;
   }

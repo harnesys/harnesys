@@ -74,7 +74,7 @@ caller already carries in its system prompt. Full detail is opt-in and self-adve
 
 - the tool description states both shapes;
 - the compact result itself carries a `note` naming the exact flags: `showing N of T; continue with offset=… or narrow with query/exposure/state/source/group`
-  (`tools_catalog`, `load_tools`), `… or narrow with boardId/statusKey/…` (`issue_list`), single-agent filter or `verbose:true` (`agents_list`);
+  (`tools_catalog`, `load_tools`), `… or narrow with boardId/statusKey/…` (`issue_list`), `scope`/single-agent filter or `verbose:true` (`agents_list`);
 - list rows never embed opaque blobs (avatars, inline assets): the tool-view mapper keeps identity fields and drops payloads UI can fetch itself;
 
 Hard budget: a default listing must stay under `DEFAULT_TOOL_OUTPUT_MAX_CHARS`

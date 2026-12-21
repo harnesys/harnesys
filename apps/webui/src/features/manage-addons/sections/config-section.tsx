@@ -1,6 +1,7 @@
 import type { FieldValue } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { topLevelAgents } from '@/entities/agent';
 import { orgAddonDetailQueryKey, putOrgAddonConfig } from '@/shared/api/addons';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
@@ -23,7 +24,7 @@ import { configFieldsFromDetail } from '../lib/view-sections';
 export function ConfigSection({ orgId, detail, section }: SectionProps) {
   const queryClient = useQueryClient();
   const agentsQuery = useQuery(orgScopedAgentsQuery(orgId));
-  const agents = (agentsQuery.data?.items ?? []).map((agent) => ({
+  const agents = topLevelAgents(agentsQuery.data?.items ?? []).map((agent) => ({
     id: agent.id,
     name: agent.name,
   }));

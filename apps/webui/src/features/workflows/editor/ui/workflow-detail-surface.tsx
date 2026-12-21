@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlayIcon, SaveIcon, SendIcon, Trash2Icon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
+import { topLevelAgents } from '@/entities/agent';
 import { useIdeStore } from '@/features/ide';
 import {
   applyWorkflowRunUpdate,
@@ -230,9 +231,11 @@ export function WorkflowDetailSurface({
       deleteMutation.mutate();
     }
   };
-  const agents = (agentsQuery.data?.items ?? [])
-    .filter((agent) => agent.orgId === orgId || agent.orgId === undefined)
-    .map((agent) => ({ id: agent.id, name: agent.name }));
+  const agents = topLevelAgents(
+    (agentsQuery.data?.items ?? []).filter(
+      (agent) => agent.orgId === orgId || agent.orgId === undefined,
+    ),
+  ).map((agent) => ({ id: agent.id, name: agent.name }));
   const workflowOptions = definitions
     .filter((item) => item.id !== workflowId)
     .map((item) => ({ id: item.id, name: item.name }));

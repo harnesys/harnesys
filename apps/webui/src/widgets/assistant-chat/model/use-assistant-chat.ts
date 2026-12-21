@@ -1,6 +1,6 @@
 import { threadsForAgent } from '@harnesys/studio-shared';
 import { useEffect } from 'react';
-import { type Agent, useAgentStore } from '@/entities/agent';
+import { type Agent, topLevelAgents, useAgentStore } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { useDeskReady } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
@@ -33,7 +33,9 @@ export function useAssistantChat(): AssistantChatModel {
   const agents = useAgentStore((state) => state.items);
   const threads = useThreadStore((state) => state.items);
   const ready = useDeskReady(orgId);
-  const orgAgents = orgId ? agents.filter((agent) => agent.orgId === orgId).sort(byCreatedAt) : [];
+  const orgAgents = orgId
+    ? topLevelAgents(agents.filter((agent) => agent.orgId === orgId)).sort(byCreatedAt)
+    : [];
   const agent = orgAgents.find((item) => item.id === storedAgentId) ?? orgAgents[0] ?? null;
   useEffect(() => {
     if (agent && agent.id !== storedAgentId) {

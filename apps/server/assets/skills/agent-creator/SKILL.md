@@ -21,7 +21,7 @@ Workspace-level concerns (schedules, memory roots, project layout) are covered b
 
 Hard rules:
 
-- Call `agents_list` before creating. Default rows omit instructions; full instructions come when a filter isolates one agent or with `verbose: true`. Rows show the `tools` allowlist, `skills`, `mcpServers`, and the derived `model`. Creating a duplicate name fails (`agent name taken in org: X`).
+- Call `agents_list` before creating. It returns `{ agents, subagents }`: top-level org agents and your own subagents; other agents' subagents are hidden by default (`scope: "org"` loads top-level only, `scope: "subagents"` your own only, `scope: "all"` explicitly adds other agents' subagents under `otherSubagents`). Default rows omit instructions; full instructions come when a filter isolates one agent or with `verbose: true`. Rows show the `tools` allowlist, `skills`, `mcpServers`, and the derived `model`. Creating a duplicate name fails (`agent name taken in org: X`).
 - `agents_create` and `agents_create_subagent` require `tools`: exact tool names from `tools_catalog`, normally 2-5 (see §3); the host resolves every listed name to what grants it.
 - Delegates (children) can never get delegation tools: `tool "X" is forbidden for subagents (nesting ban)`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
 - `agents_handoff` only accepts top-level agents; handing off to a delegate is rejected.
@@ -257,7 +257,7 @@ Reference examples live in `apps/server/assets/presets/agents/<name>/{config.jso
 
 ## 10. Verify after creating or spawning
 
-1. `agents_list` shows the agent with the intended `tools`, model object (`{ provider, model, effort? }`), and level; rows omit instructions unless a filter isolates that single agent or `verbose: true` is passed.
+1. `agents_list` shows the agent with the intended `tools`, model object (`{ provider, model, effort? }`), and level in `agents` (top-level) or `subagents` (your own); rows omit instructions unless a filter isolates that single agent or `verbose: true` is passed.
 2. Smoke-test a new delegate with a read-only task before giving it write grants.
 3. Read the spawn result for denied entries at call time, and every settle report when it arrives: `error`, `blocked`, `budget` - not just `output`.
 4. If `manager_pulse` / `usage_report` are in your tool set, run them after fan-outs to confirm the runs and their cost; without them, read the settle reports and `agents_status` instead.

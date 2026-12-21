@@ -1,5 +1,6 @@
 import type { AgentPublic } from '@harnesys/contracts';
 import type { QueryClient } from '@tanstack/react-query';
+import { topLevelAgents } from '@/entities/agent';
 import { deskAgentsQuery, deskBoardsQuery } from '@/features/desk/model/desk-queries';
 import {
   createIssueBoard,
@@ -190,5 +191,6 @@ function pickStarterBoard(
 }
 
 function pickDefaultAgent(agents: readonly AgentPublic[]): AgentPublic | null {
-  return agents.find((agent) => agent.name.toLowerCase() === 'genie') ?? agents[0] ?? null;
+  const selectable = topLevelAgents(agents);
+  return selectable.find((agent) => agent.name.toLowerCase() === 'genie') ?? selectable[0] ?? null;
 }

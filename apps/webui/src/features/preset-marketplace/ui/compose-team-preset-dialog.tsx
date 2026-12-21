@@ -3,7 +3,7 @@ import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useAgentStore } from '@/entities/agent';
+import { topLevelAgents, useAgentStore } from '@/entities/agent';
 import { savePreset } from '@/shared/api';
 import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -52,7 +52,7 @@ function ComposeTeamPresetDialog({
   const orgId = data?.orgId ?? '';
   const prefill = data?.prefill;
   const agents = useAgentStore(
-    useShallow((state) => state.items.filter((item) => item.orgId === orgId)),
+    useShallow((state) => state.items.filter((item) => item.orgId === orgId && !item.parentId)),
   );
   const [name, setName] = useState(prefill?.name ?? '');
   const [description, setDescription] = useState(prefill?.description ?? '');
@@ -70,7 +70,7 @@ function ComposeTeamPresetDialog({
     if (!prefill || prefillApplied) {
       return;
     }
-    const all = useAgentStore.getState().inOrg(orgId);
+    const all = topLevelAgents(useAgentStore.getState().inOrg(orgId));
     if (all.length === 0) {
       return;
     }

@@ -402,6 +402,7 @@ function resolveTargets(
   const targets: SpawnTarget[] = [];
   const denied: SpawnDeniedItem[] = [];
   const roster: AgentRosterEntry[] = agents.list?.(parent) ?? [];
+  const visible = roster.filter((entry) => entry.parentId == null || entry.parentId === runAgentId);
   const deny = (agentId: string, message: string, code: string = 'spawn_target_missing'): void => {
     denied.push({
       agentId,
@@ -417,10 +418,7 @@ function resolveTargets(
       rosterEntry.parentId != null &&
       rosterEntry.parentId !== runAgentId;
     let def = foreign ? undefined : agents.resolve(call.agentId, parent);
-    if (!def && rosterEntry === undefined && roster.length > 0) {
-      const visible = roster.filter(
-        (entry) => entry.parentId == null || entry.parentId === runAgentId,
-      );
+    if (!def && rosterEntry === undefined && visible.length > 0) {
       const hit = resolveAgentTarget(call.agentId, visible);
       if ('error' in hit) {
         deny(call.agentId, hit.error);
@@ -429,7 +427,7 @@ function resolveTargets(
       def = agents.resolve(hit.id, parent);
     }
     if (!def) {
-      const available = roster.length > 0 ? formatAgentTargets(roster) : '(none)';
+      const available = visible.length > 0 ? formatAgentTargets(visible) : '(none)';
       deny(call.agentId, `unknown spawn target "${call.agentId}". Available agents: ${available}`);
       continue;
     }

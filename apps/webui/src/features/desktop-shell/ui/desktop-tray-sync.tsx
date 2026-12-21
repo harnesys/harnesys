@@ -98,7 +98,7 @@ export function DesktopTraySync() {
         orgId: org.orgId,
         name: org.name,
         agents: [...(agentsByOrg[org.orgId] ?? [])]
-          .filter((agent) => agent.status !== 'archived')
+          .filter((agent) => agent.status !== 'archived' && agent.parentId === null)
           .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
           .map((agent) => {
             const client = toClientAgentFromPublic(agent);

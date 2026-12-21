@@ -10,8 +10,10 @@ export {
   agentStarters,
   formatContextWindow,
   initialsFromName,
+  isTopLevelAgent,
   statusLabel,
   statusTone,
+  topLevelAgents,
 } from './model/agent';
 export { useAgentStore } from './model/agent.store';
 export {

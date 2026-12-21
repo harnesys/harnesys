@@ -51,6 +51,9 @@ export function collectSubagents(
 ): AgentRosterEntry[] {
   const subagents: AgentRosterEntry[] = [];
   for (const entry of roster) {
+    if (entry.parentId != null && entry.parentId !== def.id) {
+      continue;
+    }
     const plugin = entry.plugin;
     if (plugin !== undefined && def.enabledPlugins?.[plugin] !== true) {
       ex.disabled(entry.name, 'subagent', `plugin:${plugin}`, 'plugin not enabled for agent');

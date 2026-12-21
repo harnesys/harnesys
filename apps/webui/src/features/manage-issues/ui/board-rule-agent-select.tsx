@@ -1,4 +1,4 @@
-import type { Agent } from '@/entities/agent';
+import { type Agent, topLevelAgents } from '@/entities/agent';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 
 const FIELD_CLASS =
@@ -17,7 +17,8 @@ export function AgentSelect({
   emptyLabel?: string;
   onChange: (agentId: string | null) => void;
 }) {
-  const agentItems = agents.map((agent) => ({ value: agent.id, label: agent.name }));
+  const selectableAgents = topLevelAgents(agents);
+  const agentItems = selectableAgents.map((agent) => ({ value: agent.id, label: agent.name }));
   const items = emptyLabel
     ? [{ value: CURRENT_ASSIGNEE_VALUE, label: emptyLabel }, ...agentItems]
     : agentItems;
@@ -37,7 +38,7 @@ export function AgentSelect({
             if (emptyLabel && selectedValue === CURRENT_ASSIGNEE_VALUE) {
               return emptyLabel;
             }
-            const selected = agents.find((item) => item.id === selectedValue);
+            const selected = selectableAgents.find((item) => item.id === selectedValue);
             if (!selected) {
               return 'Select an agent';
             }

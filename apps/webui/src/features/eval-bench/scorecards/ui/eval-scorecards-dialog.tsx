@@ -3,6 +3,7 @@ import { type UseQueryResult, useQuery } from '@tanstack/react-query';
 import { AwardIcon, FileUpIcon, RefreshCwIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { topLevelAgents } from '@/entities/agent';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { evalScorecardsQuery } from '@/shared/api/eval-lab-scorecards';
 import { Button } from '@/shared/ui/button';
@@ -115,7 +116,8 @@ export function EvalScorecardsDialog({
   };
   const selectedScorecardId = searchParams.get('scorecardId');
   const agentsQuery = useQuery(orgScopedAgentsQuery(orgId));
-  const agents = agentsQuery.data?.items ?? [];
+  const allAgents = agentsQuery.data?.items ?? [];
+  const agents = topLevelAgents(allAgents);
   const scorecardsQuery = useQuery(
     evalScorecardsQuery(orgId, {
       agentId: filters.agentId || undefined,
@@ -166,7 +168,7 @@ export function EvalScorecardsDialog({
     if (!agentId) {
       return 'No agent';
     }
-    const found = agents.find((agent) => agent.id === agentId);
+    const found = allAgents.find((agent) => agent.id === agentId);
     return found ? found.name : `${agentId.slice(0, 8)}…`;
   };
 
@@ -219,7 +221,7 @@ export function EvalScorecardsDialog({
               <ScorecardList
                 orgId={orgId}
                 query={scorecardsQuery}
-                agents={agents}
+                agents={allAgents}
                 filters={filters}
                 onView={openScorecard}
               />

@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { topLevelAgents } from '@/entities/agent';
 import { getUsage, getUsageIssues, getUsageRuns } from '@/entities/usage';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { fetchOrgAgents } from '@/shared/api/agents';
@@ -109,7 +110,8 @@ export function useUsageBoard(orgId: string) {
       current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId],
     );
   };
-  const items = agentsQuery.data?.items ?? [];
+  const allItems = agentsQuery.data?.items ?? [];
+  const items = topLevelAgents(allItems);
   return {
     timeZone,
     timeGroup,
@@ -127,8 +129,8 @@ export function useUsageBoard(orgId: string) {
     toggleAgent,
     clearAgents: () => setAgents([]),
     agentOptions: items.map((item) => item.id),
-    agentBudgets: agentBudgetsOf(items),
-    agentNames: agentNamesOf(items),
+    agentBudgets: agentBudgetsOf(allItems),
+    agentNames: agentNamesOf(allItems),
     todaySpend: todaySpendOf(todayQuery.data?.rows ?? []),
     runs: runsQuery.data,
     issues: issuesQuery.data,

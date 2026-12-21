@@ -17,7 +17,7 @@ Skills are composed at run time from five registries — system, host, org, plug
 ## Inspect before any change
 
 ```bash
-agents_list            # top-level agents plus this agent's own delegates
+agents_list            # { agents, subagents }: top-level agents plus this agent's own delegates; scope:"org" | "subagents" | "all" narrows
 plan_get
 pin_list / memory_list / knowledge_search "topic" / threads_search "query" scope=org
 list_dir <path> ; load_skill <name>   # skill bodies come from the registry, not a guessed path

@@ -2,6 +2,7 @@ import type { FieldSpec, FieldValue } from '@harnesys/contracts';
 import { fieldVisible } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { topLevelAgents } from '@/entities/agent';
 import { fetchAddonRoute, orgAddonDetailQueryKey } from '@/shared/api/addons';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
@@ -119,7 +120,7 @@ function FormSectionBody({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const agentsQuery = useQuery(orgScopedAgentsQuery(orgId));
-  const agents = (agentsQuery.data?.items ?? []).map((agent) => ({
+  const agents = topLevelAgents(agentsQuery.data?.items ?? []).map((agent) => ({
     id: agent.id,
     name: agent.name,
   }));

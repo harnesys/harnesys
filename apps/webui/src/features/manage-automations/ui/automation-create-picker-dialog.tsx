@@ -2,7 +2,7 @@ import type { AutomationKind } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightIcon } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
-import type { Agent } from '@/entities/agent';
+import { type Agent, topLevelAgents } from '@/entities/agent';
 import { useActiveOrgStore } from '@/entities/org-machine';
 import type { WebuiIntegrationDescriptor } from '@/integrations/registry';
 import { findIntegrationUi } from '@/integrations/registry';
@@ -149,8 +149,8 @@ export function useCreateAutomation(agents: Agent[], onDone?: () => void): () =>
   const orgId = urlOrgId ?? storeOrgId ?? '';
   return () => {
     const scopeId = orgId;
-    const orgAgents = agents.filter(
-      (item) => item.orgId === scopeId || item.orgId === orgId || !item.orgId,
+    const orgAgents = topLevelAgents(
+      agents.filter((item) => item.orgId === scopeId || item.orgId === orgId || !item.orgId),
     );
     const createFromIntegration = async (choice: {
       source: 'integration' | 'addon';

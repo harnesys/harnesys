@@ -4,6 +4,7 @@ import type { PermissionMap } from 'harnesys';
 import { hookGateStatus } from 'harnesys/domain';
 import { PlusIcon, SparklesIcon } from 'lucide-react';
 import { useState } from 'react';
+import { topLevelAgents } from '@/entities/agent';
 import { orgScopedAgentsQuery } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { Pane, RowList } from '@/shared/ui/capability-rows';
@@ -35,7 +36,7 @@ export function AgentHooksPane({
 }) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const agents = useQuery(orgScopedAgentsQuery(orgId));
-  const agentIds = (agents.data?.items ?? [])
+  const agentIds = topLevelAgents(agents.data?.items ?? [])
     .map((agent) => agent.id)
     .filter((id) => id !== agentId);
   function rowId(hook: AgentHook, index: number): string {

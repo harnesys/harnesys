@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, ExternalLinkIcon } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Link } from 'react-router';
+import { topLevelAgents } from '@/entities/agent';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import { orgDepartmentsQuery } from '@/shared/api/departments';
 import { studioPath } from '@/shared/config/routes';
@@ -201,7 +202,9 @@ export function EvalPromoteDialog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PromoteEvalVariantResponse | null>(null);
 
-  const agents = (agentsQuery.data?.items ?? []).filter((agent) => agent.status === 'active');
+  const agents = topLevelAgents(
+    (agentsQuery.data?.items ?? []).filter((agent) => agent.status === 'active'),
+  );
   const agentItems: SelectOption[] = agents.map((agent) => ({
     value: agent.id,
     label: `${agent.name} · ${agent.role}`,

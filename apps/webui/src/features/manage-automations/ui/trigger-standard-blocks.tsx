@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { ActorPicker, actorPickerGroups } from '@/entities/actor';
-import type { Agent } from '@/entities/agent';
+import { type Agent, topLevelAgents } from '@/entities/agent';
 import type { TriggerStandardOverrides } from '@/features/manage-addons/lib/view-sections';
 import { orgActorsQuery } from '@/shared/api';
 import { cn } from '@/shared/lib/utils';
@@ -67,7 +67,7 @@ export function NameAgentBlock({
 }) {
   const actorsQuery = useQuery(orgActorsQuery(orgId));
   const actorItems = actorsQuery.data?.items ?? [];
-  const agentIds = new Set(agents.map((agent) => agent.id));
+  const agentIds = new Set(topLevelAgents(agents).map((agent) => agent.id));
   const selectedActor = actorItems.find((actor) => actor.agentId === agentId) ?? null;
   const showAgent = standard.agent?.disabled !== true;
   return (
