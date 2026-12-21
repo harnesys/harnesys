@@ -34,7 +34,7 @@ export function ModeSelect({
       <DropdownMenuContent
         align="start"
         side="top"
-        className="w-64 max-w-[calc(100vw-1rem)] p-1 sm:w-auto sm:min-w-64"
+        className="w-72 max-w-[calc(100vw-2rem)] p-1"
       >
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {modes.map((item) => {
@@ -46,9 +46,11 @@ export function ModeSelect({
                 className={cn('items-start gap-2 py-2 pr-8', selected && 'bg-muted')}
               >
                 <ShieldIcon className="mt-0.5 size-4" />
-                <span className="flex min-w-0 flex-col">
+                <span className="flex min-w-0 flex-1 flex-col">
                   <span className="break-words text-sm">{item.label}</span>
-                  <span className="break-words text-muted-foreground text-xs">{item.detail}</span>
+                  <span className="line-clamp-2 break-words text-muted-foreground text-xs">
+                    {item.detail}
+                  </span>
                 </span>
               </DropdownMenuRadioItem>
             );
