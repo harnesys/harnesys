@@ -4,6 +4,7 @@ export type { WorkflowRunFilter } from './model/workflow-library';
 export {
   filterWorkflowDefinitions,
   filterWorkflowRuns,
+  pickActiveWorkflowRun,
   workflowDefinitionMatchesQuery,
   workflowDefinitionMeta,
   workflowRunLabel,

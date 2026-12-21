@@ -6,6 +6,7 @@ import type {
 } from '@harnesys/contracts';
 import type { WorkflowNodeOverlay } from '../../common/model/graph-types';
 import type { RunNodeMatch } from './run-overlays';
+import { parseRunPathKey } from './run-paths';
 
 /**
  * The node the live run is focused on right now.
@@ -129,6 +130,58 @@ export function pickRunActiveNode(input: PickRunActiveNodeInput): RunActiveNode 
     return null;
   }
   return { nodeId: start.id, status: undefined, kind: 'start' };
+}
+
+/**
+ * Finds the innermost live running/waiting step that maps into the visible
+ * graph. Reverse path lookup lets a drilled-in branch resolve its child node
+ * while the root graph resolves the enclosing container.
+ */
+export function activeNodeFromLiveSteps(
+  graph: WorkflowGraph,
+  steps: readonly WorkflowStep[],
+): RunActiveNode | null {
+  for (const status of ['running', 'waiting', 'waiting_capacity'] as const) {
+    const matching = steps.filter((step) => step.status === status);
+    if (matching.length === 0) {
+      continue;
+    }
+    const ordered = [...matching].sort((left, right) =>
+      (right.startedAt ?? '').localeCompare(left.startedAt ?? ''),
+    );
+    for (const step of ordered) {
+      const segments = parseRunPathKey(step.pathKey);
+      for (let index = segments.length - 1; index >= 0; index -= 1) {
+        const nodeId = segments[index]?.nodeId;
+        if (nodeId !== undefined && graph.nodes.some((node) => node.id === nodeId)) {
+          return {
+            nodeId,
+            status: step.status,
+            kind: status === 'running' ? 'running' : 'waiting',
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Resolves the highlighted/focused node for a live or finished run graph scope. */
+export function resolveRunActiveNode(input: {
+  graph: WorkflowGraph;
+  overlays: Readonly<Record<string, WorkflowNodeOverlay>>;
+  matches?: Readonly<Record<string, RunNodeMatch>>;
+  steps: readonly WorkflowStep[];
+}): RunActiveNode | null {
+  const picked = pickRunActiveNode({
+    graph: input.graph,
+    overlays: input.overlays,
+    ...(input.matches === undefined ? {} : { matches: input.matches }),
+  });
+  if (picked !== null && (picked.kind === 'running' || picked.kind === 'waiting')) {
+    return picked;
+  }
+  return activeNodeFromLiveSteps(input.graph, input.steps) ?? picked;
 }
 
 /** Short label prefix for the active-node indicator/toolbar button. */

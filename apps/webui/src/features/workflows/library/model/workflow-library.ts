@@ -73,6 +73,33 @@ export function workflowDefinitionMatchesQuery(
   return filterWorkflowDefinitions([definition], query).length > 0;
 }
 
+const ACTIVE_RUN_PRIORITY: Readonly<Partial<Record<WorkflowRunStatus, number>>> = {
+  running: 5,
+  waiting: 4,
+  waiting_capacity: 3,
+  paused: 2,
+  queued: 1,
+};
+
+/** Newest active run wins ties; `running` outranks waiting, paused and queued runs. */
+export function pickActiveWorkflowRun(
+  runs: readonly WorkflowRun[] | undefined,
+): WorkflowRun | null {
+  if (runs === undefined) {
+    return null;
+  }
+  let best: WorkflowRun | null = null;
+  let bestPriority = 0;
+  for (const run of runs) {
+    const priority = ACTIVE_RUN_PRIORITY[run.status] ?? 0;
+    if (priority > bestPriority) {
+      best = run;
+      bestPriority = priority;
+    }
+  }
+  return best;
+}
+
 export function workflowRunMatchesQuery(run: WorkflowRun, query: string): boolean {
   const needle = query.trim().toLowerCase();
   if (needle.length === 0) {

@@ -174,8 +174,8 @@ function RunGraphCanvasInner({
     }
   }, [hasNodes, size, applyCamera]);
 
-  // Live step updates keep the camera still unless the active node itself
-  // changes while the user has not manually panned/zoomed the canvas.
+  // Live step updates keep the camera still; changing the active node centers
+  // it while the user has not manually panned/zoomed the canvas.
   const activeNodeId = activeNode?.nodeId ?? null;
   useEffect(() => {
     if (!initializedRef.current) {
@@ -188,7 +188,7 @@ function RunGraphCanvasInner({
     if (activeNodeId === null || userInteractedRef.current) {
       return;
     }
-    applyCamera('readable-fit', 220);
+    applyCamera('focus-active', 220);
   }, [activeNodeId, applyCamera]);
 
   const handleMoveStart = useCallback<OnMoveStart>((event) => {

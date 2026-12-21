@@ -1,13 +1,23 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
-import { ReactFlowProvider } from '@xyflow/react';
+import { type OnMoveStart, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { ArrowLeftIcon } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   drillTargetsForNode,
+  estimateWorkflowNodeSize,
+  type WorkflowCanvasEdge,
   type WorkflowCanvasIssueInput,
+  type WorkflowCanvasNode,
   WorkflowFlowCanvas,
   type WorkflowSubflowCatalog,
 } from '@/features/workflows/common';
+import {
+  focusRunGraphViewportOnRect,
+  RUN_GRAPH_MAX_ZOOM,
+  RUN_GRAPH_MIN_ZOOM,
+} from '@/features/workflows/runs/model/run-viewport';
 import { Button } from '@/shared/ui/button';
+import type { WorkflowGraphEditorLiveInput } from '../model/use-workflow-editor-live-view';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
 import { useWorkflowGraphEditor } from './use-workflow-graph-editor';
 import { WORKFLOW_GRAPH_DND_TYPE, WorkflowGraphPalette } from './workflow-graph-palette';
@@ -27,6 +37,7 @@ export interface WorkflowGraphEditorProps {
   subflowCatalog?: WorkflowSubflowCatalog;
   onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
   readOnly?: boolean;
+  live?: WorkflowGraphEditorLiveInput;
 }
 
 export function WorkflowGraphEditor(props: WorkflowGraphEditorProps) {
@@ -48,6 +59,7 @@ function WorkflowGraphEditorInner({
   subflowCatalog,
   onOpenWorkflow,
   readOnly = false,
+  live,
 }: WorkflowGraphEditorProps) {
   const editor = useWorkflowGraphEditor({
     ...(workflowId === undefined ? {} : { workflowId }),
@@ -57,6 +69,7 @@ function WorkflowGraphEditorInner({
     agents,
     ...(subflowCatalog === undefined ? {} : { subflowCatalog }),
     ...(onOpenWorkflow === undefined ? {} : { onOpenWorkflow }),
+    ...(live === undefined ? {} : { live }),
   });
   const {
     canvas,
@@ -67,6 +80,120 @@ function WorkflowGraphEditorInner({
     inlineNodeSelection,
     inlineEdgeSelection,
   } = editor;
+  const flow = useReactFlow<WorkflowCanvasNode, WorkflowCanvasEdge>();
+  const canvasContainerRef = useRef<HTMLDivElement>(null);
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const [flowReady, setFlowReady] = useState(false);
+  const [followActive, setFollowActive] = useState(true);
+  const lastFocusedRef = useRef<string | null>(null);
+  const liveActiveNodeId = editor.liveActiveNode?.nodeId ?? null;
+
+  useLayoutEffect(() => {
+    lastFocusedRef.current = null;
+    if (editor.mode !== 'canvas') {
+      return;
+    }
+    const element = canvasContainerRef.current;
+    if (element === null) {
+      return;
+    }
+    const measure = () => {
+      const rect = element.getBoundingClientRect();
+      const next = { width: Math.round(rect.width), height: Math.round(rect.height) };
+      setCanvasSize((previous) =>
+        previous.width === next.width && previous.height === next.height ? previous : next,
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [editor.mode]);
+
+  const focusActiveNode = useCallback(
+    (nodeId: string, duration = 240): boolean => {
+      if (canvasSize.width <= 0 || canvasSize.height <= 0) {
+        return false;
+      }
+      const node = flow.getNode(nodeId);
+      if (node === undefined) {
+        return false;
+      }
+      const fallback = estimateWorkflowNodeSize(node.data.node);
+      const width = node.measured?.width ?? node.width ?? fallback.width;
+      const height = node.measured?.height ?? node.height ?? fallback.height;
+      const viewport = focusRunGraphViewportOnRect(
+        { x: node.position.x, y: node.position.y, width, height },
+        canvasSize,
+        flow.getViewport().zoom,
+        { minZoom: RUN_GRAPH_MIN_ZOOM, maxZoom: RUN_GRAPH_MAX_ZOOM },
+      );
+      void flow.setViewport(viewport, duration > 0 ? { duration } : undefined);
+      return true;
+    },
+    [canvasSize, flow],
+  );
+
+  const liveFocusKey =
+    liveActiveNodeId === null ? null : `${editor.drillKey}:${editor.rankdir}:${liveActiveNodeId}`;
+  useEffect(() => {
+    if (liveActiveNodeId === null) {
+      lastFocusedRef.current = null;
+      return;
+    }
+    if (editor.mode !== 'canvas') {
+      return;
+    }
+    if (
+      !flowReady ||
+      !followActive ||
+      canvasSize.width <= 0 ||
+      canvasSize.height <= 0 ||
+      liveFocusKey === null ||
+      lastFocusedRef.current === liveFocusKey
+    ) {
+      return;
+    }
+    let frame = 0;
+    let attempts = 0;
+    const attempt = () => {
+      if (focusActiveNode(liveActiveNodeId)) {
+        lastFocusedRef.current = liveFocusKey;
+        return;
+      }
+      if (attempts < 4) {
+        attempts += 1;
+        frame = requestAnimationFrame(attempt);
+      }
+    };
+    frame = requestAnimationFrame(attempt);
+    return () => cancelAnimationFrame(frame);
+  }, [
+    editor.mode,
+    liveActiveNodeId,
+    liveFocusKey,
+    flowReady,
+    followActive,
+    canvasSize.width,
+    canvasSize.height,
+    focusActiveNode,
+  ]);
+
+  const handleMoveStart = useCallback<OnMoveStart>((event) => {
+    // Programmatic viewport updates emit a null source event.
+    if (event !== null) {
+      setFollowActive(false);
+    }
+  }, []);
+
+  const focusLiveActiveNode = useCallback(() => {
+    setFollowActive(true);
+    if (liveActiveNodeId === null) {
+      return;
+    }
+    lastFocusedRef.current = focusActiveNode(liveActiveNodeId) ? liveFocusKey : null;
+  }, [focusActiveNode, liveActiveNodeId, liveFocusKey]);
+
   const canvasActions = {
     toggleInlineSubflow: editor.toggleInlineSubflow,
     ...(onOpenWorkflow === undefined ? {} : { openSubflow: onOpenWorkflow }),
@@ -98,6 +225,10 @@ function WorkflowGraphEditorInner({
         onExpandAll={subflowsAvailable ? editor.expandAllSubflows : undefined}
         onCollapseAll={subflowsAvailable ? editor.collapseAllSubflows : undefined}
         readOnly={readOnly}
+        liveActiveNode={editor.mode === 'canvas' ? editor.liveActiveNode : null}
+        liveActiveNodeLabel={editor.mode === 'canvas' ? editor.liveActiveNodeLabel : null}
+        followingActive={followActive}
+        onFocusActive={focusLiveActiveNode}
       />
       {editor.mode === 'json' ? (
         <WorkflowJsonTab
@@ -110,7 +241,11 @@ function WorkflowGraphEditorInner({
       ) : (
         <div className="flex min-h-0 flex-1">
           <div
+            ref={canvasContainerRef}
             className="relative min-h-0 min-w-0 flex-1"
+            data-testid="workflow-graph-stage"
+            data-follow-active={followActive ? 'true' : 'false'}
+            data-active-node-id={liveActiveNodeId ?? ''}
             onDragOver={(event) => {
               if (event.dataTransfer.types.includes(WORKFLOW_GRAPH_DND_TYPE)) {
                 event.preventDefault();
@@ -180,6 +315,8 @@ function WorkflowGraphEditorInner({
               }}
               onEdgeClick={(edge) => editor.selectEdge(edge.id)}
               onPaneClick={editor.clearSelection}
+              onMoveStart={handleMoveStart}
+              onInit={() => setFlowReady(true)}
               testId="workflow-graph-canvas"
             />
           </div>

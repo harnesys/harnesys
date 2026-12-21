@@ -30,6 +30,7 @@ import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import { useWorkflowLiveRun } from '../model/use-workflow-live-run';
 import { useWorkflowSubflowCatalog } from '../model/use-workflow-subflow-catalog';
 import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
 import { localWorkflowValidation, summarizeWorkflowValidation } from '../model/workflow-validation';
@@ -57,6 +58,7 @@ export function WorkflowDetailSurface({
   runId?: string;
 }) {
   useWorkflowRunsWatch(orgId, workflowId);
+  const liveRun = useWorkflowLiveRun({ orgId, workflowId, enabled: !runId });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const definitionQuery = useQuery({
@@ -322,6 +324,7 @@ export function WorkflowDetailSurface({
             workflowOptions={workflowOptions}
             subflowCatalog={subflowCatalog}
             onOpenWorkflow={openReferencedWorkflow}
+            live={liveRun}
           />
         </TabsContent>
         <TabsContent value="runs" className="flex min-h-0 flex-1 flex-col">

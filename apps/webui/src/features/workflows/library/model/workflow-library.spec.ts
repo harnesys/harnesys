@@ -3,6 +3,7 @@ import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import {
   filterWorkflowDefinitions,
   filterWorkflowRuns,
+  pickActiveWorkflowRun,
   workflowDefinitionMatchesQuery,
   workflowDefinitionMeta,
   workflowRunLabel,
@@ -154,6 +155,29 @@ describe('workflow library model', () => {
     ).toHaveLength(1);
     expect(filterWorkflowRuns(runs, { query: 'boom' }).map((item) => item.id)).toEqual(['run-2']);
     expect(filterWorkflowRuns(runs, { status: 'all', origin: 'all' })).toHaveLength(2);
+  });
+
+  test('picks the highest-priority active run and ignores terminal runs', () => {
+    const runs = [
+      run({ id: 'done', status: 'completed' }),
+      run({ id: 'failed', status: 'failed' }),
+      run({ id: 'queued', status: 'queued' }),
+      run({ id: 'paused', status: 'paused' }),
+      run({ id: 'waiting', status: 'waiting' }),
+    ];
+    expect(pickActiveWorkflowRun(runs)?.id).toBe('waiting');
+    expect(pickActiveWorkflowRun([...runs, run({ id: 'running', status: 'running' })])?.id).toBe(
+      'running',
+    );
+    expect(pickActiveWorkflowRun(runs.slice(0, 2))).toBeNull();
+    expect(pickActiveWorkflowRun(undefined)).toBeNull();
+    // Equal priority keeps the first (newest-first list) entry.
+    expect(
+      pickActiveWorkflowRun([
+        run({ id: 'newer', status: 'running' }),
+        run({ id: 'older', status: 'running' }),
+      ])?.id,
+    ).toBe('newer');
   });
 
   test('formats run labels, origin and metadata', () => {

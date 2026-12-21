@@ -14,7 +14,7 @@ import {
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { ErrorNotice } from '@/shared/ui/error-notice';
-import { pickRunActiveNode } from '../model/run-active-node';
+import { resolveRunActiveNode } from '../model/run-active-node';
 import { computeAmendmentLocks } from '../model/run-amendments';
 import { enterDrillAtNode, pathAfterExitingDrill, selectItemIndex } from '../model/run-drill';
 import { buildRunGraphOverlays, type RunNodeMatch } from '../model/run-overlays';
@@ -27,7 +27,6 @@ import { RunHumanTasks } from './run-human-tasks';
 import { RunInspector } from './run-inspector';
 import { RunPageHeader } from './run-page-header';
 import {
-  activeNodeFromLiveSteps,
   isDrillableSelected,
   resolveContainerView,
   selectedNodeOverlay,
@@ -105,16 +104,12 @@ export function RunPageWorkspace({
     lockedEdgeIds: locks.lockedEdgeIds,
   });
   const containerView = resolveContainerView(spec, scope, drillPath, live.state.steps, now);
-  const pickedActiveNode = pickRunActiveNode({
+  const activeNode = resolveRunActiveNode({
     graph: scope.graph,
     overlays: overlays.overlays,
     matches: overlays.matches,
+    steps: live.state.steps,
   });
-  const activeNode =
-    pickedActiveNode !== null &&
-    (pickedActiveNode.kind === 'running' || pickedActiveNode.kind === 'waiting')
-      ? pickedActiveNode
-      : (activeNodeFromLiveSteps(scope.graph, live.state.steps) ?? pickedActiveNode);
   const activeNodeSource =
     activeNode === null ? null : (findWorkflowNode(scope.graph, activeNode.nodeId) ?? null);
   const activeNodeLabel = activeNodeSource === null ? null : workflowNodeLabel(activeNodeSource);

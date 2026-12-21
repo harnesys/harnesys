@@ -50,7 +50,7 @@ export interface WorkflowNodeData {
   inline?: WorkflowInlineMeta;
   /** Dimmed by focus mode (~0.25 opacity). */
   dimmed?: boolean;
-  /** Marks the node the live run is currently focused on (run graph only). */
+  /** Marks the node the live run is currently focused on (run and editor graphs). */
   active?: boolean;
   [key: string]: unknown;
 }

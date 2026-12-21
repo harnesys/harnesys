@@ -6,8 +6,6 @@ import {
   drillBreadcrumbs,
   drillPathKey,
   drillTargetsForNode,
-  resolveWorkflowInlineEdgeSelection,
-  resolveWorkflowInlineSelection,
   type WorkflowCanvasEdge,
   type WorkflowCanvasIssueInput,
   type WorkflowCanvasNode,
@@ -18,10 +16,15 @@ import {
 } from '@/features/workflows/common';
 import { toast } from '@/shared/ui/toast';
 import {
+  useWorkflowEditorLiveView,
+  type WorkflowGraphEditorLiveInput,
+} from '../model/use-workflow-editor-live-view';
+import {
   defaultWorkflowNode,
+  isWorkflowNodeType,
   nextWorkflowNodeId,
-  WORKFLOW_NODE_CATALOG,
 } from '../model/workflow-catalog';
+import { resolveWorkflowEditorCanvasState } from '../model/workflow-editor-canvas-state';
 import {
   addWorkflowEdge,
   addWorkflowNode,
@@ -46,10 +49,7 @@ export interface UseWorkflowGraphEditorInput {
   agents: readonly WorkflowAgentOption[];
   subflowCatalog?: WorkflowSubflowCatalog;
   onOpenWorkflow?: (workflowId: string, versionId?: string) => void;
-}
-
-export function isWorkflowNodeType(value: string): value is WorkflowNodeType {
-  return WORKFLOW_NODE_CATALOG.some((entry) => entry.type === value);
+  live?: WorkflowGraphEditorLiveInput;
 }
 
 export function useWorkflowGraphEditor({
@@ -60,6 +60,7 @@ export function useWorkflowGraphEditor({
   agents,
   subflowCatalog,
   onOpenWorkflow,
+  live,
 }: UseWorkflowGraphEditorInput) {
   const { screenToFlowPosition, fitView } = useReactFlow();
   const [drillPath, setDrillPath] = useState<WorkflowDrillStep[]>([]);
@@ -83,6 +84,13 @@ export function useWorkflowGraphEditor({
     (issue) =>
       issue.nodeId !== undefined && currentGraph.nodes.some((node) => node.id === issue.nodeId),
   );
+  const liveActive = live?.active ?? false;
+  const liveView = useWorkflowEditorLiveView({
+    spec,
+    drillPath,
+    ...(live === undefined ? {} : { live }),
+  });
+  const activeNodeId = liveView.activeNode?.nodeId ?? null;
   const canvas = buildWorkflowInlineCanvas({
     graph: currentGraph,
     rankdir,
@@ -93,35 +101,27 @@ export function useWorkflowGraphEditor({
     collapsed,
     issues: currentIssues,
     selectedNodeId,
+    overlays: liveView.overlays,
+    edgeOverlays: liveView.edgeOverlays,
   });
-  const nodes: WorkflowCanvasNode[] = canvas.nodes.map((node) => ({
-    ...node,
-    selected: node.id === selectedNodeId,
-  }));
-  const edges: WorkflowCanvasEdge[] = canvas.edges.map((edge) => ({
-    ...edge,
-    selected: edge.id === selectedEdgeId,
-  }));
-  const selection = resolveWorkflowInlineSelection(canvas.model, selectedNodeId);
-  const edgeSelection = resolveWorkflowInlineEdgeSelection(canvas.model, selectedEdgeId);
-  const selectedRootNode =
-    selection !== null && selection.node.depth === 0
-      ? (currentGraph.nodes.find((node) => node.id === selection.node.node.id) ?? null)
-      : null;
-  const selectedRootEdge =
-    edgeSelection !== null && !edgeSelection.readOnly
-      ? (currentGraph.edges.find((edge) => edge.id === edgeSelection.edge.edge.id) ?? null)
-      : null;
-  const inlineNodeSelection =
-    selection !== null && selection.node.depth > 0 ? selection : undefined;
-  const inlineEdgeSelection = edgeSelection?.readOnly ? edgeSelection : undefined;
+  const {
+    nodes,
+    edges,
+    selectedRootNode,
+    selectedRootEdge,
+    inlineNodeSelection,
+    inlineEdgeSelection,
+    focusGroup,
+  } = resolveWorkflowEditorCanvasState({
+    graph: currentGraph,
+    canvas,
+    selectedNodeId,
+    selectedEdgeId,
+    activeNodeId,
+  });
   const crumbs = drillBreadcrumbs(spec.graph, drillPath, spec.meta.name || 'Workflow');
   const drillTargets = selectedRootNode === null ? [] : drillTargetsForNode(selectedRootNode);
   const variables = availableWorkflowVariables(spec, drillPath);
-  const focusGroup =
-    canvas.focus.focusGroupId === null
-      ? null
-      : (canvas.model.groups.find((group) => group.id === canvas.focus.focusGroupId) ?? null);
 
   const clearSelection = () => {
     setSelectedNodeId(null);
@@ -319,6 +319,9 @@ export function useWorkflowGraphEditor({
     drillTargets,
     variables,
     focusGroup,
+    liveRunActive: liveActive,
+    liveActiveNode: liveView.activeNode,
+    liveActiveNodeLabel: liveView.activeNodeLabel,
     clearSelection,
     selectNode,
     selectEdge,

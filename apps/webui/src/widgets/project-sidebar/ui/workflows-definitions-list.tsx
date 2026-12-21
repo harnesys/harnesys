@@ -4,6 +4,7 @@ import {
   buildWorkflowTree,
   filterWorkflowDefinitions,
   filterWorkflowTree,
+  pickActiveWorkflowRun,
   type WorkflowTreeNode,
   workflowDefinitionMeta,
 } from '@/features/workflows/library';
@@ -103,30 +104,6 @@ export function WorkflowsDefinitionsList({
   );
 }
 
-const ACTIVE_RUN_PRIORITY: Record<string, number> = {
-  running: 5,
-  waiting: 4,
-  waiting_capacity: 3,
-  paused: 2,
-  queued: 1,
-};
-
-function pickActiveRun(runs: readonly WorkflowRun[] | undefined): WorkflowRun | null {
-  if (runs === undefined) {
-    return null;
-  }
-  let best: WorkflowRun | null = null;
-  let bestPriority = 0;
-  for (const run of runs) {
-    const priority = ACTIVE_RUN_PRIORITY[run.status] ?? 0;
-    if (priority > bestPriority) {
-      best = run;
-      bestPriority = priority;
-    }
-  }
-  return best;
-}
-
 function WorkflowTreeBranch({
   node,
   depth,
@@ -145,7 +122,7 @@ function WorkflowTreeBranch({
   const badgeCount = workflowSubflowBadgeCount(node);
   const definitionId = definition?.id ?? node.definitionId;
   const definitionRuns = runsByDefinition.get(definitionId);
-  const activeRun = pickActiveRun(definitionRuns);
+  const activeRun = pickActiveWorkflowRun(definitionRuns);
   const activity = activeRun === null ? null : workflowRunActivity(activeRun);
   return (
     <div data-tree-key={node.key} data-depth={depth}>

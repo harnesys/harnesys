@@ -56,6 +56,10 @@ export const WORKFLOW_NODE_CATALOG: readonly WorkflowNodeTypeInfo[] = [
   { type: 'fail', group: 'output', description: 'Fail deliberately with a typed error.' },
 ];
 
+export function isWorkflowNodeType(value: string): value is WorkflowNodeType {
+  return WORKFLOW_NODE_CATALOG.some((entry) => entry.type === value);
+}
+
 export function workflowNodeCatalogInfo(type: WorkflowNodeType): WorkflowNodeTypeInfo {
   const info = WORKFLOW_NODE_CATALOG.find((entry) => entry.type === type);
   if (info !== undefined) {

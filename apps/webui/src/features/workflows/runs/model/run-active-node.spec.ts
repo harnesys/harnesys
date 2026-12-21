@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowGraph, WorkflowNode } from '@harnesys/contracts';
 import type { WorkflowNodeOverlay } from '../../common/model/graph-types';
-import { pickRunActiveNode, runActiveNodePrefix } from './run-active-node';
+import {
+  activeNodeFromLiveSteps,
+  pickRunActiveNode,
+  resolveRunActiveNode,
+  runActiveNodePrefix,
+} from './run-active-node';
 import type { RunNodeMatch } from './run-overlays';
 import { makeStep } from './run-test-fixtures';
 
@@ -160,6 +165,41 @@ describe('active run node selection', () => {
     const active = pickRunActiveNode({ graph: innerGraph, overlays, matches: {} });
     expect(active?.nodeId).toBe('normalize');
     expect(active?.kind).toBe('running');
+  });
+
+  test('resolves nested live steps to the container on the root graph and the child when drilled in', () => {
+    const branchGraph: WorkflowGraph = { nodes: [FIRST, END], edges: [] };
+    const rootWithParallel: WorkflowGraph = {
+      nodes: [
+        START,
+        {
+          id: 'fan',
+          type: 'parallel',
+          errorMode: 'fail-fast',
+          branches: [{ id: 'left', graph: branchGraph }],
+        },
+        END,
+      ],
+      edges: [],
+    };
+    const steps = [
+      makeStep({
+        nodeId: 'normalize',
+        nodeType: 'transform',
+        pathKey: 'root/parallel:fan/branch:left/transform:normalize',
+        status: 'running',
+      }),
+    ];
+    expect(activeNodeFromLiveSteps(rootWithParallel, steps)?.nodeId).toBe('fan');
+    expect(activeNodeFromLiveSteps(branchGraph, steps)?.nodeId).toBe('normalize');
+    expect(
+      resolveRunActiveNode({
+        graph: rootWithParallel,
+        overlays: {},
+        matches: {},
+        steps,
+      }),
+    ).toEqual({ nodeId: 'fan', status: 'running', kind: 'running' });
   });
 
   test('formats indicator prefixes', () => {

@@ -6,10 +6,9 @@ import {
   type WorkflowNodeOverlay,
   workflowNodeLabel,
 } from '@/features/workflows/common';
-import type { RunActiveNode } from '../model/run-active-node';
 import { foreachItemsForPaths, type RunForeachItem } from '../model/run-items';
 import { foreachProgressForPaths, type RunGraphOverlayResult } from '../model/run-overlays';
-import { parseRunPathKey, type RunGraphScope } from '../model/run-paths';
+import type { RunGraphScope } from '../model/run-paths';
 
 export interface ContainerView {
   items: RunForeachItem[];
@@ -59,35 +58,6 @@ export function selectedNodeOverlay(
   selectedNodeId: string | null,
 ): WorkflowNodeOverlay | undefined {
   return selectedNodeId === null ? undefined : overlays.overlays[selectedNodeId];
-}
-
-export function activeNodeFromLiveSteps(
-  graph: WorkflowGraph,
-  steps: readonly WorkflowStep[],
-): RunActiveNode | null {
-  for (const status of ['running', 'waiting', 'waiting_capacity'] as const) {
-    const matching = steps.filter((step) => step.status === status);
-    if (matching.length === 0) {
-      continue;
-    }
-    const ordered = [...matching].sort((left, right) =>
-      (right.startedAt ?? '').localeCompare(left.startedAt ?? ''),
-    );
-    for (const step of ordered) {
-      const segments = parseRunPathKey(step.pathKey);
-      for (let index = segments.length - 1; index >= 0; index -= 1) {
-        const nodeId = segments[index]?.nodeId;
-        if (nodeId !== undefined && graph.nodes.some((node) => node.id === nodeId)) {
-          return {
-            nodeId,
-            status: step.status,
-            kind: status === 'running' ? 'running' : 'waiting',
-          };
-        }
-      }
-    }
-  }
-  return null;
 }
 
 export function isDrillableSelected(graph: WorkflowGraph, selectedNodeId: string | null): boolean {

@@ -8,6 +8,7 @@ import {
   type OnMoveStart,
   type OnNodesChange,
   ReactFlow,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
@@ -43,6 +44,7 @@ export interface WorkflowFlowCanvasProps {
   onSelectionChange?: (selection: WorkflowCanvasSelection) => void;
   /** Fires when panning/zooming starts; `event === null` for programmatic moves. */
   onMoveStart?: OnMoveStart;
+  onInit?: (instance: ReactFlowInstance<WorkflowCanvasNode, WorkflowCanvasEdge>) => void;
   /** Inline subflow actions (expand/collapse, open subflow) used by node views. */
   actions?: WorkflowCanvasActions;
   children?: ReactNode;
@@ -66,6 +68,7 @@ export function WorkflowFlowCanvas({
   onPaneClick,
   onSelectionChange,
   onMoveStart,
+  onInit,
   actions,
   children,
   className,
@@ -74,7 +77,7 @@ export function WorkflowFlowCanvas({
   maxZoom = 1.5,
 }: WorkflowFlowCanvasProps) {
   const flowNodes = [...nodes];
-  const flowEdges = edges.map((edge) => ({
+  const flowEdges: WorkflowCanvasEdge[] = edges.map((edge) => ({
     ...edge,
     markerEnd:
       edge.markerEnd ??
@@ -105,6 +108,7 @@ export function WorkflowFlowCanvas({
           onEdgeClick={onEdgeClick ? (_, edge) => onEdgeClick(edge) : undefined}
           onPaneClick={onPaneClick}
           onMoveStart={onMoveStart}
+          onInit={onInit}
           onSelectionChange={
             onSelectionChange
               ? ({ nodes: selectedNodes, edges: selectedEdges }) =>
