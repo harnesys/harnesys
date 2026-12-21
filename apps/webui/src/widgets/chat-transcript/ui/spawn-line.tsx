@@ -1,4 +1,5 @@
 import { BotIcon, WrenchIcon } from 'lucide-react';
+import { memo } from 'react';
 import { useAgentStore } from '@/entities/agent';
 import type { SpawnToolStat } from '@/entities/session';
 import { formatDuration, formatTokenCount, useFeedSpawn } from '@/entities/session';
@@ -12,7 +13,7 @@ import { type ActivityBadge, ActivityLine } from './activity-line';
 
 const LIVE_TICK_MS = 5000;
 const STALLED_AFTER_MS = 90000;
-export function SpawnLine({
+function SpawnLineImpl({
   threadId,
   spawnId,
   live,
@@ -129,3 +130,5 @@ function formatToolStat(stat: SpawnToolStat): string {
   }
   return parts.join(' · ');
 }
+
+export const SpawnLine = memo(SpawnLineImpl);

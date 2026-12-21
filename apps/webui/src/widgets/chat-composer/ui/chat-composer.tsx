@@ -1,4 +1,4 @@
-import { DEFAULT_MODE_ID } from '@harnesys/studio-shared';
+import { DEFAULT_MODE_ID, type SessionEvent } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import type { Agent } from '@/entities/agent';
@@ -7,7 +7,6 @@ import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
-import { useThreadEvents } from '@/features/desk';
 import { mutateThread } from '@/features/manage-thread-members';
 import { ThreadQueueStack } from '@/features/message-queue';
 import { pendingHitl, useRunPhase } from '@/features/send-message';
@@ -21,7 +20,7 @@ import { toast } from '@/shared/ui/toast';
 import { useVoiceSource } from '@/shared/ui/voice-source-menu';
 import { RetryBanner, useRetrySignal } from '@/widgets/thread-run-status';
 import { addComposerFiles } from '../model/add-composer-files';
-import { composerUsage } from '../model/composer-context';
+import { useComposerUsage } from '../model/composer-context';
 import type { ComposerPayload } from '../model/composer-doc';
 import { readComposerDraft } from '../model/composer-drafts';
 import { type ComposerMode, composerModeItems, resolveComposerMode } from '../model/composer-mode';
@@ -81,6 +80,8 @@ export function ChatComposer(props: { thread: Thread; agent: Agent | null; assis
   );
 }
 
+const EMPTY_EVENTS: SessionEvent[] = [];
+
 function ChatComposerInner({
   thread,
   agent,
@@ -92,7 +93,6 @@ function ChatComposerInner({
 }) {
   const queryClient = useQueryClient();
   const { orgId } = useStudioLocation();
-  const events = useThreadEvents(thread?.id ?? null);
   const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
   const modelId = primaryModelIdOf(agent?.primaryModel, providers);
   const phase = useRunPhase(thread?.id ?? null);
@@ -105,7 +105,9 @@ function ChatComposerInner({
     thread ? (state.activeRuns[thread.id]?.runId ?? null) : null,
   );
   const activeRunId = activeRunIdOf(selectedActiveRunId, thread);
-  const hitl = pendingHitl(events);
+  const hitl = useSessionStore((state) =>
+    thread ? pendingHitl(state.events[thread.id] ?? EMPTY_EVENTS) : null,
+  );
   const [hasText, setHasText] = useState(() => Boolean(readComposerDraft(thread.id)?.payload.text));
   const [pendingTokens, setPendingTokens] = useState<string[]>(
     () => readComposerDraft(thread.id)?.payload.attachments ?? [],
@@ -125,7 +127,7 @@ function ChatComposerInner({
   const disabled = sending || Boolean(hitl) || phase === 'parked';
   const contextWindow = modelContextWindow(modelId, providers);
   const modelIncomplete = isModelIncomplete(agent, contextWindow);
-  const usage = composerUsage(events, contextWindow);
+  const usage = useComposerUsage(thread?.id ?? null, contextWindow);
   const compaction = agentCompactionMarks(agent, modelId, providers, contextWindow);
   const inputModalities = modelInputModalities(modelId, providers);
   const allowed = allowedAttachKinds(inputModalities);

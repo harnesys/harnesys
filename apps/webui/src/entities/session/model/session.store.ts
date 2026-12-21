@@ -26,14 +26,36 @@ export type {
 } from './session-types';
 
 const EPOCH_DELTA_MS = 400;
+// Coalesce bursts of tool/model/child events into one store commit per frame.
+// Otherwise every SSE frame in a parallel subagent run triggers a full React
+// render of the transcript and can freeze the UI.
+const FRAME_FLUSH_MS = 16;
 
 export const useSessionStore = create<SessionStoreState & SessionStoreActions>((set, get, api) => {
+  let frameFlushTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelFrameFlush = () => {
+    if (frameFlushTimer === undefined) {
+      return;
+    }
+    clearTimeout(frameFlushTimer);
+    frameFlushTimer = undefined;
+  };
   const flushPending = () => {
     cancelEpochFlush();
+    cancelFrameFlush();
     if (!hasPending()) {
       return;
     }
     set((state) => applyBatches(state, takePending()));
+  };
+  const scheduleFrameFlush = () => {
+    if (frameFlushTimer !== undefined) {
+      return;
+    }
+    frameFlushTimer = setTimeout(() => {
+      frameFlushTimer = undefined;
+      flushPending();
+    }, FRAME_FLUSH_MS);
   };
   return {
     ...createHistoryActions(api),
@@ -108,7 +130,7 @@ export const useSessionStore = create<SessionStoreState & SessionStoreActions>((
       if (isToolInputStream(event)) {
         enqueuePending(threadId, event);
         if (!event.delta) {
-          flushPending();
+          scheduleFrameFlush();
           return;
         }
         scheduleEpochFlush(flushPending, EPOCH_DELTA_MS);
@@ -116,7 +138,7 @@ export const useSessionStore = create<SessionStoreState & SessionStoreActions>((
       }
       sealLiveTail(threadId);
       enqueuePending(threadId, event);
-      flushPending();
+      scheduleFrameFlush();
     },
     removeEventByClientEventId(threadId, clientEventId) {
       set((state) => {

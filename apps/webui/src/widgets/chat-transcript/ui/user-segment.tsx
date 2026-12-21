@@ -1,6 +1,6 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import type { SessionEvent, ThreadEventView } from '@harnesys/studio-shared';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { useSessionStore } from '@/entities/session';
 import { jumpHandlerOf, QuoteBlock, quoteOfEvent, replyHandlerOf } from '@/features/message-quote';
 import { editUserMessage, rerunIssueTask } from '@/features/send-message';
@@ -40,7 +40,7 @@ function toggleHandlerOf(
   return onToggleAnchor && seq !== undefined ? () => onToggleAnchor(seq) : undefined;
 }
 
-export function UserSegment({
+function UserSegmentImpl({
   event,
   segmentKey,
   threadId,
@@ -259,3 +259,5 @@ function IssueSegmentActions({
     />
   );
 }
+
+export const UserSegment = memo(UserSegmentImpl);

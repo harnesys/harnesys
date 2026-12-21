@@ -1,4 +1,5 @@
 import { FileTextIcon, Link2Icon, ShieldAlertIcon, WebhookIcon } from 'lucide-react';
+import { memo } from 'react';
 import type { FeedChunk, FeedItem } from '@/entities/session';
 import { ActivityLine } from './activity-line';
 import { ActivityRail } from './activity-rail';
@@ -6,7 +7,7 @@ import { AskLine } from './ask-line';
 import { ThinkingLine } from './thinking-line';
 import { ToolGroup } from './tool-group';
 
-export function ActivityItems({
+function ActivityItemsImpl({
   items,
   live,
   pending = false,
@@ -112,3 +113,5 @@ function StandaloneChunk({
   const fileHint = String((chunk.event as { file?: unknown }).file ?? '');
   return <ActivityLine key={chunk.key} icon={FileTextIcon} label="File" hint={fileHint} />;
 }
+
+export const ActivityItems = memo(ActivityItemsImpl);

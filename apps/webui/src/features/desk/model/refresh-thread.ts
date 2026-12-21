@@ -74,10 +74,13 @@ async function runRefresh(threadId: string, options?: RefreshThreadOptions): Pro
   let cursor = window.maxThreadSeq;
   for (;;) {
     const requestedAt = performance.now();
-    const response = await syncThreadEvents(threadId, cursor);
+    const requestedAfter = cursor;
+    const response = await syncThreadEvents(threadId, requestedAfter);
     const fetchedAt = performance.now();
     syncRunStateFromThread(response.summary.id, response.summary.activeRun ?? null);
-    const applied = useSessionStore.getState().applyThreadSync(threadId, response, expectVersion);
+    const applied = useSessionStore
+      .getState()
+      .applyThreadSync(threadId, response, expectVersion, requestedAfter);
     trace('history', 'sync', {
       threadId,
       afterThreadSeq: cursor,

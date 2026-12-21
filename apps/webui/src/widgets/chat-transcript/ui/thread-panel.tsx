@@ -1,6 +1,14 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { ArrowDownIcon } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useSearchParams } from 'react-router';
 import type { Agent } from '@/entities/agent';
 import {
@@ -10,7 +18,7 @@ import {
   firstLiveRunIndex,
   hasRunningCompaction,
   useSessionStore,
-  useThreadFeed,
+  useThreadRuns,
 } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { cancelCompact, useCompactingStore } from '@/features/compact-thread';
@@ -50,7 +58,6 @@ import { ThreadEmpty } from './thread-empty';
 import { groupBranchChildren, registerRevealRequest, undoableRunKeyOf } from './thread-panel-aux';
 import { UnseenSeparator } from './unseen-separator';
 
-const EMPTY_RUNS: FeedRun[] = [];
 const EMPTY_EVENTS: SessionEvent[] = [];
 const EMPTY_BRANCH_CHILDREN: Record<string, BranchChild[]> = {};
 
@@ -65,8 +72,8 @@ export function ThreadPanel({
   active: boolean;
   assistant?: boolean;
 }) {
-  const feed = useThreadFeed(threadId);
-  const eventsCount = useSessionStore((state) => state.events[threadId]?.length ?? 0);
+  const runs = useThreadRuns(threadId);
+  const hasEvents = useSessionStore((state) => (state.events[threadId]?.length ?? 0) > 0);
   const thread = useThreadStore((state) => (active ? state.byId(threadId) : undefined));
   const parent = useThreadStore((state) => {
     if (!active) {
@@ -76,10 +83,15 @@ export function ThreadPanel({
     return current?.parentThreadId ? state.byId(current.parentThreadId) : undefined;
   });
   const openSpawnTab = useOpenSpawnTab();
-  const onOpenSpawn = agent
-    ? (spawnId: string, spawnAgentId?: string) =>
-        openSpawnTab(agent.orgId, agent.id, threadId, spawnId, spawnAgentId)
-    : undefined;
+  const onOpenSpawn = useCallback(
+    (spawnId: string, spawnAgentId?: string) => {
+      if (!agent) {
+        return;
+      }
+      openSpawnTab(agent.orgId, agent.id, threadId, spawnId, spawnAgentId);
+    },
+    [agent, openSpawnTab, threadId],
+  );
   const streaming = useSessionStore((state) => active && Boolean(state.activeRuns[threadId]));
   const allThreads = useThreadStore((state) => state.items);
   const compacting = useCompactingStore((state) => active && Boolean(state.byThread[threadId]));
@@ -94,10 +106,11 @@ export function ThreadPanel({
   }, [threadId, revealState.threadId]);
   const revealKey = revealState.threadId === threadId ? revealState.key : null;
   const synced = useSyncedThread(active ? threadId : null);
-  const branchChildrenByRun = active
-    ? groupBranchChildren(allThreads, threadId)
-    : EMPTY_BRANCH_CHILDREN;
-  const unseenSeq = useUnseenBoundary(threadId, active, Boolean(thread?.unread), eventsCount);
+  const branchChildrenByRun = useMemo(
+    () => (active ? groupBranchChildren(allThreads, threadId) : EMPTY_BRANCH_CHILDREN),
+    [active, allThreads, threadId],
+  );
+  const unseenSeq = useUnseenBoundary(threadId, active, Boolean(thread?.unread), hasEvents);
   const onScrollEarlier = useLoadEarlierTrigger(threadId);
   useEffect(() => {
     if (!active) {
@@ -110,15 +123,15 @@ export function ThreadPanel({
       setRevealState({ threadId, key: null });
     }
   }, [streaming, threadId, revealState.key]);
-  const runs = feed?.runs ?? EMPTY_RUNS;
-  const continuity = runContinuityStates(runs);
+  const continuity = useMemo(() => runContinuityStates(runs), [runs]);
   const renderWindow = useRenderWindow(threadId, runs);
   const panelRef = useRef<HTMLDivElement>(null);
   useMessageJump(threadId, active, runs, renderWindow, panelRef);
   const deepLink = useDeepLinkTarget(runs, renderWindow, active);
   const undoableRunKey = undoableRunKeyOf(streaming, compacting, runs);
-  const threadEvents = useSessionStore((state) => state.events[threadId] ?? EMPTY_EVENTS);
-  const coverage = compactionCoverage(threadEvents);
+  const coverage = useSessionStore((state) =>
+    compactionCoverage(state.events[threadId] ?? EMPTY_EVENTS),
+  );
   const coveredCount = coveredRunCount(runs, coverage);
   const dividerIndex = firstLiveRunIndex(runs, coverage);
   const lastRun = runs[runs.length - 1];
@@ -129,10 +142,10 @@ export function ThreadPanel({
     streaming,
     enabled: autoReadEnabled,
   });
-  if (!synced && eventsCount === 0 && !streaming && !compacting) {
+  if (!synced && !hasEvents && !streaming && !compacting) {
     return <ChatSkeleton />;
   }
-  if (eventsCount === 0 && !streaming && !compacting) {
+  if (!hasEvents && !streaming && !compacting) {
     return (
       <>
         <EmptyThreadReadSync threadId={threadId} />
@@ -198,7 +211,7 @@ export function ThreadPanel({
                           run={run}
                           runId={forkAt}
                           threadId={threadId}
-                          onOpenSpawn={onOpenSpawn}
+                          onOpenSpawn={agent ? onOpenSpawn : undefined}
                           streaming={runStreaming}
                           branchChildren={branchChildrenByRun[forkAt]}
                           undoable={undoableRunKey === run.key}

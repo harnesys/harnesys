@@ -1,6 +1,6 @@
 import type { ActorRef } from '@harnesys/contracts';
 import { AtSignIcon } from 'lucide-react';
-import type { ComponentProps, ComponentType, ReactNode } from 'react';
+import { type ComponentProps, type ComponentType, type ReactNode, useMemo } from 'react';
 import type { Components } from 'react-markdown';
 import { AgentRefAvatar } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
@@ -48,69 +48,74 @@ export function useThreadMarkdownComponents(threadId?: string): Components {
   const fileLink = useFileLinkComponents();
   const thread = useThreadStore((state) => (threadId ? state.byId(threadId) : undefined));
   const FileLinkAnchor = fileLink.a as ComponentType<AnchorProps> | undefined;
-  const members = membersOf(thread);
-  return {
-    a: (props) => {
-      const entity = parseEntityHref(props.href);
-      if (entity) {
-        return (
-          <EntityChip
-            kind={entity.kind}
-            label={entityLabel(props.children)}
-            title={`${entity.kind} id: ${entity.id}`}
-          />
-        );
-      }
-      const slug = mentionSlugOf(props.href);
-      if (!slug) {
-        return FileLinkAnchor ? (
-          <FileLinkAnchor {...props} />
-        ) : (
-          <a href={props.href}>{props.children}</a>
-        );
-      }
-      const member = members.find((item) => item.handle === slug);
-      if (member?.actor?.kind === 'agent') {
-        return (
-          <MentionBadge
-            label={member.name}
-            avatar={
-              <AgentRefAvatar
-                agentId={member.agentId ?? member.actor.agentId ?? member.actor.id}
-                name={member.name}
-                color={member.actor.color}
-                avatar={member.actor.avatar}
-                size="xs"
-                title={member.name}
-                className="size-3.5 text-[7px]"
-              />
-            }
-          />
-        );
-      }
-      if (member?.actor) {
-        return (
-          <MentionBadge
-            label={member.name}
-            avatar={
-              <UserAvatar
-                name={member.name}
-                seed={member.actor.id}
-                src={member.actor.avatar}
-                color={member.actor.color}
-                size="xs"
-                className="size-3.5 text-[7px]"
-              />
-            }
-          />
-        );
-      }
-      if (member) {
-        return <MentionBadge label={member.name} avatar={<MentionUserAvatar member={member} />} />;
-      }
-      return <MentionBadge label={slug} />;
-    },
-  };
+  const members = useMemo(() => membersOf(thread), [thread]);
+  return useMemo(
+    () => ({
+      a: (props) => {
+        const entity = parseEntityHref(props.href);
+        if (entity) {
+          return (
+            <EntityChip
+              kind={entity.kind}
+              label={entityLabel(props.children)}
+              title={`${entity.kind} id: ${entity.id}`}
+            />
+          );
+        }
+        const slug = mentionSlugOf(props.href);
+        if (!slug) {
+          return FileLinkAnchor ? (
+            <FileLinkAnchor {...props} />
+          ) : (
+            <a href={props.href}>{props.children}</a>
+          );
+        }
+        const member = members.find((item) => item.handle === slug);
+        if (member?.actor?.kind === 'agent') {
+          return (
+            <MentionBadge
+              label={member.name}
+              avatar={
+                <AgentRefAvatar
+                  agentId={member.agentId ?? member.actor.agentId ?? member.actor.id}
+                  name={member.name}
+                  color={member.actor.color}
+                  avatar={member.actor.avatar}
+                  size="xs"
+                  title={member.name}
+                  className="size-3.5 text-[7px]"
+                />
+              }
+            />
+          );
+        }
+        if (member?.actor) {
+          return (
+            <MentionBadge
+              label={member.name}
+              avatar={
+                <UserAvatar
+                  name={member.name}
+                  seed={member.actor.id}
+                  src={member.actor.avatar}
+                  color={member.actor.color}
+                  size="xs"
+                  className="size-3.5 text-[7px]"
+                />
+              }
+            />
+          );
+        }
+        if (member) {
+          return (
+            <MentionBadge label={member.name} avatar={<MentionUserAvatar member={member} />} />
+          );
+        }
+        return <MentionBadge label={slug} />;
+      },
+    }),
+    [FileLinkAnchor, members],
+  );
 }
 
 export function ThreadMarkdown({

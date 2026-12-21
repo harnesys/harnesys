@@ -179,7 +179,16 @@ export function reconcileSnapshot(
     }
     kept.push(event);
   }
-  const base = snapshot.filter((_, index) => !taken.has(index));
+  const base = snapshot.filter((event, index) => {
+    if (taken.has(index)) {
+      return false;
+    }
+    // A delta slice starts strictly above `windowStart`. Local rows below it
+    // are kept as-is, so an overlapping snapshot row would duplicate them.
+    return (
+      windowStart === undefined || event.threadSeq === undefined || event.threadSeq >= windowStart
+    );
+  });
   return coalesceStreamDeltas([...base, ...kept].sort(byThreadSeq));
 }
 

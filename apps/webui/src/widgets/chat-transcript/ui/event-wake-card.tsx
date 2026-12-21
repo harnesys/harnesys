@@ -10,7 +10,7 @@ import {
   WorkflowIcon,
   ZapIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { useOrgId } from '@/shared/config/location';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
@@ -60,7 +60,7 @@ const KIND_LABEL: Record<ThreadEventKind, string> = {
   workflow: 'Workflow',
 };
 
-export function EventWakeCard({
+function EventWakeCardImpl({
   view,
   threadId,
   actions,
@@ -287,3 +287,5 @@ function InstructionsBadge({ text }: { text: string }) {
     </HoverCard>
   );
 }
+
+export const EventWakeCard = memo(EventWakeCardImpl);

@@ -3,7 +3,7 @@ import { useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { Agent } from '@/entities/agent';
 import { useProjects } from '@/entities/project';
-import { useThreadEvents } from '@/features/desk';
+import { useSessionStore } from '@/entities/session';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
@@ -24,7 +24,22 @@ export function useComposerFileOptions(
   agent: Agent | null,
   pendingNames: string[],
 ): ComposerFileOptions {
-  const events = useThreadEvents(threadId);
+  const attachmentKey = useSessionStore((state) => {
+    const events = threadId ? state.events[threadId] : undefined;
+    if (!events || events.length === 0) {
+      return '';
+    }
+    const names: string[] = [];
+    for (const event of events) {
+      if (event.type !== 'user') {
+        continue;
+      }
+      for (const attachment of event.attachments ?? []) {
+        names.push(attachment.name);
+      }
+    }
+    return names.join('\u0000');
+  });
   const sharedSourceIds = agent?.sharedSourceIds ?? [];
   const orgId = getActiveOrgId();
   const projects = useProjects().data ?? [];
@@ -64,12 +79,9 @@ export function useComposerFileOptions(
     for (const name of pendingNames) {
       push(name, 'upload');
     }
-    for (const event of events) {
-      if (event.type !== 'user') {
-        continue;
-      }
-      for (const attachment of event.attachments ?? []) {
-        push(attachment.name, 'attachment');
+    if (attachmentKey !== '') {
+      for (const name of attachmentKey.split('\u0000')) {
+        push(name, 'attachment');
       }
     }
     sharedSourceIds.forEach((sourceId, index) => {
@@ -85,7 +97,7 @@ export function useComposerFileOptions(
       }
     });
     return next;
-  }, [pendingNames, events, trees, sharedSourceIds, sourceNameById, absRootBySourceId]);
+  }, [pendingNames, attachmentKey, trees, sharedSourceIds, sourceNameById, absRootBySourceId]);
   return { options, loading: trees.some((tree) => tree.isPending) };
 }
 function filePathsFromTree(entries: ProjectFileEntry[]): string[] {

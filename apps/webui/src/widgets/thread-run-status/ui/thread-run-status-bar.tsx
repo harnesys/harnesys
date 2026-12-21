@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
-import { useSessionStore, useThreadFeed } from '@/entities/session';
+import { useSessionStore, useThreadRuns } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { type RunPhase, rerunIssueTask, retryRun, useRunPhase } from '@/features/send-message';
 import { cancelRun } from '@/shared/api';
@@ -41,11 +41,10 @@ interface BarState {
 function useBarState(threadId: string): BarState {
   const liveRunId = useSessionStore((state) => state.activeRuns[threadId]?.runId ?? null);
   const thread = useThreadStore((state) => state.byId(threadId));
-  const feed = useThreadFeed(threadId);
+  const runs = useThreadRuns(threadId);
   const phase = useRunPhase(threadId);
   const serverRun = thread?.activeRun ?? null;
   const lastError = thread?.lastError ?? null;
-  const runs = feed?.runs ?? [];
   const lastRun = runs.length > 0 ? runs[runs.length - 1] : undefined;
   const lastFeedError = lastRun?.error ?? null;
   const runId = liveRunId || serverRun?.runId || null;

@@ -58,6 +58,7 @@ export interface SessionStoreActions {
     threadId: string,
     response: ThreadSyncResponse,
     expectVersion?: number | null,
+    afterThreadSeq?: number,
   ) => 'applied' | 'reload' | 'stale';
   applyHistoryPage: (
     threadId: string,

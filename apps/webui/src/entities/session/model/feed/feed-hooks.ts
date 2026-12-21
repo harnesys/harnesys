@@ -1,10 +1,18 @@
 import { useSessionStore } from '../session.store';
-import type { MapInfo, SpawnInfo, ThreadFeed } from './feed-types';
+import type { FeedRun, MapInfo, SpawnInfo, ThreadFeed } from './feed-types';
 
 const EMPTY_SPAWNS: SpawnInfo[] = [];
+const EMPTY_RUNS: FeedRun[] = [];
 
 export function useThreadFeed(threadId: string | null): ThreadFeed | undefined {
   return useSessionStore((state) => (threadId ? state.feeds[threadId] : undefined));
+}
+
+/** Timeline runs only; subagent progress updates keep the same array reference. */
+export function useThreadRuns(threadId: string | null): FeedRun[] {
+  return useSessionStore((state) =>
+    threadId ? (state.feeds[threadId]?.runs ?? EMPTY_RUNS) : EMPTY_RUNS,
+  );
 }
 
 export function useFeedSpawn(threadId: string | null, spawnId: string): SpawnInfo | undefined {

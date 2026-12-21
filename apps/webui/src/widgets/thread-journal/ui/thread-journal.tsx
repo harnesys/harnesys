@@ -7,11 +7,11 @@ import {
   hasCompactedAnchor,
   hasRunningCompaction,
   useSessionStore,
-  useThreadFeed,
+  useThreadRuns,
 } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { cancelCompact, useCompactingStore } from '@/features/compact-thread';
-import { scheduleMarkThreadRead, useThreadEvents } from '@/features/desk';
+import { scheduleMarkThreadRead } from '@/features/desk';
 import { retryRun } from '@/features/send-message';
 import { nudgeIssueRecord } from '@/shared/api';
 import { prefersReducedMotion } from '@/shared/lib/motion';
@@ -50,17 +50,17 @@ export interface ThreadJournalProps {
   agent: Agent | null;
 }
 export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
-  const events = useThreadEvents(threadId);
-  const feed = useThreadFeed(threadId);
+  const hasEvents = useSessionStore((state) => (state.events[threadId]?.length ?? 0) > 0);
+  const runs = useThreadRuns(threadId);
   const thread = useThreadStore((state) => state.byId(threadId));
   const streaming = useSessionStore((state) => Boolean(state.activeRuns[threadId]));
   const compacting = useCompactingStore((state) => Boolean(state.byThread[threadId]));
   const synced = useSyncedThread(threadId);
-  const renderWindow = useRenderWindow(threadId, feed?.runs ?? []);
+  const renderWindow = useRenderWindow(threadId, runs);
   let body: ReactNode;
-  if (!synced && events.length === 0 && !streaming && !compacting) {
+  if (!synced && !hasEvents && !streaming && !compacting) {
     body = <ChatSkeleton />;
-  } else if (events.length === 0 && !streaming && !compacting) {
+  } else if (!hasEvents && !streaming && !compacting) {
     body = (
       <>
         <EmptyThreadReadSync threadId={threadId} />
@@ -68,7 +68,6 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
       </>
     );
   } else {
-    const runs = feed?.runs ?? [];
     const compactionLive = runs.some(hasRunningCompaction);
     const offset = renderWindow.offset;
     const visible = renderWindow.visible;

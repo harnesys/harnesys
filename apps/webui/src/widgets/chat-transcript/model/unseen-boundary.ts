@@ -5,22 +5,24 @@ export function useUnseenBoundary(
   threadId: string,
   active: boolean,
   unread: boolean,
-  total: number,
+  hasEvents: boolean,
 ): number | null {
-  const viewedSeq = useSessionStore((state) => (active ? state.viewedSeq[threadId] : undefined));
-  const hydrateViewedSeq = useSessionStore((state) => state.hydrateViewedSeq);
   const captured = useRef<{ threadId: string; show: boolean } | null>(null);
+  const viewedSeq = useSessionStore((state) =>
+    active && captured.current?.show === true ? state.viewedSeq[threadId] : undefined,
+  );
+  const hydrateViewedSeq = useSessionStore((state) => state.hydrateViewedSeq);
   useEffect(() => {
     if (!active) {
       captured.current = null;
       return;
     }
-    if (total === 0 || captured.current?.threadId === threadId) {
+    if (!hasEvents || captured.current?.threadId === threadId) {
       return;
     }
     hydrateViewedSeq(threadId);
     captured.current = { threadId, show: unread };
-  }, [active, threadId, unread, total, hydrateViewedSeq]);
+  }, [active, threadId, unread, hasEvents, hydrateViewedSeq]);
   if (!active || viewedSeq === undefined || !captured.current?.show) {
     return null;
   }

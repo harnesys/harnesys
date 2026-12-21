@@ -20,6 +20,7 @@ const NO_COVERAGE: CompactionCoverage = {
 };
 
 const coverageCache = new WeakMap<SessionEvent[], CompactionCoverage>();
+const anchorCoverageCache = new WeakMap<SessionEvent, CompactionCoverage>();
 
 export function compactionCoverage(events: SessionEvent[]): CompactionCoverage {
   const cached = coverageCache.get(events);
@@ -34,56 +35,72 @@ export function compactionCoverage(events: SessionEvent[]): CompactionCoverage {
 function findCompactionCoverage(events: SessionEvent[]): CompactionCoverage {
   for (let index = events.length - 1; index >= 0; index -= 1) {
     const event = events[index];
-    if (event.type !== 'compaction') {
+    if (event?.type !== 'compaction') {
       continue;
     }
-    const tokensBefore = event.tokensBefore;
-    const tokensAfter = event.tokensAfter;
-    const threadSeq = event.coveredUntilThreadSeq;
-    if (threadSeq === null) {
-      return NO_COVERAGE;
+    const cached = anchorCoverageCache.get(event);
+    if (cached !== undefined) {
+      return cached;
     }
-    if (threadSeq !== undefined) {
-      return {
-        mode: 'seq',
-        boundaryThreadSeq: threadSeq,
-        boundaryIndex: -1,
-        tokensBefore,
-        tokensAfter,
-      };
+    const coverage = coverageFromCompaction(event, events);
+    // Legacy anchors resolve their boundary by event position, so only
+    // self-contained cursor anchors can be cached by compaction event identity.
+    if (coverage.mode !== 'legacy') {
+      anchorCoverageCache.set(event, coverage);
     }
-    if (!event.coveredUntilRunId) {
-      continue;
-    }
-    const runId = event.coveredUntilRunId;
-    const seq = event.coveredUntilSeq;
-    for (let candidate = 0; candidate < events.length; candidate += 1) {
-      const item = events[candidate];
-      if (item.runId === runId && (seq === undefined || item.seq === seq)) {
-        const boundarySeq = item.threadSeq;
-        if (boundarySeq !== undefined) {
-          return {
-            mode: 'seq',
-            boundaryThreadSeq: boundarySeq,
-            boundaryIndex: -1,
-            tokensBefore,
-            tokensAfter,
-          };
-        }
-        return {
-          mode: 'legacy',
-          boundaryThreadSeq: null,
-          boundaryIndex: candidate,
-          tokensBefore,
-          tokensAfter,
-        };
-      }
-    }
-    return NO_COVERAGE;
+    return coverage;
   }
   return NO_COVERAGE;
 }
 
+function coverageFromCompaction(
+  event: Extract<SessionEvent, { type: 'compaction' }>,
+  events: SessionEvent[],
+): CompactionCoverage {
+  const tokensBefore = event.tokensBefore;
+  const tokensAfter = event.tokensAfter;
+  const threadSeq = event.coveredUntilThreadSeq;
+  if (threadSeq === null) {
+    return NO_COVERAGE;
+  }
+  if (threadSeq !== undefined) {
+    return {
+      mode: 'seq',
+      boundaryThreadSeq: threadSeq,
+      boundaryIndex: -1,
+      tokensBefore,
+      tokensAfter,
+    };
+  }
+  if (!event.coveredUntilRunId) {
+    return NO_COVERAGE;
+  }
+  const runId = event.coveredUntilRunId;
+  const seq = event.coveredUntilSeq;
+  for (let candidate = 0; candidate < events.length; candidate += 1) {
+    const item = events[candidate];
+    if (item.runId === runId && (seq === undefined || item.seq === seq)) {
+      const boundarySeq = item.threadSeq;
+      if (boundarySeq !== undefined) {
+        return {
+          mode: 'seq',
+          boundaryThreadSeq: boundarySeq,
+          boundaryIndex: -1,
+          tokensBefore,
+          tokensAfter,
+        };
+      }
+      return {
+        mode: 'legacy',
+        boundaryThreadSeq: null,
+        boundaryIndex: candidate,
+        tokensBefore,
+        tokensAfter,
+      };
+    }
+  }
+  return NO_COVERAGE;
+}
 /**
  * Legacy anchors (no `coveredUntilThreadSeq`, pre-window events) fall back to
  * the boundary event index inside the loaded window: the run's position is the

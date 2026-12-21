@@ -1,8 +1,9 @@
-import type { AskPayload } from '@harnesys/studio-shared';
+import type { AskPayload, SessionEvent } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
-import { notifyApprovalRequested, useSelectedThread, useThreadEvents } from '@/features/desk';
+import { useSessionStore } from '@/entities/session';
+import { notifyApprovalRequested, useSelectedThread } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -20,11 +21,14 @@ import { ConfirmCard } from './hitl-confirm-card';
 import { HitlShell } from './hitl-shell';
 import { FileConfirmCard, isFileToolAsk, ShellConfirmCard } from './hitl-shell-confirm';
 
+const EMPTY_EVENTS: SessionEvent[] = [];
+
 export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = {}) {
   const thread = useSelectedThread();
   const threadId = boundThreadId ?? thread?.id ?? '';
-  const events = useThreadEvents(threadId || null);
-  const pending = pendingHitl(events);
+  const pending = useSessionStore((state) =>
+    threadId ? pendingHitl(state.events[threadId] ?? EMPTY_EVENTS) : null,
+  );
   const orgId = useOrgId() ?? '';
   const approvals = useQuery(approvalsQuery(orgId)).data?.items;
   const pendingChange = pendingAgentChangeOf(approvals, threadId);

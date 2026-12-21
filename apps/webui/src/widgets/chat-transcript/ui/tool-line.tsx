@@ -10,7 +10,7 @@ import {
   SquareTerminalIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import type { MapInfo, ToolCallDone, ToolEventPair } from '@/entities/session';
 import { mapLineHint, useFeedMap } from '@/entities/session';
 import { getThreadEvent } from '@/shared/api';
@@ -190,7 +190,7 @@ function resolvedPair(pair: ToolEventPair, event: SessionEvent | undefined): Too
   }
   return { ...pair, result: event };
 }
-export function ToolLine({
+function ToolLineImpl({
   pair,
   live,
   runLive = live,
@@ -319,3 +319,5 @@ export function ToolLine({
     </>
   );
 }
+
+export const ToolLine = memo(ToolLineImpl);

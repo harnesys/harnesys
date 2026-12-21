@@ -14,6 +14,7 @@ export {
   useFeedSpawn,
   useFeedSpawns,
   useThreadFeed,
+  useThreadRuns,
 } from './model/feed/feed-hooks.ts';
 export { mapForToolCall, mapLineHint } from './model/feed/feed-map-snapshot.ts';
 export { hasCompactedAnchor, hasRunningCompaction, splitRuns } from './model/feed/feed-run-fold.ts';

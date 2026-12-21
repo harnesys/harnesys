@@ -1,10 +1,12 @@
 import { BrainIcon } from 'lucide-react';
+import { memo } from 'react';
 import { estimateTokens, formatDuration, formatTokenCount, useLiveTail } from '@/entities/session';
 import { useChatPreferences } from '@/shared/lib/chat-preferences';
 import { ExpandableScroll } from '@/shared/ui/expandable-scroll';
 import { isAutoOpen } from '../model/feed-detail-open';
 import { ActivityLine } from './activity-line';
-export function ThinkingLine({
+
+function ThinkingLineImpl({
   text,
   live,
   durationMs,
@@ -61,3 +63,5 @@ function reasoningTailPreview(text: string): string {
   }
   return lastLine.slice(-LIVE_PREVIEW_CHARS);
 }
+
+export const ThinkingLine = memo(ThinkingLineImpl);

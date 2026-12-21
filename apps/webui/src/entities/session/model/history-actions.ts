@@ -96,7 +96,7 @@ export function createHistoryActions(
   api: StoreApi<SessionStore>,
 ): Pick<SessionStoreActions, HistoryActionKey> {
   return {
-    applyThreadSync(threadId, response, expectVersion) {
+    applyThreadSync(threadId, response, expectVersion, afterThreadSeq) {
       if (
         expectVersion !== undefined &&
         !matchesVersion(api.getState().history[threadId], expectVersion)
@@ -109,7 +109,11 @@ export function createHistoryActions(
         upsertSummary(response);
         return 'reload';
       }
-      const cursorBefore = window.maxThreadSeq;
+      // `afterThreadSeq` is the cursor the request was sent from. Live events
+      // may have advanced `window.maxThreadSeq` while the response was in
+      // flight; using the advanced value as the overlap boundary would keep
+      // both the live rows and the response rows for the same threadSeq.
+      const cursorBefore = afterThreadSeq ?? window.maxThreadSeq;
       api.setState((state) => applySyncResponse(state, threadId, response, cursorBefore));
       upsertSummary(response);
       api.getState().trimHistoryCache();

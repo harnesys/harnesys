@@ -1,5 +1,5 @@
 import { WrenchIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { GroupFeedChunk } from '@/entities/session';
 import { useFeedSpawns } from '@/entities/session';
 import { getActiveOrgId } from '@/shared/api/active-org';
@@ -30,7 +30,7 @@ function hasVisibleArtifact(chunks: GroupFeedChunk[], threadId?: string): boolea
       ),
   );
 }
-export function ToolGroup({
+function ToolGroupImpl({
   chunks,
   live,
   runLive = live,
@@ -161,3 +161,5 @@ function renderChunk({
     />
   ));
 }
+
+export const ToolGroup = memo(ToolGroupImpl);

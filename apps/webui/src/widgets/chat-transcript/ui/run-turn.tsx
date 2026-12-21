@@ -1,10 +1,11 @@
+import { memo } from 'react';
 import type { FeedRun } from '@/entities/session';
 import { deleteErrorEvent } from '@/features/send-message';
 import { toast } from '@/shared/ui/toast';
 import { AssistantMessageView, FailedMessageView } from './agent-turn';
 import type { BranchChild } from './branch-point-badge';
 
-export function RunTurn({
+function RunTurnImpl({
   run,
   runId,
   streaming = false,
@@ -82,3 +83,5 @@ function errorEventOf(run: FeedRun): number | undefined {
   }
   return undefined;
 }
+
+export const RunTurn = memo(RunTurnImpl);
