@@ -22,6 +22,7 @@ only when the task needs it:
 | File | Contents | Load when |
 |---|---|---|
 | `references/spec-reference.md` | Exact WorkflowSpec contract: meta/inputs/outputs/phases/budget, every node type and its fields, handles, expressions, templates, JSON Schema rules, limits, retries and errors | Writing or editing any spec, or checking a field name |
+| `references/skeletons.md` | Copy-paste complete valid specs for common patterns (minimal, agent, branch, foreach, loop, human gate, script+Vault, decision gate, parallel) | Start any new or edited workflow from the closest valid skeleton |
 | `references/tools.md` | Every `workflow_*` tool: inputs, outputs, lifecycle order, error codes and next actions | Choosing which tool to call or fixing a tool error |
 | `references/patterns.md` | Recipes: fan-out + outputSchema, fan-out/in (S1/S4), parallel worktree-per-item (S3), loop-until (S2/S6), FSM via loop+branch, parallel, subflow, human gate, decision triage/human escalation/judge loop/filter patterns, wait, issueOp/notify, triggers, anti-patterns | Designing a workflow, not just translating a spec |
 | `references/templates.md` | The 11 bundled starter templates, their inputs/outputs/placeholder agent ids and how to instantiate/override them | A starter template fits, or the user asks what templates exist |
@@ -109,6 +110,35 @@ only when the task needs it:
 ```
 
 (The agent id above is a placeholder; use a real id from `agents_list` or a template override.)
+
+## Small-model checklist (follow literally)
+
+1. Prefer a bundled template (`workflow_templates_list` + `workflow_template_instantiate`) or the
+   closest skeleton from `references/skeletons.md`; do not write a large spec from scratch.
+2. Keep the graph small and add nodes gradually. After every change call `workflow_validate` and fix
+   **all** issues with severity `error` plus every `branch_no_default` warning.
+3. Pass tool arguments as top-level fields: `workflow_validate { "spec": { ... } }` — never wrap in
+   `{"input": ...}` or `{"arguments": ...}`. If the tool input schema rejects the call, read the
+   required fields and rewrite the call; never repeat the same call. Identical repeated errors stop
+   the run (`loop_exceeded`).
+4. Before validating, check the invariants: exactly one `start`, at least one `end`, every node is
+   reachable and has an outgoing edge (unless terminal), ids are lowercase slugs, each edge is
+   `{ "id", "from", "fromHandle", "to" }`, every branch has a `default` edge, `foreach` has
+   `done`/`empty`/`error`, `loop` has `done`/`exhausted`/`error`, `parallel` has `done`/`error`, and
+   regular nodes use `out`/`error` where needed.
+5. Reference only dominating steps: `{{ steps.<id>.output.<field> }}` with no expressions inside
+   `{{ }}`; use underscore node ids (`agent_step`) for nodes referenced in templates — hyphens can
+   break `{{ steps.<id>... }}` parsing. Put conditions/arithmetic in `when`/`until`/`while`/`items`/`transform`.
+6. Any `agent`/`script`/`transform` whose output is read later needs a strict `outputSchema`
+   (`type: "object"`, `properties`, `required`, `additionalProperties: false`) and the agent prompt
+   must say "Return ONLY JSON".
+7. Use `transform` for deterministic logic (no I/O), `decision` for classification/scoring (not an
+   agent: no `agentId`/tools), and `human` for human input (never `ask_user` inside an agent).
+   Effects (`agent`/`script`/`issueOp`/`notify`) are not auto-retried when outcome is indeterminate.
+8. After `workflow_publish`, call `workflow_run`. On `confirmation_required`, show the user the plan
+   and wait for explicit confirmation; pass `confirm: true` only after the user confirms.
+9. If validation still fails after 2–3 attempts, simplify the graph (remove containers/branches) to
+   the minimal working version and grow it back one node at a time.
 
 ## Decision nodes (System One) in brief
 
@@ -223,3 +253,6 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 | `decision_failed` / `decision_timeout` | Decision model declined, errored or exceeded `timeoutMs`; check question criteria/state, add retry/error-edge, or route low confidence to a `human` step. |
 | `schema_invalid` on decision `images` | A `box` question requires exactly one image data URL (PNG/JPEG) or template in `images`; fix the node and re-run `workflow_validate`. |
 | `limit_max_agent_calls` / `limit_max_items` | Reduce fan-out `maxItems`, loop `maxIterations`, or batch the input; limits are named in the error. |
+| `must have required property 'spec'` / `received keys: input` | Pass `spec` as a top-level field: `workflow_validate { "spec": { ... } }`; do not wrap arguments in `{"input": ...}` or `{"arguments": ...}`. |
+| `loop_exceeded` | Do not repeat the same call or identical error; change the call shape or stop and report the blocker. |
+| `vault_secret_missing` | Add the missing key to the org Vault, or fix the `secret:NAME`/`${secret:NAME}`/`var:NAME`/`${var:NAME}` reference in `script.env`. |

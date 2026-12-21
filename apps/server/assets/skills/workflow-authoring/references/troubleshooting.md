@@ -54,7 +54,7 @@ Preflight warnings (severity `warning`, do not block `valid:true`): `decision_mo
 decision node omits `model` (org default/first available decision model is used),
 `cost_estimate_unknown` when decision/model token usage or dynamic fan-out makes cost
 non-static, `dynamic_fanout`, `large_fanout`. Preflight errors (severity `error`, block
-`workflow_run` and are returned by `workflow_preflight`): `subflow_dependency_missing`,
+`workflow_run` and are returned by the preflight API/run dialog): `subflow_dependency_missing`,
 `subflow_version_missing`, `vault_secret_missing` (a `script.env` Vault reference points to a
 missing/empty key; message names the storage key, script node and env key), invalid inputs and
 limit overflow. Runs with decision or agent/script steps set

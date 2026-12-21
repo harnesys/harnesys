@@ -72,6 +72,8 @@ there; otherwise the run fails with the node's error.
   whole-template bindings keep raw JSON types (arrays/objects/numbers), mixed templates interpolate
   strings.
 - `fail`: `{ code: WorkflowErrorCode | slug, message: template, details? }` — controlled typed failure.
+  `code` must be a `WORKFLOW_ERROR_CODES` value (e.g. `script_failed`, `agent_failed`) or a kebab
+  slug (`a-z0-9-`, e.g. `loop-failed`); underscore slugs like `loop_exhausted` are not valid there.
 - `note`: `{ text: template, level?: "info" | "warning" }` — progress note; handle `out`/`error`.
 
 ### `agent`
