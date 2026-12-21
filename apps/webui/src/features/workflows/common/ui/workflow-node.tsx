@@ -58,7 +58,70 @@ function nodeBorderClass(errors: number, warnings: number, status: string | unde
   if (warnings > 0 || status === 'waiting' || status === 'waiting_capacity') {
     return 'border-amber-500/60';
   }
+  if (status === 'running') {
+    return 'border-live';
+  }
+  if (status === 'ok') {
+    return 'border-status-ok/50';
+  }
   return 'border-border';
+}
+
+function nodeStatusRingClass(
+  running: boolean,
+  waiting: boolean,
+  failed: boolean,
+  active: boolean,
+  status: string | undefined,
+): string {
+  if (running) {
+    return 'border-live ring-2 ring-live/40 shadow-md shadow-live/10';
+  }
+  if (waiting) {
+    return 'border-amber-500/80 ring-2 ring-amber-500/30';
+  }
+  if (failed) {
+    return 'border-destructive/80 ring-2 ring-destructive/30';
+  }
+  if (active && status === 'ok') {
+    return 'border-status-ok/70 ring-2 ring-status-ok/25';
+  }
+  return '';
+}
+
+function statusToneTextClass(tone: string): string {
+  if (tone === 'live') {
+    return 'text-live';
+  }
+  if (tone === 'wait' || tone === 'warn') {
+    return 'text-amber-700 dark:text-amber-400';
+  }
+  if (tone === 'danger') {
+    return 'text-destructive';
+  }
+  if (tone === 'ok') {
+    return 'text-status-ok';
+  }
+  if (tone === 'info') {
+    return 'text-status-info';
+  }
+  return 'text-muted-foreground';
+}
+
+function statusToneRowClass(tone: string): string {
+  if (tone === 'live') {
+    return 'bg-live/10';
+  }
+  if (tone === 'wait' || tone === 'warn') {
+    return 'bg-amber-500/10';
+  }
+  if (tone === 'danger') {
+    return 'bg-destructive/5';
+  }
+  if (tone === 'ok') {
+    return 'bg-status-ok/5';
+  }
+  return '';
 }
 
 function NodeStatusRow({ overlay }: { overlay: WorkflowNodeOverlay | undefined }) {
@@ -68,9 +131,16 @@ function NodeStatusRow({ overlay }: { overlay: WorkflowNodeOverlay | undefined }
   const visual = workflowStepStatusVisual(overlay.status);
   const showDuration = overlay.durationMs !== undefined && overlay.durationMs !== null;
   return (
-    <div className="flex min-w-0 items-center gap-1.5 px-2.5 pb-1.5 text-[10px] leading-3">
+    <div
+      className={cn(
+        'flex min-w-0 items-center gap-1.5 px-2.5 pb-1.5 text-[10px] leading-3',
+        statusToneRowClass(visual.tone),
+      )}
+    >
       <StatusDot tone={visual.tone} label={visual.label} />
-      <span className="min-w-0 truncate text-muted-foreground">{visual.label}</span>
+      <span className={cn('min-w-0 truncate font-medium', statusToneTextClass(visual.tone))}>
+        {visual.label}
+      </span>
       {overlay.attempt !== undefined && overlay.attempt > 0 ? (
         <span className="ml-auto shrink-0 font-mono text-[9px] text-muted-foreground">
           attempt {overlay.attempt}
@@ -236,13 +306,21 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
     );
   }
   const containerSummary = isWorkflowContainer(node) ? workflowContainerSummary(node) : undefined;
+  const running = overlay?.status === 'running';
+  const waiting = overlay?.status === 'waiting' || overlay?.status === 'waiting_capacity';
+  const failed = overlay?.status === 'failed' || overlay?.status === 'indeterminate';
+  const active = data.active === true;
+  const overlayVisual =
+    overlay?.status === undefined ? undefined : workflowStepStatusVisual(overlay.status);
+  const statusRingClass = nodeStatusRingClass(running, waiting, failed, active, overlay?.status);
   return (
     <section
       className={cn(
-        'flex flex-col overflow-hidden rounded-lg border bg-card text-foreground shadow-xs',
+        'relative flex flex-col overflow-hidden rounded-lg border bg-card text-foreground shadow-xs',
         isWorkflowContainer(node) ? 'w-[268px]' : 'w-60',
         nodeBorderClass(errors, warnings, overlay?.status),
-        selected && 'ring-1 ring-sidebar-ring',
+        statusRingClass,
+        selected && 'ring-2 ring-sidebar-ring',
         overlay?.locked === true && 'opacity-80',
       )}
       title={title}
@@ -250,10 +328,18 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
       data-inline-path={data.inline?.path}
       data-node-type={node.type}
       data-status={overlay?.status ?? 'none'}
+      data-active={active ? 'true' : undefined}
       data-readonly={data.readOnly === true ? 'true' : 'false'}
       data-dimmed={data.dimmed === true ? 'true' : 'false'}
-      aria-label={`${workflowNodeLabel(node)} (${appearance.label})`}
+      aria-label={`${workflowNodeLabel(node)} (${appearance.label}${overlayVisual === undefined ? '' : `, ${overlayVisual.label}`})`}
     >
+      {running ? (
+        <span
+          aria-hidden="true"
+          className="workflow-node-live-ring pointer-events-none absolute inset-0 rounded-lg border-2 border-live"
+          data-testid={`workflow-node-live-ring-${node.id}`}
+        />
+      ) : null}
       <WorkflowTargetHandle node={node} rankdir={rankdir} className={appearance.handle} />
       <div className="flex min-w-0 items-start gap-2 px-2.5 py-2">
         <span

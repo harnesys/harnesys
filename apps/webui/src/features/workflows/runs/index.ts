@@ -30,7 +30,10 @@
  * - Route: `/o/:orgId/workflows/:workflowId/runs/:runId`.
  * - Page: `workflow-run-page`, `workflow-run-header`, `workflow-run-status`,
  *   `run-connection-state`, `run-controls-bar`, `run-control-{pause,resume,soft-stop,stop,cancel,retry,amend}`,
- *   `run-graph-canvas` / `run-graph-list`, `run-graph-keyboard`, `run-breadcrumbs`,
+ *   `run-graph-canvas` / `run-graph-list`, `run-graph-viewport`, `run-graph-keyboard`,
+ *   `run-graph-toolbar`, `run-active-node`, `run-active-node-label`, `run-graph-zoom-{in,out}`,
+ *   `run-graph-zoom-level`, `run-graph-fit-view`, `run-graph-focus-active`,
+ *   `run-graph-nav-hint`, `run-breadcrumbs`,
  *   `run-foreach-items-panel`, `run-foreach-search`, `run-foreach-items-item-*`,
  *   `run-inspector`, `run-step-{retry,restart,retry-input,drill}`,
  *   `run-human-tasks`, `run-amendment-dialog`, `run-confirm-dialog`.

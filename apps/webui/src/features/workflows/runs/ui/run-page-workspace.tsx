@@ -18,6 +18,7 @@ import {
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { ErrorNotice } from '@/shared/ui/error-notice';
+import { pickRunActiveNode } from '../model/run-active-node';
 import { computeAmendmentLocks } from '../model/run-amendments';
 import { enterDrillAtNode, pathAfterExitingDrill, selectItemIndex } from '../model/run-drill';
 import { foreachItemsForPaths, type RunForeachItem } from '../model/run-items';
@@ -160,6 +161,14 @@ export function RunPageWorkspace({
     lockedEdgeIds: locks.lockedEdgeIds,
   });
   const containerView = resolveContainerView(spec, scope, drillPath, live.state.steps, now);
+  const activeNode = pickRunActiveNode({
+    graph: scope.graph,
+    overlays: overlays.overlays,
+    matches: overlays.matches,
+  });
+  const activeNodeSource =
+    activeNode === null ? null : (findWorkflowNode(scope.graph, activeNode.nodeId) ?? null);
+  const activeNodeLabel = activeNodeSource === null ? null : workflowNodeLabel(activeNodeSource);
   const selectedNode = scope.graph.nodes.find((node) => node.id === selectedNodeId) ?? null;
   const match: RunNodeMatch | undefined =
     selectedNodeId === null ? undefined : overlays.matches[selectedNodeId];
@@ -261,6 +270,8 @@ export function RunPageWorkspace({
               overlays={overlays.overlays}
               edgeOverlays={overlays.edgeOverlays}
               selectedNodeId={selectedNodeId}
+              activeNode={activeNode}
+              activeNodeLabel={activeNodeLabel}
               onSelectNode={setSelectedNodeId}
               onDrillNode={drillNode}
               onExitDrill={exitOneLevel}
