@@ -32,7 +32,7 @@ export function WorkflowGraphPalette({ onAdd }: { onAdd: (type: WorkflowNodeType
   }
   return (
     <div
-      className="pointer-events-auto absolute top-2 bottom-2 left-2 z-10 flex w-40 flex-col overflow-hidden rounded-lg border border-border/80 bg-popover/95 shadow-md backdrop-blur-sm"
+      className="pointer-events-auto absolute top-2 left-2 z-10 flex max-h-[calc(100%-1rem)] w-40 flex-col overflow-hidden rounded-lg border border-border/80 bg-popover/95 shadow-md backdrop-blur-sm"
       data-testid="workflow-palette"
     >
       <div className="relative shrink-0 border-border/80 border-b">

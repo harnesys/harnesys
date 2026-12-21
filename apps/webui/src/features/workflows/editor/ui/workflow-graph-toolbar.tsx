@@ -1,3 +1,4 @@
+import { PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react';
 import {
   WorkflowBreadcrumbs,
   type WorkflowDrillCrumb,
@@ -5,6 +6,7 @@ import {
   type WorkflowRankdir,
 } from '@/features/workflows/common';
 import { Button } from '@/shared/ui/button';
+import { useWorkflowGraphSidePanelStore } from '../model/workflow-graph-side-panel.store';
 
 export interface WorkflowGraphToolbarProps {
   crumbs: readonly WorkflowDrillCrumb[];
@@ -33,6 +35,8 @@ export function WorkflowGraphToolbar({
   onCollapseAll,
   readOnly,
 }: WorkflowGraphToolbarProps) {
+  const sidePanelCollapsed = useWorkflowGraphSidePanelStore((state) => state.collapsed);
+  const toggleSidePanel = useWorkflowGraphSidePanelStore((state) => state.toggleCollapsed);
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-2.5 py-1.5">
       <WorkflowBreadcrumbs
@@ -103,6 +107,20 @@ export function WorkflowGraphToolbar({
               onClick={() => onRankdirChange('TB')}
             >
               TB
+            </Button>
+            <Button
+              type="button"
+              size="icon-xs"
+              variant="ghost"
+              aria-label={
+                sidePanelCollapsed ? 'Show workflow side panel' : 'Hide workflow side panel'
+              }
+              aria-pressed={!sidePanelCollapsed}
+              title={sidePanelCollapsed ? 'Show side panel' : 'Hide side panel'}
+              onClick={toggleSidePanel}
+              data-testid="workflow-toggle-side-panel"
+            >
+              {sidePanelCollapsed ? <PanelRightOpenIcon /> : <PanelRightCloseIcon />}
             </Button>
           </>
         ) : null}

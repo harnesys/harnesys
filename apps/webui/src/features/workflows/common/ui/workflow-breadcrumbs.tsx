@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { cn } from '@/shared/lib/utils';
 import {
   Breadcrumb,
@@ -34,24 +35,26 @@ export function WorkflowBreadcrumbs({
         {crumbs.map((crumb, index) => {
           const last = index === crumbs.length - 1;
           return (
-            <BreadcrumbItem key={crumb.key} className="min-w-0">
-              {last ? (
-                <BreadcrumbPage className="max-w-56 truncate text-xs" aria-current="page">
-                  {crumb.label}
-                </BreadcrumbPage>
-              ) : (
-                <Button
-                  type="button"
-                  variant="link"
-                  size="xs"
-                  className="h-auto max-w-48 truncate px-0 text-muted-foreground text-xs"
-                  disabled={onNavigate === undefined}
-                  onClick={() => onNavigate?.(crumb.path)}
-                  data-testid={`workflow-breadcrumb-${index}`}
-                >
-                  {crumb.label}
-                </Button>
-              )}
+            <Fragment key={crumb.key}>
+              <BreadcrumbItem className="min-w-0">
+                {last ? (
+                  <BreadcrumbPage className="max-w-56 truncate text-xs" aria-current="page">
+                    {crumb.label}
+                  </BreadcrumbPage>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    className="h-auto max-w-48 truncate px-0 text-muted-foreground text-xs"
+                    disabled={onNavigate === undefined}
+                    onClick={() => onNavigate?.(crumb.path)}
+                    data-testid={`workflow-breadcrumb-${index}`}
+                  >
+                    {crumb.label}
+                  </Button>
+                )}
+              </BreadcrumbItem>
               {last ? null : (
                 <BreadcrumbSeparator>
                   <span aria-hidden="true" className="text-muted-foreground/60">
@@ -59,7 +62,7 @@ export function WorkflowBreadcrumbs({
                   </span>
                 </BreadcrumbSeparator>
               )}
-            </BreadcrumbItem>
+            </Fragment>
           );
         })}
       </BreadcrumbList>
