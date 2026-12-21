@@ -22,6 +22,7 @@ import { WorkflowHumanTaskService } from '../../../application/workflows/human/w
 import { WorkflowNotificationService } from '../../../application/workflows/notifications/workflow-notification.service.ts';
 import { WorkflowRecipientResolver } from '../../../application/workflows/notifications/workflow-recipient-resolver.ts';
 import type { WorkflowNotificationSink } from '../../../application/workflows/notifications/workflow-notification.sink.ts';
+import { GetWorkflowAgentStepExecutionUseCase } from '../../../application/workflows/runs/get-workflow-agent-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from '../../../application/workflows/runs/get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from '../../../application/workflows/runs/list-workflow-runs.use-case.ts';
 import { StartIssueWorkflowRunUseCase } from '../../../application/workflows/runs/start-issue-workflow-run.use-case.ts';
@@ -109,6 +110,7 @@ import { WORKFLOW_RUNTIME_INFRA_PROVIDERS } from './workflow-runtime.providers.t
     StartIssueWorkflowRunUseCase,
     ListWorkflowRunsUseCase,
     GetWorkflowRunUseCase,
+    GetWorkflowAgentStepExecutionUseCase,
     ControlWorkflowRunUseCase,
     RetryWorkflowStepUseCase,
     RetryWorkflowRunUseCase,
@@ -161,6 +163,7 @@ import { WORKFLOW_RUNTIME_INFRA_PROVIDERS } from './workflow-runtime.providers.t
     StartIssueWorkflowRunUseCase,
     ListWorkflowRunsUseCase,
     GetWorkflowRunUseCase,
+    GetWorkflowAgentStepExecutionUseCase,
     ControlWorkflowRunUseCase,
     RetryWorkflowStepUseCase,
     RetryWorkflowRunUseCase,

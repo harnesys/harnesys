@@ -3,6 +3,7 @@ import { validateWorkflowSpec } from 'harnesys';
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
 import {
+  AGENT_ID,
   WORKFLOW_ID,
   edge,
   endNode,
@@ -36,6 +37,7 @@ function controllerFor(h: ReturnType<typeof createRuntimeHarness>): WorkflowRuns
     h.startRun,
     h.listRuns,
     h.getRun,
+    h.getAgentStepExecution,
     h.controlRun,
     h.retryRun,
     h.retryStep,
@@ -120,5 +122,53 @@ describe('WorkflowRunsController', () => {
         {},
       ),
     ).rejects.toMatchObject({ errorCode: 'ENTITY_NOT_FOUND' });
+  });
+
+  test('agent step execution route decodes the path key and validates the attempt number', async () => {
+    const h = createRuntimeHarness();
+    h.agents.add(h.orgId, AGENT_ID, 'Scout');
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      normalized(
+        makeSpec({
+          inputs: { type: 'object' },
+          nodes: [
+            startNode(),
+            { id: 'research', type: 'agent', agentId: AGENT_ID, prompt: 'go' },
+            endNode(),
+          ],
+          edges: [edge('start', 'research'), edge('research', 'end')],
+        }),
+      ),
+    );
+    const run = await h.start(WORKFLOW_ID, {});
+    const controller = controllerFor(h);
+    const result = await controller.getAgentStepExecutionRoute(
+      h.orgId,
+      run.id,
+      encodeURIComponent('root/agent:research'),
+      '1',
+    );
+    expect(result).toMatchObject({
+      runId: run.id,
+      pathKey: 'root/agent:research',
+      attempt: 1,
+      agent: { id: AGENT_ID, found: true, name: 'Scout' },
+    });
+    expect(result.transcript).toEqual({
+      threadId: null,
+      childRunId: null,
+      status: null,
+      userPrompt: null,
+      finalText: null,
+    });
+    await expect(
+      controller.getAgentStepExecutionRoute(
+        h.orgId,
+        run.id,
+        encodeURIComponent('root/agent:research'),
+        '0',
+      ),
+    ).rejects.toMatchObject({ errorCode: 'VALIDATION_ERROR' });
   });
 });

@@ -1,4 +1,8 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
+import type { SessionEvent } from 'harnesys';
+import type { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
+import type { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
+import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { InProcessWorkflowDefinitionEvents } from '../../../infra/workflows/definitions/in-process-workflow-definition-events.ts';
 import {
   InProcessWorkflowRuntimeEvents,
@@ -20,6 +24,7 @@ import { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
 import { ListWorkflowHumanTasksUseCase } from '../human/list-workflow-human-tasks.use-case.ts';
 import { RespondWorkflowHumanTaskUseCase } from '../human/respond-workflow-human-task.use-case.ts';
 import { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
+import { GetWorkflowAgentStepExecutionUseCase } from './get-workflow-agent-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from './get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from './list-workflow-runs.use-case.ts';
 import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
@@ -85,6 +90,16 @@ export function createRuntimeHarness(
   const kicker = new WorkflowRunKicker();
   const events = new WorkflowEventLogService(eventRepo, runtimeEvents, clock);
   const agents = new FakeAgents();
+  const threadRecords = new Map<string, ThreadRecord>();
+  const threads = {
+    findById: async (_orgId: string, id: string) => threadRecords.get(id),
+  } as unknown as ThreadRepositoryPort;
+  const agentEvents = new Map<string, SessionEvent[]>();
+  const executor = {
+    events: async (_orgId: string) => ({
+      listByRun: async (runId: string) => agentEvents.get(runId) ?? [],
+    }),
+  } as unknown as LocalExecutorPort;
   const admission = new FakeAdmission();
   const agentSteps = new FakeAgentSteps();
   const scripts = new FakeScriptExecutor();
@@ -189,6 +204,14 @@ export function createRuntimeHarness(
   const startIssueRun = new StartIssueWorkflowRunUseCase(launcher, actorsResolver);
   const listRuns = new ListWorkflowRunsUseCase(runs);
   const getRun = new GetWorkflowRunUseCase(runs, steps, humanTaskRepo, amendments, artifacts);
+  const getAgentStepExecution = new GetWorkflowAgentStepExecutionUseCase(
+    runs,
+    steps,
+    definitions,
+    agents,
+    threads,
+    executor,
+  );
   const controlRun = new ControlWorkflowRunUseCase(
     runs,
     canceller,
@@ -298,6 +321,10 @@ export function createRuntimeHarness(
     kicker,
     events,
     agents,
+    threadRecords,
+    threads,
+    agentEvents,
+    executor,
     admission,
     agentSteps,
     scripts,
@@ -320,6 +347,7 @@ export function createRuntimeHarness(
     startIssueRun,
     listRuns,
     getRun,
+    getAgentStepExecution,
     controlRun,
     retryStep,
     retryRun,

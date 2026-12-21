@@ -6,6 +6,12 @@ export class WorkflowRunNotFoundException extends EntityNotFoundException {
   }
 }
 
+export class WorkflowStepNotFoundException extends EntityNotFoundException {
+  constructor(pathKey: string, details?: Record<string, unknown>) {
+    super(`Workflow step not found: ${pathKey}`, { pathKey, ...details });
+  }
+}
+
 export class WorkflowHumanTaskNotFoundException extends EntityNotFoundException {
   constructor(taskId: string) {
     super(`Workflow human task not found: ${taskId}`, { taskId });

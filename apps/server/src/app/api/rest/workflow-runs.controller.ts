@@ -17,6 +17,7 @@ import type {
   ControlWorkflowRunResponse,
   CreateWorkflowAmendmentBody,
   CreateWorkflowAmendmentResponse,
+  GetWorkflowAgentStepExecutionResponse,
   GetWorkflowRunResponse,
   ListWorkflowAmendmentsResponse,
   ListWorkflowRunsQuery,
@@ -47,11 +48,15 @@ import { SaveAmendmentAsVersionUseCase } from '../../application/workflows/amend
 import { ControlWorkflowRunUseCase } from '../../application/workflows/control/control-workflow-run.use-case.ts';
 import { RetryWorkflowRunUseCase } from '../../application/workflows/control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../../application/workflows/control/retry-workflow-step.use-case.ts';
+import { GetWorkflowAgentStepExecutionUseCase } from '../../application/workflows/runs/get-workflow-agent-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from '../../application/workflows/runs/get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from '../../application/workflows/runs/list-workflow-runs.use-case.ts';
 import { StartWorkflowRunUseCase } from '../../application/workflows/runs/start-workflow-run.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import { WorkflowRunNotFoundException } from '../../domain/workflow/run/workflow-run.errors.ts';
+import {
+  WorkflowRunNotFoundException,
+  WorkflowRunValidationException,
+} from '../../domain/workflow/run/workflow-run.errors.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import { WorkflowEventRepositoryPort } from '../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowRuntimeEventsPort } from '../../domain/workflow/run/workflow-runtime-events.port.ts';
@@ -70,6 +75,21 @@ function decodePathParam(value: string): string {
   }
 }
 
+function parseAttemptParam(value: string): number {
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new WorkflowRunValidationException('workflow step attempt must be a positive integer', {
+      attempt: value,
+    });
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new WorkflowRunValidationException('workflow step attempt must be a positive integer', {
+      attempt: value,
+    });
+  }
+  return parsed;
+}
+
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/workflow-runs')
 export class WorkflowRunsController {
@@ -79,6 +99,7 @@ export class WorkflowRunsController {
     private readonly startRun: StartWorkflowRunUseCase,
     private readonly listRuns: ListWorkflowRunsUseCase,
     private readonly getRun: GetWorkflowRunUseCase,
+    private readonly getAgentStepExecution: GetWorkflowAgentStepExecutionUseCase,
     private readonly controlRun: ControlWorkflowRunUseCase,
     private readonly retryRun: RetryWorkflowRunUseCase,
     private readonly retryStep: RetryWorkflowStepUseCase,
@@ -190,6 +211,21 @@ export class WorkflowRunsController {
       pathKey: decodePathParam(pathKey),
       body,
       principal,
+    });
+  }
+
+  @Get(':runId/steps/:pathKey/attempts/:attempt/execution')
+  async getAgentStepExecutionRoute(
+    @Param('orgId') orgId: string,
+    @Param('runId') runId: string,
+    @Param('pathKey') pathKey: string,
+    @Param('attempt') attempt: string,
+  ): Promise<GetWorkflowAgentStepExecutionResponse> {
+    return await this.getAgentStepExecution.execute({
+      orgId,
+      runId,
+      pathKey: decodePathParam(pathKey),
+      attempt: parseAttemptParam(attempt),
     });
   }
 
