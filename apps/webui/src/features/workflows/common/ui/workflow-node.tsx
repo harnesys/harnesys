@@ -4,7 +4,9 @@ import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { StatusDot } from '@/shared/ui/status-dot';
 import {
+  isWorkflowBodyContainer,
   isWorkflowContainer,
+  workflowContainerSubflowCount,
   workflowContainerSummary,
   workflowNodeLabel,
 } from '../model/graph-drill';
@@ -306,6 +308,7 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
     );
   }
   const containerSummary = isWorkflowContainer(node) ? workflowContainerSummary(node) : undefined;
+  const nestedSubflows = isWorkflowBodyContainer(node) ? workflowContainerSubflowCount(node) : 0;
   const running = overlay?.status === 'running';
   const waiting = overlay?.status === 'waiting' || overlay?.status === 'waiting_capacity';
   const failed = overlay?.status === 'failed' || overlay?.status === 'indeterminate';
@@ -387,6 +390,15 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
       {containerSummary === undefined ? null : (
         <div className="flex items-center gap-1 border-border/50 border-t px-2.5 py-1 text-[9px] text-muted-foreground">
           <span>{containerSummary}</span>
+          {nestedSubflows > 0 ? (
+            <span
+              className="rounded bg-sidebar-ring/15 px-1 font-mono text-[9px] text-sidebar-ring"
+              title={`Contains ${nestedSubflows} subflow${nestedSubflows === 1 ? '' : 's'} — open the container to view`}
+              data-testid={`workflow-node-nested-subflows-${node.id}`}
+            >
+              {nestedSubflows} subflow{nestedSubflows === 1 ? '' : 's'}
+            </span>
+          ) : null}
           {data.drillable === true ? (
             <span className="ml-auto font-mono text-[9px] opacity-70">open ↗</span>
           ) : null}

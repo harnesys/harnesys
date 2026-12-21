@@ -38,6 +38,30 @@ export function workflowContainerChildCount(node: WorkflowNode): number {
   }
 }
 
+function subflowCountInGraph(graph: WorkflowGraph): number {
+  let count = 0;
+  for (const node of graph.nodes) {
+    if (node.type === 'subflow') {
+      count += 1;
+    } else if (isWorkflowBodyContainer(node)) {
+      count += workflowContainerSubflowCount(node);
+    }
+  }
+  return count;
+}
+
+export function workflowContainerSubflowCount(node: WorkflowNode): number {
+  switch (node.type) {
+    case 'parallel':
+      return node.branches.reduce((total, branch) => total + subflowCountInGraph(branch.graph), 0);
+    case 'foreach':
+    case 'loop':
+      return subflowCountInGraph(node.body);
+    default:
+      return 0;
+  }
+}
+
 export function workflowContainerSummary(node: WorkflowNode): string {
   switch (node.type) {
     case 'parallel':

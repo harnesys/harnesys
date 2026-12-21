@@ -70,6 +70,7 @@ function WorkflowGraphEditorInner({
     toggleInlineSubflow: editor.toggleInlineSubflow,
     ...(onOpenWorkflow === undefined ? {} : { openSubflow: onOpenWorkflow }),
   };
+  const subflowsAvailable = currentGraph.nodes.some((node) => node.type === 'subflow');
   const inlineInspector =
     inlineNodeSelection === undefined && inlineEdgeSelection === undefined ? undefined : (
       <WorkflowInlineInspector
@@ -93,8 +94,8 @@ function WorkflowGraphEditorInner({
         onRankdirChange={editor.setRankdir}
         onAutoLayout={editor.autoLayout}
         onFit={editor.fitCanvas}
-        onExpandAll={editor.expandAllSubflows}
-        onCollapseAll={editor.collapseAllSubflows}
+        onExpandAll={subflowsAvailable ? editor.expandAllSubflows : undefined}
+        onCollapseAll={subflowsAvailable ? editor.collapseAllSubflows : undefined}
         readOnly={readOnly}
       />
       {editor.mode === 'json' ? (
