@@ -1,6 +1,6 @@
 import type { ThreadMemberRef } from '@harnesys/studio-shared';
 import { ArchiveIcon, ArchiveRestoreIcon, BellOffIcon, HashIcon, Trash2Icon } from 'lucide-react';
-import { useAgentStore } from '@/entities/agent';
+import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, threadMembersOfKind, viewerMutedIn } from '@/entities/thread';
 import { useThreadWaiting } from '@/features/desk';
@@ -191,6 +191,11 @@ interface ConversationLeadingProps {
 }
 
 function ConversationLeading({ thread, member, title }: ConversationLeadingProps) {
+  const agentId =
+    member?.actor.kind === 'agent' ? (member.agentId ?? thread.agentId ?? member.actor.id) : null;
+  const agent = useAgentStore((state) =>
+    agentId ? state.items.find((item) => item.id === agentId) : undefined,
+  );
   if (thread.kind === 'workflow') {
     return (
       <span className="flex size-7 shrink-0 items-center justify-center">
@@ -218,6 +223,22 @@ function ConversationLeading({ thread, member, title }: ConversationLeadingProps
           <HashIcon className="size-4" aria-hidden />
         )}
       </span>
+    );
+  }
+  if (member?.actor.kind === 'agent') {
+    if (agent) {
+      return (
+        <AgentRecordAvatar agent={agent} title={title} className="size-7 rounded-lg text-[11px]" />
+      );
+    }
+    return (
+      <AgentAvatar
+        initials={initialsFromName(member.actor.displayName)}
+        color={member.actor.color}
+        src={member.actor.avatar}
+        title={title}
+        className="size-7 rounded-lg text-[11px]"
+      />
     );
   }
   if (member) {
