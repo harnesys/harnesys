@@ -18,7 +18,7 @@ import {
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { ErrorNotice } from '@/shared/ui/error-notice';
-import { pickRunActiveNode } from '../model/run-active-node';
+import { pickRunActiveNode, type RunActiveNode } from '../model/run-active-node';
 import { computeAmendmentLocks } from '../model/run-amendments';
 import { enterDrillAtNode, pathAfterExitingDrill, selectItemIndex } from '../model/run-drill';
 import { foreachItemsForPaths, type RunForeachItem } from '../model/run-items';
@@ -28,12 +28,8 @@ import {
   type RunGraphOverlayResult,
   type RunNodeMatch,
 } from '../model/run-overlays';
-import { type RunActiveNode } from '../model/run-active-node';
-import {
-  parseRunPathKey,
-  type RunGraphScope,
-  resolveRunGraphScope,
-} from '../model/run-paths';
+import { parseRunPathKey, type RunGraphScope, resolveRunGraphScope } from '../model/run-paths';
+import { buildRunTimeline, resolveRunTimelineTarget } from '../model/run-timeline';
 import { RunAmendmentDialog } from './run-amendment-dialog';
 import { RunForeachItemsPanel } from './run-foreach-items';
 import { RunGraphView } from './run-graph-view';
@@ -42,7 +38,6 @@ import { RunInspector } from './run-inspector';
 import { RunPageHeader } from './run-page-header';
 import { RunLoadingState } from './run-states';
 import { RunTimelineView } from './run-timeline-view';
-import { buildRunTimeline, resolveRunTimelineTarget } from '../model/run-timeline';
 import { useRunActions } from './use-run-actions';
 import type { UseRunLiveResult } from './use-run-live';
 import { useRunNow } from './use-run-now';
@@ -361,6 +356,8 @@ export function RunPageWorkspace({
           <div className="flex min-h-0 min-w-0 flex-1">
             {centerView === 'timeline' ? (
               <RunTimelineView
+                orgId={orgId}
+                runId={run.id}
                 entries={timelineEntries}
                 selectedStepId={selectedTimelineStepId}
                 selectedNodeId={selectedNodeId}

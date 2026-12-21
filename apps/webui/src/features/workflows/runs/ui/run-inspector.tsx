@@ -32,6 +32,7 @@ import {
 import { humanTasksForStep, pendingHumanTasks } from '../model/run-human';
 import type { RunForeachItem } from '../model/run-items';
 import type { RunNodeMatch } from '../model/run-overlays';
+import { WorkflowAgentExecutionSection } from './agent-execution-section';
 import { RunAttemptList } from './run-attempt-list';
 import { EventsSection } from './run-inspector-events';
 import { ArtifactsSection, DefinitionSection, ItemInspector } from './run-inspector-sections';
@@ -203,6 +204,12 @@ export function RunInspector(props: RunInspectorProps) {
   );
   const attempts = matchedSteps.flatMap((step) => step.attempts ?? []);
   const attemptUsage = sumAttemptUsage(attempts);
+  const agentPathKey = representative?.pathKey ?? match?.instances[0]?.pathKey ?? node.id;
+  const agentAttempt = representative?.currentAttempt ?? attempts.at(-1)?.attempt ?? 1;
+  const agentActive =
+    representative?.status === 'running' ||
+    representative?.status === 'waiting' ||
+    representative?.status === 'waiting_capacity';
   const aggregateNote =
     matchedSteps.length > 1
       ? `Aggregated across ${matchedSteps.length} item instances. Select an item to inspect one instance.`
@@ -268,6 +275,16 @@ export function RunInspector(props: RunInspectorProps) {
           now={now}
         />
         <DefinitionSection node={node} />
+        {node.type === 'agent' ? (
+          <WorkflowAgentExecutionSection
+            orgId={orgId}
+            runId={run?.id ?? ''}
+            node={node}
+            pathKey={agentPathKey}
+            attempt={agentAttempt}
+            active={agentActive}
+          />
+        ) : null}
         <div data-testid="run-inspector-input">
           <WorkflowPanelSection title="Input">
             <RunJsonBlock
