@@ -31,6 +31,51 @@ describe('wait tool contract', () => {
     expect(Object.keys(schema.properties).sort()).toEqual(['delayMs', 'signal', 'timeoutMs']);
   });
 
+  test('denies wait while background agents or jobs are still running', async () => {
+    const runControl = {
+      status: async () => [
+        {
+          runId: 'run-child',
+          threadId: 'thread-1',
+          spawnId: 'spn-1',
+          agentId: 'agent-child',
+          status: 'running' as const,
+        },
+      ],
+      send: async () => ({ ok: true as const }),
+      stop: async () => ({ ok: true as const }),
+    };
+    const pendingAgentCtx: ToolContext = {
+      cwd: '/tmp',
+      paths: { allow: [] },
+      threadId: 'thread-1',
+      runControl,
+    };
+    let failure: unknown;
+    try {
+      await wait().execute({ delayMs: 25 }, pendingAgentCtx);
+    } catch (error) {
+      failure = error;
+    }
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain('poll_loop_denied');
+    const jobs = {
+      list: () => [{ id: 'job-1', threadId: 'thread-1', status: 'running' }],
+    } as never;
+    let jobFailure: unknown;
+    try {
+      await wait({ jobs }).execute({ delayMs: 25 }, {
+        cwd: '/tmp',
+        paths: { allow: [] },
+        threadId: 'thread-1',
+      } as ToolContext);
+    } catch (error) {
+      jobFailure = error;
+    }
+    expect(jobFailure).toBeInstanceOf(Error);
+    expect((jobFailure as Error).message).toContain('poll_loop_denied');
+  });
+
   test('keeps legitimate timer and signal waits', async () => {
     expect(await catchWait({ delayMs: 25 })).toBeInstanceOf(WaitInterrupt);
     const signal = await catchWait({ signal: 'issue:42', timeoutMs: 100 });

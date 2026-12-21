@@ -45,7 +45,7 @@ async function validatedSpawnCalls(
 }
 export const SPAWN_TOOL_DESCRIPTION =
   'Queue one-shot background subcontracts; each call starts children and returns immediately. A child\x27s settle report enters this thread as a steering message (joins your next step or wakes a new run after you finish). ' +
-  'Never wait, sleep or poll for a child; agents_status with spawnId + output:true is the only full-output collection path. ' +
+  'Never wait, sleep or poll for a child — the settle report wakes you; after it settles, agents_status with spawnId + output:true returns the full output if the report was truncated. ' +
   'A child gets only what its own agent row grants (its tools, core services, mcpServers); your tools are never inherited, and host run-context tools attach only to spawns from a main-thread run. ' +
   'Children cannot ask the user: a permission ask becomes an approval card in the owning thread (deny skips the call); without a live owner run it settles failed with error.code delegated_ask and blocked. ' +
   'Every call requires agentId (exact id, unique prefix 8+ chars, or name), budget (explicit caps; nothing inherited or split) and workspace ({kind:"source"|"worktree"|"folder", path, subpath?} on this run host; inherited/thread locations rejected). ' +

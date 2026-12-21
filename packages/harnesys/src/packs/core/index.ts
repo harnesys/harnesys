@@ -4,11 +4,13 @@ import {
 } from '../../adapters/actions/graph-control.ts';
 import { askUser, mapTool, wait } from '../../adapters/actions/index.ts';
 import { definePack } from '../../domain/pack.ts';
+import type { ProcessJobRegistry } from '../../domain/process-job.ts';
 import type { InboxToolPort } from '../../ports/inbox.ts';
 import { MY_INBOX_DESCRIPTION, myInboxTool } from './my-inbox.ts';
 
 export interface CoreCapabilityPorts {
   inbox?: InboxToolPort;
+  jobs?: ProcessJobRegistry;
 }
 
 export const coreCapability = definePack<CoreCapabilityPorts, Record<string, unknown>>({
@@ -43,7 +45,7 @@ export const coreCapability = definePack<CoreCapabilityPorts, Record<string, unk
     tools: [
       askUser(),
       mapTool(),
-      wait(),
+      wait(ctx.ports.jobs === undefined ? {} : { jobs: ctx.ports.jobs }),
       ...(ctx.ports.inbox === undefined
         ? []
         : [

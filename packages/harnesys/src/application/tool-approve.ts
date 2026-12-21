@@ -1,6 +1,7 @@
 import { SANDBOX_DENIED_STATE_TOOLS } from '../constants.ts';
 import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
+import { pollObservationsOf } from '../domain/poll-guard.ts';
 import { presentCallOutput, presentCallResult, serializeToolOutput } from './clip-tool-output.ts';
 import { unsupportedControlIntentText } from './graph-agent-controls.ts';
 import {
@@ -263,6 +264,7 @@ export async function runSingleToolCall(
       fileAccess: ctx.fileAccess,
       loadedTools: loadedToolsOf(ctx.state),
       toolOutput: ctx.toolOutput,
+      ...(ctx.pollGuard === undefined ? {} : { pollGuard: ctx.pollGuard }),
     };
     const value = await def.execute(execArgs, toolCtx);
     const post = await emitHook(ctx.hooks, 'PostToolUse', {
@@ -272,6 +274,22 @@ export async function runSingleToolCall(
       tool_output: value,
     });
     const out = hookUpdateOutputOf(post) ?? value;
+    const pollObservations = pollObservationsOf(out);
+    if (pollObservations !== undefined && ctx.pollGuard !== undefined) {
+      const verdict = ctx.pollGuard.check(call.name, pollObservations);
+      if (!verdict.allow) {
+        return {
+          result: {
+            id: call.id,
+            name: call.name,
+            result: verdict.message,
+            isError: true,
+            pollDenied: { target: verdict.target, repeats: verdict.repeats },
+          },
+          message: message(verdict.message),
+        };
+      }
+    }
     if (ctx.sandbox && call.name === 'ask_user') {
       const reason = typeof out === 'string' ? out : serializeToolOutput(out);
       recordDenied(ctx.state, call.id, { tool: call.name, reason });

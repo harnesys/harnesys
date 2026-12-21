@@ -189,7 +189,7 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
       {
         name: 'terminal_read',
         description:
-          'Read session output (non-destructive); until-regex matches the raw PTY stream since `since`, incl. echoed input and ANSI — anchor patterns to output-only text (max 30s).',
+          'Read session output (non-destructive); until-regex matches the raw PTY stream since `since`, incl. echoed input and ANSI — anchor patterns to output-only text (max 30s). Repeated reads of a still-running session return poll_loop_denied; background jobs report on exit.',
       },
       {
         name: 'terminal_kill',
@@ -197,7 +197,8 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
       },
       {
         name: 'terminal_list',
-        description: 'List sessions and background jobs, including user-opened ones.',
+        description:
+          'List sessions and background jobs, including user-opened ones; repeated unchanged listings while a job runs return poll_loop_denied.',
       },
       {
         name: 'hosts_list',

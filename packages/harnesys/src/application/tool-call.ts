@@ -3,6 +3,7 @@ import type {
   ToolCallFixed,
   ToolOutputSettings,
 } from '../domain/agent-definition.ts';
+import type { PollGuard } from '../domain/poll-guard.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
@@ -35,6 +36,7 @@ export interface ToolCallResult {
   skipped?: boolean;
   cancelled?: boolean;
   approval?: string;
+  pollDenied?: { target: string; repeats: number };
 }
 export interface ToolCallContext {
   state: Record<string, unknown>;
@@ -69,6 +71,7 @@ export interface ToolCallContext {
   runControl?: RunToolControl;
   awaitGuard?: (wakeKey: string) => string | null | Promise<string | null>;
   boundaries?: CapabilityBoundaries;
+  pollGuard?: PollGuard;
 }
 function codeError(code: string, message: string): never {
   throw Object.assign(new Error(message), { code });

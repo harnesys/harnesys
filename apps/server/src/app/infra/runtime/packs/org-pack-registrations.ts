@@ -61,7 +61,10 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
   switch (packName) {
     case 'core':
       return registerPack(coreCapability, {
-        ports: ctx.deps.inbox === undefined ? {} : { inbox: ctx.deps.inbox },
+        ports: {
+          ...(ctx.deps.inbox === undefined ? {} : { inbox: ctx.deps.inbox }),
+          jobs: ctx.jobs,
+        },
         resolveScope: ctx.liveScope,
       });
     case 'files':

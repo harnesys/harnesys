@@ -10,6 +10,7 @@ import type {
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { forwardTools } from './terminal-forward.ts';
+import { withTerminalListPoll, withTerminalReadPoll } from './terminal-poll.ts';
 import { readSessionOutput } from './terminal-session-io.ts';
 import {
   describeTarget,
@@ -202,7 +203,7 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
         },
         required: ['session', 'data'],
       },
-      execute(input) {
+      execute(input, ctx) {
         const parsed = input as TerminalWriteInput;
         const record = resolveJob(ports, parsed.session);
         if (record === null) {
@@ -213,6 +214,9 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
           };
         }
         const ok = jobs(ports).write(record.id, parsed.data);
+        if (ok) {
+          ctx.pollGuard?.reset('terminal_read', record.id);
+        }
         return {
           sessionId: record.id,
           ok,
@@ -223,7 +227,7 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
     tool('terminal_read', {
       group: 'core',
       description:
-        'Read output of a terminal session or background job. Non-destructive and shared: reading does not consume output and may interleave with the user typing in the same session; page with `since` from the previous `nextSince`. Optional `until` regex blocks (max 30s) until the raw PTY stream since `since` matches, the session exits, or timeout; the matched buffer includes echoed typed input and ANSI sequences, so anchor patterns to output-only text.',
+        'Read output of a terminal session or background job. Non-destructive and shared: reading does not consume output and may interleave with the user typing in the same session; page with `since` from the previous `nextSince`. Optional `until` regex blocks (max 30s) until the raw PTY stream since `since` matches, the session exits, or timeout; the matched buffer includes echoed typed input and ANSI sequences, so anchor patterns to output-only text. Reading a still-running session repeatedly is rate-limited and returns poll_loop_denied; a background job reports its exit in this thread, so do not poll it.',
       operations: ['process'],
       sideEffect: 'read',
       input: {
@@ -278,7 +282,7 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
             truncated: false,
           };
         }
-        return {
+        return withTerminalReadPoll({
           sessionId: record.id,
           status: state.status,
           exitCode: state.exitCode,
@@ -287,7 +291,7 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
           nextSince: state.read.nextSince,
           truncated: state.read.truncated,
           ...(state.matched === undefined ? {} : { matched: state.matched }),
-        };
+        });
       },
     }),
     tool('terminal_kill', {
@@ -318,25 +322,24 @@ export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
     tool('terminal_list', {
       group: 'core',
       description:
-        'List terminal sessions and background jobs of this org. Includes sessions opened by the user (origin "user"); read or write them by session id or name to work in the same shell. The user can rename any session from the sidebar, so a session `name` may come from them.',
+        'List terminal sessions and background jobs of this org. Includes sessions opened by the user (origin "user"); read or write them by session id or name to work in the same shell. The user can rename any session from the sidebar, so a session `name` may come from them. Repeated unchanged listings while a job is running return poll_loop_denied; exit reports are push-based.',
       operations: ['process'],
       sideEffect: 'read',
       input: { type: 'object', properties: {} },
       execute() {
         const orgId = ports.resolveOrgId?.();
-        const items: TerminalListItem[] = jobs(ports)
-          .list({ ...(orgId === undefined ? {} : { orgId }) })
-          .map((record) => ({
-            sessionId: record.id,
-            ...(record.name === undefined ? {} : { name: record.name }),
-            title: record.title,
-            status: record.status,
-            mode: record.mode,
-            origin: record.origin ?? 'user',
-            target: describeTarget(record.target),
-            createdAt: record.createdAt,
-          }));
-        return { sessions: items };
+        const records = jobs(ports).list({ ...(orgId === undefined ? {} : { orgId }) });
+        const items: TerminalListItem[] = records.map((record) => ({
+          sessionId: record.id,
+          ...(record.name === undefined ? {} : { name: record.name }),
+          title: record.title,
+          status: record.status,
+          mode: record.mode,
+          origin: record.origin ?? 'user',
+          target: describeTarget(record.target),
+          createdAt: record.createdAt,
+        }));
+        return withTerminalListPoll({ sessions: items }, records);
       },
     }),
     ...forwardTools(ports),

@@ -1,5 +1,6 @@
 import type { ToolOutputSettings } from '../domain/agent-definition.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
+import type { PollGuard } from '../domain/poll-guard.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { PromptGuidanceId } from '../domain/prompt-guidance.ts';
 import type { ToolAskSubject } from '../domain/tool-subject.ts';
@@ -81,6 +82,7 @@ export interface ToolContext {
   fileAccess?: FileAccessPolicy;
   loadedTools?: readonly string[];
   toolOutput?: ToolOutputSettings | null;
+  pollGuard?: PollGuard;
 }
 export type ToolExecute = (input: unknown, ctx: ToolContext) => Promise<unknown> | unknown;
 export type ToolCallGate =

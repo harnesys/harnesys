@@ -21,6 +21,7 @@ import type { Attachment, AttachmentKind } from '../domain/attachment.ts';
 import { AskUserInterrupt, codedRunError, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { quoteBlockText } from '../domain/message-quote.ts';
+import { createPollGuard } from '../domain/poll-guard.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { Event } from '../domain/snapshot.ts';
 import type { ContentGuardPort } from '../ports/content-guard.ts';
@@ -736,6 +737,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     modelGate: opts.modelGate,
   });
   const loopGuard = createLoopGuardState();
+  const pollGuard = createPollGuard();
   if (opts.startNodeId && (opts.resumePayload !== undefined || opts.rejected === true)) {
     cur = opts.startNodeId;
     if (opts.rejected) {
@@ -1945,6 +1947,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           permissions: opts.permissions,
           paths: opts.paths,
           ...(capabilitySet !== undefined ? { boundaries: capabilitySet.boundaries } : {}),
+          pollGuard,
           signal: opts.signal ?? new AbortController().signal,
           runId,
           nodeId: cur,
@@ -2068,6 +2071,11 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         };
         if (toolDef?.sideEffect !== undefined) {
           meta.sideEffect = toolDef.sideEffect;
+        }
+        if (r.pollDenied !== undefined) {
+          meta.pollDenied = true;
+          meta.pollTarget = r.pollDenied.target;
+          meta.pollRepeats = r.pollDenied.repeats;
         }
         const presented = presentedToolMessage(st.messages, r.id);
         if (presented !== undefined) {
@@ -2414,7 +2422,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         appendAssistantNote(
           st,
           lastMsg,
-          `Background spawns started (they keep running independently; each settle report enters this thread as a steering message and wakes a new run — do not call wait or poll for them):\n${JSON.stringify(spawned)}`,
+          `Background spawns started (they keep running independently; each settle report enters this thread as a steering message and wakes a new run — do not call wait or poll for them, do not poll agents_status):\n${JSON.stringify(spawned)}`,
         );
       }
       clearQueuedSpawns(st);

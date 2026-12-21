@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ToolCallBatch } from '../domain/agent-definition.ts';
+import { createPollGuard, withPollObservations } from '../domain/poll-guard.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { executeToolCall, type ToolCallContext } from './tool-call.ts';
 
@@ -49,6 +50,41 @@ const NODE: ToolCallBatch = {
   concurrency: 'parallel',
   barrier: { policy: 'all' },
 };
+
+describe('executeToolCall poll guard', () => {
+  test('replaces a repeated unchanged snapshot with poll_loop_denied and records telemetry', async () => {
+    const pollTool: ToolDefinition = {
+      name: 'status_like',
+      description: 'status',
+      sideEffect: 'read',
+      input: { type: 'object', properties: {} },
+      execute: () =>
+        withPollObservations({ running: true }, [
+          {
+            target: 'child-1',
+            state: 'running',
+            message: 'poll_loop_denied: stop polling; end your turn',
+          },
+        ]),
+    };
+    const guard = createPollGuard({ now: () => 0 });
+    const ctx = {
+      ...buildCtx(
+        [pollTool],
+        [
+          { name: 'status_like', args: {} },
+          { name: 'status_like', args: {} },
+        ],
+      ),
+      pollGuard: guard,
+    } as ToolCallContext;
+    const result = await executeToolCall(NODE, ctx);
+    expect(result.results[0]?.isError).toBe(false);
+    expect(result.results[1]?.isError).toBe(true);
+    expect(result.results[1]?.result).toContain('poll_loop_denied');
+    expect(result.results[1]?.pollDenied).toEqual({ target: 'child-1', repeats: 1 });
+  });
+});
 
 describe('executeToolCall batch ordering', () => {
   test('a batch with a mutating call runs in the model emission order, one at a time', async () => {

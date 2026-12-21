@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { createPollGuard, pollObservationsOf } from '../../domain/poll-guard.ts';
 import type { BackgroundToolStatus, RunToolControl, ToolContext } from '../../ports/tools.ts';
 import { createAgentsRunControlTools } from './run-control-tools.ts';
-
-const STILL_RUNNING = 'still running — end your turn; the settle report wakes you';
 
 function statusRow(
   parts: Partial<BackgroundToolStatus> & { spawnId: string },
@@ -41,7 +40,7 @@ function controlOf(rows: BackgroundToolStatus[]): RunToolControl {
   };
 }
 
-function statusTool(rows: BackgroundToolStatus[] = ROWS) {
+function statusTool(rows: BackgroundToolStatus[] = ROWS, pollGuard = createPollGuard()) {
   const tools = createAgentsRunControlTools();
   const byName = (name: string) => {
     const tool = tools.find((t) => t.name === name);
@@ -54,12 +53,14 @@ function statusTool(rows: BackgroundToolStatus[] = ROWS) {
     threadId: 'thread-1',
     runId: 'run-1',
     runControl: controlOf(rows),
+    pollGuard,
   } as ToolContext;
   return {
     status: byName('agents_status'),
     send: byName('agents_send'),
     stop: byName('agents_stop'),
     ctx,
+    pollGuard,
   };
 }
 
@@ -88,168 +89,96 @@ describe('agents_status board', () => {
     expect(failed?.writes).toBe(5);
   });
 
-  test('a repeated board while the same children are still running returns counts only', async () => {
-    const rows = ROWS.map((row) => ({ ...row }));
-    const { status, ctx } = statusTool(rows);
-    const first = (await status.execute({}, ctx)) as Record<string, unknown>;
-    expect(Array.isArray(first.agents)).toBe(true);
-    const second = (await status.execute({}, ctx)) as Record<string, unknown>;
-    expect(second).toEqual({
-      counts: { running: 1, done: 1, failed: 1 },
-      allSettled: false,
-      note: STILL_RUNNING,
-    });
-    expect(JSON.stringify(second)).not.toContain('reading src/');
-    // A state change (the running child settles) unlocks the full snapshot again.
-    const running = rows[0];
-    if (running) {
-      running.status = 'done';
-    }
-    const third = (await status.execute({}, ctx)) as Record<string, unknown>;
-    expect(third.allSettled).toBe(true);
-    expect(Array.isArray(third.agents)).toBe(true);
-  });
-
-  test('child detail keeps the full tail and omits output by default', async () => {
-    const out = await run({ spawnId: 'spn-1' });
-    expect(out.tail).toBe('reading src/ | thinking: check tests | writing the final summary');
-    expect(out.output).toBeUndefined();
-    expect(out.status).toBe('running');
-  });
-
-  test('a running child detail never includes output, even when asked', async () => {
-    const out = await run({ spawnId: 'spn-1', output: true });
-    expect(out.tail).toBe('reading src/ | thinking: check tests | writing the final summary');
-    expect(out.output).toBeUndefined();
-  });
-
-  test('settled child detail includes output only when asked', async () => {
-    const out = await run({ spawnId: 'spn-2', output: true });
-    expect(typeof out.output).toBe('string');
-  });
-
-  test('unknown spawnId lists the known ones', async () => {
-    const out = await run({ spawnId: 'spn-404' });
-    expect(out.error).toContain('spn-404');
-    expect(out.error).toContain('spn-1 (explorer): running');
-  });
-
-  test('output without spawnId is rejected', async () => {
-    const out = await run({ output: true });
-    expect(out.error).toContain('output requires spawnId');
+  test('a running board carries poll observations; a settled board does not', async () => {
+    const running = await run({});
+    expect(pollObservationsOf(running)?.map((o) => o.target)).toEqual(['board', 'spn-1']);
+    const settledRows = ROWS.map((row) => ({ ...row, status: 'done' as const }));
+    const settled = await run({}, settledRows);
+    expect(settled.allSettled).toBe(true);
+    expect(pollObservationsOf(settled)).toBeUndefined();
   });
 });
 
-describe('agents_status polling', () => {
-  test('repeats on a running child return only the still-running note', async () => {
-    const { status, ctx } = statusTool();
-    const first = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(first.tail).toBe('reading src/ | thinking: check tests | writing the final summary');
-    const second = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(second).toEqual({
-      spawnId: 'spn-1',
-      status: 'running',
-      note: STILL_RUNNING,
-    });
-    const withOutput = (await status.execute({ spawnId: 'spn-1', output: true }, ctx)) as Record<
-      string,
-      unknown
-    >;
-    expect(withOutput).toEqual({
-      spawnId: 'spn-1',
-      status: 'running',
-      note: STILL_RUNNING,
-    });
-    const third = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(third).toEqual({
-      spawnId: 'spn-1',
-      status: 'running',
-      note: STILL_RUNNING,
-    });
+describe('agents_status child detail', () => {
+  test('running child keeps full tail and never returns output, even when asked', async () => {
+    const out = await run({ spawnId: 'spn-1', output: true });
+    expect(out.tail).toBe('reading src/ | thinking: check tests | writing the final summary');
+    expect(out.output).toBeUndefined();
+    expect(out.status).toBe('running');
+    expect(pollObservationsOf(out)?.map((o) => o.target)).toEqual(['spn-1']);
   });
 
-  test('observation is per spawnId: another child still gets its own snapshot', async () => {
-    const { status, ctx } = statusTool();
-    const firstChild = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(firstChild.tail).toBeDefined();
-    const repeatChild = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<
-      string,
-      unknown
-    >;
-    expect(repeatChild.note).toBe(STILL_RUNNING);
+  test('settled child detail includes output only when asked and is not poll-limited', async () => {
+    const without = await run({ spawnId: 'spn-2' });
+    expect(without.output).toBeUndefined();
+    expect(pollObservationsOf(without)).toBeUndefined();
+    const withOutput = await run({ spawnId: 'spn-2', output: true });
+    expect(typeof withOutput.output).toBe('string');
+    expect(pollObservationsOf(withOutput)).toBeUndefined();
+  });
+
+  test('unknown spawnId lists the known ones and output without spawnId is rejected', async () => {
+    const unknown = await run({ spawnId: 'spn-404' });
+    expect(unknown.error).toContain('spn-404');
+    expect(unknown.error).toContain('spn-1 (explorer): running');
+    const invalid = await run({ output: true });
+    expect(invalid.error).toContain('output requires spawnId');
+  });
+});
+
+describe('agents_status poll guard', () => {
+  test('repeated unchanged running snapshots are denied by the shared poll guard', async () => {
+    const { status, ctx, pollGuard } = statusTool();
+    const first = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
+    const firstObs = pollObservationsOf(first);
+    expect(firstObs).toBeDefined();
+    if (firstObs === undefined) {
+      return;
+    }
+    expect(pollGuard.check('agents_status', firstObs)).toEqual({ allow: true });
+    const second = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
+    const secondObs = pollObservationsOf(second);
+    expect(secondObs).toBeDefined();
+    if (secondObs === undefined) {
+      return;
+    }
+    const verdict = pollGuard.check('agents_status', secondObs);
+    expect(verdict.allow).toBe(false);
+    if (!verdict.allow) {
+      expect(verdict.message).toContain('poll_loop_denied');
+      expect(verdict.message).toContain('settle report wakes you');
+    }
+  });
+
+  test('a settled sibling stays readable while another child is running', async () => {
+    const { status, ctx, pollGuard } = statusTool();
+    const first = (await status.execute({}, ctx)) as Record<string, unknown>;
+    const firstObs = pollObservationsOf(first);
+    if (firstObs !== undefined) {
+      expect(pollGuard.check('agents_status', firstObs).allow).toBe(true);
+    }
     const settled = (await status.execute({ spawnId: 'spn-2', output: true }, ctx)) as Record<
       string,
       unknown
     >;
-    expect(settled.status).toBe('done');
+    expect(pollObservationsOf(settled)).toBeUndefined();
     expect(typeof settled.output).toBe('string');
   });
 
-  test('agents_send resets the snapshot for that child and the board', async () => {
-    const { status, send, ctx } = statusTool();
-    await status.execute({}, ctx);
-    await status.execute({}, ctx);
-    const snapshot = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(snapshot.tail).toBeDefined();
-    const repeat = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(repeat.note).toBe(STILL_RUNNING);
-    const sent = (await send.execute({ spawnId: 'spn-1', text: 'focus on tests' }, ctx)) as Record<
-      string,
-      unknown
-    >;
-    expect(sent).toEqual({ ok: true });
-    const refreshed = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(refreshed.tail).toBeDefined();
-    const refreshedRepeat = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<
-      string,
-      unknown
-    >;
-    expect(refreshedRepeat.note).toBe(STILL_RUNNING);
-    const board = (await status.execute({}, ctx)) as Record<string, unknown>;
-    expect(Array.isArray(board.agents)).toBe(true);
-  });
-
-  test('agents_stop resets the snapshot for that child', async () => {
-    const { status, stop, ctx } = statusTool();
-    await status.execute({ spawnId: 'spn-1' }, ctx);
-    const repeat = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(repeat.note).toBe(STILL_RUNNING);
-    const stopped = (await stop.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(stopped).toEqual({ ok: true });
-    const refreshed = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(refreshed.tail).toBeDefined();
-  });
-
-  test('a settled child keeps returning full output on every call', async () => {
-    const { status, ctx } = statusTool();
-    const first = (await status.execute({ spawnId: 'spn-2', output: true }, ctx)) as Record<
-      string,
-      unknown
-    >;
-    const second = (await status.execute({ spawnId: 'spn-2', output: true }, ctx)) as Record<
-      string,
-      unknown
-    >;
-    expect(typeof first.output).toBe('string');
-    expect(second.output).toBe(first.output);
-  });
-
-  test('observation state lives with the tool set and is isolated per run', async () => {
-    const { status, ctx } = statusTool();
-    await status.execute({ spawnId: 'spn-1' }, ctx);
-    const repeat = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
-    expect(repeat.note).toBe(STILL_RUNNING);
-    const otherRun = (await status.execute({ spawnId: 'spn-1' }, {
-      ...ctx,
-      runId: 'run-2',
-    } as ToolContext)) as Record<string, unknown>;
-    expect(otherRun.tail).toBeDefined();
-    const fresh = statusTool();
-    const freshSnapshot = (await fresh.status.execute({ spawnId: 'spn-1' }, fresh.ctx)) as Record<
-      string,
-      unknown
-    >;
-    expect(freshSnapshot.tail).toBeDefined();
+  test('agents_send and agents_stop clear the poll cooldown for a fresh snapshot', async () => {
+    const { status, send, stop, ctx, pollGuard } = statusTool();
+    const first = (await status.execute({ spawnId: 'spn-1' }, ctx)) as Record<string, unknown>;
+    const firstObs = pollObservationsOf(first);
+    if (firstObs === undefined) {
+      throw new Error('missing poll observations');
+    }
+    expect(pollGuard.check('agents_status', firstObs).allow).toBe(true);
+    expect(pollGuard.check('agents_status', firstObs).allow).toBe(false);
+    await send.execute({ spawnId: 'spn-1', text: 'focus on tests' }, ctx);
+    expect(pollGuard.check('agents_status', firstObs).allow).toBe(true);
+    expect(pollGuard.check('agents_status', firstObs).allow).toBe(false);
+    await stop.execute({ spawnId: 'spn-1' }, ctx);
+    expect(pollGuard.check('agents_status', firstObs).allow).toBe(true);
   });
 });
 
@@ -269,7 +198,9 @@ describe('run control tool set', () => {
     const status = createAgentsRunControlTools().find((tool) => tool.name === 'agents_status');
     expect(status?.description).toContain('push-based');
     expect(status?.description).toContain('steering message');
-    expect(status?.description).toContain('still-running note');
+    expect(status?.description).toContain('poll_loop_denied');
+    expect(status?.description).toContain('not a wait API');
+    expect(status?.description).not.toContain('still-running note');
   });
 
   test('the run-control tools declare delegation guidance', () => {

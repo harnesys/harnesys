@@ -127,7 +127,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'agents_status',
         description:
-          'Snapshot of background subagents: no spawnId = board (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output once settled; repeated calls while the child is still running return only a still-running note.',
+          'One-shot diagnostic snapshot of background subagents: no spawnId = board (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output once settled; not a wait API, repeated polls of an unchanged running target return poll_loop_denied.',
       },
       {
         name: 'agents_send',

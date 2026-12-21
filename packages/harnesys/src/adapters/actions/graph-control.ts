@@ -7,7 +7,8 @@ import {
   WAIT_DELAY_MS_MAX,
   WAIT_TOOL,
 } from '../../constants.ts';
-import { WaitInterrupt } from '../../domain/errors.ts';
+import { codedRunError, WaitInterrupt } from '../../domain/errors.ts';
+import type { ProcessJobRegistry } from '../../domain/process-job.ts';
 import { parseSignalKey } from '../../domain/signal-key.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
@@ -177,7 +178,72 @@ function waitResumeResult(resume: unknown): WaitResumeResult {
 export const WAIT_TOOL_DESCRIPTION =
   "Park this run on a timer — never on a subagent or any other background run. DEPRECATED: the signal mode is deprecated; do not use it for new work. To learn when something happens elsewhere (an issue execution settling, a webhook, a schedule, a failed run), end the turn and let an automation event subscription (`automation_create` with config.events) or a background report wake you in a new run. Provide exactly one of delayMs (1 ms–7 d) or legacy signal ('<kind>:<id>', e.g. 'issue:<issueId>', which resumes when the issue's dispatched execution is no longer active); optional timeoutMs bounds a legacy signal wait, default 30 min. Parking on the issue this run is itself dispatched to is rejected: that execution settles only when this run ends, so finish the turn instead. An incoming message in this thread (a subscription fire, a human reply, a background report) preempts a delayMs pause immediately. On wake the result is { resumed: true, timedOut, cause: 'signal' | 'timer' | 'respond' | 'message' }: 'signal' when the awaited signal settled (timedOut false), 'timer' when the delay elapsed or a signal wait expired on timeoutMs (timedOut true), 'message' when a new thread message preempted the pause, 'respond' when a human reply resumed the run. Legitimate uses: a one-time pause, or joining work that must continue in THIS run (a map fan-out result). Never wait for agents_spawn children or background terminal jobs: their completion enters this thread as a message (steering while live, a new run when idle), so end the turn instead of parking. Does not replace ask_user.";
 
-export function wait(): ToolDefinition {
+export interface WaitToolOptions {
+  jobs?: ProcessJobRegistry;
+}
+
+async function backgroundPending(
+  ctx: ToolContext,
+  jobs: ProcessJobRegistry | undefined,
+): Promise<boolean> {
+  if (typeof ctx.threadId !== 'string' || ctx.threadId.length === 0) {
+    return false;
+  }
+  if (ctx.runControl !== undefined) {
+    const agents = await ctx.runControl.status(ctx.threadId);
+    if (agents.some((agent) => agent.status === 'running')) {
+      return true;
+    }
+  }
+  if (jobs !== undefined) {
+    return jobs
+      .list()
+      .some((record) => record.threadId === ctx.threadId && record.status === 'running');
+  }
+  return false;
+}
+
+type WaitRequest =
+  | { kind: 'signal'; value: WaitSignalInput }
+  | { kind: 'delay'; value: WaitToolInput };
+
+function parseWaitRequest(input: unknown): WaitRequest {
+  const rec = input as { delayMs?: unknown; signal?: unknown };
+  const hasDelay = typeof rec.delayMs === 'number';
+  const hasSignal = typeof rec.signal === 'string' && rec.signal.trim().length > 0;
+  if (hasDelay === hasSignal) {
+    throw new Error('provide exactly one of delayMs or signal');
+  }
+  return hasSignal
+    ? { kind: 'signal', value: parseWaitSignal(input) }
+    : { kind: 'delay', value: parseWaitDelay(input) };
+}
+
+async function executeWait(input: unknown, ctx: ToolContext, options: WaitToolOptions) {
+  if (ctx.resume !== undefined && ctx.resume !== null) {
+    return waitResumeResult(ctx.resume);
+  }
+  if (ctx.sandbox) {
+    return sandboxDenyText(WAIT_TOOL, 'user input');
+  }
+  const request = parseWaitRequest(input);
+  if (await backgroundPending(ctx, options.jobs)) {
+    throw codedRunError(
+      'poll_loop_denied',
+      'poll_loop_denied: background work is still running — do not wait or poll; continue independent work or end your turn; the settle or exit report wakes you.',
+    );
+  }
+  if (request.kind === 'signal') {
+    throw new WaitInterrupt({
+      wakeKey: request.value.signal,
+      fireAt: Date.now() + request.value.timeoutMs,
+      onTimeout: 'continue',
+    });
+  }
+  throw new WaitInterrupt({ fireAt: Date.now() + request.value.delayMs });
+}
+
+export function wait(options: WaitToolOptions = {}): ToolDefinition {
   return tool(WAIT_TOOL, {
     description: WAIT_TOOL_DESCRIPTION,
     group: 'control',
@@ -207,32 +273,6 @@ export function wait(): ToolDefinition {
       },
       additionalProperties: false,
     },
-    execute(input, ctx: ToolContext) {
-      if (ctx.resume !== undefined && ctx.resume !== null) {
-        return waitResumeResult(ctx.resume);
-      }
-      if (ctx.sandbox) {
-        return sandboxDenyText(WAIT_TOOL, 'user input');
-      }
-      const rec = input as {
-        delayMs?: unknown;
-        signal?: unknown;
-      };
-      const hasDelay = typeof rec.delayMs === 'number';
-      const hasSignal = typeof rec.signal === 'string' && rec.signal.trim().length > 0;
-      if (hasDelay === hasSignal) {
-        throw new Error('provide exactly one of delayMs or signal');
-      }
-      if (hasSignal) {
-        const { signal, timeoutMs } = parseWaitSignal(input);
-        throw new WaitInterrupt({
-          wakeKey: signal,
-          fireAt: Date.now() + timeoutMs,
-          onTimeout: 'continue',
-        });
-      }
-      const { delayMs } = parseWaitDelay(input);
-      throw new WaitInterrupt({ fireAt: Date.now() + delayMs });
-    },
+    execute: (input, ctx: ToolContext) => executeWait(input, ctx, options),
   });
 }
