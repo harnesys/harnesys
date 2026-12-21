@@ -12,6 +12,9 @@ export const HIDDEN_THREAD_KINDS: readonly ServerThreadKind[] = [WORKFLOW_THREAD
 export function isHiddenThreadKind(kind: string): boolean {
   return HIDDEN_THREAD_KINDS.includes(kind as ServerThreadKind);
 }
+export function isHiddenNonWorkflowThreadKind(kind: string): boolean {
+  return isHiddenThreadKind(kind) && kind !== WORKFLOW_THREAD_KIND;
+}
 
 export interface ThreadRecord {
   id: string;

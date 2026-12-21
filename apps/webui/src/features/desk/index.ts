@@ -24,6 +24,7 @@ export {
   deskGitSummaryQuery,
   deskTerminalsKey,
   deskThreadsQuery,
+  deskWorkflowThreadsQuery,
 } from './model/desk-queries';
 export {
   type DeskSliceName,

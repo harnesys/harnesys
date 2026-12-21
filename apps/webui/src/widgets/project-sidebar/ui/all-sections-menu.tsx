@@ -15,6 +15,7 @@ import {
   ALL_THREAD_KINDS,
   ALL_VIEW_OPTIONS,
   type AllThreadKind,
+  DEFAULT_HIDDEN_KINDS,
 } from '../model/all-threads-view';
 
 export function AllConfigureOptions() {
@@ -39,7 +40,10 @@ export function AllConfigureOptions() {
   const resetSections = useAllSection((state) => state.resetSections);
   const [dragging, setDragging] = useState<AllThreadKind | null>(null);
   const orderChanged = kindOrder.some((kind, index) => kind !== ALL_THREAD_KINDS[index]);
-  const customized = hiddenKinds.length > 0 || orderChanged;
+  const hiddenChanged =
+    hiddenKinds.length !== DEFAULT_HIDDEN_KINDS.length ||
+    hiddenKinds.some((kind) => !DEFAULT_HIDDEN_KINDS.includes(kind));
+  const customized = hiddenChanged || orderChanged;
   return (
     <>
       <div className="px-1 pb-0.5 font-medium text-[11px] text-muted-foreground">Unit</div>

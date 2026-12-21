@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { Thread } from '@/entities/thread';
-import { allThreadsView } from './all-threads-view';
+import {
+  ALL_THREAD_KINDS,
+  allKindOf,
+  allThreadsView,
+  DEFAULT_DISPLAY_MODES,
+} from './all-threads-view';
 import { buildThreadTree } from './thread-tree';
 
 function thread(overrides: Partial<Thread> = {}): Thread {
@@ -17,28 +22,57 @@ function thread(overrides: Partial<Thread> = {}): Thread {
   };
 }
 
-describe('hidden workflow threads in sidebar views', () => {
-  test('allThreadsView excludes workflow threads from every kind group', () => {
-    const view = allThreadsView({
-      threads: [thread(), thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' })],
-      viewerActorId: null,
-      departmentsOf: () => [],
-      unitScopes: ['org'],
-      views: ['all'],
-      query: '',
-      kindOrder: ['agents', 'evals', 'groups', 'issues', 'people', 'runs'],
-      hiddenKinds: [],
-      showArchived: true,
-      isActive: () => false,
-      displayModes: { agents: 'flat', evals: 'flat', issues: 'flat', runs: 'flat' },
-      flatSort: 'time',
-      agentNameOf: () => null,
-      issueThreadVisible: () => true,
-    });
+function viewInput(
+  threads: readonly Thread[],
+  overrides: Partial<Parameters<typeof allThreadsView>[0]> = {},
+): Parameters<typeof allThreadsView>[0] {
+  return {
+    threads,
+    viewerActorId: null,
+    departmentsOf: () => [],
+    unitScopes: ['org'],
+    views: ['all'],
+    query: '',
+    kindOrder: ALL_THREAD_KINDS,
+    hiddenKinds: [],
+    showArchived: true,
+    isActive: () => false,
+    displayModes: { ...DEFAULT_DISPLAY_MODES },
+    flatSort: 'time',
+    agentNameOf: () => null,
+    issueThreadVisible: () => true,
+    ...overrides,
+  };
+}
+
+describe('workflow threads in sidebar views', () => {
+  test('allKindOf maps workflow threads to the workflows kind', () => {
+    expect(allKindOf(thread())).toBe('workflows');
+  });
+
+  test('allThreadsView hides workflow threads while the workflows section is disabled', () => {
+    const view = allThreadsView(
+      viewInput([thread(), thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' })], {
+        hiddenKinds: ['workflows'],
+      }),
+    );
     expect(view.total).toBe(1);
     expect(view.kindGroups.flatMap((group) => group.threads).map((item) => item.id)).toEqual([
       'chat-1',
     ]);
+    expect(view.archivedTotal).toBe(0);
+  });
+
+  test('allThreadsView shows workflow threads in a flat workflows kind group when enabled', () => {
+    const view = allThreadsView(
+      viewInput([thread(), thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' })]),
+    );
+    expect(view.total).toBe(2);
+    const workflows = view.kindGroups.find((group) => group.kind === 'workflows');
+    expect(workflows?.threads.map((item) => item.id)).toEqual(['thread-1']);
+    expect(workflows?.agentGroups).toEqual([]);
+    expect(workflows?.issueGroups).toEqual([]);
+    expect(workflows?.evalGroups).toEqual([]);
     expect(view.archivedTotal).toBe(0);
   });
 

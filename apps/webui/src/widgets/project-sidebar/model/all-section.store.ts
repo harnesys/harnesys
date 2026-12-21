@@ -8,13 +8,14 @@ import {
   type AllThreadKind,
   type AllView,
   DEFAULT_DISPLAY_MODES,
+  DEFAULT_HIDDEN_KINDS,
   DISPLAY_OPTIONS_BY_KIND,
   type DisplayModes,
   type FoldableThreadKind,
   type ThreadsDisplayMode,
 } from './all-threads-view';
 
-interface AllSectionState {
+export interface AllSectionState {
   unitScopes: string[];
   views: AllView[];
   query: string;
@@ -56,7 +57,7 @@ const FILTER_DEFAULTS = {
 
 const SECTION_DEFAULTS = {
   kindOrder: [...ALL_THREAD_KINDS],
-  hiddenKinds: [] as AllThreadKind[],
+  hiddenKinds: [...DEFAULT_HIDDEN_KINDS] as AllThreadKind[],
   collapsedKinds: [] as AllThreadKind[],
   archivedCollapsedKinds: [] as AllThreadKind[],
   expandedAgents: [] as string[],
@@ -178,7 +179,7 @@ export const useAllSection = create<AllSectionState>()(
       resetSections: () =>
         set({
           kindOrder: [...SECTION_DEFAULTS.kindOrder],
-          hiddenKinds: [],
+          hiddenKinds: [...SECTION_DEFAULTS.hiddenKinds],
           collapsedKinds: [],
           archivedCollapsedKinds: [],
           expandedAgents: [],
@@ -188,50 +189,8 @@ export const useAllSection = create<AllSectionState>()(
     }),
     {
       name: ALL_SECTION_STORAGE_KEY,
-      version: 14,
-      migrate: (persisted) => {
-        const state = (persisted ?? {}) as Partial<AllSectionState> & {
-          unitScope?: string;
-          view?: AllView;
-          displayMode?: string;
-          displayModes?: Partial<Record<FoldableThreadKind, string>>;
-        };
-        const unitScopes: string[] = [ALL_SCOPE_ORG];
-        if (Array.isArray(state.unitScopes)) {
-          unitScopes.splice(0, unitScopes.length, ...state.unitScopes);
-        } else if (state.unitScope) {
-          unitScopes.splice(0, unitScopes.length, state.unitScope);
-        }
-        const views: AllView[] = ['all'];
-        if (Array.isArray(state.views)) {
-          views.splice(0, views.length, ...state.views);
-        } else if (state.view) {
-          views.splice(0, views.length, state.view);
-        }
-        const storedOrder = Array.isArray(state.kindOrder)
-          ? state.kindOrder.filter((kind): kind is AllThreadKind => ALL_THREAD_KINDS.includes(kind))
-          : [];
-        const kindOrder = [
-          ...storedOrder,
-          ...ALL_THREAD_KINDS.filter((kind) => !storedOrder.includes(kind)),
-        ];
-        const { displayMode: _legacyMode, ...rest } = state;
-        return {
-          ...rest,
-          unitScopes,
-          views,
-          kindOrder,
-          displayModes: normalizeDisplayModes(state.displayModes, state.displayMode),
-          archivedDisplayModes: normalizeDisplayModes(state.archivedDisplayModes, undefined),
-          flatSort: state.flatSort ?? 'time',
-          expandedIssues: state.expandedIssues ?? [],
-          expandedAgents: state.expandedAgents ?? [],
-          archivedCollapsedKinds: Array.isArray(state.archivedCollapsedKinds)
-            ? state.archivedCollapsedKinds
-            : [],
-          showArchived: state.showArchived === true,
-        } as AllSectionState;
-      },
+      version: 15,
+      migrate: (persisted) => migrateAllSectionState(persisted),
       partialize: (state) => ({
         unitScopes: state.unitScopes,
         views: state.views,
@@ -250,3 +209,54 @@ export const useAllSection = create<AllSectionState>()(
     },
   ),
 );
+
+export function migrateAllSectionState(persisted: unknown): AllSectionState {
+  const state = (persisted ?? {}) as Partial<AllSectionState> & {
+    unitScope?: string;
+    view?: AllView;
+    displayMode?: string;
+    displayModes?: Partial<Record<FoldableThreadKind, string>>;
+  };
+  const unitScopes: string[] = [ALL_SCOPE_ORG];
+  if (Array.isArray(state.unitScopes)) {
+    unitScopes.splice(0, unitScopes.length, ...state.unitScopes);
+  } else if (state.unitScope) {
+    unitScopes.splice(0, unitScopes.length, state.unitScope);
+  }
+  const views: AllView[] = ['all'];
+  if (Array.isArray(state.views)) {
+    views.splice(0, views.length, ...state.views);
+  } else if (state.view) {
+    views.splice(0, views.length, state.view);
+  }
+  const storedOrder = Array.isArray(state.kindOrder)
+    ? state.kindOrder.filter((kind): kind is AllThreadKind => ALL_THREAD_KINDS.includes(kind))
+    : [];
+  const kindOrder = [
+    ...storedOrder,
+    ...ALL_THREAD_KINDS.filter((kind) => !storedOrder.includes(kind)),
+  ];
+  const storedHidden = Array.isArray(state.hiddenKinds)
+    ? state.hiddenKinds.filter((kind): kind is AllThreadKind => ALL_THREAD_KINDS.includes(kind))
+    : [];
+  const hiddenKinds = storedHidden.includes('workflows')
+    ? storedHidden
+    : [...storedHidden, 'workflows' as const];
+  const { displayMode: _legacyMode, ...rest } = state;
+  return {
+    ...rest,
+    unitScopes,
+    views,
+    kindOrder,
+    hiddenKinds,
+    displayModes: normalizeDisplayModes(state.displayModes, state.displayMode),
+    archivedDisplayModes: normalizeDisplayModes(state.archivedDisplayModes, undefined),
+    flatSort: state.flatSort ?? 'time',
+    expandedIssues: state.expandedIssues ?? [],
+    expandedAgents: state.expandedAgents ?? [],
+    archivedCollapsedKinds: Array.isArray(state.archivedCollapsedKinds)
+      ? state.archivedCollapsedKinds
+      : [],
+    showArchived: state.showArchived === true,
+  } as AllSectionState;
+}

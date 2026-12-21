@@ -6,7 +6,7 @@ import {
 } from '@harnesys/contracts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
+import { isHiddenNonWorkflowThreadKind } from '../../domain/thread/thread.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -32,7 +32,7 @@ export class SyncThreadEventsUseCase {
 
   async execute(request: SyncThreadEventsRequest): Promise<ThreadSyncResponse> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
-    if (!thread || isHiddenThreadKind(thread.kind)) {
+    if (!thread || isHiddenNonWorkflowThreadKind(thread.kind)) {
       throw new ThreadNotFoundException(request.threadId);
     }
     if (request.principal) {

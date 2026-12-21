@@ -10,6 +10,9 @@ import {
 import { deleteThreadRecord } from '@/shared/api';
 import { useStudioNavigation } from '@/shared/config/navigation';
 export function openThreadRecord(thread: Thread, projectId: string): void {
+  if (!useThreadStore.getState().byId(thread.id)) {
+    useThreadStore.getState().upsert(thread);
+  }
   useIdeStore.getState().openThread(projectId, thread.agentId, thread.id);
   useDeskStore.getState().setFocusedThreadId(thread.id);
   setActiveThreadId(thread.agentId, thread.id);

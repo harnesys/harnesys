@@ -1,18 +1,4 @@
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  BellIcon,
-  BellOffIcon,
-  CogIcon,
-  LinkIcon,
-  MessagesSquareIcon,
-  MoreHorizontalIcon,
-  RefreshCwIcon,
-  Settings2Icon,
-  SquareKanbanIcon,
-  Trash2Icon,
-  UserRoundIcon,
-} from 'lucide-react';
+import { MessagesSquareIcon, SquareKanbanIcon, UserRoundIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
@@ -31,19 +17,12 @@ import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
 import { ChannelIcon } from '@/shared/ui/icon';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { toast } from '@/shared/ui/toast';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { threadHeaderStatus, threadHeaderSubtitle } from '../model/thread-header';
+import { ThreadHeaderMenu } from './thread-header-menu';
 
 export function ThreadHeader({
   thread,
@@ -129,7 +108,8 @@ export function ThreadHeader({
     void mutateThread(() => updateThreadReadState(thread.id, { muted: !muted }));
   };
   const isConversation = thread.kind !== 'issue';
-  const canDelete = canDeleteThread(thread);
+  const readOnly = thread.kind === 'workflow';
+  const canDelete = !readOnly && canDeleteThread(thread);
   return (
     <PageHeader
       nowrap
@@ -150,6 +130,15 @@ export function ThreadHeader({
               Eval
             </Badge>
           ) : null}
+          {readOnly ? (
+            <Badge
+              variant="outline"
+              className="text-muted-foreground"
+              data-testid="thread-read-only"
+            >
+              Read-only
+            </Badge>
+          ) : null}
           {archived ? (
             <Badge
               variant="outline"
@@ -163,72 +152,22 @@ export function ThreadHeader({
       }
       subtitle={subtitle}
       actions={
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title="Thread actions"
-                aria-label="Thread actions"
-                data-testid="thread-header-menu"
-              />
-            }
-          >
-            <MoreHorizontalIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onClick={openSettings} data-testid="thread-settings-open">
-              <CogIcon className="size-3.5" />
-              Thread settings
-            </DropdownMenuItem>
-            {agent ? (
-              <DropdownMenuItem onClick={openAgentConfig} data-testid="thread-agent-config">
-                <Settings2Icon className="size-3.5" />
-                Agent config
-              </DropdownMenuItem>
-            ) : null}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={copyLink} data-testid="thread-copy-link">
-              <LinkIcon className="size-3.5" />
-              Copy link
-            </DropdownMenuItem>
-            <DropdownMenuItem disabled={refreshing} onClick={refresh} data-testid="thread-refresh">
-              <RefreshCwIcon className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-              {refreshing ? 'Refreshing…' : 'Refresh'}
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              data-testid={archived ? 'thread-restore' : 'thread-archive'}
-              onClick={() => toggleArchive(thread)}
-            >
-              {archived ? (
-                <ArchiveRestoreIcon className="size-3.5" />
-              ) : (
-                <ArchiveIcon className="size-3.5" />
-              )}
-              {archived ? 'Restore thread' : 'Archive thread'}
-            </DropdownMenuItem>
-            {isConversation ? (
-              <DropdownMenuItem onClick={toggleMute} data-testid="thread-mute">
-                {muted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
-                {muted ? 'Unmute conversation' : 'Mute conversation'}
-              </DropdownMenuItem>
-            ) : null}
-            {canDelete ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  data-testid="thread-delete-open"
-                  onClick={() => deleteThread(thread)}
-                >
-                  <Trash2Icon className="size-3.5" />
-                  Delete thread…
-                </DropdownMenuItem>
-              </>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ThreadHeaderMenu
+          agent={agent}
+          archived={archived}
+          muted={muted}
+          readOnly={readOnly}
+          isConversation={isConversation}
+          canDelete={canDelete}
+          refreshing={refreshing}
+          onOpenSettings={openSettings}
+          onOpenAgentConfig={openAgentConfig}
+          onCopyLink={copyLink}
+          onRefresh={refresh}
+          onToggleMute={toggleMute}
+          onToggleArchive={() => toggleArchive(thread)}
+          onDelete={() => deleteThread(thread)}
+        />
       }
     />
   );
@@ -280,6 +219,13 @@ function ThreadHeaderIcon({
         title={agent.name}
         className="size-7 rounded-lg text-[11px]"
       />
+    );
+  }
+  if (thread.kind === 'workflow') {
+    return (
+      <PageHeaderIcon>
+        <WorkflowIcon className="size-4" />
+      </PageHeaderIcon>
     );
   }
   return (

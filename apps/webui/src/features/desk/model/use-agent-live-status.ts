@@ -8,7 +8,9 @@ import { isWaiting } from './waiting-state';
 export { isWaiting };
 export function useAgentLiveStatus(agentId: string): AgentStatus {
   const threads = useThreadStore(
-    useShallow((state) => state.items.filter((item) => item.agentId === agentId)),
+    useShallow((state) =>
+      state.items.filter((item) => item.agentId === agentId && item.kind !== 'workflow'),
+    ),
   );
   return useSessionStore((state) => {
     let running = false;
@@ -28,7 +30,9 @@ export function useAgentLiveStatus(agentId: string): AgentStatus {
   });
 }
 export function useAgentHasUnread(agentId: string): boolean {
-  return useThreadStore((state) => state.hasUnreadForAgent(agentId));
+  return useThreadStore((state) =>
+    state.forAgent(agentId).some((item) => item.kind !== 'workflow' && item.unread),
+  );
 }
 export function useThreadWaiting(threadId: string | null): boolean {
   return useSessionStore((state) => {

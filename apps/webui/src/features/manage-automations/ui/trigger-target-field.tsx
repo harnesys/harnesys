@@ -116,6 +116,9 @@ export function TriggerTargetField({
   });
   const byId = new Map<string, TriggerThreadOption>();
   for (const thread of storeThreads) {
+    if (thread.kind === 'workflow') {
+      continue;
+    }
     byId.set(thread.id, {
       id: thread.id,
       agentId: thread.agentId,

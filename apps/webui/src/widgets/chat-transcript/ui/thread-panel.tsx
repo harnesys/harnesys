@@ -205,7 +205,11 @@ export function ThreadPanel({
                           continued={state?.continuesFromPrevious}
                           showMessageActions={state?.showMessageActions}
                           onRetry={
-                            run.runId && last && !streaming && !compacting
+                            thread?.kind !== 'workflow' &&
+                            run.runId &&
+                            last &&
+                            !streaming &&
+                            !compacting
                               ? () => void retryRun(threadId, run.runId ?? '').catch(() => {})
                               : undefined
                           }

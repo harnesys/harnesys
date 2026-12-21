@@ -1,6 +1,6 @@
 import type { ThreadVisibility } from '@harnesys/contracts';
-import { isHiddenThreadKind, type ServerThreadKind } from './thread.ts';
 import type { ThreadMemberRole } from './thread.ts';
+import { isHiddenThreadKind, type ServerThreadKind } from './thread.ts';
 
 export interface ThreadAccessFacts {
   kind: ServerThreadKind;
@@ -37,6 +37,9 @@ export function threadMemberRoleOf(
 }
 
 export function canReadThread(facts: ThreadAccessFacts): boolean {
+  if (facts.kind === 'workflow') {
+    return facts.actorId !== null && facts.capabilities.includes('desk.read');
+  }
   if (isHiddenThreadKind(facts.kind)) {
     return false;
   }
@@ -59,6 +62,9 @@ export function canReadThread(facts: ThreadAccessFacts): boolean {
 }
 
 export function canWriteThread(facts: ThreadAccessFacts): boolean {
+  if (isHiddenThreadKind(facts.kind)) {
+    return false;
+  }
   return canReadThread(facts) && facts.capabilities.includes('desk.write');
 }
 

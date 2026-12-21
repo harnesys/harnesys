@@ -53,7 +53,8 @@ export function ConversationRow({
   const toggleArchive = useThreadArchiveAction();
   const deleteThread = useThreadDeleteAction();
   const archived = (thread.archivedAt ?? null) !== null;
-  const canDelete = archived && canDeleteThread(thread);
+  const readOnly = thread.kind === 'workflow';
+  const canDelete = !readOnly && archived && canDeleteThread(thread);
   const agentName = useAgentStore((state) => {
     if (!showAgentName) {
       return null;
@@ -123,43 +124,49 @@ export function ConversationRow({
       pinned={thread.pinned}
       metaRight={metaRight}
       tags={tags}
-      actionsCount={canDelete ? 2 : 1}
+      actionsCount={readOnly ? 0 : Number(canDelete) + 1}
       actions={
-        <>
-          <SidebarCardAction
-            label={archived ? 'Restore thread' : 'Archive thread'}
-            icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-            data-testid={
-              archived ? `conversation-restore-${thread.id}` : `conversation-archive-${thread.id}`
-            }
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleArchive(thread);
-            }}
-          />
-          {canDelete ? (
+        readOnly ? null : (
+          <>
             <SidebarCardAction
-              label="Delete thread"
-              icon={<Trash2Icon />}
-              destructive
-              data-testid={`conversation-delete-${thread.id}`}
+              label={archived ? 'Restore thread' : 'Archive thread'}
+              icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+              data-testid={
+                archived ? `conversation-restore-${thread.id}` : `conversation-archive-${thread.id}`
+              }
               onClick={(event) => {
                 event.stopPropagation();
-                deleteThread(thread, { navigate: selected });
+                toggleArchive(thread);
               }}
             />
-          ) : null}
-        </>
+            {canDelete ? (
+              <SidebarCardAction
+                label="Delete thread"
+                icon={<Trash2Icon />}
+                destructive
+                data-testid={`conversation-delete-${thread.id}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  deleteThread(thread, { navigate: selected });
+                }}
+              />
+            ) : null}
+          </>
+        )
       }
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.effectAllowed = 'copy';
-        setEntityRefDrag(event.dataTransfer, {
-          kind: 'thread',
-          id: thread.id,
-          name: thread.title,
-        });
-      }}
+      draggable={!readOnly}
+      onDragStart={
+        readOnly
+          ? undefined
+          : (event) => {
+              event.dataTransfer.effectAllowed = 'copy';
+              setEntityRefDrag(event.dataTransfer, {
+                kind: 'thread',
+                id: thread.id,
+                name: thread.title,
+              });
+            }
+      }
       onClick={open}
     />
   );
@@ -184,6 +191,18 @@ interface ConversationLeadingProps {
 }
 
 function ConversationLeading({ thread, member, title }: ConversationLeadingProps) {
+  if (thread.kind === 'workflow') {
+    return (
+      <span className="flex size-7 shrink-0 items-center justify-center">
+        <ThreadKindIcon
+          kind="workflow"
+          className="size-4"
+          icon={thread.icon}
+          color={thread.color}
+        />
+      </span>
+    );
+  }
   if (thread.kind === 'group') {
     return (
       <span

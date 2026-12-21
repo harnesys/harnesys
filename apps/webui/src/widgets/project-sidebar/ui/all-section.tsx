@@ -8,7 +8,7 @@ import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
-import { deskThreadsQuery, useWaitingThreads } from '@/features/desk';
+import { deskThreadsQuery, deskWorkflowThreadsQuery, useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { useAllSection } from '../model/all-section.store';
 import {
@@ -92,13 +92,21 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const resetFilters = useAllSection((state) => state.resetFilters);
   const resetSections = useAllSection((state) => state.resetSections);
   const startChat = useStartChat();
+  const showWorkflows = !hiddenKinds.includes('workflows');
   const archivedThreadsQuery = useQuery({
     ...deskThreadsQuery(orgId, true),
     enabled: Boolean(orgId) && showArchived,
   });
+  const workflowThreadsQuery = useQuery({
+    ...deskWorkflowThreadsQuery(orgId),
+    enabled: Boolean(orgId) && showWorkflows,
+  });
   const threads = useMemo(() => {
+    const workflowThreads = showWorkflows
+      ? (workflowThreadsQuery.data ?? []).map(toClientThread)
+      : [];
     if (!showArchived) {
-      return storedThreads;
+      return workflowThreads.length === 0 ? storedThreads : [...storedThreads, ...workflowThreads];
     }
     const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
     for (const summary of archivedThreadsQuery.data ?? []) {
@@ -106,8 +114,19 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
         byId.set(summary.id, toClientThread(summary));
       }
     }
+    for (const thread of workflowThreads) {
+      if (!byId.has(thread.id)) {
+        byId.set(thread.id, thread);
+      }
+    }
     return [...byId.values()];
-  }, [archivedThreadsQuery.data, showArchived, storedThreads]);
+  }, [
+    archivedThreadsQuery.data,
+    showArchived,
+    showWorkflows,
+    workflowThreadsQuery.data,
+    storedThreads,
+  ]);
   const agentById = new Map(agents.map((agent) => [agent.id, agent]));
   const departmentById = new Map(departments.map((department) => [department.id, department]));
   const issueById = new Map(issues.map((issue) => [issue.id, issue]));

@@ -323,14 +323,13 @@ export type ThreadWorkspacePathResponse = z.infer<typeof ThreadWorkspacePathResp
 
 export const ListThreadsQuerySchema = z.object({
   includeArchived: z.enum(['true', 'false']).optional(),
+  includeWorkflows: z.enum(['true', 'false']).optional(),
 });
 export type ListThreadsQuery = z.infer<typeof ListThreadsQuerySchema>;
-
 export const ListThreadsResponseSchema = z.object({
   items: z.array(ThreadSummarySchema),
 });
 export type ListThreadsResponse = z.infer<typeof ListThreadsResponseSchema>;
-
 export const AttachmentKindSchema = z.enum(['image', 'audio', 'video', 'file']);
 export type AttachmentKind = z.infer<typeof AttachmentKindSchema>;
 

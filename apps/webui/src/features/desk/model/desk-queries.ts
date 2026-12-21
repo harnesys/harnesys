@@ -44,6 +44,15 @@ export function deskThreadsQuery(scopeId: string, includeArchived = false) {
   });
 }
 
+export function deskWorkflowThreadsQuery(scopeId: string) {
+  return queryOptions({
+    queryKey: [...deskQueryKey('threads', scopeId), 'workflows'],
+    queryFn: () => listThreads(scopeId, { includeWorkflows: true }),
+    enabled: Boolean(scopeId),
+    refetchOnWindowFocus: true,
+  });
+}
+
 export function deskAutomationsQueryKey(scopeId: string) {
   return deskQueryKey('automations', scopeId);
 }

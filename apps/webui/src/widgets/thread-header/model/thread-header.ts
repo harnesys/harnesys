@@ -70,6 +70,8 @@ export function threadHeaderSubtitle({
     parts.push('Chat');
   } else if (thread.kind === 'issue') {
     parts.push('Issue thread');
+  } else if (thread.kind === 'workflow') {
+    parts.push('Workflow step');
   }
   parts.push(`${entries} ${entries === 1 ? 'entry' : 'entries'}`);
   parts.push(`Updated ${relativeTimeText(thread.updatedAt, now)}`);

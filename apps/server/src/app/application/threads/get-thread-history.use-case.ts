@@ -8,7 +8,7 @@ import {
 import type { SessionEvent } from 'harnesys';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { isHiddenThreadKind, type ThreadRecord } from '../../domain/thread/thread.ts';
+import { isHiddenNonWorkflowThreadKind, type ThreadRecord } from '../../domain/thread/thread.ts';
 import type { ThreadHistorySlice } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
@@ -53,7 +53,7 @@ export class GetThreadHistoryUseCase {
 
   async execute(request: GetThreadHistoryRequest): Promise<ThreadHistoryPage> {
     const thread = await this.threads.findById(request.orgId, request.threadId);
-    if (!thread || isHiddenThreadKind(thread.kind)) {
+    if (!thread || isHiddenNonWorkflowThreadKind(thread.kind)) {
       throw new ThreadNotFoundException(request.threadId);
     }
     if (request.principal) {

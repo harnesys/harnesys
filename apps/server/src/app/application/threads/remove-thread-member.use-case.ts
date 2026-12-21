@@ -1,9 +1,9 @@
-import { Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { ThreadSummary } from '@harnesys/contracts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ThreadMemberInvalid, ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import type { ThreadRecord } from '../../domain/thread/thread.ts';
+import { isHiddenThreadKind, type ThreadRecord } from '../../domain/thread/thread.ts';
 import { effectiveThreadVisibility } from '../../domain/thread/thread-access.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
@@ -43,6 +43,9 @@ export class RemoveThreadMemberUseCase {
     const context = selfLeave
       ? await this.access.assertRead(request.orgId, thread, request.principal)
       : await this.access.assertManage(request.orgId, thread, request.principal);
+    if (isHiddenThreadKind(thread.kind)) {
+      throw new ForbiddenException('workflow threads are read-only');
+    }
     if (thread.kind === 'direct') {
       throw new ThreadMemberInvalid('direct thread membership is immutable');
     }

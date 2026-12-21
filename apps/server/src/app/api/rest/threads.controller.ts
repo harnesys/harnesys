@@ -116,6 +116,7 @@ export class ThreadsController {
       orgId,
       principal,
       includeArchived: query.includeArchived === 'true',
+      includeWorkflows: query.includeWorkflows === 'true',
     });
   }
   @Post()

@@ -67,7 +67,9 @@ export function SubscriptionsSection() {
     enabled: showArchived,
   });
   const threadTitles = new Map(
-    useThreadStore((state) => state.items).map((thread) => [thread.id, thread.title]),
+    useThreadStore((state) => state.items)
+      .filter((thread) => thread.kind !== 'workflow')
+      .map((thread) => [thread.id, thread.title]),
   );
   const rows = (instances.data?.items ?? []).filter(isSubscription);
   const archived = (archivedResult.data?.items ?? []).filter(isSubscription);

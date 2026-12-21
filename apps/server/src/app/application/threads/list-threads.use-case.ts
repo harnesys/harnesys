@@ -10,7 +10,11 @@ import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import { isHiddenThreadKind, type ThreadMemberRecord, type ThreadRecord } from '../../domain/thread/thread.ts';
+import {
+  isHiddenThreadKind,
+  type ThreadMemberRecord,
+  type ThreadRecord,
+} from '../../domain/thread/thread.ts';
 import { canReadThread, hasActiveOwner } from '../../domain/thread/thread-access.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
@@ -23,6 +27,7 @@ export interface ListThreadsRequest {
   orgId: string;
   principal: Principal;
   includeArchived?: boolean;
+  includeWorkflows?: boolean;
 }
 
 interface ThreadListSnapshot {
@@ -61,7 +66,10 @@ export class ListThreadsUseCase {
     const snapshot = await this.transactions.runInTransaction(request.orgId, async () => {
       const rows = (await this.threads.listByOrg(request.orgId)).filter((thread) => {
         if (isHiddenThreadKind(thread.kind)) {
-          return false;
+          const includeWorkflow = request.includeWorkflows === true && thread.kind === 'workflow';
+          if (!includeWorkflow) {
+            return false;
+          }
         }
         return request.includeArchived === true ? true : (thread.archivedAt ?? null) === null;
       });

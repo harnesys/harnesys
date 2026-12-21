@@ -1,8 +1,18 @@
 import type { Thread } from '@/entities/thread';
 import { matchesThreadTitle } from './all-threads-query';
+import { matchesScopes } from './all-threads-scopes';
 import { sortThreadsByActivity } from './thread-order';
 
-export type AllThreadKind = 'agents' | 'evals' | 'groups' | 'issues' | 'people' | 'runs';
+export { ALL_SCOPE_MINE, ALL_SCOPE_ORG } from './all-threads-scopes';
+
+export type AllThreadKind =
+  | 'agents'
+  | 'evals'
+  | 'groups'
+  | 'issues'
+  | 'people'
+  | 'runs'
+  | 'workflows';
 
 export const ALL_THREAD_KINDS: readonly AllThreadKind[] = [
   'agents',
@@ -11,7 +21,10 @@ export const ALL_THREAD_KINDS: readonly AllThreadKind[] = [
   'issues',
   'people',
   'runs',
+  'workflows',
 ];
+
+export const DEFAULT_HIDDEN_KINDS: readonly AllThreadKind[] = ['workflows'];
 
 export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
   agents: 'Agents',
@@ -20,6 +33,7 @@ export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
   issues: 'Issues',
   people: 'People',
   runs: 'Runs',
+  workflows: 'Workflows',
 };
 
 export type AllView = 'all' | 'active' | 'inactive';
@@ -82,9 +96,6 @@ export const ALL_FLAT_SORT_OPTIONS: readonly { id: AllFlatSort; label: string }[
   { id: 'agent', label: 'Agent' },
 ];
 
-export const ALL_SCOPE_ORG = 'org';
-export const ALL_SCOPE_MINE = 'mine';
-
 export const ALL_VIEW_OPTIONS: readonly { id: AllView; label: string }[] = [
   { id: 'all', label: 'All' },
   { id: 'active', label: 'Active' },
@@ -93,7 +104,7 @@ export const ALL_VIEW_OPTIONS: readonly { id: AllView; label: string }[] = [
 
 export function allKindOf(thread: Thread): AllThreadKind {
   if (thread.kind === 'workflow') {
-    return 'runs';
+    return 'workflows';
   }
   if (thread.origin === 'eval') {
     return 'evals';
@@ -170,9 +181,6 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
   const showInactive = allStates || input.views.includes('inactive');
   const isArchived = input.isArchived ?? ((thread: Thread) => (thread.archivedAt ?? null) !== null);
   const filtered = input.threads.filter((thread) => {
-    if (thread.kind === 'workflow') {
-      return false;
-    }
     const kind = allKindOf(thread);
     if (!visibleKinds.includes(kind)) {
       return false;
@@ -324,24 +332,4 @@ function compareAgentNames(a: string | null, b: string | null): number {
     return -1;
   }
   return a.localeCompare(b);
-}
-
-function matchesScopes(
-  thread: Thread,
-  scopes: readonly string[],
-  departmentsOf: (thread: Thread) => readonly string[],
-  viewerActorId: string | null,
-): boolean {
-  if (scopes.length === 0 || scopes.includes(ALL_SCOPE_ORG)) {
-    return true;
-  }
-  if (
-    scopes.includes(ALL_SCOPE_MINE) &&
-    viewerActorId !== null &&
-    thread.members.some((member) => member.actor.id === viewerActorId)
-  ) {
-    return true;
-  }
-  const departments = departmentsOf(thread);
-  return scopes.some((scope) => scope !== ALL_SCOPE_MINE && departments.includes(scope));
 }

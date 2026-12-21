@@ -59,7 +59,29 @@ import { VoiceInputButton } from './voice-input-button';
 import { VoiceInputStatus } from './voice-input-status';
 import { VoiceStatusBar } from './voice-status-bar';
 
-export function ChatComposer({
+export function ChatComposer(props: { thread: Thread; agent: Agent | null; assistant?: boolean }) {
+  if (props.thread.kind === 'workflow') {
+    return (
+      <div
+        className="mx-auto w-full max-w-3xl shrink-0 px-4 pb-3"
+        data-testid="chat-composer-read-only"
+      >
+        <div className="rounded-xl border border-dashed px-3 py-2.5 text-center text-muted-foreground text-xs">
+          Workflow step transcript is read-only.
+        </div>
+      </div>
+    );
+  }
+  return (
+    <ChatComposerInner
+      thread={props.thread}
+      agent={props.agent}
+      assistant={props.assistant ?? false}
+    />
+  );
+}
+
+function ChatComposerInner({
   thread,
   agent,
   assistant = false,

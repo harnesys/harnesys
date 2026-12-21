@@ -264,12 +264,15 @@ export function useDeskStoreSync(
     if (!scopeId || !threads) {
       return;
     }
+    const openedWorkflowThreads = useThreadStore
+      .getState()
+      .items.filter((item) => item.orgId === scopeId && item.kind === 'workflow');
     useThreadStore
       .getState()
-      .replaceOrg(
-        scopeId,
-        threads.filter((thread) => thread.kind !== 'workflow').map(toClientThread),
-      );
+      .replaceOrg(scopeId, [
+        ...threads.filter((thread) => thread.kind !== 'workflow').map(toClientThread),
+        ...openedWorkflowThreads,
+      ]);
     for (const thread of threads) {
       syncRunStateFromThread(thread.id, thread.activeRun ?? null);
     }

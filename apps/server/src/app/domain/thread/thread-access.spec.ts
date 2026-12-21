@@ -193,8 +193,8 @@ describe('thread unread state', () => {
 });
 
 describe('hidden workflow threads', () => {
-  test('cannot be read or written through normal thread access', () => {
-    const hidden = facts({
+  test('are readable with desk.read but never writable or manageable', () => {
+    const workflow = facts({
       kind: 'workflow',
       visibility: 'members',
       actorId: 'actor-a',
@@ -202,8 +202,10 @@ describe('hidden workflow threads', () => {
       memberRoles: new Map([['actor-a', 'owner']]),
       memberActorIds: new Set(['actor-a']),
     });
-    expect(canReadThread(hidden)).toBe(false);
-    expect(canWriteThread(hidden)).toBe(false);
-    expect(canManageThreadMembers(hidden)).toBe(false);
+    expect(canReadThread(workflow)).toBe(true);
+    expect(canWriteThread(workflow)).toBe(false);
+    expect(canManageThreadMembers(workflow)).toBe(false);
+    expect(canReadThread({ ...workflow, capabilities: ['desk.write'] })).toBe(false);
+    expect(canReadThread({ ...workflow, actorId: null })).toBe(false);
   });
 });

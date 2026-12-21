@@ -129,6 +129,27 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
       </div>
     );
   }
+  if (thread.kind === 'workflow') {
+    return (
+      <div
+        className="relative flex min-h-0 flex-1 flex-col overflow-hidden"
+        data-testid="ide-thread"
+      >
+        <AppBackground variant={background} />
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <ThreadHeader thread={thread} agent={agent ?? null} projectId={tab.projectId} />
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div className="relative min-h-0 flex-1 overflow-hidden">
+              <div className="absolute inset-0">
+                <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+              </div>
+            </div>
+            <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (thread.kind === 'chat' || thread.kind === 'group' || thread.kind === 'direct') {
     return (
       <div

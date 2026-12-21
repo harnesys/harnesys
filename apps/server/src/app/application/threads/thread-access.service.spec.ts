@@ -5,8 +5,10 @@ import { AttachmentRepositoryPort } from '../../domain/thread/attachment-reposit
 import { ThreadForbidden } from '../../domain/thread/thread.error.ts';
 import { ThreadHistoryPagePort } from '../../domain/thread/thread-history-page.port.ts';
 import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
+import { DeleteThreadUseCase } from './delete-thread.use-case.ts';
 import { GetThreadEventUseCase } from './get-thread-event.use-case.ts';
 import { ListThreadAttachmentsUseCase } from './list-thread-attachments.use-case.ts';
+import { RemoveThreadMemberUseCase } from './remove-thread-member.use-case.ts';
 import { MemoryThreadMembers, MemoryThreads, memoryThread } from './thread.fakes.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 import { UpdateThreadBindingUseCase } from './update-thread-binding.use-case.ts';
@@ -159,5 +161,71 @@ describe('ThreadAccessService private thread 403', () => {
     await expect(listAttachments.execute(ORG, THREAD, PRINCIPAL)).rejects.toBeInstanceOf(
       ThreadForbidden,
     );
+  });
+});
+
+describe('ThreadAccessService workflow threads', () => {
+  test('desk.read users can read workflow threads but cannot write, manage or delete them', async () => {
+    const { threads, access } = await harness();
+    const workflow = threads.seed(
+      memoryThread({ id: 'workflow-1', orgId: ORG, kind: 'workflow', visibility: 'org' }),
+    );
+    await expect(access.assertRead(ORG, workflow, VIEWER)).resolves.toMatchObject({
+      facts: { kind: 'workflow' },
+    });
+    const noRead: Principal = { ...VIEWER, capabilities: [] };
+    await expect(access.assertRead(ORG, workflow, noRead)).rejects.toBeInstanceOf(ThreadForbidden);
+    await expect(access.assertWrite(ORG, workflow, PRINCIPAL)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(access.assertManage(ORG, workflow, PRINCIPAL)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    const deleteThread = new DeleteThreadUseCase(
+      threads,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      access,
+      {} as never,
+      {} as never,
+    );
+    await expect(
+      deleteThread.execute({ orgId: ORG, threadId: workflow.id, principal: PRINCIPAL }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  test('workflow thread self-leave membership changes are forbidden', async () => {
+    const { threads, members, access } = await harness();
+    const workflow = threads.seed(
+      memoryThread({ id: 'workflow-2', orgId: ORG, kind: 'workflow', visibility: 'org' }),
+    );
+    await members.ensure({
+      orgId: ORG,
+      threadId: workflow.id,
+      actorId: 'actor-user-1',
+      role: 'owner',
+      joinedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const removeMember = new RemoveThreadMemberUseCase(
+      threads,
+      members,
+      {} as never,
+      access,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    await expect(
+      removeMember.execute({
+        orgId: ORG,
+        threadId: workflow.id,
+        actorId: 'actor-user-1',
+        principal: VIEWER,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(await members.listByThread(ORG, workflow.id)).toHaveLength(1);
   });
 });
