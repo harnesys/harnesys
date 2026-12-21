@@ -1,0 +1,630 @@
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { buildGateCatalog, groupSpecFiles } from './gate-catalog.ts';
+import { parseCliArgs } from './gate-cli.ts';
+import {
+  computeFingerprint,
+  createRepoIndex,
+  gateSignature,
+  resolveInputFiles,
+} from './gate-files.ts';
+import { runSelectedGates } from './gate-runner.ts';
+import {
+  GateUsageError,
+  matchesSelector,
+  resolveSelection,
+} from './gate-select.ts';
+import {
+  buildPassedEntry,
+  evaluateFreshness,
+  loadGateState,
+  saveGateState,
+  type FingerprintContext,
+} from './gate-state.ts';
+import type { GateDefinition, GateStateFile } from './gate-types.ts';
+import { renderLiveFrame, type LiveUiState } from './gate-ui.ts';
+
+const tempRoots: string[] = [];
+
+const makeTempRepo = (files: Record<string, string>): string => {
+  const root = mkdtempSync(join(tmpdir(), 'harnesys-gates-'));
+  tempRoots.push(root);
+  for (const [path, content] of Object.entries(files)) {
+    const absolute = join(root, path);
+    mkdirSync(dirname(absolute), { recursive: true });
+    writeFileSync(absolute, content);
+  }
+  return root;
+};
+
+afterAll(() => {
+  for (const root of tempRoots) {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const makeGate = (overrides: Partial<GateDefinition> = {}): GateDefinition => ({
+  id: 'test:sample',
+  group: 'test',
+  title: 'sample',
+  command: ['true'],
+  inputs: [{ path: 'src' }],
+  ...overrides,
+});
+
+describe('cli argument parsing', () => {
+  test('parses command, selectors and flags', () => {
+    const options = parseCliArgs([
+      'run',
+      '--only',
+      'lint,typecheck',
+      '--only=test:server/*',
+      '--skip',
+      'lint:misc',
+      '--force',
+      '--no-cache',
+      '--include-optional',
+      '--verbose',
+      '--plain',
+      '--keep-going',
+      '--jobs',
+      '2',
+    ]);
+    expect(options.command).toBe('run');
+    expect(options.only).toEqual(['lint,typecheck', 'test:server/*']);
+    expect(options.skip).toEqual(['lint:misc']);
+    expect(options.force).toBe(true);
+    expect(options.noCache).toBe(true);
+    expect(options.includeOptional).toBe(true);
+    expect(options.verbose).toBe(true);
+    expect(options.plain).toBe(true);
+    expect(options.keepGoing).toBe(true);
+    expect(options.jobs).toBe(2);
+  });
+
+  test('defaults to run and validates values', () => {
+    const defaults = parseCliArgs([]);
+    expect(defaults.command).toBe('run');
+    expect(defaults.jobs).toBeGreaterThan(0);
+    expect(() => parseCliArgs(['nope'])).toThrow(GateUsageError);
+    expect(() => parseCliArgs(['--only'])).toThrow(GateUsageError);
+    expect(() => parseCliArgs(['--jobs', '0'])).toThrow(GateUsageError);
+    expect(() => parseCliArgs(['--unknown'])).toThrow(GateUsageError);
+  });
+});
+
+describe('gate selection', () => {
+  const gates: GateDefinition[] = [
+    makeGate({ id: 'lint-apps', group: 'lint' }),
+    makeGate({ id: 'test:server/domain', group: 'test' }),
+    makeGate({ id: 'test:e2e', group: 'e2e', optional: true }),
+  ];
+
+  test('matches exact id, group and glob', () => {
+    expect(matchesSelector(gates[0]!, 'lint-apps')).toBe(true);
+    expect(matchesSelector(gates[1]!, 'test')).toBe(true);
+    expect(matchesSelector(gates[1]!, 'test:server/*')).toBe(true);
+    expect(matchesSelector(gates[1]!, 'test:server')).toBe(false);
+  });
+
+  test('defaults to non-optional and supports only, skip and optional', () => {
+    const base = resolveSelection(gates, { only: [], skip: [], includeOptional: false });
+    expect(base.selected.map((gate) => gate.id)).toEqual(['lint-apps', 'test:server/domain']);
+
+    const all = resolveSelection(gates, { only: [], skip: [], includeOptional: true });
+    expect(all.selected.map((gate) => gate.id)).toEqual([
+      'lint-apps',
+      'test:server/domain',
+      'test:e2e',
+    ]);
+
+    const only = resolveSelection(gates, {
+      only: ['test*'],
+      skip: ['test:e2e'],
+      includeOptional: false,
+    });
+    expect(only.selected.map((gate) => gate.id)).toEqual(['test:server/domain']);
+    expect(only.skippedBySelector.map((gate) => gate.id)).toEqual(['test:e2e']);
+
+    const explicitOptional = resolveSelection(gates, {
+      only: ['e2e'],
+      skip: [],
+      includeOptional: false,
+    });
+    expect(explicitOptional.selected.map((gate) => gate.id)).toEqual(['test:e2e']);
+
+    expect(() =>
+      resolveSelection(gates, { only: ['missing'], skip: [], includeOptional: false }),
+    ).toThrow(GateUsageError);
+    expect(() =>
+      resolveSelection(gates, { only: [], skip: ['missing'], includeOptional: false }),
+    ).toThrow(GateUsageError);
+  });
+});
+
+describe('test spec grouping', () => {
+  test('keeps large areas separate and merges small ones per layer', () => {
+    const serverLarge = Array.from(
+      { length: 10 },
+      (_, index) => `apps/server/src/app/infra/runtime/file-${index}.spec.ts`,
+    );
+    const files = [
+      ...serverLarge,
+      'apps/server/src/app/infra/small/a.spec.ts',
+      'apps/server/src/app/infra/small/b.spec.ts',
+      'apps/server/src/app/domain/issue/a.spec.ts',
+      'apps/server/test/workflows/acceptance.spec.ts',
+      'apps/webui/src/features/workflows/a.spec.ts',
+      'apps/webui/src/features/workflows/b.spec.ts',
+      'apps/webui/src/features/workflows/c.spec.ts',
+      'apps/webui/src/features/workflows/d.spec.ts',
+      'apps/webui/src/features/workflows/e.spec.ts',
+      'apps/webui/src/features/workflows/f.spec.ts',
+      'packages/harnesys/src/packs/issues/a.spec.ts',
+      'packages/brix/src/a.spec.ts',
+      ...Array.from(
+        { length: 5 },
+        (_, index) => `add-ons/harnesys.github/src/file-${index}.spec.ts`,
+      ),
+      'add-ons/harnesys.notion/src/a.spec.ts',
+      'apps/cli/src/a.spec.ts',
+      'scripts/gates/a.spec.ts',
+    ];
+    const groups = groupSpecFiles(files);
+    const byKey = new Map(groups.map((group) => [group.key, group.files]));
+    expect(byKey.get('server/infra/runtime')).toHaveLength(10);
+    expect(byKey.get('server/infra/_misc')).toHaveLength(2);
+    expect(byKey.get('server/domain/_misc')).toHaveLength(1);
+    expect(byKey.get('server/test/_misc')).toHaveLength(1);
+    expect(byKey.get('webui/features/workflows')).toHaveLength(6);
+    expect(byKey.get('harnesys/packs/_misc')).toHaveLength(1);
+    expect(byKey.get('packages/brix')).toHaveLength(1);
+    expect(byKey.get('add-ons/harnesys.github')).toHaveLength(5);
+    expect(byKey.get('add-ons/_misc')).toHaveLength(1);
+    expect(byKey.get('apps/cli')).toHaveLength(1);
+    expect(byKey.get('scripts')).toHaveLength(1);
+    const flattened = groups.flatMap((group) => group.files);
+    expect(flattened.sort()).toEqual([...files].sort());
+    expect(new Set(flattened).size).toBe(files.length);
+  });
+});
+
+describe('input resolution and fingerprints', () => {
+  test('resolves exact files, directories, non-code filters and missing paths', () => {
+    const root = makeTempRepo({
+      'src/a.ts': 'a',
+      'src/b.tsx': 'b',
+      'src/config.json': '{}',
+      'src/notes.md': '# notes',
+      'docs/readme.md': 'docs',
+      'node_modules/pkg/index.ts': 'ignored',
+      '.cache/x.json': '{}',
+    });
+    const index = createRepoIndex(root);
+    const resolved = resolveInputFiles(
+      [
+        { path: 'src' },
+        { path: 'src', kind: 'non-code' },
+        { path: 'docs/readme.md' },
+        { path: 'nope.txt' },
+      ],
+      index,
+    );
+    expect(resolved.files).toEqual([
+      'docs/readme.md',
+      'src/a.ts',
+      'src/b.tsx',
+      'src/config.json',
+      'src/notes.md',
+    ]);
+    expect(resolved.missing).toEqual(['nope.txt']);
+
+    const nonCode = resolveInputFiles([{ path: 'src', kind: 'non-code' }], index);
+    expect(nonCode.files).toEqual(['src/config.json', 'src/notes.md']);
+
+    const missingExact = resolveInputFiles([{ path: '.hidden' }], index);
+    expect(missingExact.files).toEqual([]);
+    expect(missingExact.missing).toEqual(['.hidden']);
+  });
+
+  test('fingerprint is deterministic and sensitive to content and metadata', () => {
+    const hashes = new Map([
+      ['a.ts', 'hash-a'],
+      ['b.ts', 'hash-b'],
+    ]);
+    const hashFile = (path: string) => hashes.get(path) ?? 'missing';
+    const base = computeFingerprint({
+      signature: 'sig',
+      files: ['b.ts', 'a.ts'],
+      missing: [],
+      hashFile,
+    });
+    const reordered = computeFingerprint({
+      signature: 'sig',
+      files: ['a.ts', 'b.ts'],
+      missing: [],
+      hashFile,
+    });
+    expect(base).toBe(reordered);
+    expect(
+      computeFingerprint({ signature: 'sig2', files: ['a.ts', 'b.ts'], missing: [], hashFile }),
+    ).not.toBe(base);
+    expect(
+      computeFingerprint({
+        signature: 'sig',
+        files: ['a.ts', 'b.ts'],
+        missing: ['gone.ts'],
+        hashFile,
+      }),
+    ).not.toBe(base);
+    hashes.set('a.ts', 'hash-changed');
+    expect(
+      computeFingerprint({ signature: 'sig', files: ['a.ts', 'b.ts'], missing: [], hashFile }),
+    ).not.toBe(base);
+  });
+
+  test('gate signature changes with command, inputs and dependency roots', () => {
+    const gate = makeGate();
+    expect(gateSignature(gate)).toBe(gateSignature(makeGate()));
+    expect(gateSignature(gate)).not.toBe(
+      gateSignature(makeGate({ command: ['false'] })),
+    );
+    expect(gateSignature(gate)).not.toBe(
+      gateSignature(makeGate({ dependencyRoots: ['src/a.spec.ts'] })),
+    );
+  });
+});
+
+describe('state freshness', () => {
+  test('uses last pass until an input changes; failures always rerun', () => {
+    const gate = makeGate({ inputs: [{ path: 'src/a.ts' }] });
+    const hashes = new Map([['src/a.ts', 'one']]);
+    const ctx: FingerprintContext = {
+      resolve: () => ({ files: ['src/a.ts'], missing: [] }),
+      hash: (path) => hashes.get(path) ?? 'none',
+    };
+    expect(evaluateFreshness(gate, undefined, ctx)).toMatchObject({
+      fresh: false,
+      reason: 'new',
+    });
+
+    const entry = buildPassedEntry(gate, ctx, undefined, 12);
+    expect(evaluateFreshness(gate, entry, ctx)).toMatchObject({ fresh: true, reason: 'fresh' });
+
+    hashes.set('src/a.ts', 'two');
+    expect(evaluateFreshness(gate, entry, ctx)).toMatchObject({
+      fresh: false,
+      reason: 'inputs-changed',
+    });
+
+    expect(
+      evaluateFreshness(gate, { ...entry, status: 'failed' }, ctx),
+    ).toMatchObject({ fresh: false, reason: 'last-failed' });
+
+    const testGate = makeGate({
+      inputs: [{ path: 'src/a.spec.ts' }],
+      dependencyRoots: ['src/a.spec.ts'],
+    });
+    expect(evaluateFreshness(testGate, entry, ctx)).toMatchObject({
+      fresh: false,
+      reason: 'inputs-changed',
+    });
+  });
+
+  test('round-trips state through the cache file', () => {
+    const root = makeTempRepo({});
+    const state: GateStateFile = {
+      version: 1,
+      gates: {
+        'lint:apps/server': {
+          status: 'passed',
+          fingerprint: 'abc',
+          durationMs: 10,
+          finishedAt: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    };
+    saveGateState(root, state);
+    expect(loadGateState(root)).toEqual(state);
+    expect(loadGateState(makeTempRepo({}))).toEqual({ version: 1, gates: {} });
+  });
+});
+
+describe('catalog discovery', () => {
+  test('discovers workspaces, test groups and optional gates', () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'root', private: true }),
+      'bunfig.toml': '',
+      'bun.lock': '',
+      'tsconfig.json': '{}',
+      'biome.json': '{}',
+      'packages/lib/package.json': JSON.stringify({
+        name: '@demo/lib',
+        scripts: { typecheck: 'tsc --noEmit' },
+      }),
+      'packages/lib/src/index.ts': 'export const x = 1;',
+      'apps/app/package.json': JSON.stringify({
+        name: '@demo/app',
+        scripts: { typecheck: 'tsc --noEmit' },
+        dependencies: { '@demo/lib': 'workspace:*' },
+      }),
+      'apps/app/src/a.ts': 'export const a = 1;',
+      'apps/app/src/a.spec.ts': 'test',
+      'templates/external-addon/src/a.spec.ts': 'test',
+      'packages/create-addon/template/src/a.spec.ts': 'test',
+      'scripts/gates/a.spec.ts': 'test',
+    });
+    const index = createRepoIndex(root);
+    const catalog = buildGateCatalog(index, root);
+    const byId = new Map(catalog.gates.map((gate) => [gate.id, gate]));
+
+    const appTypecheck = byId.get('typecheck:apps/app');
+    expect(appTypecheck).toBeDefined();
+    expect(appTypecheck?.inputs.map((input) => input.path)).toContain('packages/lib');
+    expect(byId.has('typecheck:packages/lib')).toBe(true);
+
+    const testGates = catalog.gates.filter((gate) => gate.group === 'test');
+    const testPaths = testGates.flatMap((gate) => gate.dependencyRoots ?? []);
+    expect(testPaths).toContain('apps/app/src/a.spec.ts');
+    expect(testPaths).toContain('scripts/gates/a.spec.ts');
+    expect(testPaths).not.toContain('templates/external-addon/src/a.spec.ts');
+    expect(testPaths).not.toContain('packages/create-addon/template/src/a.spec.ts');
+
+    expect(byId.get('test:e2e')?.optional).toBe(true);
+    expect(byId.get('check:provider-names')?.optional).toBe(true);
+    expect(catalog.gates.some((gate) => gate.id.startsWith('lint:'))).toBe(true);
+  });
+});
+
+describe('live progress frame', () => {
+  const now = 10_000;
+  const state: LiveUiState = {
+    gates: [
+      { id: 'lint:a', group: 'lint', status: 'passed', durationMs: 1000, finishedAt: 1 },
+      { id: 'lint:b', group: 'lint', status: 'fresh', durationMs: 500, finishedAt: 0 },
+      { id: 'typecheck:a', group: 'typecheck', status: 'passed', durationMs: 2000, finishedAt: 2 },
+      { id: 'typecheck:b', group: 'typecheck', status: 'running', startedAt: now - 3200 },
+      { id: 'test:a', group: 'test', status: 'failed', durationMs: 4000, finishedAt: 3 },
+      { id: 'test:b', group: 'test', status: 'pending' },
+    ],
+    skippedBySelector: 1,
+    startedAt: now - 5000,
+    now,
+    frame: 0,
+    width: 100,
+    height: 30,
+  };
+
+  test('renders header, progress bar, counters and group checklist', () => {
+    const lines = renderLiveFrame(state).map((line) => line.text);
+    expect(lines[0]).toContain('4/6');
+    expect(lines[0]).toContain('67%');
+    expect(lines[0]).toContain('elapsed 00:05');
+    expect(lines[0]).toContain('█');
+    expect(lines[0]).toContain('░');
+    expect(lines[1]).toContain('2 done');
+    expect(lines[1]).toContain('1 running');
+    expect(lines[1]).toContain('1 waiting');
+    expect(lines[1]).toContain('1 failed');
+    expect(lines[1]).toContain('1 fresh');
+    expect(lines[1]).toContain('1 skipped');
+    expect(lines.some((line) => line.includes('lint') && line.includes('done  2/2'))).toBe(true);
+    expect(
+      lines.some(
+        (line) =>
+          line.includes('typecheck') &&
+          line.includes('done  1/2') &&
+          line.includes('run  1') &&
+          line.includes('left  0'),
+      ),
+    ).toBe(true);
+    expect(
+      lines.some(
+        (line) =>
+          line.includes('test') &&
+          line.includes('done  1/2') &&
+          line.includes('left  1') &&
+          line.includes('fail  1'),
+      ),
+    ).toBe(true);
+    expect(lines).toContain('Checklist');
+    expect(lines.some((line) => line.includes('⠋ typecheck:b') && line.includes('3.2s'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('✗ test:a') && line.includes('4.0s'))).toBe(true);
+    expect(lines.some((line) => line.startsWith('○ test:b') && line.includes('waiting'))).toBe(true);
+  });
+
+  test('compacts a long checklist into active, failed and recent gates', () => {
+    const lines = renderLiveFrame({ ...state, height: 10 }).map((line) => line.text);
+    expect(lines.length).toBeLessThanOrEqual(9);
+    expect(lines.some((line) => line.includes('more; run "bun run gates list"'))).toBe(true);
+    expect(lines.some((line) => line.includes('✗ test:a'))).toBe(true);
+    expect(lines.some((line) => line.includes('typecheck:b'))).toBe(true);
+    expect(lines.some((line) => line.includes('test:b'))).toBe(false);
+  });
+
+  test('shows 100% when everything is complete', () => {
+    const lines = renderLiveFrame({
+      ...state,
+      gates: [
+        { id: 'lint:a', group: 'lint', status: 'passed', durationMs: 100 },
+        { id: 'lint:b', group: 'lint', status: 'fresh', durationMs: 100, finishedAt: 0 },
+      ],
+    }).map((line) => line.text);
+    expect(lines[0]).toContain('2/2 100%');
+  });
+});
+
+describe('runner caching integration', () => {
+  test('skips a fresh pass, reruns after an input change, and reruns failures', async () => {
+    const root = makeTempRepo({ 'src/input.txt': 'one' });
+    const statePath = join(root, '.cache', 'gates', 'state.json');
+    const state = { version: 1, gates: {} } as GateStateFile;
+    const gate = makeGate({
+      id: 'test:pass',
+      command: ['bun', '-e', 'process.exit(0)'],
+      inputs: [{ path: 'src/input.txt' }],
+    });
+
+    const first = await runSelectedGates({
+      root,
+      selected: [gate],
+      skippedBySelector: 0,
+      state,
+      force: false,
+      noCache: false,
+      jobs: 1,
+      verbose: false,
+    });
+    expect(first.passed).toEqual(['test:pass']);
+    expect(first.failed).toEqual([]);
+    expect(loadGateState(root).gates['test:pass']?.status).toBe('passed');
+    expect(await Bun.file(statePath).exists()).toBe(true);
+
+    const second = await runSelectedGates({
+      root,
+      selected: [gate],
+      skippedBySelector: 0,
+      state: loadGateState(root),
+      force: false,
+      noCache: false,
+      jobs: 1,
+      verbose: false,
+    });
+    expect(second.fresh).toEqual(['test:pass']);
+    expect(second.passed).toEqual([]);
+
+    writeFileSync(join(root, 'src/input.txt'), 'two');
+    const third = await runSelectedGates({
+      root,
+      selected: [gate],
+      skippedBySelector: 0,
+      state: loadGateState(root),
+      force: false,
+      noCache: false,
+      jobs: 1,
+      verbose: false,
+    });
+    expect(third.passed).toEqual(['test:pass']);
+    expect(third.fresh).toEqual([]);
+
+    writeFileSync(join(root, 'src/other.txt'), 'one');
+    const gateA = makeGate({
+      id: 'test:a',
+      command: ['bun', '-e', 'process.exit(0)'],
+      inputs: [{ path: 'src/input.txt' }],
+    });
+    const gateB = makeGate({
+      id: 'test:b',
+      command: ['bun', '-e', 'process.exit(0)'],
+      inputs: [{ path: 'src/other.txt' }],
+    });
+    const both = await runSelectedGates({
+      root,
+      selected: [gateA, gateB],
+      skippedBySelector: 0,
+      state: loadGateState(root),
+      force: false,
+      noCache: false,
+      jobs: 1,
+      verbose: false,
+    });
+    expect(both.passed).toEqual(['test:a', 'test:b']);
+    writeFileSync(join(root, 'src/input.txt'), 'three');
+    const scoped = await runSelectedGates({
+      root,
+      selected: [gateA, gateB],
+      skippedBySelector: 0,
+      state: loadGateState(root),
+      force: false,
+      noCache: false,
+      jobs: 1,
+      verbose: false,
+    });
+    expect(scoped.passed).toEqual(['test:a']);
+    expect(scoped.fresh).toEqual(['test:b']);
+
+    const failing = makeGate({
+      id: 'test:fail',
+      command: ['bun', '-e', 'process.exit(3)'],
+      inputs: [{ path: 'src/input.txt' }],
+    });
+    const failed = await runSelectedGates({
+      root,
+      selected: [failing],
+      skippedBySelector: 0,
+      state: loadGateState(root),
+      force: false,
+      noCache: false,
+      jobs: 1,
+      verbose: false,
+    });
+    expect(failed.failed).toEqual(['test:fail']);
+    expect(loadGateState(root).gates['test:fail']?.status).toBe('failed');
+  });
+
+  test('stops on first failure and interrupts other running gates', async () => {
+    const root = makeTempRepo({});
+    const state = { version: 1, gates: {} } as GateStateFile;
+    const slow = makeGate({
+      id: 'test:slow',
+      command: ['bun', '-e', 'await Bun.sleep(8000)'],
+      inputs: [],
+    });
+    const fastFail = makeGate({
+      id: 'test:fast-fail',
+      command: ['bun', '-e', 'process.exit(2)'],
+      inputs: [],
+    });
+    const started = performance.now();
+    const result = await runSelectedGates({
+      root,
+      selected: [slow, fastFail],
+      skippedBySelector: 0,
+      state,
+      force: false,
+      noCache: false,
+      jobs: 2,
+      verbose: false,
+      plain: true,
+    });
+    expect(performance.now() - started).toBeLessThan(3000);
+    expect(result.failed).toEqual(['test:fast-fail']);
+    expect(result.passed).toEqual([]);
+    expect(result.cancelled.length + result.notRun.length).toBe(1);
+    expect(loadGateState(root).gates['test:slow']).toBeUndefined();
+    expect(loadGateState(root).gates['test:fast-fail']?.status).toBe('failed');
+  });
+
+  test('keepGoing lets other gates finish after a failure', async () => {
+    const root = makeTempRepo({});
+    const state = { version: 1, gates: {} } as GateStateFile;
+    const pass = makeGate({
+      id: 'test:pass',
+      command: ['bun', '-e', 'process.exit(0)'],
+      inputs: [],
+    });
+    const fail = makeGate({
+      id: 'test:fail',
+      command: ['bun', '-e', 'process.exit(2)'],
+      inputs: [],
+    });
+    const result = await runSelectedGates({
+      root,
+      selected: [pass, fail],
+      skippedBySelector: 0,
+      state,
+      force: false,
+      noCache: false,
+      jobs: 2,
+      verbose: false,
+      plain: true,
+      keepGoing: true,
+    });
+    expect(result.passed).toEqual(['test:pass']);
+    expect(result.failed).toEqual(['test:fail']);
+    expect(result.cancelled).toEqual([]);
+    expect(result.notRun).toEqual([]);
+  });
+});

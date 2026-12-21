@@ -126,6 +126,8 @@ bun run dev        # dev stand: host API on :47473 (home ~/.harnesys-dev) + web 
 bun run lint       # biome check .
 bun run test       # bun test (1500+ unit tests)
 bun run typecheck  # tsc --noEmit across workspaces
+bun run gates      # all pre-release gates; skips blocks whose inputs did not change since last pass
+bun run gates --force  # rerun every selected gate (see scripts/gates/README.md)
 
 bun run build:host     # build/harnesys-host
 bun run build:web      # build/harnesys-web

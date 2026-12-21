@@ -31,6 +31,9 @@
     "impact": "bun run scripts/impact/impact.ts",
     "impact:diff": "bun run scripts/impact/impact-diff.ts",
     "impact:check": "bun run scripts/impact/impact-diff.ts --agent",
+    "gates": "bun run scripts/gates.ts",
+    "gates:status": "bun run scripts/gates.ts status",
+    "gates:reset": "bun run scripts/gates.ts reset",
     "addon:build": "bun run scripts/addon-build.ts",
     "addon:pack": "bun run scripts/addon-pack.ts",
     "addon:payload": "bun run scripts/addon-payload.ts",
@@ -43,7 +46,7 @@
     "test": "bun test",
     "test:e2e": "playwright test --config apps/webui/e2e/playwright.config.ts",
     "typecheck": "bun run --cwd packages/brix typecheck && bun run --cwd packages/contracts typecheck && bun run --cwd packages/create-addon typecheck && bun run --cwd packages/harnesys typecheck && bun run --cwd packages/sdk typecheck && bun run --cwd packages/studio-shared typecheck && bun run --cwd apps/server typecheck && bun run --cwd apps/webui typecheck && bun run --cwd apps/cli typecheck && bun run --cwd add-ons/harnesys.drawio typecheck && bun run --cwd add-ons/harnesys.github typecheck && bun run --cwd add-ons/harnesys.google-calendar typecheck && bun run --cwd add-ons/harnesys.google-docs typecheck && bun run --cwd add-ons/harnesys.google-drive typecheck && bun run --cwd add-ons/harnesys.google-gmail typecheck && bun run --cwd add-ons/harnesys.google-search-console typecheck && bun run --cwd add-ons/harnesys.google-sheets typecheck && bun run --cwd add-ons/harnesys.google-youtube typecheck && bun run --cwd add-ons/harnesys.notion typecheck && bun run --cwd add-ons/harnesys.notify-webhook typecheck && bun run --cwd add-ons/harnesys.openapi typecheck && bun run --cwd add-ons/harnesys.scheduler typecheck && bun run --cwd add-ons/harnesys.telegram-account typecheck && bun run --cwd add-ons/harnesys.telegram-bot typecheck && bun run --cwd add-ons/harnesys.telegram-tools typecheck && bun run --cwd add-ons/harnesys.webhook typecheck && bun run skills:check",
-    "check": "bun run typecheck && bun run lint:fix:safe && bun run check:persistence-perf && bun run docs:check && bun run test",
+    "check": "bun run gates",
     "impact:backtest": "bun run scripts/impact/impact-backtest.ts"
   },
   "overrides": {

@@ -50,7 +50,6 @@ apps/desktop/src-tauri/binaries/*
 .agents
 #docs/superpowers/
 .shots/
-AGENTS.md
 /inner-docs/
 tmp/
 /plans/

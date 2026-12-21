@@ -1,0 +1,113 @@
+# gates
+
+Local pre-release gate runner with content-addressed result reuse.
+
+`bun run gates` runs the same checks as the release/CI gates (lint, per-workspace
+typecheck, custom checks, and unit tests), but skips gates that passed before for
+an identical set of inputs. Fixing one failed area reruns only that area; freshly
+passed blocks stay skipped until one of their inputs actually changes.
+
+## Commands
+
+```sh
+bun run gates                          # run all default gates, reuse fresh passes
+bun run gates --force                  # run every selected gate even if cached
+bun run gates --no-cache               # ignore cache, do not write state
+bun run gates --keep-going             # run all gates even after a failure
+bun run gates --plain                  # plain line output (no live progress UI)
+bun run gates status                   # fresh / stale / failed / never per gate
+bun run gates list                     # gate ids, groups and commands
+bun run gates reset                    # clear cached results
+bun run gates reset --only typecheck   # clear selected cached results
+```
+
+`bun run check` is now an alias for `bun run gates`. Gates never modify files;
+run `bun run lint:fix:safe` separately when you want Biome's safe fixes.
+
+## Selecting and skipping blocks
+
+Selectors match a gate id, a group, or a glob (`*`, `?`). They can be repeated
+or comma-separated.
+
+```sh
+bun run gates --only typecheck:apps/server,test:server/application/issues
+bun run gates --only lint --force                     # rerun all lint groups
+bun run gates --only test:webui/features/*            # wildcard
+bun run gates --skip lint:apps/webui,check:compiler   # skip for this run
+bun run gates --include-optional                      # also run e2e + extra checks
+bun run gates --only e2e                              # optional gate, explicit
+bun run gates --only check:provider-names             # optional extra check
+bun run gates --jobs 6 --verbose                      # parallelism and output
+```
+
+Default gates: `lint`, `typecheck`, `check` (`persistence-perf`, `compiler`,
+`docs`, `skills`), and `test` groups. Optional gates (not run by default):
+`test:e2e` and `check:provider-names` (`group extra`).
+
+## Live progress and fail-fast
+
+On an interactive terminal `bun run gates` renders a live dashboard: overall
+progress bar with `done/total` and percent, elapsed time, counters
+(`done / running / waiting / failed / fresh`), a group checklist with
+`done / run / left / fail` columns, and the active/recent gate list (or the full
+gate checklist when it fits on screen). `--plain` or `CI=1` switches to plain
+line output.
+
+The default is **fail-fast**. On the first failing gate:
+
+- other running gates are interrupted (their process trees are terminated);
+- waiting gates are not started;
+- the live dashboard is cleared and the failing gate is shown with its full
+  output, log path, and the exact command to rerun just that gate:
+
+```sh
+bun run gates --only lint:apps/webui
+```
+
+The failed gate is stored as `failed`, so the rerun command always reruns it even
+though other passing gates stay fresh. Use `--keep-going` if you explicitly want
+to collect every failure in one run.
+
+## How freshness works
+
+State lives in `.cache/gates/state.json` (gitignored). Each passed gate stores a
+SHA-256 fingerprint of its inputs; the next run recomputes the fingerprint from
+current file contents. If it matches, the gate is shown as `SKIP ... fresh` and
+does not spend time running. A failed gate is never treated as fresh and always
+reruns.
+
+The input scopes are designed to be narrow but safe:
+
+- **lint** groups are per workspace area (`apps/server`, `apps/webui`, `packages`,
+  `add-ons`, misc/root) plus the Biome config, plugins and `.gitignore`.
+- **typecheck** is one gate per workspace, and includes only that workspace and
+  its transitive workspace package dependencies.
+- **checks** include their script, the files they read, and shared config.
+- **test** groups are discovered from `*.spec.ts(x)` files and grouped by
+  workspace area. A test gate fingerprints its spec files, non-code files in the
+  same workspace, and the static import closure of its specs. Changing an
+  unrelated module does not invalidate it; changing anything it imports does.
+
+Every gate also includes the root configs (`package.json`, `bun.lock`,
+`bunfig.toml`, `tsconfig.json`) and the gate tool itself, so tooling changes
+invalidate cached results instead of silently reusing old confidence.
+
+Freshness is content-based, not mtime-based: touching a file without changing
+its content keeps a gate fresh. Deleting/adding files inside an input directory
+changes the resolved file list and therefore the fingerprint.
+
+## Gate output and logs
+
+- Plain mode prints one line per gate; `--verbose` also shows captured output.
+- Failed gates print their full output, the rerun command, and write the log to
+  `.cache/gates/logs/<gate-id>.log`.
+- Exit code is `0` when all selected gates pass or are fresh, `1` when any fail,
+  and `2` for usage errors (unknown selector, bad option, etc.).
+
+## Test layout assumptions
+
+Test groups are discovered automatically; new spec files are picked up on the
+next run without editing the catalog. Groups with fewer than a threshold number
+of specs are merged by layer (for example `server/infra/_misc`) to avoid
+starting dozens of tiny `bun test` processes; large areas such as
+`server/infra/runtime` or `harnesys/packs/issues` stay separate.
