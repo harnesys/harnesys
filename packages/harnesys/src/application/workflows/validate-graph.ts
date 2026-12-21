@@ -167,6 +167,70 @@ function validateNodeFields(
     case 'agent':
       validateTemplateField(node.prompt, base, [...nodePath, 'prompt'], 'prompt');
       break;
+    case 'decision': {
+      if (typeof node.state === 'string') {
+        validateTemplateField(node.state, base, [...nodePath, 'state'], 'state');
+      } else {
+        validateTemplatesDeep(node.state, base, [...nodePath, 'state'], 'state');
+      }
+      if (node.images !== undefined) {
+        validateTemplatesDeep(node.images, base, [...nodePath, 'images'], 'images');
+      }
+      for (const questionId of Object.keys(node.questions).sort()) {
+        const question = node.questions[questionId];
+        if (question === undefined) {
+          continue;
+        }
+        const questionPath = [...nodePath, 'questions', questionId];
+        validateTemplateField(
+          question.instructions,
+          base,
+          [...questionPath, 'instructions'],
+          `questions.${questionId}.instructions`,
+        );
+        if (question.type === 'boolean') {
+          if (question.criteria?.true !== undefined) {
+            validateTemplateField(
+              question.criteria.true,
+              base,
+              [...questionPath, 'criteria', 'true'],
+              `questions.${questionId}.criteria.true`,
+            );
+          }
+          if (question.criteria?.false !== undefined) {
+            validateTemplateField(
+              question.criteria.false,
+              base,
+              [...questionPath, 'criteria', 'false'],
+              `questions.${questionId}.criteria.false`,
+            );
+          }
+        } else if (question.type === 'choice') {
+          for (const optionKey of Object.keys(question.criteria).sort()) {
+            const description = question.criteria[optionKey];
+            if (description === undefined) {
+              continue;
+            }
+            validateTemplateField(
+              description,
+              base,
+              [...questionPath, 'criteria', optionKey],
+              `questions.${questionId}.criteria.${optionKey}`,
+            );
+          }
+        } else if (question.type === 'score') {
+          for (const [index, level] of question.criteria.entries()) {
+            validateTemplateField(
+              level,
+              base,
+              [...questionPath, 'criteria', index],
+              `questions.${questionId}.criteria[${index}]`,
+            );
+          }
+        }
+      }
+      break;
+    }
     case 'script':
       validateTemplateField(node.command, base, [...nodePath, 'command'], 'command');
       if (node.args !== undefined) {

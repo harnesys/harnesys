@@ -136,6 +136,8 @@ export function defaultFailureErrorCode(
       return kind === 'timeout' ? 'script_timeout' : 'script_failed';
     case 'transform':
       return kind === 'timeout' ? 'transform_timeout' : 'transform_failed';
+    case 'decision':
+      return kind === 'timeout' ? 'decision_timeout' : 'decision_failed';
     case 'human':
       return 'human_timeout';
     case 'wait':
@@ -225,6 +227,7 @@ export function resolveStepFailure(input: StepFailureResolverInput): StepFailure
 const TIMEOUT_ERROR_CODES: ReadonlySet<string> = new Set([
   'script_timeout',
   'transform_timeout',
+  'decision_timeout',
   'human_timeout',
   'wait_timeout',
   'deadline_exceeded',

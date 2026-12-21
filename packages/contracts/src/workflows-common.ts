@@ -20,6 +20,18 @@ export const WORKFLOW_MAX_PHASES = 50;
 export const WORKFLOW_MAX_BRANCH_CASES = 32;
 export const WORKFLOW_MAX_PARALLEL_BRANCHES = 64;
 export const WORKFLOW_MAX_LOOP_ITERATIONS = 1000;
+/** Hard limit of decision questions per decision node call (matches the decision API). */
+export const WORKFLOW_DECISION_MAX_QUESTIONS = 16;
+/** Hard limit of state images per decision node call. */
+export const WORKFLOW_DECISION_MAX_IMAGES = 16;
+/** Hard limit of choice options per choice question. */
+export const WORKFLOW_DECISION_MAX_CHOICE_OPTIONS = 50;
+/** Hard limit of score levels per score question. */
+export const WORKFLOW_DECISION_MAX_SCORE_LEVELS = 50;
+export const WORKFLOW_DECISION_MAX_INSTRUCTIONS_LENGTH = 4000;
+export const WORKFLOW_DECISION_MAX_CRITERION_LENGTH = 2000;
+export const WORKFLOW_DECISION_MAX_STATE_TEXT_LENGTH = 100_000;
+export const WORKFLOW_DECISION_MAX_IMAGE_LENGTH = 2_000_000;
 export const WORKFLOW_DEFAULT_BACKOFF_MS = 0;
 export const WORKFLOW_DEFAULT_BACKOFF_MULTIPLIER = 1;
 export const WORKFLOW_MAX_BACKOFF_MS = 3_600_000;
@@ -79,6 +91,7 @@ export const WORKFLOW_NODE_TYPES = [
   'start',
   'end',
   'agent',
+  'decision',
   'script',
   'transform',
   'branch',

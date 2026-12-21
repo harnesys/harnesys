@@ -23,6 +23,7 @@ import {
 import {
   AgentNodeSchema,
   BranchNodeSchema,
+  DecisionNodeSchema,
   EndNodeSchema,
   FailNodeSchema,
   HumanNodeSchema,
@@ -188,6 +189,7 @@ export const WorkflowNodeSchema = z.union([
   StartNodeSchema,
   EndNodeSchema,
   AgentNodeSchema,
+  DecisionNodeSchema,
   ScriptNodeSchema,
   TransformNodeSchema,
   BranchNodeSchema,

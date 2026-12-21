@@ -30,6 +30,7 @@ export const WORKFLOW_PREFLIGHT_WARNING_CODES = {
   foreachItemsExceedMax: 'foreach_items_exceed_max',
   agentCallsExceedLimit: 'agent_calls_exceed_limit',
   costEstimateUnknown: 'cost_estimate_unknown',
+  decisionModelDefault: 'decision_model_default',
   invalidInputs: 'invalid_inputs',
 } as const;
 export type WorkflowPreflightWarningCode =

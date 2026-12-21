@@ -95,6 +95,8 @@ export const WORKFLOW_ERROR_CODES = [
   'script_timeout',
   'transform_failed',
   'transform_timeout',
+  'decision_failed',
+  'decision_timeout',
   'branch_no_match',
   'subflow_failed',
   'subflow_depth_exceeded',
