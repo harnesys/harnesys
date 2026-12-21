@@ -27,6 +27,17 @@ describe('buildRequestMessages', () => {
     expect((out[3] as { content: string }).content).toBe('note text');
   });
 
+  test('mode directive is a separate user message before runtime notes', () => {
+    const modeText =
+      '<mode id="plan" name="Plan">\n<instructions>\nPlan first.\n</instructions>\n</mode>';
+    const out = buildRequestMessages(history, 'summary text', 'note text', [], modeText);
+    expect(out).toHaveLength(5);
+    expect(out[2]).toMatchObject({ role: 'user' });
+    expect((out[2] as { content: string }).content).toContain('summary text');
+    expect(out[3]).toEqual({ role: 'user', content: modeText });
+    expect((out[4] as { content: string }).content).toBe('note text');
+  });
+
   test('whitespace-only summary is dropped', () => {
     expect(buildRequestMessages(history, '   ', '')).toEqual(history);
   });

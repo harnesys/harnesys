@@ -31,7 +31,7 @@ Org → agents (top-level agents are user-visible colleagues with their own thre
 - Skills omitted or empty → zero filesystem skills; the skill-loading tool is not available at all. Bundled skills must be listed by name; skills granted by a tool pack bypass the list.
 - Budget omitted → 50 steps with ask policy — usually too small for build agents; set it deliberately. Delegates with ask policy are forced to error policy instead.
 - Delegates can never: ask the owner directly, take delegation tools, or spawn (nesting ban).
-- Mode instructions apply on every run: the mode's instructions are added to the agent's prompt, its skills and permissions merge in, and its packs gate actions. Workspace context files (AGENTS.md by default, when enabled) are injected into the prompt too; a missing or blocked file degrades to a skipped entry instead of failing the run.
+- Mode instructions apply on every run: the runtime appends them as a tagged `<mode>` user message (outside the cached system prompt), its skills and permissions merge in, and its packs gate actions. Workspace context files (AGENTS.md by default, when enabled) are injected into the prompt too; a missing or blocked file degrades to a skipped entry instead of failing the run.
 - Mode presets gate actions (allow / ask → approval gate / deny); configure them per agent when the owner cares about autonomy.
 - Diagnostics when something behaves oddly: the manager pulse, the usage report, and a thread's run journal. A repeating identical tool call triggers a loop note — change approach instead of retrying.
 

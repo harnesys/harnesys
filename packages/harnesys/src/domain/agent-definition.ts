@@ -110,6 +110,14 @@ export interface ModeCapabilityFields {
   exposure?: Record<string, ToolExposure>;
   exposureDefault?: ToolExposure;
 }
+/** Active mode instructions carried outside the static prompts.
+ * The runtime renders them as a tagged user message so mode switches do not
+ * invalidate the cached system prompt prefix. */
+export interface AgentModePrompt {
+  id: string;
+  name: string;
+  instructions: string;
+}
 export interface AgentModeDefinition {
   id: string;
   name: string;
@@ -164,6 +172,7 @@ export interface AgentDefinition {
   hooks?: AgentHook[];
   enabledPlugins?: Record<string, boolean>;
   mode?: ModeCapabilityFields;
+  modePrompt?: AgentModePrompt;
   exposure?: Record<string, ToolExposure>;
   exposureDefault?: ToolExposure;
 }

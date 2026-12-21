@@ -14,6 +14,8 @@ Order of parts in one model call's system prompt:
 6. **Runtime section** — host name, environment (Host or Container), run root and its kind (`thread`, `directory`, `worktree`, `source`), the thread's id and kind with the membership rule (personal threads hold one agent, group threads hold members), scratch dir, shared sources with index state, and the path rules: file references in messages render relative to the run root when the file is inside it and stay absolute otherwise; plain relative paths resolve against the run root ([docs/PATHS.md](../../../../../../docs/PATHS.md)).
 7. **Tools section** — `Capabilities available in this model call:` grouped by tool group, listing exactly the direct tools the run has.
 
+Mode instructions are not part of the system prompt: when the active mode defines instructions, each model call appends them as a separate `user` message (`<mode id="…" name="…"><instructions>…</instructions></mode>`) after the conversation history and before runtime notes. Switching modes therefore keeps the cached system prompt prefix stable, while the mode's tool/skill changes still apply from the next run.
+
 ## Tail notes, refreshed every step
 
 After the prompt, the host appends short XML-tagged notes before each model call, from current run state. Tail notes carry only dynamic per-step state; static pack guidance belongs in Capability instructions above:

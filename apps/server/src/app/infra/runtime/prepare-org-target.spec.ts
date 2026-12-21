@@ -62,6 +62,25 @@ describe('prepareTarget runMode capability fields', () => {
     });
   });
 
+  test('agent-local mode instructions stay out of the static prompts', async () => {
+    const { deps, cache } = build('local', {
+      agentModes: [
+        {
+          id: 'local',
+          name: 'Local',
+          instructions: 'Plan before acting.',
+        },
+      ],
+    });
+    const prepared = await prepareTarget(deps, 'thread-1', 'agent-1', cache);
+    expect(prepared?.agentDef.prompts.main?.instructions).toBe('code');
+    expect(prepared?.agentDef.modePrompt).toEqual({
+      id: 'local',
+      name: 'Local',
+      instructions: 'Plan before acting.',
+    });
+  });
+
   test('falls back to the org preset when no agent-local mode matches', async () => {
     const { deps, cache } = build('plan');
     const prepared = await prepareTarget(deps, 'thread-1', 'agent-1', cache);

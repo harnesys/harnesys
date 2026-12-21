@@ -1,7 +1,6 @@
 import { type AgentMode, DEFAULT_MODE_ID, modeFromPreset } from '@harnesys/studio-shared';
 import type {
   AgentDefinition,
-  AgentPrompts,
   ModeCapabilityFields,
   PackAssignment,
   PermissionMap,
@@ -99,9 +98,18 @@ export function applyModeToDefinition(
   resolved: ResolvedMode,
 ): AgentDefinition {
   const { mode } = resolved;
+  const instructions = mode.instructions;
   const merged: AgentDefinition = {
     ...agentDef,
-    prompts: withModeInstructions(agentDef.prompts, mode.instructions),
+    ...(instructions !== undefined && instructions !== ''
+      ? {
+          modePrompt: {
+            id: mode.id,
+            name: mode.name,
+            instructions,
+          },
+        }
+      : {}),
     skills: unionSkills(agentDef.skills, mode.skills),
     permissions: mergeModePermissions(agentDef.permissions, mode),
     mode: capabilityFieldsOf(mode),
@@ -137,21 +145,6 @@ export async function runPermissions(
     return agentPermissions;
   }
   return mergeModePermissions(agentPermissions, resolved.mode) ?? agentPermissions;
-}
-
-function withModeInstructions(
-  prompts: AgentPrompts,
-  instructions: string | undefined,
-): AgentPrompts {
-  if (instructions === undefined || instructions === '') {
-    return prompts;
-  }
-  const main = prompts.main;
-  const base = main?.instructions ?? '';
-  return {
-    ...prompts,
-    main: { instructions: base === '' ? instructions : `${base}\n\n${instructions}` },
-  };
 }
 
 function unionSkills(

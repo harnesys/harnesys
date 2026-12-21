@@ -33,6 +33,7 @@ import {
   type StructuredOutputIssue,
   validateStructuredValue,
 } from './llm-schema.ts';
+import { formatModeDirective } from './mode-directive.ts';
 import { effectiveSkillRegistry, type PackRunOutput } from './packs/pack-run.ts';
 import { resolvePromptGuidance } from './prompt-guidance.ts';
 import { formatSkillsCatalog } from './skills/skills-catalog.ts';
@@ -336,6 +337,7 @@ export async function* runLlmGenerate(
     resume: null,
   };
   const prompt = substitutePrompt(agentText, slots);
+  const modeDirective = formatModeDirective(ctx.agent.modePrompt);
   const projected = projectCompacted(resolveMessages(node, ctx));
   const registry = ctx.toolRegistry;
   const resolved = node.tools ?? [...registry.keys()];
@@ -415,7 +417,13 @@ export async function* runLlmGenerate(
     },
   );
   const inserts = withMedia.inserts;
-  const requestMessages = buildRequestMessages(history, projected.prefix, tailText, inserts);
+  const requestMessages = buildRequestMessages(
+    history,
+    projected.prefix,
+    tailText,
+    inserts,
+    modeDirective,
+  );
   const callMessages =
     ctx.repairMessages && ctx.repairMessages.length > 0
       ? [...requestMessages, ...ctx.repairMessages]
@@ -496,7 +504,7 @@ export async function* runLlmGenerate(
   let lastChunk: StreamChunk | undefined;
   const runMessages = callMessages;
   const retriedMessages = [
-    ...buildRequestMessages(history, projected.prefix, tailText, []),
+    ...buildRequestMessages(history, projected.prefix, tailText, [], modeDirective),
     ...(ctx.repairMessages ?? []),
   ];
   try {
@@ -607,6 +615,7 @@ export function buildRequestMessages(
   summary: string,
   tailText: string,
   inserts: MediaInsert[] = [],
+  modeText = '',
 ): unknown[] {
   const out = [...history];
   const placed: { at: number; message: HistoryMessage }[] = [];
@@ -636,6 +645,9 @@ export function buildRequestMessages(
   }
   if (summary.trim().length > 0) {
     out.push({ role: 'user', content: `${SUMMARY_MARKER}\n\n${summary}` });
+  }
+  if (modeText.length > 0) {
+    out.push({ role: 'user', content: modeText });
   }
   if (tailText.length > 0) {
     out.push({ role: 'user', content: tailText });
