@@ -31,11 +31,7 @@ export function ModeSelect({
         <span className="min-w-0 truncate">{current.label}</span>
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="start"
-        side="top"
-        className="w-72 max-w-[calc(100vw-2rem)] p-1"
-      >
+      <DropdownMenuContent align="start" side="top" className="w-72 max-w-[calc(100vw-2rem)] p-1">
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {modes.map((item) => {
             const selected = item.value === value;
