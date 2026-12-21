@@ -29,6 +29,8 @@ export interface WorkflowDryRunStep {
 export interface EstimateState {
   steps: Multiplicity;
   agentCalls: Multiplicity;
+  /** Decision-model calls counted as ordinary steps, not agent calls. */
+  decisionCalls: Multiplicity;
   drySteps: WorkflowDryRunStep[];
   agents: Map<string, { nodeIds: Set<string>; calls: Multiplicity }>;
   scripts: Map<string, WorkflowPreflightScript>;
@@ -146,6 +148,17 @@ export function estimateGraph(
         stat.nodeIds.add(node.id);
         stat.calls = addMultiplicity(stat.calls, own);
         state.agents.set(node.agentId, stat);
+      }
+      if (node.type === 'decision') {
+        state.decisionCalls = addMultiplicity(state.decisionCalls, own);
+        if (node.model === undefined) {
+          state.warnings.push({
+            code: WORKFLOW_PREFLIGHT_WARNING_CODES.decisionModelDefault,
+            severity: 'warning',
+            nodeId: node.id,
+            message: `decision "${node.id}" does not set model; the org default or first available decision model will be used`,
+          });
+        }
       }
       if (node.type === 'script') {
         const key = `${pathTemplate}:${node.id}`;

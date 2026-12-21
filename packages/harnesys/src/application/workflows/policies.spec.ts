@@ -103,6 +103,8 @@ describe('failure mapping and resolution', () => {
     expect(defaultFailureErrorCode('script', 'failed')).toBe('script_failed');
     expect(defaultFailureErrorCode('transform', 'timeout')).toBe('transform_timeout');
     expect(defaultFailureErrorCode('transform', 'failed')).toBe('transform_failed');
+    expect(defaultFailureErrorCode('decision', 'timeout')).toBe('decision_timeout');
+    expect(defaultFailureErrorCode('decision', 'failed')).toBe('decision_failed');
     expect(defaultFailureErrorCode('branch', 'failed')).toBe('branch_no_match');
     expect(defaultFailureErrorCode('agent', 'indeterminate')).toBe('indeterminate');
   });

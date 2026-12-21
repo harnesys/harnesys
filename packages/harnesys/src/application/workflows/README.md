@@ -35,11 +35,33 @@ transforms are evaluated outside CORE through `WorkflowExpressionPort`.
   `loopIterationPathKey` and `parallelBranchPathKey` follow the same scheme.
 - `buildWorkflowDryRun(spec, options?)` and `preflightWorkflow` produce the compiled plan,
   static path templates, step/agent-call/cost estimates (`exact|range|unknown`), scripts,
-  agents and warnings (dynamic/large fan-out, cost unknown, input errors, limit overflow).
-  Preflight warning codes are canonical (`WORKFLOW_PREFLIGHT_WARNING_CODES`):
+  agents and warnings (dynamic/large fan-out, cost unknown, input errors, limit overflow,
+  default decision model). Preflight warning codes are canonical
+  (`WORKFLOW_PREFLIGHT_WARNING_CODES`):
   `dynamic_fanout`, `large_fanout`, `foreach_items_exceed_max`, `agent_calls_exceed_limit`,
-  `cost_estimate_unknown`, `invalid_inputs`. Validation issue codes stay distinct; dry-run
-  maps `limit_max_items`/`limit_max_agent_calls` validation issues to the canonical warning codes.
+  `cost_estimate_unknown`, `decision_model_default`, `invalid_inputs`. Validation issue codes
+  stay distinct; dry-run maps `limit_max_items`/`limit_max_agent_calls` validation issues to the
+  canonical warning codes.
+
+## Decision nodes
+
+- `decision` is a leaf step (handles `out` and `error`) that evaluates a text or JSON `state`
+  (plus optional images) with a System One decision model. It is not an agent call: preflight
+  counts it as one step in `steps`, leaves `agentCalls` unchanged, marks cost `unknown` (token
+  usage is not statically known) and emits `decision_model_default` when `node.model` is omitted.
+  It also triggers `confirmationRequired`, retries/timeouts (`decision_failed`/`decision_timeout`)
+  and error edges like other leaf steps; it is not an effect node (`indeterminate` does not apply).
+- Validation checks templates in `state` (string or recursively in JSON values), `images`, and
+  `questions.<id>.instructions` / question criteria descriptions (boolean true/false, choice
+  option descriptions, score levels). Choice option keys are static and never templated.
+  Schema validation enforces 1..16 questions, 1..16 images (exactly one when a `box` question is
+  present), 1..50 choice options or score levels, image data URLs (`image/png|jpeg`) or templates,
+  and explicit `provider`+`model` coordinates when `model` is set.
+- Output (`steps.<id>.output`) follows `WorkflowDecisionOutputSchema`: `answers`, `confidence`,
+  `legend`, `usage`, `warnings`, optional `modelId` and `model` coordinates. Templates are
+  rendered by the runtime with `renderTemplate` (text state) and `renderTemplatesDeep` (JSON
+  state, images, instructions and criteria); `renderTemplateValue` preserves raw types for
+  whole-template JSON values.
 
 ## Expressions, templates and context
 
@@ -86,8 +108,9 @@ const port: WorkflowExpressionPort = {
   `resolveSubflowInputs` renders template inputs; `subflowDepthFromPathKey` derives depth.
 - Policies: `resolveRetryPolicy`, `shouldRetryFailure` (never auto-retries `indeterminate`),
   `retryDelayMs`, `effectiveStepTimeoutMs`, `resolveStepFailure` (retry → error edge → fail,
-  indeterminate stays indeterminate), `defaultFailureErrorCode`, `stopReasonForErrorCode`,
-  `mapRunOutcome`, `isWorkflowEffectNode` / `isIndeterminateStepError`.
+  indeterminate stays indeterminate), `defaultFailureErrorCode` (decision failures map to
+  `decision_failed`/`decision_timeout`), `stopReasonForErrorCode`, `mapRunOutcome`,
+  `isWorkflowEffectNode` / `isIndeterminateStepError`.
 - Helpers: `evaluateCondition`, `branchNoMatchError`, `WorkflowSemanticError`.
 
 ## Replay, invalidation and amendments
