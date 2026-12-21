@@ -93,6 +93,7 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
       .filter((record) => filter.workflowId === undefined || record.definitionId === filter.workflowId)
       .filter((record) => filter.status === undefined || record.status === filter.status)
       .filter((record) => filter.origin === undefined || record.origin === filter.origin)
+      .filter((record) => filter.rootOnly !== true || record.parentRunId === null)
       .sort((left, right) => (sortKey(left) < sortKey(right) ? 1 : sortKey(left) > sortKey(right) ? -1 : 0));
     if (filter.cursor !== undefined) {
       items = items.filter((record) => afterCursor(record, filter.cursor as string));

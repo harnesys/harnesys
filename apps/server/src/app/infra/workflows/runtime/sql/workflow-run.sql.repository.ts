@@ -166,6 +166,9 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
       if (filter.origin !== undefined) {
         query = query.where('origin', '=', filter.origin);
       }
+      if (filter.rootOnly === true) {
+        query = query.where('parent_run_id', 'is', null);
+      }
       if (filter.cursor !== undefined) {
         const cursor = decodeRunCursor(filter.cursor);
         if (cursor === null) {

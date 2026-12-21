@@ -306,6 +306,9 @@ function matchesRunFilter(run: WorkflowRun, filter: CachedRunFilter): boolean {
   if (filter.origin !== undefined && run.origin !== filter.origin) {
     return false;
   }
+  if (filter.rootOnly === 'true' && run.parentRunId !== null && run.parentRunId !== undefined) {
+    return false;
+  }
   return true;
 }
 

@@ -85,6 +85,7 @@ export interface WorkflowRunListFilter {
   workflowId?: string;
   status?: WorkflowRunStatus;
   origin?: WorkflowRunOrigin;
+  rootOnly?: boolean;
   limit: number;
   cursor?: string;
 }

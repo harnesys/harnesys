@@ -1,26 +1,33 @@
-import type { WorkflowDefinition } from '@harnesys/contracts';
+import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { LibraryIcon, PlayIcon, PlusIcon, UploadIcon } from 'lucide-react';
+import { LibraryIcon, PlayIcon, PlusIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
+import { workflowRunStatusVisual } from '@/features/workflows/common';
 import {
   filterWorkflowRuns,
   openWorkflowCreateDialog,
   openWorkflowImportDialog,
   useWorkflowRunsWatch,
-  WorkflowRunsCompactList,
+  workflowRunLabel,
+  workflowRunOriginLabel,
 } from '@/features/workflows/library';
-import { listWorkflowRuns, workflowRunsQueryKey, workflowsQuery } from '@/shared/api/workflows';
+import { formatRunDurationBetween } from '@/features/workflows/runs/model/run-format';
+import { workflowRunsQuery, workflowsQuery } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { StatusDot } from '@/shared/ui/status-dot';
 import { useSectionSearchStore } from '../model/section-search.store';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 import { WorkflowsDefinitionsList } from './workflows-definitions-list';
 
@@ -37,11 +44,7 @@ export function WorkflowsSection({
   const query = useSectionSearchStore((state) => state.queries.workflows);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const definitionsQuery = useQuery(workflowsQuery(orgId));
-  const runsQuery = useQuery({
-    queryKey: [...workflowRunsQueryKey(orgId), 'sidebar'],
-    queryFn: () => listWorkflowRuns(orgId, { limit: 100 }),
-    enabled: Boolean(orgId),
-  });
+  const runsQuery = useQuery(workflowRunsQuery(orgId, { limit: 100, rootOnly: 'true' }));
   useWorkflowRunsWatch(orgId);
   const definitions = (definitionsQuery.data ?? []).filter(
     (definition) => definition.status !== 'archived',
@@ -69,7 +72,7 @@ export function WorkflowsSection({
         />
         <ModeButton
           active={mode === 'runs'}
-          label="Runs"
+          label={runsQuery.data === undefined ? 'Runs' : `Runs · ${allRuns.length}`}
           testId="workflows-sidebar-runs"
           onClick={() => setMode('runs')}
         />
@@ -97,7 +100,7 @@ export function WorkflowsSection({
         <RunsContent
           loading={runsQuery.isPending}
           error={runsQuery.isError}
-          total={runsQuery.data?.length ?? 0}
+          total={allRuns.length}
           runs={runs}
           onClear={() => setQuery('workflows', '')}
           onOpen={openRun}
@@ -173,12 +176,54 @@ function RunsContent({
     return <SectionSearchEmpty onClear={onClear} testId="workflow-runs-search-empty" />;
   }
   return (
-    <WorkflowRunsCompactList
-      runs={runs}
-      height={240}
-      showWorkflowName={false}
-      testId="sidebar-workflow-runs"
-      onOpen={(run) => onOpen(run.id, run.definitionId)}
+    <div className="flex flex-col gap-0.5" data-testid="sidebar-workflow-runs">
+      {runs.map((run) => (
+        <SidebarRunRow
+          key={run.id}
+          run={run}
+          onOpen={() => onOpen(run.id, run.definitionId)}
+        />
+      ))}
+    </div>
+  );
+}
+
+function SidebarRunRow({ run, onOpen }: { run: WorkflowRun; onOpen: () => void }) {
+  const timeZone = useOrgTimeZone();
+  const visual = workflowRunStatusVisual(run.status);
+  const duration = formatRunDurationBetween(run.startedAt, run.settledAt, Date.now());
+  const version = run.versionNumber === undefined ? null : `v${run.versionNumber}`;
+  return (
+    <SidebarCardRow
+      testId={`workflow-run-row-${run.id}`}
+      dataAttributes={{ 'data-run-status': run.status }}
+      tooltip={`${workflowRunLabel(run)} · ${workflowRunOriginLabel(run.origin)} · ${run.id}`}
+      leading={
+        <span className="relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
+          <WorkflowIcon className="size-3.5" aria-hidden="true" />
+          <span className="absolute -top-0.5 -right-0.5 flex">
+            <StatusDot
+              tone={visual.tone}
+              label={visual.label}
+              className="size-2 ring-2 ring-sidebar"
+            />
+          </span>
+        </span>
+      }
+      title={workflowRunLabel(run)}
+      tags={
+        <span className="inline-flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
+          <StatusDot tone={visual.tone} label={visual.label} />
+          {visual.label}
+        </span>
+      }
+      meta={formatDayTime(run.createdAt, timeZone)}
+      metaRight={
+        <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
+          {version === null ? duration : `${version} · ${duration}`}
+        </span>
+      }
+      onClick={onOpen}
     />
   );
 }
