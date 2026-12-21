@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   McpHealthReport,
@@ -221,6 +222,23 @@ describe('mcp pack tools', () => {
       expect(server).toHaveProperty('serverId');
       expect(server).toHaveProperty('transport');
     }
+
+    const noTools = (await list.execute({ includeTools: false }, ctx)) as {
+      servers: Array<Record<string, unknown>>;
+    };
+    for (const server of noTools.servers) {
+      expect(server).not.toHaveProperty('tools');
+      expect(server).toHaveProperty('toolCount');
+    }
+    const compactWithTools = (await list.execute({ compact: true, includeTools: true }, ctx)) as {
+      servers: Array<Record<string, unknown>>;
+    };
+    for (const server of compactWithTools.servers) {
+      expect(server).toHaveProperty('tools');
+    }
+    expect(validateToolInput(list.input, { includeTools: false }).ok).toBe(true);
+    expect(validateToolInput(list.input, { includeTools: 'no' }).ok).toBe(false);
+    expect(validateToolInput(list.input, { bogus: true }).ok).toBe(false);
   });
 
   test('check is compact by default and full on verbose', async () => {

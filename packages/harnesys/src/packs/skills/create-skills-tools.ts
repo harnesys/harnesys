@@ -1,7 +1,7 @@
 import { lintSkill } from '../../application/skills/lint-skill.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import type { SkillsPackPorts } from './skills-ports.ts';
+import type { SkillsListEntry, SkillsPackPorts } from './skills-ports.ts';
 
 function actorFor(ctx: { agentId?: string }): string {
   return `agent:${ctx.agentId ?? '_'}`;
@@ -13,12 +13,35 @@ function errorMessage(err: unknown): string {
 
 const DEFAULT_SEARCH_LIMIT = 10;
 const MAX_SEARCH_LIMIT = 50;
+export const SKILL_TIERS = ['org', 'system', 'host', 'source', 'plugin'] as const;
+type SkillTier = (typeof SKILL_TIERS)[number];
 
 function searchLimit(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) {
     return DEFAULT_SEARCH_LIMIT;
   }
   return Math.min(MAX_SEARCH_LIMIT, Math.max(1, Math.floor(value)));
+}
+
+function parseSkillTier(value: unknown): { tier?: SkillTier } | { error: string } {
+  if (value === undefined) {
+    return {};
+  }
+  if (typeof value !== 'string' || !(SKILL_TIERS as readonly string[]).includes(value)) {
+    return { error: `tier must be one of: ${SKILL_TIERS.join(', ')}` };
+  }
+  return { tier: value as SkillTier };
+}
+
+function matchesSkillQuery(skill: SkillsListEntry, needle: string): boolean {
+  const origin = skill.origin;
+  let originText: string = origin.kind;
+  if (origin.kind === 'source') {
+    originText = `${origin.kind} ${origin.sourceName}`;
+  } else if (origin.kind === 'plugin') {
+    originText = `${origin.kind} ${origin.pluginName}`;
+  }
+  return `${skill.name} ${originText}`.toLowerCase().includes(needle);
 }
 
 export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
@@ -91,11 +114,17 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
     tool('list_skills', {
       group: 'skills',
       description:
-        'List skills visible to the current organization across all tiers (org, system, host, sources, plugins). Compact entries only: name, origin (tier; source origins carry sourceName, absolute sourcePath and relativePath; plugin origins carry pluginName), installedFrom when the skill came from a repository, and updateAvailable when an update is pending. No bodies — use load_skill for the full text. Filter with `query` (case-insensitive substring over skill name and origin kind/sourceName/pluginName) and paginate with `limit` (default 100, max 200) and `offset` (default 0); the response carries { skills, count, total, offset, limit, nextOffset? } where total is the number of matching skills and nextOffset appears when more remain.',
+        'List skills visible to the current organization across all tiers (org, system, host, sources, plugins). Compact entries only: name, origin (tier; source origins carry sourceName, absolute sourcePath and relativePath; plugin origins carry pluginName), installedFrom when the skill came from a repository, and updateAvailable when an update is pending. No bodies — use load_skill for the full text. Filter with `tier` (org|system|host|source|plugin) and `query` (case-insensitive substring over skill name and origin kind/sourceName/pluginName), and paginate with `limit` (default 100, max 200) and `offset` (default 0); the response carries { skills, count, total, offset, limit, nextOffset? } where total is the number of matching skills and nextOffset appears when more remain.',
       sideEffect: 'read',
       input: {
         type: 'object',
         properties: {
+          tier: {
+            type: 'string',
+            enum: [...SKILL_TIERS],
+            description:
+              'Only return skills from this origin tier: org, system, host, source or plugin',
+          },
           query: {
             type: 'string',
             description:
@@ -121,34 +150,32 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
           if (orgId === undefined) {
             return { error: 'organization scope is not available' };
           }
-          const parsed = (input ?? {}) as { query?: string; limit?: number; offset?: number };
+          const parsed = (input ?? {}) as {
+            tier?: unknown;
+            query?: string;
+            limit?: number;
+            offset?: number;
+          };
+          const tier = parseSkillTier(parsed.tier);
+          if ('error' in tier) {
+            return tier;
+          }
           const result = await ports.listSkills(orgId);
           const needle = parsed.query?.toLowerCase();
-          const matched =
-            needle === undefined
-              ? result.skills
-              : result.skills.filter((skill) => {
-                  const origin = skill.origin;
-                  let originText: string = origin.kind;
-                  if (origin.kind === 'source') {
-                    originText = `${origin.kind} ${origin.sourceName}`;
-                  } else if (origin.kind === 'plugin') {
-                    originText = `${origin.kind} ${origin.pluginName}`;
-                  }
-                  return `${skill.name} ${originText}`.toLowerCase().includes(needle);
-                });
+          const matched = result.skills
+            .filter((skill) => tier.tier === undefined || skill.origin.kind === tier.tier)
+            .filter((skill) => needle === undefined || matchesSkillQuery(skill, needle));
           const limit = parsed.limit ?? 100;
           const offset = parsed.offset ?? 0;
           const skills = matched.slice(offset, offset + limit);
+          const nextOffset = offset + skills.length;
           return {
             skills,
             count: skills.length,
             total: matched.length,
             offset,
             limit,
-            ...(offset + skills.length < matched.length
-              ? { nextOffset: offset + skills.length }
-              : {}),
+            ...(nextOffset < matched.length ? { nextOffset } : {}),
           };
         } catch (err) {
           return { error: errorMessage(err) };

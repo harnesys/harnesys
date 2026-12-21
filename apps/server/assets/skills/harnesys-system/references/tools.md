@@ -204,7 +204,7 @@ MCP server management. Gate: `mcp_manage`.
 
 | Tool | Does |
 |---|---|
-| `mcp_list` | List MCP servers with config, cached connection status and `lastCheck`; response `{ servers, note, count, total, offset, limit, nextOffset? }`. Filters: `query` (substring over serverId/transport); `compact: true` omits per-server `tools` arrays (keeps `toolCount`); paginated with `limit` 1..200 (default 100) and `offset` (default 0). |
+| `mcp_list` | List MCP servers with config, cached connection status and `lastCheck`; response `{ servers, note, count, total, offset, limit, nextOffset? }`. Filters: `query` (substring over serverId/transport); `includeTools` boolean controls per-server `{ name, description }` tools arrays (default true unless `compact: true`; explicit value wins over `compact: true`, false keeps `toolCount`); paginated with `limit` 1..200 (default 100) and `offset` (default 0). |
 | `mcp_connect` | Register or replace a server, probe it, return its tools. |
 | `mcp_check` | Health-check a server with a fresh probe. |
 | `mcp_toggle` | Enable or disable a server. |
@@ -388,7 +388,7 @@ Dashboards and widgets. Destructive calls are marked in their descriptions. Ship
 | `dashboards_get` | Dashboard detail: widgets, rects, docs, draft/active status. |
 | `dashboards_update` | Rename a dashboard. |
 | `dashboards_delete` | Delete a dashboard and all widgets (destructive). |
-| `dashboard_catalog_get` | Org API catalog for widget sources: method, path template, query and response JSON Schema. Pass `id` for one entry; `compact: true` omits the heavy `querySchema`/`responseSchema` fields and returns entry metadata only. |
+| `dashboard_catalog_get` | Org API catalog for widget sources: method, path template, query and response JSON Schema. Pass `id` for one entry; `compact: true` omits the heavy `querySchema`/`responseSchema` fields; `fields[]` projects selected top-level fields (`id`, `label`, `description`, `method`, `path`, `querySchema`, `responseSchema`, `invalidatedBy`; compact applies before fields). Paginated: `limit` 1..200 (default 100), `offset` (default 0); returns `{ items, count, total, offset, limit, nextOffset? }`. |
 | `dashboard_templates_list` | Starter widget templates with id, title, suggested rect and counts. |
 | `dashboard_templates_get` | Full WidgetDoc of one template with the org id substituted. |
 | `dashboard_widgets_validate` | Dry-run a WidgetDoc: `{ ok, issues: [{ path, message }] }`. |
@@ -436,7 +436,7 @@ Org skill management. Gates: `fs.write` for create/install/delete, `network` for
 | Tool | Does |
 |---|---|
 | `create_skill` | Create an org skill from a description and Markdown instructions. |
-| `list_skills` | List skills visible to the org across all tiers: name, origin, `installedFrom`, `updateAvailable`; no bodies. Optional `query` (name/origin substring), `limit` 1..200 (default 100), `offset` (default 0); response `{ skills, count, total, offset, limit, nextOffset? }`. |
+| `list_skills` | List skills visible to the org across all tiers: name, origin, `installedFrom`, `updateAvailable`; no bodies. Optional `tier` (`org|system|host|source|plugin`), `query` (name/origin substring), `limit` 1..200 (default 100), `offset` (default 0); response `{ skills, count, total, offset, limit, nextOffset? }`. |
 | `delete_skill` | Delete an org-owned skill; other tiers are refused and the error names the tier. |
 | `install_skill` | Install skills into the org from a git repository. |
 | `search_skills` | Search the skills.sh registry. |

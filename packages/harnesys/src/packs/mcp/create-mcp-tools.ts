@@ -2,6 +2,7 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type { McpManagePort, McpServerEntry } from '../../ports/mcp-manage.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runGuard } from '../agents/run-guard.ts';
+import { createMcpListTool } from './mcp-list-tool.ts';
 
 export interface CreateMcpToolsParams {
   mcp: McpManagePort;
@@ -168,50 +169,6 @@ async function applyRemove(
   return { removed: serverId };
 }
 
-const intParam = (value: unknown, fallback: number, min: number, max?: number): number =>
-  typeof value === 'number' && Number.isFinite(value)
-    ? Math.min(max ?? Number.MAX_SAFE_INTEGER, Math.max(min, Math.floor(value)))
-    : fallback;
-async function applyList(
-  deps: CreateMcpToolsParams,
-  raw: unknown,
-): Promise<Record<string, unknown>> {
-  const {
-    compact,
-    query,
-    limit: rawLimit,
-    offset: rawOffset,
-  } = (raw ?? {}) as Record<string, unknown>;
-  const all = await deps.mcp.list(deps.resolveScope());
-  const needle = typeof query === 'string' ? query.toLowerCase() : undefined;
-  const matched = needle
-    ? all.filter((server) =>
-        `${server.serverId} ${server.transport}`.toLowerCase().includes(needle),
-      )
-    : all;
-  const limit = intParam(rawLimit, 100, 1, 200);
-  const offset = intParam(rawOffset, 0, 0);
-  const page = matched.slice(offset, offset + limit);
-  const servers = compact === true ? page.map(({ tools: _tools, ...rest }) => rest) : page;
-  const next = offset + servers.length < matched.length ? offset + servers.length : undefined;
-  return {
-    servers,
-    count: servers.length,
-    total: matched.length,
-    offset,
-    limit,
-    ...(next !== undefined ? { nextOffset: next } : {}),
-    note:
-      'managed=true entries come from the org mcp config and can be edited with mcp_connect/mcp_toggle/mcp_remove. ' +
-      'Grant servers to an agent via agents_update mcpServers. ' +
-      'connected reflects the live client connection established at connectedAt (epoch ms); ' +
-      'it is live-session data, not re-probed per call, so a server that died or lost credentials after that still shows connected:true. ' +
-      'lastCheck is the persisted outcome of the last health probe { at: epoch ms, connected, error? } — ' +
-      'its error text is the freshest reason a server was unreachable. ' +
-      'Before routing work through a server, confirm it with mcp_check (fresh probe, also persisted as lastCheck).',
-  };
-}
-
 const SERVER_ID_PROPERTY = {
   type: 'string',
   pattern: '^[a-zA-Z0-9][a-zA-Z0-9_-]*$',
@@ -220,37 +177,7 @@ const SERVER_ID_PROPERTY = {
 
 export function createMcpTools(deps: CreateMcpToolsParams): ToolDefinition[] {
   return [
-    tool('mcp_list', {
-      group: 'mcp',
-      operations: ['mcp_manage'],
-      sideEffect: 'read',
-      description:
-        'List MCP servers of this org: config entry (transport, command/url, enabled), connection status ' +
-        'with the connectedAt handshake time (live-session data, cached, not re-probed), their tools, ' +
-        'and lastCheck — the outcome of the last health probe persisted on the server entry { at, connected, error? }. ' +
-        'Use mcp_check for a fresh probe. Read-only. query filters case-insensitively over serverId/transport; ' +
-        'limit (default 100, max 200) and offset (default 0) paginate; the response keeps { servers, note } plus ' +
-        'count, total, offset, limit and nextOffset when more remain. compact: true omits tools arrays (keep toolCount).',
-      input: {
-        type: 'object',
-        properties: {
-          compact: {
-            type: 'boolean',
-            description: 'Omit tools arrays, keep toolCount (default false)',
-          },
-          query: { type: 'string', description: 'Substring filter over serverId and transport' },
-          limit: {
-            type: 'integer',
-            minimum: 1,
-            maximum: 200,
-            description: 'Max rows (default 100)',
-          },
-          offset: { type: 'integer', minimum: 0, description: 'Rows to skip (default 0)' },
-        },
-        additionalProperties: false,
-      },
-      execute: (raw) => runGuard(() => applyList(deps, raw)),
-    }),
+    createMcpListTool(deps),
     tool('mcp_connect', {
       group: 'mcp',
       operations: ['mcp_manage'],

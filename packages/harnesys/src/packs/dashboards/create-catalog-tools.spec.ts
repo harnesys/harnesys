@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { ToolContext } from '../../ports/tools.ts';
 import { createCatalogTools } from './create-catalog-tools.ts';
@@ -70,5 +71,67 @@ describe('dashboard_catalog_get', () => {
     };
     expect(compact.items.map((entry) => entry.id)).toEqual([id]);
     expect(compact.items[0]).not.toHaveProperty('responseSchema');
+  });
+});
+
+describe('dashboard_catalog_get pagination and field projection', () => {
+  test('limit/offset paginate the catalog and report total/nextOffset', async () => {
+    const all = (await catalogTool().execute({}, CTX)) as {
+      items: Array<{ id: string }>;
+      total: number;
+    };
+    expect(all.total).toBe(all.items.length);
+    const page = (await catalogTool().execute({ limit: 2, offset: 1 }, CTX)) as {
+      items: Array<{ id: string }>;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(page.items.map((entry) => entry.id)).toEqual(
+      all.items.slice(1, 3).map((entry) => entry.id),
+    );
+    expect(page).toMatchObject({ count: 2, total: all.items.length, offset: 1, limit: 2 });
+    if (all.items.length > 3) {
+      expect(page.nextOffset).toBe(3);
+    }
+    const last = (await catalogTool().execute(
+      { limit: 100, offset: Math.max(0, all.items.length - 1) },
+      CTX,
+    )) as { items: unknown[]; nextOffset?: number };
+    expect(last.items).toHaveLength(1);
+    expect(last.nextOffset).toBeUndefined();
+  });
+
+  test('fields projects selected top-level keys, compact applies before fields', async () => {
+    const result = (await catalogTool().execute(
+      { fields: ['id', 'method', 'invalidatedBy'] },
+      CTX,
+    )) as { items: Array<Record<string, unknown>> };
+    expect(result.items.length).toBeGreaterThan(0);
+    for (const entry of result.items) {
+      expect(Object.keys(entry).sort()).toEqual(['id', 'invalidatedBy', 'method']);
+    }
+    const compactFields = (await catalogTool().execute(
+      { compact: true, fields: ['id', 'responseSchema', 'label'] },
+      CTX,
+    )) as { items: Array<Record<string, unknown>> };
+    for (const entry of compactFields.items) {
+      expect(Object.keys(entry).sort()).toEqual(['id', 'label']);
+    }
+  });
+
+  test('schema and handler reject unknown fields and invalid limits', async () => {
+    const tool = catalogTool();
+    expect(validateToolInput(tool.input, { fields: ['id'] }).ok).toBe(true);
+    expect(validateToolInput(tool.input, { fields: ['bogus'] }).ok).toBe(false);
+    expect(validateToolInput(tool.input, { fields: [] }).ok).toBe(false);
+    expect(validateToolInput(tool.input, { limit: 0 }).ok).toBe(false);
+    expect(validateToolInput(tool.input, { compact: true }).ok).toBe(true);
+    expect(validateToolInput(tool.input, { bogus: true }).ok).toBe(false);
+    expect(await tool.execute({ fields: ['bogus'] }, CTX)).toEqual({
+      error: `fields must be a non-empty array of: id, label, description, method, path, querySchema, responseSchema, invalidatedBy`,
+    });
   });
 });

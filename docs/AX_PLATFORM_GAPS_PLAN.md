@@ -484,11 +484,11 @@
 
 ## P2 — остальные тяжёлые тулы, бюджет и clip
 - `knowledge_read`: `offset`/`maxChars` (1..100000) с `totalChars`, `offset`, `nextOffset?`; без параметров полный ответ.
-- `dashboard_catalog_get`: `compact` (без `querySchema`/`responseSchema`).
+- `dashboard_catalog_get`: `compact` (без `querySchema`/`responseSchema`), `fields[]` и `limit`/`offset` (1..200, default 100) с envelope `items/count/total/offset/limit/nextOffset?`.
 - `pin_list`: `query`/`limit`/`offset`; без параметров прежний массив, с параметрами стабильный envelope.
-- `list_skills`: `query`, `limit`/`offset` и метаданные поверх `{ skills }`.
+- `list_skills`: `tier` (`org|system|host|source|plugin`), `query`, `limit`/`offset` и метаданные поверх `{ skills }`.
 - `org_member_list`: `query`/`role`/`limit`/`offset`; без параметров прежний массив.
-- `mcp_list`: `compact`, `query`, `limit`/`offset`, метаданные поверх `{ servers, note }`.
+- `mcp_list`: `compact`, `includeTools` (явно управляет per-server tools-массивами и перекрывает compact), `query`, `limit`/`offset`, метаданные поверх `{ servers, note }`.
 - `usage_report`: `limit` (1..500, default 100), `offset`, `nextOffset` при усечении/явных параметрах.
 - `buildBudgetedPage` теперь получает эффективный per-agent `toolOutput.maxChars` через `ToolContext.toolOutput` (проброшен из `tool-approve`), а не только глобальный дефолт.
 - `clip-tool-output`: структурные значения режутся структурно (валидный JSON с явными `_truncated`/`_omittedItems`/`_omittedKeys`/`_omittedChars`/`_spilledTo`), полный redacted вывод пишется в spill; строки по-прежнему head+tail. Redaction выполняется до preview и spill.

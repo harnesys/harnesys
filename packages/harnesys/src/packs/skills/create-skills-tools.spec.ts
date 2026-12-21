@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { validateToolInput } from '../../application/tool-registry.ts';
 import { createSkillsTools } from './create-skills-tools.ts';
 import type { SkillsPackPorts } from './skills-ports.ts';
 
@@ -159,6 +160,43 @@ describe('skills pack tools', () => {
     };
     expect(last.skills.map((skill) => skill.name)).toEqual(['repo-skill']);
     expect(last).not.toHaveProperty('nextOffset');
+  });
+
+  test('list_skills filters by tier and composes with query', async () => {
+    const byName = new Map(createSkillsTools(fakePorts()).map((t) => [t.name, t]));
+    const list = byName.get('list_skills');
+    if (list === undefined) {
+      throw new Error('list_skills missing');
+    }
+    const org = (await list.execute({ tier: 'org' }, ctx)) as {
+      skills: Array<{ name: string }>;
+      total: number;
+    };
+    expect(org.skills.map((skill) => skill.name)).toEqual(['my-skill']);
+    expect(org.total).toBe(1);
+    const system = (await list.execute({ tier: 'system' }, ctx)) as {
+      skills: Array<{ name: string }>;
+      total: number;
+    };
+    expect(system.skills.map((skill) => skill.name)).toEqual(['automations']);
+    expect(system.total).toBe(1);
+    const source = (await list.execute({ tier: 'source', query: 'acme' }, ctx)) as {
+      skills: Array<{ name: string }>;
+      total: number;
+    };
+    expect(source.skills.map((skill) => skill.name)).toEqual(['repo-skill']);
+    expect(source.total).toBe(1);
+    const noMatch = (await list.execute({ tier: 'plugin' }, ctx)) as {
+      skills: unknown[];
+      total: number;
+    };
+    expect(noMatch.skills).toEqual([]);
+    expect(noMatch.total).toBe(0);
+    expect(await list.execute({ tier: 'bogus' }, ctx)).toEqual({
+      error: 'tier must be one of: org, system, host, source, plugin',
+    });
+    expect(validateToolInput(list.input, { tier: 'source' }).ok).toBe(true);
+    expect(validateToolInput(list.input, { tier: 'bogus' }).ok).toBe(false);
   });
 
   test('delete_skill refusal passes the use-case error through', async () => {
