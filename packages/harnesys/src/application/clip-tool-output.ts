@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { resolveWorkdirPath } from '../adapters/actions/path-resolve.ts';
+import { resolveWorkdirPathAsync } from '../adapters/actions/path-resolve.ts';
 import type { ToolOutputSettings } from '../domain/agent-definition.ts';
 import { guardSeamOfTool } from '../domain/content-guard.ts';
 import {
@@ -51,7 +51,7 @@ export async function spillTextToFile(input: SpillInput): Promise<string | null>
   if (!cwd || !input.sessionId) {
     return null;
   }
-  const absolute = resolveWorkdirPath(cwd, toolOutputRelPath(input.sessionId, fileName));
+  const absolute = await resolveWorkdirPathAsync(cwd, toolOutputRelPath(input.sessionId, fileName));
   await mkdir(path.dirname(absolute), { recursive: true });
   await Bun.write(absolute, input.text);
   return absolute;

@@ -8,7 +8,8 @@ import {
   MAX_READ_LINE_CHARS,
   MAX_READ_LINES,
 } from '../../adapters/actions/constants.ts';
-import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { yieldToEventLoop } from '../../adapters/actions/event-loop.ts';
+import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import {
   firstBlockingPattern,
@@ -47,7 +48,7 @@ export function readFileTool(options: FilesOptions = {}): ToolDefinition {
         offset?: number;
         limit?: number;
       };
-      const absolute = resolveFileTarget(ctx, parsed.path, 'read', options);
+      const absolute = await resolveFileTargetAsync(ctx, parsed.path, 'read', options);
       const blocking = firstBlockingPattern(absolute, blocklist);
       if (blocking) {
         throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
@@ -110,6 +111,9 @@ export async function collectWindow(
   let totalLines = 0;
   let clippedLine = false;
   for await (const line of lines) {
+    if (totalLines > 0 && totalLines % 512 === 0) {
+      await yieldToEventLoop();
+    }
     totalLines += 1;
     if (state.full || totalLines < offset) {
       continue;

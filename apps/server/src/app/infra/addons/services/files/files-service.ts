@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { Injectable } from '@harnesys/brix';
 import { AddonError } from '@harnesys/sdk';
 import { DEFAULT_PATH_BLOCKLIST, isPathBlocked } from 'harnesys';
-import { resolveWorkspaceFilePath } from 'harnesys/file-access';
+import { resolveWorkspaceFilePathAsync } from 'harnesys/file-access';
 import { threadFileRootOfPath } from '../../../../application/threads/thread-files-changed.ts';
 import type {
   HostCallContext,
@@ -71,7 +71,7 @@ export class FilesHostService implements HostServiceModule {
     mediaType: string;
     modifiedAt: string;
   }> {
-    const target = this.resolve(ctx, params.path);
+    const target = await this.resolve(ctx, params.path);
     const info = await fileInfo(target.absolute, params.path);
     return {
       path: target.echo,
@@ -86,7 +86,7 @@ export class FilesHostService implements HostServiceModule {
     ctx: HostCallContext,
     params: { path: string; offset?: number; length?: number },
   ): Promise<{ data: string; eof: boolean; size: number; mediaType: string }> {
-    const target = this.resolve(ctx, params.path);
+    const target = await this.resolve(ctx, params.path);
     const info = await fileInfo(target.absolute, params.path);
     const offset = Math.min(params.offset ?? 0, info.size);
     const requested = Math.min(params.length ?? MAX_CHUNK_BYTES, MAX_CHUNK_BYTES);
@@ -111,7 +111,7 @@ export class FilesHostService implements HostServiceModule {
     ctx: HostCallContext,
     params: { path: string; data: string; append?: boolean },
   ): Promise<{ path: string; size: number }> {
-    const target = this.resolve(ctx, params.path);
+    const target = await this.resolve(ctx, params.path);
     const bytes = Buffer.from(params.data, 'base64');
     if (bytes.byteLength > MAX_CHUNK_BYTES) {
       throw new AddonError('invalid_params', {
@@ -143,7 +143,7 @@ export class FilesHostService implements HostServiceModule {
     }
   }
 
-  private resolve(ctx: HostCallContext, rawPath: string): ResolvedTarget {
+  private async resolve(ctx: HostCallContext, rawPath: string): Promise<ResolvedTarget> {
     if (rawPath.includes('\0')) {
       throw new AddonError('invalid_params', { detail: `invalid file path: ${rawPath}` });
     }
@@ -158,8 +158,8 @@ export class FilesHostService implements HostServiceModule {
     let absolute: string;
     let base: string;
     try {
-      base = resolveWorkspaceFilePath(root, '.');
-      absolute = resolveWorkspaceFilePath(root, rawPath);
+      base = await resolveWorkspaceFilePathAsync(root, '.');
+      absolute = await resolveWorkspaceFilePathAsync(root, rawPath);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new AddonError('invalid_params', { detail });

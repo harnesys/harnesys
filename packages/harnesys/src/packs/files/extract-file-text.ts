@@ -1,9 +1,14 @@
+import * as mammoth from 'mammoth';
+import { PDFParse } from 'pdf-parse';
+import * as XLSX from 'xlsx';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { yieldToEventLoop } from '../../adapters/actions/event-loop.ts';
+import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { LARGE_CSV_CHARS, largeCsvRows } from './csv-records.ts';
 
 const MAX_TEXT_CHARS = 200_000;
 
@@ -64,7 +69,7 @@ export function extractFileTextTool(options: FilesOptions = {}): ToolDefinition 
     gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
     async execute(input, ctx) {
       const parsed = input as { path: string };
-      const absolute = resolveFileTarget(ctx, parsed.path, 'read', options);
+      const absolute = await resolveFileTargetAsync(ctx, parsed.path, 'read', options);
       const blocking = firstBlockingPattern(absolute, blocklist);
       if (blocking) {
         throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
@@ -110,7 +115,6 @@ async function extractText(format: string, buffer: Buffer): Promise<string> {
 }
 
 async function extractPdf(buffer: Buffer): Promise<string> {
-  const { PDFParse } = await import('pdf-parse');
   const parser = new PDFParse({ data: new Uint8Array(buffer), verbosity: 0 });
   try {
     const result = await parser.getText();
@@ -122,12 +126,11 @@ async function extractPdf(buffer: Buffer): Promise<string> {
     }
     return result.text;
   } finally {
-    parser.destroy();
+    await parser.destroy();
   }
 }
 
 async function extractDocx(buffer: Buffer): Promise<string> {
-  const mammoth = await import('mammoth');
   const result = await mammoth.convertToHtml({ buffer });
   const text = htmlTablesToMarkdown(result.value);
   const trimmed = text.trim();
@@ -183,8 +186,8 @@ export function htmlTablesToMarkdown(html: string): string {
 }
 
 async function extractSpreadsheet(buffer: Buffer): Promise<string> {
-  const XLSX = await import('xlsx');
   const workbook = XLSX.read(buffer, { type: 'buffer' });
+  await yieldToEventLoop();
   const parts: string[] = [];
   for (const sheetName of workbook.SheetNames) {
     const sheet = workbook.Sheets[sheetName];
@@ -195,7 +198,8 @@ async function extractSpreadsheet(buffer: Buffer): Promise<string> {
       defval: '',
       raw: false,
     });
-    parts.push(`## Sheet: ${sheetName}\n\n${toMarkdownTable(rows)}`);
+    parts.push(`## Sheet: ${sheetName}\n\n${await toMarkdownTable(rows)}`);
+    await yieldToEventLoop();
   }
   const text = parts.join('\n\n').trim();
   if (text === '') {
@@ -204,7 +208,7 @@ async function extractSpreadsheet(buffer: Buffer): Promise<string> {
   return text;
 }
 
-function toMarkdownTable(rows: Record<string, unknown>[]): string {
+async function toMarkdownTable(rows: Record<string, unknown>[]): Promise<string> {
   if (rows.length === 0) {
     return '(empty sheet)';
   }
@@ -217,8 +221,14 @@ function toMarkdownTable(rows: Record<string, unknown>[]): string {
   const lines = [
     `| ${headers.map(escapeCell).join(' | ')} |`,
     `| ${headers.map(() => '---').join(' | ')} |`,
-    ...rows.map((row) => `| ${headers.map((h) => escapeCell(row[h])).join(' | ')} |`),
   ];
+  for (let index = 0; index < rows.length; index += 1) {
+    if (index > 0 && index % 256 === 0) {
+      await yieldToEventLoop();
+    }
+    const row = rows[index] ?? {};
+    lines.push(`| ${headers.map((h) => escapeCell(row[h])).join(' | ')} |`);
+  }
   return lines.join('\n');
 }
 
@@ -242,8 +252,10 @@ function decodeCsvText(buffer: Buffer): string | undefined {
 }
 
 async function extractCsv(buffer: Buffer): Promise<string> {
-  const XLSX = await import('xlsx');
   const text = decodeCsvText(buffer);
+  if (text !== undefined && text.length >= LARGE_CSV_CHARS) {
+    return await toMarkdownTable(await largeCsvRows(text));
+  }
   const workbook =
     text === undefined
       ? XLSX.read(buffer, { type: 'buffer' })
@@ -263,5 +275,5 @@ async function extractCsv(buffer: Buffer): Promise<string> {
   if (rows.length === 0) {
     throw new Error('CSV contains no data.');
   }
-  return toMarkdownTable(rows);
+  return await toMarkdownTable(rows);
 }

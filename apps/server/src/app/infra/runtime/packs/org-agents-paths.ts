@@ -1,4 +1,4 @@
-import { realpathSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import type { WorkspaceRef } from '@harnesys/contracts';
 import type {
@@ -114,9 +114,9 @@ function joinSubpath(inner: string | null, outer: string | undefined): string | 
   return inner === null ? outer : `${inner}/${outer}`;
 }
 
-function canonicalFolder(path: string): string {
+async function canonicalFolder(path: string): Promise<string> {
   try {
-    return realpathSync(path);
+    return await realpath(path);
   } catch {
     return path;
   }
@@ -168,17 +168,17 @@ export function createOrgAgentPaths(deps: OrgAgentPathDeps): OrgAgentPaths {
         throw workspaceError(error);
       }
     }
-    const folder = folderPathOf(input);
+    const folder = await folderPathOf(input);
     assertFolderAllowed(workspaceProtectedRoots(deps.layout, deps.orgId), folder);
     return { kind: 'folder', path: folder, hostId };
   }
 
-  function folderPathOf(input: AgentWorkspacePathInput): string {
+  async function folderPathOf(input: AgentWorkspacePathInput): Promise<string> {
     if (input.subpath === undefined || input.subpath.trim() === '') {
-      return canonicalFolder(input.path);
+      return await canonicalFolder(input.path);
     }
     assertRelativeSubpath(input.subpath);
-    return join(canonicalFolder(input.path), input.subpath);
+    return join(await canonicalFolder(input.path), input.subpath);
   }
 
   return {

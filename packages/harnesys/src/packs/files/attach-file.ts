@@ -1,9 +1,9 @@
 import path from 'node:path';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
-import { readFileBytes } from '../../application/attachment-reader.ts';
+import { readFileBytesAsync } from '../../application/attachment-reader.ts';
 import { attachmentToolResultOf } from '../../application/attachment-result.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { ThreadAttachmentPort } from '../../ports/thread-attachments.ts';
@@ -63,7 +63,7 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
         worktreePath?: string;
       };
       const mode = parsed.mode ?? 'copy';
-      const absolute = resolveFileTarget(ctx, parsed.path, 'read', options);
+      const absolute = await resolveFileTargetAsync(ctx, parsed.path, 'read', options);
       const blocking = firstBlockingPattern(absolute, blocklist);
       if (blocking) {
         throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
@@ -85,7 +85,7 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
           link: linkOf(record),
         };
       }
-      const { bytes, mediaType } = readFileBytes(absolute);
+      const { bytes, mediaType } = await readFileBytesAsync(absolute);
       const record = await ports.attachments.put(scope, {
         name: parsed.name ?? path.basename(absolute),
         bytes,

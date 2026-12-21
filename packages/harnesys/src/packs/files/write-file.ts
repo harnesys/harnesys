@@ -1,12 +1,12 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGateAll, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { fileAccessGateAll, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import { withPathLock } from './path-lock.ts';
+import { withResolvedPathLock } from './path-lock.ts';
 
 interface WriteEntry {
   path: string;
@@ -126,19 +126,23 @@ async function writeOne(
   options: FilesOptions,
   blocklist: readonly string[],
 ): Promise<{ bytes: number; created: boolean }> {
-  const absolute = resolveFileTarget(ctx, entry.path, 'edit', options);
-  const blocking = firstBlockingPattern(absolute, blocklist);
-  if (blocking) {
-    throw new Error(`Path is blocked (${blocking}): ${entry.path}`);
-  }
-  return withPathLock(absolute, async () => {
-    const file = Bun.file(absolute);
-    const exists = await file.exists();
-    if (exists && entry.overwrite === false) {
-      throw new Error(`File exists and overwrite is false: ${entry.path}`);
-    }
-    await mkdir(path.dirname(absolute), { recursive: true });
-    await Bun.write(absolute, entry.content);
-    return { bytes: entry.content.length, created: !exists };
-  });
+  return withResolvedPathLock(
+    ctx.cwd,
+    entry.path,
+    () => resolveFileTargetAsync(ctx, entry.path, 'edit', options),
+    async (absolute) => {
+      const blocking = firstBlockingPattern(absolute, blocklist);
+      if (blocking) {
+        throw new Error(`Path is blocked (${blocking}): ${entry.path}`);
+      }
+      const file = Bun.file(absolute);
+      const exists = await file.exists();
+      if (exists && entry.overwrite === false) {
+        throw new Error(`File exists and overwrite is false: ${entry.path}`);
+      }
+      await mkdir(path.dirname(absolute), { recursive: true });
+      await Bun.write(absolute, entry.content);
+      return { bytes: entry.content.length, created: !exists };
+    },
+  );
 }

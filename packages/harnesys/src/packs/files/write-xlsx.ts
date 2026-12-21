@@ -1,13 +1,15 @@
-import { mkdir } from 'node:fs/promises';
+import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
-import type { Workbook } from 'exceljs';
+import type { Workbook, Worksheet } from 'exceljs';
+import * as ExcelJS from 'exceljs';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { yieldToEventLoop } from '../../adapters/actions/event-loop.ts';
+import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import { withPathLock } from './path-lock.ts';
+import { withResolvedPathLock } from './path-lock.ts';
 
 export interface XlsxSheetInput {
   name: string;
@@ -57,47 +59,90 @@ export function writeXlsxTool(options: FilesOptions = {}): ToolDefinition {
       if (parsed.sheets.length === 0) {
         throw new Error('At least one sheet is required.');
       }
-      const absolute = resolveFileTarget(ctx, parsed.path, 'edit', options);
-      const blocking = firstBlockingPattern(absolute, blocklist);
-      if (blocking) {
-        throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
-      }
-      return withPathLock(absolute, async () => {
-        const file = Bun.file(absolute);
-        const exists = await file.exists();
-        if (exists && parsed.overwrite === false) {
-          throw new Error(`File exists and overwrite is false: ${parsed.path}`);
-        }
-        const ExcelJS = await import('exceljs');
-        const workbook = new ExcelJS.Workbook();
-        for (const sheet of parsed.sheets) {
-          appendSheet(workbook, sheet);
-        }
-        await mkdir(path.dirname(absolute), { recursive: true });
-        const buffer = await workbook.xlsx.writeBuffer();
-        await Bun.write(absolute, buffer);
-        return {
-          path: parsed.path,
-          bytes: buffer.byteLength,
-          sheets: parsed.sheets.length,
-          created: !exists,
-        };
-      });
+      return withResolvedPathLock(
+        ctx.cwd,
+        parsed.path,
+        () => resolveFileTargetAsync(ctx, parsed.path, 'edit', options),
+        async (absolute) => {
+          const blocking = firstBlockingPattern(absolute, blocklist);
+          if (blocking) {
+            throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
+          }
+          const file = Bun.file(absolute);
+          const exists = await file.exists();
+          if (exists && parsed.overwrite === false) {
+            throw new Error(`File exists and overwrite is false: ${parsed.path}`);
+          }
+          await mkdir(path.dirname(absolute), { recursive: true });
+          const temp = `${absolute}.${crypto.randomUUID().slice(0, 8)}.tmp`;
+          try {
+            const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
+              filename: temp,
+              useStyles: true,
+              useSharedStrings: false,
+            });
+            for (const sheet of parsed.sheets) {
+              await appendSheet(workbook, sheet);
+            }
+            await workbook.commit();
+            const info = await stat(temp);
+            await replaceFile(temp, absolute);
+            return {
+              path: parsed.path,
+              bytes: info.size,
+              sheets: parsed.sheets.length,
+              created: !exists,
+            };
+          } catch (error) {
+            await rm(temp, { force: true }).catch(() => {});
+            throw error;
+          }
+        },
+      );
     },
   });
 }
 
-function appendSheet(workbook: Workbook, sheet: XlsxSheetInput): void {
+async function appendSheet(workbook: Workbook, sheet: XlsxSheetInput): Promise<void> {
   const worksheet = workbook.addWorksheet(sheet.name);
-  worksheet.addRows(sheet.rows);
-  if (sheet.boldHeader !== false && sheet.rows.length > 0) {
-    const header = worksheet.getRow(1);
-    header.font = { bold: true };
-    header.commit();
+  configureWidths(worksheet, sheet.columnWidths);
+  const boldHeader = sheet.boldHeader !== false && sheet.rows.length > 0;
+  for (let index = 0; index < sheet.rows.length; index += 1) {
+    if (index > 0 && index % 128 === 0) {
+      await yieldToEventLoop();
+    }
+    const values = sheet.rows[index];
+    if (values === undefined) {
+      continue;
+    }
+    const row = worksheet.addRow(values);
+    if (index === 0 && boldHeader) {
+      row.font = { bold: true };
+    }
+    row.commit();
   }
-  if (sheet.columnWidths) {
-    sheet.columnWidths.forEach((width, i) => {
-      worksheet.getColumn(i + 1).width = width;
-    });
+  await worksheet.commit();
+  await yieldToEventLoop();
+}
+
+function configureWidths(worksheet: Worksheet, widths: number[] | undefined): void {
+  if (!widths) {
+    return;
+  }
+  widths.forEach((width, index) => {
+    worksheet.getColumn(index + 1).width = width;
+  });
+}
+
+async function replaceFile(source: string, target: string): Promise<void> {
+  try {
+    await rename(source, target);
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code !== 'EEXIST' && code !== 'EPERM') {
+      throw error;
+    }
+    await rm(target, { force: true });
+    await rename(source, target);
   }
 }

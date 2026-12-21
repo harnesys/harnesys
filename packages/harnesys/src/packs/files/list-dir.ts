@@ -4,10 +4,10 @@ import {
   DEFAULT_LIST_DIR_LIMIT,
   DEFAULT_PATH_BLOCKLIST,
 } from '../../adapters/actions/constants.ts';
-import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { createSearchFilter, type PathFilter } from '../../adapters/actions/path-blocklist.ts';
-import { resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
+import { resolveWorkdirPathAsync } from '../../adapters/actions/path-resolve.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { type EntryKind, entryKind } from './entry-kind.ts';
@@ -39,7 +39,7 @@ export function listDirTool(options: FilesOptions = {}): ToolDefinition {
       };
       const relative = (parsed.path ?? '.').replace(/\/+$/, '') || '.';
       const depth = parsed.depth ?? 1;
-      const absolute = resolveFileTarget(ctx, relative, 'read', options);
+      const absolute = await resolveFileTargetAsync(ctx, relative, 'read', options);
       const info = await stat(absolute).catch(() => {
         throw new Error(`Directory not found: ${relative}`);
       });
@@ -47,7 +47,7 @@ export function listDirTool(options: FilesOptions = {}): ToolDefinition {
         throw new Error(`Not a directory: ${relative}`);
       }
       const hidden = await createSearchFilter(
-        resolveWorkdirPath(ctx.cwd, '.', options.root),
+        await resolveWorkdirPathAsync(ctx.cwd, '.', options.root),
         blocklist,
       );
       const entries: ListDirEntry[] = [];

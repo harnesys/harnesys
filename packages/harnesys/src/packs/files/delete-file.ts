@@ -1,14 +1,17 @@
 import { lstat, rm } from 'node:fs/promises';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGateAll, resolveFileTargetNoFollow } from '../../adapters/actions/file-guard.ts';
+import {
+  fileAccessGateAll,
+  resolveFileTargetNoFollowAsync,
+} from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
-import { resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
+import { resolveWorkdirPathAsync } from '../../adapters/actions/path-resolve.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { type EntryKind, entryKind } from './entry-kind.ts';
 import { allowedGlobMatches } from './glob.ts';
-import { withPathLock } from './path-lock.ts';
+import { withPathLock, withResolvedPathLock } from './path-lock.ts';
 
 interface DeleteFileInput {
   path?: string;
@@ -133,7 +136,7 @@ async function deletePattern(
   let deleted = 0;
   for (const match of matches) {
     try {
-      const absolute = resolveFileTargetNoFollow(ctx, match, 'edit', options);
+      const absolute = await resolveFileTargetNoFollowAsync(ctx, match, 'edit', options);
       assertNotBlocked(absolute, match, blocklist);
       await withPathLock(absolute, () => rm(absolute));
       deleted += 1;
@@ -151,23 +154,29 @@ async function deleteOneTarget(
   options: FilesOptions,
   blocklist: readonly string[],
 ): Promise<DeleteOutcome> {
-  const absolute = resolveFileTargetNoFollow(ctx, target, 'edit', options);
-  assertNotWorkdirRoot(ctx, absolute, target);
-  assertNotBlocked(absolute, target, blocklist);
-  return withPathLock(absolute, async () => {
-    const info = await lstat(absolute).catch(() => {
-      throw new Error(`Path not found: ${target}`);
-    });
-    const kind = entryKind(info);
-    if (parsed.dry_run === true) {
-      return { kind, dryRun: true };
-    }
-    if (kind === 'dir' && parsed.recursive !== true) {
-      throw new Error(`Is a directory: ${target}; pass recursive: true to delete it with contents`);
-    }
-    await rm(absolute, { recursive: parsed.recursive === true });
-    return { kind, dryRun: false };
-  });
+  return withResolvedPathLock(
+    ctx.cwd,
+    target,
+    () => resolveFileTargetNoFollowAsync(ctx, target, 'edit', options),
+    async (absolute) => {
+      await assertNotWorkdirRoot(ctx, absolute, target);
+      assertNotBlocked(absolute, target, blocklist);
+      const info = await lstat(absolute).catch(() => {
+        throw new Error(`Path not found: ${target}`);
+      });
+      const kind = entryKind(info);
+      if (parsed.dry_run === true) {
+        return { kind, dryRun: true };
+      }
+      if (kind === 'dir' && parsed.recursive !== true) {
+        throw new Error(
+          `Is a directory: ${target}; pass recursive: true to delete it with contents`,
+        );
+      }
+      await rm(absolute, { recursive: parsed.recursive === true });
+      return { kind, dryRun: false };
+    },
+  );
 }
 
 function dryRunNext(count: number): string {
@@ -208,8 +217,12 @@ function assertNotBlocked(absolute: string, target: string, blocklist: readonly 
   }
 }
 
-function assertNotWorkdirRoot(ctx: ToolContext, absolute: string, target: string): void {
-  const workdir = resolveWorkdirPath(ctx.cwd, '.');
+async function assertNotWorkdirRoot(
+  ctx: ToolContext,
+  absolute: string,
+  target: string,
+): Promise<void> {
+  const workdir = await resolveWorkdirPathAsync(ctx.cwd, '.');
   if (absolute === workdir) {
     throw new Error(`Refusing to delete the run workdir itself: ${target}`);
   }

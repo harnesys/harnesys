@@ -1,13 +1,13 @@
 import { lstat, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGateAll, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { fileAccessGateAll, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
-import { resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
+import { resolveWorkdirPathAsync } from '../../adapters/actions/path-resolve.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import { withPathLock } from './path-lock.ts';
+import { withResolvedPathsLock } from './path-lock.ts';
 
 interface MovePair {
   from: string;
@@ -120,13 +120,22 @@ async function moveOne(
   options: FilesOptions,
   blocklist: readonly string[],
 ): Promise<{ from: string; to: string; moved: 1 }> {
-  const fromAbs = resolveFileTarget(ctx, pair.from, 'edit', options);
-  const toAbs = resolveFileTarget(ctx, pair.to, 'edit', options);
-  assertNotWorkdirRoot(ctx, fromAbs, pair.from);
-  assertNotBlocked(fromAbs, pair.from, blocklist);
-  assertNotBlocked(toAbs, pair.to, blocklist);
-  return withPathLock(fromAbs, () =>
-    withPathLock(toAbs, () => applyMove(pair, parsed, fromAbs, toAbs)),
+  return withResolvedPathsLock(
+    ctx.cwd,
+    [pair.from, pair.to],
+    async () => [
+      await resolveFileTargetAsync(ctx, pair.from, 'edit', options),
+      await resolveFileTargetAsync(ctx, pair.to, 'edit', options),
+    ],
+    async ([fromAbs, toAbs]) => {
+      if (fromAbs === undefined || toAbs === undefined) {
+        throw new Error('move paths could not be resolved');
+      }
+      await assertNotWorkdirRoot(ctx, fromAbs, pair.from);
+      assertNotBlocked(fromAbs, pair.from, blocklist);
+      assertNotBlocked(toAbs, pair.to, blocklist);
+      return applyMove(pair, parsed, fromAbs, toAbs);
+    },
   );
 }
 
@@ -165,8 +174,12 @@ function assertNotBlocked(absolute: string, target: string, blocklist: readonly 
   }
 }
 
-function assertNotWorkdirRoot(ctx: ToolContext, absolute: string, target: string): void {
-  const workdir = resolveWorkdirPath(ctx.cwd, '.');
+async function assertNotWorkdirRoot(
+  ctx: ToolContext,
+  absolute: string,
+  target: string,
+): Promise<void> {
+  const workdir = await resolveWorkdirPathAsync(ctx.cwd, '.');
   if (absolute === workdir) {
     throw new Error(`Refusing to move the run workdir itself: ${target}`);
   }

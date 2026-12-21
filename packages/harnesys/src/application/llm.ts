@@ -1,5 +1,5 @@
 /// <reference path="../prompts/md-text.d.ts" />
-import { statSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { callModel, driverErrorStatus, type StreamChunk } from '../adapters/ai-llm-adapter.ts';
 import { mediaDeliveryGates } from '../adapters/ai-llm-provider.ts';
 import { usageTokensOf } from '../adapters/ai-llm-quota.ts';
@@ -18,7 +18,7 @@ import type { ToolDefinition } from '../ports/tools.ts';
 import coreConduct from '../prompts/core-conduct.md' with { type: 'text' };
 import {
   resolveThreadPath,
-  attachmentReader as threadAttachmentReader,
+  attachmentReaderAsync as threadAttachmentReader,
 } from './attachment-reader.ts';
 import { environmentLinesOf } from './environment-section.ts';
 import { evalExpr, substitutePrompt } from './expr-eval.ts';
@@ -204,11 +204,13 @@ function activeExclusions(
 function gateClosedReason(model: ResolvedModel): string {
   return mediaDeliveryGates(model) ? '' : 'model has no image input';
 }
-function toolStatFn(paths: PathsConfig | undefined): (locator: string) => { size: number } {
-  return (locator) => {
+function toolStatFn(
+  paths: PathsConfig | undefined,
+): (locator: string) => Promise<{ size: number }> {
+  return async (locator) => {
     const abs = resolveThreadPath(locator, paths);
     try {
-      return { size: statSync(abs).size };
+      return { size: (await stat(abs)).size };
     } catch (error) {
       const code = (error as { code?: string }).code;
       if (code === 'ENOENT' || code === 'ENOTDIR') {

@@ -437,7 +437,7 @@ function failureOf(error: unknown): CandidateFailure {
 }
 export async function materializeToolMedia(
   messages: HistoryMessage[],
-  statFn: (locator: string) => ToolStat,
+  statFn: (locator: string) => ToolStat | Promise<ToolStat>,
   readFn: (locator: string) => ToolRead | Promise<ToolRead>,
   options?: MaterializeOptions,
 ): Promise<ToolMedia> {
@@ -459,7 +459,7 @@ export async function materializeToolMedia(
       let bytes: Uint8Array | undefined;
       let sniffed: string | undefined;
       try {
-        const stat = statFn(locator);
+        const stat = await statFn(locator);
         if (stat.size > MAX_IMAGE_BYTES) {
           failure = { reason: 'too_large' };
         } else {

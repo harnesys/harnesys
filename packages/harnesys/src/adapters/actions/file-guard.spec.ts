@@ -5,7 +5,12 @@ import path from 'node:path';
 import type { FileAction, FileRuleInput } from '../../ports/file-access.ts';
 import { resolveFileAccess } from '../../ports/file-access.ts';
 import type { ToolContext } from '../../ports/tools.ts';
-import { ensureFileAccess, resolveFileTarget } from './file-guard.ts';
+import {
+  ensureFileAccess,
+  ensureFileAccessAsync,
+  resolveFileTarget,
+  resolveFileTargetAsync,
+} from './file-guard.ts';
 
 let home: string;
 let threadDir: string;
@@ -54,5 +59,14 @@ describe('file-guard path anchoring', () => {
       'File access denied',
     );
     expect(ensureFileAccess(ctx(), 'attachments/att-1/shot.png', 'read')).toBe(attachment);
+  });
+
+  test('async resolution applies the same file-access decisions', async () => {
+    await expect(
+      resolveFileTargetAsync(ctx(), 'attachments/att-1/shot.png', 'edit', {}),
+    ).rejects.toThrow('File access denied');
+    await expect(ensureFileAccessAsync(ctx(), 'attachments/att-1/shot.png', 'read')).resolves.toBe(
+      attachment,
+    );
   });
 });

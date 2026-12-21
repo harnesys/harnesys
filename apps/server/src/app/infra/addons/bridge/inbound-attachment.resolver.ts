@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { Injectable } from '@harnesys/brix';
 import { AddonError, type InboundAttachment } from '@harnesys/sdk';
-import { resolveWorkspaceFilePath } from 'harnesys/file-access';
+import { resolveWorkspaceFilePathAsync } from 'harnesys/file-access';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { MAX_ATTACHMENT_BYTES } from '../../../domain/thread/attachment.ts';
 
@@ -67,7 +67,7 @@ async function readWorkspaceFile(
   const root = layout.ensureOrgWorkspaceSource(orgId);
   let absolute: string;
   try {
-    absolute = resolveWorkspaceFilePath(root, path);
+    absolute = await resolveWorkspaceFilePathAsync(root, path);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new AddonError('invalid_params', { detail });

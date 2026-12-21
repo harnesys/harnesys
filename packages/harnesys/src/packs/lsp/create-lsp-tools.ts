@@ -1,4 +1,4 @@
-import { ensureFileAccess, fileAccessGate } from '../../adapters/actions/file-guard.ts';
+import { ensureFileAccessAsync, fileAccessGate } from '../../adapters/actions/file-guard.ts';
 import type { LspPort } from '../../ports/lsp.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
@@ -30,11 +30,11 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
         required: ['path'],
       },
       gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
-      execute(input, ctx) {
+      async execute(input, ctx) {
         const parsed = input as {
           path: string;
         };
-        const canonical = ensureFileAccess(ctx, parsed.path, 'read');
+        const canonical = await ensureFileAccessAsync(ctx, parsed.path, 'read');
         return lsp.diagnostics({ cwd: ctx.cwd, path: canonical, roots: lspRoots(ctx) });
       },
     }),
@@ -53,13 +53,13 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
         required: ['path', 'line', 'character'],
       },
       gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
-      execute(input, ctx) {
+      async execute(input, ctx) {
         const parsed = input as {
           path: string;
           line: number;
           character: number;
         };
-        const canonical = ensureFileAccess(ctx, parsed.path, 'read');
+        const canonical = await ensureFileAccessAsync(ctx, parsed.path, 'read');
         return lsp.definition({
           cwd: ctx.cwd,
           path: canonical,
@@ -84,13 +84,13 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
         required: ['path', 'line', 'character'],
       },
       gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
-      execute(input, ctx) {
+      async execute(input, ctx) {
         const parsed = input as {
           path: string;
           line: number;
           character: number;
         };
-        const canonical = ensureFileAccess(ctx, parsed.path, 'read');
+        const canonical = await ensureFileAccessAsync(ctx, parsed.path, 'read');
         return lsp.references({
           cwd: ctx.cwd,
           path: canonical,
@@ -115,13 +115,13 @@ export function createLspTools(lsp: LspPort): ToolDefinition[] {
         required: ['path', 'line', 'character'],
       },
       gate: fileAccessGate('read', (input) => (input as { path?: string }).path),
-      execute(input, ctx) {
+      async execute(input, ctx) {
         const parsed = input as {
           path: string;
           line: number;
           character: number;
         };
-        const canonical = ensureFileAccess(ctx, parsed.path, 'read');
+        const canonical = await ensureFileAccessAsync(ctx, parsed.path, 'read');
         return lsp.hover({
           cwd: ctx.cwd,
           path: canonical,

@@ -1,8 +1,8 @@
-import { statSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import {
   combineGates,
   fileAccessGate,
-  resolveFileTarget,
+  resolveFileTargetAsync,
 } from '../../adapters/actions/file-guard.ts';
 import {
   JOB_STARTUP_PROBE_MS,
@@ -56,13 +56,19 @@ function tailDetail(tail: string): string {
 function copyAction(direction: string): FileAction {
   return direction === 'push' ? 'read' : 'edit';
 }
-function resolveCopyLocal(
+async function resolveCopyLocal(
   ctx: ToolContext,
   target: string,
   direction: RemoteCopyDirection,
-): RemoteCopyLocal {
-  const canonical = resolveFileTarget(ctx, target, copyAction(direction), {});
-  const stats = statSync(canonical, { throwIfNoEntry: false });
+): Promise<RemoteCopyLocal> {
+  const canonical = await resolveFileTargetAsync(ctx, target, copyAction(direction), {});
+  const stats = await stat(canonical).catch((error: unknown) => {
+    const code = (error as { code?: string }).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') {
+      return undefined;
+    }
+    throw error;
+  });
   if (direction === 'push') {
     if (stats === undefined) {
       throw new Error(`local path not found: ${canonical}`);
@@ -256,7 +262,7 @@ export function forwardTools(
         let command: string;
         try {
           target = await copyTargetOf(parsed, ports.resolveSshTarget);
-          local = resolveCopyLocal(ctx, parsed.local_path, parsed.direction);
+          local = await resolveCopyLocal(ctx, parsed.local_path, parsed.direction);
           command = remoteCopyCommand({
             target,
             socketPath: target.controlPath ?? sshSocketPath(defaultSshRuntimeDir(), target),

@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
+import { resolveWorkdirPathAsync } from '../../adapters/actions/path-resolve.ts';
 import type { CompactionMessage } from '../../domain/compaction.ts';
 import type { PathsConfig } from '../../ports/paths.ts';
 export function compactionFileName(iso: string): string {
@@ -47,7 +47,7 @@ export async function writeCompactionFile(input: {
     return null;
   }
   const rel = compactionRelPath(input.sessionId, compactionFileName(input.message.createdAt));
-  const absolute = resolveWorkdirPath(cwd, rel);
+  const absolute = await resolveWorkdirPathAsync(cwd, rel);
   let target = absolute;
   if (await Bun.file(target).exists()) {
     target = absolute.replace(/\.md$/, `-${crypto.randomUUID().slice(0, 4)}.md`);

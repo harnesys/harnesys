@@ -1,13 +1,13 @@
 import { createTwoFilesPatch } from 'diff';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGateAll, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { fileAccessGateAll, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { notFoundError } from './edit-hint.ts';
 import { countOccurrences, matchEdit, toLf } from './edit-match.ts';
-import { withPathLock } from './path-lock.ts';
+import { withResolvedPathLock } from './path-lock.ts';
 import { bomPreservingUtf8Decoder } from './utf8-decoder.ts';
 
 interface EditEntry {
@@ -147,12 +147,18 @@ async function editOne(
   if (entry.old_string === '') {
     throw new Error('old_string must not be empty. Use write_file to create or overwrite a file.');
   }
-  const absolute = resolveFileTarget(ctx, entry.path, 'edit', options);
-  const blocking = firstBlockingPattern(absolute, blocklist);
-  if (blocking) {
-    throw new Error(`Path is blocked (${blocking}): ${entry.path}`);
-  }
-  return withPathLock(absolute, () => applyEdit(absolute, entry));
+  return withResolvedPathLock(
+    ctx.cwd,
+    entry.path,
+    () => resolveFileTargetAsync(ctx, entry.path, 'edit', options),
+    (absolute) => {
+      const blocking = firstBlockingPattern(absolute, blocklist);
+      if (blocking) {
+        return Promise.reject(new Error(`Path is blocked (${blocking}): ${entry.path}`));
+      }
+      return applyEdit(absolute, entry);
+    },
+  );
 }
 const MAX_DIFF_LINES = 50;
 

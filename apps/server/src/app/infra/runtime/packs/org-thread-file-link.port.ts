@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type {
   AgentSourcePathPort,
@@ -46,8 +46,14 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
 
   async link(scope: CapabilityScope, input: ThreadFileLinkInput): Promise<ThreadFileLinkRecord> {
     const absolute = resolve(input.path);
-    const stat = statSync(absolute, { throwIfNoEntry: false });
-    if (!stat?.isFile()) {
+    const info = await stat(absolute).catch((error: unknown) => {
+      const code = (error as { code?: string }).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') {
+        return undefined;
+      }
+      throw error;
+    });
+    if (!info?.isFile()) {
       throw new Error(`File not found: ${input.path}`);
     }
     const target = await this.resolveTarget(scope, absolute, input);
@@ -61,7 +67,7 @@ export class OrgThreadFileLinkPort extends ThreadFileLinkPort {
       name: basename(absolute),
       mediaType,
       kind: kindFromMediaType(mediaType),
-      sizeBytes: stat.size,
+      sizeBytes: info.size,
     };
     return target.source === 'thread'
       ? { ...target, ...meta, sourcePath: null, worktreePath: null }

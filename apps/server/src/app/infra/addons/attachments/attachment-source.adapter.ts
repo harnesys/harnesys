@@ -2,7 +2,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { AddonError } from '@harnesys/sdk';
-import { resolveWorkspaceFilePath } from 'harnesys/file-access';
+import { resolveWorkspaceFilePathAsync } from 'harnesys/file-access';
 import type {
   AttachmentSourceInput,
   AttachmentSourceResult,
@@ -21,7 +21,7 @@ export class WorkspaceAttachmentSourceAdapter extends AddonAttachmentSourcePort 
     const root = this.layout.ensureOrgWorkspaceSource(input.orgId);
     let absolute: string;
     try {
-      absolute = resolveWorkspaceFilePath(root, input.path);
+      absolute = await resolveWorkspaceFilePathAsync(root, input.path);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new AddonError('invalid_params', { detail });

@@ -95,9 +95,9 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   private sweepSshSockets(): void {
-    try {
-      sweepSshSockets(`${this.layout.runDir()}/ssh`, SWEEP_SSH_SOCKET_MAX_AGE_MS);
-    } catch {}
+    void sweepSshSockets(`${this.layout.runDir()}/ssh`, SWEEP_SSH_SOCKET_MAX_AGE_MS).catch(
+      () => {},
+    );
   }
 
   list(projectId: string): TerminalSessionRecord[] {

@@ -2,7 +2,13 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { displayPath, resolveAllowedPath, resolveWorkdirPath } from './path-resolve.ts';
+import {
+  displayPath,
+  resolveAllowedPath,
+  resolveAllowedPathAsync,
+  resolveWorkdirPath,
+  resolveWorkdirPathAsync,
+} from './path-resolve.ts';
 
 describe('resolveWorkdirPath', () => {
   let home: string;
@@ -43,6 +49,17 @@ describe('resolveWorkdirPath', () => {
   test('symlink escaping the jail is rejected', () => {
     symlinkSync(join(outside, 'secret.txt'), join(cwd, 'leak.txt'));
     expect(() => resolveWorkdirPath(cwd, join(cwd, 'leak.txt'))).toThrow('escapes workdir');
+  });
+
+  test('async resolver matches containment and symlink checks', async () => {
+    await expect(resolveWorkdirPathAsync(cwd, 'note.txt')).resolves.toBe(join(cwd, 'note.txt'));
+    await expect(resolveWorkdirPathAsync(cwd, join(outside, 'secret.txt'))).rejects.toThrow(
+      'escapes workdir',
+    );
+    symlinkSync(join(outside, 'secret.txt'), join(cwd, 'leak-async.txt'));
+    await expect(resolveWorkdirPathAsync(cwd, join(cwd, 'leak-async.txt'))).rejects.toThrow(
+      'escapes workdir',
+    );
   });
 });
 
@@ -85,6 +102,15 @@ describe('resolveAllowedPath', () => {
     expect(() =>
       resolveAllowedPath(cwd, join(cwd, 'note.txt'), [workspace], join(cwd, 'inner')),
     ).toThrow('escapes workdir');
+  });
+
+  test('async resolver allows roots and rejects escapes', async () => {
+    await expect(
+      resolveAllowedPathAsync(cwd, join(workspace, 'cursor.json'), [workspace]),
+    ).resolves.toBe(join(workspace, 'cursor.json'));
+    await expect(
+      resolveAllowedPathAsync(cwd, join(home, 'secret.txt'), [workspace]),
+    ).rejects.toThrow('escapes workdir');
   });
 });
 

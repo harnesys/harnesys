@@ -4,11 +4,14 @@ import type { FilesOptions } from './files-options.ts';
 import type { PathFilter } from './path-blocklist.ts';
 import {
   canonicalizePath,
+  canonicalizePathAsync,
   canonicalizePathNoFollow,
+  canonicalizePathNoFollowAsync,
   isWithin,
   resolveAllowedPath,
+  resolveAllowedPathAsync,
   resolveAllowedPathNoFollow,
-  resolveWorkdirPath,
+  resolveAllowedPathNoFollowAsync,
 } from './path-resolve.ts';
 
 export function fileAccessGate(
@@ -27,8 +30,8 @@ export function fileAccessGateAll(
   pathsOf: Array<(input: unknown) => string | string[] | undefined>,
   options: GateOptions = {},
 ): ToolGate {
-  const canonicalize = options.noFollow ? canonicalizePathNoFollow : canonicalizePath;
-  return (input, ctx) => {
+  const canonicalize = options.noFollow ? canonicalizePathNoFollowAsync : canonicalizePathAsync;
+  return async (input, ctx) => {
     if (!ctx.fileAccess || ctx.cwd.length === 0) {
       return undefined;
     }
@@ -36,7 +39,7 @@ export function fileAccessGateAll(
     for (const pathOf of pathsOf) {
       const targets = pathOf(input);
       for (const target of typeof targets === 'string' ? [targets] : (targets ?? [])) {
-        decisions.push(ctx.fileAccess({ path: canonicalize(ctx.cwd, target), action }));
+        decisions.push(ctx.fileAccess({ path: await canonicalize(ctx.cwd, target), action }));
       }
     }
     return foldBatchDecisions(decisions);
@@ -95,6 +98,22 @@ export function ensureFileAccess(ctx: ToolContext, target: string, action: FileA
   return canonical;
 }
 
+export async function ensureFileAccessAsync(
+  ctx: ToolContext,
+  target: string,
+  action: FileAction,
+): Promise<string> {
+  const canonical = await canonicalizePathAsync(ctx.cwd, target);
+  if (!ctx.fileAccess) {
+    return canonical;
+  }
+  const gate = ctx.fileAccess({ path: canonical, action });
+  if (gate.decision === 'deny') {
+    throw new Error(`File access denied: ${target} (${gate.reason})`);
+  }
+  return canonical;
+}
+
 export function resolveFileTarget(
   ctx: ToolContext,
   target: string,
@@ -124,6 +143,35 @@ export function resolveFileTargetNoFollow(
   return resolveAllowedPathNoFollow(ctx.cwd, target, ctx.paths.allow, options.root);
 }
 
+export async function resolveFileTargetAsync(
+  ctx: ToolContext,
+  target: string,
+  action: FileAction,
+  options: FilesOptions,
+): Promise<string> {
+  if (ctx.fileAccess) {
+    return ensureFileAccessAsync(ctx, target, action);
+  }
+  return resolveAllowedPathAsync(ctx.cwd, target, ctx.paths.allow, options.root);
+}
+
+export async function resolveFileTargetNoFollowAsync(
+  ctx: ToolContext,
+  target: string,
+  action: FileAction,
+  options: FilesOptions,
+): Promise<string> {
+  if (ctx.fileAccess) {
+    const canonical = await canonicalizePathNoFollowAsync(ctx.cwd, target);
+    const gate = ctx.fileAccess({ path: canonical, action });
+    if (gate.decision === 'deny') {
+      throw new Error(`File access denied: ${target} (${gate.reason})`);
+    }
+    return canonical;
+  }
+  return resolveAllowedPathNoFollowAsync(ctx.cwd, target, ctx.paths.allow, options.root);
+}
+
 export function fileAccessAllows(
   ctx: ToolContext,
   canonical: string,
@@ -143,14 +191,7 @@ export function scanKeepFilter(
 ): PathFilter {
   const fileAccess = ctx.fileAccess;
   if (!fileAccess) {
-    return (canonical) => {
-      try {
-        resolveWorkdirPath(workdir, canonical);
-        return true;
-      } catch {
-        return false;
-      }
-    };
+    return (canonical) => isWithin(workdir, canonical);
   }
   if (approvedRoot === undefined) {
     return (canonical) => fileAccessAllows(ctx, canonical, action);

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { mkdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import { sniffImageDimensions } from '../../application/tool-message.ts';
@@ -16,6 +16,7 @@ import {
 } from '../../constants.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { withPathLock } from './path-lock.ts';
 
 interface PreparedImage {
   bytes: Uint8Array;
@@ -102,8 +103,8 @@ export function readImageTool(options: FilesOptions = {}): ToolDefinition {
       if (!threadDir) {
         throw new Error('Thread directory is required for file_read_image');
       }
-      const threadRoot = realpathSync(threadDir);
-      const absolute = resolveFileTarget(ctx, parsed.path, 'read', options);
+      const threadRoot = await realpath(threadDir);
+      const absolute = await resolveFileTargetAsync(ctx, parsed.path, 'read', options);
       const blocking = firstBlockingPattern(absolute, blocklist);
       if (blocking) {
         throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
@@ -144,10 +145,20 @@ async function imageResult(
   const prepared = await prepareImage(bytes, mediaType);
   const name = `${createHash('sha1').update(bytes).digest('hex')}${extFor(prepared.mediaType)}`;
   const copyAbs = path.join(ctx.threadDir, 'read-image', name);
-  if (!existsSyncSafe(copyAbs)) {
-    mkdirSync(path.dirname(copyAbs), { recursive: true });
-    writeFileSync(copyAbs, prepared.bytes);
-  }
+  await withPathLock(copyAbs, async () => {
+    if (await existsAsync(copyAbs)) {
+      return;
+    }
+    await mkdir(path.dirname(copyAbs), { recursive: true });
+    const temp = `${copyAbs}.${crypto.randomUUID().slice(0, 8)}.tmp`;
+    try {
+      await writeFile(temp, prepared.bytes);
+      await rename(temp, copyAbs);
+    } catch (error) {
+      await rm(temp, { force: true }).catch(() => {});
+      throw error;
+    }
+  });
   return {
     ok: true,
     path: copyAbs,
@@ -156,9 +167,9 @@ async function imageResult(
   };
 }
 
-function existsSyncSafe(target: string): boolean {
+async function existsAsync(target: string): Promise<boolean> {
   try {
-    statSync(target);
+    await stat(target);
     return true;
   } catch {
     return false;

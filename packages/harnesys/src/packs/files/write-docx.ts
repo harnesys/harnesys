@@ -12,12 +12,13 @@ import {
   TextRun,
 } from 'docx';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
-import { fileAccessGate, resolveFileTarget } from '../../adapters/actions/file-guard.ts';
+import { yieldToEventLoop } from '../../adapters/actions/event-loop.ts';
+import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import { withPathLock } from './path-lock.ts';
+import { withResolvedPathLock } from './path-lock.ts';
 
 export type DocxBlock =
   | { type: 'heading'; text: string; level?: number }
@@ -73,36 +74,49 @@ export function writeDocxTool(options: FilesOptions = {}): ToolDefinition {
       if (parsed.blocks.length === 0) {
         throw new Error('At least one block is required.');
       }
-      const absolute = resolveFileTarget(ctx, parsed.path, 'edit', options);
-      const blocking = firstBlockingPattern(absolute, blocklist);
-      if (blocking) {
-        throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
-      }
-      return withPathLock(absolute, async () => {
-        const file = Bun.file(absolute);
-        const exists = await file.exists();
-        if (exists && parsed.overwrite === false) {
-          throw new Error(`File exists and overwrite is false: ${parsed.path}`);
-        }
-        const document = new Document({
-          sections: [{ children: renderBlocks(parsed.blocks) }],
-        });
-        await mkdir(path.dirname(absolute), { recursive: true });
-        const buffer = await Packer.toBuffer(document);
-        await Bun.write(absolute, buffer);
-        return {
-          path: parsed.path,
-          bytes: buffer.byteLength,
-          blocks: parsed.blocks.length,
-          created: !exists,
-        };
-      });
+      return withResolvedPathLock(
+        ctx.cwd,
+        parsed.path,
+        () => resolveFileTargetAsync(ctx, parsed.path, 'edit', options),
+        async (absolute) => {
+          const blocking = firstBlockingPattern(absolute, blocklist);
+          if (blocking) {
+            throw new Error(`Path is blocked (${blocking}): ${parsed.path}`);
+          }
+          const file = Bun.file(absolute);
+          const exists = await file.exists();
+          if (exists && parsed.overwrite === false) {
+            throw new Error(`File exists and overwrite is false: ${parsed.path}`);
+          }
+          const document = new Document({
+            sections: [{ children: await renderBlocks(parsed.blocks) }],
+          });
+          await mkdir(path.dirname(absolute), { recursive: true });
+          await yieldToEventLoop();
+          const buffer = await Packer.toBuffer(document);
+          await Bun.write(absolute, buffer);
+          return {
+            path: parsed.path,
+            bytes: buffer.byteLength,
+            blocks: parsed.blocks.length,
+            created: !exists,
+          };
+        },
+      );
     },
   });
 }
 
-function renderBlocks(blocks: DocxBlock[]): (Paragraph | Table)[] {
-  return blocks.map((block) => {
+async function renderBlocks(blocks: DocxBlock[]): Promise<(Paragraph | Table)[]> {
+  const out: (Paragraph | Table)[] = [];
+  for (let index = 0; index < blocks.length; index += 1) {
+    if (index > 0 && index % 128 === 0) {
+      await yieldToEventLoop();
+    }
+    const block = blocks[index];
+    if (block === undefined) {
+      continue;
+    }
     switch (block.type) {
       case 'heading': {
         const level = Math.min(Math.max(block.level ?? 1, 1), 6);
@@ -114,22 +128,30 @@ function renderBlocks(blocks: DocxBlock[]): (Paragraph | Table)[] {
           HeadingLevel.HEADING_5,
           HeadingLevel.HEADING_6,
         ];
-        return new Paragraph({ text: block.text, heading: headings[level - 1] });
+        out.push(new Paragraph({ text: block.text, heading: headings[level - 1] }));
+        break;
       }
       case 'paragraph':
-        return new Paragraph({
-          children: [new TextRun({ text: block.text, bold: block.bold })],
-        });
+        out.push(
+          new Paragraph({
+            children: [new TextRun({ text: block.text, bold: block.bold })],
+          }),
+        );
+        break;
       case 'bullet':
-        return new Paragraph({ text: block.text, bullet: { level: 0 } });
+        out.push(new Paragraph({ text: block.text, bullet: { level: 0 } }));
+        break;
       case 'pageBreak':
-        return new Paragraph({ children: [new PageBreak()] });
+        out.push(new Paragraph({ children: [new PageBreak()] }));
+        break;
       case 'table':
-        return renderTable(block);
+        out.push(renderTable(block));
+        break;
       default:
         throw new Error(`Unknown block type`);
     }
-  });
+  }
+  return out;
 }
 
 function renderTable(block: Extract<DocxBlock, { type: 'table' }>): Table {
