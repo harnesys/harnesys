@@ -1,5 +1,5 @@
 import type { Agent } from '@/entities/agent';
-import { AgentAvatar, AgentRecordAvatar, initialsFromName } from '@/entities/agent';
+import { AgentRecordAvatar, AgentRefAvatar } from '@/entities/agent';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
 
@@ -37,13 +37,5 @@ function AgentTurnAvatar({ agent, name }: { agent: Agent | undefined; name: stri
   if (!name) {
     return null;
   }
-  return (
-    <AgentAvatar
-      initials={initialsFromName(name)}
-      color={null}
-      title={name}
-      size="sm"
-      className="size-5 text-[9px]"
-    />
-  );
+  return <AgentRefAvatar name={name} title={name} size="sm" className="size-5 text-[9px]" />;
 }

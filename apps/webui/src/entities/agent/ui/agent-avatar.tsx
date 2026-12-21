@@ -7,8 +7,11 @@ import {
   type AgentAvatarMode,
   type AgentStatus,
   configuredAgentAvatarEmoji,
+  findAgentForAvatar,
+  initialsFromName,
   resolvedAgentAvatarMode,
 } from '../model/agent';
+import { useAgentStore } from '../model/agent.store';
 import { agentColorTintClass } from '../model/agent-colors';
 import { AgentLiveEmoji } from './agent-live-emoji';
 
@@ -32,6 +35,7 @@ interface AgentAvatarProps {
   title?: string;
   size?: AgentAvatarSize;
   className?: string;
+  testId?: string;
 }
 
 export function AgentAvatar({
@@ -45,6 +49,7 @@ export function AgentAvatar({
   title,
   size = 'sm',
   className,
+  testId,
 }: AgentAvatarProps) {
   const resolved = resolvedAgentAvatarMode({ avatar: src, avatarMode: mode });
   const emojiVariant = resolved === 'emoji' ? configuredAgentAvatarEmoji(emoji) : undefined;
@@ -59,6 +64,7 @@ export function AgentAvatar({
   return (
     <span
       title={title}
+      data-testid={testId}
       data-avatar-mode={resolved}
       data-avatar-emoji={emojiVariant}
       className={cn(
@@ -81,6 +87,7 @@ export function AgentRecordAvatar({
   state = 'idle',
   animated = false,
   className,
+  testId,
 }: {
   agent: Agent;
   title?: string;
@@ -88,6 +95,7 @@ export function AgentRecordAvatar({
   state?: AgentStatus;
   animated?: boolean;
   className?: string;
+  testId?: string;
 }) {
   return (
     <AgentAvatar
@@ -101,6 +109,76 @@ export function AgentRecordAvatar({
       title={title}
       size={size}
       className={className}
+      testId={testId}
+    />
+  );
+}
+
+export interface AgentRefAvatarProps {
+  agentId?: string | null;
+  name: string;
+  color?: string | null;
+  avatar?: string | null;
+  /** Fallback mode/emoji when the full agent record is not loaded yet. */
+  mode?: AgentAvatarMode | null;
+  emoji?: AgentAvatarEmoji | null;
+  title?: string;
+  size?: AgentAvatarSize;
+  state?: AgentStatus;
+  animated?: boolean;
+  className?: string;
+  testId?: string;
+}
+
+/**
+ * Single entry point for agent avatars rendered from an actor ref or lookup
+ * data. Resolves the full agent record from the store when available so the
+ * chosen image/mascot/initials mode is always used; otherwise falls back to a
+ * neutral initials or image avatar with the same color.
+ */
+export function AgentRefAvatar({
+  agentId,
+  name,
+  color,
+  avatar,
+  mode,
+  emoji,
+  title,
+  size,
+  state = 'idle',
+  animated = false,
+  className,
+  testId,
+}: AgentRefAvatarProps) {
+  const agent = useAgentStore((state) =>
+    findAgentForAvatar(state.items, { agentId, name, color, avatar }),
+  );
+  if (agent) {
+    return (
+      <AgentRecordAvatar
+        agent={agent}
+        title={title ?? name}
+        size={size}
+        state={state}
+        animated={animated}
+        className={className}
+        testId={testId}
+      />
+    );
+  }
+  return (
+    <AgentAvatar
+      initials={initialsFromName(name)}
+      color={color ?? null}
+      src={avatar ?? null}
+      mode={mode ?? null}
+      emoji={emoji ?? null}
+      state={state}
+      animated={animated}
+      title={title ?? name}
+      size={size}
+      className={className}
+      testId={testId}
     />
   );
 }

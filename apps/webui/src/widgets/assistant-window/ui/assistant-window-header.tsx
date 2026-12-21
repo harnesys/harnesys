@@ -8,7 +8,7 @@ import {
   PlusIcon,
 } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { type Agent, AgentAvatar, AgentRecordAvatar, initialsFromName } from '@/entities/agent';
+import { type Agent, AgentRecordAvatar, AgentRefAvatar } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 import { getAgentDirectory } from '@/features/desktop-shell';
 import { isMacDesktopShell } from '@/features/pwa/model/pwa';
@@ -158,10 +158,11 @@ export function AssistantWindowHeader({
                           }
                         }}
                       >
-                        <AgentAvatar
-                          initials={initialsFromName(item.name)}
+                        <AgentRefAvatar
+                          agentId={item.agentId}
+                          name={item.name}
                           color={item.color ?? null}
-                          src={item.avatar ?? null}
+                          avatar={item.avatar ?? null}
                           mode={item.avatarMode ?? null}
                           emoji={item.avatarEmoji ?? null}
                           size="sm"

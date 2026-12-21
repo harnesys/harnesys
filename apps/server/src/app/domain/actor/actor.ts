@@ -81,11 +81,12 @@ export function actorKey(kind: ActorKind, refId: string): string {
 export function toActorRef(
   actor: Pick<
     ActorRecord,
-    'id' | 'kind' | 'displayName' | 'handle' | 'avatar' | 'color' | 'status'
+    'id' | 'kind' | 'refId' | 'displayName' | 'handle' | 'avatar' | 'color' | 'status'
   >,
 ): ActorRef {
   return {
     id: actor.id,
+    ...(actor.kind === 'agent' ? { agentId: actor.refId } : {}),
     kind: actor.kind,
     displayName: actor.displayName,
     handle: actor.handle,

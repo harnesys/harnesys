@@ -180,6 +180,35 @@ export function resolvedAgentAvatarMode(input: {
   return mode;
 }
 
+export function findAgentForAvatar(
+  agents: readonly Agent[],
+  lookup: {
+    agentId?: string | null;
+    name?: string | null;
+    color?: string | null;
+    avatar?: string | null;
+  },
+): Agent | undefined {
+  if (lookup.agentId) {
+    const byId = agents.find((agent) => agent.id === lookup.agentId);
+    if (byId) {
+      return byId;
+    }
+  }
+  if (!lookup.name) {
+    return undefined;
+  }
+  const named = agents.filter((agent) => agent.name === lookup.name);
+  if (named.length === 1) {
+    return named[0];
+  }
+  return named.find(
+    (agent) =>
+      (lookup.color === undefined || lookup.color === null || agent.color === lookup.color) &&
+      (lookup.avatar === undefined || lookup.avatar === null || agent.avatar === lookup.avatar),
+  );
+}
+
 export {
   AGENT_AVATAR_EMOJIS,
   AGENT_AVATAR_MODES,

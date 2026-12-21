@@ -16,6 +16,7 @@ export {
   agentStarters,
   configuredAgentAvatarEmoji,
   configuredAgentAvatarMode,
+  findAgentForAvatar,
   formatContextWindow,
   initialsFromName,
   isTopLevelAgent,
@@ -43,5 +44,10 @@ export {
   type CompactionMarks,
   compactionMarks,
 } from './model/compaction-marks';
-export { AgentAvatar, type AgentAvatarSize, AgentRecordAvatar } from './ui/agent-avatar';
+export {
+  AgentAvatar,
+  type AgentAvatarSize,
+  AgentRecordAvatar,
+  AgentRefAvatar,
+} from './ui/agent-avatar';
 export { AgentLiveEmoji } from './ui/agent-live-emoji';

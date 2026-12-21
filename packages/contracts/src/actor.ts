@@ -11,6 +11,8 @@ export type ActorPresence = z.infer<typeof ActorPresenceSchema>;
 
 export const ActorRefSchema = z.object({
   id: z.string().min(1),
+  /** Agent id for agent actors; absent on legacy refs and always null for users. */
+  agentId: z.string().min(1).nullable().optional(),
   kind: ActorKindSchema,
   displayName: z.string().min(1),
   handle: z.string().nullable(),

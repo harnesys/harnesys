@@ -2,7 +2,7 @@ import type { ActorRef } from '@harnesys/contracts';
 import { AtSignIcon } from 'lucide-react';
 import type { ComponentProps, ComponentType, ReactNode } from 'react';
 import type { Components } from 'react-markdown';
-import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
+import { AgentRefAvatar } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { useFileLinkComponents } from '@/features/ide';
 import { useUserColor } from '@/shared/api/members';
@@ -30,7 +30,7 @@ function membersOf(thread: Thread | undefined): MentionMember[] {
     handle: member.actor.handle ?? mentionHandle(member.actor.displayName),
     name: member.actor.displayName,
     actor: member.actor,
-    agentId: member.agentId ?? undefined,
+    agentId: member.agentId ?? member.actor.agentId ?? undefined,
     seed: member.actor.id,
   }));
   const participants = (thread.participants ?? []).map((participant) => ({
@@ -47,7 +47,6 @@ type AnchorProps = ComponentProps<'a'> & { node?: unknown };
 export function useThreadMarkdownComponents(threadId?: string): Components {
   const fileLink = useFileLinkComponents();
   const thread = useThreadStore((state) => (threadId ? state.byId(threadId) : undefined));
-  const agents = useAgentStore((state) => state.items);
   const FileLinkAnchor = fileLink.a as ComponentType<AnchorProps> | undefined;
   const members = membersOf(thread);
   return {
@@ -72,22 +71,19 @@ export function useThreadMarkdownComponents(threadId?: string): Components {
       }
       const member = members.find((item) => item.handle === slug);
       if (member?.actor?.kind === 'agent') {
-        const agent = agents.find((item) => item.id === (member.agentId ?? member.actor?.id ?? ''));
         return (
           <MentionBadge
             label={member.name}
             avatar={
-              agent ? (
-                <AgentRecordAvatar agent={agent} size="xs" className="size-3.5 text-[7px]" />
-              ) : (
-                <AgentAvatar
-                  initials={initialsFromName(member.name)}
-                  color={member.actor.color}
-                  size="xs"
-                  title={member.name}
-                  className="size-3.5 text-[7px]"
-                />
-              )
+              <AgentRefAvatar
+                agentId={member.agentId ?? member.actor.agentId ?? member.actor.id}
+                name={member.name}
+                color={member.actor.color}
+                avatar={member.actor.avatar}
+                size="xs"
+                title={member.name}
+                className="size-3.5 text-[7px]"
+              />
             }
           />
         );

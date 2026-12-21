@@ -4,17 +4,16 @@ import type {
   WorkflowAgentExecutionAgent,
 } from '@harnesys/contracts';
 import { type ReactNode, useState } from 'react';
+import { AgentRefAvatar } from '@/entities/agent';
 import {
   WorkflowKeyValue,
   WorkflowKeyValueList,
   WorkflowPanelSection,
   workflowNodeLabel,
 } from '@/features/workflows/common';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 import {
-  agentInitial,
   formatAgentModel,
   formatAgentUsage,
   toolListDiffers,
@@ -58,17 +57,15 @@ function ToolChips({ tools }: { tools: readonly string[] }) {
 function AgentProfileCard({ agent }: { agent: WorkflowAgentExecutionAgent }) {
   return (
     <div className="flex min-w-0 items-start gap-2" data-testid="workflow-agent-card">
-      <span
-        className={cn(
-          'flex size-7 shrink-0 items-center justify-center rounded-full font-medium text-xs',
-          agent.color === null ? 'bg-muted text-muted-foreground' : 'text-white',
-        )}
-        style={agent.color === null ? undefined : { backgroundColor: agent.color }}
-        aria-hidden="true"
-        data-testid="workflow-agent-avatar"
-      >
-        {agentInitial(agent.name)}
-      </span>
+      <AgentRefAvatar
+        agentId={agent.id}
+        name={agent.name ?? 'Unknown agent'}
+        color={agent.color}
+        size="md"
+        title={agent.name ?? 'Unknown agent'}
+        className="size-7 text-xs"
+        testId="workflow-agent-avatar"
+      />
       <div className="min-w-0 flex-1">
         <p className="truncate font-medium text-sm" data-testid="workflow-agent-name">
           {agent.name ?? 'Unknown agent'}

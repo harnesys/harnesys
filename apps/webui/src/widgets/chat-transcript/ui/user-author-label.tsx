@@ -1,6 +1,6 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { AgentAvatar, AgentRecordAvatar, initialsFromName, useAgentStore } from '@/entities/agent';
+import { AgentRefAvatar } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { myActorQuery } from '@/shared/api';
@@ -47,8 +47,16 @@ export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId
           {formatDayTime(event.at, timeZone)}
         </span>
       ) : null}
-      {view.kind === 'agent' && view.actorId ? (
-        <AgentAuthorAvatar actorId={view.actorId} name={view.name} />
+      {view.kind === 'agent' ? (
+        <AgentRefAvatar
+          agentId={view.actorId}
+          name={view.name}
+          color={view.color}
+          avatar={view.avatar}
+          size="sm"
+          title={view.name}
+          className="size-5 text-[9px]"
+        />
       ) : (
         <UserAvatar
           name={view.name}
@@ -99,7 +107,7 @@ function authorViewOf(
     name: member?.actor.displayName ?? event.author?.displayName ?? 'Team member',
     kind: member?.actor.kind ?? (event.author ? 'user' : null),
     isMine: isMineEvent(actorId, authorUserId, myActorId, currentUserId),
-    actorId: member?.agentId ?? member?.actor.id ?? null,
+    actorId: member?.agentId ?? member?.actor.agentId ?? member?.actor.id ?? null,
     seed: member?.actor.id ?? event.author?.providerUserId ?? 'team',
     avatar: member?.actor.avatar ?? null,
     color: member?.actor.color ?? null,
@@ -133,20 +141,4 @@ function teamMemberView(): AuthorView {
     avatar: null,
     color: null,
   };
-}
-
-function AgentAuthorAvatar({ actorId, name }: { actorId: string; name: string }) {
-  const agent = useAgentStore((state) => state.byId(actorId));
-  if (agent) {
-    return <AgentRecordAvatar agent={agent} size="sm" title={name} className="size-5 text-[9px]" />;
-  }
-  return (
-    <AgentAvatar
-      initials={initialsFromName(name)}
-      color={null}
-      title={name}
-      size="sm"
-      className="size-5 text-[9px]"
-    />
-  );
 }
