@@ -33,8 +33,11 @@ A trigger's `target.agentId` must already be a member of `target.threadId`. `aut
 
 ## Workflows
 
-Workflows are org-scoped, versioned orchestrations (agent steps, scripts, sandboxed JS transforms,
-branches, parallel/foreach/loop, subflows, durable human gates, issue/notify effects). Definitions
+Workflows are org-scoped, versioned orchestrations (agent steps, System One decision nodes, scripts,
+sandboxed JS transforms, branches, parallel/foreach/loop, subflows, durable human gates,
+issue/notify effects). A `decision` node returns calibrated boolean/choice/score/box answers with
+confidence — no prompt/tools/permissions; use it for triage/judge gates and `agent` for generated
+text, reasoning or tool work. Definitions
 are drafted, validated and published as immutable versions; runs are durable and asynchronous
 (parallel agent steps, pauses, retries, amendments to unstarted parts). Agents author and operate
 them with the `workflow_*` tools (`workflow_list/get/create/update/validate/publish/archive/run/

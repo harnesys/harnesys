@@ -1,0 +1,293 @@
+{
+  "name": "Confidence-gated human escalation",
+  "description": "A System One decision node judges a submission with boolean and score questions; confident approve/reject decisions finish automatically and low-confidence or uncertain results pause on a durable human question. Uses the org decision model and needs no placeholder agents.",
+  "tags": [
+    "decision",
+    "confidence",
+    "human",
+    "escalation"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Confidence-gated human escalation",
+      "description": "Escalate low-confidence decision results to a durable human question before accepting a verdict.",
+      "tags": [
+        "decision",
+        "confidence",
+        "human",
+        "escalation"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "submission": {
+          "type": "string",
+          "description": "Submission text to judge."
+        },
+        "minConfidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Minimum decision confidence required to accept the verdict without a human."
+        }
+      },
+      "required": [
+        "submission",
+        "minConfidence"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "approved",
+            "rejected"
+          ]
+        },
+        "handledBy": {
+          "type": "string",
+          "enum": [
+            "decision",
+            "human"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "status",
+        "handledBy",
+        "confidence"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "judge",
+        "title": "Decision judge"
+      },
+      {
+        "id": "review",
+        "title": "Human review"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "judge",
+          "type": "decision",
+          "phase": "judge",
+          "label": "Judge submission",
+          "state": "Review the submission and decide whether it should be approved.\n\nSubmission:\n{{ inputs.submission }}",
+          "questions": {
+            "approve": {
+              "type": "boolean",
+              "instructions": "Should this submission be approved?",
+              "criteria": {
+                "true": "Meets all quality and policy requirements.",
+                "false": "Fails a requirement or looks risky."
+              }
+            },
+            "quality": {
+              "type": "score",
+              "instructions": "Rate the quality of the submission.",
+              "criteria": [
+                "poor: incomplete or low effort",
+                "acceptable: usable with minor gaps",
+                "strong: complete, clear and well supported"
+              ]
+            }
+          }
+        },
+        {
+          "id": "gate",
+          "type": "branch",
+          "phase": "judge",
+          "label": "Confidence gate",
+          "cases": [
+            {
+              "id": "confident_approve",
+              "when": "steps.judge.output.answers.approve.probability >= 0.7 && steps.judge.output.confidence.approve >= inputs.minConfidence",
+              "label": "Confident approve"
+            },
+            {
+              "id": "confident_reject",
+              "when": "steps.judge.output.answers.approve.probability <= 0.3 && steps.judge.output.confidence.approve >= inputs.minConfidence",
+              "label": "Confident reject"
+            }
+          ],
+          "default": {
+            "label": "Low confidence: escalate to a human"
+          }
+        },
+        {
+          "id": "review",
+          "type": "human",
+          "phase": "review",
+          "label": "Human review",
+          "kind": "question",
+          "title": "Low-confidence decision needs review",
+          "prompt": "Submission: {{ inputs.submission }}\nJudge result: {{ steps.judge.output }}\nChoose approve or reject.",
+          "options": [
+            "approve",
+            "reject"
+          ],
+          "assignee": {
+            "initiator": true
+          },
+          "timeoutMs": 86400000,
+          "onTimeout": "cancel"
+        },
+        {
+          "id": "human_route",
+          "type": "branch",
+          "phase": "review",
+          "label": "Route human answer",
+          "cases": [
+            {
+              "id": "approve",
+              "when": "steps.review.output.answer === 'approve'",
+              "label": "Approved by human"
+            },
+            {
+              "id": "reject",
+              "when": "steps.review.output.answer === 'reject'",
+              "label": "Rejected by human"
+            }
+          ],
+          "default": {
+            "label": "Unexpected human answer"
+          }
+        },
+        {
+          "id": "done_approved",
+          "type": "end",
+          "output": {
+            "status": "approved",
+            "handledBy": "decision",
+            "confidence": "{{ steps.judge.output.confidence.approve }}"
+          }
+        },
+        {
+          "id": "done_rejected",
+          "type": "end",
+          "output": {
+            "status": "rejected",
+            "handledBy": "decision",
+            "confidence": "{{ steps.judge.output.confidence.approve }}"
+          }
+        },
+        {
+          "id": "done_escalated_approved",
+          "type": "end",
+          "output": {
+            "status": "approved",
+            "handledBy": "human",
+            "confidence": "{{ steps.judge.output.confidence.approve }}"
+          }
+        },
+        {
+          "id": "done_escalated_rejected",
+          "type": "end",
+          "output": {
+            "status": "rejected",
+            "handledBy": "human",
+            "confidence": "{{ steps.judge.output.confidence.approve }}"
+          }
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "decision_failed",
+          "message": "Decision judge failed for the submission"
+        },
+        {
+          "id": "review_failed",
+          "type": "fail",
+          "code": "internal_error",
+          "message": "Human review failed for the submission"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "judge"
+        },
+        {
+          "id": "e2",
+          "from": "judge",
+          "fromHandle": "out",
+          "to": "gate"
+        },
+        {
+          "id": "e3",
+          "from": "judge",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e4",
+          "from": "gate",
+          "fromHandle": "case:confident_approve",
+          "to": "done_approved"
+        },
+        {
+          "id": "e5",
+          "from": "gate",
+          "fromHandle": "case:confident_reject",
+          "to": "done_rejected"
+        },
+        {
+          "id": "e6",
+          "from": "gate",
+          "fromHandle": "default",
+          "to": "review"
+        },
+        {
+          "id": "e7",
+          "from": "review",
+          "fromHandle": "out",
+          "to": "human_route"
+        },
+        {
+          "id": "e8",
+          "from": "review",
+          "fromHandle": "error",
+          "to": "review_failed"
+        },
+        {
+          "id": "e9",
+          "from": "human_route",
+          "fromHandle": "case:approve",
+          "to": "done_escalated_approved"
+        },
+        {
+          "id": "e10",
+          "from": "human_route",
+          "fromHandle": "case:reject",
+          "to": "done_escalated_rejected"
+        },
+        {
+          "id": "e11",
+          "from": "human_route",
+          "fromHandle": "default",
+          "to": "review_failed"
+        }
+      ]
+    }
+  }
+}

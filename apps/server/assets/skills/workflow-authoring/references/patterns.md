@@ -97,7 +97,52 @@ steps.gate.output.decision (approval) -> ...`
 - Do not use `ask_user` or run-scoped approvals in `agent` steps — they are removed/forbidden in
   workflow agents. Reference: `human-approval-gate.json`.
 
-## 9. Subflow
+## 9. Decision nodes (System One)
+
+A `decision` node is a leaf step (handles `out`/`error`) that runs a System One decision model
+with `state` (text or JSON, templates rendered) and 1..16 questions of type `boolean` (probability),
+`choice` (winning key + probabilities), `score` (expected level index) or `box` (normalized box on
+exactly one image). It needs no `agentId`, prompt, tools or permissions, returns calibrated
+probabilities/confidence instead of prose, counts as one step (not an `agentCalls`) and is not an
+effect node. Read `steps.<id>.output.answers.<qid>.choice|probability|score|box`,
+`steps.<id>.output.confidence.<qid>` and `steps.<id>.output.legend.<qid>.<key>` in expressions.
+Omit `model` to use the org default decision model (preflight warns `decision_model_default`).
+
+- **Triage/classification gate before expensive agents.** Classify with `choice` + `boolean` +
+  `score`, then `branch` on the choice **and** confidence so only confident, low-risk requests reach
+  an `agent` step; the rest go to a cheap end/queue or human. Example:
+  `when: "steps.triage.output.answers.route.choice === 'urgent' && steps.triage.output.confidence.route >= 0.7 && steps.triage.output.answers.needs_review.probability <= 0.5"`.
+  Reference: `decision-triage-gate.json`.
+- **Confidence-gated human escalation.** Route uncertain results to a durable `human` node
+  (`question` or `approval`) instead of guessing:
+  `when: "steps.judge.output.confidence.approve < inputs.minConfidence || (steps.judge.output.answers.approve.probability > 0.3 && steps.judge.output.answers.approve.probability < 0.7)"`
+  then branch on `steps.review.output.answer` (question) or `.decision` (approval), with a
+  `default` edge to a `fail`/handler. Reference: `confidence-human-escalation.json`.
+- **Judge/refine loop.** Put a refining `agent`/`script` and a judge `decision` (boolean
+  `passed`/score `quality`) in a `loop` body; stop with `until:
+  "steps.judge.output.answers.passed.probability >= 0.8 || iteration + 1 >= inputs.maxRounds"` plus
+  `maxIterations`; connect both `done` and `exhausted` to a branch that checks the final score and
+  reports pass/fail honestly. Validate the judge still references the latest body step output.
+- **Parallel arbitration / choose best.** After a `parallel` or `foreach` produces candidates, a
+  `decision` arbitrates: use a `choice` with static option keys when candidate ids are known, or
+  `score` criteria with a fixed rubric (e.g. correctness/readability) and pick the best in a
+  `transform`; branch on `steps.arbiter.output.answers.winner.choice`. Keep `branch` cases few and
+  always connect `default`.
+- **Foreach filter/sort.** Inside a `foreach` body, add a `decision` filter (`boolean keep`,
+  optional `score quality`) and have the body `end.output` emit
+  `{ "keep": "{{ steps.filter.output.answers.keep.probability }}", "quality":
+  "{{ steps.filter.output.answers.quality.score }}", "item": "{{ item }}" }`; then a `transform`
+  filters by `keep` threshold and sorts by `quality`. Count fan-out cost: each item still costs
+  one decision step (preflight marks cost unknown and requires confirmation).
+- **When NOT to use `decision`.** If the step must generate text/reasoning, call tools, read
+  files, run commands or perform effects, use `agent` (or `script`) — a decision returns only
+  probabilities/choices/scores/boxes and has no tools or permissions. `decision` is a graph node:
+  never try to call it from a `transform`, `branch` expression or `script` (the sandbox has no
+  model/I/O; validation/model execution cannot happen there). For a judgment inside an agent step,
+  use the `decision` pack `decide` tool (same four question types, static model, ≤16 questions,
+  images as data URLs), not a workflow node.
+
+## 10. Subflow
 
 `subflow { workflowId, versionId?, inputs }` calls an already-published workflow; the boundary is
 validated by its `inputs`/`outputs` schemas. Pin `versionId` when reproducibility matters; omitted
@@ -105,7 +150,7 @@ resolves the active published version at start. Depth limit is 8; cancel cascade
 Subflows are not in the bundled templates (they need a real target workflow id) — add one only
 after `workflow_list` confirms the published id.
 
-## 10. Triggers and platform events
+## 11. Triggers and platform events
 
 A workflow spec has no trigger fields. To run a published workflow on a schedule, webhook or event,
 create an automation with `automation_create` (or `automation_update`) and `targetKind: "workflow"`:
@@ -124,7 +169,15 @@ config fields.
   input schema.
 - **Prompt-driven control flow.** `branch` conditions only see data; an agent without
   `outputSchema` returns prose that cannot be referenced reliably. Always validate structured
-  results.
+  results. Use a `decision` node for cheap calibrated classification/judgment gates instead of an
+  agent call that only picks a label.
+- **Decision for prose, tools or effects.** A `decision` node generates no text, calls no tools and
+  has no permissions; use `agent` for generation, reasoning, tool use or file/command work. Do not
+  call a decision from `transform`/`branch`/`script` (those cannot model-call); inside an agent use
+  the decision pack `decide` tool.
+- **Box question without exactly one image.** Any `box` question requires
+  `images` to contain exactly one PNG/JPEG base64 data URL (or a template rendering to one); the
+  schema rejects 0 or >1 images (`schema_invalid` on `images`).
 - **Putting expressions in `{{ }}`.** `{{ inputs.n + 1 }}` is rejected (`template_expression_invalid`);
   compute in a `transform` or expression field.
 - **Forward/sibling references.** Referencing a step that does not dominate the current node fails

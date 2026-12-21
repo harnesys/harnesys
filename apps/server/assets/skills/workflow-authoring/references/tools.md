@@ -56,8 +56,9 @@ agents_list (agent ids) ─┘                                       │
 - Returns `{ valid, issues }`; each issue has `path`, `code`, `message`, `severity` (`error`|
   `warning`), optional `nodeId` and `action`. `valid: true` means no errors; fix warnings such as
   `branch_no_default` too.
-- Pure: writes nothing, uses the same CORE validation as create/update/publish. Use it after every
-  spec edit.
+- Checks graph/handles/references/templates/decision questions & images (1..16 questions, box needs
+  exactly one image)/JSON Schema/limits. Pure: writes nothing, uses the same CORE validation as
+  create/update/publish. Use it after every spec edit.
 
 ### `workflow_publish`
 - Input: `{ workflowId, spec?, changeNote? }` — publish the current draft, or validate+publish a
@@ -78,8 +79,9 @@ agents_list (agent ids) ─┘                                       │
 - Returns `{ run }` immediately (status `queued`/`running`...). It is asynchronous: observe with
   `workflow_status`/`workflow_events`, intervene with `workflow_control`/`workflow_step_retry`.
 - Pass `idempotencyKey` when retrying this call to avoid duplicate runs.
-- **Confirmation.** Runs with agent/script steps (or other preflight thresholds) are refused until
-  confirmed: without `confirm: true` the call fails with `confirmation_required` and `details`
+- **Confirmation.** Runs with agent/script/decision steps (or other preflight thresholds) are
+  refused until confirmed: without `confirm: true` the call fails with `confirmation_required` and
+  `details`
   containing `confirmationRequired: true`, `workflowId`, `steps`, `agentCalls`, `scripts` and
   `warnings`. Show that plan to the user, ask for explicit confirmation, and only then retry
   `workflow_run` with `confirm: true` (keep the same `idempotencyKey`). Never pass `confirm: true`
@@ -97,8 +99,10 @@ agents_list (agent ids) ─┘                                       │
     timeout`), `outcome` (`completed|failed|cancelled|timeout`), `outputs`, `verdict`, `usage
     {usd,tokens,steps,agentCalls,cacheReadTokens,cacheWriteTokens}`, `budget`, `stopReason`,
     `errorCode`, `error`, `waitingReason`, `origin`, `initiator`, timestamps.
-  - `steps`: `nodeId`, `nodeType`, `pathKey`, `status` (`queued|running|waiting|waiting_capacity|ok|
-    failed|skipped|cancelled|indeterminate`), `currentAttempt`, `inputHash`, `input`, `output`,
+  - `steps`: `nodeId`, `nodeType` (includes `decision`), `pathKey`, `status`
+    (`queued|running|waiting|waiting_capacity|ok|failed|skipped|cancelled|indeterminate`),
+    `currentAttempt`, `inputHash`, `input`, `output` (for decision: `{ answers, confidence,
+    legend, usage, warnings, modelId?, model? }`),
     `artifactRefs`, `error`, `attempts[]` (`attempt`, `status`, `error`, `stallReason`, `childRunId`,
     `childThreadId`, `childWorkflowRunId`, `scriptRunId`, `humanTaskId`, `costUsd`, `tokens`,
     `cacheReadTokens`, `cacheWriteTokens`, `durationMs`).
@@ -145,7 +149,8 @@ agents_list (agent ids) ─┘                                       │
   spec, createdBy?, createdAt?, updatedAt? }`. Bundled ids are prefixed with `bundled:`:
   `bundled:audit-and-verify`, `bundled:fix-until-check`, `bundled:parallel-files-worktree`,
   `bundled:review-changes`, `bundled:research-cross-check`, `bundled:flaky-test-hunt`,
-  `bundled:deep-research`, `bundled:human-approval-gate`, `bundled:pipeline-script-gate`. Template
+  `bundled:deep-research`, `bundled:human-approval-gate`, `bundled:pipeline-script-gate`,
+  `bundled:decision-triage-gate`, `bundled:confidence-human-escalation`. Template
   specs use placeholder agent ids `11111111-1111-4111-8111-111111111101..108`.
 
 ### `workflow_template_instantiate`

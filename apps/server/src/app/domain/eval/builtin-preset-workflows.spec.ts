@@ -34,10 +34,10 @@ describe('builtin workflows eval preset', () => {
     expect(parsed.requirements.tools).toEqual(EXPECTED_TOOLS);
   });
 
-  test('contains 10-15 unique cases with deterministic criteria and limits', () => {
+  test('contains 10-25 unique cases with deterministic criteria and limits', () => {
     const parsed = EvalSuiteDefinitionSchema.parse(WORKFLOWS_EVAL_PRESET_DEFINITION.definition);
     expect(parsed.cases.length).toBeGreaterThanOrEqual(10);
-    expect(parsed.cases.length).toBeLessThanOrEqual(15);
+    expect(parsed.cases.length).toBeLessThanOrEqual(25);
     const ids = parsed.cases.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const item of parsed.cases) {
@@ -53,11 +53,11 @@ describe('builtin workflows eval preset', () => {
   test('covers authoring, validation, runs, control, retry, human and negative cases', () => {
     const parsed = EvalSuiteDefinitionSchema.parse(WORKFLOWS_EVAL_PRESET_DEFINITION.definition);
     const tags = new Set(parsed.cases.flatMap((item) => item.tags));
-    for (const tag of ['authoring', 'validation', 'templates', 'run', 'control', 'retry', 'human', 'negative', 'transfer', 'lifecycle']) {
+    for (const tag of ['authoring', 'validation', 'templates', 'run', 'control', 'retry', 'human', 'negative', 'transfer', 'lifecycle', 'decision']) {
       expect(tags.has(tag)).toBe(true);
     }
     const negative = parsed.cases.filter((item) => item.tags.includes('negative'));
-    expect(negative.length).toBeGreaterThanOrEqual(4);
+    expect(negative.length).toBeGreaterThanOrEqual(6);
     const allCriteriaText = parsed.cases
       .flatMap((item) => item.criteria)
       .filter((criterion) => criterion.kind === 'text_contains')
@@ -78,6 +78,14 @@ describe('builtin workflows eval preset', () => {
       'agentMapping',
       'workflow_archive',
       'targetKind',
+      'decision',
+      'confidence',
+      'probability',
+      'legend',
+      'schema_invalid',
+      'decide',
+      'transform',
+      'foreach',
     ]) {
       expect(allCriteriaText).toContain(needle);
     }
