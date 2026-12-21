@@ -97,7 +97,7 @@ export function ProjectRail({
             );
           })}
         </nav>
-        <RailFooter />
+        <RailFooter labeled={labeled} />
       </aside>
       {open && activeId && activeParts ? (
         <>

@@ -9,7 +9,13 @@ import { SidebarSectionsConfig, SidebarSectionsVisibility } from '@/widgets/proj
 
 const FOOTER_ICON_CLASS = 'size-7 justify-center p-0';
 
-export function RailFooter({ assistant = false }: { assistant?: boolean }) {
+export function RailFooter({
+  assistant = false,
+  labeled = false,
+}: {
+  assistant?: boolean;
+  labeled?: boolean;
+}) {
   return (
     <div className="flex shrink-0 flex-col items-center gap-1.5 p-2" data-testid="rail-footer">
       {assistant ? (
@@ -18,15 +24,16 @@ export function RailFooter({ assistant = false }: { assistant?: boolean }) {
       <SidebarSectionsVisibility className={FOOTER_ICON_CLASS} />
       <SidebarSectionsConfig className={FOOTER_ICON_CLASS} />
       <ShortcutsButton />
-      <AccountAvatarButton />
+      <AccountAvatarButton labeled={labeled} />
     </div>
   );
 }
 
-function AccountAvatarButton() {
+function AccountAvatarButton({ labeled = false }: { labeled?: boolean }) {
   const { openSettings } = useStudioNavigation();
   const { data: me } = useQuery(currentUserQuery());
   const label = me ? `${me.name} · Account` : 'Account';
+  const sizeClass = labeled ? 'size-8' : 'size-7';
   return (
     <button
       type="button"
@@ -34,7 +41,7 @@ function AccountAvatarButton() {
       aria-label="Open account settings"
       data-testid="rail-account"
       onClick={() => openSettings('account')}
-      className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+      className={`flex ${sizeClass} shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring`}
     >
       {me ? (
         <UserAvatar
@@ -43,7 +50,7 @@ function AccountAvatarButton() {
           src={me.avatar}
           color={me.color}
           size="md"
-          className="size-7"
+          className={sizeClass}
         />
       ) : (
         <UserRoundIcon className="size-4" />

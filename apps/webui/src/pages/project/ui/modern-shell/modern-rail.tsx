@@ -80,7 +80,7 @@ export function ModernRail({
             );
           })}
         </nav>
-        <RailFooter assistant />
+        <RailFooter assistant labeled={labeled} />
       </aside>
       {panelOpen && activeId && activeParts ? (
         <>
