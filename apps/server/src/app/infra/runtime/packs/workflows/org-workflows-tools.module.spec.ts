@@ -62,6 +62,7 @@ describe('OrgWorkflowsToolsModule DI registration', () => {
       expect(workflowToolsDeps()).toBe(port);
     } finally {
       await app.close();
+      expect(workflowToolsDeps()).toBeUndefined();
       for (const [key, value] of Object.entries(previousEnv)) {
         if (value === undefined) {
           delete process.env[key];

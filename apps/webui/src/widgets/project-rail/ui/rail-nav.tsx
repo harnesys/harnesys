@@ -69,7 +69,7 @@ export function RailNavButton({
         >
           <span className="flex items-center justify-center [&>svg]:size-4">{icon}</span>
           {labeled ? (
-            <span className="max-w-full truncate text-[8px] leading-[10px]">{label}</span>
+            <span className="max-w-full truncate text-[10px] leading-3">{label}</span>
           ) : null}
           {signal?.attention ? (
             <span
