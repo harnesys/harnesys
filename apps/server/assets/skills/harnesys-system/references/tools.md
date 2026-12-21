@@ -171,8 +171,8 @@ The system skill `automations` documents config field types, the gate matrix and
 ## Workflows
 
 Durable multi-step orchestrations: versioned definitions (WorkflowSpec JSON), async runs, steps
-(agent/script/transform/branch/parallel/foreach/loop/subflow/human/wait/issueOp/notify/note/fail),
-handles, validation and run control. No permission gate on the tools themselves; definition
+(agent/decision/script/transform/branch/parallel/foreach/loop/subflow/human/wait/issueOp/notify/note/fail),
+handles, validation and run control. `decision` is a System One calibrated judgment node (boolean/choice/score/box questions, no tools/permissions, not an agent; errors `decision_failed`/`decision_timeout`). No permission gate on the tools themselves; definition
 permissions, run confirmation policy and use-case checks apply at the call. Injects static pack
 guidance pointing at the `workflow-authoring` skill (spec contract, patterns, bundled templates,
 validation fixes); grant the skill in `skills` alongside the tools. Workflow agent steps always have
@@ -185,7 +185,7 @@ this pack, delegation, `agents` group, `ask_user`, `map` and `wait` removed by
 | `workflow_get` | Read one definition with activeVersion/draft; optional `versionId` returns that immutable version too. |
 | `workflow_create` | Create a draft definition from a WorkflowSpec (contract schema validated); validation errors return issues with path/nodeId/action. |
 | `workflow_update` | Patch name/description/tags and/or the draft spec of an existing definition (at least one field); published versions stay immutable. |
-| `workflow_validate` | Validate a candidate spec without saving (graph/handles/references/templates/JSON Schema/limits); returns `{ valid, issues[] }` with nodeId and action. |
+| `workflow_validate` | Validate a candidate spec without saving (graph/handles/references/templates, decision questions/images, JSON Schema, limits); returns `{ valid, issues[] }` with nodeId and action. |
 | `workflow_publish` | Publish a new immutable active version from the draft or a replacement spec; optional `changeNote`. |
 | `workflow_archive` | Archive a definition (default) or restore with `archived: false`; blocks new runs without stopping running ones. |
 | `workflow_run` | Start an async run from this thread (workflowId, versionId?, inputs, budget?, idempotencyKey?, confirm?); returns `{ run }` immediately. |
@@ -193,7 +193,7 @@ this pack, delegation, `agents` group, `ask_user`, `map` and `wait` removed by
 | `workflow_events` | Read the durable `workflow_events` journal in seq order (`fromSeq`, `limit` 1..500) with `nextFromSeq`. |
 | `workflow_control` | `pause`/`resume`/`stop`/`cancel`/`soft-stop` or `retry` a run (retry accepts stepPathKey/input/idempotencyKey; effects are never auto-retried). |
 | `workflow_step_retry` | Retry one step by `runId` + `stepPathKey` (input?, idempotencyKey?, restart?, reason?); returns `{ step, run }`. |
-| `workflow_templates_list` | List bundled/org templates with id, source, tags and spec; bundled ids are prefixed `bundled:` and include `bundled:audit-and-verify`, `bundled:fix-until-check`, `bundled:parallel-files-worktree`, `bundled:review-changes`, `bundled:research-cross-check`, `bundled:flaky-test-hunt`, `bundled:deep-research`, `bundled:human-approval-gate`, `bundled:pipeline-script-gate`. |
+| `workflow_templates_list` | List bundled/org templates with id, source, tags and spec; bundled ids are prefixed `bundled:` and include `bundled:audit-and-verify`, `bundled:fix-until-check`, `bundled:parallel-files-worktree`, `bundled:review-changes`, `bundled:research-cross-check`, `bundled:flaky-test-hunt`, `bundled:deep-research`, `bundled:human-approval-gate`, `bundled:pipeline-script-gate`, `bundled:decision-triage-gate`, `bundled:confidence-human-escalation`. |
 | `workflow_template_instantiate` | Create a draft definition from a template with optional name/slug/description/tags and `specOverride` (map placeholder agentIds). |
 | `workflow_export` | Export a definition with versions/dependencies as a portable `WorkflowExportDocument` (no secrets). |
 | `workflow_import` | Import a `WorkflowExportDocument` with optional `agentMapping`, `overwrite`; validates embedded specs before writing. |

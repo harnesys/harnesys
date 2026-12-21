@@ -1,15 +1,15 @@
 ---
 name: workflow-authoring
-description: Author, validate, publish and operate Harnesys Workflows with the workflow_* tools - WorkflowSpec JSON (nodes, edges, handles, expressions, templates, JSON Schemas), fan-out/loop/parallel/subflow/human-gate patterns, bundled templates, validation errors and run control.
-when_to_use: "Whenever the task asks to create, edit, validate, publish, run, pause/resume/stop/retry or debug a multi-step workflow, or to choose between a workflow, an issue board and agents. Load before calling workflow_create/workflow_update/workflow_validate/workflow_run or interpreting workflow validation/run errors."
+description: Author, validate, publish and operate Harnesys Workflows with the workflow_* tools - WorkflowSpec JSON (nodes, edges, handles, expressions, templates, JSON Schemas), System One decision nodes (triage/confidence-gated judgment), fan-out/loop/parallel/subflow/human-gate patterns, bundled templates, validation errors and run control.
+when_to_use: "Whenever the task asks to create, edit, validate, publish, run, pause/resume/stop/retry or debug a multi-step workflow, to add a decision/triage/judge node, or to choose between a workflow, an issue board and agents. Load before calling workflow_create/workflow_update/workflow_validate/workflow_run or interpreting workflow validation/run errors."
 ---
 
 # Workflow Authoring
 
-Workflows are durable, versioned multi-step orchestrations: agent steps, shell scripts, sandboxed
-JavaScript transforms, branches, parallel/foreach/loop containers, subflows, durable human gates,
-issue/notify effects. A workflow is defined by a `WorkflowSpec` JSON document (`schemaVersion: 1`)
-and run through immutable published versions.
+Workflows are durable, versioned multi-step orchestrations: agent steps, System One decision
+nodes, shell scripts, sandboxed JavaScript transforms, branches, parallel/foreach/loop containers,
+subflows, durable human gates, issue/notify effects. A workflow is defined by a `WorkflowSpec` JSON
+document (`schemaVersion: 1`) and run through immutable published versions.
 
 Use the `workflow_*` tools for authoring and operation. Use `automation_*` to attach a schedule,
 webhook or event trigger to a workflow (target `workflow`); triggers are not part of the spec.
@@ -23,8 +23,8 @@ only when the task needs it:
 |---|---|---|
 | `references/spec-reference.md` | Exact WorkflowSpec contract: meta/inputs/outputs/phases/budget, every node type and its fields, handles, expressions, templates, JSON Schema rules, limits, retries and errors | Writing or editing any spec, or checking a field name |
 | `references/tools.md` | Every `workflow_*` tool: inputs, outputs, lifecycle order, error codes and next actions | Choosing which tool to call or fixing a tool error |
-| `references/patterns.md` | Recipes: fan-out + outputSchema, fan-out/in (S1/S4), parallel worktree-per-item (S3), loop-until (S2/S6), FSM via loop+branch, parallel, subflow, human gate, wait, issueOp/notify, triggers, anti-patterns | Designing a workflow, not just translating a spec |
-| `references/templates.md` | The 9 bundled starter templates, their inputs/outputs/placeholder agent ids and how to instantiate/override them | A starter template fits, or the user asks what templates exist |
+| `references/patterns.md` | Recipes: fan-out + outputSchema, fan-out/in (S1/S4), parallel worktree-per-item (S3), loop-until (S2/S6), FSM via loop+branch, parallel, subflow, human gate, decision triage/human escalation/judge loop/filter patterns, wait, issueOp/notify, triggers, anti-patterns | Designing a workflow, not just translating a spec |
+| `references/templates.md` | The 11 bundled starter templates, their inputs/outputs/placeholder agent ids and how to instantiate/override them | A starter template fits, or the user asks what templates exist |
 | `references/troubleshooting.md` | Validation issue codes and fixes, runtime error/stop codes, control-state errors, effect/indeterminate semantics | `workflow_validate` or a tool returned issues/errors |
 
 ## Quick start
@@ -32,6 +32,8 @@ only when the task needs it:
 1. **Choose the surface.** Use a workflow when work fans out, loops until a check passes, waits on
    people/timers, returns typed data, or must be versioned/reusable. Use an issue board when cards
    and columns are the source of truth; use a single agent/delegation for one bounded request.
+   Inside a workflow, use a `decision` node for cheap calibrated classification/judgment gates and
+   an `agent` step when you need generated text, reasoning, tools or effects.
 2. **Inspect first.** `workflow_list` (existing definitions), `workflow_get { workflowId }`
    (activeVersion/draft/inputSchema), `workflow_templates_list` (starter specs), `agents_list`
    (exact agent ids for `agent` nodes). Never invent ids or input names.
@@ -108,6 +110,56 @@ only when the task needs it:
 
 (The agent id above is a placeholder; use a real id from `agents_list` or a template override.)
 
+## Decision nodes (System One) in brief
+
+A `decision` node answers calibrated questions about one shared `state` (text or JSON object, with
+`{{ ... }}` templates) instead of generating text. It is **not** an agent: no `agentId`, prompt,
+tools or permissions; handles `out`/`error`; not an effect node. Full contract, output shape and
+examples are in `references/spec-reference.md` (`### decision`); recipes in `references/patterns.md`.
+
+```json
+{
+  "id": "triage",
+  "type": "decision",
+  "state": { "request": "{{ inputs.request }}" },
+  "questions": {
+    "route": {
+      "type": "choice",
+      "instructions": "Choose how to handle the request.",
+      "criteria": { "urgent": "Blocks production", "normal": "Routine work", "ignore": "Spam" }
+    },
+    "risk": {
+      "type": "score",
+      "instructions": "Rate the risk of mishandling.",
+      "criteria": ["low", "medium", "high"]
+    },
+    "escalate": {
+      "type": "boolean",
+      "instructions": "Should a human review this?",
+      "criteria": { "true": "Ambiguous or risky", "false": "Clear and low risk" }
+    }
+  }
+}
+```
+
+- Question ids: `^[A-Za-z][A-Za-z0-9_-]{0,63}$`, 1..16 per node. Types: `boolean` (with optional
+  `criteria.true`/`criteria.false`), `choice` (non-empty `criteria` map optionKey → description,
+  1..50 keys), `score` (`criteria` ordered level array, 1..50), `box` (needs exactly one `images`
+  entry: base64 PNG/JPEG data URL or `{{ ... }}` template rendering to one). `images` max 16.
+- `model?` is `{ "provider": "...", "model": "..." }`; omit it for the org decision model (preflight
+  warns `decision_model_default`, cost is `cost_estimate_unknown`, and decision runs need
+  confirmation).
+- Branch/loop expressions read `steps.<id>.output.answers.<qid>.choice|probability|score|box`,
+  `steps.<id>.output.confidence.<qid>` and `steps.<id>.output.legend.<qid>.<key>`; e.g.
+  `steps.triage.output.answers.route.choice === 'urgent' && steps.triage.output.confidence.route >= 0.7`
+  or `steps.judge.output.answers.approve.probability > 0.6`. Route low confidence to a `human` node
+  when guessing is unacceptable.
+- Use it for triage gates before expensive agents, confidence-gated human escalation, judge/refine
+  loops, parallel arbitration, and foreach filter/sort. **Do not** use it when the step must write
+  text, reason with tools or perform effects — use `agent`. A `transform`/`branch`/`script` cannot
+  invoke a decision (it is a graph node; the sandbox has no model/I/O); inside an agent step use the
+  decision pack `decide` tool instead. Errors: `decision_failed`, `decision_timeout`.
+
 ## Ground rules
 
 - **No invented fields, types or handles.** The contract is `packages/contracts/src/workflows-*.ts`;
@@ -124,6 +176,10 @@ only when the task needs it:
   agent output is repaired up to 5 attempts and then fails with `agent_invalid_output` /
   `schema_repair_exhausted`. Always give structured outputs a strict schema and ask the model for
   JSON only.
+- **Decision nodes are not agents.** `decision` has no tools/permissions/prompt/agentId and returns
+  probabilities/choices/scores/boxes (`decision_failed`/`decision_timeout`); use `agent` for
+  generated text, reasoning, tools or effects. `decision` is a node, never callable from
+  `transform`/`branch`/`script`; inside an agent step use the decision pack `decide` tool.
 - **Effects are honest.** Completed steps never rerun. After an uncertain failure an effect step
   (`agent`, `script`, `issueOp`, `notify`) becomes `indeterminate` and is not auto-retried; retry
   explicitly with `workflow_step_retry` (or `workflow_control action:"retry"`) and an
@@ -160,4 +216,6 @@ only when the task needs it:
 | `confirmation_required` | Show `details` (`steps`, `agentCalls`, `scripts`, `warnings`) to the user, get explicit confirmation, then retry `workflow_run` with `confirm: true`. |
 | `policy_denied` | Report the permission/policy denial (e.g. workflows disabled); `confirm: true` does not override it; do not loop-retry. |
 | `agent_invalid_output` / `schema_repair_exhausted` | Tighten the node `outputSchema` / prompt ("Return ONLY JSON…"), then `workflow_step_retry` with the same output contract. |
+| `decision_failed` / `decision_timeout` | Decision model declined, errored or exceeded `timeoutMs`; check question criteria/state, add retry/error-edge, or route low confidence to a `human` step. |
+| `schema_invalid` on decision `images` | A `box` question requires exactly one image data URL (PNG/JPEG) or template in `images`; fix the node and re-run `workflow_validate`. |
 | `limit_max_agent_calls` / `limit_max_items` | Reduce fan-out `maxItems`, loop `maxIterations`, or batch the input; limits are named in the error. |

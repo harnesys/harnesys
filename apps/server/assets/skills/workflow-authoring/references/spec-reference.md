@@ -37,7 +37,8 @@ not change execution hashes.
   node has no `default` edge.
 - Limits: 1000 nodes per graph, 4096 nodes total across nested graphs, graph nesting 16, subflow
   depth 8, phases 50, branch cases 32, parallel branches 64, foreach `maxItems` ≤4096, loop
-  `maxIterations` ≤1000, `maxAgentCalls` 1000.
+  `maxIterations` ≤1000, `maxAgentCalls` 1000, decision questions 1..16, images ≤16 (exactly 1
+  with a `box` question), choice options/score levels 1..50.
 
 ## Node base fields (all nodes except where noted)
 
@@ -86,6 +87,100 @@ policy removes workflow/orchestration/delegation packs, the `agents` group, `ask
 `wait` from agent steps; human input only comes from `human` nodes. Output is validated locally
 against `outputSchema`; invalid output is repaired up to **5** attempts (`schema_repair_exhausted`),
 never silently accepted. Stall watchdog restarts up to **5** times.
+
+### `decision` (System One)
+Cheap calibrated judgment step. It is **not** an agent: no `agentId`, `prompt`, `tools` or
+`permissions`; it does not call tools and does not generate prose. Handles `out`/`error`; leaf
+step like any other (base `retry?`, `timeoutMs?`, `onError?`, `label?`, `phase?` apply). It is not
+an effect node (`indeterminate` does not apply). For judgments inside an agent step use the
+`decision` pack `decide` tool instead. A workflow can use `decision` inside any graph/body
+(`foreach` filters, `loop` judges, `parallel` arbiters), but a `transform`, `branch` expression or
+`script` cannot invoke a decision node — those are pure/deterministic.
+
+Fields:
+- `state` (required): non-empty string (≤100k chars) or non-empty JSON object. Both are rendered
+  as templates: `{{ inputs.x }}`, `{{ steps.id.output }}` in a string, or recursively in JSON
+  values (whole-template values keep raw JSON types, e.g. numbers/arrays).
+- `images?`: up to 16 entries; each is a base64 PNG/JPEG data URL
+  (`data:image/png;base64,...` or `data:image/jpeg;base64,...`, ≤2M chars) or a template that
+  renders to one, e.g. `"{{ inputs.image }}"`. A `box` question requires **exactly one** image.
+  Box support depends on the decision model.
+- `model?`: explicit `{ "provider": "...", "model": "..." }` (strict, both non-empty). Omit it to
+  use the org decision model or the first available decision model; preflight then warns
+  `decision_model_default`.
+- `questions` (required): 1..16 questions keyed by id matching `^[A-Za-z][A-Za-z0-9_-]{0,63}$`;
+  each `instructions` is a 1..4000 char template, criteria descriptions are 1..2000 char
+  templates. Four discriminated types:
+  - `boolean`: `{ "type": "boolean", "instructions": "...", "criteria"?: { "true"?: "...", "false"?: "..." } }`
+    — returns `P(true)` in `[0,1]`; if `criteria` is present it must define `true` and/or `false`.
+  - `choice`: `{ "type": "choice", "instructions": "...", "criteria": { "<optionKey>": "description" } }`
+    — 1..50 option keys matching `^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`; keys are static (never
+    templated), descriptions are templates.
+  - `score`: `{ "type": "score", "instructions": "...", "criteria": ["low", "medium", "high"] }`
+    — 1..50 ordered level descriptions (low → high); returns the expected 0-based level index
+    (may be fractional) plus a legend mapping `"0"`..`"N"` to descriptions.
+  - `box`: `{ "type": "box", "instructions": "..." }` — returns a normalized bounding box
+    `{ top, bottom, left, right }` in `[0,1]` fractions; requires exactly one image.
+
+Output shape (`steps.<id>.output`, contract `WorkflowDecisionOutputSchema`):
+```json
+{
+  "answers": {
+    "route": { "type": "choice", "choice": "urgent", "probabilities": { "urgent": 0.82, "normal": 0.18 } },
+    "escalate": { "type": "boolean", "probability": 0.2 },
+    "risk": { "type": "score", "score": 1.4, "probabilities": { "0": 0.05, "1": 0.5, "2": 0.45 }, "legend": { "0": "low", "1": "medium", "2": "high" } },
+    "location": { "type": "box", "box": { "top": 0.1, "bottom": 0.2, "left": 0.3, "right": 0.4 } }
+  },
+  "confidence": { "route": 0.86, "escalate": 0.9 },
+  "legend": { "risk": { "0": "low", "1": "medium", "2": "high" } },
+  "usage": { "inputTokens": 120, "outputTokens": 8, "totalTokens": 128, "cost": 0.0004 },
+  "warnings": [],
+  "modelId": "decider",
+  "model": { "provider": "openrouter", "model": "decider" }
+}
+```
+Read it in branch/loop/transform expressions (and data templates without operators):
+`steps.triage.output.answers.route.choice == 'urgent'`,
+`steps.triage.output.answers.route.probabilities?.urgent`,
+`steps.triage.output.answers.escalate.probability > 0.6`,
+`steps.triage.output.confidence.route >= 0.7`,
+`steps.triage.output.answers.risk.score < 1`,
+`steps.triage.output.legend.risk['1']`. Templates may bind the same paths as data references
+(`{{ steps.triage.output.answers.route.choice }}`, `{{ steps.triage.output.confidence.route }}`);
+put comparisons/arithmetic in expression fields (`when`, `until`, `while`) or a `transform`.
+
+Minimal decision node:
+```json
+{
+  "id": "triage",
+  "type": "decision",
+  "state": { "request": "{{ inputs.request }}" },
+  "questions": {
+    "route": {
+      "type": "choice",
+      "instructions": "Choose how to handle the request.",
+      "criteria": { "urgent": "Blocks production", "normal": "Routine work", "ignore": "Spam" }
+    },
+    "escalate": {
+      "type": "boolean",
+      "instructions": "Should a human review this?",
+      "criteria": { "true": "Ambiguous or risky", "false": "Clear and low risk" }
+    },
+    "risk": {
+      "type": "score",
+      "instructions": "Rate the risk of mishandling.",
+      "criteria": ["low", "medium", "high"]
+    }
+  }
+}
+```
+Failures: `decision_failed` (model declined/error/stalled) and `decision_timeout` (node
+`timeoutMs`); retries use the node `retry` policy like other leaf steps. Preflight counts one
+decision as one step (not an `agentCalls`), marks `costUsd` unknown (`cost_estimate_unknown`),
+warns `decision_model_default` when `model` is omitted, and runs with decision steps require
+confirmation (`confirmationRequired`). Box/image contract violations surface as `schema_invalid`
+on `graph.nodes.<i>.images` (e.g. "requires exactly one image in images"). Validation also checks
+templates in `state`, `images`, every `instructions` and criteria description.
 
 ### `script`
 `command` (template), `args?` (≤64, templates), `shell?` (`bash` default | `zsh` | `sh` |
@@ -183,7 +278,9 @@ Whole run context: `inputs`, `steps.<nodeId>.output`, `item`, `index`, `items` (
 
 - **Templates** (`{{ ... }}`) are data-only substitution, checked statically. Allowed inside:
   `agent.prompt`, `script.command/args/env/cwd`, `subflow.inputs`, `human.title/prompt`, `notify.title/text`,
-  `note.text`, `fail.message`, `end.output`, `issueOp.input`. A whole-value template
+  `note.text`, `fail.message`, `end.output`, `issueOp.input`, `decision.state` (string or recursive
+  JSON values), `decision.images`, and decision question `instructions`/criteria descriptions
+  (choice option keys are static). A whole-value template
   (`"{{ steps.x.output }}"`) preserves the raw JSON type; mixed templates stringify.
   No expressions inside `{{ }}` — `{{ inputs.a + 1 }}` is rejected.
 - **Expressions** are pure JS evaluated in the sandbox with the same globals: `when` (transform/branch),
@@ -219,6 +316,10 @@ success only; warnings are reported in the result). `merge` is not part of the i
 Compiled capabilities (`WorkflowVersion.capabilities`) collect `agents: [{ agentId, nodeIds }]`,
 `tools`, `usesScripts`, `usesIssueOps`, `usesNotify`, `usesHuman`, `usesWorktrees`, `usesSubflows`,
 `subflowWorkflowIds`. Preflight (`preflightWorkflow`) estimates steps/agent calls/cost ranges from
-the spec + inputs, lists agents/scripts, and warns about dynamic/large fan-out, unknown cost, invalid
-inputs and limit overflow. Effect nodes: `agent`, `script`, `issueOp`, `notify`; a failure with
-unknown effect outcome becomes `indeterminate` and requires an explicit retry with an idempotency key.
+the spec + inputs (including decision steps inside `foreach`/`loop`/`parallel`), lists
+agents/scripts, and warns about dynamic/large fan-out, unknown cost (`cost_estimate_unknown`,
+including decision steps whose token usage is not statically known), the default decision model
+(`decision_model_default`), invalid inputs and limit overflow. Runs with decision steps require
+confirmation (`confirmationRequired`). Effect nodes: `agent`, `script`, `issueOp`, `notify`; a
+failure with unknown effect outcome becomes `indeterminate` and requires an explicit retry with an
+idempotency key. `decision` is not an effect node and is not an agent call.

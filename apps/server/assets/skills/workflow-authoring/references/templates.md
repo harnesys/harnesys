@@ -18,7 +18,7 @@ contract-valid without org-specific ids. Map them to real agents from `agents_li
 | `11111111-1111-4111-8111-111111111105` | researcher / investigator | `research-cross-check`, `deep-research` |
 | `11111111-1111-4111-8111-111111111106` | synthesizer / reporter | `fix-until-check`, `review-changes`, `research-cross-check`, `flaky-test-hunt`, `deep-research`, `pipeline-script-gate` |
 | `11111111-1111-4111-8111-111111111107` | per-file worker | `parallel-files-worktree` |
-| `11111111-1111-4111-8111-111111111108` | planner / triager | `pipeline-script-gate` |
+| `11111111-1111-4111-8111-111111111108` | planner / triager | `pipeline-script-gate`, `decision-triage-gate` |
 
 Instantiate with a real mapping:
 
@@ -47,6 +47,8 @@ a **draft**; call `workflow_validate` then `workflow_publish` before `workflow_r
 | `bundled:deep-research` | Plan subquestions → foreach investigator + verifier → flatten transform → cited report | `topic`, `depth?` 1..5, `maxSubquestions?` 1..50 | `report`, `citations[]`, `unverified[]` |
 | `bundled:human-approval-gate` | Durable `human` approval step (24h timeout, `onTimeout:"cancel"`, initiator assignee) → branch approved/denied → end; unexpected decision fails | `title`, `summary` | `decision` (`approved`\|`denied`) |
 | `bundled:pipeline-script-gate` | Plan → implement → script gate (`onError:error-edge`) → branch pass → report / default → typed `script_failed` | `task`, `gateCommand` | `summary`, `gateDetails` |
+| `bundled:decision-triage-gate` | `decision` triage gate (choice `route` + boolean `needs_review` + score `risk`, object state template) → branch on choice + confidence → confident urgent runs agent (`...108`), ignore ends, normal/low-confidence goes to standard queue; decision error → `decision_failed` | `request` | `route` (`urgent`\|`normal`\|`ignore`), `confidence`, `summary` |
+| `bundled:confidence-human-escalation` | `decision` judge (boolean `approve` + score `quality`, string state template) → confidence gate → confident approve/reject ends, low confidence pauses on durable `human` question (24h, `onTimeout:"cancel"`) → branch approve/reject; no placeholder agents | `submission`, `minConfidence` (0..1) | `status` (`approved`\|`rejected`), `handledBy` (`decision`\|`human`), `confidence` |
 
 Notes:
 - `checkCommand`/`testCommand`/`gateCommand` scripts receive the workflow JSON stdin and must print
@@ -55,7 +57,14 @@ Notes:
   script `error` edge to the normalization/handler node where wired.
 - `foreach` `maxItems` in templates is deliberately below the 4096 hard limit so preflight max
   agent-call estimates stay under 1000. Raise it only after checking `preflight`/budget.
-- Templates never contain secrets, org ids or user ids; only `human-approval-gate` uses
-  `assignee: { initiator: true }` and needs no agent mapping.
+- Templates never contain secrets, org ids or user ids; only `human-approval-gate` and
+  `confidence-human-escalation` use `assignee: { initiator: true }` and need no agent mapping;
+  `decision-triage-gate` needs placeholder `...108` mapped for its urgent agent branch.
+- Decision templates omit `model` so they use the org default decision model (preflight warns
+  `decision_model_default`, marks cost unknown and requires confirmation); add explicit
+  `model: { provider, model }` when the org has no default or you need a specific decider. For a
+  `box` question, set exactly one `images` entry such as `["{{ inputs.image }}"]` where the input is
+  a PNG/JPEG base64 data URL.
 - Each template includes explicit `error` edges to a `fail` node (or handling transform) so failures
-  are typed (`agent_failed`, `script_failed`, `internal_error`) rather than silent.
+  are typed (`agent_failed`, `script_failed`, `decision_failed`, `internal_error`) rather than
+  silent.

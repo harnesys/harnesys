@@ -12,6 +12,8 @@ const TEMPLATES_DIR = resolve(
 
 const EXPECTED_SLUGS = [
   'audit-and-verify',
+  'confidence-human-escalation',
+  'decision-triage-gate',
   'deep-research',
   'fix-until-check',
   'flaky-test-hunt',
@@ -35,6 +37,8 @@ interface TemplateDoc {
 
 const SAMPLE_INPUTS: Record<string, Record<string, unknown>> = {
   'audit-and-verify': { target: 'src', focus: 'null/undefined bugs', concurrency: 4 },
+  'confidence-human-escalation': { submission: 'Patch adds tests', minConfidence: 0.7 },
+  'decision-triage-gate': { request: 'Production checkout is down' },
   'fix-until-check': { goal: 'Make tests pass', checkCommand: 'bun test', maxRounds: 3 },
   'parallel-files-worktree': {
     files: ['src/a.ts', 'src/b.ts'],
@@ -132,7 +136,7 @@ describe('bundled workflow templates', () => {
           known: true,
         });
       }
-      if (slug === 'human-approval-gate') {
+      if (slug === 'human-approval-gate' || slug === 'confidence-human-escalation') {
         expect(agentIds).toEqual([]);
       } else {
         expect(agentIds.length).toBeGreaterThan(0);
@@ -147,5 +151,38 @@ describe('bundled workflow templates', () => {
     const human = templates.find((entry) => entry.slug === 'human-approval-gate');
     const humanSpec = WorkflowSpecSchema.parse(human?.doc.spec);
     expect(humanSpec.graph.nodes.some((node) => node.type === 'human')).toBe(true);
+  });
+
+  test('decision templates branch on decision answers/confidence and escalate low confidence to a human', () => {
+    const triage = readTemplates().find((entry) => entry.slug === 'decision-triage-gate');
+    const triageSpec = WorkflowSpecSchema.parse(triage?.doc.spec);
+    const triageDecision = triageSpec.graph.nodes.find((node) => node.type === 'decision');
+    expect(triageDecision?.type).toBe('decision');
+    if (triageDecision?.type === 'decision') {
+      expect(Object.keys(triageDecision.questions).length).toBeGreaterThanOrEqual(3);
+      expect(triageDecision.questions.route?.type).toBe('choice');
+      expect(triageDecision.questions.needs_review?.type).toBe('boolean');
+      expect(triageDecision.questions.risk?.type).toBe('score');
+    }
+    const triageBranch = triageSpec.graph.nodes.find((node) => node.type === 'branch');
+    expect(
+      triageBranch?.type === 'branch' &&
+        triageBranch.cases.some((entry) => entry.when.includes('confidence.route')),
+    ).toBe(true);
+
+    const escalation = readTemplates().find(
+      (entry) => entry.slug === 'confidence-human-escalation',
+    );
+    const escalationSpec = WorkflowSpecSchema.parse(escalation?.doc.spec);
+    const judge = escalationSpec.graph.nodes.find((node) => node.type === 'decision');
+    expect(judge?.type === 'decision' && judge.questions.approve?.type).toBe('boolean');
+    expect(judge?.type === 'decision' && judge.questions.quality?.type).toBe('score');
+    const review = escalationSpec.graph.nodes.find((node) => node.type === 'human');
+    expect(review?.type === 'human' && review.kind).toBe('question');
+    const gate = escalationSpec.graph.nodes.find((node) => node.type === 'branch');
+    expect(
+      gate?.type === 'branch' &&
+        gate.cases.every((entry) => entry.when.includes('steps.judge.output.confidence')),
+    ).toBe(true);
   });
 });

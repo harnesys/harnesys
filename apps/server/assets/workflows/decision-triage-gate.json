@@ -1,0 +1,248 @@
+{
+  "name": "Decision triage gate",
+  "description": "Classify an incoming request with a System One decision node (choice + boolean + score questions) before any expensive agent runs; route only confident urgent requests to a placeholder agent 11111111-1111-4111-8111-111111111108 and send normal or low-confidence requests to the standard queue. No model is set: the org decision model is used.",
+  "tags": [
+    "decision",
+    "triage",
+    "gate",
+    "classification"
+  ],
+  "spec": {
+    "schemaVersion": 1,
+    "meta": {
+      "name": "Decision triage gate",
+      "description": "Route requests by a calibrated decision-node classification and confidence before spending an agent call.",
+      "tags": [
+        "decision",
+        "triage",
+        "gate"
+      ]
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "type": "string",
+          "description": "Incoming request text to classify and route."
+        }
+      },
+      "required": [
+        "request"
+      ],
+      "additionalProperties": false
+    },
+    "outputs": {
+      "type": "object",
+      "properties": {
+        "route": {
+          "type": "string",
+          "enum": [
+            "urgent",
+            "normal",
+            "ignore"
+          ]
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "route",
+        "confidence",
+        "summary"
+      ],
+      "additionalProperties": false
+    },
+    "phases": [
+      {
+        "id": "triage",
+        "title": "Decision triage"
+      },
+      {
+        "id": "handle",
+        "title": "Route request"
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "start",
+          "type": "start"
+        },
+        {
+          "id": "triage",
+          "type": "decision",
+          "phase": "triage",
+          "label": "Classify request",
+          "state": {
+            "request": "{{ inputs.request }}"
+          },
+          "questions": {
+            "route": {
+              "type": "choice",
+              "instructions": "Choose how this request should be handled.",
+              "criteria": {
+                "urgent": "Requires immediate expert action or blocks production.",
+                "normal": "Routine work that can wait in the standard queue.",
+                "ignore": "Spam, duplicate or off-topic request."
+              }
+            },
+            "needs_review": {
+              "type": "boolean",
+              "instructions": "Would a human reviewer disagree with the classification?",
+              "criteria": {
+                "true": "Ambiguous, high-risk or policy-sensitive request.",
+                "false": "Clear, low-risk request."
+              }
+            },
+            "risk": {
+              "type": "score",
+              "instructions": "Rate the risk of mishandling this request.",
+              "criteria": [
+                "low: reversible and internal",
+                "medium: user-visible impact",
+                "high: production or security impact"
+              ]
+            }
+          }
+        },
+        {
+          "id": "route",
+          "type": "branch",
+          "phase": "triage",
+          "label": "Route by choice and confidence",
+          "cases": [
+            {
+              "id": "urgent",
+              "when": "steps.triage.output.answers.route.choice === 'urgent' && steps.triage.output.confidence.route >= 0.7 && steps.triage.output.answers.needs_review.probability <= 0.5",
+              "label": "Confident urgent request"
+            },
+            {
+              "id": "ignore",
+              "when": "steps.triage.output.answers.route.choice === 'ignore' && steps.triage.output.confidence.route >= 0.7 && steps.triage.output.answers.risk.score < 1",
+              "label": "Confident ignore"
+            }
+          ],
+          "default": {
+            "label": "Normal or low-confidence request"
+          }
+        },
+        {
+          "id": "urgent_plan",
+          "type": "agent",
+          "phase": "handle",
+          "label": "Plan urgent response",
+          "agentId": "11111111-1111-4111-8111-111111111108",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "summary": {
+                "type": "string"
+              },
+              "actions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "summary",
+              "actions"
+            ],
+            "additionalProperties": false
+          },
+          "prompt": "An urgent request passed the triage gate.\nRequest: {{ inputs.request }}\nTriage decision: {{ steps.triage.output }}\nReturn ONLY JSON {\"summary\":\"...\",\"actions\":[\"...\"]} with the immediate response plan."
+        },
+        {
+          "id": "done_urgent",
+          "type": "end",
+          "output": {
+            "route": "urgent",
+            "confidence": "{{ steps.triage.output.confidence.route }}",
+            "summary": "{{ steps.urgent_plan.output.summary }}"
+          }
+        },
+        {
+          "id": "done_normal",
+          "type": "end",
+          "output": {
+            "route": "normal",
+            "confidence": "{{ steps.triage.output.confidence.route }}",
+            "summary": "Routed to the standard queue (confidence {{ steps.triage.output.confidence.route }})."
+          }
+        },
+        {
+          "id": "done_ignore",
+          "type": "end",
+          "output": {
+            "route": "ignore",
+            "confidence": "{{ steps.triage.output.confidence.route }}",
+            "summary": "Ignored as a low-value request."
+          }
+        },
+        {
+          "id": "failed",
+          "type": "fail",
+          "code": "decision_failed",
+          "message": "Triage decision failed for the request"
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "from": "start",
+          "fromHandle": "out",
+          "to": "triage"
+        },
+        {
+          "id": "e2",
+          "from": "triage",
+          "fromHandle": "out",
+          "to": "route"
+        },
+        {
+          "id": "e3",
+          "from": "triage",
+          "fromHandle": "error",
+          "to": "failed"
+        },
+        {
+          "id": "e4",
+          "from": "route",
+          "fromHandle": "case:urgent",
+          "to": "urgent_plan"
+        },
+        {
+          "id": "e5",
+          "from": "route",
+          "fromHandle": "case:ignore",
+          "to": "done_ignore"
+        },
+        {
+          "id": "e6",
+          "from": "route",
+          "fromHandle": "default",
+          "to": "done_normal"
+        },
+        {
+          "id": "e7",
+          "from": "urgent_plan",
+          "fromHandle": "out",
+          "to": "done_urgent"
+        },
+        {
+          "id": "e8",
+          "from": "urgent_plan",
+          "fromHandle": "error",
+          "to": "failed"
+        }
+      ]
+    }
+  }
+}

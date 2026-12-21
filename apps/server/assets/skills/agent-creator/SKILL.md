@@ -68,7 +68,8 @@ Gotchas that bite most often:
 ### When to grant the `workflows` pack
 
 `workflow_*` tools are the agent surface for Harnesys Workflows (durable multi-step orchestrations:
-agent steps, scripts, sandboxed transforms, branches, parallel/foreach/loop, subflows, human gates).
+agent steps, System One decision nodes, scripts, sandboxed transforms, branches, parallel/foreach/loop,
+subflows, human gates).
 Grant them only to an agent that should **author and/or operate** workflows, and attach the
 `workflow-authoring` skill in `skills` so it can load the spec contract, patterns and templates.
 

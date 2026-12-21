@@ -7,7 +7,8 @@ fix `branch_no_default` warnings. Re-run `workflow_validate` until `{ valid: tru
 
 | Code | Cause | Fix |
 |---|---|---|
-| `schema_invalid` | Contract Zod validation failed (missing required field, bad enum/id, wrong type). | Read `path` (e.g. `graph.nodes.2.outputSchema`) and the message; fields are listed in `spec-reference.md`. |
+| `schema_invalid` | Contract Zod validation failed (missing required field, bad enum/id, wrong type). | Read `path` (e.g. `graph.nodes.2.outputSchema`, `graph.nodes.1.images`) and the message; fields are listed in `spec-reference.md`. |
+| `schema_invalid` on decision `questions` / `images` | Empty or >16 questions, choice criteria empty/>50 options, score criteria empty/>50 levels, boolean criteria without `true`/`false`, non-PNG/JPEG image or box without exactly one image (`decision node with a box question requires exactly one image in images`). | Fix `questions` (1..16) and `images` (base64 PNG/JPEG data URL or template; exactly 1 when a `box` question is present), then `workflow_validate`. |
 | `schema_contradiction` / `schema_dialect` / `schema_*` | JSON Schema bounds conflict, required missing from properties with `additionalProperties:false`, enum/const mismatch, non-2020-12 `$schema`. | Use draft 2020-12; make `required` a subset of declared properties; fix min/max bounds. |
 | `duplicate_node_id` / `duplicate_edge_id` / `duplicate_branch_case` / `duplicate_parallel_branch` | Ids repeat in one graph/container. | Use unique lowercase slug ids. |
 | `start_count` / `end_count` / `start_has_incoming` | Graph/body lacks exactly one start or an end, or an edge targets start. | Every graph and container body needs one `start`, at least one `end`, and no incoming edge to start. |
@@ -22,7 +23,7 @@ fix `branch_no_default` warnings. Re-run `workflow_validate` until `{ valid: tru
 | `step_reference_not_preceding` / `unknown_step_reference` | `steps.<id>` is not guaranteed executed before the node (forward/self/sibling branch). | Reference only dominating/outer steps; pass data through container output. |
 | `steps_reference_missing_node` / `dynamic_step_reference` | `steps` used without an id or with `steps[expr]`. | Use static `steps.<nodeId>.output.field`. |
 | `scope_variable_unavailable` | `item`/`index`/`items` outside foreach, or `iteration` outside loop. | Move the expression into the container body/condition or reference an outer input. |
-| `template_syntax` / `template_expression_invalid` / `template_reference_unknown` | `{{ }}` malformed, expression/arithmetic inside template, unknown root. | Templates allow only data references `inputs/steps/item/index/items/iteration` (e.g. `{{ steps.x.output.y }}`); compute in a transform or expression field. |
+| `template_syntax` / `template_expression_invalid` / `template_reference_unknown` | `{{ }}` malformed, expression/arithmetic inside template, unknown root. Also reported for paths in decision `state` (string or JSON), `images`, `questions.<id>.instructions` and criteria descriptions. | Templates allow only data references `inputs/steps/item/index/items/iteration` (e.g. `{{ steps.x.output.y }}`); compute in a transform or expression field. Choice option keys are static and never templated. |
 | `loop_missing_condition` | Loop has neither `until` nor `while`. | Add at least one bound condition (schema requires it). |
 | `limit_max_items` / `limit_max_concurrency` / `limit_max_agent_calls` / `limit_loop_iterations` / `limit_nodes` / `limit_total_nodes` / `limit_graph_nesting` | Exceeds contract limits. | Reduce fan-out/iterations/nodes; split the workflow; concurrency 1..256; agent calls ≤1000/run; 1000 nodes/graph, 4096 total; nesting 16. |
 | `subflow_depth_exceeded` / `unknown_subflow_workflow` | Subflow depth >8 or unknown workflowId. | Reduce nesting; use an existing workflow id from `workflow_list` (publish it first). |
@@ -36,7 +37,9 @@ Agent: `agent_failed`, `agent_stalled` (stall watchdog exhausted ≤5 restarts),
 (output failed `outputSchema` after repair attempts), `schema_repair_exhausted` (repair attempts
 exhausted ≤5). Tighten prompt/outputSchema; retry explicitly.
 
-Script: `script_failed`, `script_timeout`. Transform: `transform_failed`, `transform_timeout`
+Decision: `decision_failed` (decision model declined/errored/stalled) and `decision_timeout`
+(node `timeoutMs`); decision is not an effect node. Script: `script_failed`, `script_timeout`.
+Transform: `transform_failed`, `transform_timeout`
 (sandbox limits/syntax/runtime; source has no I/O). Branch: `branch_no_match` (no case matched and
 no default route). Subflow: `subflow_failed`, `subflow_depth_exceeded`. Human: `human_timeout`.
 Wait: `wait_timeout`. Effects: `issue_op_failed`, `notify_failed`. Effect ambiguity: `indeterminate`
@@ -44,6 +47,12 @@ Wait: `wait_timeout`. Effects: `issue_op_failed`, `notify_failed`. Effect ambigu
 `limit_max_agent_calls`, `limit_max_concurrent_agents`, `budget_max_cost`, `budget_max_tokens`,
 `budget_max_steps`, `deadline_exceeded`, `capacity_unavailable`. Lifecycle/policy: `cancelled`,
 `workflow_not_found`, `version_not_published`, `policy_denied`, `internal_error`.
+
+Preflight warnings (severity `warning`, do not block `valid:true`): `decision_model_default` when a
+decision node omits `model` (org default/first available decision model is used),
+`cost_estimate_unknown` when decision/model token usage or dynamic fan-out makes cost
+non-static, `dynamic_fanout`, `large_fanout`. Runs with decision or agent/script steps set
+`confirmationRequired: true` and need explicit confirmation.
 
 `run.stopReason`: `user-stop`, `user-cancel`, `deadline`, `budget-exhausted`, `step-error`,
 `subflow-error`, `parent-cancelled`, `capacity-timeout`, `issue-inactive`, `policy-denied`,
