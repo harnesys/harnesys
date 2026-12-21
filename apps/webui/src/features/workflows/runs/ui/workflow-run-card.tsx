@@ -2,7 +2,9 @@ import type { WorkflowHumanTask, WorkflowRun } from '@harnesys/contracts';
 import { isTerminalWorkflowRunStatus } from '@harnesys/contracts';
 import { ArrowUpRightIcon, MessageSquareIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { WorkflowRunStatusBadge } from '@/features/workflows/common';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
@@ -157,6 +159,7 @@ function RunCardContent(props: RunCardContentProps) {
     className,
     testId,
   } = props;
+  const timeZone = useOrgTimeZone();
   const pending = pendingHumanTasks(live.state.humanTasks);
   const summary = summarizeRunSteps(live.state.steps);
   const duration = formatRunDurationBetween(run.startedAt, run.settledAt, now);
@@ -189,7 +192,8 @@ function RunCardContent(props: RunCardContentProps) {
             )}
           </div>
           <span className="truncate font-mono text-[10px] text-muted-foreground">
-            {run.id.slice(0, 8)}… · {run.origin} · {duration}
+            {run.id.slice(0, 8)}… · {run.origin} · {formatDayTime(run.createdAt, timeZone)} ·{' '}
+            {duration}
           </span>
         </div>
         <OpenAction onOpen={onOpen} href={href} />

@@ -163,7 +163,7 @@ function WorkflowTreeBranch({
   const activity = activeRun === null ? null : runActivity(activeRun);
   return (
     <div data-tree-key={node.key} data-depth={depth}>
-      <div style={{ paddingLeft: depth * 12 }}>
+      <div>
         <SidebarCardRow
           testId={workflowRowTestId(node)}
           dataAttributes={{
@@ -237,7 +237,7 @@ function WorkflowTreeBranch({
         />
       </div>
       {hasChildren ? (
-        <div className="ml-[13px] border-sidebar-border/60 border-l pl-0.5">
+        <div className="ml-[12px] border-border/50 border-l pb-1 pl-1">
           {node.children.map((child) => (
             <WorkflowTreeBranch
               key={child.key}

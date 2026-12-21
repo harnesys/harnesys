@@ -9,7 +9,9 @@ import { RefreshCwIcon, SearchIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { VirtualList, WorkflowRunStatusBadge } from '@/features/workflows/common';
 import { applyWorkflowRunsWatchFrame } from '@/features/workflows/library/model/workflow-watch';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { watchWorkflowRuns, workflowRunsQuery } from '@/shared/api/workflows';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -38,12 +40,13 @@ export interface WorkflowRunsListProps {
 
 const ROW_HEIGHT = 84;
 
-function runSubtitle(run: WorkflowRun): string {
+function runSubtitle(run: WorkflowRun, timeZone: string): string {
   const parts: string[] = [];
   if (run.versionNumber !== undefined) {
     parts.push(`v${run.versionNumber}`);
   }
   parts.push(run.origin);
+  parts.push(formatDayTime(run.createdAt, timeZone));
   parts.push(formatRunDurationBetween(run.startedAt, run.settledAt, Date.now()));
   return parts.join(' · ');
 }
@@ -59,6 +62,7 @@ export function WorkflowRunsList({
   testId = 'workflow-runs-list',
 }: WorkflowRunsListProps) {
   const queryClient = useQueryClient();
+  const timeZone = useOrgTimeZone();
   const filter = workflowId === undefined ? { limit: 50 } : { workflowId, limit: 50 };
   const query = useQuery({
     ...workflowRunsQuery(orgId, filter),
@@ -250,7 +254,7 @@ export function WorkflowRunsList({
                   <WorkflowRunStatusBadge status={run.status} />
                 </div>
                 <div className="flex min-w-0 items-center gap-2 text-[11px] text-muted-foreground">
-                  <span className="truncate">{runSubtitle(run)}</span>
+                  <span className="truncate">{runSubtitle(run, timeZone)}</span>
                   <span className="ml-auto shrink-0 font-mono tabular-nums">
                     {formatUsageCostLine(run)}
                   </span>

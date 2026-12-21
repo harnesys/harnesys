@@ -1,6 +1,7 @@
 import type { WorkflowRun } from '@harnesys/contracts';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { VirtualList, WorkflowRunStatusBadge } from '@/features/workflows/common';
-import { relativeTimeText } from '@/shared/lib/relative-time';
+import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/shared/ui/empty';
 import { workflowRunLabel, workflowRunMeta } from '../model/workflow-library';
@@ -26,6 +27,7 @@ export function WorkflowRunsCompactList({
   testId = 'workflow-runs-list',
   className,
 }: WorkflowRunsCompactListProps) {
+  const timeZone = useOrgTimeZone();
   return (
     <VirtualList
       items={runs}
@@ -64,7 +66,7 @@ export function WorkflowRunsCompactList({
           <div className="flex shrink-0 flex-col items-end gap-1">
             <WorkflowRunStatusBadge status={run.status} />
             <span className="text-[10px] text-muted-foreground tabular-nums">
-              {relativeTimeText(run.createdAt)}
+              {formatDayTime(run.createdAt, timeZone)}
             </span>
           </div>
         </div>
