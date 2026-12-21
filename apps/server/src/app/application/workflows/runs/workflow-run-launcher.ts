@@ -6,11 +6,15 @@ import type {
   WorkflowRunOriginRef,
 } from '@harnesys/contracts';
 import {
-  preflightWorkflow,
   compileWorkflow,
+  preflightWorkflow,
   validateWorkflowInputs,
   WorkflowValidationError,
 } from 'harnesys';
+import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { workflowVaultPreflightWarnings } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import {
   WorkflowRunConfirmationRequiredException,
   WorkflowRunConflictException,
@@ -19,8 +23,6 @@ import {
 } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { emptyRunUsage } from '../../../domain/workflow/run/workflow-run.ts';
-import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
@@ -55,6 +57,7 @@ export class WorkflowRunLauncher {
     private readonly settings: WorkflowRuntimeSettingsPort,
     private readonly clock: WorkflowClockPort,
     private readonly threadEvents: WorkflowThreadEventPort,
+    private readonly secrets: SecretStorePort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('workflow-run-launcher');
@@ -119,7 +122,9 @@ export class WorkflowRunLauncher {
     const preflight = preflightWorkflow(spec, input.inputs, {
       limits: { agentConcurrencyDefault: runtimeSettings.workflowAgentConcurrency },
     });
-    const blocking = preflight.warnings.filter((warning) => warning.severity === 'error');
+    const vaultWarnings = await workflowVaultPreflightWarnings(input.orgId, spec, this.secrets);
+    const warnings = [...vaultWarnings, ...preflight.warnings];
+    const blocking = warnings.filter((warning) => warning.severity === 'error');
     if (blocking.length > 0) {
       throw new WorkflowRunValidationException(
         `workflow preflight failed: ${blocking.map((warning) => warning.message).join('; ')}`,
@@ -136,7 +141,7 @@ export class WorkflowRunLauncher {
           steps: preflight.steps,
           agentCalls: preflight.agentCalls,
           scripts: preflight.scripts,
-          warnings: preflight.warnings,
+          warnings,
         },
       );
     }
@@ -186,11 +191,16 @@ export class WorkflowRunLauncher {
       }
       throw error;
     }
-    await this.events.record(inserted.id, 'run.queued', {
-      workflowId: inserted.definitionId,
-      versionId: inserted.versionId,
-      origin: inserted.origin,
-    }, input.orgId);
+    await this.events.record(
+      inserted.id,
+      'run.queued',
+      {
+        workflowId: inserted.definitionId,
+        versionId: inserted.versionId,
+        origin: inserted.origin,
+      },
+      input.orgId,
+    );
     if (
       inserted.origin === 'thread' &&
       inserted.originRef?.threadId !== undefined &&

@@ -1,13 +1,21 @@
 import type { ScriptNode } from '@harnesys/contracts';
-import { validateJsonSchemaValue } from 'harnesys';
+import { renderTemplate, validateJsonSchemaValue, type WorkflowExpressionContext } from 'harnesys';
 import type { WorkflowScriptShell } from '../../../domain/fleet/workflow-script-run.port.ts';
-import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
+import type { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import {
+  redactWorkflowSecretDetails,
+  redactWorkflowSecretText,
+  resolveWorkflowScriptVaultEnv,
+  WorkflowVaultSecretMissingError,
+  type WorkflowVaultSecretValue,
+} from '../../../domain/workflow/definition/workflow-vault-refs.ts';
+import type {
+  WorkflowScriptExecutorPort,
+  WorkflowScriptRunOutcome,
+} from '../../../domain/workflow/run/workflow-script.port.ts';
 import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import { issueIdOfWorkflowRun } from '../../../domain/workflow/run/workflow-workspace.port.ts';
-import {
-  effectiveNodeWorkspace,
-  itemWorktreeForPath,
-} from './workflow-workspace.context.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type {
   AttemptContext,
   AttemptOutcome,
@@ -15,10 +23,11 @@ import type {
   PreAttemptFailure,
   PreAttemptResult,
 } from './workflow-node-context.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import { effectiveNodeWorkspace, itemWorktreeForPath } from './workflow-workspace.context.ts';
 
 export interface ScriptHandlerDeps {
   executor: WorkflowScriptExecutorPort;
+  secrets: SecretStorePort;
   workspaces?: WorkflowWorkspaceResolverPort;
 }
 
@@ -102,34 +111,93 @@ export async function executeScriptAttempt(
     ...(itemWorktree === undefined ? {} : { itemWorktree }),
   });
   const issueId = issueIdOfWorkflowRun(ctx.session.run);
+  const expressionContext = ctx.expressionContext;
+  const renderedEnv = renderScriptEnv(node.env, expressionContext);
+  let resolvedEnv: Record<string, string> = {};
+  let secretValues: WorkflowVaultSecretValue[] = [];
+  try {
+    const resolved = await resolveWorkflowScriptVaultEnv({
+      orgId: ctx.session.run.orgId,
+      nodeId: node.id,
+      env: renderedEnv ?? {},
+      secrets: deps.secrets,
+    });
+    resolvedEnv = resolved.env;
+    secretValues = resolved.secretValues;
+  } catch (error) {
+    if (error instanceof WorkflowVaultSecretMissingError) {
+      return {
+        kind: 'failed',
+        error: {
+          code: 'vault_secret_missing',
+          message: error.message,
+          nodeId: node.id,
+          pathKey: ctx.pathKey,
+          details: { vaultKey: error.vaultKey, envKey: error.envKey },
+        },
+        failureKind: 'failed',
+      };
+    }
+    throw error;
+  }
   const outcome = await deps.executor.execute({
     orgId: ctx.session.run.orgId,
     runId: ctx.session.run.id,
     stepPathKey: ctx.pathKey,
     attempt: ctx.attempt.attempt,
     ...(workspace === undefined ? {} : { workspace }),
-    ...(node.cwd === undefined ? {} : { cwd: node.cwd }),
-    command: node.command,
-    ...(node.args === undefined ? {} : { args: node.args }),
+    ...(node.cwd === undefined ? {} : { cwd: renderTemplate(node.cwd, expressionContext) }),
+    command: renderTemplate(node.command, expressionContext),
+    ...(node.args === undefined
+      ? {}
+      : { args: node.args.map((arg) => renderTemplate(arg, expressionContext)) }),
     shell: scriptShellOf(node.shell),
     env: {
-      ...(node.env ?? {}),
+      ...resolvedEnv,
       ...harnessEnv(ctx),
     },
     stdin: JSON.stringify(ctx.input ?? null),
     timeoutMs: node.timeoutS * 1000,
     ...(issueId === undefined ? {} : { issueId }),
   });
+  return scriptOutcomeResult(outcome, node, ctx.pathKey, secretValues);
+}
+
+function renderScriptEnv(
+  env: Record<string, string> | undefined,
+  context: WorkflowExpressionContext,
+): Record<string, string> | undefined {
+  if (env === undefined) {
+    return undefined;
+  }
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    out[key] = renderTemplate(value, context);
+  }
+  return out;
+}
+
+function scriptOutcomeResult(
+  outcome: WorkflowScriptRunOutcome,
+  node: ScriptNode,
+  pathKey: string,
+  secretValues: readonly WorkflowVaultSecretValue[],
+): AttemptOutcome {
+  const redactText = (text: string): string => redactWorkflowSecretText(text, secretValues);
+  const stdout = 'stdout' in outcome ? redactText(outcome.stdout) : '';
+  const stderr = 'stderr' in outcome ? redactText(outcome.stderr) : '';
   switch (outcome.status) {
     case 'unavailable':
       return {
         kind: 'failed',
         error: {
           code: 'workspace_unavailable',
-          message: outcome.message,
+          message: redactText(outcome.message),
           nodeId: node.id,
-          pathKey: ctx.pathKey,
-          ...(outcome.details === undefined ? {} : { details: outcome.details }),
+          pathKey,
+          ...(outcome.details === undefined
+            ? {}
+            : { details: redactWorkflowSecretDetails(outcome.details, secretValues) }),
         },
         failureKind: 'failed',
       };
@@ -140,11 +208,11 @@ export async function executeScriptAttempt(
           code: 'script_timeout',
           message: `script timed out after ${node.timeoutS}s`,
           nodeId: node.id,
-          pathKey: ctx.pathKey,
+          pathKey,
           details: {
             durationMs: outcome.durationMs,
-            stdoutTail: tail(outcome.stdout),
-            stderrTail: tail(outcome.stderr),
+            stdoutTail: tail(stdout),
+            stderrTail: tail(stderr),
           },
         },
         failureKind: 'timeout',
@@ -154,31 +222,37 @@ export async function executeScriptAttempt(
         kind: 'cancelled',
         error: {
           code: 'cancelled',
-          message: outcome.reason ?? 'script step cancelled',
+          message:
+            outcome.reason === undefined ? 'script step cancelled' : redactText(outcome.reason),
           nodeId: node.id,
-          pathKey: ctx.pathKey,
+          pathKey,
         },
       };
-    case 'failed':
+    case 'failed': {
+      const details =
+        outcome.details === undefined
+          ? {}
+          : redactWorkflowSecretDetails(outcome.details, secretValues);
       return {
         kind: 'failed',
         error: {
           code: 'script_failed',
-          message: outcome.message,
+          message: redactText(outcome.message),
           nodeId: node.id,
-          pathKey: ctx.pathKey,
+          pathKey,
           details: {
             exitCode: outcome.exitCode,
             durationMs: outcome.durationMs,
-            stdoutTail: tail(outcome.stdout),
-            stderrTail: tail(outcome.stderr),
-            ...(outcome.details ?? {}),
+            stdoutTail: tail(stdout),
+            stderrTail: tail(stderr),
+            ...details,
           },
         },
         failureKind: 'failed',
       };
+    }
     case 'ok': {
-      const parsed = parseOutput(outcome.stdout, node.outputSchema !== undefined);
+      const parsed = parseOutput(stdout, node.outputSchema !== undefined);
       if (!parsed.ok) {
         return {
           kind: 'failed',
@@ -186,8 +260,8 @@ export async function executeScriptAttempt(
             code: 'script_failed',
             message: `script stdout is not valid JSON: ${parsed.message}`,
             nodeId: node.id,
-            pathKey: ctx.pathKey,
-            details: { stdoutTail: tail(outcome.stdout), stderrTail: tail(outcome.stderr) },
+            pathKey,
+            details: { stdoutTail: tail(stdout), stderrTail: tail(stderr) },
           },
           failureKind: 'failed',
         };

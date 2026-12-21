@@ -1,6 +1,6 @@
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { BudgetLeft } from './budget.ts';
-import { STOP_AFTER_IDENTICAL_CALLS } from './loop-guard.ts';
+import { STOP_AFTER_IDENTICAL_CALLS, STOP_AFTER_SAME_FAILURES } from './loop-guard.ts';
 export interface LlmNote {
   tag: string;
   text: string;
@@ -32,6 +32,17 @@ export function loopNote(tool: string, repeats: number): LlmNote {
       'calling it again cannot change the result. ' +
       (blocking ? 'One more identical call stops the whole run. ' : '') +
       'Switch to a different tool, change the arguments meaningfully, or finish with the data you already have.',
+  };
+}
+export function sameFailureNote(tool: string, repeats: number, errorPreview: string): LlmNote {
+  const blocking = repeats >= STOP_AFTER_SAME_FAILURES - 1;
+  return {
+    tag: 'loop',
+    text:
+      `tool "${tool}" failed with the same error ${repeats} times in a row: ${errorPreview}. ` +
+      'Re-read the required input shape (top-level fields), change the call shape meaningfully, ' +
+      'or stop and report the blocker.' +
+      (blocking ? ' One more call with the same failure stops the whole run.' : ''),
   };
 }
 export type BudgetSource = 'own' | 'parent';

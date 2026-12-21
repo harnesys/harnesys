@@ -16,6 +16,8 @@ const ajv2020 = new Ajv2020({ strict: false, allErrors: true });
 const ajvDraft07 = new Ajv({ strict: false, allErrors: true });
 const MAX_ERROR_LINES = 12;
 const MAX_ARMS = 6;
+const MAX_RECEIVED_KEYS = 8;
+const ARGUMENT_WRAPPER_KEYS = ['input', 'arguments', 'args', 'body'] as const;
 
 function ajvOf(schema: unknown): typeof ajvDraft07 {
   const dialect = (schema as { $schema?: string } | null)?.$schema ?? '';
@@ -92,9 +94,9 @@ export function validateToolInput(
   if (valid) {
     return { ok: true };
   }
-  return { ok: false, errors: formatAjvErrors(ajv.errors ?? []).join('; ') };
+  return { ok: false, errors: formatAjvErrors(ajv.errors ?? [], data).join('; ') };
 }
-export function formatAjvErrors(errors: readonly ErrorObject[]): string[] {
+export function formatAjvErrors(errors: readonly ErrorObject[], data?: unknown): string[] {
   const consumed = new Set<ErrorObject>();
   const collapsed = new Map<ErrorObject, string>();
   for (const error of errors) {
@@ -117,7 +119,7 @@ export function formatAjvErrors(errors: readonly ErrorObject[]): string[] {
     }
     lines.push(
       collapsed.get(error) ??
-        `${error.message ?? 'failed a schema constraint'}${enumAllowedValues(error)} — at ${pathOf(error)}`,
+        `${error.message ?? 'failed a schema constraint'}${enumAllowedValues(error)} — at ${pathOf(error)}${receivedKeysHint(error, data)}`,
     );
   }
   if (lines.length <= MAX_ERROR_LINES) {
@@ -195,4 +197,39 @@ function missingProperty(error: ErrorObject): string | undefined {
 }
 function pathOf(error: ErrorObject): string {
   return error.instancePath === '' ? '(root)' : error.instancePath;
+}
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+function isJsonObjectString(value: unknown): boolean {
+  if (typeof value !== 'string') {
+    return false;
+  }
+  const trimmed = value.trim();
+  if (!trimmed.startsWith('{')) {
+    return false;
+  }
+  try {
+    return isPlainObject(JSON.parse(trimmed));
+  } catch {
+    return false;
+  }
+}
+function receivedKeysHint(error: ErrorObject, data: unknown): string {
+  if (error.keyword !== 'required' || error.instancePath !== '' || !isPlainObject(data)) {
+    return '';
+  }
+  const keys = Object.keys(data).sort();
+  const shown = keys.slice(0, MAX_RECEIVED_KEYS);
+  const more = keys.length > shown.length ? `, +${keys.length - shown.length} more` : '';
+  const list = shown.length > 0 ? `${shown.join(', ')}${more}` : '(none)';
+  let hint = `; received keys: ${list}`;
+  const wrapper = ARGUMENT_WRAPPER_KEYS.find((key) => keys.includes(key));
+  if (wrapper !== undefined) {
+    hint += `; pass fields directly at the top level (do not wrap arguments in "${wrapper}")`;
+    if (isJsonObjectString(data[wrapper])) {
+      hint += `; the "${wrapper}" value is a JSON string — pass its fields directly as top-level fields, not as a JSON string`;
+    }
+  }
+  return hint;
 }

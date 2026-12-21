@@ -524,10 +524,23 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
   }
   if (t === 'loop.exceeded') {
     const m = ev.metadata as Record<string, unknown> | undefined;
+    const tool = String(m?.tool ?? '?');
+    const repeats = String(m?.repeats ?? '?');
+    if (m?.reason === 'same_failure') {
+      const preview =
+        typeof m?.errorPreview === 'string' && m.errorPreview.length > 0
+          ? `: ${m.errorPreview}`
+          : '';
+      return {
+        type: 'error',
+        code: 'loop_exceeded',
+        message: `tool "${tool}" failed with the same error ${repeats} times in a row${preview}`,
+      };
+    }
     return {
       type: 'error',
       code: 'loop_exceeded',
-      message: `tool "${String(m?.tool ?? '?')}" was called identically ${String(m?.repeats ?? '?')} times in a row`,
+      message: `tool "${tool}" was called identically ${repeats} times in a row`,
     };
   }
   if (t === 'run.failed') {

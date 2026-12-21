@@ -145,12 +145,17 @@ import {
   type LlmNoteContext,
   type LlmNoteProvider,
   loopNote,
+  sameFailureNote,
 } from './llm-notes.ts';
 import {
   createLoopGuardState,
   NUDGE_AFTER_IDENTICAL_CALLS,
+  NUDGE_AFTER_SAME_FAILURES,
   recordToolCall,
+  recordToolResult,
+  resetToolResultFailures,
   STOP_AFTER_IDENTICAL_CALLS,
+  STOP_AFTER_SAME_FAILURES,
   toolCallSignature,
 } from './loop-guard.ts';
 import { enforceNudge } from './memory/enforce.ts';
@@ -1535,6 +1540,15 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             if (loopGuard.streak >= NUDGE_AFTER_IDENTICAL_CALLS) {
               notes.push(loopNote(loopGuard.tool, loopGuard.streak));
             }
+            if (loopGuard.failureStreak >= NUDGE_AFTER_SAME_FAILURES) {
+              notes.push(
+                sameFailureNote(
+                  loopGuard.failureTool,
+                  loopGuard.failureStreak,
+                  loopGuard.failureError,
+                ),
+              );
+            }
             const notesErrors: string[] = [];
             if (opts.notes?.length || capabilityNotes.length > 0 || caps.enabled.length > 0) {
               const noteCtx: LlmNoteContext = {
@@ -1993,15 +2007,22 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       }
       applyAgentControlToolResults(res.results, st);
       output = { results: res.results };
+      let batchSucceeded = false;
       for (const r of res.results) {
         const toolDef = toolRegistry.get(r.name);
+        const outputStr = serializeToolResult(r.result);
         if (!r.skipped && !r.cancelled) {
           recordToolCall(loopGuard, r.name, toolCallSignature(r.name, r.input));
+          if (r.isError) {
+            recordToolResult(loopGuard, r.name, outputStr);
+          } else {
+            recordToolResult(loopGuard, r.name);
+            batchSucceeded = true;
+          }
           if (toolDef?.group === 'memory' && toolDef.sideEffect === 'write') {
             memoryWrites += 1;
           }
         }
-        const outputStr = serializeToolResult(r.result);
         const meta: Record<string, unknown> = {
           toolCallId: r.id,
           name: r.name,
@@ -2034,6 +2055,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         );
         yield e;
         stampToolSource(st.messages, r.id, toolSourceOf(e));
+      }
+      if (batchSucceeded) {
+        resetToolResultFailures(loopGuard);
       }
       if (res.results.length === 0) {
         const e = await commit('running', 'tool.completed');
@@ -2609,6 +2633,20 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       yield await commit('failed', 'run.failed', 'recorded', {
         code: 'loop_exceeded',
         message: `tool "${loopGuard.tool}" was called with identical arguments ${loopGuard.streak} times in a row`,
+      });
+      break;
+    }
+    if (loopGuard.failureStreak >= STOP_AFTER_SAME_FAILURES) {
+      yield await commit('failed', 'loop.exceeded', 'recorded', {
+        tool: loopGuard.failureTool,
+        repeats: loopGuard.failureStreak,
+        signature: loopGuard.failureSignature,
+        reason: 'same_failure',
+        errorPreview: loopGuard.failureError,
+      });
+      yield await commit('failed', 'run.failed', 'recorded', {
+        code: 'loop_exceeded',
+        message: `tool "${loopGuard.failureTool}" failed with the same error ${loopGuard.failureStreak} times in a row: ${loopGuard.failureError}`,
       });
       break;
     }

@@ -188,7 +188,11 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   run-scoped approvals inside an agent step. Agents inside workflow steps cannot call `ask_user`,
   `map`, `wait`, delegation or any `workflow_*` tool (`WORKFLOW_STEP_TOOL_POLICY`).
 - **Secrets never go in a spec.** Prompt/script text and exported documents are portable; use
-  vault-backed credentials/connection names and existing permissions. Declare agent/script
+  vault-backed credentials/connection names and existing permissions. `script.env` may reference
+  the org Vault with whole-value `secret:NAME` / `var:NAME` or inline `${secret:NAME}` / `${var:NAME}`
+  (resolved at runtime after `{{ }}` templates; missing keys fail preflight/step with
+  `vault_secret_missing`; `secret:` values are redacted in output/errors/events, `var:` values are
+  ordinary data). Never put secret literals in specs. Declare agent/script
   permissions as narrowly as possible; a workflow cannot widen the initiator's rights.
 - **Respect limits:** up to 4096 items per foreach/parallel, 1000 agent calls per run, agent
   concurrency 1..256 (default 16, foreach default 2), loop iterations ≤ 1000, 1000 nodes per graph /

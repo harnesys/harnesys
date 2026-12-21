@@ -10,6 +10,7 @@ import {
   type OrgAuditPage,
   type OrgAuditRow,
 } from '../../../domain/fleet/org-audit.port.ts';
+import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { WorkflowActorRefPort } from '../../../domain/workflow/definition/workflow-actor.port.ts';
 import type {
   WorkflowDefinitionEvent,
@@ -147,6 +148,33 @@ export class RecordingOrgAudit extends OrgAudit {
 
   override async list(_orgId: string, _query: OrgAuditListQuery): Promise<OrgAuditPage> {
     return { items: [], total: 0 };
+  }
+}
+
+export class StubSecretStore extends SecretStorePort {
+  readonly values = new Map<string, string>();
+
+  seed(orgId: string, key: string, value: string): void {
+    this.values.set(`${orgId}:${key}`, value);
+  }
+
+  override async get(orgId: string, key: string): Promise<string | null> {
+    return this.values.get(`${orgId}:${key}`) ?? null;
+  }
+
+  override async set(orgId: string, key: string, value: string): Promise<void> {
+    this.values.set(`${orgId}:${key}`, value);
+  }
+
+  override async delete(orgId: string, key: string): Promise<void> {
+    this.values.delete(`${orgId}:${key}`);
+  }
+
+  override async listKeys(orgId: string): Promise<string[]> {
+    const prefix = `${orgId}:`;
+    return [...this.values.keys()]
+      .filter((entry) => entry.startsWith(prefix))
+      .map((entry) => entry.slice(prefix.length));
   }
 }
 

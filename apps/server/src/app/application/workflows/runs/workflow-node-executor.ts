@@ -1,6 +1,7 @@
 import type { WorkflowIssueOperations } from '@harnesys/contracts';
 import type { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import type { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
+import type { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import type { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
 import type { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
@@ -39,6 +40,7 @@ export interface WorkflowNodeExecutorDeps {
   agentSteps: WorkflowAgentStepPort;
   decisionSteps: WorkflowDecisionStepPort;
   scripts: WorkflowScriptExecutorPort;
+  secrets: SecretStorePort;
   humanTasks: WorkflowHumanTaskRepositoryPort;
   humanTaskService: WorkflowHumanTaskService;
   waitEvents: WorkflowWaitEventPort;
@@ -76,6 +78,7 @@ export class WorkflowNodeExecutor {
     };
     this.scriptDeps = {
       executor: deps.scripts,
+      secrets: deps.secrets,
       ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
     };
     this.actionDeps = {

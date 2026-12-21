@@ -7,6 +7,7 @@ import {
   type WorkflowSpec,
   type WorkflowVersion,
 } from '@harnesys/contracts';
+import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import {
   WorkflowConflict,
   WorkflowValidation,
@@ -16,6 +17,7 @@ import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/defin
 import { collectWorkflowSubflowRefs } from '../../../domain/workflow/definition/workflow-export.ts';
 import { buildWorkflowPreflight } from '../../../domain/workflow/definition/workflow-preflight.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { workflowVaultPreflightWarnings } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
 import {
   assertValidWorkflowSpec,
   latestVersionOf,
@@ -38,6 +40,7 @@ export class PreflightWorkflowUseCase {
   constructor(
     private readonly repository: WorkflowDefinitionRepositoryPort,
     private readonly validator: WorkflowSpecValidatorPort,
+    private readonly secrets: SecretStorePort,
   ) {}
 
   async execute(request: PreflightWorkflowRequest): Promise<WorkflowPreflightResponse> {
@@ -48,11 +51,16 @@ export class PreflightWorkflowUseCase {
       target.spec,
       target.workflowId,
     );
+    const vaultWarnings = await workflowVaultPreflightWarnings(
+      request.orgId,
+      target.spec,
+      this.secrets,
+    );
     const response: WorkflowPreflightResponse = {
       ...preflight,
       ...(target.workflowId === undefined ? {} : { workflowId: target.workflowId }),
       ...(target.versionId === undefined ? {} : { versionId: target.versionId }),
-      warnings: [...preflight.warnings, ...dependencyWarnings],
+      warnings: [...preflight.warnings, ...dependencyWarnings, ...vaultWarnings],
     };
     return WorkflowPreflightResponseSchema.parse(response);
   }

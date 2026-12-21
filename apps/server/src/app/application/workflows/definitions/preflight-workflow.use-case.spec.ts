@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { type WorkflowSpec, WorkflowSpecSchema } from '@harnesys/contracts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
 import {
   WorkflowNotFound,
@@ -13,6 +14,7 @@ import {
   ContractsWorkflowSpecValidator,
   minimalSpec,
   RecordingOrgAudit,
+  StubSecretStore,
   StubWorkflowActors,
   subflowSpec,
   TEST_ORG_ID,
@@ -32,11 +34,38 @@ function setup() {
   const validator = new ContractsWorkflowSpecValidator();
   const actors = new StubWorkflowActors();
   const audit = new RecordingOrgAudit();
+  const secrets = new StubSecretStore();
   return {
+    secrets,
     create: new CreateWorkflowUseCase(repository, validator, actors, audit),
     publish: new PublishWorkflowUseCase(repository, validator, actors, audit),
-    preflight: new PreflightWorkflowUseCase(repository, validator),
+    preflight: new PreflightWorkflowUseCase(repository, validator, secrets),
   };
+}
+
+function vaultScriptSpec(): WorkflowSpec {
+  return WorkflowSpecSchema.parse({
+    meta: { name: 'Vault script' },
+    graph: {
+      nodes: [
+        { id: 'start', type: 'start' },
+        {
+          id: 'run',
+          type: 'script',
+          command: 'echo',
+          env: {
+            API_KEY: 'secret:API_KEY',
+            URL: 'https://api/${var:HOST}/v1',
+          },
+        },
+        { id: 'done', type: 'end' },
+      ],
+      edges: [
+        { id: 'e1', from: 'start', fromHandle: 'out', to: 'run' },
+        { id: 'e2', from: 'run', fromHandle: 'out', to: 'done' },
+      ],
+    },
+  });
 }
 
 describe('preflight workflow use-case', () => {
@@ -121,5 +150,43 @@ describe('preflight workflow use-case', () => {
     expect(missingVersion.warnings).toContainEqual(
       expect.objectContaining({ code: 'subflow_version_missing', severity: 'error' }),
     );
+  });
+
+  test('warns when script env vault references are missing and clears once seeded', async () => {
+    const ctx = setup();
+    const spec = vaultScriptSpec();
+    const missing = await ctx.preflight.execute({
+      orgId: TEST_ORG_ID,
+      body: { spec, inputs: {} },
+    });
+    const vaultWarnings = missing.warnings.filter(
+      (warning) => warning.code === 'vault_secret_missing',
+    );
+    expect(vaultWarnings).toHaveLength(2);
+    expect(vaultWarnings).toContainEqual(
+      expect.objectContaining({
+        code: 'vault_secret_missing',
+        severity: 'error',
+        nodeId: 'run',
+        message:
+          'vault key "secret:API_KEY" not found for script "run" env "API_KEY" — set it in the vault or fix the reference',
+      }),
+    );
+    expect(vaultWarnings).toContainEqual(
+      expect.objectContaining({
+        code: 'vault_secret_missing',
+        severity: 'error',
+        nodeId: 'run',
+        message:
+          'vault key "var:HOST" not found for script "run" env "URL" — set it in the vault or fix the reference',
+      }),
+    );
+    ctx.secrets.seed(TEST_ORG_ID, 'secret:API_KEY', 'sk-test');
+    ctx.secrets.seed(TEST_ORG_ID, 'var:HOST', 'api.example.test');
+    const present = await ctx.preflight.execute({
+      orgId: TEST_ORG_ID,
+      body: { spec, inputs: {} },
+    });
+    expect(present.warnings.some((warning) => warning.code === 'vault_secret_missing')).toBe(false);
   });
 });

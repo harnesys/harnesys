@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import type {
-  WorkflowIssueOperations,
-  WorkflowSpec,
-  WorkspaceRef,
-} from '@harnesys/contracts';
 import type { Logger } from '@harnesys/brix';
+import type { WorkflowIssueOperations, WorkflowSpec, WorkspaceRef } from '@harnesys/contracts';
+
 export {
   agentState,
   defaultDecisionOutput,
@@ -14,30 +11,39 @@ export {
   FakeWaitEvents,
   MemoryArtifactStore,
 } from './workflow-runtime.step-fakes.ts';
+
 import type { WorkflowExpressionPort } from 'harnesys';
-import { createWorkflowExpressionPort } from '../../../infra/workflows/runtime/workflow-expression.adapter.ts';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import type { AgentStepAdmissionRequest } from '../../../domain/fleet/agent-step-admission.port.ts';
 import { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
-import { OrgAudit, type OrgAuditPage, type OrgAuditRow } from '../../../domain/fleet/org-audit.port.ts';
+import {
+  OrgAudit,
+  type OrgAuditPage,
+  type OrgAuditRow,
+} from '../../../domain/fleet/org-audit.port.ts';
+import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import {
   WorkflowDefinitionReaderPort,
-  WorkflowVersionWriterPort,
   type WorkflowResolvedDefinition,
   type WorkflowResolvedVersion,
+  WorkflowVersionWriterPort,
 } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
-import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import { WorkflowRunSettlementHookPort, type WorkflowRunSettledEvent } from '../../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
+import {
+  type WorkflowRunSettledEvent,
+  WorkflowRunSettlementHookPort,
+} from '../../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
 import {
   DEFAULT_WORKFLOW_RUNTIME_SETTINGS,
   type WorkflowRuntimeSettings,
   WorkflowRuntimeSettingsPort,
 } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import {
-  WorkflowThreadEventPort,
   type WorkflowRunStartedThreadEventInput,
+  WorkflowThreadEventPort,
 } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
+import { createWorkflowExpressionPort } from '../../../infra/workflows/runtime/workflow-expression.adapter.ts';
 
 export class ManualClock extends WorkflowClockPort {
   private value: number;
@@ -81,7 +87,9 @@ export function nullLogger(): Logger {
 }
 
 export class StaticSettings extends WorkflowRuntimeSettingsPort {
-  constructor(private settings: WorkflowRuntimeSettings = { ...DEFAULT_WORKFLOW_RUNTIME_SETTINGS }) {
+  constructor(
+    private settings: WorkflowRuntimeSettings = { ...DEFAULT_WORKFLOW_RUNTIME_SETTINGS },
+  ) {
     super();
   }
 
@@ -234,7 +242,11 @@ export class FakeAgents extends AgentRegistryPort {
     return rec;
   }
 
-  override async update(orgId: string, id: string, patch: Partial<AgentRecord>): Promise<AgentRecord> {
+  override async update(
+    orgId: string,
+    id: string,
+    patch: Partial<AgentRecord>,
+  ): Promise<AgentRecord> {
     const current = this.records.get(`${orgId}:${id}`);
     if (current === undefined) {
       throw new Error(`agent not found: ${id}`);
@@ -259,6 +271,29 @@ export class FakeAdmission extends AgentStepAdmissionPort {
   }
 }
 
+export class FakeSecrets extends SecretStorePort {
+  private readonly values = new Map<string, string>();
+
+  override async get(orgId: string, key: string): Promise<string | null> {
+    return this.values.get(`${orgId}:${key}`) ?? null;
+  }
+
+  override async set(orgId: string, key: string, value: string): Promise<void> {
+    this.values.set(`${orgId}:${key}`, value);
+  }
+
+  override async delete(orgId: string, key: string): Promise<void> {
+    this.values.delete(`${orgId}:${key}`);
+  }
+
+  override async listKeys(orgId: string): Promise<string[]> {
+    const prefix = `${orgId}:`;
+    return [...this.values.keys()]
+      .filter((entry) => entry.startsWith(prefix))
+      .map((entry) => entry.slice(prefix.length));
+  }
+}
+
 export class FakeAudit extends OrgAudit {
   rows: OrgAuditRow[] = [];
   override async append(orgId: string, row: OrgAuditRow): Promise<void> {
@@ -276,7 +311,9 @@ export class RecordingSettlementHook extends WorkflowRunSettlementHookPort {
   }
 }
 
-export function fakeIssueOperations(): WorkflowIssueOperations & { calls: Array<{ operation: string; input: unknown }> } {
+export function fakeIssueOperations(): WorkflowIssueOperations & {
+  calls: Array<{ operation: string; input: unknown }>;
+} {
   const calls: Array<{ operation: string; input: unknown }> = [];
   const record = (operation: string) => async (_context: unknown, input: unknown) => {
     calls.push({ operation, input });

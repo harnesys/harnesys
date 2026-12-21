@@ -172,6 +172,8 @@ export function stopReasonForErrorCode(code: WorkflowErrorCode): WorkflowStopRea
       return 'policy-denied';
     case 'capacity_unavailable':
       return 'capacity-timeout';
+    case 'vault_secret_missing':
+      return 'step-error';
     default:
       return 'step-error';
   }

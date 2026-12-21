@@ -38,7 +38,9 @@ Agent: `agent_failed`, `agent_stalled` (stall watchdog exhausted ≤5 restarts),
 exhausted ≤5). Tighten prompt/outputSchema; retry explicitly.
 
 Decision: `decision_failed` (decision model declined/errored/stalled) and `decision_timeout`
-(node `timeoutMs`); decision is not an effect node. Script: `script_failed`, `script_timeout`.
+(node `timeoutMs`); decision is not an effect node. Script: `script_failed`, `script_timeout`,
+`vault_secret_missing` (script env references a Vault key that is absent/empty — set it in the Vault
+or fix the `secret:NAME`/`var:NAME`/`${secret:NAME}`/`${var:NAME}` reference).
 Transform: `transform_failed`, `transform_timeout`
 (sandbox limits/syntax/runtime; source has no I/O). Branch: `branch_no_match` (no case matched and
 no default route). Subflow: `subflow_failed`, `subflow_depth_exceeded`. Human: `human_timeout`.
@@ -51,7 +53,11 @@ Wait: `wait_timeout`. Effects: `issue_op_failed`, `notify_failed`. Effect ambigu
 Preflight warnings (severity `warning`, do not block `valid:true`): `decision_model_default` when a
 decision node omits `model` (org default/first available decision model is used),
 `cost_estimate_unknown` when decision/model token usage or dynamic fan-out makes cost
-non-static, `dynamic_fanout`, `large_fanout`. Runs with decision or agent/script steps set
+non-static, `dynamic_fanout`, `large_fanout`. Preflight errors (severity `error`, block
+`workflow_run` and are returned by `workflow_preflight`): `subflow_dependency_missing`,
+`subflow_version_missing`, `vault_secret_missing` (a `script.env` Vault reference points to a
+missing/empty key; message names the storage key, script node and env key), invalid inputs and
+limit overflow. Runs with decision or agent/script steps set
 `confirmationRequired: true` and need explicit confirmation.
 
 `run.stopReason`: `user-stop`, `user-cancel`, `deadline`, `budget-exhausted`, `step-error`,

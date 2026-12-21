@@ -80,7 +80,8 @@ branch case:pass -> report (agent) / default -> fail (code: "script_failed")`.
 - Script `onError: "error-edge"` sends a non-zero exit straight to the failure node; `passed:false`
   output routes through the default branch. Both paths produce a typed failure or report.
 - Put user-provided commands in inputs (templates `{{ inputs.gateCommand }}`), never hardcode
-  commands or secrets in the spec.
+  commands or secrets in the spec. Pass credentials to scripts only via Vault references in
+  `script.env` (`secret:NAME` / `${secret:NAME}`, plus non-secret `var:NAME` / `${var:NAME}`).
 - Reference: `pipeline-script-gate.json`.
 
 ## 8. Human gate (`human` node)
@@ -185,8 +186,9 @@ config fields.
 - **Cycles outside loops.** Graph edges must be acyclic; encode repetition with `loop`.
 - **Swallowing errors with empty catch-all edges.** Every `error` edge target should either recover
   with typed data or fail with a clear `fail`/report; do not drop failed items silently.
-- **Secrets or tokens in specs/templates/exports.** Use vault-backed credentials/connections and
-  permission gates; exported documents are portable and must stay secret-free.
+- **Secrets or tokens in specs/templates/exports.** Use vault-backed credentials/connections
+  (script env Vault refs `secret:NAME`/`${secret:NAME}`, `var:NAME`/`${var:NAME}`) and permission
+  gates; exported documents are portable and must stay secret-free. Never inline secret literals.
 - **Relying on auto-retry for effects.** `agent`/`script`/`issueOp`/`notify` steps can end
   `indeterminate`; `workflow_step_retry`/`workflow_control retry` require an explicit idempotency key
   for those. Design effect steps to be idempotent (unique client keys, `issueOp` createMany,

@@ -49,6 +49,7 @@ import {
   FakeDecisionSteps,
   FakeDefinitions,
   FakeScriptExecutor,
+  FakeSecrets,
   FakeVersionWriter,
   FakeWaitEvents,
   fakeIssueOperations,
@@ -105,6 +106,7 @@ export function createRuntimeHarness(
   const agentSteps = new FakeAgentSteps();
   const decisionSteps = new FakeDecisionSteps();
   const scripts = new FakeScriptExecutor();
+  const secrets = new FakeSecrets();
   const waitEvents = new FakeWaitEvents();
   const expressions = expressionsForTests();
   const audit = new FakeAudit();
@@ -145,6 +147,7 @@ export function createRuntimeHarness(
     settings,
     clock,
     threadEvents,
+    secrets,
     logger,
   );
   const plans = new WorkflowPlanLoader(definitions, amendments);
@@ -170,6 +173,7 @@ export function createRuntimeHarness(
     agentSteps,
     decisionSteps,
     scripts,
+    secrets,
     humanTasks: humanTaskRepo,
     humanTaskService,
     waitEvents,
@@ -332,6 +336,7 @@ export function createRuntimeHarness(
     agentSteps,
     decisionSteps,
     scripts,
+    secrets,
     waitEvents,
     expressions,
     audit,

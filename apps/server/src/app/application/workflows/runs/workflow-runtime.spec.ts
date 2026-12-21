@@ -296,8 +296,12 @@ describe('workflow runtime', () => {
       pathKey: 'root/script:check',
       attempt: { attempt: 2 },
       input: {},
+      expressionContext: { inputs: {}, steps: {} },
     } as unknown as Parameters<typeof executeScriptAttempt>[0];
-    const outcome = await executeScriptAttempt(ctx, { executor: h.scripts });
+    const outcome = await executeScriptAttempt(ctx, {
+      executor: h.scripts,
+      secrets: h.secrets,
+    });
     expect(outcome.kind).toBe('ok');
     expect(h.scripts.executes[0]?.env).toMatchObject({
       HARNESYS_WORKFLOW_ORG_ID: h.orgId,

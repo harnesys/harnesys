@@ -34,6 +34,55 @@ describe('validateToolInput', () => {
     expect(bad.ok).toBe(false);
     expect(bad.errors).toContain('message');
   });
+
+  test('root required errors list received keys without values and hint wrappers', () => {
+    const schema = {
+      type: 'object',
+      properties: { spec: { type: 'object' } },
+      required: ['spec'],
+    };
+    const wrapped = validateToolInput(schema, {
+      input: JSON.stringify({ spec: { secretToken: 'leak-me-123' } }),
+    });
+    expect(wrapped.ok).toBe(false);
+    const errors = wrapped.errors ?? '';
+    expect(errors).toContain("must have required property 'spec' — at (root)");
+    expect(errors).toContain('; received keys: input');
+    expect(errors).toContain(
+      '; pass fields directly at the top level (do not wrap arguments in "input")',
+    );
+    expect(errors).toContain('; the "input" value is a JSON string');
+    expect(errors).not.toContain('secretToken');
+    expect(errors).not.toContain('leak-me-123');
+  });
+
+  test('root required errors sort and bound received keys and skip the hint for plain keys', () => {
+    const schema = {
+      type: 'object',
+      properties: { spec: {} },
+      required: ['spec'],
+    };
+    const many = validateToolInput(schema, {
+      z: 1,
+      a: 2,
+      m: 3,
+      b: 4,
+      c: 5,
+      d: 6,
+      e: 7,
+      f: 8,
+      g: 9,
+      h: 10,
+    });
+    expect(many.errors).toContain('; received keys: a, b, c, d, e, f, g, h, +2 more');
+    expect(many.errors).not.toContain('pass fields directly');
+
+    const wrapped = validateToolInput(schema, { arguments: { spec: { token: 'nope' } } });
+    expect(wrapped.errors).toContain('; received keys: arguments');
+    expect(wrapped.errors).toContain('do not wrap arguments in "arguments"');
+    expect(wrapped.errors).not.toContain('JSON string');
+    expect(wrapped.errors).not.toContain('nope');
+  });
 });
 
 describe('subtractDeniedTools allowlist', () => {

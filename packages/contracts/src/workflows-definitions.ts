@@ -149,7 +149,13 @@ export const WorkflowValidationIssueSchema = z.object({
 });
 export type WorkflowValidationIssue = z.infer<typeof WorkflowValidationIssueSchema>;
 
-export const ValidateWorkflowBodySchema = z.object({ spec: z.unknown() });
+export const ValidateWorkflowBodySchema = z.object({
+  spec: z
+    .unknown()
+    .describe(
+      'WorkflowSpec JSON document (schemaVersion 1); pass it directly as the top-level "spec" field, not wrapped in input/arguments.',
+    ),
+});
 export type ValidateWorkflowBody = z.infer<typeof ValidateWorkflowBodySchema>;
 
 export const ValidateWorkflowResponseSchema = z.object({

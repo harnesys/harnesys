@@ -184,11 +184,21 @@ templates in `state`, `images`, every `instructions` and criteria description.
 
 ### `script`
 `command` (template), `args?` (≤64, templates), `shell?` (`bash` default | `zsh` | `sh` |
-`powershell`), `env?` (keys `^[A-Z_][A-Z0-9_]*$`), `cwd?`, `workspace?`, `inputSchema?`,
+`powershell`), `env?` (keys `^[A-Z_][A-Z0-9_]*$`; values are templates and may reference the org
+Vault), `cwd?` (template), `workspace?`, `inputSchema?`,
 `outputSchema?`, `timeoutS?` (1..3600, default 60), `verdict?` (boolean). JSON stdin/stdout, exit
 code, cancellation. On a remote/fleet workspace it runs through the worker script command; if the
 placement cannot resolve a host the step fails before an attempt with `workspace_unavailable`.
 Use it for deterministic checks/gates; declare `outputSchema` when output is parsed.
+
+Vault references in `env` values: whole-value `secret:NAME` / `var:NAME` (exact string) or inline
+placeholders `${secret:NAME}` / `${var:NAME}` (multiple allowed, e.g. `Bearer ${secret:API_TOKEN}`).
+`NAME` matches `^[A-Za-z][A-Za-z0-9_-]{0,63}$`. Templates (`{{ ... }}`) in `command`, `args`, `env`
+values and `cwd` render first, then Vault refs resolve at runtime. `secret:` values are redacted as
+`[redacted:NAME]` in stdout/stderr, step output, error messages/tails/details and events; `var:`
+values are ordinary non-secret data and are not redacted. A missing/empty key is a preflight error
+and fails the step with `vault_secret_missing` before execution; never put secret literals in a
+spec.
 
 ### `transform`
 `code` (JS function body, 1..100k), `when?` (expression), `seed?` (int), `inputSchema?`,
@@ -319,7 +329,8 @@ Compiled capabilities (`WorkflowVersion.capabilities`) collect `agents: [{ agent
 the spec + inputs (including decision steps inside `foreach`/`loop`/`parallel`), lists
 agents/scripts, and warns about dynamic/large fan-out, unknown cost (`cost_estimate_unknown`,
 including decision steps whose token usage is not statically known), the default decision model
-(`decision_model_default`), invalid inputs and limit overflow. Runs with decision steps require
+(`decision_model_default`), missing script Vault keys (`vault_secret_missing`, severity `error`),
+invalid inputs and limit overflow. Runs with decision steps require
 confirmation (`confirmationRequired`). Effect nodes: `agent`, `script`, `issueOp`, `notify`; a
 failure with unknown effect outcome becomes `indeterminate` and requires an explicit retry with an
 idempotency key. `decision` is not an effect node and is not an agent call.

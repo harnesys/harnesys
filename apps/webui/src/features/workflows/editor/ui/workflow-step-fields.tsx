@@ -1,4 +1,5 @@
 import type { HumanNode, ScriptNode, TransformNode, WaitNode } from '@harnesys/contracts';
+import { useOrgId } from '@/shared/config/location';
 import {
   JsonInspectorField,
   SchemaInspectorField,
@@ -12,6 +13,7 @@ import {
   SwitchInspectorField,
   TextInspectorField,
 } from './workflow-inspector-fields';
+import { ScriptEnvField } from './workflow-script-env-field';
 
 export function ScriptFields({
   node,
@@ -20,6 +22,7 @@ export function ScriptFields({
   node: ScriptNode;
   onChange: (node: ScriptNode) => void;
 }) {
+  const orgId = useOrgId() ?? '';
   return (
     <div className="flex flex-col gap-2.5">
       <TextInspectorField
@@ -71,11 +74,12 @@ export function ScriptFields({
         placeholder="relative or absolute path"
         onChange={(value) => onChange({ ...node, cwd: value.length === 0 ? undefined : value })}
       />
-      <JsonInspectorField
-        id="wf-node-script-env"
-        label="Environment"
+      <ScriptEnvField
         value={node.env ?? {}}
-        onChange={(value) => onChange({ ...node, env: value as Record<string, string> })}
+        orgId={orgId}
+        onChange={(value) =>
+          onChange({ ...node, env: Object.keys(value).length === 0 ? undefined : value })
+        }
       />
       <WorkspaceInspectorField
         value={node.workspace}

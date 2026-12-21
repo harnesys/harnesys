@@ -3,6 +3,7 @@ import type { WorkflowIssueOperations } from '@harnesys/contracts';
 import type { WorkflowExpressionPort } from 'harnesys';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
+import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
 import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
@@ -49,6 +50,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         agentSteps: WorkflowAgentStepPort,
         decisionSteps: WorkflowDecisionStepPort,
         scripts: WorkflowScriptExecutorPort,
+        secrets: SecretStorePort,
         humanTasks: WorkflowHumanTaskRepositoryPort,
         humanTaskService: WorkflowHumanTaskService,
         waitEvents: WorkflowWaitEventPort,
@@ -66,6 +68,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
           agentSteps,
           decisionSteps,
           scripts,
+          secrets,
           humanTasks,
           humanTaskService,
           waitEvents,
@@ -83,6 +86,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         WorkflowAgentStepPort,
         WorkflowDecisionStepPort,
         WorkflowScriptExecutorPort,
+        SecretStorePort,
         WorkflowHumanTaskRepositoryPort,
         WorkflowHumanTaskService,
         WorkflowWaitEventPort,

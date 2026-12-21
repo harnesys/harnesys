@@ -93,6 +93,7 @@ export const WORKFLOW_ERROR_CODES = [
   'schema_repair_exhausted',
   'script_failed',
   'script_timeout',
+  'vault_secret_missing',
   'transform_failed',
   'transform_timeout',
   'decision_failed',
