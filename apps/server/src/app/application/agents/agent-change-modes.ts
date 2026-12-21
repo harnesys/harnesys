@@ -5,6 +5,8 @@ import { AgentValidationException } from '../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import type { ToolPackResolverPort } from '../../domain/agent/tool-pack-resolver.port.ts';
+import type { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { localModeIdsOf } from './agent.helpers.ts';
 import { uniqueStrings } from './agent-change-input.ts';
 
 const MODE_GATES = new Set(['allow', 'ask', 'deny']);
@@ -79,6 +81,50 @@ async function assertToolsGranted(
       `mode tools are not in the agent tools list: ${blockedByAllowlist.join(', ')}; add them to the agent first`,
     );
   }
+}
+
+export interface ModeChangeDeps {
+  orgId: string;
+  modes: ModePresetRegistryPort;
+}
+
+export function assertDefaultModeSurvives(
+  target: AgentRecord,
+  nextModes: AgentModeDefinition[] | null,
+): void {
+  const defaultModeId = target.defaultModeId;
+  if (defaultModeId === null) {
+    return;
+  }
+  if (!localModeIdsOf(target.config).has(defaultModeId)) {
+    return;
+  }
+  const nextLocal = new Set((nextModes ?? []).map((mode) => mode.id));
+  if (!nextLocal.has(defaultModeId)) {
+    throw new AgentValidationException(
+      `change removes default mode "${defaultModeId}"; pass modeId: null or another mode`,
+    );
+  }
+}
+
+export async function validateChangeModeId(
+  deps: ModeChangeDeps,
+  target: AgentRecord,
+  modeId: string | null,
+  effectiveLocalModeIds?: ReadonlySet<string>,
+): Promise<string | null> {
+  if (modeId === null || modeId === DEFAULT_MODE_ID) {
+    return modeId;
+  }
+  const localModeIds = effectiveLocalModeIds ?? localModeIdsOf(target.config);
+  if (localModeIds.has(modeId)) {
+    return modeId;
+  }
+  const preset = await deps.modes.findById(deps.orgId, modeId);
+  if (preset === null) {
+    throw new AgentValidationException(`unknown modeId: ${modeId}`);
+  }
+  return modeId;
 }
 
 function validateIdentity(mode: AgentModeDefinition): { id: string; name: string } {

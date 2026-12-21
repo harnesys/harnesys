@@ -20,14 +20,139 @@ import {
 } from './tools-test-fixtures.ts';
 
 describe('template and transfer tools', () => {
-  test('workflow_templates_list forwards query filters', async () => {
+  test('workflow_templates_list forwards query filters with a paginated envelope', async () => {
     const port = new FakePort();
     const out = await toolOf(port, 'workflow_templates_list').execute(
       { query: 'audit', tag: 'audit' },
       ctx,
     );
-    expect(out).toEqual({ items: [] });
+    expect(out).toEqual({ items: [], count: 0, total: 0, offset: 0, limit: 50 });
     expect(lastCall(port, 'listTemplates')).toEqual([SCOPE, { query: 'audit', tag: 'audit' }]);
+  });
+
+  test('workflow_templates_list returns summaries by default and full templates with detail:true', async () => {
+    const port = new FakePort();
+    port.templateItems = [
+      {
+        id: 'bundled:audit-and-verify',
+        source: 'bundled',
+        name: 'Audit and verify',
+        description: 'Audit files then verify',
+        tags: ['audit'],
+        spec: validSpec(),
+        updatedAt: '2026-01-02T00:00:00.000Z',
+      },
+    ];
+    const tool = toolOf(port, 'workflow_templates_list');
+
+    const summary = (await tool.execute({}, ctx)) as {
+      items: Array<Record<string, unknown>>;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(summary.count).toBe(1);
+    expect(summary.total).toBe(1);
+    expect(summary.offset).toBe(0);
+    expect(summary.limit).toBe(50);
+    expect(summary.nextOffset).toBeUndefined();
+    const row = summary.items[0] ?? {};
+    expect(row).not.toHaveProperty('spec');
+    expect(row.id).toBe('bundled:audit-and-verify');
+    expect(row.source).toBe('bundled');
+    expect(row.name).toBe('Audit and verify');
+    expect(row.description).toBe('Audit files then verify');
+    expect(row.tags).toEqual(['audit']);
+    expect(row.updatedAt).toBe('2026-01-02T00:00:00.000Z');
+    expect(JSON.stringify(summary)).not.toContain('"spec"');
+
+    const detailed = (await tool.execute({ detail: true }, ctx)) as {
+      items: Array<Record<string, unknown>>;
+    };
+    expect(detailed.items).toHaveLength(1);
+    expect(detailed.items[0]?.spec).toBeDefined();
+  });
+
+  test('workflow_templates_list sorts, paginates and rejects invalid args', async () => {
+    const port = new FakePort();
+    const template = (
+      id: string,
+      name: string,
+      updatedAt: string,
+    ): {
+      id: string;
+      source: 'bundled';
+      name: string;
+      description: string;
+      tags: string[];
+      spec: ReturnType<typeof validSpec>;
+      updatedAt: string;
+    } => ({
+      id,
+      source: 'bundled',
+      name,
+      description: '',
+      tags: [],
+      spec: validSpec(),
+      updatedAt,
+    });
+    port.templateItems = [
+      template('bundled:c', 'Charlie', '2026-01-01T00:00:00.000Z'),
+      template('bundled:a', 'alpha', '2026-01-03T00:00:00.000Z'),
+      template('bundled:b', 'Bravo', '2026-01-02T00:00:00.000Z'),
+    ];
+    const tool = toolOf(port, 'workflow_templates_list');
+
+    const firstPage = (await tool.execute({ limit: 2 }, ctx)) as {
+      items: Array<{ id: string; name: string }>;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(firstPage.items.map((item) => item.name)).toEqual(['alpha', 'Bravo']);
+    expect(firstPage.count).toBe(2);
+    expect(firstPage.total).toBe(3);
+    expect(firstPage.offset).toBe(0);
+    expect(firstPage.limit).toBe(2);
+    expect(firstPage.nextOffset).toBe(2);
+
+    const secondPage = (await tool.execute({ limit: 2, offset: 2 }, ctx)) as {
+      items: Array<{ name: string }>;
+      count: number;
+      total: number;
+      nextOffset?: number;
+    };
+    expect(secondPage.items.map((item) => item.name)).toEqual(['Charlie']);
+    expect(secondPage.count).toBe(1);
+    expect(secondPage.total).toBe(3);
+    expect(secondPage.nextOffset).toBeUndefined();
+
+    const updatedDesc = (await tool.execute({ sort: 'updated_desc' }, ctx)) as {
+      items: Array<{ id: string }>;
+    };
+    expect(updatedDesc.items.map((item) => item.id)).toEqual([
+      'bundled:a',
+      'bundled:b',
+      'bundled:c',
+    ]);
+
+    const nameDesc = (await tool.execute({ sort: 'name_desc' }, ctx)) as {
+      items: Array<{ name: string }>;
+    };
+    expect(nameDesc.items.map((item) => item.name)).toEqual(['Charlie', 'Bravo', 'alpha']);
+
+    const beforeInvalid = port.calls.length;
+    const badLimit = (await tool.execute({ limit: 201 }, ctx)) as { code: string };
+    expect(badLimit.code).toBe('workflow_input_invalid');
+    const badSort = (await tool.execute({ sort: 'updated_newest' }, ctx)) as { code: string };
+    expect(badSort.code).toBe('workflow_input_invalid');
+    const badOffset = (await tool.execute({ offset: -1 }, ctx)) as { code: string };
+    expect(badOffset.code).toBe('workflow_input_invalid');
+    expect(port.calls.length).toBe(beforeInvalid);
   });
 
   test('workflow_template_instantiate validates specOverride with prefixed paths', async () => {

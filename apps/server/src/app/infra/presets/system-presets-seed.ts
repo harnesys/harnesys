@@ -25,7 +25,7 @@ const SYSTEM_VERSION = '1.0.0';
 const agentAssetSchema = AgentPresetBodySchema.extend({
   description: z.string().optional(),
   tags: z.array(z.string()).optional(),
-});
+}).strict();
 
 const teamAssetSchema = TeamPresetBodySchema.extend({
   name: z.string().trim().min(1),

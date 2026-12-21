@@ -13,6 +13,7 @@ import type {
   WorkflowDefinition,
   WorkflowExportDocument,
   WorkflowSpec,
+  WorkflowTemplate,
   WorkflowVersion,
 } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
@@ -96,6 +97,16 @@ function definition(): WorkflowDefinition {
   };
 }
 
+export function workflowDefinition(
+  overrides: Partial<WorkflowDefinition> = {},
+): WorkflowDefinition {
+  return { ...definition(), ...overrides };
+}
+
+export function workflowVersion(overrides: Partial<WorkflowVersion> = {}): WorkflowVersion {
+  return { ...version(), ...overrides };
+}
+
 function run(): unknown {
   return {
     id: RUN_ID,
@@ -160,6 +171,8 @@ export function exportDocument(spec: WorkflowSpec = validSpec()): WorkflowExport
 
 export class FakePort implements WorkflowsPackPort {
   calls: Array<{ method: string; args: unknown[] }> = [];
+  workflowItems: WorkflowDefinition[] = [];
+  templateItems: WorkflowTemplate[] = [];
 
   private record(method: string, args: unknown[]): void {
     this.calls.push({ method, args });
@@ -167,7 +180,7 @@ export class FakePort implements WorkflowsPackPort {
 
   async listWorkflows(scope: CapabilityScope, query: ListWorkflowsQuery) {
     this.record('listWorkflows', [scope, query]);
-    return { items: [] };
+    return { items: this.workflowItems };
   }
 
   async getWorkflow(scope: CapabilityScope, workflowId: string) {
@@ -243,7 +256,7 @@ export class FakePort implements WorkflowsPackPort {
 
   async listTemplates(scope: CapabilityScope, query: ListWorkflowTemplatesQuery) {
     this.record('listTemplates', [scope, query]);
-    return { items: [] };
+    return { items: this.templateItems };
   }
 
   async instantiateTemplate(

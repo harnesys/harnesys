@@ -106,6 +106,100 @@ describe('AgentChangeSetService no-op change set message', () => {
   });
 });
 
+function setDefaultMode(h: ReturnType<typeof harness>, modeId: string | null): void {
+  const row = h.agents.rows[0];
+  if (row === undefined) {
+    throw new Error('fixture agent is missing');
+  }
+  h.agents.rows[0] = { ...row, defaultModeId: modeId };
+}
+
+describe('AgentChangeSetService local modes and defaultModeId', () => {
+  test('rejects changes.modes that removes the current local default without a new modeId', async () => {
+    const h = harness();
+    setDefaultMode(h, 'narrow');
+    await expect(
+      h.service.request(CONTEXT, {
+        agentId: 'agent-1',
+        changes: { modes: [{ id: 'other', name: 'Other' }] },
+        reason: 'drop narrow',
+      }),
+    ).rejects.toThrow('change removes default mode "narrow"; pass modeId: null or another mode');
+    expect(h.changes.rows).toHaveLength(0);
+  });
+
+  test('allows removing a non-default local mode', async () => {
+    const h = harness();
+    setDefaultMode(h, 'narrow');
+    const result = await h.service.request(CONTEXT, {
+      agentId: 'agent-1',
+      changes: {
+        modes: [
+          { id: 'narrow', name: 'Narrow' },
+          { id: 'wide', name: 'Wide' },
+        ],
+      },
+      reason: 'drop other',
+    });
+    expect(result.status).toBe('applied');
+    expect(result.diff.modesJson).toBeDefined();
+    const stored = await h.agents.findById(ORG, 'agent-1');
+    expect(stored?.config.modesJson).toEqual([
+      { id: 'narrow', name: 'Narrow' },
+      { id: 'wide', name: 'Wide' },
+    ]);
+    expect(stored?.defaultModeId).toBe('narrow');
+  });
+
+  test('allows adding a new local mode and binding it as default in one change-set', async () => {
+    const h = harness();
+    const result = await h.service.request(CONTEXT, {
+      agentId: 'agent-1',
+      changes: {
+        modes: [{ id: 'fresh', name: 'Fresh' }],
+        modeId: 'fresh',
+      },
+      reason: 'new default mode',
+    });
+    expect(result.status).toBe('applied');
+    expect(result.diff.modesJson).toBeDefined();
+    expect(result.diff.defaultModeId).toEqual({ before: null, after: 'fresh' });
+    const stored = await h.agents.findById(ORG, 'agent-1');
+    expect(stored?.defaultModeId).toBe('fresh');
+    expect(stored?.config.modesJson).toEqual([{ id: 'fresh', name: 'Fresh' }]);
+  });
+
+  test('allows clearing local modes together with explicit modeId:null', async () => {
+    const h = harness();
+    setDefaultMode(h, 'wide');
+    const result = await h.service.request(CONTEXT, {
+      agentId: 'agent-1',
+      changes: { modes: null, modeId: null },
+      reason: 'remove local modes',
+    });
+    expect(result.status).toBe('applied');
+    expect(result.diff.defaultModeId).toEqual({ before: 'wide', after: null });
+    expect(result.diff.modesJson).toBeDefined();
+    const stored = await h.agents.findById(ORG, 'agent-1');
+    expect(stored?.defaultModeId).toBeNull();
+    expect(stored?.config.modesJson).toBeUndefined();
+  });
+
+  test('does not treat an org preset defaultModeId as removed local mode', async () => {
+    const h = harness();
+    setDefaultMode(h, 'org-preset-mode');
+    const result = await h.service.request(CONTEXT, {
+      agentId: 'agent-1',
+      changes: { modes: [{ id: 'other', name: 'Other' }] },
+      reason: 'replace local modes',
+    });
+    expect(result.status).toBe('applied');
+    expect(result.diff.defaultModeId).toBeUndefined();
+    const stored = await h.agents.findById(ORG, 'agent-1');
+    expect(stored?.defaultModeId).toBe('org-preset-mode');
+  });
+});
+
 describe('AgentChangeSetService thread mode switch', () => {
   test('parks the run and records the binding change for owner approval', async () => {
     const h = harness(threadsWithMode('narrow'));

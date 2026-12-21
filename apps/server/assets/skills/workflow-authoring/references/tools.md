@@ -22,10 +22,15 @@ agents_list (agent ids) ─┘                                       │
 ## Tools
 
 ### `workflow_list`
-- Input: `{ query?, tag?, status?: "draft"|"active"|"archived" }`.
-- Returns: `{ items: WorkflowDefinition[] }` (`id, slug, name, description, tags, status,
-  activeVersionId, draftVersionId, latestVersionNumber, versionCount, runCount, activeVersion?,
-  draft?, createdAt, updatedAt`). Archived definitions are hidden unless `status: "archived"`.
+- Input: `{ query?, tag?, status?: "draft"|"active"|"archived", sort?, limit?, offset?, detail? }`.
+  `sort`: `updated_desc` (default), `updated_asc`, `created_desc`, `created_asc`, `name_asc`,
+  `name_desc`; ties break by id. `limit` 1..200 (default 50), `offset` default 0.
+- Returns `{ items, count, total, offset, limit, nextOffset? }`; `total` is filtered count before
+  pagination, `nextOffset` appears when more rows remain. By default `items` are summary rows
+  (`id, slug, name, description, tags, status, activeVersionId, draftVersionId,
+  latestVersionNumber, versionCount, runCount, createdAt, updatedAt`) without specs. Pass
+  `detail: true` for full `WorkflowDefinition` rows (including activeVersion/draft), or use
+  `workflow_get` for one definition. Archived definitions are hidden unless `status: "archived"`.
 - Read-only.
 
 ### `workflow_get`
@@ -144,9 +149,12 @@ agents_list (agent ids) ─┘                                       │
   `workflow_conflict`, `policy_denied`.
 
 ### `workflow_templates_list`
-- Input: `{ query?, tag? }`.
-- Returns `{ items: WorkflowTemplate[] }`: `{ id, source: "bundled"|"org", name, description, tags,
-  spec, createdBy?, createdAt?, updatedAt? }`. Bundled ids are prefixed with `bundled:`:
+- Input: `{ query?, tag?, sort?, limit?, offset?, detail? }`. `sort`: `name_asc` (default),
+  `name_desc`, `updated_desc`, `updated_asc`; `limit` 1..200 (default 50), `offset` default 0.
+- Returns `{ items, count, total, offset, limit, nextOffset? }`. By default `items` are compact
+  summaries `{ id, source: "bundled"|"org", name, description, tags, createdBy?, createdAt?,
+  updatedAt? }` without spec; pass `detail: true` to include the full `spec`. Bundled ids are
+  prefixed with `bundled:`:
   `bundled:audit-and-verify`, `bundled:fix-until-check`, `bundled:parallel-files-worktree`,
   `bundled:review-changes`, `bundled:research-cross-check`, `bundled:flaky-test-hunt`,
   `bundled:deep-research`, `bundled:human-approval-gate`, `bundled:pipeline-script-gate`,

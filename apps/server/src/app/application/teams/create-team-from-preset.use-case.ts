@@ -24,7 +24,7 @@ import { TeamValidationException } from '../../domain/teams/team.error.ts';
 import { uniqueAgentName } from '../agents/agent.helpers.ts';
 import { AgentDeletionService } from '../agents/agent-deletion.service.ts';
 import { CreateAgentUseCase } from '../agents/create-agent.use-case.ts';
-import { DEFAULT_REACT_BUDGET } from '../agents/react-preset.ts';
+import { presetToCreateBody } from '../agents/create-agent-from-preset.use-case.ts';
 import { CreateIssueBoardUseCase } from '../issues/create-issue-board.use-case.ts';
 import { SaveBoardRuleUseCase } from '../issues/save-board-rule.use-case.ts';
 import {
@@ -176,23 +176,21 @@ export class CreateTeamFromPresetUseCase {
   ): Promise<CreateAgentBody> {
     const tools = this.roleTools(preset, planAgent.capabilitiesExtra);
     const capabilities = withCapabilitiesExtra(preset.capabilities, planAgent.capabilitiesExtra);
+    const base = presetToCreateBody(
+      preset,
+      await uniqueAgentName(this.agents, orgId, planAgent.body.name),
+      null,
+    );
     return {
-      name: await uniqueAgentName(this.agents, orgId, planAgent.body.name),
-      role: preset.role,
-      instructions: preset.instructions,
-      budgetUsdDaily: planAgent.body.budgetUsdDaily,
+      ...base,
       level: 'top',
-      skills: preset.skills ?? [],
+      budgetUsdDaily: planAgent.body.budgetUsdDaily,
       ...(tools !== undefined ? { tools } : {}),
-      mcpServers: preset.mcpServers ?? [],
       config: {
-        ...(preset.graph !== undefined ? { graphJson: preset.graph } : {}),
-        budgetJson: preset.budget ?? DEFAULT_REACT_BUDGET,
+        ...(base.config ?? {}),
         ...(capabilities !== undefined
           ? { capabilitiesJson: capabilities, capabilitiesExplicit: true }
           : {}),
-        ...(preset.permissions !== undefined ? { permissionsJson: preset.permissions } : {}),
-        ...(preset.color !== undefined ? { color: preset.color } : {}),
       },
     };
   }

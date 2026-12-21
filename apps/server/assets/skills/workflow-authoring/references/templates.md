@@ -26,13 +26,15 @@ Instantiate with a real mapping:
 {
   "templateId": "bundled:audit-and-verify",
   "name": "Audit src for null bugs",
-  "specOverride": { "...": "copy of the template spec from workflow_templates_list with agentIds replaced" }
+  "specOverride": { "...": "copy of the template spec from workflow_templates_list {detail:true} with agentIds replaced" }
 }
 ```
 
-You can read the exact spec with `workflow_templates_list` and pass a modified copy as
-`specOverride` (validate it with `workflow_validate` first). `workflow_template_instantiate` creates
-a **draft**; call `workflow_validate` then `workflow_publish` before `workflow_run`.
+You can read the exact spec with `workflow_templates_list { detail: true }` (lists return summary
+rows without spec by default) and pass a modified copy as `specOverride` (validate it with
+`workflow_validate` first); for a template without placeholder agents you can omit `specOverride`
+and instantiate by `templateId` alone. `workflow_template_instantiate` creates a **draft**; call
+`workflow_validate` then `workflow_publish` before `workflow_run`.
 
 ## Bundled templates
 

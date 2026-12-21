@@ -33,7 +33,7 @@ export const workflowsCapability = definePack<WorkflowsCapabilityPorts, Record<s
       {
         name: 'workflow_list',
         description:
-          'List workflow definitions with optional query, tag and status (draft|active|archived) filters.',
+          'List workflow definitions with query/tag/status filters, sorting, pagination and summary rows by default (detail:true for full definitions).',
       },
       {
         name: 'workflow_get',
@@ -92,7 +92,7 @@ export const workflowsCapability = definePack<WorkflowsCapabilityPorts, Record<s
       {
         name: 'workflow_templates_list',
         description:
-          'List bundled and org workflow templates with spec, tags and placeholder agent note.',
+          'List bundled and org workflow templates with query/tag filters, sorting, pagination and summaries by default (detail:true for full templates with spec).',
       },
       {
         name: 'workflow_template_instantiate',

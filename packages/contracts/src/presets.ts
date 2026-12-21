@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { AgentPresetBudgetSchema } from './agent.ts';
+import { AgentExposureSchema, AgentPresetBudgetSchema, ToolExposureSchema } from './agent.ts';
+import { AgentPresetModeSchema, AgentToolOutputSchema } from './agent-preset-config.ts';
 import { type BoardTransferBoard, BoardTransferBoardSchema } from './board-transfer.ts';
 import {
   BoardStatusSchema,
@@ -10,6 +11,13 @@ import {
 } from './boards.ts';
 import { EntityColorSchema } from './entity-colors.ts';
 import { PresetIdSchema } from './preset-id.ts';
+
+export {
+  type AgentPresetMode,
+  AgentPresetModeSchema,
+  type AgentToolOutput,
+  AgentToolOutputSchema,
+} from './agent-preset-config.ts';
 
 export type { PresetId } from './preset-id.ts';
 
@@ -43,6 +51,12 @@ export const AgentPresetBodySchema = z.object({
       edges: z.array(z.unknown()),
     })
     .optional(),
+  modes: z.array(AgentPresetModeSchema).max(20).optional(),
+  defaultModeId: z.string().trim().min(1).nullable().optional(),
+  toolOutput: AgentToolOutputSchema.optional(),
+  selfAdministrationEnabled: z.boolean().optional(),
+  exposure: AgentExposureSchema.optional(),
+  exposureDefault: ToolExposureSchema.optional(),
 });
 export type AgentPresetBody = z.infer<typeof AgentPresetBodySchema>;
 

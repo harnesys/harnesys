@@ -4,6 +4,7 @@ import {
   type ListWorkflowsQuery,
   PublishWorkflowBodySchema,
   UpdateWorkflowBodySchema,
+  type WorkflowDefinition,
 } from '@harnesys/contracts';
 import { z } from 'zod';
 import type { CapabilityScope } from '../../domain/pack.ts';
@@ -15,9 +16,11 @@ import {
   CREATE_WORKFLOW_INPUT,
   GET_WORKFLOW_INPUT,
   LIST_WORKFLOWS_INPUT,
+  ListWorkflowsToolInputSchema,
   PUBLISH_WORKFLOW_INPUT,
   UPDATE_WORKFLOW_INPUT,
   VALIDATE_WORKFLOW_INPUT,
+  WORKFLOW_LIST_SORTS,
 } from './schemas.ts';
 import { invalidWorkflowInput, validationFailedResult } from './tool-input.ts';
 import { validateWorkflowSpecWithActions } from './validation.ts';
@@ -25,6 +28,120 @@ import { validateWorkflowSpecWithActions } from './validation.ts';
 export interface WorkflowToolsDeps {
   port: WorkflowsPackPort;
   resolveScope: () => CapabilityScope;
+}
+
+type WorkflowListSort = (typeof WORKFLOW_LIST_SORTS)[number];
+
+function compareStrings(a: string, b: string): number {
+  if (a < b) {
+    return -1;
+  }
+  if (a > b) {
+    return 1;
+  }
+  return 0;
+}
+
+function compareIds(a: { id: string }, b: { id: string }): number {
+  return compareStrings(a.id, b.id);
+}
+
+function compareTimestamps(a: string, b: string): number {
+  const ta = Date.parse(a);
+  const tb = Date.parse(b);
+  if (!Number.isNaN(ta) && !Number.isNaN(tb) && ta !== tb) {
+    return ta < tb ? -1 : 1;
+  }
+  return compareStrings(a, b);
+}
+
+function sortWorkflowDefinitions(
+  items: readonly WorkflowDefinition[],
+  sort: WorkflowListSort,
+): WorkflowDefinition[] {
+  return [...items].sort((a, b) => {
+    let primary = 0;
+    switch (sort) {
+      case 'updated_desc':
+        primary = compareTimestamps(b.updatedAt, a.updatedAt);
+        break;
+      case 'updated_asc':
+        primary = compareTimestamps(a.updatedAt, b.updatedAt);
+        break;
+      case 'created_desc':
+        primary = compareTimestamps(b.createdAt, a.createdAt);
+        break;
+      case 'created_asc':
+        primary = compareTimestamps(a.createdAt, b.createdAt);
+        break;
+      case 'name_asc':
+        primary =
+          compareStrings(a.name.toLowerCase(), b.name.toLowerCase()) ||
+          compareStrings(a.name, b.name);
+        break;
+      case 'name_desc':
+        primary =
+          compareStrings(b.name.toLowerCase(), a.name.toLowerCase()) ||
+          compareStrings(b.name, a.name);
+        break;
+    }
+    return primary !== 0 ? primary : compareIds(a, b);
+  });
+}
+
+function toWorkflowQuery(input: z.infer<typeof ListWorkflowsToolInputSchema>): ListWorkflowsQuery {
+  const query: ListWorkflowsQuery = {};
+  if (input.query !== undefined) {
+    query.query = input.query;
+  }
+  if (input.tag !== undefined) {
+    query.tag = input.tag;
+  }
+  if (input.status !== undefined) {
+    query.status = input.status;
+  }
+  return query;
+}
+
+async function executeWorkflowList(deps: WorkflowToolsDeps, raw: unknown): Promise<unknown> {
+  const scope = deps.resolveScope();
+  const parsed = ListWorkflowsToolInputSchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    return invalidWorkflowInput('workflow_list', parsed.error.issues);
+  }
+  const input = parsed.data;
+  const response = await deps.port.listWorkflows(scope, toWorkflowQuery(input));
+  const sorted = sortWorkflowDefinitions(response.items, input.sort);
+  const total = sorted.length;
+  const page = sorted.slice(input.offset, input.offset + input.limit);
+  const items = input.detail ? page : page.map(workflowSummary);
+  const hasMore = input.offset + input.limit < total;
+  return {
+    items,
+    count: items.length,
+    total,
+    offset: input.offset,
+    limit: input.limit,
+    ...(hasMore ? { nextOffset: input.offset + input.limit } : {}),
+  };
+}
+
+function workflowSummary(item: WorkflowDefinition) {
+  return {
+    id: item.id,
+    slug: item.slug,
+    name: item.name,
+    description: item.description,
+    tags: item.tags,
+    status: item.status,
+    activeVersionId: item.activeVersionId,
+    draftVersionId: item.draftVersionId,
+    latestVersionNumber: item.latestVersionNumber,
+    versionCount: item.versionCount,
+    runCount: item.runCount,
+    createdAt: item.createdAt,
+    updatedAt: item.updatedAt,
+  };
 }
 
 interface WorkflowIdInput {
@@ -51,15 +168,10 @@ export function createWorkflowDefinitionTools(deps: WorkflowToolsDeps): ToolDefi
     tool('workflow_list', {
       group: 'workflows',
       description:
-        'List workflow definitions in this organization with optional filters: query (name/description substring), tag, status (draft|active|archived). Returns { items: WorkflowDefinition[] }; rows carry id, slug, name, description, tags, status, activeVersionId, draftVersionId, latestVersionNumber, versionCount, runCount, activeVersion?, draft? and timestamps. Live definitions are listed by default; archived ones only with status="archived". Use workflow_get for the full spec, workflow_templates_list for starter templates, workflow_run to start a published version. Errors: workflow_input_invalid (bad filter values).',
+        'List workflow definitions in this organization with filters (query: name/description/slug/tags substring, tag, status draft|active|archived; live definitions are listed by default and archived ones only with status="archived"), sort (updated_desc default, updated_asc, created_desc, created_asc, name_asc, name_desc; ties broken by id), pagination (limit 1..200 default 50, offset default 0) and detail (default false). Returns { items, count, total, offset, limit, nextOffset? } where total is the number of filtered definitions before pagination and nextOffset is present only when more rows remain. By default items are compact summary rows { id, slug, name, description, tags, status, activeVersionId, draftVersionId, latestVersionNumber, versionCount, runCount, createdAt, updatedAt } without activeVersion/draft specs. Pass detail:true for full WorkflowDefinition rows including specs, or use workflow_get for one definition with activeVersion/draft. Use workflow_templates_list for starter templates and workflow_run to start a published version. Errors: workflow_input_invalid (bad filter/sort/pagination values).',
       input: LIST_WORKFLOWS_INPUT,
       sideEffect: 'read',
-      execute: (raw) =>
-        runWorkflowGuard(async () => {
-          const scope = deps.resolveScope();
-          const query = (raw ?? {}) as ListWorkflowsQuery;
-          return await deps.port.listWorkflows(scope, query);
-        }),
+      execute: (raw) => runWorkflowGuard(async () => await executeWorkflowList(deps, raw)),
     }),
     tool('workflow_get', {
       group: 'workflows',

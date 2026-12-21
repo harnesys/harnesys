@@ -54,10 +54,49 @@ function packSchema(schema: z.ZodType, id: string, description?: string): JsonSc
 
 const UUID = z.string().uuid();
 
+export const WORKFLOW_LIST_SORTS = [
+  'updated_desc',
+  'updated_asc',
+  'created_desc',
+  'created_asc',
+  'name_asc',
+  'name_desc',
+] as const;
+
+export const ListWorkflowsToolInputSchema = ListWorkflowsQuerySchema.extend({
+  sort: z
+    .enum(WORKFLOW_LIST_SORTS)
+    .optional()
+    .default('updated_desc')
+    .describe('Sort order (default updated_desc); ties are broken deterministically by id.'),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .optional()
+    .default(50)
+    .describe('Maximum items per page (1..200, default 50).'),
+  offset: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .default(0)
+    .describe('Number of filtered items to skip (default 0).'),
+  detail: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe(
+      'false (default) returns compact summary rows without activeVersion/draft specs; true returns full WorkflowDefinition rows.',
+    ),
+});
+
 export const LIST_WORKFLOWS_INPUT = packSchema(
-  ListWorkflowsQuerySchema,
+  ListWorkflowsToolInputSchema,
   'workflow-list',
-  'List workflow definitions with optional filters: query (name/description substring), tag, status (draft|active|archived; archived definitions are hidden unless requested).',
+  'List workflow definitions with filters (query, tag, status), sort (default updated_desc), pagination (limit 1..200 default 50, offset default 0) and detail (default false: summary rows without specs).',
 );
 
 export const GET_WORKFLOW_INPUT = packSchema(
@@ -200,10 +239,49 @@ export const STEP_RETRY_WORKFLOW_INPUT = packSchema(
   'Retry one workflow step by runId and stepPathKey, with optional input, idempotencyKey, restart and reason.',
 );
 
+export const TEMPLATE_LIST_SORTS = [
+  'name_asc',
+  'name_desc',
+  'updated_desc',
+  'updated_asc',
+] as const;
+
+export const ListWorkflowTemplatesToolInputSchema = ListWorkflowTemplatesQuerySchema.extend({
+  sort: z
+    .enum(TEMPLATE_LIST_SORTS)
+    .optional()
+    .default('name_asc')
+    .describe(
+      'Sort order (default name_asc; updated_* uses updatedAt when present); ties are broken deterministically by id.',
+    ),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(200)
+    .optional()
+    .default(50)
+    .describe('Maximum items per page (1..200, default 50).'),
+  offset: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .default(0)
+    .describe('Number of filtered items to skip (default 0).'),
+  detail: z
+    .boolean()
+    .optional()
+    .default(false)
+    .describe(
+      'false (default) returns template summaries without spec; true returns full templates including spec.',
+    ),
+});
+
 export const TEMPLATES_LIST_INPUT = packSchema(
-  ListWorkflowTemplatesQuerySchema,
+  ListWorkflowTemplatesToolInputSchema,
   'workflow-templates-list',
-  'List bundled and org workflow templates with optional query and tag filters.',
+  'List bundled and org workflow templates with filters (query, tag), sort (default name_asc), pagination (limit 1..200 default 50, offset default 0) and detail (default false: summaries without spec).',
 );
 
 export const TEMPLATE_INSTANTIATE_INPUT = packSchema(

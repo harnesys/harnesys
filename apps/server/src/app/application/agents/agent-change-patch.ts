@@ -1,13 +1,10 @@
-import { DEFAULT_MODE_ID } from '@harnesys/contracts';
-import type { AgentChangeDiff, AgentChangeSetChanges } from 'harnesys';
-import { AgentValidationException } from '../../domain/agent/agent.error.ts';
+import type { AgentChangeDiff, AgentChangeSetChanges, AgentModeDefinition } from 'harnesys';
 import type { AgentPatch, AgentRecord } from '../../domain/agent/agent.ts';
 import type { AgentChangeRecord } from '../../domain/agent/agent-change.ts';
 import { AgentChangeConflictException } from '../../domain/agent/agent-change.ts';
 import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import type { ToolPackResolverPort } from '../../domain/agent/tool-pack-resolver.port.ts';
 import type { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
-import { localModeIdsOf } from './agent.helpers.ts';
 import {
   assignExposure,
   canonicalTools,
@@ -17,7 +14,11 @@ import {
   validatePermissions,
   validateSourceLevels,
 } from './agent-change-input.ts';
-import { validateModes } from './agent-change-modes.ts';
+import {
+  assertDefaultModeSurvives,
+  validateChangeModeId,
+  validateModes,
+} from './agent-change-modes.ts';
 
 const RECORD_FIELDS = new Set([
   'skills',
@@ -242,12 +243,45 @@ export async function buildAgentChange(
   return { diff, candidate: candidateRecordOf(target, after) };
 }
 
+interface PreparedModeChanges {
+  effectiveModes?: AgentModeDefinition[] | null;
+  defaultModeId?: string | null;
+}
+
+async function prepareModeChanges(
+  deps: AgentChangeBuildDeps,
+  target: AgentRecord,
+  changes: AgentChangeSetChanges,
+): Promise<PreparedModeChanges> {
+  let effectiveModes: AgentModeDefinition[] | null | undefined;
+  if (changes.modes !== undefined) {
+    effectiveModes =
+      changes.modes === null ? null : await validateModes(deps.toolPacks, target, changes.modes);
+    if (changes.modeId === undefined) {
+      assertDefaultModeSurvives(target, effectiveModes);
+    }
+  }
+  let defaultModeId: string | null | undefined;
+  if (changes.modeId !== undefined) {
+    const localIds =
+      effectiveModes === undefined
+        ? undefined
+        : new Set((effectiveModes ?? []).map((mode) => mode.id));
+    defaultModeId = await validateChangeModeId(deps, target, changes.modeId, localIds);
+  }
+  return {
+    ...(effectiveModes === undefined ? {} : { effectiveModes }),
+    ...(defaultModeId === undefined ? {} : { defaultModeId }),
+  };
+}
+
 async function collectChangeFields(
   deps: AgentChangeBuildDeps,
   target: AgentRecord,
   changes: AgentChangeSetChanges,
 ): Promise<Record<string, unknown>> {
   const after: Record<string, unknown> = {};
+  const modeChanges = await prepareModeChanges(deps, target, changes);
   if (changes.tools !== undefined) {
     await assignTools(deps, target, changes.tools, after);
   }
@@ -263,12 +297,11 @@ async function collectChangeFields(
   if (changes.permissions !== undefined) {
     after.permissionsJson = validatePermissions(changes.permissions);
   }
-  if (changes.modeId !== undefined) {
-    after.defaultModeId = await validateModeId(deps, target, changes.modeId);
+  if (modeChanges.defaultModeId !== undefined) {
+    after.defaultModeId = modeChanges.defaultModeId;
   }
-  if (changes.modes !== undefined) {
-    after.modesJson =
-      changes.modes === null ? null : await validateModes(deps.toolPacks, target, changes.modes);
+  if (modeChanges.effectiveModes !== undefined) {
+    after.modesJson = modeChanges.effectiveModes;
   }
   if (changes.mcpServers !== undefined) {
     after.mcpServers = uniqueStrings(changes.mcpServers, 'mcpServers');
@@ -305,22 +338,4 @@ async function assignTools(
   const declarations = agentPackDeclarations(target.config).packs;
   after.capabilitiesJson = await deps.toolPacks.resolve(parsed, declarations);
   after.capabilitiesExplicit = true;
-}
-
-async function validateModeId(
-  deps: AgentChangeBuildDeps,
-  target: AgentRecord,
-  modeId: string | null,
-): Promise<string | null> {
-  if (modeId === null || modeId === DEFAULT_MODE_ID) {
-    return modeId;
-  }
-  if (localModeIdsOf(target.config).has(modeId)) {
-    return modeId;
-  }
-  const preset = await deps.modes.findById(deps.orgId, modeId);
-  if (preset === null) {
-    throw new AgentValidationException(`unknown modeId: ${modeId}`);
-  }
-  return modeId;
 }

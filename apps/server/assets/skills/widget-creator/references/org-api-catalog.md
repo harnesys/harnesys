@@ -32,6 +32,7 @@ Query: none
 | `items[].departmentId` | string \| null |
 | `items[].owner` | object \| null |
 | `items[].owner.id` | string |
+| `items[].owner.agentId` | string \| null |
 | `items[].owner.kind` | "user" \| "agent" |
 | `items[].owner.displayName` | string |
 | `items[].owner.handle` | string \| null |
@@ -125,6 +126,7 @@ Query:
 | `items[].status` | "pending" \| "approved" \| "denied" \| "cancelled" \| "superseded" |
 | `items[].target` | object \| null |
 | `items[].target.id` | string |
+| `items[].target.agentId` | string \| null |
 | `items[].target.kind` | "user" \| "agent" |
 | `items[].target.displayName` | string |
 | `items[].target.handle` | string \| null |
@@ -134,6 +136,7 @@ Query:
 | `items[].decidedBy` | string \| null |
 | `items[].decidedByActor` | object \| null |
 | `items[].decidedByActor.id` | string |
+| `items[].decidedByActor.agentId` | string \| null |
 | `items[].decidedByActor.kind` | "user" \| "agent" |
 | `items[].decidedByActor.displayName` | string |
 | `items[].decidedByActor.handle` | string \| null |
@@ -238,6 +241,7 @@ Query: none
 | `preview.step.position` | integer |
 | `preview.targets` | array of object |
 | `preview.targets[].id` | string |
+| `preview.targets[].agentId` | string \| null |
 | `preview.targets[].kind` | "user" \| "agent" |
 | `preview.targets[].displayName` | string |
 | `preview.targets[].handle` | string \| null |
@@ -262,6 +266,7 @@ Query: none
 | `preview.advance.step.position` | integer |
 | `preview.advance.targets` | array of object |
 | `preview.advance.targets[].id` | string |
+| `preview.advance.targets[].agentId` | string \| null |
 | `preview.advance.targets[].kind` | "user" \| "agent" |
 | `preview.advance.targets[].displayName` | string |
 | `preview.advance.targets[].handle` | string \| null |
@@ -334,6 +339,7 @@ Query:
 | `items[].assigneeKind` | "user" \| "agent" \| "none" |
 | `items[].assignee` | object \| null |
 | `items[].assignee.id` | string |
+| `items[].assignee.agentId` | string \| null |
 | `items[].assignee.kind` | "user" \| "agent" |
 | `items[].assignee.displayName` | string |
 | `items[].assignee.handle` | string \| null |
@@ -342,6 +348,7 @@ Query:
 | `items[].assignee.status` | "active" \| "inactive" \| "departed" |
 | `items[].assignedBy` | object \| null |
 | `items[].assignedBy.id` | string |
+| `items[].assignedBy.agentId` | string \| null |
 | `items[].assignedBy.kind` | "user" \| "agent" |
 | `items[].assignedBy.displayName` | string |
 | `items[].assignedBy.handle` | string \| null |
@@ -351,6 +358,7 @@ Query:
 | `items[].assignedAt` | string \| null |
 | `items[].createdBy` | object \| null |
 | `items[].createdBy.id` | string |
+| `items[].createdBy.agentId` | string \| null |
 | `items[].createdBy.kind` | "user" \| "agent" |
 | `items[].createdBy.displayName` | string |
 | `items[].createdBy.handle` | string \| null |

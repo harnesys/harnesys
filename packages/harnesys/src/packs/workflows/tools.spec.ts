@@ -68,7 +68,15 @@ describe('workflows pack catalog and schemas', () => {
     const port = new FakePort();
     const tools = new Map(toolsOf(port).map((entry) => [entry.name, entry]));
     const validSamples: Record<string, unknown> = {
-      workflow_list: { query: 'audit', tag: 'audit', status: 'draft' },
+      workflow_list: {
+        query: 'audit',
+        tag: 'audit',
+        status: 'draft',
+        sort: 'name_asc',
+        limit: 25,
+        offset: 10,
+        detail: true,
+      },
       workflow_get: { workflowId: WORKFLOW_ID, versionId: VERSION_ID },
       workflow_create: {
         name: 'Audit',
@@ -90,7 +98,14 @@ describe('workflows pack catalog and schemas', () => {
         stepPathKey: 'root/agent:verify',
         idempotencyKey: 'retry-1',
       },
-      workflow_templates_list: { query: 'audit' },
+      workflow_templates_list: {
+        query: 'audit',
+        tag: 'audit',
+        sort: 'name_desc',
+        limit: 25,
+        offset: 0,
+        detail: true,
+      },
       workflow_template_instantiate: { templateId: 'audit-and-verify', name: 'Mine' },
       workflow_export: { workflowId: WORKFLOW_ID, versionId: VERSION_ID },
       workflow_import: { document: exportDocument(), agentMapping: { [AGENT_ID]: AGENT_ID } },
@@ -126,13 +141,13 @@ describe('workflows pack catalog and schemas', () => {
 });
 
 describe('definition tools', () => {
-  test('workflow_list forwards filters and scope', async () => {
+  test('workflow_list forwards filters and scope with a paginated envelope', async () => {
     const port = new FakePort();
     const out = await toolOf(port, 'workflow_list').execute(
       { query: 'audit', tag: 'audit', status: 'active' },
       ctx,
     );
-    expect(out).toEqual({ items: [] });
+    expect(out).toEqual({ items: [], count: 0, total: 0, offset: 0, limit: 50 });
     expect(lastCall(port, 'listWorkflows')).toEqual([
       SCOPE,
       { query: 'audit', tag: 'audit', status: 'active' },

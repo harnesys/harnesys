@@ -6,9 +6,11 @@ import {
   mapRevertResult,
   resolveChanges,
 } from './agent-change-source-paths.ts';
+import { agentsGetInputSchema, readAgentDetails } from './agents-get-details.ts';
 import { budgetJsonSchema } from './budget-json-schema.ts';
 import { runChangeSetTool } from './change-set-park.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
+import { modeJsonSchema } from './mode-json-schema.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
 
@@ -164,50 +166,22 @@ async function applyRevert(
   return await mapRevertResult(deps, scope, result);
 }
 
-async function readDetails(
-  deps: CreateAgentsToolsParams,
-  raw: unknown,
-  ctx: { agentId?: string },
-): Promise<unknown> {
-  const getDetails = deps.agents.getDetails;
-  if (!getDetails) {
-    return { error: 'agents_get is not available in this host' };
-  }
-  const input = (raw ?? {}) as { agentId?: unknown };
-  const scope = scopeFor(deps, ctx);
-  const requested = input.agentId === undefined ? scope.agentId : input.agentId;
-  const agentId = nonEmptyString(requested, 'agentId');
-  if ('error' in agentId) {
-    return agentId;
-  }
-  const details = await getDetails.call(deps.agents, scope, agentId.value);
-  return details ?? { error: `unknown agent target "${agentId.value}"` };
-}
-
 export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefinition[] {
   return [
     tool('agents_get', {
       group: 'agents',
       sideEffect: 'read',
       description:
-        'Read one agent as the self-administration model sees it: budget, permissions, skills, tools, modeId/mode, local modes, sharedSourcePaths + path-keyed sourceLevels (the source grants this agent holds), exposure {default, direct, deferred}, grants [{name, exposure, gate, source, state}] where exposure is null unless the tool is granted, and verification {unverifiedTools, deadRefs}. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Use it before and after agent_change_set to see the real capability delta.',
-      input: {
-        type: 'object',
-        properties: {
-          agentId: {
-            type: 'string',
-            description: 'Optional target agent; defaults to the calling agent',
-          },
-        },
-      },
-      execute: (raw, ctx) => runGuard(() => readDetails(deps, raw, ctx)),
+        'Read one agent as the self-administration model sees it: budget, permissions, skills, tools, modeId/mode, local modes, sharedSourcePaths + path-keyed sourceLevels (the source grants this agent holds), exposure {default, direct, deferred}, grants [{name, exposure, gate, source, state}] where exposure is null unless the tool is granted, and verification {unverifiedTools, deadRefs}. agentId accepts an exact id, a unique id prefix (8+ chars), or a name and defaults to you. Optional sections limits the response to exactly the requested fields (nothing else is included): identity → id, name, role, level, parentId, status, owner; instructions → instructions; budget → budget; permissions → permissions; skills → skills; tools → tools; modes → modeId, mode; exposure → exposure; sources → sharedSourcePaths, sourceLevels (and sourcesPathUnavailable when present); grants → grants plus pagination metadata; verification → verification. Omitted sections returns the full details object. Grants filters (apply when grants is included): grantsQuery (case-insensitive name substring), grantsState (tool state or all), grantsExposure (direct|deferred|none|all; none = no granted exposure), grantsSource (core|pack|mcp|host|all), grantsGroup (exact group), grantsSort (name|state|source|exposure|gate, default name), grantsLimit (1..500, default 100), grantsOffset (>=0, default 0). With grants filters or sections including grants the response carries grantsTotal, grantsCount, grantsOffset, grantsLimit and grantsNextOffset when more rows remain; without any parameters the full stored response is returned unchanged. Use it before and after agent_change_set to see the real capability delta.',
+      input: agentsGetInputSchema(),
+      execute: (raw, ctx) => runGuard(() => readAgentDetails(deps, raw, ctx)),
     }),
     tool('agent_change_set', {
       group: 'agents',
       operations: ['agents'],
       sideEffect: 'write',
       description:
-        "Request a capability change on an agent as one recorded change-set. Self changes require self-administration enabled in your own settings; changing another agent is always allowed and becomes a pending approval for that agent's owner. Self changes that only narrow capability are written to the agent's stored configuration at once; an exact undo of your own most recent self-applied change is written the same way without approval; anything else that expands capability, or targets another agent in either direction, becomes a pending owner approval with the full diff. A written change takes effect from the next run. A change that needs owner approval parks this run: the call returns no result, your turn ends there, and the owner's decision starts a new run that carries the outcome and the updated capabilities. Finish any work that must happen in this run before you request an approval; do not poll for the decision and do not try to continue in the parked run. The generic agents ask gate is skipped (the change-set gate and approval are the control), but a deny permission still blocks. tools replaces the allowlist (null removes it); exposure {default, direct, deferred} tunes direct vs deferred tools; budget replaces the stored budget (null removes it); skills, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames replace those lists; sharedSourcePaths are absolute source roots resolved on this run host (a worktree path is SOURCE_PATH_IS_WORKTREE, an unknown or unreadable path is SOURCE_PATH_NOT_FOUND) and sourceLevels is keyed by those paths; capabilityDelta.sourcesAdded/sourceLevelsUpgraded and the returned diff render paths; modeId binds an agent-local or org preset mode (null clears); modes replaces the agent-local mode list. reason is required (1..1000 chars). Returns {changeId, status: applied, effectiveFrom: next-run, note, capabilityDelta, diff}; when approval is required the run parks instead of returning. Read agents_get before and after.",
+        "Request a capability change on an agent as one recorded change-set. Self changes require self-administration enabled in your own settings; changing another agent is always allowed and becomes a pending approval for that agent's owner. Self changes that only narrow capability are written to the agent's stored configuration at once; an exact undo of your own most recent self-applied change is written the same way without approval; anything else that expands capability, or targets another agent in either direction, becomes a pending owner approval with the full diff. A written change takes effect from the next run. A change that needs owner approval parks this run: the call returns no result, your turn ends there, and the owner's decision starts a new run that carries the outcome and the updated capabilities. Finish any work that must happen in this run before you request an approval; do not poll for the decision and do not try to continue in the parked run. The generic agents ask gate is skipped (the change-set gate and approval are the control), but a deny permission still blocks. tools replaces the allowlist (null removes it); exposure {default, direct, deferred} tunes direct vs deferred tools; budget replaces the stored budget (null removes it); skills, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames replace those lists; sharedSourcePaths are absolute source roots resolved on this run host (a worktree path is SOURCE_PATH_IS_WORKTREE, an unknown or unreadable path is SOURCE_PATH_NOT_FOUND) and sourceLevels is keyed by those paths; capabilityDelta.sourcesAdded/sourceLevelsUpgraded and the returned diff render paths; modeId binds an agent-local or org preset mode (null clears); modes replaces the agent-local mode list (each mode: id, name, optional description, instructions, skills, tools, permissions, exposure, exposureDefault; null clears) — removing the current default local mode requires modeId: null or another mode. reason is required (1..1000 chars). Returns {changeId, status: applied, effectiveFrom: next-run, note, capabilityDelta, diff}; when approval is required the run parks instead of returning. Read agents_get before and after.",
       input: {
         type: 'object',
         properties: {
@@ -255,6 +229,13 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
                 type: ['string', 'null'],
                 description:
                   'Agent-local mode id or org preset id to bind as the default mode; null clears it',
+              },
+              modes: {
+                type: ['array', 'null'],
+                maxItems: 20,
+                items: modeJsonSchema(),
+                description:
+                  'Replacement list of agent-local modes (null clears them); each mode needs id and name plus optional description, instructions, skills, tools, permissions, exposure, exposureDefault',
               },
               mcpServers: { type: 'array', items: { type: 'string' } },
               enabledPlugins: {

@@ -36,7 +36,7 @@ only when the task needs it:
    Inside a workflow, use a `decision` node for cheap calibrated classification/judgment gates and
    an `agent` step when you need generated text, reasoning, tools or effects.
 2. **Inspect first.** `workflow_list` (existing definitions), `workflow_get { workflowId }`
-   (activeVersion/draft/inputSchema), `workflow_templates_list` (starter specs), `agents_list`
+   (activeVersion/draft/inputSchema), `workflow_templates_list` (summaries; `detail:true` for specs), `agents_list`
    (exact agent ids for `agent` nodes). Never invent ids or input names.
 3. **Author the spec.** Follow `references/spec-reference.md`. Give every agent/script/transform an
    `outputSchema` when its result drives control flow or later steps. Include a `branch default` edge
