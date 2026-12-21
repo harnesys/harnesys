@@ -4,7 +4,7 @@ export interface SkillsCreateSkillInput {
   body: {
     name: string;
     description: string;
-    whenToUse?: string;
+    whenToUse: string;
     instructions: string;
   };
 }

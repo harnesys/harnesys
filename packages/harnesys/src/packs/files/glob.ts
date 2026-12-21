@@ -1,14 +1,18 @@
-import { statSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
 import {
   fileAccessGate,
-  resolveFileTarget,
+  resolveFileTargetAsync,
   scanKeepFilter,
 } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { createSearchFilter, type PathFilter } from '../../adapters/actions/path-blocklist.ts';
-import { canonicalizePath, resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
+import {
+  canonicalizePathAsync,
+  resolveWorkdirPathAsync,
+} from '../../adapters/actions/path-resolve.ts';
+import { walkFiles } from '../../adapters/actions/walk-files.ts';
 import type { FileAction } from '../../ports/file-access.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
@@ -50,15 +54,15 @@ interface ScanRoots {
   workdir: string;
   root: string;
 }
-function scanRoots(
+async function scanRoots(
   ctx: ToolContext,
   options: FilesOptions,
   action: FileAction,
   searchPath: string | undefined,
-): ScanRoots {
+): Promise<ScanRoots> {
   return {
-    workdir: resolveWorkdirPath(ctx.cwd, '.', options.root),
-    root: resolveFileTarget(ctx, searchPath ?? '.', action, options),
+    workdir: await resolveWorkdirPathAsync(ctx.cwd, '.', options.root),
+    root: await resolveFileTargetAsync(ctx, searchPath ?? '.', action, options),
   };
 }
 export async function globMatches(
@@ -68,7 +72,7 @@ export async function globMatches(
   action: FileAction = 'read',
   searchPath?: string,
 ): Promise<string[]> {
-  const roots = scanRoots(ctx, options, action, searchPath);
+  const roots = await scanRoots(ctx, options, action, searchPath);
   return scanGlob(pattern, options, roots, scanKeepFilter(ctx, roots.workdir, roots.root, action));
 }
 export async function allowedGlobMatches(
@@ -77,7 +81,7 @@ export async function allowedGlobMatches(
   options: FilesOptions,
   action: FileAction,
 ): Promise<string[]> {
-  const roots = scanRoots(ctx, options, action, undefined);
+  const roots = await scanRoots(ctx, options, action, undefined);
   return scanGlob(pattern, options, roots, scanKeepFilter(ctx, roots.workdir, undefined, action));
 }
 async function scanGlob(
@@ -87,49 +91,37 @@ async function scanGlob(
   keep: PathFilter,
 ): Promise<string[]> {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
-  const scanDirs = existingDirs([roots.root]);
+  if ((await existingDirs([roots.root])).length === 0) {
+    return [];
+  }
   const hidden = await createSearchFilter(roots.workdir, blocklist);
-  const matches: string[] = [];
-  for (const dir of scanDirs) {
-    matches.push(...(await scanDir(dir, pattern, roots.workdir, hidden, keep)));
-  }
-  return [...new Set(matches)].sort((a, b) => a.localeCompare(b));
-}
-async function scanDir(
-  dir: string,
-  pattern: string,
-  workdir: string,
-  hidden: (absolute: string) => boolean,
-  keep: (canonical: string) => boolean,
-): Promise<string[]> {
-  const out: string[] = [];
-  try {
-    for await (const match of new Bun.Glob(pattern).scan({
-      cwd: dir,
-      onlyFiles: true,
-      dot: true,
-    })) {
-      const absolute = path.resolve(dir, match);
-      if (hidden(absolute)) {
-        continue;
+  const matcher = new Bun.Glob(pattern);
+  const matches = new Set<string>();
+  await walkFiles({
+    root: roots.root,
+    hidden,
+    onFile: async (absolute, relativeToRoot) => {
+      if (!matcher.match(relativeToRoot)) {
+        return;
       }
-      const canonical = canonicalizePath(workdir, absolute);
+      const canonical = await canonicalizePathAsync(roots.workdir, absolute);
       if (!keep(canonical)) {
-        continue;
+        return;
       }
-      out.push(path.relative(workdir, canonical).split(path.sep).join('/'));
-    }
-  } catch (error) {
-    throw new Error(`glob scan failed for "${pattern}" in ${dir}: ${String(error)}`);
-  }
-  return out;
-}
-function existingDirs(dirs: string[]): string[] {
-  return [...new Set(dirs.map((dir) => path.resolve(dir)))].filter((dir) => {
-    try {
-      return statSync(dir).isDirectory();
-    } catch {
-      return false;
-    }
+      matches.add(path.relative(roots.workdir, canonical).split(path.sep).join('/'));
+    },
   });
+  return [...matches].sort((a, b) => a.localeCompare(b));
+}
+async function existingDirs(dirs: string[]): Promise<string[]> {
+  const unique = [...new Set(dirs.map((dir) => path.resolve(dir)))];
+  const found: string[] = [];
+  for (const dir of unique) {
+    try {
+      if ((await stat(dir)).isDirectory()) {
+        found.push(dir);
+      }
+    } catch {}
+  }
+  return found;
 }

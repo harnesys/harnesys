@@ -71,7 +71,7 @@ function bundlesFor(platform: TargetPlatform): string[] {
     return ['appimage', 'deb'];
 }
 
-function main(): void {
+async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const i = args.indexOf('--target');
     const target = i >= 0 ? args[i + 1] : undefined;
@@ -81,7 +81,7 @@ function main(): void {
         );
         process.exit(1);
     }
-    prepareHostBinary({ rustTarget: target });
+    await prepareHostBinary({ rustTarget: target });
     const env = signingEnv();
     const platform = targetPlatform(target);
     if (platform === 'darwin') {
@@ -108,4 +108,4 @@ function main(): void {
     process.exit(res.status ?? 1);
 }
 
-main();
+await main();

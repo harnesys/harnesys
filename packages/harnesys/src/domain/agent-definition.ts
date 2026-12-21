@@ -150,6 +150,10 @@ export interface AgentDefinition {
   fallback?: AgentModelRef[];
   generation?: AgentGenerationSettings;
   skills?: string[];
+  /** Skills force-loaded by the active mode (full body appended as a context event). */
+  modeSkills?: string[];
+  /** Skills explicitly requested for this run/message (sanctioned one-off). */
+  requestedSkills?: string[];
   tools?: string[];
   disallowedTools?: string[];
   mcpServers?: string[];

@@ -1,6 +1,7 @@
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { prepareHostBinary } from './desktop-host';
+import { ensureRipgrepCached } from './ripgrep';
 
 const trimmed = (value: string | undefined): string | undefined => {
   const out = value?.trim();
@@ -16,7 +17,15 @@ const devHome = resolve(
 const devUiPort = trimmed(process.env.DEV_UI_PORT) ?? '5173';
 const hostOrigin = `http://127.0.0.1:${devServerPort}`;
 
-prepareHostBinary({ fresh: false });
+let ripgrepBin: string | undefined;
+try {
+  ripgrepBin = await ensureRipgrepCached();
+} catch (error) {
+  console.warn(
+    `dev:desktop: ripgrep staging failed (${error instanceof Error ? error.message : String(error)}); grep will use its fallback scanner`,
+  );
+}
+await prepareHostBinary({ fresh: false });
 const server = Bun.spawn({
   cmd: ['bun', '--watch', 'src/main.ts'],
   cwd: join(root, 'apps', 'server'),
@@ -24,6 +33,7 @@ const server = Bun.spawn({
     ...process.env,
     SERVER_PORT: devServerPort,
     HARNESYS_HOME: devHome,
+    ...(ripgrepBin === undefined ? {} : { HARNESYS_RIPGREP_BIN: ripgrepBin }),
   },
   stdout: 'inherit',
   stderr: 'inherit',

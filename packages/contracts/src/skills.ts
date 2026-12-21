@@ -41,6 +41,7 @@ export const OrgSkillSchema = z.object({
   canUpdate: z.boolean(),
   loadable: z.boolean(),
   updateAvailable: z.boolean().optional(),
+  lintWarnings: z.array(z.string()).optional(),
 });
 export type OrgSkill = z.infer<typeof OrgSkillSchema>;
 
@@ -119,7 +120,7 @@ export const CreateOrgSkillBodySchema = z.object({
     .trim()
     .regex(/^[a-z0-9][a-z0-9-]*$/, 'skill name must be kebab-case ([a-z0-9][a-z0-9-]*)'),
   description: z.string().trim().min(1),
-  whenToUse: z.string().trim().min(1).optional(),
+  whenToUse: z.string().trim().min(1).max(500),
   instructions: z.string().trim().min(1),
 });
 export type CreateOrgSkillBody = z.infer<typeof CreateOrgSkillBodySchema>;

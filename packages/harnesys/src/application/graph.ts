@@ -70,6 +70,7 @@ import {
   runSummaryPassIfDue,
 } from './compaction/run.ts';
 import type { Plan } from './compile.ts';
+import { buildContextSnapshots, contextMessageOf, diffContextSnapshots } from './context-events.ts';
 import type { Slots } from './expr-eval.ts';
 import { evalExpr } from './expr-eval.ts';
 import {
@@ -162,7 +163,11 @@ import { enforceNudge } from './memory/enforce.ts';
 import type { MessageSource, MessageSourceKind } from './message-source.ts';
 import { stampMessageSource } from './message-source.ts';
 import type { PackRunMap } from './packs/pack-run.ts';
-import { printPackDiagnostics, selectPackOutputs } from './packs/pack-run.ts';
+import {
+  effectiveSkillRegistry,
+  printPackDiagnostics,
+  selectPackOutputs,
+} from './packs/pack-run.ts';
 import { executeToolCall, type ToolCallResult } from './tool-call.ts';
 import {
   buildToolMessage,
@@ -821,6 +826,42 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   function overBudget(): BudgetOver | null {
     return budgetOver(budgetState(), Date.now());
   }
+  async function* emitContextEvents(): AsyncGenerator<Event> {
+    const skillsV2 = opts.universe?.skillsV2 === true;
+    const skillsPolicy = opts.universe?.skillsPolicy;
+    const skillsEnabled = opts.universe?.skillsEnabled !== false;
+    const openAccess = skillsV2 && skillsPolicy !== 'restricted';
+    const packOutputs = [...(opts.packOutputs?.values() ?? [])];
+    const registry =
+      opts.skills === undefined
+        ? undefined
+        : effectiveSkillRegistry(agent, opts.skills, packOutputs, { openAccess });
+    const snapshots = await buildContextSnapshots({
+      agent,
+      state: st,
+      ...(registry === undefined ? {} : { skills: registry }),
+      skillsV2,
+      skillsEnabled,
+      toolRegistry,
+    });
+    const messages = Array.isArray(st.messages) ? (st.messages as unknown[]) : [];
+    if (!Array.isArray(st.messages)) {
+      st.messages = messages;
+    }
+    const changes = diffContextSnapshots(messages, snapshots);
+    for (const change of changes) {
+      const message = contextMessageOf(change);
+      messages.push(message);
+      const ev = await commit('running', EVENT_TYPES.CONTEXT, 'recorded', {
+        kind: change.kind,
+        text: change.text,
+        hash: change.hash,
+        ...(change.supersedes ? { supersedes: true } : {}),
+      });
+      stampMessageSource(message, sourceOfEvent(ev));
+      yield ev;
+    }
+  }
   async function budgetStop(over: BudgetOver): Promise<{ event: Event; stop: boolean }> {
     if (agent.budget?.closeOnExhaustion === true) {
       closingPhase = 'pending';
@@ -1166,6 +1207,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           stampMessageSource(userMsg, null);
         }
       }
+      yield* emitContextEvents();
       const e = await commit('running', 'node.completed');
       yield e;
     } else if (node.type === 'core:end') {
@@ -1615,6 +1657,11 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 notesErrors,
                 packOutputs: caps.enabled,
                 skills: opts.skills,
+                skillsV2: opts.universe?.skillsV2 === true,
+                ...(opts.universe?.skillsPolicy !== undefined
+                  ? { skillsPolicy: opts.universe.skillsPolicy }
+                  : {}),
+                skillsEnabled: opts.universe?.skillsEnabled !== false,
                 paths: opts.paths,
                 permissions: opts.permissions,
                 hooks,

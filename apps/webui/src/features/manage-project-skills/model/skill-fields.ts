@@ -6,7 +6,7 @@ export const skillFieldsSchema = z.object({
     .trim()
     .regex(/^[a-z0-9][a-z0-9-]*$/, 'Use kebab-case (e.g. writing-plans)'),
   description: z.string().trim().min(1, 'Description required'),
-  whenToUse: z.string(),
+  whenToUse: z.string().trim().min(1, 'When to use required').max(500),
   instructions: z.string().trim().min(1, 'Instructions required'),
 });
 export type SkillFieldsInput = z.input<typeof skillFieldsSchema>;
@@ -25,6 +25,6 @@ export function toCreateSkillRequest(values: SkillFieldsOutput): CreateProjectSk
     name: values.name,
     description: values.description,
     instructions: values.instructions,
-    ...(whenToUse ? { whenToUse } : {}),
+    whenToUse,
   };
 }

@@ -1,13 +1,26 @@
-import type { SkillSummary } from '../../domain/skill.ts';
+import type { SkillOriginTag, SkillSummary } from '../../domain/skill.ts';
 import type { SkillRegistry } from '../../ports/skills.ts';
-import { resolveAllowedSkillName } from './skills-catalog.ts';
+
+const ORIGIN_PRIORITY: Record<SkillOriginTag, number> = {
+  system: 5,
+  org: 4,
+  host: 3,
+  plugin: 2,
+  source: 1,
+};
 export function composeSkillRegistries(regs: SkillRegistry[]): SkillRegistry {
   return {
     async list() {
       const byName = new Map<string, SkillSummary>();
       for (const reg of regs) {
+        if (reg === undefined) {
+          continue;
+        }
         for (const skill of await reg.list()) {
-          byName.set(skill.name, skill);
+          const existing = byName.get(skill.name);
+          if (existing === undefined || priorityOf(skill) >= priorityOf(existing)) {
+            byName.set(skill.name, skill);
+          }
         }
       }
       return [...byName.values()];
@@ -28,10 +41,15 @@ export function composeSkillRegistries(regs: SkillRegistry[]): SkillRegistry {
     },
     async reload() {
       for (const reg of regs) {
-        await reg.reload();
+        if (reg !== undefined) {
+          await reg.reload();
+        }
       }
     },
   };
+}
+function priorityOf(skill: SkillSummary): number {
+  return ORIGIN_PRIORITY[skill.origin ?? 'org'];
 }
 type SkillOwner =
   | {
@@ -41,38 +59,59 @@ type SkillOwner =
   | {
       error: string;
     };
-async function findOwner(regs: SkillRegistry[], id: string): Promise<SkillOwner> {
-  const members: {
-    reg: SkillRegistry;
-    names: Set<string>;
-  }[] = [];
-  for (let i = regs.length - 1; i >= 0; i -= 1) {
-    const reg = regs[i];
+interface RegistryMember {
+  reg: SkillRegistry;
+  byName: Map<string, SkillSummary>;
+}
+async function membersOf(regs: SkillRegistry[]): Promise<RegistryMember[]> {
+  const members: RegistryMember[] = [];
+  for (const reg of regs) {
     if (reg === undefined) {
       continue;
     }
-    const names = new Set((await reg.list()).map((skill) => skill.name));
-    if (names.has(id)) {
-      return { reg, id };
+    const byName = new Map<string, SkillSummary>();
+    for (const skill of await reg.list()) {
+      byName.set(skill.name, skill);
     }
-    members.push({ reg, names });
+    members.push({ reg, byName });
   }
-  const all = new Set<string>();
-  for (const member of members) {
-    for (const name of member.names) {
-      all.add(name);
+  return members;
+}
+async function findOwner(regs: SkillRegistry[], id: string): Promise<SkillOwner> {
+  const members = await membersOf(regs);
+  const fullIds = new Set<string>();
+  const matches: Array<{
+    member: RegistryMember;
+    fullId: string;
+    priority: number;
+    index: number;
+  }> = [];
+  for (let index = 0; index < members.length; index += 1) {
+    const member = members[index];
+    if (member === undefined) {
+      continue;
+    }
+    for (const [name, summary] of member.byName) {
+      if (name !== id && !name.endsWith(`:${id}`)) {
+        continue;
+      }
+      fullIds.add(name);
+      matches.push({ member, fullId: name, priority: priorityOf(summary), index });
     }
   }
-  const resolved = resolveAllowedSkillName(id, all);
-  if (resolved !== undefined) {
-    const owner = members.find((member) => member.names.has(resolved));
-    if (owner !== undefined) {
-      return { reg: owner.reg, id: resolved };
-    }
+  const uniqueIds = [...fullIds].sort();
+  if (uniqueIds.length > 1) {
+    return { error: `ambiguous skill name: ${id} matches ${uniqueIds.join(', ')}` };
   }
-  const suffixed = [...all].filter((name) => name.endsWith(`:${id}`)).sort();
-  if (suffixed.length > 1) {
-    return { error: `ambiguous skill name: ${id} matches ${suffixed.join(', ')}` };
+  const resolved = uniqueIds[0];
+  if (resolved === undefined) {
+    return { error: `unknown skill: ${id}` };
   }
-  return { error: `unknown skill: ${id}` };
+  const exact = matches.filter((match) => match.fullId === resolved);
+  exact.sort((a, b) => b.priority - a.priority || b.index - a.index);
+  const chosen = exact[0];
+  if (chosen === undefined) {
+    return { error: `unknown skill: ${id}` };
+  }
+  return { reg: chosen.member.reg, id: resolved };
 }

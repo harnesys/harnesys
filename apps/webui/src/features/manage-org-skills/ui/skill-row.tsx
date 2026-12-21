@@ -54,7 +54,9 @@ export function SkillRow({
   const { origin } = skill;
   const plugin = origin.kind === 'plugin';
   const statusChip = plugin && pluginStatusBadge(origin);
-  const hasDetail = Boolean(skill.description || skill.whenToUse);
+  const hasDetail = Boolean(
+    skill.description || skill.whenToUse || (skill.lintWarnings?.length ?? 0) > 0,
+  );
   return (
     <Row
       testId={`skill-${skill.name}`}
@@ -114,6 +116,17 @@ export function SkillRow({
           <p className="wrap-anywhere px-1 font-mono text-muted-foreground text-xs leading-4">
             {skill.installedFrom}
           </p>
+        </RowSection>
+      ) : null}
+      {skill.lintWarnings && skill.lintWarnings.length > 0 ? (
+        <RowSection label="Lint warnings">
+          <ul className="flex flex-col gap-1 px-1 text-muted-foreground text-xs leading-4">
+            {skill.lintWarnings.map((warning) => (
+              <li key={warning} className="wrap-anywhere">
+                {warning}
+              </li>
+            ))}
+          </ul>
         </RowSection>
       ) : null}
     </Row>

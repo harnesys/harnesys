@@ -395,10 +395,10 @@ describe('runtime capability wiring', () => {
       instructions: 'child body',
     });
     expect(await load?.execute({ name: 'parent_skill' }, CTX)).toMatchObject({
-      code: 'SKILL_NOT_ENABLED',
+      code: 'NOT_FOUND',
     });
     expect(await load?.execute({ name: 'pack_skill' }, CTX)).toMatchObject({
-      code: 'SKILL_OWNER_DISABLED',
+      code: 'NOT_FOUND',
     });
   });
 
@@ -427,7 +427,7 @@ describe('runtime capability wiring', () => {
       instructions: 'target body',
     });
     expect(await load?.execute({ name: 'parent_skill' }, CTX)).toMatchObject({
-      code: 'SKILL_NOT_ENABLED',
+      code: 'NOT_FOUND',
     });
   });
 
@@ -451,7 +451,7 @@ describe('runtime capability wiring', () => {
       instructions: 'child body',
     });
     expect(await load?.execute({ name: 'parent_skill' }, CTX)).toMatchObject({
-      code: 'SKILL_NOT_ENABLED',
+      code: 'NOT_FOUND',
     });
   });
 });

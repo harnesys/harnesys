@@ -22,6 +22,7 @@ import type { ModelGatePorts } from '../../ports/model-concurrency.ts';
 import type { ModelBinding, ModelsPort, ProviderConfig } from '../../ports/models.ts';
 import type { PathsConfig } from '../../ports/paths.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
+import { type ContextEventMessage, isContextMessage } from '../context-events.ts';
 import { findBind, isPort, resolveModelForPort } from '../graph-helpers.ts';
 import { emitHook, type HookEmitCtx, hookBlockedReason } from '../hooks/emit-hook.ts';
 import { projectCompacted, projectedForEstimate } from '../llm.ts';
@@ -441,12 +442,14 @@ async function* writeCompactionMessage(
     model: { provider: binding.driver, model: binding.name },
     createdAt: new Date().toISOString(),
   };
+  const preservedContext = preservedContextMessages(messages, args.plan.coveredUntil);
   message.stats.tokensAfter = estimateTokens(
-    projectedForEstimate(projectCompacted([...messages, message])),
+    projectedForEstimate(projectCompacted([...messages, message, ...preservedContext])),
     args.toolsJson,
     { model: ctx.binding.model },
   ).total;
   messages.push(message);
+  messages.push(...preservedContext);
   if (ctx.guard) {
     ctx.guard.consecutiveFailures = 0;
     if (ctx.step !== undefined) {
@@ -470,6 +473,32 @@ async function* writeCompactionMessage(
   });
   yield { type: 'completed', message };
 }
+function preservedContextMessages(messages: readonly unknown[], coveredUntil: number): unknown[] {
+  const keepAfter = new Set<string>();
+  for (let i = coveredUntil + 1; i < messages.length; i += 1) {
+    const message = messages[i];
+    if (isContextMessage(message)) {
+      keepAfter.add(message.contextKind);
+    }
+  }
+  const latest = new Map<string, ContextEventMessage>();
+  for (let i = 0; i <= Math.min(coveredUntil, messages.length - 1); i += 1) {
+    const message = messages[i];
+    if (!isContextMessage(message)) {
+      continue;
+    }
+    latest.set(message.contextKind, message);
+  }
+  const out: unknown[] = [];
+  for (const [kind, message] of latest) {
+    if (keepAfter.has(kind)) {
+      continue;
+    }
+    out.push({ ...message });
+  }
+  return out;
+}
+
 export async function* runSummaryPassIfDue(
   ctx: CompactionPassContext,
 ): AsyncGenerator<CompactionPassEvent> {

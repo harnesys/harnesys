@@ -19,7 +19,11 @@ export function protectedWindowCount(messages: readonly unknown[], turns: number
 }
 
 function isUserTurnMessage(item: unknown): boolean {
-  return item !== null && typeof item === 'object' && (item as { role?: unknown }).role === 'user';
+  if (item === null || typeof item !== 'object') {
+    return false;
+  }
+  const rec = item as { role?: unknown; kind?: unknown };
+  return rec.role === 'user' && rec.kind !== 'context';
 }
 
 function isToolMessage(item: unknown): boolean {
@@ -37,6 +41,9 @@ export function extendCutToToolResults(messages: readonly unknown[], coveredUnti
 export function isClosedBoundary(messages: readonly unknown[], index: number): boolean {
   const m = messages[index] as Record<string, unknown> | null | undefined;
   if (!m || typeof m !== 'object') {
+    return false;
+  }
+  if (m.kind === 'context') {
     return false;
   }
   if (m.role !== 'assistant') {

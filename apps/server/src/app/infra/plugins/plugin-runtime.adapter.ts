@@ -167,7 +167,7 @@ async function composeSkills(
   );
   return composeSkillRegistries([
     ...tiers.registries(),
-    new FsSkillRegistry({ roots: [orgRoot] }),
+    new FsSkillRegistry({ roots: [orgRoot], origin: 'org' }),
     ...bound,
   ]);
 }

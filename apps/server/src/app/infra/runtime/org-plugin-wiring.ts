@@ -14,7 +14,13 @@ export interface OrgPluginWiring {
   skills: SkillRegistry;
   baseTools: ToolDefinition[];
   makeRegistry: () => Map<string, ToolDefinition>;
-  makeLoadSkill: (registry: SkillRegistry) => ToolDefinition[];
+  makeLoadSkill: (
+    registry: SkillRegistry,
+    options?: {
+      sanctioned?: ReadonlySet<string>;
+      installed?: SkillRegistry;
+    },
+  ) => ToolDefinition[];
   listMcp: () => Promise<McpServerInfo[]>;
   applyMcp: (serverId: string, entry: StdioEntry | UrlEntry | null) => Promise<void>;
   close: () => Promise<void>;
@@ -45,8 +51,11 @@ export async function wireOrgPlugins(
     skills: bundle.skills,
     baseTools: mcpRegistry.tools(),
     makeRegistry: () => registry,
-    makeLoadSkill: (skills: SkillRegistry) => {
-      const loadSkill = createLoadSkillTool(skills);
+    makeLoadSkill: (skills: SkillRegistry, options) => {
+      const loadSkill = createLoadSkillTool(skills, {
+        installed: options?.installed ?? skills,
+        ...(options?.sanctioned !== undefined ? { sanctioned: options.sanctioned } : {}),
+      });
       return [loadSkill, aliasTool(loadSkill, 'Skill')];
     },
     listMcp: () => mcpRegistry.list(),

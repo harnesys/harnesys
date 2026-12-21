@@ -7,23 +7,15 @@ import type {
 } from 'harnesys';
 import {
   type AgentDefinition,
-  type CapabilityUniverse,
-  createLoadToolsTool,
   createRunEventFeed,
-  createThreadsHistoryTool,
   type InMemoryRuntimeState,
   type PackRegistration,
-  projectToolRegistry,
   type RunEventStore,
   type RunLifecycleStore,
-  type RunRegistry,
   resolveCapabilitySet,
-  THREADS_HISTORY_TOOL,
   type ToolDefinition,
 } from 'harnesys';
 import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/placement.ts';
-import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
-import { WORKFLOW_STEP_TOOL_POLICY } from '../../domain/thread/thread-policy.ts';
 import { type AwaitGuard, createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
@@ -46,6 +38,7 @@ import {
 import { type SteeringChannel } from './org-runtime-queue.ts';
 import { environmentOf } from './org-runtime-run-environment.ts';
 import { resolveRunSourceRefs } from './org-runtime-source-refs.ts';
+import { runCapabilityUniverse } from './org-runtime-universe.ts';
 import { prepareTarget, runtimeOptionsOf, type TargetCache } from './prepare-org-target.ts';
 import { runRuntimePromptInfo } from './runtime-prompt.ts';
 import { preparedWorkspacePathsOf, resolveProcessTarget } from './workspace-target.ts';
@@ -76,10 +69,6 @@ function runScopeWithSelection(
   selector?: RunTargetSelector,
 ): CapabilityScope {
   return selector?.runId === undefined ? scope : { ...scope, runId: selector.runId };
-}
-
-function toolPolicyOf(threadKind: ThreadKind): { toolPolicy?: typeof WORKFLOW_STEP_TOOL_POLICY } {
-  return isHiddenThreadKind(threadKind) ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY } : {};
 }
 
 function compactionRequestOf(
@@ -118,28 +107,25 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       return null;
     }
     const agentDef = await agentDefFor(ctx, threadId, prepared.agentDef, prepared.thread.kind);
+    const settings = await deps.orgSettings.load(deps.orgId);
     const skills = await composeRunSkills({
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
       sources: await resolveRunSourceRefs(deps, prepared.scope.sourceIds),
-      autoLoad: (await deps.orgSettings.load(deps.orgId)).skillsSourceAutoLoad,
+      autoLoad: settings.skillsSourceAutoLoad,
     });
-    const universe: CapabilityUniverse = {
-      registrations: ctx.packRegistrations,
-      baseRegistry: withThreadHistory(plugin.makeRegistry(), {
-        threadId,
-        events: ctx.events,
-      }),
-      roster: agents.list(agentDef),
-      fsSkills: skills,
-      mode: prepared.mode,
-      modeSource: prepared.modeSource,
-      permissions: prepared.permissions,
-      ...toolPolicyOf(prepared.thread.kind),
-      makeLoadSkill: () => plugin.makeLoadSkill(skills),
-      makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
+    const universe = runCapabilityUniverse({
+      plugin,
+      threadId,
+      agentDef,
+      skills,
+      prepared,
+      settings,
+      agents,
+      packRegistrations: ctx.packRegistrations,
+      events: ctx.events,
       discoverTool: makeDiscoverTool(ctx),
-    };
+    });
     const scope = runScopeWithSelection(prepared.scope, selector);
     const capabilitySet = runInHostToolScope(scope, () => resolveCapabilitySet(agentDef, universe));
     const isolation = isolationOf(environment);
@@ -262,15 +248,6 @@ function isolationOf(environment: RunEnvironment | undefined): RunIsolation | un
   return { mode: 'container', image: environment.isolation.image ?? DEFAULT_WORKSPACE_IMAGE };
 }
 
-function withThreadHistory(
-  base: Map<string, ToolDefinition>,
-  deps: { threadId: string; events: RunEventStore },
-): Map<string, ToolDefinition> {
-  const registry = new Map(base);
-  registry.set(THREADS_HISTORY_TOOL, createThreadsHistoryTool(deps));
-  return registry;
-}
-
 async function agentDefFor(
   ctx: RunTargetResolverContext,
   threadId: string,
@@ -282,7 +259,7 @@ async function agentDefFor(
     requested.length > 0
       ? {
           ...agentDef,
-          skills: [...new Set([...(agentDef.skills ?? []), ...requested])],
+          requestedSkills: [...new Set(requested)],
         }
       : agentDef;
   const shellPatterns = await ctx.deps.permissionRules?.shellPatterns(

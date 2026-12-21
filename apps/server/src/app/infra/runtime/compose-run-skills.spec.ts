@@ -64,7 +64,7 @@ function stubRegistry(
 }
 
 describe('composeRunSkills', () => {
-  test('name priority: source > org > host > system', async () => {
+  test('name priority: system > org > plugin > source', async () => {
     const orgSkills = composeSkillRegistries([tier('system'), tier('host'), tier('org')]);
     const sourceDir = writeSkill(join(root, 'src-a'), 'shared', 'source-body');
     const discovery = new FakeDiscovery();
@@ -77,7 +77,7 @@ describe('composeRunSkills', () => {
       sources: [{ id: 's1', name: 'alpha', root: join(root, 'src-root') }],
       autoLoad: true,
     });
-    expect((await summaryOf(skills, 'shared'))?.description).toBe('source-body');
+    expect((await summaryOf(skills, 'shared'))?.description).toBe('org');
   });
 
   test('autoLoad false keeps the org bundle unchanged', async () => {
@@ -122,7 +122,7 @@ describe('composeRunSkills', () => {
     expect((await summaryOf(skills, 'clash'))?.description).toBe('zeta-body');
   });
 
-  test('plugin-prefixed names stay resolvable from the org bundle', async () => {
+  test('plugin-prefixed names stay resolvable, short names require disambiguation', async () => {
     const orgSkills = stubRegistry({
       'plugin:demo:helper': { description: 'plugin:demo:helper', body: 'plugin-body' },
     });
@@ -139,5 +139,7 @@ describe('composeRunSkills', () => {
     });
     expect((await summaryOf(skills, 'plugin:demo:helper'))?.description).toBe('plugin:demo:helper');
     expect((await summaryOf(skills, 'helper'))?.description).toBe('source-body');
+    await expect(skills.load('helper')).rejects.toThrow(/ambiguous skill name/);
+    expect(await skills.load('plugin:demo:helper')).toBe('plugin-body');
   });
 });

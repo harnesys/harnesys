@@ -23,8 +23,8 @@ export class SkillsTierCache extends SkillsTierCachePort {
 
   registries(): SkillRegistry[] {
     return [
-      this.registryFor(this.layout.systemSkillsDir()),
-      this.registryFor(this.layout.hostAgentSkillsDir()),
+      this.registryFor(this.layout.systemSkillsDir(), 'system'),
+      this.registryFor(this.layout.hostAgentSkillsDir(), 'host'),
     ];
   }
 
@@ -44,13 +44,17 @@ export class SkillsTierCache extends SkillsTierCachePort {
     this.entriesCache = undefined;
   }
 
-  private registryFor(root: string): SkillRegistry {
-    const cached = this.registriesByRoot.get(root);
+  private registryFor(root: string, origin?: 'system' | 'host'): SkillRegistry {
+    const key = origin === undefined ? root : `${origin}:${root}`;
+    const cached = this.registriesByRoot.get(key);
     if (cached !== undefined) {
       return cached;
     }
-    const registry = new FsSkillRegistry({ roots: [root] });
-    this.registriesByRoot.set(root, registry);
+    const registry = new FsSkillRegistry({
+      roots: [root],
+      ...(origin !== undefined ? { origin } : {}),
+    });
+    this.registriesByRoot.set(key, registry);
     return registry;
   }
 
@@ -64,7 +68,7 @@ export class SkillsTierCache extends SkillsTierCachePort {
       if (!existsSync(tier.root)) {
         continue;
       }
-      const summaries = await this.registryFor(tier.root).list();
+      const summaries = await this.registryFor(tier.root, tier.kind).list();
       for (const summary of summaries) {
         out.push({
           summary,

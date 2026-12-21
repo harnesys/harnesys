@@ -125,6 +125,9 @@ export class BuildOrgExecutionSnapshotUseCase {
       fileAccessRules,
       runtime: {
         skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
+        skillsEnabled: settings.skillsEnabled,
+        skillsPolicy: settings.skillsPolicy,
+        skillsV2: settings.skillsV2,
         maxConcurrentRuns: settings.maxConcurrentRuns,
         timezone: settings.timezone,
         browser: settings.browser,
@@ -148,6 +151,9 @@ export class BuildOrgExecutionSnapshotUseCase {
       fileAccessRules,
       runtime: {
         skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
+        skillsEnabled: settings.skillsEnabled,
+        skillsPolicy: settings.skillsPolicy,
+        skillsV2: settings.skillsV2,
         maxConcurrentRuns: settings.maxConcurrentRuns,
         timezone: settings.timezone,
         browser: settings.browser,

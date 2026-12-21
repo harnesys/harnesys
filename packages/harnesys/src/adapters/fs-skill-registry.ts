@@ -3,11 +3,12 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { InvalidSkillFileError, parseSkillFile } from '../application/skills/parse-skill-file.ts';
 import { MAX_SKILL_FILES } from '../constants.ts';
-import type { SkillDocument, SkillFile, SkillSummary } from '../domain/skill.ts';
+import type { SkillDocument, SkillFile, SkillOriginTag, SkillSummary } from '../domain/skill.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 export interface FsSkillRegistryOptions {
   roots: string[];
   skillDirs?: string[];
+  origin?: SkillOriginTag;
 }
 interface StoredSkill {
   doc: SkillDocument;
@@ -16,11 +17,13 @@ interface StoredSkill {
 export class FsSkillRegistry implements SkillRegistry {
   readonly #roots: string[];
   readonly #skillDirs: string[];
+  readonly #origin: SkillOriginTag;
   #docs = new Map<string, StoredSkill>();
   #scan?: Promise<void>;
   constructor(options: FsSkillRegistryOptions) {
     this.#roots = options.roots;
     this.#skillDirs = options.skillDirs ?? [];
+    this.#origin = options.origin ?? 'org';
   }
   async reload(): Promise<void> {
     await this.#startScan();
@@ -31,6 +34,7 @@ export class FsSkillRegistry implements SkillRegistry {
       ({ doc: { name, description, whenToUse, disableModelInvocation } }) => ({
         name,
         description,
+        origin: this.#origin,
         ...(whenToUse !== undefined ? { whenToUse } : {}),
         ...(disableModelInvocation ? { disableModelInvocation: true } : {}),
       }),
@@ -42,7 +46,10 @@ export class FsSkillRegistry implements SkillRegistry {
     if (stored === undefined) {
       throw new Error(`unknown skill: ${id}`);
     }
-    return stored.doc;
+    return {
+      ...stored.doc,
+      origin: stored.doc.origin ?? this.#origin,
+    };
   }
   async loadFile(id: string, relPath: string): Promise<SkillFile> {
     await this.#ensureScanned();

@@ -25,7 +25,11 @@ export async function composeRunSkills(input: ComposeRunSkillsInput): Promise<Sk
   for (const source of ordered) {
     const scan = await input.discovery.scan(source.root);
     registries.push(
-      new FsSkillRegistry({ roots: [], skillDirs: scan.skillDirs.map((dir) => dir.dir) }),
+      new FsSkillRegistry({
+        roots: [],
+        skillDirs: scan.skillDirs.map((dir) => dir.dir),
+        origin: 'source',
+      }),
     );
   }
   return composeSkillRegistries(registries);

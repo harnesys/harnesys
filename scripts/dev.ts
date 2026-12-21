@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
+import { ensureRipgrepCached } from './ripgrep';
 
 const trimmed = (value: string | undefined): string | undefined => {
   const out = value?.trim();
@@ -28,6 +29,14 @@ if (addonBuild.exitCode !== 0) {
   process.exit(addonBuild.exitCode ?? 1);
 }
 
+let ripgrepBin: string | undefined;
+try {
+  ripgrepBin = await ensureRipgrepCached();
+} catch (error) {
+  console.warn(
+    `dev: ripgrep staging failed (${error instanceof Error ? error.message : String(error)}); grep will use its fallback scanner`,
+  );
+}
 const ui = Bun.spawn({
   cmd: ['bunx', 'vite', ...(DEV_UI_HOST ? ['--host', DEV_UI_HOST] : [])],
   cwd: join(root, 'apps', 'webui'),
@@ -46,6 +55,7 @@ const server = Bun.spawn({
     ...process.env,
     SERVER_PORT: DEV_SERVER_PORT,
     HARNESYS_HOME: DEV_HOME,
+    ...(ripgrepBin === undefined ? {} : { HARNESYS_RIPGREP_BIN: ripgrepBin }),
   },
   stdout: 'inherit',
   stderr: 'inherit',

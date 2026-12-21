@@ -15,7 +15,6 @@ interface AgentModeEditorProps {
   form: UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
   index: number;
   skillNames: string[];
-  agentSkills: string[];
   capabilitiesView: AgentCapabilitiesView | undefined;
   isDefault: boolean;
   onSetDefault: (next: boolean) => void;
@@ -44,7 +43,6 @@ export function AgentModeEditor({
   form,
   index,
   skillNames,
-  agentSkills,
   capabilitiesView,
   isDefault,
   onSetDefault,
@@ -120,11 +118,11 @@ export function AgentModeEditor({
         ) : null}
       </Field>
       <Checklist
-        title="Skills"
-        emptyHint={skillNames.length === 0 ? 'No skills in `.harnesys/skills`.' : null}
+        title="Skills · force-loaded in this mode"
+        emptyHint={skillNames.length === 0 ? 'No skills in the org catalog.' : null}
         items={mergeNames(skillNames, selectedSkills)}
         selected={selectedSkills}
-        outside={(name) => agentSkills.length > 0 && !agentSkills.includes(name)}
+        outside={() => false}
         outsideLabel="outside agent allowlist"
         onToggle={toggleSkills}
       />

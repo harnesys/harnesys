@@ -98,10 +98,11 @@ export function applyModeToDefinition(
   resolved: ResolvedMode,
 ): AgentDefinition {
   const { mode } = resolved;
-  const instructions = mode.instructions;
+  const instructions = mode.instructions ?? '';
+  const modeSkills = mode.skills !== undefined ? [...new Set(mode.skills)] : [];
   const merged: AgentDefinition = {
     ...agentDef,
-    ...(instructions !== undefined && instructions !== ''
+    ...(instructions !== '' || modeSkills.length > 0
       ? {
           modePrompt: {
             id: mode.id,
@@ -110,7 +111,7 @@ export function applyModeToDefinition(
           },
         }
       : {}),
-    skills: unionSkills(agentDef.skills, mode.skills),
+    ...(modeSkills.length > 0 ? { modeSkills } : {}),
     permissions: mergeModePermissions(agentDef.permissions, mode),
     mode: capabilityFieldsOf(mode),
   };
@@ -145,16 +146,6 @@ export async function runPermissions(
     return agentPermissions;
   }
   return mergeModePermissions(agentPermissions, resolved.mode) ?? agentPermissions;
-}
-
-function unionSkills(
-  agentSkills: string[] | undefined,
-  modeSkills: string[] | undefined,
-): string[] | undefined {
-  if (modeSkills === undefined || modeSkills.length === 0) {
-    return agentSkills;
-  }
-  return [...new Set([...(agentSkills ?? []), ...modeSkills])];
 }
 
 function mergeModePermissions(

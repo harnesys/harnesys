@@ -180,6 +180,26 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
       clientEventId: typeof m?.clientEventId === 'string' ? m.clientEventId : undefined,
     };
   }
+  if (t === EVENT_TYPES.CONTEXT) {
+    const m = ev.metadata as Record<string, unknown> | undefined;
+    const kind = m?.kind;
+    const text = m?.text;
+    const hash = m?.hash;
+    if (
+      (kind === 'mode_directive' || kind === 'recommended_skills' || kind === 'deferred_tools') &&
+      typeof text === 'string' &&
+      typeof hash === 'string'
+    ) {
+      return {
+        type: 'context',
+        kind,
+        text,
+        hash,
+        ...(m?.supersedes === true ? { supersedes: true } : {}),
+      };
+    }
+    return null;
+  }
   if (t === 'model.delta') {
     const m = ev.metadata as Record<string, unknown> | undefined;
     const raw = m?.text;

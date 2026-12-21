@@ -194,7 +194,12 @@ describe('UpdateInstalledSkillUseCase', () => {
   });
 
   test('manual skill without sidecar is a validation error', async () => {
-    skills.create(ORG, { name: 'manual', description: 'd', instructions: 'i' });
+    skills.create(ORG, {
+      name: 'manual',
+      description: 'd',
+      whenToUse: 'When manually testing updates',
+      instructions: 'i',
+    });
     let thrown: unknown;
     try {
       await update.execute({ orgId: ORG, name: 'manual' });

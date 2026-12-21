@@ -15,6 +15,7 @@ import {
   bindCapabilitySetTools,
   capabilityNoteProviders,
   makeLoadSkillServiceTools,
+  sanctionedSkillsOf,
 } from './agent-identity.ts';
 import type { CapabilityUniverse, RunRegistry } from './capability-set.ts';
 import { projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
@@ -114,7 +115,10 @@ export async function createRuntime(options: CreateRuntimeOptions): Promise<Runt
       makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
     };
     const fsSkills = options.skills;
-    universe.makeLoadSkill = (packOutputs) => makeLoadSkillServiceTools(def, fsSkills, packOutputs);
+    universe.makeLoadSkill = (packOutputs) =>
+      makeLoadSkillServiceTools(def, fsSkills, packOutputs, undefined, {
+        sanctioned: sanctionedSkillsOf(def),
+      });
     return universe;
   };
   const assembleOneshot = (def: AgentDefinition) => {

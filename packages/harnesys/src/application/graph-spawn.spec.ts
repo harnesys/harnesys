@@ -757,9 +757,9 @@ describe('spawn capability allowlists', () => {
     expect(registry?.has('threads_history')).toBe(false);
     const load = registry?.get('load_skill');
     const allowed = await load?.execute({ name: 'guide-a' }, { cwd: '/', paths: { allow: [] } });
-    expect(allowed).toEqual({ instructions: 'GUIDE A BODY', files: [] });
+    expect(allowed).toMatchObject({ instructions: 'GUIDE A BODY', files: [] });
     const outside = await load?.execute({ name: 'hidden' }, { cwd: '/', paths: { allow: [] } });
-    expect(outside).toMatchObject({ error: true, code: 'SKILL_NOT_ENABLED' });
+    expect(outside).toMatchObject({ error: true, code: 'NOT_FOUND' });
   });
 });
 

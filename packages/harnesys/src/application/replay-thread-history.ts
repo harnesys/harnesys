@@ -162,6 +162,18 @@ export function rebuildThreadMessages(
     if (event.type === 'ask' && event.source === 'agent_change' && runId) {
       approvalParkedRuns.add(runId);
     }
+    if (event.type === 'context') {
+      flushDeltasOfOthers(buffers, emit, runId);
+      emit({
+        role: 'user',
+        content: event.text,
+        kind: 'context',
+        contextKind: event.kind,
+        contextHash: event.hash,
+        ...(event.supersedes === true ? { contextSupersedes: true } : {}),
+      });
+      continue;
+    }
     if (event.type === 'compaction') {
       if (event.durable === false) {
         continue;

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import type { OrgSkill } from '@harnesys/contracts';
-import { type PluginComponent, parseSkillFile, type SkillSummary } from 'harnesys';
+import { lintSkill, type PluginComponent, parseSkillFile, type SkillSummary } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import type { LoadedOrgPlugin } from '../../domain/plugin/plugin-runtime.port.ts';
@@ -34,6 +34,13 @@ export interface MergedSkillsOptions {
 }
 
 const EMPTY_MARKER: SeedMarker = { appVersion: '', seededAt: '', skills: {} };
+const SKILL_ORIGIN_PRIORITY: Record<'system' | 'org' | 'host' | 'plugin' | 'source', number> = {
+  system: 5,
+  org: 4,
+  host: 3,
+  plugin: 2,
+  source: 1,
+};
 
 export async function buildMergedSkills(
   deps: MergedSkillsDeps,
@@ -46,7 +53,13 @@ export async function buildMergedSkills(
   const source = await sourceSkills(deps, orgId, options);
   const byName = new Map<string, OrgSkill>();
   for (const skill of [...tier, ...org, ...plugin, ...source]) {
-    byName.set(skill.name, skill);
+    const existing = byName.get(skill.name);
+    if (
+      existing === undefined ||
+      SKILL_ORIGIN_PRIORITY[skill.origin.kind] > SKILL_ORIGIN_PRIORITY[existing.origin.kind]
+    ) {
+      byName.set(skill.name, skill);
+    }
   }
   return [...byName.values()];
 }
@@ -124,10 +137,12 @@ function pluginSkillOf(
     return undefined;
   }
   seen.add(name);
-  const summary = native.get(name) ?? tryParseSkillMd(spec.dir);
+  const parsed = native.has(name) ? undefined : tryParseSkillMd(spec.dir);
+  const summary = native.get(name) ?? parsed?.summary;
   if (summary === undefined) {
     return undefined;
   }
+  const warnings = parsed?.warnings ?? [];
   return {
     name: summary.name,
     description: summary.description,
@@ -141,6 +156,7 @@ function pluginSkillOf(
     canDelete: false,
     canUpdate: false,
     loadable: component.status === 'native',
+    ...(warnings.length > 0 ? { lintWarnings: warnings } : {}),
   };
 }
 
@@ -198,10 +214,11 @@ function sourceSkillOf(
   dir: SourceSkillDir,
   autoLoad: boolean,
 ): OrgSkill | undefined {
-  const summary = tryParseSkillMd(dir.dir);
-  if (summary === undefined) {
+  const parsed = tryParseSkillMd(dir.dir, true);
+  if (parsed === undefined) {
     return undefined;
   }
+  const summary = parsed.summary;
   return {
     name: summary.name,
     description: summary.description,
@@ -217,20 +234,28 @@ function sourceSkillOf(
     canDelete: false,
     canUpdate: false,
     loadable: autoLoad,
+    ...(parsed.warnings.length > 0 ? { lintWarnings: parsed.warnings } : {}),
   };
 }
 
-function tryParseSkillMd(dir: string): SkillSummary | undefined {
+function tryParseSkillMd(
+  dir: string,
+  sourceOrigin = false,
+): { summary: SkillSummary; warnings: string[] } | undefined {
   const file = join(dir, 'SKILL.md');
   if (!existsSync(file)) {
     return undefined;
   }
   try {
     const doc = parseSkillFile(readFileSync(file, 'utf8'), file);
+    const lint = lintSkill({ ...doc, sourceOrigin });
     return {
-      name: doc.name,
-      description: doc.description,
-      ...(doc.whenToUse !== undefined ? { whenToUse: doc.whenToUse } : {}),
+      summary: {
+        name: doc.name,
+        description: doc.description,
+        ...(doc.whenToUse !== undefined ? { whenToUse: doc.whenToUse } : {}),
+      },
+      warnings: lint.warnings,
     };
   } catch {
     return undefined;

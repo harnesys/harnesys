@@ -78,6 +78,9 @@ describe('findSourceForContentRoute', () => {
     revision: 4,
     runtime: {
       skillsSourceAutoLoad: true,
+      skillsEnabled: true,
+      skillsPolicy: 'open',
+      skillsV2: false,
       maxConcurrentRuns: null,
       orgDailyBudgetUsd: null,
       workflowAgentConcurrency: 16,

@@ -48,6 +48,16 @@ export function firstBlockingPattern(
   }
   return undefined;
 }
+const globCache = new Map<string, Bun.Glob>();
+function globOf(pattern: string): Bun.Glob {
+  const cached = globCache.get(pattern);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const glob = new Bun.Glob(pattern);
+  globCache.set(pattern, glob);
+  return glob;
+}
 function matchesPattern(absolutePath: string, pattern: string): boolean {
   const trimmed = pattern.trim();
   if (trimmed.length === 0) {
@@ -59,5 +69,5 @@ function matchesPattern(absolutePath: string, pattern: string): boolean {
     return absolutePath.split('/').includes(trimmed);
   }
   const relative = absolutePath.startsWith('/') ? absolutePath.slice(1) : absolutePath;
-  return new Bun.Glob(trimmed).match(relative);
+  return globOf(trimmed).match(relative);
 }

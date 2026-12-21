@@ -168,7 +168,6 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
                     form={form}
                     index={index}
                     skillNames={skillNames}
-                    agentSkills={activeAgent?.skills ?? []}
                     capabilitiesView={explainQuery.data}
                     isDefault={isDefaultOf(index)}
                     onSetDefault={(next) => setDefaultOf(index, next)}

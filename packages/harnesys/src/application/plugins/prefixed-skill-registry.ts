@@ -6,6 +6,7 @@ function withPrefixedName(summary: SkillSummary, pluginName: PluginName): SkillS
   return {
     ...summary,
     name: `${pluginName}:${summary.name}`,
+    origin: 'plugin',
   };
 }
 export function prefixSkillRegistry(

@@ -33,7 +33,6 @@ import {
   type StructuredOutputIssue,
   validateStructuredValue,
 } from './llm-schema.ts';
-import { formatModeDirective } from './mode-directive.ts';
 import { effectiveSkillRegistry, type PackRunOutput } from './packs/pack-run.ts';
 import { resolvePromptGuidance } from './prompt-guidance.ts';
 import { formatSkillsCatalog } from './skills/skills-catalog.ts';
@@ -64,6 +63,9 @@ export interface LlmContext {
   notesErrors?: string[];
   packOutputs?: PackRunOutput[];
   skills?: SkillRegistry;
+  skillsV2?: boolean;
+  skillsPolicy?: 'open' | 'restricted';
+  skillsEnabled?: boolean;
   paths?: PathsConfig;
   permissions?: PermissionMap;
   hooks?: HookEmitCtx;
@@ -339,7 +341,6 @@ export async function* runLlmGenerate(
     resume: null,
   };
   const prompt = substitutePrompt(agentText, slots);
-  const modeDirective = formatModeDirective(ctx.agent.modePrompt);
   const projected = projectCompacted(resolveMessages(node, ctx));
   const registry = ctx.toolRegistry;
   const resolved = node.tools ?? [...registry.keys()];
@@ -348,11 +349,22 @@ export async function* runLlmGenerate(
   const runtimeSection = formatRuntimeSection(ctx.runtime);
   const guidance = resolvePromptGuidance(toolNames, registry);
   const toolsSection = formatAvailableToolsSection(toolNames, registry);
-  const skillList = ctx.skills
-    ? await effectiveSkillRegistry(ctx.agent, ctx.skills, ctx.packOutputs ?? []).list()
-    : [];
-  const skillsCatalog = formatSkillsCatalog(skillList);
-  const skillsSection = skillsCatalog.text;
+  const skillsV2 = ctx.skillsV2 === true;
+  const skillsEnabled = ctx.skillsEnabled !== false;
+  const openSkills = skillsV2 && ctx.skillsPolicy !== 'restricted';
+  const skillsCatalog = skillsV2
+    ? { text: '', entries: [] }
+    : formatSkillsCatalog(
+        ctx.skills
+          ? await effectiveSkillRegistry(ctx.agent, ctx.skills, ctx.packOutputs ?? [], {
+              openAccess: openSkills,
+            }).list()
+          : [],
+      );
+  const skillsSection =
+    skillsV2 && skillsEnabled
+      ? 'Skills may exist for your task; if unsure, call skills_list before starting.'
+      : skillsCatalog.text;
   const coreSection = coreConduct.trim();
   const packInstructions = (ctx.packOutputs ?? [])
     .map((output) => output.instructions)
@@ -393,8 +405,14 @@ export async function* runLlmGenerate(
     ...(outputSchema === undefined ? {} : { outputSchema }),
   });
   const allNotes = ctx.notes ? [...ctx.notes] : [];
-  const deferredSummary = formatDeferredSummary(progressive.deferredPending, registry);
-  if (deferredSummary.length > 0 && !(Array.isArray(node.tools) && node.tools.length === 0)) {
+  const deferredSummary = skillsV2
+    ? ''
+    : formatDeferredSummary(progressive.deferredPending, registry);
+  if (
+    skillsV2 === false &&
+    deferredSummary.length > 0 &&
+    !(Array.isArray(node.tools) && node.tools.length === 0)
+  ) {
     allNotes.push({ tag: 'tools', text: deferredSummary });
   }
   const tailText = allNotes.length > 0 ? assembleNotes(allNotes) : '';
@@ -419,13 +437,7 @@ export async function* runLlmGenerate(
     },
   );
   const inserts = withMedia.inserts;
-  const requestMessages = buildRequestMessages(
-    history,
-    projected.prefix,
-    tailText,
-    inserts,
-    modeDirective,
-  );
+  const requestMessages = buildRequestMessages(history, projected.prefix, tailText, inserts);
   const callMessages =
     ctx.repairMessages && ctx.repairMessages.length > 0
       ? [...requestMessages, ...ctx.repairMessages]
@@ -506,7 +518,7 @@ export async function* runLlmGenerate(
   let lastChunk: StreamChunk | undefined;
   const runMessages = callMessages;
   const retriedMessages = [
-    ...buildRequestMessages(history, projected.prefix, tailText, [], modeDirective),
+    ...buildRequestMessages(history, projected.prefix, tailText, []),
     ...(ctx.repairMessages ?? []),
   ];
   try {

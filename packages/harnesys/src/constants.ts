@@ -121,6 +121,7 @@ export const EVENT_TYPES = {
   NODE_FAILED: 'node.failed',
   STATE_COMMITTED: 'state.committed',
   USER_MESSAGE: 'user.message',
+  CONTEXT: 'context.event',
   MODEL_REQUESTED: 'model.requested',
   MODEL_RETRY: 'model.retry',
   MODEL_THROTTLE: 'model.throttle',

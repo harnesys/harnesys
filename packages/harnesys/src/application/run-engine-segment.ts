@@ -54,6 +54,7 @@ function isJournalBoundaryCard(event: SessionEvent): boolean {
     event.type === 'map.completed' ||
     event.type === 'model.retry' ||
     event.type === 'compaction.progress' ||
+    event.type === 'context' ||
     event.type === 'wait.started'
   );
 }

@@ -129,7 +129,7 @@ bun run typecheck  # tsc --noEmit across workspaces
 bun run gates      # all pre-release gates; skips blocks whose inputs did not change since last pass
 bun run gates --force  # rerun every selected gate (see scripts/gates/README.md)
 
-bun run build:host     # build/harnesys-host
+bun run build:host     # build/harnesys-host + build/assets (includes bundled ripgrep)
 bun run build:web      # build/harnesys-web
 bun run build:cli      # build/harnesys
 bun run build:desktop  # Tauri bundles (dmg/nsis/appimage/deb)

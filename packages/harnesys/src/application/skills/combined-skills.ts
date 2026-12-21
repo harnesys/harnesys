@@ -6,6 +6,7 @@ function toSummary(skill: PackSkill): SkillSummary {
   return {
     name: skill.name,
     description: skill.description,
+    origin: 'plugin',
     ...(skill.whenToUse !== undefined ? { whenToUse: skill.whenToUse } : {}),
   };
 }

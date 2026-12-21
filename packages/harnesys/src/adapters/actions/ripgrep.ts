@@ -4,6 +4,9 @@ import {
   MAX_GREP_LINE_CHARS,
 } from '../../constants.ts';
 import { clipTextLine } from './clip-line.ts';
+import { resolveRipgrep } from './ripgrep-binary.ts';
+
+export { resolveBundledRipgrep, resolveRipgrep, ripgrepPlatformKey } from './ripgrep-binary.ts';
 export interface RipgrepRow {
   file: string;
   line: number;
@@ -34,15 +37,6 @@ interface RipgrepState {
 const STDERR_CAPTURE_CHARS = 8 * 1024;
 const MAX_JSON_RECORD_CHARS = 1024 * 1024;
 const KILL_DRAIN_TIMEOUT_MS = 1000;
-let rgPathPromise: Promise<string | null> | undefined;
-export function resolveRipgrep(env?: Record<string, string>): Promise<string | null> {
-  if (rgPathPromise === undefined) {
-    rgPathPromise = Promise.resolve(
-      Bun.which('rg', env?.PATH === undefined ? undefined : { PATH: env.PATH }),
-    );
-  }
-  return rgPathPromise;
-}
 export async function runRipgrep(args: string[], opts: RipgrepOptions): Promise<RipgrepRun> {
   const rg = await resolveRipgrep(opts.env);
   if (rg === null) {

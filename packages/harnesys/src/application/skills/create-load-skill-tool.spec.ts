@@ -49,14 +49,20 @@ async function load(
 }
 
 describe('load_skill', () => {
-  test('returns instructions and the file list', async () => {
+  test('returns metadata, instructions and the file list', async () => {
     const result = await load(registryOf(DOC), 'automations');
-    expect(result).toEqual({ instructions: 'BODY', files: ['references/gates.md'] });
+    expect(result).toMatchObject({
+      name: 'automations',
+      description: 'Trigger management',
+      origin: 'org',
+      instructions: 'BODY',
+      files: ['references/gates.md'],
+    });
   });
 
-  test('explains a skill that is installed but not enabled for the agent', async () => {
+  test('explains a skill that exists in the installed registry but not in this run', async () => {
     const result = await load(EMPTY, 'automations', registryOf(DOC));
-    expect(result).toMatchObject({ error: true, code: 'SKILL_NOT_ENABLED' });
+    expect(result).toMatchObject({ error: true, code: 'NOT_FOUND' });
   });
 
   test('reloads the installed registry before calling a just-created skill unknown', async () => {
@@ -75,26 +81,94 @@ describe('load_skill', () => {
       },
     };
     const result = await load(EMPTY, 'automations', installed);
-    expect(result).toMatchObject({ error: true, code: 'SKILL_NOT_ENABLED' });
+    expect(result).toMatchObject({ error: true, code: 'NOT_FOUND' });
   });
 
-  test('stays UNKNOWN_SKILL when the skill is not installed at all', async () => {
+  test('stays NOT_FOUND when the skill is not installed at all', async () => {
     const result = await load(EMPTY, 'missing', EMPTY);
-    expect(result).toMatchObject({ error: true, code: 'UNKNOWN_SKILL' });
+    expect(result).toMatchObject({ error: true, code: 'NOT_FOUND' });
   });
 
   test('classifies skills withheld by their pack', async () => {
     expect(await load(EMPTY, 'automations', undefined, 'owner-disabled')).toMatchObject({
       error: true,
-      code: 'SKILL_OWNER_DISABLED',
+      code: 'NOT_FOUND',
     });
     expect(await load(EMPTY, 'automations', undefined, 'not-granted')).toMatchObject({
       error: true,
-      code: 'SKILL_NOT_GRANTED',
+      code: 'NOT_FOUND',
     });
     expect(await load(EMPTY, 'automations', undefined, 'runtime-unavailable')).toMatchObject({
       error: true,
-      code: 'SKILL_RUNTIME_UNAVAILABLE',
+      code: 'SOURCE_NOT_CONNECTED',
     });
+  });
+
+  test('rejects hidden skills that are not sanctioned for this run', async () => {
+    const hidden: SkillDocument = {
+      ...DOC,
+      disableModelInvocation: true,
+    };
+    const toolDef = createLoadSkillTool(registryOf(hidden), {
+      sanctioned: new Set(['other-skill']),
+    });
+    const result = await toolDef.execute(
+      { name: 'automations' },
+      { cwd: '/', paths: { allow: [] } },
+    );
+    expect(result).toMatchObject({ error: true, code: 'NOT_SANCTIONED' });
+    const allowed = createLoadSkillTool(registryOf(hidden), {
+      sanctioned: new Set(['automations']),
+    });
+    await expect(
+      allowed.execute({ name: 'automations' }, { cwd: '/', paths: { allow: [] } }),
+    ).resolves.toMatchObject({ instructions: 'BODY' });
+  });
+
+  test('validates supporting files against the manifest and pins the skill version', async () => {
+    let changed = false;
+    const visible = false;
+    const registry: SkillRegistry = {
+      list: () => [{ name: DOC.name, description: DOC.description }],
+      load: () => {
+        if (changed) {
+          return { ...DOC, instructions: 'CHANGED BODY' };
+        }
+        return visible ? { ...DOC, files: [...(DOC.files ?? []), 'extra.md'] } : DOC;
+      },
+      loadFile: (_id, relPath) => ({ path: relPath, content: `${relPath}:body` }),
+      reload: () => undefined,
+    };
+    const toolDef = createLoadSkillTool(registry);
+    const ctx = { cwd: '/', paths: { allow: [] } };
+    await toolDef.execute({ name: 'automations' }, ctx);
+    expect(await toolDef.execute({ name: 'automations', file: 'missing.md' }, ctx)).toMatchObject({
+      error: true,
+      code: 'NOT_FOUND',
+    });
+    expect(
+      await toolDef.execute({ name: 'automations', file: 'references/gates.md' }, ctx),
+    ).toMatchObject({ file: 'references/gates.md' });
+    changed = true;
+    expect(await toolDef.execute({ name: 'automations' }, ctx)).toMatchObject({
+      error: true,
+      code: 'SKILL_CHANGED',
+    });
+  });
+
+  test('reports ambiguous short names', async () => {
+    const registry: SkillRegistry = {
+      list: () => [
+        { name: 'plugin:demo:helper', description: 'plugin helper' },
+        { name: 'helper', description: 'org helper' },
+      ],
+      load: () => DOC,
+      loadFile: () => ({ path: '', content: '' }),
+      reload: () => undefined,
+    };
+    const toolDef = createLoadSkillTool(registry);
+    expect(
+      await toolDef.execute({ name: 'helper' }, { cwd: '/', paths: { allow: [] } }),
+    ).toMatchObject({ error: true, code: 'AMBIGUOUS_SKILL' });
   });
 });

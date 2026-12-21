@@ -4,7 +4,7 @@ import type { JsonSchema } from '../domain/json-schema.ts';
 import type { AskBudget, ToolAskSubject } from '../domain/tool-subject.ts';
 import type { RequestPlan } from './llm-plan.ts';
 import type { ModelUsage } from './model-usage.ts';
-import type { SessionEventScope } from './session-event-types.ts';
+import type { ContextSessionEvent, SessionEventScope } from './session-event-types.ts';
 import type { AgentSessionEvents } from './session-events-agent.ts';
 import type { SideEffect } from './tools.ts';
 
@@ -185,6 +185,7 @@ export type SessionEvent = SessionEventScope &
         runId?: string;
         clientEventId?: string;
       }
+    | ContextSessionEvent
     | {
         type: 'compaction.progress';
         /** Anchor id this progress belongs to; the anchor event closes the card. */

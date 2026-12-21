@@ -165,7 +165,7 @@ describe('resolveCapabilitySet pack skills', () => {
       { name: 'carrier-guide' },
       { cwd: '/', paths: { allow: [] } },
     );
-    expect(result).toEqual({ instructions: 'CARRIER BODY', files: [] });
+    expect(result).toMatchObject({ instructions: 'CARRIER BODY', files: [] });
   });
 
   test('without the pack the skill registry stays empty', async () => {
@@ -185,7 +185,7 @@ describe('resolveCapabilitySet pack skills', () => {
       { name: 'carrier-guide' },
       { cwd: '/', paths: { allow: [] } },
     );
-    expect(result).toMatchObject({ error: true, code: 'UNKNOWN_SKILL' });
+    expect(result).toMatchObject({ error: true, code: 'NOT_FOUND' });
   });
 });
 

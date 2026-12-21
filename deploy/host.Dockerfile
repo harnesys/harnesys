@@ -70,8 +70,11 @@ RUN bun install --frozen-lockfile
 
 # Build the built-in add-ons and stage their runtime payload beside the host's
 # assets; the host resolves it through HARNESYS_ADDONS_DIR (see
-# docs/add-ons/packaging-lifecycle.md).
-RUN bun run addon:build && bun run addon:payload build/assets/add-ons
+# docs/add-ons/packaging-lifecycle.md). Ship the pinned ripgrep binary so file
+# search does not fall back to the JS scanner inside the image.
+RUN bun run addon:build && bun run addon:payload build/assets/add-ons \
+    && bun scripts/ripgrep.ts --out /usr/local/bin/rg \
+    && rm -rf .cache/ripgrep
 
 ENV HARNESYS_HOME=/data
 ENV HARNESYS_ADDONS_DIR=/app/build/assets/add-ons

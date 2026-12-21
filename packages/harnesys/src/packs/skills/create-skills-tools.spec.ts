@@ -85,7 +85,7 @@ describe('skills pack tools', () => {
     const byName = new Map(createSkillsTools(ports).map((t) => [t.name, t]));
     await byName
       .get('create_skill')
-      ?.execute({ name: 'a', description: 'd', instructions: 'i' }, ctx);
+      ?.execute({ name: 'a', description: 'd', whenToUse: 'When testing', instructions: 'i' }, ctx);
     await byName.get('list_skills')?.execute({}, ctx);
     await byName.get('delete_skill')?.execute({ name: 'a' }, ctx);
     await byName.get('install_skill')?.execute({ source: 'owner/repo' }, ctx);
@@ -186,7 +186,7 @@ describe('skills pack tools', () => {
     const byName = new Map(createSkillsTools(ports).map((t) => [t.name, t]));
     const result = await byName
       .get('create_skill')
-      ?.execute({ name: 'a', description: 'd', instructions: 'i' }, ctx);
+      ?.execute({ name: 'a', description: 'd', whenToUse: 'When testing', instructions: 'i' }, ctx);
     expect(result).toEqual({ error: 'organization scope is not available' });
     const listResult = await byName.get('list_skills')?.execute({}, ctx);
     expect(listResult).toEqual({ error: 'organization scope is not available' });

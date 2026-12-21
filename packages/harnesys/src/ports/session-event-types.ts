@@ -16,6 +16,7 @@ export type SessionEventType =
   | 'model.throttle'
   | 'compaction'
   | 'compaction.progress'
+  | 'context'
   | 'run.completed'
   | 'run.cancelled'
   | 'run.failed'
@@ -37,6 +38,16 @@ export type SessionEventType =
   | 'placement.decided'
   | 'hook'
   | 'memory';
+
+export interface ContextSessionEvent {
+  type: 'context';
+  kind: 'mode_directive' | 'recommended_skills' | 'deferred_tools';
+  text: string;
+  hash: string;
+  supersedes?: boolean;
+  seq?: number;
+  runId?: string;
+}
 
 export interface SessionEventScope {
   threadSeq?: number;

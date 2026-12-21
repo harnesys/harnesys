@@ -1,0 +1,244 @@
+import { createHash } from 'node:crypto';
+import type { AgentDefinition } from '../domain/agent-definition.ts';
+import type { SkillDocument, SkillSummary } from '../domain/skill.ts';
+import type { SkillRegistry } from '../ports/skills.ts';
+import type { ToolDefinition } from '../ports/tools.ts';
+import {
+  formatClearedDeferredToolsContext,
+  formatClearedModeContext,
+  formatClearedRecommendedContext,
+  formatModeDirective,
+  formatRecommendedSkills,
+} from './mode-directive.ts';
+import { formatDeferredSummary, resolveProgressiveTools } from './tools/exposure.ts';
+
+export type ContextEventKind = 'mode_directive' | 'recommended_skills' | 'deferred_tools';
+
+export interface ContextSnapshot {
+  kind: ContextEventKind;
+  text: string;
+  hash: string;
+}
+
+export interface ContextEventChange {
+  kind: ContextEventKind;
+  text: string;
+  hash: string;
+  supersedes: boolean;
+}
+
+export interface ContextEventMessage {
+  role: 'user';
+  content: string;
+  kind: 'context';
+  contextKind: ContextEventKind;
+  contextHash: string;
+  contextSupersedes?: true;
+}
+
+const SUPERSEDES_LABEL: Record<ContextEventKind, string> = {
+  mode_directive: 'Supersedes earlier mode context.',
+  recommended_skills: 'Supersedes earlier recommended skills context.',
+  deferred_tools: 'Supersedes earlier deferred tools context.',
+};
+
+export function hashContext(text: string): string {
+  return createHash('sha256').update(text).digest('hex').slice(0, 16);
+}
+
+export function isContextMessage(value: unknown): value is ContextEventMessage {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const rec = value as Record<string, unknown>;
+  return rec.kind === 'context' && typeof rec.contextKind === 'string';
+}
+
+export function latestContextHashes(messages: readonly unknown[]): Map<ContextEventKind, string> {
+  const out = new Map<ContextEventKind, string>();
+  for (const message of messages) {
+    if (!isContextMessage(message)) {
+      continue;
+    }
+    out.set(message.contextKind, message.contextHash);
+  }
+  return out;
+}
+
+export function contextMessageOf(change: ContextEventChange): ContextEventMessage {
+  const body = change.supersedes ? `${SUPERSEDES_LABEL[change.kind]}\n${change.text}` : change.text;
+  return {
+    role: 'user',
+    content: body,
+    kind: 'context',
+    contextKind: change.kind,
+    contextHash: change.hash,
+    ...(change.supersedes ? { contextSupersedes: true as const } : {}),
+  };
+}
+
+const CLEARED_TEXT: Record<ContextEventKind, string> = {
+  mode_directive: formatClearedModeContext(),
+  recommended_skills: formatClearedRecommendedContext(),
+  deferred_tools: formatClearedDeferredToolsContext(),
+};
+
+export function diffContextSnapshots(
+  messages: readonly unknown[],
+  snapshots: readonly (ContextSnapshot | undefined)[],
+): ContextEventChange[] {
+  const latest = latestContextHashes(messages);
+  const changes: ContextEventChange[] = [];
+  for (const snapshot of snapshots) {
+    if (snapshot === undefined) {
+      continue;
+    }
+    const previous = latest.get(snapshot.kind);
+    if (previous === snapshot.hash) {
+      continue;
+    }
+    const empty = snapshot.text.length === 0;
+    if (empty && previous === undefined) {
+      continue;
+    }
+    changes.push({
+      kind: snapshot.kind,
+      text: empty ? CLEARED_TEXT[snapshot.kind] : snapshot.text,
+      hash: snapshot.hash,
+      supersedes: previous !== undefined,
+    });
+  }
+  return changes;
+}
+
+function directiveSkillOf(
+  summary: SkillSummary,
+  doc: SkillDocument,
+): {
+  name: string;
+  origin: string;
+  description: string;
+  whenToUse?: string;
+  files: string[];
+  instructions: string;
+} {
+  return {
+    name: summary.name,
+    origin: doc.origin ?? summary.origin ?? 'org',
+    description: doc.description ?? summary.description,
+    ...(doc.whenToUse !== undefined || summary.whenToUse !== undefined
+      ? { whenToUse: doc.whenToUse ?? summary.whenToUse }
+      : {}),
+    files: doc.files ?? [],
+    instructions: doc.instructions,
+  };
+}
+
+async function loadDirectiveSkills(
+  registry: SkillRegistry | undefined,
+  names: readonly string[],
+): Promise<{
+  loaded: Array<{
+    name: string;
+    origin: string;
+    description: string;
+    whenToUse?: string;
+    files: string[];
+    instructions: string;
+  }>;
+  missing: string[];
+}> {
+  const loaded: Array<{
+    name: string;
+    origin: string;
+    description: string;
+    whenToUse?: string;
+    files: string[];
+    instructions: string;
+  }> = [];
+  const missing: string[] = [];
+  if (registry === undefined) {
+    return { loaded, missing: [...names] };
+  }
+  let summaries: SkillSummary[];
+  try {
+    summaries = await registry.list();
+  } catch {
+    return { loaded, missing: [...names] };
+  }
+  for (const requested of names) {
+    const matches = summaries.filter(
+      (summary) => summary.name === requested || summary.name.endsWith(`:${requested}`),
+    );
+    const distinct = [...new Set(matches.map((match) => match.name))];
+    if (distinct.length !== 1) {
+      missing.push(requested);
+      continue;
+    }
+    const id = distinct[0] ?? requested;
+    const summary = matches.find((match) => match.name === id);
+    try {
+      const doc = (await registry.load(id)) as SkillDocument;
+      loaded.push(directiveSkillOf(summary ?? { name: id, description: doc.description }, doc));
+    } catch {
+      missing.push(requested);
+    }
+  }
+  return { loaded, missing };
+}
+
+export async function buildContextSnapshots(input: {
+  agent: AgentDefinition;
+  state: Record<string, unknown>;
+  skills?: SkillRegistry;
+  skillsV2?: boolean;
+  skillsEnabled?: boolean;
+  toolRegistry: Map<string, ToolDefinition>;
+}): Promise<ContextSnapshot[]> {
+  const { agent, state, skills, toolRegistry } = input;
+  const skillsEnabled = input.skillsEnabled !== false;
+  const skillsV2 = input.skillsV2 === true;
+  const snapshots: ContextSnapshot[] = [];
+  const forced = skillsEnabled ? (agent.modeSkills ?? []) : [];
+  const modeSkills = await loadDirectiveSkills(skills, forced);
+  const modeText = formatModeDirective(
+    agent.modePrompt,
+    modeSkills.loaded.map((skill) => ({ ...skill })),
+  );
+  snapshots.push({
+    kind: 'mode_directive',
+    text: modeText,
+    hash: hashContext(modeText.length > 0 ? modeText : 'mode:none'),
+  });
+  if (skillsV2) {
+    const forcedNames = new Set(agent.modeSkills ?? []);
+    const recommendedNames = (agent.skills ?? []).filter((name) => !forcedNames.has(name));
+    const recommended = skillsEnabled
+      ? await loadDirectiveSkills(skills, recommendedNames)
+      : { loaded: [], missing: [] };
+    const recommendedText =
+      recommended.loaded.length > 0
+        ? formatRecommendedSkills(recommended.loaded.map((skill) => ({ ...skill })))
+        : '';
+    snapshots.push({
+      kind: 'recommended_skills',
+      text: recommendedText,
+      hash: hashContext(recommendedText.length > 0 ? recommendedText : 'recommended:none'),
+    });
+    const loadedTools = Array.isArray(state.loadedTools)
+      ? (state.loadedTools as unknown[]).filter((name): name is string => typeof name === 'string')
+      : [];
+    const resolved = agent.tools ?? [...toolRegistry.keys()];
+    const progressive = resolveProgressiveTools(resolved, toolRegistry, loadedTools);
+    const deferredText = formatDeferredSummary(progressive.deferredPending, toolRegistry).replace(
+      'not loaded in this run',
+      'not loaded at context snapshot',
+    );
+    snapshots.push({
+      kind: 'deferred_tools',
+      text: deferredText,
+      hash: hashContext(deferredText.length > 0 ? deferredText : 'deferred:none'),
+    });
+  }
+  return snapshots;
+}

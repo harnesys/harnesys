@@ -6,12 +6,12 @@ A skill is a directory with a `SKILL.md`: YAML frontmatter plus a Markdown body 
 
 - `name` — non-empty string.
 - `description` — non-empty string.
-- `when_to_use` (or `whenToUse`) — optional string.
+- `when_to_use` (or `whenToUse`) — optional for legacy installed skills; required when creating a skill through the UI or `create_skill`, and linted for concrete triggers.
 - A non-empty Markdown body.
 
-A `SKILL.md` that fails parsing is skipped from the catalog. The catalog in the system prompt shows only `name: description (when: when_to_use)`; bodies load on demand.
+A `SKILL.md` that fails parsing is skipped from discovery. With `skillsV2` enabled the system prompt contains no skill catalog — only a static discovery hint plus the `skills_list` and `load_skill` tools. `skills_list` returns compact rows (`name`, `id`, `origin`, `description`, `whenToUse`) with keyset pagination (`after`); `load_skill` returns the full body, metadata and supporting-file list on demand.
 
-`disable-model-invocation: true` is supported: the skill stays installed and loadable, but it is hidden from the model's Available skills catalog, so the model cannot pick it on its own. The owner can still attach it to a message; the runtime asks the run to `load_skill` it. Any non-boolean value is a parse error, not silently ignored.
+`disable-model-invocation: true` is supported: the skill is hidden from `skills_list`, and `load_skill` rejects it with `NOT_SANCTIONED` unless it is in the run's sanctioned set (mode forced skills, recommended skills pinned on the agent, or skills explicitly requested on the message). Any non-boolean value is a parse error, not silently ignored.
 
 ## Roots and precedence
 
@@ -23,28 +23,30 @@ At run time the skill registry is composed in this order (`composeSkills` in `ap
 4. **Plugins** — skill components contributed by installed plugins, exposed as `plugin:skill` names.
 5. **Sources** — skill directories discovered in connected repositories: `skills/`, `skills/.curated`, `skills/.experimental`, `skills/.system`, `.agents/skills`, `.claude/skills`. Gated by the org setting `skillsSourceAutoLoad` (default `true`); with it off, source skills still appear on the Skills page but are not part of the run registry.
 
-Later registries win on a duplicate `name`; `load` resolves from the last registry backwards. A request like `my-skill` also matches a single `<prefix>:my-skill` name; several matches fail as ambiguous.
+Duplicate names resolve by fixed priority: `system > org > host > plugin > source`. A request like `my-skill` also matches a single qualified `...:my-skill` name; several matches fail with `AMBIGUOUS_SKILL`. Runtime load tools also report `NOT_FOUND`, `NOT_SANCTIONED`, `SOURCE_NOT_CONNECTED` and `SKILL_CHANGED` (version pinned on first use in a run).
 
 System seeding compares the installed directory hash with the bundled one and **overwrites the installed copy when they differ**. Do not edit system skills in place; create an org skill instead. The Skills page shows "Reset to bundled" when a runtime edit drifted from the seed marker.
 
-## Grant model (the `skills` field)
+## Availability, recommended skills and flags
 
-Installing a skill (Skills page, `install_skill`, `create_skill`, seeding) only adds it to the **org registry** — no agent can use it yet. Access is per agent: the skill name must be granted in that agent's `skills` field. Install ≠ grant.
-
-- An agent has `skills: string[]`. Omitted or empty means **no filesystem skills**: `load_skill` fails for every name.
-- The allowlist filters roots 1–5 only. Tool-granted skills bypass it: the web tools ship `browser`, the dashboard tools ship `dashboards-widget-authoring` (a pointer that expects the filesystem skill `widget-creator` to be granted as well).
-- Referencing a nonexistent skill does not fail agent creation; it simply never loads. Confirm the name on the Skills page before granting it.
-- `load_skill` input is `{ name }` to get instructions plus the supporting-file list, or `{ name, file }` to read one `references/...` file. There is no separate `load_skill_file` tool.
+- `skillsV2` (org setting, default off) enables the static-prompt + live-tools model. When enabled with org policy `open` (default), every org-visible skill is available to every agent through `skills_list` / `load_skill` without per-agent grants.
+- Org policy `restricted` keeps the legacy grant allowlist for compliance; `skillsEnabled: false` is the org-level kill switch and removes the skills tools entirely.
+- An agent's `skills: string[]` is the **recommended / pinned** list in v2: it injects a compact manifest into the run transcript and adds those names to the sanctioned set; it is not an access grant. Mode skills are force-loaded with full bodies in the mode directive.
+- Tool-granted skills bypass filesystem allowlists: the web tools ship `browser`, the dashboard tools ship `dashboards-widget-authoring` (a pointer that expects the filesystem skill `widget-creator` as well).
+- Referencing a nonexistent skill does not fail agent creation; it simply never loads. Confirm the name on the Skills page.
+- `load_skill` input is `{ name }` to get metadata, instructions and the supporting-file list, or `{ name, file }` to read one file validated against that list. There is no separate `load_skill_file` tool.
 
 ## Bundled skills
 
-Ten ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workflow-authoring`, `workspace-ops`.
+12 ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `board-playbook`, `eval-playbook`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workflow-authoring`, `workspace-ops`.
 
 | Skill | Use |
 |---|---|
 | `agent-creator` | Graphs, tool grants, budgets, HITL and agent-authoring traps before `agents_create`. |
 | `workspace-ops` | Workspace-level operations: agent catalog, tool grants, skills, memory, delegation. |
 | `issue-ops` | Board dispatch cycle, rules, issue workflow recipes. |
+| `board-playbook` | Board statuses, rule triggers/conditions/actions, flow edges, verdicts, escalations, run cap and verification checklist. |
+| `eval-playbook` | Eval Lab presets, suites, variants, experiments, comparison, verdict and promotion workflows. |
 | `org-admin` | Root-level org configuration: units, leads, primary units, owners, board units, member access, escalation policy. |
 | `automations` | Trigger config fields, pre/post script gates and the action table. |
 | `widget-creator` | Dashboard WidgetDoc contract, catalog, recipes, validation. |
@@ -60,7 +62,7 @@ Ten ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `aut
 An org skill lives at `~/.harnesys/orgs/<orgId>/skills/<name>/SKILL.md` (plus `references/`, plus an optional `.harnesys-skill.json` sidecar recording the install URL).
 
 - `name`: kebab-case matching `^[a-z0-9][a-z0-9-]*$`; for skills created through the API the directory name is the skill name.
-- `description`: what it does and when to use it, with concrete keywords — this line is all the catalog shows.
+- `description` and required `when_to_use`: what it does and concrete triggers — these fields drive discovery matching in `skills_list`; lint warns on vague or missing triggers.
 - Body: imperative instructions, checklists, exact tool names. Keep references one level deep.
 - Guidance placement: a tool description states only that tool's contract (inputs, outputs, errors). Pack-wide workflow rules, decision tables and recipes belong in the owning skill (for example `issue-ops`, `automations`, `agent-creator`), referenced from the tool description and from a short static pack guidance line in the system prompt. Static pack guidance is injected into the system prompt (pack `instructions`); tail notes (`notes`) carry only dynamic per-step state. Keep tool descriptions within ~600 tokens and move the rest to the skill.
 - Create through the Skills page (name, description, when-to-use, instructions) or the `create_skill` tool.

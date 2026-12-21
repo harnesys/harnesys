@@ -29,11 +29,12 @@ jobs:
       - name: Build binaries
         run: |
           t=${{ matrix.target }}
+          suffix=${t#bun-}
+          bun run scripts/ripgrep.ts --target "$suffix" --assets build/assets
           bun build --compile --target=$t apps/server/src/main.ts --outfile harnesys-host
           bun build --compile --target=$t apps/webui/server/index.ts --outfile harnesys-web
           bun build --compile --target=$t apps/cli/src/index.ts --outfile harnesys
           mkdir -p out
-          suffix=${t#bun-}
           for bin in harnesys harnesys-host harnesys-web; do
             mv "$bin" "out/$bin-$suffix"
           done

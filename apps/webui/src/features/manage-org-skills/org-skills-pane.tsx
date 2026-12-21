@@ -103,8 +103,12 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
   });
 
   const saveSettings = useMutation({
-    mutationFn: (skillsSourceAutoLoad: boolean) =>
-      patchOrgSettings(orgId, { skillsSourceAutoLoad }),
+    mutationFn: (patch: {
+      skillsSourceAutoLoad?: boolean;
+      skillsEnabled?: boolean;
+      skillsV2?: boolean;
+      skillsPolicy?: 'open' | 'restricted';
+    }) => patchOrgSettings(orgId, patch),
     onSuccess: (result) => {
       queryClient.setQueryData(orgSettingsQueryKey(orgId), result);
       void invalidate();
@@ -271,7 +275,9 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
               aria-labelledby="skills-auto-load-label"
               checked={settingsQuery.data ? settingsQuery.data.skillsSourceAutoLoad : false}
               disabled={!orgId || settingsQuery.isPending || saveSettings.isPending}
-              onCheckedChange={(value) => saveSettings.mutate(value === true)}
+              onCheckedChange={(value) =>
+                saveSettings.mutate({ skillsSourceAutoLoad: value === true })
+              }
             />
           </div>
         </RowHeader>
@@ -280,6 +286,42 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
             Auto-load is off: source skills are listed but not loadable until enabled.
           </p>
         ) : null}
+        <div className="flex flex-col gap-2 rounded-md border border-border-subtle p-3 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span>Skills tools enabled (org kill switch)</span>
+            <Switch
+              size="sm"
+              checked={settingsQuery.data ? settingsQuery.data.skillsEnabled : true}
+              disabled={!orgId || settingsQuery.isPending || saveSettings.isPending}
+              onCheckedChange={(value) => saveSettings.mutate({ skillsEnabled: value === true })}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>Skills v2 (org-wide registry, static prompt, recommended manifest)</span>
+            <Switch
+              size="sm"
+              checked={settingsQuery.data ? settingsQuery.data.skillsV2 : false}
+              disabled={!orgId || settingsQuery.isPending || saveSettings.isPending}
+              onCheckedChange={(value) => saveSettings.mutate({ skillsV2: value === true })}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>
+              Policy:{' '}
+              {settingsQuery.data?.skillsPolicy === 'restricted'
+                ? 'restricted (legacy grants)'
+                : 'open (all org-visible)'}
+            </span>
+            <Switch
+              size="sm"
+              checked={settingsQuery.data ? settingsQuery.data.skillsPolicy === 'open' : true}
+              disabled={!orgId || settingsQuery.isPending || saveSettings.isPending}
+              onCheckedChange={(value) =>
+                saveSettings.mutate({ skillsPolicy: value === true ? 'open' : 'restricted' })
+              }
+            />
+          </div>
+        </div>
         {sourceSkills.length > 0 ? (
           <RowList>
             {sourceSkills.map((skill) => (

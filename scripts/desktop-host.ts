@@ -1,6 +1,7 @@
 import { execSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { ripgrepTargetForRust, stageRipgrepBinary } from './ripgrep';
 const root = join(import.meta.dir, '..');
 const IS_WINDOWS = process.platform === 'win32';
 function targetTriple(): string {
@@ -62,24 +63,29 @@ export function bunTargetFor(rustTarget: string): string | undefined {
     return RUST_TO_BUN[rustTarget];
 }
 
-export function prepareHostBinary({
+export async function prepareHostBinary({
     fresh = true,
     rustTarget,
 }: {
     fresh?: boolean;
     rustTarget?: string;
-} = {}): void {
+} = {}): Promise<void> {
     const dir = join(root, 'apps', 'desktop', 'src-tauri', 'binaries');
     const triple = rustTarget ?? targetTriple();
     const isWindowsTarget = rustTarget ? rustTarget.includes('windows') : IS_WINDOWS;
-    const dest = join(dir, `harnesys-host-${triple}${isWindowsTarget ? '.exe' : ''}`);
+    const exe = isWindowsTarget ? '.exe' : '';
+    const dest = join(dir, `harnesys-host-${triple}${exe}`);
+    const rgDest = join(dir, `harnesys-rg-${triple}${exe}`);
+    const rgTarget = ripgrepTargetForRust(triple);
     if (!fresh) {
         if (existsSync(dest)) {
+            await stageRipgrepBinary({ outFile: rgDest, target: rgTarget });
             return;
         }
         const built = findBuiltBinary(join(root, 'build', 'harnesys-host'));
         if (built) {
             stageSidecar(built, dest);
+            await stageRipgrepBinary({ outFile: rgDest, target: rgTarget });
             return;
         }
     }
@@ -97,4 +103,5 @@ export function prepareHostBinary({
         );
     }
     stageSidecar(resolveBuiltBinary(join(root, 'build', 'harnesys-host')), dest);
+    await stageRipgrepBinary({ outFile: rgDest, target: rgTarget });
 }

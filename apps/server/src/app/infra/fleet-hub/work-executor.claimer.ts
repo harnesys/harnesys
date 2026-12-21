@@ -113,8 +113,10 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     threadId: input.threadId,
     ...(input.agentName !== undefined ? { agentName: input.agentName } : {}),
   };
+  const settings =
+    deps.orgSettings === undefined ? undefined : await deps.orgSettings.load(input.orgId);
   const capabilitySet = runInHostToolScope(scope, () =>
-    placedCapabilitySet(input, prepared.permissions),
+    placedCapabilitySet(input, prepared.permissions, settings),
   );
   const notes = placedRunNotes(deps, input.orgId);
   const claimer = createPlacedClaimer({
@@ -155,6 +157,13 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
 function placedCapabilitySet(
   input: PlacedRunStackInput,
   permissions: PermissionMap,
+  settings:
+    | {
+        skillsV2: boolean;
+        skillsPolicy: 'open' | 'restricted';
+        skillsEnabled: boolean;
+      }
+    | undefined,
 ): CapabilitySet {
   const identity = resolveAgentIdentity(input.agentDef, {
     baseRegistry: input.plugin?.makeRegistry() ?? new Map<string, ToolDefinition>(),
@@ -162,6 +171,13 @@ function placedCapabilitySet(
     ...(input.skills !== undefined ? { fsSkills: input.skills } : {}),
     permissions,
     logger: CONSOLE_LOGGER,
+    ...(settings === undefined
+      ? {}
+      : {
+          skillsV2: settings.skillsV2,
+          skillsPolicy: settings.skillsPolicy,
+          skillsEnabled: settings.skillsEnabled,
+        }),
   });
   return identity.capabilitySet;
 }

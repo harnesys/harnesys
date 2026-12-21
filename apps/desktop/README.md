@@ -31,7 +31,8 @@ Direct commands from `apps/desktop`: `bunx tauri dev`, `bunx tauri build`, `bunx
 
 1. Loads the updater signing key from `TAURI_SIGNING_PRIVATE_KEY` or `keys/updater.key`.
 2. Builds the host binary for the active Rust target (`bun build --compile`) and stages it into `src-tauri/binaries/`.
-3. Runs `tauri build` per platform: `dmg` + `app` (macOS), `nsis` (Windows), `appimage` + `deb` (Linux).
+3. Stages the pinned ripgrep binary for the same target as the `harnesys-rg` sidecar (`scripts/ripgrep.ts`), so `grep` never falls back to the slow JS scanner in packaged builds.
+4. Runs `tauri build` per platform: `dmg` + `app` (macOS), `nsis` (Windows), `appimage` + `deb` (Linux).
    On macOS it sets `TAURI_BUNDLER_DMG_IGNORE_CI=1`, because Tauri otherwise passes
    `--skip-jenkins` to create-dmg under CI and silently drops the DMG background/icon layout.
 

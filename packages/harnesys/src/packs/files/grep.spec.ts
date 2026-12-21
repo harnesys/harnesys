@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_PATH_BLOCKLIST } from '../../constants.ts';
 import type { ToolContext } from '../../ports/tools.ts';
-import { grepTool } from './grep.ts';
+import { grepTool, scanFallback } from './grep.ts';
 
 let root: string;
 
@@ -52,5 +53,70 @@ describe('grep unreadable files', () => {
     expect(out.matches[0]?.text.length).toBeLessThanOrEqual(2030);
     expect(out.matches[0]?.text.endsWith('… (line clipped)')).toBe(true);
     expect(out.truncated).toBe(true);
+  });
+});
+
+describe('grep fallback scan', () => {
+  let fallbackRoot: string;
+
+  beforeAll(() => {
+    fallbackRoot = mkdtempSync(join(tmpdir(), 'harnesys-grep-fallback-'));
+    mkdirSync(join(fallbackRoot, 'src'));
+    mkdirSync(join(fallbackRoot, 'ignored'));
+    mkdirSync(join(fallbackRoot, 'node_modules', 'pkg'), { recursive: true });
+    writeFileSync(join(fallbackRoot, '.gitignore'), 'ignored/\nnode_modules\n');
+    writeFileSync(join(fallbackRoot, 'keep.txt'), 'needle\n');
+    writeFileSync(join(fallbackRoot, 'other.json'), 'needle\n');
+    writeFileSync(join(fallbackRoot, 'src', 'code.ts'), 'needle\n');
+    writeFileSync(join(fallbackRoot, 'ignored', 'hidden.txt'), 'needle\n');
+    writeFileSync(join(fallbackRoot, 'node_modules', 'pkg', 'index.js'), 'needle\n');
+  });
+
+  afterAll(() => {
+    rmSync(fallbackRoot, { recursive: true, force: true });
+  });
+
+  function fallbackCtx(): ToolContext {
+    return { cwd: fallbackRoot, paths: { allow: [] } };
+  }
+
+  function scope() {
+    return { workdir: fallbackRoot, root: fallbackRoot, keep: () => true };
+  }
+
+  test('respects .gitignore and the path blocklist', async () => {
+    const out = await scanFallback(
+      { pattern: 'needle', maxResults: 10 },
+      fallbackCtx(),
+      scope(),
+      DEFAULT_PATH_BLOCKLIST,
+    );
+    expect(out.matches.map((match) => match.file)).toEqual([
+      'keep.txt',
+      'other.json',
+      'src/code.ts',
+    ]);
+  });
+
+  test('applies the glob filter', async () => {
+    const out = await scanFallback(
+      { pattern: 'needle', glob: '*.ts', maxResults: 10 },
+      fallbackCtx(),
+      scope(),
+      DEFAULT_PATH_BLOCKLIST,
+    );
+    expect(out.matches.map((match) => match.file)).toEqual(['src/code.ts']);
+  });
+
+  test('enforces the timeout instead of scanning indefinitely', async () => {
+    await expect(
+      scanFallback(
+        { pattern: 'needle', maxResults: 10 },
+        fallbackCtx(),
+        scope(),
+        DEFAULT_PATH_BLOCKLIST,
+        -1,
+      ),
+    ).rejects.toThrow(/grep timed out/);
   });
 });

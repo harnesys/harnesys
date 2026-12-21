@@ -76,6 +76,18 @@ export type {
 export { COMPACTION_NOT_CONFIGURED_CODE } from './src/application/compaction/run.ts';
 export type { Plan } from './src/application/compile.ts';
 export { compile } from './src/application/compile.ts';
+export {
+  buildContextSnapshots,
+  type ContextEventChange,
+  type ContextEventKind,
+  type ContextEventMessage,
+  type ContextSnapshot,
+  contextMessageOf,
+  diffContextSnapshots,
+  hashContext,
+  isContextMessage,
+  latestContextHashes,
+} from './src/application/context-events.ts';
 export { createRuntime } from './src/application/create-runtime.ts';
 export type { AttachmentReadFn } from './src/application/fold-attachments.ts';
 export {
@@ -160,7 +172,15 @@ export {
   sourceOfEvent,
   stampMessageSource,
 } from './src/application/message-source.ts';
+export {
+  formatClearedDeferredToolsContext,
+  formatClearedModeContext,
+  formatClearedRecommendedContext,
+  formatModeDirective,
+  formatRecommendedSkills,
+} from './src/application/mode-directive.ts';
 export type { PackRunMap, PackRunOutput } from './src/application/packs/pack-run.ts';
+export { effectiveSkillRegistry } from './src/application/packs/pack-run.ts';
 export type { ResolvedPack } from './src/application/packs/registry.ts';
 export {
   applySettingDefaults,
@@ -243,7 +263,25 @@ export type {
 export type { RunEventFeed } from './src/application/run-event-feed.ts';
 export { createRunEventFeed } from './src/application/run-event-feed.ts';
 export { composeSkillRegistries } from './src/application/skills/compose-skill-registries.ts';
-export { createLoadSkillTool } from './src/application/skills/create-load-skill-tool.ts';
+export {
+  createLoadSkillTool,
+  type LoadSkillToolOptions,
+} from './src/application/skills/create-load-skill-tool.ts';
+export {
+  createSkillsListTool,
+  DEFAULT_SKILLS_LIST_LIMIT,
+  MAX_SKILLS_LIST_LIMIT,
+  type SkillsListToolOptions,
+} from './src/application/skills/create-skills-list-tool.ts';
+export {
+  lintSkill,
+  SKILL_BODY_MAX_CHARS,
+  SKILL_BODY_WARN_CHARS,
+  SKILL_WHEN_TO_USE_MAX_CHARS,
+  SKILL_WHEN_TO_USE_RECOMMENDED_CHARS,
+  type SkillLintInput,
+  type SkillLintResult,
+} from './src/application/skills/lint-skill.ts';
 export { parseSkillFile } from './src/application/skills/parse-skill-file.ts';
 export { filterSkills, formatSkillsCatalog } from './src/application/skills/skills-catalog.ts';
 export type {
@@ -637,7 +675,7 @@ export type {
 export type { PermissionMode } from './src/domain/schedule.ts';
 export { PERMISSION_MODES } from './src/domain/schedule.ts';
 export { parseSignalKey, type SignalKey } from './src/domain/signal-key.ts';
-export type { SkillDocument, SkillSummary } from './src/domain/skill.ts';
+export type { SkillDocument, SkillOriginTag, SkillSummary } from './src/domain/skill.ts';
 export type { CommitKind, Cursor, CursorPhase, Event, Snapshot } from './src/domain/snapshot.ts';
 export { RUNTIME_VERSION } from './src/domain/snapshot.ts';
 export {

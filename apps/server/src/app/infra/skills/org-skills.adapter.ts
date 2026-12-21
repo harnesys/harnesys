@@ -20,7 +20,7 @@ import {
   AGENT_BUNDLE_MAX_SKILL_FILES,
   SkillSidecarSchema,
 } from '@harnesys/contracts';
-import { parseSkillFile } from 'harnesys';
+import { lintSkill, parseSkillFile } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
   type OrgSkillFile,
@@ -64,6 +64,7 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
       try {
         const doc = parseSkillFile(readFileSync(skillPath, 'utf8'), skillPath);
         const sidecar = this.readSidecar(orgId, doc.name);
+        const lint = lintSkill(doc);
         skills.push({
           name: doc.name,
           description: doc.description,
@@ -74,6 +75,7 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
           canDelete: true,
           canUpdate: sidecar !== undefined,
           loadable: true,
+          ...(lint.warnings.length > 0 ? { lintWarnings: lint.warnings } : {}),
         });
       } catch {}
     }
@@ -86,6 +88,13 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
     }
     if (body.instructions.trim().length === 0) {
       throw new SkillValidationException('instructions is required');
+    }
+    if (body.whenToUse === undefined || body.whenToUse.trim().length === 0) {
+      throw new SkillValidationException('whenToUse is required');
+    }
+    const lint = lintSkill({ ...body, whenToUse: body.whenToUse });
+    if (lint.errors.length > 0) {
+      throw new SkillValidationException(`skill lint failed: ${lint.errors.join('; ')}`);
     }
     const root = this.layout.ensureSkillsDir(orgId);
     const skillDir = join(root, body.name);
@@ -101,11 +110,12 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
     return {
       name: body.name,
       description: body.description.trim(),
-      ...(body.whenToUse !== undefined ? { whenToUse: body.whenToUse } : {}),
+      whenToUse: body.whenToUse.trim(),
       origin: { kind: 'org' },
       canDelete: true,
       canUpdate: false,
       loadable: true,
+      ...(lint.warnings.length > 0 ? { lintWarnings: lint.warnings } : {}),
     };
   }
 

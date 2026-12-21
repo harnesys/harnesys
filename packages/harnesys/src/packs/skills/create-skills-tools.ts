@@ -1,3 +1,4 @@
+import { lintSkill } from '../../application/skills/lint-skill.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import type { SkillsPackPorts } from './skills-ports.ts';
@@ -25,7 +26,7 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
     tool('create_skill', {
       group: 'skills',
       description:
-        'Create a new skill for the current organization from a short description and markdown instructions. The skill becomes available in the org catalog and can be granted to agents.',
+        'Create a new skill for the current organization from a short description and markdown instructions. `whenToUse` is required: it is the primary matching signal for skills discovery. The skill becomes available to all agents in the org.',
       operations: ['fs.write'],
       sideEffect: 'write',
       input: {
@@ -36,10 +37,14 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
             type: 'string',
             description: 'One-sentence description of what the skill does',
           },
-          whenToUse: { type: 'string', description: 'Optional hint when the skill should be used' },
+          whenToUse: {
+            type: 'string',
+            description:
+              'Required concrete trigger guidance: situations, keywords or task types that should match this skill',
+          },
           instructions: { type: 'string', description: 'Markdown body of SKILL.md' },
         },
-        required: ['name', 'description', 'instructions'],
+        required: ['name', 'description', 'whenToUse', 'instructions'],
       },
       async execute(input, ctx) {
         const parsed = input as {
@@ -49,20 +54,35 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
           instructions: string;
         };
         try {
+          const lint = lintSkill({
+            name: parsed.name,
+            description: parsed.description,
+            ...(parsed.whenToUse !== undefined ? { whenToUse: parsed.whenToUse } : {}),
+            instructions: parsed.instructions,
+          });
+          if (lint.errors.length > 0) {
+            return { error: `skill lint failed: ${lint.errors.join('; ')}` };
+          }
+          if (typeof parsed.whenToUse !== 'string' || parsed.whenToUse.trim().length === 0) {
+            return {
+              error: 'whenToUse is required and must explain when the skill should be used',
+            };
+          }
           const orgId = ports.resolveOrgId();
           if (orgId === undefined) {
             return { error: 'organization scope is not available' };
           }
-          return await ports.createSkill({
+          const result = await ports.createSkill({
             orgId,
             actor: actorFor(ctx),
             body: {
               name: parsed.name,
               description: parsed.description,
-              ...(parsed.whenToUse !== undefined ? { whenToUse: parsed.whenToUse } : {}),
+              whenToUse: parsed.whenToUse.trim(),
               instructions: parsed.instructions,
             },
           });
+          return lint.warnings.length > 0 ? { ...result, warnings: lint.warnings } : result;
         } catch (err) {
           return { error: errorMessage(err) };
         }

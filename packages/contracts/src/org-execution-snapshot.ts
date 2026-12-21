@@ -78,6 +78,9 @@ export type ModelSnapshot = z.infer<typeof ModelSnapshotSchema>;
 
 export const RuntimeSnapshotSchema = z.object({
   skillsSourceAutoLoad: OrgSettingsSchema.shape.skillsSourceAutoLoad,
+  skillsEnabled: OrgSettingsSchema.shape.skillsEnabled,
+  skillsPolicy: OrgSettingsSchema.shape.skillsPolicy,
+  skillsV2: OrgSettingsSchema.shape.skillsV2,
   maxConcurrentRuns: OrgSettingsSchema.shape.maxConcurrentRuns,
   orgDailyBudgetUsd: OrgSettingsSchema.shape.orgDailyBudgetUsd,
   workflowAgentConcurrency: OrgSettingsSchema.shape.workflowAgentConcurrency,

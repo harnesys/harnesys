@@ -685,7 +685,23 @@ export function inheritedCapabilityUniverse(
     roster: parent.agents.list?.(childDef) ?? [],
     ...(fsSkills !== undefined ? { fsSkills } : {}),
     makeLoadTools: (registry) => createLoadToolsTool(projectToolRegistry(registry)),
-    makeLoadSkill: (packOutputs) => makeLoadSkillServiceTools(childDef, fsSkills, packOutputs),
+    makeLoadSkill: (packOutputs) =>
+      makeLoadSkillServiceTools(childDef, fsSkills, packOutputs, undefined, {
+        openAccess:
+          parent.universe?.skillsV2 === true && parent.universe.skillsPolicy !== 'restricted',
+        sanctioned: new Set([
+          ...(childDef.modeSkills ?? []),
+          ...(childDef.skills ?? []),
+          ...(childDef.requestedSkills ?? []),
+        ]),
+      }),
+    ...(parent.universe?.skillsV2 !== undefined ? { skillsV2: parent.universe.skillsV2 } : {}),
+    ...(parent.universe?.skillsPolicy !== undefined
+      ? { skillsPolicy: parent.universe.skillsPolicy }
+      : {}),
+    ...(parent.universe?.skillsEnabled !== undefined
+      ? { skillsEnabled: parent.universe.skillsEnabled }
+      : {}),
     ...(opts.sandbox === true ? { sandbox: true } : {}),
     ...(opts.permissions !== undefined ? { permissions: opts.permissions } : {}),
   };

@@ -1,8 +1,10 @@
+export type SkillOriginTag = 'system' | 'host' | 'org' | 'plugin' | 'source';
 export interface SkillSummary {
   name: string;
   description: string;
   whenToUse?: string;
   disableModelInvocation?: boolean;
+  origin?: SkillOriginTag;
 }
 export type SkillDocument = SkillSummary & {
   instructions: string;

@@ -37,6 +37,10 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
       -y --no-modify-path --default-toolchain none --profile minimal \
     && rm -rf /tmp/rustup
 
+COPY scripts/ripgrep.ts /tmp/ripgrep.ts
+RUN HARNESYS_RIPGREP_CACHE=/tmp/ripgrep-cache bun /tmp/ripgrep.ts --out /usr/local/bin/rg \
+    && rm -rf /tmp/ripgrep.ts /tmp/ripgrep-cache
+
 # User-level state (bun and npm global packages, LSP binaries, git identity)
 # must land on the /data volume, exactly like the production image.
 ENV HOME=/data \

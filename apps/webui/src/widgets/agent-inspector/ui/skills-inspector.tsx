@@ -29,7 +29,7 @@ export function SkillsInspector({ agent }: { agent: Agent }) {
       <SectionEmpty>
         {catalog.length === 0
           ? 'No skills in this workspace.'
-          : 'No skills assigned to this agent.'}
+          : 'No skills recommended to this agent.'}
       </SectionEmpty>
     );
   } else {
@@ -40,7 +40,7 @@ export function SkillsInspector({ agent }: { agent: Agent }) {
     );
   }
   return (
-    <Section label="Skills" hint={names.length > 0 ? String(names.length) : undefined}>
+    <Section label="Recommended skills" hint={names.length > 0 ? String(names.length) : undefined}>
       {content}
     </Section>
   );

@@ -28,7 +28,8 @@ import {
 import { collectPackOutputs, collectSubagents, explainMcpGrants } from './capability-outputs.ts';
 import type { LlmNoteProvider } from './llm-notes.ts';
 import type { PackRunMap, PackRunOutput } from './packs/pack-run.ts';
-import { buildPackRun } from './packs/pack-run.ts';
+import { buildPackRun, effectiveSkillRegistry } from './packs/pack-run.ts';
+import { createSkillsListTool } from './skills/create-skills-list-tool.ts';
 import { resolveToolAlias } from './tool-aliases.ts';
 import type {
   CapabilityBoundaries,
@@ -110,6 +111,12 @@ export interface CapabilityUniverse {
 
   discoverTool?: (name: string) => ToolDefinition | undefined;
   makeLoadSkill?: (packOutputs: PackRunOutput[]) => ToolDefinition[];
+  /** Skills v2 rollout flag (org-level). */
+  skillsV2?: boolean;
+  /** Org skills policy (`open` = org-wide access, `restricted` = legacy allowlist). */
+  skillsPolicy?: 'open' | 'restricted';
+  /** Org-level kill switch for the whole skills feature. */
+  skillsEnabled?: boolean;
   mode?: ModeCapabilityFields;
   modeSource?: ModeBindingSource;
   sandbox?: boolean;
@@ -127,6 +134,8 @@ export interface CapabilitySet {
   explain: ExplainEntry[];
   fatal: string[];
   boundaries: CapabilityBoundaries;
+  /** Skills v2 org-wide access enabled for this target. */
+  openSkills: boolean;
   discoverTool?: (name: string) => ToolDefinition | undefined;
 }
 export type { CapabilityBoundaries };
@@ -192,6 +201,7 @@ export function resolveCapabilitySet(
     explain: ex.entries,
     fatal: asm.fatal,
     boundaries,
+    openSkills: universe.skillsV2 === true && universe.skillsPolicy !== 'restricted',
     ...(discoverTool !== undefined ? { discoverTool } : {}),
   };
 }
@@ -557,12 +567,23 @@ function grantCoreServices(
   const coreOn = isOn(def.packs?.[CORE_PACK]);
   const hasDeferred = [...asm.registry.values()].some((entry) => entry.exposure === 'deferred');
   const hasSkills =
-    (def.skills?.length ?? 0) > 0 || packOutputs.some((out) => out.skills.length > 0);
+    (def.skills?.length ?? 0) > 0 ||
+    (def.modeSkills?.length ?? 0) > 0 ||
+    packOutputs.some((out) => out.skills.length > 0);
   const services: ToolDefinition[] = [];
   if (coreOn || hasDeferred) {
     services.push(universe.makeLoadTools(asm.registry));
   }
-  if ((coreOn || hasSkills) && universe.makeLoadSkill !== undefined) {
+  const skillsEnabled = universe.skillsEnabled !== false;
+  if (skillsEnabled && universe.skillsV2 === true && universe.makeLoadSkill !== undefined) {
+    services.push(...universe.makeLoadSkill(packOutputs));
+    const openAccess = universe.skillsPolicy !== 'restricted';
+    services.push(
+      createSkillsListTool(
+        effectiveSkillRegistry(def, universe.fsSkills, packOutputs, { openAccess }),
+      ),
+    );
+  } else if (skillsEnabled && (coreOn || hasSkills) && universe.makeLoadSkill !== undefined) {
     services.push(...universe.makeLoadSkill(packOutputs));
   }
   if (services.length === 0) {

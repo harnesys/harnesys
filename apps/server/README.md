@@ -14,7 +14,7 @@ bun run dev:server             # bun --watch src/main.ts
 - API health: `GET http://127.0.0.1:47474/api/health` → `{"status":"ok"}`
 - Brix probes (no `/api` prefix): `GET /health/live`, `GET /health/ready`, `GET /metrics`
 
-Standalone binary: `bun run build:host` → `build/harnesys-host` + `build/assets`.
+Standalone binary: `bun run build:host` → `build/harnesys-host` + `build/assets` (including `bin/<os>-<arch>/rg` for the build host).
 Docker: `deploy/host.Dockerfile`, `deploy/docker-compose.yml`.
 
 ## Architecture
@@ -56,7 +56,8 @@ Errors follow one contract: `{ statusCode, errorCode, message, path, timestamp, 
 | `HARNESYS_HOME` | `~/.harnesys` | machine home: `config.json`, `machine.json`, `orgs/<id>/org.db`, `nodes/` |
 | `HARNESYS_MASTER_KEY` | `~/.harnesys/master.key` | master key for the secret store (base64, 32 bytes) |
 | `PUBLIC_URL` | — | public origin override |
-| `HARNESYS_BUNDLED_ASSETS` | sibling `assets/` | presets and system skills root |
+| `HARNESYS_BUNDLED_ASSETS` | sibling `assets/` | presets, system skills and bundled `bin/` root |
+| `HARNESYS_RIPGREP_BIN` | bundled `bin/<os>-<arch>/rg` | explicit ripgrep binary override (e.g. dev cache) |
 
 Logs: `logs/app.log` (10 MB × 5 rotation), request log `method path statusCode durationMs traceId`, `x-request-id` echoed.
 

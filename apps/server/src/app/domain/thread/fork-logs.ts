@@ -7,6 +7,10 @@ export interface SeedMessage {
   content: string;
   attachments?: unknown[];
   origin?: string;
+  kind?: 'context';
+  contextKind?: 'mode_directive' | 'recommended_skills' | 'deferred_tools';
+  contextHash?: string;
+  contextSupersedes?: true;
   src?: MessageSource | null;
 }
 
@@ -82,6 +86,20 @@ export function seedMessagesFromEvents(events: SessionEvent[]): SeedMessage[] {
     if (event.type === 'user') {
       flushRun();
       messages.push(userSeedOf(event));
+      continue;
+    }
+    if (event.type === 'context') {
+      flushRun();
+      const message: SeedMessage = {
+        role: 'user',
+        content: event.text,
+        kind: 'context',
+        contextKind: event.kind,
+        contextHash: event.hash,
+        ...(event.supersedes === true ? { contextSupersedes: true } : {}),
+      };
+      stampMessageSource(message, sourceOfEvent(event));
+      messages.push(message);
       continue;
     }
     const text = usageTextOf(event);

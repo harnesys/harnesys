@@ -74,7 +74,7 @@ export function AgentCapabilitiesPane({
   return (
     <Pane
       label="Capabilities"
-      description="Tools, plugins, servers and skills this agent can use."
+      description="Tools, plugins, servers and skills recommended to this agent."
       testId="agent-capabilities-pane"
     >
       <Tabs value={tab} onValueChange={(value) => setTab(value as CapabilitiesTab)}>

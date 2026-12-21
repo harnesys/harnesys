@@ -136,10 +136,19 @@ export type OnboardingSettings = z.infer<typeof OnboardingSettingsSchema>;
 
 export const DEFAULT_ONBOARDING_SETTINGS: OnboardingSettings = OnboardingSettingsSchema.parse({});
 
+export const SkillsPolicySchema = z.enum(['open', 'restricted']);
+export type SkillsPolicy = z.infer<typeof SkillsPolicySchema>;
+
 const GeneralSettingsShape = {
   /** Model id used only to seed graph nodes when creating agents; never read at runtime. */
   defaultModelId: z.string(),
   skillsSourceAutoLoad: z.boolean(),
+  /** Org-level kill switch for the whole skills feature (tools and context). */
+  skillsEnabled: z.boolean(),
+  /** Org-wide skill availability policy: open serves every org-visible skill; restricted keeps grant allowlists. */
+  skillsPolicy: SkillsPolicySchema,
+  /** Skills v2 architecture rollout flag. */
+  skillsV2: z.boolean(),
   maxConcurrentRuns: z.number().int().positive().nullable(),
   orgDailyBudgetUsd: z.number().finite().nonnegative().nullable(),
   workflowAgentConcurrency: z
@@ -154,6 +163,9 @@ const GeneralSettingsShape = {
 export const GeneralSettingsSchema = z.object({
   defaultModelId: GeneralSettingsShape.defaultModelId.default(''),
   skillsSourceAutoLoad: GeneralSettingsShape.skillsSourceAutoLoad.default(true),
+  skillsEnabled: GeneralSettingsShape.skillsEnabled.default(true),
+  skillsPolicy: GeneralSettingsShape.skillsPolicy.default('open'),
+  skillsV2: GeneralSettingsShape.skillsV2.default(false),
   maxConcurrentRuns: GeneralSettingsShape.maxConcurrentRuns.default(null),
   orgDailyBudgetUsd: GeneralSettingsShape.orgDailyBudgetUsd.default(null),
   workflowAgentConcurrency: GeneralSettingsShape.workflowAgentConcurrency.default(
@@ -201,6 +213,9 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
     general: {
       defaultModelId: settings.defaultModelId,
       skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
+      skillsEnabled: settings.skillsEnabled,
+      skillsPolicy: settings.skillsPolicy,
+      skillsV2: settings.skillsV2,
       maxConcurrentRuns: settings.maxConcurrentRuns,
       orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
       workflowAgentConcurrency: settings.workflowAgentConcurrency,
@@ -234,6 +249,9 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
     general: {
       defaultModelId: patch.defaultModelId ?? categories.general.defaultModelId,
       skillsSourceAutoLoad: patch.skillsSourceAutoLoad ?? categories.general.skillsSourceAutoLoad,
+      skillsEnabled: patch.skillsEnabled ?? categories.general.skillsEnabled,
+      skillsPolicy: patch.skillsPolicy ?? categories.general.skillsPolicy,
+      skillsV2: patch.skillsV2 ?? categories.general.skillsV2,
       maxConcurrentRuns:
         patch.maxConcurrentRuns === undefined
           ? categories.general.maxConcurrentRuns

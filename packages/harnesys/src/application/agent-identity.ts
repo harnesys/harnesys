@@ -18,6 +18,15 @@ import type { CapabilityBoundaries } from './tool-availability.ts';
 import { createLoadToolsTool } from './tools/create-load-tools-tool.ts';
 import { LOAD_TOOLS_NAME } from './tools/exposure.ts';
 import { aliasTool } from './tools/tool-alias.ts';
+
+export function sanctionedSkillsOf(def: AgentDefinition): ReadonlySet<string> {
+  return new Set([
+    ...(def.modeSkills ?? []),
+    ...(def.skills ?? []),
+    ...(def.requestedSkills ?? []),
+  ]);
+}
+
 export interface AgentIdentity {
   toolRegistry: Map<string, ToolDefinition>;
   packOutputs: PackRunMap;
@@ -30,17 +39,27 @@ export interface ResolveAgentIdentityCtx {
   fsSkills?: SkillRegistry;
   permissions?: PermissionMap;
   logger?: Logger;
+  skillsV2?: boolean;
+  skillsPolicy?: 'open' | 'restricted';
+  skillsEnabled?: boolean;
 }
 export function makeLoadSkillServiceTools(
   def: AgentDefinition,
   fsSkills: SkillRegistry | undefined,
   packOutputs: PackRunOutput[],
   boundaries?: CapabilityBoundaries,
+  options?: { openAccess?: boolean; sanctioned?: ReadonlySet<string> },
 ): [ToolDefinition, ToolDefinition] {
-  const loadSkill = createLoadSkillTool(effectiveSkillRegistry(def, fsSkills, packOutputs), {
-    ...(fsSkills === undefined ? {} : { installed: fsSkills }),
-    ...(boundaries !== undefined ? { boundaries } : {}),
-  });
+  const loadSkill = createLoadSkillTool(
+    effectiveSkillRegistry(def, fsSkills, packOutputs, {
+      ...(options?.openAccess === true ? { openAccess: true } : {}),
+    }),
+    {
+      ...(fsSkills === undefined ? {} : { installed: fsSkills }),
+      ...(boundaries !== undefined ? { boundaries } : {}),
+      ...(options?.sanctioned !== undefined ? { sanctioned: options.sanctioned } : {}),
+    },
+  );
   return [loadSkill, aliasTool(loadSkill, LOAD_SKILL_ALIAS)];
 }
 export function capabilityNoteProviders(set: CapabilitySet): LlmNoteProvider[] {
@@ -65,7 +84,10 @@ export function bindCapabilitySetTools(
     return;
   }
   const enabled = selectPackOutputs(def, set.packOutputs).enabled;
-  const [loadSkill] = makeLoadSkillServiceTools(def, fsSkills, enabled, set.boundaries);
+  const [loadSkill] = makeLoadSkillServiceTools(def, fsSkills, enabled, set.boundaries, {
+    openAccess: set.openSkills,
+    sanctioned: sanctionedSkillsOf(def),
+  });
   registry.set(LOAD_SKILL_TOOL, loadSkill);
   if (registry.has(LOAD_SKILL_ALIAS)) {
     registry.set(LOAD_SKILL_ALIAS, aliasTool(loadSkill, LOAD_SKILL_ALIAS));
@@ -82,9 +104,17 @@ export function resolveAgentIdentity(
     fsSkills: ctx.fsSkills,
     makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
     ...(ctx.permissions !== undefined ? { permissions: ctx.permissions } : {}),
+    ...(ctx.skillsV2 !== undefined ? { skillsV2: ctx.skillsV2 } : {}),
+    ...(ctx.skillsPolicy !== undefined ? { skillsPolicy: ctx.skillsPolicy } : {}),
+    ...(ctx.skillsEnabled !== undefined ? { skillsEnabled: ctx.skillsEnabled } : {}),
   };
   const fsSkills = ctx.fsSkills;
-  universe.makeLoadSkill = (packOutputs) => makeLoadSkillServiceTools(def, fsSkills, packOutputs);
+  const openAccess = ctx.skillsV2 === true && ctx.skillsPolicy !== 'restricted';
+  universe.makeLoadSkill = (packOutputs) =>
+    makeLoadSkillServiceTools(def, fsSkills, packOutputs, undefined, {
+      openAccess,
+      sanctioned: sanctionedSkillsOf(def),
+    });
   const set = resolveCapabilitySet(def, universe);
   if (set.fatal.length > 0) {
     ctx.logger?.warn(`[capabilities] ${set.fatal.join('; ')}`);

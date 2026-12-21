@@ -52,7 +52,9 @@ export function SkillFields({ control }: { control: Control<SkillFieldsInput> })
               placeholder="When the user asks for a PR review"
               aria-invalid={fieldState.invalid || undefined}
             />
-            <FieldDescription>Optional hint for agents choosing this skill.</FieldDescription>
+            <FieldDescription>
+              Required trigger guidance: situations, keywords or task types that match this skill.
+            </FieldDescription>
             {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
           </Field>
         )}

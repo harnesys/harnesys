@@ -67,17 +67,22 @@ export function DraftGrantedSkills({
   const catalog: OrgSkill[] =
     agentId !== '' ? (effectiveQuery.data?.skills ?? []) : (orgCatalogQuery.data?.skills ?? []);
   const catalogPending = agentId !== '' ? effectiveQuery.isPending : orgCatalogQuery.isPending;
-  const togglable = catalog.filter((skill) => skill.origin.kind !== 'source');
   const sourceSkills = catalog.filter((skill) => skill.origin.kind === 'source');
-  const togglableNames = togglable.map((skill) => skill.name);
+  const nonSourceSkills = catalog.filter((skill) => skill.origin.kind !== 'source');
+  const togglableNames = catalog.map((skill) => skill.name);
   const groups = buildGroups(
-    togglable,
+    nonSourceSkills,
     (skill) =>
       skillPluginOf(skill.name) ??
       (skill.origin.kind === 'plugin' ? skill.origin.pluginName : null),
   );
   return (
     <div className="flex min-w-0 flex-col gap-1">
+      <p className="px-1 text-muted-foreground text-xs leading-4">
+        Recommended skills are reminders only — every org-visible skill stays available to all
+        agents through skills_list and load_skill. Enabled switches add a compact manifest to the
+        agent context.
+      </p>
       {!catalogPending && catalog.length === 0 ? (
         <p className="py-6 text-center text-muted-foreground text-sm">
           No skills in org skills or plugins.
@@ -124,6 +129,13 @@ export function DraftGrantedSkills({
                       </p>
                     </RowSection>
                   ) : null}
+                  {skill.whenToUse ? (
+                    <RowSection label="When to use">
+                      <p className="wrap-anywhere px-1 text-muted-foreground text-xs leading-4">
+                        {skill.whenToUse}
+                      </p>
+                    </RowSection>
+                  ) : null}
                 </Row>
               );
             })}
@@ -133,8 +145,13 @@ export function DraftGrantedSkills({
       {sourceSkills.length > 0 ? (
         <SectionGroup label="Sources" count={sourceSkills.length}>
           <RowList>
-            {sourceSkills.map((skill) =>
-              skill.origin.kind === 'source' ? (
+            {sourceSkills.map((skill) => {
+              if (skill.origin.kind !== 'source') {
+                return null;
+              }
+              const hasDetail = Boolean(skill.description || skill.whenToUse);
+              const expanded = expandedSkillName === skill.name;
+              return (
                 <Row
                   key={`source-${skill.name}`}
                   testId={`draft-skill-source-${skill.name}`}
@@ -145,12 +162,47 @@ export function DraftGrantedSkills({
                   summary={skill.description || skill.whenToUse}
                   chips={
                     <RowChip testId={`draft-skill-source-chip-${skill.name}`}>
-                      auto · {skill.origin.sourceName}
+                      source · {skill.origin.sourceName}
                     </RowChip>
                   }
-                />
-              ) : null,
-            )}
+                  onToggle={
+                    hasDetail
+                      ? () =>
+                          setExpandedSkillName((current) =>
+                            current === skill.name ? null : skill.name,
+                          )
+                      : undefined
+                  }
+                  expanded={expanded && hasDetail}
+                  actions={
+                    <Switch
+                      size="sm"
+                      disabled={!skill.loadable}
+                      checked={isChecked(skills, skill.name)}
+                      onCheckedChange={(value) =>
+                        onChange(nextAllowlist(togglableNames, skills, skill.name, Boolean(value)))
+                      }
+                    />
+                  }
+                  alwaysShowActions
+                >
+                  {skill.description ? (
+                    <RowSection label="Description">
+                      <p className="wrap-anywhere px-1 text-muted-foreground text-xs leading-4">
+                        {skill.description}
+                      </p>
+                    </RowSection>
+                  ) : null}
+                  {skill.whenToUse ? (
+                    <RowSection label="When to use">
+                      <p className="wrap-anywhere px-1 text-muted-foreground text-xs leading-4">
+                        {skill.whenToUse}
+                      </p>
+                    </RowSection>
+                  ) : null}
+                </Row>
+              );
+            })}
           </RowList>
         </SectionGroup>
       ) : null}

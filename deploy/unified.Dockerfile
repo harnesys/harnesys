@@ -106,7 +106,9 @@ COPY deploy/start.sh deploy/start.sh
 COPY --from=client-build /app/apps/webui/dist /srv/dist
 
 RUN bun install --frozen-lockfile
-RUN bun run addon:build && bun run addon:payload build/assets/add-ons
+RUN bun run addon:build && bun run addon:payload build/assets/add-ons \
+    && bun scripts/ripgrep.ts --out /usr/local/bin/rg \
+    && rm -rf .cache/ripgrep
 
 ENV HARNESYS_HOME=/data \
     HARNESYS_ADDONS_DIR=/app/build/assets/add-ons \

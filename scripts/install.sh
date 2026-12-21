@@ -15,7 +15,7 @@
 #
 # Asset naming (release matrix):
 #   <bin>-<os>-<arch>   with os darwin|linux and arch x64|arm64
-#   harnesys-assets-<os>-<arch>.tar.gz   bundled add-on payload -> <execDir>/assets
+#   harnesys-assets-<os>-<arch>.tar.gz   bundled assets (presets, skills, add-ons, ripgrep) -> <execDir>/assets
 #   harnesys-SHA256SUMS                  optional checksums for every server asset
 #
 # HARNESYS_LOCAL_DIR holds plain-named files: harnesys, harnesys-host,

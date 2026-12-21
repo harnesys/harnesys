@@ -58,7 +58,8 @@
     },
     "createUpdaterArtifacts": true,
     "externalBin": [
-      "binaries/harnesys-host"
+      "binaries/harnesys-host",
+      "binaries/harnesys-rg"
     ],
     "resources": {
       "../../server/assets": "assets",

@@ -1,54 +1,36 @@
-import { existsSync } from 'node:fs';
+import { stat } from 'node:fs/promises';
 import path from 'node:path';
-import { clipTextLine } from '../../adapters/actions/clip-line.ts';
 import {
-  BINARY_PROBE_BYTES,
-  DEFAULT_GREP_MAX_CHARS,
   DEFAULT_GREP_MAX_RESULTS,
   DEFAULT_GREP_TIMEOUT_MS,
   DEFAULT_PATH_BLOCKLIST,
-  MAX_GREP_LINE_CHARS,
 } from '../../adapters/actions/constants.ts';
 import {
   fileAccessGate,
-  resolveFileTarget,
+  resolveFileTargetAsync,
   scanKeepFilter,
 } from '../../adapters/actions/file-guard.ts';
 import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import {
-  createSearchFilter,
-  isProjectMetaPath,
-  type PathFilter,
-  sensitivePathKind,
-} from '../../adapters/actions/path-blocklist.ts';
-import { canonicalizePath, resolveWorkdirPath } from '../../adapters/actions/path-resolve.ts';
+  canonicalizePathAsync,
+  resolveWorkdirPathAsync,
+} from '../../adapters/actions/path-resolve.ts';
 import { resolveRipgrep, runRipgrep } from '../../adapters/actions/ripgrep.ts';
-import { maskSecretEnvLine, maskSecretFileLine } from '../../application/redact-secrets.ts';
 import { PROJECT_META_DIR } from '../../constants.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-export interface GrepHit {
-  file: string;
-  line: number;
-  text: string;
-}
-interface GrepInput {
-  pattern: string;
-  path?: string;
-  glob?: string;
-  maxResults?: number;
-}
-interface GrepOutput {
-  pattern: string;
-  matches: GrepHit[];
-  truncated: boolean;
-  errors?: string[];
-}
-interface GrepScope {
-  workdir: string;
-  root: string;
-  keep: PathFilter;
-}
+import {
+  compilePattern,
+  type GrepHit,
+  type GrepInput,
+  type GrepOutput,
+  type GrepScope,
+  maskLineOf,
+  scanFallback,
+} from './grep-fallback.ts';
+
+export type { GrepHit } from './grep-fallback.ts';
+export { scanFallback } from './grep-fallback.ts';
 export function grepTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('grep', {
@@ -78,9 +60,10 @@ async function grep(
   blocklist: readonly string[],
 ): Promise<GrepOutput> {
   compilePattern(parsed.pattern);
-  const workdir = resolveWorkdirPath(ctx.cwd, '.', options.root);
-  const root = resolveFileTarget(ctx, parsed.path ?? '.', 'read', options);
-  if (!existsSync(root)) {
+  const workdir = await resolveWorkdirPathAsync(ctx.cwd, '.', options.root);
+  const root = await resolveFileTargetAsync(ctx, parsed.path ?? '.', 'read', options);
+  const rootInfo = await stat(root).catch(() => undefined);
+  if (rootInfo === undefined) {
     throw new Error(`Path not found: ${parsed.path ?? '.'}`);
   }
   const scope: GrepScope = {
@@ -139,13 +122,20 @@ async function runRipgrepEngine(
       `grep timed out after ${DEFAULT_GREP_TIMEOUT_MS}ms. Narrow the search with a more specific path or glob.`,
     );
   }
-  const matches = run.rows.flatMap((row) => {
-    const canonical = canonicalizePath(scope.workdir, path.resolve(scope.workdir, row.file));
-    if (!scope.keep(canonical)) {
-      return [];
+  const canonicalByFile = new Map<string, string>();
+  const matches: GrepHit[] = [];
+  for (const row of run.rows) {
+    const absolute = path.resolve(scope.workdir, row.file);
+    let canonical = canonicalByFile.get(absolute);
+    if (canonical === undefined) {
+      canonical = await canonicalizePathAsync(scope.workdir, absolute);
+      canonicalByFile.set(absolute, canonical);
     }
-    return [toHit(row, scope.workdir)];
-  });
+    if (!scope.keep(canonical)) {
+      continue;
+    }
+    matches.push(toHit(row, scope.workdir));
+  }
   const linesClipped = run.rows.some((row) => row.clipped === true);
   return {
     pattern: parsed.pattern,
@@ -168,152 +158,4 @@ function toHit(
     line: row.line,
     text: maskLineOf(absolute)(row.text),
   };
-}
-function maskLineOf(absolute: string): (line: string) => string {
-  const kind = sensitivePathKind(absolute);
-  if (kind === undefined) {
-    return (line) => line;
-  }
-  return kind === 'env' ? maskSecretEnvLine : maskSecretFileLine;
-}
-function compilePattern(source: string): RegExp {
-  try {
-    return new RegExp(source);
-  } catch (error) {
-    throw new Error(error instanceof Error ? error.message : 'invalid regex');
-  }
-}
-async function scanFallback(
-  parsed: GrepInput,
-  ctx: ToolContext,
-  scope: GrepScope,
-  blocklist: readonly string[],
-): Promise<GrepOutput> {
-  const regex = compilePattern(parsed.pattern);
-  const hidden = await createSearchFilter(scope.workdir, blocklist);
-  const limit = parsed.maxResults ?? DEFAULT_GREP_MAX_RESULTS;
-  const hits: GrepHit[] = [];
-  const budget = { chars: 0 };
-  let truncated = false;
-  let clipped = false;
-  for await (const match of new Bun.Glob(parsed.glob ?? '**/*').scan({
-    cwd: scope.root,
-    onlyFiles: true,
-    dot: true,
-  })) {
-    const absolute = path.resolve(scope.root, match);
-    if (!scope.keep(canonicalizePath(scope.workdir, absolute))) {
-      continue;
-    }
-    const outcome = await scanFile({
-      absolute,
-      workdir: scope.workdir,
-      regex,
-      hits,
-      limit,
-      budget,
-      signal: ctx.signal,
-      hidden,
-    });
-    if (outcome.clipped) {
-      clipped = true;
-    }
-    if (outcome.stopped) {
-      truncated = true;
-      break;
-    }
-  }
-  return { pattern: parsed.pattern, matches: hits, truncated: truncated || clipped };
-}
-interface ScanFileArgs {
-  absolute: string;
-  workdir: string;
-  regex: RegExp;
-  hits: GrepHit[];
-  limit: number;
-  budget: {
-    chars: number;
-  };
-  signal: AbortSignal | undefined;
-  hidden: PathFilter;
-}
-interface ScanFileOutcome {
-  stopped: boolean;
-  clipped: boolean;
-}
-
-async function scanFile(args: ScanFileArgs): Promise<ScanFileOutcome> {
-  const { absolute, workdir, signal, hidden } = args;
-  if (signal?.aborted) {
-    throw new Error('grep aborted');
-  }
-  if (isProjectMetaPath(workdir, absolute) || hidden(absolute)) {
-    return { stopped: false, clipped: false };
-  }
-  if (await isBinaryFile(absolute)) {
-    return { stopped: false, clipped: false };
-  }
-  const text = await Bun.file(absolute)
-    .text()
-    .catch(() => undefined);
-  if (text === undefined) {
-    return { stopped: false, clipped: false };
-  }
-  return collectHits({
-    text,
-    file: path.relative(workdir, absolute).split(path.sep).join('/'),
-    regex: args.regex,
-    hits: args.hits,
-    limit: args.limit,
-    budget: args.budget,
-    mask: maskLineOf(absolute),
-  });
-}
-function collectHits(args: {
-  text: string;
-  file: string;
-  regex: RegExp;
-  hits: GrepHit[];
-  limit: number;
-  budget: {
-    chars: number;
-  };
-  mask: (line: string) => string;
-}): ScanFileOutcome {
-  const { text, file, regex, hits, limit, budget, mask } = args;
-  const lines = text.split('\n');
-  let clipped = false;
-  for (let i = 0; i < lines.length; i += 1) {
-    if (hits.length >= limit || budget.chars >= DEFAULT_GREP_MAX_CHARS) {
-      return { stopped: true, clipped };
-    }
-    const line = lines[i] ?? '';
-    if (line.includes('\0')) {
-      continue;
-    }
-    if (regex.test(line)) {
-      const shown = clipTextLine(mask(line), MAX_GREP_LINE_CHARS);
-      if (shown.clipped) {
-        clipped = true;
-      }
-      hits.push({ file, line: i + 1, text: shown.text });
-      budget.chars += shown.text.length + file.length + 16;
-    }
-    regex.lastIndex = 0;
-  }
-  return { stopped: false, clipped };
-}
-async function isBinaryFile(absolute: string): Promise<boolean> {
-  const probe = new Uint8Array(
-    await Bun.file(absolute).slice(0, BINARY_PROBE_BYTES).arrayBuffer().catch(makeEmptyBuffer),
-  );
-  for (let i = 0; i < probe.byteLength; i += 1) {
-    if (probe[i] === 0) {
-      return true;
-    }
-  }
-  return false;
-}
-function makeEmptyBuffer(): ArrayBuffer {
-  return new ArrayBuffer(0);
 }

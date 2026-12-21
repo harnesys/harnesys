@@ -7,19 +7,42 @@ interface Rule {
   dirOnly: boolean;
   rooted: boolean;
   pattern: string;
+  matcher: Bun.Glob;
+  dirMatcher?: Bun.Glob;
 }
 export async function loadGitignore(workdir: string): Promise<GitIgnore> {
   const text = await Bun.file(path.join(workdir, '.gitignore'))
     .text()
     .catch(() => '');
   const rules = parseGitignore(text);
+  const cache = new Map<string, boolean>();
+  const ignoresRelative = (relative: string): boolean => {
+    const cached = cache.get(relative);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let ignored = false;
+    for (const rule of rules) {
+      if (ruleMatches(rule, relative)) {
+        ignored = !rule.negated;
+      }
+    }
+    if (!ignored) {
+      const parent = parentOf(relative);
+      if (parent !== undefined) {
+        ignored = ignoresRelative(parent);
+      }
+    }
+    cache.set(relative, ignored);
+    return ignored;
+  };
   return {
     ignores(absolutePath) {
       const relative = toPosix(path.relative(workdir, absolutePath));
       if (relative.length === 0 || relative.startsWith('..') || path.isAbsolute(relative)) {
         return false;
       }
-      return isIgnored(relative, rules);
+      return ignoresRelative(relative);
     },
   };
 }
@@ -49,22 +72,16 @@ function parseGitignore(text: string): Rule[] {
     if (pattern.length === 0) {
       continue;
     }
-    rules.push({ negated, dirOnly, rooted, pattern });
+    rules.push({
+      negated,
+      dirOnly,
+      rooted,
+      pattern,
+      matcher: new Bun.Glob(pattern),
+      ...(dirOnly ? { dirMatcher: new Bun.Glob(`${pattern}/**`) } : {}),
+    });
   }
   return rules;
-}
-function isIgnored(relative: string, rules: Rule[]): boolean {
-  let ignored = false;
-  for (const rule of rules) {
-    if (ruleMatches(rule, relative)) {
-      ignored = !rule.negated;
-    }
-  }
-  if (ignored) {
-    return true;
-  }
-  const parent = parentOf(relative);
-  return parent !== undefined && isIgnored(parent, rules);
 }
 function ruleMatches(rule: Rule, relative: string): boolean {
   const targets =
@@ -72,17 +89,14 @@ function ruleMatches(rule: Rule, relative: string): boolean {
       ? [relative]
       : [relative, path.posix.basename(relative)];
   for (const target of targets) {
-    if (globMatch(rule.pattern, target)) {
+    if (rule.matcher.match(target)) {
       return true;
     }
-    if (rule.dirOnly && globMatch(`${rule.pattern}/**`, target)) {
+    if (rule.dirMatcher?.match(target) === true) {
       return true;
     }
   }
   return false;
-}
-function globMatch(pattern: string, value: string): boolean {
-  return new Bun.Glob(pattern).match(value);
 }
 function parentOf(relative: string): string | undefined {
   const index = relative.lastIndexOf('/');

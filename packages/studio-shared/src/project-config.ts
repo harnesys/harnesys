@@ -12,7 +12,7 @@ export interface ProjectSkill {
 export interface CreateProjectSkillRequest {
   name: string;
   description: string;
-  whenToUse?: string;
+  whenToUse: string;
   instructions: string;
 }
 export type ProjectMcpTransport = 'stdio' | 'http' | 'sse';

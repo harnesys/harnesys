@@ -155,8 +155,13 @@ export function effectiveSkillRegistry(
   def: AgentDefinition,
   fsSkills: SkillRegistry | undefined,
   outputs: PackRunOutput[],
+  options?: { openAccess?: boolean },
 ): SkillRegistry {
-  const fs = fsSkills === undefined ? undefined : filterSkills(fsSkills, def.skills ?? []);
+  const openAccess = options?.openAccess === true;
+  let fs: SkillRegistry | undefined;
+  if (fsSkills !== undefined) {
+    fs = openAccess ? fsSkills : filterSkills(fsSkills, def.skills ?? []);
+  }
   return combineSkillRegistries(
     fs,
     outputs.flatMap((o) => o.skills),
