@@ -1,7 +1,7 @@
 import { CORE_SERVICE_TOOLS } from '../../application/tool-availability.ts';
 import * as listing from '../../application/tools/budgeted-page.ts';
-import { DEFAULT_TOOL_OUTPUT_MAX_CHARS } from '../../constants.ts';
 import type { AgentDeadRef, AgentGrant } from '../../domain/agent-administration.ts';
+import type { ToolOutputSettings } from '../../domain/agent-definition.ts';
 import type { PackInventoryGroup, PackToolInfo } from '../../ports/agents-catalog.ts';
 import {
   type SideEffect,
@@ -15,6 +15,7 @@ import {
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
+import { catalogPageNote } from './tools-catalog-note.ts';
 
 const CATALOG_SCOPES = ['deployment', 'agent'] as const;
 type CatalogScope = (typeof CATALOG_SCOPES)[number];
@@ -37,8 +38,6 @@ const CORE_SERVICE_DESCRIPTION =
 const CORE_SERVICE_SOURCE = 'pack:core';
 const DEFERRED_DESCRIPTION =
   'deferred tool for this deployment; call load_tools with the exact name before calling it';
-const EMPTY_NOTE =
-  "no tools match these filters; call tools_catalog() without filters, or use load_tools for this run's view";
 
 interface CatalogQuery {
   scope: CatalogScope;
@@ -242,20 +241,10 @@ function parseInput(raw: Record<string, unknown>): Validated<CatalogQuery> {
     },
   };
 }
-function pageNote(page: { count: number; total: number; nextOffset?: number }): string | undefined {
-  if (page.total === 0) {
-    return EMPTY_NOTE;
-  }
-  if (page.nextOffset !== undefined) {
-    return `showing ${page.count} of ${page.total}; continue with offset=${page.nextOffset} or narrow with query/exposure/state/source/group`;
-  }
-  return page.total > page.count
-    ? `showing ${page.count} of ${page.total}; this is the last page`
-    : undefined;
-}
 function pageCatalog(
   rows: CatalogRow[],
   rec: CatalogQuery,
+  budget: number,
   extras?: { agentId: string; verification: CatalogVerification },
 ): ToolsCatalogResponse | { error: string } {
   const matched = rows
@@ -264,12 +253,12 @@ function pageCatalog(
   if (matched.length > 0 && rec.offset >= matched.length) {
     return { error: listing.offsetBeyondError(matched.length, rec.offset, 'filters') };
   }
-  const opts = { offset: rec.offset, limit: rec.limit, budget: DEFAULT_TOOL_OUTPUT_MAX_CHARS };
+  const opts = { offset: rec.offset, limit: rec.limit, budget };
   const names = matched.map((row) => row.name);
   const page = rec.detail
     ? listing.buildBudgetedPage(matched, opts)
     : listing.buildBudgetedPage(names, opts);
-  const note = pageNote(page);
+  const note = catalogPageNote(page);
   return {
     scope: rec.scope,
     ...(extras !== undefined ? { agentId: extras.agentId, verification: extras.verification } : {}),
@@ -290,7 +279,7 @@ function pageCatalog(
 }
 async function agentView(
   deps: CreateAgentsToolsParams,
-  ctx: { agentId?: string },
+  ctx: { agentId?: string; toolOutput?: ToolOutputSettings | null },
   rec: CatalogQuery,
 ): Promise<ToolsCatalogResponse | { error: string }> {
   const getDetails = deps.agents.getDetails;
@@ -307,7 +296,10 @@ async function agentView(
     return { error: `agent "${agentId}" not found; call agents_list for exact ids` };
   }
   const rows = details.grants.map(grantRow);
-  return pageCatalog(rows, rec, { agentId, verification: details.verification });
+  return pageCatalog(rows, rec, listing.toolOutputBudget(ctx), {
+    agentId,
+    verification: details.verification,
+  });
 }
 
 export function createToolsCatalogTool(deps: CreateAgentsToolsParams): ToolDefinition {
@@ -344,7 +336,11 @@ export function createToolsCatalogTool(deps: CreateAgentsToolsParams): ToolDefin
         if (deps.agents.packInventory === undefined) {
           return { error: 'the tool catalog is not available in this deployment' };
         }
-        return pageCatalog(catalogRows(await deps.agents.packInventory()), parsed.value);
+        return pageCatalog(
+          catalogRows(await deps.agents.packInventory()),
+          parsed.value,
+          listing.toolOutputBudget(ctx),
+        );
       }),
   });
 }

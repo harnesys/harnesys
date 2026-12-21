@@ -39,7 +39,6 @@ export interface ResolveAgentIdentityCtx {
   fsSkills?: SkillRegistry;
   permissions?: PermissionMap;
   logger?: Logger;
-  skillsV2?: boolean;
   skillsPolicy?: 'open' | 'restricted';
   skillsEnabled?: boolean;
 }
@@ -104,12 +103,11 @@ export function resolveAgentIdentity(
     fsSkills: ctx.fsSkills,
     makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
     ...(ctx.permissions !== undefined ? { permissions: ctx.permissions } : {}),
-    ...(ctx.skillsV2 !== undefined ? { skillsV2: ctx.skillsV2 } : {}),
     ...(ctx.skillsPolicy !== undefined ? { skillsPolicy: ctx.skillsPolicy } : {}),
     ...(ctx.skillsEnabled !== undefined ? { skillsEnabled: ctx.skillsEnabled } : {}),
   };
   const fsSkills = ctx.fsSkills;
-  const openAccess = ctx.skillsV2 === true && ctx.skillsPolicy !== 'restricted';
+  const openAccess = ctx.skillsPolicy === 'open';
   universe.makeLoadSkill = (packOutputs) =>
     makeLoadSkillServiceTools(def, fsSkills, packOutputs, undefined, {
       openAccess,

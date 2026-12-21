@@ -81,3 +81,65 @@ describe('presentCallResult with a content guard', () => {
     expect(message.content).toBe('approved by user\n[tagged]\nbody');
   });
 });
+
+describe('structural clipping of structured outputs', () => {
+  test('large objects stay valid JSON with explicit truncation markers and spill path', async () => {
+    const value = {
+      items: Array.from({ length: 80 }, (_, index) => ({
+        id: `item-${index}`,
+        body: `payload ${'x'.repeat(600)}`,
+      })),
+      total: 80,
+    };
+    const out = await presentToolOutput({
+      value,
+      toolName: 'fetch',
+      toolCallId: 'c-struct-1',
+      sessionId: '',
+      settings: { maxChars: 2500, headChars: 1000, tailChars: 500 },
+    });
+    expect(out.length).toBeLessThanOrEqual(2500);
+    const parsed = JSON.parse(out) as {
+      _truncated: boolean;
+      _originalChars: number;
+      _omittedChars: number;
+      _spilledTo: string | null;
+      preview: { items?: unknown; _truncated?: boolean; _omittedItems?: number };
+    };
+    expect(parsed._truncated).toBe(true);
+    expect(parsed._originalChars).toBeGreaterThan(2500);
+    expect(parsed._omittedChars).toBeGreaterThan(0);
+    expect(parsed._spilledTo).toBeNull();
+    expect(parsed.preview).toBeDefined();
+    expect(out).toContain('truncated');
+  });
+
+  test('spills the full redacted text and never leaks a secret into the preview or spill', async () => {
+    const { mkdtemp, readFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const path = await import('node:path');
+    const threadDir = await mkdtemp(path.join(tmpdir(), 'harnesys-clip-'));
+    const secret = 'ghp_aaaaaaaaaaaaaaaaaaaaaaaa';
+    const value = {
+      text: `Authorization token ${secret} ${'y'.repeat(4000)}`,
+      nested: { list: Array.from({ length: 50 }, (_, i) => `entry-${i}-${'z'.repeat(80)}`) },
+    };
+    const out = await presentToolOutput({
+      value,
+      toolName: 'fetch',
+      toolCallId: 'c-struct-2',
+      sessionId: 's-1',
+      paths: { allow: [], threadDir },
+      settings: { maxChars: 1800, redactSecrets: true },
+    });
+    expect(out.length).toBeLessThanOrEqual(1800);
+    expect(out).not.toContain(secret);
+    expect(out).toContain('[REDACTED');
+    const parsed = JSON.parse(out) as { _spilledTo: string | null };
+    expect(parsed._spilledTo).toBeTruthy();
+    const spilled = await readFile(parsed._spilledTo ?? '', 'utf8');
+    expect(spilled).not.toContain(secret);
+    expect(spilled).toContain('[REDACTED');
+    expect(out).not.toContain(secret);
+  });
+});

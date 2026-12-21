@@ -111,7 +111,6 @@ describe('context event state changes', () => {
       agent: baseAgent,
       state: {},
       skills: registry,
-      skillsV2: true,
       toolRegistry: new Map(),
     });
     const messages: unknown[] = [];
@@ -127,7 +126,6 @@ describe('context event state changes', () => {
       agent: { ...baseAgent, modePrompt: { id: 'review', name: 'Review', instructions: 'New' } },
       state: {},
       skills: registry,
-      skillsV2: true,
       toolRegistry: new Map(),
     });
     const second = diffContextSnapshots(messages, nextSnapshots);
@@ -159,7 +157,6 @@ describe('context event state changes', () => {
       },
       state: {},
       skills: registry,
-      skillsV2: true,
       toolRegistry: new Map(),
     });
     const recommended = snapshots.find((s) => s.kind === 'recommended_skills');

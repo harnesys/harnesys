@@ -233,15 +233,15 @@ describe('tools_catalog deployment scope', () => {
     const tool = createToolsCatalogTool(deps);
     const page1 = (await tool.execute({}, ctx)) as CatalogOut;
     expect(page1.count).toBe(100);
-    expect(page1.total).toBe(123);
+    expect(page1.total).toBe(124);
     expect(page1.offset).toBe(0);
     expect(page1.nextOffset).toBe(100);
-    expect(page1.note).toContain('showing 100 of 123; continue with offset=100');
+    expect(page1.note).toContain('showing 100 of 124; continue with offset=100');
     const page2 = (await tool.execute({ offset: 100 }, ctx)) as CatalogOut;
-    expect(page2.count).toBe(23);
+    expect(page2.count).toBe(24);
     expect(page2.nextOffset).toBeUndefined();
     const all = [...(page1.tools as string[]), ...(page2.tools as string[])];
-    expect(new Set(all).size).toBe(123);
+    expect(new Set(all).size).toBe(124);
   });
 });
 
@@ -314,11 +314,11 @@ describe('tools_catalog agent scope', () => {
     expect(badOffset.error).toBe('offset must be an integer 0 or greater');
     const beyond = (await tool.execute({ offset: 99 }, ctx)) as CatalogOut;
     expect(beyond.error).toBe(
-      'offset 99 is beyond this listing (total 7); use offset 0..6 or narrow with filters',
+      'offset 99 is beyond this listing (total 8); use offset 0..7 or narrow with filters',
     );
-    const boundary = (await tool.execute({ offset: 7 }, ctx)) as CatalogOut;
+    const boundary = (await tool.execute({ offset: 8 }, ctx)) as CatalogOut;
     expect(boundary.error).toBe(
-      'offset 7 is beyond this listing (total 7); use offset 0..6 or narrow with filters',
+      'offset 8 is beyond this listing (total 8); use offset 0..7 or narrow with filters',
     );
   });
 });

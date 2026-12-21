@@ -1,4 +1,13 @@
+import type { ToolOutputSettings } from '../../domain/agent-definition.ts';
+import { resolveToolOutputSettings } from '../../domain/tool-output.ts';
+
 export const PAGE_ENVELOPE_RESERVE_CHARS = 2048;
+
+export function toolOutputBudget(
+  ctx: { toolOutput?: ToolOutputSettings | null } | undefined,
+): number {
+  return resolveToolOutputSettings(ctx?.toolOutput).maxChars;
+}
 const MIN_PAGE_BUDGET_CHARS = 1024;
 
 export function limitError(max: number): string {

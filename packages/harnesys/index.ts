@@ -283,7 +283,7 @@ export {
   type SkillLintResult,
 } from './src/application/skills/lint-skill.ts';
 export { parseSkillFile } from './src/application/skills/parse-skill-file.ts';
-export { filterSkills, formatSkillsCatalog } from './src/application/skills/skills-catalog.ts';
+export { filterSkills } from './src/application/skills/skills-catalog.ts';
 export type {
   CapabilityBoundaries,
   ModeBindingSource,

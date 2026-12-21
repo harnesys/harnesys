@@ -29,6 +29,29 @@ interface EnabledInput {
 
 interface ListInput {
   archived?: boolean;
+  addonId?: string;
+  compact?: boolean;
+  limit?: number;
+  offset?: number;
+}
+const LIST_DEFAULT_LIMIT = 50;
+const LIST_MAX_LIMIT = 200;
+const LIMIT_INPUT = {
+  type: 'integer',
+  minimum: 1,
+  maximum: LIST_MAX_LIMIT,
+  description: `Max items per page, 1..${LIST_MAX_LIMIT}. Default ${LIST_DEFAULT_LIMIT}.`,
+};
+const OFFSET_INPUT = {
+  type: 'integer',
+  minimum: 0,
+  description: 'Number of items to skip before the page. Default 0.',
+};
+
+function pageOf<T>(items: T[], offset: number, limit: number) {
+  const page = items.slice(offset, offset + limit);
+  const nextOffset = offset + page.length < items.length ? offset + page.length : undefined;
+  return { items: page, count: page.length, total: items.length, nextOffset };
 }
 
 interface ArchiveInput {
@@ -39,57 +62,106 @@ interface DeleteInput {
   instanceId: string;
   confirm?: boolean;
 }
-
 export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition[] {
   return [
     tool('automation_kind_list', {
       group: 'automations',
       description:
-        'List trigger kinds provided by installed add-ons (addonId, kind, title, configFields, connection, limits, actions) plus the org context (timezone for cron kinds). Use it before automation_create to learn the config fields a kind expects and the actions it publishes. Pass addonId to narrow the list.',
+        'List trigger kinds provided by installed add-ons (addonId, addonTitle, kind, title, description?, configFields?, connection?, standard?, limits?, actions?) plus the org context (timezone for cron kinds). Use it before automation_create to learn the config fields a kind expects and the actions it publishes. Pass addonId to narrow the list. compact: true returns only { addonId, addonTitle, kind, title, description? } (omits configFields, connection, standard, limits and actions) for lightweight discovery; keep compact false (default) when you need configFields for automation_create. Paginated with limit 1..200 (default 50), offset (default 0); response includes { items, org, count, total, offset, limit, nextOffset? } where count is the returned page size and total is the matching kind count.',
       input: {
         type: 'object',
-        properties: { addonId: { type: 'string', minLength: 1 } },
+        properties: {
+          addonId: { type: 'string', minLength: 1 },
+          compact: { type: 'boolean', description: 'Omit heavy fields. Default false.' },
+          limit: LIMIT_INPUT,
+          offset: OFFSET_INPUT,
+        },
         additionalProperties: false,
       },
       execute: (raw) =>
         runGuard(async () => {
-          const addonId = (raw as { addonId?: string }).addonId;
+          const input = (raw ?? {}) as ListInput;
           const scope = deps.resolveScope();
-          const items = await deps.automations.listKinds(scope.orgId);
+          const allItems = await deps.automations.listKinds(scope.orgId);
           const org = await deps.automations.orgContext(scope.orgId);
+          const filtered =
+            input.addonId === undefined
+              ? allItems
+              : allItems.filter((k) => k.addonId === input.addonId);
+          const offset = input.offset ?? 0;
+          const limit = input.limit ?? LIST_DEFAULT_LIMIT;
+          const page = pageOf(filtered, offset, limit);
+          const items =
+            input.compact === true
+              ? page.items.map(({ addonId, addonTitle, kind, title, description }) => ({
+                  addonId,
+                  addonTitle,
+                  kind,
+                  title,
+                  ...(description === undefined ? {} : { description }),
+                }))
+              : page.items;
           return {
-            items: addonId === undefined ? items : items.filter((k) => k.addonId === addonId),
+            items,
             org,
+            count: page.count,
+            total: page.total,
+            offset,
+            limit,
+            ...(page.nextOffset === undefined ? {} : { nextOffset: page.nextOffset }),
           };
         }),
     }),
     tool('automation_list', {
       group: 'automations',
       description:
-        'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, once, archivedAt, instructions, config and target (thread, agent, workspace, scripts, workflowId, workflowVersion, args). Live instances by default; archived=true lists the archive instead. Each item carries delivery: where a fire goes (thread, script, notify or workflow); delivery.warning marks a target that is not this thread and this agent, or a wake thread that was deleted (the automation fires nothing).',
+        'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, once, archivedAt, instructions, config and target (thread, agent, workspace, scripts, workflowId, workflowVersion, args). Live instances by default; archived=true lists the archive instead. Each item carries delivery: where a fire goes (thread, script, notify or workflow); delivery.warning marks a target that is not this thread and this agent, or a wake thread that was deleted (the automation fires nothing). compact: true returns only { instanceId, addonId, kind, label, enabled, once, archivedAt, targetKind?, delivery } and omits instructions, config, target, actions, channel and timestamps. Paginated with limit 1..200 (default 50), offset (default 0); response is { items, count, total, offset, limit, nextOffset? } where count is the returned page size and total is all matching instances.',
       input: {
         type: 'object',
         properties: {
-          archived: {
-            type: 'boolean',
-            description: 'List archived instances instead of live ones',
-          },
+          archived: { type: 'boolean', description: 'List archived instead of live ones' },
+          compact: { type: 'boolean', description: 'Omit heavy fields. Default false.' },
+          limit: LIMIT_INPUT,
+          offset: OFFSET_INPUT,
         },
         additionalProperties: false,
       },
       execute: (raw) =>
         runGuard(async () => {
+          const input = (raw ?? {}) as ListInput;
           const scope = deps.resolveScope();
-          const items = await deps.automations.list(scope.orgId, {
-            ...((raw as ListInput).archived === undefined
-              ? {}
-              : { archived: (raw as ListInput).archived === true }),
+          const allItems = await deps.automations.list(scope.orgId, {
+            ...(input.archived === undefined ? {} : { archived: input.archived === true }),
           });
-          const mapped = await Promise.all(
-            items.map((item) => withWorkspaceView(deps, scope, item)),
-          );
+          const offset = input.offset ?? 0;
+          const limit = input.limit ?? LIST_DEFAULT_LIMIT;
+          const page = pageOf(allItems, offset, limit);
+          let items: Array<Record<string, unknown>>;
+          if (input.compact === true) {
+            items = page.items.map((item) => ({
+              instanceId: item.instanceId,
+              addonId: item.addonId,
+              kind: item.kind,
+              label: item.label,
+              enabled: item.enabled,
+              once: item.once,
+              archivedAt: item.archivedAt,
+              ...(item.targetKind === undefined ? {} : { targetKind: item.targetKind }),
+              delivery: deliveryOf(item, scope),
+            }));
+          } else {
+            const mapped = await Promise.all(
+              page.items.map((item) => withWorkspaceView(deps, scope, item)),
+            );
+            items = mapped.map((item) => ({ ...item, delivery: deliveryOf(item, scope) }));
+          }
           return {
-            items: mapped.map((item) => ({ ...item, delivery: deliveryOf(item, scope) })),
+            items,
+            count: page.count,
+            total: page.total,
+            offset,
+            limit,
+            ...(page.nextOffset === undefined ? {} : { nextOffset: page.nextOffset }),
           };
         }),
     }),

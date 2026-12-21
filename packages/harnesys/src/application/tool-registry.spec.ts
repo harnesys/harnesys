@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ErrorObject } from 'ajv';
 import Ajv from 'ajv';
-import type { ToolDefinition } from '../ports/tools.ts';
+import { type ToolDefinition, tool } from '../ports/tools.ts';
 import { formatAjvErrors, subtractDeniedTools, validateToolInput } from './tool-registry.ts';
 
 function errorsFor(schema: unknown, data: unknown): ErrorObject[] {
@@ -219,5 +219,23 @@ describe('formatAjvErrors', () => {
       'matches exactly one schema in oneOf — at /action',
       "must have required property 'key' — at /action",
     ]);
+  });
+});
+
+describe('tool root strictness', () => {
+  test('tool() marks plain object input as additionalProperties:false and rejects unknown keys', () => {
+    const def = tool('strict_demo', {
+      description: 'demo',
+      input: {
+        type: 'object',
+        properties: { known: { type: 'string' } },
+      },
+      execute: () => null,
+    });
+    expect(def.input.additionalProperties).toBe(false);
+    expect(validateToolInput(def.input, { known: 'ok' }).ok).toBe(true);
+    const bad = validateToolInput(def.input, { known: 'ok', compact: true });
+    expect(bad.ok).toBe(false);
+    expect(bad.errors).toContain('additional');
   });
 });

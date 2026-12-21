@@ -35,7 +35,6 @@ export interface RunCapabilityUniverseInput {
     thread: { kind: ThreadKind };
   };
   settings: {
-    skillsV2: boolean;
     skillsPolicy: 'open' | 'restricted';
     skillsEnabled: boolean;
   };
@@ -70,7 +69,6 @@ export function runCapabilityUniverse(input: RunCapabilityUniverseInput): Capabi
     baseRegistry,
     roster: agents.list(agentDef),
     fsSkills: skills,
-    skillsV2: settings.skillsV2,
     skillsPolicy: settings.skillsPolicy,
     skillsEnabled: settings.skillsEnabled,
     ...(prepared.mode !== undefined ? { mode: prepared.mode } : {}),
@@ -78,7 +76,7 @@ export function runCapabilityUniverse(input: RunCapabilityUniverseInput): Capabi
     ...(prepared.permissions !== undefined ? { permissions: prepared.permissions } : {}),
     ...(isHiddenThreadKind(prepared.thread.kind) ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY } : {}),
     makeLoadSkill: (packOutputs) => {
-      const openAccess = settings.skillsV2 && settings.skillsPolicy !== 'restricted';
+      const openAccess = settings.skillsPolicy === 'open';
       const live = effectiveSkillRegistry(agentDef, skills, packOutputs, { openAccess });
       return plugin.makeLoadSkill(live, { sanctioned, installed: live });
     },

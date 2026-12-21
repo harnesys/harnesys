@@ -295,7 +295,6 @@ export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSe
     skillsSourceAutoLoad: snapshot.runtime.skillsSourceAutoLoad,
     skillsEnabled: snapshot.runtime.skillsEnabled,
     skillsPolicy: snapshot.runtime.skillsPolicy,
-    skillsV2: snapshot.runtime.skillsV2,
     maxConcurrentRuns: snapshot.runtime.maxConcurrentRuns,
     timezone: snapshot.runtime.timezone,
     browser: snapshot.runtime.browser,

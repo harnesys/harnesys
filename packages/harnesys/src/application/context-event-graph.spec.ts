@@ -60,7 +60,6 @@ async function runTurn(
     agents: { resolve: () => undefined },
     skills: skillsRegistry(),
     universe: {
-      skillsV2: true,
       skillsPolicy: 'open',
       skillsEnabled: true,
     } as CapabilityUniverse,

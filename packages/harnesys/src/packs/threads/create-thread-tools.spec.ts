@@ -19,6 +19,7 @@ const scope: CapabilityScope = {
 };
 
 const ctx = { cwd: '/tmp', paths: { allow: [] }, agentId: 'agent-1' };
+type ThreadsListOut = { threads: Array<Record<string, unknown>> } & Record<string, unknown>;
 
 class FakeThreads implements ThreadsPort {
   calls: Array<{ method: string; scope: CapabilityScope }> = [];
@@ -31,6 +32,25 @@ class FakeThreads implements ThreadsPort {
   createCalls: ThreadCreateInput[] = [];
   updateCalls: Array<{ threadId: string; input: ThreadUpdateInput }> = [];
   removeCalls: string[] = [];
+  listRows: ThreadSummary[] = [
+    {
+      id: 'thread-1',
+      title: 'current',
+      kind: 'chat',
+      agentId: 'agent-1',
+      agentName: 'coder',
+      members: [
+        {
+          actorId: 'actor-agent-1',
+          kind: 'agent' as const,
+          displayName: 'coder',
+          handle: null,
+          agentId: 'agent-1',
+          role: 'member' as const,
+        },
+      ],
+    },
+  ];
 
   private summary(): ThreadSummary {
     return {
@@ -67,25 +87,7 @@ class FakeThreads implements ThreadsPort {
 
   list(input: CapabilityScope): Promise<ThreadSummary[]> {
     this.calls.push({ method: 'list', scope: input });
-    return Promise.resolve([
-      {
-        id: 'thread-1',
-        title: 'current',
-        kind: 'chat',
-        agentId: 'agent-1',
-        agentName: 'coder',
-        members: [
-          {
-            actorId: 'actor-agent-1',
-            kind: 'agent' as const,
-            displayName: 'coder',
-            handle: null,
-            agentId: 'agent-1',
-            role: 'member' as const,
-          },
-        ],
-      },
-    ]);
+    return Promise.resolve(this.listRows);
   }
 
   history(input: CapabilityScope) {
@@ -290,5 +292,57 @@ describe('threads pack tools', () => {
     expect(await byName.get('threads_inbox')?.execute({ threadId: 'thread-2' }, ctx)).toEqual({
       error: 'threads_inbox is unavailable: thread queue is not wired on this host',
     });
+  });
+
+  test('threads_list paginates and preserves currentThreadId when the current thread is off-page', async () => {
+    const port = new FakeThreads();
+    const base = port.listRows[0] as ThreadSummary;
+    port.listRows = [
+      base,
+      { ...base, id: 'thread-2', title: 'second' },
+      { ...base, id: 'thread-3', title: 'third' },
+    ];
+    const list = toolMap(port).get('threads_list');
+    const page = (await list?.execute({ limit: 1, offset: 1 }, ctx)) as ThreadsListOut;
+    expect(page.threads.map((row) => row.id)).toEqual(['thread-2']);
+    expect(page.threads[0]?.current).toBe(false);
+    expect(page).toMatchObject({ count: 1, total: 3, offset: 1, limit: 1, nextOffset: 2 });
+    expect(page.currentThreadId).toBe('thread-1');
+    expect(page.currentThreadInPage).toBe(false);
+    const first = (await list?.execute({ limit: 1 }, ctx)) as ThreadsListOut;
+    expect(first.threads[0]?.current).toBe(true);
+    expect(first.currentThreadId).toBe('thread-1');
+    expect(first.currentThreadInPage).toBeUndefined();
+    const defaults = (await list?.execute({}, ctx)) as ThreadsListOut;
+    expect(defaults).toMatchObject({ count: 3, total: 3, offset: 0, limit: 50 });
+    expect(defaults.nextOffset).toBeUndefined();
+  });
+
+  test('threads_list compact omits members and returns memberCount', async () => {
+    const out = (await toolMap(new FakeThreads())
+      .get('threads_list')
+      ?.execute({ compact: true }, ctx)) as ThreadsListOut;
+    expect(out.threads[0]).toEqual({
+      id: 'thread-1',
+      title: 'current',
+      kind: 'chat',
+      agentId: 'agent-1',
+      agentName: 'coder',
+      current: true,
+      memberCount: 1,
+    });
+  });
+
+  test('threads_list schema accepts pagination/compact and rejects unknown or invalid params', () => {
+    const list = toolMap(new FakeThreads()).get('threads_list');
+    if (!list) {
+      throw new Error('threads_list missing');
+    }
+    expect(validateToolInput(list.input, { compact: true, limit: 10, offset: 0 }).ok).toBe(true);
+    expect(validateToolInput(list.input, { unknown: true }).ok).toBe(false);
+    expect(validateToolInput(list.input, { compact: 'yes' }).ok).toBe(false);
+    expect(validateToolInput(list.input, { limit: 0 }).ok).toBe(false);
+    expect(validateToolInput(list.input, { limit: 201 }).ok).toBe(false);
+    expect(validateToolInput(list.input, { offset: -1 }).ok).toBe(false);
   });
 });

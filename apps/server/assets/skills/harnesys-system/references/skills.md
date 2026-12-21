@@ -9,7 +9,7 @@ A skill is a directory with a `SKILL.md`: YAML frontmatter plus a Markdown body 
 - `when_to_use` (or `whenToUse`) — optional for legacy installed skills; required when creating a skill through the UI or `create_skill`, and linted for concrete triggers.
 - A non-empty Markdown body.
 
-A `SKILL.md` that fails parsing is skipped from discovery. With `skillsV2` enabled the system prompt contains no skill catalog — only a static discovery hint plus the `skills_list` and `load_skill` tools. `skills_list` returns compact rows (`name`, `id`, `origin`, `description`, `whenToUse`) with keyset pagination (`after`); `load_skill` returns the full body, metadata and supporting-file list on demand.
+A `SKILL.md` that fails parsing is skipped from discovery. The system prompt contains no skill catalog — only a static discovery hint plus the `skills_list` and `load_skill` tools. `skills_list` returns compact rows (`name`, `id`, `origin`, `description`, `whenToUse`) with keyset pagination (`after`); `load_skill` returns the full body, metadata and supporting-file list on demand.
 
 `disable-model-invocation: true` is supported: the skill is hidden from `skills_list`, and `load_skill` rejects it with `NOT_SANCTIONED` unless it is in the run's sanctioned set (mode forced skills, recommended skills pinned on the agent, or skills explicitly requested on the message). Any non-boolean value is a parse error, not silently ignored.
 
@@ -29,9 +29,9 @@ System seeding compares the installed directory hash with the bundled one and **
 
 ## Availability, recommended skills and flags
 
-- `skillsV2` (org setting, default off) enables the static-prompt + live-tools model. When enabled with org policy `open` (default), every org-visible skill is available to every agent through `skills_list` / `load_skill` without per-agent grants.
-- Org policy `restricted` keeps the legacy grant allowlist for compliance; `skillsEnabled: false` is the org-level kill switch and removes the skills tools entirely.
-- An agent's `skills: string[]` is the **recommended / pinned** list in v2: it injects a compact manifest into the run transcript and adds those names to the sanctioned set; it is not an access grant. Mode skills are force-loaded with full bodies in the mode directive.
+- With org policy `open` (default), every org-visible skill is available to every agent through `skills_list` / `load_skill` without per-agent grants; the prompt stays static and discovery is a live tool call.
+- Org policy `restricted` keeps per-agent skill allowlists for compliance; `skillsEnabled: false` is the org-level kill switch and removes the skills tools entirely.
+- An agent's `skills: string[]` is the **recommended / pinned** list: it injects a compact manifest into the run transcript and adds those names to the sanctioned set; it is not an access grant. Mode skills are force-loaded with full bodies in the mode directive.
 - Tool-granted skills bypass filesystem allowlists: the web tools ship `browser`, the dashboard tools ship `dashboards-widget-authoring` (a pointer that expects the filesystem skill `widget-creator` as well).
 - Referencing a nonexistent skill does not fail agent creation; it simply never loads. Confirm the name on the Skills page.
 - `load_skill` input is `{ name }` to get metadata, instructions and the supporting-file list, or `{ name, file }` to read one file validated against that list. There is no separate `load_skill_file` tool.

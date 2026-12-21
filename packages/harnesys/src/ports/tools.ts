@@ -1,3 +1,4 @@
+import type { ToolOutputSettings } from '../domain/agent-definition.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { PromptGuidanceId } from '../domain/prompt-guidance.ts';
@@ -79,6 +80,7 @@ export interface ToolContext {
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
   loadedTools?: readonly string[];
+  toolOutput?: ToolOutputSettings | null;
 }
 export type ToolExecute = (input: unknown, ctx: ToolContext) => Promise<unknown> | unknown;
 export type ToolCallGate =
@@ -143,6 +145,24 @@ export interface ToolCatalogEntry {
 export interface CustomNodeImpl {
   execute(ctx: unknown): Promise<unknown> | unknown;
 }
+function strictRootObject(schema: JsonSchema): JsonSchema {
+  if (!schema || typeof schema !== 'object' || Array.isArray(schema)) {
+    return schema;
+  }
+  const rec = schema as Record<string, unknown>;
+  if (
+    rec.type !== 'object' ||
+    rec.properties === undefined ||
+    rec.additionalProperties !== undefined ||
+    rec.oneOf !== undefined ||
+    rec.anyOf !== undefined ||
+    rec.allOf !== undefined ||
+    rec.$ref !== undefined
+  ) {
+    return schema;
+  }
+  return { ...schema, additionalProperties: false } as JsonSchema;
+}
 export function tool(
   name: string,
   spec: {
@@ -170,7 +190,7 @@ export function tool(
     description: spec.description,
     group: spec.group,
     operations: spec.operations,
-    input: spec.input,
+    input: strictRootObject(spec.input),
     execute: spec.execute,
     sideEffect: spec.sideEffect,
     interactive: spec.interactive,

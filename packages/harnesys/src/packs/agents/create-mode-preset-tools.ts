@@ -2,7 +2,7 @@ import { CreateModePresetBodySchema, UpdateModePresetBodySchema } from '@harnesy
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
-import { MODE_PROPERTIES, parseModePatch, presetBody, validModeId } from './mode-input.ts';
+import { PRESET_MODE_PROPERTIES, parseModePatch, presetBody, validModeId } from './mode-input.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
 
@@ -16,7 +16,11 @@ async function createPreset(
   if (deps.agents.createModePreset === undefined) {
     return { error: 'mode presets are not writable on this host' };
   }
-  const parsed = parseModePatch(raw, true, true);
+  const parsed = parseModePatch(raw, true, true, {
+    allowExposureDefault: false,
+    allowNullExposure: false,
+    allowedExtra: ['installedByDefault'],
+  });
   if ('error' in parsed) {
     return parsed;
   }
@@ -39,7 +43,11 @@ async function updatePreset(
     return { error: 'mode presets are not writable on this host' };
   }
   const input = (raw ?? {}) as Record<string, unknown>;
-  const parsed = parseModePatch(input, true);
+  const parsed = parseModePatch(input, true, false, {
+    allowExposureDefault: false,
+    allowNullExposure: false,
+    allowedExtra: ['installedByDefault'],
+  });
   if ('error' in parsed) {
     return parsed;
   }
@@ -80,13 +88,13 @@ export function createModePresetTools(deps: CreateAgentsToolsParams): ToolDefini
       group: 'agents',
       sideEffect: 'write',
       description:
-        'Create an org mode preset. Like a local mode, it lists exact tool names, not packs; installing it into an agent stays a separate change on that agent. Writes immediately and is recorded in the org audit; built-in presets are immutable. Returns the created preset.',
+        'Create an org mode preset. Like a local mode, it lists exact tool names, not packs and supports per-tool exposure overrides (direct|deferred); exposureDefault is agent-local only. Installing it into an agent stays a separate change on that agent. Writes immediately and is recorded in the org audit; built-in presets are immutable. Returns the created preset.',
       input: {
         type: 'object',
         properties: {
           id: { type: 'string', maxLength: 48 },
           name: { type: 'string', minLength: 1, maxLength: 80 },
-          ...MODE_PROPERTIES,
+          ...PRESET_MODE_PROPERTIES,
           installedByDefault: { type: 'boolean' },
         },
         required: ['id', 'name'],
@@ -98,13 +106,13 @@ export function createModePresetTools(deps: CreateAgentsToolsParams): ToolDefini
       group: 'agents',
       sideEffect: 'write',
       description:
-        'Update an org mode preset by id. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools. Built-in presets only accept installedByDefault. Writes immediately and is recorded in the org audit. Agents that already installed the preset keep their copy. Returns the updated preset.',
+        'Update an org mode preset by id. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools, exposure replaces the per-tool overrides. Built-in presets only accept installedByDefault. Writes immediately and is recorded in the org audit. Agents that already installed the preset keep their copy. Returns the updated preset.',
       input: {
         type: 'object',
         properties: {
           id: { type: 'string', maxLength: 48 },
           name: { type: 'string', minLength: 1, maxLength: 80 },
-          ...MODE_PROPERTIES,
+          ...PRESET_MODE_PROPERTIES,
           installedByDefault: { type: 'boolean' },
         },
         required: ['id'],

@@ -120,6 +120,47 @@ describe('skills pack tools', () => {
     ]);
   });
 
+  test('list_skills adds pagination metadata and filters by query', async () => {
+    const byName = new Map(createSkillsTools(fakePorts()).map((t) => [t.name, t]));
+    const all = (await byName.get('list_skills')?.execute({}, ctx)) as {
+      skills: Array<{ name: string }>;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(all.skills).toHaveLength(3);
+    expect(all).toMatchObject({ count: 3, total: 3, offset: 0, limit: 100 });
+    expect(all).not.toHaveProperty('nextOffset');
+
+    const filtered = (await byName.get('list_skills')?.execute({ query: 'acme' }, ctx)) as {
+      skills: Array<{ name: string }>;
+      count: number;
+      total: number;
+    };
+    expect(filtered.skills.map((skill) => skill.name)).toEqual(['repo-skill']);
+    expect(filtered).toMatchObject({ count: 1, total: 1 });
+
+    const page = (await byName.get('list_skills')?.execute({ limit: 1, offset: 1 }, ctx)) as {
+      skills: Array<{ name: string }>;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(page.skills.map((skill) => skill.name)).toEqual(['automations']);
+    expect(page).toMatchObject({ count: 1, total: 3, offset: 1, limit: 1, nextOffset: 2 });
+
+    const last = (await byName.get('list_skills')?.execute({ limit: 1, offset: 2 }, ctx)) as {
+      skills: Array<{ name: string }>;
+      nextOffset?: number;
+    };
+    expect(last.skills.map((skill) => skill.name)).toEqual(['repo-skill']);
+    expect(last).not.toHaveProperty('nextOffset');
+  });
+
   test('delete_skill refusal passes the use-case error through', async () => {
     const ports = fakePorts({
       deleteSkill: () =>

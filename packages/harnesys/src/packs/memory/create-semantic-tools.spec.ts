@@ -299,4 +299,49 @@ describe('pin batch tools', () => {
     expect(result.removed).toEqual(['style']);
     expect(result.not_found).toEqual(['ghost']);
   });
+
+  test('pin_list without params keeps the raw array shape', async () => {
+    const port = new FakePinPort();
+    await port.upsert(SCOPE, { key: 'zeta', text: 'last', source: 'agent' });
+    await port.upsert(SCOPE, { key: 'alpha', text: 'first', source: 'agent' });
+    const list = pick(createPinTools({ port, resolveScope: () => SCOPE }), 'pin_list');
+    const result = (await list.execute({}, CTX)) as PinRecord[];
+    expect(Array.isArray(result)).toBe(true);
+    expect(result.map((pin) => pin.key)).toEqual(['zeta', 'alpha']);
+  });
+
+  test('pin_list with params filters, sorts by key and paginates', async () => {
+    const port = new FakePinPort();
+    await port.upsert(SCOPE, { key: 'zeta', text: 'BUN only', source: 'agent' });
+    await port.upsert(SCOPE, { key: 'alpha', text: 'bun first', source: 'agent' });
+    await port.upsert(SCOPE, { key: 'beta', text: 'other', source: 'agent' });
+    const list = pick(createPinTools({ port, resolveScope: () => SCOPE }), 'pin_list');
+    const first = (await list.execute({ query: 'BUN', limit: 1 }, CTX)) as {
+      items: PinRecord[];
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(first.items.map((pin) => pin.key)).toEqual(['alpha']);
+    expect(first).toMatchObject({ count: 1, total: 2, offset: 0, limit: 1, nextOffset: 1 });
+    const second = (await list.execute({ query: 'bun', limit: 1, offset: 1 }, CTX)) as {
+      items: PinRecord[];
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(second.items.map((pin) => pin.key)).toEqual(['zeta']);
+    expect(second).toMatchObject({ count: 1, total: 2, offset: 1, limit: 1 });
+    expect(second).not.toHaveProperty('nextOffset');
+    const sorted = (await list.execute({ offset: 0 }, CTX)) as {
+      items: PinRecord[];
+      total: number;
+    };
+    expect(sorted.items.map((pin) => pin.key)).toEqual(['alpha', 'beta', 'zeta']);
+    expect(sorted.total).toBe(3);
+  });
 });

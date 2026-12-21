@@ -91,16 +91,65 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
     tool('list_skills', {
       group: 'skills',
       description:
-        'List skills visible to the current organization across all tiers (org, system, host, sources, plugins). Compact entries only: name, origin (tier; source origins carry sourceName, absolute sourcePath and relativePath; plugin origins carry pluginName), installedFrom when the skill came from a repository, and updateAvailable when an update is pending. No bodies — use load_skill for the full text.',
+        'List skills visible to the current organization across all tiers (org, system, host, sources, plugins). Compact entries only: name, origin (tier; source origins carry sourceName, absolute sourcePath and relativePath; plugin origins carry pluginName), installedFrom when the skill came from a repository, and updateAvailable when an update is pending. No bodies — use load_skill for the full text. Filter with `query` (case-insensitive substring over skill name and origin kind/sourceName/pluginName) and paginate with `limit` (default 100, max 200) and `offset` (default 0); the response carries { skills, count, total, offset, limit, nextOffset? } where total is the number of matching skills and nextOffset appears when more remain.',
       sideEffect: 'read',
-      input: { type: 'object' },
-      async execute() {
+      input: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description:
+              'Case-insensitive substring filter over skill name and origin kind/sourceName/pluginName',
+          },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 200,
+            description: 'Maximum skills to return (default 100, max 200)',
+          },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Number of matching skills to skip (default 0)',
+          },
+        },
+        additionalProperties: false,
+      },
+      async execute(input) {
         try {
           const orgId = ports.resolveOrgId();
           if (orgId === undefined) {
             return { error: 'organization scope is not available' };
           }
-          return await ports.listSkills(orgId);
+          const parsed = (input ?? {}) as { query?: string; limit?: number; offset?: number };
+          const result = await ports.listSkills(orgId);
+          const needle = parsed.query?.toLowerCase();
+          const matched =
+            needle === undefined
+              ? result.skills
+              : result.skills.filter((skill) => {
+                  const origin = skill.origin;
+                  let originText: string = origin.kind;
+                  if (origin.kind === 'source') {
+                    originText = `${origin.kind} ${origin.sourceName}`;
+                  } else if (origin.kind === 'plugin') {
+                    originText = `${origin.kind} ${origin.pluginName}`;
+                  }
+                  return `${skill.name} ${originText}`.toLowerCase().includes(needle);
+                });
+          const limit = parsed.limit ?? 100;
+          const offset = parsed.offset ?? 0;
+          const skills = matched.slice(offset, offset + limit);
+          return {
+            skills,
+            count: skills.length,
+            total: matched.length,
+            offset,
+            limit,
+            ...(offset + skills.length < matched.length
+              ? { nextOffset: offset + skills.length }
+              : {}),
+          };
         } catch (err) {
           return { error: errorMessage(err) };
         }

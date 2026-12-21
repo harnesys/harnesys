@@ -212,6 +212,7 @@ function listingNote(page: BudgetedPage<IssueListRow>): string | undefined {
 export function buildIssueListEnvelope(
   rows: readonly IssueRecord[],
   query: IssueListQuery,
+  budget: number = DEFAULT_TOOL_OUTPUT_MAX_CHARS,
 ): IssueListEnvelope | { error: string } {
   const fullRows = rows.map(toIssueToolRow);
   const items: IssueListRow[] = query.compact ? fullRows.map(compactRow) : fullRows;
@@ -223,7 +224,7 @@ export function buildIssueListEnvelope(
   const page = buildBudgetedPage(items, {
     offset: query.offset,
     limit: query.limit,
-    budget: DEFAULT_TOOL_OUTPUT_MAX_CHARS,
+    budget,
   });
   const note = listingNote(page);
   return {

@@ -111,8 +111,6 @@ export interface CapabilityUniverse {
 
   discoverTool?: (name: string) => ToolDefinition | undefined;
   makeLoadSkill?: (packOutputs: PackRunOutput[]) => ToolDefinition[];
-  /** Skills v2 rollout flag (org-level). */
-  skillsV2?: boolean;
   /** Org skills policy (`open` = org-wide access, `restricted` = legacy allowlist). */
   skillsPolicy?: 'open' | 'restricted';
   /** Org-level kill switch for the whole skills feature. */
@@ -134,7 +132,7 @@ export interface CapabilitySet {
   explain: ExplainEntry[];
   fatal: string[];
   boundaries: CapabilityBoundaries;
-  /** Skills v2 org-wide access enabled for this target. */
+  /** Org-wide open skills access enabled for this target (skillsPolicy=open). */
   openSkills: boolean;
   discoverTool?: (name: string) => ToolDefinition | undefined;
 }
@@ -201,7 +199,7 @@ export function resolveCapabilitySet(
     explain: ex.entries,
     fatal: asm.fatal,
     boundaries,
-    openSkills: universe.skillsV2 === true && universe.skillsPolicy !== 'restricted',
+    openSkills: universe.skillsPolicy === 'open',
     ...(discoverTool !== undefined ? { discoverTool } : {}),
   };
 }
@@ -566,25 +564,19 @@ function grantCoreServices(
 ): void {
   const coreOn = isOn(def.packs?.[CORE_PACK]);
   const hasDeferred = [...asm.registry.values()].some((entry) => entry.exposure === 'deferred');
-  const hasSkills =
-    (def.skills?.length ?? 0) > 0 ||
-    (def.modeSkills?.length ?? 0) > 0 ||
-    packOutputs.some((out) => out.skills.length > 0);
   const services: ToolDefinition[] = [];
   if (coreOn || hasDeferred) {
     services.push(universe.makeLoadTools(asm.registry));
   }
   const skillsEnabled = universe.skillsEnabled !== false;
-  if (skillsEnabled && universe.skillsV2 === true && universe.makeLoadSkill !== undefined) {
+  if (skillsEnabled && universe.makeLoadSkill !== undefined) {
     services.push(...universe.makeLoadSkill(packOutputs));
-    const openAccess = universe.skillsPolicy !== 'restricted';
+    const openAccess = universe.skillsPolicy === 'open';
     services.push(
       createSkillsListTool(
         effectiveSkillRegistry(def, universe.fsSkills, packOutputs, { openAccess }),
       ),
     );
-  } else if (skillsEnabled && (coreOn || hasSkills) && universe.makeLoadSkill !== undefined) {
-    services.push(...universe.makeLoadSkill(packOutputs));
   }
   if (services.length === 0) {
     return;

@@ -687,15 +687,13 @@ export function inheritedCapabilityUniverse(
     makeLoadTools: (registry) => createLoadToolsTool(projectToolRegistry(registry)),
     makeLoadSkill: (packOutputs) =>
       makeLoadSkillServiceTools(childDef, fsSkills, packOutputs, undefined, {
-        openAccess:
-          parent.universe?.skillsV2 === true && parent.universe.skillsPolicy !== 'restricted',
+        openAccess: parent.universe?.skillsPolicy === 'open',
         sanctioned: new Set([
           ...(childDef.modeSkills ?? []),
           ...(childDef.skills ?? []),
           ...(childDef.requestedSkills ?? []),
         ]),
       }),
-    ...(parent.universe?.skillsV2 !== undefined ? { skillsV2: parent.universe.skillsV2 } : {}),
     ...(parent.universe?.skillsPolicy !== undefined
       ? { skillsPolicy: parent.universe.skillsPolicy }
       : {}),

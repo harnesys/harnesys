@@ -6,6 +6,7 @@ import type {
   RuleAction,
   RuleTrigger,
 } from '@harnesys/contracts';
+import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueBoardRecord, IssueTrackerPort } from '../../ports/issue-tracker.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
@@ -280,6 +281,52 @@ describe('board_flow_get', () => {
     expect(flowTool.description).toContain('phase (gate|effect)');
     expect(flowTool.description).toContain('script-dead-ref');
     expect(flowTool.description).toContain('script-duplicate-step');
+  });
+
+  test('include projects to boardId, mode, warnings plus selected sections', async () => {
+    const captured = { listed: 0 };
+    const result = (await execute(issuesOf([boardOf()], captured), {
+      boardId: BOARD,
+      include: ['nodes', 'nodes'],
+    })) as Record<string, unknown>;
+    expect(Object.keys(result).sort()).toEqual(['boardId', 'mode', 'nodes', 'warnings']);
+    expect(result.boardId).toBe(BOARD);
+    expect(result.mode).toBe('flow');
+    expect(result.warnings).toEqual([]);
+    expect(result.nodes).toHaveLength(3);
+
+    const concurrency = (await execute(
+      issuesOf([{ ...boardOf(), maxConcurrentRuns: 3 }], captured),
+      { boardId: BOARD, include: ['maxConcurrentRuns'] },
+    )) as Record<string, unknown>;
+    expect(Object.keys(concurrency).sort()).toEqual([
+      'boardId',
+      'maxConcurrentRuns',
+      'mode',
+      'warnings',
+    ]);
+    expect(concurrency.maxConcurrentRuns).toBe(3);
+  });
+
+  test('rejects unknown include tokens in schema and handler', async () => {
+    const flowTool = toolOf();
+    expect(validateToolInput(flowTool.input, { boardId: BOARD, include: ['graph'] }).ok).toBe(
+      false,
+    );
+    expect(
+      validateToolInput(flowTool.input, { boardId: BOARD, include: ['nodes'], extra: 1 }).ok,
+    ).toBe(false);
+    expect(flowTool.input).toMatchObject({ additionalProperties: false });
+
+    const captured = { listed: 0 };
+    const result = (await execute(issuesOf([boardOf()], captured), {
+      boardId: BOARD,
+      include: ['graph'],
+    })) as { error: string };
+    expect(result.error).toContain('invalid include');
+    expect(result.error).toContain('nodes');
+    expect(result.error).toContain('maxConcurrentRuns');
+    expect(captured.listed).toBe(0);
   });
 
   test('passes board and column concurrency limits through', async () => {

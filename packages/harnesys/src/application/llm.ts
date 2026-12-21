@@ -33,16 +33,15 @@ import {
   type StructuredOutputIssue,
   validateStructuredValue,
 } from './llm-schema.ts';
-import { effectiveSkillRegistry, type PackRunOutput } from './packs/pack-run.ts';
+import type { PackRunOutput } from './packs/pack-run.ts';
 import { resolvePromptGuidance } from './prompt-guidance.ts';
-import { formatSkillsCatalog } from './skills/skills-catalog.ts';
 import {
   type HistoryMessage,
   type MediaInsert,
   type MediaMarker,
   materializeToolMedia,
 } from './tool-message.ts';
-import { formatDeferredSummary, loadedToolsOf, resolveProgressiveTools } from './tools/exposure.ts';
+import { loadedToolsOf, resolveProgressiveTools } from './tools/exposure.ts';
 export interface LlmNode {
   type: 'llm:generate';
   prompt: string;
@@ -63,7 +62,6 @@ export interface LlmContext {
   notesErrors?: string[];
   packOutputs?: PackRunOutput[];
   skills?: SkillRegistry;
-  skillsV2?: boolean;
   skillsPolicy?: 'open' | 'restricted';
   skillsEnabled?: boolean;
   paths?: PathsConfig;
@@ -349,22 +347,10 @@ export async function* runLlmGenerate(
   const runtimeSection = formatRuntimeSection(ctx.runtime);
   const guidance = resolvePromptGuidance(toolNames, registry);
   const toolsSection = formatAvailableToolsSection(toolNames, registry);
-  const skillsV2 = ctx.skillsV2 === true;
   const skillsEnabled = ctx.skillsEnabled !== false;
-  const openSkills = skillsV2 && ctx.skillsPolicy !== 'restricted';
-  const skillsCatalog = skillsV2
-    ? { text: '', entries: [] }
-    : formatSkillsCatalog(
-        ctx.skills
-          ? await effectiveSkillRegistry(ctx.agent, ctx.skills, ctx.packOutputs ?? [], {
-              openAccess: openSkills,
-            }).list()
-          : [],
-      );
-  const skillsSection =
-    skillsV2 && skillsEnabled
-      ? 'Skills may exist for your task; if unsure, call skills_list before starting.'
-      : skillsCatalog.text;
+  const skillsSection = skillsEnabled
+    ? 'Skills may exist for your task; if unsure, call skills_list before starting.'
+    : '';
   const coreSection = coreConduct.trim();
   const packInstructions = (ctx.packOutputs ?? [])
     .map((output) => output.instructions)
@@ -405,16 +391,6 @@ export async function* runLlmGenerate(
     ...(outputSchema === undefined ? {} : { outputSchema }),
   });
   const allNotes = ctx.notes ? [...ctx.notes] : [];
-  const deferredSummary = skillsV2
-    ? ''
-    : formatDeferredSummary(progressive.deferredPending, registry);
-  if (
-    skillsV2 === false &&
-    deferredSummary.length > 0 &&
-    !(Array.isArray(node.tools) && node.tools.length === 0)
-  ) {
-    allNotes.push({ tag: 'tools', text: deferredSummary });
-  }
   const tailText = allNotes.length > 0 ? assembleNotes(allNotes) : '';
   const reader = threadAttachmentReader({ paths: ctx.paths, fileAccess: ctx.fileAccess });
   const history = await materializeMessageAttachments(projected.messages, reader, ctx.paths?.cwd);
@@ -453,7 +429,7 @@ export async function* runLlmGenerate(
     guidance,
     runtimeSection,
     instructions,
-    skillEntries: skillsCatalog.entries,
+    skillEntries: [],
     toolNames,
     toolRegistry: registry,
     notes: allNotes,

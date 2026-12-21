@@ -150,6 +150,79 @@ describe('mcp pack tools', () => {
     expect(String(out.note)).toContain('lastCheck');
   });
 
+  test('list supports query filtering, pagination metadata and compact rows', async () => {
+    const overviews: McpServerOverview[] = [
+      {
+        serverId: 'alpha',
+        transport: 'http',
+        managed: true,
+        enabled: true,
+        connected: true,
+        toolCount: 1,
+        tools: [{ name: 'alpha__one', description: 'big description' }],
+      },
+      {
+        serverId: 'beta',
+        transport: 'stdio',
+        managed: false,
+        enabled: false,
+        connected: false,
+        toolCount: 2,
+        tools: [
+          { name: 'beta__one', description: 'one' },
+          { name: 'beta__two', description: 'two' },
+        ],
+      },
+    ];
+    const { list } = toolsOf(
+      port({ serverId: 'x', connected: true, tools: [] }, { upserts: [] }, overviews),
+    );
+
+    const all = (await list.execute({}, ctx)) as {
+      servers: Array<Record<string, unknown>>;
+      note: string;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(all.servers).toHaveLength(2);
+    expect(all.servers[0]).toHaveProperty('tools');
+    expect(all).toMatchObject({ count: 2, total: 2, offset: 0, limit: 100 });
+    expect(all).not.toHaveProperty('nextOffset');
+    expect(typeof all.note).toBe('string');
+
+    const filtered = (await list.execute({ query: 'STDIO' }, ctx)) as {
+      servers: Array<Record<string, unknown>>;
+      total: number;
+    };
+    expect(filtered.servers.map((server) => server.serverId)).toEqual(['beta']);
+    expect(filtered.total).toBe(1);
+
+    const page = (await list.execute({ limit: 1, offset: 1 }, ctx)) as {
+      servers: Array<Record<string, unknown>>;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(page.servers.map((server) => server.serverId)).toEqual(['beta']);
+    expect(page).toMatchObject({ count: 1, total: 2, offset: 1, limit: 1 });
+    expect(page).not.toHaveProperty('nextOffset');
+
+    const compact = (await list.execute({ compact: true }, ctx)) as {
+      servers: Array<Record<string, unknown>>;
+    };
+    for (const server of compact.servers) {
+      expect(server).not.toHaveProperty('tools');
+      expect(server).toHaveProperty('toolCount');
+      expect(server).toHaveProperty('serverId');
+      expect(server).toHaveProperty('transport');
+    }
+  });
+
   test('check is compact by default and full on verbose', async () => {
     const health: McpHealthReport = {
       serverId: 's1',

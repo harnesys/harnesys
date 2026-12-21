@@ -16,11 +16,14 @@ export interface CatalogToolsDeps {
 
 interface CatalogGetInput {
   id?: string;
+  compact?: boolean;
 }
 
 interface TemplateGetInput {
   id: string;
 }
+
+type CompactCatalogEntry = Omit<DashboardCatalogEntryDto, 'querySchema' | 'responseSchema'>;
 
 function catalogEntries(id: string | undefined): DashboardCatalogEntryDto[] {
   const items = dashboardCatalogResponse().items;
@@ -30,12 +33,17 @@ function catalogEntries(id: string | undefined): DashboardCatalogEntryDto[] {
   return items.filter((entry) => entry.id === id);
 }
 
+function compactEntry(entry: DashboardCatalogEntryDto): CompactCatalogEntry {
+  const { querySchema: _querySchema, responseSchema: _responseSchema, ...rest } = entry;
+  return rest;
+}
+
 export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
   return [
     tool('dashboard_catalog_get', {
       group: 'dashboards',
       description:
-        'Org API catalog for widget sources: every entry with its method, path template (`:orgId` is your org id), query JSON Schema, response JSON Schema and the events/watch topics that invalidate it. Read this before binding a source so response paths in `bindings` match the real payload. Pass `id` for one entry.',
+        'Org API catalog for widget sources: every entry with its method, path template (`:orgId` is your org id), query JSON Schema, response JSON Schema and the events/watch topics that invalidate it. Read this before binding a source so response paths in `bindings` match the real payload. Pass `id` for one entry. Pass `compact: true` to omit the heavy querySchema and responseSchema fields and keep only entry metadata (id, label, description, method, path, invalidatedBy).',
       input: {
         type: 'object',
         properties: {
@@ -43,13 +51,20 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
             type: 'string',
             description: 'Catalog entry id, for example threads, approvals, agents, usage.',
           },
+          compact: {
+            type: 'boolean',
+            description: 'Omit querySchema and responseSchema JSON Schemas (default false)',
+          },
         },
         additionalProperties: false,
       },
       sideEffect: 'pure',
       execute: (raw) => {
         const input = raw as CatalogGetInput;
-        return { items: catalogEntries(input.id) };
+        const entries = catalogEntries(input.id);
+        return {
+          items: input.compact === true ? entries.map(compactEntry) : entries,
+        };
       },
     }),
     tool('dashboard_templates_list', {

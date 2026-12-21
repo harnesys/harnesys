@@ -30,7 +30,9 @@ export function createMcpTool(params: CreateMcpToolParams): ToolDefinition {
 }
 function mcpInputSchema(schema: Record<string, unknown> | undefined): JsonSchema {
   if (schema?.type === 'object') {
-    return schema;
+    return schema.additionalProperties === undefined
+      ? ({ ...schema, additionalProperties: true } as JsonSchema)
+      : (schema as JsonSchema);
   }
   return { type: 'object', additionalProperties: true };
 }

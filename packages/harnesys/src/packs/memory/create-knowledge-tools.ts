@@ -17,6 +17,8 @@ interface KnowledgeSearchToolInput {
 interface KnowledgeReadToolInput {
   id: string;
   sourcePath?: string;
+  offset?: number;
+  maxChars?: number;
 }
 
 interface KnowledgeToolError {
@@ -156,7 +158,7 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
     tool('knowledge_read', {
       group: 'memory',
       description:
-        'Read a knowledge document by id from search hits; the owning source must be shared with this run. sourcePath is the absolute source root from source_list/sources_list. Missing setup answers with the same actionable errors as knowledge_search.',
+        'Read a knowledge document by id from search hits; the owning source must be shared with this run. sourcePath is the absolute source root from source_list/sources_list. Missing setup answers with the same actionable errors as knowledge_search. By default returns the whole document; pass offset and/or maxChars (max 100000) to read a slice: the response then includes totalChars, offset and nextOffset when more text remains.',
       input: {
         type: 'object',
         properties: {
@@ -165,6 +167,17 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
             type: 'string',
             description:
               'Absolute source root shared with this run; omit for the first indexed one',
+          },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Character offset to start reading from (default 0)',
+          },
+          maxChars: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 100000,
+            description: 'Maximum characters to return (1..100000); omit to read to the end',
           },
         },
         required: ['id'],
@@ -185,10 +198,25 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
         if ('error' in picked) {
           return picked.error;
         }
-        return await port.read({
+        const result = await port.read({
           sourcePath: picked.path ?? undefined,
           id: parsed.id,
         });
+        if (parsed.offset === undefined && parsed.maxChars === undefined) {
+          return result;
+        }
+        const totalChars = result.text.length;
+        const offset = parsed.offset ?? 0;
+        const end =
+          parsed.maxChars === undefined
+            ? totalChars
+            : Math.min(totalChars, offset + parsed.maxChars);
+        const text = offset >= totalChars ? '' : result.text.slice(offset, end);
+        const sliced = { ...result, text, totalChars, offset };
+        if (offset + text.length < totalChars) {
+          return { ...sliced, nextOffset: offset + text.length };
+        }
+        return sliced;
       },
     }),
   ];

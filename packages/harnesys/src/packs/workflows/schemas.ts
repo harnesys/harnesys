@@ -166,12 +166,39 @@ export const RUN_WORKFLOW_INPUT = packSchema(
   'Start a workflow run asynchronously from this thread: workflowId, optional versionId, inputs, budget, idempotencyKey and confirm. Origin and originRef are set by the host to this thread.',
 );
 
+export const WORKFLOW_STATUS_INCLUDES = [
+  'run',
+  'steps',
+  'humanTasks',
+  'amendments',
+  'artifacts',
+] as const;
+
 export const STATUS_WORKFLOW_INPUT = packSchema(
-  z.object({
-    runId: UUID.describe('Workflow run id returned by workflow_run.'),
-  }),
+  z
+    .object({
+      runId: UUID.describe('Workflow run id returned by workflow_run.'),
+      include: z
+        .array(z.enum(WORKFLOW_STATUS_INCLUDES))
+        .optional()
+        .describe('Top-level keys to return; omit for the full payload.'),
+      stepOffset: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('Steps to skip (default 0); requires steps included.'),
+      stepLimit: z
+        .number()
+        .int()
+        .min(1)
+        .max(500)
+        .optional()
+        .describe('Max steps to return (1..500); requires steps included.'),
+    })
+    .strict(),
   'workflow-status',
-  'Read one workflow run in full: run, steps, humanTasks, amendments and artifacts.',
+  'Read one workflow run: run, steps, humanTasks, amendments and artifacts. Optional include projects to selected keys; stepOffset/stepLimit paginate steps and add stepsTotal/stepsCount/stepsOffset/nextStepOffset metadata.',
 );
 
 export const EVENTS_WORKFLOW_INPUT = packSchema(

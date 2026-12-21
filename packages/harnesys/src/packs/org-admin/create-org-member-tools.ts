@@ -9,6 +9,7 @@ import {
 } from './shared.ts';
 
 const MEMBER_ROLES = ['owner', 'admin', 'operator', 'viewer'] as const;
+const MEMBER_ROLE_FILTERS = [...MEMBER_ROLES, 'custom'] as const;
 
 const memberUpdateSchema = z
   .object({
@@ -30,11 +31,79 @@ export function createOrgMemberTools(deps: CreateOrgAdminToolsParams): ToolDefin
   return [
     tool('org_member_list', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} List people (not agent actors) with userId, login, name, color, capabilities, updatedAt and the derived role preset owner|admin|operator|viewer|custom. The userId is the target for org_member_update and org_member_remove; unit membership tools take actor ids instead. Reading does not expose secrets or sessions.`,
+      description: `${ROOT_TRUST} List people (not agent actors) with userId, login, name, color, capabilities, updatedAt and the derived role preset owner|admin|operator|viewer|custom. The userId is the target for org_member_update and org_member_remove; unit membership tools take actor ids instead. Reading does not expose secrets or sessions. Called with no parameters returns the raw member array (backward compatible). Pass any of query (case-insensitive substring over login/name/userId), role (owner|admin|operator|viewer|custom), limit (default 100, max 200) or offset (default 0) to get a paginated envelope { items, count, total, offset, limit, nextOffset? } where total is the number of matching members and nextOffset appears when more remain.`,
       operations: ['read'],
       sideEffect: 'read',
-      input: { type: 'object', properties: {} },
-      execute: async () => runGuard(async () => await deps.admin.memberList(deps.resolveScope())),
+      input: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'Case-insensitive substring filter over login, name and userId',
+          },
+          role: {
+            type: 'string',
+            enum: [...MEMBER_ROLE_FILTERS],
+            description: 'Only return members with this derived role',
+          },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 200,
+            description: 'Maximum members to return (default 100, max 200)',
+          },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Number of matching members to skip (default 0)',
+          },
+        },
+        additionalProperties: false,
+      },
+      execute: async (raw) =>
+        runGuard(async () => {
+          const all = await deps.admin.memberList(deps.resolveScope());
+          const input = (raw ?? {}) as {
+            query?: string;
+            role?: string;
+            limit?: number;
+            offset?: number;
+          };
+          if (
+            input.query === undefined &&
+            input.role === undefined &&
+            input.limit === undefined &&
+            input.offset === undefined
+          ) {
+            return all;
+          }
+          const needle = input.query?.toLowerCase();
+          const matched = all.filter((member) => {
+            if (input.role !== undefined && member.role !== input.role) {
+              return false;
+            }
+            if (needle !== undefined) {
+              const haystack = `${member.login} ${member.name} ${member.userId}`.toLowerCase();
+              if (!haystack.includes(needle)) {
+                return false;
+              }
+            }
+            return true;
+          });
+          const limit = input.limit ?? 100;
+          const offset = input.offset ?? 0;
+          const items = matched.slice(offset, offset + limit);
+          return {
+            items,
+            count: items.length,
+            total: matched.length,
+            offset,
+            limit,
+            ...(offset + items.length < matched.length
+              ? { nextOffset: offset + items.length }
+              : {}),
+          };
+        }),
     }),
     tool('org_member_update', {
       group: ORG_ADMIN_GROUP,

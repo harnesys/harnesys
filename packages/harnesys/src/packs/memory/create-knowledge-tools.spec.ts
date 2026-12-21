@@ -122,3 +122,77 @@ describe('knowledge tools source scope', () => {
     expect(result).toEqual([]);
   });
 });
+
+describe('knowledge_read slicing', () => {
+  const DOC = {
+    id: 'doc-1',
+    text: 'abcdefghij',
+    uri: 'file:///srv/design/doc.md',
+  };
+
+  function readablePort(): KnowledgePort {
+    const base = fakePort([SHARED]);
+    return {
+      ...base,
+      read: () => Promise.resolve({ ...DOC }),
+    };
+  }
+
+  test('without offset/maxChars returns the port result unchanged', async () => {
+    const port = readablePort();
+    const tool = createKnowledgeTools({ port, resolveScope: () => scope }).find(
+      (entry) => entry.name === 'knowledge_read',
+    );
+    if (tool === undefined) {
+      throw new Error('knowledge_read missing');
+    }
+    const result = await tool.execute({ id: 'doc-1' }, ctx);
+    expect(result).toEqual(DOC);
+  });
+
+  test('offset and maxChars slice text and report nextOffset while more remains', async () => {
+    const tool = createKnowledgeTools({ port: readablePort(), resolveScope: () => scope }).find(
+      (entry) => entry.name === 'knowledge_read',
+    );
+    if (tool === undefined) {
+      throw new Error('knowledge_read missing');
+    }
+    const result = (await tool.execute({ id: 'doc-1', offset: 2, maxChars: 3 }, ctx)) as Record<
+      string,
+      unknown
+    >;
+    expect(result).toEqual({
+      ...DOC,
+      text: 'cde',
+      totalChars: 10,
+      offset: 2,
+      nextOffset: 5,
+    });
+    const rest = (await tool.execute({ id: 'doc-1', offset: 5, maxChars: 10 }, ctx)) as Record<
+      string,
+      unknown
+    >;
+    expect(rest).toEqual({ ...DOC, text: 'fghij', totalChars: 10, offset: 5 });
+  });
+
+  test('offset alone reads to the end; offset past end yields empty text without nextOffset', async () => {
+    const tool = createKnowledgeTools({ port: readablePort(), resolveScope: () => scope }).find(
+      (entry) => entry.name === 'knowledge_read',
+    );
+    if (tool === undefined) {
+      throw new Error('knowledge_read missing');
+    }
+    expect(await tool.execute({ id: 'doc-1', offset: 4 }, ctx)).toEqual({
+      ...DOC,
+      text: 'efghij',
+      totalChars: 10,
+      offset: 4,
+    });
+    expect(await tool.execute({ id: 'doc-1', offset: 10 }, ctx)).toEqual({
+      ...DOC,
+      text: '',
+      totalChars: 10,
+      offset: 10,
+    });
+  });
+});

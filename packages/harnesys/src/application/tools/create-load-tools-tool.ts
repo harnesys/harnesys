@@ -18,7 +18,12 @@ import {
 } from '../tool-availability.ts';
 import { nearestToolNames } from '../tool-name-suggest.ts';
 import type { BudgetedPage } from './budgeted-page.ts';
-import { buildBudgetedPage, limitError, offsetBeyondError } from './budgeted-page.ts';
+import {
+  buildBudgetedPage,
+  limitError,
+  offsetBeyondError,
+  toolOutputBudget,
+} from './budgeted-page.ts';
 
 export interface LoadToolsOpts {
   discover?: (name: string) => ToolDefinition | undefined;
@@ -278,6 +283,7 @@ function runListing(
   boundaries: CapabilityBoundaries | undefined,
   loaded: readonly string[],
   parsed: LoadToolsInput,
+  budget: number = DEFAULT_TOOL_OUTPUT_MAX_CHARS,
 ): ListingResult {
   const filters = parseListingFilters(parsed);
   if ('error' in filters) {
@@ -295,7 +301,7 @@ function runListing(
   const page = buildBudgetedPage(matched, {
     offset: filters.offset,
     limit: filters.limit,
-    budget: DEFAULT_TOOL_OUTPUT_MAX_CHARS,
+    budget,
   });
   const note = listingNote(page);
   return {
@@ -382,7 +388,13 @@ export function createLoadToolsTool(
       const parsed = (input ?? {}) as LoadToolsInput;
       const requested = parsed.names ?? [];
       if (requested.length === 0) {
-        return runListing(registry, boundaries, ctx?.loadedTools ?? [], parsed);
+        return runListing(
+          registry,
+          boundaries,
+          ctx?.loadedTools ?? [],
+          parsed,
+          toolOutputBudget(ctx),
+        );
       }
       if (hasListingParam(parsed)) {
         return { error: FILTERS_WITH_NAMES_ERROR };

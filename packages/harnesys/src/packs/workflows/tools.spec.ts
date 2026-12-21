@@ -137,6 +137,13 @@ describe('workflows pack catalog and schemas', () => {
         action: 'explode',
       }).ok,
     ).toBe(false);
+    expect(validateToolInput(tools.get('workflow_list')?.input, { compact: true }).ok).toBe(false);
+    expect(
+      validateToolInput(tools.get('workflow_status')?.input, { runId: RUN_ID, bogus: 1 }).ok,
+    ).toBe(false);
+    expect(
+      validateToolInput(tools.get('workflow_events')?.input, { runId: RUN_ID, bogus: 1 }).ok,
+    ).toBe(false);
   });
 });
 

@@ -236,3 +236,33 @@ describe('AgentChangeSetService thread mode switch', () => {
     ).rejects.toThrow('needs an active thread');
   });
 });
+
+describe('AgentChangeSetService mode exposure persistence', () => {
+  test('stores exposure and exposureDefault from changes.modes', async () => {
+    const h = harness();
+    const result = await h.service.request(CONTEXT, {
+      agentId: 'agent-1',
+      changes: {
+        modes: [
+          {
+            id: 'focused',
+            name: 'Focused',
+            exposure: { a: 'direct' },
+            exposureDefault: 'deferred',
+          },
+        ],
+      },
+      reason: 'configure exposure',
+    });
+    expect(result.status).toBe('applied');
+    const stored = await h.agents.findById(ORG, 'agent-1');
+    expect(stored?.config.modesJson).toEqual([
+      {
+        id: 'focused',
+        name: 'Focused',
+        exposure: { a: 'direct' },
+        exposureDefault: 'deferred',
+      },
+    ]);
+  });
+});

@@ -1,5 +1,6 @@
 import {
   ControlWorkflowRunBodySchema,
+  type GetWorkflowRunResponse,
   RetryWorkflowRunBodySchema,
   RetryWorkflowStepBodySchema,
   type StartWorkflowRunBody,
@@ -19,10 +20,17 @@ import {
   RUN_WORKFLOW_INPUT,
   STATUS_WORKFLOW_INPUT,
   STEP_RETRY_WORKFLOW_INPUT,
+  WORKFLOW_STATUS_INCLUDES,
 } from './schemas.ts';
 import { invalidWorkflowInput } from './tool-input.ts';
 
 const RUN_ID_INPUT = z.object({ runId: z.string().uuid() });
+
+const STATUS_INPUT = RUN_ID_INPUT.extend({
+  include: z.array(z.enum(WORKFLOW_STATUS_INCLUDES)).optional(),
+  stepOffset: z.number().int().min(0).optional(),
+  stepLimit: z.number().int().min(1).max(500).optional(),
+}).strict();
 
 const EVENTS_INPUT = RUN_ID_INPUT.extend({
   fromSeq: z.number().int().min(0).optional(),
@@ -98,6 +106,39 @@ async function executeWorkflowControl(deps: WorkflowToolsDeps, raw: unknown) {
   return await deps.port.controlRun(scope, input.runId, body.data);
 }
 
+type StatusInclude = (typeof WORKFLOW_STATUS_INCLUDES)[number];
+function projectRunStatus(
+  result: GetWorkflowRunResponse,
+  include: readonly StatusInclude[] | undefined,
+  stepOffset: number | undefined,
+  stepLimit: number | undefined,
+) {
+  const hasStepParams = stepOffset !== undefined || stepLimit !== undefined;
+  const selected = include === undefined ? undefined : [...new Set(include)];
+  const out: Record<string, unknown> =
+    selected === undefined
+      ? { ...result }
+      : Object.fromEntries(
+          selected.filter((key) => key in result).map((key) => [key, result[key]]),
+        );
+  if (hasStepParams && (selected === undefined || selected.includes('steps'))) {
+    const total = result.steps.length;
+    const offset = stepOffset ?? 0;
+    const sliced =
+      stepLimit === undefined
+        ? result.steps.slice(offset)
+        : result.steps.slice(offset, offset + stepLimit);
+    out.steps = sliced;
+    out.stepsTotal = total;
+    out.stepsCount = sliced.length;
+    out.stepsOffset = offset;
+    if (offset + sliced.length < total) {
+      out.nextStepOffset = offset + sliced.length;
+    }
+  }
+  return out;
+}
+
 export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[] {
   return [
     tool('workflow_run', {
@@ -124,16 +165,30 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
     tool('workflow_status', {
       group: 'workflows',
       description:
-        'Read one workflow run in full: { run, steps, humanTasks, amendments, artifacts }. run carries status (queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|timeout), outcome, verdict (optional top-level business result token), inputs, outputs, usage { usd, tokens, steps, agentCalls, cacheReadTokens, cacheWriteTokens }, budget, stopReason, errorCode/error, waitingReason and timestamps. steps carry nodeId, nodeType, pathKey, status (queued|running|waiting|waiting_capacity|ok|failed|skipped|cancelled|indeterminate), currentAttempt, inputHash, output, artifactRefs, error and attempts[] (attempt, status, error/stallReason, childRunId/childThreadId/childWorkflowRunId/scriptRunId/humanTaskId, costUsd, tokens, durationMs). humanTasks lists durable human gates (approval/form/question) with status pending|answered|expired|cancelled and response when answered; answer them from the Inbox/run UI or human-task API, not with workflow tools. Use step pathKey values for workflow_step_retry / workflow_events. Errors: workflow_run_not_found, workflow_input_invalid.',
+        'Read one workflow run: { run, steps, humanTasks, amendments, artifacts }. run carries status (queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|timeout), outcome, verdict (optional top-level business result token), inputs, outputs, usage { usd, tokens, steps, agentCalls, cacheReadTokens, cacheWriteTokens }, budget, stopReason, errorCode/error, waitingReason and timestamps. steps carry nodeId, nodeType, pathKey, status (queued|running|waiting|waiting_capacity|ok|failed|skipped|cancelled|indeterminate), currentAttempt, inputHash, output, artifactRefs, error and attempts[] (attempt, status, error/stallReason, childRunId/childThreadId/childWorkflowRunId/scriptRunId/humanTaskId, costUsd, tokens, durationMs). humanTasks lists durable human gates (approval/form/question) with status pending|answered|expired|cancelled and response when answered; answer them from the Inbox/run UI or human-task API, not with workflow tools. Use step pathKey values for workflow_step_retry / workflow_events. Optional include (run, steps, humanTasks, amendments, artifacts) projects the result to only the selected top-level keys; omitted include returns the full raw payload. Optional stepOffset (>=0, default 0) and stepLimit (1..500) paginate steps (only when steps is included or include is omitted) and add top-level stepsTotal, stepsCount, stepsOffset and nextStepOffset (when more steps remain); stepOffset/stepLimit without steps included fail with workflow_input_invalid. Errors: workflow_run_not_found, workflow_input_invalid.',
       input: STATUS_WORKFLOW_INPUT,
       sideEffect: 'read',
       execute: (raw) =>
         runWorkflowGuard(async () => {
-          const parsed = RUN_ID_INPUT.safeParse(raw ?? {});
+          const parsed = STATUS_INPUT.safeParse(raw ?? {});
           if (!parsed.success) {
             return invalidWorkflowInput('workflow_status', parsed.error.issues);
           }
-          return await deps.port.getRun(deps.resolveScope(), parsed.data.runId);
+          const { runId, include, stepOffset, stepLimit } = parsed.data;
+          const hasStepParams = stepOffset !== undefined || stepLimit !== undefined;
+          if (include !== undefined && hasStepParams && !include.includes('steps')) {
+            return invalidWorkflowInput('workflow_status', [
+              {
+                path: ['include'],
+                message: 'stepOffset and stepLimit require "steps" in include',
+              },
+            ]);
+          }
+          const result = await deps.port.getRun(deps.resolveScope(), runId);
+          if (include === undefined && !hasStepParams) {
+            return result;
+          }
+          return projectRunStatus(result, include, stepOffset, stepLimit);
         }),
     }),
     tool('workflow_events', {

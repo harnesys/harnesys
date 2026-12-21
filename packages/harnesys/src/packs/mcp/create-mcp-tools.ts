@@ -168,10 +168,39 @@ async function applyRemove(
   return { removed: serverId };
 }
 
-async function applyList(deps: CreateMcpToolsParams): Promise<Record<string, unknown>> {
-  const servers = await deps.mcp.list(deps.resolveScope());
+const intParam = (value: unknown, fallback: number, min: number, max?: number): number =>
+  typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max ?? Number.MAX_SAFE_INTEGER, Math.max(min, Math.floor(value)))
+    : fallback;
+async function applyList(
+  deps: CreateMcpToolsParams,
+  raw: unknown,
+): Promise<Record<string, unknown>> {
+  const {
+    compact,
+    query,
+    limit: rawLimit,
+    offset: rawOffset,
+  } = (raw ?? {}) as Record<string, unknown>;
+  const all = await deps.mcp.list(deps.resolveScope());
+  const needle = typeof query === 'string' ? query.toLowerCase() : undefined;
+  const matched = needle
+    ? all.filter((server) =>
+        `${server.serverId} ${server.transport}`.toLowerCase().includes(needle),
+      )
+    : all;
+  const limit = intParam(rawLimit, 100, 1, 200);
+  const offset = intParam(rawOffset, 0, 0);
+  const page = matched.slice(offset, offset + limit);
+  const servers = compact === true ? page.map(({ tools: _tools, ...rest }) => rest) : page;
+  const next = offset + servers.length < matched.length ? offset + servers.length : undefined;
   return {
     servers,
+    count: servers.length,
+    total: matched.length,
+    offset,
+    limit,
+    ...(next !== undefined ? { nextOffset: next } : {}),
     note:
       'managed=true entries come from the org mcp config and can be edited with mcp_connect/mcp_toggle/mcp_remove. ' +
       'Grant servers to an agent via agents_update mcpServers. ' +
@@ -199,9 +228,28 @@ export function createMcpTools(deps: CreateMcpToolsParams): ToolDefinition[] {
         'List MCP servers of this org: config entry (transport, command/url, enabled), connection status ' +
         'with the connectedAt handshake time (live-session data, cached, not re-probed), their tools, ' +
         'and lastCheck — the outcome of the last health probe persisted on the server entry { at, connected, error? }. ' +
-        'Use mcp_check for a fresh probe. Read-only.',
-      input: { type: 'object', properties: {} },
-      execute: () => runGuard(() => applyList(deps)),
+        'Use mcp_check for a fresh probe. Read-only. query filters case-insensitively over serverId/transport; ' +
+        'limit (default 100, max 200) and offset (default 0) paginate; the response keeps { servers, note } plus ' +
+        'count, total, offset, limit and nextOffset when more remain. compact: true omits tools arrays (keep toolCount).',
+      input: {
+        type: 'object',
+        properties: {
+          compact: {
+            type: 'boolean',
+            description: 'Omit tools arrays, keep toolCount (default false)',
+          },
+          query: { type: 'string', description: 'Substring filter over serverId and transport' },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 200,
+            description: 'Max rows (default 100)',
+          },
+          offset: { type: 'integer', minimum: 0, description: 'Rows to skip (default 0)' },
+        },
+        additionalProperties: false,
+      },
+      execute: (raw) => runGuard(() => applyList(deps, raw)),
     }),
     tool('mcp_connect', {
       group: 'mcp',

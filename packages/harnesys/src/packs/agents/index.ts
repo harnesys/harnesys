@@ -78,7 +78,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'agents_create_subagent',
         description:
-          'Create a one-shot delegate under the calling agent. Host runtime only: placed/fleet runs return an actionable error instead of writing. tools is REQUIRED: exact tool names from tools_catalog, prefer 2-5; names are resolved by the same rules as agents_create, and core is not auto-added for delegates. modeId copies an agent-local mode or org preset into the delegate and sets it as the default mode. Returns { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, unverifiedTools?, model? (graph default node) {provider, model, effort?}, budget?, permissions? }. The delegate inherits the caller owner; check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default. The delegate is a spawn target, cannot ask the user, and cannot use the delegation tools (nesting ban); use agents_create for a standalone project agent.',
+          'Create a one-shot delegate under the calling agent. Host runtime only: placed/fleet runs return an actionable error instead of writing. tools is REQUIRED: exact tool names from tools_catalog, prefer 2-5; names are resolved by the same rules as agents_create, and core is not auto-added for delegates. modeId copies an agent-local mode or org preset into the delegate and sets it as the default mode. Returns { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, unverifiedTools?, model? (graph default node) {provider, model, effort?}, budget?, permissions? }. The delegate inherits the caller owner; check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default. The delegate is a spawn target, cannot ask the user, and cannot use the agents pack/group (nesting ban): agents_*, modes_*, mode_presets_*, tools_catalog and agent_change_* are unavailable to delegates; use agents_create for a standalone project agent.',
       },
       {
         name: 'agents_spawn',
@@ -87,17 +87,17 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'modes_list',
         description:
-          'List org mode presets and the local modes of one agent (agentId defaults to you): instructions, skills, and the exact tools allowlist. active: { modeId, source } is the mode your current run gets and the layer that binds it (thread | agent-default | none; omitted when the host cannot read the thread binding). Read this before mode writes.',
+          'List org mode presets and the local modes of one agent (agentId defaults to you): instructions, skills, exposure overrides/default, permissions, and the exact tools allowlist. active: { modeId, source } is the mode your current run gets and the layer that binds it (thread | agent-default | none; omitted when the host cannot read the thread binding). Read this before mode writes.',
       },
       {
         name: 'modes_create',
         description:
-          'Create a local execution mode on an agent from exact tool names (not packs). A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval.',
+          'Create a local execution mode on an agent from exact tool names (not packs). Optional exposure maps exact tool names to direct|deferred and exposureDefault sets the mode default exposure. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval.',
       },
       {
         name: 'modes_update',
         description:
-          'Update a local execution mode by id; only passed fields change. tools null inherits every agent tool, tools [] removes all project tools. Another agent becomes a pending owner approval.',
+          'Update a local execution mode by id; only passed fields change, omitted exposure/exposureDefault are preserved. tools null inherits every agent tool, tools [] removes all project tools, permissions null clears gates, exposure null clears overrides, exposureDefault null clears the default exposure. Another agent becomes a pending owner approval.',
       },
       {
         name: 'modes_delete',
@@ -112,12 +112,12 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'mode_presets_create',
         description:
-          'Create an org mode preset from exact tool names (not packs), recorded in the org audit; installing it into an agent is a separate change.',
+          'Create an org mode preset from exact tool names (not packs) with optional per-tool exposure overrides (exposureDefault is agent-local only), recorded in the org audit; installing it into an agent is a separate change.',
       },
       {
         name: 'mode_presets_update',
         description:
-          'Update an org mode preset by id, recorded in the org audit; built-in presets only accept installedByDefault.',
+          'Update an org mode preset by id (including exposure overrides), recorded in the org audit; built-in presets only accept installedByDefault.',
       },
       {
         name: 'mode_presets_delete',

@@ -106,7 +106,6 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
     mutationFn: (patch: {
       skillsSourceAutoLoad?: boolean;
       skillsEnabled?: boolean;
-      skillsV2?: boolean;
       skillsPolicy?: 'open' | 'restricted';
     }) => patchOrgSettings(orgId, patch),
     onSuccess: (result) => {
@@ -297,19 +296,10 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
             />
           </div>
           <div className="flex items-center justify-between gap-2">
-            <span>Skills v2 (org-wide registry, static prompt, recommended manifest)</span>
-            <Switch
-              size="sm"
-              checked={settingsQuery.data ? settingsQuery.data.skillsV2 : false}
-              disabled={!orgId || settingsQuery.isPending || saveSettings.isPending}
-              onCheckedChange={(value) => saveSettings.mutate({ skillsV2: value === true })}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-2">
             <span>
               Policy:{' '}
               {settingsQuery.data?.skillsPolicy === 'restricted'
-                ? 'restricted (legacy grants)'
+                ? 'restricted (per-agent allowlists)'
                 : 'open (all org-visible)'}
             </span>
             <Switch

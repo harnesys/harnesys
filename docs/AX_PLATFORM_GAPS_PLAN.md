@@ -462,3 +462,39 @@
 - `list_skills`-пагинацию в отрыве от skills-v2.
 
 **Главный вывод:** твоя схема «маленькие стабильные наборы тулов + управляющие сабагенты» экономически сильнее deferred-подхода, потому что она оптимизирует сразу кэш, контекст, латентность и качество внимания модели. Платформенные доработки должны ей служить: **не давать агентам динамически менять tools mid-run, дать пресетам полноценно задавать стабильный набор/режимы/лимиты, убрать раздутые ответы и сделать конфиг читаемым**. Всё, что противоречит этому (deferred-расширения, глобальные обрезки, широкие pack-гранты сабагентам), должно либо откладываться, либо явно переосмысляться как отдельный предел.
+
+---
+
+# Часть 3. Статус доработки перед релизом
+
+Все пункты из списка «Не сделано» закрыты в коде, тестах и документации; коммит готовится отдельно.
+
+## P0 — режимы и agents
+- `modes_create`/`modes_update` принимают `exposure` (map tool→direct|deferred) и `exposureDefault`; `parseModePatch`/`applyModePatch` читают, валидируют и сохраняют их при частичном обновлении (`exposure: null`/`exposureDefault: null` очищают). Схема локального режима отделена от схемы org-пресета: пресет принимает `exposure`, но не `exposureDefault` (в контракте пресета его нет), неизвестные поля отклоняются.
+- `agent_change_set.changes.modes` валидирует и сохраняет `exposure`/`exposureDefault` (добавлен интеграционный тест на сохранение в `config.modesJson`).
+- Nesting ban политика не расширялась: весь `agents` pack/group (`agents_*`, `modes_*`, `mode_presets_*`, `tools_catalog`, `agent_change_*`) остаётся недоступен сабагентам. Текст ошибки `tool "X" is forbidden for subagents (nesting ban)` и документация (`runtime.md`, `tools.md`, `harnesys-system`, `agent-creator`, `workspace-ops`) приведены в соответствие с фактическим поведением.
+
+## P1 — тяжёлые list/read-тулы
+- `workflow_status`: `include[]` (`run`, `steps`, `humanTasks`, `amendments`, `artifacts`), `stepOffset`/`stepLimit` (1..500), метаданные `stepsTotal`/`stepsCount`/`stepsOffset`/`nextStepOffset?`; без параметров сырой ответ не меняется.
+- `agents_list`: `compact`, `limit` (1..500, default 100), `offset`, `nextOffset`; плоская пагинация в порядке групп `agents → subagents → otherSubagents` с обратной группировкой.
+- `threads_list`: `compact` (без `members`, с `memberCount`), `limit` (1..200, default 50), `offset`, `nextOffset`, всегда `currentThreadId` + `currentThreadInPage: false` при отсутствии текущего треда на странице.
+- `automation_list`/`automation_kind_list`: `compact`, `limit`/`offset` (default 50, max 200), envelope с `count/total/offset/limit/nextOffset?`.
+- `issue_get`: `include[]` (`comments`, `subtasks`, `dependencies`, `dependents`, `attachments`, `rules`, `escalation`, `lastEscalation`, `scriptRuns`, `workflowRuns`, `next`, `dispatch`); `next`/`dispatch` остаются в `issue` только при выборе; без include ответ прежний.
+- `board_flow_get`: `include[]` (`nodes`, `edges`, `scripts`, `workflows`, `maxConcurrentRuns`), `boardId`/`mode`/`warnings` остаются всегда.
+
+## P2 — остальные тяжёлые тулы, бюджет и clip
+- `knowledge_read`: `offset`/`maxChars` (1..100000) с `totalChars`, `offset`, `nextOffset?`; без параметров полный ответ.
+- `dashboard_catalog_get`: `compact` (без `querySchema`/`responseSchema`).
+- `pin_list`: `query`/`limit`/`offset`; без параметров прежний массив, с параметрами стабильный envelope.
+- `list_skills`: `query`, `limit`/`offset` и метаданные поверх `{ skills }`.
+- `org_member_list`: `query`/`role`/`limit`/`offset`; без параметров прежний массив.
+- `mcp_list`: `compact`, `query`, `limit`/`offset`, метаданные поверх `{ servers, note }`.
+- `usage_report`: `limit` (1..500, default 100), `offset`, `nextOffset` при усечении/явных параметрах.
+- `buildBudgetedPage` теперь получает эффективный per-agent `toolOutput.maxChars` через `ToolContext.toolOutput` (проброшен из `tool-approve`), а не только глобальный дефолт.
+- `clip-tool-output`: структурные значения режутся структурно (валидный JSON с явными `_truncated`/`_omittedItems`/`_omittedKeys`/`_omittedChars`/`_spilledTo`), полный redacted вывод пишется в spill; строки по-прежнему head+tail. Redaction выполняется до preview и spill.
+- Неизвестные параметры: `tool()` нормализует корневую объектную JSON-схему с `properties` в `additionalProperties: false` (MCP-схемы явно сохраняют `additionalProperties: true`, если сервер его не задал), плюс `.strict()`/явная проверка в `workflow_*`, `issue_*`, `board_flow_get` и других изменённых тулах. `workflow_list { compact: true }` и `issue_get { include: ["core"] }` теперь отклоняются ошибкой валидации, а не игнорируются.
+
+## Skills — канонический режим без старых версий
+- Флаг `skillsV2` удалён из контракта org settings, execution snapshot, серверных/флёрт-адаптеров, runtime universe и UI. Остались только `skillsEnabled` (org kill switch) и `skillsPolicy` (`open` по умолчанию, `restricted` — персональные allowlist-ы).
+- Каноническое поведение теперь всегда: статический промпт без инлайн-каталога скилов, `load_skill` + `skills_list` выдаются как core services при `skillsEnabled`, `skills_list` доступен всегда (и входит в `CORE_SERVICE_TOOLS`, поэтому не попадает в `toolUse` как auto-granted сервис), рекомендованные/форсированные скилы и deferred-tools идут через context events. Старый `formatSkillsCatalog` удалён.
+- Документация `skills.md` и `runtime.md` обновлена под это поведение.

@@ -827,10 +827,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     return budgetOver(budgetState(), Date.now());
   }
   async function* emitContextEvents(): AsyncGenerator<Event> {
-    const skillsV2 = opts.universe?.skillsV2 === true;
     const skillsPolicy = opts.universe?.skillsPolicy;
     const skillsEnabled = opts.universe?.skillsEnabled !== false;
-    const openAccess = skillsV2 && skillsPolicy !== 'restricted';
+    const openAccess = skillsPolicy === 'open';
     const packOutputs = [...(opts.packOutputs?.values() ?? [])];
     const registry =
       opts.skills === undefined
@@ -840,7 +839,6 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       agent,
       state: st,
       ...(registry === undefined ? {} : { skills: registry }),
-      skillsV2,
       skillsEnabled,
       toolRegistry,
     });
@@ -1657,7 +1655,6 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 notesErrors,
                 packOutputs: caps.enabled,
                 skills: opts.skills,
-                skillsV2: opts.universe?.skillsV2 === true,
                 ...(opts.universe?.skillsPolicy !== undefined
                   ? { skillsPolicy: opts.universe.skillsPolicy }
                   : {}),

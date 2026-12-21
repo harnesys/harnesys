@@ -147,8 +147,6 @@ const GeneralSettingsShape = {
   skillsEnabled: z.boolean(),
   /** Org-wide skill availability policy: open serves every org-visible skill; restricted keeps grant allowlists. */
   skillsPolicy: SkillsPolicySchema,
-  /** Skills v2 architecture rollout flag. */
-  skillsV2: z.boolean(),
   maxConcurrentRuns: z.number().int().positive().nullable(),
   orgDailyBudgetUsd: z.number().finite().nonnegative().nullable(),
   workflowAgentConcurrency: z
@@ -165,7 +163,6 @@ export const GeneralSettingsSchema = z.object({
   skillsSourceAutoLoad: GeneralSettingsShape.skillsSourceAutoLoad.default(true),
   skillsEnabled: GeneralSettingsShape.skillsEnabled.default(true),
   skillsPolicy: GeneralSettingsShape.skillsPolicy.default('open'),
-  skillsV2: GeneralSettingsShape.skillsV2.default(false),
   maxConcurrentRuns: GeneralSettingsShape.maxConcurrentRuns.default(null),
   orgDailyBudgetUsd: GeneralSettingsShape.orgDailyBudgetUsd.default(null),
   workflowAgentConcurrency: GeneralSettingsShape.workflowAgentConcurrency.default(
@@ -215,7 +212,6 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
       skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
       skillsEnabled: settings.skillsEnabled,
       skillsPolicy: settings.skillsPolicy,
-      skillsV2: settings.skillsV2,
       maxConcurrentRuns: settings.maxConcurrentRuns,
       orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
       workflowAgentConcurrency: settings.workflowAgentConcurrency,
@@ -251,7 +247,6 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
       skillsSourceAutoLoad: patch.skillsSourceAutoLoad ?? categories.general.skillsSourceAutoLoad,
       skillsEnabled: patch.skillsEnabled ?? categories.general.skillsEnabled,
       skillsPolicy: patch.skillsPolicy ?? categories.general.skillsPolicy,
-      skillsV2: patch.skillsV2 ?? categories.general.skillsV2,
       maxConcurrentRuns:
         patch.maxConcurrentRuns === undefined
           ? categories.general.maxConcurrentRuns

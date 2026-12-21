@@ -1,3 +1,4 @@
+import { toolOutputBudget } from '../../application/tools/budgeted-page.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
@@ -54,7 +55,7 @@ export function createIssueListTool(deps: CreateIssueListToolParams): ToolDefini
         limit: { type: 'integer', minimum: 1, maximum: 200 },
       },
     },
-    execute: async (raw) =>
+    execute: async (raw, ctx) =>
       runGuard(async () => {
         const scope = deps.resolveScope();
         const query = parseIssueListQuery(raw);
@@ -62,7 +63,7 @@ export function createIssueListTool(deps: CreateIssueListToolParams): ToolDefini
           return query;
         }
         const items = await deps.issues.list(scope, query.value.filter);
-        return buildIssueListEnvelope(items, query.value);
+        return buildIssueListEnvelope(items, query.value, toolOutputBudget(ctx));
       }),
   });
 }

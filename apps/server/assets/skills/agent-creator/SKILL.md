@@ -23,7 +23,7 @@ Hard rules:
 
 - Call `agents_list` before creating. It returns `{ agents, subagents }`: top-level org agents and your own subagents; other agents' subagents are hidden by default (`scope: "org"` loads top-level only, `scope: "subagents"` your own only, `scope: "all"` explicitly adds other agents' subagents under `otherSubagents`). Default rows omit instructions; full instructions come when a filter isolates one agent or with `verbose: true`. Rows show the `tools` allowlist, `skills`, `mcpServers`, and the derived `model`. Creating a duplicate name fails (`agent name taken in org: X`).
 - `agents_create` and `agents_create_subagent` require `tools`: exact tool names from `tools_catalog`, normally 2-5 (see §3); the host resolves every listed name to what grants it.
-- Delegates (children) can never get delegation tools: `tool "X" is forbidden for subagents (nesting ban)`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
+- Delegates (children) can never get tools from the `agents` pack/group: `tool "X" is forbidden for subagents (nesting ban)`. That includes `agents_*`, `modes_*`, `mode_presets_*`, `tools_catalog` and `agent_change_*`. Children cannot spawn (a nested `agents_spawn` fails with `spawn is not allowed in a sandboxed run`).
 - `agents_handoff` only accepts top-level agents; handing off to a delegate is rejected.
 - `agents_update` is org-wide by default — any agent, top-level or delegate; only the owner's `ownDelegatesOnly` setting narrows it to delegates you created (the Coder preset runs narrowed, Genie does not). `agents_delete` is always own-delegates-only. Top-level agents are also managed in the project UI. `agents_update` patches name, role, instructions, model (rewrites the graph default node), status, executionProfileId, hooks, config, permissions (graph and *Json escapes stay owner-only); a permissions change always asks the user for approval; pass rights via `permissions`, not via `config`. Capability fields — tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourceIds, sourceLevels, secretNames — are rejected here and must go through `agent_change_set`; parentId and budgetUsdDaily are owner settings in the project UI. `agent_change_set` on your own agent requires self-administration enabled in your settings; changing another agent needs that agent's owner approval.
 
@@ -126,7 +126,7 @@ A child run is sandboxed. What it can do: use its own `tools` allowlist, its `sk
 - `ask_user` and interactive approvals: a child cannot ask you directly. A permission `ask` pauses it and posts an approval card in the owning thread; a decision resumes it, and deny makes that call skip.
 - `wait`, `map`, and other interactive tools; a child cannot park itself or fan out.
 - Shared-state writes: `plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`.
-- Delegation tools (nesting ban); a child never spawns. The parent reads the roster and the child's `toolUse` through `agents_list` / `agents_status`.
+- The entire `agents` pack/group (nesting ban): `agents_*`, `modes_*`, `mode_presets_*`, `tools_catalog`, `agent_change_*`; a child never spawns or manages modes/agents. The parent reads the roster and the child's `toolUse` through `agents_list` / `agents_status`.
 - `control:spawn` / `control:interrupt` in its graph, and `agents_handoff`.
 - File reads outside the run root without a pre-existing allow rule ask through the owning thread; edits outside allowed roots are denied outright.
 - If a child still ends with `needs_input` its report carries `sandbox_blocked` (`spawn child ended with status needs_input`): you under-specified the task or the approval channel was unavailable.
@@ -238,7 +238,7 @@ Reference examples live in `apps/server/assets/presets/agents/<name>/{config.jso
 |---|---|---|
 | `delegated_ask` | A permission ask had no live approval channel | Grant `permissions` in the spawn call or retry from a locally executed run |
 | `denied in subagent context: X writes state shared...` | Child called a parent-only tool | Parent runs `plan_save` / `pin_set` / etc. itself; child returns data |
-| `tool "X" is forbidden for subagents (nesting ban)` | A delegate lists a delegation tool | Drop it; delegates never spawn |
+| `tool "X" is forbidden for subagents (nesting ban)` | A delegate lists any tool from the `agents` pack/group | Drop it; delegates never spawn, manage agents/modes or read the agent catalog |
 | `tools is required: list the exact tool names...` | Create call omitted `tools` | Call `tools_catalog`, then pass 2-5 exact names |
 | `unknown tool "X": it is not provided by any wired tool source...` | Typo or a tool not deployed | Call `tools_catalog` for exact names; use the nearest match it suggests |
 | `spawn is not allowed in a sandboxed run` | A child tried `agents_spawn` | Fan out from the parent instead |

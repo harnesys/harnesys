@@ -713,8 +713,9 @@ describe('spawn capability allowlists', () => {
     expect(registry?.has('port_forward')).toBe(false);
     expect(registry?.has('remote_copy')).toBe(false);
     expect(registry?.has('threads_history')).toBe(false);
-    expect(registry?.has('load_skill')).toBe(false);
-    expect(registry?.has('Skill')).toBe(false);
+    expect(registry?.has('load_skill')).toBe(true);
+    expect(registry?.has('Skill')).toBe(true);
+    expect(registry?.has('skills_list')).toBe(true);
   });
 
   test('a core child in a no-universe run gets the core service trio', async () => {

@@ -260,6 +260,74 @@ describe('manager pack tools', () => {
     expect(exported).toMatchObject({ rowsTotal: 1, items: [{ issueId: 'issue-1' }] });
   });
 
+  test('usage_report paginates rows and keeps sparse metadata for small defaults', async () => {
+    class ManyRowsObservation extends FakeObservation {
+      override async usage(
+        scope: CapabilityScope,
+        query: { from?: string; to?: string; groupBy?: 'day' | 'agent' | 'issue' | 'run' },
+      ) {
+        this.usageCalls.push({ scope, query });
+        const rows = Array.from({ length: 101 }, (_, index) => ({
+          key: `run-${String(index)}`,
+          inputTokens: 1,
+          outputTokens: 2,
+          costUsd: 0.01,
+          unpriced: 0,
+          zeroPriced: 0,
+          runs: 1,
+        }));
+        return { rows, totalCostUsd: 1.01, totalRuns: 101 };
+      }
+    }
+    const observation = new ManyRowsObservation();
+    const byName = toolMap(observation);
+
+    const capped = (await byName.get('usage_report')?.execute({ groupBy: 'run' }, ctx)) as {
+      rows: Array<{ key: string }>;
+      totalCostUsd: number;
+      totalRuns: number;
+      count?: number;
+      total?: number;
+      offset?: number;
+      limit?: number;
+      nextOffset?: number;
+    };
+    expect(capped.rows).toHaveLength(100);
+    expect(capped).toMatchObject({
+      totalCostUsd: 1.01,
+      totalRuns: 101,
+      count: 100,
+      total: 101,
+      offset: 0,
+      limit: 100,
+      nextOffset: 100,
+    });
+
+    const explicit = (await byName
+      .get('usage_report')
+      ?.execute({ groupBy: 'run', limit: 2, offset: 1 }, ctx)) as {
+      rows: Array<{ key: string }>;
+      count: number;
+      total: number;
+      offset: number;
+      limit: number;
+      nextOffset?: number;
+    };
+    expect(explicit.rows.map((row) => row.key)).toEqual(['run-1', 'run-2']);
+    expect(explicit).toMatchObject({ count: 2, total: 101, offset: 1, limit: 2, nextOffset: 3 });
+
+    const small = await new FakeObservation().usage(scope, {});
+    expect(small.rows).toHaveLength(1);
+    const single = (await toolMap(new FakeObservation())
+      .get('usage_report')
+      ?.execute({ groupBy: 'day' }, ctx)) as Record<string, unknown>;
+    expect(single).toEqual({
+      rows: small.rows,
+      totalCostUsd: 0.5,
+      totalRuns: 2,
+    });
+  });
+
   test('issue_export rejects a call without the mandatory board window', async () => {
     const byName = toolMap(new FakeObservation());
     const missingWindow = await byName.get('issue_export')?.execute({ boardId: 'board-1' }, ctx);

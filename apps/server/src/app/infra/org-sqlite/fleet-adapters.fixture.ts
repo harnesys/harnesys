@@ -76,7 +76,6 @@ export function snapshotAt(revision: number): OrgExecutionSnapshot {
       skillsSourceAutoLoad: true,
       skillsEnabled: true,
       skillsPolicy: 'open',
-      skillsV2: false,
       maxConcurrentRuns: null,
       orgDailyBudgetUsd: null,
       workflowAgentConcurrency: 16,

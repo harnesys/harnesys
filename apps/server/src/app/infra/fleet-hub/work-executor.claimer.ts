@@ -159,7 +159,6 @@ function placedCapabilitySet(
   permissions: PermissionMap,
   settings:
     | {
-        skillsV2: boolean;
         skillsPolicy: 'open' | 'restricted';
         skillsEnabled: boolean;
       }
@@ -174,7 +173,6 @@ function placedCapabilitySet(
     ...(settings === undefined
       ? {}
       : {
-          skillsV2: settings.skillsV2,
           skillsPolicy: settings.skillsPolicy,
           skillsEnabled: settings.skillsEnabled,
         }),

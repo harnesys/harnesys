@@ -25,8 +25,16 @@ interface ThreadInboxToolInput {
   limit?: number;
 }
 
+interface ThreadListToolInput {
+  compact?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
 const TAIL_DEFAULT_LIMIT = 20;
 const INBOX_DEFAULT_LIMIT = 20;
+const THREADS_LIST_DEFAULT_LIMIT = 50;
+const THREADS_LIST_MAX_LIMIT = 200;
 const SEARCH_SCOPES = ['thread', 'org'];
 
 interface ThreadMemberInput {
@@ -39,29 +47,80 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
     tool('threads_list', {
       group: 'thread',
       description:
-        "List active threads in this project (archived threads are omitted). Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat. Personal threads (chat, issue) hold one agent member (agentId is null when the agent departed); group threads list every member actor, including people. Address people and agents by @handle in group threads.",
-      input: { type: 'object' },
-      execute: async () =>
+        "List active threads in this project (archived threads are omitted). Returns { threads, count, total, offset, limit, nextOffset?, currentThreadId, currentThreadInPage?, hint }. current=true is THIS chat; currentThreadId is always this chat's id (or null) and currentThreadInPage: false appears when this chat is not on the returned page. Paginate with limit 1..200 (default 50) and offset (default 0); nextOffset is present when more threads remain. Each row: { id, title, kind, agentId, agentName, members, current }; compact: true omits members and returns memberCount instead. Use threads_tail to read a thread's event journal (runs, failures, comments). Personal threads (chat, issue) hold one agent member (agentId is null when the agent departed); group threads list every member actor, including people. Address people and agents by @handle in group threads.",
+      input: {
+        type: 'object',
+        properties: {
+          compact: {
+            type: 'boolean',
+            description:
+              'Return light rows {id, title, kind, agentId, agentName, current, memberCount} without the members array. Default false.',
+          },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: THREADS_LIST_MAX_LIMIT,
+            description: `Maximum threads per page, 1..${THREADS_LIST_MAX_LIMIT}. Default ${THREADS_LIST_DEFAULT_LIMIT}.`,
+          },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Number of threads to skip before the page. Default 0.',
+          },
+        },
+        additionalProperties: false,
+      },
+      execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const threads = await deps.threads.list(scope);
+          const input = (raw ?? {}) as ThreadListToolInput;
+          const compact = input.compact === true;
+          const offset = input.offset ?? 0;
+          const limit = input.limit ?? THREADS_LIST_DEFAULT_LIMIT;
+          const allThreads = await deps.threads.list(scope);
+          const total = allThreads.length;
+          const page = allThreads.slice(offset, offset + limit);
+          const count = page.length;
+          const nextOffset = offset + count < total ? offset + count : undefined;
+          const currentThreadId = scope.threadId ?? null;
+          const currentInPage =
+            currentThreadId !== null && page.some((row) => row.id === currentThreadId);
           return {
-            threads: threads.map((row) => ({
-              id: row.id,
-              title: row.title,
-              kind: row.kind,
-              agentId: row.agentId,
-              agentName: row.agentName,
-              members: row.members.map((member) => ({
-                actorId: member.actorId,
-                kind: member.kind,
-                displayName: member.displayName,
-                handle: member.handle,
-                agentId: member.agentId,
-                role: member.role,
-              })),
-              current: row.id === scope.threadId,
-            })),
+            threads: page.map((row) =>
+              compact
+                ? {
+                    id: row.id,
+                    title: row.title,
+                    kind: row.kind,
+                    agentId: row.agentId,
+                    agentName: row.agentName,
+                    current: row.id === scope.threadId,
+                    memberCount: row.members.length,
+                  }
+                : {
+                    id: row.id,
+                    title: row.title,
+                    kind: row.kind,
+                    agentId: row.agentId,
+                    agentName: row.agentName,
+                    members: row.members.map((member) => ({
+                      actorId: member.actorId,
+                      kind: member.kind,
+                      displayName: member.displayName,
+                      handle: member.handle,
+                      agentId: member.agentId,
+                      role: member.role,
+                    })),
+                    current: row.id === scope.threadId,
+                  },
+            ),
+            count,
+            total,
+            offset,
+            limit,
+            ...(nextOffset === undefined ? {} : { nextOffset }),
+            currentThreadId,
+            ...(currentThreadId !== null && !currentInPage ? { currentThreadInPage: false } : {}),
             hint: 'To see what happened inside a thread (run events, failures, comments), call threads_tail with its threadId; load it via load_tools if not loaded yet. Use threads_history or threads_search for thread transcripts.',
           };
         }),

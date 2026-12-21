@@ -1,23 +1,10 @@
 import { AGENT_AVATAR_EMOJIS, AGENT_AVATAR_MODES, ENTITY_COLOR_NAMES } from '@harnesys/contracts';
-import type { AgentDefinition, AgentModelRef } from '../../domain/agent-definition.ts';
-import { primaryModelRefOfGraph } from '../../domain/agent-graph-model.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type {
-  AgentCatalogCreateInput,
-  AgentCatalogModel,
-  AgentCatalogSummary,
-  AgentsCatalogPort,
-} from '../../ports/agents-catalog.ts';
+import type { AgentCatalogCreateInput, AgentsCatalogPort } from '../../ports/agents-catalog.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { loadPackInventory, prepareToolCreate } from './agent-create-input.ts';
 import { permissionsAskGate } from './agent-permissions.ts';
-import {
-  AGENTS_LIST_SCOPES,
-  type AgentsListInput,
-  agentListScope,
-  partitionAgentRows,
-  selectedAgentRows,
-} from './agents-list-scope.ts';
+import { agentsListTool } from './agents-list-tool.ts';
 import { AGENT_MODEL_INPUT } from './agents-model-input.ts';
 import { BUDGET_TUNING_TEXT, budgetJsonSchema } from './budget-json-schema.ts';
 import { HOOKS_CREATE_INPUT, HOOKS_SUBAGENT_CREATE_INPUT } from './hooks-json-schema.ts';
@@ -25,144 +12,23 @@ import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
 import { spawnAgentTool } from './spawn-agents-tool.ts';
 import { createToolsCatalogTool } from './tools-catalog-tool.ts';
+
+export {
+  type AgentListEntryInput,
+  agentListEntry,
+  catalogModel,
+  rowLevel,
+} from './agents-list-tool.ts';
 export interface CreateAgentsToolsParams {
   agents: AgentsCatalogPort;
   resolveScope: () => CapabilityScope;
   ownDelegatesOnly?: boolean;
 }
-export function rowLevel(row: { plugin?: boolean; parentId?: string | null }): string {
-  if (row.plugin) {
-    return 'plugin';
-  }
-  return row.parentId ? 'delegate' : 'top';
-}
-
-export function catalogModel(model: AgentModelRef): AgentCatalogModel {
-  return {
-    provider: model.provider,
-    model: model.model,
-    ...(model.effort ? { effort: model.effort } : {}),
-  };
-}
-
-export interface AgentListEntryInput {
-  deps: { agents: AgentsCatalogPort };
-  scope: CapabilityScope;
-  row: AgentCatalogSummary;
-  parentNames: Map<string, string>;
-  withInstructions: boolean;
-  prefetched: AgentDefinition | null | undefined;
-}
-
-function agentCapabilityFields(def: AgentDefinition | null | undefined): Record<string, unknown> {
-  const primaryModel =
-    def === null || def === undefined ? undefined : primaryModelRefOfGraph(def.graph);
-  const enabledPlugins = Object.keys(def?.enabledPlugins ?? {}).filter(
-    (name) => def?.enabledPlugins?.[name],
-  );
-  return {
-    ...(def?.tools !== undefined ? { tools: def.tools } : {}),
-    ...(def?.skills?.length ? { skills: def.skills } : {}),
-    ...(def?.mcpServers?.length ? { mcpServers: def.mcpServers } : {}),
-    ...(def?.hooks?.length ? { hooks: def.hooks } : {}),
-    ...(def?.disallowedTools?.length ? { disallowedTools: def.disallowedTools } : {}),
-    ...(enabledPlugins.length > 0 ? { enabledPlugins } : {}),
-    ...(def?.budget !== undefined ? { budget: def.budget } : {}),
-    ...(def?.permissions !== undefined ? { permissions: def.permissions } : {}),
-    ...(primaryModel ? { model: catalogModel(primaryModel) } : {}),
-  };
-}
-
-export async function agentListEntry(input: AgentListEntryInput): Promise<Record<string, unknown>> {
-  const { deps, scope, row, parentNames, withInstructions, prefetched } = input;
-  const def = prefetched !== undefined ? prefetched : await deps.agents.get(scope, row.id);
-  return {
-    id: row.id,
-    name: row.name,
-    role: row.role,
-    ...(withInstructions ? { instructions: row.instructions } : {}),
-    ...agentCapabilityFields(def),
-    ...(row.color !== undefined ? { color: row.color } : {}),
-    ...(row.avatarMode !== undefined ? { avatarMode: row.avatarMode } : {}),
-    ...(row.avatarEmoji !== undefined ? { avatarEmoji: row.avatarEmoji } : {}),
-    level: rowLevel(row),
-    ...(row.parentId ? { parent: parentNames.get(row.parentId) ?? row.parentId } : {}),
-  };
-}
 
 export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition[] {
   return [
     createToolsCatalogTool(deps),
-    tool('agents_list', {
-      group: 'agents',
-      description:
-        "List agents available to you, split into top-level agents and your own subagents: returns { agents, subagents, otherSubagents? }. Each row: {id, name, role, tools (the agent's tool allowlist), skills, mcpServers, disallowedTools, enabledPlugins, hooks?, budget?, permissions, model? (default graph node) {provider, model, effort?}, color?, avatarMode? (image|emoji|initials), avatarEmoji? (robot|cat|ghost|alien|blob|owl|jelly|fox), level top|delegate|plugin, parent?}. By default returns top-level org agents in agents and only your own subagents in subagents; subagents of other agents are never shown. scope: 'org' loads only top-level agents, 'subagents' loads only your own subagents, and 'all' additionally returns subagents of other agents under otherSubagents (explicit opt-in; has parent names). instructions are omitted unless verbose: true or a role/name filter (exact match; role is not unique) isolates one agent across the returned groups. permissions are read-only here: patch them via agents_update (requires user approval) or the project UI; hooks too. Call it before agents_create to reuse an existing agent. Spawned children are one-shot with no interactive user: judge fit by tools/model before agents_spawn. tools_catalog shows the exact tool names before you assign them.",
-      input: {
-        type: 'object',
-        properties: {
-          role: { type: 'string', description: 'Filter by role (exact match)' },
-          name: { type: 'string', description: 'Filter by name (exact match)' },
-          scope: {
-            type: 'string',
-            enum: [...AGENTS_LIST_SCOPES],
-            description:
-              'Which agents to load: visible (default: top-level agents + your own subagents), org (top-level agents only), subagents (your own subagents only), all (also includes subagents of other agents under otherSubagents).',
-          },
-          verbose: {
-            type: 'boolean',
-            description: "Include each agent's full instructions text.",
-          },
-        },
-      },
-      execute: async (raw, execCtx) =>
-        runGuard(async () => {
-          const scope = scopeFor(deps, execCtx);
-          const input = (raw ?? {}) as AgentsListInput;
-          const selectedScope = agentListScope(input.scope);
-          if (typeof selectedScope !== 'string') {
-            return selectedScope;
-          }
-          const filter =
-            input.role !== undefined || input.name !== undefined
-              ? { role: input.role, name: input.name }
-              : undefined;
-          const rows = await deps.agents.list(scope, filter);
-          const parentNames = new Map(rows.map((row) => [row.id, row.name]));
-          const grouped = selectedAgentRows(partitionAgentRows(rows, scope.agentId), selectedScope);
-          const selectedRows = Object.values(grouped).flat();
-          const withInstructions =
-            input.verbose === true || (filter !== undefined && selectedRows.length === 1);
-          const definitions =
-            deps.agents.listDefinitions !== undefined
-              ? new Map(
-                  (await deps.agents.listDefinitions(scope)).map((item) => [
-                    item.id,
-                    item.definition,
-                  ]),
-                )
-              : undefined;
-          const entries = await Promise.all(
-            selectedRows.map((row) =>
-              agentListEntry({
-                deps,
-                scope,
-                row,
-                parentNames,
-                withInstructions,
-                prefetched:
-                  definitions === undefined ? undefined : (definitions.get(row.id) ?? null),
-              }),
-            ),
-          );
-          const entriesById = new Map(entries.map((entry) => [entry.id as string, entry]));
-          return Object.fromEntries(
-            Object.entries(grouped).map(([key, groupRows]) => [
-              key,
-              groupRows.map((row) => entriesById.get(row.id)),
-            ]),
-          );
-        }),
-    }),
+    agentsListTool(deps),
     tool('agents_create', {
       group: 'agents',
       operations: ['agents'],
@@ -252,7 +118,7 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
       description:
         'Create a one-shot delegate under YOU (the calling agent); use agents_create for a standalone project agent visible to the user. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
         'Returns the same row shape as agents_create, ownerActorId/owner/ownerWarning included: the delegate inherits your owner — check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. ' +
-        'The delegation tools are forbidden for delegates (nesting ban). Spawn the delegate with agents_spawn: it runs in the background and its settle report enters this thread as a steering message that wakes a new run — never wait or poll for it. ' +
+        'Subagents cannot use the agents pack/group at all (nesting ban): agents_*, modes_*, mode_presets_*, tools_catalog and agent_change_* are unavailable to delegates. Spawn the delegate with agents_spawn: it runs in the background and its settle report enters this thread as a steering message that wakes a new run — never wait or poll for it. ' +
         'modeId copies an agent-local mode from you or an org mode preset into the delegate and sets it as the default mode; mode instructions, skills, permissions, packs and exposure then apply on every run. ' +
         'Omit graph for the host default ReAct graph; model {provider, model, effort?} seeds missing graph nodes, omitted uses the project default model.',
       input: {

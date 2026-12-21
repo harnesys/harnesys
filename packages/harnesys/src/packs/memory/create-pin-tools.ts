@@ -29,6 +29,12 @@ interface PinRemoveInput {
   keys?: string[];
 }
 
+interface PinListInput {
+  query?: string;
+  limit?: number;
+  offset?: number;
+}
+
 interface PinRemoveFailure {
   key: string;
   error: string;
@@ -168,11 +174,71 @@ export function createPinTools(params: CreatePinToolsParams): ToolDefinition[] {
     }),
     tool('pin_list', {
       group: 'memory',
-      description: 'List all pins for this agent scope',
-      input: { type: 'object', properties: {}, additionalProperties: false },
+      description:
+        'List pins for this agent scope. Without parameters returns the raw pin array (backward compatible). ' +
+        'Pass any of query, limit or offset to get a paginated envelope { items, count, total, offset, limit, nextOffset? }: ' +
+        'query filters case-insensitively over key and text, results are sorted by key, limit defaults to 100 (1..200), offset defaults to 0; ' +
+        'total is the number of matching pins and nextOffset is present when more match.',
+      input: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description: 'Case-insensitive substring filter over pin key and text',
+          },
+          limit: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 200,
+            description: 'Maximum pins to return (default 100, max 200)',
+          },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Number of matching pins to skip (default 0)',
+          },
+        },
+        additionalProperties: false,
+      },
       sideEffect: 'read',
-      async execute() {
-        return await port.list(resolveScope());
+      async execute(input) {
+        const parsed = (input ?? {}) as PinListInput;
+        const all = await port.list(resolveScope());
+        if (
+          parsed.query === undefined &&
+          parsed.limit === undefined &&
+          parsed.offset === undefined
+        ) {
+          return all;
+        }
+        const needle = parsed.query?.toLowerCase();
+        const matched =
+          needle === undefined
+            ? [...all]
+            : all.filter(
+                (pin) =>
+                  pin.key.toLowerCase().includes(needle) || pin.text.toLowerCase().includes(needle),
+              );
+        matched.sort((a, b) => {
+          if (a.key < b.key) {
+            return -1;
+          }
+          if (a.key > b.key) {
+            return 1;
+          }
+          return 0;
+        });
+        const limit = parsed.limit ?? 100;
+        const offset = parsed.offset ?? 0;
+        const items = matched.slice(offset, offset + limit);
+        return {
+          items,
+          count: items.length,
+          total: matched.length,
+          offset,
+          limit,
+          ...(offset + items.length < matched.length ? { nextOffset: offset + items.length } : {}),
+        };
       },
     }),
   ];

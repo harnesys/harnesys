@@ -98,8 +98,8 @@ agents_list (agent ids) ─┘                                       │
   `budget_max_steps`, `deadline_exceeded`.
 
 ### `workflow_status`
-- Input: `{ runId }`.
-- Returns `{ run, steps, humanTasks, amendments, artifacts }`.
+- Input: `{ runId, include?, stepOffset?, stepLimit? }`: `include` selects top-level keys (`run`, `steps`, `humanTasks`, `amendments`, `artifacts`; omit for the full payload); `stepOffset` (>=0, default 0) and `stepLimit` (1..500) paginate `steps` (requires `steps` included or `include` omitted) and add `stepsTotal`, `stepsCount`, `stepsOffset`, `nextStepOffset?`.
+- Returns `{ run, steps, humanTasks, amendments, artifacts }` (projected/paginated when requested).
   - `run`: `status` (`queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|
     timeout`), `outcome` (`completed|failed|cancelled|timeout`), `outputs`, `verdict`, `usage
     {usd,tokens,steps,agentCalls,cacheReadTokens,cacheWriteTokens}`, `budget`, `stopReason`,

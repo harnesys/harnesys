@@ -2,6 +2,7 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   AssigneeKind,
   IssueDependencyType,
+  IssueDetail,
   IssueTrackerPort,
   IssueTransitionResult,
   IssueType,
@@ -59,11 +60,8 @@ function nudgeBatchSummary(
 ) {
   return {
     fired: results.filter((result) => result.outcome === 'fired').length,
-    deferred: results.filter(
-      (result) =>
-        result.outcome === 'thread-busy' ||
-        result.outcome === 'waiting' ||
-        result.outcome === 'queued',
+    deferred: results.filter((result) =>
+      ['thread-busy', 'waiting', 'queued'].includes(result.outcome),
     ).length,
     failed: errors.length + results.filter((result) => result.outcome === 'failed').length,
     results,
@@ -73,20 +71,34 @@ function nudgeBatchSummary(
 const issueMoveProperties = {
   issueId: { type: 'string' },
   to: { type: 'string', description: 'Target board status key (free transition)' },
-  assigneeActorId: {
-    type: 'string',
-    description: 'Canonical actor id from org_directory (person or agent).',
-  },
-  assigneeAgentId: {
-    type: 'string',
-    description: 'Deprecated alias for an agent assignee; mapped to the agent actor.',
-  },
+  assigneeActorId: { type: 'string', description: 'Canonical actor id from org_directory.' },
+  assigneeAgentId: { type: 'string', description: 'Deprecated agent assignee alias.' },
   comment: { type: 'string' },
 };
-const issueCommentProperties = {
-  issueId: { type: 'string' },
-  body: { type: 'string' },
-};
+const issueCommentProperties = { issueId: { type: 'string' }, body: { type: 'string' } };
+const ISSUE_GET_INCLUDE_SOURCE =
+  'comments subtasks dependencies dependents attachments rules escalation lastEscalation scriptRuns workflowRuns next dispatch';
+export const ISSUE_GET_INCLUDE_TOKENS = ISSUE_GET_INCLUDE_SOURCE.split(' ');
+function isIssueGetIncludeToken(value: unknown): value is string {
+  return typeof value === 'string' && ISSUE_GET_INCLUDE_TOKENS.includes(value);
+}
+function projectIssueDetail(detail: IssueDetail, include: string[]) {
+  const selected = new Set(include);
+  const { next, dispatch, ...core } = detail.issue;
+  const issue = {
+    ...core,
+    ...(selected.has('next') ? { next } : {}),
+    ...(selected.has('dispatch') ? { dispatch } : {}),
+  };
+  return {
+    issue,
+    ...Object.fromEntries(
+      include
+        .filter((token) => !['next', 'dispatch'].includes(token) && token in detail)
+        .map((token) => [token, detail[token as keyof IssueDetail]]),
+    ),
+  };
+}
 export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[] {
   const moveInput = (
     entry: Pick<IssueMoveEntry, 'to' | 'assigneeActorId' | 'assigneeAgentId'>,
@@ -202,10 +214,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
         'Force a fresh dispatch attempt on an issue in a started status (clears blockedReason/retryAt on success); defaults to the current assignee or the column rule agent, optional agentId override. As an explicit action it lifts the per-status run cap once and may bypass a settled failed script gate, but a running or unhandled script gate still returns the issue blocked with blockedReason. Errors if the status is not started or an execution is already active, including a run still waiting in the concurrency queue. Use to retry a suppressed/busy card without moving it.',
       input: {
         type: 'object',
-        properties: {
-          issueId: { type: 'string' },
-          agentId: { type: 'string' },
-        },
+        properties: { issueId: { type: 'string' }, agentId: { type: 'string' } },
         required: ['issueId'],
       },
       execute: async (raw) =>
@@ -223,10 +232,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
         properties: {
           issueId: { type: 'string' },
           issueIds: { type: 'array', items: { type: 'string' } },
-          archived: {
-            type: 'boolean',
-            description: 'true (default) archives, false restores the issue to the board',
-          },
+          archived: { type: 'boolean', description: 'true archives (default); false restores.' },
         },
       },
       execute: async (raw) =>
@@ -255,28 +261,45 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
     tool('issue_get', {
       group: 'issues',
       description:
-        'Full issue view: comments, subtasks, dependencies/dependents, attachments, board rules and recent scriptRuns (script step runs with status, outcome, verdict, exitCode, durationMs, summary, diagnostics, output tails, cwd, matchedRuleId and handledAt) and, when present, workflowRuns (workflow steps or card runs with workflowId, workflowVersion, runId, phase, status, outcome, verdict, result, error, matchedRuleId and handledAt; limit 20). assignee is {id, kind, displayName}; assigneeAgentId is a derived compatibility alias. dispatch is {kind:"agent"|"human"|"none"}; an agent dispatch carries state queued/running/needs_input/waiting/handoff/blocked/failed/idle and runId (handoff: the active run moved the card, runId null). Also returns attemptsByStatus, attemptsByAssignee, lastRun (outcome, stopReason, verdict|null), inStatusSince, clientKey, escalation (applicable status_aged watchdog, null while open blockers), lastEscalation (most recent watchdog event or null), fireTrail (dispatch attempts), launchPreview.ruleId, reason (closed inactivity code) and next: onSettle (settle rules matching the current column with targetStatusKey, verdicts|null, noVerdict and assignee; non-null targetStatusKey means the platform moves the card on settle), onStatusEntry (rules for entering the current or chosen statusKey), watchdog and cap. Pass statusKey to project next.onStatusEntry for that status. Field meanings and the standing-card decision table: load the issue-ops skill.',
+        'Full issue view: comments, subtasks, dependencies/dependents, attachments, board rules and recent scriptRuns (script step runs with status, outcome, verdict, exitCode, durationMs, summary, diagnostics, output tails, cwd, matchedRuleId and handledAt) and, when present, workflowRuns (workflow steps or card runs with workflowId, workflowVersion, runId, phase, status, outcome, verdict, result, error, matchedRuleId and handledAt; limit 20). assignee is {id, kind, displayName}; assigneeAgentId is a derived compatibility alias. dispatch is {kind:"agent"|"human"|"none"}; an agent dispatch carries state queued/running/needs_input/waiting/handoff/blocked/failed/idle and runId (handoff: the active run moved the card, runId null). Also returns attemptsByStatus, attemptsByAssignee, lastRun (outcome, stopReason, verdict|null), inStatusSince, clientKey, escalation (applicable status_aged watchdog, null while open blockers), lastEscalation (most recent watchdog event or null), fireTrail (dispatch attempts), launchPreview.ruleId, reason (closed inactivity code) and next: onSettle (settle rules matching the current column with targetStatusKey, verdicts|null, noVerdict and assignee; non-null targetStatusKey means the platform moves the card on settle), onStatusEntry (rules for entering the current or chosen statusKey), watchdog and cap. Pass statusKey to project next.onStatusEntry for that status. Optional include (comments, subtasks, dependencies, dependents, attachments, rules, escalation, lastEscalation, scriptRuns, workflowRuns, next, dispatch) projects the response: only the selected top-level sections are returned, and next/dispatch are stripped from issue unless listed; empty include returns the core issue only; omitted include returns the full detail unchanged. Field meanings and the standing-card decision table: load the issue-ops skill.',
       input: {
         type: 'object',
         properties: {
           issueId: { type: 'string' },
           statusKey: {
             type: 'string',
-            description:
-              'Optional: project next.onStatusEntry for entering this status instead of the current one (must exist on the board).',
+            description: 'Optional: project next.onStatusEntry for this status key.',
+          },
+          include: {
+            type: 'array',
+            items: { type: 'string', enum: ISSUE_GET_INCLUDE_TOKENS },
+            description: 'Optional projection; omit for the full detail.',
           },
         },
         required: ['issueId'],
+        additionalProperties: false,
       },
       execute: async (raw) =>
         runGuard(async () => {
           const scope = deps.resolveScope();
-          const input = raw as { issueId: string; statusKey?: string };
-          return await deps.issues.get(
+          const input = raw as { issueId: string; statusKey?: string; include?: unknown };
+          const requested = input.include;
+          if (
+            requested !== undefined &&
+            (!Array.isArray(requested) || !requested.every(isIssueGetIncludeToken))
+          ) {
+            return {
+              error: `issue_get: invalid include; valid tokens: ${ISSUE_GET_INCLUDE_TOKENS.join(', ')}`,
+            };
+          }
+          const detail = await deps.issues.get(
             scope,
             input.issueId,
             input.statusKey === undefined ? undefined : { statusKey: input.statusKey },
           );
+          return requested === undefined
+            ? detail
+            : projectIssueDetail(detail, [...new Set(requested as string[])]);
         }),
     }),
     tool('issue_comment', {

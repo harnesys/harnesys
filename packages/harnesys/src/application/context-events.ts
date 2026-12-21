@@ -191,13 +191,11 @@ export async function buildContextSnapshots(input: {
   agent: AgentDefinition;
   state: Record<string, unknown>;
   skills?: SkillRegistry;
-  skillsV2?: boolean;
   skillsEnabled?: boolean;
   toolRegistry: Map<string, ToolDefinition>;
 }): Promise<ContextSnapshot[]> {
   const { agent, state, skills, toolRegistry } = input;
   const skillsEnabled = input.skillsEnabled !== false;
-  const skillsV2 = input.skillsV2 === true;
   const snapshots: ContextSnapshot[] = [];
   const forced = skillsEnabled ? (agent.modeSkills ?? []) : [];
   const modeSkills = await loadDirectiveSkills(skills, forced);
@@ -210,35 +208,33 @@ export async function buildContextSnapshots(input: {
     text: modeText,
     hash: hashContext(modeText.length > 0 ? modeText : 'mode:none'),
   });
-  if (skillsV2) {
-    const forcedNames = new Set(agent.modeSkills ?? []);
-    const recommendedNames = (agent.skills ?? []).filter((name) => !forcedNames.has(name));
-    const recommended = skillsEnabled
-      ? await loadDirectiveSkills(skills, recommendedNames)
-      : { loaded: [], missing: [] };
-    const recommendedText =
-      recommended.loaded.length > 0
-        ? formatRecommendedSkills(recommended.loaded.map((skill) => ({ ...skill })))
-        : '';
-    snapshots.push({
-      kind: 'recommended_skills',
-      text: recommendedText,
-      hash: hashContext(recommendedText.length > 0 ? recommendedText : 'recommended:none'),
-    });
-    const loadedTools = Array.isArray(state.loadedTools)
-      ? (state.loadedTools as unknown[]).filter((name): name is string => typeof name === 'string')
-      : [];
-    const resolved = agent.tools ?? [...toolRegistry.keys()];
-    const progressive = resolveProgressiveTools(resolved, toolRegistry, loadedTools);
-    const deferredText = formatDeferredSummary(progressive.deferredPending, toolRegistry).replace(
-      'not loaded in this run',
-      'not loaded at context snapshot',
-    );
-    snapshots.push({
-      kind: 'deferred_tools',
-      text: deferredText,
-      hash: hashContext(deferredText.length > 0 ? deferredText : 'deferred:none'),
-    });
-  }
+  const forcedNames = new Set(agent.modeSkills ?? []);
+  const recommendedNames = (agent.skills ?? []).filter((name) => !forcedNames.has(name));
+  const recommended = skillsEnabled
+    ? await loadDirectiveSkills(skills, recommendedNames)
+    : { loaded: [], missing: [] };
+  const recommendedText =
+    recommended.loaded.length > 0
+      ? formatRecommendedSkills(recommended.loaded.map((skill) => ({ ...skill })))
+      : '';
+  snapshots.push({
+    kind: 'recommended_skills',
+    text: recommendedText,
+    hash: hashContext(recommendedText.length > 0 ? recommendedText : 'recommended:none'),
+  });
+  const loadedTools = Array.isArray(state.loadedTools)
+    ? (state.loadedTools as unknown[]).filter((name): name is string => typeof name === 'string')
+    : [];
+  const resolved = agent.tools ?? [...toolRegistry.keys()];
+  const progressive = resolveProgressiveTools(resolved, toolRegistry, loadedTools);
+  const deferredText = formatDeferredSummary(progressive.deferredPending, toolRegistry).replace(
+    'not loaded in this run',
+    'not loaded at context snapshot',
+  );
+  snapshots.push({
+    kind: 'deferred_tools',
+    text: deferredText,
+    hash: hashContext(deferredText.length > 0 ? deferredText : 'deferred:none'),
+  });
   return snapshots;
 }

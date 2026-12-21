@@ -5,7 +5,12 @@ import { isOverrideDisabledReason, PACK_PREFIX } from './capability-explain.ts';
 import { resolveToolAlias } from './tool-aliases.ts';
 import { nearestToolNames } from './tool-name-suggest.ts';
 
-export const CORE_SERVICE_TOOLS: readonly string[] = ['load_tools', 'load_skill', 'Skill'];
+export const CORE_SERVICE_TOOLS: readonly string[] = [
+  'load_tools',
+  'load_skill',
+  'skills_list',
+  'Skill',
+];
 export const MODE_DISCOVERY_TOOLS: readonly string[] = ['modes_list'];
 export type ModeBindingSource = 'run' | Exclude<ModeSource, 'none'>;
 const HOST_RUN_CONTEXT_TOOLS: readonly string[] = ['threads_history'];

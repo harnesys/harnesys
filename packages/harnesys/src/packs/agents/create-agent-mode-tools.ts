@@ -99,7 +99,9 @@ async function createHandler(
   if ('error' in reason) {
     return reason;
   }
-  const parsed = parseModePatch(input, true, true);
+  const parsed = parseModePatch(input, true, true, {
+    allowedExtra: ['agentId', 'reason'],
+  });
   if ('error' in parsed) {
     return parsed;
   }
@@ -135,7 +137,9 @@ async function updateHandler(
   if ('error' in reason) {
     return reason;
   }
-  const parsed = parseModePatch(input, true);
+  const parsed = parseModePatch(input, true, false, {
+    allowedExtra: ['agentId', 'reason'],
+  });
   if ('error' in parsed) {
     return parsed;
   }
@@ -235,7 +239,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
       group: 'agents',
       sideEffect: 'write',
       description:
-        'Create a local execution mode on an agent. Define it by exact tool names from tools_catalog (strict subset of the agent tools; [] means no project tools, omit/null keeps every agent tool), not by packs. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. Returns the change-set result { changeId, status, effectiveFrom, note, diff, capabilityDelta }.',
+        'Create a local execution mode on an agent. Define it by exact tool names from tools_catalog (strict subset of the agent tools; [] means no project tools, omit/null keeps every agent tool), not by packs. Optional exposure maps exact tool names to direct|deferred and exposureDefault sets direct|deferred for the rest of the mode. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. Returns the change-set result { changeId, status, effectiveFrom, note, diff, capabilityDelta }.',
       input: {
         type: 'object',
         properties: {
@@ -254,7 +258,7 @@ export function createAgentModeTools(deps: CreateAgentsToolsParams): ToolDefinit
       group: 'agents',
       sideEffect: 'write',
       description:
-        'Update a local execution mode on an agent. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools, permissions null clears the map. Tools are exact names (strict subset), never packs. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. To move this thread to another mode instead of editing one, use modes_switch. Returns the change-set result.',
+        'Update a local execution mode on an agent. Only the passed fields change; tools null keeps every agent tool, tools [] removes all project tools, permissions null clears the map, exposure null clears per-tool exposure overrides, exposureDefault null clears the default exposure. Omitted fields keep their current values. Tools are exact names (strict subset), never packs. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Read modes_list first. To move this thread to another mode instead of editing one, use modes_switch. Returns the change-set result.',
       input: {
         type: 'object',
         properties: {

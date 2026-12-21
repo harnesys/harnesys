@@ -262,6 +262,7 @@ export async function runSingleToolCall(
       process: ctx.process,
       fileAccess: ctx.fileAccess,
       loadedTools: loadedToolsOf(ctx.state),
+      toolOutput: ctx.toolOutput,
     };
     const value = await def.execute(execArgs, toolCtx);
     const post = await emitHook(ctx.hooks, 'PostToolUse', {

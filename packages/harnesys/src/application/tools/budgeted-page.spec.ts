@@ -99,3 +99,13 @@ describe('buildBudgetedPage', () => {
     expect(last.nextOffset).toBeUndefined();
   });
 });
+
+describe('toolOutputBudget', () => {
+  test('uses resolved per-agent toolOutput maxChars with global fallback', async () => {
+    const { toolOutputBudget } = await import('./budgeted-page.ts');
+    const { DEFAULT_TOOL_OUTPUT_MAX_CHARS } = await import('../../constants.ts');
+    expect(toolOutputBudget(undefined)).toBe(DEFAULT_TOOL_OUTPUT_MAX_CHARS);
+    expect(toolOutputBudget({ toolOutput: { maxChars: 4321 } })).toBe(4321);
+    expect(toolOutputBudget({ toolOutput: { maxChars: 0 } })).toBe(DEFAULT_TOOL_OUTPUT_MAX_CHARS);
+  });
+});
