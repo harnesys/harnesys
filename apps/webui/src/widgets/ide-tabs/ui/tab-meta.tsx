@@ -1,3 +1,4 @@
+import { isTerminalWorkflowRunStatus } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import {
   FileDiffIcon,
@@ -19,7 +20,7 @@ import { type IdeTab, isValidPreviewPort } from '@/features/ide';
 import { resolveBoardIcon } from '@/features/manage-issues';
 import { useRunPhase } from '@/features/send-message';
 import { evalBenchesQuery } from '@/shared/api/eval-bench';
-import { workflowQuery } from '@/shared/api/workflows';
+import { workflowQuery, workflowRunsQuery } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { entityColorTintClass } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
@@ -56,7 +57,15 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
   if (tab.kind === 'eval') {
     return <FlaskConicalIcon className="size-3.5 shrink-0 opacity-70" />;
   }
-  if (tab.kind === 'workflows' || tab.kind === 'workflow') {
+  if (tab.kind === 'workflow' && tab.workflowId) {
+    return (
+      <>
+        <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />
+        <WorkflowTabRunningDot workflowId={tab.workflowId} />
+      </>
+    );
+  }
+  if (tab.kind === 'workflows') {
     return <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   if (tab.kind === 'terminal') {
@@ -93,6 +102,39 @@ function ThreadTabIcon({ threadId }: { threadId: string }) {
     return <AgentRecordAvatar agent={agent} title={agent.name} />;
   }
   return <MessageSquareIcon className="size-3.5 shrink-0 opacity-70" />;
+}
+function WorkflowTabRunningDot({ workflowId }: { workflowId: string }) {
+  const orgId = useOrgId() ?? '';
+  const enabled = orgId.length > 0 && workflowId.length > 0;
+  const query = useQuery({
+    ...workflowRunsQuery(orgId, { workflowId, limit: 20 }),
+    enabled,
+    staleTime: 15_000,
+  });
+  if (!enabled) {
+    return null;
+  }
+  const active = (query.data ?? []).find((run) => !isTerminalWorkflowRunStatus(run.status));
+  if (active === undefined) {
+    return null;
+  }
+  const tone =
+    active.status === 'running'
+      ? 'bg-live animate-pulse'
+      : active.status === 'waiting' || active.status === 'waiting_capacity'
+        ? 'bg-status-warn'
+        : active.status === 'paused'
+          ? 'bg-status-warn'
+          : 'bg-status-info';
+  return (
+    <span
+      data-testid={`tab-workflow-activity-${workflowId}`}
+      data-run-status={active.status}
+      title={`Workflow run is ${active.status}`}
+      aria-label={`Workflow run is ${active.status}`}
+      className={`inline-flex size-1.5 shrink-0 rounded-full ${tone}`}
+    />
+  );
 }
 export function ThreadRunningDot({ threadId }: { threadId: string }) {
   const phase = useRunPhase(threadId);

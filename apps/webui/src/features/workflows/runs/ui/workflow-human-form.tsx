@@ -166,7 +166,7 @@ export function WorkflowHumanForm({
         <div className="flex flex-col gap-1">
           <span className="font-medium text-sm">{localTask.payload.title}</span>
           {localTask.payload.prompt === undefined ? null : (
-            <p className="whitespace-pre-wrap text-muted-foreground text-xs">
+            <p className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-muted-foreground text-xs">
               {localTask.payload.prompt}
             </p>
           )}
@@ -197,7 +197,7 @@ export function WorkflowHumanForm({
         <div className="flex flex-col gap-1">
           <span className="font-medium text-sm">{localTask.payload.title}</span>
           {localTask.payload.prompt === undefined ? null : (
-            <p className="whitespace-pre-wrap text-muted-foreground text-xs">
+            <p className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-muted-foreground text-xs">
               {localTask.payload.prompt}
             </p>
           )}
@@ -256,7 +256,7 @@ export function WorkflowHumanForm({
       <div className="flex flex-col gap-1">
         <span className="font-medium text-sm">{localTask.payload.title}</span>
         {localTask.payload.prompt === undefined ? null : (
-          <p className="whitespace-pre-wrap text-muted-foreground text-xs">
+          <p className="max-h-48 overflow-auto whitespace-pre-wrap break-words text-muted-foreground text-xs">
             {localTask.payload.prompt}
           </p>
         )}

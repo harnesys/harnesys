@@ -57,8 +57,11 @@ export function workflowVersionLabel(definition: WorkflowDefinition): string {
   return 'unpublished';
 }
 
-export function workflowDefinitionMeta(definition: WorkflowDefinition): string {
-  const runs = definition.runCount ?? 0;
+export function workflowDefinitionMeta(
+  definition: WorkflowDefinition,
+  liveRunCount?: number,
+): string {
+  const runs = liveRunCount ?? definition.runCount ?? 0;
   const runText = `${runs} ${runs === 1 ? 'run' : 'runs'}`;
   return `${workflowVersionLabel(definition)} · ${runText}`;
 }

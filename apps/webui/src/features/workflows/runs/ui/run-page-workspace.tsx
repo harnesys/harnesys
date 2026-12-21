@@ -28,7 +28,12 @@ import {
   type RunGraphOverlayResult,
   type RunNodeMatch,
 } from '../model/run-overlays';
-import { type RunGraphScope, resolveRunGraphScope } from '../model/run-paths';
+import { type RunActiveNode } from '../model/run-active-node';
+import {
+  parseRunPathKey,
+  type RunGraphScope,
+  resolveRunGraphScope,
+} from '../model/run-paths';
 import { RunAmendmentDialog } from './run-amendment-dialog';
 import { RunForeachItemsPanel } from './run-foreach-items';
 import { RunGraphView } from './run-graph-view';
@@ -100,6 +105,35 @@ function selectedNodeOverlay(
   return selectedNodeId === null ? undefined : overlays.overlays[selectedNodeId];
 }
 
+function activeNodeFromLiveSteps(
+  graph: WorkflowGraph,
+  steps: readonly WorkflowStep[],
+): RunActiveNode | null {
+  for (const status of ['running', 'waiting', 'waiting_capacity'] as const) {
+    const matching = steps.filter((step) => step.status === status);
+    if (matching.length === 0) {
+      continue;
+    }
+    const ordered = [...matching].sort((left, right) =>
+      (right.startedAt ?? '').localeCompare(left.startedAt ?? ''),
+    );
+    for (const step of ordered) {
+      const segments = parseRunPathKey(step.pathKey);
+      for (let index = segments.length - 1; index >= 0; index -= 1) {
+        const nodeId = segments[index]?.nodeId;
+        if (nodeId !== undefined && graph.nodes.some((node) => node.id === nodeId)) {
+          return {
+            nodeId,
+            status: step.status,
+            kind: status === 'running' ? 'running' : 'waiting',
+          };
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function isDrillableSelected(graph: WorkflowGraph, selectedNodeId: string | null): boolean {
   const node = graph.nodes.find((entry) => entry.id === selectedNodeId);
   if (node === undefined) {
@@ -161,11 +195,16 @@ export function RunPageWorkspace({
     lockedEdgeIds: locks.lockedEdgeIds,
   });
   const containerView = resolveContainerView(spec, scope, drillPath, live.state.steps, now);
-  const activeNode = pickRunActiveNode({
+  const pickedActiveNode = pickRunActiveNode({
     graph: scope.graph,
     overlays: overlays.overlays,
     matches: overlays.matches,
   });
+  const activeNode =
+    pickedActiveNode !== null &&
+    (pickedActiveNode.kind === 'running' || pickedActiveNode.kind === 'waiting')
+      ? pickedActiveNode
+      : (activeNodeFromLiveSteps(scope.graph, live.state.steps) ?? pickedActiveNode);
   const activeNodeSource =
     activeNode === null ? null : (findWorkflowNode(scope.graph, activeNode.nodeId) ?? null);
   const activeNodeLabel = activeNodeSource === null ? null : workflowNodeLabel(activeNodeSource);

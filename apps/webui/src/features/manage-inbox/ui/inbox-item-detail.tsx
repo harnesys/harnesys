@@ -141,10 +141,12 @@ export function InboxItemDetail({
       <div className="mt-5 flex flex-col gap-5">
         <WorkflowHumanTaskHost orgId={orgId} item={item} />
         {item.text.trim() ? (
-          <Markdown
-            text={item.text}
-            className="px-0 text-[13.5px] text-foreground/90 leading-relaxed"
-          />
+          <div className="max-h-64 overflow-auto pr-1">
+            <Markdown
+              text={item.text}
+              className="px-0 text-[13.5px] text-foreground/90 leading-relaxed"
+            />
+          </div>
         ) : null}
         {item.fields.length > 0 ? (
           <div data-testid="inbox-event-fields">

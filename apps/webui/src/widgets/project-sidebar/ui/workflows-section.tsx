@@ -40,13 +40,14 @@ export function WorkflowsSection({
   const runsQuery = useQuery({
     queryKey: [...workflowRunsQueryKey(orgId), 'sidebar'],
     queryFn: () => listWorkflowRuns(orgId, { limit: 100 }),
-    enabled: Boolean(orgId) && mode === 'runs',
+    enabled: Boolean(orgId),
   });
   useWorkflowRunsWatch(orgId);
   const definitions = (definitionsQuery.data ?? []).filter(
     (definition) => definition.status !== 'archived',
   );
-  const runs = filterWorkflowRuns(runsQuery.data ?? [], { query });
+  const allRuns = runsQuery.data ?? [];
+  const runs = filterWorkflowRuns(allRuns, { query });
   const openDefinition = (definition: WorkflowDefinition) => {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
@@ -86,6 +87,7 @@ export function WorkflowsSection({
           error={definitionsQuery.isError}
           total={definitions.length}
           definitions={definitions}
+          runs={allRuns}
           query={query}
           activeWorkflowId={activeWorkflowId}
           onClear={() => setQuery('workflows', '')}

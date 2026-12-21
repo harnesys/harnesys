@@ -1,9 +1,4 @@
-import {
-  type OnMoveStart,
-  ReactFlowProvider,
-  useNodesInitialized,
-  useReactFlow,
-} from '@xyflow/react';
+import { type OnMoveStart, ReactFlowProvider, useReactFlow } from '@xyflow/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   estimateWorkflowNodeSize,
@@ -72,9 +67,10 @@ function RunGraphCanvasInner({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<RunGraphViewportSize>({ width: 0, height: 0 });
   const [ready, setReady] = useState(false);
-  const nodesInitialized = useNodesInitialized();
   const sizeRef = useRef(size);
   sizeRef.current = size;
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
   const activeRef = useRef(activeNode);
   activeRef.current = activeNode;
   const userInteractedRef = useRef(false);
@@ -113,7 +109,7 @@ function RunGraphCanvasInner({
       if (container.width <= 0 || container.height <= 0) {
         return false;
       }
-      const rects = viewportRectsOf(flow.getNodes());
+      const rects = viewportRectsOf(nodesRef.current);
       const bounds = computeRunGraphBounds(rects.map((entry) => entry.rect));
       if (bounds === null) {
         return false;
@@ -149,14 +145,12 @@ function RunGraphCanvasInner({
     [applyViewport, flow],
   );
 
-  // Initial viewport waits for both the measured container and measured nodes,
-  // then re-centers on a container resize only until the user moves the camera.
+  // Initial viewport uses the known layout positions as soon as the container
+  // is measured, so it does not depend on React Flow's measurement lifecycle.
+  const hasNodes = nodes.length > 0;
   useEffect(() => {
-    if (!nodesInitialized) {
-      return;
-    }
     const container = size;
-    if (container.width <= 0 || container.height <= 0) {
+    if (!hasNodes || container.width <= 0 || container.height <= 0) {
       return;
     }
     if (!initializedRef.current) {
@@ -165,7 +159,10 @@ function RunGraphCanvasInner({
       previousSizeRef.current = container;
       setReady(true);
       applyCamera('readable-fit', 0);
-      return;
+      const frame = requestAnimationFrame(() => {
+        applyCamera('readable-fit', 0);
+      });
+      return () => cancelAnimationFrame(frame);
     }
     const previous = previousSizeRef.current;
     if (previous.width === container.width && previous.height === container.height) {
@@ -175,7 +172,7 @@ function RunGraphCanvasInner({
     if (!userInteractedRef.current) {
       applyCamera('readable-fit', 0);
     }
-  }, [nodesInitialized, size, applyCamera]);
+  }, [hasNodes, size, applyCamera]);
 
   // Live step updates keep the camera still unless the active node itself
   // changes while the user has not manually panned/zoomed the canvas.

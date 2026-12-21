@@ -5,10 +5,30 @@ import { listWorkflowHumanTasks } from '@/shared/api/workflows';
 import { Spinner } from '@/shared/ui/spinner';
 import { pickWorkflowHumanTask, workflowHumanTaskIdFromItem } from '../model/inbox-navigation';
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function runIdOfItem(item: InboxItem): string | null {
+  for (const field of item.fields) {
+    if (field.label.toLowerCase() === 'run') {
+      const value = field.value.trim();
+      if (UUID_PATTERN.test(value)) {
+        return value;
+      }
+    }
+  }
+  if (item.sourceKind === 'workflow_run' && item.sourceId !== null) {
+    const taskId = workflowHumanTaskIdFromItem(item);
+    if (taskId === null || item.sourceId !== taskId) {
+      return item.sourceId;
+    }
+  }
+  return null;
+}
+
 async function resolveHumanTask(orgId: string, item: InboxItem): Promise<WorkflowHumanTask | null> {
   const attempts: (() => Promise<WorkflowHumanTask[]>)[] = [];
-  if (item.sourceKind === 'workflow_run' && item.sourceId !== null) {
-    const runId = item.sourceId;
+  const runId = runIdOfItem(item);
+  if (runId !== null) {
     attempts.push(() => listWorkflowHumanTasks(orgId, { runId, limit: 100 }));
   }
   attempts.push(() => listWorkflowHumanTasks(orgId, { limit: 100 }));
@@ -23,7 +43,8 @@ async function resolveHumanTask(orgId: string, item: InboxItem): Promise<Workflo
 }
 
 export function WorkflowHumanTaskHost({ orgId, item }: { orgId: string; item: InboxItem }) {
-  const enabled = item.kind === 'workflow' && orgId.length > 0;
+  const taskId = workflowHumanTaskIdFromItem(item);
+  const enabled = item.kind === 'workflow' && taskId !== null && orgId.length > 0;
   const query = useQuery({
     queryKey: [
       'workflow-human-tasks',
@@ -32,13 +53,13 @@ export function WorkflowHumanTaskHost({ orgId, item }: { orgId: string; item: In
       item.id,
       item.sourceKind ?? '',
       item.sourceId ?? '',
-      workflowHumanTaskIdFromItem(item) ?? '',
+      taskId,
     ],
     queryFn: () => resolveHumanTask(orgId, item),
     enabled,
     retry: false,
   });
-  if (item.kind !== 'workflow') {
+  if (item.kind !== 'workflow' || taskId === null) {
     return null;
   }
   if (query.isPending && enabled) {
