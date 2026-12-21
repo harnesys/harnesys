@@ -21,6 +21,22 @@ describe('validateToolInput', () => {
     expect(validateToolInput(schema, { a: 'x' }).ok).toBe(false);
   });
 
+  test('separately cloned schemas with the same $id validate without duplicate-id errors', () => {
+    const schema = (id: string) => ({
+      $id: id,
+      type: 'object',
+      properties: { value: { type: 'string' } },
+      required: ['value'],
+    });
+    for (const id of ['urn:test:tools:draft07', 'urn:test:tools:draft2020']) {
+      const first = schema(id);
+      const second = schema(id);
+      expect(validateToolInput(first, { value: 'a' })).toEqual({ ok: true });
+      expect(validateToolInput(second, { value: 'b' })).toEqual({ ok: true });
+      expect(validateToolInput(schema(id), { value: 1 }).ok).toBe(false);
+    }
+  });
+
   test('draft 2020-12 dialect from MCP servers does not throw', () => {
     const schema = {
       $schema: 'https://json-schema.org/draft/2020-12/schema',

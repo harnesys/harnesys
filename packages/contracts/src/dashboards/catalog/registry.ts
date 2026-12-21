@@ -1,6 +1,7 @@
 import { agentsCatalogEntry } from './agents.ts';
 import { approvalsCatalogEntry } from './approvals.ts';
 import { automationsCatalogEntry } from './automations.ts';
+import { boardsCatalogEntry } from './boards.ts';
 import { dashboardsCatalogEntry } from './dashboards.ts';
 import type { CatalogEntry } from './define.ts';
 import { issueEscalationCatalogEntry } from './issue-escalation.ts';
@@ -11,12 +12,15 @@ import { terminalsCatalogEntry } from './terminals.ts';
 import { threadsCatalogEntry } from './threads.ts';
 import { usageCatalogEntry } from './usage.ts';
 import { usageRunsCatalogEntry } from './usage-runs.ts';
+import { workflowRunsCatalogEntry } from './workflow-runs.ts';
+import { workflowsCatalogEntry } from './workflows.ts';
 
 export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
   threadsCatalogEntry,
   approvalsCatalogEntry,
   agentsCatalogEntry,
   automationsCatalogEntry,
+  boardsCatalogEntry,
   issuesCatalogEntry,
   issueEscalationCatalogEntry,
   sourcesCatalogEntry,
@@ -25,4 +29,6 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
   dashboardsCatalogEntry,
   usageCatalogEntry,
   usageRunsCatalogEntry,
+  workflowsCatalogEntry,
+  workflowRunsCatalogEntry,
 ];

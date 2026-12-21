@@ -182,6 +182,50 @@ Query: none
 | `items[].archivedAt` | string \| null |
 | `items[].updatedAt` | string |
 
+## boards — Boards
+
+GET /orgs/:orgId/boards
+
+Issue boards with statuses, rules, owning unit and run limits.
+
+Invalidated by: `desk`
+Query: none
+
+| Response path | Type |
+|---|---|
+| `items` | array of object |
+| `items[].id` | string |
+| `items[].name` | string |
+| `items[].description` | string |
+| `items[].color` | string |
+| `items[].icon` | string |
+| `items[].departmentId` | string \| null |
+| `items[].status` | "active" \| "archived" |
+| `items[].archivedAt` | string \| null |
+| `items[].createdAt` | string |
+| `items[].updatedAt` | string |
+| `items[].statuses` | array of object |
+| `items[].statuses[].key` | string |
+| `items[].statuses[].label` | string |
+| `items[].statuses[].category` | "backlog" \| "started" \| "finished" \| "cancelled" |
+| `items[].statuses[].order` | integer |
+| `items[].statuses[].color` | string |
+| `items[].statuses[].isEntry` | boolean |
+| `items[].statuses[].maxRunsPerStatus` | integer \| null |
+| `items[].statuses[].maxConcurrentRuns` | integer \| null |
+| `items[].statuses[].attempts` | integer |
+| `items[].rules` | array of object |
+| `items[].rules[].id` | string |
+| `items[].rules[].name` | string |
+| `items[].rules[].trigger` | object |
+| `items[].rules[].conditions` | array of object |
+| `items[].rules[].guards` | array of object |
+| `items[].rules[].actions` | array of object |
+| `items[].rules[].position` | integer |
+| `items[].rules[].enabled` | boolean |
+| `items[].maxRunsPerStatus` | integer |
+| `items[].maxConcurrentRuns` | integer \| null |
+
 ## dashboards — Dashboards
 
 GET /orgs/:orgId/dashboards
@@ -758,3 +802,202 @@ Query:
 | `totals.calls` | number |
 | `totals.runs` | number |
 | `rowsTotal` | number |
+
+## workflow-runs — Workflow runs
+
+GET /orgs/:orgId/workflow-runs
+
+Workflow runs with status, origin, timing and usage.
+
+Invalidated by: `workflow-runs`
+Query:
+- `workflowId` — string (optional)
+- `status` — "queued" | "running" | "waiting" | "waiting_capacity" | "paused" | "completed" | "failed" | "cancelled" | "timeout" (optional)
+- `origin` — "ui" | "thread" | "issue" | "board_rule" | "schedule" | "webhook" | "event" | "api" | "subflow" (optional)
+- `rootOnly` — "true" | "false" (optional)
+- `limit` — integer (optional)
+- `cursor` — string (optional)
+
+| Response path | Type |
+|---|---|
+| `items` | array of object |
+| `items[].id` | string |
+| `items[].orgId` | string |
+| `items[].definitionId` | string |
+| `items[].versionId` | string |
+| `items[].definitionName` | string |
+| `items[].versionNumber` | integer |
+| `items[].currentAmendmentId` | string \| null |
+| `items[].origin` | "ui" \| "thread" \| "issue" \| "board_rule" \| "schedule" \| "webhook" \| "event" \| "api" \| "subflow" |
+| `items[].originRef` | object |
+| `items[].originRef.threadId` | string |
+| `items[].originRef.messageId` | string |
+| `items[].originRef.issueId` | string |
+| `items[].originRef.boardId` | string |
+| `items[].originRef.ruleId` | string |
+| `items[].originRef.step` | string |
+| `items[].originRef.triggerKind` | string |
+| `items[].originRef.fireId` | string |
+| `items[].originRef.scheduleId` | string |
+| `items[].originRef.webhookId` | string |
+| `items[].originRef.parentRunId` | string |
+| `items[].originRef.parentStepPath` | string |
+| `items[].initiator` | object \| null |
+| `items[].initiator.id` | string |
+| `items[].initiator.agentId` | string \| null |
+| `items[].initiator.kind` | "user" \| "agent" |
+| `items[].initiator.displayName` | string |
+| `items[].initiator.handle` | string \| null |
+| `items[].initiator.avatar` | string \| null |
+| `items[].initiator.color` | string \| null |
+| `items[].initiator.status` | "active" \| "inactive" \| "departed" |
+| `items[].status` | "queued" \| "running" \| "waiting" \| "waiting_capacity" \| "paused" \| "completed" \| "failed" \| "cancelled" \| "timeout" |
+| `items[].outcome` | "completed" \| "failed" \| "cancelled" \| "timeout" \| null |
+| `items[].inputs` | any |
+| `items[].outputs` | any \| null |
+| `items[].verdict` | string \| null |
+| `items[].budget` | object |
+| `items[].budget.maxAgentCalls` | integer |
+| `items[].budget.maxSteps` | integer |
+| `items[].budget.maxTokens` | integer |
+| `items[].budget.maxCostUsd` | number |
+| `items[].budget.deadlineMs` | integer |
+| `items[].budget.onExhaustion` | "ask" \| "error" \| "close" |
+| `items[].usage` | object |
+| `items[].usage.usd` | number |
+| `items[].usage.tokens` | integer |
+| `items[].usage.steps` | integer |
+| `items[].usage.agentCalls` | integer |
+| `items[].usage.cacheReadTokens` | integer |
+| `items[].usage.cacheWriteTokens` | integer |
+| `items[].parentRunId` | string \| null |
+| `items[].parentStepPath` | string \| null |
+| `items[].idempotencyKey` | string \| null |
+| `items[].stopReason` | "user-stop" \| "user-cancel" \| "deadline" \| "budget-exhausted" \| "step-error" \| "subflow-error" \| "parent-cancelled" \| "capacity-timeout" \| "issue-inactive" \| "policy-denied" \| "amendment-conflict" \| null |
+| `items[].errorCode` | "workspace_unavailable" \| "agent_failed" \| "agent_stalled" \| "agent_invalid_output" \| "schema_repair_exhausted" \| "script_failed" \| "script_timeout" \| "vault_secret_missing" \| "transform_failed" \| "transform_timeout" \| "decision_failed" \| "decision_timeout" \| "branch_no_match" \| "subflow_failed" \| "subflow_depth_exceeded" \| "human_timeout" \| "wait_timeout" \| "issue_op_failed" \| "notify_failed" \| "indeterminate" \| "limit_max_items" \| "limit_max_agent_calls" \| "limit_max_concurrent_agents" \| "budget_max_cost" \| "budget_max_tokens" \| "budget_max_steps" \| "deadline_exceeded" \| "capacity_unavailable" \| "cancelled" \| "workflow_not_found" \| "version_not_published" \| "policy_denied" \| "internal_error" \| string \| null |
+| `items[].error` | object \| null |
+| `items[].error.code` | "workspace_unavailable" \| "agent_failed" \| "agent_stalled" \| "agent_invalid_output" \| "schema_repair_exhausted" \| "script_failed" \| "script_timeout" \| "vault_secret_missing" \| "transform_failed" \| "transform_timeout" \| "decision_failed" \| "decision_timeout" \| "branch_no_match" \| "subflow_failed" \| "subflow_depth_exceeded" \| "human_timeout" \| "wait_timeout" \| "issue_op_failed" \| "notify_failed" \| "indeterminate" \| "limit_max_items" \| "limit_max_agent_calls" \| "limit_max_concurrent_agents" \| "budget_max_cost" \| "budget_max_tokens" \| "budget_max_steps" \| "deadline_exceeded" \| "capacity_unavailable" \| "cancelled" \| "workflow_not_found" \| "version_not_published" \| "policy_denied" \| "internal_error" \| string |
+| `items[].error.message` | string |
+| `items[].error.nodeId` | string |
+| `items[].error.pathKey` | string |
+| `items[].error.details` | any |
+| `items[].waitingReason` | string \| null |
+| `items[].createdAt` | string |
+| `items[].startedAt` | string \| null |
+| `items[].settledAt` | string \| null |
+| `nextCursor` | string \| null |
+
+## workflows — Workflows
+
+GET /orgs/:orgId/workflows
+
+Workflow definitions with status, versions, run counts and specs.
+
+Invalidated by: `workflows`
+Query:
+- `query` — string (optional)
+- `tag` — string (optional)
+- `status` — "draft" | "active" | "archived" (optional)
+
+| Response path | Type |
+|---|---|
+| `items` | array of object |
+| `items[].id` | string |
+| `items[].orgId` | string |
+| `items[].slug` | string |
+| `items[].name` | string |
+| `items[].description` | string |
+| `items[].tags` | array of string |
+| `items[].status` | "draft" \| "active" \| "archived" |
+| `items[].activeVersionId` | string \| null |
+| `items[].draftVersionId` | string \| null |
+| `items[].latestVersionNumber` | integer \| null |
+| `items[].versionCount` | integer |
+| `items[].runCount` | integer |
+| `items[].activeVersion` | object \| null |
+| `items[].activeVersion.id` | string |
+| `items[].activeVersion.definitionId` | string |
+| `items[].activeVersion.versionNumber` | integer |
+| `items[].activeVersion.status` | "draft" \| "published" |
+| `items[].activeVersion.spec` | object |
+| `items[].activeVersion.spec.schemaVersion` | number |
+| `items[].activeVersion.spec.meta` | object |
+| `items[].activeVersion.spec.inputs` | boolean \| object |
+| `items[].activeVersion.spec.outputs` | boolean \| object |
+| `items[].activeVersion.spec.phases` | array of object |
+| `items[].activeVersion.spec.graph` | object |
+| `items[].activeVersion.spec.budget` | object |
+| `items[].activeVersion.inputSchema` | boolean \| object |
+| `items[].activeVersion.outputSchema` | boolean \| object |
+| `items[].activeVersion.capabilities` | object |
+| `items[].activeVersion.capabilities.agents` | array of object |
+| `items[].activeVersion.capabilities.tools` | array of string |
+| `items[].activeVersion.capabilities.usesScripts` | boolean |
+| `items[].activeVersion.capabilities.usesIssueOps` | boolean |
+| `items[].activeVersion.capabilities.usesNotify` | boolean |
+| `items[].activeVersion.capabilities.usesHuman` | boolean |
+| `items[].activeVersion.capabilities.usesWorktrees` | boolean |
+| `items[].activeVersion.capabilities.usesSubflows` | boolean |
+| `items[].activeVersion.capabilities.subflowWorkflowIds` | array of string |
+| `items[].activeVersion.contentHash` | string |
+| `items[].activeVersion.changeNote` | string |
+| `items[].activeVersion.publishedAt` | string \| null |
+| `items[].activeVersion.publishedBy` | object \| null |
+| `items[].activeVersion.publishedBy.id` | string |
+| `items[].activeVersion.publishedBy.agentId` | string \| null |
+| `items[].activeVersion.publishedBy.kind` | "user" \| "agent" |
+| `items[].activeVersion.publishedBy.displayName` | string |
+| `items[].activeVersion.publishedBy.handle` | string \| null |
+| `items[].activeVersion.publishedBy.avatar` | string \| null |
+| `items[].activeVersion.publishedBy.color` | string \| null |
+| `items[].activeVersion.publishedBy.status` | "active" \| "inactive" \| "departed" |
+| `items[].activeVersion.createdAt` | string |
+| `items[].draft` | object \| null |
+| `items[].draft.id` | string |
+| `items[].draft.definitionId` | string |
+| `items[].draft.versionNumber` | integer |
+| `items[].draft.status` | "draft" \| "published" |
+| `items[].draft.spec` | object |
+| `items[].draft.spec.schemaVersion` | number |
+| `items[].draft.spec.meta` | object |
+| `items[].draft.spec.inputs` | boolean \| object |
+| `items[].draft.spec.outputs` | boolean \| object |
+| `items[].draft.spec.phases` | array of object |
+| `items[].draft.spec.graph` | object |
+| `items[].draft.spec.budget` | object |
+| `items[].draft.inputSchema` | boolean \| object |
+| `items[].draft.outputSchema` | boolean \| object |
+| `items[].draft.capabilities` | object |
+| `items[].draft.capabilities.agents` | array of object |
+| `items[].draft.capabilities.tools` | array of string |
+| `items[].draft.capabilities.usesScripts` | boolean |
+| `items[].draft.capabilities.usesIssueOps` | boolean |
+| `items[].draft.capabilities.usesNotify` | boolean |
+| `items[].draft.capabilities.usesHuman` | boolean |
+| `items[].draft.capabilities.usesWorktrees` | boolean |
+| `items[].draft.capabilities.usesSubflows` | boolean |
+| `items[].draft.capabilities.subflowWorkflowIds` | array of string |
+| `items[].draft.contentHash` | string |
+| `items[].draft.changeNote` | string |
+| `items[].draft.publishedAt` | string \| null |
+| `items[].draft.publishedBy` | object \| null |
+| `items[].draft.publishedBy.id` | string |
+| `items[].draft.publishedBy.agentId` | string \| null |
+| `items[].draft.publishedBy.kind` | "user" \| "agent" |
+| `items[].draft.publishedBy.displayName` | string |
+| `items[].draft.publishedBy.handle` | string \| null |
+| `items[].draft.publishedBy.avatar` | string \| null |
+| `items[].draft.publishedBy.color` | string \| null |
+| `items[].draft.publishedBy.status` | "active" \| "inactive" \| "departed" |
+| `items[].draft.createdAt` | string |
+| `items[].createdBy` | object \| null |
+| `items[].createdBy.id` | string |
+| `items[].createdBy.agentId` | string \| null |
+| `items[].createdBy.kind` | "user" \| "agent" |
+| `items[].createdBy.displayName` | string |
+| `items[].createdBy.handle` | string \| null |
+| `items[].createdBy.avatar` | string \| null |
+| `items[].createdBy.color` | string \| null |
+| `items[].createdBy.status` | "active" \| "inactive" \| "departed" |
+| `items[].createdAt` | string |
+| `items[].updatedAt` | string |

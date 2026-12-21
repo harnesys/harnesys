@@ -99,7 +99,7 @@ Rules the guard enforces:
 | `interval` | external sources only, `intervalSeconds` 30-3600; the server rejects `interval` on an `orgApi` source |
 | `onEvent` | refetch when one of `topics` arrives on `events/watch`, with a 1 s trailing debounce; allowed on both source kinds |
 
-Topics worth subscribing to: `desk`, `approval`, `terminal`, `fleet-changed`, `automations-changed`, `source-change`, `git-summary`, `git-file-status`, `thread-error`, `skills-changed`, `dashboards.changed`. The catalog lists the topics that invalidate each entry.
+Topics worth subscribing to: `desk`, `approval`, `terminal`, `fleet-changed`, `automations-changed`, `source-change`, `git-summary`, `git-file-status`, `thread-error`, `skills-changed`, `dashboards.changed`, `workflows`, `workflow-runs`. The catalog lists the topics that invalidate each entry.
 
 ## Worked example
 

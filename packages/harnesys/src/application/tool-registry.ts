@@ -12,8 +12,11 @@ import {
   toolAllowlistOf,
 } from './tool-availability.ts';
 
-const ajv2020 = new Ajv2020({ strict: false, allErrors: true });
-const ajvDraft07 = new Ajv({ strict: false, allErrors: true });
+// Tool schemas generated from contracts carry stable `$id`s and are cloned per
+// pack instantiation. Do not register them in Ajv's global schema map by id, or
+// validating a second copy throws "schema with key or id ... already exists".
+const ajv2020 = new Ajv2020({ strict: false, allErrors: true, addUsedSchema: false });
+const ajvDraft07 = new Ajv({ strict: false, allErrors: true, addUsedSchema: false });
 const MAX_ERROR_LINES = 12;
 const MAX_ARMS = 6;
 const MAX_RECEIVED_KEYS = 8;

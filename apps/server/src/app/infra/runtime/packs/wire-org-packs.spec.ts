@@ -138,6 +138,25 @@ describe('wireOrgPacks', () => {
     }
   });
 
+  test('orgPackInputs keeps generated source paths when raw source tools are supplied', () => {
+    const providers = new MemoryProviders();
+    const models = new MemoryModels();
+    const inputs = orgPackInputs({
+      orgId: 'org-1',
+      logger: new RecordingLogger(),
+      agents: new MemoryAgents(),
+      providers,
+      models,
+      catalog: new ModelCatalog('org-1', providers, models),
+      layout: {} as HostFsLayoutPort,
+      sources: new FakeSources(),
+      materializations: {} as never,
+      worktrees: {} as never,
+      sourcesPack: {} as OrgSourcesDeps,
+    } as never);
+    expect(inputs.sourcesPack?.paths).toBeDefined();
+  });
+
   test('postgres deps register memory packs and omit manager and knowledge packs', () => {
     const names = wireOrgPackNames({
       threads: {} as never,

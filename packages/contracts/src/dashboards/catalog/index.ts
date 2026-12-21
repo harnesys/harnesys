@@ -1,6 +1,7 @@
 export { agentsCatalogEntry } from './agents.ts';
 export { approvalsCatalogEntry } from './approvals.ts';
 export { automationsCatalogEntry } from './automations.ts';
+export { boardsCatalogEntry } from './boards.ts';
 export { dashboardsCatalogEntry } from './dashboards.ts';
 export type { CatalogEntry, CatalogMethod } from './define.ts';
 export { defineCatalogEntry } from './define.ts';
@@ -15,3 +16,5 @@ export { type TerminalSession, TerminalSessionSchema, terminalsCatalogEntry } fr
 export { threadsCatalogEntry } from './threads.ts';
 export { usageCatalogEntry } from './usage.ts';
 export { usageRunsCatalogEntry } from './usage-runs.ts';
+export { workflowRunsCatalogEntry } from './workflow-runs.ts';
+export { workflowsCatalogEntry } from './workflows.ts';
