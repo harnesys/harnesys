@@ -30,9 +30,7 @@ import {
 } from '../../../../domain/workflow/run/workflow-decision.port.ts';
 import { buildWorkflowDecisionState } from './workflow-decision-state.ts';
 
-// `workflow.decision` is the workflow attribution purpose for decision model calls.
-// USAGE_PURPOSES in contracts does not list it yet; keep the runtime value explicit.
-const WORKFLOW_DECISION_PURPOSE = 'workflow.decision' as UsagePurpose;
+const WORKFLOW_DECISION_PURPOSE: UsagePurpose = 'workflow.decision';
 
 export interface WorkflowDecisionStepAdapterDeps {
   providers: LlmProviderPort;
