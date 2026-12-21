@@ -1,13 +1,11 @@
-import type {
-  DecisionQuestions,
-  WorkflowNode,
-} from '@harnesys/contracts';
+import type { DecisionQuestion, DecisionQuestions, WorkflowNode } from '@harnesys/contracts';
 import {
+  type CompiledWorkflowGraph,
   renderTemplate,
   renderTemplatesDeep,
   resolveSubflowInputs,
-  type CompiledWorkflowGraph,
   type WorkflowExpressionContext,
+  type WorkflowStepContextValue,
 } from 'harnesys';
 
 /**
@@ -27,7 +25,7 @@ export function inputContextForNode(
   const currentIndex = orderIndex.get(node.id) ?? Number.MAX_SAFE_INTEGER;
   const descendantNodeIds = new Set<string>();
   collectDescendantNodeIds(graph, descendantNodeIds);
-  const steps: WorkflowExpressionContext['steps'] = {};
+  const steps: Record<string, WorkflowStepContextValue> = {};
   for (const [nodeId, value] of Object.entries(context.steps)) {
     if (nodeId === node.id) {
       continue;
@@ -93,7 +91,11 @@ export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionCo
     case 'note':
       return { text: renderTemplate(node.text, context), level: node.level };
     case 'fail':
-      return { code: node.code, message: renderTemplate(node.message, context), details: node.details };
+      return {
+        code: node.code,
+        message: renderTemplate(node.message, context),
+        details: node.details,
+      };
     case 'start':
     case 'end':
       return null;
@@ -129,47 +131,51 @@ function renderDecisionQuestions(
 ): DecisionQuestions {
   const rendered: DecisionQuestions = {};
   for (const [questionId, question] of Object.entries(questions)) {
-    const instructions = renderTemplate(question.instructions, context);
-    switch (question.type) {
-      case 'boolean':
-        rendered[questionId] = {
-          type: 'boolean',
-          instructions,
-          ...(question.criteria === undefined
-            ? {}
-            : {
-                criteria: {
-                  ...(question.criteria.true === undefined
-                    ? {}
-                    : { true: renderTemplate(question.criteria.true, context) }),
-                  ...(question.criteria.false === undefined
-                    ? {}
-                    : { false: renderTemplate(question.criteria.false, context) }),
-                },
-              }),
-        };
-        break;
-      case 'choice': {
-        const criteria: Record<string, string> = {};
-        for (const [optionKey, description] of Object.entries(question.criteria)) {
-          criteria[optionKey] = renderTemplate(description, context);
-        }
-        rendered[questionId] = { type: 'choice', instructions, criteria };
-        break;
-      }
-      case 'score':
-        rendered[questionId] = {
-          type: 'score',
-          instructions,
-          criteria: question.criteria.map((level) => renderTemplate(level, context)),
-        };
-        break;
-      case 'box':
-        rendered[questionId] = { type: 'box', instructions };
-        break;
-    }
+    rendered[questionId] = renderDecisionQuestion(question, context);
   }
   return rendered;
+}
+
+function renderDecisionQuestion(
+  question: DecisionQuestion,
+  context: WorkflowExpressionContext,
+): DecisionQuestion {
+  const instructions = renderTemplate(question.instructions, context);
+  switch (question.type) {
+    case 'boolean':
+      return {
+        type: 'boolean',
+        instructions,
+        ...(question.criteria === undefined
+          ? {}
+          : { criteria: renderBooleanCriteria(question.criteria, context) }),
+      };
+    case 'choice': {
+      const criteria: Record<string, string> = {};
+      for (const [optionKey, description] of Object.entries(question.criteria)) {
+        criteria[optionKey] = renderTemplate(description, context);
+      }
+      return { type: 'choice', instructions, criteria };
+    }
+    case 'score':
+      return {
+        type: 'score',
+        instructions,
+        criteria: question.criteria.map((level) => renderTemplate(level, context)),
+      };
+    case 'box':
+      return { type: 'box', instructions };
+  }
+}
+
+function renderBooleanCriteria(
+  criteria: { true?: string; false?: string },
+  context: WorkflowExpressionContext,
+): { true?: string; false?: string } {
+  return {
+    ...(criteria.true === undefined ? {} : { true: renderTemplate(criteria.true, context) }),
+    ...(criteria.false === undefined ? {} : { false: renderTemplate(criteria.false, context) }),
+  };
 }
 
 function contextSnapshot(

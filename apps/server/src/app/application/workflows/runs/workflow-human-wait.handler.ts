@@ -73,7 +73,11 @@ export async function executeHumanAttempt(
           message: `human task "${task.payload.title}" expired before an answer was provided`,
           nodeId: node.id,
           pathKey: ctx.pathKey,
-          details: { taskId: task.id, onTimeout: node.onTimeout, deadlineAt: task.deadlineAt ?? null },
+          details: {
+            taskId: task.id,
+            onTimeout: node.onTimeout,
+            deadlineAt: task.deadlineAt ?? null,
+          },
         },
         failureKind: 'timeout',
       };

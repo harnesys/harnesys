@@ -19,8 +19,8 @@ import { IssueRepositoryPort } from '../../../domain/issue/issue-repository.port
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { buildPulse } from '../../../domain/manager/pulse-math.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
-import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { isHiddenThreadKind } from '../../../domain/thread/thread.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
 import { localDayRange } from '../../../domain/usage/daily-budget.ts';

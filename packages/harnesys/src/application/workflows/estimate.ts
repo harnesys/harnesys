@@ -82,11 +82,7 @@ function loopIterationsRange(node: Extract<WorkflowNode, { type: 'loop' }>): Mul
   return { min, max: node.maxIterations };
 }
 
-function handleMultiplicity(
-  node: WorkflowNode,
-  handle: string,
-  own: Multiplicity,
-): Multiplicity {
+function handleMultiplicity(node: WorkflowNode, handle: string, own: Multiplicity): Multiplicity {
   if (handle === 'error') {
     return { min: 0, max: 0 };
   }
@@ -102,7 +98,11 @@ function handleMultiplicity(
   }
 }
 
-function mergeInto(target: Map<string, Multiplicity>, nodeId: string, incoming: Multiplicity): void {
+function mergeInto(
+  target: Map<string, Multiplicity>,
+  nodeId: string,
+  incoming: Multiplicity,
+): void {
   const current = target.get(nodeId) ?? { min: 0, max: 0 };
   target.set(nodeId, {
     min: current.min + incoming.min,

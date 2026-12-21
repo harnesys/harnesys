@@ -8,7 +8,7 @@ export function hashWorkflowValue(value: unknown): string {
 
 /** Execution-relevant node snapshot: presentation label changes do not invalidate steps. */
 export function nodeExecutionSnapshot(node: WorkflowNode): unknown {
-  const { label: _label, ...rest } = node as unknown as Record<string, unknown>;
+  const { label: _label, ...rest } = node;
   return rest;
 }
 
@@ -29,7 +29,7 @@ export function computeStepInputHash(input: StepInputHashInput): string {
 }
 
 function stripGraphLayout(graph: WorkflowGraph): unknown {
-  const { layout: _layout, ...restGraph } = graph as unknown as Record<string, unknown>;
+  const { layout: _layout, ...restGraph } = graph;
   const nodes = graph.nodes.map((node) => {
     if (node.type === 'parallel') {
       return {

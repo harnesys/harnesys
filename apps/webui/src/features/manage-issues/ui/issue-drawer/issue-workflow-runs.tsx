@@ -83,9 +83,7 @@ function workflowVersionLabel(versions: readonly WorkflowVersion[], versionId: s
 
 function workflowLabel(workflow: WorkflowDefinition): string {
   const active = workflow.activeVersion?.versionNumber ?? workflow.latestVersionNumber;
-  return active === undefined || active === null
-    ? workflow.name
-    : `${workflow.name} · v${active}`;
+  return active === undefined || active === null ? workflow.name : `${workflow.name} · v${active}`;
 }
 
 function RunWorkflowForm({
@@ -289,9 +287,7 @@ export function IssueWorkflowRuns({
           {runs.map((run) => (
             <li key={run.id} className="flex flex-col gap-1">
               <span className="flex flex-wrap items-center gap-1.5">
-                <span className="font-medium text-foreground">
-                  {run.workflowName ?? run.step}
-                </span>
+                <span className="font-medium text-foreground">{run.workflowName ?? run.step}</span>
                 <span
                   className={cn(
                     'inline-flex items-center rounded px-1 font-mono text-[10px] uppercase',
@@ -315,4 +311,3 @@ export function IssueWorkflowRuns({
     </div>
   );
 }
-

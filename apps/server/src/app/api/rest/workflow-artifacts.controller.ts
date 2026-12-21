@@ -1,8 +1,8 @@
 import { Controller, Get, Param, UseGuards } from '@harnesys/brix';
 import { WORKFLOW_ARTIFACTS_PATH_SEGMENT } from '@harnesys/contracts';
+import { WorkflowActorResolver } from '../../application/workflows/runs/workflow-actor.resolver.ts';
 import { WorkflowArtifactService } from '../../application/workflows/runs/workflow-artifact.service.ts';
 import { WorkflowAuditService } from '../../application/workflows/runs/workflow-audit.service.ts';
-import { WorkflowActorResolver } from '../../application/workflows/runs/workflow-actor.resolver.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';

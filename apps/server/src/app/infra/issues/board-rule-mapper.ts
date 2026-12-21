@@ -50,23 +50,23 @@ export function triggerPayload(trigger: RuleTrigger): Record<string, unknown> {
     return { statusKey: trigger.statusKey };
   }
   if (trigger.type === 'run_settled') {
-    return {
-      outcomes: trigger.outcomes,
-      ...(trigger.statusKey === undefined ? {} : { statusKey: trigger.statusKey }),
-      ...(trigger.verdicts === undefined ? {} : { verdicts: trigger.verdicts }),
-      ...(trigger.noVerdict === undefined ? {} : { noVerdict: trigger.noVerdict }),
-    };
+    return settledTriggerPayload(trigger);
   }
   if (trigger.type === 'script_settled' || trigger.type === 'workflow_settled') {
-    return {
-      step: trigger.step,
-      outcomes: trigger.outcomes,
-      ...(trigger.statusKey === undefined ? {} : { statusKey: trigger.statusKey }),
-      ...(trigger.verdicts === undefined ? {} : { verdicts: trigger.verdicts }),
-      ...(trigger.noVerdict === undefined ? {} : { noVerdict: trigger.noVerdict }),
-    };
+    return { step: trigger.step, ...settledTriggerPayload(trigger) };
   }
   return {};
+}
+
+function settledTriggerPayload(
+  trigger: Extract<RuleTrigger, { type: 'run_settled' | 'script_settled' | 'workflow_settled' }>,
+): Record<string, unknown> {
+  return {
+    outcomes: trigger.outcomes,
+    ...(trigger.statusKey === undefined ? {} : { statusKey: trigger.statusKey }),
+    ...(trigger.verdicts === undefined ? {} : { verdicts: trigger.verdicts }),
+    ...(trigger.noVerdict === undefined ? {} : { noVerdict: trigger.noVerdict }),
+  };
 }
 
 export function assertRuleStatusRefs(statuses: BoardStatus[], input: BoardRuleWrite): void {

@@ -1,4 +1,4 @@
-import type { WorkspaceRef, WorkflowJsonSchema } from '@harnesys/contracts';
+import type { WorkflowJsonSchema, WorkspaceRef } from '@harnesys/contracts';
 import type { PermissionMap } from 'harnesys';
 
 export interface WorkflowAgentStepCapabilities {

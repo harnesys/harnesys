@@ -91,11 +91,7 @@ export async function evaluateOrgDailyBudget(input: {
       limitUsd: null,
     };
   }
-  const spent = await input.usage.sumOrgDayCostUsd(
-    input.orgId,
-    range.startIso,
-    range.endIso,
-  );
+  const spent = await input.usage.sumOrgDayCostUsd(input.orgId, range.startIso, range.endIso);
   return {
     exceeded: dailyBudgetExceeded(limitUsd, spent),
     day: range.day,

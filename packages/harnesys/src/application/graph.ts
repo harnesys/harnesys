@@ -126,6 +126,14 @@ import {
 } from './hooks/emit-hook.ts';
 import { isContextOverflowError, type LlmResult, runLlmGenerate } from './llm.ts';
 import {
+  budgetNote,
+  type LlmNote,
+  type LlmNoteContext,
+  type LlmNoteProvider,
+  loopNote,
+  sameFailureNote,
+} from './llm-notes.ts';
+import {
   DEFAULT_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS,
   MAX_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS,
   repairPromptFor,
@@ -134,19 +142,11 @@ import {
   DEFAULT_STALL_WINDOW_MS,
   ModelPhaseWatchdog,
   ModelStalledError,
-  StallRestartBudget,
   type StallReason,
+  StallRestartBudget,
   stallMaxRestartsOf,
   stallWindowMsOf,
 } from './llm-stall-watchdog.ts';
-import {
-  budgetNote,
-  type LlmNote,
-  type LlmNoteContext,
-  type LlmNoteProvider,
-  loopNote,
-  sameFailureNote,
-} from './llm-notes.ts';
 import {
   createLoopGuardState,
   NUDGE_AFTER_IDENTICAL_CALLS,
@@ -681,7 +681,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   }
   let cur = startId;
   const isResumable =
-    loaded?.status === 'needs_input' || loaded?.status === 'running' || loaded?.status === 'waiting';
+    loaded?.status === 'needs_input' ||
+    loaded?.status === 'running' ||
+    loaded?.status === 'waiting';
   if (isResumable && loaded?.cursor) {
     const curAny = loaded.cursor as {
       currentNodeId?: string;
@@ -1683,9 +1685,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 typeof res.structuredRaw === 'string'
                   ? res.structuredRaw
                   : (res.text ??
-                    (res.structuredRaw === undefined
-                      ? ''
-                      : JSON.stringify(res.structuredRaw)));
+                    (res.structuredRaw === undefined ? '' : JSON.stringify(res.structuredRaw)));
               repairMessages = [
                 {
                   role: 'user',
@@ -1702,9 +1702,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 delayMs: 0,
                 message: `structured output invalid (${repairAttempts}/${repairLimit}): ${res.structuredError}`,
                 code: 'structured_output_invalid',
-                ...(res.structuredIssues === undefined
-                  ? {}
-                  : { issues: res.structuredIssues }),
+                ...(res.structuredIssues === undefined ? {} : { issues: res.structuredIssues }),
               });
               steps += 1;
               continue;
@@ -1715,11 +1713,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             if (stallReason !== undefined && !opts.signal?.aborted) {
               const next = stallBudget.next();
               if (next === null) {
-                lastError = new ModelStalledError(
-                  stallReason,
-                  stallBudget.restarts,
-                  stallWindowMs,
-                );
+                lastError = new ModelStalledError(stallReason, stallBudget.restarts, stallWindowMs);
                 break;
               }
               yield await commit('running', 'model.retry', 'recorded', {

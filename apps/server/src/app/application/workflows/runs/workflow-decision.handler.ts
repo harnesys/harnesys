@@ -125,70 +125,111 @@ export async function executeDecisionAttempt(
     return failure(ctx, node, 'decision_failed', `decision "${node.id}" ${parsed.message}`);
   }
   const timeoutMs = effectiveStepTimeoutMs(node);
-  const request: WorkflowDecisionStepRequest = {
+  const request = buildDecisionRequest(ctx, node, parsed.input, timeoutMs);
+  try {
+    const rawOutput = await deps.port.evaluate(request);
+    return decisionOutput(ctx, node, rawOutput);
+  } catch (error) {
+    return decisionError(ctx, node, error, timeoutMs);
+  }
+}
+
+function buildDecisionRequest(
+  ctx: AttemptContext,
+  node: DecisionNode,
+  input: RenderedDecisionInput,
+  timeoutMs: number | undefined,
+): WorkflowDecisionStepRequest {
+  const model = input.model ?? node.model;
+  return {
     orgId: ctx.session.run.orgId,
     runId: ctx.session.run.id,
     workflowRunId: ctx.session.run.id,
     nodeId: node.id,
     pathKey: ctx.pathKey,
     attempt: ctx.attempt.attempt,
-    state: parsed.input.state,
-    ...(parsed.input.images === undefined ? {} : { images: parsed.input.images }),
-    questions: parsed.input.questions,
-    ...(parsed.input.model === undefined
-      ? node.model === undefined
-        ? {}
-        : { model: node.model }
-      : { model: parsed.input.model }),
+    state: input.state,
+    ...(input.images === undefined ? {} : { images: input.images }),
+    questions: input.questions,
+    ...(model === undefined ? {} : { model }),
     ...(timeoutMs === undefined ? {} : { timeoutMs }),
   };
-  try {
-    const rawOutput = await deps.port.evaluate(request);
-    const validated = WorkflowDecisionOutputSchema.safeParse(rawOutput);
-    if (!validated.success) {
-      return failure(
-        ctx,
-        node,
-        'decision_failed',
-        `decision "${node.id}" returned an invalid output: ${validated.error.issues
-          .map((issue) => `${issue.path.join('.') || '$'}: ${issue.message}`)
-          .join('; ')}`,
-        { issues: validated.error.issues },
-      );
-    }
-    return {
-      kind: 'ok',
-      output: validated.data,
-      usage: usageOf(validated.data),
-    };
-  } catch (error) {
-    const details =
-      error instanceof WorkflowDecisionStepError
-        ? { ...(error.details ?? {}) }
-        : {};
-    const code: 'decision_failed' | 'decision_timeout' =
-      error instanceof WorkflowDecisionStepError
-        ? error.code
-        : isRecord(error) && (error.code === 'decision_timeout' || error.code === 'decision_failed')
-          ? error.code
-          : 'decision_failed';
-    const rawMessage =
-      error instanceof WorkflowDecisionStepError
-        ? error.message
-        : error instanceof Error
-          ? error.message
-          : isRecord(error) && typeof error.message === 'string'
-            ? error.message
-            : errorMessage(error);
-    const message =
-      rawMessage.trim().length > 0 && rawMessage !== '[object Object]'
-        ? rawMessage
-        : code === 'decision_timeout'
-          ? `decision "${node.id}" timed out${timeoutMs === undefined ? '' : ` after ${timeoutMs}ms`}`
-          : `decision "${node.id}" failed`;
-    return failure(ctx, node, code, message, {
-      ...details,
-      ...(timeoutMs === undefined ? {} : { timeoutMs }),
-    });
+}
+
+function decisionOutput(
+  ctx: AttemptContext,
+  node: DecisionNode,
+  rawOutput: unknown,
+): AttemptOutcome {
+  const validated = WorkflowDecisionOutputSchema.safeParse(rawOutput);
+  if (!validated.success) {
+    return failure(
+      ctx,
+      node,
+      'decision_failed',
+      `decision "${node.id}" returned an invalid output: ${validated.error.issues
+        .map((issue) => `${issue.path.join('.') || '$'}: ${issue.message}`)
+        .join('; ')}`,
+      { issues: validated.error.issues },
+    );
   }
+  return {
+    kind: 'ok',
+    output: validated.data,
+    usage: usageOf(validated.data),
+  };
+}
+
+function decisionFailureCode(error: unknown): 'decision_failed' | 'decision_timeout' {
+  if (error instanceof WorkflowDecisionStepError) {
+    return error.code;
+  }
+  if (isRecord(error) && (error.code === 'decision_timeout' || error.code === 'decision_failed')) {
+    return error.code;
+  }
+  return 'decision_failed';
+}
+
+function decisionErrorMessage(error: unknown): string {
+  if (error instanceof WorkflowDecisionStepError) {
+    return error.message;
+  }
+  if (error instanceof Error) {
+    return error.message;
+  }
+  if (isRecord(error) && typeof error.message === 'string') {
+    return error.message;
+  }
+  return errorMessage(error);
+}
+
+function decisionFailureMessage(
+  rawMessage: string,
+  code: 'decision_failed' | 'decision_timeout',
+  nodeId: string,
+  timeoutMs: number | undefined,
+): string {
+  if (rawMessage.trim().length > 0 && rawMessage !== '[object Object]') {
+    return rawMessage;
+  }
+  if (code === 'decision_timeout') {
+    return `decision "${nodeId}" timed out${timeoutMs === undefined ? '' : ` after ${timeoutMs}ms`}`;
+  }
+  return `decision "${nodeId}" failed`;
+}
+
+function decisionError(
+  ctx: AttemptContext,
+  node: DecisionNode,
+  error: unknown,
+  timeoutMs: number | undefined,
+): AttemptOutcome {
+  const details = error instanceof WorkflowDecisionStepError ? { ...(error.details ?? {}) } : {};
+  const code = decisionFailureCode(error);
+  const rawMessage = decisionErrorMessage(error);
+  const message = decisionFailureMessage(rawMessage, code, node.id, timeoutMs);
+  return failure(ctx, node, code, message, {
+    ...details,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  });
 }

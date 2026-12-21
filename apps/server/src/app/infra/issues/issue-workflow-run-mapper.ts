@@ -150,26 +150,24 @@ function parseMeta(raw: unknown): Partial<StoredWorkflowMeta> | null {
     return null;
   }
   const record = raw as Record<string, unknown>;
-  return {
-    ...(typeof record.comment === 'string' ? { comment: parseComment(record.comment) } : {}),
-    ...(Array.isArray(record.verdicts)
-      ? {
-          verdicts: record.verdicts.filter(
-            (entry): entry is string => typeof entry === 'string',
-          ),
-        }
-      : {}),
-    ...(typeof record.workflowVersion === 'number' && Number.isInteger(record.workflowVersion)
-      ? { workflowVersion: record.workflowVersion }
-      : record.workflowVersion === null
-        ? { workflowVersion: null }
-        : {}),
-    ...(typeof record.workflowName === 'string'
-      ? { workflowName: record.workflowName }
-      : record.workflowName === null
-        ? { workflowName: null }
-        : {}),
-  };
+  const meta: Partial<StoredWorkflowMeta> = {};
+  if (typeof record.comment === 'string') {
+    meta.comment = parseComment(record.comment);
+  }
+  if (Array.isArray(record.verdicts)) {
+    meta.verdicts = record.verdicts.filter((entry): entry is string => typeof entry === 'string');
+  }
+  if (typeof record.workflowVersion === 'number' && Number.isInteger(record.workflowVersion)) {
+    meta.workflowVersion = record.workflowVersion;
+  } else if (record.workflowVersion === null) {
+    meta.workflowVersion = null;
+  }
+  if (typeof record.workflowName === 'string') {
+    meta.workflowName = record.workflowName;
+  } else if (record.workflowName === null) {
+    meta.workflowName = null;
+  }
+  return meta;
 }
 
 function serializeResult(result: unknown): string | null {

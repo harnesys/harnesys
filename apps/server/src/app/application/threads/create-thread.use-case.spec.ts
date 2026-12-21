@@ -3,11 +3,11 @@ import type { CreateThreadBody } from '@harnesys/contracts';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
+import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { CreateThreadUseCase } from './create-thread.use-case.ts';
-import { ThreadCreationService } from './thread-creation.service.ts';
 import { MemoryThreads } from './thread.fakes.ts';
+import { ThreadCreationService } from './thread-creation.service.ts';
 
 const ORG = 'org-1';
 const AGENT_ID = 'agent-1';
@@ -23,6 +23,11 @@ const PRINCIPAL: Principal = {
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write'],
 };
+
+function untrustedCreateThreadBody(value: Record<string, unknown>): CreateThreadBody {
+  const body: unknown = value;
+  return body as CreateThreadBody;
+}
 
 function actor(input: { id: string; kind: 'user' | 'agent'; refId: string }): ActorRecord {
   return {
@@ -90,7 +95,11 @@ function setup() {
   };
   const actorDirectory = {
     async ensureAgentActor() {
-      return actors.get(ACTOR_AGENT)!;
+      const actorAgent = actors.get(ACTOR_AGENT);
+      if (actorAgent === undefined) {
+        throw new Error('missing agent actor');
+      }
+      return actorAgent;
     },
   };
   const actorResolver = {
@@ -187,7 +196,7 @@ describe('CreateThreadUseCase public kinds', () => {
         orgId: ORG,
         principal: PRINCIPAL,
         // Deliberately bypass the public contract type to verify the runtime guard.
-        body: { kind: 'workflow' as unknown as CreateThreadBody['kind'], agentId: AGENT_ID },
+        body: untrustedCreateThreadBody({ kind: 'workflow', agentId: AGENT_ID }),
       });
     } catch (error) {
       caught = error;

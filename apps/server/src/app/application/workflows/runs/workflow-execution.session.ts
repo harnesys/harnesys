@@ -1,12 +1,12 @@
 import type { WorkflowEventType, WorkflowSpec, WorkflowWorktreeResult } from '@harnesys/contracts';
 import {
-  createExpressionContext,
+  type CompiledWorkflowGraph,
   type CompiledWorkflowPlan,
+  createExpressionContext,
   type WorkflowExpressionContext,
   type WorkflowStepContextValue,
-  type CompiledWorkflowGraph,
 } from 'harnesys';
-import { toExpressionContextValue } from './workflow-execution.context.ts';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import type {
   WorkflowAttemptPatch,
   WorkflowAttemptRecord,
@@ -15,11 +15,11 @@ import type {
   WorkflowStepPatch,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
-import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowRuntimeSettings } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
+import { toExpressionContextValue } from './workflow-execution.context.ts';
 
 export class WorkflowLeaseLostError extends Error {
   constructor(runId: string) {
@@ -63,7 +63,9 @@ export class WorkflowExecutionSession {
   }
 
   allSteps(): WorkflowStepRecord[] {
-    return [...this.stepCache.values()].sort((left, right) => left.pathKey.localeCompare(right.pathKey));
+    return [...this.stepCache.values()].sort((left, right) =>
+      left.pathKey.localeCompare(right.pathKey),
+    );
   }
 
   getStep(pathKey: string): WorkflowStepRecord | undefined {
@@ -72,7 +74,10 @@ export class WorkflowExecutionSession {
 
   getStepsUnder(prefix: string): WorkflowStepRecord[] {
     return this.allSteps().filter(
-      (step) => step.pathKey === prefix || step.pathKey.startsWith(`${prefix}/`) || step.pathKey.startsWith(`${prefix}[`),
+      (step) =>
+        step.pathKey === prefix ||
+        step.pathKey.startsWith(`${prefix}/`) ||
+        step.pathKey.startsWith(`${prefix}[`),
     );
   }
 
@@ -82,7 +87,10 @@ export class WorkflowExecutionSession {
     return inserted;
   }
 
-  async updateStep(pathKey: string, patch: WorkflowStepPatch): Promise<WorkflowStepRecord | undefined> {
+  async updateStep(
+    pathKey: string,
+    patch: WorkflowStepPatch,
+  ): Promise<WorkflowStepRecord | undefined> {
     const updated = await this.steps.update(this.run.id, pathKey, patch, this.run.orgId);
     if (updated !== undefined) {
       this.stepCache.set(pathKey, updated);
@@ -194,7 +202,9 @@ export class WorkflowExecutionSession {
       }
     }
     const inputs =
-      this.run.inputs !== null && typeof this.run.inputs === 'object' && !Array.isArray(this.run.inputs)
+      this.run.inputs !== null &&
+      typeof this.run.inputs === 'object' &&
+      !Array.isArray(this.run.inputs)
         ? (this.run.inputs as Record<string, unknown>)
         : {};
     return createExpressionContext({

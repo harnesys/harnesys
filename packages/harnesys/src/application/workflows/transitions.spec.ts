@@ -3,8 +3,10 @@ import type {
   BranchNode,
   SubflowNode,
   WorkflowForeachNode,
+  WorkflowGraph,
   WorkflowLoopNode,
   WorkflowRunError,
+  WorkflowRunErrorCode,
 } from '@harnesys/contracts';
 import type {
   WorkflowBranchResult,
@@ -62,7 +64,7 @@ function foreachNode(overrides: Partial<WorkflowForeachNode> = {}): WorkflowFore
     maxItems: 4096,
     errorMode: 'fail-fast',
     streaming: false,
-    body: { nodes: [], edges: [] } as unknown as WorkflowForeachNode['body'],
+    body: { nodes: [], edges: [] } satisfies WorkflowGraph,
     ...overrides,
   };
 }
@@ -73,12 +75,12 @@ function loopNode(overrides: Partial<WorkflowLoopNode> = {}): WorkflowLoopNode {
     type: 'loop',
     maxIterations: 3,
     errorMode: 'fail-fast',
-    body: { nodes: [], edges: [] } as unknown as WorkflowLoopNode['body'],
+    body: { nodes: [], edges: [] } satisfies WorkflowGraph,
     ...overrides,
   };
 }
 
-function failure(code: WorkflowRunError['code'] = 'script_failed'): WorkflowRunError {
+function failure(code: WorkflowRunErrorCode = 'script_failed'): WorkflowRunError {
   return { code, message: 'boom' };
 }
 
@@ -109,7 +111,9 @@ describe('branch decisions', () => {
   });
 
   test('evaluates generic conditions through the port', async () => {
-    const port = scriptedPort({ 'inputs.count > 2': (context) => Number(context.inputs.count) > 2 });
+    const port = scriptedPort({
+      'inputs.count > 2': (context) => Number(context.inputs.count) > 2,
+    });
     expect(await evaluateCondition('inputs.count > 2', port, ctx({ count: 3 }))).toBe(true);
     expect(await evaluateCondition('inputs.count > 2', port, ctx({ count: 1 }))).toBe(false);
   });
@@ -133,11 +137,7 @@ describe('foreach planning and result collection', () => {
     expect(plan.keys).toEqual(['a.ts', 'b.ts']);
     expect(plan.concurrency).toBe(2);
 
-    const fallback = await resolveForeachPlan(
-      foreachNode(),
-      port,
-      ctx({ files: ['x', 'y'] }),
-    );
+    const fallback = await resolveForeachPlan(foreachNode(), port, ctx({ files: ['x', 'y'] }));
     expect(fallback.keys).toEqual(['0', '1']);
     expect(fallback.concurrency).toBe(2);
 
@@ -161,7 +161,11 @@ describe('foreach planning and result collection', () => {
     expect(clamped.concurrency).toBe(8);
 
     await expect(
-      resolveForeachPlan(foreachNode({ concurrency: 'inputs.limit' }), port, ctx({ files: ['a'], limit: 0 })),
+      resolveForeachPlan(
+        foreachNode({ concurrency: 'inputs.limit' }),
+        port,
+        ctx({ files: ['a'], limit: 0 }),
+      ),
     ).resolves.toMatchObject({ concurrency: 1 });
 
     await expect(
@@ -170,7 +174,10 @@ describe('foreach planning and result collection', () => {
 
     await expect(
       resolveForeachPlan(foreachNode(), port, ctx({ files: 'nope' })),
-    ).rejects.toMatchObject({ code: 'internal_error', details: { kind: 'foreach_items_not_array' } });
+    ).rejects.toMatchObject({
+      code: 'internal_error',
+      details: { kind: 'foreach_items_not_array' },
+    });
 
     await expect(
       resolveForeachPlan(
@@ -252,15 +259,32 @@ describe('loop decisions', () => {
       'iteration >= 2': (context) => Number(context.iteration) >= 2,
     });
     const untilNode = loopNode({ until: 'iteration >= 2', maxIterations: 3 });
-    expect(await planLoopIteration({ node: untilNode, port: untilPort, context: ctx(), completedIterations: 0 })).toEqual({
+    expect(
+      await planLoopIteration({
+        node: untilNode,
+        port: untilPort,
+        context: ctx(),
+        completedIterations: 0,
+      }),
+    ).toEqual({
       action: 'run',
       iteration: 0,
     });
     expect(
-      await decideLoopAfterIteration({ node: untilNode, port: untilPort, context: ctx(), iteration: 0 }),
+      await decideLoopAfterIteration({
+        node: untilNode,
+        port: untilPort,
+        context: ctx(),
+        iteration: 0,
+      }),
     ).toEqual({ done: false });
     expect(
-      await decideLoopAfterIteration({ node: untilNode, port: untilPort, context: ctx(), iteration: 2 }),
+      await decideLoopAfterIteration({
+        node: untilNode,
+        port: untilPort,
+        context: ctx(),
+        iteration: 2,
+      }),
     ).toEqual({ done: true, reason: 'until' });
     const exhausted = await planLoopIteration({
       node: untilNode,
@@ -277,7 +301,12 @@ describe('loop decisions', () => {
     });
     const whileNode = loopNode({ while: 'iteration < 2', maxIterations: 5 });
     expect(
-      await planLoopIteration({ node: whileNode, port: whilePort, context: ctx(), completedIterations: 0 }),
+      await planLoopIteration({
+        node: whileNode,
+        port: whilePort,
+        context: ctx(),
+        completedIterations: 0,
+      }),
     ).toEqual({ action: 'run', iteration: 0 });
     const stopped = await planLoopIteration({
       node: whileNode,
@@ -295,7 +324,12 @@ describe('loop decisions', () => {
     });
     expect(maxed).toEqual({ action: 'exhausted', iteration: 5, reason: 'maxIterations' });
     await expect(
-      planLoopIteration({ node: whileNode, port: whilePort, context: ctx(), completedIterations: -1 }),
+      planLoopIteration({
+        node: whileNode,
+        port: whilePort,
+        context: ctx(),
+        completedIterations: -1,
+      }),
     ).rejects.toMatchObject({ code: 'internal_error' });
   });
 });

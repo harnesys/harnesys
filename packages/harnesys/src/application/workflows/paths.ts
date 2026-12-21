@@ -76,7 +76,9 @@ export function pathKeyDepth(pathKey: WorkflowPathKey): number {
 }
 
 /** Derives nested subflow call depth from the parent step path stored on a child run. */
-export function subflowDepthFromPathKey(parentStepPath: WorkflowPathKey | null | undefined): number {
+export function subflowDepthFromPathKey(
+  parentStepPath: WorkflowPathKey | null | undefined,
+): number {
   if (parentStepPath === null || parentStepPath === undefined) {
     return 0;
   }

@@ -1,4 +1,8 @@
-import type { WorkspaceRef, WorkflowWorktreeResult, WorkflowWorkspaceRef } from '@harnesys/contracts';
+import type {
+  WorkflowWorkspaceRef,
+  WorkflowWorktreeResult,
+  WorkspaceRef,
+} from '@harnesys/contracts';
 import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
@@ -62,10 +66,7 @@ export function effectiveNodeWorkspace(input: {
   return workspace;
 }
 
-export function attachItemWorktree(
-  output: unknown,
-  worktree: WorkflowWorktreeResult,
-): unknown {
+export function attachItemWorktree(output: unknown, worktree: WorkflowWorktreeResult): unknown {
   if (output !== null && typeof output === 'object' && !Array.isArray(output)) {
     return { ...(output as Record<string, unknown>), worktree };
   }

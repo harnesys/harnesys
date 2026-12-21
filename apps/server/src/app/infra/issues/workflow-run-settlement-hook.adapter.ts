@@ -1,11 +1,11 @@
 import { Injectable } from '@harnesys/brix';
 import { BoardWorkflowRunSettlementHandler } from '../../application/issues/board-workflow-run-settlement-handler.ts';
-import {
-  WorkflowRunSettlementHookPort,
-  type WorkflowRunSettledEvent,
-} from '../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
-import { WorkflowRunRepositoryPort } from '../../domain/workflow/run/workflow-run-repository.port.ts';
 import { toWorkflowRunPublic } from '../../domain/workflow/run/workflow-run.ts';
+import { WorkflowRunRepositoryPort } from '../../domain/workflow/run/workflow-run-repository.port.ts';
+import {
+  type WorkflowRunSettledEvent,
+  WorkflowRunSettlementHookPort,
+} from '../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
 
 @Injectable()
 export class WorkflowRunSettlementHookAdapter extends WorkflowRunSettlementHookPort {

@@ -14,7 +14,10 @@ import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-prov
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { workflowVaultPreflightWarnings } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
+import {
+  WorkflowDefinitionReaderPort,
+  type WorkflowResolvedVersion,
+} from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import {
   WorkflowRunConfirmationRequiredException,
   WorkflowRunConflictException,
@@ -22,10 +25,12 @@ import {
   WorkflowRunValidationException,
 } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
-import { emptyRunUsage } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
-import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
+import {
+  type WorkflowRuntimeSettings,
+  WorkflowRuntimeSettingsPort,
+} from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { workflowDecisionPreflightWarnings } from '../definitions/workflow-decision-preflight.ts';
 import {
@@ -34,6 +39,7 @@ import {
   type WorkflowSubflowResolution,
 } from '../definitions/workflow-preflight-expansion.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
+import { buildQueuedRunRecord } from './workflow-run-launcher.record.ts';
 
 export interface LaunchWorkflowRunInput {
   orgId: string;
@@ -73,12 +79,43 @@ export class WorkflowRunLauncher {
   }
 
   async launch(input: LaunchWorkflowRunInput): Promise<WorkflowRunRecord> {
-    if (input.idempotencyKey !== undefined) {
-      const existing = await this.runs.findByIdempotencyKey(input.orgId, input.idempotencyKey);
-      if (existing !== undefined) {
-        return existing;
-      }
+    const existing = await this.findByIdempotencyKey(input);
+    if (existing !== undefined) {
+      return existing;
     }
+    const runtimeSettings = await this.loadRuntimeSettings(input);
+    const resolved = await this.resolvePublishedOrThrow(input);
+    const spec = this.compileSpecOrThrow(resolved.spec);
+    this.assertInputsValid(spec, input.inputs);
+    const { preflight, warnings } = await this.evaluatePreflight({
+      orgId: input.orgId,
+      workflowId: input.workflowId,
+      resolvedVersionId: resolved.versionId,
+      inputs: input.inputs,
+      spec,
+      agentConcurrencyDefault: runtimeSettings.workflowAgentConcurrency,
+    });
+    this.assertPreflightAllowsRun(input, preflight, warnings);
+    const record = buildQueuedRunRecord({ launch: input, resolved, spec, clock: this.clock });
+    const inserted = await this.insertRun(input, record);
+    if (inserted.created) {
+      await this.afterRunInserted(inserted.record, input.orgId);
+    }
+    return inserted.record;
+  }
+
+  private async findByIdempotencyKey(
+    input: LaunchWorkflowRunInput,
+  ): Promise<WorkflowRunRecord | undefined> {
+    if (input.idempotencyKey === undefined) {
+      return undefined;
+    }
+    return await this.runs.findByIdempotencyKey(input.orgId, input.idempotencyKey);
+  }
+
+  private async loadRuntimeSettings(
+    input: LaunchWorkflowRunInput,
+  ): Promise<WorkflowRuntimeSettings> {
     const runtimeSettings = await this.settings.load(input.orgId);
     if (!runtimeSettings.workflowsEnabled) {
       throw new WorkflowRunPolicyDeniedException(
@@ -90,26 +127,35 @@ export class WorkflowRunLauncher {
         },
       );
     }
+    return runtimeSettings;
+  }
+
+  private async resolvePublishedOrThrow(
+    input: LaunchWorkflowRunInput,
+  ): Promise<WorkflowResolvedVersion> {
     const resolved = await this.definitions.resolvePublishedVersion(
       input.orgId,
       input.workflowId,
       input.versionId,
     );
-    if (resolved === undefined) {
-      throw new WorkflowRunValidationException(
-        input.versionId === undefined
-          ? `workflow ${input.workflowId} has no published version to run`
-          : `workflow ${input.workflowId} version ${input.versionId} was not found or is not published`,
-        {
-          code: input.versionId === undefined ? 'workflow_not_found' : 'version_not_published',
-          workflowId: input.workflowId,
-          ...(input.versionId === undefined ? {} : { versionId: input.versionId }),
-        },
-      );
+    if (resolved !== undefined) {
+      return resolved;
     }
-    let spec = resolved.spec;
+    throw new WorkflowRunValidationException(
+      input.versionId === undefined
+        ? `workflow ${input.workflowId} has no published version to run`
+        : `workflow ${input.workflowId} version ${input.versionId} was not found or is not published`,
+      {
+        code: input.versionId === undefined ? 'workflow_not_found' : 'version_not_published',
+        workflowId: input.workflowId,
+        ...(input.versionId === undefined ? {} : { versionId: input.versionId }),
+      },
+    );
+  }
+
+  private compileSpecOrThrow(spec: WorkflowSpec): WorkflowSpec {
     try {
-      spec = compileWorkflow(spec, { validate: true }).spec;
+      return compileWorkflow(spec, { validate: true }).spec;
     } catch (error) {
       if (error instanceof WorkflowValidationError) {
         throw new WorkflowRunValidationException(
@@ -119,23 +165,26 @@ export class WorkflowRunLauncher {
       }
       throw error;
     }
-    const inputValidation = validateWorkflowInputs(spec, input.inputs);
-    if (!inputValidation.ok) {
-      throw new WorkflowRunValidationException(
-        `workflow inputs do not match inputSchema: ${inputValidation.errors
-          .map((entry) => `${entry.path.join('.') || '$'}: ${entry.message}`)
-          .join('; ')}`,
-        { code: 'validation_error', errors: inputValidation.errors },
-      );
+  }
+
+  private assertInputsValid(spec: WorkflowSpec, inputs: Record<string, unknown>): void {
+    const validation = validateWorkflowInputs(spec, inputs);
+    if (validation.ok) {
+      return;
     }
-    const { preflight, warnings } = await this.evaluatePreflight({
-      orgId: input.orgId,
-      workflowId: input.workflowId,
-      resolvedVersionId: resolved.versionId,
-      inputs: input.inputs,
-      spec,
-      agentConcurrencyDefault: runtimeSettings.workflowAgentConcurrency,
-    });
+    throw new WorkflowRunValidationException(
+      `workflow inputs do not match inputSchema: ${validation.errors
+        .map((entry) => `${entry.path.join('.') || '$'}: ${entry.message}`)
+        .join('; ')}`,
+      { code: 'validation_error', errors: validation.errors },
+    );
+  }
+
+  private assertPreflightAllowsRun(
+    input: LaunchWorkflowRunInput,
+    preflight: WorkflowPreflightResponse,
+    warnings: WorkflowPreflightWarning[],
+  ): void {
     const blocking = warnings.filter((warning) => warning.severity === 'error');
     if (blocking.length > 0) {
       throw new WorkflowRunValidationException(
@@ -157,52 +206,26 @@ export class WorkflowRunLauncher {
         },
       );
     }
-    const now = new Date(this.clock.nowMs()).toISOString();
-    const budget = normalizeBudget(input.budget ?? spec.budget);
-    const record: WorkflowRunRecord = {
-      id: this.clock.newId(),
-      orgId: input.orgId,
-      definitionId: input.workflowId,
-      versionId: resolved.versionId,
-      ...(resolved.workflowName === undefined ? {} : { definitionName: resolved.workflowName }),
-      ...(resolved.versionNumber === undefined ? {} : { versionNumber: resolved.versionNumber }),
-      currentAmendmentId: null,
-      origin: input.origin,
-      ...(input.originRef === undefined ? {} : { originRef: input.originRef }),
-      initiator: input.initiator,
-      status: 'queued',
-      outcome: null,
-      inputs: input.inputs,
-      outputs: null,
-      verdict: null,
-      ...(budget === undefined ? {} : { budget }),
-      usage: emptyRunUsage(),
-      parentRunId: input.parentRunId ?? null,
-      parentStepPath: input.parentStepPath ?? null,
-      idempotencyKey: input.idempotencyKey ?? null,
-      leaseOwner: null,
-      leaseExpiresAt: null,
-      leaseEpoch: 0,
-      stopReason: null,
-      errorCode: null,
-      error: null,
-      waitingReason: null,
-      createdAt: now,
-      startedAt: null,
-      settledAt: null,
-    };
-    let inserted: WorkflowRunRecord;
+  }
+
+  private async insertRun(
+    input: LaunchWorkflowRunInput,
+    record: WorkflowRunRecord,
+  ): Promise<{ record: WorkflowRunRecord; created: boolean }> {
     try {
-      inserted = await this.runs.insert(record);
+      return { record: await this.runs.insert(record), created: true };
     } catch (error) {
       if (input.idempotencyKey !== undefined && error instanceof WorkflowRunConflictException) {
         const existing = await this.runs.findByIdempotencyKey(input.orgId, input.idempotencyKey);
         if (existing !== undefined) {
-          return existing;
+          return { record: existing, created: false };
         }
       }
       throw error;
     }
+  }
+
+  private async afterRunInserted(inserted: WorkflowRunRecord, orgId: string): Promise<void> {
     await this.events.record(
       inserted.id,
       'run.queued',
@@ -211,39 +234,44 @@ export class WorkflowRunLauncher {
         versionId: inserted.versionId,
         origin: inserted.origin,
       },
-      input.orgId,
+      orgId,
     );
+    await this.maybeRecordThreadRunStarted(inserted);
+    this.events.emitRun(inserted, 'created');
+    this.kicker.kick(orgId, inserted.id);
+  }
+
+  private async maybeRecordThreadRunStarted(inserted: WorkflowRunRecord): Promise<void> {
     if (
-      inserted.origin === 'thread' &&
-      inserted.originRef?.threadId !== undefined &&
-      inserted.parentRunId === null
+      inserted.origin !== 'thread' ||
+      inserted.originRef?.threadId === undefined ||
+      inserted.parentRunId !== null
     ) {
-      try {
-        await this.threadEvents.recordRunStarted({
+      return;
+    }
+    const threadId = inserted.originRef.threadId;
+    try {
+      await this.threadEvents.recordRunStarted({
+        orgId: inserted.orgId,
+        runId: inserted.id,
+        workflowId: inserted.definitionId,
+        workflowName: inserted.definitionName ?? inserted.definitionId,
+        status: inserted.status,
+        origin: inserted.origin,
+        originRef: inserted.originRef,
+        at: inserted.createdAt,
+      });
+    } catch (error) {
+      this.logger.warn(
+        {
           orgId: inserted.orgId,
           runId: inserted.id,
-          workflowId: inserted.definitionId,
-          workflowName: inserted.definitionName ?? inserted.definitionId,
-          status: inserted.status,
-          origin: inserted.origin,
-          originRef: inserted.originRef,
-          at: inserted.createdAt,
-        });
-      } catch (error) {
-        this.logger.warn(
-          {
-            orgId: inserted.orgId,
-            runId: inserted.id,
-            threadId: inserted.originRef.threadId,
-            error: error instanceof Error ? error.message : String(error),
-          },
-          'workflow run thread event failed',
-        );
-      }
+          threadId,
+          error: error instanceof Error ? error.message : String(error),
+        },
+        'workflow run thread event failed',
+      );
     }
-    this.events.emitRun(inserted, 'created');
-    this.kicker.kick(input.orgId, inserted.id);
-    return inserted;
   }
 
   private async evaluatePreflight(input: {
@@ -300,11 +328,4 @@ export class WorkflowRunLauncher {
     }
     return { ok: true, spec: child.spec };
   }
-}
-
-function normalizeBudget(budget: WorkflowBudget | undefined): WorkflowBudget | undefined {
-  if (budget === undefined) {
-    return undefined;
-  }
-  return { ...budget, onExhaustion: budget.onExhaustion ?? 'error' };
 }

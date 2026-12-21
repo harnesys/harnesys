@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import type { WorkflowIssueOpContext } from '@harnesys/contracts';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
-import type { WorkflowIssueOpContext } from '@harnesys/contracts';
 import { WorkflowIssueOperationsAdapter } from './workflow-issue-operations.adapter.ts';
 
 const ORG = 'org-1';
@@ -79,7 +79,12 @@ const CONTEXT: WorkflowIssueOpContext = {
 
 function adapter(options: {
   issues?: Map<string, IssueRecord>;
-  notified?: Array<{ title: string; text: string; recipientActorIds: string[]; dedupeKey?: string }>;
+  notified?: Array<{
+    title: string;
+    text: string;
+    recipientActorIds: string[];
+    dedupeKey?: string;
+  }>;
   snapshotActors?: ActorRecord[];
   created?: Array<{ boardId: string; title: string; clientKey?: string }>;
 }) {
@@ -130,11 +135,19 @@ function adapter(options: {
           recipientActorIds: [...input.recipientActorIds],
           ...(input.dedupeKey === undefined ? {} : { dedupeKey: input.dedupeKey }),
         });
-        return { delivered: input.recipientActorIds.length, duplicates: 0, failed: 0, truncated: false, orgNotice: false };
+        return {
+          delivered: input.recipientActorIds.length,
+          duplicates: 0,
+          failed: 0,
+          truncated: false,
+          orgNotice: false,
+        };
       },
     } as never,
     {
-      execute: async (request: { body: { boardId: string; title: string; clientKey?: string } }) => {
+      execute: async (request: {
+        body: { boardId: string; title: string; clientKey?: string };
+      }) => {
         created.push(request.body);
         return {
           issue: { id: `issue-child-${created.length}`, title: request.body.title },
@@ -180,8 +193,17 @@ describe('WorkflowIssueOperationsAdapter', () => {
   test('wait settles all when every card is closed and returns timeout for an open card', async () => {
     const closed = issue('issue-1', { closedAt: NOW, statusKey: 'done' });
     const open = issue('issue-2', { closedAt: null, statusKey: 'doing' });
-    const a = adapter({ issues: new Map([[closed.id, closed], [open.id, open]]) });
-    const allSettled = await a.wait(CONTEXT, { issueIds: ['issue-1'], mode: 'all', until: 'closed' });
+    const a = adapter({
+      issues: new Map([
+        [closed.id, closed],
+        [open.id, open],
+      ]),
+    });
+    const allSettled = await a.wait(CONTEXT, {
+      issueIds: ['issue-1'],
+      mode: 'all',
+      until: 'closed',
+    });
     expect(allSettled.settled).toBe(true);
     expect(allSettled.reason).toBe('all-settled');
     const timedOut = await a.wait(CONTEXT, {
@@ -204,7 +226,12 @@ describe('WorkflowIssueOperationsAdapter', () => {
   });
 
   test('notify resolves actor, org-role and initiator targets with a stable dedupe key', async () => {
-    const notified: Array<{ title: string; text: string; recipientActorIds: string[]; dedupeKey?: string }> = [];
+    const notified: Array<{
+      title: string;
+      text: string;
+      recipientActorIds: string[];
+      dedupeKey?: string;
+    }> = [];
     const a = adapter({ notified });
     const result = await a.notify(CONTEXT, {
       title: 'Audit finished',

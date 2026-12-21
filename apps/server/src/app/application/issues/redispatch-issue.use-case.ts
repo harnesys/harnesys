@@ -31,8 +31,8 @@ import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-
 import { AssignmentService } from './assignment.service.ts';
 import { scriptGateBlockReason } from './board-script-gate-rules.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
-import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { workflowGateBlockReason } from './board-workflow-gate-rules.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';

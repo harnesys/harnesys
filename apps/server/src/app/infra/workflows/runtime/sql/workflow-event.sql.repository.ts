@@ -1,17 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
-import type { WorkflowEventRecord } from '../../../../domain/workflow/run/workflow-run.ts';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
+import { currentTransactionScope } from '../../../../domain/persistence/transaction-context.ts';
 import type { WorkflowEventAppendInput } from '../../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowEventRepositoryPort } from '../../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowRunNotFoundException } from '../../../../domain/workflow/run/workflow-run.errors.ts';
-import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
-import { currentTransactionScope } from '../../../../domain/persistence/transaction-context.ts';
-import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import type { WorkflowEventRecord } from '../../../../domain/workflow/run/workflow-run.ts';
 import { isUniqueViolation } from '../../../persistence/db-constraint.ts';
 import { lockRow } from '../../../persistence/org-sql.ts';
 import { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
-import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 import { eventFromRow, eventInsertValues } from './workflow-aux-sql.mapping.ts';
+import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 
 const APPEND_RETRIES = 3;
 

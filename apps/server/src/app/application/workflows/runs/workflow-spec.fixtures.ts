@@ -1,6 +1,7 @@
 import type {
   WorkflowBudget,
   WorkflowEdge,
+  WorkflowHandle,
   WorkflowJsonSchema,
   WorkflowNode,
   WorkflowSpec,
@@ -29,10 +30,7 @@ export function startNode(id = 'start'): WorkflowNode {
   return { id, type: 'start' };
 }
 
-export function endNode(
-  id = 'end',
-  output?: Record<string, string>,
-): WorkflowNode {
+export function endNode(id = 'end', output?: Record<string, string>): WorkflowNode {
   return { id, type: 'end', ...(output === undefined ? {} : { output }) };
 }
 
@@ -42,7 +40,7 @@ export function edge(
   fromHandle = 'out',
   id = `${from}:${fromHandle}->${to}`,
 ): WorkflowEdge {
-  return { id, from, fromHandle: fromHandle as WorkflowEdge['fromHandle'], to };
+  return { id, from, fromHandle: fromHandle as WorkflowHandle, to };
 }
 
 export function linearSpec(nodes: WorkflowNode[], name = 'Linear workflow'): WorkflowSpec {

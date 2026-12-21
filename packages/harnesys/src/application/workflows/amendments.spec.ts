@@ -102,9 +102,9 @@ describe('step locking', () => {
     expect(isStepLocked({ nodeId: 'a', status: 'failed' })).toBe(true);
     expect(isStepLocked({ nodeId: 'a', status: 'cancelled' })).toBe(true);
     expect(isStepLocked({ nodeId: 'a', status: 'indeterminate' })).toBe(true);
-    expect(
-      isStepLocked({ nodeId: 'a', status: 'queued', startedAt: '2026-01-01T00:00:00Z' }),
-    ).toBe(true);
+    expect(isStepLocked({ nodeId: 'a', status: 'queued', startedAt: '2026-01-01T00:00:00Z' })).toBe(
+      true,
+    );
     expect(isStepLocked({ nodeId: 'a', status: 'queued', currentAttempt: 1 })).toBe(true);
     expect(
       isStepLocked({ nodeId: 'a', status: 'skipped', settledAt: '2026-01-01T00:00:00Z' }),
@@ -115,7 +115,12 @@ describe('step locking', () => {
 describe('validateWorkflowAmendment', () => {
   const base = baseSpec();
   const steps = [
-    { nodeId: 'a', pathKey: 'root/agent:a', status: 'ok' as const, startedAt: '2026-01-01T00:00:00Z' },
+    {
+      nodeId: 'a',
+      pathKey: 'root/agent:a',
+      status: 'ok' as const,
+      startedAt: '2026-01-01T00:00:00Z',
+    },
     { nodeId: 'b', pathKey: 'root/agent:b', status: 'queued' as const },
   ];
 
@@ -187,10 +192,7 @@ describe('validateWorkflowAmendment', () => {
       ...base,
       graph: {
         ...base.graph,
-        edges: [
-          ...base.graph.edges,
-          { id: 'e-err', from: 'a', fromHandle: 'error', to: 'done' },
-        ],
+        edges: [...base.graph.edges, { id: 'e-err', from: 'a', fromHandle: 'error', to: 'done' }],
       },
     });
     const baseWithError = validateWorkflowAmendment({
@@ -241,10 +243,9 @@ describe('applyWorkflowPatch', () => {
       expect(readPatchPath(dotPath.value, 'graph.nodes.2.prompt')).toBe('B dot');
     }
 
-    const escaped = applyWorkflowPatch(
-      { 'a/b': { 'c~d': 1 } },
-      [{ op: 'replace', path: '/a~1b/c~0d', value: 2 }],
-    );
+    const escaped = applyWorkflowPatch({ 'a/b': { 'c~d': 1 } }, [
+      { op: 'replace', path: '/a~1b/c~0d', value: 2 },
+    ]);
     expect(escaped).toEqual({ ok: true, value: { 'a/b': { 'c~d': 2 } } });
 
     const removed = applyWorkflowPatch({ a: { b: 1, c: 2 } }, [{ op: 'remove', path: '/a/b' }]);
@@ -252,17 +253,13 @@ describe('applyWorkflowPatch', () => {
   });
 
   test('returns structured errors for invalid operations', () => {
-    const missing = applyWorkflowPatch({ a: 1 }, [
-      { op: 'replace', path: '/missing', value: 2 },
-    ]);
+    const missing = applyWorkflowPatch({ a: 1 }, [{ op: 'replace', path: '/missing', value: 2 }]);
     expect(missing.ok).toBe(false);
     if (!missing.ok) {
       expect(missing.error.opIndex).toBe(0);
       expect(missing.error.message).toContain('missing');
     }
-    const invalidPath = applyWorkflowPatch({ a: 1 }, [
-      { op: 'remove', path: '' },
-    ]);
+    const invalidPath = applyWorkflowPatch({ a: 1 }, [{ op: 'remove', path: '' }]);
     expect(invalidPath.ok).toBe(false);
   });
 });

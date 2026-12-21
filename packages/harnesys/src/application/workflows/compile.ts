@@ -9,16 +9,16 @@ import type {
   WorkflowSpec,
   WorkflowValidationIssue,
 } from '@harnesys/contracts';
+import { workflowSpecHash } from './hashing.ts';
 import { nodePathKey, parallelBranchPathKey, workflowNodeSegment } from './paths.ts';
+import {
+  WORKFLOW_ROOT_PATH_KEY,
+  WorkflowValidationError,
+  type WorkflowValidationOptions,
+} from './types.ts';
 import { parseWorkflowSpec } from './validate-spec.ts';
 import { handlesOfRawNode } from './validate-structure.ts';
 import { addValidationIssue } from './validation-utils.ts';
-import { workflowSpecHash } from './hashing.ts';
-import {
-  WORKFLOW_ROOT_PATH_KEY,
-  type WorkflowValidationOptions,
-  WorkflowValidationError,
-} from './types.ts';
 
 export interface CompiledWorkflowEdge {
   id: string;

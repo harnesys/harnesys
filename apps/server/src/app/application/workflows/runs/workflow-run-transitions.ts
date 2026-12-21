@@ -1,14 +1,10 @@
-import type { WorkflowRunError, WorkflowSpec } from '@harnesys/contracts';
-import {
-  mapRunOutcome,
-  stopReasonForErrorCode,
-  validateWorkflowOutputs,
-} from 'harnesys';
+import type { WorkflowRunError, WorkflowRunStatus, WorkflowSpec } from '@harnesys/contracts';
+import { mapRunOutcome, stopReasonForErrorCode, validateWorkflowOutputs } from 'harnesys';
 import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
 import type { WorkflowBudgetAskService } from './workflow-budget-ask.service.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { GraphResult } from './workflow-graph.types.ts';
 import type { WorkflowRunSettlementService } from './workflow-run-settlement.service.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
 export interface WorkflowRunTransitionsDeps {
   settlement: WorkflowRunSettlementService;
@@ -144,8 +140,12 @@ export class WorkflowRunTransitions {
     }
     const hasWaitingCapacity = steps.some((step) => step.status === 'waiting_capacity');
     const hasWaiting = steps.some((step) => step.status === 'waiting');
-    const desired: import('../../../domain/workflow/run/workflow-run.ts').WorkflowRunRecord['status'] =
-      hasWaitingCapacity ? 'waiting_capacity' : hasWaiting ? 'waiting' : 'running';
+    let desired: WorkflowRunStatus = 'running';
+    if (hasWaitingCapacity) {
+      desired = 'waiting_capacity';
+    } else if (hasWaiting) {
+      desired = 'waiting';
+    }
     const needsUpdate =
       session.run.status !== desired ||
       (desired === 'running' && session.run.waitingReason !== null);

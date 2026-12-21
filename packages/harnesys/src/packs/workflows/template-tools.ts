@@ -10,8 +10,8 @@ import { runWorkflowGuard } from './errors.ts';
 import {
   EXPORT_WORKFLOW_INPUT,
   IMPORT_WORKFLOW_INPUT,
-  TEMPLATES_LIST_INPUT,
   TEMPLATE_INSTANTIATE_INPUT,
+  TEMPLATES_LIST_INPUT,
 } from './schemas.ts';
 import { invalidWorkflowInput, validationFailedResult } from './tool-input.ts';
 import { validateWorkflowSpecWithActions } from './validation.ts';

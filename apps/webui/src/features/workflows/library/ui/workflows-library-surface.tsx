@@ -12,7 +12,6 @@ import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
-import { toast } from '@/shared/ui/toast';
 import {
   Select,
   SelectContent,
@@ -23,6 +22,7 @@ import {
 } from '@/shared/ui/select';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { toast } from '@/shared/ui/toast';
 import { useWorkflowsWatch } from '../model/use-workflows-watch';
 import { filterWorkflowDefinitions, workflowTags } from '../model/workflow-library';
 import { buildWorkflowTree, filterWorkflowTree } from '../model/workflow-tree';

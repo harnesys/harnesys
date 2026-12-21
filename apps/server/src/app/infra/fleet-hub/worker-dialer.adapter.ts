@@ -32,7 +32,6 @@ import {
   syncDialerSessions,
   teardownDialerSession,
   WS_BACKOFF_MIN_MS,
-  WS_PING_INTERVAL_MS,
 } from './worker-dialer.session.ts';
 import {
   applyConnectedSnapshot,
@@ -40,9 +39,14 @@ import {
   parseConnectedSnapshot,
   replayPendingRunEvents,
 } from './worker-dialer.sync.ts';
+import {
+  clearDialerPing,
+  clearDialerSessionTimers,
+  startDialerPing,
+} from './worker-dialer.timers.ts';
 import type { WorkerSocket } from './worker-dialer.util.ts';
-import { WorkerWorkExecutor } from './worker-work-executor.ts';
 import { WorkerScriptRunRegistry } from './worker-script-runner.ts';
+import { WorkerWorkExecutor } from './worker-work-executor.ts';
 
 @Injectable()
 export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
@@ -98,7 +102,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     }
     for (const session of this.sessions.values()) {
       this.scripts.cancelOrg(session.identity.orgId);
-      teardownDialerSession(session, 'stopped', (s) => this.clearSessionTimers(s));
+      teardownDialerSession(session, 'stopped', clearDialerSessionTimers);
     }
     this.sessions.clear();
   }
@@ -110,7 +114,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       identities: this.identities,
       dial: (session) => this.dial(session),
       teardown: (session, reason) =>
-        teardownDialerSession(session, reason, (s) => this.clearSessionTimers(s)),
+        teardownDialerSession(session, reason, clearDialerSessionTimers),
     });
   }
 
@@ -159,7 +163,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
         session.socket = null;
       }
       session.snapshotReady = false;
-      this.clearPing(session);
+      clearDialerPing(session);
       scheduleDialerReconnect(session, (s) => this.dial(s));
     };
     socket.onerror = () => {
@@ -217,7 +221,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
 
   private async onConnected(session: DialerSession, frame: Record<string, unknown>): Promise<void> {
     session.backoffMs = WS_BACKOFF_MIN_MS;
-    this.startPing(session);
+    startDialerPing(session);
     const snapshot = parseConnectedSnapshot(frame);
     if (!snapshot) {
       session.snapshotReady = false;
@@ -301,26 +305,8 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
     if (!session) {
       return;
     }
-    teardownDialerSession(session, 'org removed', (s) => this.clearSessionTimers(s));
+    teardownDialerSession(session, 'org removed', clearDialerSessionTimers);
     this.sessions.delete(orgId);
-  }
-
-  private startPing(session: DialerSession): void {
-    this.clearPing(session);
-    session.pingTimer = setInterval(() => {
-      try {
-        session.socket?.send(JSON.stringify({ kind: 'PING' }));
-      } catch {
-        // ignore
-      }
-    }, WS_PING_INTERVAL_MS);
-  }
-
-  private clearPing(session: DialerSession): void {
-    if (session.pingTimer) {
-      clearInterval(session.pingTimer);
-      session.pingTimer = null;
-    }
   }
 
   private matDeps() {
@@ -343,13 +329,5 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
       worktrees: this.worktrees,
       log: this.log,
     } as const;
-  }
-
-  private clearSessionTimers(session: DialerSession): void {
-    this.clearPing(session);
-    if (session.reconnectTimer) {
-      clearTimeout(session.reconnectTimer);
-      session.reconnectTimer = null;
-    }
   }
 }

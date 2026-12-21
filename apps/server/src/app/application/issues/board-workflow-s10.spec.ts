@@ -3,12 +3,7 @@ import type { BoardRuleInput, WorkflowRun } from '@harnesys/contracts';
 import type { BoardRuleRecord } from '../../domain/issue/board.ts';
 import { resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { issue as engineIssue, refs } from '../../domain/issue/rule-engine.fixtures.ts';
-import {
-  FakeWorkflowLookup,
-  FakeWorkflowStartPort,
-  harness,
-  issueRecord,
-} from './board-workflow-run.service.spec.ts';
+import { harness, issueRecord } from './board-workflow-run.fixtures.spec.ts';
 
 const ORG = 'org-1';
 const NOW = '2026-12-03T00:00:00.000Z';

@@ -26,28 +26,47 @@ export function deliveryOf(
   scope: CapabilityScope,
 ): AutomationDelivery {
   if (instance.targetKind === 'notify') {
-    return {
-      kind: 'notify',
-      ...(instance.channel === null ? {} : { channel: instance.channel }),
-      note: 'A notification target runs no agent; automation_fires journals each delivery with its outcome.',
-    };
+    return notifyDeliveryOf(instance);
   }
   if (instance.targetKind === 'script') {
-    return {
-      kind: 'script',
-      note: 'A script target runs without an agent; automation_fires journals each run and automation_script_runs shows its output.',
-    };
+    return scriptDeliveryOf();
   }
   if (instance.targetKind === 'workflow') {
-    const workflowId = idOf(instance.target, 'workflowId');
-    const workflowVersion = idOf(instance.target, 'workflowVersion');
-    return {
-      kind: 'workflow',
-      ...(workflowId === null ? {} : { workflowId }),
-      ...(workflowVersion === null ? {} : { workflowVersion }),
-      note: 'A workflow target starts a workflow run without an agent in this chat; automation_fires journals each fire with the workflow runId.',
-    };
+    return workflowDeliveryOf(instance);
   }
+  return threadDeliveryOf(instance, scope);
+}
+
+function notifyDeliveryOf(instance: AutomationInstance): AutomationDelivery {
+  return {
+    kind: 'notify',
+    ...(instance.channel === null ? {} : { channel: instance.channel }),
+    note: 'A notification target runs no agent; automation_fires journals each delivery with its outcome.',
+  };
+}
+
+function scriptDeliveryOf(): AutomationDelivery {
+  return {
+    kind: 'script',
+    note: 'A script target runs without an agent; automation_fires journals each run and automation_script_runs shows its output.',
+  };
+}
+
+function workflowDeliveryOf(instance: AutomationInstance): AutomationDelivery {
+  const workflowId = idOf(instance.target, 'workflowId');
+  const workflowVersion = idOf(instance.target, 'workflowVersion');
+  return {
+    kind: 'workflow',
+    ...(workflowId === null ? {} : { workflowId }),
+    ...(workflowVersion === null ? {} : { workflowVersion }),
+    note: 'A workflow target starts a workflow run without an agent in this chat; automation_fires journals each fire with the workflow runId.',
+  };
+}
+
+function threadDeliveryOf(
+  instance: AutomationInstance,
+  scope: CapabilityScope,
+): AutomationDelivery {
   const threadId = idOf(instance.target, 'threadId');
   const agentId = idOf(instance.target, 'agentId');
   const runsInThisThread = threadId === scope.threadId;

@@ -2,12 +2,12 @@ import { Injectable } from '@harnesys/brix';
 import { threadEventText } from '@harnesys/studio-shared';
 import type { SessionEvent } from 'harnesys';
 import { OrgTransactionPort } from '../../../domain/persistence/org-transaction.port.ts';
+import { isHiddenThreadKind } from '../../../domain/thread/thread.ts';
 import { ThreadEventsPort } from '../../../domain/thread/thread-events.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import { isHiddenThreadKind } from '../../../domain/thread/thread.ts';
 import {
-  WorkflowThreadEventPort,
   type WorkflowRunStartedThreadEventInput,
+  WorkflowThreadEventPort,
 } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { enqueueThreadMessage } from '../../org-sqlite/thread-message-queue.store.ts';
 import { PersistenceProvider } from '../../persistence/persistence-provider.ts';

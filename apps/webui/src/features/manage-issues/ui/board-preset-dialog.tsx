@@ -58,11 +58,7 @@ export function BoardPresetDialog({
       return;
     }
     setImporting(false);
-    await startImport(
-      document.board,
-      file.name,
-      boardTransferWorkflows(document),
-    );
+    await startImport(document.board, file.name, boardTransferWorkflows(document));
   };
 
   const startImport = async (

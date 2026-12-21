@@ -343,7 +343,7 @@ describe('workflow scenarios HTTP acceptance', () => {
       const started = await jsonRequest(server, `/orgs/${org.orgId}/workflow-runs`, {
         method: 'POST',
         headers: org.headers,
-        body: { workflowId: workflow.definition.id, inputs: { items } },
+        body: { workflowId: workflow.definition.id, inputs: { items }, confirm: true },
       });
       expect(started.status).toBe(201);
       const runId = (started.body as { run: { id: string } }).run.id;
@@ -501,7 +501,7 @@ describe('workflow scenarios HTTP acceptance', () => {
     const started = await jsonRequest(server, `/orgs/${org.orgId}/workflow-runs`, {
       method: 'POST',
       headers: org.headers,
-      body: { workflowId: workflow.definition.id, inputs: { topic: 'src' } },
+      body: { workflowId: workflow.definition.id, inputs: { topic: 'src' }, confirm: true },
     });
     expect(started.status).toBe(201);
     const runId = (started.body as { run: { id: string } }).run.id;
@@ -546,6 +546,7 @@ describe('workflow scenarios HTTP acceptance', () => {
       body: {
         workflowId: workflow.definition.id,
         inputs: { files: Array.from({ length: 30 }, (_, index) => `file-${index}.ts`) },
+        confirm: true,
       },
     });
     expect(started.status).toBe(201);

@@ -1,4 +1,8 @@
-import type { WorkflowHumanTaskStatus } from '@harnesys/contracts';
+import type {
+  ActorRef,
+  WorkflowHumanTaskResponse,
+  WorkflowHumanTaskStatus,
+} from '@harnesys/contracts';
 import type { WorkflowHumanTaskRecord } from './workflow-run.ts';
 
 export interface WorkflowHumanTaskListFilter {
@@ -10,16 +14,16 @@ export interface WorkflowHumanTaskListFilter {
 
 export interface WorkflowHumanTaskPatch {
   status?: WorkflowHumanTaskStatus;
-  response?: WorkflowHumanTaskRecord['response'];
-  respondedBy?: WorkflowHumanTaskRecord['respondedBy'];
+  response?: WorkflowHumanTaskResponse | null | undefined;
+  respondedBy?: ActorRef | null | undefined;
   answeredAt?: string | null;
   deadlineAt?: string | null;
 }
 
 export interface WorkflowHumanTaskAnswerInput {
   status: WorkflowHumanTaskStatus;
-  response: WorkflowHumanTaskRecord['response'];
-  respondedBy: WorkflowHumanTaskRecord['respondedBy'];
+  response: WorkflowHumanTaskResponse | null | undefined;
+  respondedBy: ActorRef | null | undefined;
   answeredAt: string;
 }
 

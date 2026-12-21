@@ -53,7 +53,19 @@ describe('builtin workflows eval preset', () => {
   test('covers authoring, validation, runs, control, retry, human and negative cases', () => {
     const parsed = EvalSuiteDefinitionSchema.parse(WORKFLOWS_EVAL_PRESET_DEFINITION.definition);
     const tags = new Set(parsed.cases.flatMap((item) => item.tags));
-    for (const tag of ['authoring', 'validation', 'templates', 'run', 'control', 'retry', 'human', 'negative', 'transfer', 'lifecycle', 'decision']) {
+    for (const tag of [
+      'authoring',
+      'validation',
+      'templates',
+      'run',
+      'control',
+      'retry',
+      'human',
+      'negative',
+      'transfer',
+      'lifecycle',
+      'decision',
+    ]) {
       expect(tags.has(tag)).toBe(true);
     }
     const negative = parsed.cases.filter((item) => item.tags.includes('negative'));

@@ -21,6 +21,10 @@ import {
 export const WORKFLOW_RUNS_WATCH_TOPIC = 'workflow-runs';
 export const WORKFLOWS_WATCH_TOPIC = 'workflows';
 
+type WorkflowRunsFrameType = EventsWatchWorkflowRunsFrame extends { type: infer Type }
+  ? Type
+  : never;
+
 /** Publishes workflow-runs and workflow definition watch frames through EventsWatchHub. */
 @Injectable()
 export class WorkflowWatchPublisher implements ModuleInitHook, ModuleDestroyHook {
@@ -119,11 +123,9 @@ function frameOf(event: WorkflowRuntimeEvent): EventsWatchWorkflowRunsFrame {
       updatedAt: event.at,
     };
   }
-  const type: EventsWatchWorkflowRunsFrame['type'] =
-    event.action === 'created' ? 'created' : event.action === 'settled' ? 'settled' : 'updated';
   return {
     orgId: event.orgId,
-    type,
+    type: runFrameTypeOf(event.action),
     runId: event.run.id,
     workflowId: event.run.definitionId,
     ...(event.run.definitionName === undefined ? {} : { workflowName: event.run.definitionName }),
@@ -134,4 +136,16 @@ function frameOf(event: WorkflowRuntimeEvent): EventsWatchWorkflowRunsFrame {
     run,
     updatedAt: event.at,
   };
+}
+
+function runFrameTypeOf(
+  action: 'created' | 'started' | 'updated' | 'settled',
+): WorkflowRunsFrameType {
+  if (action === 'created') {
+    return 'created';
+  }
+  if (action === 'settled') {
+    return 'settled';
+  }
+  return 'updated';
 }

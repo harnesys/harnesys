@@ -15,7 +15,6 @@ import type {
   IssuePublic,
   IssueVerdict,
   ListIssueBoardsResponse,
-  WorkflowOutcome,
   ListIssuesResponse,
   PreviewBoardRulesResponse,
   RedispatchIssueBody,
@@ -23,6 +22,7 @@ import type {
   UpdateIssueBoardBody,
   UpdateIssueBody,
   UpdateIssueStatusBody,
+  WorkflowOutcome,
 } from '@harnesys/contracts';
 import type { IssueRecord } from '@harnesys/studio-shared';
 import { getActiveOrgId } from './active-org';

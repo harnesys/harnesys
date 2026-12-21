@@ -1,12 +1,9 @@
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { ResolvedFire } from '../../domain/issue/resolve-fire.ts';
-import {
-  gateRequestBlockReasonOrFallback,
-  gatesRequested,
-} from './board-gates.ts';
+import { gateRequestBlockReasonOrFallback, gatesRequested } from './board-gates.ts';
+import type { BoardScriptRunService } from './board-script-run.service.ts';
 import { isGateBlockReason } from './board-workflow-gate-rules.ts';
 import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
-import type { BoardScriptRunService } from './board-script-run.service.ts';
 
 export interface SettledGateBlock {
   gateRequested: boolean;
@@ -59,7 +56,10 @@ export async function cancelSettledGateOnMove(
     return;
   }
   const reason = `card moved from ${fromStatusKey} to ${toStatusKey}`;
-  if (scripts !== undefined && typeof (scripts as { cancelForIssue?: unknown }).cancelForIssue === 'function') {
+  if (
+    scripts !== undefined &&
+    typeof (scripts as { cancelForIssue?: unknown }).cancelForIssue === 'function'
+  ) {
     await scripts.cancelForIssue(orgId, issueId, { phase: 'gate', reason, discard: true });
   }
   await workflows?.cancelForIssue(orgId, issueId, { phase: 'gate', reason, discard: true });

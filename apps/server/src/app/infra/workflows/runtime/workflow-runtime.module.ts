@@ -3,8 +3,8 @@ import type { WorkflowIssueOperations } from '@harnesys/contracts';
 import type { WorkflowExpressionPort } from 'harnesys';
 import { ActorUseCaseModule } from '../../../application/actors/actor.use-case.module.ts';
 import { FleetUseCaseModule } from '../../../application/fleet/fleet.use-case.module.ts';
-import { NotificationsUseCaseModule } from '../../../application/notifications/notifications-use-case.module.ts';
 import { NotificationService } from '../../../application/notifications/notification.service.ts';
+import { NotificationsUseCaseModule } from '../../../application/notifications/notifications-use-case.module.ts';
 import { SourceUseCaseModule } from '../../../application/source/source.use-case.module.ts';
 import { RunCancellationService } from '../../../application/threads/run-cancellation.service.ts';
 import { SendThreadRunUseCase } from '../../../application/threads/send-thread-run.use-case.ts';
@@ -20,8 +20,8 @@ import { ListWorkflowHumanTasksUseCase } from '../../../application/workflows/hu
 import { RespondWorkflowHumanTaskUseCase } from '../../../application/workflows/human/respond-workflow-human-task.use-case.ts';
 import { WorkflowHumanTaskService } from '../../../application/workflows/human/workflow-human-task.service.ts';
 import { WorkflowNotificationService } from '../../../application/workflows/notifications/workflow-notification.service.ts';
-import { WorkflowRecipientResolver } from '../../../application/workflows/notifications/workflow-recipient-resolver.ts';
 import type { WorkflowNotificationSink } from '../../../application/workflows/notifications/workflow-notification.sink.ts';
+import { WorkflowRecipientResolver } from '../../../application/workflows/notifications/workflow-recipient-resolver.ts';
 import { GetWorkflowAgentStepExecutionUseCase } from '../../../application/workflows/runs/get-workflow-agent-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from '../../../application/workflows/runs/get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from '../../../application/workflows/runs/list-workflow-runs.use-case.ts';
@@ -43,11 +43,11 @@ import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.
 import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
-import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import {
   WorkflowDefinitionReaderPort,
   WorkflowVersionWriterPort,
@@ -58,27 +58,30 @@ import { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-i
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowRunSettlementHookPort } from '../../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
-import { WorkflowRuntimeEventsPort } from '../../../domain/workflow/run/workflow-runtime-events.port.ts';
-import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import {
   WORKFLOW_EXPRESSION_PORT,
   WORKFLOW_ISSUE_OPERATIONS,
   WORKFLOW_NOTIFICATION_SINK,
 } from '../../../domain/workflow/run/workflow-runtime.tokens.ts';
-import { WorkflowScriptExecutorPort, WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
+import { WorkflowRuntimeEventsPort } from '../../../domain/workflow/run/workflow-runtime-events.port.ts';
+import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
+import {
+  WorkflowScriptExecutorPort,
+  WorkflowScriptPlacementPort,
+} from '../../../domain/workflow/run/workflow-script.port.ts';
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
+import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
 import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
-import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { IdentitySqliteModule } from '../../identity-sqlite/identity-sqlite.module.ts';
 import { WorkflowIssueBridgeModule } from '../../issues/workflow-issue-bridge.module.ts';
 import { PersistenceModule } from '../../persistence/persistence.module.ts';
 import { RuntimeModule } from '../../runtime/runtime.module.ts';
 import { WorkflowDefinitionsInfraModule } from '../definitions/workflow-definitions.module.ts';
 import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
-import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts';
 import { WORKFLOW_RUNTIME_FACTORY_PROVIDERS } from './workflow-runtime.factory-providers.ts';
 import { WORKFLOW_RUNTIME_INFRA_PROVIDERS } from './workflow-runtime.providers.ts';
+import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts';
 
 @Module({
   global: true,
@@ -183,16 +186,16 @@ import { WORKFLOW_RUNTIME_INFRA_PROVIDERS } from './workflow-runtime.providers.t
 export class WorkflowRuntimeModule {}
 
 export type {
+  ActorDirectoryPort,
+  NotificationService,
   OrgAudit,
   OrgMachineStore,
-  WorkflowExecutionSession,
-  ActorDirectoryPort,
-  ThreadMemberRepositoryPort,
-  ThreadRepositoryPort,
   RunCancellationService,
   SendThreadRunUseCase,
-  NotificationService,
-  WorkflowIssueOperations,
+  ThreadMemberRepositoryPort,
+  ThreadRepositoryPort,
+  WorkflowExecutionSession,
   WorkflowExpressionPort,
+  WorkflowIssueOperations,
   WorkflowNotificationSink,
 };

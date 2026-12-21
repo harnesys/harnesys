@@ -1,9 +1,9 @@
 import { Injectable } from '@harnesys/brix';
+import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import {
   type WorkflowIssueActors,
   WorkflowIssueActorsPort,
 } from '../../domain/workflow/run/workflow-issue-actors.port.ts';
-import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 
 @Injectable()
 export class WorkflowIssueActorsAdapter extends WorkflowIssueActorsPort {

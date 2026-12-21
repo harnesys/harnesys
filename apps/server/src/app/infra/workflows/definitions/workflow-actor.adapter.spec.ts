@@ -47,18 +47,18 @@ function createHarness() {
 describe('WorkflowActorAdapter', () => {
   test('materializes the acting user actor once on a fresh org', async () => {
     const { actors, adapter } = createHarness();
-    expect(
-      [...actors.actors.rows.values()].filter((actor) => actor.kind === 'user'),
-    ).toHaveLength(0);
+    expect([...actors.actors.rows.values()].filter((actor) => actor.kind === 'user')).toHaveLength(
+      0,
+    );
 
     const first = await adapter.resolveUserActorRef(ORG_ID, USER_ID);
     expect(first).toMatchObject({ kind: 'user', displayName: 'Anna', status: 'active' });
 
     const second = await adapter.resolveUserActorRef(ORG_ID, USER_ID);
     expect(second?.id).toBe(first?.id);
-    expect(
-      [...actors.actors.rows.values()].filter((actor) => actor.kind === 'user'),
-    ).toHaveLength(1);
+    expect([...actors.actors.rows.values()].filter((actor) => actor.kind === 'user')).toHaveLength(
+      1,
+    );
   });
 
   test('create and publish attribute the acting user on a fresh org', async () => {
@@ -86,9 +86,9 @@ describe('WorkflowActorAdapter', () => {
       body: {},
     });
     expect(published.version.publishedBy?.id).toBe(actorRef?.id);
-    expect(
-      [...actors.actors.rows.values()].filter((actor) => actor.kind === 'user'),
-    ).toHaveLength(1);
+    expect([...actors.actors.rows.values()].filter((actor) => actor.kind === 'user')).toHaveLength(
+      1,
+    );
   });
 
   test('returns null without creating an actor when the user has no membership', async () => {

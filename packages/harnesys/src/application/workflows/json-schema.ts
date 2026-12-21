@@ -1,10 +1,10 @@
-import type { ErrorObject, ValidateFunction } from 'ajv';
-import Ajv2020 from 'ajv/dist/2020';
 import {
   findWorkflowJsonSchemaIssues,
   isWorkflowJsonSchemaValue,
   type WorkflowJsonSchema,
 } from '@harnesys/contracts';
+import type { ErrorObject, ValidateFunction } from 'ajv';
+import Ajv2020 from 'ajv/dist/2020';
 import type {
   WorkflowSchemaIssue,
   WorkflowSchemaValidationError,

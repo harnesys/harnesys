@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import type { CreateThreadBody, ThreadPublic } from '@harnesys/contracts';
 import { CreateThreadUseCase } from '../../application/threads/create-thread.use-case.ts';
 import { ThreadCreationService } from '../../application/threads/thread-creation.service.ts';
-import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { ThreadsController } from './threads.controller.ts';
 
 const ORG = 'org-1';
@@ -13,6 +13,11 @@ const PRINCIPAL: Principal = {
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write'],
 };
+
+function untrustedCreateThreadBody(value: Record<string, unknown>): CreateThreadBody {
+  const body: unknown = value;
+  return body as CreateThreadBody;
+}
 
 function controllerWith(createThread: CreateThreadUseCase): ThreadsController {
   const unused = undefined as never;
@@ -43,8 +48,7 @@ function controllerWith(createThread: CreateThreadUseCase): ThreadsController {
 
 function rejectingUseCase(): { useCase: CreateThreadUseCase; called: string[] } {
   const called: string[] = [];
-  const useCase = Object.create(CreateThreadUseCase.prototype) as CreateThreadUseCase;
-  const core = Object.create(ThreadCreationService.prototype) as ThreadCreationService;
+  const core: ThreadCreationService = Object.create(ThreadCreationService.prototype);
   const threads = {
     async findById() {
       called.push('threads.findById');
@@ -57,9 +61,11 @@ function rejectingUseCase(): { useCase: CreateThreadUseCase; called: string[] } 
       return { listByThread: async () => [] };
     },
   };
-  (useCase as unknown as { core: ThreadCreationService }).core = core;
-  (useCase as unknown as { threads: unknown }).threads = threads;
-  (useCase as unknown as { executor: unknown }).executor = executor;
+  const useCase: CreateThreadUseCase = Object.assign(Object.create(CreateThreadUseCase.prototype), {
+    core,
+    threads,
+    executor,
+  });
   return { useCase, called };
 }
 
@@ -70,10 +76,11 @@ describe('POST /threads create kinds', () => {
     let caught: unknown;
     try {
       // Deliberately bypass the public contract type to verify the runtime guard.
-      await controller.create(ORG, PRINCIPAL, {
-        kind: 'workflow' as unknown as CreateThreadBody['kind'],
-        title: 'hidden',
-      });
+      await controller.create(
+        ORG,
+        PRINCIPAL,
+        untrustedCreateThreadBody({ kind: 'workflow', title: 'hidden' }),
+      );
     } catch (error) {
       caught = error;
     }
@@ -91,11 +98,11 @@ describe('POST /threads create kinds', () => {
       await useCase.execute({
         orgId: ORG,
         principal: PRINCIPAL,
-        body: {
-          kind: 'workflow' as unknown as CreateThreadBody['kind'],
+        body: untrustedCreateThreadBody({
+          kind: 'workflow',
           parentThreadId: crypto.randomUUID(),
           forkAt: '0',
-        },
+        }),
       });
     } catch (error) {
       caught = error;
@@ -116,15 +123,16 @@ describe('POST /threads create kinds', () => {
     ];
     for (const body of bodies) {
       const captured: CreateThreadBody[] = [];
-      const useCase = Object.create(CreateThreadUseCase.prototype) as CreateThreadUseCase;
-      (useCase as unknown as { core: unknown }).core = {
+      const core = {
         async execute(request: { body: CreateThreadBody }) {
           captured.push(request.body);
           return { id: crypto.randomUUID() } as ThreadPublic;
         },
       };
-      (useCase as unknown as { threads: unknown }).threads = {};
-      (useCase as unknown as { executor: unknown }).executor = {};
+      const useCase: CreateThreadUseCase = Object.assign(
+        Object.create(CreateThreadUseCase.prototype),
+        { core, threads: {}, executor: {} },
+      );
       const controller = controllerWith(useCase);
       await controller.create(ORG, PRINCIPAL, body);
       expect(captured).toEqual([body]);

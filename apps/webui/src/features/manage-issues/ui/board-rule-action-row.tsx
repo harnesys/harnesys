@@ -18,8 +18,8 @@ import { sortedStatuses } from '../model/board-columns';
 import { switchActionType } from './board-rule-action-add';
 import { AgentSelect } from './board-rule-agent-select';
 import { RunScriptControls } from './board-rule-script-controls';
-import { RunWorkflowControls } from './board-rule-workflow-controls';
 import { AssignTargetEditor, NotifyTargetsEditor } from './board-rule-target-editor';
+import { RunWorkflowControls } from './board-rule-workflow-controls';
 import { LabelPickerPopover, RuleLabelTriggerLabel } from './label-editor/label-picker';
 
 const INHERIT_PROFILE = '__inherit__';

@@ -1,23 +1,27 @@
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { RepositoryWorktree } from '../../../domain/source/repository-worktree.ts';
-import type { IssueRecord } from '../../../domain/issue/issue.ts';
+import type { WorkspaceRef } from '@harnesys/contracts';
 import { CreateRepositoryWorktreeUseCase } from '../../../application/source/create-repository-worktree.use-case.ts';
 import { DeleteRepositoryWorktreeUseCase } from '../../../application/source/delete-repository-worktree.use-case.ts';
 import { ThreadWorkspaceService } from '../../../application/threads/thread-workspace.service.ts';
 import { NodeRepository } from '../../../domain/fleet/node-repository.port.ts';
+import type { IssueRecord } from '../../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../../domain/issue/issue-repository.port.ts';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../../domain/source/repository-worktree.port.ts';
+import type { RepositoryWorktree } from '../../../domain/source/repository-worktree.ts';
 import {
-  SourceLocationPort,
   type ResolvedSourceLocation,
   type ResolveSourceLocationInput,
+  SourceLocationPort,
 } from '../../../domain/source/source-location.port.ts';
 import { SourceMaterializationPort } from '../../../domain/source/source-materialization.port.ts';
-import { SourceRegistryPort, type SourceRecord } from '../../../domain/source/source-registry.port.ts';
+import {
+  type SourceRecord,
+  SourceRegistryPort,
+} from '../../../domain/source/source-registry.port.ts';
 import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
@@ -33,8 +37,8 @@ export const ISSUE_ID = 'issue-1';
 export const THREAD_ID = 'thread-1';
 export const NOW = '2026-01-02T03:04:05.000Z';
 
-export function stub<T>(partial: Record<string, unknown>): T {
-  return partial as unknown as T;
+export function stub<T>(partial: Partial<T>): T {
+  return partial as T;
 }
 
 export function sourceRecord(overrides: Partial<SourceRecord> = {}): SourceRecord {
@@ -235,7 +239,7 @@ export function createWorkspaceResolverHarness(): WorkspaceResolverHarness {
       }),
     }),
     threadWorkspace: stub<ThreadWorkspaceService>({
-      resolveRef: async (_orgId: string, ref: unknown) => ref,
+      resolveRef: async (_orgId: string, ref: WorkspaceRef | null) => ref,
     }),
     createWorktree: stub<CreateRepositoryWorktreeUseCase>({
       execute: async () => {
@@ -243,7 +247,11 @@ export function createWorkspaceResolverHarness(): WorkspaceResolverHarness {
       },
     }),
     deleteWorktree: stub<DeleteRepositoryWorktreeUseCase>({
-      execute: async () => ({ deleted: true }),
+      execute: async () => ({
+        worktreeId: WORKTREE_ID,
+        operationId: 'op-1',
+        result: 'removed' as const,
+      }),
     }),
     nodes: stub<NodeRepository>({
       findById: async (_orgId: string, nodeId: string) =>
@@ -298,7 +306,7 @@ export function createWorkspaceResolverHarness(): WorkspaceResolverHarness {
   };
 }
 
-export function threadRecord(workspaceRef: ThreadRecord['workspaceRef']): ThreadRecord {
+export function threadRecord(workspaceRef: WorkspaceRef | null): ThreadRecord {
   return {
     id: THREAD_ID,
     orgId: ORG_ID,

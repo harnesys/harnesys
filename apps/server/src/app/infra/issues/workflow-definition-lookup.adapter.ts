@@ -1,11 +1,11 @@
 import { Injectable } from '@harnesys/brix';
 import type { WorkflowDefinition, WorkflowVersion } from '@harnesys/contracts';
-import { WorkflowDefinitionRepositoryPort } from '../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import {
   type PublishedWorkflowVersion,
   type ResolvePublishedWorkflowInput,
   WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';
+import { WorkflowDefinitionRepositoryPort } from '../../domain/workflow/definition/workflow-definition.repository.port.ts';
 
 @Injectable()
 export class WorkflowDefinitionLookupAdapter extends WorkflowDefinitionLookupPort {

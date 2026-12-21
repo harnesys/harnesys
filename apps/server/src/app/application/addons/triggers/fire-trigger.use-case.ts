@@ -1,16 +1,7 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import type { TriggerAgentMode, WorkspaceRef } from '@harnesys/contracts';
-import { TriggerDescriptorSchema } from '@harnesys/sdk';
-import {
-  type ThreadEventNote,
-  TRIGGER_HUMAN_ORIGIN,
-  type TriggerTaskField,
-} from '@harnesys/studio-shared';
+import type { TriggerAgentMode } from '@harnesys/contracts';
+import { type ThreadEventNote, type TriggerTaskField } from '@harnesys/studio-shared';
 import { AddonException } from '../../../domain/addons/errors.ts';
-import {
-  PLATFORM_SUBSCRIPTION_DESCRIPTOR,
-  PLATFORM_TRIGGER_OWNER,
-} from '../../../domain/addons/platform-trigger.ts';
 import { ContributionRegistryPort } from '../../../domain/addons/ports/contribution-registry.port.ts';
 import { NotificationDispatchPort } from '../../../domain/addons/ports/notification-dispatch.port.ts';
 import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
@@ -18,7 +9,6 @@ import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trig
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
 import { MetricsPort } from '../../../domain/metrics/metrics.port.ts';
 import { INBOX_CHANNEL } from '../../../domain/notifications/notification.ts';
-import { SourcePathUnavailableException } from '../../../domain/source/source-path.error.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
 import { NotificationTargetResolver } from '../../notifications/notification-target.resolver.ts';
@@ -27,11 +17,13 @@ import { deliverNotify } from './fire-notify.ts';
 import { prepareFire } from './fire-prepare.ts';
 import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-script-context.ts';
 import { notifyTargetOf } from './fire-target.ts';
+import { dispatchTriggerAgent } from './fire-trigger.dispatch.ts';
+import { applyTriggerWorkspace, resolveTriggerLimits } from './fire-trigger.runtime.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
-import type { WorkflowTriggerTarget } from './trigger-target.schema.ts';
-import { FireWindowTracker, type TriggerLimits } from './trigger-limits.ts';
+import { FireWindowTracker } from './trigger-limits.ts';
 import { TriggerOnceService } from './trigger-once.service.ts';
 import { TriggerScriptJobService } from './trigger-script-job.service.ts';
+import type { WorkflowTriggerTarget } from './trigger-target.schema.ts';
 import {
   resolveWorkflowInputs,
   UnavailableWorkflowTriggerStartAdapter,
@@ -58,7 +50,6 @@ export interface FireTriggerResult {
   outcome: TriggerFireOutcomeCode;
   runId?: string | null;
 }
-const NO_LIMITS: TriggerLimits = {};
 
 @Injectable()
 export class FireTriggerUseCase {
@@ -111,7 +102,11 @@ export class FireTriggerUseCase {
     if (!(await this.triggers.recordFire(resolved.instanceId, resolved.runKey, now))) {
       return this.refused(resolved, 'dedup');
     }
-    const limits = this.limitsOf(resolved.orgId, instance);
+    const limits = resolveTriggerLimits({
+      registry: this.registry,
+      orgId: resolved.orgId,
+      instance,
+    });
     if (!this.tracker.allow(resolved.instanceId, limits, now)) {
       return await this.suppressed(resolved, 'limits');
     }
@@ -134,7 +129,13 @@ export class FireTriggerUseCase {
       now,
       deps: {
         applyWorkspace: (orgId, threadId, workspace) =>
-          this.applyWorkspace(orgId, threadId, workspace),
+          applyTriggerWorkspace({
+            logger: this.logger,
+            triggerWorkspace: this.triggerWorkspace,
+            orgId,
+            threadId,
+            workspace,
+          }),
         warnScripts: (reason) =>
           this.logger.warn(
             { orgId: resolved.orgId, instanceId: resolved.instanceId, reason },
@@ -176,9 +177,7 @@ export class FireTriggerUseCase {
     const started = await this.workflow.start({
       orgId: input.orgId,
       workflowId: target.workflowId,
-      ...(target.workflowVersion === undefined
-        ? {}
-        : { workflowVersion: target.workflowVersion }),
+      ...(target.workflowVersion === undefined ? {} : { workflowVersion: target.workflowVersion }),
       inputs: resolveWorkflowInputs(target.args, trigger),
       origin,
       originRef: workflowTriggerOriginRef({
@@ -225,63 +224,22 @@ export class FireTriggerUseCase {
     return await this.finish(input, 'script-running');
   }
 
-  private async dispatchAgent(
+  private dispatchAgent(
     context: FireScriptContext,
     text: string,
     cwd: string | null,
   ): Promise<{ outcome: TriggerFireOutcomeCode; runId: string | null }> {
-    const { input, instance, target } = context;
-    const threadId = context.threadId;
-    if (threadId === undefined) {
-      this.logger.warn(
-        { orgId: input.orgId, instanceId: input.instanceId, runKey: input.runKey },
-        'agent dispatch skipped: trigger target has no thread',
-      );
-      return { outcome: 'failed', runId: null };
-    }
-    const dispatched = await this.dispatch.dispatch({
-      orgId: input.orgId,
-      threadId,
-      agentId: target.agentId ?? '',
+    return dispatchTriggerAgent(
+      {
+        logger: this.logger,
+        dispatch: this.dispatch,
+        executor: this.executor,
+        scripts: this.scripts,
+      },
+      context,
       text,
-      origin: TRIGGER_HUMAN_ORIGIN,
-      runKey: input.runKey,
-      correlationId: input.correlationId,
-      ...(target.modeId === undefined ? {} : { mode: target.modeId }),
-      ...(input.payload === undefined ? {} : { payload: input.payload }),
-      actorUserId: instance.createdByUserId,
-    });
-    if (dispatched.outcome !== 'busy') {
-      return dispatched;
-    }
-    if (!target.agentId) {
-      this.logger.warn(
-        { orgId: input.orgId, instanceId: input.instanceId, runKey: input.runKey },
-        'busy trigger fire cannot be queued: target agent is missing',
-      );
-      return { outcome: 'failed', runId: null };
-    }
-    const enqueued = await this.executor.enqueueThreadMessage(input.orgId, {
-      threadId,
-      text,
-      targetAgentIds: [target.agentId],
-      origin: TRIGGER_HUMAN_ORIGIN,
-      clientEventId: `trigger-fire:${input.instanceId}:${input.runKey}`,
-      threadScoped: true,
-      ...(target.modeId === undefined ? {} : { mode: target.modeId }),
-    });
-    const itemId = enqueued.itemIds[0];
-    if (context.scripts?.post !== undefined && itemId !== undefined) {
-      const postCwd =
-        cwd ?? (await this.scripts.resolveCwd({ orgId: input.orgId, threadId: threadId }));
-      await this.scripts.registerDeferredPost({
-        itemId,
-        context: scriptContextOf(context),
-        post: context.scripts.post,
-        cwd: postCwd,
-      });
-    }
-    return { outcome: 'queued', runId: null };
+      cwd,
+    );
   }
 
   private async finish(
@@ -370,36 +328,5 @@ export class FireTriggerUseCase {
       'trigger fire suppressed',
     );
     return { outcome: 'suppressed' };
-  }
-
-  private async applyWorkspace(
-    orgId: string,
-    threadId: string,
-    workspace: WorkspaceRef,
-  ): Promise<void> {
-    try {
-      await this.triggerWorkspace.apply({ orgId, threadId, workspace });
-    } catch (error) {
-      if (error instanceof SourcePathUnavailableException) {
-        throw error;
-      }
-      this.logger.warn(
-        { orgId, threadId, error: error instanceof Error ? error.message : String(error) },
-        'trigger workspace apply failed, keeping the current thread binding',
-      );
-    }
-  }
-  private limitsOf(orgId: string, instance: TriggerInstanceRow): TriggerLimits {
-    if (instance.addonId === PLATFORM_TRIGGER_OWNER) {
-      return PLATFORM_SUBSCRIPTION_DESCRIPTOR.limits ?? NO_LIMITS;
-    }
-    const record = this.registry
-      .contributions(orgId, 'trigger')
-      .find((entry) => entry.descriptor.kind === instance.triggerId);
-    if (!record) {
-      return NO_LIMITS;
-    }
-    const parsed = TriggerDescriptorSchema.pick({ limits: true }).safeParse(record.descriptor);
-    return parsed.success ? (parsed.data.limits ?? NO_LIMITS) : NO_LIMITS;
   }
 }

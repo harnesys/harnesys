@@ -6,13 +6,13 @@ import type {
 } from '../../../../domain/workflow/run/workflow-run.ts';
 import {
   createSqliteWorkflowRuntimeStore,
-  seedPublishedWorkflow,
-  type SqliteWorkflowRuntimeStore,
   makeAttemptRecord,
   makeRunRecord,
   makeStepRecord,
+  type SqliteWorkflowRuntimeStore,
+  seedPublishedWorkflow,
 } from './workflow-runtime.sql.test-fixtures.ts';
-import { stepFromRow } from './workflow-sql.mapping.ts';
+import { stepFromRow } from './workflow-step-sql.mapping.ts';
 
 let store: SqliteWorkflowRuntimeStore;
 let workflowId = '';
@@ -45,8 +45,14 @@ function makeAttempt(stepId: string, overrides: Parameters<typeof makeAttemptRec
 describe('workflow SQL repositories on SQLite', () => {
   test('steps, attempts and pending idempotency keys round-trip', async () => {
     const run = await store.runs.insert(makeRun({ status: 'running', startedAt: NOW }));
-    const step = await store.steps.insert(makeStep(run.id, { pathKey: 'root/agent:work' }), store.orgId);
-    await store.steps.insert(makeStep(run.id, { pathKey: 'root/agent:next', nodeId: 'next' }), store.orgId);
+    const step = await store.steps.insert(
+      makeStep(run.id, { pathKey: 'root/agent:work' }),
+      store.orgId,
+    );
+    await store.steps.insert(
+      makeStep(run.id, { pathKey: 'root/agent:next', nodeId: 'next' }),
+      store.orgId,
+    );
     const found = await store.steps.find(run.id, step.pathKey, store.orgId);
     expect(found?.id).toBe(step.id);
     expect((await store.steps.findById(step.id, store.orgId))?.id).toBe(step.id);
@@ -73,15 +79,28 @@ describe('workflow SQL repositories on SQLite', () => {
       pendingIdempotencyKey: 'key-123',
       error: { code: 'agent_failed', message: 'retry me' },
     });
-    const cleared = await store.steps.updateById(step.id, { pendingIdempotencyKey: null }, store.orgId);
+    const cleared = await store.steps.updateById(
+      step.id,
+      { pendingIdempotencyKey: null },
+      store.orgId,
+    );
     expect(cleared?.pendingIdempotencyKey).toBeNull();
     expect(cleared?.error).toEqual({ code: 'agent_failed', message: 'retry me' });
 
     const attempt = await store.steps.insertAttempt(makeAttempt(step.id), store.orgId);
     expect((await store.steps.findAttempt(step.id, 1, store.orgId))?.id).toBe(attempt.id);
-    expect((await store.steps.listAttempts(step.id, store.orgId)).map((item) => item.attempt)).toEqual([1]);
+    expect(
+      (await store.steps.listAttempts(step.id, store.orgId)).map((item) => item.attempt),
+    ).toEqual([1]);
     const second = await store.steps.insertAttempt(
-      makeAttempt(step.id, { attempt: 2, status: 'ok', costUsd: 1, tokens: 10, cacheReadTokens: 2, cacheWriteTokens: 3 }),
+      makeAttempt(step.id, {
+        attempt: 2,
+        status: 'ok',
+        costUsd: 1,
+        tokens: 10,
+        cacheReadTokens: 2,
+        cacheWriteTokens: 3,
+      }),
       store.orgId,
     );
     expect(second).toMatchObject({ attempt: 2, status: 'ok', costUsd: 1, tokens: 10 });
@@ -183,15 +202,21 @@ describe('workflow SQL repositories on SQLite', () => {
     });
     expect([first.seq, second.seq]).toEqual([1, 2]);
     expect(await store.events.latestSeq(run.id, store.orgId)).toBe(2);
-    expect((await store.events.listAfter(run.id, 1, 10, store.orgId)).map((event) => event.seq)).toEqual([2]);
+    expect(
+      (await store.events.listAfter(run.id, 1, 10, store.orgId)).map((event) => event.seq),
+    ).toEqual([2]);
     expect((await store.events.find(run.id, 1, store.orgId))?.payload).toEqual({ origin: 'api' });
 
+    const resolvedVersion = await store.reader.resolveVersion(store.orgId, workflowId, versionId);
+    if (resolvedVersion === undefined) {
+      throw new Error('expected published workflow version');
+    }
     const amendment: WorkflowAmendmentRecord = {
       id: crypto.randomUUID(),
       runId: run.id,
       baseVersionId: versionId,
       previousAmendmentId: null,
-      derivedSpec: (await store.reader.resolveVersion(store.orgId, workflowId, versionId))!.spec,
+      derivedSpec: resolvedVersion.spec,
       patch: [{ op: 'replace', path: '/meta/name', value: 'Amended' }],
       createdBy: store.actors.byId.get('actor-user-1') ?? null,
       reason: 'tighten prompt',
@@ -228,7 +253,9 @@ describe('workflow SQL repositories on SQLite', () => {
     await store.humanTasks.insert(task);
     expect((await store.humanTasks.findById(task.id))?.id).toBe(task.id);
     expect((await store.humanTasks.find(store.orgId, task.id))?.pathKey).toBe(step.pathKey);
-    expect(await store.humanTasks.listPendingWithDeadline(store.orgId, '2026-01-02T05:00:00.000Z')).toHaveLength(1);
+    expect(
+      await store.humanTasks.listPendingWithDeadline(store.orgId, '2026-01-02T05:00:00.000Z'),
+    ).toHaveLength(1);
     expect(
       await store.humanTasks.list(store.orgId, { workflowId, status: 'pending', limit: 10 }),
     ).toHaveLength(1);
@@ -273,9 +300,9 @@ describe('workflow SQL repositories on SQLite', () => {
     expect((await store.artifacts.listByRun(store.orgId, run.id)).map((item) => item.id)).toEqual([
       artifact.id,
     ]);
-    expect((await store.artifacts.listExpired('2026-01-02T05:00:00.000Z')).map((item) => item.id)).toEqual([
-      artifact.id,
-    ]);
+    expect(
+      (await store.artifacts.listExpired('2026-01-02T05:00:00.000Z')).map((item) => item.id),
+    ).toEqual([artifact.id]);
     expect(await store.artifacts.delete(store.orgId, artifact.id)).toBe(true);
     expect(await store.artifacts.find(store.orgId, artifact.id)).toBeUndefined();
   });

@@ -1,8 +1,8 @@
 import type {
-  WorkspaceRef,
+  WorkflowWorkspaceRef,
   WorkflowWorktreePolicy,
   WorkflowWorktreeResult,
-  WorkflowWorkspaceRef,
+  WorkspaceRef,
 } from '@harnesys/contracts';
 import type { WorkflowRunRecord } from './workflow-run.ts';
 import type { WorkflowScriptPlacement } from './workflow-script.port.ts';

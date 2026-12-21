@@ -67,7 +67,9 @@ export function isWorkScriptRunCommand(value: unknown): value is {
       (record.env !== null &&
         typeof record.env === 'object' &&
         !Array.isArray(record.env) &&
-        Object.values(record.env as Record<string, unknown>).every((v) => typeof v === 'string'))) &&
+        Object.values(record.env as Record<string, unknown>).every(
+          (v) => typeof v === 'string',
+        ))) &&
     (record.stdin === undefined || typeof record.stdin === 'string') &&
     (record.timeoutMs === undefined ||
       (typeof record.timeoutMs === 'number' &&

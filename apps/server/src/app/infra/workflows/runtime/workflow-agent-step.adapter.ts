@@ -1,4 +1,5 @@
 import { Injectable } from '@harnesys/brix';
+import type { WorkflowJsonSchema } from '@harnesys/contracts';
 import {
   type WorkflowAgentStepCancelInput,
   type WorkflowAgentStepInspectInput,
@@ -13,12 +14,12 @@ import {
 } from '../agent-step-runner.ts';
 
 function outputSchemaRecord(
-  schema: WorkflowAgentStepStartRequest['outputSchema'],
+  schema: WorkflowJsonSchema | undefined,
 ): Record<string, unknown> | undefined {
   if (schema === undefined || typeof schema === 'boolean') {
     return undefined;
   }
-  return schema as Record<string, unknown>;
+  return schema;
 }
 
 function rtRequest(request: WorkflowAgentStepStartRequest): RtStartRequest {
@@ -35,9 +36,7 @@ function rtRequest(request: WorkflowAgentStepStartRequest): RtStartRequest {
     ...(request.workspaceRef === undefined ? {} : { workspaceRef: request.workspaceRef }),
     ...(request.capabilities === undefined ? {} : { capabilities: request.capabilities }),
     ...(request.permissions === undefined ? {} : { permissions: request.permissions }),
-    ...(request.startedByUserId === undefined
-      ? {}
-      : { startedByUserId: request.startedByUserId }),
+    ...(request.startedByUserId === undefined ? {} : { startedByUserId: request.startedByUserId }),
     ...(request.clientEventId === undefined ? {} : { clientEventId: request.clientEventId }),
   };
 }

@@ -22,27 +22,7 @@ export class WorkflowRecipientResolver {
   ): Promise<string[]> {
     const result = new Set<string>();
     if (assignee !== null && assignee !== undefined) {
-      for (const actorId of assignee.actorIds ?? []) {
-        await this.addUserActor(orgId, actorId, result);
-      }
-      for (const role of assignee.orgRoles ?? []) {
-        await this.addOrgRole(orgId, role, result);
-      }
-      if (assignee.initiator === true) {
-        await this.addUserActor(orgId, run.initiator?.id, result);
-      }
-      if (assignee.issueAssignee === true || assignee.issueAuthor === true) {
-        const issueId = run.originRef?.issueId;
-        if (issueId !== undefined) {
-          const issue = await this.issueActors.lookup(orgId, issueId);
-          if (assignee.issueAssignee === true) {
-            await this.addUserActor(orgId, issue?.assigneeActorId, result);
-          }
-          if (assignee.issueAuthor === true) {
-            await this.addUserActor(orgId, issue?.authorActorId, result);
-          }
-        }
-      }
+      await this.addAssigneeSources(orgId, run, assignee, result);
     }
     if (result.size === 0) {
       await this.addOrgLeadersOrAnyUser(orgId, result);
@@ -50,10 +30,46 @@ export class WorkflowRecipientResolver {
     return [...result];
   }
 
-  async resolveRunInitiatorOrLeaders(
+  private async addAssigneeSources(
     orgId: string,
     run: WorkflowRunRecord,
-  ): Promise<string[]> {
+    assignee: WorkflowHumanAssignee,
+    result: Set<string>,
+  ): Promise<void> {
+    for (const actorId of assignee.actorIds ?? []) {
+      await this.addUserActor(orgId, actorId, result);
+    }
+    for (const role of assignee.orgRoles ?? []) {
+      await this.addOrgRole(orgId, role, result);
+    }
+    if (assignee.initiator === true) {
+      await this.addUserActor(orgId, run.initiator?.id, result);
+    }
+    if (assignee.issueAssignee === true || assignee.issueAuthor === true) {
+      await this.addIssueAssignees(orgId, run, assignee, result);
+    }
+  }
+
+  private async addIssueAssignees(
+    orgId: string,
+    run: WorkflowRunRecord,
+    assignee: WorkflowHumanAssignee,
+    result: Set<string>,
+  ): Promise<void> {
+    const issueId = run.originRef?.issueId;
+    if (issueId === undefined) {
+      return;
+    }
+    const issue = await this.issueActors.lookup(orgId, issueId);
+    if (assignee.issueAssignee === true) {
+      await this.addUserActor(orgId, issue?.assigneeActorId, result);
+    }
+    if (assignee.issueAuthor === true) {
+      await this.addUserActor(orgId, issue?.authorActorId, result);
+    }
+  }
+
+  async resolveRunInitiatorOrLeaders(orgId: string, run: WorkflowRunRecord): Promise<string[]> {
     const result = new Set<string>();
     await this.addUserActor(orgId, run.initiator?.id, result);
     if (result.size === 0) {

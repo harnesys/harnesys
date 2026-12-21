@@ -45,7 +45,8 @@ const VALIDATION_ISSUE_ACTIONS: Record<string, string> = {
   loop_missing_condition: 'Add until or while to the loop.',
   limit_max_items: 'Reduce foreach maxItems or the items array to the fan-out limit (4096).',
   limit_max_concurrency: 'Set foreach concurrency within the allowed agent concurrency bounds.',
-  limit_max_agent_calls: 'Reduce agent nodes or fan-out/loop ranges to the agent-call limit (1000).',
+  limit_max_agent_calls:
+    'Reduce agent nodes or fan-out/loop ranges to the agent-call limit (1000).',
   limit_loop_iterations: 'Reduce loop maxIterations to 1000 or less.',
   limit_nodes: 'Split the workflow so each graph has at most 1000 nodes.',
   limit_total_nodes: 'Split the workflow so nested graphs have at most 4096 nodes total.',
@@ -107,8 +108,7 @@ export function addValidationIssue(
     message: input.message,
     severity,
     action:
-      input.action ??
-      actionForValidationIssue({ code: input.code, path: input.path, severity }),
+      input.action ?? actionForValidationIssue({ code: input.code, path: input.path, severity }),
   };
   if (input.nodeId !== undefined) {
     issue.nodeId = input.nodeId;

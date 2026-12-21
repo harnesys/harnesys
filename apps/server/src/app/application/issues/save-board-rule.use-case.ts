@@ -10,10 +10,10 @@ import type { BoardRuleWrite } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
+import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 import { loadEditableBoard } from './board-guards.ts';
 import { parseBoardRuleInput, validateBoardRuleReferences } from './board-rule-validation.ts';
 import { toBoardPublic } from './issue-mappers.ts';
-import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
 
 export interface SaveBoardRuleRequest {
   orgId: string;

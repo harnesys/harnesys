@@ -1,5 +1,9 @@
 import { Injectable } from '@harnesys/brix';
-import type { WorkflowWorktreeResult, WorkflowWorkspaceRef } from '@harnesys/contracts';
+import type {
+  WorkflowWorkspaceRef,
+  WorkflowWorktreeResult,
+  WorkspaceRef,
+} from '@harnesys/contracts';
 import type { CreateRepositoryWorktreeUseCase } from '../../../application/source/create-repository-worktree.use-case.ts';
 import type { DeleteRepositoryWorktreeUseCase } from '../../../application/source/delete-repository-worktree.use-case.ts';
 import type { ThreadWorkspaceService } from '../../../application/threads/thread-workspace.service.ts';
@@ -12,10 +16,10 @@ import type { SourceLocationPort } from '../../../domain/source/source-location.
 import type { SourceMaterializationPort } from '../../../domain/source/source-materialization.port.ts';
 import type { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import type { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import type { WorkflowScriptPlacement } from '../../../domain/workflow/run/workflow-script.port.ts';
-import { WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
+import type { WorkflowScriptPlacement } from '../../../domain/workflow/run/workflow-script.port.ts';
+import { WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import {
   issueIdOfWorkflowRun,
   type WorkflowAgentWorkspaceResolution,
@@ -34,6 +38,14 @@ import {
   threadWorkspaceRefOfRun,
 } from './workflow-workspace.placement.ts';
 import { errorMessage } from './workflow-workspace.util.ts';
+
+interface AgentWorkspaceInput {
+  orgId: string;
+  run: WorkflowRunRecord;
+  workspace?: WorkflowWorkspaceRef;
+  issueId?: string;
+  itemWorktree?: WorkflowWorktreeResult;
+}
 
 @Injectable()
 export class WorkflowWorkspaceResolverAdapter
@@ -75,62 +87,85 @@ export class WorkflowWorkspaceResolverAdapter
     };
   }
 
-  override async resolveAgentWorkspace(input: {
-    orgId: string;
-    run: WorkflowRunRecord;
-    workspace?: WorkflowWorkspaceRef;
-    issueId?: string;
-    itemWorktree?: WorkflowWorktreeResult;
-  }): Promise<WorkflowAgentWorkspaceResolution> {
-    const requested = input.workspace;
-    let workspace = requested;
-    if (requested?.kind === 'inherit' || requested?.kind === 'thread') {
-      const threadRef = await threadWorkspaceRefOfRun(this.deps, input.orgId, input.run);
-      if (
-        threadRef === null ||
-        threadRef === undefined ||
-        threadRef.kind === 'inherit' ||
-        threadRef.kind === 'thread'
-      ) {
-        return { ok: true };
-      }
-      workspace = threadRef;
-    }
+  override async resolveAgentWorkspace(
+    input: AgentWorkspaceInput,
+  ): Promise<WorkflowAgentWorkspaceResolution> {
+    const workspace = await this.requestedWorkspace(input);
     if (workspace === undefined) {
       return { ok: true };
     }
     if (workspace.kind === 'worktree-per-item') {
-      if (input.itemWorktree === undefined) {
-        return this.unavailable(
-          'worktree-per-item workspace requires a foreach item worktree',
-          { code: 'workspace_unavailable', workspaceKind: 'worktree-per-item' },
-        );
-      }
-      return {
-        ok: true,
-        workspaceRef: {
-          kind: 'worktree',
-          sourceId: input.itemWorktree.sourceId,
-          worktreeId: input.itemWorktree.worktreeId,
-        },
-      };
+      return this.worktreePerItemWorkspace(input);
     }
     if (workspace.kind === 'issue') {
-      const issueId = input.issueId ?? issueIdOfWorkflowRun(input.run);
-      if (issueId === undefined) {
-        return this.unavailable('issue workspace requires a run started from an issue', {
-          code: 'workspace_unavailable',
-          workspaceKind: 'issue',
-        });
-      }
-      const resolved = await resolveIssueWorkspaceRef(this.deps, input.orgId, issueId);
-      return resolved.ok
-        ? { ok: true, workspaceRef: resolved.ref }
-        : this.unavailable(resolved.message, resolved.details);
+      return await this.issueWorkspace(input);
     }
+    return await this.resolvedWorkspace(input.orgId, workspace);
+  }
+
+  private async requestedWorkspace(
+    input: AgentWorkspaceInput,
+  ): Promise<WorkflowWorkspaceRef | undefined> {
+    const requested = input.workspace;
+    if (requested?.kind !== 'inherit' && requested?.kind !== 'thread') {
+      return requested;
+    }
+    const threadRef = await threadWorkspaceRefOfRun(this.deps, input.orgId, input.run);
+    if (
+      threadRef === null ||
+      threadRef === undefined ||
+      threadRef.kind === 'inherit' ||
+      threadRef.kind === 'thread'
+    ) {
+      return undefined;
+    }
+    return threadRef;
+  }
+
+  private worktreePerItemWorkspace(input: AgentWorkspaceInput): WorkflowAgentWorkspaceResolution {
+    if (input.itemWorktree === undefined) {
+      return this.unavailable('worktree-per-item workspace requires a foreach item worktree', {
+        code: 'workspace_unavailable',
+        workspaceKind: 'worktree-per-item',
+      });
+    }
+    return {
+      ok: true,
+      workspaceRef: {
+        kind: 'worktree',
+        sourceId: input.itemWorktree.sourceId,
+        worktreeId: input.itemWorktree.worktreeId,
+      },
+    };
+  }
+
+  private async issueWorkspace(
+    input: AgentWorkspaceInput,
+  ): Promise<WorkflowAgentWorkspaceResolution> {
+    const issueId = input.issueId ?? issueIdOfWorkflowRun(input.run);
+    if (issueId === undefined) {
+      return this.unavailable('issue workspace requires a run started from an issue', {
+        code: 'workspace_unavailable',
+        workspaceKind: 'issue',
+      });
+    }
+    const resolved = await resolveIssueWorkspaceRef(this.deps, input.orgId, issueId);
+    if (!resolved.ok) {
+      return this.unavailable(resolved.message, resolved.details);
+    }
+    return { ok: true, workspaceRef: resolved.ref };
+  }
+
+  private async resolvedWorkspace(
+    orgId: string,
+    workspace: WorkspaceRef,
+  ): Promise<WorkflowAgentWorkspaceResolution> {
     try {
-      const resolved = await this.deps.threadWorkspace.resolveRef(input.orgId, workspace);
-      return resolved === null ? { ok: true } : { ok: true, workspaceRef: resolved };
+      const resolved = await this.deps.threadWorkspace.resolveRef(orgId, workspace);
+      if (resolved === null) {
+        return { ok: true };
+      }
+      return { ok: true, workspaceRef: resolved };
     } catch (error) {
       return this.unavailable(errorMessage(error), { code: 'workspace_unavailable' });
     }

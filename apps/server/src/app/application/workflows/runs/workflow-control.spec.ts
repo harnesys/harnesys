@@ -1,8 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import type { WorkflowNode } from '@harnesys/contracts';
-import { AGENT_ID, WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
-import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 import { agentState } from './workflow-runtime.fakes.ts';
+import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+import {
+  AGENT_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+  WORKFLOW_ID,
+} from './workflow-spec.fixtures.ts';
 
 function agentSpec(id = 'work'): ReturnType<typeof makeSpec> {
   return makeSpec({
@@ -256,7 +262,12 @@ describe('workflow control and retry', () => {
       nodes: [
         startNode(),
         { id: 'prep', type: 'transform', code: 'return { prepared: inputs.n + 1 };' },
-        { id: 'work', type: 'agent', agentId: AGENT_ID, prompt: 'value {{ steps.prep.output.prepared }}' },
+        {
+          id: 'work',
+          type: 'agent',
+          agentId: AGENT_ID,
+          prompt: 'value {{ steps.prep.output.prepared }}',
+        },
         endNode('end', { out: '{{ steps.work.output.ok }}' }),
       ],
       edges: [edge('start', 'prep'), edge('prep', 'work'), edge('work', 'end')],

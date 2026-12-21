@@ -1,9 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  listWorkflowVersions,
-  workflowVersionsQueryKey,
-  workflowsQuery,
-} from '@/shared/api';
+import { listWorkflowVersions, workflowsQuery, workflowVersionsQueryKey } from '@/shared/api';
 import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import {
   Select,
@@ -82,9 +78,7 @@ export function WorkflowTargetField({
             </SelectGroup>
           </SelectContent>
         </Select>
-        {selected?.description ? (
-          <FieldDescription>{selected.description}</FieldDescription>
-        ) : null}
+        {selected?.description ? <FieldDescription>{selected.description}</FieldDescription> : null}
         {workflows.isError ? (
           <p className="text-destructive text-xs">Could not load workflows.</p>
         ) : null}

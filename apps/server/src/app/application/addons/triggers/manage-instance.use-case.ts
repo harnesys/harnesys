@@ -22,6 +22,7 @@ import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.p
 import { NotificationTargetResolver } from '../../notifications/notification-target.resolver.ts';
 import { ThreadCreationService } from '../../threads/thread-creation.service.ts';
 import { resolveTargetWithDedicatedThread } from './dedicated-thread.ts';
+import { applyInstancePatch } from './manage-instance.patch.ts';
 import {
   applyTargetWorkspace,
   assertStoredTarget,
@@ -220,72 +221,16 @@ export class ManageTriggerInstanceUseCase {
     ) {
       await applyTargetWorkspace(this.triggerWorkspace, orgId, patchedTarget);
     }
-    const disabling = effective.enabled === false && current.enabled;
-    const enabling = effective.enabled === true && !current.enabled;
-    if (disabling) {
-      await this.runtime.stop(current.id, orgId, current.addonId, 'paused');
-    }
-    await this.assertEnableAllowed(orgId, current, effective, enabling, patchedTarget);
-    const nextPatch =
-      patchedTarget === undefined
-        ? effective
-        : { ...effective, targetJson: JSON.stringify(patchedTarget) };
-    await this.triggers.update(orgId, current.id, nextPatch);
-    const contentChanged =
-      effective.label !== undefined ||
-      effective.configJson !== undefined ||
-      effective.instructions !== undefined ||
-      patchedTarget !== undefined;
-    await this.resyncAfterPatch(orgId, current, contentChanged, enabling);
-    emitInstanceChanged(
-      this.automationEvents,
-      orgId,
-      current.addonId,
-      current.triggerId,
-      'changed',
-    );
-  }
-
-  private async resyncAfterPatch(
-    orgId: string,
-    current: TriggerInstanceRow,
-    contentChanged: boolean,
-    enabling: boolean,
-  ): Promise<void> {
-    const resynced = await this.require(orgId, current.id);
-    if (!resynced.enabled || (!contentChanged && !enabling)) {
-      return;
-    }
-    try {
-      await this.runtime.start(resynced);
-    } catch (error) {
-      await this.triggers.update(orgId, current.id, { enabled: false });
-      await this.runtime.stop(current.id, orgId, current.addonId, 'paused');
-      emitInstanceChanged(
-        this.automationEvents,
-        orgId,
-        current.addonId,
-        current.triggerId,
-        'changed',
-      );
-      throw error;
-    }
-  }
-
-  private async assertEnableAllowed(
-    orgId: string,
-    current: TriggerInstanceRow,
-    effective: TriggerInstancePatch,
-    enabling: boolean,
-    patchedTarget?: TriggerTargetUnion,
-  ): Promise<void> {
-    if (!enabling || patchedTarget !== undefined) {
-      return;
-    }
-    await this.assertTarget(
-      orgId,
-      parseTarget(effective.targetJson ?? current.targetJson),
-      current.id,
+    await applyInstancePatch(
+      {
+        triggers: this.triggers,
+        runtime: this.runtime,
+        automationEvents: this.automationEvents,
+        requireInstance: (targetOrgId, instanceId) => this.require(targetOrgId, instanceId),
+        assertTarget: (targetOrgId, target, exceptInstanceId) =>
+          this.assertTarget(targetOrgId, target, exceptInstanceId),
+      },
+      { orgId, current, effective, patchedTarget },
     );
   }
 

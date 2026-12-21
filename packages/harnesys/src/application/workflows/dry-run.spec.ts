@@ -1,17 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowGraph, WorkflowSpec } from '@harnesys/contracts';
-import {
-  buildWorkflowDryRun,
-  compileWorkflow,
-  parseWorkflowSpec,
-  preflightWorkflow,
-  resolveCompiledRoute,
-  workflowSpecHash,
-  WorkflowValidationError,
-} from './index.ts';
+import { buildWorkflowDryRun, parseWorkflowSpec, preflightWorkflow } from './index.ts';
 
 const AGENT_A = '11111111-1111-4111-8111-111111111111';
-const AGENT_B = '22222222-2222-4222-8222-222222222222';
 
 function graph(nodes: unknown[], edges: unknown[]): WorkflowGraph {
   return { nodes, edges } as WorkflowGraph;
@@ -80,9 +71,9 @@ describe('buildWorkflowDryRun and preflightWorkflow', () => {
     expect(dry.preflight.steps).toEqual({ kind: 'exact', value: 1 });
     expect(dry.preflight.agentCalls).toEqual({ kind: 'exact', value: 1 });
     expect(dry.preflight.costUsd).toEqual({ kind: 'unknown' });
-    expect(
-      dry.preflight.warnings.some((warning) => warning.code === 'cost_estimate_unknown'),
-    ).toBe(true);
+    expect(dry.preflight.warnings.some((warning) => warning.code === 'cost_estimate_unknown')).toBe(
+      true,
+    );
     expect(dry.preflight.agents).toEqual([
       { agentId: AGENT_A, nodeIds: ['work'], calls: { kind: 'exact', value: 1 } },
     ]);
@@ -228,9 +219,7 @@ describe('buildWorkflowDryRun and preflightWorkflow', () => {
 
     const foreach = foreachSpec();
     const invalidInputs = preflightWorkflow(foreach, {});
-    expect(invalidInputs.warnings.some((warning) => warning.code === 'invalid_inputs')).toBe(
-      true,
-    );
+    expect(invalidInputs.warnings.some((warning) => warning.code === 'invalid_inputs')).toBe(true);
     const limited = preflightWorkflow(
       foreach,
       { files: ['a', 'b', 'c'] },
@@ -251,8 +240,7 @@ describe('buildWorkflowDryRun and preflightWorkflow', () => {
     );
     expect(
       exceeded.warnings.some(
-        (warning) =>
-          warning.code === 'foreach_items_exceed_max' && warning.severity === 'error',
+        (warning) => warning.code === 'foreach_items_exceed_max' && warning.severity === 'error',
       ),
     ).toBe(true);
 

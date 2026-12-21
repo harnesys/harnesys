@@ -74,8 +74,7 @@ describe('WorkflowDefinitions DI registration', () => {
       const validator =
         await app.container.resolve<WorkflowSpecValidatorPort>(WorkflowSpecValidatorPort);
       expect(validator).toBeInstanceOf(CoreWorkflowSpecValidator);
-      const actorPort =
-        await app.container.resolve<WorkflowActorRefPort>(WorkflowActorRefPort);
+      const actorPort = await app.container.resolve<WorkflowActorRefPort>(WorkflowActorRefPort);
       expect(actorPort).toBeInstanceOf(WorkflowActorAdapter);
       const controller = await app.container.resolve<WorkflowsController>(WorkflowsController);
       expect(controller).toBeInstanceOf(WorkflowsController);

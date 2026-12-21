@@ -231,7 +231,6 @@ export function toScriptRunPublic(run: IssueScriptRun): IssueScriptRunPublic {
   };
 }
 
-
 export function toWorkflowRunPublic(run: IssueWorkflowRun): IssueWorkflowRunPublic {
   return {
     id: run.id,

@@ -8,10 +8,9 @@ import type {
   RunSettledOutcome,
   WorkflowOutcome,
 } from '@harnesys/contracts';
-import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
-import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
+import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
   IssueBoardNotFoundException,
@@ -29,9 +28,7 @@ import {
   type ResolvedFire,
   resolveFire,
 } from '../../domain/issue/resolve-fire.ts';
-import type { RuleEvent } from '../../domain/issue/rule-engine.types.ts';
 import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
-import { type RuleDirectorySnapshot } from '../../domain/issue/rule-targets.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
@@ -56,6 +53,13 @@ import {
 import { resolveExplicitAssignment } from './issue-status-assignment.ts';
 import { assertStatusOnBoard } from './issue-status-guards.ts';
 import { previewRuleEvent } from './preview-board-rule-event.ts';
+import {
+  actorRefOf,
+  engineAttemptsStatusKey,
+  hasRequestedGateRun,
+  previewWorkflows,
+  rulesWithHypothetical,
+} from './preview-board-rules-helpers.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
 const PREVIEW_RULE_ID = '00000000-0000-4000-8000-000000000000';
@@ -191,49 +195,11 @@ export class PreviewBoardRulesUseCase {
         })),
         ...(resolved.workflowRuns.length === 0
           ? {}
-          : { workflows: await this.previewWorkflows(orgId, resolved) }),
+          : {
+              workflows: await previewWorkflows(orgId, resolved, this.workflowDefinitions),
+            }),
       },
     };
-  }
-
-  private async previewWorkflows(
-    orgId: string,
-    resolved: ResolvedFire,
-  ): Promise<
-    Array<{
-      ruleId: string;
-      step: string;
-      workflowId: string;
-      workflowVersion: number | null;
-      workflowName?: string;
-      phase: 'gate' | 'effect';
-      verdicts: string[];
-    }>
-  > {
-    return await Promise.all(
-      resolved.workflowRuns.map(async (run) => {
-        let workflowName: string | undefined;
-        try {
-          const version = await this.workflowDefinitions?.resolvePublished({
-            orgId,
-            workflowId: run.workflowId,
-            ...(run.workflowVersion === undefined ? {} : { versionNumber: run.workflowVersion }),
-          });
-          workflowName = version?.name;
-        } catch {
-          workflowName = undefined;
-        }
-        return {
-          ruleId: run.ruleId,
-          step: run.step,
-          workflowId: run.workflowId,
-          workflowVersion: run.workflowVersion ?? null,
-          ...(workflowName === undefined ? {} : { workflowName }),
-          phase: run.phase,
-          verdicts: run.verdicts ?? [],
-        };
-      }),
-    );
   }
 
   private async loadBoard(
@@ -288,19 +254,10 @@ export class PreviewBoardRulesUseCase {
     if (finalCategory !== 'started') {
       return 'none';
     }
-    if (
-      resolved.finalStatusKey === issue.statusKey &&
-      ((this.scripts !== undefined &&
-        (await scriptGateBlockReason(this.scripts, orgId, issue)) !== null) ||
-        (this.workflows !== undefined &&
-          (await workflowGateBlockReason(this.workflows, orgId, issue)) !== null))
-    ) {
+    if (await this.blockedByActiveGates(orgId, issue, resolved)) {
       return 'blocked';
     }
-    if (
-      resolved.scriptRuns.some((run) => run.phase === 'gate') ||
-      resolved.workflowRuns.some((run) => run.phase === 'gate')
-    ) {
+    if (hasRequestedGateRun(resolved)) {
       return 'waiting';
     }
     if (assignment === null || assignment.actorKind !== 'agent' || assignment.agentId === null) {
@@ -348,6 +305,26 @@ export class PreviewBoardRulesUseCase {
     return previewIssueDispatch(evaluation);
   }
 
+  private async blockedByActiveGates(
+    orgId: string,
+    issue: IssueRecord,
+    resolved: ResolvedFire,
+  ): Promise<boolean> {
+    if (resolved.finalStatusKey !== issue.statusKey) {
+      return false;
+    }
+    if (
+      this.scripts !== undefined &&
+      (await scriptGateBlockReason(this.scripts, orgId, issue)) !== null
+    ) {
+      return true;
+    }
+    return (
+      this.workflows !== undefined &&
+      (await workflowGateBlockReason(this.workflows, orgId, issue)) !== null
+    );
+  }
+
   private async capAttempts(
     orgId: string,
     issue: IssueRecord,
@@ -360,34 +337,4 @@ export class PreviewBoardRulesUseCase {
     }
     return await engineAttempts({ journal: this.journal, orgId, issue, statusKey });
   }
-}
-
-function engineAttemptsStatusKey(event: RuleEvent | RuleEvent[], issueStatusKey: string): string {
-  const events = Array.isArray(event) ? event : [event];
-  const entered = events.find((row) => row.type === 'status_entered');
-  return entered?.type === 'status_entered' ? entered.statusKey : issueStatusKey;
-}
-
-function actorRefOf(snapshot: RuleDirectorySnapshot, actorId: string): ActorRef | null {
-  const actor = snapshot.actors.find((row) => row.id === actorId);
-  return actor === undefined ? null : toActorRef(actor);
-}
-
-function rulesWithHypothetical(
-  board: IssueBoardRecord,
-  rule: BoardRuleInput,
-  ruleId: string,
-): BoardRuleRecord[] {
-  const record: BoardRuleRecord = {
-    ...rule,
-    id: ruleId,
-    createdByUserId: null,
-    createdByActorId: null,
-    createdAt: new Date().toISOString(),
-  };
-  const existing = board.rules.findIndex((row) => row.id === ruleId);
-  if (existing === -1) {
-    return [...board.rules, record];
-  }
-  return board.rules.map((row) => (row.id === ruleId ? record : row));
 }

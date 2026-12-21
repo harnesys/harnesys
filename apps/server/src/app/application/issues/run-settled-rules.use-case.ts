@@ -3,9 +3,7 @@ import { SignalWakePort } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
-import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import type { IssueDomainEvent } from '../../domain/issue/issue-events.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
@@ -17,43 +15,32 @@ import { IssueRunControlPort } from '../../domain/issue/issue-run-control.port.t
 import type { IssueScriptRun } from '../../domain/issue/issue-script-run.ts';
 import type { IssueWorkflowRun } from '../../domain/issue/issue-workflow-run.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import {
-  applyLabelMutations,
-  type ResolvedFire,
-  resolveFire,
-} from '../../domain/issue/resolve-fire.ts';
+import { resolveFire } from '../../domain/issue/resolve-fire.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
-import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import { AssignmentService } from './assignment.service.ts';
 import { isStaleScriptCancellation } from './board-script-gate-rules.ts';
-import { isStaleWorkflowCancellation } from './board-workflow-gate-rules.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
-import { scheduleResolvedScripts } from './board-script-schedule.ts';
-import { scheduleResolvedWorkflows } from './board-workflow-schedule.ts';
-import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
-import { cancelSettledGateOnMove, resolveSettledGateBlock } from './board-script-settle-gate.ts';
 import type { BoardScriptSettleRoute } from './board-script-settle-route.ts';
+import { isStaleWorkflowCancellation } from './board-workflow-gate-rules.ts';
+import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { IssueAssignmentDispatchService } from './dispatch-assigned-agent.ts';
-import { runResolvedRedispatches } from './issue-rule-redispatch.ts';
 import {
   engineAttempts,
   engineRefs,
   hasOpenBlockersAsync,
-  issueCardIsClosed,
   issueClosedChecker,
   toEngineIssue,
 } from './issue-rule-support.ts';
-import { persistRuleOutcome } from './persist-rule-outcome.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 import { RuleNotifier } from './rule-notifier.ts';
+import { applyResolvedSettledRules } from './run-settled-rules-apply.ts';
 import { resolveSettledScope } from './run-settled-scope.ts';
-import { stopIssueRunOnClose } from './stop-issue-run-on-close.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
 
@@ -141,7 +128,13 @@ export class RunSettledRulesUseCase {
     if (resolved.matchedRuleIds.length === 0) {
       return;
     }
-    await this.applyResolvedSettled(orgId, issue, board, resolved, `run:${event.runId}`);
+    await applyResolvedSettledRules(this.applyDeps(), {
+      orgId,
+      issue,
+      board,
+      resolved,
+      sourceToken: `run:${event.runId}`,
+    });
   }
 
   /**
@@ -212,7 +205,13 @@ export class RunSettledRulesUseCase {
       return { kind: 'none' };
     }
     await options.onMatched?.(resolved.matchedRuleIds[0] ?? null);
-    await this.applyResolvedSettled(orgId, issue, board, resolved, `script:${run.id}`);
+    await applyResolvedSettledRules(this.applyDeps(), {
+      orgId,
+      issue,
+      board,
+      resolved,
+      sourceToken: `script:${run.id}`,
+    });
     return { kind: 'matched', matchedRuleIds: resolved.matchedRuleIds };
   }
 
@@ -284,142 +283,39 @@ export class RunSettledRulesUseCase {
       return { kind: 'none' };
     }
     await options.onMatched?.(resolved.matchedRuleIds[0] ?? null);
-    await this.applyResolvedSettled(orgId, issue, board, resolved, `workflow:${run.id}`);
+    await applyResolvedSettledRules(this.applyDeps(), {
+      orgId,
+      issue,
+      board,
+      resolved,
+      sourceToken: `workflow:${run.id}`,
+    });
     return { kind: 'matched', matchedRuleIds: resolved.matchedRuleIds };
   }
 
-  private async applyResolvedSettled(
-    orgId: string,
-    issue: IssueRecord,
-    board: IssueBoardRecord,
-    resolved: ResolvedFire,
-    sourceToken: string,
-  ): Promise<void> {
-    const closedCard = issueCardIsClosed(issue, board);
-    const finalStatusKey = closedCard ? issue.statusKey : resolved.finalStatusKey;
-    const { gateRequested, nextBlockedReason } = await resolveSettledGateBlock({
-      scripts: this.scripts,
-      workflows: this.workflows,
-      orgId,
-      issue,
-      resolved,
-      finalStatusKey,
-    });
-    await stopIssueRunOnClose({
-      orgId,
-      issue,
-      previousBoard: board,
-      nextBoard: board,
-      nextStatusKey: finalStatusKey,
-      actorAgentId: null,
-      byActorId: null,
-      deps: {
-        executions: this.executions,
-        runControl: this.runControl,
-        actorDirectory: this.actorDirectory,
-      },
-    });
-    const assignment =
-      closedCard || resolved.assignment === null
-        ? undefined
-        : { target: resolved.assignment.target, actorId: resolved.assignment.actorId };
-    let finalIssue = await persistRuleOutcome(
-      {
-        issues: this.issues,
-        boards: this.boards,
-        assignments: this.assignments,
-        transactions: this.transactions,
-      },
-      {
-        orgId,
-        issue,
-        finalStatusKey,
-        ...(assignment === undefined ? {} : { assignment }),
-        labelIds: applyLabelMutations(issue.labels, resolved),
-        unassign: closedCard ? false : resolved.unassign,
-        byActorId: null,
-        reason: 'rule',
-        ...(nextBlockedReason === undefined ? {} : { blockedReason: nextBlockedReason }),
-      },
-    );
-    await cancelSettledGateOnMove(
-      this.scripts,
-      orgId,
-      issue.id,
-      issue.statusKey,
-      finalStatusKey,
-      this.workflows,
-    );
-    if (
-      !closedCard &&
-      !gateRequested &&
-      resolved.assignment !== null &&
-      !resolved.fireBlockedByBlockers &&
-      resolved.redispatches.length === 0
-    ) {
-      finalIssue = await this.dispatch.dispatchIfStarted({
-        orgId,
-        issue: finalIssue,
-        ruleId: resolved.assignment?.ruleId ?? null,
-        reason: 'rule',
-      });
-    }
-    if (!closedCard && !gateRequested) {
-      finalIssue = await runResolvedRedispatches(this.redispatchDeps(), {
-        orgId,
-        issue: finalIssue,
-        board,
-        resolved,
-      });
-    }
-    this.events.emit(orgId, { type: 'issue', issue: finalIssue });
-    for (const notification of resolved.notifications) {
-      this.events.emit(orgId, {
-        type: 'rule-notification',
-        boardId: board.id,
-        issueId: issue.id,
-        text: notification.text,
-      });
-    }
-    if (resolved.notifications.length > 0) {
-      await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
-    }
-    await applyResolvedWakes({ wake: this.wake }, orgId, issue.id, resolved);
-    await scheduleResolvedScripts({
-      scripts: this.scripts,
-      orgId,
-      issue: finalIssue,
-      board,
-      resolved,
-      sourceToken,
-      log: this.log,
-    });
-    await scheduleResolvedWorkflows({
-      workflows: this.workflows,
-      orgId,
-      issue: finalIssue,
-      board,
-      resolved,
-      sourceToken,
-      log: this.log,
-    });
-  }
-
-  private redispatchDeps() {
+  private applyDeps() {
     return {
       issues: this.issues,
-      agents: this.agents,
-      profiles: this.profiles,
+      boards: this.boards,
+      assignments: this.assignments,
+      transactions: this.transactions,
       executions: this.executions,
       journal: this.journal,
+      runControl: this.runControl,
+      actorDirectory: this.actorDirectory,
+      dispatch: this.dispatch,
+      agents: this.agents,
+      profiles: this.profiles,
       fire: this.fire,
       events: this.events,
+      wake: this.wake,
       sources: this.sources,
       materializations: this.materializations,
       worktrees: this.worktrees,
       machineConfig: this.machineConfig,
       driver: this.driver,
       createIssueWorktree: this.createIssueWorktree,
+      ruleNotifier: this.ruleNotifier,
       log: this.log,
       scripts: this.scripts,
       workflows: this.workflows,

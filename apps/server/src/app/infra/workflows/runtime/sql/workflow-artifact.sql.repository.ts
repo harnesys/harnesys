@@ -1,16 +1,16 @@
 import { Injectable } from '@harnesys/brix';
-import type { WorkflowArtifactRecord } from '../../../../domain/workflow/run/workflow-run.ts';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../../domain/workflow/run/workflow-artifact-repository.port.ts';
 import { workflowArtifactExpiredAt } from '../../../../domain/workflow/run/workflow-artifact-retention.ts';
-import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
-import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import type { WorkflowArtifactRecord } from '../../../../domain/workflow/run/workflow-run.ts';
 import { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
-import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 import {
   artifactFromRow,
   artifactInsertValues,
   type WorkflowArtifactRow,
 } from './workflow-aux-sql.mapping.ts';
+import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 
 @Injectable()
 export class WorkflowArtifactSqlRepository extends WorkflowArtifactRepositoryPort {
@@ -68,10 +68,7 @@ export class WorkflowArtifactSqlRepository extends WorkflowArtifactRepositoryPor
     });
   }
 
-  override async listExpired(
-    nowIso: string,
-    limit = 100,
-  ): Promise<WorkflowArtifactRecord[]> {
+  override async listExpired(nowIso: string, limit = 100): Promise<WorkflowArtifactRecord[]> {
     const expired: WorkflowArtifactRecord[] = [];
     for (const entry of this.orgs.list()) {
       if (expired.length >= limit) {

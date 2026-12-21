@@ -122,8 +122,8 @@ import { UsageController } from './rest/usage.controller.ts';
 import { VaultController } from './rest/vault.controller.ts';
 import { WorkflowArtifactsController } from './rest/workflow-artifacts.controller.ts';
 import { WorkflowHumanTasksController } from './rest/workflow-human.controller.ts';
-import { WorkflowsController } from './rest/workflows.controller.ts';
 import { WorkflowRunsController } from './rest/workflow-runs.controller.ts';
+import { WorkflowsController } from './rest/workflows.controller.ts';
 import { WorkspaceController } from './rest/workspace.controller.ts';
 
 export const API_CONTROLLERS = [

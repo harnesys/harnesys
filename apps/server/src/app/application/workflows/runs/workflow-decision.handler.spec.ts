@@ -1,52 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  type DecisionNode,
-  type WorkflowDecisionOutput,
-  WorkflowDecisionOutputSchema,
-} from '@harnesys/contracts';
+import { WorkflowDecisionOutputSchema } from '@harnesys/contracts';
 import { WorkflowDecisionStepError } from '../../../domain/workflow/run/workflow-decision.port.ts';
-import { WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
+import { decisionNode, decisionSpec, fullOutput } from './workflow-decision.spec-fixtures.ts';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+import { edge, endNode, makeSpec, startNode, WORKFLOW_ID } from './workflow-spec.fixtures.ts';
 
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
-
-function decisionNode(overrides: Partial<DecisionNode> = {}): DecisionNode {
-  return {
-    id: 'judge',
-    type: 'decision',
-    state: 'Check the artifact',
-    questions: {
-      pass: { type: 'boolean', instructions: 'Is it good?' },
-    },
-    ...overrides,
-  };
-}
-
-function decisionSpec(node: DecisionNode, edges = [edge('start', node.id), edge(node.id, 'end')]) {
-  return makeSpec({
-    inputs: { type: 'object' },
-    nodes: [startNode(), node, endNode()],
-    edges,
-  });
-}
-
-function fullOutput(overrides: Partial<WorkflowDecisionOutput> = {}): WorkflowDecisionOutput {
-  return {
-    answers: {
-      pass: { type: 'boolean', probability: 0.9 },
-      team: { type: 'choice', choice: 'billing', probabilities: { billing: 0.8, sales: 0.2 } },
-      score: { type: 'score', score: 1.5, probabilities: { '0': 0.2, '1': 0.1, '2': 0.7 } },
-      box: { type: 'box', box: { top: 0.1, bottom: 0.9, left: 0.2, right: 0.8 } },
-    },
-    confidence: { pass: 0.9, team: 0.8, score: 0.7, box: 0.6 },
-    legend: {},
-    usage: { inputTokens: 12, outputTokens: 3, totalTokens: 15, cost: 0.125 },
-    warnings: ['provider warning'],
-    modelId: 'decider-model-id',
-    model: { provider: 'openrouter', model: 'decider' },
-    ...overrides,
-  };
-}
 
 describe('workflow decision handler', () => {
   test('renders templates, passes all question types, validates output and records usage', async () => {
@@ -95,7 +54,11 @@ describe('workflow decision handler', () => {
         },
         required: ['summary', 'screenshot'],
       },
-      nodes: [startNode(), node, endNode('end', { pass: '{{ steps.judge.output.answers.pass.probability }}' })],
+      nodes: [
+        startNode(),
+        node,
+        endNode('end', { pass: '{{ steps.judge.output.answers.pass.probability }}' }),
+      ],
       edges: [edge('start', 'judge'), edge('judge', 'end')],
     });
     h.registerWorkflow(WORKFLOW_ID, spec);

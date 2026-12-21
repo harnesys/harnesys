@@ -17,7 +17,7 @@ import {
   sharedSourcesOf,
 } from '../../domain/thread/prepare-runtime-input.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
-import { isHiddenThreadKind, type ThreadRecord } from '../../domain/thread/thread.ts';
+import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import type { GroupHistoryCoverage } from '../../domain/thread/thread-policy.ts';
 import { allowsMentions, historyLastOf, historyModeOf } from '../../domain/thread/thread-policy.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
@@ -34,6 +34,10 @@ import {
   runModeCapability,
   runPermissions,
 } from './prepare-org-target.presets.ts';
+import {
+  applyWorkflowStepThreadPolicy,
+  narrowPermissions,
+} from './prepare-org-target.workflow-policy.ts';
 import { isDirectory, requireAgent } from './prepare-org-target-parts.ts';
 import { type TargetCache, targetCacheKey } from './target-cache.ts';
 
@@ -95,6 +99,29 @@ function primaryMaterialOf(
   };
 }
 
+function assertPrimaryDirectory(
+  primary: Awaited<ReturnType<typeof resolveRuntimePrimary>>,
+  hostId: string,
+): void {
+  if (primary.primaryKind === 'directory' && !isDirectory(primary.primaryDirectory)) {
+    throw new ThreadValidationException(
+      `run directory not found on host ${hostId}: ${primary.primaryDirectory}`,
+    );
+  }
+}
+
+function ensureSubpathDirectory(
+  primary: Awaited<ReturnType<typeof resolveRuntimePrimary>>,
+  environment: RunEnvironment | undefined,
+): void {
+  if (
+    environment?.subpath !== undefined &&
+    (primary.primaryKind === 'source' || primary.primaryKind === 'worktree')
+  ) {
+    mkdirSync(primary.primaryDirectory, { recursive: true });
+  }
+}
+
 export async function prepareTarget(
   deps: PrepareOrgTargetDeps,
   threadId: string,
@@ -119,17 +146,8 @@ export async function prepareTarget(
     },
     options,
   );
-  if (primary.primaryKind === 'directory' && !isDirectory(primary.primaryDirectory)) {
-    throw new ThreadValidationException(
-      `run directory not found on host ${hostId}: ${primary.primaryDirectory}`,
-    );
-  }
-  if (
-    options?.environment?.subpath !== undefined &&
-    (primary.primaryKind === 'source' || primary.primaryKind === 'worktree')
-  ) {
-    mkdirSync(primary.primaryDirectory, { recursive: true });
-  }
+  assertPrimaryDirectory(primary, hostId);
+  ensureSubpathDirectory(primary, options?.environment);
   const threadDir = deps.layout.threadDir(deps.orgId, threadId);
   mkdirSync(threadDir, { recursive: true, mode: 0o700 });
   const paths: PreparedPaths = {
@@ -238,150 +256,4 @@ async function primarySourceRefOf(
     name: record?.name ?? 'Unavailable',
     kind: record?.vcs != null ? 'git' : 'folder',
   };
-}
-
-interface WorkflowStepThreadPolicy {
-  tools?: string[];
-  disabledTools?: string[];
-  allowedPacks?: string[];
-  permissions?: Record<string, 'allow' | 'ask' | 'deny'>;
-}
-
-function workflowStepPolicyOf(thread: ThreadRecord): WorkflowStepThreadPolicy | undefined {
-  if (!isHiddenThreadKind(thread.kind)) {
-    return undefined;
-  }
-  const raw = thread.metadata.workflowStep;
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return undefined;
-  }
-  const rec = raw as Record<string, unknown>;
-  const policy: WorkflowStepThreadPolicy = {};
-  const stringsOf = (value: unknown): string[] | undefined =>
-    Array.isArray(value)
-      ? value.filter((item): item is string => typeof item === 'string' && item.length > 0)
-      : undefined;
-  const tools = stringsOf(rec.tools);
-  if (tools !== undefined) {
-    policy.tools = tools;
-  }
-  const disabledTools = stringsOf(rec.disabledTools);
-  if (disabledTools !== undefined) {
-    policy.disabledTools = disabledTools;
-  }
-  const allowedPacks = stringsOf(rec.allowedPacks);
-  if (allowedPacks !== undefined) {
-    policy.allowedPacks = allowedPacks;
-  }
-  const caps = rec.capabilities;
-  if (caps && typeof caps === 'object' && !Array.isArray(caps)) {
-    const capRec = caps as Record<string, unknown>;
-    const capTools = stringsOf(capRec.tools);
-    if (capTools !== undefined) {
-      policy.tools =
-        policy.tools === undefined
-          ? capTools
-          : policy.tools.filter((name) => capTools.includes(name));
-    }
-    const capDisabled = stringsOf(capRec.disabledTools);
-    if (capDisabled !== undefined) {
-      policy.disabledTools = [...new Set([...(policy.disabledTools ?? []), ...capDisabled])];
-    }
-    const capPacks = stringsOf(capRec.packs) ?? stringsOf(capRec.allowedPacks);
-    if (capPacks !== undefined) {
-      policy.allowedPacks =
-        policy.allowedPacks === undefined
-          ? capPacks
-          : policy.allowedPacks.filter((name) => capPacks.includes(name));
-    }
-    const capPermissions = capRec.permissions;
-    if (capPermissions && typeof capPermissions === 'object' && !Array.isArray(capPermissions)) {
-      const merged: Record<string, 'allow' | 'ask' | 'deny'> = { ...(policy.permissions ?? {}) };
-      for (const [op, gate] of Object.entries(capPermissions as Record<string, unknown>)) {
-        if (gate === 'allow' || gate === 'ask' || gate === 'deny') {
-          merged[op] = gate;
-        }
-      }
-      if (Object.keys(merged).length > 0) {
-        policy.permissions = merged;
-      }
-    }
-  }
-  const permissions = rec.permissions;
-  if (permissions && typeof permissions === 'object' && !Array.isArray(permissions)) {
-    const out: Record<string, 'allow' | 'ask' | 'deny'> = {};
-    for (const [op, gate] of Object.entries(permissions as Record<string, unknown>)) {
-      if (gate === 'allow' || gate === 'ask' || gate === 'deny') {
-        out[op] = gate;
-      }
-    }
-    if (Object.keys(out).length > 0) {
-      policy.permissions = out;
-    }
-  }
-  return policy;
-}
-
-function applyWorkflowStepThreadPolicy(
-  agentDef: Awaited<ReturnType<typeof runAgentDef>>,
-  thread: ThreadRecord,
-): {
-  agentDef: Awaited<ReturnType<typeof runAgentDef>>;
-  permissions?: Record<string, 'allow' | 'ask' | 'deny'>;
-} {
-  const policy = workflowStepPolicyOf(thread);
-  if (policy === undefined) {
-    return { agentDef };
-  }
-  let next = agentDef;
-  if (policy.tools !== undefined) {
-    const requested = new Set(policy.tools);
-    next = {
-      ...next,
-      tools:
-        next.tools === undefined
-          ? policy.tools
-          : next.tools.filter((name) => requested.has(name)),
-    };
-  }
-  if (policy.disabledTools !== undefined && policy.disabledTools.length > 0) {
-    next = {
-      ...next,
-      disallowedTools: [...new Set([...(next.disallowedTools ?? []), ...policy.disabledTools])],
-    };
-  }
-  if (policy.allowedPacks !== undefined) {
-    const allowed = new Set(policy.allowedPacks);
-    const packs = next.packs ? { ...next.packs } : undefined;
-    const declarations = next.packDeclarations ? { ...next.packDeclarations } : undefined;
-    for (const name of Object.keys(packs ?? {})) {
-      if (!allowed.has(name)) {
-        (packs as Record<string, unknown>)[name] = null;
-      }
-    }
-    for (const name of Object.keys(declarations ?? {})) {
-      if (!allowed.has(name)) {
-        (declarations as Record<string, unknown>)[name] = null;
-      }
-    }
-    next = {
-      ...next,
-      ...(packs !== undefined ? { packs } : {}),
-      ...(declarations !== undefined ? { packDeclarations: declarations } : {}),
-    };
-  }
-  return { agentDef: next, ...(policy.permissions ? { permissions: policy.permissions } : {}) };
-}
-
-function narrowPermissions(
-  base: Record<string, 'allow' | 'ask' | 'deny'>,
-  requested: Record<string, 'allow' | 'ask' | 'deny'>,
-): Record<string, 'allow' | 'ask' | 'deny'> {
-  const severity = { allow: 0, ask: 1, deny: 2 } as const;
-  const out = { ...base };
-  for (const [op, gate] of Object.entries(requested)) {
-    const current = out[op] ?? 'ask';
-    out[op] = severity[gate] >= severity[current] ? gate : current;
-  }
-  return out;
 }

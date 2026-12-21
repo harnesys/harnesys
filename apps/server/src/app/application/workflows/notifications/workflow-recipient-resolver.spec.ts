@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import type { ActorRef } from '@harnesys/contracts';
-import type { ActorRecord } from '../../../domain/actor/actor.ts';
-import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
-import type { MembershipRepository } from '../../../domain/identity/membership-repository.port.ts';
-import type { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
+import type { ActorKind, ActorRef } from '@harnesys/contracts';
+import type {
+  ActorRecord,
+  ActorUnitMembershipRecord,
+  AgentOwnerLink,
+} from '../../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
+import type { MembershipRecord } from '../../../domain/identity/membership-repository.port.ts';
+import { MembershipRepository } from '../../../domain/identity/membership-repository.port.ts';
+import type { WorkflowIssueActors } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
+import { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRecipientResolver } from './workflow-recipient-resolver.ts';
 
@@ -43,6 +49,11 @@ function actorRef(actor: ActorRecord): ActorRef {
   };
 }
 
+interface TestIssue {
+  assigneeActorId?: string;
+  authorActorId?: string;
+}
+
 function makeRun(initiator: ActorRecord | null, issueId?: string): WorkflowRunRecord {
   return {
     id: 'run-1',
@@ -53,42 +64,144 @@ function makeRun(initiator: ActorRecord | null, issueId?: string): WorkflowRunRe
     origin: 'api',
     ...(issueId === undefined ? {} : { originRef: { issueId } }),
     initiator: initiator === null ? null : actorRef(initiator),
-  } as unknown as WorkflowRunRecord;
+    status: 'running',
+    outcome: null,
+    inputs: {},
+    outputs: null,
+    verdict: null,
+    usage: {
+      usd: 0,
+      tokens: 0,
+      steps: 0,
+      agentCalls: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    },
+    parentRunId: null,
+    parentStepPath: null,
+    idempotencyKey: null,
+    leaseOwner: null,
+    leaseExpiresAt: null,
+    leaseEpoch: 0,
+    stopReason: null,
+    errorCode: null,
+    error: null,
+    waitingReason: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    startedAt: null,
+    settledAt: null,
+  };
 }
 
 function setup(input: {
   actors: ActorRecord[];
   memberships?: Array<{ userId: string; capabilities: string[] }>;
-  issues?: Record<string, { assigneeActorId?: string; authorActorId?: string }>;
+  issues?: Record<string, TestIssue>;
 }) {
   const actors = new Map(input.actors.map((actor) => [`${actor.orgId}:${actor.id}`, actor]));
   const byRef = new Map(
     input.actors.map((actor) => [`${actor.orgId}:${actor.kind}:${actor.refId}`, actor]),
   );
-  const memberships = (input.memberships ?? []).map((membership) => ({
+  const memberships: MembershipRecord[] = (input.memberships ?? []).map((membership) => ({
     userId: membership.userId,
     orgId: ORG_ID,
     capabilities: membership.capabilities,
     updatedAt: '2026-01-01T00:00:00.000Z',
   }));
-  const actorPort = {
-    findById: async (orgId: string, actorId: string) =>
-      actors.get(`${orgId}:${actorId}`) ?? null,
-    findByRef: async (orgId: string, kind: string, refId: string) =>
-      byRef.get(`${orgId}:${kind}:${refId}`) ?? null,
-    listAll: async (orgId: string) =>
-      [...actors.values()].filter((actor) => actor.orgId === orgId),
-  } as unknown as ActorDirectoryPort;
-  const membershipRepo = {
-    listByOrg: async (orgId: string) =>
-      memberships.filter((membership) => membership.orgId === orgId),
-  } as unknown as MembershipRepository;
-  const issueActors = {
-    lookup: async (_orgId: string, issueId: string) => input.issues?.[issueId] ?? null,
-  } as unknown as WorkflowIssueActorsPort;
+  const actorPort = new TestActorDirectory(actors, byRef);
+  const membershipRepo = new TestMembershipRepository(memberships);
+  const issueActors = new TestIssueActors(input.issues ?? {});
   return {
     resolver: new WorkflowRecipientResolver(actorPort, membershipRepo, issueActors),
   };
+}
+
+class TestActorDirectory extends ActorDirectoryPort {
+  constructor(
+    private readonly byId: Map<string, ActorRecord>,
+    private readonly byRef: Map<string, ActorRecord>,
+  ) {
+    super();
+  }
+
+  override async findById(orgId: string, actorId: string): Promise<ActorRecord | null> {
+    return this.byId.get(`${orgId}:${actorId}`) ?? null;
+  }
+
+  override async findByRef(
+    orgId: string,
+    kind: ActorKind,
+    refId: string,
+  ): Promise<ActorRecord | null> {
+    return this.byRef.get(`${orgId}:${kind}:${refId}`) ?? null;
+  }
+
+  override async list(): Promise<ActorRecord[]> {
+    return [];
+  }
+
+  override async listAll(orgId: string): Promise<ActorRecord[]> {
+    return [...this.byId.values()].filter((actor) => actor.orgId === orgId);
+  }
+
+  override async listUnitsByActorIds(): Promise<ActorUnitMembershipRecord[]> {
+    return [];
+  }
+
+  override async listAgentOwners(): Promise<AgentOwnerLink[]> {
+    return [];
+  }
+
+  override async create(): Promise<ActorRecord> {
+    throw new Error('not used in resolver tests');
+  }
+
+  override async update(): Promise<ActorRecord | null> {
+    return null;
+  }
+
+  override async markSeen(): Promise<void> {}
+}
+
+class TestMembershipRepository extends MembershipRepository {
+  constructor(private readonly memberships: MembershipRecord[]) {
+    super();
+  }
+
+  override async listByOrg(orgId: string): Promise<MembershipRecord[]> {
+    return this.memberships.filter((membership) => membership.orgId === orgId);
+  }
+
+  override async upsert(): Promise<void> {}
+
+  override async upsertSync(): Promise<void> {}
+
+  override async findByUserAndOrg(): Promise<MembershipRecord | null> {
+    return null;
+  }
+
+  override async listByUser(): Promise<MembershipRecord[]> {
+    return [];
+  }
+
+  override async remove(): Promise<void> {}
+}
+
+class TestIssueActors extends WorkflowIssueActorsPort {
+  constructor(private readonly issues: Record<string, TestIssue>) {
+    super();
+  }
+
+  override async lookup(_orgId: string, issueId: string): Promise<WorkflowIssueActors | null> {
+    const issue = this.issues[issueId];
+    if (issue === undefined) {
+      return null;
+    }
+    return {
+      assigneeActorId: issue.assigneeActorId ?? null,
+      authorActorId: issue.authorActorId ?? null,
+    };
+  }
 }
 
 const agent = makeActor('agent', 'actor-agent', 'agent-ref');
@@ -214,8 +327,6 @@ describe('workflow recipient resolver', () => {
     expect(await resolver.resolveRunInitiatorOrLeaders(ORG_ID, makeRun(plainUser))).toEqual([
       plainUser.id,
     ]);
-    expect(await resolver.resolveRunInitiatorOrLeaders(ORG_ID, makeRun(agent))).toEqual([
-      owner.id,
-    ]);
+    expect(await resolver.resolveRunInitiatorOrLeaders(ORG_ID, makeRun(agent))).toEqual([owner.id]);
   });
 });

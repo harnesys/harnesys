@@ -2,9 +2,10 @@ import { Injectable } from '@harnesys/brix';
 import type {
   IssueCommentPublic,
   IssuePublic,
-  RuleNotificationTarget,
   WorkflowIssueAssignInput,
+  WorkflowIssueAssignOutput,
   WorkflowIssueAttachInput,
+  WorkflowIssueAttachOutput,
   WorkflowIssueCommentInput,
   WorkflowIssueCommentOutput,
   WorkflowIssueCreateInput,
@@ -18,20 +19,11 @@ import type {
   WorkflowIssueNotifyInput,
   WorkflowIssueNotifyOutput,
   WorkflowIssueOpContext,
-  WorkflowIssueOperations,
   WorkflowIssueUpdateInput,
   WorkflowIssueUpdateOutput,
   WorkflowIssueWaitInput,
   WorkflowIssueWaitOutput,
-  WorkflowNotifyTarget,
 } from '@harnesys/contracts';
-import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
-import type { ActorRecord } from '../../domain/actor/actor.ts';
-import type { Principal } from '../../domain/identity/principal.ts';
-import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import { IssueNotFoundException, IssueValidationException } from '../../domain/issue/issue.error.ts';
-import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
-import { resolveRuleNotifyTargets } from '../../domain/issue/rule-targets.ts';
 import { AddIssueCommentUseCase } from '../../application/issues/add-issue-comment.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from '../../application/issues/add-issue-source-attachment.use-case.ts';
 import { AssignIssueUseCase } from '../../application/issues/assign-issue.use-case.ts';
@@ -41,61 +33,27 @@ import { GetIssueUseCase } from '../../application/issues/get-issue.use-case.ts'
 import { IssuePublicService } from '../../application/issues/issue-public.service.ts';
 import { RuleDirectoryService } from '../../application/issues/rule-directory.service.ts';
 import { UnassignIssueUseCase } from '../../application/issues/unassign-issue.use-case.ts';
-import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-status.use-case.ts';
 import { UpdateIssueUseCase } from '../../application/issues/update-issue.use-case.ts';
+import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-status.use-case.ts';
 import { NotificationService } from '../../application/notifications/notification.service.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
+import { IssueValidationException } from '../../domain/issue/issue.error.ts';
+import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import {
+  type ActingActor,
+  actingRequest,
+  delay,
+  idempotencyClientKey,
+  loadWaitEntry,
+  resolveActingActor,
+  resolveNotifyTargets,
+  WAIT_POLL_MS,
+  waitOutcomeOf,
+} from './workflow-issue-operations.helpers.ts';
+import { WorkflowIssueOperationsPort } from './workflow-issue-operations.port.ts';
 
-interface ActingActor {
-  principal?: Principal;
-  agentId?: string | null;
-  actorId: string | null;
-}
-
-const WAIT_POLL_MS = 250;
-
-@Injectable()
-export abstract class WorkflowIssueOperationsPort implements WorkflowIssueOperations {
-  abstract create(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueCreateInput,
-  ): Promise<WorkflowIssueCreateOutput>;
-  abstract createMany(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueCreateManyInput,
-  ): Promise<WorkflowIssueCreateManyOutput>;
-  abstract get(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueGetInput,
-  ): Promise<WorkflowIssueGetOutput>;
-  abstract update(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueUpdateInput,
-  ): Promise<WorkflowIssueUpdateOutput>;
-  abstract move(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueMoveInput,
-  ): Promise<WorkflowIssueMoveOutput>;
-  abstract comment(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueCommentInput,
-  ): Promise<WorkflowIssueCommentOutput>;
-  abstract attach(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueAttachInput,
-  ): Promise<{ attachment: Awaited<ReturnType<AddIssueSourceAttachmentUseCase['execute']>> }>;
-  abstract assign(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueAssignInput,
-  ): Promise<{ issue: IssuePublic }>;
-  abstract wait(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueWaitInput,
-  ): Promise<WorkflowIssueWaitOutput>;
-  abstract notify(
-    context: WorkflowIssueOpContext,
-    input: WorkflowIssueNotifyInput,
-  ): Promise<WorkflowIssueNotifyOutput>;
-}
+export { WorkflowIssueOperationsPort };
 
 @Injectable()
 export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort {
@@ -232,7 +190,7 @@ export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort 
   async attach(
     context: WorkflowIssueOpContext,
     input: WorkflowIssueAttachInput,
-  ): Promise<{ attachment: Awaited<ReturnType<AddIssueSourceAttachmentUseCase['execute']>> }> {
+  ): Promise<WorkflowIssueAttachOutput> {
     const { issueId, ...body } = input;
     const attachment = await this.addAttachment.execute({
       orgId: context.orgId,
@@ -245,66 +203,23 @@ export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort 
   async assign(
     context: WorkflowIssueOpContext,
     input: WorkflowIssueAssignInput,
-  ): Promise<{ issue: IssuePublic }> {
+  ): Promise<WorkflowIssueAssignOutput> {
     const acting = await this.acting(context);
     if (
       input.assigneeActorId === null ||
       (input.assigneeActorId === undefined && input.assigneeAgentId === undefined)
     ) {
-      const result = await this.unassignIssue.execute({
-        orgId: context.orgId,
-        issueId: input.issueId,
-        body: {},
-        ...(acting.principal === undefined ? {} : { principal: acting.principal }),
-        ...(acting.agentId === undefined ? {} : { actorAgentId: acting.agentId }),
-      });
-      return { issue: result.issue };
+      return await this.clearAssignee(context, acting, input.issueId);
     }
     if (input.assigneeAgentId !== undefined && input.assigneeAgentId !== null) {
-      const actor = await this.actors.findByRef(context.orgId, 'agent', input.assigneeAgentId);
+      const agentId = input.assigneeAgentId;
+      const actor = await this.actors.findByRef(context.orgId, 'agent', agentId);
       if (actor === null) {
-        throw new IssueValidationException(`unknown issueOp assignee agent: ${input.assigneeAgentId}`);
+        throw new IssueValidationException(`unknown issueOp assignee agent: ${agentId}`);
       }
-      if (acting.principal === undefined && !acting.agentId) {
-        const result = await this.assignments.assign({
-          orgId: context.orgId,
-          issueId: input.issueId,
-          target: { kind: 'actor', actorId: actor.id },
-          byActorId: null,
-          reason: 'rule',
-          note: `workflow ${context.runId}`,
-        });
-        return { issue: await this.publics.one(context.orgId, result.issue) };
-      }
-      const result = await this.assignIssue.execute({
-        orgId: context.orgId,
-        issueId: input.issueId,
-        ...(acting.principal === undefined ? {} : { principal: acting.principal }),
-        ...(acting.agentId === undefined ? {} : { actorAgentId: acting.agentId }),
-        body: { target: { kind: 'actor', actorId: actor.id } },
-      });
-      return { issue: result.issue };
+      return await this.assignActor(context, acting, input.issueId, actor.id);
     }
-    const actorId = input.assigneeActorId as string;
-    if (acting.principal === undefined && !acting.agentId) {
-      const result = await this.assignments.assign({
-        orgId: context.orgId,
-        issueId: input.issueId,
-        target: { kind: 'actor', actorId },
-        byActorId: null,
-        reason: 'rule',
-        note: `workflow ${context.runId}`,
-      });
-      return { issue: await this.publics.one(context.orgId, result.issue) };
-    }
-    const result = await this.assignIssue.execute({
-      orgId: context.orgId,
-      issueId: input.issueId,
-      ...(acting.principal === undefined ? {} : { principal: acting.principal }),
-      ...(acting.agentId === undefined ? {} : { actorAgentId: acting.agentId }),
-      body: { target: { kind: 'actor', actorId } },
-    });
-    return { issue: result.issue };
+    return await this.assignActor(context, acting, input.issueId, input.assigneeActorId as string);
   }
 
   async wait(
@@ -315,18 +230,15 @@ export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort 
       input.timeoutMs === undefined ? null : Date.now() + Math.max(1, input.timeoutMs);
     while (true) {
       const issues = await Promise.all(
-        input.issueIds.map(async (issueId) => {
-          const row = await this.issues.findById(context.orgId, issueId);
-          if (row === undefined) {
-            throw new IssueNotFoundException(issueId);
-          }
-          const board = await this.boards.findById(context.orgId, row.boardId);
-          const category = board?.statuses.find((status) => status.key === row.statusKey)?.category;
-          const closed = row.closedAt !== null || row.archivedAt !== null;
-          const finished = closed || category === 'finished' || category === 'cancelled';
-          const settled = input.until === 'closed' ? closed : finished;
-          return { row, settled };
-        }),
+        input.issueIds.map((issueId) =>
+          loadWaitEntry({
+            issues: this.issues,
+            boards: this.boards,
+            orgId: context.orgId,
+            issueId,
+            until: input.until,
+          }),
+        ),
       );
       const settledRows = issues.filter((entry) => entry.settled);
       const settled =
@@ -334,7 +246,7 @@ export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort 
       if (settled || (deadline !== null && Date.now() >= deadline)) {
         return {
           settled,
-          reason: settled ? (input.mode === 'any' ? 'any-settled' : 'all-settled') : 'timeout',
+          reason: waitOutcomeOf(settled, input.mode),
           issues: await Promise.all(
             issues.map((entry) => this.publics.one(context.orgId, entry.row)),
           ),
@@ -385,82 +297,48 @@ export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort 
   }
 
   private async acting(context: WorkflowIssueOpContext): Promise<ActingActor> {
-    if (context.initiator === null) {
-      return { actorId: null };
-    }
-    const actor = await this.actors.findById(context.orgId, context.initiator.id);
-    const resolved: ActorRecord | null =
-      actor ??
-      (context.initiator.kind === 'agent'
-        ? await this.actors.findByRef(context.orgId, 'agent', context.initiator.id)
-        : await this.actors.findByRef(context.orgId, 'user', context.initiator.id));
-    if (resolved === null) {
-      return { actorId: null };
-    }
-    if (resolved.kind === 'agent') {
-      return { agentId: resolved.refId, actorId: resolved.id };
-    }
-    return {
-      principal: {
-        kind: 'user',
-        userId: resolved.refId,
+    return await resolveActingActor(this.actors, context);
+  }
+
+  private async clearAssignee(
+    context: WorkflowIssueOpContext,
+    acting: ActingActor,
+    issueId: string,
+  ): Promise<WorkflowIssueAssignOutput> {
+    const result = await this.unassignIssue.execute({
+      orgId: context.orgId,
+      issueId,
+      body: {},
+      ...(acting.principal === undefined ? {} : { principal: acting.principal }),
+      ...(acting.agentId === undefined ? {} : { actorAgentId: acting.agentId }),
+    });
+    return { issue: result.issue };
+  }
+
+  private async assignActor(
+    context: WorkflowIssueOpContext,
+    acting: ActingActor,
+    issueId: string,
+    actorId: string,
+  ): Promise<WorkflowIssueAssignOutput> {
+    if (acting.principal === undefined && !acting.agentId) {
+      const result = await this.assignments.assign({
         orgId: context.orgId,
-        capabilities: ['desk.write'],
-      },
-      actorId: resolved.id,
-    };
+        issueId,
+        target: { kind: 'actor', actorId },
+        byActorId: null,
+        reason: 'rule',
+        note: `workflow ${context.runId}`,
+      });
+      return { issue: await this.publics.one(context.orgId, result.issue) };
+    }
+    const result = await this.assignIssue.execute({
+      orgId: context.orgId,
+      issueId,
+      ...(acting.principal === undefined ? {} : { principal: acting.principal }),
+      ...(acting.agentId === undefined ? {} : { actorAgentId: acting.agentId }),
+      body: { target: { kind: 'actor', actorId } },
+    });
+    return { issue: result.issue };
   }
 }
-
-function actingRequest(acting: ActingActor): {
-  principal?: Principal;
-  actorAgentId?: string | null;
-} {
-  return {
-    ...(acting.principal === undefined ? {} : { principal: acting.principal }),
-    ...(acting.agentId === undefined ? {} : { actorAgentId: acting.agentId }),
-  };
-}
-
-function idempotencyClientKey(context: WorkflowIssueOpContext, suffix: string): string {
-  const raw = `${context.idempotencyKey}:${suffix}`;
-  return raw.length <= 128 ? raw : raw.slice(raw.length - 128);
-}
-
-function resolveNotifyTargets(input: {
-  snapshot: Awaited<ReturnType<RuleDirectoryService['snapshot']>>;
-  target: WorkflowNotifyTarget;
-  context: WorkflowIssueOpContext;
-  issue: { assigneeActorId: string | null; createdByActorId: string | null } | null;
-}): string[] {
-  const ruleTarget: RuleNotificationTarget = mapNotifyTarget(input.target);
-  const resolved = resolveRuleNotifyTargets({
-    snapshot: input.snapshot,
-    target: ruleTarget,
-    context: {
-      assigneeActorId: input.issue?.assigneeActorId ?? null,
-      authorActorId: input.issue?.createdByActorId ?? null,
-    },
-  });
-  return resolved.actors.map((actor) => actor.id);
-}
-
-function mapNotifyTarget(target: WorkflowNotifyTarget): RuleNotificationTarget {
-  switch (target.kind) {
-    case 'actor':
-      return { targetKind: 'actor', actorId: target.actorId };
-    case 'org-role':
-      return { targetKind: 'org-role', role: target.role };
-    case 'issue-assignee':
-      return { targetKind: 'assignee' };
-    case 'issue-author':
-      return { targetKind: 'author' };
-    case 'initiator':
-      return { targetKind: 'actor', actorId: 'initiator' };
-  }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-

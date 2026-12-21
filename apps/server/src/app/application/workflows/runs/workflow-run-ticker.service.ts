@@ -1,4 +1,10 @@
-import { Inject, Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
+import {
+  Inject,
+  Injectable,
+  Logger,
+  type ModuleDestroyHook,
+  type ModuleInitHook,
+} from '@harnesys/brix';
 import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.ts';
 import { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
 import { WorkflowArtifactService } from './workflow-artifact.service.ts';

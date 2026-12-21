@@ -57,9 +57,11 @@ export function decideStepReplay(input: DecideStepReplayInput): ReplayDecision {
   if (existing.status === 'indeterminate') {
     return { kind: 'indeterminate', pathKey: input.pathKey, error: existing.error ?? null };
   }
-  const hash =
-    input.inputHash ?? computeStepInputHash({ node: input.node, input: input.input });
-  const sameInput = existing.pathKey === input.pathKey && existing.nodeId === input.node.id && existing.inputHash === hash;
+  const hash = input.inputHash ?? computeStepInputHash({ node: input.node, input: input.input });
+  const sameInput =
+    existing.pathKey === input.pathKey &&
+    existing.nodeId === input.node.id &&
+    existing.inputHash === hash;
   if (existing.status === 'ok') {
     if (sameInput) {
       return { kind: 'reuse', pathKey: input.pathKey, output: existing.output };
@@ -83,7 +85,10 @@ export function decideStepReplay(input: DecideStepReplayInput): ReplayDecision {
   return { kind: 'execute', pathKey: input.pathKey, reason: 'not-settled' };
 }
 
-function collectCompiledNodeIds(graph: CompiledWorkflowGraph, into: Set<string> = new Set()): Set<string> {
+function collectCompiledNodeIds(
+  graph: CompiledWorkflowGraph,
+  into: Set<string> = new Set(),
+): Set<string> {
   for (const [id, compiled] of Object.entries(graph.nodes)) {
     into.add(id);
     if (compiled.body !== undefined) {
@@ -186,9 +191,7 @@ export interface StepInvalidationResult {
 export function planStepInvalidation(input: StepInvalidationInput): StepInvalidationResult {
   const seedNodes = new Set(input.changedNodeIds ?? []);
   const affectedNodes =
-    input.plan !== undefined
-      ? collectDownstreamNodeIds(input.plan, seedNodes)
-      : new Set(seedNodes);
+    input.plan !== undefined ? collectDownstreamNodeIds(input.plan, seedNodes) : new Set(seedNodes);
   const changedPaths = input.changedPathKeys ?? [];
   const invalidatedPathKeys: WorkflowPathKey[] = [];
   const reusablePathKeys: WorkflowPathKey[] = [];

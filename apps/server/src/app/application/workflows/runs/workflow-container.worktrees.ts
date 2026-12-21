@@ -1,8 +1,9 @@
 import type {
   WorkflowForeachNode,
   WorkflowRunError,
-  WorkflowWorktreeResult,
   WorkflowWorkspaceRef,
+  WorkflowWorktreePolicy,
+  WorkflowWorktreeResult,
 } from '@harnesys/contracts';
 import type { ForeachItem } from 'harnesys';
 import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
@@ -12,7 +13,7 @@ export async function restoreItemWorktree(input: {
   session: WorkflowExecutionSession;
   workspaces: WorkflowWorkspaceResolverPort;
   prefix: string;
-  policy: WorkflowWorktreeResult['policy'];
+  policy: WorkflowWorktreePolicy;
 }): Promise<WorkflowWorktreeResult | undefined> {
   const cached = input.session.getItemWorktree(input.prefix);
   if (cached !== undefined) {
@@ -37,7 +38,7 @@ export async function ensureItemWorktree(input: {
   node: WorkflowForeachNode;
   pathKey: string;
   workspace: WorkflowWorkspaceRef;
-  policy: WorkflowWorktreeResult['policy'];
+  policy: WorkflowWorktreePolicy;
   item: ForeachItem;
 }): Promise<
   | { kind: 'ok'; result: WorkflowWorktreeResult }

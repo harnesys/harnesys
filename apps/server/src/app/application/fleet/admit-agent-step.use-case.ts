@@ -1,22 +1,20 @@
 import { Injectable } from '@harnesys/brix';
 import {
+  type AgentStepAdmissionDecision,
+  AgentStepAdmissionPort,
+  type AgentStepAdmissionRequest,
+} from '../../domain/fleet/agent-step-admission.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+import {
+  DAILY_BUDGET_FULL_PERCENT,
+  DAILY_BUDGET_ORG_SCOPE,
+  DAILY_BUDGET_SCOPE,
   dailyBudgetExceeded,
   localDayRange,
   normalizeTimeZone,
 } from '../../domain/usage/daily-budget.ts';
 import { OrgDailyBudgetLimitPort } from '../../domain/usage/org-daily-budget.port.ts';
 import { UsagePort } from '../../domain/usage/usage-port.ts';
-import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
-import {
-  AgentStepAdmissionPort,
-  type AgentStepAdmissionDecision,
-  type AgentStepAdmissionRequest,
-} from '../../domain/fleet/agent-step-admission.port.ts';
-import {
-  DAILY_BUDGET_FULL_PERCENT,
-  DAILY_BUDGET_ORG_SCOPE,
-  DAILY_BUDGET_SCOPE,
-} from '../../domain/usage/daily-budget.ts';
 import { AdmitRunCapacityUseCase } from './admit-run-capacity.use-case.ts';
 
 /**
@@ -45,11 +43,7 @@ export class AdmitAgentStepUseCase extends AgentStepAdmissionPort {
         ? input.orgDailyBudgetUsd
         : await this.orgBudget.limitUsd(input.orgId);
     if (typeof orgLimit === 'number' && orgLimit > 0) {
-      const spent = await this.usage.sumOrgDayCostUsd(
-        input.orgId,
-        range.startIso,
-        range.endIso,
-      );
+      const spent = await this.usage.sumOrgDayCostUsd(input.orgId, range.startIso, range.endIso);
       if (dailyBudgetExceeded(orgLimit, spent)) {
         await this.usage.markBudgetMark(
           input.orgId,

@@ -3,7 +3,10 @@ import type { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/r
 import type { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
 import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
-import { toWorkflowRunPublic, toWorkflowStepPublic } from '../../../domain/workflow/run/workflow-run.ts';
+import {
+  toWorkflowRunPublic,
+  toWorkflowStepPublic,
+} from '../../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 
 export async function loadRunDetail(input: {

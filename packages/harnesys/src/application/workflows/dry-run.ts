@@ -10,7 +10,7 @@ import {
   type WorkflowSpec,
   type WorkflowValidationIssue,
 } from '@harnesys/contracts';
-import { compileWorkflow, type CompiledWorkflowPlan } from './compile.ts';
+import { type CompiledWorkflowPlan, compileWorkflow } from './compile.ts';
 import {
   type EstimateState,
   estimateGraph,
@@ -72,8 +72,7 @@ export function buildWorkflowDryRun(
   const validation = validateWorkflowSpec(spec, {
     ...options?.validationOptions,
     limits: { ...options?.validationOptions?.limits, ...options?.limits },
-    maxGraphNesting:
-      options?.validationOptions?.maxGraphNesting ?? WORKFLOW_MAX_GRAPH_NESTING,
+    maxGraphNesting: options?.validationOptions?.maxGraphNesting ?? WORKFLOW_MAX_GRAPH_NESTING,
     maxTotalNodes: options?.validationOptions?.maxTotalNodes ?? WORKFLOW_MAX_TOTAL_NODES,
   });
   if (!validation.valid || validation.spec === undefined) {
@@ -111,7 +110,8 @@ export function buildWorkflowDryRun(
     state.warnings.push({
       code: WORKFLOW_PREFLIGHT_WARNING_CODES.costEstimateUnknown,
       severity: 'warning',
-      message: 'cost estimate is unknown because decision model token usage is not statically known',
+      message:
+        'cost estimate is unknown because decision model token usage is not statically known',
     });
   } else if (state.agentCalls.max > 0) {
     if (options?.costPerAgentCallUsd !== undefined) {
@@ -129,13 +129,11 @@ export function buildWorkflowDryRun(
       });
     }
   }
-  const agents: WorkflowPreflightAgent[] = [...state.agents.entries()].map(
-    ([agentId, stat]) => ({
-      agentId,
-      nodeIds: [...stat.nodeIds],
-      calls: toEstimate(stat.calls),
-    }),
-  );
+  const agents: WorkflowPreflightAgent[] = [...state.agents.entries()].map(([agentId, stat]) => ({
+    agentId,
+    nodeIds: [...stat.nodeIds],
+    calls: toEstimate(stat.calls),
+  }));
   const scripts: WorkflowPreflightScript[] = [...state.scripts.values()];
   const inputValidation = validateWorkflowInputs(normalized, inputs);
   const confirmationRequired =
@@ -174,13 +172,11 @@ export function preflightWorkflow(
   if (dryRun.inputValidation.ok) {
     return dryRun.preflight;
   }
-  const inputWarnings: WorkflowPreflightWarning[] = dryRun.inputValidation.errors.map(
-    (error) => ({
-      code: WORKFLOW_PREFLIGHT_WARNING_CODES.invalidInputs,
-      severity: 'error' as const,
-      message: `inputs.${error.path.join('.') || '$'}: ${error.message}`,
-    }),
-  );
+  const inputWarnings: WorkflowPreflightWarning[] = dryRun.inputValidation.errors.map((error) => ({
+    code: WORKFLOW_PREFLIGHT_WARNING_CODES.invalidInputs,
+    severity: 'error' as const,
+    message: `inputs.${error.path.join('.') || '$'}: ${error.message}`,
+  }));
   return {
     ...dryRun.preflight,
     warnings: [...dryRun.preflight.warnings, ...inputWarnings],

@@ -1,32 +1,30 @@
 import {
   DEFAULT_WORKFLOW_LIMITS,
   WORKFLOW_SUBFLOW_MAX_DEPTH,
+  type WorkflowGraph,
   type WorkflowJsonSchema,
   type WorkflowLimits,
   type WorkflowNode,
   type WorkflowSpec,
-  type WorkflowValidationIssue,
   WorkflowSpecSchema,
+  type WorkflowValidationIssue,
 } from '@harnesys/contracts';
-import { validateJsonSchemaDefinition, validateJsonSchemaValue } from './json-schema.ts';
-import {
-  type WorkflowSchemaValidationResult,
-  type WorkflowValidationOptions,
-  type WorkflowValidationResult,
-  WORKFLOW_MAX_GRAPH_NESTING,
-  WORKFLOW_MAX_TOTAL_NODES,
-  WorkflowValidationError,
-} from './types.ts';
-import {
-  collectRawStructureIssues,
-  mapZodPathToNodeId,
-} from './validate-structure.ts';
 import {
   collectAllStepIds,
   countGraphNodes,
   type GraphValidationContext,
 } from './graph-analysis.ts';
+import { validateJsonSchemaDefinition, validateJsonSchemaValue } from './json-schema.ts';
+import {
+  WORKFLOW_MAX_GRAPH_NESTING,
+  WORKFLOW_MAX_TOTAL_NODES,
+  type WorkflowSchemaValidationResult,
+  WorkflowValidationError,
+  type WorkflowValidationOptions,
+  type WorkflowValidationResult,
+} from './types.ts';
 import { validateSpecGraph } from './validate-graph.ts';
+import { collectRawStructureIssues, mapZodPathToNodeId } from './validate-structure.ts';
 import {
   actionForValidationIssue,
   addValidationIssue,
@@ -56,7 +54,10 @@ function resolveOptions(options: WorkflowValidationOptions | undefined): Resolve
   return resolved;
 }
 
-function mapZodIssues(input: unknown, issues: Array<{ path: PropertyKey[]; code: string; message: string }>): WorkflowValidationIssue[] {
+function mapZodIssues(
+  input: unknown,
+  issues: Array<{ path: PropertyKey[]; code: string; message: string }>,
+): WorkflowValidationIssue[] {
   return issues.map((issue) => {
     const path: IssuePath = issue.path.map((part): string | number =>
       typeof part === 'number' ? part : String(part),
@@ -99,7 +100,7 @@ function validateTopLevelSchemas(spec: WorkflowSpec, issues: WorkflowValidationI
 
 function countAgentNodes(spec: WorkflowSpec): number {
   let count = 0;
-  const walk = (graph: WorkflowSpec['graph']): void => {
+  const walk = (graph: WorkflowGraph): void => {
     for (const node of graph.nodes) {
       if (node.type === 'agent') {
         count += 1;

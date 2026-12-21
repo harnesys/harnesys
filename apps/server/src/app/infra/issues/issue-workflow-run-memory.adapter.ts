@@ -128,11 +128,7 @@ export class IssueWorkflowRunMemoryAdapter extends IssueWorkflowRunRepositoryPor
     return row === undefined ? undefined : this.copy(row);
   }
 
-  async listByIssue(
-    orgId: string,
-    issueId: string,
-    limit = 20,
-  ): Promise<IssueWorkflowRun[]> {
+  async listByIssue(orgId: string, issueId: string, limit = 20): Promise<IssueWorkflowRun[]> {
     return this.sorted(
       [...this.rows.values()].filter((row) => row.orgId === orgId && row.issueId === issueId),
     )
@@ -151,14 +147,20 @@ export class IssueWorkflowRunMemoryAdapter extends IssueWorkflowRunRepositoryPor
   async listRunning(orgId: string): Promise<IssueWorkflowRun[]> {
     return [...this.rows.values()]
       .filter((row) => row.orgId === orgId && row.status === 'running')
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
+      .sort(
+        (left, right) =>
+          left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+      )
       .map((row) => this.copy(row));
   }
 
   async listUnhandled(orgId: string, limit = 20): Promise<IssueWorkflowRun[]> {
     return [...this.rows.values()]
       .filter((row) => row.orgId === orgId && row.status !== 'running' && row.handledAt === null)
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
+      .sort(
+        (left, right) =>
+          left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+      )
       .slice(0, Math.max(0, Math.trunc(limit)))
       .map((row) => this.copy(row));
   }
@@ -178,13 +180,17 @@ export class IssueWorkflowRunMemoryAdapter extends IssueWorkflowRunRepositoryPor
           entry.createdAt >= since &&
           (statusKey === undefined || entry.requestedStatus === statusKey),
       )
-      .sort((left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id))[0];
+      .sort(
+        (left, right) =>
+          right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
+      )[0];
     return row === undefined ? undefined : this.copy(row);
   }
 
   private sorted(rows: IssueWorkflowRun[]): IssueWorkflowRun[] {
     return rows.sort(
-      (left, right) => right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
+      (left, right) =>
+        right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
     );
   }
 

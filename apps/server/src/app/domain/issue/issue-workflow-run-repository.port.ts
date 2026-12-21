@@ -30,11 +30,7 @@ export abstract class IssueWorkflowRunRepositoryPort {
     orgId: string,
     idempotencyKey: string,
   ): Promise<IssueWorkflowRun | undefined>;
-  abstract listByIssue(
-    orgId: string,
-    issueId: string,
-    limit?: number,
-  ): Promise<IssueWorkflowRun[]>;
+  abstract listByIssue(orgId: string, issueId: string, limit?: number): Promise<IssueWorkflowRun[]>;
   abstract listActive(orgId: string, issueId: string): Promise<IssueWorkflowRun[]>;
   abstract listRunning(orgId: string): Promise<IssueWorkflowRun[]>;
   abstract listUnhandled(orgId: string, limit?: number): Promise<IssueWorkflowRun[]>;

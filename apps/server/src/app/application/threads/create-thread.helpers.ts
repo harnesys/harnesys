@@ -3,11 +3,11 @@ import { ActorDeparted, ActorNotFound } from '../../domain/actor/actor.error.ts'
 import type { ActorRecord } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
-import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
 import {
   ThreadMemberInvalid,
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
+import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
 
 export interface ResolvedCreate {
   kind: ThreadKind;

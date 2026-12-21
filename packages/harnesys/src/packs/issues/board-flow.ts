@@ -16,9 +16,9 @@ import {
 } from './board-flow-edges.ts';
 import { scriptWarnings } from './board-flow-script-warnings.ts';
 import { scriptsOf } from './board-flow-scripts.ts';
+import { boardFlowWarnings } from './board-flow-warnings.ts';
 import { workflowWarnings } from './board-flow-workflow-warnings.ts';
 import { workflowsOf } from './board-flow-workflows.ts';
-import { boardFlowWarnings } from './board-flow-warnings.ts';
 
 function nodeOf(status: BoardStatus, rules: BoardRule[], edges: BoardFlowEdge[]): BoardFlowNode {
   const executor = rules.find(

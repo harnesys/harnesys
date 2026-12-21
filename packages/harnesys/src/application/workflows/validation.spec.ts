@@ -1,14 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowGraph } from '@harnesys/contracts';
-import {
-  parseWorkflowSpec,
-  validateWorkflowSpec,
-  WorkflowValidationError,
-} from './index.ts';
+import { parseWorkflowSpec, validateWorkflowSpec } from './index.ts';
 
 const AGENT_A = '11111111-1111-4111-8111-111111111111';
-const AGENT_B = '22222222-2222-4222-8222-222222222222';
-const WORKFLOW_ID = '33333333-3333-4333-8333-333333333333';
 
 function graph(nodes: unknown[], edges: unknown[]): WorkflowGraph {
   return { nodes, edges } as WorkflowGraph;
@@ -38,7 +32,12 @@ function linearAgentGraph(count: number, promptFor?: (index: number) => string):
   for (let index = 0; index < count; index += 1) {
     const id = `step${index}`;
     nodes.push(agentNode(id, promptFor?.(index) ?? 'Do work'));
-    edges.push({ id: `e-start-${index}`, from: index === 0 ? 'start' : `step${index - 1}`, fromHandle: 'out', to: id });
+    edges.push({
+      id: `e-start-${index}`,
+      from: index === 0 ? 'start' : `step${index - 1}`,
+      fromHandle: 'out',
+      to: id,
+    });
   }
   nodes.push({ id: 'done', type: 'end' });
   edges.push({ id: 'e-end', from: `step${count - 1}`, fromHandle: 'out', to: 'done' });
@@ -80,7 +79,10 @@ describe('validateWorkflowSpec structure', () => {
     const handle = validateWorkflowSpec(
       specWithGraph(
         graph(
-          [{ id: 'start', type: 'start' }, { id: 'done', type: 'end' }],
+          [
+            { id: 'start', type: 'start' },
+            { id: 'done', type: 'end' },
+          ],
           [{ id: 'e1', from: 'start', fromHandle: 'error', to: 'done' }],
         ),
       ),
@@ -247,9 +249,7 @@ describe('validateWorkflowSpec structure', () => {
         ),
       );
 
-    const valid = validateWorkflowSpec(
-      scriptSpec({ INPUT_PATH: 'src', OTHER_KEY: 'ok' }),
-    );
+    const valid = validateWorkflowSpec(scriptSpec({ INPUT_PATH: 'src', OTHER_KEY: 'ok' }));
     expect(valid.valid).toBe(true);
     expect(valid.issues).toEqual([]);
 
@@ -270,9 +270,9 @@ describe('validateWorkflowSpec structure', () => {
     expect(reservedIssues.every((issue) => issue.nodeId === 'shell')).toBe(true);
     expect(reservedIssues.every((issue) => issue.severity === 'error')).toBe(true);
     expect(reservedIssues[0]?.action).toContain('HARNESYS_WORKFLOW_ORG_ID');
-    expect(reservedIssues.every((issue) => typeof issue.action === 'string' && issue.action.length > 0)).toBe(
-      true,
-    );
+    expect(
+      reservedIssues.every((issue) => typeof issue.action === 'string' && issue.action.length > 0),
+    ).toBe(true);
   });
 
   test('attaches a deterministic action to every validation issue', () => {
@@ -281,12 +281,17 @@ describe('validateWorkflowSpec structure', () => {
       validateWorkflowSpec(
         specWithGraph(
           graph(
-            [{ id: 'start', type: 'start' }, { id: 'done', type: 'end' }],
+            [
+              { id: 'start', type: 'start' },
+              { id: 'done', type: 'end' },
+            ],
             [{ id: 'e1', from: 'start', fromHandle: 'error', to: 'done' }],
           ),
         ),
       ),
-      validateWorkflowSpec(specWithGraph(linearAgentGraph(1, () => 'Use {{ steps.ghost.output }}'))),
+      validateWorkflowSpec(
+        specWithGraph(linearAgentGraph(1, () => 'Use {{ steps.ghost.output }}')),
+      ),
       validateWorkflowSpec(
         specWithGraph(
           graph(
@@ -297,7 +302,10 @@ describe('validateWorkflowSpec structure', () => {
                 type: 'loop',
                 maxIterations: 3,
                 body: graph(
-                  [{ id: 'bs', type: 'start' }, { id: 'be', type: 'end' }],
+                  [
+                    { id: 'bs', type: 'start' },
+                    { id: 'be', type: 'end' },
+                  ],
                   [{ id: 'b', from: 'bs', fromHandle: 'out', to: 'be' }],
                 ),
               },

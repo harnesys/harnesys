@@ -1,11 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { WORKFLOW_ID, WORKFLOW_VERSION_ID } from './workflow-issue-s10.fixtures.ts';
 import { agentState } from '../../application/workflows/runs/workflow-runtime.fakes.ts';
 import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
 import { AGENT_ID, linearSpec } from '../../application/workflows/runs/workflow-spec.fixtures.ts';
-import {
-  WorkflowBoardStartAdapter,
-} from './workflow-board-start.adapter.ts';
+import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
+import { WORKFLOW_ID, WORKFLOW_VERSION_ID } from './workflow-issue-s10.fixtures.ts';
 
 describe('WorkflowBoardStartAdapter', () => {
   test('starts, reads, deduplicates and cancels real SR-RUN runs', async () => {
@@ -103,9 +101,9 @@ describe('WorkflowBoardStartAdapter', () => {
     await expect(
       adapter.start({ ...base, idempotencyKey: 'card-confirm-false', confirm: false }),
     ).rejects.toMatchObject({ errorCode: 'confirmation_required', status: 409 });
-    expect(
-      (await h.listRuns.execute({ orgId: 'org-1', query: { limit: 50 } })).items,
-    ).toHaveLength(0);
+    expect((await h.listRuns.execute({ orgId: 'org-1', query: { limit: 50 } })).items).toHaveLength(
+      0,
+    );
 
     const started = await adapter.start({
       ...base,
@@ -113,8 +111,8 @@ describe('WorkflowBoardStartAdapter', () => {
       confirm: true,
     });
     expect(started.run.origin).toBe('issue');
-    expect(
-      (await h.listRuns.execute({ orgId: 'org-1', query: { limit: 50 } })).items,
-    ).toHaveLength(1);
+    expect((await h.listRuns.execute({ orgId: 'org-1', query: { limit: 50 } })).items).toHaveLength(
+      1,
+    );
   });
 });

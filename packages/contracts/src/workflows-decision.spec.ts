@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  WORKFLOW_DECISION_MAX_IMAGES,
-  WORKFLOW_DECISION_MAX_QUESTIONS,
-} from './workflows-common.ts';
-import {
-  DecisionNodeSchema,
   type DecisionNode,
+  DecisionNodeSchema,
   WorkflowDecisionOutputSchema,
   WorkflowSpecSchema,
 } from './workflows.ts';
+import {
+  WORKFLOW_DECISION_MAX_IMAGES,
+  WORKFLOW_DECISION_MAX_QUESTIONS,
+} from './workflows-common.ts';
 
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgo=';
 const JPEG_DATA_URL = 'data:image/jpeg;base64,/9j/4AAQ';
@@ -38,11 +38,7 @@ function specWithDecision(node: Record<string, unknown>) {
   return {
     meta: { name: 'Decision' },
     graph: {
-      nodes: [
-        { id: 'start', type: 'start' },
-        node,
-        { id: 'done', type: 'end' },
-      ],
+      nodes: [{ id: 'start', type: 'start' }, node, { id: 'done', type: 'end' }],
       edges: [
         { id: 'e1', from: 'start', fromHandle: 'out', to: node.id },
         { id: 'e2', from: node.id, fromHandle: 'out', to: 'done' },
@@ -198,20 +194,21 @@ describe('decision node contract', () => {
     const noImages = DecisionNodeSchema.safeParse(decisionNode({ questions: box }));
     expect(noImages.success).toBe(false);
     if (!noImages.success) {
-      expect(noImages.error.issues.some((issue) => issue.message.includes('exactly one image'))).toBe(
-        true,
-      );
+      expect(
+        noImages.error.issues.some((issue) => issue.message.includes('exactly one image')),
+      ).toBe(true);
     }
     expect(
       DecisionNodeSchema.safeParse(
         decisionNode({ questions: box, images: [PNG_DATA_URL, JPEG_DATA_URL] }),
       ).success,
     ).toBe(false);
+    expect(DecisionNodeSchema.safeParse(decisionNode({ questions: box, images: [] })).success).toBe(
+      false,
+    );
     expect(
-      DecisionNodeSchema.safeParse(decisionNode({ questions: box, images: [] })).success,
-    ).toBe(false);
-    expect(
-      DecisionNodeSchema.safeParse(decisionNode({ questions: box, images: [PNG_DATA_URL] })).success,
+      DecisionNodeSchema.safeParse(decisionNode({ questions: box, images: [PNG_DATA_URL] }))
+        .success,
     ).toBe(true);
 
     expect(DecisionNodeSchema.safeParse(decisionNode({ images: [] })).success).toBe(true);
@@ -250,9 +247,9 @@ describe('decision node contract', () => {
 
   test('accepts string or non-empty object state and rejects empty/invalid state', () => {
     expect(DecisionNodeSchema.safeParse(decisionNode({ state: 'text' })).success).toBe(true);
-    expect(DecisionNodeSchema.safeParse(decisionNode({ state: { a: 1, b: [true, null] } })).success).toBe(
-      true,
-    );
+    expect(
+      DecisionNodeSchema.safeParse(decisionNode({ state: { a: 1, b: [true, null] } })).success,
+    ).toBe(true);
     for (const state of ['', '   ', 'x'.repeat(100_001), {}, 123, ['a'], null]) {
       expect(DecisionNodeSchema.safeParse(decisionNode({ state })).success).toBe(false);
     }
@@ -334,8 +331,6 @@ describe('decision node contract', () => {
         answers: { location: { type: 'box', box: { top: 0.2 } } },
       }).success,
     ).toBe(false);
-    expect(
-      WorkflowDecisionOutputSchema.safeParse({ ...output, extra: true }).success,
-    ).toBe(false);
+    expect(WorkflowDecisionOutputSchema.safeParse({ ...output, extra: true }).success).toBe(false);
   });
 });

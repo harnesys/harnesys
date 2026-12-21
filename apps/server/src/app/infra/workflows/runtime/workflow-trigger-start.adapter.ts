@@ -5,12 +5,12 @@ import {
   type WorkflowTriggerStartResult,
   type WorkflowTriggerTargetRef,
 } from '../../../application/addons/triggers/workflow-target.ts';
+import { WorkflowRunLauncher } from '../../../application/workflows/runs/workflow-run-launcher.ts';
 import { toActorRef } from '../../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { AddonException } from '../../../domain/addons/errors.ts';
-import { WorkflowRunValidationException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
-import { WorkflowRunLauncher } from '../../../application/workflows/runs/workflow-run-launcher.ts';
+import { WorkflowRunValidationException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 
 /**
  * Triggers are owner-configured non-interactive starts (`schedule`, `webhook`,
@@ -85,7 +85,10 @@ export class WorkflowTriggerStartAdapter extends WorkflowTriggerStartPort {
         ref.workflowVersion === undefined
           ? `workflow ${ref.workflowId} has no active published version to trigger`
           : `workflow ${ref.workflowId} version ${ref.workflowVersion} is not published`,
-        { workflowId: ref.workflowId, ...(ref.workflowVersion === undefined ? {} : { versionId: ref.workflowVersion }) },
+        {
+          workflowId: ref.workflowId,
+          ...(ref.workflowVersion === undefined ? {} : { versionId: ref.workflowVersion }),
+        },
       );
     }
   }

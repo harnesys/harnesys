@@ -1,27 +1,28 @@
 import type { WorkflowLoopNode, WorkflowRunError } from '@harnesys/contracts';
 import {
-  decideLoopAfterIteration,
-  deriveExpressionContext,
-  loopIterationPathKey,
-  planLoopIteration,
   type CompiledWorkflowGraph,
   type CompiledWorkflowNode,
+  decideLoopAfterIteration,
+  deriveExpressionContext,
+  type LoopDecision,
+  loopIterationPathKey,
+  planLoopIteration,
   type WorkflowExpressionContext,
-  type WorkflowStepContextValue,
   WorkflowSemanticError,
+  type WorkflowStepContextValue,
 } from 'harnesys';
+import type { WorkflowStepRecord } from '../../../domain/workflow/run/workflow-run.ts';
+import type { ContainerRunDeps } from './workflow-container.runner.ts';
 import {
   failContainer,
   prepareContainer,
   preparedContainerResult,
   succeedContainer,
 } from './workflow-container.shared.ts';
-import type { GraphResult, RunGraphInput } from './workflow-graph.types.ts';
 import { toExpressionContextValue } from './workflow-execution.context.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
-import type { ContainerRunDeps } from './workflow-container.runner.ts';
-import type { WorkflowStepRecord } from '../../../domain/workflow/run/workflow-run.ts';
-import { scopeOutcomeOf } from './workflow-scope-outcome.ts';
+import type { GraphResult, RunGraphInput } from './workflow-graph.types.ts';
+import { type ScopeOutcome, scopeOutcomeOf } from './workflow-scope-outcome.ts';
 
 export interface LoopRunInput {
   session: WorkflowExecutionSession;
@@ -97,11 +98,11 @@ function loopIterationIndex(pathKey: string, containerPrefix: string): number | 
 }
 
 export async function runLoopContainer(input: LoopRunInput): Promise<GraphResult> {
-  const { session, node, compiledNode, parentGraph, scopePrefix, pathKey, expressionContext, deps, runGraph } = input;
+  const { session, node, compiledNode, parentGraph, expressionContext } = input;
   const prepared = await prepareContainer({
     session,
     node,
-    pathKey,
+    pathKey: input.pathKey,
     parentGraph,
     expressionContext,
   });
@@ -109,107 +110,131 @@ export async function runLoopContainer(input: LoopRunInput): Promise<GraphResult
     return preparedContainerResult(prepared);
   }
   if (compiledNode.body === undefined) {
-    return await failContainer({
-      session,
-      node,
-      pathKey,
-      parentGraph,
-      error: {
-        code: 'internal_error',
-        message: 'loop body graph is missing',
-        nodeId: node.id,
-        pathKey,
-      },
+    return await failLoop(input, {
+      code: 'internal_error',
+      message: 'loop body graph is missing',
+      nodeId: node.id,
+      pathKey: input.pathKey,
     });
   }
   const bodyGraph = compiledNode.body;
   const completed: unknown[] = [];
   let iteration = 0;
   for (;;) {
-    const iterationPrefix = loopIterationPathKey(scopePrefix, node, iteration);
-    const outcome = scopeOutcomeOf(session, iterationPrefix);
-    if (outcome.status === 'ok') {
-      completed.push(outcome.output);
-      const done = await decideUntil(input, iteration, completed);
-      if (done.kind !== 'continue') {
-        return done;
-      }
-      iteration += 1;
-      continue;
-    }
-    if (outcome.status === 'failed' || outcome.status === 'indeterminate' || outcome.status === 'cancelled') {
-      const error: WorkflowRunError =
-        outcome.status === 'cancelled'
-          ? (outcome.error ?? { code: 'cancelled', message: 'loop iteration was cancelled' })
-          : outcome.error;
-      return await failContainer({ session, node, pathKey, parentGraph, error });
-    }
-    if (outcome.status === 'active') {
-      const result = await runGraph({
-        session,
-        graph: bodyGraph,
-        scopePrefix: iterationPrefix,
-        expressionContext: loopContext(session, node, scopePrefix, expressionContext, iteration),
-      });
-      const handled = await handleIterationResult(input, result);
-      if (handled === undefined) {
-        return { kind: 'pending' };
-      }
-      if (handled.kind !== 'ok') {
-        return handled;
-      }
-      completed.push(handled.output);
-      const done = await decideUntil(input, iteration, completed);
-      if (done.kind !== 'continue') {
-        return done;
-      }
-      iteration += 1;
-      continue;
-    }
-    let decision;
-    try {
-      decision = await planLoopIteration({
-        node,
-        port: deps.expressions,
-        context: loopContext(session, node, scopePrefix, expressionContext, iteration),
-        completedIterations: iteration,
-        options: loopExpressionOptions(session, pathKey, iteration),
-      });
-    } catch (error) {
-      return await failContainer({
-        session,
-        node,
-        pathKey,
-        parentGraph,
-        error: semanticErrorToRunError(error, node.id, pathKey),
-      });
-    }
-    if (decision.action === 'done' || decision.action === 'exhausted') {
-      return await succeedContainer(session, node, pathKey, {
-        iterations: completed,
-        exhausted: decision.action === 'exhausted',
-      });
-    }
-    const result = await runGraph({
-      session,
-      graph: bodyGraph,
-      scopePrefix: iterationPrefix,
-      expressionContext: loopContext(session, node, scopePrefix, expressionContext, iteration),
-    });
-    const handled = await handleIterationResult(input, result);
-    if (handled === undefined) {
-      return { kind: 'pending' };
-    }
-    if (handled.kind !== 'ok') {
-      return handled;
-    }
-    completed.push(handled.output);
-    const done = await decideUntil(input, iteration, completed);
-    if (done.kind !== 'continue') {
-      return done;
+    const result = await advanceLoopIteration(input, bodyGraph, iteration, completed);
+    if (result.kind !== 'continue') {
+      return result;
     }
     iteration += 1;
   }
+}
+
+async function advanceLoopIteration(
+  input: LoopRunInput,
+  bodyGraph: CompiledWorkflowGraph,
+  iteration: number,
+  completed: unknown[],
+): Promise<GraphResult | { kind: 'continue' }> {
+  const { session, node, scopePrefix } = input;
+  const iterationPrefix = loopIterationPathKey(scopePrefix, node, iteration);
+  const outcome = scopeOutcomeOf(session, iterationPrefix);
+  const failure = failureOfLoopOutcome(outcome);
+  if (failure !== undefined) {
+    return await failLoop(input, failure);
+  }
+  if (outcome.status === 'ok') {
+    completed.push(outcome.output);
+    return await decideUntil(input, iteration, completed);
+  }
+  if (outcome.status === 'new') {
+    const planned = await planIteration(input, iteration, completed);
+    if (planned.kind !== 'continue') {
+      return planned;
+    }
+  }
+  return await runBodyIteration(input, bodyGraph, iterationPrefix, iteration, completed);
+}
+
+function failureOfLoopOutcome(outcome: ScopeOutcome): WorkflowRunError | undefined {
+  if (outcome.status === 'failed' || outcome.status === 'indeterminate') {
+    return outcome.error;
+  }
+  if (outcome.status === 'cancelled') {
+    return outcome.error ?? { code: 'cancelled', message: 'loop iteration was cancelled' };
+  }
+  return undefined;
+}
+
+async function planIteration(
+  input: LoopRunInput,
+  iteration: number,
+  completed: unknown[],
+): Promise<GraphResult | { kind: 'continue' }> {
+  let decision: LoopDecision;
+  try {
+    decision = await planLoopIteration({
+      node: input.node,
+      port: input.deps.expressions,
+      context: loopContext(
+        input.session,
+        input.node,
+        input.scopePrefix,
+        input.expressionContext,
+        iteration,
+      ),
+      completedIterations: iteration,
+      options: loopExpressionOptions(input.session, input.pathKey, iteration),
+    });
+  } catch (error) {
+    return await failLoop(input, semanticErrorToRunError(error, input.node.id, input.pathKey));
+  }
+  if (decision.action === 'done' || decision.action === 'exhausted') {
+    return await succeedContainer(input.session, input.node, input.pathKey, {
+      iterations: completed,
+      exhausted: decision.action === 'exhausted',
+    });
+  }
+  return { kind: 'continue' };
+}
+
+async function runBodyIteration(
+  input: LoopRunInput,
+  bodyGraph: CompiledWorkflowGraph,
+  iterationPrefix: string,
+  iteration: number,
+  completed: unknown[],
+): Promise<GraphResult | { kind: 'continue' }> {
+  const result = await input.runGraph({
+    session: input.session,
+    graph: bodyGraph,
+    scopePrefix: iterationPrefix,
+    expressionContext: loopContext(
+      input.session,
+      input.node,
+      input.scopePrefix,
+      input.expressionContext,
+      iteration,
+    ),
+  });
+  const handled = await handleIterationResult(input, result);
+  if (handled === undefined) {
+    return { kind: 'pending' };
+  }
+  if (handled.kind !== 'ok') {
+    return handled;
+  }
+  completed.push(handled.output);
+  return await decideUntil(input, iteration, completed);
+}
+
+async function failLoop(input: LoopRunInput, error: WorkflowRunError): Promise<GraphResult> {
+  return await failContainer({
+    session: input.session,
+    node: input.node,
+    pathKey: input.pathKey,
+    parentGraph: input.parentGraph,
+    error,
+  });
 }
 
 async function handleIterationResult(
@@ -230,8 +255,7 @@ async function handleIterationResult(
     node: input.node,
     pathKey: input.pathKey,
     parentGraph: input.parentGraph,
-    error:
-      result.error ?? { code: 'cancelled', message: 'loop iteration was cancelled' },
+    error: result.error ?? { code: 'cancelled', message: 'loop iteration was cancelled' },
   });
 }
 

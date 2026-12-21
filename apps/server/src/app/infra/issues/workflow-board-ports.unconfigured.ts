@@ -1,4 +1,5 @@
 import { Injectable } from '@harnesys/brix';
+import type { BoardTransferWorkflowSnapshot, WorkflowRun } from '@harnesys/contracts';
 import type {
   PublishedWorkflowVersion,
   ResolvePublishedWorkflowInput,
@@ -10,7 +11,6 @@ import {
   WorkflowBoardTransferImportPort,
   WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';
-import type { BoardTransferWorkflowSnapshot, WorkflowRun } from '@harnesys/contracts';
 
 /**
  * Fallback providers registered by IssueInfraModule until SR-DEF/SR-RUN adapters are wired
@@ -42,7 +42,6 @@ export class UnconfiguredWorkflowBoardStartAdapter extends WorkflowBoardStartPor
     return null;
   }
 }
-
 
 @Injectable()
 export class UnconfiguredWorkflowBoardTransferImportAdapter extends WorkflowBoardTransferImportPort {

@@ -12,34 +12,55 @@ import {
 } from '../../application/workflows/runs/workflow-spec.fixtures.ts';
 import { streamWorkflowRunSse } from './workflow-run-sse.ts';
 
-function parseSse(text: string): Array<{ event: string; id?: string; data: unknown }> {
-  const frames: Array<{ event: string; id?: string; data: unknown }> = [];
-  for (const block of text.split('\n\n')) {
-    const lines = block.split('\n').filter((line) => line.length > 0 && !line.startsWith(':'));
-    if (lines.length === 0) {
-      continue;
-    }
-    let event = 'message';
-    let id: string | undefined;
-    const data: string[] = [];
-    for (const line of lines) {
-      if (line.startsWith('event: ')) {
-        event = line.slice('event: '.length);
-      } else if (line.startsWith('id: ')) {
-        id = line.slice('id: '.length);
-      } else if (line.startsWith('data: ')) {
-        data.push(line.slice('data: '.length));
-      }
-    }
-    if (data.length > 0) {
-      frames.push({
-        event,
-        ...(id === undefined ? {} : { id }),
-        data: JSON.parse(data.join('\n')),
-      });
+interface SseFrame {
+  event: string;
+  id?: string;
+  data: unknown;
+}
+
+interface SseFields {
+  event: string;
+  id?: string;
+  dataLines: string[];
+}
+
+function parseSseLines(lines: string[]): SseFields {
+  let event = 'message';
+  let id: string | undefined;
+  const dataLines: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith('event: ')) {
+      event = line.slice('event: '.length);
+    } else if (line.startsWith('id: ')) {
+      id = line.slice('id: '.length);
+    } else if (line.startsWith('data: ')) {
+      dataLines.push(line.slice('data: '.length));
     }
   }
-  return frames;
+  return { event, id, dataLines };
+}
+
+function parseSseBlock(block: string): SseFrame | null {
+  const lines = block.split('\n').filter((line) => line.length > 0 && !line.startsWith(':'));
+  if (lines.length === 0) {
+    return null;
+  }
+  const parsed = parseSseLines(lines);
+  if (parsed.dataLines.length === 0) {
+    return null;
+  }
+  return {
+    event: parsed.event,
+    ...(parsed.id === undefined ? {} : { id: parsed.id }),
+    data: JSON.parse(parsed.dataLines.join('\n')),
+  };
+}
+
+function parseSse(text: string): SseFrame[] {
+  return text
+    .split('\n\n')
+    .map(parseSseBlock)
+    .filter((frame): frame is SseFrame => frame !== null);
 }
 
 describe('workflow run SSE', () => {

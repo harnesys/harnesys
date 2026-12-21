@@ -4,8 +4,8 @@ import type {
   WorkflowAttemptRecord,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
-import type { AttemptContext } from './workflow-node-context.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import type { AttemptContext } from './workflow-node-context.ts';
 import { buildNodeInput, inputContextForNode } from './workflow-node-input.ts';
 
 export function createAttemptContext(input: {

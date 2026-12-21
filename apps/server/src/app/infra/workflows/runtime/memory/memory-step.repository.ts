@@ -100,11 +100,7 @@ export class MemoryWorkflowStepRepository extends WorkflowStepRepositoryPort {
     if (row === undefined) {
       return undefined;
     }
-    for (const key of Object.keys(patch) as Array<keyof WorkflowAttemptPatch>) {
-      if (key in patch) {
-        (row as unknown as Record<string, unknown>)[key] = cloneValue(patch[key]);
-      }
-    }
+    Object.assign(row, cloneValue(patch));
     return cloneValue(row);
   }
 
@@ -161,9 +157,5 @@ export class MemoryWorkflowStepRepository extends WorkflowStepRepositoryPort {
 }
 
 function applyStepPatch(step: WorkflowStepRecord, patch: WorkflowStepPatch): void {
-  for (const key of Object.keys(patch) as Array<keyof WorkflowStepPatch>) {
-    if (key in patch) {
-      (step as unknown as Record<string, unknown>)[key] = cloneValue(patch[key]);
-    }
-  }
+  Object.assign(step, cloneValue(patch));
 }

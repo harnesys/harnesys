@@ -4,9 +4,9 @@ import type {
   ListWorkflowHumanTasksResponse,
   WorkflowHumanTask,
 } from '@harnesys/contracts';
-import type { WorkflowHumanTaskRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import type { WorkflowHumanTaskRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 
 @Injectable()

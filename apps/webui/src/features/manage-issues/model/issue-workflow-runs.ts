@@ -1,6 +1,6 @@
 import type {
-  IssueWorkflowRunPublic,
   IssuePublic,
+  IssueWorkflowRunPublic,
   ScriptCommentMode,
   StartIssueWorkflowRunBody,
 } from '@harnesys/contracts';
@@ -89,10 +89,7 @@ export function workflowRunResultText(result: unknown): string | null {
   }
 }
 
-export function workflowRunMeta(
-  run: IssueWorkflowRunPublic,
-  createdAtLabel: string,
-): string[] {
+export function workflowRunMeta(run: IssueWorkflowRunPublic, createdAtLabel: string): string[] {
   return [
     run.phase === 'effect' ? 'effect' : 'gate',
     run.workflowName ?? run.workflowId.slice(0, 8),

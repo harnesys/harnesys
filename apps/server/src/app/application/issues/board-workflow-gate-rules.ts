@@ -74,7 +74,11 @@ export async function workflowGateBlockReasonFor(
   }
   const enteredAt = issue.statusEnteredAt ?? issue.createdAt;
   const latest = await runs.latestGate(orgId, issue.id, enteredAt, issue.statusKey);
-  if (latest === undefined || latest.matchedRuleId !== null || isStaleWorkflowCancellation(latest)) {
+  if (
+    latest === undefined ||
+    latest.matchedRuleId !== null ||
+    isStaleWorkflowCancellation(latest)
+  ) {
     return null;
   }
   if (latest.status === 'running') {

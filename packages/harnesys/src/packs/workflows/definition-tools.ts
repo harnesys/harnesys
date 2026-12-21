@@ -97,9 +97,7 @@ export function createWorkflowDefinitionTools(deps: WorkflowToolsDeps): ToolDefi
           const scope = deps.resolveScope();
           const input = raw ?? {};
           if (typeof input === 'object' && input !== null && 'spec' in input) {
-            const validation = validateWorkflowSpecWithActions(
-              (input as { spec?: unknown }).spec,
-            );
+            const validation = validateWorkflowSpecWithActions((input as { spec?: unknown }).spec);
             if (!validation.valid) {
               return validationFailedResult(
                 'the workflow spec has errors; fix them before creating the definition',
@@ -125,9 +123,7 @@ export function createWorkflowDefinitionTools(deps: WorkflowToolsDeps): ToolDefi
           const scope = deps.resolveScope();
           const input = (raw ?? {}) as UpdateInput;
           const { workflowId, ...body } = input;
-          const id = z
-            .object({ workflowId: z.string().uuid() })
-            .safeParse({ workflowId });
+          const id = z.object({ workflowId: z.string().uuid() }).safeParse({ workflowId });
           if (!id.success) {
             return invalidWorkflowInput('workflow_update', id.error.issues);
           }

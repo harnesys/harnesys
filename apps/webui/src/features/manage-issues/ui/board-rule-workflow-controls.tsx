@@ -27,9 +27,7 @@ const COMMENT_ITEMS = [
 
 function workflowLabel(workflow: WorkflowDefinition): string {
   const active = workflow.activeVersion?.versionNumber ?? workflow.latestVersionNumber;
-  return active === undefined || active === null
-    ? workflow.name
-    : `${workflow.name} · v${active}`;
+  return active === undefined || active === null ? workflow.name : `${workflow.name} · v${active}`;
 }
 
 export function RunWorkflowControls({
@@ -118,9 +116,7 @@ export function RunWorkflowControls({
             aria-label="Workflow id"
             placeholder="Published workflow id"
             className="h-7 min-w-0 flex-1 font-mono text-xs"
-            onChange={(event) =>
-              onPatch({ ...action, workflowId: event.target.value.trim() })
-            }
+            onChange={(event) => onPatch({ ...action, workflowId: event.target.value.trim() })}
           />
         )}
         <WorkflowVersionInput
@@ -128,7 +124,9 @@ export function RunWorkflowControls({
           onCommit={(workflowVersion) =>
             onPatch({
               ...action,
-              ...(workflowVersion === undefined ? { workflowVersion: undefined } : { workflowVersion }),
+              ...(workflowVersion === undefined
+                ? { workflowVersion: undefined }
+                : { workflowVersion }),
             })
           }
         />
@@ -225,10 +223,7 @@ function WorkflowArgsInput({
       aria-invalid={!valid}
       placeholder='{"args": "JSON object merged into workflow inputs"}'
       title="Optional JSON object passed as args alongside the issue snapshot"
-      className={cn(
-        'min-h-12 w-full font-mono text-xs',
-        !valid && 'border-destructive/50',
-      )}
+      className={cn('min-h-12 w-full font-mono text-xs', !valid && 'border-destructive/50')}
       onChange={(event) => setDraft(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {

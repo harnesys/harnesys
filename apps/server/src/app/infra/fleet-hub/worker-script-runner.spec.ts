@@ -1,10 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { PendingRunEventPort, type PendingRunEvent } from '../../domain/fleet/pending-run-event.port.ts';
+import {
+  type PendingRunEvent,
+  PendingRunEventPort,
+} from '../../domain/fleet/pending-run-event.port.ts';
 import {
   parseWorkflowScriptEventPayload,
   WORKFLOW_SCRIPT_EVENT_TYPE,
-  workflowScriptRunIdOf,
   type WorkerScriptRunResult,
+  workflowScriptRunIdOf,
 } from '../../domain/fleet/workflow-script-run.port.ts';
 import { WorkerScriptRunRegistry } from './worker-script-runner.ts';
 
@@ -46,7 +49,9 @@ describe('WorkerScriptRunRegistry', () => {
       },
       { orgId: 'org-1', nodeId: 'node-1', sendFrame: (payload) => frames.push(payload) },
     );
-    const events = pending.rows.map((row) => parseWorkflowScriptEventPayload(JSON.parse(row.payloadJson)));
+    const events = pending.rows.map((row) =>
+      parseWorkflowScriptEventPayload(JSON.parse(row.payloadJson)),
+    );
     expect(events.every((event) => event?.type === WORKFLOW_SCRIPT_EVENT_TYPE)).toBe(true);
     const completed = events.find((event) => event?.phase === 'completed');
     const result = completed?.result as WorkerScriptRunResult | undefined;
@@ -77,7 +82,9 @@ describe('WorkerScriptRunRegistry', () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(registry.cancel('org-1', 'script-sleep', 'test cancel')).toBe(true);
     await run;
-    const events = pending.rows.map((row) => parseWorkflowScriptEventPayload(JSON.parse(row.payloadJson)));
+    const events = pending.rows.map((row) =>
+      parseWorkflowScriptEventPayload(JSON.parse(row.payloadJson)),
+    );
     const result = events.find((event) => event?.phase === 'completed')?.result;
     expect(result?.aborted).toBe(true);
   });

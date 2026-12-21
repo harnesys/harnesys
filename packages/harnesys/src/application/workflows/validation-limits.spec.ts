@@ -1,13 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowGraph } from '@harnesys/contracts';
-import {
-  parseWorkflowSpec,
-  validateWorkflowSpec,
-  WorkflowValidationError,
-} from './index.ts';
+import { parseWorkflowSpec, validateWorkflowSpec, WorkflowValidationError } from './index.ts';
 
 const AGENT_A = '11111111-1111-4111-8111-111111111111';
-const AGENT_B = '22222222-2222-4222-8222-222222222222';
 const WORKFLOW_ID = '33333333-3333-4333-8333-333333333333';
 
 function graph(nodes: unknown[], edges: unknown[]): WorkflowGraph {
@@ -16,16 +11,6 @@ function graph(nodes: unknown[], edges: unknown[]): WorkflowGraph {
 
 function specWithGraph(value: WorkflowGraph) {
   return { meta: { name: 'Test workflow' }, graph: value };
-}
-
-function startEnd() {
-  return graph(
-    [
-      { id: 'start', type: 'start' },
-      { id: 'done', type: 'end' },
-    ],
-    [{ id: 'e1', from: 'start', fromHandle: 'out', to: 'done' }],
-  );
 }
 
 function agentNode(id: string, prompt = 'Do the work', extra: Record<string, unknown> = {}) {
@@ -38,7 +23,12 @@ function linearAgentGraph(count: number, promptFor?: (index: number) => string):
   for (let index = 0; index < count; index += 1) {
     const id = `step${index}`;
     nodes.push(agentNode(id, promptFor?.(index) ?? 'Do work'));
-    edges.push({ id: `e-start-${index}`, from: index === 0 ? 'start' : `step${index - 1}`, fromHandle: 'out', to: id });
+    edges.push({
+      id: `e-start-${index}`,
+      from: index === 0 ? 'start' : `step${index - 1}`,
+      fromHandle: 'out',
+      to: id,
+    });
   }
   nodes.push({ id: 'done', type: 'end' });
   edges.push({ id: 'e-end', from: `step${count - 1}`, fromHandle: 'out', to: 'done' });

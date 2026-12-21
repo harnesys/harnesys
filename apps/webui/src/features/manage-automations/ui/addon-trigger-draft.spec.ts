@@ -65,7 +65,9 @@ describe('workflow target draft', () => {
 
   test('workflowDraftError requires a workflow and valid arguments', () => {
     expect(workflowDraftError({ workflowId: '', workflowArgs: '' })).toContain('Choose a workflow');
-    expect(workflowDraftError({ workflowId: WORKFLOW_ID, workflowArgs: '{' })).toContain('valid JSON');
+    expect(workflowDraftError({ workflowId: WORKFLOW_ID, workflowArgs: '{' })).toContain(
+      'valid JSON',
+    );
     expect(workflowDraftError({ workflowId: WORKFLOW_ID, workflowArgs: '{"a":1}' })).toBeNull();
   });
 
@@ -139,11 +141,11 @@ describe('workflow target draft', () => {
       kind: 'workflow',
       workflowId: WORKFLOW_ID,
     });
-    expect(() =>
-      workflowBodyOf('scheduler.cron', { ...draft, workflowId: '' }),
-    ).toThrow('Choose a workflow');
-    expect(() =>
-      workflowBodyOf('scheduler.cron', { ...draft, workflowArgs: '[' }),
-    ).toThrow('valid JSON');
+    expect(() => workflowBodyOf('scheduler.cron', { ...draft, workflowId: '' })).toThrow(
+      'Choose a workflow',
+    );
+    expect(() => workflowBodyOf('scheduler.cron', { ...draft, workflowArgs: '[' })).toThrow(
+      'valid JSON',
+    );
   });
 });

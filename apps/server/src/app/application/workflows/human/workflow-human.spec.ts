@@ -1,10 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { WorkflowTriggerStartAdapter } from '../../../infra/workflows/runtime/workflow-trigger-start.adapter.ts';
-import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
-import { WORKFLOW_ID, edge, endNode, makeSpec, startNode } from '../runs/workflow-spec.fixtures.ts';
+import { createRuntimeActorMocks } from '../runs/workflow-runtime.actor-fakes.ts';
 import { createRuntimeHarness } from '../runs/workflow-runtime.fixture.ts';
+import { edge, endNode, makeSpec, startNode, WORKFLOW_ID } from '../runs/workflow-spec.fixtures.ts';
 
-const PRINCIPAL = { kind: 'user' as const, userId: 'user-1', capabilities: ['desk.write'], orgId: 'org-1' };
+const PRINCIPAL = {
+  kind: 'user' as const,
+  userId: 'user-1',
+  capabilities: ['desk.write'],
+  orgId: 'org-1',
+};
 
 describe('workflow human tasks and start adapters', () => {
   test('validates form and question responses, lists enriched tasks and expires deadlines', async () => {
@@ -34,8 +39,10 @@ describe('workflow human tasks and start adapters', () => {
     h.registerWorkflow(WORKFLOW_ID, spec, { versionNumber: 1 });
     const run = await h.start(WORKFLOW_ID, {});
     await h.driveUntil(async () => (await h.run(run.id)).status === 'waiting');
-    const tasks = await h.tasks(run.id);
-    const task = tasks[0]!;
+    const [task] = await h.tasks(run.id);
+    if (task === undefined) {
+      throw new Error('expected a human task');
+    }
     await expect(
       h.respondHumanTask.execute({
         orgId: h.orgId,
@@ -115,7 +122,10 @@ describe('workflow human tasks and start adapters', () => {
     h2.registerWorkflow(WORKFLOW_ID, timedSpec);
     const timedRun = await h2.start(WORKFLOW_ID, {});
     await h2.tick();
-    const timedTask = (await h2.tasks(timedRun.id))[0]!;
+    const [timedTask] = await h2.tasks(timedRun.id);
+    if (timedTask === undefined) {
+      throw new Error('expected a timed human task');
+    }
     await expect(
       h2.respondHumanTask.execute({
         orgId: h2.orgId,
@@ -142,7 +152,11 @@ describe('workflow human tasks and start adapters', () => {
       },
       nodes: [
         startNode(),
-        { id: 'read', type: 'transform', code: 'return { issueId: inputs.issue.id, args: inputs.flag };' },
+        {
+          id: 'read',
+          type: 'transform',
+          code: 'return { issueId: inputs.issue.id, args: inputs.flag };',
+        },
         endNode('end', { issueId: '{{ steps.read.output.issueId }}' }),
       ],
       edges: [edge('start', 'read'), edge('read', 'end')],
@@ -168,13 +182,13 @@ describe('workflow human tasks and start adapters', () => {
     await h.driveUntil(async () => (await h.run(started.run.id)).status === 'completed');
     expect((await h.run(started.run.id)).outputs).toEqual({ issueId: 'issue-1' });
 
-    const adapter = new WorkflowTriggerStartAdapter(
-      h.definitions,
-      h.launcher,
-      { findByRef: async () => h.actor } as unknown as ActorDirectoryPort,
-    );
+    const { actorPort } = createRuntimeActorMocks(h.orgId, h.userId);
+    const adapter = new WorkflowTriggerStartAdapter(h.definitions, h.launcher, actorPort);
     await expect(
-      adapter.assertStartable({ orgId: h.orgId, workflowId: '55555555-5555-4555-8555-555555555555' }),
+      adapter.assertStartable({
+        orgId: h.orgId,
+        workflowId: '55555555-5555-4555-8555-555555555555',
+      }),
     ).rejects.toMatchObject({ reason: 'invalid_params', status: 422 });
     const triggerInput = {
       orgId: h.orgId,

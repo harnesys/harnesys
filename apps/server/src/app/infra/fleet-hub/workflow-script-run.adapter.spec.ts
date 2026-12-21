@@ -90,10 +90,7 @@ describe('WorkflowScriptRunHubAdapter', () => {
     const recorded = await adapter.record({
       orgId: 'org-1',
       nodeId: 'node-1',
-      events: [
-        scriptEvent('s2', 1, 'started'),
-        scriptEvent('s2', 2, 'completed', { result }),
-      ],
+      events: [scriptEvent('s2', 1, 'started'), scriptEvent('s2', 2, 'completed', { result })],
     });
     expect(recorded).toEqual({ scriptId: 's2', accepted: 2, lastSeq: 2 });
     expect(seen).toEqual(['started', 'completed']);

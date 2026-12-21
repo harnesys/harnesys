@@ -1,13 +1,13 @@
-import { sha256Hex } from 'harnesys';
-import type { CompiledWorkflowGraph, WorkflowExpressionContext } from 'harnesys';
 import type { WorkflowNode } from '@harnesys/contracts';
+import type { CompiledWorkflowGraph, WorkflowExpressionContext } from 'harnesys';
+import { sha256Hex } from 'harnesys';
 import type {
   WorkflowAttemptRecord,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import { createAttemptContext } from './workflow-attempt-context.ts';
 import { checkRunBudgetBeforeAttempt } from './workflow-budget.policy.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type {
   AttemptOutcome,
   LeafStepResult,
@@ -15,8 +15,8 @@ import type {
   PreAttemptFailure,
   PreAttemptResult,
 } from './workflow-node-context.ts';
-import type { WorkflowStepOutcomeWriter } from './workflow-step-outcomes.ts';
 import type { RunLeafInput } from './workflow-step.lifecycle.ts';
+import type { WorkflowStepOutcomeWriter } from './workflow-step-outcomes.ts';
 
 export interface AttemptStartInput extends RunLeafInput {
   existing: WorkflowStepRecord | undefined;
@@ -30,56 +30,23 @@ export async function startNewAttempt(
   input: AttemptStartInput,
   outcomes: WorkflowStepOutcomeWriter,
 ): Promise<LeafStepResult> {
-  const { session, node, pathKey, graph, scopePrefix, existing, effectiveInput, storedHash, hasErrorEdge } = input;
-  if (session.run.status === 'paused' || session.run.stopReason === 'user-stop') {
-    return { kind: 'pending', stepStatus: existing?.status ?? 'queued' };
+  const guard = await attemptGuard(input, outcomes);
+  if (guard !== undefined) {
+    return guard;
   }
-  const budget = checkRunBudgetBeforeAttempt(session, node.type);
-  if (budget.kind === 'blocked') {
-    return { ...budget, kind: 'blocked' };
-  }
-  if (input.preAttempt !== undefined) {
-    const pre = await input.preAttempt(input.attemptNo);
-    if (pre.kind === 'waiting') {
-      return await settlePreAttemptWaiting(input, pre);
-    }
-    if (pre.kind === 'failed') {
-      return await settlePreAttemptFailure(input, pre, outcomes);
-    }
-  }
-  let step = existing;
+  const {
+    session,
+    node,
+    pathKey,
+    graph,
+    scopePrefix,
+    existing,
+    effectiveInput,
+    storedHash,
+    hasErrorEdge,
+  } = input;
   const nowIso = session.nowIso();
-  if (step === undefined) {
-    step = await session.insertStep({
-      id: session.newId(),
-      runId: session.run.id,
-      pathKey,
-      nodeId: node.id,
-      nodeType: node.type,
-      status: 'queued',
-      currentAttempt: 0,
-      inputHash: storedHash,
-      input: effectiveInput,
-      output: undefined,
-      artifactRefs: [],
-      error: null,
-      startedAt: null,
-      settledAt: null,
-      pendingIdempotencyKey: null,
-    });
-    await session.record('step.queued', { pathKey, nodeId: node.id, nodeType: node.type });
-  } else {
-    step =
-      (await session.updateStep(pathKey, {
-        status: 'queued',
-        inputHash: storedHash,
-        input: effectiveInput,
-        output: undefined,
-        error: null,
-        settledAt: null,
-        startedAt: null,
-      })) ?? step;
-  }
+  let step = await ensureQueuedStep(input, existing);
   await ensureRunStarted(session);
   await incrementUsage(session, node.type);
   const attemptIdempotencyKey =
@@ -157,6 +124,69 @@ export async function startNewAttempt(
     };
   }
   return await outcomes.finishAttempt(ctx, outcome);
+}
+
+async function attemptGuard(
+  input: AttemptStartInput,
+  outcomes: WorkflowStepOutcomeWriter,
+): Promise<LeafStepResult | undefined> {
+  const { session, node, existing } = input;
+  if (session.run.status === 'paused' || session.run.stopReason === 'user-stop') {
+    return { kind: 'pending', stepStatus: existing?.status ?? 'queued' };
+  }
+  const budget = checkRunBudgetBeforeAttempt(session, node.type);
+  if (budget.kind === 'blocked') {
+    return { ...budget, kind: 'blocked' };
+  }
+  if (input.preAttempt !== undefined) {
+    const pre = await input.preAttempt(input.attemptNo);
+    if (pre.kind === 'waiting') {
+      return await settlePreAttemptWaiting(input, pre);
+    }
+    if (pre.kind === 'failed') {
+      return await settlePreAttemptFailure(input, pre, outcomes);
+    }
+  }
+  return undefined;
+}
+
+async function ensureQueuedStep(
+  input: AttemptStartInput,
+  existing: WorkflowStepRecord | undefined,
+): Promise<WorkflowStepRecord> {
+  const { session, node, pathKey, effectiveInput, storedHash } = input;
+  if (existing === undefined) {
+    const inserted = await session.insertStep({
+      id: session.newId(),
+      runId: session.run.id,
+      pathKey,
+      nodeId: node.id,
+      nodeType: node.type,
+      status: 'queued',
+      currentAttempt: 0,
+      inputHash: storedHash,
+      input: effectiveInput,
+      output: undefined,
+      artifactRefs: [],
+      error: null,
+      startedAt: null,
+      settledAt: null,
+      pendingIdempotencyKey: null,
+    });
+    await session.record('step.queued', { pathKey, nodeId: node.id, nodeType: node.type });
+    return inserted;
+  }
+  return (
+    (await session.updateStep(pathKey, {
+      status: 'queued',
+      inputHash: storedHash,
+      input: effectiveInput,
+      output: undefined,
+      error: null,
+      settledAt: null,
+      startedAt: null,
+    })) ?? existing
+  );
 }
 
 export async function settlePreAttemptWaiting(
@@ -289,10 +319,7 @@ async function ensureRunStarted(session: WorkflowExecutionSession): Promise<void
   }
 }
 
-async function incrementUsage(
-  session: WorkflowExecutionSession,
-  nodeType: string,
-): Promise<void> {
+async function incrementUsage(session: WorkflowExecutionSession, nodeType: string): Promise<void> {
   const current = session.run.usage;
   await session.updateRun({
     usage: {
@@ -307,8 +334,4 @@ export function emptyPreAttempt(): PreAttemptResult {
   return { kind: 'ok' };
 }
 
-export type {
-  CompiledWorkflowGraph,
-  WorkflowExpressionContext,
-  WorkflowNode,
-};
+export type { CompiledWorkflowGraph, WorkflowExpressionContext, WorkflowNode };

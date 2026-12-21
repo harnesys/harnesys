@@ -3,11 +3,23 @@ import type {
   IssueOpNode,
   NoteNode,
   NotifyNode,
+  WorkflowIssueAssignInput,
+  WorkflowIssueAttachInput,
+  WorkflowIssueCommentInput,
+  WorkflowIssueCreateInput,
+  WorkflowIssueCreateManyInput,
+  WorkflowIssueGetInput,
+  WorkflowIssueMoveInput,
+  WorkflowIssueNotifyInput,
+  WorkflowIssueOpContext,
+  WorkflowIssueOperations,
+  WorkflowIssueOpKind,
+  WorkflowIssueUpdateInput,
+  WorkflowIssueWaitInput,
   WorkflowRunErrorCode,
 } from '@harnesys/contracts';
 import { WorkflowRunErrorCodeSchema } from '@harnesys/contracts';
 import { renderTemplate } from 'harnesys';
-import type { WorkflowIssueOperations } from '@harnesys/contracts';
 import { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
 import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts';
 
@@ -25,7 +37,7 @@ export async function executeIssueOpAttempt(
     ctx.input !== null && typeof ctx.input === 'object' && !Array.isArray(ctx.input)
       ? (ctx.input as Record<string, unknown>)
       : {};
-  const opContext = {
+  const opContext: WorkflowIssueOpContext = {
     orgId: ctx.session.run.orgId,
     runId: ctx.session.run.id,
     stepPathKey: ctx.pathKey,
@@ -55,32 +67,31 @@ type IssueOpMethod = keyof WorkflowIssueOperations;
 
 async function callIssueOp(
   operations: WorkflowIssueOperations,
-  operation: IssueOpNode['operation'],
-  context: Parameters<WorkflowIssueOperations['get']>[0],
+  operation: WorkflowIssueOpKind,
+  context: WorkflowIssueOpContext,
   input: Record<string, unknown>,
 ): Promise<unknown> {
-  const typed = input as never;
   switch (operation) {
     case 'create':
-      return await operations.create(context, typed as Parameters<WorkflowIssueOperations['create']>[1]);
+      return await operations.create(context, input as WorkflowIssueCreateInput);
     case 'createMany':
-      return await operations.createMany(context, typed as Parameters<WorkflowIssueOperations['createMany']>[1]);
+      return await operations.createMany(context, input as WorkflowIssueCreateManyInput);
     case 'get':
-      return await operations.get(context, typed as Parameters<WorkflowIssueOperations['get']>[1]);
+      return await operations.get(context, input as WorkflowIssueGetInput);
     case 'update':
-      return await operations.update(context, typed as Parameters<WorkflowIssueOperations['update']>[1]);
+      return await operations.update(context, input as WorkflowIssueUpdateInput);
     case 'move':
-      return await operations.move(context, typed as Parameters<WorkflowIssueOperations['move']>[1]);
+      return await operations.move(context, input as WorkflowIssueMoveInput);
     case 'comment':
-      return await operations.comment(context, typed as Parameters<WorkflowIssueOperations['comment']>[1]);
+      return await operations.comment(context, input as WorkflowIssueCommentInput);
     case 'attach':
-      return await operations.attach(context, typed as Parameters<WorkflowIssueOperations['attach']>[1]);
+      return await operations.attach(context, input as WorkflowIssueAttachInput);
     case 'assign':
-      return await operations.assign(context, typed as Parameters<WorkflowIssueOperations['assign']>[1]);
+      return await operations.assign(context, input as WorkflowIssueAssignInput);
     case 'wait':
-      return await operations.wait(context, typed as Parameters<WorkflowIssueOperations['wait']>[1]);
+      return await operations.wait(context, input as WorkflowIssueWaitInput);
     case 'notify':
-      return await operations.notify(context, typed as Parameters<WorkflowIssueOperations['notify']>[1]);
+      return await operations.notify(context, input as WorkflowIssueNotifyInput);
   }
 }
 

@@ -8,11 +8,8 @@ import type { IssueWorkflowRun } from '../../domain/issue/issue-workflow-run.ts'
 import { IssueWorkflowRunRepositoryPort } from '../../domain/issue/issue-workflow-run-repository.port.ts';
 import type { WorkflowBoardRunState } from '../../domain/issue/workflow-board.port.ts';
 import { postBoardWorkflowComment } from './board-workflow-comment-writer.ts';
-import {
-  isTerminalWorkflowRunStatus,
-  settlePatchFromState,
-} from './board-workflow-settlement.ts';
 import { BoardWorkflowSettleBus } from './board-workflow-settle-bus.ts';
+import { isTerminalWorkflowRunStatus, settlePatchFromState } from './board-workflow-settlement.ts';
 
 /**
  * Settlement-only handler for board workflow rows.
@@ -104,4 +101,3 @@ function stateOfRun(run: WorkflowRun): WorkflowBoardRunState {
     error: run.error?.message ?? null,
   };
 }
-

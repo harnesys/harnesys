@@ -56,8 +56,8 @@ describe('prompt cache key', () => {
         toolRegistry: new Map([['alpha', tool('alpha', 'changed')]]),
       }).toolSetDigest,
     ).not.toBe(key.toolSetDigest);
-    expect(
-      promptCacheKeyOf({ ...base, outputSchema: { type: 'object' } }).promptCacheKey,
-    ).not.toBe(key.promptCacheKey);
+    expect(promptCacheKeyOf({ ...base, outputSchema: { type: 'object' } }).promptCacheKey).not.toBe(
+      key.promptCacheKey,
+    );
   });
 });

@@ -96,9 +96,13 @@ describe('workflow events bridge and watch publisher', () => {
     const run = await h.start(WORKFLOW_ID, {});
     await h.driveUntil(async () => (await h.run(run.id)).status === 'waiting');
     const tasks = await h.tasks(run.id);
+    const task = tasks[0];
+    if (task === undefined) {
+      throw new Error('expected human task');
+    }
     await h.respondHumanTask.execute({
       orgId: h.orgId,
-      taskId: tasks[0]!.id,
+      taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved' } },
       principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
     });
@@ -156,7 +160,7 @@ describe('workflow events bridge and watch publisher', () => {
     );
     expect(humanRequested?.payload).toMatchObject({
       runId: run.id,
-      taskId: tasks[0]!.id,
+      taskId: task.id,
       kind: 'approval',
       pathKey: 'root/human:gate',
     });
@@ -178,10 +182,10 @@ describe('workflow events bridge and watch publisher', () => {
     expect(frames.some((frame) => frame.type === 'settled' && frame.status === 'completed')).toBe(
       true,
     );
-    expect(frames.some((frame) => frame.humanTaskId === tasks[0]!.id)).toBe(true);
+    expect(frames.some((frame) => frame.humanTaskId === task.id)).toBe(true);
     expect(frames.every((frame) => frame.run.id === frame.runId)).toBe(true);
     expect(frames.some((frame) => frame.run.status === 'completed')).toBe(true);
-    expect(frames.some((frame) => frame.humanTask?.id === tasks[0]!.id)).toBe(true);
+    expect(frames.some((frame) => frame.humanTask?.id === task.id)).toBe(true);
 
     const definitionFrames = hub.published
       .filter((entry) => entry.topic === WORKFLOWS_WATCH_TOPIC)

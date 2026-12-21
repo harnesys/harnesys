@@ -2,12 +2,17 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { WorkflowScriptShell } from '../../../domain/fleet/workflow-script-run.port.ts';
-import type { WorkerScriptRunResult } from '../../../domain/fleet/workflow-script-run.port.ts';
-import { WorkflowScriptRunPort } from '../../../domain/fleet/workflow-script-run.port.ts';
-import type { WorkflowScriptPlacement } from '../../../domain/workflow/run/workflow-script.port.ts';
-import { WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import { ManualClock } from '../../../application/workflows/runs/workflow-runtime.fakes.ts';
+import type {
+  WorkerScriptRunResult,
+  WorkflowScriptShell,
+} from '../../../domain/fleet/workflow-script-run.port.ts';
+import { WorkflowScriptRunPort } from '../../../domain/fleet/workflow-script-run.port.ts';
+import type {
+  WorkflowScriptPlacement,
+  WorkflowScriptRunInput,
+} from '../../../domain/workflow/run/workflow-script.port.ts';
+import { WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import { HybridWorkflowScriptExecutor } from './local-workflow-script.executor.ts';
 
 class FakePlacement extends WorkflowScriptPlacementPort {
@@ -24,8 +29,16 @@ class FakeRemoteRuns extends WorkflowScriptRunPort {
   configuredResult: WorkerScriptRunResult | null = null;
   waitGate: Promise<WorkerScriptRunResult | null> | null = null;
 
-  override async start(input: { orgId: string; nodeId: string; request: { scriptId: string } }): Promise<void> {
-    this.started.push({ orgId: input.orgId, nodeId: input.nodeId, scriptId: input.request.scriptId });
+  override async start(input: {
+    orgId: string;
+    nodeId: string;
+    request: { scriptId: string };
+  }): Promise<void> {
+    this.started.push({
+      orgId: input.orgId,
+      nodeId: input.nodeId,
+      scriptId: input.request.scriptId,
+    });
   }
   override async cancel(input: { orgId: string; nodeId: string; scriptId: string }): Promise<void> {
     this.cancelled.push({ orgId: input.orgId, nodeId: input.nodeId, scriptId: input.scriptId });
@@ -50,7 +63,7 @@ class FakeRemoteRuns extends WorkflowScriptRunPort {
   }
 }
 
-function request(overrides: Partial<Parameters<HybridWorkflowScriptExecutor['execute']>[0]> = {}) {
+function request(overrides: Partial<WorkflowScriptRunInput> = {}) {
   return {
     orgId: 'org-1',
     runId: 'run-1',
@@ -73,12 +86,14 @@ describe('HybridWorkflowScriptExecutor', () => {
       const remote = new FakeRemoteRuns();
       const executor = new HybridWorkflowScriptExecutor(placement, remote, new ManualClock());
       placement.placement = { kind: 'local', cwd: dir };
-      expect(await executor.preflight({
-        orgId: 'org-1',
-        runId: 'run-1',
-        stepPathKey: 'root/script:check',
-        cwd: dir,
-      })).toEqual({ ok: true });
+      expect(
+        await executor.preflight({
+          orgId: 'org-1',
+          runId: 'run-1',
+          stepPathKey: 'root/script:check',
+          cwd: dir,
+        }),
+      ).toEqual({ ok: true });
       const result = await executor.execute(request({ cwd: dir }));
       expect(result.status).toBe('ok');
       if (result.status === 'ok') {
@@ -90,11 +105,13 @@ describe('HybridWorkflowScriptExecutor', () => {
         message: 'workspace unavailable',
         details: { code: 'workspace_unavailable' },
       };
-      expect(await executor.preflight({
-        orgId: 'org-1',
-        runId: 'run-1',
-        stepPathKey: 'root/script:check',
-      })).toEqual({
+      expect(
+        await executor.preflight({
+          orgId: 'org-1',
+          runId: 'run-1',
+          stepPathKey: 'root/script:check',
+        }),
+      ).toEqual({
         ok: false,
         message: 'workspace unavailable',
         details: { code: 'workspace_unavailable' },

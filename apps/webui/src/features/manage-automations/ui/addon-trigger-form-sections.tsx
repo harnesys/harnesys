@@ -202,9 +202,7 @@ export function TriggerTargetSection({
         onWorkflow={(workflowId) =>
           setDraft((current) => ({ ...current, workflowId, workflowVersion: '' }))
         }
-        onVersion={(workflowVersion) =>
-          setDraft((current) => ({ ...current, workflowVersion }))
-        }
+        onVersion={(workflowVersion) => setDraft((current) => ({ ...current, workflowVersion }))}
         onArgs={(workflowArgs) => setDraft((current) => ({ ...current, workflowArgs }))}
       />
     );
@@ -301,7 +299,10 @@ export function TriggerScriptsSection({
   }
   if (workflow) {
     return (
-      <p className="text-muted-foreground text-xs" data-testid="addon-trigger-scripts-workflow-hint">
+      <p
+        className="text-muted-foreground text-xs"
+        data-testid="addon-trigger-scripts-workflow-hint"
+      >
         Workflow targets do not support scripts.
       </p>
     );

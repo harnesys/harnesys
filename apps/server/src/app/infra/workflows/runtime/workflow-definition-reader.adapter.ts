@@ -1,11 +1,11 @@
 import { Injectable } from '@harnesys/brix';
 import type { WorkflowDefinition, WorkflowVersion } from '@harnesys/contracts';
+import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import type {
   WorkflowResolvedDefinition,
   WorkflowResolvedVersion,
 } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
-import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 
 /**
  * Resolves workflow versions for runtime runs through the SR-DEF repository.

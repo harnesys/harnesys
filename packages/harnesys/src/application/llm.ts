@@ -25,8 +25,8 @@ import { evalExpr, substitutePrompt } from './expr-eval.ts';
 import { materializeMessageAttachments } from './fold-attachments.ts';
 import { resolveAgentModelRef, stateKeyOf } from './graph-helpers.ts';
 import { emitHook, type HookEmitCtx, hookBlockedReason } from './hooks/emit-hook.ts';
-import { assembleNotes, type LlmNote } from './llm-notes.ts';
 import { promptCacheKeyOf } from './llm-cache-key.ts';
+import { assembleNotes, type LlmNote } from './llm-notes.ts';
 import { buildRequestPlan } from './llm-request-plan.ts';
 import {
   parseJsonText,
@@ -77,10 +77,7 @@ export interface LlmContext {
   excludedMediaPaths?: Map<string, { reason: string; untilTurn: number }>;
   modelGate?: ModelGatePorts;
   repairMessages?: unknown[];
-  onModelActivity?: (event: {
-    phase: 'start' | 'chunk' | 'end';
-    hasOutput?: boolean;
-  }) => void;
+  onModelActivity?: (event: { phase: 'start' | 'chunk' | 'end'; hasOutput?: boolean }) => void;
 }
 export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): string {
   if (!runtime) {

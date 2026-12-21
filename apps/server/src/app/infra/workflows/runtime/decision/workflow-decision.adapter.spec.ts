@@ -1,8 +1,16 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { LlmModelPort, LlmProviderPort, type LlmModel, type LlmProvider } from '../../../../domain/provider/llm-provider.port.ts';
+import {
+  type LlmModel,
+  LlmModelPort,
+  type LlmProvider,
+  LlmProviderPort,
+} from '../../../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../../../domain/secret/secret-store.port.ts';
 import type { ModelCallEntry } from '../../../../domain/usage/model-call-ledger.port.ts';
-import { WorkflowDecisionStepError, type WorkflowDecisionStepRequest } from '../../../../domain/workflow/run/workflow-decision.port.ts';
+import {
+  WorkflowDecisionStepError,
+  type WorkflowDecisionStepRequest,
+} from '../../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowDecisionStepAdapter } from './workflow-decision.adapter.ts';
 
 const PNG_DATA_URL = 'data:image/png;base64,AQID';
@@ -35,20 +43,20 @@ class FakeProviders extends LlmProviderPort {
 
 class FakeModels extends LlmModelPort {
   rows: LlmModel[] = [];
-  override async listByProvider(orgId: string, providerId: string): Promise<LlmModel[]> {
+  override async listByProvider(_orgId: string, providerId: string): Promise<LlmModel[]> {
     return this.rows.filter((row) => row.providerId === providerId);
   }
-  override async findById(orgId: string, id: string): Promise<LlmModel | undefined> {
+  override async findById(_orgId: string, id: string): Promise<LlmModel | undefined> {
     return this.rows.find((row) => row.id === id);
   }
   override async findByProviderAndName(
-    orgId: string,
+    _orgId: string,
     providerId: string,
     name: string,
   ): Promise<LlmModel | undefined> {
     return this.rows.find((row) => row.providerId === providerId && row.name === name);
   }
-  override async insert(orgId: string, rec: LlmModel): Promise<LlmModel> {
+  override async insert(_orgId: string, rec: LlmModel): Promise<LlmModel> {
     this.rows.push({ ...rec, id: rec.id });
     return rec;
   }
@@ -98,7 +106,9 @@ function model(kind: string): LlmModel {
   };
 }
 
-function request(overrides: Partial<WorkflowDecisionStepRequest> = {}): WorkflowDecisionStepRequest {
+function request(
+  overrides: Partial<WorkflowDecisionStepRequest> = {},
+): WorkflowDecisionStepRequest {
   return {
     orgId: 'org-1',
     runId: 'wf-run-1',

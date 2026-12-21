@@ -26,9 +26,5 @@ export abstract class WorkflowWaitEventPort {
     runId: string;
     stepPathKey: string;
   }): Promise<WorkflowWaitEventPollResult>;
-  abstract cancel(input: {
-    orgId: string;
-    runId: string;
-    stepPathKey: string;
-  }): Promise<void>;
+  abstract cancel(input: { orgId: string; runId: string; stepPathKey: string }): Promise<void>;
 }

@@ -1,83 +1,24 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowSpec } from '@harnesys/contracts';
-import type { UserPrincipal } from '../../../domain/identity/principal.ts';
 import {
   WorkflowConflict,
   WorkflowNotFound,
   WorkflowValidation,
   WorkflowVersionNotFound,
 } from '../../../domain/workflow/definition/workflow-definition.error.ts';
-import { GetWorkflowVersionUseCase } from '../versions/get-workflow-version.use-case.ts';
-import { ListWorkflowVersionsUseCase } from '../versions/list-workflow-versions.use-case.ts';
-import { PublishWorkflowUseCase } from '../versions/publish-workflow.use-case.ts';
-import { CreateWorkflowUseCase } from './create-workflow.use-case.ts';
-import { DeleteWorkflowUseCase } from './delete-workflow.use-case.ts';
-import { GetWorkflowUseCase } from './get-workflow.use-case.ts';
-import { InMemoryWorkflowDefinitionRepository } from './in-memory-workflow-definition.repository.ts';
-import { ListWorkflowsUseCase } from './list-workflows.use-case.ts';
-import { UpdateWorkflowUseCase } from './update-workflow.use-case.ts';
-import { ValidateWorkflowUseCase } from './validate-workflow.use-case.ts';
+import {
+  brokenSpec,
+  principal,
+  setup,
+  validationIssuesOf,
+} from './workflow-definition.use-cases.helpers.ts';
 import {
   agentSpec,
-  ContractsWorkflowSpecValidator,
   minimalSpec,
-  RecordingOrgAudit,
-  RecordingWorkflowDefinitionEvents,
-  StubWorkflowActors,
   TEST_AGENT_ID,
   TEST_ORG_ID,
   TEST_USER_ID,
 } from './workflow-test.fixtures.ts';
-
-const principal: UserPrincipal = {
-  kind: 'user',
-  userId: TEST_USER_ID,
-  orgId: TEST_ORG_ID,
-  capabilities: ['desk.read', 'desk.write'],
-};
-
-function setup() {
-  const repository = new InMemoryWorkflowDefinitionRepository();
-  const validator = new ContractsWorkflowSpecValidator();
-  const actors = new StubWorkflowActors();
-  const audit = new RecordingOrgAudit();
-  const events = new RecordingWorkflowDefinitionEvents();
-  return {
-    repository,
-    validator,
-    actors,
-    audit,
-    events,
-    create: new CreateWorkflowUseCase(repository, validator, actors, audit, events),
-    get: new GetWorkflowUseCase(repository),
-    list: new ListWorkflowsUseCase(repository),
-    update: new UpdateWorkflowUseCase(repository, validator, audit, events),
-    delete: new DeleteWorkflowUseCase(repository, audit, events),
-    listVersions: new ListWorkflowVersionsUseCase(repository),
-    getVersion: new GetWorkflowVersionUseCase(repository),
-    publish: new PublishWorkflowUseCase(repository, validator, actors, audit, events),
-    validate: new ValidateWorkflowUseCase(validator),
-  };
-}
-
-const brokenSpec = {
-  meta: { name: 'Broken' },
-  graph: { nodes: [], edges: [] },
-} as unknown as WorkflowSpec;
-
-function validationIssuesOf(error: unknown) {
-  expect(error).toBeInstanceOf(WorkflowValidation);
-  const details = (error as WorkflowValidation).details as
-    | { issues?: Array<{ action?: string }> }
-    | undefined;
-  expect(Array.isArray(details?.issues)).toBe(true);
-  const issues = details?.issues ?? [];
-  expect(issues.length).toBeGreaterThan(0);
-  for (const issue of issues) {
-    expect(issue.action?.length ?? 0).toBeGreaterThan(0);
-  }
-  return issues;
-}
 
 describe('workflow definition use-cases', () => {
   test('create generates slug, draft v1, capabilities and audit', async () => {
@@ -220,71 +161,6 @@ describe('workflow definition use-cases', () => {
       definition: edited,
       version: edited.draft,
     });
-  });
-
-  test('publish without draft requires a spec and publishes new immutable versions', async () => {
-    const ctx = setup();
-    const created = await ctx.create.execute({
-      orgId: TEST_ORG_ID,
-      principal,
-      body: { name: 'Audit', spec: minimalSpec() },
-    });
-    await ctx.publish.execute({
-      orgId: TEST_ORG_ID,
-      workflowId: created.id,
-      principal,
-      body: {},
-    });
-    const eventsBeforeConflict = ctx.events.events.length;
-    await expect(
-      ctx.publish.execute({
-        orgId: TEST_ORG_ID,
-        workflowId: created.id,
-        principal,
-        body: {},
-      }),
-    ).rejects.toThrow(WorkflowConflict);
-    expect(ctx.events.events).toHaveLength(eventsBeforeConflict);
-
-    const rolledBack = await ctx.publish.execute({
-      orgId: TEST_ORG_ID,
-      workflowId: created.id,
-      principal,
-      body: { spec: agentSpec(), changeNote: 'rollback as new version' },
-    });
-    expect(rolledBack.version.versionNumber).toBe(2);
-    expect(ctx.events.events.at(-1)).toMatchObject({
-      action: 'published',
-      workflowId: created.id,
-      versionId: rolledBack.version.id,
-    });
-    expect(rolledBack.version.changeNote).toBe('rollback as new version');
-    const versions = await ctx.listVersions.execute({
-      orgId: TEST_ORG_ID,
-      workflowId: created.id,
-    });
-    expect(versions.map((version) => version.versionNumber)).toEqual([2, 1]);
-    expect(versions[0]?.status).toBe('published');
-    expect(versions[1]?.status).toBe('published');
-    expect(versions[1]?.contentHash).not.toBe(versions[0]?.contentHash);
-  });
-
-  test('publish can save an updated draft spec before publishing', async () => {
-    const ctx = setup();
-    const created = await ctx.create.execute({
-      orgId: TEST_ORG_ID,
-      principal,
-      body: { name: 'Audit', spec: minimalSpec() },
-    });
-    const published = await ctx.publish.execute({
-      orgId: TEST_ORG_ID,
-      workflowId: created.id,
-      principal,
-      body: { spec: agentSpec(), changeNote: 'with agents' },
-    });
-    expect(published.version.versionNumber).toBe(1);
-    expect(published.version.capabilities.agents).toHaveLength(1);
-    expect(published.version.changeNote).toBe('with agents');
   });
 
   test('validate and create/update/publish errors include actionable issues', async () => {

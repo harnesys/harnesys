@@ -103,6 +103,16 @@ function ThreadTabIcon({ threadId }: { threadId: string }) {
   }
   return <MessageSquareIcon className="size-3.5 shrink-0 opacity-70" />;
 }
+function workflowRunActivityTone(status: string): string {
+  if (status === 'running') {
+    return 'bg-live animate-pulse';
+  }
+  if (status === 'waiting' || status === 'waiting_capacity' || status === 'paused') {
+    return 'bg-status-warn';
+  }
+  return 'bg-status-info';
+}
+
 function WorkflowTabRunningDot({ workflowId }: { workflowId: string }) {
   const orgId = useOrgId() ?? '';
   const enabled = orgId.length > 0 && workflowId.length > 0;
@@ -118,20 +128,14 @@ function WorkflowTabRunningDot({ workflowId }: { workflowId: string }) {
   if (active === undefined) {
     return null;
   }
-  const tone =
-    active.status === 'running'
-      ? 'bg-live animate-pulse'
-      : active.status === 'waiting' || active.status === 'waiting_capacity'
-        ? 'bg-status-warn'
-        : active.status === 'paused'
-          ? 'bg-status-warn'
-          : 'bg-status-info';
+  const tone = workflowRunActivityTone(active.status);
   return (
     <span
       data-testid={`tab-workflow-activity-${workflowId}`}
       data-run-status={active.status}
       title={`Workflow run is ${active.status}`}
       aria-label={`Workflow run is ${active.status}`}
+      role="img"
       className={`inline-flex size-1.5 shrink-0 rounded-full ${tone}`}
     />
   );

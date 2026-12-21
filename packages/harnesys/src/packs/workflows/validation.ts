@@ -11,8 +11,7 @@ const ISSUE_ACTIONS: Record<string, string> = {
   duplicate_node_id: 'Use unique node ids within the graph and re-run workflow_validate.',
   duplicate_edge_id: 'Use unique edge ids within the graph and re-run workflow_validate.',
   duplicate_branch_case: 'Give each branch case a unique id within the branch node.',
-  duplicate_parallel_branch:
-    'Give each parallel branch a unique id within the parallel node.',
+  duplicate_parallel_branch: 'Give each parallel branch a unique id within the parallel node.',
   start_count: 'Keep exactly one node with type "start" in every graph and container body.',
   end_count: 'Add at least one node with type "end" to every graph and container body.',
   start_has_incoming: 'Remove edges that target the start node.',
@@ -20,7 +19,8 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Create the referenced node or fix edge.from/edge.to to an existing node id in the same graph.',
   edge_handle_invalid:
     'Connect edges from a handle the source node exposes: out/error, branch case:<id>/default, foreach done/empty/error, loop done/exhausted/error, parallel done/error.',
-  edge_ambiguous: 'Keep one outgoing edge per handle on each node; route branches through a branch node.',
+  edge_ambiguous:
+    'Keep one outgoing edge per handle on each node; route branches through a branch node.',
   node_dead_end:
     'Connect the node to its next node or end on the matching handle (out, done, exhausted, default, case:<id>) or remove it.',
   unreachable_node: 'Connect the node on a path reachable from start, or remove it.',
@@ -33,7 +33,8 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Reference only steps that run before this node on every path (or an outer step inside foreach/loop/parallel bodies).',
   unknown_step_reference: 'Fix steps.<nodeId> to an existing preceding node id.',
   steps_reference_missing_node: 'Use steps.<nodeId>.output.<field> with a concrete node id.',
-  dynamic_step_reference: 'Use a static steps.<nodeId> path; dynamic steps[...] references are rejected.',
+  dynamic_step_reference:
+    'Use a static steps.<nodeId> path; dynamic steps[...] references are rejected.',
   scope_variable_unavailable:
     'Use item/index/items only inside foreach bodies (and itemKey) and iteration only inside loop bodies and loop conditions.',
   template_syntax:
@@ -42,16 +43,20 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Templates only support data references such as {{ inputs.x }} or {{ steps.<nodeId>.output.field }}; put expressions in when/until/while/items fields.',
   template_reference_unknown:
     'Templates may reference only inputs, steps, item, index, items and iteration data.',
-  loop_missing_condition: 'Add until or while to bound the loop; maxIterations alone is not enough.',
+  loop_missing_condition:
+    'Add until or while to bound the loop; maxIterations alone is not enough.',
   limit_max_items: 'Reduce the foreach maxItems/items size to the fan-out limit (4096).',
-  limit_max_concurrency: 'Keep numeric concurrency within the allowed agent concurrency bounds (1..256).',
-  limit_max_agent_calls: 'Reduce the number of agent nodes or loop/fan-out ranges to the agent-call limit (1000).',
+  limit_max_concurrency:
+    'Keep numeric concurrency within the allowed agent concurrency bounds (1..256).',
+  limit_max_agent_calls:
+    'Reduce the number of agent nodes or loop/fan-out ranges to the agent-call limit (1000).',
   limit_loop_iterations: 'Set maxIterations to 1000 or less.',
   limit_nodes: 'Split the workflow: a graph may contain at most 1000 nodes.',
   limit_total_nodes: 'Split the workflow: nested graphs may contain at most 4096 nodes in total.',
   limit_graph_nesting: 'Reduce container nesting to 16 levels or less.',
   subflow_depth_exceeded: 'Reduce nested subflow depth to 8 or fewer.',
-  unknown_subflow_workflow: 'Use the workflowId of an existing workflow from workflow_list (publish it first).',
+  unknown_subflow_workflow:
+    'Use the workflowId of an existing workflow from workflow_list (publish it first).',
   schema_contradiction:
     'Fix the JSON Schema contradiction (bounds, required vs additionalProperties, enum/const); schemas must be draft 2020-12.',
   schema_dialect: 'Remove $schema or use a draft 2020-12 dialect URI.',

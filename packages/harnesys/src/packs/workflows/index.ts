@@ -7,9 +7,9 @@ import { createWorkflowTemplateTools } from './template-tools.ts';
 export {
   runWorkflowGuard,
   WorkflowPackError,
-  workflowPackError,
   type WorkflowPackErrorInit,
   type WorkflowToolErrorResult,
+  workflowPackError,
 } from './errors.ts';
 export type {
   WorkflowRunEventsQuery,

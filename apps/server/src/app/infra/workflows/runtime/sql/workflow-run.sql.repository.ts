@@ -1,32 +1,25 @@
 import { Injectable } from '@harnesys/brix';
 import { sql } from 'kysely';
+import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
 import { WorkflowRunConflictException } from '../../../../domain/workflow/run/workflow-run.errors.ts';
 import type {
   WorkflowLeaseClaimInput,
   WorkflowLeaseClaimResult,
+  WorkflowLeasedUpdateInput,
   WorkflowLeaseReleaseInput,
   WorkflowLeaseRenewInput,
-  WorkflowLeasedUpdateInput,
   WorkflowRunListFilter,
   WorkflowRunListPage,
   WorkflowRunPatch,
   WorkflowRunRecord,
 } from '../../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunRepositoryPort } from '../../../../domain/workflow/run/workflow-run-repository.port.ts';
-import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
 import { isUniqueViolation } from '../../../persistence/db-constraint.ts';
 import { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
+import { encodeRunCursor, withRunNamesMany } from './workflow-run.sql.enrichment.ts';
+import { applyRunListFilters } from './workflow-run.sql.list.ts';
 import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
-import {
-  decodeRunCursor,
-  encodeRunCursor,
-  withRunNamesMany,
-} from './workflow-run.sql.enrichment.ts';
-import {
-  runFromRow,
-  runInsertValues,
-  runPatchValues,
-} from './workflow-sql.mapping.ts';
+import { runFromRow, runInsertValues, runPatchValues } from './workflow-sql.mapping.ts';
 
 async function withRunNames(
   executor: Parameters<typeof withRunNamesMany>[0],
@@ -98,7 +91,9 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
           const mapped = runFromRow(row);
           return {
             ...mapped,
-            ...(record.definitionName === undefined ? {} : { definitionName: record.definitionName }),
+            ...(record.definitionName === undefined
+              ? {}
+              : { definitionName: record.definitionName }),
             ...(record.versionNumber === undefined ? {} : { versionNumber: record.versionNumber }),
           };
         },
@@ -144,42 +139,20 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
           .where('id', '=', runId)
           .returningAll()
           .executeTakeFirst();
-        return row === undefined
-          ? undefined
-          : await withRunNames(executor, orgId, runFromRow(row));
+        return row === undefined ? undefined : await withRunNames(executor, orgId, runFromRow(row));
       },
     );
   }
 
   override async list(orgId: string, filter: WorkflowRunListFilter): Promise<WorkflowRunListPage> {
     return await readWorkflowSql(this.provider, orgId, async (executor) => {
-      let query = executor
+      const baseQuery = executor
         .selectFrom('workflow_runs')
         .selectAll()
         .where('org_id', '=', orgId);
-      if (filter.workflowId !== undefined) {
-        query = query.where('definition_id', '=', filter.workflowId);
-      }
-      if (filter.status !== undefined) {
-        query = query.where('status', '=', filter.status);
-      }
-      if (filter.origin !== undefined) {
-        query = query.where('origin', '=', filter.origin);
-      }
-      if (filter.rootOnly === true) {
-        query = query.where('parent_run_id', 'is', null);
-      }
-      if (filter.cursor !== undefined) {
-        const cursor = decodeRunCursor(filter.cursor);
-        if (cursor === null) {
-          return { items: [], nextCursor: null };
-        }
-        query = query.where((eb) =>
-          eb.or([
-            eb('created_at', '<', cursor.createdAt),
-            eb.and([eb('created_at', '=', cursor.createdAt), eb('id', '<', cursor.id)]),
-          ]),
-        );
+      const query = applyRunListFilters(baseQuery, filter);
+      if (query === null) {
+        return { items: [], nextCursor: null };
       }
       const rows = await query
         .orderBy('created_at', 'desc')
@@ -349,5 +322,4 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
       },
     );
   }
-
 }

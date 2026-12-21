@@ -45,7 +45,8 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Templates only support data references such as {{ inputs.x }} or {{ steps.<nodeId>.output.field }}; put expressions in when/until/while/items fields.',
   template_reference_unknown:
     'Templates may reference only inputs, steps, item, index, items and iteration data.',
-  loop_missing_condition: 'Add until or while to bound the loop; maxIterations alone is not enough.',
+  loop_missing_condition:
+    'Add until or while to bound the loop; maxIterations alone is not enough.',
   limit_max_items: 'Reduce the foreach maxItems/items size to the fan-out limit (4096).',
   limit_max_concurrency:
     'Keep numeric concurrency within the allowed agent concurrency bounds (1..256).',

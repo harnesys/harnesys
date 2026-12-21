@@ -1,17 +1,14 @@
 import type { WorkflowHandle, WorkflowNode, WorkflowRunError } from '@harnesys/contracts';
 import {
-  sha256Hex,
+  type CompiledWorkflowGraph,
   stopReasonForErrorCode,
   type WorkflowExpressionContext,
 } from 'harnesys';
-import type {
-  WorkflowStepRecord,
-} from '../../../domain/workflow/run/workflow-run.ts';
+import type { WorkflowStepRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
-import type { GraphResult } from './workflow-graph.types.ts';
 import { containerInputHash } from './workflow-container-plan.ts';
-import { scopeOutcomeOf } from './workflow-scope-outcome.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import type { GraphResult } from './workflow-graph.types.ts';
 
 export function containerHandleOf(node: WorkflowNode, output: unknown): WorkflowHandle {
   if (node.type === 'foreach') {
@@ -59,7 +56,9 @@ export type PreparedContainer =
   | { kind: 'cancelled'; error?: WorkflowRunError }
   | { kind: 'run'; step: WorkflowStepRecord };
 
-export function preparedContainerResult(prepared: Exclude<PreparedContainer, { kind: 'run' }>): GraphResult {
+export function preparedContainerResult(
+  prepared: Exclude<PreparedContainer, { kind: 'run' }>,
+): GraphResult {
   if (prepared.kind === 'reuse') {
     return { kind: 'ok', output: prepared.output, handle: prepared.handle };
   }
@@ -80,93 +79,132 @@ export function preparedContainerResult(prepared: Exclude<PreparedContainer, { k
   };
 }
 
+function existingContainerResult(input: {
+  existing: WorkflowStepRecord | undefined;
+  pathKey: string;
+  inputHash: string;
+  node: WorkflowNode;
+  parentGraph: CompiledWorkflowGraph;
+}): Exclude<PreparedContainer, { kind: 'run' }> | undefined {
+  const { existing, pathKey, inputHash, node, parentGraph } = input;
+  if (existing === undefined) {
+    return undefined;
+  }
+  if (existing.status === 'ok' && existing.inputHash === inputHash) {
+    return {
+      kind: 'reuse',
+      output: existing.output ?? null,
+      handle: containerHandleOf(node, existing.output ?? null),
+    };
+  }
+  if (existing.status === 'failed') {
+    return {
+      kind: 'failed',
+      error: existing.error ?? {
+        code: 'internal_error',
+        message: `container ${pathKey} failed`,
+      },
+      handle: containerErrorHandle(parentGraph, node),
+    };
+  }
+  if (existing.status === 'indeterminate') {
+    return {
+      kind: 'indeterminate',
+      error: existing.error ?? {
+        code: 'indeterminate',
+        message: `container ${pathKey} is indeterminate`,
+        pathKey,
+      },
+    };
+  }
+  if (existing.status === 'cancelled') {
+    return {
+      kind: 'cancelled',
+      ...(existing.error === null ? {} : { error: existing.error }),
+    };
+  }
+  return undefined;
+}
+
+async function beginContainerStep(input: {
+  session: WorkflowExecutionSession;
+  existing: WorkflowStepRecord | undefined;
+  node: WorkflowNode;
+  pathKey: string;
+  snapshot: Record<string, unknown>;
+  inputHash: string;
+  nowIso: string;
+}): Promise<WorkflowStepRecord> {
+  const { session, existing, node, pathKey, snapshot, inputHash, nowIso } = input;
+  if (existing !== undefined) {
+    const updated = await session.updateStep(pathKey, {
+      status: 'running',
+      inputHash,
+      input: snapshot,
+      output: undefined,
+      error: null,
+      settledAt: null,
+      startedAt: existing.startedAt ?? nowIso,
+    });
+    return updated ?? existing;
+  }
+  const step = await session.insertStep({
+    id: session.newId(),
+    runId: session.run.id,
+    pathKey,
+    nodeId: node.id,
+    nodeType: node.type,
+    status: 'running',
+    currentAttempt: 0,
+    inputHash,
+    input: snapshot,
+    artifactRefs: [],
+    error: null,
+    startedAt: nowIso,
+    settledAt: null,
+    pendingIdempotencyKey: null,
+  });
+  await ensureContainerRunStarted(session);
+  await incrementContainerUsage(session);
+  await session.record('step.queued', { pathKey, nodeId: node.id, nodeType: node.type });
+  await session.record('step.started', { pathKey, nodeId: node.id, nodeType: node.type });
+  session.emitRun('updated');
+  return step;
+}
+
 export async function prepareContainer(input: {
   session: WorkflowExecutionSession;
   node: WorkflowNode;
   pathKey: string;
-  parentGraph: { nodes: Record<string, { route: Readonly<Record<string, string>> }> };
+  parentGraph: CompiledWorkflowGraph;
   expressionContext: WorkflowExpressionContext;
 }): Promise<PreparedContainer> {
   const { session, node, pathKey, expressionContext } = input;
   const { input: snapshot, inputHash } = containerInputHash(
     node,
     expressionContext,
-    input.parentGraph as import('harnesys').CompiledWorkflowGraph,
+    input.parentGraph,
   );
   const existing = session.getStep(pathKey);
-  if (existing !== undefined) {
-    if (existing.status === 'ok' && existing.inputHash === inputHash) {
-      return {
-        kind: 'reuse',
-        output: existing.output ?? null,
-        handle: containerHandleOf(node, existing.output ?? null),
-      };
-    }
-    if (existing.status === 'failed') {
-      return {
-        kind: 'failed',
-        error: existing.error ?? {
-          code: 'internal_error',
-          message: `container ${pathKey} failed`,
-        },
-        handle: containerErrorHandle(input.parentGraph, node),
-      };
-    }
-    if (existing.status === 'indeterminate') {
-      return {
-        kind: 'indeterminate',
-        error: existing.error ?? {
-          code: 'indeterminate',
-          message: `container ${pathKey} is indeterminate`,
-          pathKey,
-        },
-      };
-    }
-    if (existing.status === 'cancelled') {
-      return {
-        kind: 'cancelled',
-        ...(existing.error === null ? {} : { error: existing.error }),
-      };
-    }
+  const prepared = existingContainerResult({
+    existing,
+    pathKey,
+    inputHash,
+    node,
+    parentGraph: input.parentGraph,
+  });
+  if (prepared !== undefined) {
+    return prepared;
   }
-  const nowIso = session.nowIso();
-  let step =
-    existing === undefined
-      ? await session.insertStep({
-          id: session.newId(),
-          runId: session.run.id,
-          pathKey,
-          nodeId: node.id,
-          nodeType: node.type,
-          status: 'running',
-          currentAttempt: 0,
-          inputHash,
-          input: snapshot,
-          artifactRefs: [],
-          error: null,
-          startedAt: nowIso,
-          settledAt: null,
-          pendingIdempotencyKey: null,
-        })
-      : await session.updateStep(pathKey, {
-          status: 'running',
-          inputHash,
-          input: snapshot,
-          output: undefined,
-          error: null,
-          settledAt: null,
-          startedAt: existing.startedAt ?? nowIso,
-        });
-  if (step === undefined) {
-    step = existing as WorkflowStepRecord;
-  }
-  if (existing === undefined) {
-    await ensureContainerRunStarted(session);
-    await incrementContainerUsage(session);
-    await session.record('step.queued', { pathKey, nodeId: node.id, nodeType: node.type });
-    await session.record('step.started', { pathKey, nodeId: node.id, nodeType: node.type });
-    session.emitRun('updated');
-  }
+  const step = await beginContainerStep({
+    session,
+    existing,
+    node,
+    pathKey,
+    snapshot,
+    inputHash,
+    nowIso: session.nowIso(),
+  });
   return { kind: 'run', step };
 }
 
@@ -199,7 +237,7 @@ export async function failContainer(input: {
   session: WorkflowExecutionSession;
   node: WorkflowNode;
   pathKey: string;
-  parentGraph: { nodes: Record<string, { route: Readonly<Record<string, string>> }> };
+  parentGraph: CompiledWorkflowGraph;
   error: WorkflowRunError;
 }): Promise<GraphResult> {
   const { session, node, pathKey, error } = input;
@@ -241,7 +279,7 @@ export async function failContainer(input: {
 }
 
 function containerErrorHandle(
-  parentGraph: { nodes: Record<string, { route: Readonly<Record<string, string>> }> },
+  parentGraph: CompiledWorkflowGraph,
   node: WorkflowNode,
 ): 'error' | 'fail' {
   const route = parentGraph.nodes[node.id]?.route.error;
@@ -295,19 +333,8 @@ export async function cancelActiveUnderPrefix(input: {
   }
 }
 
-export function outcomeOfScope(
-  session: WorkflowExecutionSession,
-  prefix: string,
-) {
-  return scopeOutcomeOf(session, prefix);
-}
-
-export function containerItemFailure(
-  error: WorkflowRunError,
-): { ok: false; error: WorkflowRunError } {
-  return { ok: false, error };
-}
-
-export function hashContainerKey(text: string): string {
-  return sha256Hex(text);
-}
+export {
+  containerItemFailure,
+  hashContainerKey,
+  outcomeOfScope,
+} from './workflow-container.util.ts';

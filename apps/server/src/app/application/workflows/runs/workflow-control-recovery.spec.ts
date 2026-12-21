@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowNode } from '@harnesys/contracts';
-import { AGENT_ID, WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
-import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 import { agentState } from './workflow-runtime.fakes.ts';
+import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+import {
+  AGENT_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+  WORKFLOW_ID,
+} from './workflow-spec.fixtures.ts';
 
 describe('workflow recovery and fail-fast', () => {
   test('parallel fail-fast cancels active sibling branches', async () => {
@@ -14,11 +21,19 @@ describe('workflow recovery and fail-fast', () => {
         runId: `child-${request.stepPathKey}`,
       });
     const agentBranch = makeSpec({
-      nodes: [startNode(), { id: 'slow', type: 'agent', agentId: AGENT_ID, prompt: 'slow' }, endNode()],
+      nodes: [
+        startNode(),
+        { id: 'slow', type: 'agent', agentId: AGENT_ID, prompt: 'slow' },
+        endNode(),
+      ],
       edges: [edge('start', 'slow'), edge('slow', 'end')],
     });
     const failingBranch = makeSpec({
-      nodes: [startNode(), { id: 'fail', type: 'transform', code: 'throw new Error("boom");' }, endNode()],
+      nodes: [
+        startNode(),
+        { id: 'fail', type: 'transform', code: 'throw new Error("boom");' },
+        endNode(),
+      ],
       edges: [edge('start', 'fail'), edge('fail', 'end')],
     });
     const spec = makeSpec({

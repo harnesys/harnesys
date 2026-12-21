@@ -1,8 +1,9 @@
 import {
+  BOARD_TRANSFER_VERSION_V2,
+  type BoardImportMapping,
   type BoardTransferDocument,
   BoardTransferDocumentSchema,
   type BoardTransferWorkflowSnapshot,
-  BOARD_TRANSFER_VERSION_V2,
   type ImportIssueBoardBody,
 } from '@harnesys/contracts';
 import { exportIssueBoardDocument } from '@/shared/api';
@@ -39,7 +40,7 @@ export function boardTransferWorkflows(
 /** Shapes one parsed export (v1 or v2) into the import request body. */
 export function boardTransferImportBody(
   document: BoardTransferDocument,
-  mapping: ImportIssueBoardBody['mapping'],
+  mapping: BoardImportMapping,
   name?: string,
 ): ImportIssueBoardBody {
   const workflows = boardTransferWorkflows(document);

@@ -1,4 +1,10 @@
-import type { WorkflowBudget, WorkflowErrorCode, WorkflowRunError, WorkflowStopReason } from '@harnesys/contracts';
+import type {
+  WorkflowBudget,
+  WorkflowErrorCode,
+  WorkflowRunError,
+  WorkflowRunUsage,
+  WorkflowStopReason,
+} from '@harnesys/contracts';
 import { WORKFLOW_FANOUT_MAX_ITEMS, WORKFLOW_MAX_AGENT_CALLS } from '@harnesys/contracts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
@@ -14,22 +20,115 @@ export type BudgetCheckResult =
       error: WorkflowRunError;
     };
 
-export function runtimeLimitsOf(budget: WorkflowBudget | undefined): {
+interface RuntimeLimits {
   maxAgentCalls: number;
   maxSteps: number | null;
   maxTokens: number | null;
   maxCostUsd: number | null;
   deadlineMs: number | null;
   onExhaustion: 'ask' | 'error' | 'close';
-} {
+}
+
+export function runtimeLimitsOf(budget: WorkflowBudget | undefined): RuntimeLimits {
   return {
-    maxAgentCalls: Math.min(budget?.maxAgentCalls ?? WORKFLOW_MAX_AGENT_CALLS, WORKFLOW_MAX_AGENT_CALLS),
+    maxAgentCalls: Math.min(
+      budget?.maxAgentCalls ?? WORKFLOW_MAX_AGENT_CALLS,
+      WORKFLOW_MAX_AGENT_CALLS,
+    ),
     maxSteps: budget?.maxSteps ?? null,
     maxTokens: budget?.maxTokens ?? null,
     maxCostUsd: budget?.maxCostUsd ?? null,
     deadlineMs: budget?.deadlineMs ?? null,
     onExhaustion: budget?.onExhaustion ?? 'error',
   };
+}
+
+function deadlineBlock(
+  session: WorkflowExecutionSession,
+  limits: RuntimeLimits,
+): BudgetCheckResult | undefined {
+  if (limits.deadlineMs === null) {
+    return undefined;
+  }
+  const startIso = session.run.startedAt ?? session.run.createdAt;
+  const startMs = Date.parse(startIso);
+  const deadlineAt = Number.isFinite(startMs) ? startMs + limits.deadlineMs : Number.NaN;
+  if (!Number.isFinite(deadlineAt) || session.nowMs() < deadlineAt) {
+    return undefined;
+  }
+  return blocked({
+    code: 'deadline_exceeded',
+    message: `workflow run exceeded deadline ${limits.deadlineMs}ms`,
+    stopReason: 'deadline',
+    details: { deadlineMs: limits.deadlineMs, startedAt: startIso },
+    policy: limits.onExhaustion,
+  });
+}
+
+function stepsBlock(limits: RuntimeLimits, usage: WorkflowRunUsage): BudgetCheckResult | undefined {
+  if (limits.maxSteps === null || usage.steps < limits.maxSteps) {
+    return undefined;
+  }
+  return blocked({
+    code: 'budget_max_steps',
+    message: `workflow budget maxSteps (${limits.maxSteps}) exhausted`,
+    stopReason: 'budget-exhausted',
+    details: { limit: 'maxSteps', maxSteps: limits.maxSteps, usageSteps: usage.steps },
+    policy: limits.onExhaustion,
+  });
+}
+
+function tokensBlock(
+  limits: RuntimeLimits,
+  usage: WorkflowRunUsage,
+): BudgetCheckResult | undefined {
+  if (limits.maxTokens === null || usage.tokens < limits.maxTokens) {
+    return undefined;
+  }
+  return blocked({
+    code: 'budget_max_tokens',
+    message: `workflow budget maxTokens (${limits.maxTokens}) exhausted`,
+    stopReason: 'budget-exhausted',
+    details: { limit: 'maxTokens', maxTokens: limits.maxTokens, usageTokens: usage.tokens },
+    policy: limits.onExhaustion,
+  });
+}
+
+function costBlock(limits: RuntimeLimits, usage: WorkflowRunUsage): BudgetCheckResult | undefined {
+  if (limits.maxCostUsd === null || usage.usd < limits.maxCostUsd) {
+    return undefined;
+  }
+  return blocked({
+    code: 'budget_max_cost',
+    message: `workflow budget maxCostUsd ($${limits.maxCostUsd}) exhausted`,
+    stopReason: 'budget-exhausted',
+    details: { limit: 'maxCostUsd', maxCostUsd: limits.maxCostUsd, usageUsd: usage.usd },
+    policy: limits.onExhaustion,
+  });
+}
+
+function agentCallsBlock(
+  budget: WorkflowBudget | undefined,
+  limits: RuntimeLimits,
+  usage: WorkflowRunUsage,
+  nodeType: string,
+): BudgetCheckResult | undefined {
+  if (nodeType !== 'agent' || usage.agentCalls < limits.maxAgentCalls) {
+    return undefined;
+  }
+  const fromBudget = budget?.maxAgentCalls !== undefined;
+  return blocked({
+    code: 'limit_max_agent_calls',
+    message: `agent call limit reached: ${usage.agentCalls} of ${limits.maxAgentCalls} (limit_max_agent_calls${fromBudget ? ', workflow budget maxAgentCalls' : ', workflow setting maxAgentCalls'})`,
+    stopReason: fromBudget ? 'budget-exhausted' : 'step-error',
+    details: {
+      limit: 'maxAgentCalls',
+      maxAgentCalls: limits.maxAgentCalls,
+      usage: usage.agentCalls,
+      setting: 'workflow.maxAgentCalls',
+    },
+    policy: limits.onExhaustion,
+  });
 }
 
 export function checkRunBudgetBeforeAttempt(
@@ -39,63 +138,23 @@ export function checkRunBudgetBeforeAttempt(
   const budget = session.run.budget;
   const limits = runtimeLimitsOf(budget);
   const usage = session.run.usage;
-  if (limits.deadlineMs !== null) {
-    const startIso = session.run.startedAt ?? session.run.createdAt;
-    const startMs = Date.parse(startIso);
-    const deadlineAt = Number.isFinite(startMs) ? startMs + limits.deadlineMs : Number.NaN;
-    if (Number.isFinite(deadlineAt) && session.nowMs() >= deadlineAt) {
-      return blocked({
-        code: 'deadline_exceeded',
-        message: `workflow run exceeded deadline ${limits.deadlineMs}ms`,
-        stopReason: 'deadline',
-        details: { deadlineMs: limits.deadlineMs, startedAt: startIso },
-        policy: limits.onExhaustion,
-      });
-    }
+  const deadline = deadlineBlock(session, limits);
+  if (deadline !== undefined) {
+    return deadline;
   }
-  if (limits.maxSteps !== null && usage.steps >= limits.maxSteps) {
-    return blocked({
-      code: 'budget_max_steps',
-      message: `workflow budget maxSteps (${limits.maxSteps}) exhausted`,
-      stopReason: 'budget-exhausted',
-      details: { limit: 'maxSteps', maxSteps: limits.maxSteps, usageSteps: usage.steps },
-      policy: limits.onExhaustion,
-    });
+  const steps = stepsBlock(limits, usage);
+  if (steps !== undefined) {
+    return steps;
   }
-  if (limits.maxTokens !== null && usage.tokens >= limits.maxTokens) {
-    return blocked({
-      code: 'budget_max_tokens',
-      message: `workflow budget maxTokens (${limits.maxTokens}) exhausted`,
-      stopReason: 'budget-exhausted',
-      details: { limit: 'maxTokens', maxTokens: limits.maxTokens, usageTokens: usage.tokens },
-      policy: limits.onExhaustion,
-    });
+  const tokens = tokensBlock(limits, usage);
+  if (tokens !== undefined) {
+    return tokens;
   }
-  if (limits.maxCostUsd !== null && usage.usd >= limits.maxCostUsd) {
-    return blocked({
-      code: 'budget_max_cost',
-      message: `workflow budget maxCostUsd ($${limits.maxCostUsd}) exhausted`,
-      stopReason: 'budget-exhausted',
-      details: { limit: 'maxCostUsd', maxCostUsd: limits.maxCostUsd, usageUsd: usage.usd },
-      policy: limits.onExhaustion,
-    });
+  const cost = costBlock(limits, usage);
+  if (cost !== undefined) {
+    return cost;
   }
-  if (nodeType === 'agent' && usage.agentCalls >= limits.maxAgentCalls) {
-    const fromBudget = budget?.maxAgentCalls !== undefined;
-    return blocked({
-      code: 'limit_max_agent_calls',
-      message: `agent call limit reached: ${usage.agentCalls} of ${limits.maxAgentCalls} (limit_max_agent_calls${fromBudget ? ', workflow budget maxAgentCalls' : ', workflow setting maxAgentCalls'})`,
-      stopReason: fromBudget ? 'budget-exhausted' : 'step-error',
-      details: {
-        limit: 'maxAgentCalls',
-        maxAgentCalls: limits.maxAgentCalls,
-        usage: usage.agentCalls,
-        setting: 'workflow.maxAgentCalls',
-      },
-      policy: limits.onExhaustion,
-    });
-  }
-  return { kind: 'ok' };
+  return agentCallsBlock(budget, limits, usage, nodeType) ?? { kind: 'ok' };
 }
 
 export function maxItemsLimitOf(nodeMaxItems: number): number {

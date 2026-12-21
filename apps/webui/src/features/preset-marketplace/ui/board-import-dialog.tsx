@@ -52,7 +52,9 @@ export function openBoardImportDialog(
       orgId,
       board,
       ...(options.sourceLabel ? { sourceLabel: options.sourceLabel } : {}),
-      ...(options.workflows && options.workflows.length > 0 ? { workflows: options.workflows } : {}),
+      ...(options.workflows && options.workflows.length > 0
+        ? { workflows: options.workflows }
+        : {}),
     },
     layoutKey: 'board-import',
     className: 'sm:max-h-[80vh] sm:max-w-2xl',

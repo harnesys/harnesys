@@ -1,7 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type {
   GetIssueResponse,
-  IssueExecutionPublic,
   IssueLaunchPreview,
   IssueNext,
   IssuePublic,
@@ -41,6 +40,7 @@ import { toEscalationEventPublic } from '../escalation/escalation-mappers.ts';
 import { issueEscalationAnchorAt } from '../escalation/issue-escalation-anchor.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { toPublicWorktree } from '../source/to-public-worktree.ts';
+import { toExecutionPublic } from './issue-execution-public.ts';
 import {
   issueReliabilityFields,
   toAttachmentPublic,
@@ -207,20 +207,24 @@ export class GetIssueUseCase {
         openBlockers,
         attempts: attemptsSnapshot,
       }),
-      ...(this.scriptRuns === undefined
+      ...(await this.runHistory(orgId, issueId)),
+    };
+  }
+
+  private async runHistory(orgId: string, issueId: string) {
+    const scriptRuns =
+      this.scriptRuns === undefined
+        ? undefined
+        : await this.scriptRuns.listByIssue(orgId, issueId, 20);
+    const workflowRuns =
+      this.workflowRuns === undefined
+        ? undefined
+        : await this.workflowRuns.listByIssue(orgId, issueId, 20);
+    return {
+      ...(scriptRuns === undefined ? {} : { scriptRuns: scriptRuns.map(toScriptRunPublic) }),
+      ...(workflowRuns === undefined
         ? {}
-        : {
-            scriptRuns: (await this.scriptRuns.listByIssue(orgId, issueId, 20)).map(
-              toScriptRunPublic,
-            ),
-          }),
-      ...(this.workflowRuns === undefined
-        ? {}
-        : {
-            workflowRuns: (await this.workflowRuns.listByIssue(orgId, issueId, 20)).map(
-              toWorkflowRunPublic,
-            ),
-          }),
+        : { workflowRuns: workflowRuns.map(toWorkflowRunPublic) }),
     };
   }
 
@@ -338,21 +342,4 @@ export class GetIssueUseCase {
       profileSource: effective.selectedBy,
     };
   }
-}
-
-function toExecutionPublic(execution: IssueExecution): IssueExecutionPublic {
-  return {
-    id: execution.id,
-    issueId: execution.issueId,
-    runId: execution.runId,
-    agentId: execution.agentId,
-    worktreeId: execution.worktreeId,
-    state: execution.state,
-    requestedStatus: execution.requestedStatus,
-    ruleId: execution.ruleId,
-    profileId: execution.profileId,
-    correlationId: execution.correlationId,
-    createdAt: execution.createdAt,
-    updatedAt: execution.updatedAt,
-  };
 }

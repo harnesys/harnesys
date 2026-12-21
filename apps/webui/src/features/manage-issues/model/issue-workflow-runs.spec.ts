@@ -72,8 +72,14 @@ describe('issue workflow run model helpers', () => {
   test('parses JSON object arguments and rejects invalid or non-object input', () => {
     expect(parseWorkflowArgs('')).toEqual({ ok: true, value: {} });
     expect(parseWorkflowArgs('{"strict":true}')).toEqual({ ok: true, value: { strict: true } });
-    expect(parseWorkflowArgs('[]')).toEqual({ ok: false, error: 'Arguments must be a JSON object.' });
-    expect(parseWorkflowArgs('{bad')).toEqual({ ok: false, error: 'Arguments must be valid JSON.' });
+    expect(parseWorkflowArgs('[]')).toEqual({
+      ok: false,
+      error: 'Arguments must be a JSON object.',
+    });
+    expect(parseWorkflowArgs('{bad')).toEqual({
+      ok: false,
+      error: 'Arguments must be valid JSON.',
+    });
   });
 
   test('confirms card workflow starts and includes the selected version only when set', () => {

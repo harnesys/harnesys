@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { WorkflowGraph, WorkflowSpec } from '@harnesys/contracts';
+import type { WorkflowGraph, WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
 import {
   buildWorkflowDryRun,
   compileWorkflow,
@@ -43,11 +43,7 @@ function decisionNode(overrides: Record<string, unknown> = {}): Record<string, u
 function linearDecisionSpec(overrides: Record<string, unknown> = {}): WorkflowSpec {
   return specOf(
     graph(
-      [
-        { id: 'start', type: 'start' },
-        decisionNode(overrides),
-        { id: 'done', type: 'end' },
-      ],
+      [{ id: 'start', type: 'start' }, decisionNode(overrides), { id: 'done', type: 'end' }],
       [
         { id: 'e1', from: 'start', fromHandle: 'out', to: 'judge' },
         { id: 'e2', from: 'judge', fromHandle: 'out', to: 'done' },
@@ -60,11 +56,7 @@ function startEndWith(node: Record<string, unknown>, extraEdges: unknown[] = [])
   return {
     meta: { name: 'Decision validation' },
     graph: graph(
-      [
-        { id: 'start', type: 'start' },
-        node,
-        { id: 'done', type: 'end' },
-      ],
+      [{ id: 'start', type: 'start' }, node, { id: 'done', type: 'end' }],
       [
         { id: 'e1', from: 'start', fromHandle: 'out', to: node.id },
         { id: 'e2', from: node.id, fromHandle: 'out', to: 'done' },
@@ -237,14 +229,7 @@ describe('decision node validation and compilation', () => {
       (issue) => issue.code === 'template_syntax' && issue.path.includes('instructions'),
     );
     expect(syntax?.nodeId).toBe('judge');
-    expect(syntax?.path).toEqual([
-      'graph',
-      'nodes',
-      1,
-      'questions',
-      'owner',
-      'instructions',
-    ]);
+    expect(syntax?.path).toEqual(['graph', 'nodes', 1, 'questions', 'owner', 'instructions']);
     const invalidExpression = issues.find(
       (issue) =>
         issue.code === 'template_expression_invalid' &&
@@ -290,9 +275,7 @@ describe('decision node validation and compilation', () => {
     );
     expect(imageSyntax?.path).toEqual(['graph', 'nodes', 1, 'images', 0]);
     const imageUnknown = issues.find(
-      (issue) =>
-        issue.code === 'unknown_step_reference' &&
-        issue.path.includes('images'),
+      (issue) => issue.code === 'unknown_step_reference' && issue.path.includes('images'),
     );
     expect(imageUnknown?.path).toEqual(['graph', 'nodes', 1, 'images', 1]);
   });
@@ -301,9 +284,7 @@ describe('decision node validation and compilation', () => {
     const boxQuestion = {
       locate: { type: 'box', instructions: 'Find the defect' },
     };
-    const missing = validateWorkflowSpec(
-      startEndWith(decisionNode({ questions: boxQuestion })),
-    );
+    const missing = validateWorkflowSpec(startEndWith(decisionNode({ questions: boxQuestion })));
     expect(missing.valid).toBe(false);
     const missingIssue = missing.issues.find((issue) => issue.code === 'schema_invalid');
     expect(missingIssue?.nodeId).toBe('judge');
@@ -343,20 +324,18 @@ describe('decision node validation and compilation', () => {
       model: { provider: 'openrouter', model: 'other-decider' },
     });
     const nodeOf = (spec: WorkflowSpec) =>
-      spec.graph.nodes.find((node) => node.id === 'judge') as NonNullable<
-        WorkflowSpec['graph']['nodes'][number]
-      >;
+      spec.graph.nodes.find((node) => node.id === 'judge') as WorkflowNode;
     expect(nodeDefinitionHash(nodeOf(base))).toBe(nodeDefinitionHash(nodeOf(relabeled)));
-    expect(
-      computeStepInputHash({ node: nodeOf(base), input: { same: true } }),
-    ).toBe(computeStepInputHash({ node: nodeOf(relabeled), input: { same: true } }));
+    expect(computeStepInputHash({ node: nodeOf(base), input: { same: true } })).toBe(
+      computeStepInputHash({ node: nodeOf(relabeled), input: { same: true } }),
+    );
     expect(workflowSpecHash(base)).not.toBe(workflowSpecHash(changedState));
     expect(workflowSpecHash(base)).not.toBe(workflowSpecHash(changedModel));
     expect(nodeDefinitionHash(nodeOf(base))).not.toBe(nodeDefinitionHash(nodeOf(changedState)));
     expect(nodeDefinitionHash(nodeOf(base))).not.toBe(nodeDefinitionHash(nodeOf(changedModel)));
-    expect(
-      computeStepInputHash({ node: nodeOf(base), input: { same: true } }),
-    ).not.toBe(computeStepInputHash({ node: nodeOf(changedState), input: { same: true } }));
+    expect(computeStepInputHash({ node: nodeOf(base), input: { same: true } })).not.toBe(
+      computeStepInputHash({ node: nodeOf(changedState), input: { same: true } }),
+    );
   });
 });
 
@@ -392,9 +371,9 @@ describe('decision preflight and estimate', () => {
     expect(
       explicitModel.warnings.some((warning) => warning.code === 'decision_model_default'),
     ).toBe(false);
-    expect(
-      explicitModel.warnings.some((warning) => warning.code === 'cost_estimate_unknown'),
-    ).toBe(true);
+    expect(explicitModel.warnings.some((warning) => warning.code === 'cost_estimate_unknown')).toBe(
+      true,
+    );
     expect(explicitModel.costUsd).toEqual({ kind: 'unknown' });
   });
 
@@ -446,9 +425,7 @@ describe('decision preflight and estimate', () => {
     expect(foreachDry.preflight.agentCalls).toEqual({ kind: 'exact', value: 0 });
     const foreachDecisionStep = foreachDry.steps.find((step) => step.nodeId === 'judge-item');
     expect(foreachDecisionStep?.executions).toEqual({ kind: 'exact', value: 3 });
-    expect(foreachDecisionStep?.pathTemplate).toBe(
-      'root/foreach:each[i]/decision:judge-item',
-    );
+    expect(foreachDecisionStep?.pathTemplate).toBe('root/foreach:each[i]/decision:judge-item');
 
     const loopSpec = specOf(
       graph(

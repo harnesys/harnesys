@@ -1,6 +1,5 @@
 import type { Logger } from '@harnesys/brix';
 import {
-  WORKFLOW_RUN_SSE_EVENT,
   type WorkflowOutcome,
   type WorkflowRunSseFrame,
   type WorkflowTerminalRunStatus,
@@ -12,13 +11,19 @@ import type { WorkflowHumanTaskRepositoryPort } from '../../domain/workflow/run/
 import {
   toWorkflowRunPublic,
   toWorkflowStepPublic,
+  type WorkflowRunRecord,
 } from '../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowRunRepositoryPort } from '../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowRuntimeEventsPort } from '../../domain/workflow/run/workflow-runtime-events.port.ts';
 import type { WorkflowStepRepositoryPort } from '../../domain/workflow/run/workflow-step-repository.port.ts';
+import {
+  flushWorkflowRunEvents,
+  type WorkflowRunSseEventSource,
+  writeResync,
+  writeSse,
+} from './workflow-run-sse.events.ts';
 
 const DEFAULT_POLL_MS = 500;
-const EVENT_BATCH = 500;
 
 export interface WorkflowRunSseStreamInput {
   orgId: string;
@@ -34,24 +39,6 @@ export interface WorkflowRunSseStreamInput {
   log: Logger;
   pollMs?: number;
   keepAliveMs?: number;
-}
-
-function writeSse(
-  controller: ReadableStreamDefaultController<Uint8Array>,
-  encoder: TextEncoder,
-  frame: WorkflowRunSseFrame,
-  id?: string,
-): void {
-  try {
-    const idLine = id === undefined ? '' : `id: ${id}\n`;
-    controller.enqueue(
-      encoder.encode(
-        `${idLine}event: ${WORKFLOW_RUN_SSE_EVENT}\ndata: ${JSON.stringify(frame)}\n\n`,
-      ),
-    );
-  } catch {
-    // stream already closed
-  }
 }
 
 function parseCursor(input: WorkflowRunSseStreamInput): number {
@@ -89,6 +76,12 @@ function outcomeOf(
 
 export function streamWorkflowRunSse(input: WorkflowRunSseStreamInput): Response {
   const encoder = new TextEncoder();
+  const source: WorkflowRunSseEventSource = {
+    encoder,
+    orgId: input.orgId,
+    runId: input.runId,
+    events: input.events,
+  };
   const pollMs = input.pollMs ?? DEFAULT_POLL_MS;
   const keepAliveMs = input.keepAliveMs ?? SSE_KEEP_ALIVE_MS;
   let keepAlive: ReturnType<typeof setInterval> | undefined;
@@ -123,6 +116,92 @@ export function streamWorkflowRunSse(input: WorkflowRunSseStreamInput): Response
         resolve();
       };
     });
+
+  async function openStream(
+    controller: ReadableStreamDefaultController<Uint8Array>,
+  ): Promise<number | null> {
+    const run = await input.runs.find(input.orgId, input.runId);
+    if (run === undefined) {
+      return null;
+    }
+    const [stepRows, tasks] = await Promise.all([
+      input.steps.listByRun(input.runId),
+      input.humanTasks.listByRun(input.orgId, input.runId),
+    ]);
+    writeSse(controller, encoder, {
+      kind: 'snapshot',
+      run: toWorkflowRunPublic(run),
+      steps: stepRows.map((step) => toWorkflowStepPublic(step)),
+      humanTasks: tasks,
+    });
+    return await syncInitialCursor(controller, parseCursor(input));
+  }
+
+  async function syncInitialCursor(
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    cursor: number,
+  ): Promise<number> {
+    const latestSeq = await input.events.latestSeq(input.runId, input.orgId);
+    if (cursor > latestSeq) {
+      writeResync(controller, source, latestSeq, 'ahead');
+      return latestSeq;
+    }
+    return await flushWorkflowRunEvents(controller, source, cursor, false);
+  }
+
+  async function finishTerminal(
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    run: WorkflowRunRecord,
+    cursor: number,
+  ): Promise<void> {
+    await flushWorkflowRunEvents(controller, source, cursor, true);
+    const status = terminalStatusOf(run.status);
+    writeSse(controller, encoder, settledFrameOf(run, status));
+  }
+
+  async function waitForNextChange(
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    cursor: number,
+  ): Promise<number | null> {
+    const current = await input.runs.find(input.orgId, input.runId);
+    if (current === undefined) {
+      return null;
+    }
+    if (isTerminalStatus(current.status)) {
+      await finishTerminal(controller, current, cursor);
+      return null;
+    }
+    if (!input.follow) {
+      return null;
+    }
+    await waitForWake();
+    if (closed) {
+      return null;
+    }
+    return await flushWorkflowRunEvents(controller, source, cursor, false);
+  }
+
+  async function followStream(
+    controller: ReadableStreamDefaultController<Uint8Array>,
+    startCursor: number,
+  ): Promise<void> {
+    let cursor = startCursor;
+    while (!closed) {
+      const next = await waitForNextChange(controller, cursor);
+      if (next === null) {
+        return;
+      }
+      cursor = next;
+    }
+  }
+
+  async function pump(controller: ReadableStreamDefaultController<Uint8Array>): Promise<void> {
+    const cursor = await openStream(controller);
+    if (cursor === null) {
+      return;
+    }
+    await followStream(controller, cursor);
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -188,129 +267,10 @@ export function streamWorkflowRunSse(input: WorkflowRunSseStreamInput): Response
       'X-Accel-Buffering': 'no',
     },
   });
-
-  async function pump(controller: ReadableStreamDefaultController<Uint8Array>): Promise<void> {
-    const run = await input.runs.find(input.orgId, input.runId);
-    if (run === undefined) {
-      return;
-    }
-    const [stepRows, tasks] = await Promise.all([
-      input.steps.listByRun(input.runId),
-      input.humanTasks.listByRun(input.orgId, input.runId),
-    ]);
-    let cursor = parseCursor(input);
-    writeSse(controller, encoder, {
-      kind: 'snapshot',
-      run: toWorkflowRunPublic(run),
-      steps: stepRows.map((step) => toWorkflowStepPublic(step)),
-      humanTasks: tasks,
-    });
-    const initialLatest = await input.events.latestSeq(input.runId, input.orgId);
-    if (cursor > initialLatest) {
-      writeSse(controller, encoder, {
-        kind: 'resync',
-        runId: input.runId,
-        latestSeq: initialLatest,
-        reason: 'ahead',
-      });
-      cursor = initialLatest;
-    } else {
-      cursor = await flushEvents(controller, cursor, false);
-    }
-    for (;;) {
-      if (closed) {
-        return;
-      }
-      const current = await input.runs.find(input.orgId, input.runId);
-      if (current === undefined) {
-        return;
-      }
-      if (isTerminalStatus(current.status)) {
-        cursor = await flushEvents(controller, cursor, true);
-        const status = terminalStatusOf(current.status);
-        writeSse(controller, encoder, settledFrameOf(current, status));
-        return;
-      }
-      if (!input.follow) {
-        return;
-      }
-      await waitForWake();
-      if (closed) {
-        return;
-      }
-      cursor = await flushEvents(controller, cursor, false);
-    }
-  }
-
-  async function flushEvents(
-    controller: ReadableStreamDefaultController<Uint8Array>,
-    startCursor: number,
-    drainRemaining: boolean,
-  ): Promise<number> {
-    let cursor = startCursor;
-    for (;;) {
-      const batch = await input.events.listAfter(input.runId, cursor, EVENT_BATCH, input.orgId);
-      const latestSeq = await input.events.latestSeq(input.runId, input.orgId);
-      if (batch.length === 0) {
-        if (cursor < latestSeq) {
-          writeSse(controller, encoder, {
-            kind: 'resync',
-            runId: input.runId,
-            latestSeq,
-            reason: 'gap',
-          });
-          return latestSeq;
-        }
-        return cursor;
-      }
-      const first = batch[0];
-      if (first !== undefined && first.seq > cursor + 1) {
-        writeSse(controller, encoder, {
-          kind: 'resync',
-          runId: input.runId,
-          latestSeq,
-          reason: 'gap',
-        });
-        return latestSeq;
-      }
-      for (const event of batch) {
-        if (event.seq !== cursor + 1 && event.seq > cursor + 1) {
-          writeSse(controller, encoder, {
-            kind: 'resync',
-            runId: input.runId,
-            latestSeq,
-            reason: 'gap',
-          });
-          return latestSeq;
-        }
-        if (event.seq <= cursor) {
-          continue;
-        }
-        writeSse(
-          controller,
-          encoder,
-          {
-            kind: 'event',
-            runId: input.runId,
-            event,
-          },
-          String(event.seq),
-        );
-        cursor = event.seq;
-      }
-      if (batch.length < EVENT_BATCH) {
-        return cursor;
-      }
-      if (drainRemaining) {
-        continue;
-      }
-      return cursor;
-    }
-  }
 }
 
 function settledFrameOf(
-  run: Parameters<typeof toWorkflowRunPublic>[0],
+  run: WorkflowRunRecord,
   status: WorkflowTerminalRunStatus,
 ): WorkflowRunSseFrame {
   return {

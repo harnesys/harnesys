@@ -101,11 +101,7 @@ function checkRawParallelBranches(
       seen.add(branch.id);
     }
     if (isRecord(branch.graph)) {
-      validateRawGraph(
-        branch.graph,
-        [...basePath, 'branches', index, 'graph'],
-        issues,
-      );
+      validateRawGraph(branch.graph, [...basePath, 'branches', index, 'graph'], issues);
     }
   }
 }

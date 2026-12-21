@@ -1,18 +1,18 @@
 import { Injectable } from '@harnesys/brix';
 import type { ActorRef } from '@harnesys/contracts';
-import type { WorkflowAmendmentRecord } from '../../../../domain/workflow/run/workflow-run.ts';
-import { WorkflowAmendmentRepositoryPort } from '../../../../domain/workflow/run/workflow-amendment-repository.port.ts';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
 import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
 import { currentTransactionScope } from '../../../../domain/persistence/transaction-context.ts';
-import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
 import { WorkflowActorRefPort } from '../../../../domain/workflow/definition/workflow-actor.port.ts';
+import { WorkflowAmendmentRepositoryPort } from '../../../../domain/workflow/run/workflow-amendment-repository.port.ts';
+import type { WorkflowAmendmentRecord } from '../../../../domain/workflow/run/workflow-run.ts';
 import { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
-import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 import {
   amendmentFromRow,
   amendmentInsertValues,
   type WorkflowAmendmentRow,
 } from './workflow-aux-sql.mapping.ts';
+import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 
 @Injectable()
 export class WorkflowAmendmentSqlRepository extends WorkflowAmendmentRepositoryPort {
@@ -80,10 +80,7 @@ export class WorkflowAmendmentSqlRepository extends WorkflowAmendmentRepositoryP
     return amendment;
   }
 
-  private async mapRow(
-    orgId: string,
-    row: WorkflowAmendmentRow,
-  ): Promise<WorkflowAmendmentRecord> {
+  private async mapRow(orgId: string, row: WorkflowAmendmentRow): Promise<WorkflowAmendmentRecord> {
     const actorId = row.created_by;
     const createdBy: ActorRef | null =
       actorId === null || this.actors === undefined

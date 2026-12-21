@@ -1,20 +1,22 @@
 import type {
   DecisionQuestion,
+  DecisionQuestionId,
   DecisionQuestions,
+  WorkflowDecisionAnswer,
   WorkflowDecisionOutput,
   WorkflowJsonSchema,
 } from '@harnesys/contracts';
 import {
+  WorkflowAgentStepPort,
   type WorkflowAgentStepStartOutcome,
   type WorkflowAgentStepStartRequest,
   type WorkflowAgentStepState,
-  WorkflowAgentStepPort,
 } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
-import {
-  type WorkflowDecisionStepRequest,
-  WorkflowDecisionStepPort,
-} from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
+import {
+  WorkflowDecisionStepPort,
+  type WorkflowDecisionStepRequest,
+} from '../../../domain/workflow/run/workflow-decision.port.ts';
 import type {
   WorkflowScriptRunInput,
   WorkflowScriptRunOutcome,
@@ -26,8 +28,12 @@ import type {
 } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
 import { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
 
+type WorkflowAgentStepStatus = WorkflowAgentStepState extends { status: infer Status }
+  ? Status
+  : never;
+
 export function agentState(
-  status: WorkflowAgentStepState['status'],
+  status: WorkflowAgentStepStatus,
   input: Partial<WorkflowAgentStepState> & Record<string, unknown> = {},
 ): WorkflowAgentStepState {
   const base = {
@@ -50,14 +56,18 @@ export class FakeAgentSteps extends WorkflowAgentStepPort {
   cancels: Array<{ orgId: string; threadId: string; runId: string }> = [];
   private readonly states = new Map<string, WorkflowAgentStepState>();
   onStart: ((request: WorkflowAgentStepStartRequest) => WorkflowAgentStepState) | null = null;
-  onInspect: ((input: { runId: string; threadId?: string }) => WorkflowAgentStepState | undefined) | null = null;
+  onInspect:
+    | ((input: { runId: string; threadId?: string }) => WorkflowAgentStepState | undefined)
+    | null = null;
   defaultOutput: unknown = { ok: true };
 
   setState(runId: string, state: WorkflowAgentStepState): void {
     this.states.set(runId, state);
   }
 
-  override async start(request: WorkflowAgentStepStartRequest): Promise<WorkflowAgentStepStartOutcome> {
+  override async start(
+    request: WorkflowAgentStepStartRequest,
+  ): Promise<WorkflowAgentStepStartOutcome> {
     this.requests.push(request);
     const fallbackRunId = `agent-run-${request.workflowRunId}-${request.attempt}`;
     const fallbackThreadId = `thread-${request.workflowRunId}-${request.attempt}`;
@@ -82,7 +92,10 @@ export class FakeAgentSteps extends WorkflowAgentStepPort {
     outputSchema?: WorkflowJsonSchema;
   }): Promise<WorkflowAgentStepState> {
     if (this.onInspect !== null) {
-      const override = this.onInspect({ runId: input.runId, ...(input.threadId === undefined ? {} : { threadId: input.threadId }) });
+      const override = this.onInspect({
+        runId: input.runId,
+        ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+      });
       if (override !== undefined) {
         this.states.set(input.runId, override);
         return override;
@@ -94,13 +107,17 @@ export class FakeAgentSteps extends WorkflowAgentStepPort {
     );
   }
 
-  override async cancel(input: { orgId: string; threadId: string; runId: string }): Promise<boolean> {
+  override async cancel(input: {
+    orgId: string;
+    threadId: string;
+    runId: string;
+  }): Promise<boolean> {
     this.cancels.push({ orgId: input.orgId, threadId: input.threadId, runId: input.runId });
     return true;
   }
 }
 
-function defaultDecisionAnswer(question: DecisionQuestion): WorkflowDecisionOutput['answers'][string] {
+function defaultDecisionAnswer(question: DecisionQuestion): WorkflowDecisionAnswer {
   switch (question.type) {
     case 'boolean':
       return { type: 'boolean', probability: 0.5 };
@@ -113,11 +130,12 @@ function defaultDecisionAnswer(question: DecisionQuestion): WorkflowDecisionOutp
   }
 }
 
-export function defaultDecisionOutput(
-  request: { questions: DecisionQuestions; model?: { provider: string; model: string } },
-): WorkflowDecisionOutput {
-  const answers: WorkflowDecisionOutput['answers'] = {};
-  const confidence: WorkflowDecisionOutput['confidence'] = {};
+export function defaultDecisionOutput(request: {
+  questions: DecisionQuestions;
+  model?: { provider: string; model: string };
+}): WorkflowDecisionOutput {
+  const answers: Record<DecisionQuestionId, WorkflowDecisionAnswer> = {};
+  const confidence: Record<DecisionQuestionId, number> = {};
   for (const [questionId, question] of Object.entries(request.questions)) {
     answers[questionId] = defaultDecisionAnswer(question);
     confidence[questionId] = 0.5;
@@ -141,9 +159,7 @@ export class FakeDecisionSteps extends WorkflowDecisionStepPort {
       ) => WorkflowDecisionOutput | Promise<WorkflowDecisionOutput>)
     | null = null;
 
-  override async evaluate(
-    request: WorkflowDecisionStepRequest,
-  ): Promise<WorkflowDecisionOutput> {
+  override async evaluate(request: WorkflowDecisionStepRequest): Promise<WorkflowDecisionOutput> {
     this.requests.push(request);
     if (this.onEvaluate !== null) {
       return await this.onEvaluate(request);
@@ -153,12 +169,16 @@ export class FakeDecisionSteps extends WorkflowDecisionStepPort {
 }
 
 export class FakeScriptExecutor extends WorkflowScriptExecutorPort {
-  preflightResult: { ok: true } | { ok: false; message: string; details?: Record<string, unknown> } = { ok: true };
+  preflightResult:
+    | { ok: true }
+    | { ok: false; message: string; details?: Record<string, unknown> } = { ok: true };
   executes: WorkflowScriptRunInput[] = [];
   cancels: Array<{ orgId: string; runId: string; stepPathKey: string; scriptRunId?: string }> = [];
   onExecute: ((input: WorkflowScriptRunInput) => WorkflowScriptRunOutcome) | null = null;
 
-  override async preflight(): Promise<{ ok: true } | { ok: false; message: string; details?: Record<string, unknown> }> {
+  override async preflight(): Promise<
+    { ok: true } | { ok: false; message: string; details?: Record<string, unknown> }
+  > {
     return this.preflightResult;
   }
 
@@ -176,14 +196,28 @@ export class FakeScriptExecutor extends WorkflowScriptExecutorPort {
     };
   }
 
-  override async cancel(input: { orgId: string; runId: string; stepPathKey: string; scriptRunId?: string }): Promise<void> {
+  override async cancel(input: {
+    orgId: string;
+    runId: string;
+    stepPathKey: string;
+    scriptRunId?: string;
+  }): Promise<void> {
     this.cancels.push(input);
   }
 }
 
 export class FakeWaitEvents extends WorkflowWaitEventPort {
   readonly cancels: Array<{ orgId: string; runId: string; stepPathKey: string }> = [];
-  private readonly waits = new Map<string, { startedAtMs: number; timeoutMs: number; matched?: unknown; matchedFlag?: boolean; timedOut?: boolean }>();
+  private readonly waits = new Map<
+    string,
+    {
+      startedAtMs: number;
+      timeoutMs: number;
+      matched?: unknown;
+      matchedFlag?: boolean;
+      timedOut?: boolean;
+    }
+  >();
 
   private key(orgId: string, runId: string, stepPathKey: string): string {
     return `${orgId}:${runId}:${stepPathKey}`;
@@ -214,7 +248,11 @@ export class FakeWaitEvents extends WorkflowWaitEventPort {
     }
   }
 
-  override async poll(input: { orgId: string; runId: string; stepPathKey: string }): Promise<WorkflowWaitEventPollResult> {
+  override async poll(input: {
+    orgId: string;
+    runId: string;
+    stepPathKey: string;
+  }): Promise<WorkflowWaitEventPollResult> {
     const entry = this.waits.get(this.key(input.orgId, input.runId, input.stepPathKey));
     if (entry === undefined) {
       return { status: 'pending' };
@@ -230,7 +268,11 @@ export class FakeWaitEvents extends WorkflowWaitEventPort {
     return { status: 'pending' };
   }
 
-  override async cancel(input: { orgId: string; runId: string; stepPathKey: string }): Promise<void> {
+  override async cancel(input: {
+    orgId: string;
+    runId: string;
+    stepPathKey: string;
+  }): Promise<void> {
     this.cancels.push(input);
     this.waits.delete(this.key(input.orgId, input.runId, input.stepPathKey));
   }
@@ -239,7 +281,13 @@ export class FakeWaitEvents extends WorkflowWaitEventPort {
 export class MemoryArtifactStore extends WorkflowArtifactStorePort {
   readonly files = new Map<string, Uint8Array>();
 
-  override async write(input: { orgId: string; runId: string; artifactId: string; contentType: string; bytes: Uint8Array }): Promise<{ storageRef: string }> {
+  override async write(input: {
+    orgId: string;
+    runId: string;
+    artifactId: string;
+    contentType: string;
+    bytes: Uint8Array;
+  }): Promise<{ storageRef: string }> {
     const storageRef = `workflows/artifacts/${input.artifactId}`;
     this.files.set(`${input.orgId}:${storageRef}`, input.bytes);
     return { storageRef };
@@ -253,4 +301,3 @@ export class MemoryArtifactStore extends WorkflowArtifactStorePort {
     this.files.delete(`${orgId}:${storageRef}`);
   }
 }
-

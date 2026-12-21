@@ -22,9 +22,9 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { AssignmentService } from './assignment.service.ts';
+import { gateRequestBlockReasonOrFallback, gatesRequested } from './board-gates.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
 import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
-import { gateRequestBlockReasonOrFallback, gatesRequested } from './board-gates.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import {
@@ -110,13 +110,7 @@ export async function applyResolvedFire(
     resolved.finalStatusKey,
   );
   const gateBlockReason = gateRequested
-    ? await gateRequestBlockReasonOrFallback(
-        deps,
-        orgId,
-        issue,
-        resolved,
-        resolved.finalStatusKey,
-      )
+    ? await gateRequestBlockReasonOrFallback(deps, orgId, issue, resolved, resolved.finalStatusKey)
     : null;
   const movingPersist: PersistIssueStatusInput = {
     ...statusPersist,

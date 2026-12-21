@@ -4,10 +4,10 @@ import { runShellProcess } from 'harnesys';
 import { WorkflowScriptRunPort } from '../../../domain/fleet/workflow-script-run.port.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import {
-  type WorkflowScriptRunInput,
-  type WorkflowScriptRunOutcome,
   WorkflowScriptExecutorPort,
   WorkflowScriptPlacementPort,
+  type WorkflowScriptRunInput,
+  type WorkflowScriptRunOutcome,
 } from '../../../domain/workflow/run/workflow-script.port.ts';
 
 const CAPTURE_LIMIT_CHARS = 1_000_000;
@@ -94,7 +94,11 @@ export class HybridWorkflowScriptExecutor extends WorkflowScriptExecutorPort {
         return await this.runLocal(input, accepted.cwd, controller.signal);
       }
       const scriptId = this.clock.newId();
-      this.active.set(key, { controller, placement: { kind: 'remote', nodeId: accepted.nodeId }, scriptId });
+      this.active.set(key, {
+        controller,
+        placement: { kind: 'remote', nodeId: accepted.nodeId },
+        scriptId,
+      });
       return await this.runRemote(input, accepted, scriptId, controller.signal);
     } finally {
       unlink();

@@ -1,11 +1,11 @@
 import type {
   WorkflowAmendmentRecord,
   WorkflowArtifactRecord,
+  WorkflowAttemptRecord,
   WorkflowEventRecord,
   WorkflowHumanTaskRecord,
   WorkflowRunRecord,
   WorkflowStepRecord,
-  WorkflowAttemptRecord,
 } from '../../../../domain/workflow/run/workflow-run.ts';
 
 export function cloneValue<T>(value: T): T {

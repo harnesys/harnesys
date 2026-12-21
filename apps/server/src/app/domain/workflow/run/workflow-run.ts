@@ -1,13 +1,16 @@
 import type {
+  ActorRef,
   WorkflowAmendment,
   WorkflowArtifact,
   WorkflowAttempt,
   WorkflowBudget,
   WorkflowEvent,
   WorkflowHumanTask,
+  WorkflowNodeType,
   WorkflowOutcome,
   WorkflowRun,
   WorkflowRunError,
+  WorkflowRunErrorCode,
   WorkflowRunOrigin,
   WorkflowRunOriginRef,
   WorkflowRunStatus,
@@ -17,14 +20,13 @@ import type {
   WorkflowStopReason,
 } from '@harnesys/contracts';
 import { isTerminalWorkflowRunStatus } from '@harnesys/contracts';
-import type { ActorRef } from '@harnesys/contracts';
 
-export type WorkflowRunDefinitionRef = {
+export interface WorkflowRunDefinitionRef {
   id: string;
   orgId: string;
   definitionId: string;
   versionId: string;
-};
+}
 
 export interface WorkflowRunRecord {
   id: string;
@@ -140,7 +142,7 @@ export interface WorkflowStepRecord {
   runId: string;
   pathKey: string;
   nodeId: string;
-  nodeType: WorkflowStep['nodeType'];
+  nodeType: WorkflowNodeType;
   status: WorkflowStepStatus;
   currentAttempt: number;
   inputHash: string;
@@ -245,7 +247,7 @@ export function toWorkflowRunPublic(record: WorkflowRunRecord): WorkflowRun {
     parentStepPath: record.parentStepPath,
     idempotencyKey: record.idempotencyKey,
     stopReason: record.stopReason,
-    errorCode: record.errorCode as WorkflowRun['errorCode'],
+    errorCode: record.errorCode as WorkflowRunErrorCode | null,
     error: record.error,
     waitingReason: record.waitingReason,
     createdAt: record.createdAt,

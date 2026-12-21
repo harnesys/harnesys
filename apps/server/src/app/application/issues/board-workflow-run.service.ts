@@ -15,24 +15,25 @@ import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { IssueWorkflowRun } from '../../domain/issue/issue-workflow-run.ts';
 import { IssueWorkflowRunRepositoryPort } from '../../domain/issue/issue-workflow-run-repository.port.ts';
+import type { WorkflowBoardRunSettledEvent } from '../../domain/issue/workflow-board.port.ts';
 import {
   WorkflowBoardStartPort,
   WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';
-import type { WorkflowBoardRunSettledEvent, WorkflowBoardRunState } from '../../domain/issue/workflow-board.port.ts';
-import { postBoardWorkflowComment } from './board-workflow-comment-writer.ts';
 import {
   hasActiveWorkflowGateFor,
   workflowGateBlockReasonFor,
 } from './board-workflow-gate-rules.ts';
-import { boardWorkflowInputs, cardWorkflowInputs } from './board-workflow-inputs.ts';
+import { cardWorkflowInputs } from './board-workflow-inputs.ts';
+import { cancelBoardWorkflowsForIssue } from './board-workflow-run-cancellation.ts';
+import type { BoardWorkflowRunRuntime } from './board-workflow-run-runtime.ts';
 import {
-  isTerminalWorkflowRunStatus,
-  settlePatchFromState,
-  workflowCancelledSettlePatch,
-  workflowFailedSettlePatch,
-} from './board-workflow-settlement.ts';
+  failPendingBoardWorkflowStart,
+  settleBoardWorkflowRun,
+  startBoardRuleRun,
+} from './board-workflow-run-starter.ts';
 import { BoardWorkflowSettleBus } from './board-workflow-settle-bus.ts';
+import { isTerminalWorkflowRunStatus } from './board-workflow-settlement.ts';
 
 export interface BoardWorkflowRequest {
   ruleId: string;
@@ -77,29 +78,6 @@ export interface CancelBoardWorkflowsInput {
 
 const CARD_STEP = 'card';
 
-function errorCodeOf(error: unknown): string | null {
-  if (typeof error !== 'object' || error === null) {
-    return null;
-  }
-  const details = 'details' in error ? (error as { details?: unknown }).details : undefined;
-  if (typeof details === 'object' && details !== null && 'code' in details) {
-    const code = (details as { code?: unknown }).code;
-    if (typeof code === 'string' && code.length > 0) {
-      return code;
-    }
-  }
-  const errorCode = 'errorCode' in error ? (error as { errorCode?: unknown }).errorCode : undefined;
-  return typeof errorCode === 'string' && errorCode.length > 0 ? errorCode : null;
-}
-
-function workflowStartFailureReason(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const code = errorCodeOf(error);
-  return code === null
-    ? `workflow start failed: ${message}`
-    : `workflow start failed (${code}): ${message}`;
-}
-
 @Injectable()
 export class BoardWorkflowRunService implements ModuleDestroyHook {
   private readonly logger: Logger;
@@ -135,13 +113,21 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
     const seenSteps = new Set(active.map((run) => run.step));
     const now = new Date().toISOString();
     const token = input.sourceToken ?? randomUUID();
+    const runtime = this.runtime();
     const started: IssueWorkflowRun[] = [];
     for (const request of input.requests) {
       if (seenSteps.has(request.step)) {
         continue;
       }
       try {
-        const row = await this.startRuleRun(input.orgId, current, input.board, request, token, now);
+        const row = await startBoardRuleRun(runtime, {
+          orgId: input.orgId,
+          issue: current,
+          board: input.board,
+          request,
+          token,
+          now,
+        });
         if (row !== undefined) {
           seenSteps.add(request.step);
           started.push(row);
@@ -209,13 +195,15 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
       updatedAt: now,
     });
     if (isTerminalWorkflowRunStatus(started.run.status)) {
-      const settled = await this.settleFromRun(orgId, row, started.run, issue);
+      const settled = await settleBoardWorkflowRun(this.runtime(), orgId, row, started.run, issue);
       return { run: started.run, issueRun: settled ?? row };
     }
     return { run: started.run, issueRun: row };
   }
 
-  async handleRunSettled(event: WorkflowBoardRunSettledEvent): Promise<IssueWorkflowRun | undefined> {
+  async handleRunSettled(
+    event: WorkflowBoardRunSettledEvent,
+  ): Promise<IssueWorkflowRun | undefined> {
     const row = await this.runs.findByRunId(event.orgId, event.runId);
     if (row === undefined || row.status !== 'running') {
       return undefined;
@@ -223,7 +211,7 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
     if (!isTerminalWorkflowRunStatus(event.run.status)) {
       return undefined;
     }
-    return await this.settleFromRun(event.orgId, row, event.run);
+    return await settleBoardWorkflowRun(this.runtime(), event.orgId, row, event.run);
   }
 
   async hasActiveGate(orgId: string, issueId: string, statusKey?: string): Promise<boolean> {
@@ -243,50 +231,7 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
     issueId: string,
     input: CancelBoardWorkflowsInput = {},
   ): Promise<void> {
-    const activeRows = await this.runs.listActive(orgId, issueId).catch(() => []);
-    const rows = activeRows.filter(
-      (run) => input.phase === undefined || run.phase === input.phase,
-    );
-    if (rows.length === 0) {
-      return;
-    }
-    const reason = input.reason ?? 'cancelled';
-    const now = new Date().toISOString();
-    for (const row of rows) {
-      try {
-        await this.workflows.cancel?.({ orgId, runId: row.runId, reason });
-      } catch (error) {
-        this.logger.warn(
-          {
-            orgId,
-            issueId,
-            runId: row.runId,
-            error: error instanceof Error ? error.message : String(error),
-          },
-          'board workflow could not be cancelled in the workflow runtime',
-        );
-      }
-      const settled = await this.runs
-        .settle(orgId, row.id, workflowCancelledSettlePatch(reason, now))
-        .catch(() => undefined);
-      if (settled !== undefined) {
-        await postBoardWorkflowComment({
-          orgId,
-          run: settled,
-          issues: this.issues,
-          comments: this.comments,
-          events: this.events,
-          logger: this.logger,
-        });
-        if (input.discard === true) {
-          await this.runs.markHandled(orgId, row.id, now).catch(() => {});
-        } else if (!this.shuttingDown) {
-          this.bus.emit(orgId, settled);
-        }
-      } else if (input.discard === true) {
-        await this.runs.markHandled(orgId, row.id, now).catch(() => {});
-      }
-    }
+    await cancelBoardWorkflowsForIssue(this.runtime(), orgId, issueId, input);
   }
 
   /**
@@ -308,7 +253,7 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
         if (run === null || !isTerminalWorkflowRunStatus(run.status)) {
           continue;
         }
-        const settled = await this.settleFromRun(orgId, row, run);
+        const settled = await settleBoardWorkflowRun(this.runtime(), orgId, row, run);
         if (settled !== undefined) {
           reconciled.push(settled);
         }
@@ -336,164 +281,6 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
     await this.drain();
   }
 
-  private track<T>(promise: Promise<T>): Promise<T> {
-    this.inFlight.add(promise);
-    void promise.finally(() => this.inFlight.delete(promise));
-    return promise;
-  }
-
-  private async startRuleRun(
-    orgId: string,
-    issue: IssueRecord,
-    board: Pick<IssueBoardRecord, 'id' | 'name'>,
-    request: BoardWorkflowRequest,
-    token: string,
-    now: string,
-  ): Promise<IssueWorkflowRun | undefined> {
-    const idempotencyKey = `${token}:${request.ruleId}:${request.step}`;
-    return await this.track(
-      (async () => {
-        const version = await this.definitions.resolvePublished({
-          orgId,
-          workflowId: request.workflowId,
-          ...(request.workflowVersion === undefined
-            ? {}
-            : { versionNumber: request.workflowVersion }),
-        });
-        if (version === undefined) {
-          const reason =
-            request.workflowVersion === undefined
-              ? `workflow ${request.workflowId} has no published version`
-              : `workflow ${request.workflowId} version ${request.workflowVersion} is not published`;
-          return await this.failPendingStart({
-            orgId,
-            issue,
-            board,
-            request,
-            sourceToken: token,
-            reason,
-          });
-        }
-        let started: Awaited<ReturnType<WorkflowBoardStartPort['start']>>;
-        try {
-          started = await this.workflows.start({
-            orgId,
-            workflowId: request.workflowId,
-            workflowVersionId: version.versionId,
-            workflowVersion: version.versionNumber,
-            inputs: boardWorkflowInputs(issue, request.args),
-            origin: 'board_rule',
-            originRef: {
-              boardId: board.id,
-              issueId: issue.id,
-              ruleId: request.ruleId,
-              step: request.step,
-              triggerKind: 'workflow_settled',
-            },
-            idempotencyKey,
-            initiator: null,
-            // Board rules are owner-configured automation; preflight confirmation is implied.
-            confirm: true,
-            comment: request.comment,
-          });
-        } catch (error) {
-          return await this.failPendingStart({
-            orgId,
-            issue,
-            board,
-            request,
-            sourceToken: token,
-            reason: workflowStartFailureReason(error),
-          });
-        }
-        let row: IssueWorkflowRun;
-        try {
-          row = await this.runs.insert({
-          id: randomUUID(),
-          orgId,
-          boardId: board.id,
-          issueId: issue.id,
-          ruleId: request.ruleId,
-          step: request.step,
-          phase: request.phase,
-          workflowId: request.workflowId,
-            workflowVersionId: started.run.versionId,
-            workflowVersion: started.run.versionNumber ?? version.versionNumber,
-            workflowName: started.run.definitionName ?? version.name,
-            runId: started.run.id,
-            requestedStatus: issue.statusKey,
-            idempotencyKey,
-            comment: request.comment,
-            verdicts: [...request.verdicts],
-            createdAt: now,
-            updatedAt: now,
-          });
-        } catch (error) {
-          await this.workflows
-            .cancel?.({ orgId, runId: started.run.id, reason: 'duplicate active board step' })
-            .catch(() => {});
-          throw error;
-        }
-        if (isTerminalWorkflowRunStatus(started.run.status)) {
-          return (await this.settleFromRun(orgId, row, started.run, issue)) ?? row;
-        }
-        return row;
-      })(),
-    );
-  }
-
-  private async settleFromRun(
-    orgId: string,
-    row: IssueWorkflowRun,
-    run: WorkflowRun,
-    knownIssue?: IssueRecord,
-  ): Promise<IssueWorkflowRun | undefined> {
-    const state: WorkflowBoardRunState = {
-      runId: run.id,
-      status: run.status,
-      outcome: run.outcome ?? null,
-      verdict: run.verdict ?? null,
-      result: run.outputs ?? null,
-      error: run.error?.message ?? null,
-    };
-    const now = new Date().toISOString();
-    let settled: IssueWorkflowRun | undefined;
-    try {
-      settled = await this.runs.settle(
-        orgId,
-        row.id,
-        settlePatchFromState(state, row.verdicts, now),
-      );
-    } catch (error) {
-      this.logger.warn(
-        {
-          orgId,
-          issueId: row.issueId,
-          step: row.step,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        'board workflow settle could not be stored',
-      );
-      return undefined;
-    }
-    if (settled === undefined) {
-      return undefined;
-    }
-    await postBoardWorkflowComment({
-      orgId,
-      run: settled,
-      ...(knownIssue === undefined ? {} : { knownIssue }),
-      issues: this.issues,
-      comments: this.comments,
-      events: this.events,
-      logger: this.logger,
-    });
-    if (!this.shuttingDown) {
-      this.bus.emit(orgId, settled);
-    }
-    return settled;
-  }
-
   async failPendingStart(input: {
     orgId: string;
     issue: IssueRecord;
@@ -502,50 +289,28 @@ export class BoardWorkflowRunService implements ModuleDestroyHook {
     sourceToken?: string;
     reason: string;
   }): Promise<IssueWorkflowRun | undefined> {
-    const now = new Date().toISOString();
-    const token = input.sourceToken ?? randomUUID();
-    try {
-      const row = await this.runs.insert({
-        id: randomUUID(),
-        orgId: input.orgId,
-        boardId: input.board.id,
-        issueId: input.issue.id,
-        ruleId: input.request.ruleId,
-        step: input.request.step,
-        phase: input.request.phase,
-        workflowId: input.request.workflowId,
-        workflowVersionId: input.request.workflowId,
-        workflowVersion: input.request.workflowVersion ?? null,
-        workflowName: null,
-        runId: randomUUID(),
-        requestedStatus: input.issue.statusKey,
-        idempotencyKey: `${token}:${input.request.ruleId}:${input.request.step}`,
-        comment: input.request.comment,
-        verdicts: [...input.request.verdicts],
-        createdAt: now,
-        updatedAt: now,
-      });
-      const settled = await this.runs.settle(
-        input.orgId,
-        row.id,
-        workflowFailedSettlePatch(input.reason, now),
-      );
-      if (settled !== undefined && !this.shuttingDown) {
-        this.bus.emit(input.orgId, settled);
-      }
-      return settled;
-    } catch (error) {
-      this.logger.warn(
-        {
-          orgId: input.orgId,
-          issueId: input.issue.id,
-          step: input.request.step,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        'board workflow failure row could not be stored',
-      );
-      return undefined;
-    }
+    return await failPendingBoardWorkflowStart(this.runtime(), input);
+  }
+
+  private runtime(): BoardWorkflowRunRuntime {
+    return {
+      runs: this.runs,
+      issues: this.issues,
+      comments: this.comments,
+      events: this.events,
+      bus: this.bus,
+      workflows: this.workflows,
+      definitions: this.definitions,
+      logger: this.logger,
+      isShuttingDown: () => this.shuttingDown,
+      track: (promise) => this.track(promise),
+    };
+  }
+
+  private track<T>(promise: Promise<T>): Promise<T> {
+    this.inFlight.add(promise);
+    void promise.finally(() => this.inFlight.delete(promise));
+    return promise;
   }
 }
 

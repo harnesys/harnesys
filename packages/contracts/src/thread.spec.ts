@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { CreateDirectThreadBodySchema } from './thread-body.ts';
 import {
+  type CreateThreadBody,
   CreateThreadBodySchema,
+  type CreateThreadKind,
   CreateThreadKindSchema,
   ThreadKindSchema,
   ThreadSummarySchema,
-  type CreateThreadBody,
-  type CreateThreadKind,
 } from './thread.ts';
+import { CreateDirectThreadBodySchema } from './thread-body.ts';
 
 const THREAD_ID = '11111111-1111-4111-8111-111111111111';
 const ORG_ID = '44444444-4444-4444-8444-444444444444';

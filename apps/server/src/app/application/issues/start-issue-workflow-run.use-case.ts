@@ -1,7 +1,9 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { StartIssueWorkflowRunBody, WorkflowRun } from '@harnesys/contracts';
-import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { toActorRef } from '../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import {
   IssueArchivedException,
@@ -12,8 +14,6 @@ import {
 } from '../../domain/issue/issue.error.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
-import { authorize } from '../../domain/identity/authorize.ts';
-import type { Principal } from '../../domain/identity/principal.ts';
 import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 
 export interface StartIssueWorkflowRunRequest {
@@ -80,15 +80,17 @@ export class StartIssueWorkflowRunUseCase {
           workflowId: body.workflowId,
           versionId: body.versionId,
         })) ??
-        (await this.definitions.resolvePublished({
-          orgId,
-          workflowId: body.workflowId,
-        }).then(async (active) => {
-          if (active?.versionId !== body.versionId) {
-            return undefined;
-          }
-          return active;
-        }));
+        (await this.definitions
+          .resolvePublished({
+            orgId,
+            workflowId: body.workflowId,
+          })
+          .then(async (active) => {
+            if (active?.versionId !== body.versionId) {
+              return undefined;
+            }
+            return active;
+          }));
       if (version === undefined) {
         throw new IssueValidationException(
           `workflow ${body.workflowId} version ${body.versionId} is not a published version; publish it or omit versionId to use the active version`,

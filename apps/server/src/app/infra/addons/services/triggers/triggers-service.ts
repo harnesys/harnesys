@@ -165,7 +165,9 @@ export class TriggersHostService implements HostServiceModule {
       return {
         kind: 'workflow',
         workflowId: target.workflowId,
-        ...(target.workflowVersion === undefined ? {} : { workflowVersion: target.workflowVersion }),
+        ...(target.workflowVersion === undefined
+          ? {}
+          : { workflowVersion: target.workflowVersion }),
         ...(target.args === undefined ? {} : { args: target.args }),
       };
     }

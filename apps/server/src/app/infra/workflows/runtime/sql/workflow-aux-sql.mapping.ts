@@ -1,29 +1,31 @@
 import type {
   ActorRef,
   WorkflowAmendmentPatchOp,
+  WorkflowEventType,
+  WorkflowHumanAssignee,
+  WorkflowHumanTaskKind,
+  WorkflowHumanTaskPayload,
   WorkflowHumanTaskResponse,
   WorkflowHumanTaskStatus,
-  WorkflowHumanTaskKind,
-  WorkflowHumanAssignee,
   WorkflowJsonSchema,
-  WorkflowSpec,
   WorkflowOutcome,
+  WorkflowSpec,
   WorkflowStopReason,
 } from '@harnesys/contracts';
 import type { Selectable, Updateable } from 'kysely';
-import type {
-  WorkflowArtifactsTable,
-  WorkflowEventsTable,
-  WorkflowHumanTasksTable,
-  WorkflowRunAmendmentsTable,
-} from '../../../persistence/schema/org-db.workflows.ts';
+import type { WorkflowHumanTaskPatch } from '../../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import type {
   WorkflowAmendmentRecord,
   WorkflowArtifactRecord,
   WorkflowEventRecord,
   WorkflowHumanTaskRecord,
 } from '../../../../domain/workflow/run/workflow-run.ts';
-import type { WorkflowHumanTaskPatch } from '../../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import type {
+  WorkflowArtifactsTable,
+  WorkflowEventsTable,
+  WorkflowHumanTasksTable,
+  WorkflowRunAmendmentsTable,
+} from '../../../persistence/schema/org-db.workflows.ts';
 import { parseJsonColumn } from './workflow-sql.mapping.ts';
 
 export type WorkflowAmendmentRow = Selectable<WorkflowRunAmendmentsTable>;
@@ -60,10 +62,7 @@ export function amendmentFromRow(
   };
 }
 
-export function amendmentInsertValues(
-  record: WorkflowAmendmentRecord,
-  orgId: string,
-) {
+export function amendmentInsertValues(record: WorkflowAmendmentRecord, orgId: string) {
   return {
     id: record.id,
     org_id: orgId,
@@ -82,13 +81,18 @@ export function humanTaskFromRow(
   row: WorkflowHumanTaskRow,
   respondedBy: ActorRef | null,
 ): WorkflowHumanTaskRecord {
-  const schemaRaw = row.schema_json === null ? null : (parseJsonColumn(row.schema_json) as WorkflowJsonSchema | null);
-  const assignee = row.assignee_json === null
-    ? undefined
-    : (parseJsonColumn(row.assignee_json) as WorkflowHumanAssignee | null);
-  const response = row.response_json === null
-    ? null
-    : (parseJsonColumn(row.response_json) as WorkflowHumanTaskResponse | null);
+  const schemaRaw =
+    row.schema_json === null
+      ? null
+      : (parseJsonColumn(row.schema_json) as WorkflowJsonSchema | null);
+  const assignee =
+    row.assignee_json === null
+      ? undefined
+      : (parseJsonColumn(row.assignee_json) as WorkflowHumanAssignee | null);
+  const response =
+    row.response_json === null
+      ? null
+      : (parseJsonColumn(row.response_json) as WorkflowHumanTaskResponse | null);
   return {
     id: row.id,
     orgId: row.org_id,
@@ -97,7 +101,7 @@ export function humanTaskFromRow(
     ...(row.path_key === null ? {} : { pathKey: row.path_key }),
     kind: row.kind as WorkflowHumanTaskKind,
     ...(schemaRaw === null ? {} : { schema: schemaRaw }),
-    payload: parseJsonColumn(row.payload_json) as WorkflowHumanTaskRecord['payload'],
+    payload: parseJsonColumn(row.payload_json) as WorkflowHumanTaskPayload,
     ...(assignee === undefined ? {} : { assignee }),
     status: row.status as WorkflowHumanTaskStatus,
     response,
@@ -132,11 +136,21 @@ export function humanTaskPatchValues(
   patch: WorkflowHumanTaskPatch,
 ): Updateable<WorkflowHumanTasksTable> {
   const values: Updateable<WorkflowHumanTasksTable> = {};
-  if ('status' in patch && patch.status !== undefined) values.status = patch.status;
-  if ('response' in patch) values.response_json = encodeNullable(patch.response ?? null);
-  if ('respondedBy' in patch) values.responded_by = patch.respondedBy?.id ?? null;
-  if ('answeredAt' in patch) values.answered_at = patch.answeredAt ?? null;
-  if ('deadlineAt' in patch) values.deadline_at = patch.deadlineAt ?? null;
+  if ('status' in patch && patch.status !== undefined) {
+    values.status = patch.status;
+  }
+  if ('response' in patch) {
+    values.response_json = encodeNullable(patch.response ?? null);
+  }
+  if ('respondedBy' in patch) {
+    values.responded_by = patch.respondedBy?.id ?? null;
+  }
+  if ('answeredAt' in patch) {
+    values.answered_at = patch.answeredAt ?? null;
+  }
+  if ('deadlineAt' in patch) {
+    values.deadline_at = patch.deadlineAt ?? null;
+  }
   return values;
 }
 
@@ -177,7 +191,7 @@ export function eventFromRow(row: WorkflowEventRow): WorkflowEventRecord {
     id: row.id,
     runId: row.run_id,
     seq: Number(row.seq),
-    type: row.type as WorkflowEventRecord['type'],
+    type: row.type as WorkflowEventType,
     payload: parseJsonColumn(row.payload_json),
     createdAt: row.created_at,
   };

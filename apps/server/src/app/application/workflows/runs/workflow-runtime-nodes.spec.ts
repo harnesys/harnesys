@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { ActorRef, WorkflowNode } from '@harnesys/contracts';
-import { WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
+import type { ActorRef } from '@harnesys/contracts';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+import { edge, endNode, makeSpec, startNode, WORKFLOW_ID } from './workflow-spec.fixtures.ts';
 
 describe('workflow runtime nodes', () => {
   test('human step waits durably, notifies and resumes after response', async () => {
@@ -30,22 +30,30 @@ describe('workflow runtime nodes', () => {
     expect((await h.run(run.id)).status).toBe('waiting');
     const tasks = await h.tasks(run.id);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]).toMatchObject({ kind: 'approval', status: 'pending', pathKey: 'root/human:approve' });
+    const task = tasks[0];
+    if (task === undefined) {
+      throw new Error('expected a human task');
+    }
+    expect(tasks[0]).toMatchObject({
+      kind: 'approval',
+      status: 'pending',
+      pathKey: 'root/human:approve',
+    });
     expect(h.sinkCalls[0]).toMatchObject({
       title: 'Ship it?',
       recipientActorIds: [h.actor.id],
       sourceKind: 'workflow_run',
       sourceId: run.id,
-      dedupeKey: `workflow-human:${run.id}:${tasks[0]?.id}`,
+      dedupeKey: `workflow-human:${run.id}:${task.id}`,
     });
     expect(h.sinkCalls[0]?.fields).toEqual([
       { label: 'Run', value: run.id },
       { label: 'Workflow', value: WORKFLOW_ID },
-      { label: 'Task', value: tasks[0]!.id },
+      { label: 'Task', value: task.id },
     ]);
     const answered = await h.respondHumanTask.execute({
       orgId: h.orgId,
-      taskId: tasks[0]!.id,
+      taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved', note: 'lgtm' } },
       principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
     });
@@ -144,18 +152,22 @@ describe('workflow runtime nodes', () => {
     await h.driveUntil(async () => (await h.run(run.id)).status === 'waiting');
     const tasks = await h.tasks(run.id);
     expect(tasks).toHaveLength(1);
+    const task = tasks[0];
+    if (task === undefined) {
+      throw new Error('expected a human task');
+    }
     const call = h.sinkCalls.find((entry) => entry.title === 'Approve spend?');
     expect(call?.recipientActorIds).toEqual([h.actor.id]);
     expect(call?.recipientActorIds).not.toContain(agentRef.id);
     expect(call).toMatchObject({
       sourceKind: 'workflow_run',
       sourceId: run.id,
-      dedupeKey: `workflow-human:${run.id}:${tasks[0]?.id}`,
+      dedupeKey: `workflow-human:${run.id}:${task.id}`,
     });
     expect(call?.fields).toEqual([
       { label: 'Run', value: run.id },
       { label: 'Workflow', value: WORKFLOW_ID },
-      { label: 'Task', value: tasks[0]!.id },
+      { label: 'Task', value: task.id },
     ]);
   });
 

@@ -7,9 +7,9 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCwIcon, SearchIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { VirtualList, WorkflowRunStatusBadge } from '@/features/workflows/common';
 import { applyWorkflowRunsWatchFrame } from '@/features/workflows/library/model/workflow-watch';
-import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { watchWorkflowRuns, workflowRunsQuery } from '@/shared/api/workflows';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { cn } from '@/shared/lib/utils';

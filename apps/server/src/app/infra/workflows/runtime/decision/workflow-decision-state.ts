@@ -2,12 +2,19 @@ import type { Experimental_DecisionStatePart, JSONValue } from 'ai';
 import { DECISION_IMAGE_MEDIA_TYPES, type DecisionState } from 'harnesys';
 import { WorkflowDecisionStepError } from '../../../../domain/workflow/run/workflow-decision.port.ts';
 
+type DecisionImageMediaType = (typeof DECISION_IMAGE_MEDIA_TYPES)[number];
+
 export interface DecodedDecisionImage {
-  mediaType: (typeof DECISION_IMAGE_MEDIA_TYPES)[number];
+  mediaType: DecisionImageMediaType;
   bytes: Uint8Array;
 }
 
 const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
+const DECISION_IMAGE_MEDIA_TYPE_SET: ReadonlySet<string> = new Set(DECISION_IMAGE_MEDIA_TYPES);
+
+function isDecisionImageMediaType(value: string): value is DecisionImageMediaType {
+  return DECISION_IMAGE_MEDIA_TYPE_SET.has(value);
+}
 
 export function decodeDecisionImageDataUrl(entry: string): DecodedDecisionImage {
   const match = /^data:([^;,]+);base64,(.*)$/s.exec(entry);
@@ -20,7 +27,7 @@ export function decodeDecisionImageDataUrl(entry: string): DecodedDecisionImage 
     );
   }
   const normalized = mediaType.toLowerCase();
-  if (!(DECISION_IMAGE_MEDIA_TYPES as readonly string[]).includes(normalized)) {
+  if (!isDecisionImageMediaType(normalized)) {
     throw new WorkflowDecisionStepError(
       'decision_failed',
       `unsupported decision image type ${mediaType}: decisions accept ${DECISION_IMAGE_MEDIA_TYPES.join(' or ')}`,
@@ -35,7 +42,7 @@ export function decodeDecisionImageDataUrl(entry: string): DecodedDecisionImage 
     );
   }
   return {
-    mediaType: normalized as DecodedDecisionImage['mediaType'],
+    mediaType: normalized,
     bytes: new Uint8Array(Buffer.from(payload, 'base64')),
   };
 }
@@ -55,7 +62,7 @@ export function buildWorkflowDecisionState(
 ): DecisionState {
   const decodedImages = (images ?? []).map((image) => clonePartOfImage(image));
   if (decodedImages.length === 0 && (typeof state === 'string' || isPlainObject(state))) {
-    return state as unknown as DecisionState;
+    return state as DecisionState;
   }
   const parts: Experimental_DecisionStatePart[] = [];
   if (typeof state === 'string') {
@@ -64,7 +71,7 @@ export function buildWorkflowDecisionState(
     parts.push({ type: 'json', value: state as JSONValue });
   }
   parts.push(...decodedImages);
-  return parts as unknown as DecisionState;
+  return parts;
 }
 
 function clonePartOfImage(image: string): Experimental_DecisionStatePart {

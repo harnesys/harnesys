@@ -31,14 +31,15 @@ import type { SourceRegistryPort } from '../../domain/source/source-registry.por
 import { resolveEffectiveProfile } from '../execution-profile/resolve-effective-profile.ts';
 import { applyResolvedWakes } from './apply-resolved-wakes.ts';
 import type { AssignmentService } from './assignment.service.ts';
+import { gateRequestBlockReasonOrFallback, gatesRequested } from './board-gates.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
 import { scheduleResolvedScripts } from './board-script-schedule.ts';
 import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { scheduleResolvedWorkflows } from './board-workflow-schedule.ts';
-import { gateRequestBlockReasonOrFallback, gatesRequested } from './board-gates.ts';
 import type { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { fireSuppressionForBlockers, openBlockerRefs } from './issue-fire-blockers.ts';
+import { notifyRuleTargets } from './issue-rule-fire-notify.ts';
 import { warnBoardRuleStop } from './issue-rule-fire-warn.ts';
 import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
 import { type PersistRuleAssignment, persistRuleOutcome } from './persist-rule-outcome.ts';
@@ -110,13 +111,7 @@ export async function fireIssueRules(
     resolved.finalStatusKey,
   );
   const gateBlockReason = gateRequested
-    ? await gateRequestBlockReasonOrFallback(
-        deps,
-        orgId,
-        issue,
-        resolved,
-        resolved.finalStatusKey,
-      )
+    ? await gateRequestBlockReasonOrFallback(deps, orgId, issue, resolved, resolved.finalStatusKey)
     : null;
   const dispatch =
     agentId !== null &&
@@ -332,36 +327,4 @@ function persistedAssignment(resolved: ResolvedFire): PersistRuleAssignment | un
     return undefined;
   }
   return { target: resolved.assignment.target, actorId: resolved.assignment.actorId };
-}
-
-async function notifyRuleTargets(
-  deps: IssueRuleFireDeps,
-  orgId: string,
-  issue: IssueRecord,
-  board: IssueBoardRecord,
-  resolved: ResolvedFire,
-): Promise<void> {
-  if (resolved.notifications.length === 0) {
-    return;
-  }
-  try {
-    for (const notification of resolved.notifications) {
-      deps.events.emit(orgId, {
-        type: 'rule-notification',
-        boardId: board.id,
-        issueId: issue.id,
-        text: notification.text,
-      });
-    }
-    await deps.ruleNotifier.deliver(orgId, issue, board, resolved.notifications);
-  } catch (error) {
-    deps.log.warn(
-      {
-        orgId,
-        issueId: issue.id,
-        error: error instanceof Error ? error.message : String(error),
-      },
-      'rule notification failed after rule outcome persisted',
-    );
-  }
 }

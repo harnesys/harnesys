@@ -1,5 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import type { BoardRuleInput, WorkflowCapabilities, WorkflowSpec } from '@harnesys/contracts';
+import type {
+  BoardRuleInput,
+  RuleAction,
+  RuleTrigger,
+  WorkflowCapabilities,
+  WorkflowJsonSchema,
+  WorkflowSpec,
+} from '@harnesys/contracts';
 import { RuleValidationException } from '../../domain/issue/board.error.ts';
 import type { PublishedWorkflowVersion } from '../../domain/issue/workflow-board.port.ts';
 import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
@@ -11,7 +18,7 @@ import {
 const ORG = 'org-1';
 const WORKFLOW_ID = '99999999-9999-4999-8999-999999999999';
 
-function version(outputSchema: unknown = {}): PublishedWorkflowVersion {
+function version(outputSchema: WorkflowJsonSchema = {}): PublishedWorkflowVersion {
   return {
     workflowId: WORKFLOW_ID,
     versionId: '88888888-8888-4888-8888-888888888888',
@@ -27,7 +34,7 @@ function version(outputSchema: unknown = {}): PublishedWorkflowVersion {
       phases: [],
       graph: { nodes: [], edges: [] },
     } as WorkflowSpec,
-    outputSchema: outputSchema as PublishedWorkflowVersion['outputSchema'],
+    outputSchema,
     capabilities: {} as WorkflowCapabilities,
     contentHash: 'hash',
     publishedAt: '2026-12-03T00:00:00.000Z',
@@ -35,7 +42,10 @@ function version(outputSchema: unknown = {}): PublishedWorkflowVersion {
 }
 
 class FakeLookup extends WorkflowDefinitionLookupPort {
-  constructor(private readonly found: PublishedWorkflowVersion | undefined, private readonly exists = true) {
+  constructor(
+    private readonly found: PublishedWorkflowVersion | undefined,
+    private readonly exists = true,
+  ) {
     super();
   }
 
@@ -59,7 +69,7 @@ function ports(lookup: WorkflowDefinitionLookupPort): BoardRuleValidationPorts {
   };
 }
 
-function rule(actions: BoardRuleInput['actions'], trigger: BoardRuleInput['trigger']): BoardRuleInput {
+function rule(actions: RuleAction[], trigger: RuleTrigger): BoardRuleInput {
   return { trigger, conditions: [], guards: [], actions, position: 0, enabled: true };
 }
 
@@ -169,10 +179,12 @@ describe('run_workflow rule validation', () => {
         ports(new FakeLookup(version())),
         ORG,
         new Set(['review']),
-        rule(
-          [{ type: 'set_status', statusKey: 'review' }],
-          { type: 'workflow_settled', step: 'audit', outcomes: ['completed'], statusKey: 'gone' },
-        ),
+        rule([{ type: 'set_status', statusKey: 'review' }], {
+          type: 'workflow_settled',
+          step: 'audit',
+          outcomes: ['completed'],
+          statusKey: 'gone',
+        }),
       ),
     ).rejects.toThrow(RuleValidationException);
   });

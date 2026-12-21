@@ -18,7 +18,6 @@ import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { BoardWorkflowRunSettlementHandler } from './board-workflow-run-settlement-handler.ts';
 import { BoardWorkflowSettleBus } from './board-workflow-settle-bus.ts';
 import { BoardWorkflowSettledCoordinator } from './board-workflow-settled.coordinator.ts';
-import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
 import { CreateIssueUseCase } from './create-issue.use-case.ts';
 import { CreateIssueBoardUseCase } from './create-issue-board.use-case.ts';
 import { CreateIssueLabelUseCase } from './create-issue-label.use-case.ts';
@@ -59,6 +58,7 @@ import { RunSettledRulesUseCase } from './run-settled-rules.use-case.ts';
 import { SaveBoardRuleUseCase } from './save-board-rule.use-case.ts';
 import { SetIssueArchiveUseCase } from './set-issue-archive.use-case.ts';
 import { SetIssueBoardArchiveUseCase } from './set-issue-board-archive.use-case.ts';
+import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
 import { UnassignIssueUseCase } from './unassign-issue.use-case.ts';
 import { UpdateBoardStatusUseCase } from './update-board-status.use-case.ts';
 import { UpdateIssueUseCase } from './update-issue.use-case.ts';
@@ -66,7 +66,6 @@ import { UpdateIssueBoardUseCase } from './update-issue-board.use-case.ts';
 import { UpdateIssueLabelUseCase } from './update-issue-label.use-case.ts';
 import { UpdateIssueStatusUseCase } from './update-issue-status.use-case.ts';
 import { UploadIssueAttachmentUseCase } from './upload-issue-attachment.use-case.ts';
-import { WorkflowIssueOperationsAdapter, WorkflowIssueOperationsPort } from '../../infra/issues/workflow-issue-operations.adapter.ts';
 
 const useCases = [
   CreateIssueBoardUseCase,
@@ -140,7 +139,6 @@ const useCases = [
     BoardWorkflowRunSettlementHandler,
     BoardWorkflowSettledCoordinator,
     BoardWorkflowRecoveryService,
-    { provide: WorkflowIssueOperationsPort, useClass: WorkflowIssueOperationsAdapter },
     { provide: IssueFirePort, useClass: IssueFireBinding },
     ...useCases,
   ],
@@ -150,7 +148,6 @@ const useCases = [
     BoardScriptRunService,
     BoardWorkflowRunService,
     BoardWorkflowRunSettlementHandler,
-    WorkflowIssueOperationsPort,
     ...useCases,
   ],
 })

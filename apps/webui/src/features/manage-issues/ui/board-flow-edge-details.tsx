@@ -1,11 +1,7 @@
 import type { BoardFlow, BoardFlowEdge, BoardRule } from '@harnesys/contracts';
 import { ArrowLeftIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
-import {
-  scriptTouchesRule,
-  warningTouchesRule,
-  workflowTouchesRule,
-} from '../model/board-flow';
+import { scriptTouchesRule, warningTouchesRule, workflowTouchesRule } from '../model/board-flow';
 import { warningFixLabel } from '../model/board-flow-warning-fixes';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';

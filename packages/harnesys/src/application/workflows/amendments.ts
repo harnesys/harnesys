@@ -169,21 +169,20 @@ export function diffWorkflowSpecs(
   return {
     addedNodeIds: nodePresence.added,
     removedNodeIds: nodePresence.removed,
-    changedNodeIds: [...changedNodes].filter((id) => !removedNodeSet.has(id) && !addedNodeSet.has(id)),
+    changedNodeIds: [...changedNodes].filter(
+      (id) => !removedNodeSet.has(id) && !addedNodeSet.has(id),
+    ),
     addedEdgeIds: edgePresence.added,
     removedEdgeIds: edgePresence.removed,
-    changedEdgeIds: [...changedEdges].filter((id) => !removedEdgeSet.has(id) && !addedEdgeSet.has(id)),
-    metaChanged:
-      hashWorkflowValue(baseSpec.meta) !== hashWorkflowValue(derivedSpec.meta),
-    inputsChanged:
-      hashWorkflowValue(baseSpec.inputs) !== hashWorkflowValue(derivedSpec.inputs),
-    outputsChanged:
-      hashWorkflowValue(baseSpec.outputs) !== hashWorkflowValue(derivedSpec.outputs),
-    phasesChanged:
-      hashWorkflowValue(baseSpec.phases) !== hashWorkflowValue(derivedSpec.phases),
+    changedEdgeIds: [...changedEdges].filter(
+      (id) => !removedEdgeSet.has(id) && !addedEdgeSet.has(id),
+    ),
+    metaChanged: hashWorkflowValue(baseSpec.meta) !== hashWorkflowValue(derivedSpec.meta),
+    inputsChanged: hashWorkflowValue(baseSpec.inputs) !== hashWorkflowValue(derivedSpec.inputs),
+    outputsChanged: hashWorkflowValue(baseSpec.outputs) !== hashWorkflowValue(derivedSpec.outputs),
+    phasesChanged: hashWorkflowValue(baseSpec.phases) !== hashWorkflowValue(derivedSpec.phases),
     budgetChanged:
-      hashWorkflowValue(baseSpec.budget ?? null) !==
-      hashWorkflowValue(derivedSpec.budget ?? null),
+      hashWorkflowValue(baseSpec.budget ?? null) !== hashWorkflowValue(derivedSpec.budget ?? null),
   };
 }
 

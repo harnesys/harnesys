@@ -11,17 +11,17 @@ import { IssueExecutionJournalPort } from '../../domain/issue/issue-execution-jo
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { IssueScriptRunRepositoryPort } from '../../domain/issue/issue-script-run-repository.port.ts';
 import { IssueWorkflowRunRepositoryPort } from '../../domain/issue/issue-workflow-run-repository.port.ts';
+import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import {
   WorkflowBoardStartPort,
   WorkflowBoardTransferImportPort,
   WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';
-import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
 import { ActorModule } from '../actor/actor.module.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
-import { WorkflowDefinitionsInfraModule } from '../workflows/definitions/workflow-definitions.module.ts';
 import { IssueExecutionAdapter } from '../org-sqlite/issue-execution.adapter.ts';
 import { IssueExecutionJournalAdapter } from '../org-sqlite/issue-execution-journal.adapter.ts';
+import { WorkflowDefinitionsInfraModule } from '../workflows/definitions/workflow-definitions.module.ts';
 import { IssueBoardRepositoryAdapter } from './board-repository.adapter.ts';
 import { IssueAssignmentAdapter } from './issue-assignment.adapter.ts';
 import { IssueAttachmentRepositoryAdapter } from './issue-attachment-repository.adapter.ts';
@@ -32,10 +32,10 @@ import { IssueEventsAdapter } from './issue-events.adapter.ts';
 import { IssueRepositoryAdapter } from './issue-repository.adapter.ts';
 import { IssueScriptRunRepositoryAdapter } from './issue-script-run-repository.adapter.ts';
 import { IssueWorkflowRunRepositoryAdapter } from './issue-workflow-run-repository.adapter.ts';
+import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
 import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
 import { WorkflowBoardTransferImportAdapter } from './workflow-board-transfer-import.adapter.ts';
 import { WorkflowDefinitionLookupAdapter } from './workflow-definition-lookup.adapter.ts';
-import { IssueLabelRepositoryAdapter } from './label-repository.adapter.ts';
 
 @Module({
   global: true,

@@ -1,13 +1,13 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { HumanNode } from '@harnesys/contracts';
 import { renderTemplate, type WorkflowExpressionContext } from 'harnesys';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import type {
   WorkflowHumanTaskRecord,
   WorkflowRunRecord,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
-import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
@@ -75,13 +75,18 @@ export class WorkflowHumanTaskService {
       answeredAt: null,
     };
     const stored = await this.tasks.insert(task);
-    await this.events.record(input.run.id, 'human.requested', {
-      taskId: stored.id,
-      stepId: stored.stepId,
-      pathKey: stored.pathKey,
-      kind: stored.kind,
-      deadlineAt: stored.deadlineAt ?? null,
-    }, input.run.orgId);
+    await this.events.record(
+      input.run.id,
+      'human.requested',
+      {
+        taskId: stored.id,
+        stepId: stored.stepId,
+        pathKey: stored.pathKey,
+        kind: stored.kind,
+        deadlineAt: stored.deadlineAt ?? null,
+      },
+      input.run.orgId,
+    );
     this.events.emitHuman(input.run, stored, 'requested');
     try {
       await this.notifications.notifyHumanTask({ run: input.run, task: stored });
@@ -113,10 +118,15 @@ export class WorkflowHumanTaskService {
       expired += 1;
       const run = await this.runs.find(orgId, task.runId);
       if (run !== undefined) {
-        await this.events.record(run.id, 'human.expired', {
-          taskId: task.id,
-          pathKey: task.pathKey ?? null,
-        }, run.orgId);
+        await this.events.record(
+          run.id,
+          'human.expired',
+          {
+            taskId: task.id,
+            pathKey: task.pathKey ?? null,
+          },
+          run.orgId,
+        );
         this.events.emitHuman(run, updated, 'expired');
         this.kicker.kick(orgId, run.id);
       }

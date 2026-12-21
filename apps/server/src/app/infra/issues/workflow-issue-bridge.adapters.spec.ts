@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import type { WorkflowRunSettledEvent } from '../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
 import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
 import { linearSpec } from '../../application/workflows/runs/workflow-spec.fixtures.ts';
-import { WORKFLOW_ID, WORKFLOW_VERSION_ID } from './workflow-issue-s10.fixtures.ts';
+import type { WorkflowRunSettledEvent } from '../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
 import { WorkflowIssueActorsAdapter } from './workflow-issue-actors.adapter.ts';
+import { WORKFLOW_ID, WORKFLOW_VERSION_ID } from './workflow-issue-s10.fixtures.ts';
 import { WorkflowRunSettlementHookAdapter } from './workflow-run-settlement-hook.adapter.ts';
 
 describe('IS bridge adapters for SR-RUN', () => {
@@ -81,9 +81,7 @@ describe('IS bridge adapters for SR-RUN', () => {
     });
 
     // Missing runs are ignored, never throw from the hook.
-    await expect(
-      hook.onRunSettled({ ...event, runId: 'missing-run' }),
-    ).resolves.toBeUndefined();
+    await expect(hook.onRunSettled({ ...event, runId: 'missing-run' })).resolves.toBeUndefined();
     expect(handled).toHaveLength(1);
   });
 });

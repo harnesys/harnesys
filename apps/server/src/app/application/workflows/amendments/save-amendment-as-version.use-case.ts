@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@harnesys/brix';
-import type { SaveAmendmentAsVersionResponse } from '@harnesys/contracts';
+import type { ActorRef, SaveAmendmentAsVersionResponse } from '@harnesys/contracts';
 import type { Principal } from '../../../domain/identity/principal.ts';
 import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
@@ -48,12 +48,12 @@ export class SaveAmendmentAsVersionUseCase {
         amendmentId: amendment.id,
       });
     }
-    const actor =
-      request.principal?.kind === 'user'
-        ? await this.actors.refOfUser(request.orgId, request.principal.userId)
-        : request.actorId === undefined
-          ? null
-          : await this.actors.refOfActor(request.orgId, request.actorId);
+    let actor: ActorRef | null = null;
+    if (request.principal?.kind === 'user') {
+      actor = await this.actors.refOfUser(request.orgId, request.principal.userId);
+    } else if (request.actorId !== undefined) {
+      actor = await this.actors.refOfActor(request.orgId, request.actorId);
+    }
     if (request.principal === undefined && request.actorId === undefined) {
       throw new WorkflowRunValidationException('actorId or principal is required', {
         amendmentId: amendment.id,

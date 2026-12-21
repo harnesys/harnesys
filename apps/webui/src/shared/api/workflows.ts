@@ -35,19 +35,18 @@ import type {
   WorkflowVersion,
 } from '@harnesys/contracts';
 import { WORKFLOW_RUN_SSE_EVENT, workflowArtifactContentPath } from '@harnesys/contracts';
-import type {
-  EventsWatchWorkflowRunsFrame,
-  EventsWatchWorkflowsFrame,
-} from '@harnesys/studio-shared';
 import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson, apiUrl } from './client';
-import { eventsWatchUrl, watchEventSource } from './events';
 import { authenticatedFetch } from './session';
 import { readSse } from './sse-read';
 
-export const WORKFLOW_RUNS_WATCH_TOPIC = 'workflow-runs';
-export const WORKFLOWS_WATCH_TOPIC = 'workflows';
+export {
+  WORKFLOW_RUNS_WATCH_TOPIC,
+  WORKFLOWS_WATCH_TOPIC,
+  watchWorkflowRuns,
+  watchWorkflowsChanged,
+} from './workflow-watch-api';
 
 function requireOrgId(orgId?: string): string {
   const resolved = orgId ?? getActiveOrgId();
@@ -296,50 +295,6 @@ export async function loadWorkflowArtifactContent(
   }
   return response.blob();
 }
-export function watchWorkflowRuns(
-  orgId: string,
-  onFrame: (frame: EventsWatchWorkflowRunsFrame) => void,
-  options?: { onOpen?: () => void; onError?: () => void },
-): () => void {
-  return watchEventSource(
-    eventsWatchUrl,
-    WORKFLOW_RUNS_WATCH_TOPIC,
-    (data) => {
-      try {
-        const frame = JSON.parse(data) as EventsWatchWorkflowRunsFrame;
-        if (frame.orgId === orgId) {
-          onFrame(frame);
-        }
-      } catch {
-        // malformed frames are ignored
-      }
-    },
-    { orgId, ...options },
-  );
-}
-
-export function watchWorkflowsChanged(
-  orgId: string,
-  onFrame: (frame: EventsWatchWorkflowsFrame) => void,
-  options?: { onOpen?: () => void; onError?: () => void },
-): () => void {
-  return watchEventSource(
-    eventsWatchUrl,
-    WORKFLOWS_WATCH_TOPIC,
-    (data) => {
-      try {
-        const frame = JSON.parse(data) as EventsWatchWorkflowsFrame;
-        if (frame.orgId === orgId) {
-          onFrame(frame);
-        }
-      } catch {
-        // malformed frames are ignored
-      }
-    },
-    { orgId, ...options },
-  );
-}
-
 function queryOn<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>, enabled: boolean) {
   return queryOptions({ queryKey, queryFn, enabled });
 }

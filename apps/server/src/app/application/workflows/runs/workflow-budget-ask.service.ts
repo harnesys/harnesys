@@ -1,19 +1,25 @@
-import type {
-  HumanNode,
-  WorkflowErrorCode,
-  WorkflowRunError,
-} from '@harnesys/contracts';
+import type { HumanNode } from '@harnesys/contracts';
 import { computeStepInputHash, mapRunOutcome } from 'harnesys';
+import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import type {
   WorkflowAttemptRecord,
+  WorkflowHumanTaskRecord,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
-import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import type { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
-import { budgetFieldForCode } from './workflow-budget.policy.ts';
+import {
+  approveBudgetAsk,
+  askBlockedCode,
+  askTaskIdOf,
+  denyBudgetAsk,
+  expireBudgetAsk,
+  isFailedAskStep,
+  pendingAskStepOf,
+  settleFailedAsk,
+} from './workflow-budget-ask.outcomes.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { RunBlockedOutcome } from './workflow-node-context.ts';
 import type { WorkflowRunSettlementService } from './workflow-run-settlement.service.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
 const BUDGET_ASK_PREFIX = 'workflow_budget_ask_';
 const BUDGET_ASK_PATH_ROOT = 'root/human:';
@@ -66,42 +72,34 @@ export class WorkflowBudgetAskService {
     session: WorkflowExecutionSession,
     lease: { owner: string; epoch: number },
   ): Promise<'continue' | 'pending' | 'settled'> {
-    const askStep = session
-      .allSteps()
-      .find((step) => step.nodeId.startsWith(BUDGET_ASK_PREFIX) && step.status !== 'ok');
+    const askStep = pendingAskStepOf(session);
     if (askStep === undefined) {
       return 'continue';
     }
-    if (
-      askStep.status === 'failed' ||
-      askStep.status === 'cancelled' ||
-      askStep.status === 'indeterminate'
-    ) {
-      const error = askStep.error ?? {
-        code: 'policy_denied' as const,
-        message: 'workflow budget ask step failed',
-      };
-      const cancelled = askStep.status === 'cancelled';
-      await this.deps.settlement.settle({
-        orgId: session.run.orgId,
-        runId: session.run.id,
-        status: cancelled ? 'cancelled' : 'failed',
-        outcome: cancelled ? 'cancelled' : 'failed',
-        stopReason: error.code === 'policy_denied' ? 'policy-denied' : 'step-error',
-        error,
-        lease,
-      });
+    if (isFailedAskStep(askStep)) {
+      await settleFailedAsk(session, askStep, lease, this.deps.settlement);
       return 'settled';
     }
     const attempts = await session.listAttempts(askStep);
     const attempt = attempts[attempts.length - 1];
-    if (attempt === undefined || attempt.humanTaskId === null || attempt.humanTaskId === undefined) {
+    const taskId = askTaskIdOf(attempt);
+    if (taskId === null || attempt === undefined) {
       return 'pending';
     }
-    const task = await this.deps.humanTasks.findById(attempt.humanTaskId);
+    const task = await this.deps.humanTasks.findById(taskId);
     if (task === undefined) {
       return 'pending';
     }
+    return await this.resolveBudgetTask(session, askStep, attempt, task, lease);
+  }
+
+  private async resolveBudgetTask(
+    session: WorkflowExecutionSession,
+    askStep: WorkflowStepRecord,
+    attempt: WorkflowAttemptRecord,
+    task: WorkflowHumanTaskRecord,
+    lease: { owner: string; epoch: number },
+  ): Promise<'continue' | 'pending' | 'settled'> {
     if (task.status === 'pending') {
       if (session.run.status !== 'paused') {
         await session.updateRun({
@@ -112,103 +110,30 @@ export class WorkflowBudgetAskService {
       return 'pending';
     }
     if (task.status === 'answered') {
-      const approved = task.response?.kind === 'approval' && task.response.decision === 'approved';
       const nowIso = session.nowIso();
+      const approved = task.response?.kind === 'approval' && task.response.decision === 'approved';
       if (!approved) {
-        const error: WorkflowRunError = {
-          code: 'policy_denied',
-          message: 'workflow budget extension was denied',
-          nodeId: askStep.nodeId,
-          pathKey: askStep.pathKey,
-        };
-        await session.updateAttempt(askStep, attempt.attempt, {
-          status: 'ok',
-          error: null,
-          settledAt: nowIso,
-          durationMs: Math.max(0, session.nowMs() - Date.parse(attempt.startedAt)),
-        });
-        await session.updateStep(askStep.pathKey, {
-          status: 'failed',
-          error,
-          output: task.response,
-          settledAt: nowIso,
-        });
-        await session.record('attempt.succeeded', { pathKey: askStep.pathKey, attempt: attempt.attempt });
-        await session.record('step.failed', {
-          pathKey: askStep.pathKey,
-          nodeId: askStep.nodeId,
-          error,
-          handle: 'fail',
-        });
-        await this.deps.settlement.settle({
-          orgId: session.run.orgId,
-          runId: session.run.id,
-          status: 'failed',
-          outcome: 'failed',
-          stopReason: 'policy-denied',
-          error,
+        await denyBudgetAsk({
+          session,
+          askStep,
+          attempt,
+          task,
+          nowIso,
           lease,
+          settlement: this.deps.settlement,
         });
         return 'settled';
       }
-      await session.updateAttempt(askStep, attempt.attempt, {
-        status: 'ok',
-        error: null,
-        settledAt: nowIso,
-        durationMs: Math.max(0, session.nowMs() - Date.parse(attempt.startedAt)),
-      });
-      await session.updateStep(askStep.pathKey, {
-        status: 'ok',
-        output: task.response,
-        error: null,
-        settledAt: nowIso,
-      });
-      await session.record('attempt.succeeded', { pathKey: askStep.pathKey, attempt: attempt.attempt });
-      await session.record('step.succeeded', { pathKey: askStep.pathKey, nodeId: askStep.nodeId });
-      const code = askBlockedCode(askStep);
-      const field = code === undefined ? null : budgetFieldForCode(code);
-      if (field !== null && session.run.budget !== undefined) {
-        const budget = { ...session.run.budget };
-        delete (budget as Record<string, unknown>)[field];
-        await session.updateRun({ budget, waitingReason: null, status: 'queued' });
-      } else {
-        await session.updateRun({ waitingReason: null, status: 'queued' });
-      }
-      session.emitRun('updated');
+      await approveBudgetAsk(session, askStep, attempt, task, nowIso);
       return 'continue';
     }
-    const error: WorkflowRunError = {
-      code: 'human_timeout',
-      message: `workflow budget ask ${task.status} before an answer was provided`,
-      nodeId: askStep.nodeId,
-      pathKey: askStep.pathKey,
-      details: { taskId: task.id, taskStatus: task.status },
-    };
-    const nowIso = session.nowIso();
-    await session.updateAttempt(askStep, attempt.attempt, {
-      status: 'cancelled',
-      error,
-      settledAt: nowIso,
-      durationMs: Math.max(0, session.nowMs() - Date.parse(attempt.startedAt)),
-    });
-    await session.updateStep(askStep.pathKey, {
-      status: 'cancelled',
-      error,
-      settledAt: nowIso,
-    });
-    await session.record('step.cancelled', {
-      pathKey: askStep.pathKey,
-      nodeId: askStep.nodeId,
-      error,
-    });
-    await this.deps.settlement.settle({
-      orgId: session.run.orgId,
-      runId: session.run.id,
-      status: 'cancelled',
-      outcome: 'cancelled',
-      stopReason: 'step-error',
-      error,
+    await expireBudgetAsk({
+      session,
+      askStep,
+      attempt,
+      task,
       lease,
+      settlement: this.deps.settlement,
     });
     return 'settled';
   }
@@ -303,15 +228,4 @@ export class WorkflowBudgetAskService {
     await session.updateRun({ status: 'waiting', waitingReason: `budget-ask:${blocked.code}` });
     session.emitRun('updated');
   }
-}
-
-function askBlockedCode(step: WorkflowStepRecord): WorkflowErrorCode | undefined {
-  if (
-    step.input !== null &&
-    typeof step.input === 'object' &&
-    typeof (step.input as { code?: unknown }).code === 'string'
-  ) {
-    return (step.input as { code: WorkflowErrorCode }).code;
-  }
-  return undefined;
 }

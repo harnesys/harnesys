@@ -1,9 +1,6 @@
 import { hasTriggerScripts, TriggerScriptsSchema, WorkspaceRefSchema } from '@harnesys/contracts';
 import { z } from 'zod';
-import {
-  WorkflowTriggerTargetSchema,
-  type WorkflowTriggerTarget,
-} from './workflow-target.ts';
+import { type WorkflowTriggerTarget, WorkflowTriggerTargetSchema } from './workflow-target.ts';
 
 export const TriggerTargetSchema = z
   .object({

@@ -1,8 +1,8 @@
-import type { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
 import type { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import { currentTransactionScope } from '../../../../domain/persistence/transaction-context.ts';
 import { WorkflowRunNotFoundException } from '../../../../domain/workflow/run/workflow-run.errors.ts';
 import type { WorkflowStepRecord } from '../../../../domain/workflow/run/workflow-run.ts';
-import { currentTransactionScope } from '../../../../domain/persistence/transaction-context.ts';
+import type { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
 import { readWorkflowSql } from './workflow-sql.access.ts';
 
 /** Resolves the owning org for run/step scoped lookups in the org-scoped tables. */

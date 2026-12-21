@@ -2,11 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { WorkflowRunConflictException } from '../../../../domain/workflow/run/workflow-run.errors.ts';
 import {
   createSqliteWorkflowRuntimeStore,
-  seedPublishedWorkflow,
-  type SqliteWorkflowRuntimeStore,
-  makeAttemptRecord,
   makeRunRecord,
-  makeStepRecord,
+  type SqliteWorkflowRuntimeStore,
+  seedPublishedWorkflow,
 } from './workflow-runtime.sql.test-fixtures.ts';
 
 let store: SqliteWorkflowRuntimeStore;
@@ -29,19 +27,18 @@ function makeRun(overrides: Parameters<typeof makeRunRecord>[3] = {}) {
   return makeRunRecord(store.orgId, workflowId, versionId, overrides);
 }
 
-function makeStep(runId: string, overrides: Parameters<typeof makeStepRecord>[1] = {}) {
-  return makeStepRecord(runId, overrides);
-}
-
-function makeAttempt(stepId: string, overrides: Parameters<typeof makeAttemptRecord>[1] = {}) {
-  return makeAttemptRecord(stepId, overrides);
-}
-
 describe('workflow SQL repositories on SQLite', () => {
   test('runs persist usage, names, idempotency and list pages', async () => {
     const run = makeRun({
       idempotencyKey: 'run-idem-1',
-      usage: { usd: 1.25, tokens: 30, steps: 2, agentCalls: 1, cacheReadTokens: 4, cacheWriteTokens: 5 },
+      usage: {
+        usd: 1.25,
+        tokens: 30,
+        steps: 2,
+        agentCalls: 1,
+        cacheReadTokens: 4,
+        cacheWriteTokens: 5,
+      },
       waitingReason: 'waiting for human',
     });
     const inserted = await store.runs.insert(run);
@@ -76,12 +73,19 @@ describe('workflow SQL repositories on SQLite', () => {
       definitionName: 'SQL Run Test',
     });
     const second = await store.runs.insert(
-      makeRun({ createdAt: '2026-01-03T00:00:00.000Z', parentRunId: run.id, parentStepPath: 'root/agent:work' }),
+      makeRun({
+        createdAt: '2026-01-03T00:00:00.000Z',
+        parentRunId: run.id,
+        parentStepPath: 'root/agent:work',
+      }),
     );
     const page = await store.runs.list(store.orgId, { limit: 1 });
     expect(page.items.map((item) => item.id)).toEqual([second.id]);
     expect(page.nextCursor).not.toBeNull();
-    const next = await store.runs.list(store.orgId, { limit: 1, cursor: page.nextCursor ?? undefined });
+    const next = await store.runs.list(store.orgId, {
+      limit: 1,
+      cursor: page.nextCursor ?? undefined,
+    });
     expect(next.items.map((item) => item.id)).toEqual([run.id]);
     expect((await store.runs.listChildRuns(store.orgId, run.id)).map((item) => item.id)).toEqual([
       second.id,

@@ -1,5 +1,5 @@
-import type { ActorRef } from '@harnesys/contracts';
 import { Injectable } from '@harnesys/brix';
+import type { ActorRef } from '@harnesys/contracts';
 import { toActorRef } from '../../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { ActorDirectory } from '../../actors/actor-directory.ts';

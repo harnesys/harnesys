@@ -1,8 +1,4 @@
-import type {
-  ScriptCommentMode,
-  ScriptPhase,
-  WorkflowOutcome,
-} from '@harnesys/contracts';
+import type { ScriptCommentMode, ScriptPhase, WorkflowOutcome } from '@harnesys/contracts';
 
 export type IssueWorkflowRunStatus = 'running' | WorkflowOutcome;
 
@@ -71,9 +67,7 @@ export class ActiveIssueWorkflowStepConflict extends Error {
     readonly issueId: string,
     readonly step: string,
   ) {
-    super(
-      `issue workflow step "${step}" is already running on issue ${issueId} in org ${orgId}`,
-    );
+    super(`issue workflow step "${step}" is already running on issue ${issueId} in org ${orgId}`);
     this.name = 'ActiveIssueWorkflowStepConflict';
   }
 }

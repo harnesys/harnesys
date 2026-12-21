@@ -3,9 +3,9 @@ import {
   contextFilesOf,
   DEFAULT_CONTEXT_FILES,
   DEFAULT_HISTORY_MODE_BY_KIND,
-  responderModeOf,
   normalizeContextFilePath,
   normalizeContextFiles,
+  responderModeOf,
 } from './thread-policy.ts';
 
 describe('contextFilesOf', () => {

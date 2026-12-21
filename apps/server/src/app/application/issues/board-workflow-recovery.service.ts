@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger, type ModuleInitHook } from '@harnesys/brix';
 import { IssueWorkflowRunRepositoryPort } from '../../domain/issue/issue-workflow-run-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
-import { BoardWorkflowSettledCoordinator } from './board-workflow-settled.coordinator.ts';
 import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
+import { BoardWorkflowSettledCoordinator } from './board-workflow-settled.coordinator.ts';
 
 const UNHANDLED_BATCH = 500;
 

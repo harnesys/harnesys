@@ -6,6 +6,7 @@ import type {
   BoardTransferDocumentV2,
   BoardTransferExecutionProfileRef,
   BoardTransferReferences,
+  BoardTransferWorkflowSnapshot,
 } from '@harnesys/contracts';
 import {
   BOARD_TRANSFER_FORMAT,
@@ -18,16 +19,16 @@ import { DepartmentRegistryPort } from '../../domain/department/department-regis
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { IssueBoardNotFoundException } from '../../domain/issue/issue.error.ts';
+import { IssueExportValidationException } from '../../domain/issue/issue-export.error.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import {
-  collectBoardRuleReferenceIds,
-  collectBoardRuleWorkflowIds,
-} from './board-transfer-mapper.ts';
 import {
   toWorkflowTransferSnapshot,
   WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';
-import { IssueExportValidationException } from '../../domain/issue/issue-export.error.ts';
+import {
+  collectBoardRuleReferenceIds,
+  collectBoardRuleWorkflowIds,
+} from './board-transfer-mapper.ts';
 import { toRulePublic } from './issue-mappers.ts';
 
 export interface ExportIssueBoardRequest {
@@ -90,28 +91,17 @@ export class ExportIssueBoardUseCase {
     orgId: string,
     workflowIds: readonly string[],
     rules: readonly BoardRuleInput[],
-  ) {
-    if (this.workflows === undefined) {
+  ): Promise<BoardTransferWorkflowSnapshot[]> {
+    const workflows = this.workflows;
+    if (workflows === undefined) {
       throw new IssueExportValidationException(
         'board uses run_workflow actions but workflow lookup is not configured',
       );
     }
-    const snapshots = [];
+    const snapshots: BoardTransferWorkflowSnapshot[] = [];
     for (const workflowId of workflowIds) {
-      const versions = new Set<number>();
-      for (const rule of rules) {
-        for (const action of rule.actions) {
-          if (
-            action.type === 'run_workflow' &&
-            action.workflowId === workflowId &&
-            action.workflowVersion !== undefined
-          ) {
-            versions.add(action.workflowVersion);
-          }
-        }
-      }
-      const pinned = versions.size === 1 ? [...versions][0] : undefined;
-      const resolved = await this.workflows.resolvePublished({
+      const pinned = pinnedWorkflowVersion(rules, workflowId);
+      const resolved = await workflows.resolvePublished({
         orgId,
         workflowId,
         ...(pinned === undefined ? {} : { versionNumber: pinned }),
@@ -191,4 +181,23 @@ export class ExportIssueBoardUseCase {
     ]);
     return { actors, agents, labels, departments, executionProfiles };
   }
+}
+
+function pinnedWorkflowVersion(
+  rules: readonly BoardRuleInput[],
+  workflowId: string,
+): number | undefined {
+  const versions = new Set<number>();
+  for (const rule of rules) {
+    for (const action of rule.actions) {
+      if (
+        action.type === 'run_workflow' &&
+        action.workflowId === workflowId &&
+        action.workflowVersion !== undefined
+      ) {
+        versions.add(action.workflowVersion);
+      }
+    }
+  }
+  return versions.size === 1 ? [...versions][0] : undefined;
 }

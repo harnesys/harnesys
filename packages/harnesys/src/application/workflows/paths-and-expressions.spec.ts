@@ -29,15 +29,13 @@ describe('path keys', () => {
     expect(nodePathKey('root/foreach:audit[12]', verify)).toBe(
       'root/foreach:audit[12]/agent:verify',
     );
-    expect(loopIterationPathKey('root', { id: 'fix', type: 'loop' }, 3)).toBe(
-      'root/loop:fix[3]',
+    expect(loopIterationPathKey('root', { id: 'fix', type: 'loop' }, 3)).toBe('root/loop:fix[3]');
+    expect(parallelBranchPathKey('root', { id: 'fan', type: 'parallel' }, 'left')).toBe(
+      'root/parallel:fan/branch:left',
     );
-    expect(
-      parallelBranchPathKey('root', { id: 'fan', type: 'parallel' }, 'left'),
-    ).toBe('root/parallel:fan/branch:left');
-    expect(
-      childNodePathKey('root/parallel:fan/branch:left', verify),
-    ).toBe('root/parallel:fan/branch:left/agent:verify');
+    expect(childNodePathKey('root/parallel:fan/branch:left', verify)).toBe(
+      'root/parallel:fan/branch:left/agent:verify',
+    );
     expect(pathKeyDepth('root')).toBe(0);
     expect(pathKeyDepth('root/agent:verify')).toBe(2);
   });
@@ -46,9 +44,7 @@ describe('path keys', () => {
     expect(isPathKeyWithin('root/foreach:audit[12]', 'root/foreach:audit[12]/agent:verify')).toBe(
       true,
     );
-    expect(isPathKeyWithin('root/foreach:audit', 'root/foreach:audit[12]/agent:verify')).toBe(
-      true,
-    );
+    expect(isPathKeyWithin('root/foreach:audit', 'root/foreach:audit[12]/agent:verify')).toBe(true);
     expect(isDescendantPathKey('root/foreach:audit[12]', 'root/foreach:audit[120]')).toBe(false);
     expect(isDescendantPathKey('root/agent:a', 'root/agent:ab')).toBe(false);
     expect(isPathKeyWithin('root', 'root/agent:a')).toBe(true);
@@ -111,7 +107,10 @@ describe('context and template rendering', () => {
     });
     expect(renderTemplateValue('{{ steps.plan.output.files }}', context)).toEqual(['a', 'b']);
     expect(
-      renderTemplatesDeep({ target: '{{ inputs.target }}', list: ['{{ inputs.name }}', 1] }, context),
+      renderTemplatesDeep(
+        { target: '{{ inputs.target }}', list: ['{{ inputs.name }}', 1] },
+        context,
+      ),
     ).toEqual({ target: 'main', list: ['Ada', 1] });
   });
 

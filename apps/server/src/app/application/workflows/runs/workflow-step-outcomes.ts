@@ -1,26 +1,27 @@
-import type {
-  WorkflowAttemptStatus,
-  WorkflowNode,
-  WorkflowRunError,
-} from '@harnesys/contracts';
+import type { WorkflowAttemptStatus, WorkflowNode, WorkflowRunError } from '@harnesys/contracts';
 import {
   isWorkflowEffectNode,
   resolveStepFailure,
   validateNodeOutput,
   type WorkflowFailureKind,
 } from 'harnesys';
-import type {
-  WorkflowAttemptRecord,
-} from '../../../domain/workflow/run/workflow-run.ts';
-import type { WorkflowAuditService } from './workflow-audit.service.ts';
 import type { WorkflowArtifactService } from './workflow-artifact.service.ts';
+import {
+  failureKindOfAttempt,
+  invalidOutputCodeOf,
+  usagePatch,
+} from './workflow-step-outcome-helpers.ts';
+
+export { failureKindOfAttempt, usagePatch };
+
+import type { WorkflowAuditService } from './workflow-audit.service.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type {
   AttemptContext,
   AttemptOutcome,
   AttemptUsagePatch,
   LeafStepResult,
 } from './workflow-node-context.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
 export interface WorkflowStepOutcomeDeps {
   artifacts: WorkflowArtifactService;
@@ -31,128 +32,149 @@ export class WorkflowStepOutcomeWriter {
   constructor(private readonly deps: WorkflowStepOutcomeDeps) {}
 
   async finishAttempt(ctx: AttemptContext, outcome: AttemptOutcome): Promise<LeafStepResult> {
+    const durationMs = Math.max(0, ctx.nowMs() - Date.parse(ctx.attempt.startedAt));
+    switch (outcome.kind) {
+      case 'ok':
+        return await this.finishOk(ctx, outcome, durationMs);
+      case 'skipped':
+        return await this.finishSkipped(ctx, outcome, durationMs);
+      case 'failed':
+        return await this.finishFailure(ctx, outcome, durationMs);
+      case 'cancelled':
+        return await this.finishCancelled(ctx, outcome, durationMs);
+      case 'indeterminate':
+        return await this.finishIndeterminate(ctx, outcome.error, outcome.usage, durationMs);
+      case 'pending':
+        return { kind: 'pending', stepStatus: ctx.step.status };
+    }
+  }
+
+  private async finishOk(
+    ctx: AttemptContext,
+    outcome: Extract<AttemptOutcome, { kind: 'ok' }>,
+    durationMs: number,
+  ): Promise<LeafStepResult> {
     const { session, node, pathKey, step, attempt } = ctx;
     const nowIso = ctx.nowIso();
-    const durationMs = Math.max(0, ctx.nowMs() - Date.parse(attempt.startedAt));
-    if (outcome.kind === 'ok') {
-      const validation = validateNodeOutput(node, outcome.output);
-      if (!validation.ok) {
-        const code =
-          node.type === 'agent'
-            ? 'agent_invalid_output'
-            : node.type === 'transform'
-              ? 'transform_failed'
-              : 'script_failed';
-        const error: WorkflowRunError = {
-          code,
-          message: `step output does not match outputSchema: ${validation.errors
-            .map((entry) => `${entry.path.join('.') || '$'}: ${entry.message}`)
-            .join('; ')}`,
-          nodeId: node.id,
-          pathKey,
-          details: { errors: validation.errors },
-        };
-        return await this.finishFailure(
-          ctx,
-          {
-            kind: 'failed',
-            error,
-            failureKind: node.type === 'agent' ? 'invalid-output' : 'failed',
-            ...(outcome.usage === undefined ? {} : { usage: outcome.usage }),
-          },
-          durationMs,
-        );
-      }
-      const spill = await this.deps.artifacts.maybeSpill({
-        orgId: session.run.orgId,
-        runId: session.run.id,
-        stepId: step.id,
+    const validation = validateNodeOutput(node, outcome.output);
+    if (!validation.ok) {
+      const error: WorkflowRunError = {
+        code: invalidOutputCodeOf(node),
+        message: `step output does not match outputSchema: ${validation.errors
+          .map((entry) => `${entry.path.join('.') || '$'}: ${entry.message}`)
+          .join('; ')}`,
+        nodeId: node.id,
         pathKey,
-        output: outcome.output,
-      });
-      const artifactRefs = [...(outcome.artifactRefs ?? []), ...spill.artifactRefs];
-      await session.updateAttempt(step, attempt.attempt, {
+        details: { errors: validation.errors },
+      };
+      return await this.finishFailure(
+        ctx,
+        {
+          kind: 'failed',
+          error,
+          failureKind: node.type === 'agent' ? 'invalid-output' : 'failed',
+          ...(outcome.usage === undefined ? {} : { usage: outcome.usage }),
+        },
+        durationMs,
+      );
+    }
+    const spill = await this.deps.artifacts.maybeSpill({
+      orgId: session.run.orgId,
+      runId: session.run.id,
+      stepId: step.id,
+      pathKey,
+      output: outcome.output,
+    });
+    const artifactRefs = [...(outcome.artifactRefs ?? []), ...spill.artifactRefs];
+    await session.updateAttempt(step, attempt.attempt, {
+      status: 'ok',
+      error: null,
+      settledAt: nowIso,
+      durationMs,
+      ...usagePatch(outcome.usage),
+    });
+    const updated =
+      (await session.updateStep(pathKey, {
         status: 'ok',
+        output: spill.output,
+        artifactRefs,
         error: null,
         settledAt: nowIso,
-        durationMs,
-        ...usagePatch(outcome.usage),
-      });
-      const updated =
-        (await session.updateStep(pathKey, {
-          status: 'ok',
-          output: spill.output,
-          artifactRefs,
-          error: null,
-          settledAt: nowIso,
-        })) ?? step;
-      await this.addTerminalUsage(session, outcome.usage);
-      await session.record('attempt.succeeded', { pathKey, attempt: attempt.attempt, durationMs });
-      await session.record('step.succeeded', {
-        pathKey,
-        nodeId: node.id,
-        attempt: attempt.attempt,
-        ...(artifactRefs.length > 0 ? { artifactRefs } : {}),
-      });
-      session.emitRun('updated');
-      await this.audit(session, node, pathKey, 'ok');
-      return { kind: 'ok', output: outcome.output, step: updated };
-    }
-    if (outcome.kind === 'skipped') {
-      await session.updateAttempt(step, attempt.attempt, {
-        status: 'ok',
+      })) ?? step;
+    await this.addTerminalUsage(session, outcome.usage);
+    await session.record('attempt.succeeded', { pathKey, attempt: attempt.attempt, durationMs });
+    await session.record('step.succeeded', {
+      pathKey,
+      nodeId: node.id,
+      attempt: attempt.attempt,
+      ...(artifactRefs.length > 0 ? { artifactRefs } : {}),
+    });
+    session.emitRun('updated');
+    await this.audit(session, node, pathKey, 'ok');
+    return { kind: 'ok', output: outcome.output, step: updated };
+  }
+
+  private async finishSkipped(
+    ctx: AttemptContext,
+    outcome: Extract<AttemptOutcome, { kind: 'skipped' }>,
+    durationMs: number,
+  ): Promise<LeafStepResult> {
+    const { session, node, pathKey, step, attempt } = ctx;
+    const nowIso = ctx.nowIso();
+    await session.updateAttempt(step, attempt.attempt, {
+      status: 'ok',
+      settledAt: nowIso,
+      durationMs,
+      ...usagePatch(outcome.usage),
+    });
+    const updated =
+      (await session.updateStep(pathKey, {
+        status: 'skipped',
+        output: outcome.output ?? null,
+        error: null,
         settledAt: nowIso,
-        durationMs,
-        ...usagePatch(outcome.usage),
-      });
-      const updated =
-        (await session.updateStep(pathKey, {
-          status: 'skipped',
-          output: outcome.output ?? null,
-          error: null,
-          settledAt: nowIso,
-        })) ?? step;
-      await this.addTerminalUsage(session, outcome.usage);
-      await session.record('attempt.succeeded', { pathKey, attempt: attempt.attempt, durationMs });
-      await session.record('step.skipped', { pathKey, nodeId: node.id, attempt: attempt.attempt });
-      session.emitRun('updated');
-      return { kind: 'skipped', output: outcome.output, step: updated };
-    }
-    if (outcome.kind === 'failed') {
-      return await this.finishFailure(ctx, outcome, durationMs);
-    }
-    if (outcome.kind === 'cancelled') {
-      await session.updateAttempt(step, attempt.attempt, {
+      })) ?? step;
+    await this.addTerminalUsage(session, outcome.usage);
+    await session.record('attempt.succeeded', { pathKey, attempt: attempt.attempt, durationMs });
+    await session.record('step.skipped', { pathKey, nodeId: node.id, attempt: attempt.attempt });
+    session.emitRun('updated');
+    return { kind: 'skipped', output: outcome.output, step: updated };
+  }
+
+  private async finishCancelled(
+    ctx: AttemptContext,
+    outcome: Extract<AttemptOutcome, { kind: 'cancelled' }>,
+    durationMs: number,
+  ): Promise<LeafStepResult> {
+    const { session, node, pathKey, step, attempt } = ctx;
+    const nowIso = ctx.nowIso();
+    const errorField = outcome.error === undefined ? {} : { error: outcome.error };
+    await session.updateAttempt(step, attempt.attempt, {
+      status: 'cancelled',
+      ...errorField,
+      settledAt: nowIso,
+      durationMs,
+      ...usagePatch(outcome.usage),
+    });
+    const updated =
+      (await session.updateStep(pathKey, {
         status: 'cancelled',
-        ...(outcome.error === undefined ? {} : { error: outcome.error }),
+        ...errorField,
         settledAt: nowIso,
-        durationMs,
-        ...usagePatch(outcome.usage),
-      });
-      const updated =
-        (await session.updateStep(pathKey, {
-          status: 'cancelled',
-          ...(outcome.error === undefined ? {} : { error: outcome.error }),
-          settledAt: nowIso,
-        })) ?? step;
-      await this.addTerminalUsage(session, outcome.usage);
-      await session.record('step.cancelled', {
-        pathKey,
-        nodeId: node.id,
-        attempt: attempt.attempt,
-        ...(outcome.error === undefined ? {} : { error: outcome.error }),
-      });
-      session.emitRun('updated');
-      return {
-        kind: 'cancelled',
-        ...(outcome.error === undefined ? {} : { error: outcome.error }),
-        step: updated,
-      };
-    }
-    if (outcome.kind === 'indeterminate') {
-      return await this.finishIndeterminate(ctx, outcome.error, outcome.usage, durationMs);
-    }
-    return { kind: 'pending', stepStatus: step.status };
+      })) ?? step;
+    await this.addTerminalUsage(session, outcome.usage);
+    await session.record('step.cancelled', {
+      pathKey,
+      nodeId: node.id,
+      attempt: attempt.attempt,
+      ...errorField,
+    });
+    session.emitRun('updated');
+    return {
+      kind: 'cancelled',
+      ...errorField,
+      step: updated,
+    };
   }
 
   async finishIndeterminate(
@@ -223,12 +245,12 @@ export class WorkflowStepOutcomeWriter {
   ): Promise<LeafStepResult> {
     const { session, node, pathKey, graph, step, attempt } = ctx;
     const nowIso = ctx.nowIso();
-    const attemptStatus: WorkflowAttemptStatus =
-      outcome.failureKind === 'timeout'
-        ? 'timeout'
-        : outcome.failureKind === 'stalled'
-          ? 'stalled'
-          : 'failed';
+    let attemptStatus: WorkflowAttemptStatus = 'failed';
+    if (outcome.failureKind === 'timeout') {
+      attemptStatus = 'timeout';
+    } else if (outcome.failureKind === 'stalled') {
+      attemptStatus = 'stalled';
+    }
     await session.updateAttempt(step, attempt.attempt, {
       status: attemptStatus,
       error: outcome.error,
@@ -260,13 +282,12 @@ export class WorkflowStepOutcomeWriter {
       pathKey,
     });
     if (resolution.action === 'retry') {
-      const updated =
-        (await session.updateStep(pathKey, {
-          status: 'waiting',
-          error: resolution.error,
-          output: undefined,
-          settledAt: null,
-        })) ?? step;
+      await session.updateStep(pathKey, {
+        status: 'waiting',
+        error: resolution.error,
+        output: undefined,
+        settledAt: null,
+      });
       await session.record('attempt.retrying', {
         pathKey,
         attempt: attempt.attempt,
@@ -317,32 +338,4 @@ export class WorkflowStepOutcomeWriter {
       },
     });
   }
-}
-
-export function failureKindOfAttempt(attempt: WorkflowAttemptRecord): WorkflowFailureKind | undefined {
-  if (attempt.status === 'failed') {
-    return attempt.error?.code === 'agent_invalid_output' ? 'invalid-output' : 'failed';
-  }
-  if (attempt.status === 'timeout') {
-    return 'timeout';
-  }
-  if (attempt.status === 'stalled') {
-    return 'stalled';
-  }
-  if (attempt.status === 'indeterminate') {
-    return 'indeterminate';
-  }
-  return undefined;
-}
-
-export function usagePatch(usage: AttemptUsagePatch | undefined) {
-  if (usage === undefined) {
-    return {};
-  }
-  return {
-    costUsd: usage.costUsd ?? 0,
-    tokens: usage.tokens ?? 0,
-    cacheReadTokens: usage.cacheReadTokens ?? 0,
-    cacheWriteTokens: usage.cacheWriteTokens ?? 0,
-  };
 }

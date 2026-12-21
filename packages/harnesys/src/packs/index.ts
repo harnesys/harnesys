@@ -45,17 +45,17 @@ export {
 } from './web/index.ts';
 export type { WebSearchPackSpec } from './web/search.ts';
 export type {
-  WorkflowsCapabilityPorts,
+  WorkflowPackErrorInit,
   WorkflowRunEventsQuery,
   WorkflowRunEventsResult,
+  WorkflowsCapabilityPorts,
   WorkflowsPackPort,
-  WorkflowPackErrorInit,
   WorkflowToolErrorResult,
 } from './workflows/index.ts';
 export {
   runWorkflowGuard,
   validateWorkflowSpecWithActions,
-  workflowPackError,
   WorkflowPackError,
+  workflowPackError,
   workflowsCapability,
 } from './workflows/index.ts';

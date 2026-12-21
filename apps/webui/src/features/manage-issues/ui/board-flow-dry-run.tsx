@@ -7,9 +7,9 @@ import {
   type BoardStatus,
   type IssueVerdict,
   IssueVerdictSchema,
-  type WorkflowOutcome,
   RUN_SETTLED_OUTCOMES,
   type RunSettledOutcome,
+  type WorkflowOutcome,
 } from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
@@ -21,8 +21,8 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import type { BoardFlowIssue, BoardFlowSelection } from '../model/board-flow';
-import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { WORKFLOW_SETTLED_OUTCOMES } from '../model/rule-scripts';
+import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { RulePreviewSummary } from './rule-preview-summary';
 
 function selectedRuleOf(

@@ -73,11 +73,7 @@ describe('structured output capabilities', () => {
   });
 
   test('fallback chain only downgrades from the driver mechanism', () => {
-    expect(structuredOutputFallbackChain('openai')).toEqual([
-      'json-schema',
-      'json',
-      'tool-call',
-    ]);
+    expect(structuredOutputFallbackChain('openai')).toEqual(['json-schema', 'json', 'tool-call']);
     expect(structuredOutputFallbackChain('ollama')).toEqual(['json', 'tool-call']);
     expect(structuredOutputFallbackChain('unknown-driver')).toEqual(['tool-call']);
   });

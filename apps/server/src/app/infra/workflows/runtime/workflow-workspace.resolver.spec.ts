@@ -4,17 +4,17 @@ import { join } from 'node:path';
 import {
   createWorkspaceResolverHarness,
   ISSUE_ID,
+  issueRecord,
   LOCAL_HOST_ID,
   ORG_ID,
   REMOTE_HOST_ID,
+  runRecord,
   SOURCE_ID,
   THREAD_ID,
-  WORKTREE_ID,
-  issueRecord,
-  runRecord,
   threadRecord,
-  worktreeRow,
+  WORKTREE_ID,
   type WorkspaceResolverHarness,
+  worktreeRow,
 } from './workflow-workspace.test-fixtures.ts';
 
 let h: WorkspaceResolverHarness;
@@ -165,7 +165,10 @@ describe('WorkflowWorkspaceResolverAdapter script placement', () => {
       workspace: { kind: 'folder', path: h.folderDir },
       cwd: 'sub',
     });
-    expect(notYet).toMatchObject({ kind: 'unavailable', details: { code: 'workspace_unavailable' } });
+    expect(notYet).toMatchObject({
+      kind: 'unavailable',
+      details: { code: 'workspace_unavailable' },
+    });
     mkdirSync(join(h.folderDir, 'sub'));
     const local = await h.resolver.resolvePlacement({
       orgId: ORG_ID,
@@ -180,7 +183,10 @@ describe('WorkflowWorkspaceResolverAdapter script placement', () => {
       runId: 'run-1',
       workspace: { kind: 'folder', path: join(h.folderDir, 'nope') },
     });
-    expect(missing).toMatchObject({ kind: 'unavailable', details: { code: 'workspace_unavailable' } });
+    expect(missing).toMatchObject({
+      kind: 'unavailable',
+      details: { code: 'workspace_unavailable' },
+    });
 
     const remote = await h.resolver.resolvePlacement({
       orgId: ORG_ID,

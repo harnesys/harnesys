@@ -3,7 +3,7 @@ import {
   DailyBudgetExceededException,
   OrgDailyBudgetExceededException,
 } from '../../domain/usage/daily-budget.error.ts';
-import type { UsagePort } from '../../domain/usage/usage-port.ts';
+import { UsagePort } from '../../domain/usage/usage-port.ts';
 import {
   assertDailyBudget,
   assertOrgDailyBudget,
@@ -11,28 +11,85 @@ import {
   evaluateOrgDailyBudget,
 } from './assert-daily-budget.ts';
 
+class RecordedUsage extends UsagePort {
+  readonly marks: Array<{ entityId: string; scope: string }> = [];
+  readonly sums: string[] = [];
+
+  constructor(private readonly spent: { org: number; agents: Record<string, number> }) {
+    super();
+  }
+
+  override async sumOrgDayCostUsd() {
+    this.sums.push('org');
+    return this.spent.org;
+  }
+
+  async sumAgentDayCostUsd(_orgId: string, agentId: string) {
+    this.sums.push(`agent:${agentId}`);
+    return this.spent.agents[agentId] ?? 0;
+  }
+
+  async markBudgetMark(_orgId: string, entityId: string, scope: string): Promise<boolean> {
+    this.marks.push({ entityId, scope });
+    return true;
+  }
+
+  report(): never {
+    throw new Error('not used');
+  }
+
+  summary(): never {
+    throw new Error('not used');
+  }
+
+  record(): never {
+    throw new Error('not used');
+  }
+
+  sumRunTokens(): never {
+    throw new Error('not used');
+  }
+
+  sumCostUsdByRunIds(): never {
+    throw new Error('not used');
+  }
+
+  runCostsByRunIds(): never {
+    throw new Error('not used');
+  }
+
+  runsReport(): never {
+    throw new Error('not used');
+  }
+
+  issuesReport(): never {
+    throw new Error('not used');
+  }
+
+  reprice(): never {
+    throw new Error('not used');
+  }
+
+  getPriceOverride(): never {
+    throw new Error('not used');
+  }
+
+  listPriceOverrides(): never {
+    throw new Error('not used');
+  }
+
+  setPriceOverride(): never {
+    throw new Error('not used');
+  }
+
+  deletePriceOverride(): never {
+    throw new Error('not used');
+  }
+}
+
 function usageOf(spent: { org: number; agents: Record<string, number> }) {
-  const marks: Array<{ entityId: string; scope: string }> = [];
-  const sums: string[] = [];
-  const usage = {
-    async sumOrgDayCostUsd() {
-      sums.push('org');
-      return spent.org;
-    },
-    async sumAgentDayCostUsd(_orgId: string, agentId: string) {
-      sums.push(`agent:${agentId}`);
-      return spent.agents[agentId] ?? 0;
-    },
-    async markBudgetMark(
-      _orgId: string,
-      entityId: string,
-      scope: string,
-    ): Promise<boolean> {
-      marks.push({ entityId, scope });
-      return true;
-    },
-  } as unknown as UsagePort;
-  return { usage, marks, sums };
+  const usage = new RecordedUsage(spent);
+  return { usage, marks: usage.marks, sums: usage.sums };
 }
 
 describe('daily budget guards', () => {

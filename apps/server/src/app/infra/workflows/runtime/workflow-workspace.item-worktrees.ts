@@ -1,86 +1,130 @@
 import type {
+  WorkflowWorkspaceRef,
   WorkflowWorktreePolicy,
   WorkflowWorktreeResult,
-  WorkflowWorkspaceRef,
 } from '@harnesys/contracts';
 import { sha256Hex } from 'harnesys';
+import type { SourceRecord } from '../../../domain/source/source-registry.port.ts';
 import { boundHostId } from '../../../domain/source/ui-visibility.policy.ts';
 import { hasGitVcs } from '../../../domain/source/vcs-capability.ts';
-import type { SourceRecord } from '../../../domain/source/source-registry.port.ts';
+import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import {
   issueIdOfWorkflowRun,
   type WorkflowItemWorktreeOutcome,
 } from '../../../domain/workflow/run/workflow-workspace.port.ts';
-import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowWorkspaceDeps } from './workflow-workspace.deps.ts';
 import { errorMessage, plainRecord } from './workflow-workspace.util.ts';
 
+interface ItemWorktreeInput {
+  orgId: string;
+  run: WorkflowRunRecord;
+  itemPathKey: string;
+  itemKey: string;
+  itemIndex?: number;
+  workspace: WorkflowWorkspaceRef;
+  issueId?: string;
+  item?: unknown;
+  policy?: WorkflowWorktreePolicy;
+}
+
+type ItemSourceResolution =
+  | { ok: true; sourceId: string; hostId: string }
+  | { ok: false; outcome: WorkflowItemWorktreeOutcome };
+
 export async function ensureWorkflowItemWorktree(
   deps: WorkflowWorkspaceDeps,
-  input: {
-    orgId: string;
-    run: WorkflowRunRecord;
-    itemPathKey: string;
-    itemKey: string;
-    itemIndex?: number;
-    workspace: WorkflowWorkspaceRef;
-    issueId?: string;
-    item?: unknown;
-    policy?: WorkflowWorktreePolicy;
-  },
+  input: ItemWorktreeInput,
 ): Promise<WorkflowItemWorktreeOutcome> {
   const issueId = input.issueId ?? issueIdOfWorkflowRun(input.run);
-  const issue = issueId === undefined ? undefined : await deps.issues.findById(input.orgId, issueId);
+  const issue =
+    issueId === undefined ? undefined : await deps.issues.findById(input.orgId, issueId);
   const itemObject = plainRecord(input.item);
+  const resolved = await resolveItemSource(deps, input.orgId, issue?.sourceId, itemObject);
+  if (!resolved.ok) {
+    return resolved.outcome;
+  }
+  const from = itemBranchOf(itemObject) ?? issue?.branch ?? undefined;
+  return await createItemWorktree(deps, input, resolved, from, issueId);
+}
+
+async function resolveItemSource(
+  deps: WorkflowWorkspaceDeps,
+  orgId: string,
+  issueSourceId: string | null | undefined,
+  itemObject: Record<string, unknown> | undefined,
+): Promise<ItemSourceResolution> {
   const itemSourceId = typeof itemObject?.sourceId === 'string' ? itemObject.sourceId : undefined;
   const sourceId =
-    itemSourceId ??
-    issue?.sourceId ??
-    (await deps.sources.findDefaultSource(input.orgId))?.id;
+    itemSourceId ?? issueSourceId ?? (await deps.sources.findDefaultSource(orgId))?.id;
   if (sourceId === undefined) {
     return {
       ok: false,
-      message: 'worktree-per-item requires an issue source or an organization default git source',
-      details: { code: 'workspace_unavailable' },
+      outcome: {
+        ok: false,
+        message: 'worktree-per-item requires an issue source or an organization default git source',
+        details: { code: 'workspace_unavailable' },
+      },
     };
   }
-  const source = await deps.sources.findById(input.orgId, sourceId);
+  const source = await deps.sources.findById(orgId, sourceId);
   if (source === null) {
     return {
       ok: false,
-      message: `worktree-per-item source not found: ${sourceId}`,
-      details: { code: 'workspace_unavailable', sourceId },
+      outcome: {
+        ok: false,
+        message: `worktree-per-item source not found: ${sourceId}`,
+        details: { code: 'workspace_unavailable', sourceId },
+      },
     };
   }
   if (!hasGitVcs(source)) {
     return {
       ok: false,
-      message: `worktree-per-item requires a git source: ${sourceId}`,
-      details: { code: 'workspace_unavailable', sourceId },
+      outcome: {
+        ok: false,
+        message: `worktree-per-item requires a git source: ${sourceId}`,
+        details: { code: 'workspace_unavailable', sourceId },
+      },
     };
   }
-  const hostId = boundHostId(source.distribution) ?? (await readySourceHost(deps, input.orgId, source));
+  const hostId = boundHostId(source.distribution) ?? (await readySourceHost(deps, orgId, source));
   if (hostId === undefined) {
     return {
       ok: false,
-      message: `no ready host for source ${sourceId} (prepare the source first)`,
-      details: { code: 'workspace_unavailable', sourceId },
+      outcome: {
+        ok: false,
+        message: `no ready host for source ${sourceId} (prepare the source first)`,
+        details: { code: 'workspace_unavailable', sourceId },
+      },
     };
   }
-  const itemBranch =
-    typeof itemObject?.baseBranch === 'string'
-      ? itemObject.baseBranch
-      : typeof itemObject?.branch === 'string'
-        ? itemObject.branch
-        : undefined;
-  const from = itemBranch ?? issue?.branch ?? undefined;
+  return { ok: true, sourceId, hostId };
+}
+
+function itemBranchOf(itemObject: Record<string, unknown> | undefined): string | undefined {
+  if (typeof itemObject?.baseBranch === 'string') {
+    return itemObject.baseBranch;
+  }
+  if (typeof itemObject?.branch === 'string') {
+    return itemObject.branch;
+  }
+  return undefined;
+}
+
+async function createItemWorktree(
+  deps: WorkflowWorkspaceDeps,
+  input: ItemWorktreeInput,
+  source: { sourceId: string; hostId: string },
+  from: string | undefined,
+  issueId: string | undefined,
+): Promise<WorkflowItemWorktreeOutcome> {
   const operationId = worktreeOperationId(input.run.id, input.itemPathKey);
   const branch = itemBranchName(input.run.id, input.itemPathKey, input.itemKey);
   try {
     const worktree = await deps.createWorktree.execute({
       orgId: input.orgId,
-      sourceId,
-      hostId,
+      sourceId: source.sourceId,
+      hostId: source.hostId,
       operationId,
       branch,
       createBranch: true,
@@ -91,7 +135,7 @@ export async function ensureWorkflowItemWorktree(
       return {
         ok: true,
         result: {
-          sourceId,
+          sourceId: source.sourceId,
           worktreeId: worktree.id,
           branch: worktree.branch,
           path: worktree.path,
@@ -104,7 +148,7 @@ export async function ensureWorkflowItemWorktree(
         ok: false,
         pending: true,
         message: `workflow item worktree ${worktree.id} is still being created`,
-        details: { worktreeId: worktree.id, hostId },
+        details: { worktreeId: worktree.id, hostId: source.hostId },
       };
     }
     return {
@@ -116,7 +160,7 @@ export async function ensureWorkflowItemWorktree(
     return {
       ok: false,
       message: `failed to create workflow item worktree: ${errorMessage(error)}`,
-      details: { code: 'workspace_unavailable', sourceId, hostId },
+      details: { code: 'workspace_unavailable', sourceId: source.sourceId, hostId: source.hostId },
     };
   }
 }

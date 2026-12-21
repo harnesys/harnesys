@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@harnesys/brix';
 import type { WorkflowNotifyTarget } from '@harnesys/contracts';
-import type { WorkflowHumanTaskRecord, WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
+import type {
+  WorkflowHumanTaskRecord,
+  WorkflowRunRecord,
+} from '../../../domain/workflow/run/workflow-run.ts';
 import { WORKFLOW_NOTIFICATION_SINK } from '../../../domain/workflow/run/workflow-runtime.tokens.ts';
-import { WorkflowRecipientResolver } from './workflow-recipient-resolver.ts';
 import type { WorkflowNotificationSink } from './workflow-notification.sink.ts';
+import { WorkflowRecipientResolver } from './workflow-recipient-resolver.ts';
 
 export interface WorkflowHumanNotified {
   delivered: number;

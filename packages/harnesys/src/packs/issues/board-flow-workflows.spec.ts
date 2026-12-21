@@ -214,9 +214,7 @@ describe('projectBoardFlow workflow steps', () => {
         ],
       ),
     );
-    expect(duplicate.warnings.map((warning) => warning.kind)).toEqual([
-      'workflow-duplicate-step',
-    ]);
+    expect(duplicate.warnings.map((warning) => warning.kind)).toEqual(['workflow-duplicate-step']);
 
     const missingBranch = projectBoardFlow(
       boardOf(

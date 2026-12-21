@@ -1,8 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import type {
-  ListWorkflowRunsQuery,
-  ListWorkflowRunsResponse,
-} from '@harnesys/contracts';
+import type { ListWorkflowRunsQuery, ListWorkflowRunsResponse } from '@harnesys/contracts';
 import { toWorkflowRunPublic } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 

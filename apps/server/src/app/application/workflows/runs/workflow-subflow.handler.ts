@@ -1,7 +1,7 @@
 import type { SubflowNode } from '@harnesys/contracts';
 import { enterSubflow, sha256Hex, subflowDepthFromPathKey } from 'harnesys';
-import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowRunPolicyDeniedException } from '../../../domain/workflow/run/workflow-run.errors.ts';
+import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts';
 import { WorkflowRunLauncher } from './workflow-run-launcher.ts';
 
@@ -17,70 +17,84 @@ export async function executeSubflowAttempt(
   const node = ctx.node as SubflowNode;
   const childId = ctx.attempt.childWorkflowRunId;
   if (childId !== null && childId !== undefined) {
-    const child = await deps.runs.find(ctx.session.run.orgId, childId);
-    if (child === undefined) {
-      return {
-        kind: 'failed',
-        error: {
-          code: 'subflow_failed',
-          message: `subflow child run ${childId} was not found`,
-          nodeId: node.id,
-          pathKey: ctx.pathKey,
-          details: { childWorkflowRunId: childId },
-        },
-        failureKind: 'failed',
-      };
-    }
-    if (child.status === 'completed') {
-      return {
-        kind: 'ok',
-        output: child.outputs ?? null,
-        usage: {
-          costUsd: child.usage.usd,
-          tokens: child.usage.tokens,
-          cacheReadTokens: child.usage.cacheReadTokens,
-          cacheWriteTokens: child.usage.cacheWriteTokens,
-        },
-      };
-    }
-    if (child.status === 'failed' || child.status === 'cancelled' || child.status === 'timeout') {
-      return {
-        kind: 'failed',
-        error: {
-          code: 'subflow_failed',
-          message: `subflow run ${child.id} settled ${child.status}`,
-          nodeId: node.id,
-          pathKey: ctx.pathKey,
-          details: {
-            childWorkflowRunId: child.id,
-            childStatus: child.status,
-            childError: child.error ?? null,
-          },
-        },
-        failureKind: child.status === 'timeout' ? 'timeout' : 'failed',
-      };
-    }
-    if (ctx.step.status !== 'waiting') {
-      await ctx.patchStep({ status: 'waiting' });
-      await ctx.record('step.waiting', {
-        pathKey: ctx.pathKey,
-        nodeId: node.id,
-        kind: 'subflow',
-        childWorkflowRunId: child.id,
-      });
-    }
-    await ctx.updateRun({ status: 'waiting', waitingReason: `subflow:${ctx.pathKey}` });
-    return { kind: 'pending', stepStatus: 'waiting' };
+    return await resumeExistingChild(ctx, node, childId, deps);
   }
+  return await startSubflowChild(ctx, node, deps);
+}
+
+async function resumeExistingChild(
+  ctx: AttemptContext,
+  node: SubflowNode,
+  childId: string,
+  deps: SubflowHandlerDeps,
+): Promise<AttemptOutcome> {
+  const child = await deps.runs.find(ctx.session.run.orgId, childId);
+  if (child === undefined) {
+    return {
+      kind: 'failed',
+      error: {
+        code: 'subflow_failed',
+        message: `subflow child run ${childId} was not found`,
+        nodeId: node.id,
+        pathKey: ctx.pathKey,
+        details: { childWorkflowRunId: childId },
+      },
+      failureKind: 'failed',
+    };
+  }
+  if (child.status === 'completed') {
+    return {
+      kind: 'ok',
+      output: child.outputs ?? null,
+      usage: {
+        costUsd: child.usage.usd,
+        tokens: child.usage.tokens,
+        cacheReadTokens: child.usage.cacheReadTokens,
+        cacheWriteTokens: child.usage.cacheWriteTokens,
+      },
+    };
+  }
+  if (child.status === 'failed' || child.status === 'cancelled' || child.status === 'timeout') {
+    return {
+      kind: 'failed',
+      error: {
+        code: 'subflow_failed',
+        message: `subflow run ${child.id} settled ${child.status}`,
+        nodeId: node.id,
+        pathKey: ctx.pathKey,
+        details: {
+          childWorkflowRunId: child.id,
+          childStatus: child.status,
+          childError: child.error ?? null,
+        },
+      },
+      failureKind: child.status === 'timeout' ? 'timeout' : 'failed',
+    };
+  }
+  if (ctx.step.status !== 'waiting') {
+    await ctx.patchStep({ status: 'waiting' });
+    await ctx.record('step.waiting', {
+      pathKey: ctx.pathKey,
+      nodeId: node.id,
+      kind: 'subflow',
+      childWorkflowRunId: child.id,
+    });
+  }
+  await ctx.updateRun({ status: 'waiting', waitingReason: `subflow:${ctx.pathKey}` });
+  return { kind: 'pending', stepStatus: 'waiting' };
+}
+
+async function startSubflowChild(
+  ctx: AttemptContext,
+  node: SubflowNode,
+  deps: SubflowHandlerDeps,
+): Promise<AttemptOutcome> {
   const parentDepth = subflowDepthFromPathKey(ctx.session.run.parentStepPath);
   const entry = enterSubflow({ node, parentDepth, pathKey: ctx.pathKey });
   if (!entry.allowed) {
     return { kind: 'failed', error: entry.error, failureKind: 'failed' };
   }
-  const inputs =
-    ctx.input !== null && typeof ctx.input === 'object' && !Array.isArray(ctx.input)
-      ? (ctx.input as Record<string, unknown>)
-      : {};
+  const inputs = subflowInputsOf(ctx.input);
   try {
     const child = await deps.launcher.launch({
       orgId: ctx.session.run.orgId,
@@ -119,7 +133,8 @@ export async function executeSubflowAttempt(
     return {
       kind: 'failed',
       error: {
-        code: error instanceof WorkflowRunPolicyDeniedException ? 'policy_denied' : 'subflow_failed',
+        code:
+          error instanceof WorkflowRunPolicyDeniedException ? 'policy_denied' : 'subflow_failed',
         message: `subflow "${node.id}" failed to start: ${error instanceof Error ? error.message : String(error)}`,
         nodeId: node.id,
         pathKey: ctx.pathKey,
@@ -128,4 +143,11 @@ export async function executeSubflowAttempt(
       failureKind: 'failed',
     };
   }
+}
+
+function subflowInputsOf(input: unknown): Record<string, unknown> {
+  if (input !== null && typeof input === 'object' && !Array.isArray(input)) {
+    return input as Record<string, unknown>;
+  }
+  return {};
 }

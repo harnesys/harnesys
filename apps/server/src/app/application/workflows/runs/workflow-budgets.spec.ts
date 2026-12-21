@@ -1,8 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowNode } from '@harnesys/contracts';
-import { AGENT_ID, WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
-import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 import { agentState } from './workflow-runtime.fakes.ts';
+import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+import {
+  AGENT_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+  WORKFLOW_ID,
+} from './workflow-spec.fixtures.ts';
 
 describe('workflow budgets, limits, capacity and artifacts', () => {
   test('workflow budget maxAgentCalls fails with named limit error', async () => {
@@ -45,17 +52,23 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
     });
     h.registerWorkflow(WORKFLOW_ID, spec);
     const run = await h.start(WORKFLOW_ID, {});
-    await h.driveUntil(async () => (await h.run(run.id)).status === 'waiting' && (await h.tasks(run.id)).length > 0);
+    await h.driveUntil(
+      async () => (await h.run(run.id)).status === 'waiting' && (await h.tasks(run.id)).length > 0,
+    );
     const waiting = await h.run(run.id);
     expect(waiting.status).toBe('waiting');
     expect(waiting.waitingReason).toContain('budget-ask:budget_max_steps');
     const tasks = await h.tasks(run.id);
     expect(tasks).toHaveLength(1);
-    expect(tasks[0]?.kind).toBe('approval');
-    expect(tasks[0]?.payload.title).toContain('budget_max_steps');
+    const task = tasks[0];
+    if (task === undefined) {
+      throw new Error('expected a human task');
+    }
+    expect(task.kind).toBe('approval');
+    expect(task.payload.title).toContain('budget_max_steps');
     await h.respondHumanTask.execute({
       orgId: h.orgId,
-      taskId: tasks[0]!.id,
+      taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved' } },
       principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
     });
@@ -104,7 +117,11 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
     const spec = makeSpec({
       inputs: { type: 'object' },
       nodes: [startNode(), foreach, endNode()],
-      edges: [edge('start', 'each'), edge('each', 'end', 'done'), edge('each', 'end', 'empty', 'empty-edge')],
+      edges: [
+        edge('start', 'each'),
+        edge('each', 'end', 'done'),
+        edge('each', 'end', 'empty', 'empty-edge'),
+      ],
     });
     h.registerWorkflow(WORKFLOW_ID, spec);
     const run = await h.start(WORKFLOW_ID, { items: [1, 2, 3] });
@@ -118,7 +135,11 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
     const literalSpec = makeSpec({
       inputs: { type: 'object' },
       nodes: [startNode(), literalForeach, endNode()],
-      edges: [edge('start', 'each'), edge('each', 'end', 'done'), edge('each', 'end', 'empty', 'empty-edge')],
+      edges: [
+        edge('start', 'each'),
+        edge('each', 'end', 'done'),
+        edge('each', 'end', 'empty', 'empty-edge'),
+      ],
     });
     h.registerWorkflow(WORKFLOW_ID, literalSpec);
     await expect(h.start(WORKFLOW_ID, { items: [1, 2, 3] })).rejects.toThrow(/maxItems/);
@@ -135,7 +156,11 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
       });
     const branch = (id: string) =>
       makeSpec({
-        nodes: [startNode(), { id: `${id}_agent`, type: 'agent', agentId: AGENT_ID, prompt: id }, endNode()],
+        nodes: [
+          startNode(),
+          { id: `${id}_agent`, type: 'agent', agentId: AGENT_ID, prompt: id },
+          endNode(),
+        ],
         edges: [edge('start', `${id}_agent`), edge(`${id}_agent`, 'end')],
       });
     const spec = makeSpec({
@@ -153,13 +178,20 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
         },
         endNode(),
       ],
-      edges: [edge('start', 'par'), edge('par', 'end', 'done'), edge('par', 'end', 'error', 'err-edge')],
+      edges: [
+        edge('start', 'par'),
+        edge('par', 'end', 'done'),
+        edge('par', 'end', 'error', 'err-edge'),
+      ],
     });
     h.registerWorkflow(WORKFLOW_ID, spec);
     const run = await h.start(WORKFLOW_ID, {});
     await h.tick();
     expect(h.agentSteps.requests).toHaveLength(1);
-    const firstRequest = h.agentSteps.requests[0]!;
+    const firstRequest = h.agentSteps.requests[0];
+    if (firstRequest === undefined) {
+      throw new Error('expected a first agent request');
+    }
     expect((await h.run(run.id)).status).toBe('waiting_capacity');
     const waiting = (await h.steps.listByRun(run.id)).find(
       (step) => step.pathKey !== firstRequest.stepPathKey && step.status === 'waiting_capacity',
@@ -175,7 +207,10 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
       }),
     );
     await h.driveUntil(async () => h.agentSteps.requests.length === 2);
-    const secondRequest = h.agentSteps.requests[1]!;
+    const secondRequest = h.agentSteps.requests[1];
+    if (secondRequest === undefined) {
+      throw new Error('expected a second agent request');
+    }
     h.agentSteps.setState(
       `child-${secondRequest.stepPathKey}`,
       agentState('completed', {
@@ -254,12 +289,17 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
     const step = await h.step(run.id, 'root/transform:big');
     const artifacts = await h.artifactsOf(run.id);
     expect(artifacts).toHaveLength(1);
-    const artifact = artifacts[0]!;
+    const artifact = artifacts[0];
+    if (artifact === undefined) {
+      throw new Error('expected an artifact');
+    }
     expect(step.output).toEqual({ $artifact: artifact.id });
     expect(step.artifactRefs).toEqual([artifact.id]);
     expect(artifact.bytes).toBeGreaterThan(32);
     expect(h.artifactStore.files.has(`${h.orgId}:${artifact.storageRef}`)).toBe(true);
-    expect((await h.runEvents(run.id)).some((event) => event.type === 'artifact.created')).toBe(true);
+    expect((await h.runEvents(run.id)).some((event) => event.type === 'artifact.created')).toBe(
+      true,
+    );
     h.clock.advance(2 * 24 * 60 * 60 * 1000);
     expect(await h.artifactService.sweepExpired()).toBe(1);
     expect(await h.artifactsOf(run.id)).toHaveLength(0);

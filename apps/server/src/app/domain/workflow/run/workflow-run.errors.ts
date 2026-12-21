@@ -1,4 +1,9 @@
-import { ConflictException, DomainException, EntityNotFoundException, ValidationException } from '@harnesys/brix';
+import {
+  ConflictException,
+  DomainException,
+  EntityNotFoundException,
+  ValidationException,
+} from '@harnesys/brix';
 
 export class WorkflowRunNotFoundException extends EntityNotFoundException {
   constructor(runId: string) {

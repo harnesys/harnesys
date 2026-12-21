@@ -8,7 +8,11 @@ import {
   type WorkflowRunError,
 } from '@harnesys/contracts';
 import { deriveExpressionContext } from './context.ts';
-import type { WorkflowExpressionContext, WorkflowExpressionOptions, WorkflowExpressionPort } from './types.ts';
+import type {
+  WorkflowExpressionContext,
+  WorkflowExpressionOptions,
+  WorkflowExpressionPort,
+} from './types.ts';
 import { WorkflowSemanticError } from './types.ts';
 
 export interface ForeachItem {
@@ -27,10 +31,7 @@ export interface ForeachPlanOptions {
   limits?: Partial<
     Pick<
       WorkflowLimits,
-      | 'fanoutMaxItems'
-      | 'agentConcurrencyMin'
-      | 'agentConcurrencyMax'
-      | 'agentConcurrencyDefault'
+      'fanoutMaxItems' | 'agentConcurrencyMin' | 'agentConcurrencyMax' | 'agentConcurrencyDefault'
     >
   >;
   expression?: WorkflowExpressionOptions;
@@ -92,17 +93,14 @@ export async function decideBranch(
 ): Promise<BranchDecision> {
   for (const entry of node.cases) {
     const value = await port.evaluateExpression(entry.when, context, options);
-    if (Boolean(value)) {
+    if (value) {
       return { handle: `case:${entry.id}`, caseId: entry.id, matched: true, value };
     }
   }
   return { handle: 'default', matched: false };
 }
 
-export function branchNoMatchError(
-  node: BranchNode,
-  pathKey?: string,
-): WorkflowSemanticError {
+export function branchNoMatchError(node: BranchNode, pathKey?: string): WorkflowSemanticError {
   return new WorkflowSemanticError({
     code: 'branch_no_match',
     message: `branch "${node.id}" matched no case and has no default edge`,
@@ -146,10 +144,7 @@ function resolveConcurrencyValue(
     });
   }
   const floored = Math.floor(raw);
-  return Math.max(
-    limits.agentConcurrencyMin,
-    Math.min(limits.agentConcurrencyMax, floored),
-  );
+  return Math.max(limits.agentConcurrencyMin, Math.min(limits.agentConcurrencyMax, floored));
 }
 
 export async function resolveForeachPlan(
@@ -202,11 +197,7 @@ export async function resolveForeachPlan(
   }
   let concurrencyRaw: unknown = node.concurrency;
   if (typeof node.concurrency === 'string') {
-    concurrencyRaw = await port.evaluateExpression(
-      node.concurrency,
-      context,
-      options?.expression,
-    );
+    concurrencyRaw = await port.evaluateExpression(node.concurrency, context, options?.expression);
   }
   const concurrency = resolveConcurrencyValue(node, concurrencyRaw, items.length, limits);
   return { items, keys: items.map((item) => item.key), concurrency };
@@ -280,12 +271,11 @@ export function collectParallelResults(
   const ordered: Array<{ branchId: string; result: WorkflowBranchResult }> = branchIds.map(
     (branchId) => ({
       branchId,
-      result:
-        byBranch.get(branchId) ?? {
-          branchId,
-          ok: false,
-          error: missingError('parallel branch', branchId),
-        },
+      result: byBranch.get(branchId) ?? {
+        branchId,
+        ok: false,
+        error: missingError('parallel branch', branchId),
+      },
     }),
   );
   const failures = ordered.filter((entry) => !entry.result.ok);
@@ -302,9 +292,7 @@ export function collectParallelResults(
     }
     return {
       ok: true,
-      output: Object.fromEntries(
-        ordered.map((entry) => [entry.branchId, entry.result.output]),
-      ),
+      output: Object.fromEntries(ordered.map((entry) => [entry.branchId, entry.result.output])),
       errors: [],
     };
   }

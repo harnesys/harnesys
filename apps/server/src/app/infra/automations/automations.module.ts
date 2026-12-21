@@ -5,8 +5,8 @@ import { AutomationCatalogPort } from '../../domain/automations/automation-catal
 import type { AutomationCatalogContributorPort } from '../../domain/automations/automation-catalog-contributor.port.ts';
 import { AutomationEventsPort } from '../../domain/automations/automation-events.port.ts';
 import { AddonTriggerCatalogContributor } from '../addons/families/trigger/trigger.contributor.ts';
-import { WorkflowTriggerStartAdapter } from '../workflows/runtime/workflow-trigger-start.adapter.ts';
 import { WorkflowRuntimeModule } from '../workflows/runtime/workflow-runtime.module.ts';
+import { WorkflowTriggerStartAdapter } from '../workflows/runtime/workflow-trigger-start.adapter.ts';
 import { AutomationActivityAdapter } from './automation-activity.adapter.ts';
 import { AutomationCatalogContributors } from './automation-catalog-contributors.ts';
 import { AutomationEventsAdapter } from './automation-events.adapter.ts';

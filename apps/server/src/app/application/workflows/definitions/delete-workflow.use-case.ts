@@ -2,8 +2,8 @@ import { Inject, Injectable } from '@harnesys/brix';
 import type { WorkflowDefinition } from '@harnesys/contracts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import type { UserPrincipal } from '../../../domain/identity/principal.ts';
-import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
+import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { appendWorkflowAudit, requireWorkflowDefinition } from './workflow.helpers.ts';
 
 export interface DeleteWorkflowRequest {
@@ -36,11 +36,10 @@ export class DeleteWorkflowUseCase {
       return current;
     }
     const now = new Date().toISOString();
-    const definition = await this.repository.updateDefinition(
-      request.orgId,
-      request.workflowId,
-      { status: 'archived', updatedAt: now },
-    );
+    const definition = await this.repository.updateDefinition(request.orgId, request.workflowId, {
+      status: 'archived',
+      updatedAt: now,
+    });
     await appendWorkflowAudit(this.audit, {
       orgId: request.orgId,
       actorId: request.principal.userId,

@@ -3,29 +3,29 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ActorRef, MachineOrgEntry, WorkflowSpec } from '@harnesys/contracts';
 import { WorkflowSpecSchema } from '@harnesys/contracts';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import { WorkflowActorRefPort } from '../../../../domain/workflow/definition/workflow-actor.port.ts';
+import { buildWorkflowVersionContent } from '../../../../domain/workflow/definition/workflow-definition.ts';
 import type {
   WorkflowAttemptRecord,
   WorkflowRunRecord,
   WorkflowStepRecord,
 } from '../../../../domain/workflow/run/workflow-run.ts';
 import { emptyRunUsage } from '../../../../domain/workflow/run/workflow-run.ts';
-import { buildWorkflowVersionContent } from '../../../../domain/workflow/definition/workflow-definition.ts';
-import { WorkflowActorRefPort } from '../../../../domain/workflow/definition/workflow-actor.port.ts';
-import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
-import { CoreWorkflowSpecValidator } from '../../definitions/core-workflow-spec.validator.ts';
-import { WorkflowDefinitionSqlAdapter } from '../../definitions/workflow-definition.sql.adapter.ts';
 import { createTestLayout } from '../../../issues/board-repository.test-layout.ts';
 import type { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
 import { RecordingLogger } from '../../../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../../../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../../../persistence/transaction/org-transaction.store.ts';
+import { CoreWorkflowSpecValidator } from '../../definitions/core-workflow-spec.validator.ts';
+import { WorkflowDefinitionSqlAdapter } from '../../definitions/workflow-definition.sql.adapter.ts';
+import { WorkflowDefinitionReaderAdapter } from '../workflow-definition-reader.adapter.ts';
 import { WorkflowAmendmentSqlRepository } from './workflow-amendment.sql.repository.ts';
 import { WorkflowArtifactSqlRepository } from './workflow-artifact.sql.repository.ts';
 import { WorkflowEventSqlRepository } from './workflow-event.sql.repository.ts';
 import { WorkflowHumanTaskSqlRepository } from './workflow-human.sql.repository.ts';
 import { WorkflowRunSqlRepository } from './workflow-run.sql.repository.ts';
 import { WorkflowStepSqlRepository } from './workflow-step.sql.repository.ts';
-import { WorkflowDefinitionReaderAdapter } from '../workflow-definition-reader.adapter.ts';
 
 export class TestRuntimeActors extends WorkflowActorRefPort {
   readonly byId = new Map<string, ActorRef>();
@@ -117,11 +117,7 @@ export function createWorkflowRuntimeSqlRepos(input: {
     ),
     artifacts: new WorkflowArtifactSqlRepository(input.provider, input.transactions, input.orgs),
     events: new WorkflowEventSqlRepository(input.provider, input.transactions, input.orgs),
-    definitions: new WorkflowDefinitionSqlAdapter(
-      input.provider,
-      input.transactions,
-      input.actors,
-    ),
+    definitions: new WorkflowDefinitionSqlAdapter(input.provider, input.transactions, input.actors),
     reader: new WorkflowDefinitionReaderAdapter(
       new WorkflowDefinitionSqlAdapter(input.provider, input.transactions, input.actors),
     ),
@@ -213,8 +209,6 @@ export async function seedPublishedWorkflow(
   });
   return { workflowId, versionId };
 }
-
-
 
 const FACTORY_NOW = '2026-01-02T03:04:05.000Z';
 

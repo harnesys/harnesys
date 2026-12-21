@@ -1,11 +1,7 @@
-import type {
-  WorkflowHandle,
-  WorkflowRunError,
-  WorkflowStopReason,
-} from '@harnesys/contracts';
+import type { WorkflowHandle, WorkflowRunError, WorkflowStopReason } from '@harnesys/contracts';
 import type { CompiledWorkflowGraph, WorkflowExpressionContext } from 'harnesys';
-import type { RunBlockedOutcome } from './workflow-node-context.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import type { RunBlockedOutcome } from './workflow-node-context.ts';
 
 export interface RunGraphInput {
   session: WorkflowExecutionSession;

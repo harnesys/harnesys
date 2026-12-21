@@ -1,11 +1,16 @@
-import type { BranchNode, TransformNode, WorkflowRunError } from '@harnesys/contracts';
+import type {
+  BranchNode,
+  TransformNode,
+  WorkflowRunError,
+  WorkflowRunErrorCode,
+} from '@harnesys/contracts';
 import {
   branchNoMatchError,
   decideBranch,
   evaluateCondition,
+  validateJsonSchemaValue,
   type WorkflowExpressionPort,
   WorkflowSemanticError,
-  validateJsonSchemaValue,
 } from 'harnesys';
 import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts';
 
@@ -32,7 +37,12 @@ export async function executeTransformAttempt(
   const options = expressionOptions(ctx);
   try {
     if (node.when !== undefined) {
-      const proceed = await evaluateCondition(node.when, deps.expressions, ctx.expressionContext, options);
+      const proceed = await evaluateCondition(
+        node.when,
+        deps.expressions,
+        ctx.expressionContext,
+        options,
+      );
       if (!proceed) {
         return { kind: 'skipped', output: null };
       }
@@ -42,26 +52,30 @@ export async function executeTransformAttempt(
       ...(node.seed === undefined ? {} : { seed: node.seed }),
     });
     if (deps.expressions.evaluateTransform === undefined) {
-      return failed(ctx, 'transform_failed', 'workflow expression port does not support transforms');
+      return failed(
+        ctx,
+        'transform_failed',
+        'workflow expression port does not support transforms',
+      );
     }
     return { kind: 'ok', output };
   } catch (error) {
-    if (error instanceof WorkflowSemanticError) {
-      if (error.code === 'transform_timeout') {
-        return {
-          kind: 'failed',
-          error: { ...errorToRunError(error) },
-          failureKind: 'timeout',
-        };
-      }
-      return { kind: 'failed', error: { ...errorToRunError(error) }, failureKind: 'failed' };
-    }
-    return failed(
-      ctx,
-      'transform_failed',
-      error instanceof Error ? error.message : String(error),
-    );
+    return transformErrorOutcome(ctx, error);
   }
+}
+
+function transformErrorOutcome(ctx: AttemptContext, error: unknown): AttemptOutcome {
+  if (error instanceof WorkflowSemanticError) {
+    if (error.code === 'transform_timeout') {
+      return {
+        kind: 'failed',
+        error: { ...errorToRunError(error) },
+        failureKind: 'timeout',
+      };
+    }
+    return { kind: 'failed', error: { ...errorToRunError(error) }, failureKind: 'failed' };
+  }
+  return failed(ctx, 'transform_failed', error instanceof Error ? error.message : String(error));
 }
 
 export async function executeBranchAttempt(
@@ -124,7 +138,7 @@ function expressionOptions(ctx: AttemptContext) {
 
 function failed(
   ctx: AttemptContext,
-  code: WorkflowRunError['code'],
+  code: WorkflowRunErrorCode,
   message: string,
   details?: unknown,
 ): AttemptOutcome {
@@ -151,6 +165,8 @@ function errorToRunError(error: WorkflowSemanticError): WorkflowRunError {
   };
 }
 
-function formatErrors(errors: ReadonlyArray<{ path: Array<string | number>; message: string }>): string {
+function formatErrors(
+  errors: ReadonlyArray<{ path: Array<string | number>; message: string }>,
+): string {
   return errors.map((entry) => `${entry.path.join('.') || '$'}: ${entry.message}`).join('; ');
 }

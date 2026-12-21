@@ -4,6 +4,7 @@ import {
   type WorkflowDecisionAnswer,
   type WorkflowDecisionOutput,
   WorkflowDecisionOutputSchema,
+  type WorkflowDecisionUsage,
 } from '@harnesys/contracts';
 import {
   type DecisionAnswer,
@@ -52,8 +53,8 @@ function normalizeTokenValue(value: number | undefined): number | undefined {
   return Math.max(0, Math.round(value));
 }
 
-function normalizeUsage(usage: DecisionUsage): WorkflowDecisionOutput['usage'] {
-  const normalized: WorkflowDecisionOutput['usage'] = {};
+function normalizeUsage(usage: DecisionUsage): WorkflowDecisionUsage {
+  const normalized: WorkflowDecisionUsage = {};
   const inputTokens = normalizeTokenValue(usage.inputTokens);
   const outputTokens = normalizeTokenValue(usage.outputTokens);
   const reportedTotal = normalizeTokenValue(usage.totalTokens);
@@ -276,7 +277,7 @@ export class WorkflowDecisionStepAdapter extends WorkflowDecisionStepPort {
   }
 
   private async defaultCoordsOf(orgId: string): Promise<DecisionModelRef> {
-    let coords;
+    let coords: Awaited<ReturnType<typeof findDecisionModelCoords>>;
     try {
       coords = await findDecisionModelCoords({
         orgId,

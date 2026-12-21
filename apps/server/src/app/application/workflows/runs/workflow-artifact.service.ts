@@ -1,10 +1,10 @@
 import { Injectable } from '@harnesys/brix';
-import type { WorkflowArtifactRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
 import { WorkflowArtifactStorePort } from '../../../domain/workflow/run/workflow-artifact-store.port.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowArtifactNotFoundException } from '../../../domain/workflow/run/workflow-run.errors.ts';
+import type { WorkflowArtifactRecord } from '../../../domain/workflow/run/workflow-run.ts';
+import { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 
 export interface ArtifactSpillResult {
@@ -66,13 +66,18 @@ export class WorkflowArtifactService {
       createdAt: new Date(this.clock.nowMs()).toISOString(),
     };
     await this.artifacts.insert(record);
-    await this.events.record(input.runId, 'artifact.created', {
-      artifactId,
-      ...(input.pathKey === undefined ? {} : { pathKey: input.pathKey }),
-      bytes,
-      contentType,
-      storageRef: stored.storageRef,
-    }, input.orgId);
+    await this.events.record(
+      input.runId,
+      'artifact.created',
+      {
+        artifactId,
+        ...(input.pathKey === undefined ? {} : { pathKey: input.pathKey }),
+        bytes,
+        contentType,
+        storageRef: stored.storageRef,
+      },
+      input.orgId,
+    );
     return {
       output: { $artifact: artifactId },
       artifactRefs: [artifactId],

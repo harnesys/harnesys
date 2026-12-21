@@ -20,7 +20,9 @@ export interface ExpressionContextInput {
   iteration?: number;
 }
 
-export function createExpressionContext(input: ExpressionContextInput = {}): WorkflowExpressionContext {
+export function createExpressionContext(
+  input: ExpressionContextInput = {},
+): WorkflowExpressionContext {
   const context: WorkflowExpressionContext = {
     inputs: input.inputs ?? {},
     steps: input.steps ?? {},
@@ -103,10 +105,7 @@ function parsedPathOrThrow(expression: string): ParsedReferencePath {
 }
 
 /** Whole-template binding keeps the raw value; mixed templates substitute strings. */
-export function renderTemplateValue(
-  template: string,
-  context: WorkflowExpressionContext,
-): unknown {
+export function renderTemplateValue(template: string, context: WorkflowExpressionContext): unknown {
   const trimmed = template.trim();
   if (trimmed.startsWith('{{') && trimmed.indexOf('}}', 2) === trimmed.length - 2) {
     const parsed = extractTemplateExpressions(trimmed);

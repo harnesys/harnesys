@@ -1,16 +1,13 @@
-import type {
-  ActorRef,
-  NotificationField,
-  NotificationSourceKind,
-} from '@harnesys/contracts';
+import type { ActorRef, NotificationField, NotificationSourceKind } from '@harnesys/contracts';
 import type { ActorRecord } from '../../../domain/actor/actor.ts';
 import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import type { MembershipRepository } from '../../../domain/identity/membership-repository.port.ts';
 import type { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
-import type { ActorDirectory } from '../../actors/actor-directory.ts';
+import { ActorDirectory } from '../../actors/actor-directory.ts';
 import { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
 import { WorkflowRecipientResolver } from '../notifications/workflow-recipient-resolver.ts';
 import { WorkflowActorResolver } from './workflow-actor.resolver.ts';
+import { nullLogger } from './workflow-runtime.fakes.ts';
 
 const ACTOR_ID = '00000000-0000-4000-8000-0000000000a1';
 
@@ -37,6 +34,43 @@ function actorRecord(
   };
 }
 
+class FakeActorDirectory extends ActorDirectory {
+  constructor(
+    private readonly fakeActor: ActorRecord,
+    actors: ActorDirectoryPort,
+    memberships: MembershipRepository,
+  ) {
+    super(
+      actors,
+      {
+        list: async () => [],
+        findById: async () => undefined,
+        findByName: async () => undefined,
+        insert: async (rec) => rec,
+        update: async () => {
+          throw new Error('not supported in runtime tests');
+        },
+        delete: async () => {},
+      },
+      memberships,
+      {
+        insert: async () => {},
+        findByLogin: async () => null,
+        findById: async () => null,
+        updatePasswordHash: async () => {},
+        updateProfile: async () => {},
+        count: async () => 0,
+        upsertSync: async () => {},
+      },
+      nullLogger(),
+    );
+  }
+
+  override async ensureUserActor(_orgId: string, _userId: string): Promise<ActorRecord> {
+    return this.fakeActor;
+  }
+}
+
 export function createRuntimeActorMocks(orgId: string, userId: string) {
   const actor = actorRecord(orgId, 'user', ACTOR_ID, userId, 'User One');
   const actorRef: ActorRef = {
@@ -48,11 +82,7 @@ export function createRuntimeActorMocks(orgId: string, userId: string) {
     color: null,
     status: 'active',
   };
-  const appActorDirectory = {
-    ensureUserActor: async () => actor,
-    actorById: async () => actor,
-  } as unknown as ActorDirectory;
-  const actorPort = {
+  const actorPort: ActorDirectoryPort = {
     findById: async (_orgId: string, id: string) => (id === actor.id ? actor : null),
     findByRef: async () => actor,
     list: async () => [actor],
@@ -62,15 +92,25 @@ export function createRuntimeActorMocks(orgId: string, userId: string) {
     create: async () => actor,
     update: async () => actor,
     markSeen: async () => {},
-  } as unknown as ActorDirectoryPort;
-  const membershipRepo = {
-    listByOrg: async () => [
-      { userId, orgId, capabilities: ['org.update', 'org.delete'] },
-    ],
-  } as unknown as MembershipRepository;
-  const issueActors = {
+  };
+  const membership = {
+    userId,
+    orgId,
+    capabilities: ['org.update', 'org.delete'],
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+  const membershipRepo: MembershipRepository = {
+    upsert: async () => {},
+    upsertSync: async () => {},
+    findByUserAndOrg: async () => membership,
+    listByUser: async () => [membership],
+    listByOrg: async () => [membership],
+    remove: async () => {},
+  };
+  const issueActors: WorkflowIssueActorsPort = {
     lookup: async () => ({ assigneeActorId: 'actor-assignee', authorActorId: 'actor-author' }),
-  } as unknown as WorkflowIssueActorsPort;
+  };
+  const appActorDirectory = new FakeActorDirectory(actor, actorPort, membershipRepo);
   const actorsResolver = new WorkflowActorResolver(appActorDirectory, actorPort);
   const sinkCalls: Array<{
     title: string;

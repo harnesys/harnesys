@@ -1,14 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowGraph } from '@harnesys/contracts';
-import {
-  parseWorkflowSpec,
-  validateWorkflowSpec,
-  WorkflowValidationError,
-} from './index.ts';
+import { validateWorkflowSpec } from './index.ts';
 
 const AGENT_A = '11111111-1111-4111-8111-111111111111';
-const AGENT_B = '22222222-2222-4222-8222-222222222222';
-const WORKFLOW_ID = '33333333-3333-4333-8333-333333333333';
 
 function graph(nodes: unknown[], edges: unknown[]): WorkflowGraph {
   return { nodes, edges } as WorkflowGraph;
@@ -16,16 +10,6 @@ function graph(nodes: unknown[], edges: unknown[]): WorkflowGraph {
 
 function specWithGraph(value: WorkflowGraph) {
   return { meta: { name: 'Test workflow' }, graph: value };
-}
-
-function startEnd() {
-  return graph(
-    [
-      { id: 'start', type: 'start' },
-      { id: 'done', type: 'end' },
-    ],
-    [{ id: 'e1', from: 'start', fromHandle: 'out', to: 'done' }],
-  );
 }
 
 function agentNode(id: string, prompt = 'Do the work', extra: Record<string, unknown> = {}) {
@@ -38,7 +22,12 @@ function linearAgentGraph(count: number, promptFor?: (index: number) => string):
   for (let index = 0; index < count; index += 1) {
     const id = `step${index}`;
     nodes.push(agentNode(id, promptFor?.(index) ?? 'Do work'));
-    edges.push({ id: `e-start-${index}`, from: index === 0 ? 'start' : `step${index - 1}`, fromHandle: 'out', to: id });
+    edges.push({
+      id: `e-start-${index}`,
+      from: index === 0 ? 'start' : `step${index - 1}`,
+      fromHandle: 'out',
+      to: id,
+    });
   }
   nodes.push({ id: 'done', type: 'end' });
   edges.push({ id: 'e-end', from: `step${count - 1}`, fromHandle: 'out', to: 'done' });
@@ -77,16 +66,12 @@ describe('validateWorkflowSpec references and scopes', () => {
     expect(forwardIssue?.path).toContain('prompt');
 
     const unknown = validateWorkflowSpec(
-      specWithGraph(
-        linearAgentGraph(1, () => 'Use {{ steps.ghost.output }}'),
-      ),
+      specWithGraph(linearAgentGraph(1, () => 'Use {{ steps.ghost.output }}')),
     );
     expect(codes(unknown)).toContain('unknown_step_reference');
 
     const self = validateWorkflowSpec(
-      specWithGraph(
-        linearAgentGraph(1, () => 'Use {{ steps.step0.output }}'),
-      ),
+      specWithGraph(linearAgentGraph(1, () => 'Use {{ steps.step0.output }}')),
     );
     expect(codes(self)).toContain('step_reference_not_preceding');
   });
@@ -100,9 +85,7 @@ describe('validateWorkflowSpec references and scopes', () => {
     const itemOutside = validateWorkflowSpec(
       specWithGraph(linearAgentGraph(1, () => 'Item {{ item.name }}')),
     );
-    const issue = itemOutside.issues.find(
-      (entry) => entry.code === 'scope_variable_unavailable',
-    );
+    const issue = itemOutside.issues.find((entry) => entry.code === 'scope_variable_unavailable');
     expect(issue?.nodeId).toBe('step0');
     expect(issue?.message).toContain('item');
   });
@@ -193,11 +176,7 @@ describe('validateWorkflowSpec references and scopes', () => {
     const valid = validateWorkflowSpec(
       specWithGraph(
         graph(
-          [
-            { id: 'start', type: 'start' },
-            loopNode,
-            { id: 'done', type: 'end' },
-          ],
+          [{ id: 'start', type: 'start' }, loopNode, { id: 'done', type: 'end' }],
           [
             { id: 'e1', from: 'start', fromHandle: 'out', to: 'fix' },
             { id: 'e2', from: 'fix', fromHandle: 'done', to: 'done' },

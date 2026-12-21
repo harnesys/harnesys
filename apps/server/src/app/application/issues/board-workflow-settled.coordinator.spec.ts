@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import type { IssueWorkflowRun } from '../../domain/issue/issue-workflow-run.ts';
 import { IssueWorkflowRunMemoryAdapter } from '../../infra/issues/issue-workflow-run-memory.adapter.ts';
+import { SilentLogger } from './board-workflow-run.fixtures.spec.ts';
 import { BoardWorkflowSettleBus } from './board-workflow-settle-bus.ts';
 import { BoardWorkflowSettledCoordinator } from './board-workflow-settled.coordinator.ts';
-import { SilentLogger } from './board-workflow-run.service.spec.ts';
 
 const ORG = 'org-1';
 const RULE_ID = '11111111-1111-4111-8111-111111111111';
@@ -122,32 +122,41 @@ async function harness(
   return { repo, coordinator, bus, issues, updates, matched, reconciles, getIssue: () => issue };
 }
 
+async function firstRun(repo: IssueWorkflowRunMemoryAdapter): Promise<IssueWorkflowRun> {
+  const [run] = await repo.listByIssue(ORG, 'issue-1');
+  if (run === undefined) {
+    throw new Error('expected a stored workflow run');
+  }
+  return run;
+}
+
 describe('BoardWorkflowSettledCoordinator', () => {
   test('matched branch records matchedRuleId and handledAt idempotently', async () => {
     const h = await harness({ kind: 'matched', matchedRuleIds: [RULE_ID] });
-    const run = (await h.repo.listByIssue(ORG, 'issue-1'))[0]!;
+    const run = await firstRun(h.repo);
     h.bus.emit(ORG, run);
     await new Promise((resolve) => setTimeout(resolve, 0));
     const stored = await h.repo.findById(ORG, run.id);
-    expect(stored?.matchedRuleId).toBe(RULE_ID);
-    expect(stored?.handledAt).not.toBeNull();
-    await h.coordinator.handle(ORG, stored!);
+    if (stored === undefined) {
+      throw new Error('expected stored workflow run');
+    }
+    expect(stored.matchedRuleId).toBe(RULE_ID);
+    expect(stored.handledAt).not.toBeNull();
+    await h.coordinator.handle(ORG, stored);
     expect(h.reconciles).toHaveLength(0);
   });
 
   test('completed gate without a branch clears workflow block and re-reconciles', async () => {
     const h = await harness({ kind: 'none' }, runOf({ outcome: 'completed', status: 'completed' }));
-    const run = (await h.repo.listByIssue(ORG, 'issue-1'))[0]!;
+    const run = await firstRun(h.repo);
     await h.coordinator.handle(ORG, run);
-    expect(h.reconciles).toEqual([
-      { orgId: ORG, issueId: 'issue-1', bypassScriptGate: true },
-    ]);
+    expect(h.reconciles).toEqual([{ orgId: ORG, issueId: 'issue-1', bypassScriptGate: true }]);
     expect(h.getIssue().blockedReason).toBeNull();
   });
 
   test('failed gate without a branch blocks the card with the workflow gate reason', async () => {
     const h = await harness({ kind: 'none' }, runOf({ outcome: 'timeout', status: 'timeout' }));
-    const run = (await h.repo.listByIssue(ORG, 'issue-1'))[0]!;
+    const run = await firstRun(h.repo);
     await h.coordinator.handle(ORG, run);
     expect(h.getIssue().blockedReason).toBe(
       'workflow gate audit timeout has no matching workflow_settled branch; fix the rule or move the card',
@@ -157,7 +166,7 @@ describe('BoardWorkflowSettledCoordinator', () => {
 
   test('stale settlement is marked handled without re-reconciling or blocking', async () => {
     const h = await harness({ kind: 'stale' });
-    const run = (await h.repo.listByIssue(ORG, 'issue-1'))[0]!;
+    const run = await firstRun(h.repo);
     await h.coordinator.handle(ORG, run);
     const stored = await h.repo.findById(ORG, run.id);
     expect(stored?.handledAt).not.toBeNull();

@@ -1,12 +1,16 @@
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import type { EngineScriptRun, EngineWorkflowRun } from '../../domain/issue/rule-engine.types.ts';
-import { isGateBlockReason, pendingWorkflowGateBlockReason, workflowGateBlockReason } from './board-workflow-gate-rules.ts';
-import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import {
-  gateRequestBlockReason as scriptGateRequestBlockReason,
   pendingGateBlockReason,
+  gateRequestBlockReason as scriptGateRequestBlockReason,
 } from './board-script-gate-rules.ts';
 import type { BoardScriptRunService } from './board-script-run.service.ts';
+import {
+  isGateBlockReason,
+  pendingWorkflowGateBlockReason,
+  workflowGateBlockReason,
+} from './board-workflow-gate-rules.ts';
+import type { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 
 export interface BoardGateServices {
   scripts?: BoardScriptRunService | undefined;
@@ -29,7 +33,10 @@ export async function gatesRequested(
   if (resolved.workflowRuns.some((run) => run.phase === 'gate')) {
     return true;
   }
-  if (gates.scripts !== undefined && (await gates.scripts.hasActiveGate(orgId, issueId, statusKey))) {
+  if (
+    gates.scripts !== undefined &&
+    (await gates.scripts.hasActiveGate(orgId, issueId, statusKey))
+  ) {
     return true;
   }
   return (

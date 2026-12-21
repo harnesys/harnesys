@@ -290,9 +290,15 @@ export {
   packsForTools,
 } from './src/application/tools-to-packs.ts';
 export { validateStructural } from './src/application/validate.ts';
-export * from './src/application/workflows/index.ts';
-export { isSandboxError, SandboxError, type SandboxErrorInit } from './src/application/workflow-sandbox/errors.ts';
-export { evaluateExpression, evaluateTransform } from './src/application/workflow-sandbox/evaluate.ts';
+export {
+  isSandboxError,
+  SandboxError,
+  type SandboxErrorInit,
+} from './src/application/workflow-sandbox/errors.ts';
+export {
+  evaluateExpression,
+  evaluateTransform,
+} from './src/application/workflow-sandbox/evaluate.ts';
 export {
   DEFAULT_SANDBOX_LIMITS,
   SANDBOX_ERROR_CODES,
@@ -305,6 +311,7 @@ export {
   type SandboxSeedInput,
   type SandboxStage,
 } from './src/application/workflow-sandbox/types.ts';
+export * from './src/application/workflows/index.ts';
 export {
   BINARY_PROBE_BYTES,
   DECISIONS_MAX_QUESTIONS_PER_REQUEST,
@@ -653,21 +660,6 @@ export { knownBackgroundAgentsText } from './src/packs/agents/run-control-tools.
 export type { AutomationsCapabilityPorts } from './src/packs/automations/index.ts';
 export { automationsCapability } from './src/packs/automations/index.ts';
 export type {
-  WorkflowsCapabilityPorts,
-  WorkflowRunEventsQuery,
-  WorkflowRunEventsResult,
-  WorkflowsPackPort,
-  WorkflowPackErrorInit,
-  WorkflowToolErrorResult,
-} from './src/packs/workflows/index.ts';
-export {
-  runWorkflowGuard,
-  validateWorkflowSpecWithActions,
-  workflowPackError,
-  WorkflowPackError,
-  workflowsCapability,
-} from './src/packs/workflows/index.ts';
-export type {
   AutomationPathUnavailable,
   AutomationWorkspacePort,
   AutomationWorkspaceView,
@@ -814,6 +806,21 @@ export {
   writeAllowlist,
 } from './src/packs/web/index.ts';
 export type { WebSearchPackSpec } from './src/packs/web/search.ts';
+export type {
+  WorkflowPackErrorInit,
+  WorkflowRunEventsQuery,
+  WorkflowRunEventsResult,
+  WorkflowsCapabilityPorts,
+  WorkflowsPackPort,
+  WorkflowToolErrorResult,
+} from './src/packs/workflows/index.ts';
+export {
+  runWorkflowGuard,
+  validateWorkflowSpecWithActions,
+  WorkflowPackError,
+  workflowPackError,
+  workflowsCapability,
+} from './src/packs/workflows/index.ts';
 export type {
   AgentCatalogCreated,
   AgentCatalogCreateInput,

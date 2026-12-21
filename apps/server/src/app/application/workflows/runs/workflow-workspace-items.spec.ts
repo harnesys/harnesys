@@ -1,17 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import type {
-  WorkflowWorktreeResult,
-  WorkflowWorkspaceRef,
-} from '@harnesys/contracts';
+import type { WorkflowWorkspaceRef, WorkflowWorktreeResult } from '@harnesys/contracts';
+import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
+import type { WorkflowScriptPlacement } from '../../../domain/workflow/run/workflow-script.port.ts';
 import {
-  WorkflowWorkspaceResolverPort,
   type WorkflowAgentWorkspaceResolution,
   type WorkflowItemWorktreeOutcome,
+  WorkflowWorkspaceResolverPort,
 } from '../../../domain/workflow/run/workflow-workspace.port.ts';
-import type { WorkflowScriptPlacement } from '../../../domain/workflow/run/workflow-script.port.ts';
-import { AGENT_ID, WORKFLOW_ID, edge, endNode, makeSpec, startNode } from './workflow-spec.fixtures.ts';
-import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 import { agentState } from './workflow-runtime.fakes.ts';
+import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
+import {
+  AGENT_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+  WORKFLOW_ID,
+} from './workflow-spec.fixtures.ts';
 
 class RecordingWorkspaceResolver extends WorkflowWorkspaceResolverPort {
   agentResolution: WorkflowAgentWorkspaceResolution = { ok: true };
@@ -23,7 +28,7 @@ class RecordingWorkspaceResolver extends WorkflowWorkspaceResolverPort {
 
   override async resolveAgentWorkspace(input: {
     orgId: string;
-    run: import('../../../domain/workflow/run/workflow-run.ts').WorkflowRunRecord;
+    run: WorkflowRunRecord;
     workspace?: WorkflowWorkspaceRef;
     issueId?: string;
     itemWorktree?: WorkflowWorktreeResult;
@@ -41,7 +46,7 @@ class RecordingWorkspaceResolver extends WorkflowWorkspaceResolverPort {
 
   override async ensureItemWorktree(input: {
     orgId: string;
-    run: import('../../../domain/workflow/run/workflow-run.ts').WorkflowRunRecord;
+    run: WorkflowRunRecord;
     itemPathKey: string;
     itemKey: string;
     itemIndex?: number;
@@ -227,10 +232,14 @@ describe('workflow runtime workspace integration', () => {
       expect(execute.workspace).toMatchObject({ kind: 'worktree', sourceId: 'source-1' });
     }
     expect(itemResolver.cleanupCalls).toHaveLength(2);
-    expect(itemResolver.cleanupCalls.every((call) => call.success && call.policy === 'cleanup-on-success')).toBe(
-      true,
-    );
-    const outputs = settled.outputs as { items: Array<{ value: string; worktree: WorkflowWorktreeResult }> };
+    expect(
+      itemResolver.cleanupCalls.every(
+        (call) => call.success && call.policy === 'cleanup-on-success',
+      ),
+    ).toBe(true);
+    const outputs = settled.outputs as {
+      items: Array<{ value: string; worktree: WorkflowWorktreeResult }>;
+    };
     expect(outputs.items.map((item) => item.value).sort()).toEqual(['first', 'second']);
     for (const item of outputs.items) {
       expect(item.worktree).toMatchObject({

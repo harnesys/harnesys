@@ -30,8 +30,8 @@ import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.t
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { ManagerTailPort } from '../../../domain/manager/manager-tail.port.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
-import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { isHiddenThreadKind } from '../../../domain/thread/thread.ts';
+import { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
 import { OrgThreadsAuthoring } from './org-threads-authoring.ts';

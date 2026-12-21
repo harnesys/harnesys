@@ -34,7 +34,11 @@ export type AttemptOutcome =
     }
   | { kind: 'cancelled'; error?: WorkflowRunError; usage?: AttemptUsagePatch }
   | { kind: 'indeterminate'; error: WorkflowRunError; usage?: AttemptUsagePatch }
-  | { kind: 'pending'; stepStatus?: 'running' | 'waiting' | 'waiting_capacity'; waitingReason?: string };
+  | {
+      kind: 'pending';
+      stepStatus?: 'running' | 'waiting' | 'waiting_capacity';
+      waitingReason?: string;
+    };
 
 export interface PreAttemptResult {
   kind: 'ok';
@@ -76,7 +80,7 @@ export interface AttemptContext {
   newId(): string;
 }
 
-export type RunBlockedOutcome = {
+export interface RunBlockedOutcome {
   kind: 'blocked';
   code: WorkflowErrorCode;
   message: string;
@@ -84,7 +88,7 @@ export type RunBlockedOutcome = {
   details: Record<string, unknown>;
   policy: 'ask' | 'error' | 'close';
   error: WorkflowRunError;
-};
+}
 
 export type LeafStepResult =
   | { kind: 'ok'; output: unknown; step: WorkflowStepRecord }

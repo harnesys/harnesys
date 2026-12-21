@@ -245,7 +245,10 @@ export function analyzeGraph(
       });
     }
   }
-  const cycle = findCycle(graph.nodes.map((node) => node.id), outgoing);
+  const cycle = findCycle(
+    graph.nodes.map((node) => node.id),
+    outgoing,
+  );
   if (cycle !== null) {
     addValidationIssue(ctx.issues, {
       path: [...graphPath, 'edges'],

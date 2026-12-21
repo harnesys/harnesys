@@ -1,6 +1,6 @@
 import type { WorkflowNode } from '@harnesys/contracts';
-import { promptCacheKeyOf } from 'harnesys';
 import type { ForeachItem } from 'harnesys';
+import { promptCacheKeyOf } from 'harnesys';
 
 /**
  * Stable prompt-cache grouping key for agent steps inside a fan-out body.

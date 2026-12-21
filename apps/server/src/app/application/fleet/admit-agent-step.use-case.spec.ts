@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
+import { RunAdmissionPort, type RunAdmissionUsage } from '../../domain/fleet/run-admission.port.ts';
+import type { RunCapacityDecision } from '../../domain/fleet/run-capacity.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { OrgDailyBudgetLimitPort } from '../../domain/usage/org-daily-budget.port.ts';
-import type { UsagePort } from '../../domain/usage/usage-port.ts';
-import type { AdmitRunCapacityUseCase } from './admit-run-capacity.use-case.ts';
+import { UsagePort } from '../../domain/usage/usage-port.ts';
+import { FakeBoards, FakeOrgStore } from '../capacity/capacity.fakes.ts';
+import { MemoryIssues } from '../issues/create-issue.use-case.fakes.ts';
 import { AdmitAgentStepUseCase } from './admit-agent-step.use-case.ts';
+import { AdmitRunCapacityUseCase } from './admit-run-capacity.use-case.ts';
 
 class Settings extends OrgSettingsPort {
   get(): OrgSettings {
@@ -28,32 +32,113 @@ class BudgetLimit extends OrgDailyBudgetLimitPort {
   }
 }
 
+class RecordedUsage extends UsagePort {
+  readonly marks: string[] = [];
+
+  constructor(private readonly input: { orgSpent?: number; agentSpent?: number }) {
+    super();
+  }
+
+  override async sumOrgDayCostUsd() {
+    return this.input.orgSpent ?? 0;
+  }
+
+  async sumAgentDayCostUsd() {
+    return this.input.agentSpent ?? 0;
+  }
+
+  async markBudgetMark(_orgId: string, _id: string, scope: string) {
+    this.marks.push(scope);
+    return true;
+  }
+
+  report(): never {
+    throw new Error('not used');
+  }
+
+  summary(): never {
+    throw new Error('not used');
+  }
+
+  record(): never {
+    throw new Error('not used');
+  }
+
+  sumRunTokens(): never {
+    throw new Error('not used');
+  }
+
+  sumCostUsdByRunIds(): never {
+    throw new Error('not used');
+  }
+
+  runCostsByRunIds(): never {
+    throw new Error('not used');
+  }
+
+  runsReport(): never {
+    throw new Error('not used');
+  }
+
+  issuesReport(): never {
+    throw new Error('not used');
+  }
+
+  reprice(): never {
+    throw new Error('not used');
+  }
+
+  getPriceOverride(): never {
+    throw new Error('not used');
+  }
+
+  listPriceOverrides(): never {
+    throw new Error('not used');
+  }
+
+  setPriceOverride(): never {
+    throw new Error('not used');
+  }
+
+  deletePriceOverride(): never {
+    throw new Error('not used');
+  }
+}
+
+class CapacityAdmission extends RunAdmissionPort {
+  constructor(private readonly capacity: RunCapacityDecision | undefined) {
+    super();
+  }
+
+  async admit(): Promise<RunCapacityDecision> {
+    return this.capacity ?? { kind: 'allowed' };
+  }
+
+  async release(): Promise<void> {}
+
+  async usage(): Promise<RunAdmissionUsage> {
+    return { organization: 0, boards: new Map(), columns: new Map(), agents: new Map(), queued: 0 };
+  }
+
+  async reconcile(): Promise<void> {}
+}
+
 const AGENT = { id: 'agent-1', name: 'Worker', config: {}, budgetUsdDaily: null };
 
 function useCase(input: {
   orgSpent?: number;
   agentSpent?: number;
   orgLimit?: number | null;
-  capacity?: { kind: 'allowed' } | { kind: 'queued'; reason: string; scope: { kind: string } };
+  capacity?: RunCapacityDecision;
 }) {
-  const marks: string[] = [];
-  const usage = {
-    async sumOrgDayCostUsd() {
-      return input.orgSpent ?? 0;
-    },
-    async sumAgentDayCostUsd() {
-      return input.agentSpent ?? 0;
-    },
-    async markBudgetMark(_orgId: string, _id: string, scope: string) {
-      marks.push(scope);
-      return true;
-    },
-  } as unknown as UsagePort;
-  const admitRun = {
-    async execute() {
-      return input.capacity ?? { kind: 'allowed' as const };
-    },
-  } as unknown as AdmitRunCapacityUseCase;
+  const usage = new RecordedUsage(input);
+  const admitRun = new AdmitRunCapacityUseCase(
+    new Settings(),
+    new FakeOrgStore(),
+    new MemoryIssues(),
+    new FakeBoards([]),
+    new CapacityAdmission(input.capacity),
+  );
   return {
     useCase: new AdmitAgentStepUseCase(
       new Settings(),
@@ -61,7 +146,7 @@ function useCase(input: {
       usage,
       admitRun,
     ),
-    marks,
+    marks: usage.marks,
   };
 }
 
@@ -97,7 +182,14 @@ describe('AdmitAgentStepUseCase', () => {
 
   test('passes capacity to the admission decision with reason and position', async () => {
     const { useCase: subject } = useCase({
-      capacity: { kind: 'queued', reason: 'agent busy', scope: { kind: 'agent' } },
+      capacity: {
+        kind: 'queued',
+        reason: 'agent busy',
+        scope: { kind: 'agent', id: 'agent-1', label: 'Worker', limit: 1 },
+        limit: 1,
+        usage: 1,
+        position: 1,
+      },
     });
     const decision = await subject.admit(REQUEST);
     expect(decision).toMatchObject({ kind: 'queued', reason: 'agent busy', scope: 'agent' });

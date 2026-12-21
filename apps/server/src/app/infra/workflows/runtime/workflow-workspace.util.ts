@@ -18,7 +18,13 @@ export function composePath(base: string, cwd: string | undefined, remote: boole
     return base;
   }
   const absolute = remote ? cwd.startsWith('/') : path.isAbsolute(cwd);
-  return absolute ? cwd : remote ? path.posix.join(base, cwd) : path.join(base, cwd);
+  if (absolute) {
+    return cwd;
+  }
+  if (remote) {
+    return path.posix.join(base, cwd);
+  }
+  return path.join(base, cwd);
 }
 
 export function plainRecord(value: unknown): Record<string, unknown> | undefined {

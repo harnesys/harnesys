@@ -51,7 +51,9 @@ export function resolveWorkflowSettlement(input: {
   error: string | null;
 } {
   const baseOutcome =
-    input.outcome ?? outcomeOfWorkflowStatus(input.status) ?? (input.status === 'failed' ? 'failed' : 'failed');
+    input.outcome ??
+    outcomeOfWorkflowStatus(input.status) ??
+    (input.status === 'failed' ? 'failed' : 'failed');
   const rawVerdict =
     input.verdict !== undefined && input.verdict !== null
       ? input.verdict
@@ -98,10 +100,7 @@ export function settlePatchFromState(
   };
 }
 
-export function workflowCancelledSettlePatch(
-  reason: string,
-  now: string,
-): IssueWorkflowRunSettle {
+export function workflowCancelledSettlePatch(reason: string, now: string): IssueWorkflowRunSettle {
   return {
     outcome: 'cancelled',
     verdict: null,
@@ -112,10 +111,7 @@ export function workflowCancelledSettlePatch(
   };
 }
 
-export function workflowFailedSettlePatch(
-  reason: string,
-  now: string,
-): IssueWorkflowRunSettle {
+export function workflowFailedSettlePatch(reason: string, now: string): IssueWorkflowRunSettle {
   return {
     outcome: 'failed',
     verdict: null,

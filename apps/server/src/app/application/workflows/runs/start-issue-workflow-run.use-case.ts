@@ -53,12 +53,10 @@ export class StartIssueWorkflowRunUseCase {
       ...(request.context.ruleId === undefined ? {} : { ruleId: request.context.ruleId }),
       ...(request.context.step === undefined ? {} : { step: request.context.step }),
     };
-    const inputs =
-      request.context.issueSnapshot === undefined
-        ? request.body.inputs
-        : request.body.inputs.issue === undefined
-          ? { ...request.body.inputs, issue: request.context.issueSnapshot }
-          : request.body.inputs;
+    let inputs = request.body.inputs;
+    if (request.context.issueSnapshot !== undefined && inputs.issue === undefined) {
+      inputs = { ...inputs, issue: request.context.issueSnapshot };
+    }
     const record = await this.launcher.launch({
       orgId: request.orgId,
       workflowId: request.body.workflowId,

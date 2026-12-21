@@ -1,8 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type {
-  WorkflowSettledOutcome,
-  WorkflowSettledTrigger,
-} from '@harnesys/contracts';
+import type { WorkflowSettledOutcome, WorkflowSettledTrigger } from '@harnesys/contracts';
 import { defaultRefs, issue, rule } from './rule-engine.fixtures.ts';
 import { type RuleEvent, runRules, triggerMatches } from './rule-engine.ts';
 
@@ -47,12 +44,8 @@ describe('triggerMatches workflow_settled', () => {
 
   test('matches verdict filters and noVerdict like script_settled', () => {
     const verdicts = workflowTrigger({ verdicts: ['pass'] });
-    expect(
-      triggerMatches(verdicts, workflowEvent('completed', { verdict: 'pass' })),
-    ).toBe(true);
-    expect(
-      triggerMatches(verdicts, workflowEvent('completed', { verdict: 'reject' })),
-    ).toBe(false);
+    expect(triggerMatches(verdicts, workflowEvent('completed', { verdict: 'pass' }))).toBe(true);
+    expect(triggerMatches(verdicts, workflowEvent('completed', { verdict: 'reject' }))).toBe(false);
     expect(triggerMatches(verdicts, workflowEvent('completed'))).toBe(false);
     expect(triggerMatches(workflowTrigger({ noVerdict: true }), workflowEvent('completed'))).toBe(
       true,

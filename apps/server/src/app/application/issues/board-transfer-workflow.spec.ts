@@ -9,10 +9,7 @@ import type {
 import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { PublishedWorkflowVersion } from '../../domain/issue/workflow-board.port.ts';
 import { WorkflowDefinitionLookupPort } from '../../domain/issue/workflow-board.port.ts';
-import {
-  collectBoardRuleWorkflowIds,
-  remapBoardRules,
-} from './board-transfer-mapper.ts';
+import { collectBoardRuleWorkflowIds, remapBoardRules } from './board-transfer-mapper.ts';
 import { ExportIssueBoardUseCase } from './export-issue-board.use-case.ts';
 
 const ORG = 'org-1';

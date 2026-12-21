@@ -1,4 +1,6 @@
 import { Injectable } from '@harnesys/brix';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
 import {
   WorkflowRunConflictException,
   WorkflowRunNotFoundException,
@@ -10,22 +12,16 @@ import type {
   WorkflowStepRecord,
 } from '../../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowStepRepositoryPort } from '../../../../domain/workflow/run/workflow-step-repository.port.ts';
-import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
-import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
 import { isUniqueViolation } from '../../../persistence/db-constraint.ts';
 import { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
-import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
-import { WorkflowSqlOrgLookup } from './workflow-sql.org-lookup.ts';
 import {
   attemptFromRow,
   attemptInsertValues,
   attemptPatchValues,
 } from './workflow-attempt-sql.mapping.ts';
-import {
-  stepFromRow,
-  stepInsertValues,
-  stepPatchValues,
-} from './workflow-sql.mapping.ts';
+import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
+import { WorkflowSqlOrgLookup } from './workflow-sql.org-lookup.ts';
+import { stepFromRow, stepInsertValues, stepPatchValues } from './workflow-step-sql.mapping.ts';
 
 const TERMINAL_RUN_STATUSES = ['completed', 'failed', 'cancelled', 'timeout'];
 
@@ -36,7 +32,7 @@ export class WorkflowStepSqlRepository extends WorkflowStepRepositoryPort {
   constructor(
     private readonly provider: PersistenceProvider,
     private readonly transactions: OrgTransactionPort,
-    private readonly orgs?: OrgMachineStore,
+    orgs?: OrgMachineStore,
   ) {
     super();
     this.orgLookup = new WorkflowSqlOrgLookup(provider, orgs);
@@ -93,10 +89,7 @@ export class WorkflowStepSqlRepository extends WorkflowStepRepositoryPort {
     });
   }
 
-  override async insert(
-    step: WorkflowStepRecord,
-    orgId?: string,
-  ): Promise<WorkflowStepRecord> {
+  override async insert(step: WorkflowStepRecord, orgId?: string): Promise<WorkflowStepRecord> {
     const org = await this.orgLookup.orgForNewStep(step, orgId);
     try {
       return await writeWorkflowSql(
@@ -117,10 +110,13 @@ export class WorkflowStepSqlRepository extends WorkflowStepRepositoryPort {
       );
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new WorkflowRunConflictException(`duplicate workflow step path key: ${step.pathKey}`, {
-          runId: step.runId,
-          pathKey: step.pathKey,
-        });
+        throw new WorkflowRunConflictException(
+          `duplicate workflow step path key: ${step.pathKey}`,
+          {
+            runId: step.runId,
+            pathKey: step.pathKey,
+          },
+        );
       }
       throw error;
     }
@@ -339,5 +335,4 @@ export class WorkflowStepSqlRepository extends WorkflowStepRepositoryPort {
       return rows.map(attemptFromRow);
     });
   }
-
 }

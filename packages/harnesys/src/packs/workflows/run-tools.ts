@@ -2,15 +2,16 @@ import {
   ControlWorkflowRunBodySchema,
   RetryWorkflowRunBodySchema,
   RetryWorkflowStepBodySchema,
-  StartWorkflowRunBodySchema,
   type StartWorkflowRunBody,
+  StartWorkflowRunBodySchema,
   WorkflowIdempotencyKeySchema,
   WorkflowPathKeySchema,
 } from '@harnesys/contracts';
 import { z } from 'zod';
+import type { CapabilityScope } from '../../domain/pack.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { runWorkflowGuard } from './errors.ts';
 import type { WorkflowToolsDeps } from './definition-tools.ts';
+import { runWorkflowGuard } from './errors.ts';
 import {
   CONTROL_WORKFLOW_ACTIONS,
   CONTROL_WORKFLOW_INPUT,
@@ -41,6 +42,61 @@ const STEP_RETRY_TARGET_INPUT = RUN_ID_INPUT.extend({
 });
 
 const RUN_INPUT = StartWorkflowRunBodySchema.omit({ origin: true, originRef: true }).strict();
+
+type ControlInput = z.infer<typeof CONTROL_INPUT>;
+
+function retryOnlyFieldError(input: ControlInput) {
+  if (
+    input.stepPathKey === undefined &&
+    input.input === undefined &&
+    input.idempotencyKey === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    error:
+      'workflow_input_invalid: stepPathKey, input and idempotencyKey are only valid with action "retry"',
+    code: 'workflow_input_invalid',
+    action: 'Remove those fields or use action "retry".',
+  };
+}
+
+async function retryControl(deps: WorkflowToolsDeps, scope: CapabilityScope, input: ControlInput) {
+  const body = RetryWorkflowRunBodySchema.safeParse({
+    ...(input.stepPathKey === undefined ? {} : { stepPathKey: input.stepPathKey }),
+    ...(input.input === undefined ? {} : { input: input.input }),
+    ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
+    ...(input.reason === undefined ? {} : { reason: input.reason }),
+  });
+  if (!body.success) {
+    return invalidWorkflowInput('workflow_control', body.error.issues);
+  }
+  return await deps.port.retryRun(scope, input.runId, body.data);
+}
+
+async function executeWorkflowControl(deps: WorkflowToolsDeps, raw: unknown) {
+  const scope = deps.resolveScope();
+  const parsed = CONTROL_INPUT.safeParse(raw ?? {});
+  if (!parsed.success) {
+    return invalidWorkflowInput('workflow_control', parsed.error.issues);
+  }
+  const input = parsed.data;
+  if (input.action === 'retry') {
+    return retryControl(deps, scope, input);
+  }
+  const fieldError = retryOnlyFieldError(input);
+  if (fieldError !== undefined) {
+    return fieldError;
+  }
+  const body = ControlWorkflowRunBodySchema.safeParse({
+    action: input.action,
+    ...(input.reason === undefined ? {} : { reason: input.reason }),
+  });
+  if (!body.success) {
+    return invalidWorkflowInput('workflow_control', body.error.issues);
+  }
+  return await deps.port.controlRun(scope, input.runId, body.data);
+}
 
 export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[] {
   return [
@@ -105,49 +161,7 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
         'Steer a workflow run with action pause|resume|stop|cancel|soft-stop|retry. pause stops scheduling new steps while active steps reach a safe point; resume continues a paused/waiting run; stop and cancel cascade-cancel steps/scripts/agent runs (stop = normal user stop, cancel = explicit cancellation, soft-stop = lets an active executing step finish before cancelling and cancels queued/waiting/paused runs immediately); retry starts a new attempt for failed/indeterminate/cancelled work of the run (optional stepPathKey narrows to one step, optional input replaces the input, idempotencyKey is required by policy for effectful/indeterminate work — effects are never auto-retried). reason is recorded in the journal (1..500 chars). stepPathKey/input/idempotencyKey are accepted only with action "retry" and rejected for other actions. Returns { run }. Read workflow_status first; action must fit the current status (e.g. no pause on a terminal run). Errors: workflow_run_not_found, workflow_invalid_state, workflow_conflict (concurrent control/amendment), workflow_idempotency_required, policy_denied, workflow_input_invalid.',
       input: CONTROL_WORKFLOW_INPUT,
       sideEffect: 'write',
-      execute: (raw) =>
-        runWorkflowGuard(async () => {
-          const scope = deps.resolveScope();
-          const parsed = CONTROL_INPUT.safeParse(raw ?? {});
-          if (!parsed.success) {
-            return invalidWorkflowInput('workflow_control', parsed.error.issues);
-          }
-          const input = parsed.data;
-          if (input.action === 'retry') {
-            const body = RetryWorkflowRunBodySchema.safeParse({
-              ...(input.stepPathKey === undefined ? {} : { stepPathKey: input.stepPathKey }),
-              ...(input.input === undefined ? {} : { input: input.input }),
-              ...(input.idempotencyKey === undefined
-                ? {}
-                : { idempotencyKey: input.idempotencyKey }),
-              ...(input.reason === undefined ? {} : { reason: input.reason }),
-            });
-            if (!body.success) {
-              return invalidWorkflowInput('workflow_control', body.error.issues);
-            }
-            return await deps.port.retryRun(scope, input.runId, body.data);
-          }
-          if (
-            input.stepPathKey !== undefined ||
-            input.input !== undefined ||
-            input.idempotencyKey !== undefined
-          ) {
-            return {
-              error:
-                'workflow_input_invalid: stepPathKey, input and idempotencyKey are only valid with action "retry"',
-              code: 'workflow_input_invalid',
-              action: 'Remove those fields or use action "retry".',
-            };
-          }
-          const body = ControlWorkflowRunBodySchema.safeParse({
-            action: input.action,
-            ...(input.reason === undefined ? {} : { reason: input.reason }),
-          });
-          if (!body.success) {
-            return invalidWorkflowInput('workflow_control', body.error.issues);
-          }
-          return await deps.port.controlRun(scope, input.runId, body.data);
-        }),
+      execute: (raw) => runWorkflowGuard(() => executeWorkflowControl(deps, raw)),
     }),
     tool('workflow_step_retry', {
       group: 'workflows',

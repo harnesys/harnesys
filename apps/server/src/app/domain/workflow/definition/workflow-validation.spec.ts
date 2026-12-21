@@ -44,9 +44,9 @@ describe('workflow validation issue actions', () => {
         }),
       ),
     ).toContain('graph.nodes.3');
-    expect(actionForWorkflowIssue(issue({ code: 'something_else', severity: 'warning' }))).toContain(
-      'Review this warning',
-    );
+    expect(
+      actionForWorkflowIssue(issue({ code: 'something_else', severity: 'warning' })),
+    ).toContain('Review this warning');
   });
 
   test('maps Zod issues to contract issues with non-empty actions', () => {

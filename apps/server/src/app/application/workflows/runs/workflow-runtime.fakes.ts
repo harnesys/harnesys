@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import type { Logger } from '@harnesys/brix';
-import type { WorkflowIssueOperations, WorkflowSpec, WorkspaceRef } from '@harnesys/contracts';
+import { Logger } from '@harnesys/brix';
+import type {
+  ActorRef,
+  WorkflowIssueOperations,
+  WorkflowSpec,
+  WorkspaceRef,
+} from '@harnesys/contracts';
 
+export { FakeAgents } from './workflow-runtime.agent-fakes.ts';
+export { expressionsForTests } from './workflow-runtime.expression.ts';
 export {
   agentState,
   defaultDecisionOutput,
@@ -12,10 +19,10 @@ export {
   MemoryArtifactStore,
 } from './workflow-runtime.step-fakes.ts';
 
-import type { WorkflowExpressionPort } from 'harnesys';
-import type { AgentRecord } from '../../../domain/agent/agent.ts';
-import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
-import type { AgentStepAdmissionRequest } from '../../../domain/fleet/agent-step-admission.port.ts';
+import type {
+  AgentStepAdmissionDecision,
+  AgentStepAdmissionRequest,
+} from '../../../domain/fleet/agent-step-admission.port.ts';
 import { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
 import {
   OrgAudit,
@@ -43,7 +50,6 @@ import {
   type WorkflowRunStartedThreadEventInput,
   WorkflowThreadEventPort,
 } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
-import { createWorkflowExpressionPort } from '../../../infra/workflows/runtime/workflow-expression.adapter.ts';
 
 export class ManualClock extends WorkflowClockPort {
   private value: number;
@@ -72,18 +78,18 @@ export class ManualClock extends WorkflowClockPort {
   }
 }
 
-export class NullLogger {
-  child(): NullLogger {
+export class NullLogger extends Logger {
+  override child(): NullLogger {
     return this;
   }
-  debug(): void {}
-  info(): void {}
-  warn(): void {}
-  error(): void {}
+  override debug(): void {}
+  override info(): void {}
+  override warn(): void {}
+  override error(): void {}
 }
 
 export function nullLogger(): Logger {
-  return new NullLogger() as unknown as Logger;
+  return new NullLogger();
 }
 
 export class StaticSettings extends WorkflowRuntimeSettingsPort {
@@ -147,7 +153,7 @@ export class FakeDefinitions extends WorkflowDefinitionReaderPort {
   }
 
   override async resolvePublishedVersion(
-    orgId: string,
+    _orgId: string,
     workflowId: string,
     versionId?: string,
   ): Promise<WorkflowResolvedVersion | undefined> {
@@ -178,92 +184,30 @@ export class FakeDefinitions extends WorkflowDefinitionReaderPort {
   }
 }
 
+export interface SaveDraftVersionInput {
+  orgId: string;
+  workflowId: string;
+  spec: WorkflowSpec;
+  sourceRunId: string;
+  amendmentId: string;
+  actor: ActorRef | null;
+  changeNote?: string;
+}
+
 export class FakeVersionWriter extends WorkflowVersionWriterPort {
-  calls: Array<Parameters<WorkflowVersionWriterPort['saveDraftVersion']>[0]> = [];
+  calls: SaveDraftVersionInput[] = [];
 
   override async saveDraftVersion(
-    input: Parameters<WorkflowVersionWriterPort['saveDraftVersion']>[0],
+    input: SaveDraftVersionInput,
   ): Promise<{ versionId: string; versionNumber?: number }> {
     this.calls.push(input);
     return { versionId: '00000000-0000-4000-8000-000000000099', versionNumber: 2 };
   }
 }
 
-export class FakeAgents extends AgentRegistryPort {
-  private readonly records = new Map<string, AgentRecord>();
-
-  add(orgId: string, id: string, name = `Agent ${id}`): AgentRecord {
-    const now = new Date().toISOString();
-    const record: AgentRecord = {
-      id,
-      orgId,
-      name,
-      role: 'worker',
-      instructions: '',
-      budgetUsdDaily: null,
-      level: 'delegate',
-      parentId: null,
-      departmentId: null,
-      ownerActorId: null,
-      executionProfileId: null,
-      status: 'active',
-      sharedSourceIds: [],
-      sourceLevels: {},
-      secretNames: [],
-      skills: [],
-      mcpServers: [],
-      enabledPlugins: {},
-      defaultModeId: null,
-      config: {},
-      hooks: [],
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.records.set(`${orgId}:${id}`, record);
-    return record;
-  }
-
-  override async list(orgId: string): Promise<AgentRecord[]> {
-    return [...this.records.values()].filter((record) => record.orgId === orgId);
-  }
-
-  override async findById(orgId: string, id: string): Promise<AgentRecord | undefined> {
-    return this.records.get(`${orgId}:${id}`);
-  }
-
-  override async findByName(orgId: string, name: string): Promise<AgentRecord | undefined> {
-    return [...this.records.values()].find(
-      (record) => record.orgId === orgId && record.name === name,
-    );
-  }
-
-  override async insert(rec: AgentRecord): Promise<AgentRecord> {
-    this.records.set(`${rec.orgId}:${rec.id}`, rec);
-    return rec;
-  }
-
-  override async update(
-    orgId: string,
-    id: string,
-    patch: Partial<AgentRecord>,
-  ): Promise<AgentRecord> {
-    const current = this.records.get(`${orgId}:${id}`);
-    if (current === undefined) {
-      throw new Error(`agent not found: ${id}`);
-    }
-    const next = { ...current, ...patch } as AgentRecord;
-    this.records.set(`${orgId}:${id}`, next);
-    return next;
-  }
-
-  override async delete(orgId: string, id: string): Promise<void> {
-    this.records.delete(`${orgId}:${id}`);
-  }
-}
-
 export class FakeAdmission extends AgentStepAdmissionPort {
   requests: AgentStepAdmissionRequest[] = [];
-  decision: Awaited<ReturnType<AgentStepAdmissionPort['admit']>> = { kind: 'allowed' };
+  decision: AgentStepAdmissionDecision = { kind: 'allowed' };
 
   override async admit(input: AgentStepAdmissionRequest) {
     this.requests.push(input);
@@ -296,7 +240,7 @@ export class FakeSecrets extends SecretStorePort {
 
 export class FakeAudit extends OrgAudit {
   rows: OrgAuditRow[] = [];
-  override async append(orgId: string, row: OrgAuditRow): Promise<void> {
+  override async append(_orgId: string, row: OrgAuditRow): Promise<void> {
     this.rows.push(row);
   }
   override async list(): Promise<OrgAuditPage> {
@@ -332,10 +276,6 @@ export function fakeIssueOperations(): WorkflowIssueOperations & {
     wait: record('wait'),
     notify: record('notify'),
   };
-}
-
-export function expressionsForTests(): WorkflowExpressionPort {
-  return createWorkflowExpressionPort();
 }
 
 export function workspaceForTests(path: string): WorkspaceRef {

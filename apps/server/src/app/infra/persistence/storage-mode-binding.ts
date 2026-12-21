@@ -1,10 +1,24 @@
-import { Injectable } from '@harnesys/brix';
-import { bindStorageMode } from '../../domain/persistence/storage-mode.ts';
+import { Injectable, type ModuleDestroyHook } from '@harnesys/brix';
+import {
+  bindStorageMode,
+  currentStorageMode,
+  type StorageMode,
+  unbindStorageMode,
+} from '../../domain/persistence/storage-mode.ts';
 import { StorageSelection } from './storage-selection.ts';
 
 @Injectable()
-export class StorageModeBinding {
+export class StorageModeBinding implements ModuleDestroyHook {
+  private readonly mode: StorageMode;
+
   constructor(selection: StorageSelection) {
-    bindStorageMode(selection.mode);
+    this.mode = selection.mode;
+    bindStorageMode(this.mode);
+  }
+
+  onModuleDestroy(): void {
+    if (currentStorageMode() === this.mode) {
+      unbindStorageMode();
+    }
   }
 }

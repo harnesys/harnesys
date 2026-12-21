@@ -16,11 +16,15 @@ import {
 } from './index.ts';
 
 function nodeOf(input: Record<string, unknown>): WorkflowNode {
-  return { id: 'n', ...input } as unknown as WorkflowNode;
+  return { id: 'n', ...input } as WorkflowNode;
 }
 
 const scriptNode = nodeOf({ type: 'script', command: 'echo hi', timeoutS: 30 });
-const agentNode = nodeOf({ type: 'agent', prompt: 'x', agentId: '11111111-1111-4111-8111-111111111111' });
+const agentNode = nodeOf({
+  type: 'agent',
+  prompt: 'x',
+  agentId: '11111111-1111-4111-8111-111111111111',
+});
 const transformNode = nodeOf({ type: 'transform', code: 'return 1' });
 const branchNode = nodeOf({ type: 'branch', cases: [{ id: 'yes', when: 'true' }] });
 
@@ -224,12 +228,10 @@ describe('failure mapping and resolution', () => {
     expect(isWorkflowEffectNode(scriptNode)).toBe(true);
     expect(isWorkflowEffectNode(transformNode)).toBe(false);
     expect(isWorkflowEffectNode(branchNode)).toBe(false);
-    expect(
-      isIndeterminateStepError(agentNode, { code: 'indeterminate', message: 'x' }),
-    ).toBe(true);
-    expect(
-      isIndeterminateStepError(transformNode, { code: 'indeterminate', message: 'x' }),
-    ).toBe(false);
+    expect(isIndeterminateStepError(agentNode, { code: 'indeterminate', message: 'x' })).toBe(true);
+    expect(isIndeterminateStepError(transformNode, { code: 'indeterminate', message: 'x' })).toBe(
+      false,
+    );
     const created = createWorkflowRunError({
       code: 'agent_failed',
       message: 'failed',

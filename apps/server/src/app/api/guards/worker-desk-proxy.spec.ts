@@ -1,9 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import {
-  orgIdFromPath,
-  orgIdFromRequest,
-  orgScopeFromRequest,
-} from './worker-desk-proxy.ts';
+import { orgIdFromPath, orgIdFromRequest, orgScopeFromRequest } from './worker-desk-proxy.ts';
 
 describe('worker desk proxy helpers', () => {
   test('path org id is the source of truth for org-scoped routes', () => {

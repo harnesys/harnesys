@@ -1,9 +1,9 @@
 import type {
   WorkflowLeaseClaimInput,
   WorkflowLeaseClaimResult,
+  WorkflowLeasedUpdateInput,
   WorkflowLeaseReleaseInput,
   WorkflowLeaseRenewInput,
-  WorkflowLeasedUpdateInput,
   WorkflowRunListFilter,
   WorkflowRunListPage,
   WorkflowRunPatch,

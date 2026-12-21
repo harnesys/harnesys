@@ -3,6 +3,7 @@ import {
   WORKFLOW_RETRY_MAX_ATTEMPTS,
   type WorkflowErrorCode,
   type WorkflowNode,
+  type WorkflowNodeType,
   type WorkflowOutcome,
   type WorkflowPathKey,
   type WorkflowRetry,
@@ -12,11 +13,7 @@ import {
 } from '@harnesys/contracts';
 import { isWorkflowEffectNode, WORKFLOW_RETRY_DEFAULT_ON } from './types.ts';
 
-export type WorkflowRetryableFailureKind =
-  | 'failed'
-  | 'timeout'
-  | 'stalled'
-  | 'invalid-output';
+export type WorkflowRetryableFailureKind = 'failed' | 'timeout' | 'stalled' | 'invalid-output';
 export type WorkflowFailureKind = WorkflowRetryableFailureKind | 'indeterminate';
 
 export interface ResolvedRetryPolicy {
@@ -34,10 +31,7 @@ export interface EffectiveTimeoutOptions {
 
 export function resolveRetryPolicy(node: Pick<WorkflowNode, 'retry'>): ResolvedRetryPolicy {
   const retry: WorkflowRetry | undefined = node.retry;
-  const maxAttempts = Math.min(
-    retry?.maxAttempts ?? 1,
-    WORKFLOW_RETRY_MAX_ATTEMPTS,
-  );
+  const maxAttempts = Math.min(retry?.maxAttempts ?? 1, WORKFLOW_RETRY_MAX_ATTEMPTS);
   const policy: ResolvedRetryPolicy = {
     maxAttempts: Math.max(1, maxAttempts),
     backoffMs: retry?.backoffMs ?? 0,
@@ -118,7 +112,7 @@ export function createWorkflowRunError(input: {
 }
 
 export function defaultFailureErrorCode(
-  nodeType: WorkflowNode['type'],
+  nodeType: WorkflowNodeType,
   kind: WorkflowFailureKind,
 ): WorkflowErrorCode {
   if (kind === 'indeterminate') {

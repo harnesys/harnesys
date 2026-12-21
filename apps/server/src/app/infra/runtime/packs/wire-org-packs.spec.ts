@@ -21,7 +21,6 @@ import { SqlitePersistenceProvider } from '../../persistence/sqlite/sqlite-persi
 import { directTransactions } from '../../persistence/transaction/org-transaction.fixture.ts';
 import { ModelCatalog } from '../model-catalog.ts';
 import { setAgentDeletionService } from './agent-deletion-tools.holder.ts';
-import { setWorkflowToolsDeps } from './workflows/org-workflows-pack.holder.ts';
 import { OrgAgentsCatalogPort } from './org-agents-catalog.port.ts';
 import type { OrgIssueDeps } from './org-issue.port.ts';
 import type { OrgManagerDeps } from './org-manager.port.ts';
@@ -44,6 +43,7 @@ import {
   wireOrgPackNames,
   wireOrgPacks,
 } from './wire-org-packs.ts';
+import { setWorkflowToolsDeps } from './workflows/org-workflows-pack.holder.ts';
 
 const BASE_PACKS = ['core', 'files', 'shell', 'web', 'agents'];
 

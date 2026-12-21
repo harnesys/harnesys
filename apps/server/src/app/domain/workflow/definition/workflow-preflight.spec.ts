@@ -239,7 +239,11 @@ describe('workflow preflight', () => {
     expect(result.costUsd).toEqual({ kind: 'unknown' });
     expect(result.confirmationRequired).toBe(true);
     expect(result.warnings).toContainEqual(
-      expect.objectContaining({ code: 'decision_model_default', nodeId: 'judge', severity: 'warning' }),
+      expect.objectContaining({
+        code: 'decision_model_default',
+        nodeId: 'judge',
+        severity: 'warning',
+      }),
     );
     expect(result.warnings).toContainEqual(
       expect.objectContaining({ code: 'cost_estimate_unknown', severity: 'warning' }),

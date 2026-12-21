@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
+import type { WorkflowSpec } from '@harnesys/contracts';
 import { validateWorkflowSpec } from 'harnesys';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 import { edge, endNode, makeSpec, startNode, WORKFLOW_ID } from './workflow-spec.fixtures.ts';
@@ -96,9 +96,13 @@ describe('workflow amendments', () => {
       1,
     );
     const tasks = await h.tasks(run.id);
+    const task = tasks[0];
+    if (task === undefined) {
+      throw new Error('expected a human task');
+    }
     await h.respondHumanTask.execute({
       orgId: h.orgId,
-      taskId: tasks[0]!.id,
+      taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved' } },
       principal,
     });

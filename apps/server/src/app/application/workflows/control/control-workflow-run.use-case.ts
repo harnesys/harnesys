@@ -1,12 +1,16 @@
 import { Injectable } from '@harnesys/brix';
 import type { ControlWorkflowRunBody, WorkflowRun } from '@harnesys/contracts';
 import type { Principal } from '../../../domain/identity/principal.ts';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import {
   WorkflowRunIllegalStateException,
   WorkflowRunNotFoundException,
 } from '../../../domain/workflow/run/workflow-run.errors.ts';
-import { isTerminalRun, toWorkflowRunPublic } from '../../../domain/workflow/run/workflow-run.ts';
-import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import {
+  isTerminalRun,
+  toWorkflowRunPublic,
+  type WorkflowRunRecord,
+} from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowActorResolver } from '../runs/workflow-actor.resolver.ts';
@@ -23,8 +27,10 @@ export class ControlWorkflowRunUseCase {
     private readonly kicker: WorkflowRunKickPort,
     private readonly actors: WorkflowActorResolver,
     private readonly audit: WorkflowAuditService,
-    private readonly clock: WorkflowClockPort,
-  ) {}
+    clock: WorkflowClockPort,
+  ) {
+    void clock;
+  }
 
   async execute(input: {
     orgId: string;
@@ -78,10 +84,7 @@ export class ControlWorkflowRunUseCase {
     return { run: toWorkflowRunPublic(result) };
   }
 
-  private async pause(
-    run: Awaited<ReturnType<WorkflowRunRepositoryPort['find']>> & object,
-    reason?: string,
-  ) {
+  private async pause(run: WorkflowRunRecord, reason?: string) {
     if (isTerminalRun(run)) {
       throw new WorkflowRunIllegalStateException(
         `cannot pause workflow run in terminal status ${run.status}`,
@@ -105,10 +108,7 @@ export class ControlWorkflowRunUseCase {
     return updated;
   }
 
-  private async resume(
-    run: Awaited<ReturnType<WorkflowRunRepositoryPort['find']>> & object,
-    reason?: string,
-  ) {
+  private async resume(run: WorkflowRunRecord, reason?: string) {
     if (run.status !== 'paused') {
       if (isTerminalRun(run)) {
         throw new WorkflowRunIllegalStateException(
@@ -133,10 +133,7 @@ export class ControlWorkflowRunUseCase {
     return updated;
   }
 
-  private async softStop(
-    run: Awaited<ReturnType<WorkflowRunRepositoryPort['find']>> & object,
-    reason?: string,
-  ) {
+  private async softStop(run: WorkflowRunRecord, reason?: string) {
     if (isTerminalRun(run)) {
       throw new WorkflowRunIllegalStateException(
         `cannot soft-stop workflow run in terminal status ${run.status}`,

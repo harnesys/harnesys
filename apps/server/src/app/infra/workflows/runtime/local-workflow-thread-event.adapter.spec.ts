@@ -4,26 +4,29 @@ import {
   bindOrgTransactions,
   unbindOrgTransactions,
 } from '../../../domain/persistence/transaction-context.ts';
-import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
-import type {
+import type { ThreadRecord } from '../../../domain/thread/thread.ts';
+import {
   ThreadEventsPort,
-  ThreadRunEvent,
+  type ThreadRunEvent,
 } from '../../../domain/thread/thread-events.port.ts';
 import type { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import type { WorkflowRunStartedThreadEventInput } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
-import {
-  createSqliteWorkflowRuntimeStore,
-  type SqliteWorkflowRuntimeStore,
-} from './sql/workflow-runtime.sql.test-fixtures.ts';
+import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import {
   LocalWorkflowThreadEventAdapter,
   workflowRunThreadEventClientId,
 } from './local-workflow-thread-event.adapter.ts';
+import {
+  createSqliteWorkflowRuntimeStore,
+  type SqliteWorkflowRuntimeStore,
+} from './sql/workflow-runtime.sql.test-fixtures.ts';
 
-class FakeThreadEvents {
+class FakeThreadEvents extends ThreadEventsPort {
   emitted: Array<{ orgId: string; event: ThreadRunEvent }> = [];
-  emit(orgId: string, event: ThreadRunEvent): void {
+  override subscribe(): () => void {
+    return () => {};
+  }
+  override emit(orgId: string, event: ThreadRunEvent): void {
     this.emitted.push({ orgId, event });
   }
 }
@@ -74,16 +77,16 @@ function setup(threads: Array<{ id: string; kind: 'chat' | 'workflow' }>) {
   bindOrgTransactions(store.transactions);
   const events = new FakeThreadEvents();
   const threadsRepo = {
-    findById: async (_orgId: string, id: string) =>
-      threads.some((thread) => thread.id === id)
-        ? ({ id, kind: threads.find((thread) => thread.id === id)?.kind } as ThreadRecord)
-        : undefined,
-  } as unknown as ThreadRepositoryPort;
+    findById: async (_orgId: string, id: string) => {
+      const thread = threads.find((entry) => entry.id === id);
+      return thread === undefined ? undefined : ({ id, kind: thread.kind } as ThreadRecord);
+    },
+  } as ThreadRepositoryPort;
   const adapter = new LocalWorkflowThreadEventAdapter(
     threadsRepo,
     store.transactions,
     store.provider,
-    events as unknown as ThreadEventsPort,
+    events,
   );
   return { store, adapter, events };
 }
@@ -120,7 +123,10 @@ describe('LocalWorkflowThreadEventAdapter', () => {
         .where('conversational', '=', 1)
         .execute();
       expect(rows).toHaveLength(1);
-      const row = rows[0]!;
+      const row = rows[0];
+      if (row === undefined) {
+        throw new Error('expected a run event row');
+      }
       expect(row.client_event_id).toBe(workflowRunThreadEventClientId(RUN_ID));
       const metadata = JSON.parse(row.metadata ?? '{}') as { text: string; origin?: string };
       expect(metadata.origin).toBe('workflow');
@@ -180,9 +186,7 @@ describe('LocalWorkflowThreadEventAdapter', () => {
       await insertThread(store, HIDDEN_THREAD_ID, 'workflow');
       await insertThread(store, THREAD_ID, 'chat');
       const orgId = store.orgId;
-      await adapter.recordRunStarted(
-        input({ orgId, originRef: { threadId: HIDDEN_THREAD_ID } }),
-      );
+      await adapter.recordRunStarted(input({ orgId, originRef: { threadId: HIDDEN_THREAD_ID } }));
       await adapter.recordRunStarted(input({ orgId, origin: 'subflow' }));
       await adapter.recordRunStarted(input({ orgId, origin: 'api' }));
       await adapter.recordRunStarted(

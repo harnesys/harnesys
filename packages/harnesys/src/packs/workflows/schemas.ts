@@ -2,8 +2,8 @@ import {
   CreateWorkflowBodySchema,
   ImportWorkflowBodySchema,
   InstantiateWorkflowTemplateBodySchema,
-  ListWorkflowTemplatesQuerySchema,
   ListWorkflowsQuerySchema,
+  ListWorkflowTemplatesQuerySchema,
   PublishWorkflowBodySchema,
   RetryWorkflowStepBodySchema,
   StartWorkflowRunBodySchema,
@@ -208,11 +208,7 @@ export const TEMPLATES_LIST_INPUT = packSchema(
 
 export const TEMPLATE_INSTANTIATE_INPUT = packSchema(
   z.object({
-    templateId: z
-      .string()
-      .min(1)
-      .max(200)
-      .describe('Template id from workflow_templates_list.'),
+    templateId: z.string().min(1).max(200).describe('Template id from workflow_templates_list.'),
     name: InstantiateWorkflowTemplateBodySchema.shape.name,
     slug: InstantiateWorkflowTemplateBodySchema.shape.slug,
     description: InstantiateWorkflowTemplateBodySchema.shape.description,

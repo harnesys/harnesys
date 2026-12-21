@@ -2,27 +2,13 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  WorkflowCapabilities,
-  WorkflowSpec,
-} from '@harnesys/contracts';
 import { BoardWorkflowRunService } from '../../application/issues/board-workflow-run.service.ts';
 import { BoardWorkflowRunSettlementHandler } from '../../application/issues/board-workflow-run-settlement-handler.ts';
 import { BoardWorkflowSettleBus } from '../../application/issues/board-workflow-settle-bus.ts';
 import { agentState } from '../../application/workflows/runs/workflow-runtime.fakes.ts';
-import {
-  AGENT_ID,
-  endNode,
-  edge,
-  makeSpec,
-  startNode,
-} from '../../application/workflows/runs/workflow-spec.fixtures.ts';
 import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
+import { AGENT_ID } from '../../application/workflows/runs/workflow-spec.fixtures.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
-import {
-  type PublishedWorkflowVersion,
-  WorkflowDefinitionLookupPort,
-} from '../../domain/issue/workflow-board.port.ts';
 import {
   bindOrgTransactions,
   unbindOrgTransactions,
@@ -34,125 +20,8 @@ import { createTestLayout } from './board-repository.test-layout.ts';
 import { IssueWorkflowRunRepositoryAdapter } from './issue-workflow-run-repository.adapter.ts';
 import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
 import { WORKFLOW_ID, WORKFLOW_VERSION_ID } from './workflow-issue-s10.fixtures.ts';
+import { issueRecord, NOW, ORG_ID, StaticLookup, s10Spec } from './workflow-issue-s10.harness.ts';
 import { WorkflowRunSettlementHookAdapter } from './workflow-run-settlement-hook.adapter.ts';
-
-const ORG_ID = 'org-1';
-const NOW = '2026-01-01T00:00:00.000Z';
-
-function issueRecord(): IssueRecord {
-  return {
-    id: 'issue-1',
-    orgId: ORG_ID,
-    boardId: 'board-1',
-    title: 'Fix the bug',
-    description: 'Details',
-    statusKey: 'review',
-    priority: 2,
-    type: 'task',
-    assigneeAgentId: null,
-    assigneeActorId: null,
-    assignee: null,
-    assignedByActorId: null,
-    assignedBy: null,
-    assignedAt: null,
-    createdByActorId: null,
-    createdBy: null,
-    labels: [],
-    parentIssueId: null,
-    startDate: null,
-    dueDate: null,
-    closedAt: null,
-    fireTrail: [],
-    blockedReason: null,
-    retryAt: null,
-    sourceId: null,
-    workspaceSubpath: null,
-    branch: null,
-    worktreeOnStatus: null,
-    archivedAt: null,
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
-}
-
-function s10Spec(): WorkflowSpec {
-  return makeSpec({
-    name: 'Issue audit pipeline',
-    inputs: {
-      type: 'object',
-      properties: {
-        issue: { type: 'object' },
-        args: { type: 'object' },
-        verdict: { type: 'string' },
-      },
-      required: ['issue'],
-    },
-    outputs: {
-      type: 'object',
-      properties: {
-        verdict: { type: 'string' },
-        summary: { type: 'string' },
-      },
-      required: ['verdict', 'summary'],
-    },
-    nodes: [
-      startNode(),
-      {
-        id: 'agent',
-        type: 'agent',
-        agentId: AGENT_ID,
-        prompt: 'Inspect {{ inputs.issue.title }}',
-      },
-      {
-        id: 'decide',
-        type: 'transform',
-        code: [
-          "const args = inputs.args || {};",
-          "const verdict = args.verdict || inputs.verdict || 'pass';",
-          "const issue = inputs.issue || {};",
-          "return { verdict: verdict, summary: String(issue.title || '') };",
-        ].join(' '),
-      },
-      endNode('end', {
-        verdict: '{{ steps.decide.output.verdict }}',
-        summary: '{{ steps.decide.output.summary }}',
-      }),
-    ],
-    edges: [edge('start', 'agent'), edge('agent', 'decide'), edge('decide', 'end')],
-  });
-}
-
-class StaticLookup extends WorkflowDefinitionLookupPort {
-  constructor(readonly versionId: string) {
-    super();
-  }
-
-  async resolvePublished(): Promise<PublishedWorkflowVersion | undefined> {
-    return {
-      workflowId: WORKFLOW_ID,
-      versionId: this.versionId,
-      versionNumber: 1,
-      slug: 'issue-audit',
-      name: 'Issue audit',
-      tags: [],
-      spec: s10Spec(),
-      outputSchema: {},
-      capabilities: {
-        agents: [],
-        tools: [],
-        usesScripts: false,
-        usesIssueOps: false,
-        usesNotify: false,
-        usesHuman: false,
-        usesWorktrees: false,
-        usesSubflows: false,
-        subflowWorkflowIds: [],
-      } as WorkflowCapabilities,
-      contentHash: 'hash',
-      publishedAt: NOW,
-    };
-  }
-}
 
 describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook', () => {
   let home: string;
@@ -267,18 +136,16 @@ describe('S10 end-to-end: board rule/card -> SR-RUN adapter -> settlement hook',
       status: 'running',
       outcome: null,
     });
-    const run = await h.runtime.runs.findByIdempotencyKey(
-      ORG_ID,
-      's10-rule:rule-1:audit',
-    );
+    const run = await h.runtime.runs.findByIdempotencyKey(ORG_ID, 's10-rule:rule-1:audit');
+    if (run === undefined) {
+      throw new Error('expected s10 workflow run');
+    }
     expect(run).toMatchObject({ origin: 'board_rule' });
+    await h.runtime.driveUntil(async () => (await h.runtime.run(run.id)).status === 'completed');
     await h.runtime.driveUntil(
-      async () => (await h.runtime.run(run!.id)).status === 'completed',
+      async () => (await runs.findByRunId(ORG_ID, run.id))?.status === 'completed',
     );
-    await h.runtime.driveUntil(
-      async () => (await runs.findByRunId(ORG_ID, run!.id))?.status === 'completed',
-    );
-    const settled = await runs.findByRunId(ORG_ID, run!.id);
+    const settled = await runs.findByRunId(ORG_ID, run.id);
     expect(settled).toMatchObject({
       ruleId: 'rule-1',
       step: 'audit',

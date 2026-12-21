@@ -319,7 +319,6 @@ export {
   updateThreadBinding,
   updateThreadIssue,
 } from './threads';
-export * from './workflows';
 export {
   deleteVaultEntry,
   listVault,
@@ -330,3 +329,4 @@ export {
   vaultQueryKey,
   vaultQueryKeyFor,
 } from './vault';
+export * from './workflows';

@@ -1,14 +1,10 @@
-import type {
-  WorkflowNode,
-  WorkflowRunError,
-} from '@harnesys/contracts';
+import type { WorkflowNode, WorkflowRunError } from '@harnesys/contracts';
 import {
-  computeStepInputHash,
+  type CompiledWorkflowGraph,
   isWorkflowEffectNode,
   resolveRetryPolicy,
   retryDelayMs,
   shouldRetryFailure,
-  type CompiledWorkflowGraph,
   type WorkflowExpressionContext,
   type WorkflowFailureKind,
 } from 'harnesys';
@@ -16,9 +12,10 @@ import type {
   WorkflowAttemptRecord,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
-import type { WorkflowAuditService } from './workflow-audit.service.ts';
 import type { WorkflowArtifactService } from './workflow-artifact.service.ts';
 import { createAttemptContext } from './workflow-attempt-context.ts';
+import type { WorkflowAuditService } from './workflow-audit.service.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type {
   AttemptContext,
   AttemptOutcome,
@@ -27,19 +24,14 @@ import type {
   PreAttemptFailure,
   PreAttemptResult,
 } from './workflow-node-context.ts';
-import { buildNodeInput, inputContextForNode } from './workflow-node-input.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import { startNewAttempt } from './workflow-step-attempt.ts';
+import { failureKindOfAttempt, WorkflowStepOutcomeWriter } from './workflow-step-outcomes.ts';
 import {
-  failureKindOfAttempt,
-  WorkflowStepOutcomeWriter,
-} from './workflow-step-outcomes.ts';
-import {
-  settlePreAttemptWaiting,
-  settlePreAttemptFailure,
-  startNewAttempt,
-} from './workflow-step-attempt.ts';
+  type EffectiveInputState,
+  effectiveInputStateOf,
+  replayedTerminal,
+} from './workflow-step-replay.ts';
 
-const OVERRIDE_PREFIX = 'override:';
 const SYNC_NODE_TYPES: ReadonlySet<string> = new Set(['transform', 'branch', 'note', 'fail']);
 const RECONCILABLE_EFFECT_TYPES: ReadonlySet<string> = new Set([
   'agent',
@@ -73,13 +65,19 @@ export interface RunLeafInput {
   pathKey: string;
   scopePrefix: string;
   expressionContext: WorkflowExpressionContext;
-  preAttempt?: (attempt: number) => Promise<PreAttemptResult | PreAttemptDecline | PreAttemptFailure>;
+  preAttempt?: (
+    attempt: number,
+  ) => Promise<PreAttemptResult | PreAttemptDecline | PreAttemptFailure>;
   execute: (ctx: AttemptContext) => Promise<AttemptOutcome>;
 }
 
 export interface WorkflowStepLifecycleDeps {
   artifacts: WorkflowArtifactService;
   audit?: WorkflowAuditService;
+}
+
+function isNonReconcilableEffect(node: WorkflowNode): boolean {
+  return !RECONCILABLE_EFFECT_TYPES.has(node.type) && isWorkflowEffectNode(node);
 }
 
 export class WorkflowStepLifecycle {
@@ -90,119 +88,101 @@ export class WorkflowStepLifecycle {
   }
 
   async runLeaf(input: RunLeafInput): Promise<LeafStepResult> {
-    const { session, node, pathKey, graph } = input;
+    const { session, pathKey } = input;
     const existing = session.getStep(pathKey);
-    const hasOverride =
-      existing !== undefined &&
-      existing.inputHash.startsWith(OVERRIDE_PREFIX) &&
-      existing.input !== undefined;
-    const computedInput = buildNodeInput(
-      node,
-      inputContextForNode(node, graph, input.expressionContext),
-    );
-    const effectiveInput = hasOverride ? existing?.input : computedInput;
-    const effectiveHash = computeStepInputHash({ node, input: effectiveInput });
-    const storedHash = hasOverride ? `${OVERRIDE_PREFIX}${effectiveHash}` : effectiveHash;
-    const hasErrorEdge = graph.nodes[node.id]?.route.error !== undefined && node.onError !== 'fail';
+    const state = effectiveInputStateOf(input, existing);
     if (existing !== undefined) {
-      const replay = this.replayedTerminal(existing, effectiveHash, hasOverride, hasErrorEdge, pathKey);
+      const replay = replayedTerminal(
+        existing,
+        state.effectiveHash,
+        state.hasOverride,
+        state.hasErrorEdge,
+        pathKey,
+      );
       if (replay !== undefined) {
         return replay;
       }
     }
     const attempts = existing === undefined ? [] : await session.listAttempts(existing);
     const lastAttempt = attempts[attempts.length - 1];
-    if (existing !== undefined && lastAttempt?.status === 'running') {
-      if (!RECONCILABLE_EFFECT_TYPES.has(node.type) && isWorkflowEffectNode(node)) {
-        return await this.markCrashedEffectIndeterminate(input, existing, lastAttempt);
-      }
-      if (SYNC_NODE_TYPES.has(node.type)) {
-        await this.closeInterruptedSyncAttempt(session, existing, lastAttempt);
-        return await startNewAttempt(
-          {
-            ...input,
-            existing: (await session.getStep(pathKey)) ?? existing,
-            attemptNo: lastAttempt.attempt + 1,
-            effectiveInput,
-            storedHash,
-            hasErrorEdge,
-          },
-          this.outcomes,
-        );
-      }
-      return await this.reconcileActiveAttempt(input, existing, lastAttempt, effectiveInput, storedHash, hasErrorEdge);
-    }
-    if (existing !== undefined && existing.status === 'waiting' && lastAttempt !== undefined) {
-      const retry = await this.handleRetryWaiting(input, existing, lastAttempt, hasErrorEdge);
-      if (retry !== undefined) {
-        return retry;
+    if (existing !== undefined) {
+      const resumed = await this.resumeExistingAttempt(input, existing, lastAttempt, state);
+      if (resumed !== undefined) {
+        return resumed;
       }
     }
-    if (existing !== undefined && existing.status === 'running' && lastAttempt !== undefined) {
-      if (!RECONCILABLE_EFFECT_TYPES.has(node.type) && isWorkflowEffectNode(node)) {
-        return await this.markCrashedEffectIndeterminate(input, existing, lastAttempt);
-      }
-      if (SYNC_NODE_TYPES.has(node.type)) {
-        await this.closeInterruptedSyncAttempt(session, existing, lastAttempt);
-      }
-    }
-    const nextAttempt = (lastAttempt?.attempt ?? 0) + 1;
     return await startNewAttempt(
       {
         ...input,
         existing,
-        attemptNo: nextAttempt,
-        effectiveInput,
-        storedHash,
-        hasErrorEdge,
+        attemptNo: (lastAttempt?.attempt ?? 0) + 1,
+        effectiveInput: state.effectiveInput,
+        storedHash: state.storedHash,
+        hasErrorEdge: state.hasErrorEdge,
       },
       this.outcomes,
     );
   }
 
-  private replayedTerminal(
+  private async resumeExistingAttempt(
+    input: RunLeafInput,
     existing: WorkflowStepRecord,
-    effectiveHash: string,
-    hasOverride: boolean,
-    hasErrorEdge: boolean,
-    pathKey: string,
-  ): LeafStepResult | undefined {
-    const storedEffective = hasOverride
-      ? existing.inputHash.slice(OVERRIDE_PREFIX.length)
-      : existing.inputHash;
-    if (existing.status === 'ok') {
-      if (storedEffective === effectiveHash) {
-        return { kind: 'ok', output: existing.output ?? null, step: existing };
+    lastAttempt: WorkflowAttemptRecord | undefined,
+    state: EffectiveInputState,
+  ): Promise<LeafStepResult | undefined> {
+    if (lastAttempt?.status === 'running') {
+      return await this.handleRunningAttempt(input, existing, lastAttempt, state);
+    }
+    if (existing.status === 'waiting' && lastAttempt !== undefined) {
+      const retry = await this.handleRetryWaiting(input, existing, lastAttempt, state.hasErrorEdge);
+      if (retry !== undefined) {
+        return retry;
       }
-      return undefined;
     }
-    if (existing.status === 'skipped') {
-      return { kind: 'skipped', output: existing.output ?? undefined, step: existing };
+    if (existing.status === 'running' && lastAttempt !== undefined) {
+      return await this.resumeInterruptedRunning(input, existing, lastAttempt);
     }
-    if (existing.status === 'failed') {
-      const error = existing.error ?? {
-        code: 'internal_error' as const,
-        message: `step ${pathKey} failed`,
-      };
-      return { kind: 'failed', error, handle: hasErrorEdge ? 'error' : 'fail', step: existing };
+    return undefined;
+  }
+
+  private async handleRunningAttempt(
+    input: RunLeafInput,
+    existing: WorkflowStepRecord,
+    lastAttempt: WorkflowAttemptRecord,
+    state: EffectiveInputState,
+  ): Promise<LeafStepResult> {
+    const { session, node, pathKey } = input;
+    if (isNonReconcilableEffect(node)) {
+      return await this.markCrashedEffectIndeterminate(input, existing, lastAttempt);
     }
-    if (existing.status === 'cancelled') {
-      return {
-        kind: 'cancelled',
-        ...(existing.error === null ? {} : { error: existing.error }),
-        step: existing,
-      };
-    }
-    if (existing.status === 'indeterminate') {
-      return {
-        kind: 'indeterminate',
-        error: existing.error ?? {
-          code: 'indeterminate',
-          message: `step ${pathKey} is indeterminate`,
-          pathKey,
+    if (SYNC_NODE_TYPES.has(node.type)) {
+      await this.closeInterruptedSyncAttempt(session, existing, lastAttempt);
+      return await startNewAttempt(
+        {
+          ...input,
+          existing: (await session.getStep(pathKey)) ?? existing,
+          attemptNo: lastAttempt.attempt + 1,
+          effectiveInput: state.effectiveInput,
+          storedHash: state.storedHash,
+          hasErrorEdge: state.hasErrorEdge,
         },
-        step: existing,
-      };
+        this.outcomes,
+      );
+    }
+    return await this.reconcileActiveAttempt(input, existing, lastAttempt, state);
+  }
+
+  private async resumeInterruptedRunning(
+    input: RunLeafInput,
+    existing: WorkflowStepRecord,
+    lastAttempt: WorkflowAttemptRecord,
+  ): Promise<LeafStepResult | undefined> {
+    const { session, node } = input;
+    if (isNonReconcilableEffect(node)) {
+      return await this.markCrashedEffectIndeterminate(input, existing, lastAttempt);
+    }
+    if (SYNC_NODE_TYPES.has(node.type)) {
+      await this.closeInterruptedSyncAttempt(session, existing, lastAttempt);
     }
     return undefined;
   }
@@ -243,12 +223,10 @@ export class WorkflowStepLifecycle {
     input: RunLeafInput,
     existing: WorkflowStepRecord,
     attempt: WorkflowAttemptRecord,
-    effectiveInput: unknown,
-    storedHash: string,
-    hasErrorEdge: boolean,
+    state: EffectiveInputState,
   ): Promise<LeafStepResult> {
     const { session, node, pathKey, graph, scopePrefix, expressionContext } = input;
-    const ctx = this.attemptContext({
+    const ctx = createAttemptContext({
       session,
       node,
       graph,
@@ -256,16 +234,17 @@ export class WorkflowStepLifecycle {
       pathKey,
       step: existing,
       attempt,
-      input: effectiveInput,
+      input: state.effectiveInput,
       expressionContext,
-      hasErrorEdge,
+      hasErrorEdge: state.hasErrorEdge,
     });
-    await ctx.patchStep({ inputHash: storedHash, input: effectiveInput });
+    await ctx.patchStep({ inputHash: state.storedHash, input: state.effectiveInput });
     const outcome = await input.execute(ctx);
     if (outcome.kind === 'pending') {
       return {
         kind: 'pending',
-        stepStatus: outcome.stepStatus ?? (await session.getStep(pathKey))?.status ?? existing.status,
+        stepStatus:
+          outcome.stepStatus ?? (await session.getStep(pathKey))?.status ?? existing.status,
       };
     }
     return await this.outcomes.finishAttempt(ctx, outcome);
@@ -315,21 +294,6 @@ export class WorkflowStepLifecycle {
       settledAt: session.nowIso(),
     });
     await session.updateStep(step.pathKey, { status: 'queued', error: null });
-  }
-
-  private attemptContext(input: {
-    session: WorkflowExecutionSession;
-    node: WorkflowNode;
-    graph: CompiledWorkflowGraph;
-    scopePrefix: string;
-    pathKey: string;
-    step: WorkflowStepRecord;
-    attempt: WorkflowAttemptRecord;
-    input: unknown;
-    expressionContext: WorkflowExpressionContext;
-    hasErrorEdge: boolean;
-  }): AttemptContext {
-    return createAttemptContext(input);
   }
 }
 

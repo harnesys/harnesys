@@ -12,7 +12,7 @@ function layoutFor(root: string): HostFsLayoutPort {
       // directory is created lazily by the store's mkdir
       void orgId;
     },
-  } as unknown as HostFsLayoutPort;
+  } as HostFsLayoutPort;
 }
 
 describe('HostFsWorkflowArtifactStore', () => {

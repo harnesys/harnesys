@@ -7,7 +7,7 @@ import type {
   SessionEvent,
 } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
-import type { ThreadRecord } from '../../../domain/thread/thread.ts';
+import type { ThreadKind, ThreadRecord } from '../../../domain/thread/thread.ts';
 import { FakeTail } from './org-manager.port.fakes.ts';
 import { OrgThreadsPort } from './org-threads.port.ts';
 import {
@@ -25,7 +25,7 @@ const SCOPE: CapabilityScope = {
   threadId: 'thread-1',
 };
 
-function thread(id: string, orgId = 'org-1', kind: ThreadRecord['kind'] = 'chat'): ThreadRecord {
+function thread(id: string, orgId = 'org-1', kind: ThreadKind = 'chat'): ThreadRecord {
   return {
     id,
     orgId,
@@ -243,10 +243,7 @@ describe('OrgThreadsPort hidden workflow threads', () => {
   test('hidden workflow threads are excluded from lists, search hits and direct lookup', async () => {
     const { port, episodes } = setup();
     const threads = new MemoryThreads();
-    threads.rows = [
-      thread('thread-1'),
-      thread('thread-hidden', 'org-1', 'workflow' as ThreadRecord['kind']),
-    ];
+    threads.rows = [thread('thread-1'), thread('thread-hidden', 'org-1', 'workflow')];
     const threadMembers = new MemoryThreadMembers();
     const actors = new MemoryActorStore();
     const agents = new MemoryAgents();

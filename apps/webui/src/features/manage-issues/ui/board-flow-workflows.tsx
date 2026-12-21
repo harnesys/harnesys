@@ -1,8 +1,4 @@
-import type {
-  BoardFlowWorkflow,
-  BoardFlowWorkflowBranch,
-  ScriptPhase,
-} from '@harnesys/contracts';
+import type { BoardFlowWorkflow, BoardFlowWorkflowBranch, ScriptPhase } from '@harnesys/contracts';
 import { assignTargetLabel } from '../model/rule-targets';
 import { runSettledOutcomeLabel } from '../model/run-settled-outcomes';
 import { type RuleEditorContext, SectionTitle } from './board-flow-panel-bits';

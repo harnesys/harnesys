@@ -36,7 +36,7 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
   let ownerAuth: AuthSession;
 
   beforeAll(async () => {
-    server = await startQaServer();
+    server = await startQaServer({ seedSystemSkills: false });
     ownerAuth = await server.login();
   });
 

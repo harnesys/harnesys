@@ -24,7 +24,10 @@ const VERSION_ID = '88888888-8888-4888-8888-888888888888';
 const RUN_ID = '77777777-7777-4777-8777-777777777777';
 const NOW = '2026-01-01T00:00:00.000Z';
 
-function input(id: string, overrides: Partial<IssueWorkflowRunInsert> = {}): IssueWorkflowRunInsert {
+function input(
+  id: string,
+  overrides: Partial<IssueWorkflowRunInsert> = {},
+): IssueWorkflowRunInsert {
   return {
     id,
     orgId: ORG_ID,
@@ -174,10 +177,18 @@ describe('IssueWorkflowRunRepositoryAdapter on SQLite', () => {
       );
     }
     await runs.insert(
-      input('tie-a', { step: 'tie-a', createdAt: '2026-01-02T00:00:00.000Z', idempotencyKey: 'tie-a' }),
+      input('tie-a', {
+        step: 'tie-a',
+        createdAt: '2026-01-02T00:00:00.000Z',
+        idempotencyKey: 'tie-a',
+      }),
     );
     await runs.insert(
-      input('tie-b', { step: 'tie-b', createdAt: '2026-01-02T00:00:00.000Z', idempotencyKey: 'tie-b' }),
+      input('tie-b', {
+        step: 'tie-b',
+        createdAt: '2026-01-02T00:00:00.000Z',
+        idempotencyKey: 'tie-b',
+      }),
     );
 
     const page = await runs.listByIssue(ORG_ID, ISSUE_ID);

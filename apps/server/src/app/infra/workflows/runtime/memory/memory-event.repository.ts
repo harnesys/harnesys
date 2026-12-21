@@ -1,6 +1,6 @@
-import type { WorkflowEventRecord } from '../../../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowEventAppendInput } from '../../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowEventRepositoryPort } from '../../../../domain/workflow/run/workflow-event-repository.port.ts';
+import type { WorkflowEventRecord } from '../../../../domain/workflow/run/workflow-run.ts';
 import { cloneValue, MemoryWorkflowStore } from './memory-workflow-store.ts';
 
 export class MemoryWorkflowEventRepository extends WorkflowEventRepositoryPort {

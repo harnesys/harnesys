@@ -1,13 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowGraph, WorkflowSpec } from '@harnesys/contracts';
 import {
-  buildWorkflowDryRun,
   compileWorkflow,
   parseWorkflowSpec,
-  preflightWorkflow,
   resolveCompiledRoute,
-  workflowSpecHash,
   WorkflowValidationError,
+  workflowSpecHash,
 } from './index.ts';
 
 const AGENT_A = '11111111-1111-4111-8111-111111111111';
@@ -19,46 +17,6 @@ function graph(nodes: unknown[], edges: unknown[]): WorkflowGraph {
 
 function specOf(value: WorkflowGraph, extra: Record<string, unknown> = {}): WorkflowSpec {
   return parseWorkflowSpec({ meta: { name: 'Test' }, graph: value, ...extra });
-}
-
-function foreachSpec(maxItems = 4096): WorkflowSpec {
-  return specOf(
-    graph(
-      [
-        { id: 'start', type: 'start' },
-        {
-          id: 'audit',
-          type: 'foreach',
-          items: 'inputs.files',
-          maxItems,
-          body: graph(
-            [
-              { id: 'bs', type: 'start' },
-              { id: 'verify', type: 'agent', prompt: 'Verify', agentId: AGENT_A },
-              { id: 'be', type: 'end' },
-            ],
-            [
-              { id: 'b1', from: 'bs', fromHandle: 'out', to: 'verify' },
-              { id: 'b2', from: 'verify', fromHandle: 'out', to: 'be' },
-            ],
-          ),
-        },
-        { id: 'done', type: 'end' },
-      ],
-      [
-        { id: 'e1', from: 'start', fromHandle: 'out', to: 'audit' },
-        { id: 'e2', from: 'audit', fromHandle: 'done', to: 'done' },
-        { id: 'e3', from: 'audit', fromHandle: 'empty', to: 'done' },
-      ],
-    ),
-    {
-      inputs: {
-        type: 'object',
-        properties: { files: { type: 'array' } },
-        required: ['files'],
-      },
-    },
-  );
 }
 
 describe('compileWorkflow', () => {
@@ -100,11 +58,7 @@ describe('compileWorkflow', () => {
     expect(plan.graph.endIds).toEqual(['done']);
     expect(plan.graph.pathPrefix).toBe('root');
     expect(plan.graph.order).toEqual(['start', 'route', 'work', 'shell', 'done']);
-    expect(plan.graph.nodes.route?.handles).toEqual([
-      'default',
-      'case:yes',
-      'case:no',
-    ]);
+    expect(plan.graph.nodes.route?.handles).toEqual(['default', 'case:yes', 'case:no']);
     expect(plan.graph.nodes.route?.route).toEqual({
       'case:yes': 'work',
       default: 'shell',
@@ -187,10 +141,7 @@ describe('compileWorkflow', () => {
     expect(parallel?.branches?.[0]?.graph.pathPrefix).toBe('root/parallel:fan/branch:left');
     const loop = parallel?.branches?.[1]?.graph.nodes.loop;
     expect(loop?.body?.pathPrefix).toBe('root/parallel:fan/branch:right/loop:loop');
-    expect(plan.capabilities.agents.map((entry) => entry.agentId)).toEqual([
-      AGENT_A,
-      AGENT_B,
-    ]);
+    expect(plan.capabilities.agents.map((entry) => entry.agentId)).toEqual([AGENT_A, AGENT_B]);
   });
 
   test('hashes specs ignoring layout and rejects invalid specs', () => {
@@ -208,9 +159,14 @@ describe('compileWorkflow', () => {
     });
     expect(workflowSpecHash(base)).toBe(workflowSpecHash(withLayout));
     expect(workflowSpecHash(base).startsWith('sha256:')).toBe(true);
-    const invalid = { meta: { name: 'Bad' }, graph: { nodes: [], edges: [] } };
-    expect(() => compileWorkflow(invalid as unknown as WorkflowSpec)).toThrow(
-      WorkflowValidationError,
-    );
+    const invalid: WorkflowSpec = {
+      schemaVersion: 1,
+      meta: { name: 'Bad', tags: [] },
+      inputs: {},
+      outputs: {},
+      phases: [],
+      graph: { nodes: [], edges: [] },
+    };
+    expect(() => compileWorkflow(invalid)).toThrow(WorkflowValidationError);
   });
 });

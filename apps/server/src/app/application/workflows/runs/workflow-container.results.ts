@@ -1,19 +1,16 @@
-import type {
-  WorkflowForeachNode,
-  WorkflowRunError,
-} from '@harnesys/contracts';
+import type { WorkflowForeachNode, WorkflowRunError } from '@harnesys/contracts';
 import {
-  foreachItemPathKey,
-  WorkflowSemanticError,
   type CompiledWorkflowGraph,
   type ForeachItem,
+  foreachItemPathKey,
   type WorkflowItemResult,
+  WorkflowSemanticError,
 } from 'harnesys';
+import type { ForeachRunInput } from './workflow-container.runner.ts';
 import { cancelActiveUnderPrefix, failContainer } from './workflow-container.shared.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { GraphResult } from './workflow-graph.types.ts';
 import { scopeOutcomeOf } from './workflow-scope-outcome.ts';
-import type { ForeachRunInput } from './workflow-container.runner.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
 export function initialItemOutcome(
   session: WorkflowExecutionSession,
@@ -22,10 +19,16 @@ export function initialItemOutcome(
 ): { kind: 'result'; result: WorkflowItemResult } | { kind: 'active' } | { kind: 'new' } {
   const outcome = scopeOutcomeOf(session, prefix);
   if (outcome.status === 'ok') {
-    return { kind: 'result', result: { index: item.index, key: item.key, ok: true, output: outcome.output } };
+    return {
+      kind: 'result',
+      result: { index: item.index, key: item.key, ok: true, output: outcome.output },
+    };
   }
   if (outcome.status === 'failed' || outcome.status === 'indeterminate') {
-    return { kind: 'result', result: { index: item.index, key: item.key, ok: false, error: outcome.error } };
+    return {
+      kind: 'result',
+      result: { index: item.index, key: item.key, ok: false, error: outcome.error },
+    };
   }
   if (outcome.status === 'cancelled') {
     return {

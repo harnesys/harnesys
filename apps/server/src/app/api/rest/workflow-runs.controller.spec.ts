@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test';
-import { validateWorkflowSpec } from 'harnesys';
 import type { WorkflowSpec } from '@harnesys/contracts';
+import { validateWorkflowSpec } from 'harnesys';
 import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
 import {
   AGENT_ID,
-  WORKFLOW_ID,
   edge,
   endNode,
   makeSpec,
   startNode,
+  WORKFLOW_ID,
 } from '../../application/workflows/runs/workflow-spec.fixtures.ts';
 import { WorkflowRunsController } from './workflow-runs.controller.ts';
 
@@ -105,13 +105,7 @@ describe('WorkflowRunsController', () => {
     );
 
     await expect(
-      controller.saveAmendmentAsVersionRoute(
-        h.orgId,
-        run.id,
-        crypto.randomUUID(),
-        principal,
-        {},
-      ),
+      controller.saveAmendmentAsVersionRoute(h.orgId, run.id, crypto.randomUUID(), principal, {}),
     ).rejects.toMatchObject({ errorCode: 'ENTITY_NOT_FOUND' });
     await expect(
       controller.saveAmendmentAsVersionRoute(

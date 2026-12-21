@@ -277,11 +277,7 @@ export abstract class UsagePort {
     fromIso: string,
     toIso: string,
   ): Promise<number>;
-  async sumOrgDayCostUsd(
-    orgId: string,
-    fromIso: string,
-    toIso: string,
-  ): Promise<number> {
+  async sumOrgDayCostUsd(orgId: string, fromIso: string, toIso: string): Promise<number> {
     const report = await this.report(orgId, { orgId, from: fromIso, to: toIso });
     return report.totals.costUsd;
   }

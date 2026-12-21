@@ -1,24 +1,23 @@
 import type {
   WorkflowLeaseClaimInput,
   WorkflowLeaseClaimResult,
+  WorkflowLeasedUpdateInput,
   WorkflowLeaseReleaseInput,
   WorkflowLeaseRenewInput,
-  WorkflowLeasedUpdateInput,
   WorkflowRunListFilter,
   WorkflowRunListPage,
   WorkflowRunPatch,
   WorkflowRunRecord,
 } from '../../../../domain/workflow/run/workflow-run.ts';
-import { isRecoverableRunStatus, isTerminalRun } from '../../../../domain/workflow/run/workflow-run.ts';
+import {
+  isRecoverableRunStatus,
+  isTerminalRun,
+} from '../../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunRepositoryPort } from '../../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { cloneValue, MemoryWorkflowStore } from './memory-workflow-store.ts';
 
 function applyPatch(record: WorkflowRunRecord, patch: WorkflowRunPatch): void {
-  for (const key of Object.keys(patch) as Array<keyof WorkflowRunPatch>) {
-    if (key in patch) {
-      (record as unknown as Record<string, unknown>)[key] = cloneValue(patch[key]);
-    }
-  }
+  Object.assign(record, cloneValue(patch));
 }
 
 function sortKey(record: WorkflowRunRecord): string {
@@ -90,11 +89,23 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
   override async list(orgId: string, filter: WorkflowRunListFilter): Promise<WorkflowRunListPage> {
     let items = [...this.store.runs.values()]
       .filter((record) => record.orgId === orgId)
-      .filter((record) => filter.workflowId === undefined || record.definitionId === filter.workflowId)
+      .filter(
+        (record) => filter.workflowId === undefined || record.definitionId === filter.workflowId,
+      )
       .filter((record) => filter.status === undefined || record.status === filter.status)
       .filter((record) => filter.origin === undefined || record.origin === filter.origin)
       .filter((record) => filter.rootOnly !== true || record.parentRunId === null)
-      .sort((left, right) => (sortKey(left) < sortKey(right) ? 1 : sortKey(left) > sortKey(right) ? -1 : 0));
+      .sort((left, right) => {
+        const leftKey = sortKey(left);
+        const rightKey = sortKey(right);
+        if (leftKey < rightKey) {
+          return 1;
+        }
+        if (leftKey > rightKey) {
+          return -1;
+        }
+        return 0;
+      });
     if (filter.cursor !== undefined) {
       items = items.filter((record) => afterCursor(record, filter.cursor as string));
     }

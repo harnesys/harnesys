@@ -9,7 +9,13 @@ export function workflowArtifactExpiredAt(artifact: {
   }
   const amount = Number.parseInt(match[1] as string, 10);
   const unit = match[2];
-  const ms = amount * (unit === 'h' ? 3_600_000 : unit === 'd' ? 86_400_000 : 60_000);
+  let unitMs = 60_000;
+  if (unit === 'h') {
+    unitMs = 3_600_000;
+  } else if (unit === 'd') {
+    unitMs = 86_400_000;
+  }
+  const ms = amount * unitMs;
   const created = Date.parse(artifact.createdAt);
   if (!Number.isFinite(created)) {
     return '9999-12-31T23:59:59.999Z';

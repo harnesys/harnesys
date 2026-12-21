@@ -10,74 +10,29 @@ import {
   type WorkflowSpec,
   type WorkflowValidationSeverity,
 } from '@harnesys/contracts';
+import {
+  addEstimates,
+  exactEstimate,
+  maxValueOf,
+  minValueOf,
+  multiplyEstimates,
+  rangeEstimate,
+  unknownEstimate,
+} from './workflow-preflight-estimates.ts';
+
+export {
+  addEstimates,
+  exactEstimate,
+  maxValueOf,
+  minValueOf,
+  multiplyEstimates,
+  rangeEstimate,
+  unknownEstimate,
+} from './workflow-preflight-estimates.ts';
 
 const LARGE_FANOUT_WARNING_THRESHOLD = 100;
 const LARGE_RUN_STEPS_WARNING_THRESHOLD = 500;
 const LARGE_LOOP_WARNING_THRESHOLD = 100;
-
-export function exactEstimate(value: number): WorkflowEstimate {
-  return { kind: 'exact', value };
-}
-
-export function rangeEstimate(min: number, max: number | null): WorkflowEstimate {
-  return { kind: 'range', min, max: max !== null && max < min ? min : max };
-}
-
-export function unknownEstimate(): WorkflowEstimate {
-  return { kind: 'unknown' };
-}
-
-export function addEstimates(left: WorkflowEstimate, right: WorkflowEstimate): WorkflowEstimate {
-  if (left.kind === 'exact' && right.kind === 'exact') {
-    return exactEstimate(left.value + right.value);
-  }
-  if (left.kind === 'unknown' || right.kind === 'unknown') {
-    return unknownEstimate();
-  }
-  const leftRange = left.kind === 'exact' ? { min: left.value, max: left.value } : left;
-  const rightRange = right.kind === 'exact' ? { min: right.value, max: right.value } : right;
-  return rangeEstimate(
-    leftRange.min + rightRange.min,
-    leftRange.max === null || rightRange.max === null ? null : leftRange.max + rightRange.max,
-  );
-}
-
-export function multiplyEstimates(
-  left: WorkflowEstimate,
-  right: WorkflowEstimate,
-): WorkflowEstimate {
-  if (left.kind === 'exact' && right.kind === 'exact') {
-    return exactEstimate(left.value * right.value);
-  }
-  if (left.kind === 'unknown' || right.kind === 'unknown') {
-    return unknownEstimate();
-  }
-  const leftRange = left.kind === 'exact' ? { min: left.value, max: left.value } : left;
-  const rightRange = right.kind === 'exact' ? { min: right.value, max: right.value } : right;
-  const max =
-    leftRange.max === null || rightRange.max === null ? null : leftRange.max * rightRange.max;
-  return rangeEstimate(leftRange.min * rightRange.min, max);
-}
-
-function maxValueOf(estimate: WorkflowEstimate): number | null {
-  if (estimate.kind === 'unknown') {
-    return null;
-  }
-  if (estimate.kind === 'exact') {
-    return estimate.value;
-  }
-  return estimate.max;
-}
-
-function minValueOf(estimate: WorkflowEstimate): number | null {
-  if (estimate.kind === 'unknown') {
-    return null;
-  }
-  if (estimate.kind === 'exact') {
-    return estimate.value;
-  }
-  return estimate.min;
-}
 
 interface AgentAccumulator {
   nodeIds: Set<string>;
@@ -333,7 +288,8 @@ export function buildWorkflowPreflight(
   if (state.usesDecision) {
     addWarning(state, {
       code: 'cost_estimate_unknown',
-      message: 'cost estimate is unknown because decision model token usage is not statically known',
+      message:
+        'cost estimate is unknown because decision model token usage is not statically known',
     });
   } else if (state.agents.size > 0) {
     addWarning(state, {

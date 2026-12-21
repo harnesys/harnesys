@@ -86,7 +86,7 @@ describe('HTTP/SQLite crash recovery, indeterminate effect retry and durable hum
     const started = await jsonRequest(server, `/orgs/${org.orgId}/workflow-runs`, {
       method: 'POST',
       headers: org.headers,
-      body: { workflowId: workflow.definition.id, inputs: {} },
+      body: { workflowId: workflow.definition.id, inputs: {}, confirm: true },
     });
     expect(started.status).toBe(201);
     const runId = (started.body as { run: { id: string } }).run.id;

@@ -1,17 +1,17 @@
-import type {
-  WorkflowAmendmentRecord,
-  WorkflowArtifactRecord,
-  WorkflowHumanTaskRecord,
-} from '../../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowAmendmentRepositoryPort } from '../../../../domain/workflow/run/workflow-amendment-repository.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../../domain/workflow/run/workflow-artifact-repository.port.ts';
+import { workflowArtifactExpiredAt } from '../../../../domain/workflow/run/workflow-artifact-retention.ts';
 import type {
   WorkflowHumanTaskAnswerInput,
   WorkflowHumanTaskListFilter,
   WorkflowHumanTaskPatch,
 } from '../../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../../domain/workflow/run/workflow-human-task-repository.port.ts';
-import { workflowArtifactExpiredAt } from '../../../../domain/workflow/run/workflow-artifact-retention.ts';
+import type {
+  WorkflowAmendmentRecord,
+  WorkflowArtifactRecord,
+  WorkflowHumanTaskRecord,
+} from '../../../../domain/workflow/run/workflow-run.ts';
 import { cloneValue, MemoryWorkflowStore } from './memory-workflow-store.ts';
 
 export class MemoryWorkflowAmendmentRepository extends WorkflowAmendmentRepositoryPort {
@@ -61,10 +61,7 @@ export class MemoryWorkflowHumanTaskRepository extends WorkflowHumanTaskReposito
     return cloneValue(task);
   }
 
-  override async find(
-    orgId: string,
-    taskId: string,
-  ): Promise<WorkflowHumanTaskRecord | undefined> {
+  override async find(orgId: string, taskId: string): Promise<WorkflowHumanTaskRecord | undefined> {
     const task = this.store.humanTasks.get(taskId);
     return task === undefined || task.orgId !== orgId ? undefined : cloneValue(task);
   }
@@ -134,11 +131,7 @@ export class MemoryWorkflowHumanTaskRepository extends WorkflowHumanTaskReposito
     if (task === undefined || task.orgId !== orgId) {
       return undefined;
     }
-    for (const key of Object.keys(patch) as Array<keyof WorkflowHumanTaskPatch>) {
-      if (key in patch) {
-        (task as unknown as Record<string, unknown>)[key] = cloneValue(patch[key]);
-      }
-    }
+    Object.assign(task, cloneValue(patch));
     return cloneValue(task);
   }
 
@@ -184,10 +177,7 @@ export class MemoryWorkflowArtifactRepository extends WorkflowArtifactRepository
       .map(cloneValue);
   }
 
-  override async listExpired(
-    nowIso: string,
-    limit = 100,
-  ): Promise<WorkflowArtifactRecord[]> {
+  override async listExpired(nowIso: string, limit = 100): Promise<WorkflowArtifactRecord[]> {
     return [...this.store.artifacts.values()]
       .filter((artifact) => artifactExpiredAt(artifact) <= nowIso)
       .slice(0, limit)

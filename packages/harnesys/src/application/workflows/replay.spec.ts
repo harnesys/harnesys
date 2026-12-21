@@ -13,7 +13,7 @@ import {
 } from './index.ts';
 
 function nodeOf(input: Record<string, unknown>): WorkflowNode {
-  return { id: 'n', ...input } as unknown as WorkflowNode;
+  return { id: 'n', ...input } as WorkflowNode;
 }
 
 const agent = nodeOf({
@@ -27,15 +27,11 @@ describe('hashing', () => {
     expect(sha256Hex('abc')).toBe(
       'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
     );
-    expect(sha256Hex('')).toBe(
-      'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-    );
+    expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
 
   test('canonicalizes JSON deterministically', () => {
-    expect(canonicalJson({ b: 1, a: [{ z: 2, y: undefined }] })).toBe(
-      '{"a":[{"z":2}],"b":1}',
-    );
+    expect(canonicalJson({ b: 1, a: [{ z: 2, y: undefined }] })).toBe('{"a":[{"z":2}],"b":1}');
     expect(canonicalJson(undefined)).toBe('null');
     expect(canonicalJson([Number.NaN, -0, false])).toBe('[null,0,false]');
     expect(hashWorkflowValue({ b: 1, a: 2 })).toBe(hashWorkflowValue({ a: 2, b: 1 }));
@@ -72,9 +68,11 @@ describe('decideStepReplay', () => {
   };
 
   test('reuses completed steps with the same input and node', () => {
-    expect(
-      decideStepReplay({ existing: record, pathKey, node: agent, input: baseInput }),
-    ).toEqual({ kind: 'reuse', pathKey, output: { ok: true } });
+    expect(decideStepReplay({ existing: record, pathKey, node: agent, input: baseInput })).toEqual({
+      kind: 'reuse',
+      pathKey,
+      output: { ok: true },
+    });
   });
 
   test('returns execute decisions for new, changed, failed and cancelled steps', () => {
@@ -83,9 +81,11 @@ describe('decideStepReplay', () => {
       pathKey,
       reason: 'new',
     });
-    expect(
-      decideStepReplay({ existing: record, pathKey, node: agent, input: { x: 2 } }),
-    ).toEqual({ kind: 'execute', pathKey, reason: 'input-changed' });
+    expect(decideStepReplay({ existing: record, pathKey, node: agent, input: { x: 2 } })).toEqual({
+      kind: 'execute',
+      pathKey,
+      reason: 'input-changed',
+    });
     expect(
       decideStepReplay({
         existing: { ...record, nodeId: 'other' },
@@ -166,7 +166,12 @@ function parallelSpec(): WorkflowSpec {
               graph: {
                 nodes: [
                   { id: 's1', type: 'start' },
-                  { id: 'l', type: 'agent', prompt: 'L', agentId: '11111111-1111-4111-8111-111111111111' },
+                  {
+                    id: 'l',
+                    type: 'agent',
+                    prompt: 'L',
+                    agentId: '11111111-1111-4111-8111-111111111111',
+                  },
                   { id: 'e1', type: 'end' },
                 ],
                 edges: [
@@ -180,7 +185,12 @@ function parallelSpec(): WorkflowSpec {
               graph: {
                 nodes: [
                   { id: 's2', type: 'start' },
-                  { id: 'r', type: 'agent', prompt: 'R', agentId: '11111111-1111-4111-8111-111111111111' },
+                  {
+                    id: 'r',
+                    type: 'agent',
+                    prompt: 'R',
+                    agentId: '11111111-1111-4111-8111-111111111111',
+                  },
                   { id: 'e2', type: 'end' },
                 ],
                 edges: [
@@ -237,11 +247,7 @@ describe('invalidation', () => {
     ];
     const result = planStepInvalidation({ previousSteps: steps, plan, changedNodeIds: ['l'] });
     expect(result.invalidatedPathKeys.sort()).toEqual(
-      [
-        'root/agent:b',
-        'root/parallel:fan',
-        'root/parallel:fan/branch:left/agent:l',
-      ].sort(),
+      ['root/agent:b', 'root/parallel:fan', 'root/parallel:fan/branch:left/agent:l'].sort(),
     );
     expect(result.reusablePathKeys.sort()).toEqual(
       ['root/agent:a', 'root/parallel:fan/branch:right/agent:r'].sort(),

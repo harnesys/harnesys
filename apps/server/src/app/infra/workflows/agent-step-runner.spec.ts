@@ -1,12 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import type { SessionEvent } from 'harnesys';
-import type { AgentStepAdmissionPort } from '../../domain/fleet/agent-step-admission.port.ts';
+import type { ActorRecord } from '../../domain/actor/actor.ts';
 import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
-import type { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import type { AgentStepAdmissionPort } from '../../domain/fleet/agent-step-admission.port.ts';
+import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import {
+  type ThreadInsert,
+  type ThreadMemberInsert,
+  type ThreadMemberRecord,
+  type ThreadRecord,
+  toThreadRecord,
+} from '../../domain/thread/thread.ts';
 import type { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import type { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import {
   WorkflowAgentStepRunner,
   workflowAgentStepRunIdOf,
@@ -25,7 +32,11 @@ const REQUEST = {
     properties: { ok: { type: 'boolean' } },
     required: ['ok'],
   },
-  capabilities: { tools: ['read_file'], disabledTools: ['shell'], permissions: { 'fs.read': 'allow' as const } },
+  capabilities: {
+    tools: ['read_file'],
+    disabledTools: ['shell'],
+    permissions: { 'fs.read': 'allow' as const },
+  },
 };
 
 function setup() {
@@ -39,28 +50,41 @@ function setup() {
     async findById(_orgId: string, id: string) {
       return threads.get(id);
     },
-    async insert(rec: ThreadRecord) {
-      threads.set(rec.id, { ...rec } as ThreadRecord);
-      return threads.get(rec.id) as ThreadRecord;
+    async insert(rec: ThreadInsert) {
+      const thread = toThreadRecord(rec);
+      threads.set(thread.id, thread);
+      return thread;
     },
-  } as unknown as ThreadRepositoryPort;
+  } as ThreadRepositoryPort;
   const memberRepo = {
-    async ensure(rec: { threadId: string; actorId: string }) {
-      members.push(rec);
-      return rec as never;
+    async ensure(rec: ThreadMemberInsert): Promise<ThreadMemberRecord> {
+      members.push({ threadId: rec.threadId, actorId: rec.actorId });
+      return rec;
     },
-  } as unknown as ThreadMemberRepositoryPort;
+  } as ThreadMemberRepositoryPort;
+  const actor: ActorRecord = {
+    id: 'actor-agent-1',
+    orgId: 'org-1',
+    kind: 'agent',
+    refId: 'agent-1',
+    displayName: 'Verifier',
+    handle: null,
+    avatar: null,
+    color: null,
+    status: 'active',
+    listed: true,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
   const actors = {
-    async findByRef() {
-      return {
-        id: 'actor-agent-1',
-        orgId: 'org-1',
-        kind: 'agent',
-        refId: 'agent-1',
-        displayName: 'Verifier',
-      };
+    async findByRef(
+      _orgId: string,
+      _kind: 'user' | 'agent',
+      _refId: string,
+    ): Promise<ActorRecord | null> {
+      return actor;
     },
-  } as unknown as ActorDirectoryPort;
+  } as ActorDirectoryPort;
   const agents = {
     async findById(_orgId: string, id: string) {
       return id === 'agent-1'
@@ -68,12 +92,12 @@ function setup() {
             id: 'agent-1',
             name: 'Verifier',
             config: {},
-            budgetUsdDaily: null,
+            budgetUsdDaily: null as number | null,
           }
         : undefined;
     },
-  } as unknown as AgentRegistryPort;
-  const executor = {
+  } as AgentRegistryPort;
+  const executor = Object.assign(Object.create(LocalExecutorPort.prototype), {
     async lifecycle() {
       return {
         async get(runId: string) {
@@ -92,7 +116,7 @@ function setup() {
       cancelled.push(runId);
       return { ok: true };
     },
-  } as unknown as LocalExecutorPort;
+  }) as LocalExecutorPort;
   const sendThreadRun = {
     async executeWithDeferral(request: Record<string, unknown>) {
       sent.push(request);
@@ -221,7 +245,11 @@ describe('WorkflowAgentStepRunner', () => {
       executor: f.executor,
       sendThreadRun: f.sendThreadRun as never,
     });
-    const state = await runner.inspect({ orgId: 'org-1', runId, outputSchema: REQUEST.outputSchema });
+    const state = await runner.inspect({
+      orgId: 'org-1',
+      runId,
+      outputSchema: REQUEST.outputSchema,
+    });
     expect(state).toMatchObject({
       status: 'completed',
       output: { ok: true },
@@ -255,7 +283,11 @@ describe('WorkflowAgentStepRunner', () => {
       executor: f.executor,
       sendThreadRun: f.sendThreadRun as never,
     });
-    const state = await runner.inspect({ orgId: 'org-1', runId, outputSchema: REQUEST.outputSchema });
+    const state = await runner.inspect({
+      orgId: 'org-1',
+      runId,
+      outputSchema: REQUEST.outputSchema,
+    });
     expect(state).toMatchObject({
       status: 'failed',
       error: { code: 'invalid_structured_output' },

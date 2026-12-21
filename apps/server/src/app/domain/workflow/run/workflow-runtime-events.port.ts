@@ -1,4 +1,4 @@
-import type { WorkflowRunRecord, WorkflowHumanTaskRecord } from './workflow-run.ts';
+import type { WorkflowHumanTaskRecord, WorkflowRunRecord } from './workflow-run.ts';
 
 export type WorkflowRuntimeEvent =
   | {

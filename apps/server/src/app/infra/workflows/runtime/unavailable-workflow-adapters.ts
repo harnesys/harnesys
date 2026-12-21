@@ -1,6 +1,8 @@
-import type { WorkflowJsonSchema, WorkflowSpec } from '@harnesys/contracts';
-import type { WorkflowIssueOperations } from '@harnesys/contracts';
-import { WorkflowRunValidationException } from '../../../domain/workflow/run/workflow-run.errors.ts';
+import type {
+  WorkflowIssueOperations,
+  WorkflowJsonSchema,
+  WorkflowSpec,
+} from '@harnesys/contracts';
 import type {
   WorkflowResolvedDefinition,
   WorkflowResolvedVersion,
@@ -9,6 +11,7 @@ import {
   WorkflowDefinitionReaderPort,
   WorkflowVersionWriterPort,
 } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
+import { WorkflowRunValidationException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 
 function unavailable(what: string): never {
   throw new WorkflowRunValidationException(

@@ -31,10 +31,7 @@ export const WorkflowTriggerTargetSchema = z
 
 export type WorkflowTriggerTarget = z.infer<typeof WorkflowTriggerTargetSchema>;
 
-export type WorkflowTriggerOrigin = Extract<
-  WorkflowRunOrigin,
-  'schedule' | 'webhook' | 'event'
->;
+export type WorkflowTriggerOrigin = Extract<WorkflowRunOrigin, 'schedule' | 'webhook' | 'event'>;
 
 export interface WorkflowTriggerFireContext {
   addonId: string;
@@ -110,10 +107,7 @@ const SCHEDULER_TRIGGER_ID = 'scheduler.cron';
 const WEBHOOK_ADDON_ID = 'harnesys.webhook';
 const WEBHOOK_TRIGGER_ID = 'webhook.http';
 
-export function workflowTriggerOriginOf(
-  addonId: string,
-  triggerId: string,
-): WorkflowTriggerOrigin {
+export function workflowTriggerOriginOf(addonId: string, triggerId: string): WorkflowTriggerOrigin {
   if (addonId === SCHEDULER_ADDON_ID || triggerId === SCHEDULER_TRIGGER_ID) {
     return 'schedule';
   }

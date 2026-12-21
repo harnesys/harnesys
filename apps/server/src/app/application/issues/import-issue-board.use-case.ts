@@ -1,9 +1,8 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type {
-  BoardImportLabelMapping,
   BoardRuleInput,
   BoardStatus,
-  BoardTransferLabelRef,
+  BoardTransferWorkflowSnapshot,
   ImportIssueBoardBody,
   ImportIssueBoardResponse,
 } from '@harnesys/contracts';
@@ -21,22 +20,21 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
 import { validateStatuses } from '../../domain/issue/board-validation.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
-import type { IssueLabelInsert, IssueLabelRecord } from '../../domain/issue/label.ts';
+import type { IssueLabelInsert } from '../../domain/issue/label.ts';
 import { IssueLabelRepositoryPort } from '../../domain/issue/label-repository.port.ts';
-import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import { parseBoardRuleInput, validateBoardRuleReferences } from './board-rule-validation.ts';
-import {
-  collectBoardRuleReferenceIds,
-  collectBoardRuleWorkflowIds,
-  remapBoardRules,
-  type RemappedWorkflowRef,
-} from './board-transfer-mapper.ts';
-import { toBoardPublic } from './issue-mappers.ts';
-import { resolveLabelColor } from './label-color.ts';
 import {
   WorkflowBoardTransferImportPort,
   WorkflowDefinitionLookupPort,
 } from '../../domain/issue/workflow-board.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { parseBoardRuleInput, validateBoardRuleReferences } from './board-rule-validation.ts';
+import {
+  collectBoardRuleWorkflowIds,
+  type RemappedWorkflowRef,
+  remapBoardRules,
+} from './board-transfer-mapper.ts';
+import { resolveImportLabels } from './import-issue-board-labels.ts';
+import { toBoardPublic } from './issue-mappers.ts';
 
 export interface ImportIssueBoardRequest {
   orgId: string;
@@ -46,18 +44,13 @@ export interface ImportIssueBoardRequest {
   body: ImportIssueBoardBody;
 }
 
-interface ResolvedLabels {
-  ids: Map<string, string>;
-  toCreate: IssueLabelInsert[];
-}
-
-interface LabelResolutionContext {
+interface WorkflowResolutionState {
   orgId: string;
-  existing: IssueLabelRecord[];
-  refs: Map<string, BoardTransferLabelRef>;
-  ids: Map<string, string>;
-  toCreate: IssueLabelInsert[];
-  now: string;
+  body: ImportIssueBoardBody;
+  actorUserId: string | null;
+  snapshots: Map<string, BoardTransferWorkflowSnapshot>;
+  refs: Map<string, RemappedWorkflowRef>;
+  names: Map<string, string>;
 }
 
 @Injectable()
@@ -100,7 +93,7 @@ export class ImportIssueBoardUseCase {
   ): Promise<ImportIssueBoardResponse> {
     const { orgId } = request;
     const definition = request.body.board;
-    const resolvedLabels = await this.resolveLabels(orgId, request.body);
+    const resolvedLabels = await resolveImportLabels(this.labels, orgId, request.body);
     const resolvedWorkflows = await this.resolveWorkflows(
       orgId,
       request.body,
@@ -222,38 +215,52 @@ export class ImportIssueBoardUseCase {
     if (ids.length === 0) {
       return { refs, names };
     }
-    const snapshots = new Map((body.workflows ?? []).map((entry) => [entry.id, entry]));
+    const state: WorkflowResolutionState = {
+      orgId,
+      body,
+      actorUserId,
+      snapshots: new Map((body.workflows ?? []).map((entry) => [entry.id, entry])),
+      refs,
+      names,
+    };
     for (const sourceId of ids) {
-      const snapshot = snapshots.get(sourceId);
-      names.set(sourceId, snapshot?.name ?? sourceId);
-      const mapping = body.mapping.workflows?.[sourceId];
-      if (mapping?.mode === 'existing') {
-        refs.set(sourceId, await this.resolveExistingWorkflow(orgId, sourceId, mapping));
-        continue;
-      }
-      if (snapshot === undefined) {
-        throw new BoardImportValidationException(
-          `workflow "${sourceId}" has no mapping and the export has no embedded snapshot — map it to an existing workflow before importing`,
-        );
-      }
-      if (this.workflowImport === undefined) {
-        throw new BoardImportValidationException(
-          `workflow "${snapshot.name}" cannot be created because workflow import is not configured — map it to an existing workflow before importing`,
-        );
-      }
-      const imported = await this.workflowImport.importSnapshot({
-        orgId,
-        snapshot,
-        actorUserId,
-        ...(mapping?.mode === 'create' && mapping.slug !== undefined ? { slug: mapping.slug } : {}),
-        ...(mapping?.mode === 'create' && mapping.name !== undefined ? { name: mapping.name } : {}),
-      });
-      refs.set(sourceId, {
-        workflowId: imported.workflowId,
-        versionNumber: imported.versionNumber,
-      });
+      await this.resolveWorkflowSource(sourceId, state);
     }
     return { refs, names };
+  }
+
+  private async resolveWorkflowSource(
+    sourceId: string,
+    state: WorkflowResolutionState,
+  ): Promise<void> {
+    const snapshot = state.snapshots.get(sourceId);
+    state.names.set(sourceId, snapshot?.name ?? sourceId);
+    const mapping = state.body.mapping.workflows?.[sourceId];
+    if (mapping?.mode === 'existing') {
+      state.refs.set(sourceId, await this.resolveExistingWorkflow(state.orgId, sourceId, mapping));
+      return;
+    }
+    if (snapshot === undefined) {
+      throw new BoardImportValidationException(
+        `workflow "${sourceId}" has no mapping and the export has no embedded snapshot — map it to an existing workflow before importing`,
+      );
+    }
+    if (this.workflowImport === undefined) {
+      throw new BoardImportValidationException(
+        `workflow "${snapshot.name}" cannot be created because workflow import is not configured — map it to an existing workflow before importing`,
+      );
+    }
+    const imported = await this.workflowImport.importSnapshot({
+      orgId: state.orgId,
+      snapshot,
+      actorUserId: state.actorUserId,
+      ...(mapping?.mode === 'create' && mapping.slug !== undefined ? { slug: mapping.slug } : {}),
+      ...(mapping?.mode === 'create' && mapping.name !== undefined ? { name: mapping.name } : {}),
+    });
+    state.refs.set(sourceId, {
+      workflowId: imported.workflowId,
+      versionNumber: imported.versionNumber,
+    });
   }
 
   private async resolveExistingWorkflow(
@@ -292,93 +299,6 @@ export class ImportIssueBoardUseCase {
       );
     }
     return { workflowId: mapping.workflowId };
-  }
-
-  private async resolveLabels(orgId: string, body: ImportIssueBoardBody): Promise<ResolvedLabels> {
-    const used = collectBoardRuleReferenceIds(body.board.rules);
-    if (used.labels.length === 0) {
-      return { ids: new Map(), toCreate: [] };
-    }
-    const context: LabelResolutionContext = {
-      orgId,
-      existing: await this.labels.listByOrg(orgId),
-      refs: new Map(body.board.references.labels.map((ref) => [ref.id, ref])),
-      ids: new Map(),
-      toCreate: [],
-      now: new Date().toISOString(),
-    };
-    for (const sourceId of used.labels) {
-      this.resolveLabel(sourceId, body.mapping.labels[sourceId], context);
-    }
-    return { ids: context.ids, toCreate: context.toCreate };
-  }
-
-  private resolveLabel(
-    sourceId: string,
-    entry: BoardImportLabelMapping | undefined,
-    context: LabelResolutionContext,
-  ): void {
-    const ref = context.refs.get(sourceId);
-    if (entry === undefined) {
-      throw new BoardImportValidationException(
-        `label "${ref?.title ?? sourceId}" has no mapping — choose an existing label or create it from the export`,
-      );
-    }
-    if (entry.mode === 'existing') {
-      this.resolveExistingLabel(sourceId, ref?.title, entry.labelId, context);
-      return;
-    }
-    this.resolveCreatedLabel(sourceId, ref, context);
-  }
-
-  private resolveExistingLabel(
-    sourceId: string,
-    title: string | undefined,
-    labelId: string,
-    context: LabelResolutionContext,
-  ): void {
-    const target = context.existing.find((label) => label.id === labelId);
-    if (!target) {
-      throw new BoardImportValidationException(
-        `label "${title ?? sourceId}" maps to an unknown label: ${labelId}`,
-      );
-    }
-    context.ids.set(sourceId, target.id);
-  }
-
-  private resolveCreatedLabel(
-    sourceId: string,
-    ref: BoardTransferLabelRef | undefined,
-    context: LabelResolutionContext,
-  ): void {
-    if (ref === undefined) {
-      throw new BoardImportValidationException(
-        `label "${sourceId}" cannot be created because the export has no label metadata for it`,
-      );
-    }
-    const title = ref.title.trim();
-    if (title === '') {
-      throw new BoardImportValidationException(
-        `label "${sourceId}" cannot be created because its exported title is empty`,
-      );
-    }
-    const duplicate =
-      context.existing.find((label) => label.title.toLowerCase() === title.toLowerCase()) ??
-      context.toCreate.find((label) => label.title.toLowerCase() === title.toLowerCase());
-    if (duplicate) {
-      context.ids.set(sourceId, duplicate.id);
-      return;
-    }
-    const label: IssueLabelRecord = {
-      id: crypto.randomUUID(),
-      orgId: context.orgId,
-      title,
-      color: resolveLabelColor(ref.color),
-      createdAt: context.now,
-      updatedAt: context.now,
-    };
-    context.toCreate.push(label);
-    context.ids.set(sourceId, label.id);
   }
 
   private async actingActorId(

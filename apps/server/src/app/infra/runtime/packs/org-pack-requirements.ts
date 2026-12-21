@@ -1,6 +1,6 @@
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
-import { workflowToolsDeps } from './workflows/org-workflows-pack.holder.ts';
 import type { WireOrgPackFilter } from './wire-org-packs.ts';
+import { workflowToolsDeps } from './workflows/org-workflows-pack.holder.ts';
 
 const MEMORY_PACK_NAMES: ReadonlySet<string> = new Set(['pin-memory', 'semantic-memory']);
 

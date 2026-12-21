@@ -1,14 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { WorkflowSpecSchema, type WorkflowNode } from '@harnesys/contracts';
+import { type WorkflowNode, WorkflowSpecSchema } from '@harnesys/contracts';
 import { preflightWorkflow, validateWorkflowSpec } from '../../application/workflows/index.ts';
 import { validateWorkflowInputs } from '../../application/workflows/validate-spec.ts';
 
-const TEMPLATES_DIR = resolve(
-  import.meta.dir,
-  '../../../../../apps/server/assets/workflows',
-);
+const TEMPLATES_DIR = resolve(import.meta.dir, '../../../../../apps/server/assets/workflows');
 
 const EXPECTED_SLUGS = [
   'audit-and-verify',

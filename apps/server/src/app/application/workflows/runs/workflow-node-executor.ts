@@ -1,4 +1,9 @@
-import type { WorkflowIssueOperations } from '@harnesys/contracts';
+import type { WorkflowIssueOperations, WorkflowNode } from '@harnesys/contracts';
+import type {
+  CompiledWorkflowGraph,
+  WorkflowExpressionContext,
+  WorkflowExpressionPort,
+} from 'harnesys';
 import type { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import type { AgentStepAdmissionPort } from '../../../domain/fleet/agent-step-admission.port.ts';
 import type { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
@@ -9,28 +14,37 @@ import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/wor
 import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import type { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
 import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
-import type { WorkflowExpressionPort } from 'harnesys';
+import type { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
+import type { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
 import {
+  type ActionHandlerDeps,
   executeFailAttempt,
   executeIssueOpAttempt,
   executeNoteAttempt,
   executeNotifyAttempt,
-  type ActionHandlerDeps,
 } from './workflow-action.handlers.ts';
-import { agentPreAttempt, type AgentHandlerDeps } from './workflow-agent-admission.ts';
 import { executeAgentAttempt } from './workflow-agent.handler.ts';
+import { type AgentHandlerDeps, agentPreAttempt } from './workflow-agent-admission.ts';
+import { type DecisionHandlerDeps, executeDecisionAttempt } from './workflow-decision.handler.ts';
+import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import { executeHumanAttempt, executeWaitAttempt } from './workflow-human-wait.handler.ts';
-import type { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
-import type { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
-import type { AttemptContext, AttemptOutcome, LeafStepResult, PreAttemptResult, PreAttemptDecline, PreAttemptFailure } from './workflow-node-context.ts';
-import { executeScriptAttempt, scriptPreAttempt, type ScriptHandlerDeps } from './workflow-script.handler.ts';
-import { executeDecisionAttempt, type DecisionHandlerDeps } from './workflow-decision.handler.ts';
-import { executeBranchAttempt, executeTransformAttempt } from './workflow-transform.handler.ts';
+import type {
+  AttemptContext,
+  AttemptOutcome,
+  LeafStepResult,
+  PreAttemptDecline,
+  PreAttemptFailure,
+  PreAttemptResult,
+} from './workflow-node-context.ts';
 import type { WorkflowRunLauncher } from './workflow-run-launcher.ts';
+import {
+  executeScriptAttempt,
+  type ScriptHandlerDeps,
+  scriptPreAttempt,
+} from './workflow-script.handler.ts';
 import type { WorkflowStepLifecycle } from './workflow-step.lifecycle.ts';
 import { executeSubflowAttempt } from './workflow-subflow.handler.ts';
-import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
-import type { CompiledWorkflowGraph, WorkflowExpressionContext } from 'harnesys';
+import { executeBranchAttempt, executeTransformAttempt } from './workflow-transform.handler.ts';
 
 export interface WorkflowNodeExecutorDeps {
   lifecycle: WorkflowStepLifecycle;
@@ -54,7 +68,7 @@ export interface WorkflowNodeExecutorDeps {
 export interface RunLeafInput {
   session: WorkflowExecutionSession;
   graph: CompiledWorkflowGraph;
-  node: import('@harnesys/contracts').WorkflowNode;
+  node: WorkflowNode;
   pathKey: string;
   scopePrefix: string;
   expressionContext: WorkflowExpressionContext;
@@ -103,7 +117,9 @@ export class WorkflowNodeExecutor {
     });
   }
 
-  private preAttemptOf(input: RunLeafInput):
+  private preAttemptOf(
+    input: RunLeafInput,
+  ):
     | ((attempt: number) => Promise<PreAttemptResult | PreAttemptDecline | PreAttemptFailure>)
     | undefined {
     const { node, session, pathKey } = input;

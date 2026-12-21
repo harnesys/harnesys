@@ -73,7 +73,7 @@ describe('0092_workflow_steps_pending_idempotency', () => {
     try {
       sqlite.exec('PRAGMA foreign_keys = ON');
       const oldSchemaSql = CREATE_WORKFLOWS_SQL.replace(
-        /,\n  pending_idempotency_key TEXT(?=\n\);)/,
+        /,\n {2}pending_idempotency_key TEXT(?=\n\);)/,
         '',
       );
       expect(oldSchemaSql).not.toContain('pending_idempotency_key');
@@ -111,9 +111,9 @@ CREATE TABLE org_schema_migrations (
         pk: 0,
       });
       expect(
-        sqlite
-          .query('SELECT version FROM org_schema_migrations ORDER BY version')
-          .all() as Array<{ version: string }>,
+        sqlite.query('SELECT version FROM org_schema_migrations ORDER BY version').all() as Array<{
+          version: string;
+        }>,
       ).toEqual(ORG_SQLITE_MIGRATION_VERSIONS.map((version) => ({ version })));
 
       expect(
@@ -129,8 +129,7 @@ CREATE TABLE org_schema_migrations (
         path_key: 'root/agent:a',
         current_attempt: 1,
         input_json: '{"input":true}',
-        error_json:
-          '{"$pendingIdempotencyKey":"idem-existing","error":{"code":"transient"}}',
+        error_json: '{"$pendingIdempotencyKey":"idem-existing","error":{"code":"transient"}}',
         started_at: NOW,
         pending_idempotency_key: null,
       });

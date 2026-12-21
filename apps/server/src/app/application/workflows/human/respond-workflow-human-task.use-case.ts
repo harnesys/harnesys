@@ -1,15 +1,19 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
-import type { RespondWorkflowHumanTaskBody, WorkflowHumanTask } from '@harnesys/contracts';
+import type {
+  RespondWorkflowHumanTaskBody,
+  WorkflowHumanTask,
+  WorkflowHumanTaskResponse,
+} from '@harnesys/contracts';
 import { validateJsonSchemaValue } from 'harnesys';
 import type { Principal } from '../../../domain/identity/principal.ts';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import {
   WorkflowHumanTaskNotFoundException,
   WorkflowRunConflictException,
   WorkflowRunValidationException,
 } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import type { WorkflowHumanTaskRecord } from '../../../domain/workflow/run/workflow-run.ts';
-import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowActorResolver } from '../runs/workflow-actor.resolver.ts';
@@ -59,7 +63,11 @@ export class RespondWorkflowHumanTaskUseCase {
     });
     if (answered === undefined) {
       const latest = await this.tasks.find(input.orgId, task.id);
-      if (latest !== undefined && latest.status === 'answered' && sameResponse(latest.response, input.body.response)) {
+      if (
+        latest !== undefined &&
+        latest.status === 'answered' &&
+        sameResponse(latest.response, input.body.response)
+      ) {
         return { task: await this.enrich(input.orgId, latest) };
       }
       throw new WorkflowRunConflictException(
@@ -69,13 +77,18 @@ export class RespondWorkflowHumanTaskUseCase {
     }
     const run = await this.runs.find(input.orgId, answered.runId);
     if (run !== undefined) {
-      await this.events.record(run.id, 'human.responded', {
-        taskId: answered.id,
-        stepId: answered.stepId,
-        pathKey: answered.pathKey ?? null,
-        kind: answered.kind,
-        actorId: actorRef?.id ?? null,
-      }, run.orgId);
+      await this.events.record(
+        run.id,
+        'human.responded',
+        {
+          taskId: answered.id,
+          stepId: answered.stepId,
+          pathKey: answered.pathKey ?? null,
+          kind: answered.kind,
+          actorId: actorRef?.id ?? null,
+        },
+        run.orgId,
+      );
       this.events.emitHuman(run, answered, 'responded');
       this.kicker.kick(input.orgId, run.id);
     }
@@ -96,7 +109,10 @@ export class RespondWorkflowHumanTaskUseCase {
   }
 }
 
-function validateResponse(task: WorkflowHumanTaskRecord, response: RespondWorkflowHumanTaskBody['response']): void {
+function validateResponse(
+  task: WorkflowHumanTaskRecord,
+  response: WorkflowHumanTaskResponse,
+): void {
   if (response.kind !== task.kind) {
     throw new WorkflowRunValidationException(
       `response kind "${response.kind}" does not match task kind "${task.kind}"`,

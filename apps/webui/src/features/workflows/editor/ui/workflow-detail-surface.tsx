@@ -1,12 +1,10 @@
 import type { WorkflowSpec } from '@harnesys/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PlayIcon, SaveIcon, SendIcon, Trash2Icon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import {
-  applyWorkflowDefinitionMutation,
-  applyWorkflowDeletedMutation,
   applyWorkflowRunUpdate,
   openWorkflowTemplateDialog,
   useWorkflowRunsWatch,
@@ -14,12 +12,9 @@ import {
 } from '@/features/workflows/library';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
 import {
-  deleteWorkflow,
   exportWorkflow,
   getWorkflowVersion,
   listWorkflowVersions,
-  publishWorkflow,
-  updateWorkflow,
   validateWorkflow,
   workflowQuery,
   workflowsQuery,
@@ -39,11 +34,11 @@ import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-edi
 import { localWorkflowValidation, summarizeWorkflowValidation } from '../model/workflow-validation';
 import {
   type DetailTab,
-  definitionSpecKey,
   detailTabOf,
   mergeVersionFallback,
   resolveInitialSpec,
 } from './workflow-detail-helpers';
+import { type EditorSpecState, useWorkflowDetailMutations } from './workflow-detail-mutations';
 import { WorkflowGraphEditor } from './workflow-graph-editor';
 import { openWorkflowPublishDialog, type WorkflowPublishData } from './workflow-publish-dialog';
 import { openWorkflowRunDialog } from './workflow-run-dialog';
@@ -92,11 +87,7 @@ export function WorkflowDetailSurface({
     definition === undefined
       ? ''
       : `${definition.id}:${definition.draft?.contentHash ?? draftVersionQuery.data?.contentHash ?? definition.activeVersion?.contentHash ?? definition.updatedAt}`;
-  const [editorSpec, setEditorSpec] = useState<{
-    spec: WorkflowSpec;
-    key: string;
-    dirty: boolean;
-  } | null>(null);
+  const [editorSpec, setEditorSpec] = useState<EditorSpecState | null>(null);
   useEffect(() => {
     if (initialSpec === null) {
       return;
@@ -107,9 +98,7 @@ export function WorkflowDetailSurface({
   }, [editorSpec, initialSpec, specKey]);
   const spec = editorSpec?.spec ?? initialSpec;
   const dirty = editorSpec?.dirty ?? false;
-  const definitions = (definitionsQuery.data ?? []).filter(
-    (item) => item.status !== 'archived',
-  );
+  const definitions = (definitionsQuery.data ?? []).filter((item) => item.status !== 'archived');
   const subflowCatalog = useWorkflowSubflowCatalog(orgId, spec, definitions);
   const debouncedSpec = useDebouncedValue(spec, 650);
   const validationQuery = useQuery({
@@ -121,86 +110,13 @@ export function WorkflowDetailSurface({
   const activeIssues =
     validationQuery.data?.issues ?? (spec === null ? [] : localWorkflowValidation(spec));
   const summary = spec === null ? null : summarizeWorkflowValidation(spec, activeIssues);
-  const saveMutation = useMutation({
-    mutationFn: () => {
-      if (spec === null) {
-        throw new Error('Workflow spec is not loaded');
-      }
-      return updateWorkflow(orgId, workflowId, { spec });
-    },
-    onSuccess: (next) => {
-      applyWorkflowDefinitionMutation(queryClient, orgId, next, { action: 'updated' });
-      setEditorSpec((current) =>
-        current === null
-          ? current
-          : {
-              spec: current.spec,
-              key: definitionSpecKey(next, draftVersionQuery.data?.contentHash),
-              dirty: false,
-            },
-      );
-      toast.add({ title: 'Draft saved', type: 'success' });
-    },
-    onError: (error) => {
-      toast.add({
-        title: 'Could not save draft',
-        description: error instanceof Error ? error.message : 'try again',
-        type: 'error',
-      });
-    },
-  });
-  const publishMutation = useMutation({
-    mutationFn: (changeNote?: string) => {
-      if (spec === null) {
-        throw new Error('Workflow spec is not loaded');
-      }
-      return publishWorkflow(orgId, workflowId, {
-        spec,
-        ...(changeNote && changeNote.length > 0 ? { changeNote } : {}),
-      });
-    },
-    onSuccess: (response) => {
-      applyWorkflowDefinitionMutation(queryClient, orgId, response.definition, {
-        action: 'published',
-        version: response.version,
-      });
-      setEditorSpec((current) =>
-        current === null
-          ? current
-          : {
-              spec: current.spec,
-              key: definitionSpecKey(response.definition, draftVersionQuery.data?.contentHash),
-              dirty: false,
-            },
-      );
-      toast.add({
-        title: `Published v${response.version.versionNumber}`,
-        type: 'success',
-      });
-    },
-    onError: (error) => {
-      toast.add({
-        title: 'Could not publish workflow',
-        description: error instanceof Error ? error.message : 'try again',
-        type: 'error',
-      });
-    },
-  });
-  const deleteMutation = useMutation({
-    mutationFn: () => deleteWorkflow(orgId, workflowId),
-    onSuccess: () => {
-      useIdeStore.getState().closeByEntity(orgId, 'workflow', workflowId);
-      applyWorkflowDeletedMutation(queryClient, orgId, workflowId);
-      toast.add({ title: `Deleted ${definition?.name ?? 'workflow'}`, type: 'success' });
-      void navigate(studioPath.workflows(orgId));
-    },
-    onError: (error) => {
-      toast.add({
-        title: 'Could not delete workflow',
-        description: error instanceof Error ? error.message : 'try again',
-        type: 'error',
-      });
-    },
+  const { saveMutation, publishMutation, deleteMutation } = useWorkflowDetailMutations({
+    orgId,
+    workflowId,
+    definitionName: definition?.name,
+    spec,
+    draftContentHash: draftVersionQuery.data?.contentHash,
+    setEditorSpec,
   });
   const [tab, setTab] = useState<DetailTab>('graph');
   const publishedVersions = versions.filter((version) => version.status === 'published');

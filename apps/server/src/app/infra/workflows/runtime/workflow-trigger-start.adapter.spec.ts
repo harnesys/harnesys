@@ -1,23 +1,76 @@
 import { describe, expect, test } from 'bun:test';
+import type { WorkflowRunOriginRef } from '@harnesys/contracts';
 import type {
   WorkflowTriggerOrigin,
   WorkflowTriggerStartInput,
 } from '../../../application/addons/triggers/workflow-target.ts';
-import {
-  AGENT_ID,
-  WORKFLOW_ID,
-  edge,
-  endNode,
-  makeSpec,
-  startNode,
-} from '../../../application/workflows/runs/workflow-spec.fixtures.ts';
 import { agentState } from '../../../application/workflows/runs/workflow-runtime.fakes.ts';
 import {
   createRuntimeHarness,
   type RuntimeHarness,
 } from '../../../application/workflows/runs/workflow-runtime.fixture.ts';
-import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
+import {
+  AGENT_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+  WORKFLOW_ID,
+} from '../../../application/workflows/runs/workflow-spec.fixtures.ts';
+import type {
+  ActorKind,
+  ActorRecord,
+  ActorUnitMembershipRecord,
+  AgentOwnerLink,
+} from '../../../domain/actor/actor.ts';
+import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts';
+
+class FakeActorDirectory extends ActorDirectoryPort {
+  constructor(private readonly actor: ActorRecord) {
+    super();
+  }
+
+  override async findById(orgId: string, actorId: string): Promise<ActorRecord | null> {
+    return orgId === this.actor.orgId && actorId === this.actor.id ? this.actor : null;
+  }
+
+  override async findByRef(
+    orgId: string,
+    kind: ActorKind,
+    refId: string,
+  ): Promise<ActorRecord | null> {
+    return orgId === this.actor.orgId && kind === this.actor.kind && refId === this.actor.refId
+      ? this.actor
+      : null;
+  }
+
+  override async list(): Promise<ActorRecord[]> {
+    return [this.actor];
+  }
+
+  override async listAll(): Promise<ActorRecord[]> {
+    return [this.actor];
+  }
+
+  override async listUnitsByActorIds(): Promise<ActorUnitMembershipRecord[]> {
+    return [];
+  }
+
+  override async listAgentOwners(): Promise<AgentOwnerLink[]> {
+    return [];
+  }
+
+  override async create(): Promise<ActorRecord> {
+    return this.actor;
+  }
+
+  override async update(): Promise<ActorRecord | null> {
+    return null;
+  }
+
+  override async markSeen(): Promise<void> {}
+}
 
 function setupConfirmationRequiredWorkflow(): {
   h: RuntimeHarness;
@@ -46,29 +99,28 @@ function setupConfirmationRequiredWorkflow(): {
   const adapter = new WorkflowTriggerStartAdapter(
     h.definitions,
     h.launcher,
-    { findByRef: async () => h.actor } as unknown as ActorDirectoryPort,
+    new FakeActorDirectory(h.actor),
   );
   return { h, adapter };
 }
 
-function triggerInput(
-  h: RuntimeHarness,
-  origin: WorkflowTriggerOrigin,
-): WorkflowTriggerStartInput {
-  const addonId =
-    origin === 'schedule'
-      ? 'harnesys.scheduler'
-      : origin === 'webhook'
-        ? 'harnesys.webhook'
-        : 'platform';
-  const triggerId =
-    origin === 'schedule' ? 'scheduler.cron' : origin === 'webhook' ? 'webhook.http' : 'subscription';
-  const originRef =
-    origin === 'schedule'
-      ? { triggerKind: `${addonId}.${triggerId}`, fireId: 'inst:rk-1', scheduleId: 'inst' }
-      : origin === 'webhook'
-        ? { triggerKind: `${addonId}.${triggerId}`, fireId: 'inst:rk-1', webhookId: 'inst' }
-        : { triggerKind: `${addonId}.${triggerId}`, fireId: 'inst:rk-1' };
+function triggerInput(h: RuntimeHarness, origin: WorkflowTriggerOrigin): WorkflowTriggerStartInput {
+  let addonId = 'platform';
+  let triggerId = 'subscription';
+  if (origin === 'schedule') {
+    addonId = 'harnesys.scheduler';
+    triggerId = 'scheduler.cron';
+  } else if (origin === 'webhook') {
+    addonId = 'harnesys.webhook';
+    triggerId = 'webhook.http';
+  }
+  const triggerKind = `${addonId}.${triggerId}`;
+  let originRef: WorkflowRunOriginRef = { triggerKind, fireId: 'inst:rk-1' };
+  if (origin === 'schedule') {
+    originRef = { ...originRef, scheduleId: 'inst' };
+  } else if (origin === 'webhook') {
+    originRef = { ...originRef, webhookId: 'inst' };
+  }
   return {
     orgId: h.orgId,
     workflowId: WORKFLOW_ID,

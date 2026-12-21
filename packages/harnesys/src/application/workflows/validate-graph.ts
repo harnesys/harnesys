@@ -13,7 +13,7 @@ import {
   unionSets,
 } from './graph-analysis.ts';
 import { validateJsonSchemaDefinition } from './json-schema.ts';
-import { addValidationIssue, type IssuePath } from './validation-utils.ts';
+import { isReservedWorkflowEnvKey } from './types.ts';
 import {
   type ExpressionValidationScope,
   validateExpressionField,
@@ -21,7 +21,7 @@ import {
   validateTemplatesDeep,
   type WorkflowDataVariable,
 } from './validate-expressions.ts';
-import { isReservedWorkflowEnvKey } from './types.ts';
+import { addValidationIssue, type IssuePath } from './validation-utils.ts';
 
 const NO_VARIABLES: ReadonlySet<WorkflowDataVariable> = new Set();
 
@@ -406,10 +406,7 @@ export function validateWorkflowGraph(
   }
 }
 
-export function validateSpecGraph(
-  graph: WorkflowGraph,
-  ctx: GraphValidationContext,
-): void {
+export function validateSpecGraph(graph: WorkflowGraph, ctx: GraphValidationContext): void {
   validateWorkflowGraph(
     graph,
     ['graph'],

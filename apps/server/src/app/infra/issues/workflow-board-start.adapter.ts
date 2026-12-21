@@ -2,13 +2,13 @@ import { Injectable } from '@harnesys/brix';
 import type { WorkflowRun } from '@harnesys/contracts';
 import { ControlWorkflowRunUseCase } from '../../application/workflows/control/control-workflow-run.use-case.ts';
 import { WorkflowRunLauncher } from '../../application/workflows/runs/workflow-run-launcher.ts';
-import { WorkflowRunRepositoryPort } from '../../domain/workflow/run/workflow-run-repository.port.ts';
-import { toWorkflowRunPublic } from '../../domain/workflow/run/workflow-run.ts';
 import {
   type WorkflowBoardStartInput,
-  type WorkflowBoardStartResult,
   WorkflowBoardStartPort,
+  type WorkflowBoardStartResult,
 } from '../../domain/issue/workflow-board.port.ts';
+import { toWorkflowRunPublic } from '../../domain/workflow/run/workflow-run.ts';
+import { WorkflowRunRepositoryPort } from '../../domain/workflow/run/workflow-run-repository.port.ts';
 
 @Injectable()
 export class WorkflowBoardStartAdapter extends WorkflowBoardStartPort {
@@ -49,11 +49,7 @@ export class WorkflowBoardStartAdapter extends WorkflowBoardStartPort {
     return record === undefined ? null : toWorkflowRunPublic(record);
   }
 
-  override async cancel(input: {
-    orgId: string;
-    runId: string;
-    reason: string;
-  }): Promise<void> {
+  override async cancel(input: { orgId: string; runId: string; reason: string }): Promise<void> {
     await this.control.execute({
       orgId: input.orgId,
       runId: input.runId,

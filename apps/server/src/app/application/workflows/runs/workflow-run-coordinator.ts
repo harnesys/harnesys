@@ -1,23 +1,33 @@
 import { Inject, Logger } from '@harnesys/brix';
-import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowRuntimeSettingsPort } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import type { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
+import type { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
 import { WorkflowBudgetAskService } from './workflow-budget-ask.service.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
+import { WorkflowExecutionSession, WorkflowLeaseLostError } from './workflow-execution.session.ts';
 import type { WorkflowGraphRunner } from './workflow-graph-runner.ts';
-import { WorkflowLeaseLostError, WorkflowExecutionSession } from './workflow-execution.session.ts';
-import { WorkflowPlanLoader } from './workflow-plan-loader.ts';
+import { type LoadedWorkflowSpec, WorkflowPlanLoader } from './workflow-plan-loader.ts';
 import { WorkflowRunSettlementService } from './workflow-run-settlement.service.ts';
 import { WorkflowRunTransitions } from './workflow-run-transitions.ts';
-import type { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
 
 const LEASE_TTL_MS = 30_000;
 const LEASE_RENEW_MS = 10_000;
+
+interface RegistrableKicker {
+  register(handler: (orgId: string, runId: string) => Promise<void>): void;
+}
+
+function isRegistrableKicker(
+  kicker: WorkflowRunKickPort,
+): kicker is WorkflowRunKickPort & RegistrableKicker {
+  return 'register' in kicker && typeof kicker.register === 'function';
+}
 
 export interface WorkflowRunCoordinatorDeps {
   runs: WorkflowRunRepositoryPort;
@@ -57,11 +67,8 @@ export class WorkflowRunCoordinator {
       budgetAsk: this.budgetAsk,
       canceller: deps.canceller,
     });
-    const kicker = deps.kicker as unknown as {
-      register?: (handler: (orgId: string, runId: string) => Promise<void>) => void;
-    };
-    if (typeof kicker.register === 'function') {
-      kicker.register(async (orgId, runId) => {
+    if (isRegistrableKicker(deps.kicker)) {
+      deps.kicker.register(async (orgId, runId) => {
         await this.tickRun(orgId, runId);
       });
     }
@@ -148,7 +155,7 @@ export class WorkflowRunCoordinator {
     if (run === undefined || !isActiveForCoordinator(run)) {
       return;
     }
-    let loaded;
+    let loaded: LoadedWorkflowSpec;
     try {
       loaded = await this.deps.plans.loadSpec(run);
     } catch (error) {

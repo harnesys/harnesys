@@ -1,25 +1,25 @@
 import { Injectable } from '@harnesys/brix';
 import type { ActorRef } from '@harnesys/contracts';
-import type { WorkflowHumanTaskRecord } from '../../../../domain/workflow/run/workflow-run.ts';
+import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
+import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
+import { currentTransactionScope } from '../../../../domain/persistence/transaction-context.ts';
+import { WorkflowActorRefPort } from '../../../../domain/workflow/definition/workflow-actor.port.ts';
 import {
   type WorkflowHumanTaskAnswerInput,
   type WorkflowHumanTaskListFilter,
   type WorkflowHumanTaskPatch,
   WorkflowHumanTaskRepositoryPort,
 } from '../../../../domain/workflow/run/workflow-human-task-repository.port.ts';
-import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
-import { currentTransactionScope } from '../../../../domain/persistence/transaction-context.ts';
-import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
-import { WorkflowActorRefPort } from '../../../../domain/workflow/definition/workflow-actor.port.ts';
+import type { WorkflowHumanTaskRecord } from '../../../../domain/workflow/run/workflow-run.ts';
 import { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
-import type { WorkflowSqlExecutor } from './workflow-sql.access.ts';
-import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 import {
   humanTaskFromRow,
   humanTaskInsertValues,
   humanTaskPatchValues,
   type WorkflowHumanTaskRow,
 } from './workflow-aux-sql.mapping.ts';
+import type { WorkflowSqlExecutor } from './workflow-sql.access.ts';
+import { readWorkflowSql, writeWorkflowSql } from './workflow-sql.access.ts';
 
 @Injectable()
 export class WorkflowHumanTaskSqlRepository extends WorkflowHumanTaskRepositoryPort {
@@ -49,10 +49,7 @@ export class WorkflowHumanTaskSqlRepository extends WorkflowHumanTaskRepositoryP
     );
   }
 
-  override async find(
-    orgId: string,
-    taskId: string,
-  ): Promise<WorkflowHumanTaskRecord | undefined> {
+  override async find(orgId: string, taskId: string): Promise<WorkflowHumanTaskRecord | undefined> {
     return await readWorkflowSql(this.provider, orgId, async (executor) => {
       const row = await executor
         .selectFrom('workflow_human_tasks')

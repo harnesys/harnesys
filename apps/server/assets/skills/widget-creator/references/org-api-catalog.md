@@ -167,7 +167,7 @@ Query: none
 | `items[].running` | boolean |
 | `items[].threadId` | string \| null |
 | `items[].targetAgentId` | string \| null |
-| `items[].targetKind` | "thread" \| "script" \| "notify" |
+| `items[].targetKind` | "thread" \| "script" \| "notify" \| "workflow" |
 | `items[].channel` | string \| null |
 | `items[].connection` | object |
 | `items[].connection.required` | boolean |
@@ -563,7 +563,7 @@ Query: none
 | `items[].participants[].username` | string \| null |
 | `items[].participants[].role` | "member" \| "blocked" |
 | `items[].participants[].lastSeenAt` | string \| null |
-| `items[].kind` | "direct" \| "chat" \| "group" \| "issue" |
+| `items[].kind` | "direct" \| "chat" \| "group" \| "issue" \| "workflow" |
 | `items[].origin` | "user" \| "automation" \| "eval" |
 | `items[].evalBenchId` | string |
 | `items[].evalBenchTitle` | string |

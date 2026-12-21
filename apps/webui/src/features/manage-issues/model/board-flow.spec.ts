@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import { warningTitle } from './board-flow-warning-copy';
 import type {
   BoardFlowEdge,
   BoardFlowScript,
@@ -11,13 +10,14 @@ import {
   edgeLabel,
   scriptTouchesRule,
   scriptTouchesStatus,
-  workflowTouchesRule,
-  workflowTouchesStatus,
   warningRuleIds,
   warningStatusKeys,
   warningTouchesRule,
   warningTouchesStatus,
+  workflowTouchesRule,
+  workflowTouchesStatus,
 } from './board-flow';
+import { warningTitle } from './board-flow-warning-copy';
 
 function edge(patch: Partial<BoardFlowEdge> = {}): BoardFlowEdge {
   return {
@@ -142,7 +142,6 @@ describe('board flow script ownership', () => {
     expect(scriptTouchesRule(script, 'rule-other')).toBe(false);
   });
 });
-
 
 describe('board flow workflow ownership', () => {
   const workflow: BoardFlowWorkflow = {

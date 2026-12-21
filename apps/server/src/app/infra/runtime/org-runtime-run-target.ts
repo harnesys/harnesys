@@ -22,6 +22,8 @@ import {
   type ToolDefinition,
 } from 'harnesys';
 import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/placement.ts';
+import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
+import { WORKFLOW_STEP_TOOL_POLICY } from '../../domain/thread/thread-policy.ts';
 import { type AwaitGuard, createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
@@ -47,8 +49,6 @@ import { resolveRunSourceRefs } from './org-runtime-source-refs.ts';
 import { prepareTarget, runtimeOptionsOf, type TargetCache } from './prepare-org-target.ts';
 import { runRuntimePromptInfo } from './runtime-prompt.ts';
 import { preparedWorkspacePathsOf, resolveProcessTarget } from './workspace-target.ts';
-import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
-import { WORKFLOW_STEP_TOOL_POLICY } from '../../domain/thread/thread-policy.ts';
 
 export interface RunTargetResolverContext {
   deps: OrgRuntimeDeps;
@@ -76,6 +76,20 @@ function runScopeWithSelection(
   selector?: RunTargetSelector,
 ): CapabilityScope {
   return selector?.runId === undefined ? scope : { ...scope, runId: selector.runId };
+}
+
+function toolPolicyOf(threadKind: ThreadKind): { toolPolicy?: typeof WORKFLOW_STEP_TOOL_POLICY } {
+  return isHiddenThreadKind(threadKind) ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY } : {};
+}
+
+function compactionRequestOf(
+  ctx: RunTargetResolverContext,
+  threadId: string,
+  selector: RunTargetSelector | undefined,
+) {
+  return selector?.runId === undefined
+    ? Promise.resolve(null)
+    : ctx.compaction.request(threadId, selector.runId);
 }
 
 export function createRunTargetResolver(ctx: RunTargetResolverContext) {
@@ -121,9 +135,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       mode: prepared.mode,
       modeSource: prepared.modeSource,
       permissions: prepared.permissions,
-      ...(isHiddenThreadKind(prepared.thread.kind)
-        ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY }
-        : {}),
+      ...toolPolicyOf(prepared.thread.kind),
       makeLoadSkill: () => plugin.makeLoadSkill(skills),
       makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
       discoverTool: makeDiscoverTool(ctx),
@@ -178,10 +190,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       steerMessages: () => ctx.steering.steer(threadId),
       steerFor: (spawnId: string) => ctx.steering.steerRun(threadId, spawnId),
       ackSteerMessages: (itemIds: string[]) => ctx.steering.ack(itemIds),
-      compactionRequest: () =>
-        selector?.runId === undefined
-          ? Promise.resolve(null)
-          : ctx.compaction.request(threadId, selector.runId),
+      compactionRequest: () => compactionRequestOf(ctx, threadId, selector),
       settleCompactionRequest: ctx.compaction.settle,
       runControl: ctx.runControl,
       ...awaitGuardTarget(deps, selector),

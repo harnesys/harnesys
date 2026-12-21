@@ -1,13 +1,17 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import type {
-  WorkflowOutcome,
-  WorkflowRunError,
-  WorkflowStopReason,
-  WorkflowTerminalRunStatus,
+import {
+  isTerminalWorkflowRunStatus,
+  type WorkflowOutcome,
+  type WorkflowRunError,
+  type WorkflowStopReason,
+  type WorkflowTerminalRunStatus,
 } from '@harnesys/contracts';
-import { WorkflowRunNotFoundException } from '../../../domain/workflow/run/workflow-run.errors.ts';
-import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import { WorkflowRunNotFoundException } from '../../../domain/workflow/run/workflow-run.errors.ts';
+import type {
+  WorkflowRunPatch,
+  WorkflowRunRecord,
+} from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowRunSettlementHookPort } from '../../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
@@ -45,17 +49,12 @@ export class WorkflowRunSettlementService {
     if (run === undefined) {
       throw new WorkflowRunNotFoundException(input.runId);
     }
-    if (
-      run.status === 'completed' ||
-      run.status === 'failed' ||
-      run.status === 'cancelled' ||
-      run.status === 'timeout'
-    ) {
+    if (isTerminalWorkflowRunStatus(run.status)) {
       return run;
     }
     const now = new Date(this.clock.nowMs()).toISOString();
     const error = input.error ?? null;
-    const patch = {
+    const patch: WorkflowRunPatch = {
       status: input.status,
       outcome: input.outcome,
       stopReason: input.stopReason ?? null,
@@ -66,20 +65,43 @@ export class WorkflowRunSettlementService {
       ...(input.verdict === undefined ? {} : { verdict: input.verdict }),
       settledAt: now,
     };
-    const updated =
-      input.lease === undefined
-        ? await this.runs.update(input.orgId, run.id, patch)
-        : await this.runs.updateLeased({
-            orgId: input.orgId,
-            runId: run.id,
-            owner: input.lease.owner,
-            epoch: input.lease.epoch,
-            patch,
-            now,
-          });
+    const updated = await this.updateRun(input, run, patch, now);
     if (updated === undefined) {
       throw new WorkflowRunNotFoundException(run.id);
     }
+    await this.recordSettledEvents(input, updated, error);
+    this.events.emitRun(updated, 'settled');
+    await this.notifySettledHook(input, updated, now);
+    if (updated.parentRunId !== null) {
+      this.kicker.kick(updated.orgId, updated.parentRunId);
+    }
+    return updated;
+  }
+
+  private async updateRun(
+    input: SettleWorkflowRunInput,
+    run: WorkflowRunRecord,
+    patch: WorkflowRunPatch,
+    now: string,
+  ): Promise<WorkflowRunRecord | undefined> {
+    if (input.lease === undefined) {
+      return await this.runs.update(input.orgId, run.id, patch);
+    }
+    return await this.runs.updateLeased({
+      orgId: input.orgId,
+      runId: run.id,
+      owner: input.lease.owner,
+      epoch: input.lease.epoch,
+      patch,
+      now,
+    });
+  }
+
+  private async recordSettledEvents(
+    input: SettleWorkflowRunInput,
+    updated: WorkflowRunRecord,
+    error: WorkflowRunError | null,
+  ): Promise<void> {
     await this.events.record(
       updated.id,
       'run.settled',
@@ -94,7 +116,13 @@ export class WorkflowRunSettlementService {
     if (error !== null) {
       await this.events.record(updated.id, 'run.error', { error }, input.orgId);
     }
-    this.events.emitRun(updated, 'settled');
+  }
+
+  private async notifySettledHook(
+    input: SettleWorkflowRunInput,
+    updated: WorkflowRunRecord,
+    now: string,
+  ): Promise<void> {
     try {
       await this.hook.onRunSettled({
         orgId: updated.orgId,
@@ -114,13 +142,12 @@ export class WorkflowRunSettlementService {
       });
     } catch (errorValue) {
       this.logger.warn(
-        { runId: updated.id, error: errorValue instanceof Error ? errorValue.message : String(errorValue) },
+        {
+          runId: updated.id,
+          error: errorValue instanceof Error ? errorValue.message : String(errorValue),
+        },
         'workflow settlement hook failed',
       );
     }
-    if (updated.parentRunId !== null) {
-      this.kicker.kick(updated.orgId, updated.parentRunId);
-    }
-    return updated;
   }
 }

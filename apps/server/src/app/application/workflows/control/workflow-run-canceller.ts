@@ -1,14 +1,14 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { WorkflowStopReason } from '@harnesys/contracts';
+import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
+import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import { WorkflowRunNotFoundException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import type {
   WorkflowAttemptRecord,
   WorkflowRunRecord,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
-import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
-import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
-import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
@@ -105,11 +105,16 @@ export class WorkflowRunCanceller {
         await this.cancelAttemptSideEffect(run, step, attempt, reason);
         await this.settleCancelledAttempt(run.orgId, step, attempt);
       }
-      await this.steps.update(run.id, step.pathKey, {
-        status: 'cancelled',
-        error: null,
-        settledAt: now,
-      }, run.orgId);
+      await this.steps.update(
+        run.id,
+        step.pathKey,
+        {
+          status: 'cancelled',
+          error: null,
+          settledAt: now,
+        },
+        run.orgId,
+      );
       await this.events.record(run.id, 'step.cancelled', {
         pathKey: step.pathKey,
         nodeId: step.nodeId,
@@ -125,11 +130,16 @@ export class WorkflowRunCanceller {
   ): Promise<void> {
     const nowMs = this.clock.nowMs();
     const startedAtMs = Date.parse(attempt.startedAt);
-    await this.steps.updateAttempt(step.id, attempt.attempt, {
-      status: 'cancelled',
-      settledAt: new Date(nowMs).toISOString(),
-      durationMs: Number.isFinite(startedAtMs) ? Math.max(0, nowMs - startedAtMs) : null,
-    }, orgId);
+    await this.steps.updateAttempt(
+      step.id,
+      attempt.attempt,
+      {
+        status: 'cancelled',
+        settledAt: new Date(nowMs).toISOString(),
+        durationMs: Number.isFinite(startedAtMs) ? Math.max(0, nowMs - startedAtMs) : null,
+      },
+      orgId,
+    );
   }
 
   private async cancelAttemptSideEffect(
@@ -139,66 +149,7 @@ export class WorkflowRunCanceller {
     reason: string,
   ): Promise<void> {
     try {
-      switch (step.nodeType) {
-        case 'agent':
-          if (attempt.childRunId !== null && attempt.childRunId !== undefined && attempt.childThreadId) {
-            await this.agentSteps.cancel({
-              orgId: run.orgId,
-              threadId: attempt.childThreadId,
-              runId: attempt.childRunId,
-              reason,
-            });
-          }
-          break;
-        case 'script':
-          await this.scripts.cancel({
-            orgId: run.orgId,
-            runId: run.id,
-            stepPathKey: step.pathKey,
-            ...(attempt.scriptRunId === null || attempt.scriptRunId === undefined
-              ? {}
-              : { scriptRunId: attempt.scriptRunId }),
-          });
-          break;
-        case 'wait':
-          await this.waitEvents.cancel({
-            orgId: run.orgId,
-            runId: run.id,
-            stepPathKey: step.pathKey,
-          });
-          break;
-        case 'human':
-          if (attempt.humanTaskId !== null && attempt.humanTaskId !== undefined) {
-            const task = await this.humanTasks.findById(attempt.humanTaskId);
-            if (task !== undefined && task.status === 'pending') {
-              const updated = await this.humanTasks.update(run.orgId, task.id, {
-                status: 'cancelled',
-                answeredAt: null,
-              });
-              await this.events.record(run.id, 'human.cancelled', {
-                taskId: task.id,
-                pathKey: step.pathKey,
-                reason,
-              });
-              if (updated !== undefined) {
-                this.events.emitHuman(run, updated, 'cancelled');
-              }
-            }
-          }
-          break;
-        case 'subflow':
-          if (attempt.childWorkflowRunId !== null && attempt.childWorkflowRunId !== undefined) {
-            await this.cancelRun({
-              orgId: run.orgId,
-              runId: attempt.childWorkflowRunId,
-              stopReason: 'parent-cancelled',
-              reason,
-            });
-          }
-          break;
-        default:
-          break;
-      }
+      await this.dispatchAttemptCancel(run, step, attempt, reason);
     } catch (error) {
       this.logger.warn(
         {
@@ -210,6 +161,111 @@ export class WorkflowRunCanceller {
         'workflow step cancellation side effect failed',
       );
     }
+  }
+
+  private async dispatchAttemptCancel(
+    run: WorkflowRunRecord,
+    step: WorkflowStepRecord,
+    attempt: WorkflowAttemptRecord,
+    reason: string,
+  ): Promise<void> {
+    switch (step.nodeType) {
+      case 'agent':
+        await this.cancelAgentAttempt(run, attempt, reason);
+        break;
+      case 'script':
+        await this.cancelScriptAttempt(run, step, attempt);
+        break;
+      case 'wait':
+        await this.waitEvents.cancel({
+          orgId: run.orgId,
+          runId: run.id,
+          stepPathKey: step.pathKey,
+        });
+        break;
+      case 'human':
+        await this.cancelHumanAttempt(run, step, attempt, reason);
+        break;
+      case 'subflow':
+        await this.cancelSubflowAttempt(run, attempt, reason);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private async cancelAgentAttempt(
+    run: WorkflowRunRecord,
+    attempt: WorkflowAttemptRecord,
+    reason: string,
+  ): Promise<void> {
+    if (attempt.childRunId === null || attempt.childRunId === undefined || !attempt.childThreadId) {
+      return;
+    }
+    await this.agentSteps.cancel({
+      orgId: run.orgId,
+      threadId: attempt.childThreadId,
+      runId: attempt.childRunId,
+      reason,
+    });
+  }
+
+  private async cancelScriptAttempt(
+    run: WorkflowRunRecord,
+    step: WorkflowStepRecord,
+    attempt: WorkflowAttemptRecord,
+  ): Promise<void> {
+    await this.scripts.cancel({
+      orgId: run.orgId,
+      runId: run.id,
+      stepPathKey: step.pathKey,
+      ...(attempt.scriptRunId === null || attempt.scriptRunId === undefined
+        ? {}
+        : { scriptRunId: attempt.scriptRunId }),
+    });
+  }
+
+  private async cancelHumanAttempt(
+    run: WorkflowRunRecord,
+    step: WorkflowStepRecord,
+    attempt: WorkflowAttemptRecord,
+    reason: string,
+  ): Promise<void> {
+    if (attempt.humanTaskId === null || attempt.humanTaskId === undefined) {
+      return;
+    }
+    const task = await this.humanTasks.findById(attempt.humanTaskId);
+    if (task === undefined || task.status !== 'pending') {
+      return;
+    }
+    const updated = await this.humanTasks.update(run.orgId, task.id, {
+      status: 'cancelled',
+      answeredAt: null,
+    });
+    await this.events.record(run.id, 'human.cancelled', {
+      taskId: task.id,
+      pathKey: step.pathKey,
+      reason,
+    });
+    if (updated !== undefined) {
+      this.events.emitHuman(run, updated, 'cancelled');
+    }
+  }
+
+  private async cancelSubflowAttempt(
+    run: WorkflowRunRecord,
+    attempt: WorkflowAttemptRecord,
+    reason: string,
+  ): Promise<void> {
+    if (attempt.childWorkflowRunId === null || attempt.childWorkflowRunId === undefined) {
+      return;
+    }
+    await this.cancelRun({
+      orgId: run.orgId,
+      runId: attempt.childWorkflowRunId,
+      stopReason: 'parent-cancelled',
+      reason,
+    });
   }
 
   private async cancelPendingHumanTasks(run: WorkflowRunRecord, reason: string): Promise<void> {

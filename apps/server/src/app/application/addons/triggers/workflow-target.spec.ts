@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { TriggerTargetUnionSchema } from './trigger-target.schema.ts';
 import {
   resolveWorkflowInputs,
   WorkflowTriggerTargetSchema,
@@ -6,7 +7,6 @@ import {
   workflowTriggerOriginOf,
   workflowTriggerOriginRef,
 } from './workflow-target.ts';
-import { TriggerTargetUnionSchema } from './trigger-target.schema.ts';
 
 const WORKFLOW_ID = '11111111-1111-4111-8111-111111111111';
 const VERSION_ID = '22222222-2222-4222-8222-222222222222';
@@ -44,9 +44,9 @@ describe('WorkflowTriggerTargetSchema', () => {
   });
 
   test('workflowVersion and args are optional', () => {
-    expect(WorkflowTriggerTargetSchema.safeParse({ kind: 'workflow', workflowId: WORKFLOW_ID }).success).toBe(
-      true,
-    );
+    expect(
+      WorkflowTriggerTargetSchema.safeParse({ kind: 'workflow', workflowId: WORKFLOW_ID }).success,
+    ).toBe(true);
   });
 
   test('rejects non-uuid workflow and version ids and non-object args', () => {

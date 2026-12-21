@@ -4,15 +4,15 @@ import type { CreateRepositoryWorktreeInput } from '../../../application/source/
 import {
   createWorkspaceResolverHarness,
   ISSUE_ID,
+  issueRecord,
   LOCAL_HOST_ID,
   ORG_ID,
-  SOURCE_ID,
-  WORKTREE_ID,
-  issueRecord,
   runRecord,
+  SOURCE_ID,
   sourceRecord,
-  worktreeRow,
+  WORKTREE_ID,
   type WorkspaceResolverHarness,
+  worktreeRow,
 } from './workflow-workspace.test-fixtures.ts';
 
 let h: WorkspaceResolverHarness;

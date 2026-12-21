@@ -144,10 +144,7 @@ export async function retryThreadRun(
     events: [
       {
         type: 'run.resumed',
-        message:
-          rec.parentRunId === undefined
-            ? 'run retried by user'
-            : 'subagent retried by user',
+        message: rec.parentRunId === undefined ? 'run retried by user' : 'subagent retried by user',
       },
     ],
   });

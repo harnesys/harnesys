@@ -211,58 +211,66 @@ export class IssueWorkflowRunRepositoryAdapter extends IssueWorkflowRunRepositor
     issueId: string,
     limit: number = DEFAULT_LIST_LIMIT,
   ): Promise<IssueWorkflowRun[]> {
-    return await this.readMany(orgId, async (executor) =>
-      await executor
-        .selectFrom('issue_workflow_runs')
-        .selectAll()
-        .where('org_id', '=', orgId)
-        .where('issue_id', '=', issueId)
-        .orderBy('created_at', 'desc')
-        .orderBy('id', 'desc')
-        .limit(Math.max(0, Math.trunc(limit)))
-        .execute(),
+    return await this.readMany(
+      orgId,
+      async (executor) =>
+        await executor
+          .selectFrom('issue_workflow_runs')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('issue_id', '=', issueId)
+          .orderBy('created_at', 'desc')
+          .orderBy('id', 'desc')
+          .limit(Math.max(0, Math.trunc(limit)))
+          .execute(),
     );
   }
 
   async listActive(orgId: string, issueId: string): Promise<IssueWorkflowRun[]> {
-    return await this.readMany(orgId, async (executor) =>
-      await executor
-        .selectFrom('issue_workflow_runs')
-        .selectAll()
-        .where('org_id', '=', orgId)
-        .where('issue_id', '=', issueId)
-        .where('status', '=', 'running')
-        .orderBy('created_at', 'desc')
-        .orderBy('id', 'desc')
-        .execute(),
+    return await this.readMany(
+      orgId,
+      async (executor) =>
+        await executor
+          .selectFrom('issue_workflow_runs')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('issue_id', '=', issueId)
+          .where('status', '=', 'running')
+          .orderBy('created_at', 'desc')
+          .orderBy('id', 'desc')
+          .execute(),
     );
   }
 
   async listRunning(orgId: string): Promise<IssueWorkflowRun[]> {
-    return await this.readMany(orgId, async (executor) =>
-      await executor
-        .selectFrom('issue_workflow_runs')
-        .selectAll()
-        .where('org_id', '=', orgId)
-        .where('status', '=', 'running')
-        .orderBy('created_at', 'asc')
-        .orderBy('id', 'asc')
-        .execute(),
+    return await this.readMany(
+      orgId,
+      async (executor) =>
+        await executor
+          .selectFrom('issue_workflow_runs')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('status', '=', 'running')
+          .orderBy('created_at', 'asc')
+          .orderBy('id', 'asc')
+          .execute(),
     );
   }
 
   async listUnhandled(orgId: string, limit = DEFAULT_LIST_LIMIT): Promise<IssueWorkflowRun[]> {
-    return await this.readMany(orgId, async (executor) =>
-      await executor
-        .selectFrom('issue_workflow_runs')
-        .selectAll()
-        .where('org_id', '=', orgId)
-        .where('status', '!=', 'running')
-        .where('handled_at', 'is', null)
-        .orderBy('created_at', 'asc')
-        .orderBy('id', 'asc')
-        .limit(Math.max(0, Math.trunc(limit)))
-        .execute(),
+    return await this.readMany(
+      orgId,
+      async (executor) =>
+        await executor
+          .selectFrom('issue_workflow_runs')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('status', '!=', 'running')
+          .where('handled_at', 'is', null)
+          .orderBy('created_at', 'asc')
+          .orderBy('id', 'asc')
+          .limit(Math.max(0, Math.trunc(limit)))
+          .execute(),
     );
   }
 

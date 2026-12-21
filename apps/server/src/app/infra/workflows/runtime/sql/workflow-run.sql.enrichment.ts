@@ -1,6 +1,6 @@
 import type { WorkflowRunRecord } from '../../../../domain/workflow/run/workflow-run.ts';
-import type { WorkflowRunRow } from './workflow-sql.mapping.ts';
 import type { WorkflowSqlExecutor } from './workflow-sql.access.ts';
+import type { WorkflowRunRow } from './workflow-sql.mapping.ts';
 
 const CURSOR_SEPARATOR = '\u0000';
 

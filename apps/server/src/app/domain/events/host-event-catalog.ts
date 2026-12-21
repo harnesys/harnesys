@@ -1,8 +1,4 @@
 import {
-  AddonPermissionViewSchema,
-  AssigneeKindSchema,
-  IssuePrioritySchema,
-  IssueVerdictSchema,
   WORKFLOW_PLATFORM_EVENT_HUMAN_REQUESTED,
   WORKFLOW_PLATFORM_EVENT_HUMAN_RESPONDED,
   WORKFLOW_PLATFORM_EVENT_RUN_SETTLED,
@@ -14,7 +10,27 @@ import {
 } from '@harnesys/contracts';
 import type { EventDedup } from '@harnesys/sdk';
 import { z } from 'zod';
-import { IssueChangeKindSchema, IssueRunOutcomeKindSchema } from '../issue/issue-events.port.ts';
+import {
+  accountEventPayload,
+  addonConfigChangedPayload,
+  addonConsentRequiredPayload,
+  addonPermissionsChangedPayload,
+  addonProgressPayload,
+  addonStateChangedPayload,
+  addonUpdateAvailablePayload,
+  approvalEventPayload,
+  dashboardsChangedPayload,
+  issueChangedPayload,
+  issueDeletedPayload,
+  issueExecutionSettledPayload,
+  runClearedPayload,
+  runFailedPayload,
+  runFinishedPayload,
+  runParkedPayload,
+  runStartedPayload,
+  sourceChangedPayload,
+  threadCreatedPayload,
+} from './host-event-payloads.ts';
 
 export interface HostEventDefinition {
   name: string;
@@ -24,61 +40,6 @@ export interface HostEventDefinition {
   description?: string;
   dedup?: EventDedup;
 }
-
-const threadCreatedPayload = z.object({
-  orgId: z.string(),
-  threadId: z.string(),
-  title: z.string(),
-  kind: z.string(),
-  agentId: z.string(),
-  createdAt: z.string(),
-});
-
-const runStartedPayload = z.object({
-  orgId: z.string(),
-  threadId: z.string(),
-  runId: z.string(),
-  agentId: z.string(),
-  trigger: z.object({ kind: z.string(), id: z.string() }),
-});
-
-const runFinishedPayload = z.object({
-  orgId: z.string(),
-  threadId: z.string(),
-  runId: z.string(),
-  status: z.enum(['completed', 'cancelled']),
-  reason: z.string().optional(),
-});
-
-const runFailedPayload = z.object({
-  orgId: z.string(),
-  threadId: z.string(),
-  runId: z.string(),
-  message: z.string(),
-  at: z.string(),
-});
-
-const runParkedPayload = z.object({
-  orgId: z.string(),
-  threadId: z.string(),
-  runId: z.string(),
-  source: z.string(),
-});
-
-const runClearedPayload = z.object({
-  orgId: z.string(),
-  threadId: z.string(),
-  runId: z.string(),
-});
-
-const accountEventPayload = z.object({
-  type: z.string(),
-  orgId: z.string(),
-  appId: z.string().nullable(),
-  accountId: z.string().nullable(),
-  kind: z.string(),
-  status: z.string().nullable(),
-});
 
 function appEvent(name: string, title: string): HostEventDefinition {
   return { name, title, version: 1, payload: accountEventPayload, dedup: { fields: ['appId'] } };
@@ -93,127 +54,6 @@ function accountEvent(name: string, title: string): HostEventDefinition {
     dedup: { fields: ['accountId'] },
   };
 }
-
-const addonStateChangedPayload = z.object({
-  type: z.literal('addon.state_changed'),
-  orgId: z.string(),
-  addonId: z.string(),
-  at: z.string(),
-  state: z.enum(['stopped', 'running', 'failed', 'quarantined']),
-  lastError: z.string().nullable().optional(),
-});
-
-const addonConfigChangedPayload = z.object({
-  orgId: z.string(),
-  addonId: z.string(),
-  keys: z.array(z.string()),
-});
-
-const addonProgressPayload = z.object({
-  orgId: z.string(),
-  addonId: z.string(),
-  token: z.string(),
-  value: z.unknown(),
-});
-
-const addonUpdateAvailablePayload = z.object({
-  type: z.literal('addon.update_available'),
-  orgId: z.string(),
-  addonId: z.string(),
-  at: z.string(),
-  currentVersion: z.string(),
-  availableVersion: z.string(),
-});
-
-const addonConsentRequiredPayload = z.object({
-  type: z.literal('addon.consent_required'),
-  orgId: z.string(),
-  addonId: z.string(),
-  at: z.string(),
-  currentVersion: z.string(),
-  pendingVersion: z.string(),
-  addedPermissions: z.array(AddonPermissionViewSchema),
-});
-
-const dashboardsChangedPayload = z.object({
-  dashboardId: z.string(),
-  reason: z.string(),
-});
-
-const issueChangedIssuePayload = z.object({
-  id: z.string(),
-  title: z.string(),
-  statusKey: z.string(),
-  priority: IssuePrioritySchema,
-  assigneeAgentId: z.string().nullable(),
-  assigneeActorId: z.string().nullable(),
-  assigneeKind: AssigneeKindSchema,
-  labels: z.array(z.string()),
-  closedAt: z.string().nullable(),
-  updatedAt: z.string(),
-  sourceId: z.string().nullable(),
-});
-
-const issueChangedPayload = z.object({
-  orgId: z.string(),
-  issueId: z.string(),
-  boardId: z.string(),
-  change: IssueChangeKindSchema,
-  issue: issueChangedIssuePayload,
-  comment: z.object({ id: z.string(), text: z.string() }).nullable(),
-});
-
-const issueDeletedPayload = z.object({
-  orgId: z.string(),
-  issueId: z.string(),
-  boardId: z.string(),
-});
-
-const issueExecutionSettledPayload = z.object({
-  orgId: z.string(),
-  issueId: z.string(),
-  runId: z.string(),
-  agentId: z.string(),
-  outcome: IssueRunOutcomeKindSchema.nullable().optional(),
-  verdict: IssueVerdictSchema.nullable().optional(),
-  message: z.string().nullable().optional(),
-  code: z.string().nullable().optional(),
-  report: z.string().nullable().optional(),
-  startedAt: z.string().nullable().optional(),
-  settledAt: z.string().nullable().optional(),
-  budgetExhaustion: z.object({ message: z.string() }).nullable(),
-});
-
-const approvalEventPayload = z.object({
-  orgId: z.string(),
-  approvalId: z.string(),
-  runId: z.string(),
-  agentId: z.string(),
-  threadId: z.string().nullable(),
-  kind: z.string(),
-  question: z.string(),
-  status: z.string(),
-  decidedBy: z.string().nullable(),
-  decidedAt: z.string().nullable(),
-  createdAt: z.string(),
-});
-
-const sourceChangedPayload = z.object({
-  orgId: z.string(),
-  sourceId: z.string(),
-  kind: z.enum(['fs', 'git', 'registry']),
-  fileKind: z.enum(['change', 'create', 'delete']).nullable(),
-  changedPath: z.string().nullable(),
-});
-
-const addonPermissionsChangedPayload = z.object({
-  orgId: z.string(),
-  addonId: z.string(),
-  grants: z.array(
-    z.object({ id: z.string(), scope: z.record(z.string(), z.unknown()).optional() }),
-  ),
-  revoked: z.array(z.string()),
-});
 
 function runEvent(name: string, title: string, payload: z.ZodType): HostEventDefinition {
   return { name, title, version: 1, payload, dedup: { fields: ['runId'] } };

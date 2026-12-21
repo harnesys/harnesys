@@ -25,7 +25,6 @@ import type {
   IssueNudgeResponse,
   IssuePublic,
   IssueRouteResponse,
-  WorkflowRun,
   ListIssueCommentsResponse,
   ListIssuesQuery,
   ListIssuesResponse,
@@ -34,6 +33,7 @@ import type {
   UpdateIssueBody,
   UpdateIssueStatusBody,
   UpdateIssueStatusResponse,
+  WorkflowRun,
 } from '@harnesys/contracts';
 import {
   AddIssueCommentBodySchema,
@@ -70,11 +70,13 @@ import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-
 import { UploadIssueAttachmentUseCase } from '../../application/issues/upload-issue-attachment.use-case.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import { IssueValidationException } from '../../domain/issue/issue.error.ts';
 import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
-import { contentDisposition } from './content-disposition.ts';
+import {
+  issueAttachmentResponse,
+  parseIssueAttachmentUpload,
+} from './issues.controller.attachments.ts';
 
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/issues')
@@ -301,18 +303,8 @@ export class IssuesController {
     @Param('issueId') issueId: string,
     @Ctx() ctx: Context,
   ): Promise<IssueAttachmentPublic> {
-    const body = await ctx.req.parseBody();
-    const file = body.file;
-    if (!(file instanceof File)) {
-      throw new IssueValidationException('file required');
-    }
-    return this.uploadAttachment.execute({
-      orgId,
-      issueId,
-      name: file.name || 'file',
-      mediaType: file.type || 'application/octet-stream',
-      bytes: new Uint8Array(await file.arrayBuffer()),
-    });
+    const upload = await parseIssueAttachmentUpload(ctx);
+    return this.uploadAttachment.execute({ orgId, issueId, ...upload });
   }
 
   @UseGuards(DeskWriteGuard)
@@ -333,15 +325,7 @@ export class IssuesController {
     @Param('attachmentId') attachmentId: string,
   ): Promise<Response> {
     const content = await this.getAttachment.execute({ orgId, issueId, attachmentId });
-    return new Response(new Uint8Array(content.bytes), {
-      headers: {
-        'Content-Type': content.mediaType || 'application/octet-stream',
-        'Content-Disposition': contentDisposition(
-          content.inline ? 'inline' : 'attachment',
-          content.name,
-        ),
-      },
-    });
+    return issueAttachmentResponse(content);
   }
 
   @UseGuards(DeskWriteGuard)

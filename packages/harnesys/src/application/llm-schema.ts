@@ -173,7 +173,10 @@ export function parseJsonText(text: string): {
   return { ok: false, error: 'response is not valid JSON' };
 }
 
-export function validateStructuredOutput(text: string, schema: unknown): {
+export function validateStructuredOutput(
+  text: string,
+  schema: unknown,
+): {
   ok: boolean;
   value?: unknown;
   issues: StructuredOutputIssue[];
@@ -183,7 +186,14 @@ export function validateStructuredOutput(text: string, schema: unknown): {
   if (!parsed.ok) {
     return {
       ok: false,
-      issues: [{ instancePath: '', schemaPath: '#', keyword: 'json', message: parsed.error ?? 'invalid JSON' }],
+      issues: [
+        {
+          instancePath: '',
+          schemaPath: '#',
+          keyword: 'json',
+          message: parsed.error ?? 'invalid JSON',
+        },
+      ],
       message: parsed.error ?? 'response is not valid JSON',
     };
   }

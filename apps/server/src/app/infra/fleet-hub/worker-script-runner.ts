@@ -1,5 +1,6 @@
 import { runShellProcess } from 'harnesys';
 import { PendingRunEventPort } from '../../domain/fleet/pending-run-event.port.ts';
+import type { WorkerScriptRunCommand } from '../../domain/fleet/worker-command.ts';
 import {
   WORKFLOW_SCRIPT_EVENT_TYPE,
   type WorkerScriptRunResult,
@@ -7,7 +8,6 @@ import {
   type WorkflowScriptRunRequest,
   workflowScriptRunIdOf,
 } from '../../domain/fleet/workflow-script-run.port.ts';
-import type { WorkerScriptRunCommand } from '../../domain/fleet/worker-command.ts';
 
 export interface ScriptRunContext {
   orgId: string;
@@ -53,23 +53,8 @@ export class WorkerScriptRunRegistry {
     };
     this.entries.set(key, entry);
     await this.emit(key, command.scriptId, ctx, entry, { phase: 'started' });
-    const request: WorkflowScriptRunRequest = {
-      scriptId: command.scriptId,
-      command: command.command,
-      ...(command.args === undefined ? {} : { args: command.args }),
-      ...(command.shell === undefined ? {} : { shell: command.shell }),
-      cwd: command.cwd,
-      ...(command.env === undefined ? {} : { env: command.env }),
-      ...(command.stdin === undefined ? {} : { stdin: command.stdin }),
-      ...(command.timeoutMs === undefined ? {} : { timeoutMs: command.timeoutMs }),
-      ...(command.captureLimitChars === undefined
-        ? {}
-        : { captureLimitChars: command.captureLimitChars }),
-    };
-    const timeoutS =
-      request.timeoutMs !== undefined && Number.isFinite(request.timeoutMs)
-        ? Math.max(1, Math.ceil(request.timeoutMs / 1000))
-        : DEFAULT_TIMEOUT_S;
+    const request = toScriptRunRequest(command);
+    const timeoutS = timeoutSecondsOf(request);
     const result = await runShellProcess({
       command: request.command,
       ...(request.args === undefined ? {} : { argv: [request.command, ...request.args] }),
@@ -182,6 +167,29 @@ export class WorkerScriptRunRegistry {
   private keyOf(orgId: string, scriptId: string): string {
     return `${orgId}:${scriptId}`;
   }
+}
+
+function toScriptRunRequest(command: WorkerScriptRunCommand): WorkflowScriptRunRequest {
+  return {
+    scriptId: command.scriptId,
+    command: command.command,
+    ...(command.args === undefined ? {} : { args: command.args }),
+    ...(command.shell === undefined ? {} : { shell: command.shell }),
+    cwd: command.cwd,
+    ...(command.env === undefined ? {} : { env: command.env }),
+    ...(command.stdin === undefined ? {} : { stdin: command.stdin }),
+    ...(command.timeoutMs === undefined ? {} : { timeoutMs: command.timeoutMs }),
+    ...(command.captureLimitChars === undefined
+      ? {}
+      : { captureLimitChars: command.captureLimitChars }),
+  };
+}
+
+function timeoutSecondsOf(request: WorkflowScriptRunRequest): number {
+  if (request.timeoutMs !== undefined && Number.isFinite(request.timeoutMs)) {
+    return Math.max(1, Math.ceil(request.timeoutMs / 1000));
+  }
+  return DEFAULT_TIMEOUT_S;
 }
 
 function mergedEnv(declared: Record<string, string> | undefined): Record<string, string> {

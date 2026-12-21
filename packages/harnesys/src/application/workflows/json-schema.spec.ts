@@ -55,18 +55,14 @@ describe('validateJsonSchemaDefinition', () => {
         minProperties: 3,
       }),
     ).toContain('schema_contradiction');
-    expect(
-      schemaCodes({ type: 'string', enum: [1, 2, 3] }),
-    ).toContain('schema_contradiction');
-    expect(
-      schemaCodes({ type: 'string', const: 42 }),
-    ).toContain('schema_contradiction');
-    expect(
-      schemaCodes({ type: 'string', minLength: 5, maxLength: 2 }),
-    ).toContain('schema_contradiction');
-    expect(
-      schemaCodes({ type: 'object', required: ['a', 'b'], maxProperties: 1 }),
-    ).toContain('schema_contradiction');
+    expect(schemaCodes({ type: 'string', enum: [1, 2, 3] })).toContain('schema_contradiction');
+    expect(schemaCodes({ type: 'string', const: 42 })).toContain('schema_contradiction');
+    expect(schemaCodes({ type: 'string', minLength: 5, maxLength: 2 })).toContain(
+      'schema_contradiction',
+    );
+    expect(schemaCodes({ type: 'object', required: ['a', 'b'], maxProperties: 1 })).toContain(
+      'schema_contradiction',
+    );
     expect(
       validateJsonSchemaDefinition({
         type: 'object',
