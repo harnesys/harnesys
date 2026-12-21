@@ -72,12 +72,8 @@ export function AlienMascot({ state }: { state: AgentStatus }): MascotParts {
         <ellipse className="agent-live-emoji__head-oval" cx="16" cy="18.4" rx="10.3" ry="8.6" />
       </>
     ),
-    face: (
-      <>
-        {eyes}
-        <MascotMouth state={state} />
-      </>
-    ),
+    eyes,
+    face: <MascotMouth state={state} />,
     front: (
       <>
         <path className="agent-live-emoji__shine" d="M9 14.2 Q12 10.9 17.6 10.4" />
@@ -143,9 +139,9 @@ export function BlobMascot({ state }: { state: AgentStatus }): MascotParts {
         d="M5.4 20.1 C5.1 13.2 9.2 8.7 16 8.7 C22.8 8.7 26.9 13.2 26.6 20.1 C26.5 24.8 23.5 27.6 19.4 27.6 H12.6 C8.5 27.6 5.5 24.8 5.4 20.1 Z"
       />
     ),
+    eyes,
     face: (
       <>
-        {eyes}
         <MascotMouth state={state} />
         <rect
           className="agent-live-emoji__cheek"
@@ -257,12 +253,8 @@ export function OwlMascot({ state }: { state: AgentStatus }): MascotParts {
         d="M5.4 17.3 C5.4 10.8 9.8 6.6 16 6.6 C22.2 6.6 26.6 10.8 26.6 17.3 C26.6 23.4 22.1 27.5 16 27.5 C9.9 27.5 5.4 23.4 5.4 17.3 Z"
       />
     ),
-    face: (
-      <>
-        {eyes}
-        {beak}
-      </>
-    ),
+    eyes,
+    face: beak,
     front: <path className="agent-live-emoji__shine" d="M8.8 12.1 Q11.4 8.8 15.6 8.3" />,
   };
 }

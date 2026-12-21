@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import {
@@ -38,7 +38,7 @@ interface AgentAvatarProps {
   testId?: string;
 }
 
-export function AgentAvatar({
+export const AgentAvatar = memo(function AgentAvatar({
   initials,
   color,
   src,
@@ -78,7 +78,7 @@ export function AgentAvatar({
       {content}
     </span>
   );
-}
+});
 
 export function AgentRecordAvatar({
   agent,

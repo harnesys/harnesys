@@ -4,6 +4,7 @@ import type { AgentStatus } from '../model/agent';
 export interface MascotParts {
   back: ReactNode;
   mid: ReactNode;
+  eyes: ReactNode;
   face: ReactNode;
   front: ReactNode;
 }

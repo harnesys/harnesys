@@ -104,9 +104,9 @@ export function RobotMascot({ state }: { state: AgentStatus }): MascotParts {
         />
       </>
     ),
+    eyes: eye,
     face: (
       <>
-        {eye}
         <MascotMouth state={state} />
         <rect
           className="agent-live-emoji__cheek"
@@ -218,9 +218,9 @@ export function CatMascot({ state }: { state: AgentStatus }): MascotParts {
         />
       </>
     ),
+    eyes,
     face: (
       <>
-        {eyes}
         {worried ? (
           <>
             <path className="agent-live-emoji__line-soft" d="M8.6 12.5 L12.5 13.8" />
@@ -304,9 +304,9 @@ export function GhostMascot({ state }: { state: AgentStatus }): MascotParts {
         d="M5.6 17 C5.6 10.1 10.1 6 16 6 C21.9 6 26.4 10.1 26.4 17 V25.9 Q23.7 24.2 21 25.9 Q18.5 27.3 16 25.9 Q13.5 27.3 11 25.9 Q8.3 24.2 5.6 25.9 Z"
       />
     ),
+    eyes,
     face: (
       <>
-        {eyes}
         <MascotMouth state={state} />
         <rect
           className="agent-live-emoji__cheek"

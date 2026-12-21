@@ -81,9 +81,9 @@ export function JellyMascot({ state }: { state: AgentStatus }): MascotParts {
         d="M5.9 20.7 C5.9 12.2 10.2 7.1 16 7.1 C21.8 7.1 26.1 12.2 26.1 20.7 C23.7 22.8 20 23.8 16 23.8 C12 23.8 8.3 22.8 5.9 20.7 Z"
       />
     ),
+    eyes,
     face: (
       <>
-        {eyes}
         {worried ? (
           <>
             <path className="agent-live-emoji__line-soft" d="M8.5 12.2 L12.4 13.5" />
@@ -208,9 +208,9 @@ export function FoxMascot({ state }: { state: AgentStatus }): MascotParts {
         <path className="agent-live-emoji__soft" d="M26.1 17.8 L29.6 19.7 L25.4 21.1 Z" />
       </>
     ),
+    eyes,
     face: (
       <>
-        {eyes}
         {worried ? (
           <>
             <path className="agent-live-emoji__line-soft" d="M8.5 12.3 L12.4 13.6" />
