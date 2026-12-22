@@ -229,6 +229,7 @@ async function runBlocking(
     env: ctx.env,
     orgId,
     ...(ports.resolveThreadId?.() === undefined ? {} : { threadId: ports.resolveThreadId?.() }),
+    ...(ports.reportJobExit === undefined ? {} : { notifyOnExit: true }),
     ...(target === undefined ? {} : { process: target }),
   });
   if (mode === 'pty') {
@@ -275,6 +276,7 @@ async function runBackground(
       env: ctx.env,
       orgId,
       ...(ports.resolveThreadId?.() === undefined ? {} : { threadId: ports.resolveThreadId?.() }),
+      ...(ports.reportJobExit === undefined ? {} : { notifyOnExit: true }),
       ...(target === undefined ? {} : { process: target }),
     });
   } catch (err) {

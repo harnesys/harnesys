@@ -82,6 +82,7 @@ import {
   LocalExecutorPort,
   type QueuedThreadMessage,
   type ThreadQueueDrainResult,
+  type ThreadWorkState,
 } from '../../domain/thread/local-executor.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
@@ -97,6 +98,7 @@ import type { OrgManagerDeps } from './packs/org-manager.port.ts';
 import type { OrgSkillsDeps } from './packs/org-skills.pack.port.ts';
 import type { OrgSourcesDeps } from './packs/org-sources.pack.port.ts';
 import type { SignalToolsDeps } from './packs/signal-tools.holder.ts';
+import type { PendingThreadReports } from './pending-thread-reports.ts';
 
 export interface OrgRuntimeSendInput {
   threadId: string;
@@ -125,6 +127,7 @@ export interface OrgRuntime {
   send(input: OrgRuntimeSendInput): Promise<RunAcceptedResponse>;
   enqueueMessage(input: EnqueueLocalThreadMessageInput): Promise<EnqueueLocalThreadMessageResult>;
   listThreadQueue(threadId: string, limit?: number): Promise<QueuedThreadMessage[]>;
+  threadWorkState(threadId: string): Promise<ThreadWorkState>;
   compact(
     threadId: string,
     signal?: AbortSignal,
@@ -229,6 +232,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   modelGateFactory?: ModelGateFactoryPort;
   browserLogin?: BrowserLoginRuntimeDeps;
   boardWatchdog?: BoardWatchdogPort;
+  pendingThreadReports?: PendingThreadReports;
 }
 
 export interface BrowserLoginRuntimeDeps {

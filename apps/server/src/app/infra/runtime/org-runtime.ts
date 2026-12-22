@@ -19,6 +19,7 @@ import { wireOrgPlugins } from './org-plugin-wiring.ts';
 import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
 import type { OrgRuntime, OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
+import { createTrackedBackgroundReportFn } from './org-runtime-background-report.ts';
 import { createOrgRuntimeCloser } from './org-runtime-close.ts';
 import { createOrgCompactGuard } from './org-runtime-compact-guard.ts';
 import { compactRequestDepsOf, requestThreadCompact } from './org-runtime-compact-request.ts';
@@ -26,22 +27,20 @@ import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
 import { createOrgRuntimeModelsPort } from './org-runtime-models.ts';
 import { createOrgEventPublisher } from './org-runtime-publish.ts';
 import { createSteeringChannel, drainThreadQueueSoon, wireOrgQueue } from './org-runtime-queue.ts';
-import {
-  createBackgroundReportFn,
-  createOrgRunControl,
-  emitSpawnFailure,
-} from './org-runtime-run-control.ts';
+import { createOrgRunControl, emitSpawnFailure } from './org-runtime-run-control.ts';
 import { createRunTargetResolver } from './org-runtime-run-target.ts';
 import { cancelThreadRun, retryThreadRun, sendThreadMessage } from './org-runtime-runs.ts';
 import { createRuntimeSessionFor } from './org-runtime-session-for.ts';
 import { createOrgWaitTicker } from './org-runtime-wait.ts';
 import { orgPackInputs, wireOrgPacks } from './packs/wire-org-packs.ts';
 import { PendingCheckpointSink } from './pending-checkpoint.sink.ts';
+import { pendingThreadReportsOf } from './pending-thread-reports.ts';
 import { scopeOf, type TargetCache } from './prepare-org-target.ts';
 import { recoverIssueExecutionsIfPresent } from './recover-issue-executions.ts';
 import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
 import { recoverStaleWorktrees } from './recover-stale-worktrees.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
+import { threadWorkStateFor } from './thread-work-state.ts';
 import {
   removeThreadHistoryEvent,
   truncateThreadHistory,
@@ -54,6 +53,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   await deps.catalog.refresh();
   await deps.orgSettings.load(deps.orgId);
   const session = await openRunStoreSession(deps.persistence, deps.orgId);
+  const pendingReports = pendingThreadReportsOf(deps);
   const targetCache: TargetCache = new Map();
   const eventBus = createRunEventBus({
     onPublish: createOrgEventPublisher({
@@ -110,7 +110,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     deps.browserEngines !== undefined ? await deps.browserEngines.snapshot() : undefined;
   const plugin = await wireOrgPlugins(deps.plugins, deps.orgId);
   const { registrations: packRegistrations } = wireOrgPacks({
-    ...orgPackInputs(deps, engineSnapshot, runEvents),
+    ...orgPackInputs(deps, engineSnapshot, runEvents, pendingReports),
     baseRegistry: () => plugin.makeRegistry(),
   });
   const agentsResolve = await createAgentsResolve(deps, plugin);
@@ -141,20 +141,18 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     packRegistrations,
     ...(modelGate ? { modelGate } : {}),
     logger: CONSOLE_LOGGER,
-    backgroundReport: createBackgroundReportFn({
+    backgroundReport: createTrackedBackgroundReportFn({
       ...storeScope,
-      onQueued: async (threadId) => {
-        const result = await drainMessageQueue(threadId);
-        if (result.status === 'busy') {
-          claimer?.kick();
-        }
-      },
+      pendingReports,
+      drain: () => drainMessageQueue,
+      kick: () => claimer?.kick(),
       onSpawnFailed: (failure) => emitSpawnFailure(deps.threadEvents, deps.orgId, failure),
       logger: deps.logger,
     }),
   });
 
   const agentRunControl = createOrgRunControl(engine, runEvents, storeScope);
+  const threadWorkState = threadWorkStateFor(deps, runLifecycle, engine, pendingReports);
 
   const steering = createSteeringChannel(deps.persistence, deps.orgId);
   const compaction = createCompactionChannel({
@@ -322,6 +320,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),
     drainMessageQueue,
+    threadWorkState,
     cancel: (runId, reason) =>
       cancelThreadRun(
         { ...runControl, abortRun: (id, why) => engine.abort(id, why) },

@@ -133,6 +133,7 @@ export function createProcessJobRegistry(
         ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
         ...(input.name === undefined ? {} : { name: input.name }),
         ...(input.origin === undefined ? {} : { origin: input.origin }),
+        ...(input.notifyOnExit === true ? { notifyOnExit: true } : {}),
         ...(input.process === undefined ? {} : { target: input.process }),
       };
       let job: LiveJob | undefined;

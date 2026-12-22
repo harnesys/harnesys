@@ -74,6 +74,16 @@ export class AgentRunControl {
     this.runId = runId;
   }
 
+  /** Point cancellation at a follow-up run woken by background work. */
+  beginRun(runId: string): void {
+    this.runId = runId;
+    this.terminalSeen = false;
+    this.cancelPromise = null;
+    if (this.cancelIntent !== null) {
+      void this.flushCancel();
+    }
+  }
+
   markTerminal(): void {
     this.terminalSeen = true;
   }

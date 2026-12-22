@@ -111,6 +111,26 @@ export interface QueuedThreadMessage {
   deliveredAt: string | null;
 }
 
+/**
+ * Snapshot of work still in flight for a thread. A thread is quiescent when
+ * activeRunId is null and every counter is zero.
+ */
+export interface ThreadWorkState {
+  activeRunId: string | null;
+  runningSubagents: number;
+  runningBackgroundJobs: number;
+  queuedMessages: number;
+  pendingReports: number;
+}
+
+export const EMPTY_THREAD_WORK_STATE: ThreadWorkState = {
+  activeRunId: null,
+  runningSubagents: 0,
+  runningBackgroundJobs: 0,
+  queuedMessages: 0,
+  pendingReports: 0,
+};
+
 export abstract class LocalExecutorPort {
   abstract lifecycle(orgId: string): Promise<RunLifecycleStore>;
   abstract events(orgId: string): Promise<RunEventStore>;
@@ -134,6 +154,9 @@ export abstract class LocalExecutorPort {
     _limit?: number,
   ): Promise<QueuedThreadMessage[]> {
     return Promise.resolve([]);
+  }
+  threadWorkState(_orgId: string, _threadId: string): Promise<ThreadWorkState> {
+    return Promise.resolve(EMPTY_THREAD_WORK_STATE);
   }
   abstract cancel(orgId: string, runId: string, reason?: string): Promise<CancelRunResponse>;
   abstract retry(orgId: string, runId: string): Promise<RetryRunResponse>;

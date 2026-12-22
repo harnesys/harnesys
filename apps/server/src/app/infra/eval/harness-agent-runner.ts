@@ -1,9 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import {
-  type AcceptedRunResponse,
-  isTerminalEvalStreamEvent,
-  type WorkspaceRef,
-} from '@harnesys/contracts';
+import { type AcceptedRunResponse, type WorkspaceRef } from '@harnesys/contracts';
 import { CancelRunUseCase } from '../../application/threads/cancel-run.use-case.ts';
 import { CreateThreadUseCase } from '../../application/threads/create-thread.use-case.ts';
 import { userRunStart } from '../../application/threads/run-attribution.ts';
@@ -15,8 +11,8 @@ import type {
   EvalRunnerHandle,
   EvalRunnerStartRequest,
 } from '../../domain/eval/eval-runner.port.ts';
+import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
-import { AgentSessionEventMapper } from './harness-agent-event-mapper.ts';
 import {
   type AcceptedResult,
   type AgentPrepResult,
@@ -27,10 +23,10 @@ import {
   hasAgentAccess,
   type LinkageChannel,
   messageOf,
-  runFailed,
   type SentRunResult,
   type ThreadPrepResult,
 } from './harness-agent-run-control.ts';
+import { streamAgentRunEvents } from './harness-agent-run-stream.ts';
 
 function evalThreadTitle(request: EvalRunnerStartRequest): string {
   const base = request.benchTitle.trim() || 'Bench';
@@ -51,6 +47,7 @@ export class HarnessAgentRunner {
     private readonly sendThreadRun: SendThreadRunUseCase,
     private readonly streamRunEvents: StreamRunEventsUseCase,
     private readonly cancelRun: CancelRunUseCase,
+    private readonly executor: LocalExecutorPort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('eval-agent-runner');
@@ -91,7 +88,7 @@ export class HarnessAgentRunner {
       if (prepared.kind === 'stopped') {
         return;
       }
-      yield* this.streamMappedEvents(request, control, prepared.threadId, prepared.runId);
+      yield* this.streamMappedEvents(request, control, prepared.threadId, prepared.runId, linkage);
     } finally {
       control.markFinished();
       linkage.close();
@@ -229,42 +226,18 @@ export class HarnessAgentRunner {
     request: EvalRunnerStartRequest,
     control: AgentRunControl,
     threadId: string,
-    runId: string,
+    initialRunId: string,
+    linkage: LinkageChannel,
   ): AsyncGenerator<EvalStreamEvent> {
-    let terminalSeen = false;
-    const mapper = new AgentSessionEventMapper();
-    try {
-      const stream = await this.streamRunEvents.execute({
-        orgId: request.orgId,
-        threadId,
-        runId,
-        fromSeq: 0,
-        principal: request.principal,
-      });
-      for await (const sessionEvent of stream) {
-        for (const event of mapper.map(sessionEvent)) {
-          const terminal = isTerminalEvalStreamEvent(event);
-          if (terminal) {
-            terminalSeen = true;
-            control.markTerminal();
-          }
-          yield event;
-          if (terminal) {
-            break;
-          }
-        }
-        if (terminalSeen) {
-          break;
-        }
-      }
-    } catch (error) {
-      yield runFailed('agent_failed', messageOf(error));
-      terminalSeen = true;
-      control.markTerminal();
-    }
-    if (!terminalSeen && control.intent === null) {
-      yield runFailed('runner_no_terminal', 'run stream ended without terminal event');
-    }
+    yield* streamAgentRunEvents({
+      request,
+      control,
+      threadId,
+      initialRunId,
+      linkage,
+      streamRunEvents: this.streamRunEvents,
+      executor: this.executor,
+    });
   }
 
   private async cancelQueuedRun(

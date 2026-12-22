@@ -67,6 +67,7 @@ import {
   type EnqueueLocalThreadMessageResult,
   type SendLocalRunInput,
   type ThreadQueueDrainResult,
+  type ThreadWorkState,
 } from '../../domain/thread/local-executor.port.ts';
 import { RunNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
@@ -322,6 +323,9 @@ export class LocalExecutorAdapter
   }
   async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
     return (await this.ensure(orgId)).drainMessageQueue(threadId);
+  }
+  override async threadWorkState(orgId: string, threadId: string): Promise<ThreadWorkState> {
+    return (await this.currentRuntime(orgId)).threadWorkState(threadId);
   }
   async cancel(orgId: string, runId: string, reason?: string): Promise<CancelRunResponse> {
     const rt = await this.currentRuntime(orgId);

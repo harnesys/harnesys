@@ -6,12 +6,14 @@ import type { ActorDirectoryPort } from '../../../domain/actor/actor-directory.p
 import type { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import type { ThreadMemberRepositoryPort } from '../../../domain/thread/thread-member-repository.port.ts';
 import { agentMembersOf } from '../../../domain/thread/thread-roster.ts';
+import type { PendingThreadReports } from '../pending-thread-reports.ts';
 
 export interface TerminalExitReportDeps {
   orgId: string;
   executor?: LocalExecutorPort;
   threadMembers?: ThreadMemberRepositoryPort;
   actors?: ActorDirectoryPort;
+  pendingReports?: PendingThreadReports;
   logger?: Logger;
 }
 
@@ -30,7 +32,7 @@ export function terminalExitReportOf(
       return;
     }
     const orgId = record.orgId ?? deps.orgId;
-    void loadThreadRoster({ members: threadMembers, actors }, orgId, threadId)
+    const report = loadThreadRoster({ members: threadMembers, actors }, orgId, threadId)
       .then(async (roster) => {
         const agentId = agentMembersOf(roster).at(0)?.agentId;
         if (agentId === undefined) {
@@ -47,6 +49,7 @@ export function terminalExitReportOf(
           targetAgentIds: [agentId],
           clientEventId: `terminal-exit:${record.id}`,
         });
+        await executor.drainMessageQueue(orgId, threadId);
       })
       .catch((error: unknown) => {
         deps.logger?.warn(
@@ -59,6 +62,8 @@ export function terminalExitReportOf(
           'terminal exit report failed',
         );
       });
+    deps.pendingReports?.track(threadId, report);
+    void report;
   };
 }
 

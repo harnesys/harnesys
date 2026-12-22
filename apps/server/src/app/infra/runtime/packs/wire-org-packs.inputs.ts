@@ -3,6 +3,7 @@ import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-t
 import type { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import type { OrgRuntimeDeps } from '../org-runtime.types.ts';
+import type { PendingThreadReports } from '../pending-thread-reports.ts';
 import { hostAgentWrites } from './org-agent-writes.ts';
 import { createOrgAgentPaths } from './org-agents-paths.ts';
 import type { OrgSourcesDeps, SourceHostNames } from './org-sources.pack.port.ts';
@@ -17,6 +18,7 @@ export function orgPackInputs(
   deps: OrgRuntimeDeps,
   engineSnapshot?: HostEngineEntry[],
   events?: RunEventStore,
+  pendingReports?: PendingThreadReports,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
   const reportJobExit = terminalExitReportOf({
@@ -24,6 +26,7 @@ export function orgPackInputs(
     executor: deps.executor,
     threadMembers: deps.threadMembers,
     actors: deps.actors,
+    ...(pendingReports === undefined ? {} : { pendingReports }),
     logger: deps.logger,
   });
   return {

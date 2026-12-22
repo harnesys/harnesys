@@ -34,6 +34,8 @@ export interface ProcessJobRecord {
   threadId?: string;
   name?: string;
   origin?: ProcessJobOrigin;
+  /** True when the job's exit is reported back into its thread and may wake a new run. */
+  notifyOnExit?: boolean;
   target?: ProcessJobTarget;
 }
 export interface ProcessJobReadResult {
@@ -50,6 +52,8 @@ export interface ProcessJobStartInput {
   threadId?: string;
   name?: string;
   origin?: ProcessJobOrigin;
+  /** True when the job's exit is reported back into its thread and may wake a new run. */
+  notifyOnExit?: boolean;
   env?: Record<string, string>;
   cols?: number;
   rows?: number;
