@@ -1,7 +1,7 @@
 {
   "name": "@harnesys/desktop",
   "private": true,
-  "version": "0.35.0",
+  "version": "0.35.1",
   "description": "Harnesys desktop: Tauri shell around @harnesys/webui",
   "type": "module",
   "scripts": {
