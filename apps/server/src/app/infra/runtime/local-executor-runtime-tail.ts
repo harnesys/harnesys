@@ -12,12 +12,23 @@ import {
   waitingTimersOf,
 } from './local-executor-live.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
-import { type OrgRuntimeCache, releaseRuntime, snapshotRuntime } from './org-runtime-cache.ts';
+import {
+  drainRuntimes,
+  type OrgRuntimeCache,
+  releaseRuntime,
+  snapshotRuntime,
+} from './org-runtime-cache.ts';
 
 export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
   protected abstract readonly runtimes: OrgRuntimeCache;
   protected abstract readonly persistence: PersistenceProvider;
   protected abstract ensure(orgId: string): Promise<OrgRuntime>;
+  private tearingDown = false;
+
+  protected disposeRuntimes(): Promise<void> {
+    this.tearingDown = true;
+    return drainRuntimes(this.runtimes);
+  }
 
   // A draining runtime still owns its in-flight runs. Control and read paths
   // must reach it instead of waiting for the drain, or cancel deadlocks behind
@@ -47,7 +58,14 @@ export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
     listMcpServersOf(this.runtimes, (id) => this.ensure(id), orgId);
 
   override invalidateRuntime = (orgId: string): Promise<void> =>
-    releaseRuntime(this.runtimes, orgId);
+    releaseRuntime(this.runtimes, orgId, {
+      onDrained: () => {
+        if (this.tearingDown) {
+          return;
+        }
+        void this.ensure(orgId).catch(() => undefined);
+      },
+    });
 
   override listThreadQueue = (
     orgId: string,

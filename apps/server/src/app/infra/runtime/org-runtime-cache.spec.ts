@@ -92,6 +92,32 @@ test('releaseRuntime marks the entry draining without waiting for the run', asyn
   expect(cache.size).toBe(0);
 });
 
+test('releaseRuntime runs onDrained only after the draining runtime closes', async () => {
+  let finishRun = (): void => {};
+  const idle = new Promise<void>((resolve) => {
+    finishRun = resolve;
+  });
+  const closed: string[] = [];
+  const cache: OrgRuntimeCache = new Map();
+  cache.set('org-a', {
+    promise: Promise.resolve(drainingRuntimeOf(() => closed.push('a'), idle)),
+    revision: 0,
+    draining: null,
+  });
+  let drained = 0;
+
+  await releaseRuntime(cache, 'org-a', { onDrained: () => (drained += 1) });
+  await Promise.resolve();
+  expect(drained).toBe(0);
+  expect(closed).toEqual([]);
+
+  finishRun();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(closed).toEqual(['a']);
+  expect(drained).toBe(1);
+  expect(cache.size).toBe(0);
+});
+
 test('snapshotRuntime returns a draining runtime without waiting for the drain', async () => {
   let finishRun = (): void => {};
   const idle = new Promise<void>((resolve) => {

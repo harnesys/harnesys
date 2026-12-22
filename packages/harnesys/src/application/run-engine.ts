@@ -13,6 +13,7 @@ import type { RunLifecycleStatus } from '../ports/run-lifecycle-store.ts';
 import type { SessionEvent } from '../ports/session.ts';
 import type { GraphOpts } from './graph.ts';
 import type {
+  BackgroundReportInput,
   BackgroundSpawnHandle,
   BackgroundSpawnRegistry,
   ChildAbortRegistry,
@@ -87,7 +88,7 @@ interface BackgroundSpawnEntry {
   controller: AbortController;
   promise: Promise<BackgroundSpawnHandle>;
 }
-export function createBackgroundSpawnRegistry(): BackgroundSpawnRegistry {
+export function createBackgroundSpawnRegistry(onSettled?: () => void): BackgroundSpawnRegistry {
   const byRun = new Map<string, Map<string, BackgroundSpawnEntry>>();
   const runMap = (runId: string): Map<string, BackgroundSpawnEntry> => {
     let map = byRun.get(runId);
@@ -153,9 +154,13 @@ export function createBackgroundSpawnRegistry(): BackgroundSpawnRegistry {
           }),
       };
       runMap(runId).set(spawnId, entry);
+      if (onSettled !== undefined) {
+        void entry.promise.then(onSettled);
+      }
       return entry.promise;
     },
     isTracked: (runId, spawnId) => byRun.get(runId)?.has(spawnId) ?? false,
+    hasRunning: () => allEntries().some((entry) => entry.handle.status === 'running'),
     list: (runId) => [...(byRun.get(runId)?.values() ?? [])].map((entry) => entry.handle),
     listByThread: (threadId) =>
       allEntries()
@@ -193,8 +198,12 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
   const active: Set<RunRuntime> = new Set();
   const byRun = new Map<string, RunRuntime>();
   const childAborts = createChildAbortRegistry();
-  const backgroundSpawns = createBackgroundSpawnRegistry();
   const runLogger = deps.logger ?? CONSOLE_LOGGER;
+  const pendingBackgroundReports = new Set<Promise<void>>();
+  const idleWaiters: Set<() => void> = new Set();
+  const backgroundSpawns = createBackgroundSpawnRegistry(() => {
+    queueMicrotask(() => queueMicrotask(notifyIdle));
+  });
   const hookCache = new Map<string, HookEmitCtx>();
   function envWith(
     threadId: string,
@@ -213,7 +222,50 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
       logger: runLogger,
     };
   }
-  const idleWaiters: Set<() => void> = new Set();
+  function isIdle(): boolean {
+    return (
+      active.size === 0 && !backgroundSpawns.hasRunning() && pendingBackgroundReports.size === 0
+    );
+  }
+  function notifyIdle(): void {
+    if (!isIdle()) {
+      return;
+    }
+    for (const waiter of idleWaiters) {
+      waiter();
+    }
+    idleWaiters.clear();
+  }
+  function reportBackground(input: BackgroundReportInput): void {
+    if (deps.backgroundReport === undefined) {
+      return;
+    }
+    let result: unknown;
+    try {
+      result = deps.backgroundReport(input);
+    } catch (error) {
+      runLogger.warn('background report failed', { error });
+      return;
+    }
+    if (
+      result === null ||
+      typeof result !== 'object' ||
+      typeof (result as { then?: unknown }).then !== 'function'
+    ) {
+      return;
+    }
+    const pending = Promise.resolve(result as PromiseLike<void>).then(
+      () => undefined,
+      (error: unknown) => {
+        runLogger.warn('background report failed', { error });
+      },
+    );
+    pendingBackgroundReports.add(pending);
+    void pending.then(() => {
+      pendingBackgroundReports.delete(pending);
+      notifyIdle();
+    });
+  }
   function haltRun(run: RunRuntime, runId?: string, reason?: string): void {
     run.abort.abort(reason);
     if (run.renewTimer !== null) {
@@ -226,12 +278,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
         byRun.delete(runId);
       }
     }
-    if (active.size === 0) {
-      for (const waiter of idleWaiters) {
-        waiter();
-      }
-      idleWaiters.clear();
-    }
+    notifyIdle();
   }
   function stop(reason?: string): void {
     for (const run of [...active]) {
@@ -416,7 +463,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
           ensureChildRun,
           childAborts,
           backgroundSpawns,
-          backgroundReport: deps.backgroundReport,
+          ...(deps.backgroundReport === undefined ? {} : { backgroundReport: reportBackground }),
         });
       } catch (err) {
         if (
@@ -472,7 +519,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     return backgroundSpawns.listByThread(threadId);
   }
   function whenIdle(): Promise<void> {
-    if (active.size === 0) {
+    if (isIdle()) {
       return Promise.resolve();
     }
     return new Promise((resolve) => {

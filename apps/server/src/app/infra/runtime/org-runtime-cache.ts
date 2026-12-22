@@ -59,10 +59,18 @@ export function storeRuntime(
  * stays open until its active runs finish; it is never force-closed, so an
  * invalidation cannot interrupt a run. New lookups wait for that drain.
  */
-export function releaseRuntime(cache: OrgRuntimeCache, orgId: string): Promise<void> {
+export function releaseRuntime(
+  cache: OrgRuntimeCache,
+  orgId: string,
+  options?: { onDrained?: () => void },
+): Promise<void> {
   const entry = cache.get(orgId);
   if (entry !== undefined) {
-    void drainRuntime(cache, orgId, entry);
+    const draining = drainRuntime(cache, orgId, entry);
+    if (options?.onDrained !== undefined) {
+      const onDrained = options.onDrained;
+      void draining.then(onDrained, onDrained);
+    }
   }
   return Promise.resolve();
 }

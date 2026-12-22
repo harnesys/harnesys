@@ -141,6 +141,7 @@ export interface BackgroundSpawnRegistry {
     run: (signal: AbortSignal) => Promise<SpawnResultItem>;
   }): Promise<BackgroundSpawnHandle>;
   isTracked(runId: string, spawnId: string): boolean;
+  hasRunning(): boolean;
   list(runId: string): BackgroundSpawnHandle[];
   listByThread(threadId: string): BackgroundSpawnHandle[];
   abortRun(runId: string, reason?: unknown): void;

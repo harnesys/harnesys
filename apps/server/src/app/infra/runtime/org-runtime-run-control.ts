@@ -260,14 +260,14 @@ export function emitSpawnFailure(
 }
 
 export interface BackgroundReportDeps extends OrgStoreScope {
-  onQueued?: (threadId: string) => void;
+  onQueued?: (threadId: string) => void | Promise<void>;
   onSpawnFailed?: (failure: BackgroundSpawnFailure) => void;
   logger?: Logger;
 }
 
 export function createBackgroundReportFn(
   deps: BackgroundReportDeps,
-): (input: BackgroundReportEnqueueInput) => void {
+): (input: BackgroundReportEnqueueInput) => Promise<void> {
   return (input) => {
     if (input.error !== undefined && input.error.code !== 'spawn_aborted') {
       deps.onSpawnFailed?.({
@@ -277,14 +277,16 @@ export function createBackgroundReportFn(
         message: input.error.message,
       });
     }
-    void enqueueThreadMessage(deps.transactions, deps.persistence, deps.orgId, {
+    return enqueueThreadMessage(deps.transactions, deps.persistence, deps.orgId, {
       threadId: input.threadId,
       text: backgroundReportTextOf(input),
       origin: BACKGROUND_AGENT_ORIGIN,
       targetAgentIds: [input.parentAgentId],
       clientEventId: backgroundReportClientEventId(input.spawnId),
     })
-      .then(() => deps.onQueued?.(input.threadId))
+      .then(async () => {
+        await deps.onQueued?.(input.threadId);
+      })
       .catch((error: unknown) => {
         deps.logger?.child('background-report').warn(
           {

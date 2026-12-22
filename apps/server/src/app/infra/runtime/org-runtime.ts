@@ -70,7 +70,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   );
   const { runEvents, runLifecycle, checkpoints, reconcileApprovals, shouldReap } = stores;
   const checkpointSink = new PendingCheckpointSink(checkpoints);
-  const resumedRuns = await recoverOrphanedRuns({
+  await recoverOrphanedRuns({
     session,
     orgId: deps.orgId,
     lifecycle: runLifecycle,
@@ -143,8 +143,12 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     logger: CONSOLE_LOGGER,
     backgroundReport: createBackgroundReportFn({
       ...storeScope,
-      onQueued: (threadId) =>
-        drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), threadId),
+      onQueued: async (threadId) => {
+        const result = await drainMessageQueue(threadId);
+        if (result.status === 'busy') {
+          claimer?.kick();
+        }
+      },
       onSpawnFailed: (failure) => emitSpawnFailure(deps.threadEvents, deps.orgId, failure),
       logger: deps.logger,
     }),
@@ -219,9 +223,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     },
     shouldReap,
   });
-  if (resumedRuns > 0) {
-    claimer.kick();
-  }
+  claimer.kick();
 
   const runtime: RuntimeHandle = await createRuntime({
     models: modelsPort,

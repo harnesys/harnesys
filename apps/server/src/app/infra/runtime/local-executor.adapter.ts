@@ -83,7 +83,6 @@ import { runtimeMcpManageOf } from './org-mcp-runtime-manage.ts';
 import { openOrgRuntime } from './org-runtime.ts';
 import type { OrgRuntime } from './org-runtime.types.ts';
 import {
-  drainRuntimes,
   type OrgRuntimeCache,
   registerRuntimeTeardown,
   runtimeUseOf,
@@ -184,7 +183,7 @@ export class LocalExecutorAdapter
       logger: this.log,
     });
   };
-  onModuleDestroy = (): Promise<void> => drainRuntimes(this.runtimes);
+  onModuleDestroy = (): Promise<void> => this.disposeRuntimes();
   protected async ensure(orgId: string): Promise<OrgRuntime> {
     for (;;) {
       const revision = this.packRegistry.revision();
