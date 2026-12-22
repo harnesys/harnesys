@@ -149,7 +149,14 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
       origin: 'user',
       ...(input.orgId === undefined ? {} : { orgId: input.orgId }),
       ...(input.target === undefined ? {} : { process: input.target }),
-      ...(resolution === undefined ? {} : { env: { PATH: resolution.pathEnv } }),
+      ...(resolution === undefined
+        ? {}
+        : {
+            env: {
+              PATH: resolution.pathEnv,
+              ...(resolution.shell === undefined ? {} : { SHELL: resolution.shell }),
+            },
+          }),
     });
     const hostId = resolveHostId(input);
     const meta: SessionMeta = {

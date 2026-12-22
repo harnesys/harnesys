@@ -75,6 +75,7 @@ import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-re
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
+import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
 import { LocalExecutorRuntimeTail } from './local-executor-runtime-tail.ts';
@@ -94,7 +95,6 @@ import { OrgDirectoryPort } from './packs/org-directory.port.ts';
 import { packToolsDeps } from './packs/pack-tools-deps.ts';
 import { threadAuthoringDeps } from './packs/thread-authoring.holder.ts';
 import { recoverOrphanedRunsOnBoot } from './recover-orphaned-runs-on-boot.ts';
-
 @Injectable()
 export class LocalExecutorAdapter
   extends LocalExecutorRuntimeTail
@@ -138,6 +138,7 @@ export class LocalExecutorAdapter
     private readonly threadEvents: ThreadEventsPort,
     private readonly deskEvents: DeskEventsPort,
     private readonly terminalSessions: TerminalSessionsPort,
+    private readonly toolchain: ToolchainPort,
     private readonly triggerInstances: TriggerInstanceRepositoryPort,
     private readonly automations: AutomationAdminPort,
     private readonly knowledgeSearch: KnowledgeSearchPort,
@@ -268,6 +269,7 @@ export class LocalExecutorAdapter
       threadEvents: this.threadEvents,
       deskEvents: this.deskEvents,
       terminalSessions: this.terminalSessions,
+      toolchain: this.toolchain,
       hostConnections: this.hostConnections,
       sshMaster: this.sshMaster,
       triggerInstances: this.triggerInstances,

@@ -89,6 +89,7 @@ import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-re
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
+import type { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { DelegatedApprovalHub } from './delegated-approval-hub.ts';
 import type { ModelCatalog } from './model-catalog.ts';
@@ -206,6 +207,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   threadEvents?: ThreadEventsPort;
   deskEvents?: DeskEventsPort;
   terminalSessions?: TerminalSessionsPort;
+  toolchain?: ToolchainPort;
   hostConnections?: HostConnectionRepositoryPort;
   sshMaster?: SshMasterPort;
   triggerInstances?: TriggerInstanceRepositoryPort;

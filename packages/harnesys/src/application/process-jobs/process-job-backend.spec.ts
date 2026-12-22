@@ -3,6 +3,7 @@ import type { ProcessJobTarget } from '../../domain/process-job.ts';
 import { shell } from '../../packs/shell/shell.ts';
 import { dockerProcessArgs } from './docker-process-backend.ts';
 import type { ProcessSpawnBackend } from './process-job-backend.ts';
+import { commandShell } from './process-job-backend.ts';
 import { createProcessJobRegistry } from './process-job-registry.ts';
 
 test('dockerProcessArgs builds exec argv with user and pidfile shim', () => {
@@ -54,15 +55,39 @@ test('registry routes start and kill through backend for container target', () =
 });
 
 test('shell description interpolates the configured timeout default and conditional reporting', () => {
-  const def = shell({ timeout: 45000 }, { reportJobExit: () => {} });
+  const def = shell(
+    { timeout: 45000 },
+    { jobs: createProcessJobRegistry(), reportJobExit: () => {} },
+  );
   expect(def.description).toContain('default 45000 ms');
-  expect(def.description).toContain('600000 ms');
-  expect(def.description).toContain('reports its exit into this thread');
+  expect(def.description).toContain('max 600000');
+  expect(def.description).toContain('report their exit, with an output tail');
+  expect(def.description).toContain('organization Toolchain Shell');
+  expect(def.description).toContain('Stopping a job with action kill does not send an exit report');
+  expect(def.description).toContain('check $0 and its version');
+  expect(def.description).toContain('on Windows');
+  expect(def.description).not.toContain('macOS');
+  expect(def.description).toContain('job_id');
+  expect(def.description).toContain('Limit output inside commands');
+  expect(def.description).toContain('outputFile');
+  expect(def.description).toContain('fresh non-interactive shell');
+  expect(def.description).toContain('no set -e by default');
+  expect(def.description).toContain("only the shell's own built-in aliases remain");
+  expect(def.description).toContain('becomes the last command');
+  expect(def.description).toContain('relative ordering between the two streams is not guaranteed');
+  expect(def.description).toContain('sharing one tool-output budget');
+  expect(def.description).toContain('Provide exactly one of command or job_id + action');
+  expect(def.description).toContain('serialized tool result');
+  expect(def.description).toContain('Output streams as plain text');
+  for (const forbidden of ['terminal_read', 'terminal_kill', 'read_file', 'grep', 'glob']) {
+    expect(def.description).not.toContain(forbidden);
+  }
   const timeout = def.input.properties?.timeout_ms?.description as string;
   expect(timeout).toContain('default 45000');
   expect(def.input.properties?.open_in_terminal?.description).toContain('login rc files');
+  expect(def.input.properties?.job_id?.description).toContain('organization');
   const bare = shell();
-  expect(bare.description).not.toContain('reports its exit into this thread');
+  expect(bare.description).not.toContain('reports its exit');
 });
 
 test('shell pack rejects open_in_terminal in container mode', async () => {
@@ -79,4 +104,12 @@ test('shell pack rejects open_in_terminal in container mode', async () => {
   expect(result.error).toBe(
     'container mode does not support open_in_terminal (host profile required)',
   );
+});
+
+test('commandShell uses SHELL from the run environment before bash on PATH', () => {
+  if (process.platform === 'win32') {
+    return;
+  }
+  const shell = commandShell({ SHELL: '/bin/sh', PATH: '/nonexistent-dir' });
+  expect(shell).toBe('/bin/sh');
 });

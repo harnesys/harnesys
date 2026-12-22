@@ -34,6 +34,7 @@ import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import type { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { HostConnectionRepositoryAdapter } from '../hosts/host-connection-repository.adapter.ts';
 import { NodeRepositoryAdapter } from '../org-sqlite/node-repository.adapter.ts';
 import { RepositoryWorktreeAdapter } from '../org-sqlite/repository-worktree.adapter.ts';
@@ -79,6 +80,7 @@ export interface WorkExecutorDeps {
   plugins?: OrgPluginRuntimeSource;
   sourceSkills?: SourceSkillsPort;
   orgSettings?: OrgSettingsPort;
+  toolchain?: ToolchainPort;
   issueTracker?: IssueTrackerPort;
   boardWatchdog?: BoardWatchdogPort;
   directory?: DirectoryPort;

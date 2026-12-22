@@ -166,6 +166,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       ...targetHookReport({ deps, events: ctx.events }),
       ...contentGuard,
       binDirs: plugin.view.binDirsFor(agentDef),
+      ...toolchainRunEnv(deps),
       scope,
       fileAccess,
       delegatedAccessFor,
@@ -187,6 +188,20 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       contextEntries: prepared.contextEntries,
     };
     return target;
+  };
+}
+
+function toolchainRunEnv(deps: OrgRuntimeDeps): {
+  pathDirs?: string[];
+  env?: Record<string, string>;
+} {
+  if (deps.toolchain === undefined || process.platform === 'win32') {
+    return {};
+  }
+  const resolution = deps.toolchain.resolve(deps.orgId);
+  return {
+    ...(resolution.dirs.length === 0 ? {} : { pathDirs: resolution.dirs }),
+    ...(resolution.shell === undefined ? {} : { env: { SHELL: resolution.shell } }),
   };
 }
 

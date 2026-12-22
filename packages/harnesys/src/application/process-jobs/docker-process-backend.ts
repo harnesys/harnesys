@@ -62,11 +62,11 @@ export const dockerProcessBackend: ProcessSpawnBackend = {
         detached: true,
       },
     );
-    pumpStream(proc.stdout, input.onData);
-    pumpStream(proc.stderr, input.onData);
+    pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout'));
+    pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr'));
     void proc.exited.then((code) => {
       if (code !== null && DOCKER_EXEC_FAILURE_CODES.has(code)) {
-        input.onData(`[harnesys] container exec failed (docker exit ${code})\n`);
+        input.onData(`[harnesys] container exec failed (docker exit ${code})\n`, 'stderr');
       }
       input.onExit(typeof code === 'number' ? code : null);
     });

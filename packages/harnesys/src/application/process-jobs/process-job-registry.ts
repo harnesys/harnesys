@@ -1,3 +1,4 @@
+import { closeSync, mkdirSync, openSync, unlinkSync, writeSync } from 'node:fs';
 import path from 'node:path';
 import type {
   ProcessJobReadResult,
@@ -5,6 +6,7 @@ import type {
   ProcessJobRegistry,
   ProcessJobStartInput,
   ProcessJobStatus,
+  ProcessJobStreams,
   ProcessJobTarget,
 } from '../../domain/process-job.ts';
 import { dockerProcessBackend } from './docker-process-backend.ts';
@@ -13,6 +15,8 @@ import { createSshProcessBackend } from './ssh-process-backend.ts';
 
 const SCROLLBACK_CHARS = 1000000;
 const MAX_RUNNING_PER_CWD = 16;
+const MAX_SETTLED_UNNAMED_PER_ORG = 200;
+const MAX_OUTPUT_FILE_BYTES = 64 * 1024 * 1024;
 type DataListener = (chunk: string) => void;
 type ExitListener = (code: number | null) => void;
 interface LiveJob {
@@ -20,6 +24,15 @@ interface LiveJob {
   proc: Bun.Subprocess;
   terminal: Bun.Terminal | null;
   scrollback: string;
+  stdout: string;
+  stderr: string;
+  stdoutHead: string;
+  stderrHead: string;
+  stdoutTotal: number;
+  stderrTotal: number;
+  outputFd: number | null;
+  outputBytes: number;
+  outputTruncated: boolean;
   totalAppended: number;
   settled: boolean;
   dataListeners: Set<DataListener>;
@@ -32,11 +45,66 @@ function appendScrollback(current: string, chunk: string): string {
   }
   return next.slice(next.length - SCROLLBACK_CHARS);
 }
-function pushChunk(job: LiveJob, chunk: string): void {
+function appendHead(current: string, chunk: string): string {
+  const room = SCROLLBACK_CHARS - current.length;
+  if (room <= 0) {
+    return current;
+  }
+  return chunk.length <= room ? current + chunk : current + chunk.slice(0, room);
+}
+function writeJobOutput(job: LiveJob, chunk: string): void {
+  if (job.outputFd === null || job.outputTruncated) {
+    return;
+  }
+  try {
+    const bytes = Buffer.byteLength(chunk, 'utf8');
+    if (job.outputBytes + bytes > MAX_OUTPUT_FILE_BYTES) {
+      writeSync(
+        job.outputFd,
+        `\n… output truncated after ${job.outputBytes} bytes (limit ${MAX_OUTPUT_FILE_BYTES} bytes) …\n`,
+      );
+      job.outputTruncated = true;
+      return;
+    }
+    writeSync(job.outputFd, chunk);
+    job.outputBytes += bytes;
+  } catch {
+    job.outputFd = null;
+  }
+}
+function closeJobOutput(job: LiveJob): void {
+  if (job.outputFd === null) {
+    return;
+  }
+  try {
+    closeSync(job.outputFd);
+  } catch {}
+  job.outputFd = null;
+}
+function removeJobOutput(job: LiveJob): void {
+  closeJobOutput(job);
+  if (job.record.outputFile === undefined) {
+    return;
+  }
+  try {
+    unlinkSync(job.record.outputFile);
+  } catch {}
+}
+function pushChunk(job: LiveJob, chunk: string, stream: 'stdout' | 'stderr' = 'stdout'): void {
   if (chunk.length === 0) {
     return;
   }
+  writeJobOutput(job, chunk);
   job.scrollback = appendScrollback(job.scrollback, chunk);
+  if (stream === 'stderr') {
+    job.stderr = appendScrollback(job.stderr, chunk);
+    job.stderrHead = appendHead(job.stderrHead, chunk);
+    job.stderrTotal += chunk.length;
+  } else {
+    job.stdout = appendScrollback(job.stdout, chunk);
+    job.stdoutHead = appendHead(job.stdoutHead, chunk);
+    job.stdoutTotal += chunk.length;
+  }
   job.totalAppended += chunk.length;
   for (const listener of job.dataListeners) {
     listener(chunk);
@@ -47,6 +115,7 @@ function settle(job: LiveJob, status: ProcessJobStatus, code: number | null): vo
     return;
   }
   job.settled = true;
+  closeJobOutput(job);
   job.record = { ...job.record, status, exitCode: code };
   for (const listener of job.exitListeners) {
     listener(code);
@@ -93,6 +162,36 @@ export function createProcessJobRegistry(
   function snapshot(record: ProcessJobRecord): ProcessJobRecord {
     return { ...record };
   }
+  function pruneSettled(
+    jobsById: Map<string, LiveJob>,
+    namesById: Map<string, string>,
+    orgId: string | undefined,
+  ): void {
+    const settled: LiveJob[] = [];
+    for (const job of jobsById.values()) {
+      if (job.record.orgId !== orgId || job.record.status === 'running') {
+        continue;
+      }
+      if (job.record.name !== undefined) {
+        continue;
+      }
+      settled.push(job);
+    }
+    if (settled.length <= MAX_SETTLED_UNNAMED_PER_ORG) {
+      return;
+    }
+    settled.sort((a, b) => a.record.createdAt.localeCompare(b.record.createdAt));
+    for (const stale of settled.slice(0, settled.length - MAX_SETTLED_UNNAMED_PER_ORG)) {
+      jobsById.delete(stale.record.id);
+      if (stale.record.name !== undefined) {
+        const key = nameKey(stale.record.orgId, stale.record.name);
+        if (namesById.get(key) === stale.record.id) {
+          namesById.delete(key);
+        }
+      }
+      dispose(stale);
+    }
+  }
   function dispose(job: LiveJob): void {
     try {
       if (job.record.status === 'running') {
@@ -104,6 +203,7 @@ export function createProcessJobRegistry(
         job.terminal.close();
       }
     } catch {}
+    removeJobOutput(job);
     job.dataListeners.clear();
     job.exitListeners.clear();
   }
@@ -120,6 +220,13 @@ export function createProcessJobRegistry(
         }
       }
       const id = crypto.randomUUID();
+      const outputFile =
+        input.outputDir === undefined ? undefined : path.resolve(input.outputDir, `${id}.log`);
+      let outputFd: number | null = null;
+      if (outputFile !== undefined) {
+        mkdirSync(path.dirname(outputFile), { recursive: true });
+        outputFd = openSync(outputFile, 'w');
+      }
       const record: ProcessJobRecord = {
         id,
         cwd,
@@ -129,32 +236,54 @@ export function createProcessJobRegistry(
         status: 'running',
         exitCode: null,
         createdAt: new Date().toISOString(),
+        ...(outputFile === undefined ? {} : { outputFile }),
         ...(input.orgId === undefined ? {} : { orgId: input.orgId }),
         ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+        ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
         ...(input.name === undefined ? {} : { name: input.name }),
         ...(input.origin === undefined ? {} : { origin: input.origin }),
         ...(input.notifyOnExit === true ? { notifyOnExit: true } : {}),
         ...(input.process === undefined ? {} : { target: input.process }),
       };
       let job: LiveJob | undefined;
-      const proc = backendOf(input.process).start({
-        ...input,
-        record,
-        onData: (chunk) => {
-          if (job) {
-            pushChunk(job, chunk);
-          }
-        },
-        onExit: (code) => {
-          if (job) {
-            settle(job, 'exited', code);
-          }
-        },
-      });
+      const cleanupOutput = (): void => {
+        if (outputFd !== null) {
+          try {
+            closeSync(outputFd);
+          } catch {}
+          outputFd = null;
+        }
+        if (outputFile !== undefined) {
+          try {
+            unlinkSync(outputFile);
+          } catch {}
+        }
+      };
+      let proc: Bun.Subprocess;
+      try {
+        proc = backendOf(input.process).start({
+          ...input,
+          record,
+          onData: (chunk, stream) => {
+            if (job) {
+              pushChunk(job, chunk, stream);
+            }
+          },
+          onExit: (code) => {
+            if (job) {
+              settle(job, 'exited', code);
+            }
+          },
+        });
+      } catch (error) {
+        cleanupOutput();
+        throw error;
+      }
       if (input.mode === 'pty' && !proc.terminal) {
         try {
           proc.kill();
         } catch {}
+        cleanupOutput();
         throw new Error('Bun.spawn did not attach a terminal');
       }
       job = {
@@ -162,6 +291,15 @@ export function createProcessJobRegistry(
         proc,
         terminal: proc.terminal ?? null,
         scrollback: '',
+        stdout: '',
+        stderr: '',
+        stdoutHead: '',
+        stderrHead: '',
+        stdoutTotal: 0,
+        stderrTotal: 0,
+        outputFd,
+        outputBytes: 0,
+        outputTruncated: false,
         totalAppended: 0,
         settled: false,
         dataListeners: new Set(),
@@ -171,6 +309,7 @@ export function createProcessJobRegistry(
       if (input.name !== undefined) {
         byName.set(nameKey(input.orgId, input.name), id);
       }
+      pruneSettled(byId, byName, input.orgId);
       return snapshot(job.record);
     },
     get(id): ProcessJobRecord | null {
@@ -219,6 +358,20 @@ export function createProcessJobRegistry(
         text: job.scrollback.slice(since - dropped),
         nextSince: job.totalAppended,
         truncated: false,
+      };
+    },
+    readStreams(id): ProcessJobStreams | null {
+      const job = byId.get(id);
+      if (!job) {
+        return null;
+      }
+      return {
+        stdout: job.stdout,
+        stderr: job.stderr,
+        stdoutHead: job.stdoutHead,
+        stderrHead: job.stderrHead,
+        stdoutTotal: job.stdoutTotal,
+        stderrTotal: job.stderrTotal,
       };
     },
     write(id, data): boolean {

@@ -3,8 +3,6 @@ import type { ProcessJobRecord } from '../../domain/process-job.ts';
 import type { ProcessSpawnBackend } from './process-job-backend.ts';
 import { pumpStream } from './process-job-backend.ts';
 import {
-  argvToShellCommand,
-  escapeShSingleQuoted,
   execArgs,
   masterArgs,
   masterCheckArgs,
@@ -22,14 +20,77 @@ export function defaultSshRuntimeDir(): string {
   return `${home}/run/ssh`;
 }
 
-function masterGuardScript(target: SshEndpointInput, socketPath: string, owned: boolean): string {
-  const check = argvToShellCommand(masterCheckArgs(target, socketPath));
-  if (!owned) {
-    const message = `[harnesys] ssh control socket is not alive for ${target.host}\n`;
-    return `if ! ${check} >/dev/null 2>&1; then printf '%s' ${escapeShSingleQuoted(message)} >&2; exit 255; fi`;
+function decodeOutput(data: unknown): string {
+  if (typeof data === 'string') {
+    return data;
   }
-  const start = argvToShellCommand(masterArgs(target, socketPath));
-  return `if ! ${check} >/dev/null 2>&1; then status=0; out=$(${start} 2>&1) || status=$?; if [ "$status" -ne 0 ]; then if ! ${check} >/dev/null 2>&1; then printf '%s\\n' "$out" >&2; exit "$status"; fi; fi; fi`;
+  if (data instanceof Uint8Array) {
+    return new TextDecoder().decode(data);
+  }
+  return '';
+}
+
+function remoteEnvOf(env: Record<string, string> | undefined): Record<string, string> | undefined {
+  if (env === undefined) {
+    return undefined;
+  }
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(env)) {
+    // Local PATH/SHELL describe the Harnesys host, not the remote machine.
+    if (key === 'PATH' || key === 'SHELL') {
+      continue;
+    }
+    out[key] = value;
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
+function ensureMasterSync(target: SshEndpointInput, socketPath: string, owned: boolean): void {
+  const check = Bun.spawnSync(masterCheckArgs(target, socketPath), {
+    stdout: 'ignore',
+    stderr: 'pipe',
+  });
+  if (check.exitCode === 0) {
+    return;
+  }
+  if (!owned) {
+    const detail = decodeOutput(check.stderr).trim();
+    throw new Error(
+      `[harnesys] ssh control socket is not alive for ${target.host}${detail.length > 0 ? `: ${detail}` : ''}`,
+    );
+  }
+  const start = Bun.spawnSync(masterArgs(target, socketPath), {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (start.exitCode === 0) {
+    return;
+  }
+  const recheck = Bun.spawnSync(masterCheckArgs(target, socketPath), {
+    stdout: 'ignore',
+    stderr: 'pipe',
+  });
+  if (recheck.exitCode === 0) {
+    return;
+  }
+  const detail =
+    decodeOutput(start.stderr).trim() || decodeOutput(recheck.stderr).trim() || 'ssh master failed';
+  throw new Error(`[harnesys] ssh master failed for ${target.host}: ${detail}`);
+}
+
+function spawnSsh(args: string[], cwd?: string): Bun.Subprocess<'pipe', 'pipe', 'pipe'> {
+  try {
+    return Bun.spawn(args, {
+      ...(cwd === undefined ? {} : { cwd }),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      stdin: 'pipe',
+      detached: true,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`ssh could not start: ${message}`);
+  }
 }
 
 export function createSshProcessBackend(
@@ -43,24 +104,26 @@ export function createSshProcessBackend(
         throw new Error('ssh backend requires an ssh target');
       }
       const socketPath = target.controlPath ?? sshSocketPath(runtimeDir, target);
-      const guard = masterGuardScript(target, socketPath, target.controlPath === undefined);
+      ensureMasterSync(target, socketPath, target.controlPath === undefined);
+      const env = remoteEnvOf(input.env);
       if (input.mode === 'pty') {
-        const script = `${guard}; exec ${argvToShellCommand(
-          ptyExecArgs({
-            target,
-            socketPath,
-            command: input.command,
-            env: input.env,
-          }),
-        )}`;
-        return Bun.spawn(['/bin/sh', '-c', script], {
+        const args = ptyExecArgs({
+          target,
+          socketPath,
+          command: input.command,
+          ...(env === undefined ? {} : { env }),
+        });
+        return Bun.spawn(args, {
           env: { ...process.env, ...input.env },
           terminal: {
             cols: input.cols ?? 80,
             rows: input.rows ?? 24,
             name: 'xterm-256color',
             data: (_terminal, data) => {
-              input.onData(typeof data === 'string' ? data : new TextDecoder().decode(data));
+              input.onData(
+                typeof data === 'string' ? data : new TextDecoder().decode(data),
+                'stdout',
+              );
             },
           },
           onExit: (_subprocess, exitCode) => {
@@ -68,27 +131,19 @@ export function createSshProcessBackend(
           },
         });
       }
-      const script = `${guard}; exec ${argvToShellCommand(
-        execArgs({
-          target,
-          socketPath,
-          command: input.command,
-          jobId: input.record.id,
-          env: input.env,
-        }),
-      )}`;
-      const proc = Bun.spawn(['/bin/sh', '-c', script], {
-        cwd: input.record.cwd,
-        stdout: 'pipe',
-        stderr: 'pipe',
-        stdin: 'pipe',
-        detached: true,
+      const args = execArgs({
+        target,
+        socketPath,
+        command: input.command,
+        jobId: input.record.id,
+        ...(env === undefined ? {} : { env }),
       });
-      pumpStream(proc.stdout, input.onData);
-      pumpStream(proc.stderr, input.onData);
+      const proc = spawnSsh(args, input.record.cwd);
+      pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout'));
+      pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr'));
       void proc.exited.then((code) => {
         if (code === 255) {
-          input.onData(`[harnesys] ssh exec failed (ssh exit ${255})\n`);
+          input.onData(`[harnesys] ssh exec failed (ssh exit 255)\n`, 'stderr');
         }
         input.onExit(typeof code === 'number' ? code : null);
       });

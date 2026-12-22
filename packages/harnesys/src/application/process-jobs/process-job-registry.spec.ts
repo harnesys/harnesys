@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { createProcessJobRegistry } from './process-job-registry.ts';
 
 describe('process job registry named sessions', () => {
@@ -102,5 +105,26 @@ describe('process job registry named sessions', () => {
     });
     expect(record.origin).toBe('user');
     expect(record.threadId).toBe('thr-1');
+  });
+});
+
+describe('process job output files', () => {
+  test('streams combined output to outputDir/<id>.log and removes it on delete', async () => {
+    const registry = createProcessJobRegistry();
+    const outputDir = path.join(mkdtempSync(path.join(tmpdir(), 'harnesys-jobs-')), 'tool-outputs');
+    const record = registry.start({
+      cwd: tmpdir(),
+      command: "printf 'hello\\n'; printf 'err\\n' >&2; sleep 0.1",
+      mode: 'pipes',
+      orgId: 'org-1',
+      outputDir,
+    });
+    expect(record.outputFile).toBe(path.join(outputDir, `${record.id}.log`));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(readFileSync(record.outputFile ?? '', 'utf8')).toContain('hello');
+    expect(readFileSync(record.outputFile ?? '', 'utf8')).toContain('err');
+    expect(existsSync(record.outputFile ?? '')).toBe(true);
+    expect(registry.delete(record.id)).toBe(true);
+    expect(existsSync(record.outputFile ?? '')).toBe(false);
   });
 });

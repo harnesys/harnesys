@@ -75,6 +75,8 @@ export interface RunTargetOpts {
   hookReport?: (report: HookRunReport) => void;
   contentGuard?: ContentGuardPort;
   binDirs?: string[];
+  pathDirs?: string[];
+  env?: Record<string, string>;
   channelNote?: string;
   channelFacts?: string;
   contextNote?: string;

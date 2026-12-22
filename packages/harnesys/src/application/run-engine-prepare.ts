@@ -1,3 +1,4 @@
+import { delimiter } from 'node:path';
 import type { MessageQuote } from '@harnesys/contracts';
 
 import type { Attachment } from '../domain/attachment.ts';
@@ -31,8 +32,14 @@ interface HitlAnswer {
   rejected?: boolean;
   note?: string;
 }
-function composeRunEnv(binDirs: string[] | undefined): Record<string, string> | undefined {
-  if (binDirs === undefined || binDirs.length === 0) {
+function composeRunEnv(
+  binDirs: string[] | undefined,
+  pathDirs: string[] | undefined,
+  extraEnv: Record<string, string> | undefined,
+): Record<string, string> | undefined {
+  const hasPathDirs = (binDirs?.length ?? 0) + (pathDirs?.length ?? 0) > 0;
+  const hasExtra = extraEnv !== undefined && Object.keys(extraEnv).length > 0;
+  if (!hasPathDirs && !hasExtra) {
     return undefined;
   }
   const env: Record<string, string> = {};
@@ -41,8 +48,25 @@ function composeRunEnv(binDirs: string[] | undefined): Record<string, string> | 
       env[key] = value;
     }
   }
-  const processPath = env.PATH ?? '';
-  env.PATH = [...binDirs, processPath].filter((part) => part !== '').join(':');
+  if (hasPathDirs) {
+    const seen = new Set<string>();
+    const dirs: string[] = [];
+    for (const dir of [
+      ...(binDirs ?? []),
+      ...(pathDirs ?? []),
+      ...(env.PATH ?? '').split(delimiter),
+    ]) {
+      if (dir === '' || seen.has(dir)) {
+        continue;
+      }
+      seen.add(dir);
+      dirs.push(dir);
+    }
+    env.PATH = dirs.join(delimiter);
+  }
+  if (extraEnv !== undefined) {
+    Object.assign(env, extraEnv);
+  }
   return env;
 }
 function hookEnvBase(runEnv: Record<string, string> | undefined): Record<string, string> {
@@ -151,7 +175,7 @@ export async function prepareExecuteGraphOpts(
   }
   bindCapabilitySetTools(agent, capabilitySet, runRegistry, opts.skills ?? deps.skills);
   const cwd = opts.paths?.cwd ?? '';
-  const runEnv = composeRunEnv(opts.binDirs);
+  const runEnv = composeRunEnv(opts.binDirs, opts.pathDirs, opts.env);
   const record = await deps.lifecycle.get(runId);
   const graphOpts: GraphOpts = {
     agent,

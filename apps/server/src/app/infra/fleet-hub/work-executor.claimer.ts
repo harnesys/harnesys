@@ -54,6 +54,8 @@ interface PlacedClaimerInput {
   delegatedAccessFor?: DelegatedAccessResolver;
   notes?: LlmNoteProvider[];
   process?: ProcessJobTarget;
+  pathDirs?: string[];
+  env?: Record<string, string>;
 }
 
 export interface PlacedRunStack {
@@ -137,6 +139,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     ...(delegatedAccessFor !== undefined ? { delegatedAccessFor } : {}),
     ...(notes.length > 0 ? { notes } : {}),
     ...(input.process !== undefined ? { process: input.process } : {}),
+    ...toolchainPlacedEnv(deps, input.orgId),
   });
   const createRt = deps.createRuntimeImpl ?? createRuntime;
   const runtime = await createRt({
@@ -180,6 +183,45 @@ function placedCapabilitySet(
   return identity.capabilitySet;
 }
 
+function toolchainPlacedEnv(
+  deps: WorkExecutorDeps,
+  orgId: string,
+): { pathDirs?: string[]; env?: Record<string, string> } {
+  if (deps.toolchain === undefined || process.platform === 'win32') {
+    return {};
+  }
+  const resolution = deps.toolchain.resolve(orgId);
+  return {
+    ...(resolution.dirs.length === 0 ? {} : { pathDirs: resolution.dirs }),
+    ...(resolution.shell === undefined ? {} : { env: { SHELL: resolution.shell } }),
+  };
+}
+
+function placedTargetOf(input: PlacedClaimerInput) {
+  return {
+    state: input.state,
+    agent: input.agentDef,
+    permissions: input.permissions,
+    paths: input.paths,
+    packs: input.packRegistrations,
+    ...(input.skills !== undefined ? { skills: input.skills } : {}),
+    ...(input.plugin !== undefined
+      ? {
+          hooks: input.plugin.view.hooksFor(input.agentDef, input.cwd),
+          binDirs: input.plugin.view.binDirsFor(input.agentDef),
+        }
+      : {}),
+    scope: input.scope,
+    capabilitySet: input.capabilitySet,
+    ...(input.fileAccess ? { fileAccess: input.fileAccess } : {}),
+    ...(input.delegatedAccessFor ? { delegatedAccessFor: input.delegatedAccessFor } : {}),
+    ...(input.notes !== undefined ? { notes: input.notes } : {}),
+    ...(input.process ? { process: input.process } : {}),
+    ...(input.pathDirs === undefined ? {} : { pathDirs: input.pathDirs }),
+    ...(input.env === undefined ? {} : { env: input.env }),
+  };
+}
+
 function createPlacedClaimer(input: PlacedClaimerInput): RunClaimer {
   return createRunClaimer({
     lifecycle: input.lifecycle,
@@ -188,26 +230,7 @@ function createPlacedClaimer(input: PlacedClaimerInput): RunClaimer {
     withScope: (target, execute) =>
       runInHostToolScope((target.scope as CapabilityScope | undefined) ?? input.scope, execute),
     targets: {
-      resolve: async () => ({
-        state: input.state,
-        agent: input.agentDef,
-        permissions: input.permissions,
-        paths: input.paths,
-        packs: input.packRegistrations,
-        ...(input.skills !== undefined ? { skills: input.skills } : {}),
-        ...(input.plugin !== undefined
-          ? {
-              hooks: input.plugin.view.hooksFor(input.agentDef, input.cwd),
-              binDirs: input.plugin.view.binDirsFor(input.agentDef),
-            }
-          : {}),
-        scope: input.scope,
-        capabilitySet: input.capabilitySet,
-        ...(input.fileAccess ? { fileAccess: input.fileAccess } : {}),
-        ...(input.delegatedAccessFor ? { delegatedAccessFor: input.delegatedAccessFor } : {}),
-        ...(input.notes !== undefined ? { notes: input.notes } : {}),
-        ...(input.process ? { process: input.process } : {}),
-      }),
+      resolve: async () => placedTargetOf(input),
     },
   });
 }

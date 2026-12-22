@@ -13,6 +13,7 @@ import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
 import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
+import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { registerOrgTeardownHook } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { OrgDirectoryPort } from '../runtime/packs/org-directory.port.ts';
@@ -78,6 +79,7 @@ export class WorkerWorkExecutor {
     private readonly modelGateFactory: ModelGateFactoryPort,
     private readonly directory: OrgDirectoryPort,
     private readonly inbox: InboxToolPort,
+    private readonly toolchain: ToolchainPort,
     logger: Logger,
   ) {
     this.log = logger.child('worker-work-executor');
@@ -211,6 +213,7 @@ export class WorkerWorkExecutor {
       plugins: this.plugins,
       sourceSkills: this.sourceSkills,
       orgSettings,
+      toolchain: this.toolchain,
       directory: this.directory,
       inbox: this.inbox,
       issueTracker: tracker,

@@ -1,8 +1,12 @@
-import { existsSync } from 'node:fs';
+import { accessSync, existsSync, constants as fsConstants } from 'node:fs';
+import path from 'node:path';
 import type { ProcessJobRecord, ProcessJobStartInput } from '../../domain/process-job.ts';
-export interface ProcessSpawnBackendStartInput extends ProcessJobStartInput {
+export interface ProcessPipesInput {
+  onStderr?: (chunk: string) => void;
+}
+export interface ProcessSpawnBackendStartInput extends ProcessJobStartInput, ProcessPipesInput {
   record: ProcessJobRecord;
-  onData: (chunk: string) => void;
+  onData: (chunk: string, stream?: 'stdout' | 'stderr') => void;
   onExit: (code: number | null) => void;
 }
 export interface ProcessSpawnBackend {
@@ -12,10 +16,53 @@ export interface ProcessSpawnBackend {
 const UNIX_SHELL_CANDIDATES = ['/bin/zsh', '/usr/bin/zsh', '/bin/bash', '/usr/bin/bash', '/bin/sh'];
 const BASH_CANDIDATES = ['/bin/bash', '/usr/bin/bash', '/usr/local/bin/bash'];
 
+function isExecutableFile(candidate: string): boolean {
+  try {
+    accessSync(candidate, fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function findOnPath(name: string, pathEnv: string | undefined): string | undefined {
+  if (pathEnv === undefined) {
+    return Bun.which(name) ?? undefined;
+  }
+  const names =
+    process.platform === 'win32'
+      ? [name, ...['.exe', '.cmd', '.bat'].map((ext) => `${name}${ext}`)]
+      : [name];
+  for (const dir of pathEnv.split(path.delimiter)) {
+    if (dir === '') {
+      continue;
+    }
+    for (const candidateName of names) {
+      const candidate = path.join(dir, candidateName);
+      if (isExecutableFile(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return undefined;
+}
+function isPowerShell(shell: string): boolean {
+  const base = path.basename(shell).toLowerCase();
+  return base.startsWith('pwsh') || base.startsWith('powershell');
+}
+function isCmd(shell: string): boolean {
+  const base = path.basename(shell).toLowerCase();
+  return base === 'cmd' || base === 'cmd.exe';
+}
+function windowsPowerShell(): string {
+  return Bun.which('pwsh') ?? Bun.which('powershell.exe') ?? 'powershell.exe';
+}
 export function defaultShell(): string {
   if (process.platform === 'win32') {
-    const fromEnv = process.env.SHELL?.trim() ?? process.env.COMSPEC?.trim();
-    return fromEnv && existsSync(fromEnv) ? fromEnv : 'powershell.exe';
+    const fromEnv = process.env.SHELL?.trim();
+    if (fromEnv && existsSync(fromEnv)) {
+      return fromEnv;
+    }
+    return windowsPowerShell();
   }
   const fromEnv = process.env.SHELL?.trim();
   if (fromEnv && existsSync(fromEnv)) {
@@ -23,10 +70,16 @@ export function defaultShell(): string {
   }
   return UNIX_SHELL_CANDIDATES.find((candidate) => existsSync(candidate)) ?? 'sh';
 }
-
-export function commandShell(): string {
+export function commandShell(env?: Record<string, string>): string {
   if (process.platform === 'win32') {
-    return defaultShell();
+    return windowsPowerShell();
+  }
+  const fromEnv = env?.SHELL?.trim();
+  if (fromEnv !== undefined && fromEnv.length > 0 && existsSync(fromEnv)) {
+    return fromEnv;
+  }
+  if (env?.PATH !== undefined) {
+    return findOnPath('bash', env.PATH) ?? defaultShell();
   }
   return (
     Bun.which('bash') ??
@@ -34,7 +87,46 @@ export function commandShell(): string {
     defaultShell()
   );
 }
-function killProcessGroup(pid: number): void {
+export function shellCommandArgs(shell: string, command: string): string[] {
+  if (isPowerShell(shell)) {
+    return [shell, '-NoLogo', '-NoProfile', '-NonInteractive', '-Command', command];
+  }
+  if (isCmd(shell)) {
+    return [shell, '/d', '/s', '/c', command];
+  }
+  return [shell, '-c', command];
+}
+function shellPtyArgs(shell: string, command: string): string[] {
+  const interactive = command.length === 0 || command === shell;
+  if (process.platform === 'win32') {
+    if (isPowerShell(shell)) {
+      return interactive
+        ? [shell, '-NoLogo', '-NoProfile']
+        : [shell, '-NoLogo', '-NoProfile', '-Command', command];
+    }
+    if (isCmd(shell)) {
+      return interactive ? [shell] : [shell, '/d', '/s', '/c', command];
+    }
+    const base = path.basename(shell).toLowerCase();
+    if (base === 'bash' || base === 'sh' || base === 'zsh') {
+      return interactive ? [shell, '-l'] : [shell, '-l', '-c', command];
+    }
+    return [shell, '-c', command];
+  }
+  return interactive ? [shell, '-l'] : [shell, '-l', '-c', command];
+}
+export function killProcessGroup(pid: number): void {
+  if (process.platform === 'win32') {
+    try {
+      Bun.spawnSync(['taskkill', '/PID', String(pid), '/T', '/F'], {
+        stdout: 'ignore',
+        stderr: 'ignore',
+      });
+      return;
+    } catch {
+      // fall through to process.kill
+    }
+  }
   try {
     process.kill(-pid, 'SIGKILL');
   } catch {
@@ -66,7 +158,7 @@ export function pumpStream(
         }
       }
       const rest = decoder.decode();
-      if (rest) {
+      if (rest.length > 0) {
         onChunk(rest);
       }
     } catch {
@@ -83,15 +175,8 @@ function decodeTerminalData(data: string | Uint8Array): string {
   return new TextDecoder().decode(data);
 }
 function spawnHostPty(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
-  const shell = defaultShell();
-  let argv: string[];
-  if (process.platform === 'win32') {
-    argv = [shell];
-  } else if (!input.command || input.command === shell) {
-    argv = [shell, '-l'];
-  } else {
-    argv = [shell, '-l', '-c', input.command];
-  }
+  const shell = input.env?.SHELL?.trim() || defaultShell();
+  const argv = shellPtyArgs(shell, input.command);
   return Bun.spawn(argv, {
     cwd: input.record.cwd,
     env: {
@@ -105,7 +190,7 @@ function spawnHostPty(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
       rows: input.rows ?? 24,
       name: 'xterm-256color',
       data: (_terminal, data) => {
-        input.onData(decodeTerminalData(data));
+        input.onData(decodeTerminalData(data), 'stdout');
       },
     },
     onExit: (_subprocess, exitCode) => {
@@ -114,7 +199,8 @@ function spawnHostPty(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
   });
 }
 function spawnHostPipes(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
-  const proc = Bun.spawn([commandShell(), '-c', input.command], {
+  const shell = commandShell(input.env);
+  const proc = Bun.spawn(shellCommandArgs(shell, input.command), {
     cwd: input.record.cwd,
     env: {
       ...process.env,
@@ -125,8 +211,8 @@ function spawnHostPipes(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
     stdin: 'pipe',
     detached: true,
   });
-  pumpStream(proc.stdout, input.onData);
-  pumpStream(proc.stderr, input.onData);
+  pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout'));
+  pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr'));
   void proc.exited.then((code) => {
     input.onExit(typeof code === 'number' ? code : null);
   });

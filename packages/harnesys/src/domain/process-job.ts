@@ -30,8 +30,10 @@ export interface ProcessJobRecord {
   status: ProcessJobStatus;
   exitCode: number | null;
   createdAt: string;
+  outputFile?: string;
   orgId?: string;
   threadId?: string;
+  agentId?: string;
   name?: string;
   origin?: ProcessJobOrigin;
   /** True when the job's exit is reported back into its thread and may wake a new run. */
@@ -43,6 +45,17 @@ export interface ProcessJobReadResult {
   nextSince: number;
   truncated: boolean;
 }
+export interface ProcessJobStreams {
+  /** Last up to the in-memory scrollback cap chars of stdout (full stream when it fits). */
+  stdout: string;
+  stderr: string;
+  /** First chars of the stream when it exceeded the in-memory scrollback buffer. */
+  stdoutHead?: string;
+  stderrHead?: string;
+  /** Total chars written to each stream; may exceed the retained buffers. */
+  stdoutTotal?: number;
+  stderrTotal?: number;
+}
 export interface ProcessJobStartInput {
   cwd: string;
   command: string;
@@ -50,10 +63,12 @@ export interface ProcessJobStartInput {
   title?: string;
   orgId?: string;
   threadId?: string;
+  agentId?: string;
   name?: string;
   origin?: ProcessJobOrigin;
   /** True when the job's exit is reported back into its thread and may wake a new run. */
   notifyOnExit?: boolean;
+  outputDir?: string;
   env?: Record<string, string>;
   cols?: number;
   rows?: number;
@@ -75,6 +90,8 @@ export interface ProcessJobRegistry {
       since?: number;
     },
   ): ProcessJobReadResult | null;
+  /** Separate stdout/stderr buffers (PTY output is stdout). Optional for lightweight fakes. */
+  readStreams?(id: string): ProcessJobStreams | null;
   write(id: string, data: string): boolean;
   rename(id: string, name: string): boolean;
   resize(id: string, cols: number, rows: number): boolean;

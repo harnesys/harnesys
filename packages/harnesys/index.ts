@@ -656,6 +656,7 @@ export type {
   ProcessJobRegistry,
   ProcessJobStartInput,
   ProcessJobStatus,
+  ProcessJobStreams,
   ProcessJobTarget,
 } from './src/domain/process-job.ts';
 export {
