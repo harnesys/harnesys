@@ -1,5 +1,11 @@
 import { cpus } from 'node:os';
+import {
+  computeWorkingTreeImpact,
+  readWorkingTreeChanges,
+  type WorkingTreeChanges,
+} from '../impact/impact-diff-core.ts';
 import { repoRoot } from '../impact/impact-workspace.ts';
+import { selectAffectedGates } from './gate-affected.ts';
 import { buildGateCatalog } from './gate-catalog.ts';
 import {
   createFileHasher,
@@ -31,6 +37,7 @@ interface CliOptions {
   readonly force: boolean;
   readonly noCache: boolean;
   readonly includeOptional: boolean;
+  readonly affected: boolean;
   readonly verbose: boolean;
   readonly plain: boolean;
   readonly keepGoing: boolean;
@@ -47,6 +54,7 @@ selection:
   --only <selectors>    run only matching gates (id, group, or glob), repeatable/comma-separated
   --skip <selectors>    skip matching gates for this run, repeatable/comma-separated
   --include-optional    also select optional gates (e2e, extra checkers)
+  --affected, --impact  only gates reachable from uncommitted changes via impact radius
   --force, --all        rerun selected gates even when cached as fresh
   --no-cache, --fresh   neither read nor write cached results (runs all selected)
   --jobs <n>, -j <n>    parallel gate processes (default ${Math.max(1, Math.min(4, cpus().length))})
@@ -60,6 +68,7 @@ examples:
   bun run gates
   bun run gates --only typecheck:apps/server,test:server/application/issues
   bun run gates --skip lint:apps/webui
+  bun run gates --affected
   bun run gates --force
   bun run gates status
   bun run gates reset
@@ -70,6 +79,10 @@ behavior:
   import closure, so a fix in an unrelated area does not invalidate them.
   On the first failure gates stop immediately, running gates are interrupted,
   and the failing gate's error output plus the exact rerun command are shown.
+  With --affected, git diff HEAD + untracked files drive scripts/impact:
+  only gates whose inputs or impacted specs are in the change radius run,
+  and test groups are narrowed to the affected spec files (their cached
+  fingerprint is narrowed too, so a later full run still executes all specs).
   State is stored in .cache/gates/state.json (gitignored).`;
 
 const defaultJobs = (): number => Math.max(1, Math.min(4, cpus().length));
@@ -81,6 +94,7 @@ export const parseCliArgs = (argv: readonly string[]): CliOptions => {
   let force = false;
   let noCache = false;
   let includeOptional = false;
+  let affected = false;
   let verbose = false;
   let plain = false;
   let keepGoing = false;
@@ -126,6 +140,10 @@ export const parseCliArgs = (argv: readonly string[]): CliOptions => {
     }
     if (arg === '--include-optional') {
       includeOptional = true;
+      continue;
+    }
+    if (arg === '--affected' || arg === '--impact') {
+      affected = true;
       continue;
     }
     if (arg === '--verbose' || arg === '-v') {
@@ -185,6 +203,7 @@ export const parseCliArgs = (argv: readonly string[]): CliOptions => {
     force,
     noCache,
     includeOptional,
+    affected,
     verbose,
     plain,
     keepGoing,
@@ -303,6 +322,9 @@ export const runCli = async (
       writeLine(HELP);
       return 0;
     }
+    if (options.affected && options.command !== 'run') {
+      throw new GateUsageError('--affected is only valid when running gates');
+    }
 
     const root = context?.root ?? repoRoot;
     const index = createRepoIndex(root);
@@ -376,11 +398,45 @@ export const runCli = async (
       writeLine('gates: no gates selected');
       return 0;
     }
+    let selected = selection.selected;
+    let skippedByAffected = 0;
+    if (options.affected) {
+      let changes: WorkingTreeChanges;
+      try {
+        changes = readWorkingTreeChanges(root);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        throw new GateUsageError(`--affected needs a git repository: ${message}`);
+      }
+      if (changes.paths.length === 0) {
+        writeLine('gates: --affected: no uncommitted changes; no gates selected');
+        return 0;
+      }
+      const impact = computeWorkingTreeImpact({ root, files: index.files, changes });
+      const affected = selectAffectedGates(selection.selected, {
+        changedPaths: changes.paths,
+        impactedPaths: impact.impactedPaths,
+        impactedSpecs: impact.impactedSpecs,
+      });
+      selected = affected.selected;
+      skippedByAffected = affected.skipped.length;
+      writeLine(
+        `gates: --affected: ${changes.paths.length} changed file(s), ` +
+          `${impact.impactedSpecs.length} impacted spec(s), ` +
+          `${selected.length}/${selection.selected.length} gate(s) selected` +
+          (skippedByAffected > 0 ? `, ${skippedByAffected} unaffected skipped` : ''),
+      );
+    }
+    if (selected.length === 0) {
+      writeLine('gates: no gates affected by the current changes');
+      return 0;
+    }
     const state = options.noCache ? undefined : loadGateState(root);
     const result = await runSelectedGates({
       root,
-      selected: selection.selected,
+      selected,
       skippedBySelector: selection.skippedBySelector.length,
+      skippedByAffected,
       state,
       force: options.force,
       noCache: options.noCache,

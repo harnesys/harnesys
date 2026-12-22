@@ -27,6 +27,7 @@ export interface RunCommandOptions {
   readonly root: string;
   readonly selected: readonly GateDefinition[];
   readonly skippedBySelector: number;
+  readonly skippedByAffected?: number;
   readonly state: GateStateFile | undefined;
   readonly force: boolean;
   readonly noCache: boolean;
@@ -289,7 +290,10 @@ export const runSelectedGates = async (options: RunCommandOptions): Promise<RunC
   if (!useLive) {
     write(
       `gates: ${selected.length} selected, ${toRun.length} to run, ${fresh.length} fresh` +
-        (options.skippedBySelector > 0 ? `, ${options.skippedBySelector} skipped by selector` : ''),
+        (options.skippedBySelector > 0 ? `, ${options.skippedBySelector} skipped by selector` : '') +
+        ((options.skippedByAffected ?? 0) > 0
+          ? `, ${options.skippedByAffected} unaffected skipped`
+          : ''),
     );
     for (const gate of fresh) {
       const entry = state?.gates[gate.id];
@@ -339,6 +343,7 @@ export const runSelectedGates = async (options: RunCommandOptions): Promise<RunC
     const frame = renderLiveFrame({
       gates: liveGates,
       skippedBySelector: options.skippedBySelector,
+      skippedByAffected: options.skippedByAffected,
       startedAt,
       now,
       frame: Math.floor((now - startedAt) / 100),
@@ -565,6 +570,9 @@ export const runSelectedGates = async (options: RunCommandOptions): Promise<RunC
     (useLive ? '' : `${selected.length} selected, `) +
     summaryParts.join(', ') +
     (options.skippedBySelector > 0 ? `, ${options.skippedBySelector} skipped` : '') +
+    ((options.skippedByAffected ?? 0) > 0
+      ? `, ${options.skippedByAffected} unaffected skipped`
+      : '') +
     ` | ${formatDuration(totalMs)}`;
 
   const writeFailureBlock = (includeOutput: boolean) => {

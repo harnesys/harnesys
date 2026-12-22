@@ -93,9 +93,9 @@ const collectExportNames = (statement: ts.Statement, out: Set<string>) => {
 
 export type SpecifierResolver = (file: string, spec: string) => string | undefined;
 
-const firstExisting = (candidate: string, fileSet: ReadonlySet<string>) => {
+const firstExisting = (candidate: string, fileSet: ReadonlySet<string>, root: string) => {
   for (const option of candidatesFor(candidate)) {
-    const repoPath = toRepoPath(option);
+    const repoPath = toRepoPath(option, root);
     if (fileSet.has(repoPath)) {
       return repoPath;
     }
@@ -107,10 +107,11 @@ export const createSpecifierResolver = (
   fileSet: ReadonlySet<string>,
   aliasRules: readonly AliasRule[],
   packages: readonly WorkspacePackage[] = [],
+  root: string = repoRoot,
 ): SpecifierResolver => {
   return (file, spec) => {
     if (spec.startsWith('.')) {
-      return firstExisting(resolve(repoRoot, dirname(file), spec), fileSet);
+      return firstExisting(resolve(root, dirname(file), spec), fileSet, root);
     }
     for (const pkg of packages) {
       if (spec === pkg.name) {
@@ -129,7 +130,7 @@ export const createSpecifierResolver = (
       }
     }
     const aliased = resolveAlias(file, spec, aliasRules);
-    return aliased ? firstExisting(aliased, fileSet) : undefined;
+    return aliased ? firstExisting(aliased, fileSet, root) : undefined;
   };
 };
 
@@ -247,6 +248,7 @@ export interface GraphInput {
   readonly files: readonly string[];
   readonly aliasRules: readonly AliasRule[];
   readonly packages?: readonly WorkspacePackage[];
+  readonly root?: string;
   readonly read: (file: string) => string | undefined;
   readonly version?: (file: string) => string | undefined;
   readonly parseCache?: Map<string, ModuleInfo>;
@@ -255,7 +257,12 @@ export interface GraphInput {
 export const buildGraph = (input: GraphInput): Graph => {
   const files = input.files;
   const fileSet = new Set(files);
-  const resolveFor = createSpecifierResolver(fileSet, input.aliasRules, input.packages ?? []);
+  const resolveFor = createSpecifierResolver(
+    fileSet,
+    input.aliasRules,
+    input.packages ?? [],
+    input.root,
+  );
   const modules = new Map<string, ModuleInfo>();
   const importers = new Map<string, Set<string>>();
   const dependents = new Map<string, DependencyRef[]>();

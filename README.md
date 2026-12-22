@@ -128,6 +128,7 @@ bun run test       # bun test (1500+ unit tests)
 bun run typecheck  # tsc --noEmit across workspaces
 bun run gates      # all pre-release gates; skips blocks whose inputs did not change since last pass
 bun run gates --force  # rerun every selected gate (see scripts/gates/README.md)
+bun run gates --affected  # only gates and specs in the uncommitted-change impact radius
 
 bun run build:host     # build/harnesys-host + build/assets (includes bundled ripgrep)
 bun run build:web      # build/harnesys-web

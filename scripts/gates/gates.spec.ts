@@ -2,7 +2,9 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { computeWorkingTreeImpact, readWorkingTreeChanges } from '../impact/impact-diff-core.ts';
 import { buildGateCatalog, groupSpecFiles } from './gate-catalog.ts';
+import { narrowTestGate, selectAffectedGates } from './gate-affected.ts';
 import { parseCliArgs } from './gate-cli.ts';
 import {
   computeFingerprint,
@@ -66,6 +68,7 @@ describe('cli argument parsing', () => {
       '--force',
       '--no-cache',
       '--include-optional',
+      '--affected',
       '--verbose',
       '--plain',
       '--keep-going',
@@ -78,6 +81,7 @@ describe('cli argument parsing', () => {
     expect(options.force).toBe(true);
     expect(options.noCache).toBe(true);
     expect(options.includeOptional).toBe(true);
+    expect(options.affected).toBe(true);
     expect(options.verbose).toBe(true);
     expect(options.plain).toBe(true);
     expect(options.keepGoing).toBe(true);
@@ -87,6 +91,7 @@ describe('cli argument parsing', () => {
   test('defaults to run and validates values', () => {
     const defaults = parseCliArgs([]);
     expect(defaults.command).toBe('run');
+    expect(defaults.affected).toBe(false);
     expect(defaults.jobs).toBeGreaterThan(0);
     expect(() => parseCliArgs(['nope'])).toThrow(GateUsageError);
     expect(() => parseCliArgs(['--only'])).toThrow(GateUsageError);
@@ -141,6 +146,139 @@ describe('gate selection', () => {
     expect(() =>
       resolveSelection(gates, { only: [], skip: ['missing'], includeOptional: false }),
     ).toThrow(GateUsageError);
+  });
+});
+
+describe('affected gate selection', () => {
+  const loginSpec = 'apps/server/src/auth/login.spec.ts';
+  const chatSpec = 'apps/server/src/chat/settings.spec.ts';
+  const testGate = makeGate({
+    id: 'test:server/application/_misc',
+    group: 'test',
+    title: 'bun test server/application/_misc (2 specs)',
+    command: ['bun', 'test', loginSpec, chatSpec],
+    inputs: [
+      { path: loginSpec },
+      { path: chatSpec },
+      { path: 'apps/server', kind: 'non-code' },
+    ],
+    dependencyRoots: [loginSpec, chatSpec],
+  });
+  const gates: GateDefinition[] = [
+    makeGate({
+      id: 'lint:apps/server',
+      group: 'lint',
+      inputs: [{ path: 'apps/server' }, { path: 'package.json' }],
+    }),
+    makeGate({
+      id: 'lint:apps/webui',
+      group: 'lint',
+      inputs: [{ path: 'apps/webui' }, { path: 'package.json' }],
+    }),
+    makeGate({
+      id: 'typecheck:apps/server',
+      group: 'typecheck',
+      inputs: [{ path: 'apps/server' }],
+    }),
+    makeGate({
+      id: 'typecheck:apps/webui',
+      group: 'typecheck',
+      inputs: [{ path: 'apps/webui' }],
+    }),
+    testGate,
+    makeGate({ id: 'check:docs', group: 'check', inputs: [{ path: 'docs' }] }),
+  ];
+
+  test('selects only gates in the change radius and narrows test specs', () => {
+    const result = selectAffectedGates(gates, {
+      changedPaths: ['apps/server/src/auth/login.ts'],
+      impactedPaths: ['apps/server/src/auth/login.ts', 'apps/webui/src/chat/chat.ts'],
+      impactedSpecs: [loginSpec],
+    });
+    expect(result.selected.map((gate) => gate.id)).toEqual([
+      'lint:apps/server',
+      'typecheck:apps/server',
+      'typecheck:apps/webui',
+      'test:server/application/_misc',
+    ]);
+    expect(result.skipped.map((gate) => gate.id)).toEqual([
+      'lint:apps/webui',
+      'check:docs',
+    ]);
+    const test = result.selected.find((gate) => gate.id === 'test:server/application/_misc');
+    expect(test?.command).toEqual(['bun', 'test', loginSpec]);
+    expect(test?.dependencyRoots).toEqual([loginSpec]);
+    expect(test?.inputs.some((input) => input.path === chatSpec)).toBe(false);
+    expect(test?.title).toContain('1/2 affected specs');
+  });
+
+  test('a directly changed spec runs alone and non-code changes keep the whole group', () => {
+    const specOnly = selectAffectedGates(gates, {
+      changedPaths: [chatSpec],
+      impactedPaths: [],
+      impactedSpecs: [],
+    });
+    expect(
+      specOnly.selected.find((gate) => gate.id === 'test:server/application/_misc')?.command,
+    ).toEqual(['bun', 'test', chatSpec]);
+
+    const nonCode = selectAffectedGates(gates, {
+      changedPaths: ['apps/server/fixtures/chat.json'],
+      impactedPaths: [],
+      impactedSpecs: [],
+    });
+    const full = nonCode.selected.find((gate) => gate.id === 'test:server/application/_misc');
+    expect(full?.command).toEqual(['bun', 'test', loginSpec, chatSpec]);
+    expect(full?.dependencyRoots).toEqual([loginSpec, chatSpec]);
+    expect(nonCode.selected.some((gate) => gate.id === 'lint:apps/webui')).toBe(false);
+  });
+
+  test('narrowTestGate leaves full or unrelated groups unchanged', () => {
+    expect(narrowTestGate(testGate, new Set([loginSpec, chatSpec]))).toBe(testGate);
+    expect(narrowTestGate(testGate, new Set())).toBe(testGate);
+  });
+
+  test('impact rim computes specs reached from uncommitted symbol changes', () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'root', private: true }),
+      'tsconfig.json': JSON.stringify({ compilerOptions: { baseUrl: '.' } }),
+      'apps/server/src/auth/login.ts': "export function login() { return 'old'; }\n",
+      'apps/server/src/auth/login.spec.ts':
+        "import { login } from './login';\nexport const loginValue = login();\n",
+      'apps/server/src/chat/settings.ts': "export function settings() { return 'x'; }\n",
+      'apps/server/src/chat/settings.spec.ts':
+        "import { settings } from './settings';\nexport const settingsValue = settings();\n",
+    });
+    const gitRun = (args: string[]) => {
+      const result = Bun.spawnSync(['git', ...args], { cwd: root });
+      if (result.exitCode !== 0) {
+        throw new Error(result.stderr.toString());
+      }
+    };
+    gitRun(['init', '-q']);
+    gitRun(['config', 'user.email', 'test@example.com']);
+    gitRun(['config', 'user.name', 'test']);
+    gitRun(['add', '.']);
+    gitRun(['commit', '-q', '-m', 'init']);
+    writeFileSync(
+      join(root, 'apps/server/src/auth/login.ts'),
+      "export function login() { return 'new'; }\n",
+    );
+    const changes = readWorkingTreeChanges(root);
+    const impact = computeWorkingTreeImpact({
+      root,
+      files: [
+        'apps/server/src/auth/login.ts',
+        'apps/server/src/auth/login.spec.ts',
+        'apps/server/src/chat/settings.ts',
+        'apps/server/src/chat/settings.spec.ts',
+      ],
+      changes,
+    });
+    expect(changes.paths).toEqual(['apps/server/src/auth/login.ts']);
+    expect(impact.behaviorChanging).toBeGreaterThan(0);
+    expect(impact.impactedSpecs).toContain('apps/server/src/auth/login.spec.ts');
+    expect(impact.impactedSpecs).not.toContain('apps/server/src/chat/settings.spec.ts');
   });
 });
 

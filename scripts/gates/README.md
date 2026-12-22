@@ -15,6 +15,7 @@ bun run gates --force                  # run every selected gate even if cached
 bun run gates --no-cache               # ignore cache, do not write state
 bun run gates --keep-going             # run all gates even after a failure
 bun run gates --plain                  # plain line output (no live progress UI)
+bun run gates --affected               # only gates/specs in the impact radius of uncommitted changes
 bun run gates status                   # fresh / stale / failed / never per gate
 bun run gates list                     # gate ids, groups and commands
 bun run gates reset                    # clear cached results
@@ -43,6 +44,36 @@ bun run gates --jobs 6 --verbose                      # parallelism and output
 Default gates: `lint`, `typecheck`, `check` (`persistence-perf`, `compiler`,
 `docs`, `skills`), and `test` groups. Optional gates (not run by default):
 `test:e2e` and `check:provider-names` (`group extra`).
+
+## Affected-only run (`--affected`)
+
+`--affected` combines the gate runner with `scripts/impact`: it reads uncommitted
+changes (`git diff HEAD` plus untracked files), builds the same weighted
+dependency radius as `impact:diff`, and selects only the gates whose inputs or
+impacted specs can be affected. Editing a login flow therefore runs login specs
+and the affected workspace checks, not chat-settings tests.
+
+- **lint** gates are selected from directly changed files only (unaffected
+  workspaces are not linted just because a consumer file is in the radius).
+- **typecheck** and **check** gates are selected when either a changed or an
+  impacted file matches their inputs.
+- **test** gates are selected when one of their specs is changed or in the
+  impact radius. The group is narrowed to those specs: `bun test <affected specs>`
+  instead of the whole grouped suite, and its fingerprint covers only the
+  narrowed spec set. A later normal `bun run gates` still sees the full gate as
+  stale and runs all specs.
+- Non-code inputs (fixtures, workspace configs) and shared tool configs keep
+  their normal behavior; changing one that is part of a test group's inputs
+  keeps that whole group selected.
+- `--affected` composes with `--only`, `--skip`, `--force`, `--no-cache`,
+  `--keep-going`, `--plain` and `--jobs`. With no uncommitted changes it selects
+  nothing and exits 0. `--impact` is accepted as an alias.
+
+```sh
+bun run gates --affected
+bun run gates --affected --only test:scripts --plain
+bun run gates --affected --keep-going
+```
 
 ## Live progress and fail-fast
 

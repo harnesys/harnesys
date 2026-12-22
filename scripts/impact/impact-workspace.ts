@@ -29,10 +29,12 @@ const skippedDirs = new Set([
   '.cache',
 ]);
 
-export const toRepoPath = (abs: string) => relative(repoRoot, abs).split(sep).join('/');
+export const toRepoPath = (abs: string, root: string = repoRoot) =>
+  relative(root, abs).split(sep).join('/');
 
 export interface WalkOptions {
   readonly include?: (name: string) => boolean;
+  readonly root?: string;
 }
 
 export const walk = (absDir: string, onFile: (path: string) => void, options: WalkOptions = {}) => {
@@ -46,7 +48,7 @@ export const walk = (absDir: string, onFile: (path: string) => void, options: Wa
     if (options.include && !options.include(entry.name)) {
       continue;
     }
-    onFile(toRepoPath(join(absDir, entry.name)));
+    onFile(toRepoPath(join(absDir, entry.name), options.root));
   }
 };
 
@@ -122,15 +124,16 @@ export interface AliasRule {
   readonly baseDir: string;
 }
 
-export const loadAliasRules = (): AliasRule[] => {
+export const loadAliasRules = (root: string = repoRoot): AliasRule[] => {
   const rules: AliasRule[] = [];
   const configs: string[] = [];
-  walk(repoRoot, (path) => configs.push(path), {
+  walk(root, (path) => configs.push(path), {
     include: (name) => name.startsWith('tsconfig') && name.endsWith('.json'),
+    root,
   });
 
   for (const configPath of configs) {
-    const absolute = join(repoRoot, configPath);
+    const absolute = join(root, configPath);
     const packageDir = dirname(absolute);
     const read = ts.readConfigFile(absolute, ts.sys.readFile);
     if (read.error) {
@@ -150,7 +153,7 @@ export const loadAliasRules = (): AliasRule[] => {
       for (const target of targets) {
         const targetStar = target.indexOf('*');
         rules.push({
-          scopeDir: toRepoPath(packageDir),
+          scopeDir: toRepoPath(packageDir, root),
           prefix: star === -1 ? pattern : pattern.slice(0, star),
           suffix: star === -1 ? '' : pattern.slice(star + 1),
           targetPrefix: targetStar === -1 ? target : target.slice(0, targetStar),
@@ -169,13 +172,16 @@ export interface WorkspacePackage {
   readonly entries: readonly string[];
 }
 
-export const loadWorkspacePackages = (): WorkspacePackage[] => {
+export const loadWorkspacePackages = (root: string = repoRoot): WorkspacePackage[] => {
   const packages: WorkspacePackage[] = [];
   const manifests: string[] = [];
-  walk(repoRoot, (path) => manifests.push(path), { include: (name) => name === 'package.json' });
+  walk(root, (path) => manifests.push(path), {
+    include: (name) => name === 'package.json',
+    root,
+  });
 
   for (const manifest of manifests) {
-    const absolute = join(repoRoot, manifest);
+    const absolute = join(root, manifest);
     const dir = dirname(absolute);
     let parsed: unknown;
     try {
@@ -195,19 +201,22 @@ export const loadWorkspacePackages = (): WorkspacePackage[] => {
     for (const field of ['module', 'main', 'types', 'typings']) {
       const value = record[field];
       if (typeof value === 'string') {
-        entries.push(toRepoPath(resolve(dir, value)));
+        entries.push(toRepoPath(resolve(dir, value), root));
       }
     }
     const exportsField = record.exports;
     if (typeof exportsField === 'object' && exportsField !== null) {
       for (const value of Object.values(exportsField)) {
         if (typeof value === 'string') {
-          entries.push(toRepoPath(resolve(dir, value)));
+          entries.push(toRepoPath(resolve(dir, value), root));
         }
       }
     }
-    entries.push(toRepoPath(join(dir, 'src/index.ts')), toRepoPath(join(dir, 'index.ts')));
-    packages.push({ name, dir: toRepoPath(dir), entries });
+    entries.push(
+      toRepoPath(join(dir, 'src/index.ts'), root),
+      toRepoPath(join(dir, 'index.ts'), root),
+    );
+    packages.push({ name, dir: toRepoPath(dir, root), entries });
   }
   return packages;
 };

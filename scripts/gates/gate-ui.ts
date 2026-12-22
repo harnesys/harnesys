@@ -12,6 +12,7 @@ export interface LiveGate {
 export interface LiveUiState {
   readonly gates: readonly LiveGate[];
   readonly skippedBySelector: number;
+  readonly skippedByAffected?: number;
   readonly startedAt: number;
   readonly now: number;
   readonly frame: number;
@@ -189,7 +190,8 @@ export const renderLiveFrame = (state: LiveUiState): FrameLine[] => {
   const countsText =
     `✓ ${passed} done  ▶ ${running} running  ○ ${pending} waiting  ✗ ${failed} failed  ↷ ${fresh} fresh` +
     (cancelled > 0 ? `  − ${cancelled} cancelled` : '') +
-    (state.skippedBySelector > 0 ? `  − ${state.skippedBySelector} skipped` : '');
+    (state.skippedBySelector > 0 ? `  − ${state.skippedBySelector} skipped` : '') +
+    ((state.skippedByAffected ?? 0) > 0 ? `  − ${state.skippedByAffected} unaffected` : '');
   lines.push({ text: fitLine(countsText, width), tone: failed > 0 ? 'fail' : 'dim' });
 
   const groups = groupStats(state.gates);
