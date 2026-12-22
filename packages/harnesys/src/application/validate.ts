@@ -247,6 +247,7 @@ export function validateStructural(def: AgentDefinition): Diagnostic[] {
       const rn = n as {
         routes?: unknown;
         minConfidence?: unknown;
+        onError?: unknown;
       };
       const routes = Array.isArray(rn.routes) ? (rn.routes as unknown[]) : [];
       if (routes.length === 0) {
@@ -293,6 +294,14 @@ export function validateStructural(def: AgentDefinition): Diagnostic[] {
           'error',
           'minConfidence must be a number between 0 and 1',
           `graph.nodes.${id}.minConfidence`,
+        );
+      }
+      if (rn.onError !== undefined && rn.onError !== 'fail' && rn.onError !== 'default') {
+        add(
+          'route_on_error',
+          'error',
+          'onError must be "fail" or "default"',
+          `graph.nodes.${id}.onError`,
         );
       }
     }

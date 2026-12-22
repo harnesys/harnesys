@@ -1,7 +1,7 @@
 import type { AgentGenerationSettings, ProviderPublic } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import type { AgentModelRef, Node } from 'harnesys';
-import { modelRefOfNode } from 'harnesys/domain';
+import { modelRefOfNode, ORG_DECISION_MODEL_REF } from 'harnesys/domain';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { providersQuery } from '@/shared/api';
@@ -76,18 +76,34 @@ function ModelFields({
   onChange: (node: Node) => void;
 }) {
   const currentRef = modelRefOfNode(node);
+  const orgDecision = node.type === 'control:route' && node.model === ORG_DECISION_MODEL_REF;
   const form = useForm<AgentFieldsInput, unknown, AgentFieldsOutput>({
-    defaultValues: seedValues(currentRef, providers),
+    defaultValues: seedValues(
+      currentRef,
+      providers,
+      orgDecision ? ORG_DECISION_MODEL_REF : undefined,
+    ),
   });
   useEffect(() => {
     if (providers.length === 0 || form.formState.isDirty) {
       return;
     }
-    form.reset(seedValues(modelRefOfNode(node), providers));
+    const nextOrgDecision = node.type === 'control:route' && node.model === ORG_DECISION_MODEL_REF;
+    form.reset(
+      seedValues(
+        modelRefOfNode(node),
+        providers,
+        nextOrgDecision ? ORG_DECISION_MODEL_REF : undefined,
+      ),
+    );
   }, [form, node, providers]);
   const modelId = form.watch('modelId');
   const commit = (nextModelId: string | null) => {
     if (!nextModelId) {
+      return;
+    }
+    if (nextModelId === ORG_DECISION_MODEL_REF) {
+      onChange(withModelRef(node, ORG_DECISION_MODEL_REF));
       return;
     }
     const values = form.getValues();
@@ -114,6 +130,11 @@ function ModelFields({
           value={modelId ?? null}
           triggerClassName="w-full"
           kinds={node.type === 'control:route' ? ['decision', 'chat'] : undefined}
+          topOptions={
+            node.type === 'control:route'
+              ? [{ value: ORG_DECISION_MODEL_REF, label: 'Org decision model (System One)' }]
+              : undefined
+          }
           onChange={(next) => {
             form.setValue('modelId', next ?? null);
             commit(next ?? null);
@@ -141,11 +162,15 @@ function ModelFields({
   );
 }
 
-function seedValues(ref: AgentModelRef | undefined, providers: ProviderPublic[]): AgentFieldsInput {
+function seedValues(
+  ref: AgentModelRef | undefined,
+  providers: ProviderPublic[],
+  modelId?: string,
+): AgentFieldsInput {
   const generation = ref?.generation;
   return {
     ...emptyAgentFields(),
-    modelId: modelIdOfRef(ref, providers),
+    modelId: modelId ?? modelIdOfRef(ref, providers),
     effort: ref?.effort ?? null,
     temperature: numberString(generation?.temperature),
     topP: numberString(generation?.topP),

@@ -17,6 +17,7 @@ import type {
   ToolCallBatch,
   ToolCallFixed,
 } from '../domain/agent-definition.ts';
+import { ORG_DECISION_MODEL_REF } from '../domain/agent-graph-model.ts';
 import type { Attachment, AttachmentKind } from '../domain/attachment.ts';
 import { AskUserInterrupt, codedRunError, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
@@ -169,6 +170,7 @@ import {
   printPackDiagnostics,
   selectPackOutputs,
 } from './packs/pack-run.ts';
+import { isProviderError, providerErrorCode } from './provider-error.ts';
 import { executeToolCall, type ToolCallResult } from './tool-call.ts';
 import {
   buildToolMessage,
@@ -604,7 +606,7 @@ interface RouteModelCoords {
   provider: string;
   model: string;
 }
-type RouteModelSource = 'node' | 'agent';
+type RouteModelSource = 'node' | 'org-decision' | 'agent';
 interface RouteModelTarget {
   coords: RouteModelCoords | null;
   source: RouteModelSource;
@@ -617,14 +619,50 @@ interface RouteUnresolvedContext {
   reason: RouteUnresolvedReason;
   minConfidence?: number;
 }
+async function orgDecisionCoords(
+  models: ProviderConfig[] | ModelsPort,
+): Promise<RouteModelCoords | undefined> {
+  if (isPort(models)) {
+    try {
+      return await models.decisionModel?.();
+    } catch {
+      return undefined;
+    }
+  }
+  for (const provider of models) {
+    if (provider.enabled === false) {
+      continue;
+    }
+    const decision = provider.models.find((item) => item.kind === 'decision');
+    if (decision) {
+      return { provider: provider.name, model: decision.name };
+    }
+  }
+  return undefined;
+}
 async function routeModelTarget(
+  models: ProviderConfig[] | ModelsPort,
   ref: string | RouteModelCoords | undefined,
   agent: AgentDefinition,
 ): Promise<RouteModelTarget> {
+  if (ref === ORG_DECISION_MODEL_REF) {
+    const coords = await orgDecisionCoords(models);
+    return { coords: coords ?? null, source: 'org-decision' };
+  }
   if (ref !== undefined) {
     return { coords: resolveModelForPort(ref, agent), source: 'node' };
   }
   return { coords: resolveModelForPort(undefined, agent), source: 'agent' };
+}
+function routeFailureCode(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && code.length > 0) {
+    return code;
+  }
+  if (isProviderError(error)) {
+    return providerErrorCode(error);
+  }
+  return 'route_failed';
 }
 async function loadRouteBinding(
   models: ProviderConfig[] | ModelsPort,
@@ -2121,115 +2159,172 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               model: string;
             };
         minConfidence?: number;
+        onError?: 'fail' | 'default';
       };
-      const routeModel = await routeModelTarget(rn.model, agent);
+      const fallbackOnError = rn.onError === 'default';
+      const routeModel = await routeModelTarget(opts.models, rn.model, agent);
       const binding = routeModel.coords
         ? await loadRouteBinding(opts.models, routeModel.coords, agent)
         : null;
-      if (!binding) {
-        const e = await commit('failed', 'run.failed');
-        yield e;
-        throw Object.assign(new Error('model_unresolved'), { code: 'model_unresolved' });
-      }
-      const modelKind = binding.model.kind ?? 'chat';
-      await commit('running', 'model.requested', 'recorded');
       const routeStartedAt = Date.now();
-      const routeState = typeof input === 'string' ? input : JSON.stringify(input ?? {});
-      const routeSlots = graphSlots(opts, st, input, output);
-      const routeRef = resolveAgentModelRef(rn.model, agent);
       let decision: RouteDecision | undefined;
       let routeUsage: unknown;
-      try {
-        if (modelKind === 'decision') {
-          const result = await evaluateDecision(
-            binding,
-            { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
-            { signal: opts.signal ?? new AbortController().signal, gate: opts.modelGate },
-          );
-          decision = routeDecisionOf(result, rn.routes, rn.minConfidence);
-          if (!decision) {
-            const below =
-              rn.minConfidence !== undefined && routeDecisionOf(result, rn.routes) !== undefined;
-            throw routeUnresolvedError({
-              nodeId: cur,
-              model: binding.model.name,
-              kind: modelKind,
-              reason: below ? 'below-confidence' : 'no-answer',
-              minConfidence: rn.minConfidence,
-            });
+      let failure:
+        | {
+            error: unknown;
+            code: string;
+            message: string;
+            model?: string;
+            modelId?: string;
+            modelKind?: ModelKind;
           }
-          const usage = result.usage;
-          routeUsage = {
-            ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
-            ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {}),
-            totalTokens: usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-            ...(usage.cost !== undefined ? { cost: usage.cost } : {}),
+        | undefined;
+      if (!binding) {
+        failure = {
+          error: Object.assign(new Error('model_unresolved'), { code: 'model_unresolved' }),
+          code: 'model_unresolved',
+          message: routeModel.coords
+            ? `route model ${routeModel.coords.provider}/${routeModel.coords.model} is unavailable`
+            : 'route model is not configured',
+        };
+      } else {
+        const modelKind = binding.model.kind ?? 'chat';
+        await commit('running', 'model.requested', 'recorded', {
+          model: binding.model.name,
+          ...(binding.model.id ? { modelId: binding.model.id } : {}),
+          modelKind,
+          purpose: 'graph.route',
+          modelSource: routeModel.source,
+        });
+        const routeState = typeof input === 'string' ? input : JSON.stringify(input ?? {});
+        const routeSlots = graphSlots(opts, st, input, output);
+        const routeRef =
+          rn.model === ORG_DECISION_MODEL_REF ? undefined : resolveAgentModelRef(rn.model, agent);
+        try {
+          if (modelKind === 'decision') {
+            const result = await evaluateDecision(
+              binding,
+              { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
+              { signal: opts.signal ?? new AbortController().signal, gate: opts.modelGate },
+            );
+            decision = routeDecisionOf(result, rn.routes, rn.minConfidence);
+            if (!decision) {
+              const below =
+                rn.minConfidence !== undefined && routeDecisionOf(result, rn.routes) !== undefined;
+              throw routeUnresolvedError({
+                nodeId: cur,
+                model: binding.model.name,
+                kind: modelKind,
+                reason: below ? 'below-confidence' : 'no-answer',
+                minConfidence: rn.minConfidence,
+              });
+            }
+            const usage = result.usage;
+            routeUsage = {
+              ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
+              ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {}),
+              totalTokens:
+                usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+              ...(usage.cost !== undefined ? { cost: usage.cost } : {}),
+            };
+          } else {
+            const stream = callModel({
+              binding,
+              prompt: routeInstruction(rn, routeSlots),
+              messages: [{ role: 'user', content: routeState }],
+              toolNames: [],
+              signalOrRegistry: opts.signal ?? new AbortController().signal,
+              outputSchema: routeOutputSchema(rn.routes),
+              settings: { effort: routeRef?.effort, generation: routeRef?.generation },
+              gate: opts.modelGate,
+            });
+            let text: string | undefined;
+            for await (const chunk of stream) {
+              if (chunk.type === 'completed') {
+                text = chunk.text ?? '';
+                routeUsage = chunk.usage;
+              }
+            }
+            decision = parseRouteDecision(text ?? '', rn.routes);
+            if (!decision) {
+              throw routeUnresolvedError({
+                nodeId: cur,
+                model: binding.model.name,
+                kind: modelKind,
+                reason: 'invalid-route',
+              });
+            }
+          }
+        } catch (err) {
+          failure = {
+            error: err,
+            code: routeFailureCode(err),
+            message: err instanceof Error ? err.message : String(err),
+            model: binding.model.name,
+            ...(binding.model.id ? { modelId: binding.model.id } : {}),
+            modelKind,
           };
-        } else {
-          const stream = callModel({
-            binding,
-            prompt: routeInstruction(rn, routeSlots),
-            messages: [{ role: 'user', content: routeState }],
-            toolNames: [],
-            signalOrRegistry: opts.signal ?? new AbortController().signal,
-            outputSchema: routeOutputSchema(rn.routes),
-            settings: { effort: routeRef?.effort, generation: routeRef?.generation },
-            gate: opts.modelGate,
-          });
-          let text: string | undefined;
-          for await (const chunk of stream) {
-            if (chunk.type === 'completed') {
-              text = chunk.text ?? '';
-              routeUsage = chunk.usage;
-            }
-          }
-          decision = parseRouteDecision(text ?? '', rn.routes);
-          if (!decision) {
-            throw routeUnresolvedError({
-              nodeId: cur,
-              model: binding.model.name,
-              kind: modelKind,
-              reason: 'invalid-route',
-            });
-          }
         }
-      } catch (err) {
-        const e = await commit('failed', 'run.failed');
-        yield e;
-        throw err;
+        if (decision) {
+          if (routeUsage && typeof routeUsage === 'object') {
+            const u = routeUsage as Record<string, unknown>;
+            const total =
+              typeof u.totalTokens === 'number' && Number.isFinite(u.totalTokens)
+                ? u.totalTokens
+                : (typeof u.inputTokens === 'number' ? u.inputTokens : 0) +
+                  (typeof u.outputTokens === 'number' ? u.outputTokens : 0);
+            tokens += total;
+          }
+          const routeOutput: Record<string, unknown> = {
+            route: decision.key,
+            ...(decision.confidence !== undefined ? { confidence: decision.confidence } : {}),
+          };
+          output = routeOutput;
+          yield await commit('running', 'model.completed', 'recorded', {
+            model: binding.model.name,
+            ...(binding.model.id ? { modelId: binding.model.id } : {}),
+            agentId: agent.id,
+            modelKind,
+            kind: modelKind,
+            purpose: 'graph.route',
+            modelSource: routeModel.source,
+            route: routeOutput.route,
+            ...(decision.confidence !== undefined
+              ? {
+                  confidence: decision.confidence,
+                  confidenceSource: modelKind === 'decision' ? 'calibrated' : 'self-reported',
+                }
+              : {}),
+            durationMs: Date.now() - routeStartedAt,
+            ...(routeUsage !== undefined ? { usage: routeUsage } : {}),
+          });
+        }
       }
-      if (routeUsage && typeof routeUsage === 'object') {
-        const u = routeUsage as Record<string, unknown>;
-        const total =
-          typeof u.totalTokens === 'number' && Number.isFinite(u.totalTokens)
-            ? u.totalTokens
-            : (typeof u.inputTokens === 'number' ? u.inputTokens : 0) +
-              (typeof u.outputTokens === 'number' ? u.outputTokens : 0);
-        tokens += total;
+      if (failure) {
+        const aborted = opts.signal?.aborted === true || failure.code === 'cancelled';
+        if (!fallbackOnError || aborted) {
+          const e = await commit('failed', 'run.failed');
+          yield e;
+          throw failure.error;
+        }
+        output = {
+          route: null,
+          fallback: true,
+          error: { code: failure.code, message: failure.message },
+        };
+        yield await commit('running', 'model.failed', 'recorded', {
+          purpose: 'graph.route',
+          modelSource: routeModel.source,
+          ...(failure.model ? { model: failure.model } : {}),
+          ...(failure.modelId ? { modelId: failure.modelId } : {}),
+          ...(failure.modelKind ? { modelKind: failure.modelKind } : {}),
+          route: null,
+          fallback: true,
+          code: failure.code,
+          message: failure.message,
+          durationMs: Date.now() - routeStartedAt,
+        });
       }
-      const routeOutput: Record<string, unknown> = {
-        route: decision.key,
-        ...(decision.confidence !== undefined ? { confidence: decision.confidence } : {}),
-      };
-      output = routeOutput;
-      yield await commit('running', 'model.completed', 'recorded', {
-        model: binding.model.name,
-        ...(binding.model.id ? { modelId: binding.model.id } : {}),
-        agentId: agent.id,
-        modelKind,
-        kind: modelKind,
-        purpose: 'graph.route',
-        modelSource: routeModel.source,
-        route: routeOutput.route,
-        ...(decision.confidence !== undefined
-          ? {
-              confidence: decision.confidence,
-              confidenceSource: modelKind === 'decision' ? 'calibrated' : 'self-reported',
-            }
-          : {}),
-        durationMs: Date.now() - routeStartedAt,
-        ...(routeUsage !== undefined ? { usage: routeUsage } : {}),
-      });
     } else if (node.type === 'control:assign') {
       const asn = node as {
         type: 'control:assign';
@@ -2372,6 +2467,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             spawnId: t.spawnId,
             taskInput: t.call.input,
             ...(t.quota?.maxSteps === undefined ? {} : { quotaSteps: t.quota.maxSteps }),
+            ...(t.quota?.maxTokens === undefined ? {} : { quotaTokens: t.quota.maxTokens }),
             ...(t.call.workspace === undefined ? {} : { workspace: t.call.workspace }),
           });
           yield e;

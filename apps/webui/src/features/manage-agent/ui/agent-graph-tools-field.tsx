@@ -7,9 +7,9 @@ import {
   type GraphAgentTools,
   type ToolSetDrift,
   toolSetDrift,
+  toolSetForMode,
   toolSetMode,
   withNodeTools,
-  withToolSetMode,
 } from '../model/agent-graph-node-tools';
 import { AgentToolPicker, ToolNamesInput } from './agent-graph-tool-picker';
 import { useGraphAgentToolsContext } from './use-graph-agent-tools';
@@ -38,7 +38,10 @@ export function GraphToolsField({
           }
         />
       ) : (
-        <ToolSetControl node={node} agent={agent} onChange={onChange} />
+        <ToolSetControl
+          tools={node.tools}
+          onChange={(tools) => onChange(withNodeTools(node, tools))}
+        />
       )}
       <FieldDescription className="text-[10px] leading-snug">
         {fieldHelp('llm:generate', 'tools')}
@@ -47,19 +50,22 @@ export function GraphToolsField({
   );
 }
 
-function ToolSetControl({
-  node,
-  agent,
+export function ToolSetControl({
+  tools,
   onChange,
+  testId = 'graph-llm-tools-mode',
+  pickerTestId = 'graph-llm-tools-picker',
 }: {
-  node: GenerateNode;
-  agent: GraphAgentTools;
-  onChange: (node: Node) => void;
+  tools: readonly string[] | undefined;
+  onChange: (tools: string[] | undefined) => void;
+  testId?: string;
+  pickerTestId?: string;
 }) {
-  const mode = toolSetMode(node.tools);
-  const drift = agent.status === 'ready' ? toolSetDrift(node.tools, agent.tools) : undefined;
+  const agent = useGraphAgentToolsContext();
+  const mode = toolSetMode(tools);
+  const drift = agent.status === 'ready' ? toolSetDrift(tools, agent.tools) : undefined;
   return (
-    <div className="flex flex-col gap-1.5" data-testid="graph-llm-tools-mode">
+    <div className="flex flex-col gap-1.5" data-testid={testId}>
       <ToggleGroup
         variant="segment"
         size="sm"
@@ -68,7 +74,7 @@ function ToolSetControl({
         onValueChange={(next) => {
           const item = next[0];
           if (item === 'all' || item === 'selected' || item === 'none') {
-            onChange(withToolSetMode(node, item, callableNames(agent.tools)));
+            onChange(toolSetForMode(tools, item, callableNames(agent.tools)));
           }
         }}
       >
@@ -80,11 +86,7 @@ function ToolSetControl({
         <p className="text-[11px] text-muted-foreground leading-snug">{allToolsSummary(agent)}</p>
       ) : null}
       {mode === 'selected' ? (
-        <AgentToolPicker
-          testId="graph-llm-tools-picker"
-          value={node.tools ?? []}
-          onChange={(names) => onChange({ ...node, tools: names })}
-        />
+        <AgentToolPicker testId={pickerTestId} value={tools ?? []} onChange={onChange} />
       ) : null}
       {mode === 'none' ? (
         <p className="text-[11px] text-muted-foreground leading-snug">
@@ -103,6 +105,12 @@ function callableNames(tools: readonly GraphAgentTool[]): string[] {
 function allToolsSummary(agent: GraphAgentTools): string {
   if (agent.status === 'pending') {
     return 'Loading the agent’s tools…';
+  }
+  if (agent.status === 'unsaved') {
+    return 'Save the agent to see the tools it has. Switch to Selected to enter tool names.';
+  }
+  if (agent.status === 'unavailable') {
+    return 'Could not load the agent’s tools. Switch to Selected to enter tool names.';
   }
   const count = callableNames(agent.tools).length;
   if (count === 0) {

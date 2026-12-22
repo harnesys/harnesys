@@ -41,6 +41,8 @@ The Generate node's `messages` must be a `$state.*` path; the only value the eng
 
 - **Generate, Tools.** Three modes. `All agent tools` leaves the `tools` key out and sends every tool the agent has. `Selected` writes `tools: [names]` and sends exactly those names. `None` writes `tools: []` and the model gets no tools from that node. The list is the agent's tools from Capabilities → Tools; a name the agent does not have is kept in the graph, shown as "not available to this agent", and dropped when the run starts. Until the agent is saved (or when its tools cannot be loaded) the field is a comma-separated text input and names are not checked.
 - **Generate, Model.** Blank uses the organization default model; the server fills it in when the agent is saved.
+- **Route, Model.** Blank uses the agent default model; **Org decision model (System One)** writes `model: "org-decision"` and resolves the organization decision model at run time (pinned in Settings → Memory, otherwise the first enabled decision model).
+- **Route, Fallback on error.** On writes `onError: "default"`: if the route model is not attached, unavailable, fails, or returns no valid route, the node skips routing and takes its default edge with `$output.route = null`, `$output.fallback = true` and `$output.error`. Off fails the run.
 - **Wait, Await key.** An expression that must evaluate to a non-empty string. It requires Timeout ms, otherwise the run fails at that node. Delay, Until and Await key are mutually exclusive.
 - **Map, Body.** Node ids that run once per item. The worker must reach a Yield node.
 
@@ -74,7 +76,7 @@ In a fixed call an argument value that is a string starting with `$` is evaluate
 |---|---|
 | `llm:generate` | `text`, `toolCalls`, `finishReason` (`tool-calls`, `stop`, `length`), `usage` |
 | `tool:call` | `results` |
-| `control:route` | `route` (key of the chosen route), `confidence` |
+| `control:route` | `route` (key of the chosen route), `confidence`; on a fallback `route: null`, `fallback: true`, `error: { code, message }` |
 | `control:assign` | `patched` |
 | `control:spawn` | children that were denied; empty when all started |
 | `control:handoff` | `agentId` |

@@ -29,7 +29,7 @@ export function modelIdOfRef(
   return model?.id ?? null;
 }
 /** Replace a model-bearing node's ref, keeping every other node field intact. */
-export function withModelRef(node: Node, ref: AgentModelRef | undefined): Node {
+export function withModelRef(node: Node, ref: AgentModelRef | string | undefined): Node {
   if (node.type !== 'llm:generate' && node.type !== 'control:route') {
     return node;
   }

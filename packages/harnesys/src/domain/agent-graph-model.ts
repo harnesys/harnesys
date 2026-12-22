@@ -1,5 +1,7 @@
 import type { AgentGraph, AgentModelRef, Node } from './agent-definition.ts';
 
+export const ORG_DECISION_MODEL_REF = 'org-decision';
+
 type GraphNodes = Record<string, Node>;
 
 type LlmNode = Extract<Node, { type: 'llm:generate' }>;
@@ -61,7 +63,7 @@ export function seedGraphModelRefs<T extends AgentGraph>(graph: T, ref: AgentMod
   const nodes: GraphNodes = { ...graph.nodes };
   let changed = false;
   for (const [id, node] of Object.entries(nodes)) {
-    if (!isModelBearingNode(node) || modelRefOfNode(node) !== undefined) {
+    if (!isModelBearingNode(node) || node.model !== undefined) {
       continue;
     }
     nodes[id] = { ...node, model: ref };

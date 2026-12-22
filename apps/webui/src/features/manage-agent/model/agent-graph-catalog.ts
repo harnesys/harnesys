@@ -85,7 +85,7 @@ export const GRAPH_NODE_SPECS: GraphNodeSpec[] = [
     label: 'Route',
     summary: 'Decision routing.',
     description:
-      'Asks a decision model (or any LLM with structured output) to pick one route for the input. Each route becomes a labeled output port and its edge carries when: $output.route = "key". The unlabeled port is the fallback default edge.',
+      'Asks a decision model (or any LLM with structured output) to pick one route for the input. Each route becomes a labeled output port and its edge carries when: $output.route = "key". The unlabeled port is the fallback default edge. Model "Org decision model" uses the organization System One decision model; Fallback on error takes the default edge when the route model is unavailable or fails.',
     inPalette: true,
     ports: { in: true, out: true },
     defaults: () => ({

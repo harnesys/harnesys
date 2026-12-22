@@ -111,14 +111,26 @@ export function withNodeTools(node: GenerateNode, tools: readonly string[] | und
   return { ...node, tools: [...tools] };
 }
 
+/** Value for a tool set mode; "selected" starts from every tool the agent can call. */
+export function toolSetForMode(
+  tools: readonly string[] | undefined,
+  mode: GraphToolSetMode,
+  callable: readonly string[],
+): string[] | undefined {
+  if (mode === 'all') {
+    return undefined;
+  }
+  if (mode === 'none') {
+    return [];
+  }
+  return tools === undefined ? [...callable] : [...tools];
+}
+
 /** Switches the tool set mode; "selected" starts from every tool the agent can call. */
 export function withToolSetMode(
   node: GenerateNode,
   mode: GraphToolSetMode,
   callable: readonly string[],
 ): Node {
-  if (mode === 'all') {
-    return withNodeTools(node, undefined);
-  }
-  return withNodeTools(node, mode === 'none' ? [] : (node.tools ?? [...callable]));
+  return withNodeTools(node, toolSetForMode(node.tools, mode, callable));
 }

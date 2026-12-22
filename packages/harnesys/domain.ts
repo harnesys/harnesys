@@ -10,6 +10,7 @@ export {
   type ModelBearingNode,
   modelRefOfNode,
   modelRefsOfGraph,
+  ORG_DECISION_MODEL_REF,
   primaryModelRefOfGraph,
   seedGraphModelRefs,
 } from './src/domain/agent-graph-model.ts';

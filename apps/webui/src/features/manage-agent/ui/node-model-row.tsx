@@ -1,16 +1,15 @@
-import type { ProviderModelPublic } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
 import type { AgentModelRef, Node } from 'harnesys';
-import { modelRefOfNode } from 'harnesys/domain';
+import { modelRefOfNode, ORG_DECISION_MODEL_REF } from 'harnesys/domain';
 import { useState } from 'react';
-import { type Agent, formatContextWindow } from '@/entities/agent';
+import type { Agent } from '@/entities/agent';
 import { providersQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { formatPricePer1M } from '@/shared/lib/format-price';
 import { toast } from '@/shared/ui/toast';
 import { specByType } from '../model/agent-graph-catalog';
 import { modelIdOfRef, refOfModelId, withModelRef } from '../model/agent-graph-model-ref';
 import { modelEfforts, sanitizeForModel } from '../model/agent-model-info';
+import { modelSummary } from '../model/model-summary';
 import { updateAgentGraph } from '../model/update-agent';
 import { graphTypeIcon } from './agent-graph-appearance';
 import { EffortSlider } from './effort-slider';
@@ -28,7 +27,8 @@ export function NodeModelRow({
   const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
   const [pending, setPending] = useState(false);
   const ref = modelRefOfNode(node);
-  const modelId = modelIdOfRef(ref, providers);
+  const orgDecision = node.type === 'control:route' && node.model === ORG_DECISION_MODEL_REF;
+  const modelId = orgDecision ? ORG_DECISION_MODEL_REF : modelIdOfRef(ref, providers);
   const levels = modelEfforts(modelId, providers);
   const model = providers
     .flatMap((provider) => provider.models)
@@ -36,7 +36,7 @@ export function NodeModelRow({
   const isPrimary = agent.graph.primary === nodeId;
   const spec = specByType(node.type);
   const Icon = graphTypeIcon(node.type);
-  const persist = async (nextRef: AgentModelRef | undefined) => {
+  const persist = async (nextRef: AgentModelRef | string | undefined) => {
     setPending(true);
     const graph = {
       ...agent.graph,
@@ -52,6 +52,10 @@ export function NodeModelRow({
   };
   const onModelChange = (nextId: string | null) => {
     if (!nextId) {
+      return;
+    }
+    if (nextId === ORG_DECISION_MODEL_REF) {
+      void persist(ORG_DECISION_MODEL_REF);
       return;
     }
     const mapped = refOfModelId(nextId, providers);
@@ -98,6 +102,11 @@ export function NodeModelRow({
           triggerClassName="w-full min-w-0"
           placeholder="Select model"
           kinds={node.type === 'control:route' ? ['decision', 'chat'] : ['chat']}
+          topOptions={
+            node.type === 'control:route'
+              ? [{ value: ORG_DECISION_MODEL_REF, label: 'Org decision model (System One)' }]
+              : undefined
+          }
           onChange={onModelChange}
         />
         {ref && levels.length > 0 ? (
@@ -118,22 +127,4 @@ export function NodeModelRow({
       ) : null}
     </div>
   );
-}
-
-function modelSummary(model: ProviderModelPublic): string {
-  const parts: string[] = [];
-  if (model.contextWindow) {
-    parts.push(`${formatContextWindow(model.contextWindow)} ctx`);
-  }
-  const maxOut = model.top_provider?.max_completion_tokens;
-  if (maxOut) {
-    parts.push(`${formatContextWindow(maxOut)} out`);
-  }
-  if (model.pricing?.prompt !== undefined) {
-    parts.push(`in ${formatPricePer1M(model.pricing.prompt)}`);
-  }
-  if (model.pricing?.completion !== undefined) {
-    parts.push(`out ${formatPricePer1M(model.pricing.completion)}`);
-  }
-  return parts.join(' · ');
 }

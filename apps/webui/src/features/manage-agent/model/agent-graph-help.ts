@@ -62,6 +62,10 @@ const NODE_OUTPUTS: Record<string, ExprSuggestion[]> = {
   'control:route': [
     { expr: '$output.route', description: 'Key of the route the decision model picked.' },
     { expr: '$output.confidence', description: 'Decision confidence from 0 to 1, when reported.' },
+    {
+      expr: '$output.fallback',
+      description: 'True when routing failed and the default edge was taken instead.',
+    },
   ],
   'control:assign': [{ expr: '$output.patched', description: 'The keys that were written.' }],
   'control:spawn': [
@@ -192,6 +196,8 @@ export const FIELD_HELP: Record<string, Record<string, string>> = {
     'route.label': 'Name shown to the decision model.',
     'route.description': 'Tells the decision model when to pick this route.',
     minConfidence: 'Calibrated threshold for decision models; chat models are accepted as-is.',
+    onError:
+      'When on, an unavailable or failing route model skips routing and takes the node’s default edge instead of failing the run. Off fails the run.',
   },
   'control:spawn': {
     calls:

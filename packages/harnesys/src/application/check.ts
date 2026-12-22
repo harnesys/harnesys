@@ -1,5 +1,6 @@
 import { bindingOf } from '../adapters/models/binding.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
+import { ORG_DECISION_MODEL_REF } from '../domain/agent-graph-model.ts';
 import type { Diagnostic, DiagnosticSeverity } from '../domain/errors.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
 import type { ProviderConfig } from '../ports/models.ts';
@@ -94,6 +95,22 @@ export function check(
     for (const [id, node] of Object.entries(def.graph.nodes)) {
       if (node.type === 'llm:generate' || node.type === 'control:route') {
         const m = node.model;
+        if (node.type === 'control:route' && m === ORG_DECISION_MODEL_REF) {
+          const hasDecision = providers.some(
+            (provider) =>
+              provider.enabled !== false &&
+              provider.models.some((model) => model.kind === 'decision'),
+          );
+          if (!hasDecision && node.onError !== 'default') {
+            add(
+              'model_unresolved',
+              'error',
+              'no decision model attached for org-decision',
+              `graph.nodes.${id}.model`,
+            );
+          }
+          continue;
+        }
         if (typeof m === 'string') {
           if (!resolveModelRef(m)) {
             add(

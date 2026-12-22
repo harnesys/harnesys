@@ -3,6 +3,7 @@ import { PlusIcon, XIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
+import { Switch } from '@/shared/ui/switch';
 import { fieldHelp } from '../model/agent-graph-help';
 import type { GraphIssue } from '../model/agent-graph-issues';
 import { GraphInput } from './agent-graph-input';
@@ -125,6 +126,23 @@ export function RouteNodeFields({
           {fieldHelp('control:route', 'minConfidence')}
         </FieldDescription>
         <IssueList issues={fieldIssues('minConfidence')} />
+      </Field>
+      <Field>
+        <div className="flex items-center justify-between gap-2">
+          <FieldLabel htmlFor="graph-route-on-error">Fallback on error</FieldLabel>
+          <Switch
+            id="graph-route-on-error"
+            checked={node.onError === 'default'}
+            onCheckedChange={(checked) => {
+              const { onError: _dropped, ...rest } = node;
+              onChange(checked ? { ...rest, onError: 'default' } : rest);
+            }}
+          />
+        </div>
+        <FieldDescription className="text-[10px] leading-snug">
+          {fieldHelp('control:route', 'onError')}
+        </FieldDescription>
+        <IssueList issues={fieldIssues('onError')} />
       </Field>
     </>
   );

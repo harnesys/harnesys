@@ -36,15 +36,18 @@ export {
 export { deleteAgent } from './model/delete-agent';
 export type { ModelGroup, ModelOption } from './model/model-groups';
 export { modelGroups, modelOptions } from './model/model-groups';
+export { modelSummary } from './model/model-summary';
 export { updateAgent, updateAgentCapabilities, updateAgentGraph } from './model/update-agent';
 export { AgentContextFields } from './ui/agent-context-fields';
 export { AgentEffortField, AgentGenerationFields } from './ui/agent-generation-fields';
 export { graphTypeIcon } from './ui/agent-graph-appearance';
 export type { AgentGraphPaneProps } from './ui/agent-graph-pane';
 export { AgentGraphPane } from './ui/agent-graph-pane';
+export { ToolSetControl } from './ui/agent-graph-tools-field';
 export { ModeChecklist } from './ui/agent-mode-editor';
 export { ConfigEntityCard, initialsFromLabel } from './ui/config-entity-card';
 export { effortLabel } from './ui/effort-label';
 export { EffortSlider } from './ui/effort-slider';
 export { ModelSelect } from './ui/model-select';
 export { NodeModelRow } from './ui/node-model-row';
+export { GraphAgentToolsContext, useGraphAgentTools } from './ui/use-graph-agent-tools';

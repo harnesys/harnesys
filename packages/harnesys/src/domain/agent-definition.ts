@@ -244,8 +244,11 @@ export type Node =
       type: 'control:route';
       prompt?: Expr;
       routes: GraphRoute[];
+      /** A model ref, or the org-decision sentinel to use the org System One decision model. */
       model?: string | AgentModelRef;
       minConfidence?: number;
+      /** Default: fail the run. 'default': take the default edge when routing is unavailable or fails. */
+      onError?: 'fail' | 'default';
     }
   | {
       type: 'control:spawn';
