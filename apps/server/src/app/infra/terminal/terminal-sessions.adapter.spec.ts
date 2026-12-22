@@ -121,7 +121,7 @@ describe('TerminalSessionsAdapter archive', () => {
       projectId: PROJECT,
       orgId: ORG,
       cwd: layout.root,
-      command: 'printf hello; sleep 30',
+      command: 'printf hello; read _',
     });
     const before = await waitForScrollback(sessions, created.id, 'hello');
     expect(sessions.get(created.id)?.exited).toBe(false);
