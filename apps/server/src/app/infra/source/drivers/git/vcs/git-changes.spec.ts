@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitChanges } from './git-changes.ts';
@@ -91,6 +91,36 @@ describe('commitChanges', () => {
     const added = await run(['show', 'HEAD:added.txt'], repo);
     expect(committed).toBe('v2\n');
     expect(added).toBe('added\n');
+  });
+
+  test('commits a selected staged deletion together with other selected changes', async () => {
+    const repo = await initRepo();
+    writeFileSync(join(repo, 'second.txt'), 'keep\n');
+    await run(['add', 'second.txt'], repo);
+    await run(['commit', '-m', 'add second'], repo);
+    unlinkSync(join(repo, 'tracked.txt'));
+    await run(['add', '-A', '--', 'tracked.txt'], repo);
+    writeFileSync(join(repo, 'second.txt'), 'updated\n');
+    await commitChanges(
+      repo,
+      'delete first and update second',
+      ['tracked.txt', 'second.txt'],
+      false,
+    );
+    const status = await run(['status', '--porcelain'], repo);
+    expect(status.trim()).toBe('');
+    await expect(run(['show', 'HEAD:tracked.txt'], repo)).rejects.toThrow();
+    expect(await run(['show', 'HEAD:second.txt'], repo)).toBe('updated\n');
+  });
+
+  test('stages a selected staged deletion without a pathspec error', async () => {
+    const repo = await initRepo();
+    unlinkSync(join(repo, 'tracked.txt'));
+    await run(['add', '-A', '--', 'tracked.txt'], repo);
+    const res = await run(['status', '--porcelain'], repo);
+    expect(res.trim()).toBe('D  tracked.txt');
+    await commitChanges(repo, 'delete tracked', ['tracked.txt'], false);
+    expect((await run(['status', '--porcelain'], repo)).trim()).toBe('');
   });
 });
 

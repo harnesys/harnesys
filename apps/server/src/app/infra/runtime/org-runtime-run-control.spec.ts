@@ -245,9 +245,9 @@ describe('createBackgroundReportFn report identity', () => {
       agentId: 'ag-1',
       output: 'done',
     };
-    report(input);
-    report(input);
+    const reports = [report(input), report(input)];
     await bothQueued;
+    await Promise.all(reports);
     const rows = sqlite
       .query('SELECT client_event_id FROM thread_message_queue ORDER BY queued_at')
       .all() as Array<{ client_event_id: string | null }>;
@@ -289,9 +289,9 @@ describe('createBackgroundReportFn spawn failure signal', () => {
     return { report, failures };
   }
 
-  test('a failed spawn surfaces the failure with code and message', () => {
+  test('a failed spawn surfaces the failure with code and message', async () => {
     const { report, failures } = reportFn();
-    report({
+    await report({
       threadId: 'th-1',
       parentAgentId: 'ag-1',
       spawnId: 'spn-1',
@@ -303,9 +303,9 @@ describe('createBackgroundReportFn spawn failure signal', () => {
     ]);
   });
 
-  test('a user-initiated stop is not a failure', () => {
+  test('a user-initiated stop is not a failure', async () => {
     const { report, failures } = reportFn();
-    report({
+    await report({
       threadId: 'th-1',
       parentAgentId: 'ag-1',
       spawnId: 'spn-2',
@@ -315,9 +315,9 @@ describe('createBackgroundReportFn spawn failure signal', () => {
     expect(failures).toHaveLength(0);
   });
 
-  test('a successful spawn reports no failure', () => {
+  test('a successful spawn reports no failure', async () => {
     const { report, failures } = reportFn();
-    report({
+    await report({
       threadId: 'th-1',
       parentAgentId: 'ag-1',
       spawnId: 'spn-3',

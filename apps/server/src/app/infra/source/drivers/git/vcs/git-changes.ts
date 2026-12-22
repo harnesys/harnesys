@@ -1,13 +1,49 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { execGit } from './git-exec.ts';
 import { sanitizePaths } from './git-helpers.ts';
 
 export async function stagePaths(cwd: string, paths: string[]): Promise<void> {
   const clean = sanitizePaths(paths);
-  const args = clean.length === 0 ? ['add', '-A'] : ['add', '--', ...clean];
-  const res = await execGit(cwd, args);
-  if (res.code !== 0) {
-    throw new Error((res.stderr || res.stdout).trim() || `git add failed (${res.code})`);
+  if (clean.length === 0) {
+    const res = await execGit(cwd, ['add', '-A']);
+    if (res.code !== 0) {
+      throw new Error((res.stderr || res.stdout).trim() || `git add failed (${res.code})`);
+    }
+    return;
   }
+  await stageSelectedPaths(cwd, clean);
+}
+
+/**
+ * `git add -- <path>` fails with "pathspec did not match any files" when the
+ * path is a deletion already staged in the index (the file is gone from both
+ * the worktree and the index). Such a deletion is already staged, so skip the
+ * add for that path while still staging the rest of the selection.
+ */
+async function stageSelectedPaths(cwd: string, paths: string[]): Promise<void> {
+  const stageable: string[] = [];
+  for (const filePath of paths) {
+    if (await needsStaging(cwd, filePath)) {
+      stageable.push(filePath);
+    }
+  }
+  if (stageable.length === 0) {
+    return;
+  }
+  await stageOrFail(cwd, ['add', '--', ...stageable]);
+}
+
+async function needsStaging(cwd: string, filePath: string): Promise<boolean> {
+  if (existsSync(path.join(cwd, filePath))) {
+    return true;
+  }
+  const inIndex = await execGit(cwd, ['ls-files', '--error-unmatch', '--', filePath]);
+  if (inIndex.code === 0) {
+    return true;
+  }
+  const inHead = await execGit(cwd, ['cat-file', '-e', `HEAD:${filePath}`]);
+  return inHead.code !== 0;
 }
 
 export async function unstagePaths(cwd: string, paths: string[]): Promise<void> {
@@ -91,7 +127,7 @@ export async function commitChanges(
   }
   const clean = sanitizePaths(paths ?? []);
   if (clean.length > 0) {
-    await stageOrFail(cwd, ['add', '--', ...clean]);
+    await stageSelectedPaths(cwd, clean);
   } else if (!amend) {
     await stageOrFail(cwd, ['add', '-A']);
   }
