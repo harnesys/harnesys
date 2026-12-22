@@ -146,7 +146,31 @@ function escapePowerShell(value: string): string {
   return value.replaceAll("'", "''");
 }
 
-function extractArchive(archivePath: string, destDir: string, archive: 'tar.gz' | 'zip'): void {
+// Expand-Archive can fail to autoload its PowerShell module when spawned from Bun on Windows,
+// reporting success while extracting nothing. Call the .NET zip types directly instead.
+export function powershellZipExtractCommand(archivePath: string, destDir: string): string {
+  const archive = escapePowerShell(archivePath);
+  const dest = escapePowerShell(destDir);
+  return [
+    `$ErrorActionPreference = 'Stop'`,
+    `if (-not ('System.IO.Compression.ZipFile' -as [type])) { Add-Type -AssemblyName System.IO.Compression.FileSystem }`,
+    `$zip = [System.IO.Compression.ZipFile]::OpenRead('${archive}')`,
+    `try {`,
+    `  foreach ($entry in $zip.Entries) {`,
+    `    $target = Join-Path '${dest}' $entry.FullName`,
+    `    if ($entry.FullName.EndsWith('/') -or $entry.FullName.EndsWith('\\')) {`,
+    `      New-Item -ItemType Directory -Force -Path $target | Out-Null`,
+    `      continue`,
+    `    }`,
+    `    $parent = Split-Path -Parent $target`,
+    `    if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }`,
+    `    [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)`,
+    `  }`,
+    `} finally { $zip.Dispose() }`,
+  ].join('\n');
+}
+
+function extractArchive(archivePath: string, destDir: string, archive: 'tar.gz' | 'zip'): string {
   const result =
     archive === 'zip'
       ? process.platform === 'win32'
@@ -156,7 +180,7 @@ function extractArchive(archivePath: string, destDir: string, archive: 'tar.gz' 
               '-NoProfile',
               '-NonInteractive',
               '-Command',
-              `Expand-Archive -LiteralPath '${escapePowerShell(archivePath)}' -DestinationPath '${escapePowerShell(destDir)}' -Force`,
+              powershellZipExtractCommand(archivePath, destDir),
             ],
             { stdout: 'pipe', stderr: 'pipe' },
           )
@@ -168,14 +192,18 @@ function extractArchive(archivePath: string, destDir: string, archive: 'tar.gz' 
           stdout: 'pipe',
           stderr: 'pipe',
         });
+  const output = [result.stderr.toString().trim(), result.stdout.toString().trim()]
+    .filter((line) => line !== '')
+    .join('\n');
   if (result.exitCode !== 0) {
     throw new Error(
-      `ripgrep: failed to extract ${archivePath}: ${result.stderr.toString().trim()}`,
+      `ripgrep: failed to extract ${archivePath}${output === '' ? '' : `: ${output}`}`,
     );
   }
+  return output;
 }
 
-function findBinary(dir: string, binary: string): string | undefined {
+export function findBinary(dir: string, binary: string): string | undefined {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -222,10 +250,12 @@ export async function ensureRipgrepCached(
     writeFileSync(archivePath, bytes);
     const extracted = join(work, 'extract');
     mkdirSync(extracted, { recursive: true });
-    extractArchive(archivePath, extracted, spec.archive);
+    const extractOutput = extractArchive(archivePath, extracted, spec.archive);
     const found = findBinary(extracted, spec.binary);
     if (found === undefined) {
-      throw new Error(`ripgrep: ${spec.asset} does not contain ${spec.binary}`);
+      throw new Error(
+        `ripgrep: ${spec.asset} does not contain ${spec.binary}${extractOutput === '' ? '' : ` (extractor output: ${extractOutput})`}`,
+      );
     }
     mkdirSync(dirname(dest), { recursive: true });
     const temp = `${dest}.tmp-${process.pid}`;
