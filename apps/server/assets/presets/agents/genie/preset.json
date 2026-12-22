@@ -40,11 +40,6 @@
             "type": "control:spawn",
             "calls": "$state.spawns"
           },
-          "handoff": {
-            "type": "control:handoff",
-            "agentId": "$state.handoffAgentId",
-            "input": "$input"
-          },
           "map": {
             "type": "control:map",
             "items": "$state.mapItems",
@@ -96,22 +91,12 @@
           },
           {
             "from": "act",
-            "to": "handoff",
-            "when": "exists($state.handoffAgentId)"
-          },
-          {
-            "from": "act",
             "to": "map",
             "when": "exists($state.mapItems) && length($state.mapItems) > 0"
           },
           {
             "from": "act",
             "to": "think"
-          },
-          {
-            "from": "spawn",
-            "to": "handoff",
-            "when": "exists($state.handoffAgentId)"
           },
           {
             "from": "spawn",
@@ -129,10 +114,6 @@
           {
             "from": "map_item",
             "to": "map_done"
-          },
-          {
-            "from": "handoff",
-            "to": "end"
           }
         ],
         "primary": "think"
@@ -641,11 +622,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -676,25 +652,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -754,11 +716,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -789,25 +746,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -869,11 +812,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -904,25 +842,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -982,11 +906,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1017,25 +936,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -1102,11 +1007,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1137,25 +1037,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -1231,11 +1117,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1266,25 +1147,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -1355,11 +1222,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1390,25 +1252,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -1464,11 +1312,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1499,25 +1342,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -1594,11 +1423,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1629,25 +1453,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -1733,11 +1543,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1768,25 +1573,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -1865,11 +1656,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -1900,25 +1686,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"
@@ -2003,11 +1775,6 @@
                 "type": "control:spawn",
                 "calls": "$state.spawns"
               },
-              "handoff": {
-                "type": "control:handoff",
-                "agentId": "$state.handoffAgentId",
-                "input": "$input"
-              },
               "end": {
                 "type": "core:end"
               }
@@ -2038,25 +1805,11 @@
               },
               {
                 "from": "act",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "act",
                 "to": "think"
               },
               {
                 "from": "spawn",
-                "to": "handoff",
-                "when": "exists($state.handoffAgentId)"
-              },
-              {
-                "from": "spawn",
                 "to": "think"
-              },
-              {
-                "from": "handoff",
-                "to": "end"
               }
             ],
             "primary": "think"

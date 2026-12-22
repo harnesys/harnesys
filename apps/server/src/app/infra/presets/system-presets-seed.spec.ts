@@ -96,11 +96,15 @@ describe('readBundledPresets', () => {
     }
   });
 
-  test('ships only the Genie system preset in the new portable format', () => {
+  test('ships the Genie, Jarvis and Coder system presets in the new portable format', () => {
     delete process.env[BUNDLED_ASSETS_ENV];
     const records = readBundledPresets(noopLogger());
-    expect(records.map((record) => record.id)).toEqual(['harnesys/genie']);
-    const genie = records[0];
+    expect(records.map((record) => record.id)).toEqual([
+      'harnesys/coder',
+      'harnesys/genie',
+      'harnesys/jarvis',
+    ]);
+    const genie = records.find((record) => record.id === 'harnesys/genie');
     expect(genie?.body).toMatchObject({
       agent: {
         name: 'Genie',
@@ -114,6 +118,32 @@ describe('readBundledPresets', () => {
     }
     expect(genie.body.agent.subagents).toHaveLength(12);
     expect(genie.body.agent.skills).toContain('harnesys-system');
+    const jarvis = records.find((record) => record.id === 'harnesys/jarvis');
+    if (jarvis?.body === undefined || !('agent' in jarvis.body)) {
+      throw new Error('expected the Jarvis preset');
+    }
+    expect(jarvis.body.agent.name).toBe('Jarvis');
+    expect(jarvis.body.agent.subagents).toHaveLength(12);
+    const graph = jarvis.body.agent.config.graphJson as {
+      nodes: Record<string, { type: string; model?: unknown; onError?: unknown }>;
+    };
+    expect(graph.nodes.route).toMatchObject({
+      type: 'control:route',
+      model: 'org-decision',
+      onError: 'default',
+    });
+    const llmNodes = Object.values(graph.nodes).filter((node) => node.type === 'llm:generate');
+    expect(new Set(llmNodes.map((node) => JSON.stringify(node.model))).size).toBeGreaterThan(1);
+    for (const record of records) {
+      const body = record.body as {
+        agent?: { config?: { graphJson?: { nodes?: Record<string, { type?: string }> } } };
+      };
+      expect(
+        Object.values(body.agent?.config?.graphJson?.nodes ?? {}).some(
+          (node) => node.type === 'control:handoff',
+        ),
+      ).toBe(false);
+    }
   });
 
   test('reads a preset directory with packaged custom skills and skips invalid ones', () => {
