@@ -10,7 +10,6 @@ import { AgentChangeRevertService } from './agent-change-revert.service.ts';
 import { AgentDeletionService } from './agent-deletion.service.ts';
 import { BackfillLegacyAgentOwnersUseCase } from './backfill-legacy-agent-owners.use-case.ts';
 import { CreateAgentUseCase } from './create-agent.use-case.ts';
-import { CreateAgentFromPresetUseCase } from './create-agent-from-preset.use-case.ts';
 import { DeleteAgentUseCase } from './delete-agent.use-case.ts';
 import { GetAgentUseCase } from './get-agent.use-case.ts';
 import { GetAgentDeletionImpactUseCase } from './get-agent-deletion-impact.use-case.ts';
@@ -25,7 +24,6 @@ const useCases = [
   UpdateAgentUseCase,
   DeleteAgentUseCase,
   GetAgentDeletionImpactUseCase,
-  CreateAgentFromPresetUseCase,
   BackfillLegacyAgentOwnersUseCase,
 ];
 

@@ -1,6 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Ctx,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@harnesys/brix';
 import type {
-  ImportPresetsBody,
   ImportPresetsResponse,
   ListPresetDetailsResponse,
   ListPresetsQuery,
@@ -8,17 +18,15 @@ import type {
   PresetDetail,
   SavePresetBody,
 } from '@harnesys/contracts';
-import {
-  ImportPresetsBodySchema,
-  ListPresetsQuerySchema,
-  SavePresetBodySchema,
-} from '@harnesys/contracts';
+import { ListPresetsQuerySchema, SavePresetBodySchema } from '@harnesys/contracts';
+import type { Context } from 'hono';
 import { DeletePresetUseCase } from '../../application/presets/delete-preset.use-case.ts';
 import { ExportPresetUseCase } from '../../application/presets/export-preset.use-case.ts';
 import { GetPresetUseCase } from '../../application/presets/get-preset.use-case.ts';
 import { ImportPresetsUseCase } from '../../application/presets/import-presets.use-case.ts';
 import { ListPresetsUseCase } from '../../application/presets/list-presets.use-case.ts';
 import { SavePresetUseCase } from '../../application/presets/save-preset.use-case.ts';
+import { PresetValidationException } from '../../domain/presets/preset.error.ts';
 
 @Controller('presets')
 export class PresetsController {
@@ -79,23 +87,36 @@ export class PresetsController {
     @Param('owner') owner: string,
     @Param('name') name: string,
   ): Promise<Response> {
-    const envelope = await this.exportPreset.execute({ kind, id: `${owner}/${name}` });
-    return new Response(JSON.stringify(envelope, null, 2), {
+    const exported = await this.exportPreset.execute({ kind, id: `${owner}/${name}` });
+    return new Response(exported.bytes, {
       headers: {
-        'content-type': 'application/json',
-        'content-disposition': `attachment; filename="${slugOf(name)}.preset.json"`,
+        'content-type': exported.contentType,
+        'content-disposition': `attachment; filename="${exported.fileName}"`,
       },
     });
   }
 
   @Post('import')
-  async importEnvelopes(
-    @Body(ImportPresetsBodySchema) body: ImportPresetsBody,
-  ): Promise<ImportPresetsResponse> {
-    return this.importPresets.execute({ envelope: body.envelope });
+  async importFile(@Ctx() ctx: Context): Promise<ImportPresetsResponse> {
+    const contentType = ctx.req.header('content-type') ?? '';
+    let bytes: Uint8Array;
+    let fileName: string | undefined;
+    if (contentType.toLowerCase().includes('multipart/form-data')) {
+      const body = await ctx.req.parseBody();
+      const file = body.file;
+      if (!(file instanceof File)) {
+        throw new PresetValidationException(
+          'multipart form must include a "file" field with an agent preset archive',
+        );
+      }
+      bytes = new Uint8Array(await file.arrayBuffer());
+      fileName = file.name || undefined;
+    } else {
+      bytes = new Uint8Array(await ctx.req.arrayBuffer());
+    }
+    if (bytes.byteLength === 0) {
+      throw new PresetValidationException('preset import file is empty');
+    }
+    return this.importPresets.execute({ bytes, ...(fileName !== undefined ? { fileName } : {}) });
   }
-}
-
-function slugOf(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 }

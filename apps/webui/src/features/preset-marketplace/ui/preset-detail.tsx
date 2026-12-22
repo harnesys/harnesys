@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRightIcon, CopyIcon, DownloadIcon, PencilIcon, TrashIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { createAgentFromPresetFlow } from '@/features/manage-agent/model/agent-create-flow';
-import { deletePreset, exportPresetDownload, savePreset, toLegacyPresetRecord } from '@/shared/api';
+import { deletePreset, exportPresetDownload, savePreset } from '@/shared/api';
 import { orgActorsQueryKey } from '@/shared/api/actors';
 import { orgDepartmentsQueryKey } from '@/shared/api/departments';
 import { softTint } from '@/shared/lib/color';
@@ -14,16 +14,19 @@ import { toast } from '@/shared/ui/toast';
 import {
   localPresetId,
   PRESET_ORIGIN_COLORS,
+  presetBudgetMaxSteps,
+  presetBundledSkillNames,
   presetCapabilityNames,
   presetColorHex,
   presetExcerpt,
   presetGraphSummary,
+  presetMcpNames,
   presetOriginLabel,
+  presetSubagentCount,
 } from '../model/preset-mappers';
 import { openBoardImportDialog } from './board-import-dialog';
 import { presetCreateLabel, presetDetailIcon, presetRuleLabel } from './preset-detail-helpers';
 import { openSavePresetDialog } from './save-preset-dialog';
-import { openTeamFromPresetDialog } from './team-from-preset-dialog';
 
 export interface PresetDetailPanelProps {
   detail: PresetDetail;
@@ -47,8 +50,7 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
     setBusy(true);
     try {
       if (detail.kind === 'agent') {
-        const record = toLegacyPresetRecord(detail);
-        const created = await createAgentFromPresetFlow(orgId, detail.id, record);
+        const created = await createAgentFromPresetFlow(orgId, detail.id, detail.body);
         if (created) {
           await queryClient.invalidateQueries({ queryKey: orgActorsQueryKey(orgId) });
           await queryClient.invalidateQueries({ queryKey: orgDepartmentsQueryKey(orgId) });
@@ -57,16 +59,9 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
         }
         return;
       }
-      if (detail.kind === 'board') {
-        const created = await openBoardImportDialog(orgId, detail.body, {
-          sourceLabel: `Preset ${detail.name}`,
-        });
-        if (created) {
-          onDone();
-        }
-        return;
-      }
-      const created = await openTeamFromPresetDialog(orgId, detail);
+      const created = await openBoardImportDialog(orgId, detail.body, {
+        sourceLabel: `Preset ${detail.name}`,
+      });
       if (created) {
         onDone();
       }
@@ -94,8 +89,8 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
 
   const handleExport = async () => {
     try {
-      const name = await exportPresetDownload(detail.kind, detail.id);
-      toast.add({ title: 'Preset exported', description: name });
+      const fileName = await exportPresetDownload(detail.kind, detail.id);
+      toast.add({ title: 'Preset exported', description: fileName });
     } catch (error) {
       toast.add({ title: error instanceof Error ? error.message : 'Export failed' });
     }
@@ -113,15 +108,13 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
       };
       if (detail.kind === 'agent') {
         await savePreset({ kind: 'agent', ...common, body: detail.body });
-      } else if (detail.kind === 'board') {
-        await savePreset({ kind: 'board', ...common, body: detail.body });
       } else {
-        await savePreset({ kind: 'team', ...common, body: detail.body });
+        await savePreset({ kind: 'board', ...common, body: detail.body });
       }
       await refresh();
-      toast.add({ title: 'Preset forked' });
+      toast.add({ title: 'Preset duplicated' });
     } catch (error) {
-      toast.add({ title: error instanceof Error ? error.message : 'Could not fork preset' });
+      toast.add({ title: error instanceof Error ? error.message : 'Could not duplicate preset' });
     } finally {
       setBusy(false);
     }
@@ -234,7 +227,7 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
             onClick={() => void handleFork()}
           >
             <CopyIcon data-icon="inline-start" />
-            Fork
+            Duplicate
           </Button>
         )}
         <Button
@@ -264,19 +257,12 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
   );
 }
 
-function presetSummary(detail: PresetDetail) {
-  if (detail.kind === 'agent') {
-    return <AgentPresetSummary detail={detail} />;
-  }
-  return detail.kind === 'board' ? (
-    <BoardPresetSummary detail={detail} />
-  ) : (
-    <TeamPresetSummary detail={detail} />
-  );
-}
-
 function PresetSummary({ detail }: { detail: PresetDetail }) {
-  return presetSummary(detail);
+  return detail.kind === 'agent' ? (
+    <AgentPresetSummary detail={detail} />
+  ) : (
+    <BoardPresetSummary detail={detail} />
+  );
 }
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
@@ -306,6 +292,8 @@ export function AgentPresetSummary({
 }) {
   const body = detail.body;
   const capabilities = presetCapabilityNames(body);
+  const bundledSkills = presetBundledSkillNames(body);
+  const subagentCount = presetSubagentCount(body);
   return (
     <>
       <div className="flex flex-col gap-3">
@@ -315,11 +303,16 @@ export function AgentPresetSummary({
           </p>
         </Section>
         <Section label="Dependencies">
-          <SummaryRow label="skills" value={body.skills?.length ? body.skills.join(', ') : '—'} />
           <SummaryRow
-            label="mcp"
-            value={body.mcpServers?.length ? body.mcpServers.join(', ') : '—'}
+            label="skills"
+            value={body.agent.skills.length > 0 ? body.agent.skills.join(', ') : '—'}
           />
+          <SummaryRow
+            label="packaged"
+            value={bundledSkills.length > 0 ? bundledSkills.join(', ') : '—'}
+          />
+          <SummaryRow label="mcp" value={presetMcpNames(body).join(', ') || '—'} />
+          <SummaryRow label="subagents" value={String(subagentCount)} />
         </Section>
       </div>
       <div className="flex flex-col gap-3">
@@ -337,10 +330,7 @@ export function AgentPresetSummary({
           )}
         </Section>
         <Section label="Budget">
-          <SummaryRow
-            label="maxSteps"
-            value={body.budget?.maxSteps !== undefined ? String(body.budget.maxSteps) : '—'}
-          />
+          <SummaryRow label="maxSteps" value={presetBudgetMaxSteps(body)} />
           <SummaryRow label="graph" value={presetGraphSummary(body)} />
         </Section>
       </div>
@@ -404,71 +394,6 @@ function BoardPresetSummary({ detail }: { detail: Extract<PresetDetail, { kind: 
           <SummaryRow label="agents" value={String(body.references.agents.length)} />
           <SummaryRow label="labels" value={String(body.references.labels.length)} />
           <SummaryRow label="units" value={String(body.references.departments.length)} />
-        </Section>
-      </div>
-    </>
-  );
-}
-
-function TeamPresetSummary({ detail }: { detail: Extract<PresetDetail, { kind: 'team' }> }) {
-  const body = detail.body;
-  return (
-    <>
-      <div className="flex flex-col gap-3">
-        <Section label="Roles">
-          {body.roles.map((role) => (
-            <SummaryRow
-              key={role.roleKey}
-              label={role.name}
-              value={`${role.agentRef} · $${role.budgetUsdDaily}/day`}
-            />
-          ))}
-        </Section>
-        <Section label="Digest">
-          <SummaryRow label="cron" value={body.digest.cronDefault} />
-          <SummaryRow label="role" value={body.digest.roleKey} />
-        </Section>
-      </div>
-      <div className="flex flex-col gap-3">
-        <Section label="Board">
-          <div className="flex flex-wrap gap-1">
-            {body.board.statuses.map((status) => (
-              <span
-                key={status.key}
-                className="flex items-center gap-1 rounded border px-1.5 py-0 text-[10px] text-muted-foreground"
-              >
-                <span
-                  className="size-1.5 rounded-full"
-                  style={{ backgroundColor: status.color ?? '#64748b' }}
-                />
-                {status.label}
-              </span>
-            ))}
-          </div>
-          {body.board.rules.length > 0 ? (
-            <div className="flex flex-col gap-1">
-              {body.board.rules.map((rule, index) => (
-                <p
-                  key={`${rule.trigger.type}-${index}`}
-                  className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground"
-                >
-                  {rule.trigger.type === 'status_entered'
-                    ? rule.trigger.statusKey
-                    : rule.trigger.type}
-                  <ArrowRightIcon className="size-3 shrink-0" />
-                  <span className="truncate">
-                    {rule.actions
-                      .map((action) =>
-                        action.type === 'assign_role' ? action.roleKey : action.type,
-                      )
-                      .join(', ')}
-                  </span>
-                </p>
-              ))}
-            </div>
-          ) : (
-            <p className="text-muted-foreground text-xs">No rules.</p>
-          )}
         </Section>
       </div>
     </>

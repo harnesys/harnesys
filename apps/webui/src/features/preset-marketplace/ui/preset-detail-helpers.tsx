@@ -1,10 +1,7 @@
 import type { BoardRuleInput, PresetDetail } from '@harnesys/contracts';
-import { BotIcon, SquareKanbanIcon, UsersIcon } from 'lucide-react';
+import { BotIcon, SquareKanbanIcon } from 'lucide-react';
 
 export function presetDetailIcon(detail: PresetDetail): typeof BotIcon {
-  if (detail.kind === 'team') {
-    return UsersIcon;
-  }
   if (detail.kind === 'board') {
     return SquareKanbanIcon;
   }
@@ -12,10 +9,7 @@ export function presetDetailIcon(detail: PresetDetail): typeof BotIcon {
 }
 
 export function presetCreateLabel(detail: PresetDetail): string {
-  if (detail.kind === 'agent') {
-    return 'Create agent';
-  }
-  return detail.kind === 'board' ? 'Create board' : 'Create team';
+  return detail.kind === 'agent' ? 'Create agent' : 'Create board';
 }
 
 export function presetRuleLabel(rule: BoardRuleInput): string {

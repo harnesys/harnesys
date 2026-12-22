@@ -6,8 +6,6 @@ import {
   type PresetKind,
   PresetKindSchema,
   PresetOriginSchema,
-  type TeamPresetBody,
-  TeamPresetBodySchema,
 } from '@harnesys/contracts';
 import { PresetValidationException } from '../../domain/presets/preset.error.ts';
 import type { PresetRecord } from '../../domain/presets/preset-library.port.ts';
@@ -58,10 +56,7 @@ export function toPresetValues(record: PresetRecord): PresetsTable {
   };
 }
 
-export function parsePresetBody(
-  kind: PresetKind,
-  raw: string,
-): AgentPresetBody | TeamPresetBody | BoardPresetBody {
+export function parsePresetBody(kind: PresetKind, raw: string): AgentPresetBody | BoardPresetBody {
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -70,21 +65,8 @@ export function parsePresetBody(
       `invalid preset body JSON: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
-  if (kind === 'team') {
-    const result = TeamPresetBodySchema.safeParse(parsed);
-    if (!result.success) {
-      throw new PresetValidationException('invalid preset body', result.error.issues);
-    }
-    return result.data;
-  }
-  if (kind === 'board') {
-    const result = BoardPresetBodySchema.safeParse(parsed);
-    if (!result.success) {
-      throw new PresetValidationException('invalid preset body', result.error.issues);
-    }
-    return result.data;
-  }
-  const result = AgentPresetBodySchema.safeParse(parsed);
+  const schema = kind === 'board' ? BoardPresetBodySchema : AgentPresetBodySchema;
+  const result = schema.safeParse(parsed);
   if (!result.success) {
     throw new PresetValidationException('invalid preset body', result.error.issues);
   }

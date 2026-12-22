@@ -3,7 +3,6 @@ import type {
   BoardPresetBody,
   PresetKind,
   PresetOrigin,
-  TeamPresetBody,
 } from '@harnesys/contracts';
 
 export interface PresetRecord {
@@ -13,7 +12,7 @@ export interface PresetRecord {
   version: string;
   name: string;
   description: string | null;
-  body: AgentPresetBody | TeamPresetBody | BoardPresetBody;
+  body: AgentPresetBody | BoardPresetBody;
   author: string | null;
   installedFrom: string | null;
   tags: string[];
@@ -31,7 +30,7 @@ export interface PresetSaveInput {
   author?: string | null;
   installedFrom?: string | null;
   tags?: string[];
-  body: AgentPresetBody | TeamPresetBody | BoardPresetBody;
+  body: AgentPresetBody | BoardPresetBody;
 }
 
 export abstract class PresetLibraryPort {

@@ -20,7 +20,6 @@ export {
 } from './agent-capabilities';
 export {
   type AgentDeletionImpact,
-  type AgentPresetRecord,
   type AgentPublic,
   type CreateAgentBody,
   type CreateAgentFromPresetBody,
@@ -40,7 +39,6 @@ export {
   orgScopedAgentsQueryKey,
   orgScopedAgentsQueryKeyFor,
   testAgentHook,
-  toLegacyPresetRecord,
   type UpdateAgentBody,
   type UpdateAgentInput,
   updateAgentInOrg,

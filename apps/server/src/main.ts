@@ -12,7 +12,6 @@ import { OwnerAlreadyInitializedException } from './app/domain/identity/identity
 import { HostFsLayoutPort } from './app/domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from './app/domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from './app/domain/machine/org-machine-store.port.ts';
-import { PresetLibraryPort } from './app/domain/presets/preset-library.port.ts';
 import { OrgSettingsPort } from './app/domain/skills/org-settings.port.ts';
 import { runCredentialPluginMode } from './app/infra/browser/credential-plugin-mode.ts';
 import { fleetWorkerWebsocket, registerFleetWorkerWs } from './app/infra/fleet-hub/fleet-worker.ws';
@@ -22,7 +21,6 @@ import {
   MachinePersistenceProvider,
 } from './app/infra/persistence/persistence-provider.ts';
 import { StorageSelection } from './app/infra/persistence/storage-selection.ts';
-import { importLegacyUserPresets } from './app/infra/presets/legacy-user-presets.ts';
 import { systemPresetsSeed } from './app/infra/presets/system-presets-seed.ts';
 import { PreviewGateway } from './app/infra/preview/preview.gateway.ts';
 import { installPreviewHostDispatch } from './app/infra/preview/preview-host-dispatch.ts';
@@ -89,13 +87,9 @@ try {
 
 const presetSeedLogger = app.container.resolve<Logger>(Logger).child('presets-seed');
 try {
-  const layout = app.container.resolve<HostFsLayoutPort>(HostFsLayoutPort);
   const machine = app.container.resolve<MachinePersistenceProvider>(MachinePersistenceProvider);
-  const library = app.container.resolve<PresetLibraryPort>(PresetLibraryPort);
   const seeded = await systemPresetsSeed({ machine, log: presetSeedLogger });
   presetSeedLogger.info({ ...seeded }, 'system presets seed complete');
-  const legacy = await importLegacyUserPresets({ layout, library, log: presetSeedLogger });
-  presetSeedLogger.info({ ...legacy }, 'legacy user presets import complete');
 } catch (error) {
   presetSeedLogger.warn({ error }, 'presets seed failed');
 }

@@ -24,7 +24,8 @@ function planAgent(
   agent: TeamBootstrapAgentInput,
   names: Set<string>,
 ): TeamBootstrapPlanAgent {
-  const preset = resolvePreset(input, agent);
+  const presetBody = resolvePreset(input, agent);
+  const preset = presetBody?.agent;
   const name = agent.name ?? preset?.name;
   const role = agent.role ?? preset?.role;
   const instructions = agent.instructions ?? preset?.instructions;
@@ -43,7 +44,7 @@ function planAgent(
     unit: agent.unit ?? null,
     unitRole: agent.unitRole,
     isPrimary: agent.isPrimary,
-    body: buildAgentBody(input, agent, preset, { name, role, instructions }),
+    body: buildAgentBody(input, agent, presetBody, { name, role, instructions }),
   };
 }
 
@@ -101,7 +102,10 @@ function buildAgentBody(
   preset: AgentPresetBody | undefined,
   identity: PlannedIdentity,
 ): CreateAgentBody {
-  const tools = agent.tools ?? preset?.tools;
+  const root = preset?.agent;
+  const presetConfig = root?.config ?? {};
+  const tools =
+    agent.tools ?? stringArrayOf(presetConfig.toolsJson ?? presetConfig.tools) ?? undefined;
   return {
     name: identity.name,
     role: identity.role,
@@ -110,8 +114,8 @@ function buildAgentBody(
     ...(agent.budgetUsdDaily !== undefined ? { budgetUsdDaily: agent.budgetUsdDaily } : {}),
     sharedSourceIds: agent.sharedSourceIds ?? [],
     ...(agent.sourceLevels !== undefined ? { sourceLevels: agent.sourceLevels } : {}),
-    skills: agent.skills ?? preset?.skills ?? [],
-    mcpServers: agent.mcpServers ?? preset?.mcpServers ?? [],
+    skills: agent.skills ?? root?.skills ?? [],
+    mcpServers: agent.mcpServers ?? root?.mcpServers ?? [],
     ...(tools !== undefined ? { tools } : {}),
     config: buildConfig(input, agent, preset, tools),
   };
@@ -123,22 +127,44 @@ function buildConfig(
   preset: AgentPresetBody | undefined,
   tools: readonly string[] | undefined,
 ): Record<string, unknown> {
+  const root = preset?.agent;
+  const presetConfig = root?.config ?? {};
   const config: Record<string, unknown> = {};
-  let budgetJson = agent.budget ?? preset?.budget;
+  let budgetJson = agent.budget ?? objectOf(presetConfig.budgetJson);
   if (budgetJson === undefined && preset !== undefined) {
     budgetJson = DEFAULT_REACT_BUDGET;
   }
-  setConfig(config, 'graphJson', agent.graph ?? preset?.graph);
+  setConfig(config, 'graphJson', agent.graph ?? objectOf(presetConfig.graphJson));
   setConfig(config, 'budgetJson', budgetJson);
-  const packs = agent.packs ?? preset?.capabilities;
+  const packs =
+    agent.packs ??
+    (objectOf(presetConfig.capabilitiesJson) as
+      | Record<string, Record<string, unknown> | null>
+      | undefined);
   const capabilitiesJson = resolveCapabilities(input, agent, packs, tools);
   if (capabilitiesJson !== undefined) {
     config.capabilitiesJson = capabilitiesJson;
     config.capabilitiesExplicit = true;
   }
-  setConfig(config, 'permissionsJson', agent.permissions ?? preset?.permissions);
-  setConfig(config, 'color', agent.color ?? preset?.color);
+  setConfig(config, 'permissionsJson', agent.permissions ?? objectOf(presetConfig.permissionsJson));
+  setConfig(
+    config,
+    'color',
+    agent.color ?? (typeof presetConfig.color === 'string' ? presetConfig.color : undefined),
+  );
   return config;
+}
+
+function objectOf(value: unknown): Record<string, unknown> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function stringArrayOf(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string')
+    ? (value as string[])
+    : undefined;
 }
 
 function resolveCapabilities(

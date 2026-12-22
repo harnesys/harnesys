@@ -4,12 +4,8 @@ import { TagIcon, WorkflowIcon } from 'lucide-react';
 import { useState } from 'react';
 import { ActorPicker, type ActorPickerEntry, actorPickerGroups } from '@/entities/actor';
 import { useIssueBoardStore } from '@/entities/issue';
-import {
-  composePrefillFromBoard,
-  openComposeTeamPresetDialog,
-  openSavePresetDialog,
-} from '@/features/preset-marketplace';
-import { exportIssueBoardDocument, orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
+import { openSavePresetDialog } from '@/features/preset-marketplace';
+import { exportIssueBoardDocument, orgDepartmentsQuery } from '@/shared/api';
 import { downloadJson } from '@/shared/lib/download-json';
 import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { alert, type DialogComponentProps, dialog } from '@/shared/services/overlay';
@@ -64,7 +60,6 @@ export function BoardSettingsDialog({
   const boardId = data?.boardId ?? '';
   const creating = data?.mode === 'create';
   const board = useIssueBoardStore((state) => state.boardById(boardId));
-  const actorsQuery = useQuery(orgActorsQuery(orgId));
   const departmentsQuery = useQuery(orgDepartmentsQuery(orgId));
 
   const [name, setName] = useState(creating ? '' : (board?.name ?? ''));
@@ -159,19 +154,6 @@ export function BoardSettingsDialog({
           });
         }
       });
-  };
-
-  const saveTeamPreset = (): void => {
-    void openComposeTeamPresetDialog(
-      orgId,
-      composePrefillFromBoard({
-        name: board.name,
-        description: board.description,
-        statuses: board.statuses,
-        rules: board.rules,
-        actors: actorsQuery.data?.items ?? [],
-      }),
-    );
   };
 
   const saveBoardPreset = async (): Promise<void> => {
@@ -346,7 +328,6 @@ export function BoardSettingsDialog({
         submitLabel={submitLabel}
         busyLabel={busyLabel}
         onDelete={deleteBoard}
-        onTeamPreset={saveTeamPreset}
         onBoardPreset={() => {
           void saveBoardPreset();
         }}

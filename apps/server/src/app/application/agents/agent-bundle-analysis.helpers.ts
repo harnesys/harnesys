@@ -1,8 +1,8 @@
 import type {
-  AgentBundle,
   AgentBundleDependencyAction,
   AgentBundleDependencyStatus,
   AgentBundleSummary,
+  AgentPresetBody,
 } from '@harnesys/contracts';
 import type { BundleAgentEntry } from '../../domain/agent/agent-bundle.ts';
 import { hookAgentIdsOf } from '../../domain/agent/agent-bundle.ts';
@@ -59,7 +59,7 @@ export function hookWarnings(entries: readonly BundleAgentEntry[]): string[] {
 }
 
 export function bundleSummary(
-  bundle: AgentBundle,
+  bundle: AgentPresetBody,
   entries: readonly BundleAgentEntry[],
 ): AgentBundleSummary {
   return {

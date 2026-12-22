@@ -1,9 +1,4 @@
-export {
-  analyzeAgentBundle,
-  downloadAgentBundle,
-  exportAgentBundle,
-  importAgentBundle,
-} from './agent-bundles';
+export { exportAgentPresetBody } from './agent-presets';
 export { archivedAutomationsQuery, listAutomationKinds, listAutomations } from './automations';
 export { catalogQuery, catalogQueryKey, getCatalog } from './catalog';
 export { ApiError, type ApiJsonOptions, apiJson } from './client';
@@ -233,7 +228,6 @@ export {
   subscribeSessionDead,
 } from './session';
 export { readSse } from './sse-read';
-export { type CreateTeamBody, type CreateTeamResponse, createTeam } from './teams';
 export {
   createTerminal,
   deleteOrgTerminal,

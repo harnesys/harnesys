@@ -1,6 +1,5 @@
 import type {
   AgentHook,
-  AgentPresetDetail,
   AgentPublic,
   CreateAgentBody,
   CreateAgentFromPresetBody,
@@ -153,45 +152,8 @@ export interface UpdateAgentInput {
   defaultWorkspaceRef?: WorkspaceRef | null;
   modes?: AgentMode[];
 }
-export type AgentPresetCapabilities = Record<string, PackAssignment | null>;
-export type AgentPresetPermissions = PermissionMap | null;
-
-export interface AgentPresetRecord {
-  id: string;
-  name: string;
-  role: string;
-  instructions: string;
-  color?: string | null;
-  skills?: string[];
-  tools?: string[];
-  mcpServers?: string[];
-  budget?: AgentBudget | null;
-  capabilities?: AgentPresetCapabilities;
-  permissions?: AgentPresetPermissions;
-  graph?: AgentGraph;
-}
-
 export function listAgents(_projectId: string): Promise<AgentRecord[]> {
   return Promise.resolve([]);
-}
-export function toLegacyPresetRecord(detail: AgentPresetDetail): AgentPresetRecord {
-  const body = detail.body;
-  return {
-    id: detail.id,
-    name: body.name,
-    role: body.role,
-    instructions: body.instructions,
-    color: body.color ?? null,
-    skills: body.skills,
-    tools: body.tools,
-    mcpServers: body.mcpServers,
-    budget: body.budget ?? null,
-    ...(body.capabilities !== undefined
-      ? { capabilities: body.capabilities as AgentPresetCapabilities }
-      : {}),
-    permissions: (body.permissions ?? null) as AgentPresetPermissions,
-    graph: body.graph as AgentGraph | undefined,
-  };
 }
 export function createAgentRecord(projectId: string, body: CreateAgentInput) {
   return apiJson<AgentRecord>(`/api/projects/${projectId}/agents`, {

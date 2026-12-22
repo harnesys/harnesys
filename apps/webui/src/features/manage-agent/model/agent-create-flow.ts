@@ -1,4 +1,4 @@
-import type { AgentPresetRecord } from '@/shared/api/agents';
+import type { AgentPresetBody } from '@harnesys/contracts';
 import { toast } from '@/shared/ui/toast';
 import { openAgentConfigDialog } from './agent-dialogs';
 import {
@@ -11,9 +11,9 @@ import { updateAgent, updateAgentCapabilities } from './update-agent';
 export async function createAgentFromPresetFlow(
   orgId: string,
   presetId: string,
-  record: AgentPresetRecord,
+  body: AgentPresetBody,
 ): Promise<CreateAgentFromPresetResult | null> {
-  const draft = agentDraftFromPreset(record);
+  const draft = agentDraftFromPreset(body);
   const result = await openAgentConfigDialog(draft, orgId);
   if (!result) {
     return null;

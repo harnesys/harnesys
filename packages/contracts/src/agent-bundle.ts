@@ -7,16 +7,26 @@ import {
   AgentSourceLevelSchema,
 } from './domains-agents.ts';
 import { McpTransportKindSchema } from './mcp.ts';
+import { PresetSlugSchema, SemverSchema } from './preset-id.ts';
 import { SkillSidecarSchema } from './skills.ts';
 import { WorkspaceRefSchema } from './workspace-ref.ts';
 
-export const AGENT_BUNDLE_KIND = 'harnesys.agent-bundle';
-export const AGENT_BUNDLE_FORMAT_VERSION = 1;
-export const AGENT_BUNDLE_MAX_BYTES = 8 * 1024 * 1024;
-export const AGENT_BUNDLE_MAX_AGENTS = 64;
-export const AGENT_BUNDLE_MAX_DEPTH = 6;
-export const AGENT_BUNDLE_MAX_SKILL_FILES = 200;
-export const AGENT_BUNDLE_MAX_SKILL_FILE_BYTES = 512 * 1024;
+export const AGENT_PRESET_KIND = 'harnesys.agent-preset';
+export const AGENT_PRESET_FORMAT_VERSION = 1;
+export const AGENT_PRESET_ARCHIVE_EXTENSION = '.agent-preset.zip';
+export const AGENT_PRESET_MAX_ARCHIVE_BYTES = 8 * 1024 * 1024;
+export const AGENT_PRESET_MAX_BYTES = 8 * 1024 * 1024;
+export const AGENT_PRESET_MAX_AGENTS = 64;
+export const AGENT_PRESET_MAX_DEPTH = 6;
+export const AGENT_PRESET_MAX_SKILL_FILES = 200;
+export const AGENT_PRESET_MAX_SKILL_FILE_BYTES = 512 * 1024;
+
+/** Kept as aliases for callers that still share the agent dependency limits. */
+export const AGENT_BUNDLE_MAX_BYTES = AGENT_PRESET_MAX_BYTES;
+export const AGENT_BUNDLE_MAX_AGENTS = AGENT_PRESET_MAX_AGENTS;
+export const AGENT_BUNDLE_MAX_DEPTH = AGENT_PRESET_MAX_DEPTH;
+export const AGENT_BUNDLE_MAX_SKILL_FILES = AGENT_PRESET_MAX_SKILL_FILES;
+export const AGENT_BUNDLE_MAX_SKILL_FILE_BYTES = AGENT_PRESET_MAX_SKILL_FILE_BYTES;
 
 const RelativePathSchema = z
   .string()
@@ -66,6 +76,14 @@ export const AgentBundleSkillSchema = z
     }
   });
 export type AgentBundleSkill = z.infer<typeof AgentBundleSkillSchema>;
+
+export const AgentPresetSkillMetaSchema = z.object({
+  name: z.string().min(1).max(128),
+  description: z.string().optional(),
+  whenToUse: z.string().optional(),
+  sidecar: SkillSidecarSchema.optional(),
+});
+export type AgentPresetSkillMeta = z.infer<typeof AgentPresetSkillMetaSchema>;
 
 export const AgentBundleMcpServerSchema = z
   .object({
@@ -155,10 +173,28 @@ export const AgentBundleAgentSchema: z.ZodType<AgentBundleAgent> = z.lazy(() =>
   }),
 );
 
-export const AgentBundleSchema = z.object({
-  formatVersion: z.literal(AGENT_BUNDLE_FORMAT_VERSION),
-  kind: z.literal(AGENT_BUNDLE_KIND),
-  exportedAt: z.string().min(1),
+/** The complete portable agent payload stored by every agent preset. */
+export const AgentPresetBodySchema = z.object({
+  agent: AgentBundleAgentSchema,
+  skills: z.array(AgentBundleSkillSchema).default([]),
+  mcpServers: z.array(AgentBundleMcpServerSchema).default([]),
+});
+export type AgentPresetBody = z.infer<typeof AgentPresetBodySchema>;
+
+/**
+ * On-disk `preset.json` inside an agent preset archive (or unpacked system
+ * preset directory). Skill file contents live under `skills/<name>/...` as
+ * regular files next to this manifest.
+ */
+export const AgentPresetManifestSchema = z.object({
+  formatVersion: z.literal(AGENT_PRESET_FORMAT_VERSION),
+  kind: z.literal(AGENT_PRESET_KIND),
+  slug: PresetSlugSchema,
+  version: SemverSchema,
+  description: z.string().optional(),
+  author: z.string().optional(),
+  tags: z.array(z.string()).default([]),
+  exportedAt: z.string().optional(),
   source: z
     .object({
       appVersion: z.string().optional(),
@@ -167,10 +203,10 @@ export const AgentBundleSchema = z.object({
     })
     .optional(),
   agent: AgentBundleAgentSchema,
-  skills: z.array(AgentBundleSkillSchema).default([]),
+  skills: z.array(AgentPresetSkillMetaSchema).default([]),
   mcpServers: z.array(AgentBundleMcpServerSchema).default([]),
 });
-export type AgentBundle = z.infer<typeof AgentBundleSchema>;
+export type AgentPresetManifest = z.infer<typeof AgentPresetManifestSchema>;
 
 export const AgentBundleDependencyKindSchema = z.enum([
   'skill',
@@ -239,27 +275,11 @@ export const AgentBundleAnalysisSchema = z.object({
 });
 export type AgentBundleAnalysis = z.infer<typeof AgentBundleAnalysisSchema>;
 
-export const AnalyzeAgentBundleBodySchema = z.object({
-  bundle: AgentBundleSchema,
-});
-export type AnalyzeAgentBundleBody = z.infer<typeof AnalyzeAgentBundleBodySchema>;
-
-export const ImportAgentBundleBodySchema = z.object({
-  bundle: AgentBundleSchema,
-  name: z.string().trim().min(1).optional(),
-  options: z
-    .object({
-      installBundledSkills: z.boolean().optional(),
-    })
-    .optional(),
-});
-export type ImportAgentBundleBody = z.infer<typeof ImportAgentBundleBodySchema>;
-
-export const ImportAgentBundleResponseSchema = z.object({
+export const ImportAgentPresetResponseSchema = z.object({
   rootAgentId: z.string().uuid(),
   agents: z.array(AgentPublicSchema),
   installedSkills: z.array(z.string()),
   dependencies: z.array(AgentBundleDependencySchema),
   warnings: z.array(z.string()),
 });
-export type ImportAgentBundleResponse = z.infer<typeof ImportAgentBundleResponseSchema>;
+export type ImportAgentPresetResponse = z.infer<typeof ImportAgentPresetResponseSchema>;

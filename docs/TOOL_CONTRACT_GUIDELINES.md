@@ -89,7 +89,7 @@ A behavior change ships, in the same diff, every surface that describes it: tool
 The `tools` allowlist belongs in the same surfaces as `packs`: it narrows pack, host and MCP tools,
 cannot be widened by a pack upgrade, and is required by `agents_create`/`agents_create_subagent`.
 Generated skill references (`scripts/gen-widget-skill-refs.ts`, CI `skills:check`) regenerate with the
-code, not after it. Preset instructions (`apps/server/assets/presets/agents/`) describe user-configurable
+code, not after it. Preset instructions (`apps/server/assets/presets/agents/<slug>/preset.json`, `agent.instructions`) describe user-configurable
 environment conditionally ("the board's review column if it has one; check issue_board_list") because
 boards, rosters and statuses are org data, never guaranteed.
 

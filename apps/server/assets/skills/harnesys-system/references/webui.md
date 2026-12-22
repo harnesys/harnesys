@@ -86,8 +86,8 @@ updates arrive over SSE. The sidebar Inbox section and the bell show the persona
 
 ## Agents
 
-- Agents section `+` opens the preset marketplace (`features/preset-marketplace`): filter by origin, inspect a preset, create from it, import/export presets, compose a team preset. Its Import button accepts both preset envelopes and portable agent bundles (`.agent.json`), opening the bundle dependency review before creating the agent tree.
-- Agent configuration More actions has **Export bundle**: downloads the full agent tree (config, hooks, modes, subagents, referenced org skill files, MCP definitions) for transfer to another instance.
+- Agents section `+` opens the Presets modal (`features/preset-marketplace`): filter All / Mine / System / Registry, inspect a preset, create an agent/board from it, import or export presets, duplicate, and start a new agent from scratch. Import accepts a portable `.agent-preset.zip` agent archive (or `.board-preset.json`); Registry is a UI placeholder for now.
+- Agent configuration has one preset action: **Save as preset** (captures the whole agent tree into a user preset). There is no separate Export bundle action.
 - Gear on an agent opens **Configure agent** with categories: Identity, Capabilities (packs), Access (sources, MCP, secrets), Execution (host/profile), Limits (budget, spend), Context (compaction), Memory, Graph, Subagents, Hooks, Modes. Model, effort and generation knobs live only in the Graph node inspector; the composer shows the default node's model read-only.
 - Threads are opened from the agent row; the thread view carries the journal (run events, tool calls, approvals). The right inspector has four tabs: Inspector (agent details and this thread’s plan), Files, Memory (pins and semantic facts), Requests (raw model requests).
 

@@ -5,7 +5,6 @@ import type {
   ListPresetsQuery,
   ListPresetsResponse,
   PresetDetail,
-  PresetEnvelope,
   PresetKind,
   SavePresetBody,
 } from '@harnesys/contracts';
@@ -70,25 +69,47 @@ export function deletePreset(kind: PresetKind, id: string): Promise<void> {
   return apiJson<void>(`/api/presets/${kind}/${id}`, { method: 'DELETE' });
 }
 
-export function importPresets(envelope: PresetEnvelope): Promise<ImportPresetsResponse> {
+export function importPresets(file: File): Promise<ImportPresetsResponse> {
+  const form = new FormData();
+  form.set('file', file, file.name);
   return apiJson<ImportPresetsResponse>('/api/presets/import', {
     method: 'POST',
-    body: JSON.stringify({ envelope }),
+    body: form,
   });
 }
 
 export async function exportPresetDownload(kind: PresetKind, id: string): Promise<string> {
   const response = await authenticatedFetch(apiUrl(`/api/presets/${kind}/${id}/export`));
   if (!response.ok) {
-    throw new Error(`Export failed: ${response.status}`);
+    let message = `Export failed: ${response.status}`;
+    try {
+      const body = (await response.json()) as { error?: unknown };
+      if (typeof body.error === 'string' && body.error.length > 0) {
+        message = body.error;
+      }
+    } catch {
+      // keep status message
+    }
+    throw new Error(message);
   }
-  const envelope = (await response.json()) as PresetEnvelope;
-  const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
+  const slug = id.split('/')[1] ?? 'preset';
+  const fallbackName = kind === 'agent' ? `${slug}.agent-preset.zip` : `${slug}.board-preset.json`;
+  const fileName =
+    fileNameFromDisposition(response.headers.get('content-disposition')) ?? fallbackName;
+  const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `${envelope.manifest.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.preset.json`;
+  anchor.download = fileName;
   anchor.click();
   URL.revokeObjectURL(url);
-  return envelope.manifest.name;
+  return fileName;
+}
+
+function fileNameFromDisposition(value: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  const match = /filename="([^"]+)"/.exec(value);
+  return match?.[1] ?? null;
 }

@@ -1,10 +1,10 @@
 import {
-  AGENT_BUNDLE_MAX_AGENTS,
-  AGENT_BUNDLE_MAX_BYTES,
-  AGENT_BUNDLE_MAX_DEPTH,
-  type AgentBundle,
+  AGENT_PRESET_MAX_AGENTS,
+  AGENT_PRESET_MAX_BYTES,
+  AGENT_PRESET_MAX_DEPTH,
   type AgentBundleAgent,
   type AgentBundleSkill,
+  type AgentPresetBody,
   isForbiddenEvalLabConfigKey,
 } from '@harnesys/contracts';
 import { AgentValidationException } from './agent.error.ts';
@@ -18,14 +18,14 @@ export interface BundleAgentEntry {
 export function bundleAgentEntries(root: AgentBundleAgent): BundleAgentEntry[] {
   const entries: BundleAgentEntry[] = [];
   const visit = (node: AgentBundleAgent, path: string, depth: number): void => {
-    if (depth > AGENT_BUNDLE_MAX_DEPTH) {
+    if (depth > AGENT_PRESET_MAX_DEPTH) {
       throw new AgentValidationException(
-        `agent bundle exceeds max depth ${AGENT_BUNDLE_MAX_DEPTH}`,
+        `agent bundle exceeds max depth ${AGENT_PRESET_MAX_DEPTH}`,
       );
     }
-    if (entries.length >= AGENT_BUNDLE_MAX_AGENTS) {
+    if (entries.length >= AGENT_PRESET_MAX_AGENTS) {
       throw new AgentValidationException(
-        `agent bundle exceeds max agents ${AGENT_BUNDLE_MAX_AGENTS}`,
+        `agent bundle exceeds max agents ${AGENT_PRESET_MAX_AGENTS}`,
       );
     }
     entries.push({ node, path, depth });
@@ -74,16 +74,19 @@ function addModeSkillNames(modes: unknown, names: Set<string>): void {
   }
 }
 
-export function bundledSkillOf(bundle: AgentBundle, name: string): AgentBundleSkill | undefined {
+export function bundledSkillOf(
+  bundle: AgentPresetBody,
+  name: string,
+): AgentBundleSkill | undefined {
   return bundle.skills.find((skill) => skill.name === name);
 }
 
-export function assertBundleSize(bundle: AgentBundle): void {
+export function assertBundleSize(bundle: AgentPresetBody): void {
   const bytes = JSON.stringify(bundle).length;
-  if (bytes > AGENT_BUNDLE_MAX_BYTES) {
+  if (bytes > AGENT_PRESET_MAX_BYTES) {
     throw new AgentValidationException('agent bundle exceeds the size limit', {
       bytes,
-      limit: AGENT_BUNDLE_MAX_BYTES,
+      limit: AGENT_PRESET_MAX_BYTES,
     });
   }
 }

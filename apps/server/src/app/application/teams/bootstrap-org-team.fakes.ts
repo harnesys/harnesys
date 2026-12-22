@@ -25,8 +25,8 @@ import type {
   FakeMemberships,
 } from '../departments/department-membership.fixture.ts';
 import { ORG_ID, SOURCE } from './bootstrap-org-team.fixtures.ts';
-import type { FakeAgents } from './create-team-from-preset.use-case.fakes.ts';
-import type { FakeBoards } from './create-team-from-preset.use-case.work-fakes.ts';
+import type { FakeAgents } from './team-bootstrap.fakes.ts';
+import type { FakeBoards } from './team-bootstrap.work-fakes.ts';
 
 export class FakePolicies extends EscalationPolicyRepositoryPort {
   rows: EscalationPolicyRecord[] = [];

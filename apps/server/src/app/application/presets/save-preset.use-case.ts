@@ -1,12 +1,11 @@
 import { Injectable } from '@harnesys/brix';
-import type { PresetDetail, SavePresetBody, TeamPresetBody } from '@harnesys/contracts';
-import { validateStatuses } from '../../domain/issue/board-validation.ts';
+import type { PresetDetail, SavePresetBody } from '@harnesys/contracts';
+import { assertAgentPresetSize } from '../../domain/presets/agent-preset-format.ts';
 import {
   PresetConflictException,
   PresetImmutableException,
   PresetValidationException,
 } from '../../domain/presets/preset.error.ts';
-import { missingAgentRefs } from '../../domain/presets/preset-envelope.ts';
 import { PresetLibraryPort } from '../../domain/presets/preset-library.port.ts';
 import { toPresetDetail } from '../../domain/presets/preset-view.ts';
 import { ownerOf, type PresetPathInput } from './preset-path.ts';
@@ -43,11 +42,18 @@ export class SavePresetUseCase {
         id: body.id,
       });
     }
-    if (body.kind === 'team') {
-      await this.assertTeamBody(body.body);
-    } else if (body.kind === 'board') {
+    if (body.kind === 'agent') {
+      assertAgentPresetSize(body.body);
+    } else {
       validateBoardPresetBody(body.body);
     }
+    const storedBody =
+      body.kind === 'agent'
+        ? {
+            ...body.body,
+            agent: { ...body.body.agent, name: body.name },
+          }
+        : body.body;
     const record = await this.library.save({
       id: body.id,
       kind: body.kind,
@@ -58,18 +64,9 @@ export class SavePresetUseCase {
       author: existing?.author ?? null,
       installedFrom: existing?.installedFrom ?? null,
       tags: body.tags ?? [],
-      body: body.body,
+      body: storedBody,
     });
     return toPresetDetail(record);
-  }
-
-  private async assertTeamBody(body: TeamPresetBody): Promise<void> {
-    const refs = [...new Set(body.roles.map((role) => role.agentRef))];
-    const exists = new Map<string, boolean>();
-    for (const ref of refs) {
-      exists.set(ref, (await this.library.findById('agent', ref)) !== null);
-    }
-    validateTeamBody(body, (ref) => exists.get(ref) ?? false);
   }
 
   private assertPathMatches(request: SavePresetRequest): void {
@@ -88,32 +85,5 @@ export class SavePresetUseCase {
         { id: request.body.id },
       );
     }
-  }
-}
-
-export function validateTeamBody(
-  body: TeamPresetBody,
-  agentExists: (ref: string) => boolean,
-): void {
-  const issues = validateStatuses(body.board.statuses);
-  if (issues.length > 0) {
-    throw new PresetValidationException('preset board has invalid statuses', issues);
-  }
-  const roleKeys = new Set(body.roles.map((role) => role.roleKey));
-  for (const rule of body.board.rules) {
-    for (const action of rule.actions) {
-      if (
-        (action.type === 'assign_role' || action.type === 'assign_agent') &&
-        !roleKeys.has(action.roleKey)
-      ) {
-        throw new PresetValidationException(`rule references an unknown role: ${action.roleKey}`, {
-          roleKey: action.roleKey,
-        });
-      }
-    }
-  }
-  const missing = missingAgentRefs(body, agentExists);
-  if (missing.length > 0) {
-    throw new PresetValidationException(`unknown agent presets: ${missing.join(', ')}`, missing);
   }
 }

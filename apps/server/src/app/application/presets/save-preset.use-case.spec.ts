@@ -1,40 +1,24 @@
 import { describe, expect, test } from 'bun:test';
-import type { AgentPresetBody, TeamPresetBody } from '@harnesys/contracts';
+import type { AgentPresetBody } from '@harnesys/contracts';
 import { FakePresetStore } from './preset-library.fakes.ts';
 import { SavePresetUseCase } from './save-preset.use-case.ts';
 
 const agentBody: AgentPresetBody = {
-  name: 'Coder',
-  role: 'Engineer',
-  instructions: 'write code',
-};
-
-const singleStatus = {
-  key: 'backlog',
-  label: 'Backlog',
-  category: 'backlog',
-  order: 0,
-  isEntry: true,
-} as const;
-
-const teamBody: TeamPresetBody = {
-  roles: [
-    {
-      roleKey: 'coder',
-      name: 'Coder',
-      agentRef: 'harnesys/coder',
-      budgetUsdDaily: 10,
-      requiresModel: true,
-    },
-  ],
-  board: {
-    statuses: [
-      { key: 'backlog', label: 'Backlog', category: 'backlog', order: 0, isEntry: true },
-      { key: 'done', label: 'Done', category: 'finished', order: 1, isEntry: false },
-    ],
-    rules: [],
+  agent: {
+    name: 'Coder',
+    role: 'Engineer',
+    instructions: 'write code',
+    config: { toolsJson: ['read_file'] },
+    hooks: [],
+    skills: [],
+    mcpServers: [],
+    enabledPlugins: {},
+    sources: [],
+    secretNames: [],
+    subagents: [],
   },
-  digest: { cronDefault: '0 9 * * *', roleKey: 'coder', detail: 'daily' },
+  skills: [],
+  mcpServers: [],
 };
 
 describe('SavePresetUseCase', () => {
@@ -70,10 +54,23 @@ describe('SavePresetUseCase', () => {
     await expect(
       useCase.execute({
         body: {
-          kind: 'team',
+          kind: 'board',
           id: 'local/thing',
           name: 'Thing',
-          body: { ...teamBody, roles: [] } as TeamPresetBody,
+          body: {
+            name: 'Board',
+            statuses: [],
+            rules: [],
+            references: {
+              actors: [],
+              agents: [],
+              labels: [],
+              departments: [],
+              executionProfiles: [],
+            },
+            maxRunsPerStatus: 1,
+            maxConcurrentRuns: null,
+          },
         },
       }),
     ).rejects.toThrow(/PRESET_CONFLICT|taken by another kind/);
@@ -88,26 +85,30 @@ describe('SavePresetUseCase', () => {
     ).rejects.toThrow(/PRESET_VALIDATION|reserved for system presets/);
   });
 
-  test('round-trips the tools allowlist in the preset body', async () => {
+  test('round-trips the full agent body and normalizes the root agent name', async () => {
     const store = new FakePresetStore();
     const useCase = new SavePresetUseCase(store);
     const saved = await useCase.execute({
       body: {
         kind: 'agent',
         id: 'local/coder',
-        name: 'Coder',
-        body: { ...agentBody, tools: ['read_file', 'shell'] },
+        name: 'Coder Prime',
+        description: 'my coder',
+        tags: ['dev'],
+        body: agentBody,
       },
     });
     if (saved.kind !== 'agent') {
       throw new Error('expected an agent preset');
     }
-    expect(saved.body.tools).toEqual(['read_file', 'shell']);
+    expect(saved.name).toBe('Coder Prime');
+    expect(saved.body.agent.name).toBe('Coder Prime');
+    expect(saved.body.agent.config.toolsJson).toEqual(['read_file']);
     const loaded = await store.get('agent', 'local/coder');
     if (loaded?.kind !== 'agent') {
       throw new Error('expected a loaded agent preset');
     }
-    expect(loaded.body.tools).toEqual(['read_file', 'shell']);
+    expect(loaded.body).toEqual(saved.body);
   });
 
   test('bumps the version on every save', async () => {
@@ -140,52 +141,5 @@ describe('SavePresetUseCase', () => {
         },
       }),
     ).rejects.toThrow(/PRESET_CONFLICT|must increase/);
-  });
-
-  test('rejects a team preset with a single board status', async () => {
-    const store = new FakePresetStore();
-    const useCase = new SavePresetUseCase(store);
-    await expect(
-      useCase.execute({
-        body: {
-          kind: 'team',
-          id: 'local/team',
-          name: 'Team',
-          body: {
-            ...teamBody,
-            board: { ...teamBody.board, statuses: [singleStatus] },
-          },
-        },
-      }),
-    ).rejects.toThrow(/PRESET_VALIDATION|invalid statuses/);
-  });
-
-  test('rejects a rule that assigns an unknown role', async () => {
-    const store = new FakePresetStore();
-    const useCase = new SavePresetUseCase(store);
-    await expect(
-      useCase.execute({
-        body: {
-          kind: 'team',
-          id: 'local/team',
-          name: 'Team',
-          body: {
-            ...teamBody,
-            board: {
-              ...teamBody.board,
-              rules: [
-                {
-                  trigger: { type: 'status_entered', statusKey: 'backlog' },
-                  conditions: [],
-                  actions: [{ type: 'assign_agent', roleKey: 'ghost' }],
-                  position: 0,
-                  enabled: true,
-                },
-              ],
-            },
-          },
-        },
-      }),
-    ).rejects.toThrow(/PRESET_VALIDATION|unknown role/);
   });
 });

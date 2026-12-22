@@ -2,14 +2,15 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Logger } from '@harnesys/brix';
 import {
-  type AgentPresetBody,
-  AgentPresetBodySchema,
-  type PresetKind,
-  type TeamPresetBody,
-  TeamPresetBodySchema,
+  type AgentBundleSkillFile,
+  type AgentPresetManifest,
+  AgentPresetManifestSchema,
 } from '@harnesys/contracts';
-import { z } from 'zod';
-import { bundledAssetsRoot, bundledPresetsPath, PRESET_ID_RE } from '../../../const.ts';
+import { bundledPresetsPath, PRESET_ID_RE } from '../../../const.ts';
+import {
+  buildAgentPresetBody,
+  type ParsedAgentPreset,
+} from '../../domain/presets/agent-preset-format.ts';
 import type { PresetRecord } from '../../domain/presets/preset-library.port.ts';
 import { MachinePersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { PresetsTable } from '../persistence/schema/machine-db.ts';
@@ -20,18 +21,6 @@ import {
 import { toPresetRecord, toPresetValues } from './preset-rows.ts';
 
 const SYSTEM_OWNER = 'harnesys';
-const SYSTEM_VERSION = '1.0.0';
-
-const agentAssetSchema = AgentPresetBodySchema.extend({
-  description: z.string().optional(),
-  tags: z.array(z.string()).optional(),
-}).strict();
-
-const teamAssetSchema = TeamPresetBodySchema.extend({
-  name: z.string().trim().min(1),
-  description: z.string().optional(),
-  tags: z.array(z.string()).optional(),
-});
 
 export interface SystemPresetPlan {
   upserts: PresetRecord[];
@@ -41,12 +30,13 @@ export interface SystemPresetPlan {
 export interface SystemPresetSeedResult {
   upserted: number;
   deleted: number;
+  purged: number;
   skipped: number;
 }
 
 export function planSystemPresets(
   bundle: PresetRecord[],
-  existingSystem: PresetRecord[],
+  existingSystem: readonly { id: string }[],
 ): SystemPresetPlan {
   const bundleIds = new Set(bundle.map((record) => record.id));
   return {
@@ -65,8 +55,12 @@ export async function systemPresetsSeed(opts: {
   const existingRows = await withMachineExecutor(opts.machine, (executor) =>
     executor.selectFrom('presets').selectAll().where('origin', '=', 'system').execute(),
   );
-  const plan = planSystemPresets(bundle, existingRows.map(toExistingRecord));
+  const plan = planSystemPresets(
+    bundle,
+    existingRows.map((row) => ({ id: row.id })),
+  );
   const now = new Date().toISOString();
+  let purged = 0;
   await runMachineTransaction(opts.machine, async (trx) => {
     for (const record of plan.upserts) {
       const existing = await trx
@@ -77,7 +71,6 @@ export async function systemPresetsSeed(opts: {
       const values = toPresetValues({
         ...record,
         origin: 'system',
-        version: SYSTEM_VERSION,
         installedFrom: null,
         createdAt: existing?.created_at ?? now,
         updatedAt: now,
@@ -104,20 +97,37 @@ export async function systemPresetsSeed(opts: {
     for (const id of plan.deletes) {
       await trx.deleteFrom('presets').where('id', '=', id).execute();
     }
+    const invalidIds = invalidPresetRowIds(await trx.selectFrom('presets').selectAll().execute());
+    for (const id of invalidIds) {
+      await trx.deleteFrom('presets').where('id', '=', id).execute();
+    }
+    purged = invalidIds.length;
   });
-  return { upserted: plan.upserts.length, deleted: plan.deletes.length, skipped: 0 };
+  return {
+    upserted: plan.upserts.length,
+    deleted: plan.deletes.length,
+    purged,
+    skipped: 0,
+  };
+}
+
+export function invalidPresetRowIds(rows: readonly PresetsTable[]): string[] {
+  return rows
+    .filter((row) => {
+      try {
+        toPresetRecord(row);
+        return false;
+      } catch {
+        return true;
+      }
+    })
+    .map((row) => row.id);
 }
 
 export function readBundledPresets(log: Logger): PresetRecord[] {
   const records: PresetRecord[] = [];
   for (const name of listAgentPresetDirs(bundledPresetsPath('agents'))) {
     const record = readAgentAsset(name, log);
-    if (record !== null) {
-      records.push(record);
-    }
-  }
-  for (const file of listTeamAssetFiles(join(bundledAssetsRoot(), 'presets', 'teams'))) {
-    const record = readTeamAsset(file, log);
     if (record !== null) {
       records.push(record);
     }
@@ -138,101 +148,122 @@ function listAgentPresetDirs(dir: string): string[] {
 
 function readAgentAsset(name: string, log: Logger): PresetRecord | null {
   const dir = join(bundledPresetsPath('agents'), name);
-  const config = readJson(join(dir, 'config.json'));
-  const instructions = readText(join(dir, 'instructions.md'));
-  if (config === null || instructions === null) {
-    log.warn({ path: dir }, 'system agent preset skipped');
+  const manifest = readManifest(join(dir, 'preset.json'));
+  if (manifest === null) {
+    log.warn({ path: dir }, 'system agent preset skipped: preset.json is missing or invalid');
     return null;
   }
-  const parsed = agentAssetSchema.safeParse({ ...config, instructions });
-  if (!parsed.success) {
-    log.warn({ path: dir, issues: parsed.error.issues }, 'system agent preset skipped');
+  if (manifest.slug !== name) {
+    log.warn(
+      { path: dir, slug: manifest.slug },
+      'system agent preset skipped: folder name does not match manifest slug',
+    );
     return null;
   }
-  const { description, tags, ...body } = parsed.data;
+  const filesBySkill = readSkillFiles(join(dir, 'skills'));
+  let parsed: ParsedAgentPreset;
+  try {
+    const body = buildAgentPresetBody(manifest, filesBySkill);
+    parsed = {
+      slug: manifest.slug,
+      version: manifest.version,
+      name: manifest.agent.name,
+      description: manifest.description ?? null,
+      author: manifest.author ?? null,
+      tags: manifest.tags,
+      body,
+    };
+  } catch (error) {
+    log.warn({ path: dir, error }, 'system agent preset skipped: invalid preset body');
+    return null;
+  }
   return {
     id: `${SYSTEM_OWNER}/${name}`,
     kind: 'agent',
     origin: 'system',
-    version: SYSTEM_VERSION,
-    name: body.name,
-    description: description ?? null,
-    body: body as AgentPresetBody,
-    author: null,
+    version: parsed.version,
+    name: parsed.name,
+    description: parsed.description,
+    body: parsed.body,
+    author: parsed.author,
     installedFrom: null,
-    tags: tags ?? [],
+    tags: parsed.tags,
     createdAt: '',
     updatedAt: '',
   };
 }
 
-function listTeamAssetFiles(dir: string): string[] {
+function readManifest(path: string): AgentPresetManifest | null {
+  try {
+    const parsed = AgentPresetManifestSchema.safeParse(JSON.parse(readFileSync(path, 'utf8')));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSkillFiles(dir: string): Map<string, AgentBundleSkillFile[]> {
+  const bySkill = new Map<string, AgentBundleSkillFile[]>();
   if (!existsSync(dir)) {
-    return [];
+    return bySkill;
   }
-  return readdirSync(dir)
-    .filter((name) => name.endsWith('.json'))
-    .filter((name) => PRESET_ID_RE.test(name.slice(0, -'.json'.length)))
-    .sort();
+  for (const skillEntry of readdirSync(dir, { withFileTypes: true })) {
+    if (!skillEntry.isDirectory()) {
+      continue;
+    }
+    const files: AgentBundleSkillFile[] = [];
+    walkSkillDir(join(dir, skillEntry.name), '', files);
+    if (files.length > 0) {
+      bySkill.set(skillEntry.name, files);
+    }
+  }
+  return bySkill;
 }
 
-function readTeamAsset(file: string, log: Logger): PresetRecord | null {
-  const path = join(bundledAssetsRoot(), 'presets', 'teams', file);
-  const parsed = teamAssetSchema.safeParse(readJson(path));
-  if (!parsed.success) {
-    log.warn({ path, issues: parsed.error.issues }, 'system team preset skipped');
-    return null;
-  }
-  const { name, description, tags, ...body } = parsed.data;
-  return {
-    id: `${SYSTEM_OWNER}/${stemOf(file)}`,
-    kind: 'team',
-    origin: 'system',
-    version: SYSTEM_VERSION,
-    name,
-    description: description ?? null,
-    body: body as TeamPresetBody,
-    author: null,
-    installedFrom: null,
-    tags: tags ?? [],
-    createdAt: '',
-    updatedAt: '',
-  };
-}
-
-function readJson(path: string): unknown {
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch {
-    return null;
+function walkSkillDir(absDir: string, prefix: string, files: AgentBundleSkillFile[]): void {
+  for (const entry of readdirSync(absDir, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  )) {
+    if (entry.name === '.DS_Store') {
+      continue;
+    }
+    const rel = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      walkSkillDir(join(absDir, entry.name), rel, files);
+    } else if (entry.isFile()) {
+      files.push({ path: rel, content: readFileSync(join(absDir, entry.name), 'utf8') });
+    }
   }
 }
 
-function readText(path: string): string | null {
-  try {
-    return readFileSync(path, 'utf8');
-  } catch {
-    return null;
-  }
-}
-
-function stemOf(file: string): string {
-  return file.slice(0, -'.json'.length);
-}
-
-function toExistingRecord(row: PresetsTable): PresetRecord {
+export function toExistingSystemRecord(row: PresetsTable): PresetRecord {
   try {
     return toPresetRecord(row);
   } catch {
-    const kind: PresetKind = presetKindOfRow(row.kind);
     return {
       id: row.id,
-      kind,
+      kind: row.kind === 'board' ? 'board' : 'agent',
       origin: 'system',
       version: row.version,
       name: row.name,
       description: row.description,
-      body: { name: row.name, role: 'unknown', instructions: 'unknown' },
+      body: {
+        agent: {
+          name: row.name,
+          role: 'unknown',
+          instructions: '',
+          config: {},
+          hooks: [],
+          skills: [],
+          mcpServers: [],
+          enabledPlugins: {},
+          sources: [],
+          secretNames: [],
+          subagents: [],
+        },
+        skills: [],
+        mcpServers: [],
+      },
       author: row.author,
       installedFrom: row.installed_from,
       tags: [],
@@ -240,14 +271,4 @@ function toExistingRecord(row: PresetsTable): PresetRecord {
       updatedAt: row.updated_at,
     };
   }
-}
-
-function presetKindOfRow(kind: string): PresetKind {
-  if (kind === 'team') {
-    return 'team';
-  }
-  if (kind === 'board') {
-    return 'board';
-  }
-  return 'agent';
 }

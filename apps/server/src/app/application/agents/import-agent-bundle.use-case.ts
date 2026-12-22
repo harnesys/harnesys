@@ -1,10 +1,10 @@
 import { Injectable } from '@harnesys/brix';
 import {
-  type AgentBundle,
   type AgentBundleAgent,
   type AgentBundleDependency,
+  type AgentPresetBody,
   type AgentPublic,
-  type ImportAgentBundleResponse,
+  type ImportAgentPresetResponse,
 } from '@harnesys/contracts';
 import {
   assertBundleSize,
@@ -36,10 +36,11 @@ import { UpdateAgentUseCase } from './update-agent.use-case.ts';
 
 export interface ImportAgentBundleRequest {
   orgId: string;
-  bundle: AgentBundle;
+  bundle: AgentPresetBody;
   name?: string;
   options?: { installBundledSkills?: boolean };
   principal?: Principal | null;
+  parentId?: string | null;
 }
 
 interface CreatedEntry {
@@ -66,7 +67,7 @@ export class ImportAgentBundleUseCase {
     private readonly machine: MachineConfigPort,
   ) {}
 
-  async execute(request: ImportAgentBundleRequest): Promise<ImportAgentBundleResponse> {
+  async execute(request: ImportAgentBundleRequest): Promise<ImportAgentPresetResponse> {
     assertAgentWriteAccess(request.principal, request.orgId);
     assertBundleSize(request.bundle);
     bundleAgentEntries(request.bundle.agent);
@@ -87,7 +88,7 @@ export class ImportAgentBundleUseCase {
       await this.createTree({
         node: request.bundle.agent,
         path: request.bundle.agent.name,
-        parentId: null,
+        parentId: request.parentId ?? null,
         requestedName: request.name,
         orgId: request.orgId,
         principal: request.principal ?? null,

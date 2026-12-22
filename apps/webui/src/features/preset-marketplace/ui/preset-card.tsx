@@ -1,5 +1,5 @@
 import type { PresetDetail, PresetOrigin } from '@harnesys/contracts';
-import { BotIcon, ChevronRightIcon, SquareKanbanIcon, UsersIcon } from 'lucide-react';
+import { BotIcon, ChevronRightIcon, SquareKanbanIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EntityMark, EntityTile, EntityTileFooter, EntityTileHead } from '@/shared/ui/entity-tile';
 import {
@@ -75,17 +75,10 @@ function metaLine(preset: PresetDetail): string {
     const count = presetCapabilityNames(preset.body).length;
     return count > 0 ? `${preset.role} · ${count} capabilities` : preset.role;
   }
-  if (preset.kind === 'board') {
-    return `${preset.body.statuses.length} columns · ${preset.body.rules.length} rules`;
-  }
-  const count = preset.roles.length;
-  return `${count} ${count === 1 ? 'role' : 'roles'}`;
+  return `${preset.body.statuses.length} columns · ${preset.body.rules.length} rules`;
 }
 
 function presetIcon(preset: PresetDetail): typeof BotIcon {
-  if (preset.kind === 'team') {
-    return UsersIcon;
-  }
   if (preset.kind === 'board') {
     return SquareKanbanIcon;
   }

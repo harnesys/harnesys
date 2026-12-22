@@ -2,9 +2,40 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { AgentPresetBody } from '@harnesys/contracts';
+import { unzipSync } from 'fflate';
 import { BUNDLED_ASSETS_ENV } from '../../../const.ts';
+import { serializeAgentPresetArchive } from '../../domain/presets/agent-preset-format.ts';
 import type { PresetRecord } from '../../domain/presets/preset-library.port.ts';
-import { planSystemPresets, readBundledPresets } from './system-presets-seed.ts';
+import {
+  invalidPresetRowIds,
+  planSystemPresets,
+  readBundledPresets,
+} from './system-presets-seed.ts';
+
+const agentBody: AgentPresetBody = {
+  agent: {
+    name: 'Sample',
+    role: 'worker',
+    instructions: 'Do the work',
+    config: { color: 'green', toolsJson: ['read_file'] },
+    hooks: [],
+    skills: ['custom-skill'],
+    mcpServers: [],
+    enabledPlugins: {},
+    sources: [],
+    secretNames: [],
+    subagents: [],
+  },
+  skills: [
+    {
+      name: 'custom-skill',
+      description: 'Custom skill',
+      files: [{ path: 'SKILL.md', content: '---\nname: custom-skill\ndescription: c\n---\n' }],
+    },
+  ],
+  mcpServers: [],
+};
 
 describe('planSystemPresets', () => {
   test('upserts bundled rows and deletes vanished system rows', () => {
@@ -24,6 +55,32 @@ describe('planSystemPresets', () => {
   });
 });
 
+describe('invalidPresetRowIds', () => {
+  test('flags legacy bodies that no longer match the preset schema', () => {
+    const legacy = {
+      id: 'local/genie',
+      kind: 'agent',
+      origin: 'user',
+      version: '1.0.0',
+      name: 'Genie',
+      description: null,
+      body: JSON.stringify({ name: 'Genie', role: 'chief-of-staff', instructions: 'old' }),
+      author: null,
+      installed_from: null,
+      tags: '[]',
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-01T00:00:00.000Z',
+    };
+    const valid = {
+      ...legacy,
+      id: 'harnesys/genie',
+      origin: 'system',
+      body: JSON.stringify(agentBody),
+    };
+    expect(invalidPresetRowIds([legacy, valid])).toEqual(['local/genie']);
+  });
+});
+
 describe('readBundledPresets', () => {
   const originalAssets = process.env[BUNDLED_ASSETS_ENV];
   const tempDirs: string[] = [];
@@ -39,32 +96,59 @@ describe('readBundledPresets', () => {
     }
   });
 
-  test('keeps toolOutput from bundled coder, general and reviewer assets', () => {
+  test('ships only the Genie system preset in the new portable format', () => {
     delete process.env[BUNDLED_ASSETS_ENV];
     const records = readBundledPresets(noopLogger());
-    for (const name of ['coder', 'general', 'reviewer']) {
-      const record = records.find((item) => item.id === `harnesys/${name}`);
-      expect(record).toBeDefined();
-      expect(record?.body).toMatchObject({ toolOutput: { redactSecrets: true } });
+    expect(records.map((record) => record.id)).toEqual(['harnesys/genie']);
+    const genie = records[0];
+    expect(genie?.body).toMatchObject({
+      agent: {
+        name: 'Genie',
+        role: 'chief-of-staff',
+      },
+      skills: [],
+      mcpServers: [],
+    });
+    if (genie?.body === undefined || !('agent' in genie.body)) {
+      throw new Error('expected an agent preset');
     }
+    expect(genie.body.agent.subagents).toHaveLength(12);
+    expect(genie.body.agent.skills).toContain('harnesys-system');
   });
 
-  test('keeps modes in a bundled asset and skips unknown top-level keys', () => {
+  test('reads a preset directory with packaged custom skills and skips invalid ones', () => {
     const root = mkdtempSync(join(tmpdir(), 'harnesys-bundled-presets-'));
     tempDirs.push(root);
-    writeAgentAsset(root, 'with-modes', {
-      name: 'With Modes',
-      role: 'worker',
-      instructions: 'ignored by instructions.md',
-      toolOutput: { redactSecrets: true },
-      modes: [{ id: 'plan', name: 'Plan', tools: ['read_file'] }],
-      defaultModeId: 'plan',
+    const agentsDir = join(root, 'presets', 'agents');
+    writePresetDirectory(agentsDir, 'sample', {
+      formatVersion: 1,
+      kind: 'harnesys.agent-preset',
+      slug: 'sample',
+      version: '2.1.0',
+      description: 'Sample preset',
+      tags: ['demo'],
+      agent: agentBody.agent,
+      skills: [
+        {
+          name: 'custom-skill',
+          description: 'Custom skill',
+        },
+      ],
+      mcpServers: [],
     });
-    writeAgentAsset(root, 'with-unknown', {
-      name: 'Unknown',
-      role: 'worker',
-      instructions: 'ignored by instructions.md',
-      unexpectedKey: true,
+    mkdirSync(join(agentsDir, 'sample', 'skills', 'custom-skill'), { recursive: true });
+    writeFileSync(
+      join(agentsDir, 'sample', 'skills', 'custom-skill', 'SKILL.md'),
+      '---\nname: custom-skill\ndescription: c\n---\n',
+    );
+    writePresetDirectory(agentsDir, 'wrong-folder', {
+      formatVersion: 1,
+      kind: 'harnesys.agent-preset',
+      slug: 'other',
+      version: '1.0.0',
+      agent: agentBody.agent,
+      skills: [],
+      mcpServers: [],
     });
     process.env[BUNDLED_ASSETS_ENV] = root;
 
@@ -75,37 +159,53 @@ describe('readBundledPresets', () => {
       },
     } as never);
 
-    expect(records.map((record) => record.id)).toEqual(['harnesys/with-modes']);
-    expect(records[0]?.body).toMatchObject({
-      toolOutput: { redactSecrets: true },
-      modes: [{ id: 'plan', name: 'Plan', tools: ['read_file'] }],
-      defaultModeId: 'plan',
+    expect(records.map((record) => record.id)).toEqual(['harnesys/sample']);
+    expect(records[0]).toMatchObject({
+      version: '2.1.0',
+      description: 'Sample preset',
+      tags: ['demo'],
     });
+    expect(records[0]?.body).toEqual(agentBody);
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('unexpectedKey');
+    expect(warnings[0]).toContain('does not match manifest slug');
+  });
+
+  test('an exported preset archive unpacked into assets/presets/agents becomes a system preset', () => {
+    const root = mkdtempSync(join(tmpdir(), 'harnesys-unpacked-preset-'));
+    tempDirs.push(root);
+    const archive = serializeAgentPresetArchive(systemRecord('harnesys/sample', agentBody));
+    for (const [name, bytes] of Object.entries(unzipSync(archive))) {
+      const target = join(root, 'presets', 'agents', ...name.split('/'));
+      mkdirSync(join(target, '..'), { recursive: true });
+      writeFileSync(target, bytes);
+    }
+    process.env[BUNDLED_ASSETS_ENV] = root;
+
+    const records = readBundledPresets(noopLogger());
+    expect(records.map((record) => record.id)).toEqual(['harnesys/sample']);
+    expect(records[0]?.body).toEqual(agentBody);
   });
 });
 
-function writeAgentAsset(root: string, name: string, config: Record<string, unknown>): void {
-  const dir = join(root, 'presets', 'agents', name);
+function writePresetDirectory(root: string, name: string, manifest: Record<string, unknown>): void {
+  const dir = join(root, name);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, 'config.json'), JSON.stringify(config));
-  writeFileSync(join(dir, 'instructions.md'), 'Do the work\n');
+  writeFileSync(join(dir, 'preset.json'), JSON.stringify(manifest));
 }
 
 function noopLogger() {
   return { warn: () => undefined } as never;
 }
 
-function systemRecord(id: string): PresetRecord {
+function systemRecord(id: string, body: AgentPresetBody = agentBody): PresetRecord {
   return {
     id,
     kind: 'agent',
     origin: 'system',
     version: '1.0.0',
-    name: id,
+    name: 'Sample',
     description: null,
-    body: { name: id, role: 'r', instructions: 'i' },
+    body,
     author: null,
     installedFrom: null,
     tags: [],

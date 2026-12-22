@@ -35,7 +35,6 @@ export * from './platform-trigger.ts';
 export * from './previews.ts';
 export * from './source-capabilities.ts';
 export * from './team-bootstrap.ts';
-export * from './teams.ts';
 export {
   type AddThreadAgentBody,
   AddThreadAgentBodySchema,

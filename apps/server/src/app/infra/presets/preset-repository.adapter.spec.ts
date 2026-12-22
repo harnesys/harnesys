@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AgentPresetBody, TeamPresetBody } from '@harnesys/contracts';
+import type { AgentPresetBody, BoardPresetBody } from '@harnesys/contracts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PresetConflictException } from '../../domain/presets/preset.error.ts';
 import { closeMachineSqlite } from '../machine-sqlite/machine-sqlite-session.ts';
@@ -10,30 +10,33 @@ import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persiste
 import { PresetRepositoryAdapter } from './preset-repository.adapter.ts';
 
 const agentBody: AgentPresetBody = {
-  name: 'Coder',
-  role: 'Engineer',
-  instructions: 'write code',
-  skills: ['lint'],
+  agent: {
+    name: 'Coder',
+    role: 'Engineer',
+    instructions: 'write code',
+    config: {},
+    hooks: [],
+    skills: ['lint'],
+    mcpServers: [],
+    enabledPlugins: {},
+    sources: [],
+    secretNames: [],
+    subagents: [],
+  },
+  skills: [],
+  mcpServers: [],
 };
 
-const teamBody: TeamPresetBody = {
-  roles: [
-    {
-      roleKey: 'coder',
-      name: 'Coder',
-      agentRef: 'harnesys/coder',
-      budgetUsdDaily: 10,
-      requiresModel: true,
-    },
+const boardBody: BoardPresetBody = {
+  name: 'Board',
+  statuses: [
+    { key: 'backlog', label: 'Backlog', category: 'backlog', order: 0, isEntry: true },
+    { key: 'done', label: 'Done', category: 'finished', order: 1, isEntry: false },
   ],
-  board: {
-    statuses: [
-      { key: 'backlog', label: 'Backlog', category: 'backlog', order: 0, isEntry: true },
-      { key: 'done', label: 'Done', category: 'finished', order: 1, isEntry: false },
-    ],
-    rules: [],
-  },
-  digest: { cronDefault: '0 9 * * *', roleKey: 'coder', detail: 'daily' },
+  rules: [],
+  references: { actors: [], agents: [], labels: [], departments: [], executionProfiles: [] },
+  maxRunsPerStatus: 10,
+  maxConcurrentRuns: null,
 };
 
 describe('PresetRepositoryAdapter', () => {
@@ -68,15 +71,15 @@ describe('PresetRepositoryAdapter', () => {
   test('findAnyById finds a row regardless of kind', async () => {
     const repo = createRepo();
     await repo.save({
-      id: 'local/team',
-      kind: 'team',
+      id: 'local/board',
+      kind: 'board',
       origin: 'user',
       version: '1.0.0',
-      name: 'Team',
-      body: teamBody,
+      name: 'Board',
+      body: boardBody,
     });
-    expect((await repo.findAnyById('local/team'))?.kind).toBe('team');
-    expect(await repo.findById('agent', 'local/team')).toBeNull();
+    expect((await repo.findAnyById('local/board'))?.kind).toBe('board');
+    expect(await repo.findById('agent', 'local/board')).toBeNull();
     expect(await repo.findAnyById('local/missing')).toBeNull();
   });
 
@@ -93,11 +96,11 @@ describe('PresetRepositoryAdapter', () => {
     await expect(
       repo.save({
         id: 'local/thing',
-        kind: 'team',
+        kind: 'board',
         origin: 'user',
         version: '1.0.0',
         name: 'Thing',
-        body: teamBody,
+        body: boardBody,
       }),
     ).rejects.toThrow(PresetConflictException);
   });
@@ -113,17 +116,17 @@ describe('PresetRepositoryAdapter', () => {
       body: agentBody,
     });
     await repo.save({
-      id: 'local/team',
-      kind: 'team',
+      id: 'local/board',
+      kind: 'board',
       origin: 'user',
       version: '1.0.0',
-      name: 'Team',
-      body: teamBody,
+      name: 'Board',
+      body: boardBody,
     });
     expect(await repo.list()).toHaveLength(2);
     expect((await repo.list({ kind: 'agent' })).map((item) => item.id)).toEqual(['harnesys/coder']);
-    expect((await repo.list({ origin: 'user' })).map((item) => item.id)).toEqual(['local/team']);
-    expect((await repo.list({ kind: 'team' }))[0]?.kind).toBe('team');
+    expect((await repo.list({ origin: 'user' })).map((item) => item.id)).toEqual(['local/board']);
+    expect((await repo.list({ kind: 'board' }))[0]?.kind).toBe('board');
   });
 
   test('delete removes the row', async () => {

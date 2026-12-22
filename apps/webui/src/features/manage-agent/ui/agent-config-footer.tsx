@@ -1,4 +1,4 @@
-import { DownloadIcon, EllipsisIcon, FlaskConicalIcon } from 'lucide-react';
+import { EllipsisIcon, FlaskConicalIcon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import {
@@ -12,30 +12,24 @@ import {
 export function AgentConfigFooter({
   canDelete,
   canSaveAsPreset,
-  canExportBundle,
   canSave,
   saveTitle,
   onCancel,
   onOpenLab,
   onSaveAsPreset,
-  onExportBundle,
   onDelete,
 }: {
   canDelete: boolean;
   canSaveAsPreset: boolean;
-  canExportBundle: boolean;
   canSave: boolean;
   saveTitle?: string;
   onCancel: () => void;
   onOpenLab?: () => void;
   onSaveAsPreset?: () => void;
-  onExportBundle?: () => void;
   onDelete: () => void;
 }) {
   const hasSaveAsPresetAction = canSaveAsPreset && onSaveAsPreset !== undefined;
-  const hasExportAction = canExportBundle && onExportBundle !== undefined;
-  const hasSaveActions = hasSaveAsPresetAction || hasExportAction;
-  const showMenu = canDelete || hasSaveActions;
+  const showMenu = canDelete || hasSaveAsPresetAction;
   return (
     <DialogFooter className="max-sm:flex-row max-sm:items-center max-sm:justify-end">
       {showMenu ? (
@@ -60,12 +54,7 @@ export function AgentConfigFooter({
                 Save as preset
               </DropdownMenuItem>
             ) : null}
-            {hasExportAction ? (
-              <DropdownMenuItem data-testid="agent-export-bundle-menu" onClick={onExportBundle}>
-                Export bundle
-              </DropdownMenuItem>
-            ) : null}
-            {hasSaveActions && canDelete ? <DropdownMenuSeparator /> : null}
+            {hasSaveAsPresetAction && canDelete ? <DropdownMenuSeparator /> : null}
             {canDelete ? (
               <DropdownMenuItem
                 variant="destructive"
@@ -104,18 +93,6 @@ export function AgentConfigFooter({
           onClick={onSaveAsPreset}
         >
           Save as preset
-        </Button>
-      ) : null}
-      {hasExportAction ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="max-sm:hidden"
-          data-testid="agent-export-bundle"
-          onClick={onExportBundle}
-        >
-          <DownloadIcon />
-          Export bundle
         </Button>
       ) : null}
       <Button type="button" variant="outline" onClick={onCancel}>

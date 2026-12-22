@@ -1,132 +1,139 @@
 import { Injectable } from '@harnesys/brix';
-import type {
-  CatalogItem,
-  EnvelopePreset,
-  PresetEnvelope,
-  TeamPresetBody,
+import {
+  type BoardPresetExport,
+  BoardPresetExportSchema,
+  type CatalogItem,
+  PresetSlugSchema,
 } from '@harnesys/contracts';
+import {
+  type ParsedAgentPresetArchive,
+  parseAgentPresetArchive,
+  presetSlugOfId,
+} from '../../domain/presets/agent-preset-format.ts';
 import {
   PresetConflictException,
   PresetValidationException,
 } from '../../domain/presets/preset.error.ts';
-import { duplicateEnvelopeIds } from '../../domain/presets/preset-envelope.ts';
 import { PresetLibraryPort } from '../../domain/presets/preset-library.port.ts';
 import { toCatalogItem } from '../../domain/presets/preset-view.ts';
 import { ownerOf } from './preset-path.ts';
 import { comparePresetVersions } from './preset-versioning.ts';
-import { validateTeamBody } from './save-preset.use-case.ts';
 import { validateBoardPresetBody } from './validate-board-preset.ts';
 
 export interface ImportPresetsRequest {
-  envelope: PresetEnvelope;
+  bytes: Uint8Array;
+  fileName?: string;
 }
 
 const RESERVED_OWNER = 'harnesys';
+const LOCAL_OWNER = 'local';
 
 @Injectable()
 export class ImportPresetsUseCase {
   constructor(private readonly library: PresetLibraryPort) {}
 
   async execute(request: ImportPresetsRequest): Promise<{ items: CatalogItem[] }> {
-    const { envelope } = request;
-    const duplicates = duplicateEnvelopeIds(envelope);
-    if (duplicates.length > 0) {
-      throw new PresetValidationException(
-        `duplicate preset ids in envelope: ${duplicates.join(', ')}`,
-        duplicates,
-      );
+    if (isZipArchive(request.bytes)) {
+      return this.importAgentArchive(parseAgentPresetArchive(request.bytes));
     }
-    await this.assertImportable(envelope);
-    const items: CatalogItem[] = [];
-    for (const preset of envelope.presets) {
-      const existing = await this.library.findAnyById(preset.id);
-      const record = await this.library.save({
-        id: preset.id,
-        kind: preset.kind,
-        origin: 'user',
-        version: preset.version,
-        name: preset.name,
-        description: preset.description ?? null,
-        author: existing?.author ?? manifestAuthor(envelope, preset.id),
-        installedFrom: 'file',
-        tags: preset.tags ?? [],
-        body: preset.body,
-      });
-      items.push(toCatalogItem(record));
-    }
-    return { items };
+    return this.importBoardDocument(parseBoardDocument(request.bytes));
   }
 
-  private async assertImportable(envelope: PresetEnvelope): Promise<void> {
-    const storedAgentRefs = await this.storedAgentRefs(envelope);
-    for (const preset of envelope.presets) {
-      await this.assertImportablePreset(preset, envelope, storedAgentRefs);
-    }
+  private async importAgentArchive(parsed: ParsedAgentPresetArchive): Promise<{
+    items: CatalogItem[];
+  }> {
+    const id = `${LOCAL_OWNER}/${parsed.slug}`;
+    await this.assertImportable(id, 'agent', parsed.version);
+    const existing = await this.library.findAnyById(id);
+    const record = await this.library.save({
+      id,
+      kind: 'agent',
+      origin: 'user',
+      version: parsed.version,
+      name: parsed.name,
+      description: parsed.description,
+      author: existing?.author ?? parsed.author,
+      installedFrom: 'file',
+      tags: parsed.tags,
+      body: parsed.body,
+    });
+    return { items: [toCatalogItem(record)] };
   }
 
-  private async storedAgentRefs(envelope: PresetEnvelope): Promise<Set<string>> {
-    const refs = new Set<string>();
-    for (const preset of envelope.presets) {
-      if (preset.kind === 'team') {
-        for (const role of (preset.body as TeamPresetBody).roles) {
-          refs.add(role.agentRef);
-        }
-      }
-    }
-    const stored = new Set<string>();
-    for (const ref of refs) {
-      if ((await this.library.findById('agent', ref)) !== null) {
-        stored.add(ref);
-      }
-    }
-    return stored;
+  private async importBoardDocument(
+    document: BoardPresetExport,
+  ): Promise<{ items: CatalogItem[] }> {
+    validateBoardPresetBody(document.body);
+    const id =
+      ownerOf(document.id) === RESERVED_OWNER
+        ? `${LOCAL_OWNER}/${presetSlugOfId(document.id)}`
+        : document.id;
+    await this.assertImportable(id, 'board', document.version);
+    const existing = await this.library.findAnyById(id);
+    const record = await this.library.save({
+      id,
+      kind: 'board',
+      origin: 'user',
+      version: document.version,
+      name: document.name,
+      description: document.description ?? null,
+      author: existing?.author ?? document.author ?? null,
+      installedFrom: 'file',
+      tags: document.tags,
+      body: document.body,
+    });
+    return { items: [toCatalogItem(record)] };
   }
 
-  private async assertImportablePreset(
-    preset: EnvelopePreset,
-    envelope: PresetEnvelope,
-    storedAgentRefs: Set<string>,
+  private async assertImportable(
+    id: string,
+    kind: 'agent' | 'board',
+    version: string,
   ): Promise<void> {
-    if (ownerOf(preset.id) === RESERVED_OWNER) {
-      throw new PresetValidationException(
-        `the harnesys namespace is reserved for system presets: ${preset.id}`,
-        { id: preset.id },
-      );
+    const existing = await this.library.findAnyById(id);
+    if (existing === null) {
+      return;
     }
-    const existing = await this.library.findAnyById(preset.id);
-    if (existing !== null && existing.kind !== preset.kind) {
-      throw new PresetConflictException(`preset id is taken by another kind: ${preset.id}`, {
-        id: preset.id,
-      });
+    if (existing.kind !== kind) {
+      throw new PresetConflictException(`preset id is taken by another kind: ${id}`, { id });
     }
-    if (existing !== null && comparePresetVersions(existing.version, preset.version) > 0) {
+    if (existing.origin === 'system') {
+      throw new PresetConflictException(`system presets are immutable: ${id}`, { id });
+    }
+    if (comparePresetVersions(existing.version, version) > 0) {
       throw new PresetConflictException(
-        `preset version is older than the stored one: ${preset.version} < ${existing.version}`,
-        { id: preset.id, current: existing.version, incoming: preset.version },
+        `preset version is older than the stored one: ${version} < ${existing.version}`,
+        { id, current: existing.version, incoming: version },
       );
     }
-    if (preset.kind === 'team') {
-      validateTeamBody(preset.body, (ref) => this.agentExists(ref, envelope, storedAgentRefs));
-    } else if (preset.kind === 'board') {
-      validateBoardPresetBody(preset.body);
-    }
-  }
-
-  private agentExists(
-    ref: string,
-    envelope: PresetEnvelope,
-    storedAgentRefs: Set<string>,
-  ): boolean {
-    if (storedAgentRefs.has(ref)) {
-      return true;
-    }
-    return envelope.presets.some((preset) => preset.kind === 'agent' && preset.id === ref);
   }
 }
 
-function manifestAuthor(envelope: PresetEnvelope, id: string): string | null {
-  if (envelope.manifest.id !== id) {
-    return null;
+function isZipArchive(bytes: Uint8Array): boolean {
+  return bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+}
+
+function parseBoardDocument(bytes: Uint8Array): BoardPresetExport {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (error) {
+    throw new PresetValidationException(
+      'preset file is not a valid agent preset archive or board preset JSON',
+      error instanceof Error ? error.message : String(error),
+    );
   }
-  return envelope.manifest.author?.name ?? null;
+  const parsed = BoardPresetExportSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new PresetValidationException('board preset file is invalid', parsed.error.issues);
+  }
+  return parsed.data;
+}
+
+export function localPresetIdForSlug(slug: string): string {
+  const parsed = PresetSlugSchema.safeParse(slug);
+  if (!parsed.success) {
+    throw new PresetValidationException(`invalid preset slug: ${slug}`, parsed.error.issues);
+  }
+  return `${LOCAL_OWNER}/${parsed.data}`;
 }

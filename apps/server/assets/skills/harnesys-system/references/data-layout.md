@@ -11,8 +11,6 @@ The host root is `~/.harnesys/` unless `harnesys.home` overrides it. Paths below
   master.key                   # 32-byte base64 vault key (0600); overridable via config.harnesys.masterKey
   skills/                      # SYSTEM skill root, seeded from apps/server/assets/skills at boot
     .harnesys-seed.json        # bundled content hashes per skill, appVersion, seededAt
-  presets/agents/*.json        # legacy one-file presets, imported once as local/<stem>
-    .legacy-agents-imported    # marker written after the import
   marketplaces/<registryId>/   # cloned plugin marketplaces / registries
   add-ons/
     <addonId>/<version>/       # installed add-on packages
@@ -41,7 +39,7 @@ The host root is `~/.harnesys/` unless `harnesys.home` overrides it. Paths below
 ## Databases
 
 - SQLite via `bun:sqlite` + Drizzle, WAL mode (`-shm`/`-wal` files are normal).
-- `machine.db` holds the preset library and plugin marketplace registry; `identity.db` holds users and memberships; each `org.db` holds everything org-scoped.
+- `machine.db` holds the preset library (agent presets as full `harnesys.agent-preset` bodies plus board presets) and plugin marketplace registry; `identity.db` holds users and memberships; each `org.db` holds everything org-scoped.
 - Do not write these databases directly while the server runs; use the API or the agent tools.
 
 ## Skill roots

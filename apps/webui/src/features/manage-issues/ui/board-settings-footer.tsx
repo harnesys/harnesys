@@ -17,7 +17,6 @@ export function BoardSettingsFooter({
   submitLabel,
   busyLabel,
   onDelete,
-  onTeamPreset,
   onBoardPreset,
   onExport,
   onCancel,
@@ -30,7 +29,6 @@ export function BoardSettingsFooter({
   submitLabel: string;
   busyLabel: string;
   onDelete: () => void;
-  onTeamPreset: () => void;
   onBoardPreset: () => void;
   onExport: () => void;
   onCancel: () => void;
@@ -54,9 +52,6 @@ export function BoardSettingsFooter({
           <EllipsisIcon className="size-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" side="top" className="min-w-48">
-          <DropdownMenuItem data-testid="board-save-as-preset-menu" onClick={onTeamPreset}>
-            Team preset
-          </DropdownMenuItem>
           <DropdownMenuItem
             disabled={busy}
             data-testid="board-save-board-preset-menu"
@@ -91,14 +86,6 @@ export function BoardSettingsFooter({
           Delete
         </Button>
       )}
-      <Button
-        variant="outline"
-        className="max-sm:hidden"
-        data-testid="board-save-as-preset"
-        onClick={onTeamPreset}
-      >
-        Team preset
-      </Button>
       <Button
         variant="outline"
         className="max-sm:hidden"

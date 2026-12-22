@@ -1,11 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import type {
-  AgentBundle,
   AgentBundleAgent,
   AgentHook,
+  AgentPresetBody,
   CreateAgentBody,
 } from '@harnesys/contracts';
-import { AGENT_BUNDLE_FORMAT_VERSION, AGENT_BUNDLE_KIND } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { MemoryAgentRegistry } from '../actors/actor-directory.fixture.ts';
 import { toAgentPublic } from './agent.helpers.ts';
@@ -31,11 +30,8 @@ function node(overrides: Partial<AgentBundleAgent> = {}): AgentBundleAgent {
   };
 }
 
-function bundleOf(root: AgentBundleAgent): AgentBundle {
+function bundleOf(root: AgentBundleAgent): AgentPresetBody {
   return {
-    formatVersion: AGENT_BUNDLE_FORMAT_VERSION,
-    kind: AGENT_BUNDLE_KIND,
-    exportedAt: NOW,
     agent: root,
     skills: [
       {

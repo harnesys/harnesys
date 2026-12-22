@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { AgentBundle, AgentBundleAgent } from '@harnesys/contracts';
-import { AGENT_BUNDLE_FORMAT_VERSION, AGENT_BUNDLE_KIND } from '@harnesys/contracts';
+import type { AgentBundleAgent, AgentPresetBody } from '@harnesys/contracts';
 import { AgentBundleAnalysisService } from './agent-bundle-analysis.service.ts';
 
 function node(overrides: Partial<AgentBundleAgent> = {}): AgentBundleAgent {
@@ -20,11 +19,8 @@ function node(overrides: Partial<AgentBundleAgent> = {}): AgentBundleAgent {
   };
 }
 
-function bundleOf(agent: AgentBundleAgent): AgentBundle {
+function bundleOf(agent: AgentBundleAgent): AgentPresetBody {
   return {
-    formatVersion: AGENT_BUNDLE_FORMAT_VERSION,
-    kind: AGENT_BUNDLE_KIND,
-    exportedAt: '2026-12-20T00:00:00.000Z',
     agent,
     skills: [
       {

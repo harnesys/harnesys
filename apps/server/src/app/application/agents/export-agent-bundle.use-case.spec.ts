@@ -94,6 +94,7 @@ function useCase(records: AgentRecord[]): ExportAgentBundleUseCase {
         ],
       }),
     } as never,
+    { bundledSkillNames: () => ['builtin-skill'] } as never,
   );
 }
 
@@ -130,7 +131,6 @@ describe('ExportAgentBundleUseCase', () => {
       }),
     ];
     const bundle = await useCase(records).execute({ orgId: ORG, agentId: 'root-1' });
-    expect(bundle.kind).toBe('harnesys.agent-bundle');
     expect(bundle.agent.name).toBe('Root');
     expect(bundle.agent.instructions).toBe('Root prompt');
     expect(bundle.agent.config.graphJson).toBeDefined();

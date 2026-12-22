@@ -1,16 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import type {
-  AgentPresetBody,
-  AgentPresetDetail,
-  AgentPublic,
-  PackCatalogEntry,
-} from '@harnesys/contracts';
+import type { AgentPresetBody, AgentPublic, PackCatalogEntry } from '@harnesys/contracts';
 import type { AgentCapabilitiesView } from '@harnesys/studio-shared';
 import type { ExplainEntry } from 'harnesys';
-import type { Agent } from '@/entities/agent';
 import { toClientAgentFromPublic } from '@/entities/agent';
-import { agentPresetBodyFromAgent } from '@/features/preset-marketplace/model/preset-mappers';
-import { toLegacyPresetRecord } from '@/shared/api/agents';
 import { buildToolAllowlist, toolAllowlistViewState } from './agent-tool-allowlist';
 import {
   materializeInferredGrants,
@@ -45,51 +37,6 @@ function entry(parts: Partial<ExplainEntry>): ExplainEntry {
 
 function view(entries: ExplainEntry[]): AgentCapabilitiesView {
   return { explain: entries, registry: [], subagents: [] };
-}
-
-function agentFixture(tools: string[] | undefined): Agent {
-  return {
-    id: 'agent-1',
-    orgId: 'org-1',
-    parentId: null,
-    departmentId: null,
-    owner: null,
-    name: 'Reviewer',
-    role: 'Reviewer',
-    instructions: 'Review the change.',
-    primaryModel: null,
-    generation: null,
-    toolOutput: null,
-    budget: null,
-    budgetUsdDaily: null,
-    selfAdministrationEnabled: false,
-    memoryPolicy: null,
-    compaction: { name: 'compact', spec: {} },
-    skills: [],
-    mcpServers: [],
-    graph: { nodes: {}, edges: [] },
-    capabilities: { files: {} },
-    permissions: null,
-    sharedSourceIds: [],
-    sourceLevels: {},
-    color: null,
-    avatar: null,
-    avatarMode: 'initials',
-    avatarEmoji: 'robot',
-    hooks: [],
-    enabledPlugins: {},
-    defaultModeId: null,
-    defaultWorkspaceRef: null,
-    executionProfileId: null,
-    modes: [],
-    createdAt: '2026-01-01T00:00:00.000Z',
-    updatedAt: '2026-01-01T00:00:00.000Z',
-    status: 'idle',
-    initials: 'R',
-    lastActiveAt: '2026-01-01T00:00:00.000Z',
-    currentTask: '',
-    ...(tools !== undefined ? { tools } : {}),
-  };
 }
 
 function publicAgent(tools: string[] | undefined): AgentPublic {
@@ -232,52 +179,42 @@ describe('agent tool allowlist', () => {
 });
 
 describe('preset tools', () => {
-  test('save and load keep the tool allowlist, including an empty one', () => {
-    const agent = agentFixture(['read']);
-    const body = agentPresetBodyFromAgent(agent);
-    expect(body.tools).toEqual(['read']);
-    const detail: AgentPresetDetail = {
-      kind: 'agent',
-      id: 'local/reviewer',
-      origin: 'user',
-      version: '1.0.0',
-      name: 'Reviewer',
-      tags: [],
-      role: 'Reviewer',
-      createdAt: '2026-01-01T00:00:00.000Z',
-      updatedAt: '2026-01-01T00:00:00.000Z',
-      body,
-    };
-    const record = toLegacyPresetRecord(detail);
-    expect(record.tools).toEqual(['read']);
-    expect(agentDraftFromPreset(record).tools).toEqual(['read']);
+  test('load keeps the root tool allowlist, including an empty one', () => {
+    const withTools = presetBodyOf({ toolsJson: ['read'] });
+    expect(agentDraftFromPreset(withTools).tools).toEqual(['read']);
+    const empty = presetBodyOf({ toolsJson: [] });
+    expect(agentDraftFromPreset(empty).tools).toEqual([]);
+  });
 
-    const emptyBody: AgentPresetBody = agentPresetBodyFromAgent(agentFixture([]));
-    expect(emptyBody.tools).toEqual([]);
-    expect(agentDraftFromPreset({ ...record, tools: [] }).tools).toEqual([]);
+  test('keeps explicit empty capabilities distinct from legacy defaults', () => {
+    const explicit = presetBodyOf({ capabilitiesJson: {}, capabilitiesExplicit: true });
+    const explicitDraft = agentDraftFromPreset(explicit);
+    expect(explicitDraft.capabilities).toEqual({});
+    expect(explicitDraft.capabilitiesExplicit).toBe(true);
+    expect(explicitDraft.capabilitiesDefaulted).toBe(false);
 
-    const explicitEmptyAgent = {
-      ...agentFixture([]),
-      capabilities: {},
-      capabilitiesExplicit: true,
-      capabilitiesDefaulted: false,
-    };
-    expect(agentPresetBodyFromAgent(explicitEmptyAgent).capabilities).toEqual({});
-    const legacyAgent = {
-      ...agentFixture([]),
-      capabilities: {},
-      capabilitiesExplicit: false,
-      capabilitiesDefaulted: true,
-    };
-    expect(agentPresetBodyFromAgent(legacyAgent).capabilities).toBeUndefined();
+    const legacy = presetBodyOf({ capabilitiesJson: {}, capabilitiesExplicit: false });
+    const legacyDraft = agentDraftFromPreset(legacy);
+    expect(legacyDraft.capabilitiesDefaulted).toBe(true);
+  });
+});
 
-    const bodyWithoutCapabilities: AgentPresetBody = {
+function presetBodyOf(config: Record<string, unknown>): AgentPresetBody {
+  return {
+    agent: {
       name: 'Reviewer',
       role: 'Reviewer',
       instructions: 'Review the change.',
-    };
-    const noCapabilities = toLegacyPresetRecord({ ...detail, body: bodyWithoutCapabilities });
-    expect(noCapabilities.capabilities).toBeUndefined();
-    expect(agentDraftFromPreset(noCapabilities).capabilitiesDefaulted).toBe(true);
-  });
-});
+      config,
+      hooks: [],
+      skills: [],
+      mcpServers: [],
+      enabledPlugins: {},
+      sources: [],
+      secretNames: [],
+      subagents: [],
+    },
+    skills: [],
+    mcpServers: [],
+  };
+}

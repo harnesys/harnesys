@@ -7,20 +7,32 @@ export const OWNER_ACTOR_ID = '11111111-1111-4111-8111-111111111111';
 export const SOURCE_ID = 'source-1';
 
 export const PRESET: AgentPresetBody = {
-  name: 'Preset Lead',
-  role: 'lead',
-  instructions: 'Preset instructions',
-  color: 'blue',
-  skills: ['planning'],
-  tools: ['read_file'],
-  mcpServers: ['fs'],
-  budget: { maxSteps: 12 },
-  capabilities: { issues: {} },
-  permissions: { 'fs.write': 'ask' },
-  graph: {
-    nodes: { start: { type: 'core:start' }, end: { type: 'core:end' } },
-    edges: [{ from: 'start', to: 'end' }],
+  agent: {
+    name: 'Preset Lead',
+    role: 'lead',
+    instructions: 'Preset instructions',
+    config: {
+      color: 'blue',
+      toolsJson: ['read_file'],
+      budgetJson: { maxSteps: 12 },
+      capabilitiesJson: { issues: {} },
+      capabilitiesExplicit: true,
+      permissionsJson: { 'fs.write': 'ask' },
+      graphJson: {
+        nodes: { start: { type: 'core:start' }, end: { type: 'core:end' } },
+        edges: [{ from: 'start', to: 'end' }],
+      },
+    },
+    hooks: [],
+    skills: ['planning'],
+    mcpServers: ['fs'],
+    enabledPlugins: {},
+    sources: [],
+    secretNames: [],
+    subagents: [],
   },
+  skills: [],
+  mcpServers: [],
 };
 
 export const BOOTSTRAP_BODY: TeamBootstrapBody = TeamBootstrapBodySchema.parse({

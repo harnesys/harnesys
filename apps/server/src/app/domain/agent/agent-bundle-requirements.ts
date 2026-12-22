@@ -1,10 +1,10 @@
 import type {
-  AgentBundle,
   AgentBundleAgent,
   AgentBundleDependencyKind,
   AgentBundleExecutionProfile,
   AgentBundleMcpServer,
   AgentBundleSource,
+  AgentPresetBody,
   WorkspaceRef,
 } from '@harnesys/contracts';
 import { DEFAULT_MODE_ID } from '@harnesys/contracts';
@@ -30,7 +30,7 @@ export interface BundleRequirement {
 const PLACEHOLDER_PATTERN = /\$\{(secret|var):([^}]+)\}/g;
 
 export function collectBundleRequirements(
-  bundle: AgentBundle,
+  bundle: AgentPresetBody,
   entries: readonly BundleAgentEntry[],
 ): BundleRequirement[] {
   const requirements = new Map<string, BundleRequirement>();

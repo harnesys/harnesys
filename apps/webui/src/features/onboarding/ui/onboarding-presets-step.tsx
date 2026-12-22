@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { agentColorTintClass } from '@/entities/agent';
 import { createAgentFromPreset } from '@/features/manage-agent';
-import { presetCapabilityNames } from '@/features/preset-marketplace';
+import { presetAgentColor, presetCapabilityNames } from '@/features/preset-marketplace';
 import { listPresetDetails } from '@/shared/api';
 import { entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
@@ -144,7 +144,7 @@ function AgentPresetCard({
   isPicked: boolean;
   onPick?: () => void;
 }) {
-  const color = agentColorTintClass(detail.body.color ?? null);
+  const color = agentColorTintClass(presetAgentColor(detail.body));
   const capabilities = presetCapabilityNames(detail.body);
 
   return (
@@ -162,7 +162,7 @@ function AgentPresetCard({
     >
       <span
         className={`flex size-10 shrink-0 items-center justify-center rounded-xl ${color}`}
-        style={entityColorTintStyle(detail.body.color ?? null)}
+        style={entityColorTintStyle(presetAgentColor(detail.body))}
       >
         <BotIcon className="size-5" />
       </span>

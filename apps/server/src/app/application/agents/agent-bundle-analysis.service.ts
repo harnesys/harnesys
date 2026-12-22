@@ -1,8 +1,8 @@
 import { Injectable } from '@harnesys/brix';
 import type {
-  AgentBundle,
   AgentBundleAnalysis,
   AgentBundleDependency,
+  AgentPresetBody,
   OrgSkill,
 } from '@harnesys/contracts';
 import { DEFAULT_MODE_ID } from '@harnesys/contracts';
@@ -49,7 +49,7 @@ export interface BundleTargetCatalog {
 
 interface DependencyContext {
   orgId: string;
-  bundle: AgentBundle;
+  bundle: AgentPresetBody;
   catalog: BundleTargetCatalog;
 }
 
@@ -69,7 +69,7 @@ export class AgentBundleAnalysisService {
     private readonly machine: MachineConfigPort,
   ) {}
 
-  async analyze(orgId: string, bundle: AgentBundle): Promise<AgentBundleAnalysis> {
+  async analyze(orgId: string, bundle: AgentPresetBody): Promise<AgentBundleAnalysis> {
     const entries = bundleAgentEntries(bundle.agent);
     const catalog = await this.loadCatalog(orgId);
     const requirements = collectBundleRequirements(bundle, entries);

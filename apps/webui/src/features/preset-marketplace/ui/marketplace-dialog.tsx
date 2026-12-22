@@ -1,7 +1,6 @@
-import type { PresetDetail, PresetEnvelope, PresetKind, PresetOrigin } from '@harnesys/contracts';
-import { AGENT_BUNDLE_KIND, AgentBundleSchema } from '@harnesys/contracts';
+import type { PresetDetail, PresetKind, PresetOrigin } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { DownloadIcon, PlusIcon, SparklesIcon } from 'lucide-react';
+import { PlusIcon, SparklesIcon, UploadIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useActiveOrgStore } from '@/entities/org-machine';
 import { openAgentConfigDialog } from '@/features/manage-agent/model/agent-dialogs';
@@ -18,8 +17,6 @@ import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { catalogSearchText } from '../model/preset-mappers';
-import { openAgentBundleImportDialog } from './agent-bundle-import-dialog';
-import { openComposeTeamPresetDialog } from './compose-team-preset-dialog';
 import { PresetCard } from './preset-card';
 import { PresetDetailPanel } from './preset-detail';
 
@@ -31,16 +28,11 @@ export interface MarketplaceOptions {
 
 type OriginFilter = 'all' | 'user' | 'system' | 'registry';
 
-const ORIGIN_FILTERS: { key: OriginFilter; label: string; disabled?: boolean; title?: string }[] = [
+const ORIGIN_FILTERS: { key: OriginFilter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'user', label: 'Mine' },
   { key: 'system', label: 'System' },
-  {
-    key: 'registry',
-    label: 'Registry',
-    disabled: true,
-    title: 'Available with the preset registry',
-  },
+  { key: 'registry', label: 'Registry' },
 ];
 
 export function openMarketplace(options: MarketplaceOptions = {}) {
@@ -50,15 +42,6 @@ export function openMarketplace(options: MarketplaceOptions = {}) {
     testId: 'preset-marketplace',
     data: options,
   });
-}
-
-function isAgentBundleArtifact(value: unknown): boolean {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'kind' in value &&
-    value.kind === AGENT_BUNDLE_KIND
-  );
 }
 
 function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptions>) {
@@ -75,7 +58,7 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
   const listQuery = useQuery(presetDetailsQuery(data?.kind ? { kind: data.kind } : undefined));
   const presets = listQuery.data ?? [];
   const visible = presets.filter((preset) => {
-    if (originFilter !== 'all' && preset.origin !== originFilter) {
+    if (originFilter !== 'all' && originFilter !== 'registry' && preset.origin !== originFilter) {
       return false;
     }
     if (search.trim() === '') {
@@ -91,19 +74,14 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
   const handleImport = async (file: File) => {
     setImporting(true);
     try {
-      const parsed: unknown = JSON.parse(await file.text());
-      if (isAgentBundleArtifact(parsed)) {
-        const bundle = AgentBundleSchema.parse(parsed);
-        const result = await openAgentBundleImportDialog(orgId, bundle);
-        if (result) {
-          await queryClient.invalidateQueries({ queryKey: ['presets'] });
-          data?.onCreated?.();
-        }
-        return;
-      }
-      const result = await importPresets(parsed as PresetEnvelope);
+      const result = await importPresets(file);
       await queryClient.invalidateQueries({ queryKey: ['presets'] });
-      toast.add({ title: `Imported ${result.items.length} preset(s)` });
+      setSelected(null);
+      const names = result.items.map((item) => item.name).join(', ');
+      toast.add({
+        title: `Imported ${result.items.length} preset(s)`,
+        ...(names ? { description: names } : {}),
+      });
     } catch (error) {
       toast.add({ title: error instanceof Error ? error.message : 'Import failed' });
     } finally {
@@ -168,12 +146,7 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
           }}
         >
           {ORIGIN_FILTERS.map((filter) => (
-            <ToggleGroupItem
-              key={filter.key}
-              value={filter.key}
-              disabled={filter.disabled}
-              title={filter.title}
-            >
+            <ToggleGroupItem key={filter.key} value={filter.key}>
               {filter.label}
             </ToggleGroupItem>
           ))}
@@ -187,8 +160,8 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
             disabled={importing}
             onClick={() => fileInputRef.current?.click()}
           >
-            <DownloadIcon data-icon="inline-start" />
-            Import
+            <UploadIcon data-icon="inline-start" />
+            {importing ? 'Importing…' : 'Import'}
           </Button>
           <Button
             type="button"
@@ -202,23 +175,11 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
             <PlusIcon data-icon="inline-start" />
             New from scratch
           </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            className="h-7"
-            onClick={() => {
-              void openComposeTeamPresetDialog(orgId);
-            }}
-          >
-            <SparklesIcon data-icon="inline-start" />
-            New preset
-          </Button>
         </div>
         <input
           ref={fileInputRef}
           type="file"
-          accept="application/json,.json"
+          accept=".zip,.json,application/zip,application/json"
           className="hidden"
           data-testid="preset-import-input"
           onChange={(event) => {
@@ -231,30 +192,38 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-1">
-        {listQuery.isLoading ? (
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-            {[0, 1, 2, 3, 4, 5].map((key) => (
-              <Skeleton key={key} className="h-[148px] w-full" />
-            ))}
-          </div>
-        ) : null}
-        {!listQuery.isLoading && visible.length === 0 ? (
-          <p className="px-2 py-8 text-center text-muted-foreground text-xs">No presets found.</p>
-        ) : null}
-        {!listQuery.isLoading && visible.length > 0 ? (
-          <div className="grid grid-cols-1 items-stretch gap-2.5 sm:grid-cols-3">
-            {visible.map((preset) => (
-              <PresetCard
-                key={`${preset.kind}:${preset.id}`}
-                preset={preset}
-                selected={isSelected(preset)}
-                onOpen={() => toggle(preset)}
-              />
-            ))}
-          </div>
-        ) : null}
+        {originFilter === 'registry' ? (
+          <RegistryPlaceholder />
+        ) : (
+          <>
+            {listQuery.isLoading ? (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {[0, 1, 2, 3, 4, 5].map((key) => (
+                  <Skeleton key={key} className="h-[148px] w-full" />
+                ))}
+              </div>
+            ) : null}
+            {!listQuery.isLoading && visible.length === 0 ? (
+              <p className="px-2 py-8 text-center text-muted-foreground text-xs">
+                {search.trim() ? 'No presets match your search.' : 'No presets found.'}
+              </p>
+            ) : null}
+            {!listQuery.isLoading && visible.length > 0 ? (
+              <div className="grid grid-cols-1 items-stretch gap-2.5 sm:grid-cols-3">
+                {visible.map((preset) => (
+                  <PresetCard
+                    key={`${preset.kind}:${preset.id}`}
+                    preset={preset}
+                    selected={isSelected(preset)}
+                    onOpen={() => toggle(preset)}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </>
+        )}
       </div>
-      {selectedPreset ? (
+      {selectedPreset && originFilter !== 'registry' ? (
         <div
           className="fade-in-0 slide-in-from-bottom-1 max-h-[55vh] shrink-0 animate-in overflow-y-auto rounded-xl border border-border/60 bg-muted/40 p-3 duration-150"
           data-testid="preset-detail"
@@ -270,6 +239,29 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
           />
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function RegistryPlaceholder() {
+  return (
+    <div
+      className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-10 text-center"
+      data-testid="preset-registry-placeholder"
+    >
+      <span className="flex size-10 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+        <SparklesIcon className="size-5" />
+      </span>
+      <div className="max-w-md space-y-1">
+        <p className="font-medium text-sm">Preset registry is coming soon</p>
+        <p className="text-muted-foreground text-xs leading-relaxed">
+          Publishing and installing agent presets from the registry will live here. For now, export
+          a preset as a portable archive and import it on another instance.
+        </p>
+      </div>
+      <Button type="button" size="sm" variant="outline" disabled>
+        Install from registry
+      </Button>
     </div>
   );
 }

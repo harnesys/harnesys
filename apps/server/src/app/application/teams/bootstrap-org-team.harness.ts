@@ -40,12 +40,8 @@ import {
   FakeModePresets,
   FakePresetCatalog,
   FakeProfiles,
-} from './create-team-from-preset.use-case.fakes.ts';
-import {
-  FakeBoards,
-  FakeEvents,
-  FakeLabels,
-} from './create-team-from-preset.use-case.work-fakes.ts';
+} from './team-bootstrap.fakes.ts';
+import { FakeBoards, FakeEvents, FakeLabels } from './team-bootstrap.work-fakes.ts';
 import { TeamBootstrapExecutor } from './team-bootstrap-executor.service.ts';
 
 class NullNotificationEvents extends NotificationEventsPort {

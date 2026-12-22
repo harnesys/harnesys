@@ -1,15 +1,13 @@
 import { Injectable } from '@harnesys/brix';
-import {
-  AGENT_BUNDLE_FORMAT_VERSION,
-  AGENT_BUNDLE_KIND,
-  type AgentBundle,
-  type AgentBundleAgent,
-  type AgentBundleMcpServer,
-  type AgentBundleSkill,
-  type AgentBundleSource,
-  type McpConfigServer,
+import type {
+  AgentBundleAgent,
+  AgentBundleMcpServer,
+  AgentBundleSkill,
+  AgentBundleSource,
+  AgentPresetBody,
+  McpConfigServer,
 } from '@harnesys/contracts';
-import { APP_VERSION } from '../../../const.ts';
+import { bundledAssetsRoot } from '../../../const.ts';
 import { AgentValidationException } from '../../domain/agent/agent.error.ts';
 import { type AgentRecord, isEphemeralLabAgent } from '../../domain/agent/agent.ts';
 import {
@@ -23,6 +21,7 @@ import { DepartmentRegistryPort } from '../../domain/department/department-regis
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { OrgMcpPort } from '../../domain/mcp/org-mcp.port.ts';
 import { OrgSkillsPort } from '../../domain/skills/org-skills.port.ts';
+import { SkillsSeedPort } from '../../domain/skills/skills-seed.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { requireAgent } from './agent.helpers.ts';
 
@@ -49,9 +48,10 @@ export class ExportAgentBundleUseCase {
     private readonly departments: DepartmentRegistryPort,
     private readonly skills: OrgSkillsPort,
     private readonly mcp: OrgMcpPort,
+    private readonly skillsSeed: SkillsSeedPort,
   ) {}
 
-  async execute(request: ExportAgentBundleRequest): Promise<AgentBundle> {
+  async execute(request: ExportAgentBundleRequest): Promise<AgentPresetBody> {
     const root = await requireAgent(this.agents, request.orgId, request.agentId);
     const all = (await this.agents.list(request.orgId)).filter(
       (record) => !isEphemeralLabAgent(record),
@@ -83,13 +83,14 @@ export class ExportAgentBundleUseCase {
     };
     const rootNode = buildNode(root, context, 0);
     const nodes = flattenNodes(rootNode);
-    const bundle: AgentBundle = {
-      formatVersion: AGENT_BUNDLE_FORMAT_VERSION,
-      kind: AGENT_BUNDLE_KIND,
-      exportedAt: new Date().toISOString(),
-      source: { appVersion: APP_VERSION, orgId: request.orgId, agentId: request.agentId },
+    const bundle: AgentPresetBody = {
       agent: rootNode,
-      skills: exportSkills(this.skills, request.orgId, nodes),
+      skills: exportSkills(
+        this.skills,
+        request.orgId,
+        nodes,
+        new Set(this.skillsSeed.bundledSkillNames(bundledAssetsRoot())),
+      ),
       mcpServers: exportMcpServers(this.mcp, request.orgId, nodes),
     };
     assertBundleSize(bundle);
@@ -186,6 +187,7 @@ function exportSkills(
   skills: OrgSkillsPort,
   orgId: string,
   nodes: AgentBundleAgent[],
+  builtinSkillNames: ReadonlySet<string>,
 ): AgentBundleSkill[] {
   const installed = new Map(skills.list(orgId).map((skill) => [skill.name, skill]));
   const names = new Set<string>();
@@ -196,6 +198,9 @@ function exportSkills(
   }
   const bundled: AgentBundleSkill[] = [];
   for (const name of [...names].sort()) {
+    if (builtinSkillNames.has(name)) {
+      continue;
+    }
     const entry = installed.get(name);
     if (entry === undefined) {
       continue;

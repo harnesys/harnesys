@@ -22,7 +22,23 @@ import { PresetRepositoryAdapter } from '../presets/preset-repository.adapter.ts
 
 const describePostgres = RUN_POSTGRES ? describe : describe.skip;
 
-const AGENT_BODY = { name: 'Coder', role: 'Engineer', instructions: 'write code' };
+const AGENT_BODY = {
+  agent: {
+    name: 'Coder',
+    role: 'Engineer',
+    instructions: 'write code',
+    config: {},
+    hooks: [],
+    skills: [],
+    mcpServers: [],
+    enabledPlugins: {},
+    sources: [],
+    secretNames: [],
+    subagents: [],
+  },
+  skills: [],
+  mcpServers: [],
+};
 
 function quoteIdent(value: string): string {
   return `"${value.replaceAll('"', '""')}"`;
@@ -135,7 +151,7 @@ describePostgres('machine store on Postgres', () => {
     });
     expect(saved.tags).toEqual(['dev']);
     expect(await presets.findById('agent', id)).toMatchObject({ description: 'global preset' });
-    expect(await presets.findById('team', id)).toBeNull();
+    expect(await presets.findById('board', id)).toBeNull();
     expect((await presets.list({ kind: 'agent' })).map((item) => item.id)).toContain(id);
     expect((await presets.listDetailed({ origin: 'user' })).map((item) => item.id)).toContain(id);
     expect((await presets.get('agent', id))?.body).toEqual(AGENT_BODY);

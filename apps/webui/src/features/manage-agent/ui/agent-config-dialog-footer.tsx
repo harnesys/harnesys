@@ -2,7 +2,6 @@ import { useNavigate } from 'react-router';
 import type { Agent } from '@/entities/agent';
 import { saveAgentAsPreset } from '@/features/preset-marketplace/model/save-agent-as-preset';
 import { studioPath } from '@/shared/config/routes';
-import { exportAgentBundle } from '../model/export-agent-bundle';
 import { AgentConfigFooter } from './agent-config-footer';
 
 interface AgentConfigDialogFooterProps {
@@ -33,7 +32,6 @@ export function AgentConfigDialogFooter({
     <AgentConfigFooter
       canDelete={canDelete}
       canSaveAsPreset={canSaveAsPreset}
-      canExportBundle={canSaveAsPreset}
       canSave={nameValue.trim().length > 0}
       saveTitle={nameValue.trim().length === 0 ? 'Name is required' : undefined}
       onCancel={onCancel}
@@ -49,13 +47,6 @@ export function AgentConfigDialogFooter({
         canSaveAsPreset && activeAgent
           ? () => {
               void saveAgentAsPreset(activeAgent, orgId);
-            }
-          : undefined
-      }
-      onExportBundle={
-        canSaveAsPreset && activeAgent
-          ? () => {
-              void exportAgentBundle(activeAgent, orgId);
             }
           : undefined
       }

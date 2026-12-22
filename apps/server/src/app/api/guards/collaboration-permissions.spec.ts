@@ -10,7 +10,6 @@ import { IssuesController } from '../rest/issues.controller.ts';
 import { LabelsController } from '../rest/labels.controller.ts';
 import { NotificationsController } from '../rest/notifications.controller.ts';
 import { OrgBackupController } from '../rest/org-backup.controller.ts';
-import { TeamsController } from '../rest/teams.controller.ts';
 import { ThreadsController } from '../rest/threads.controller.ts';
 import { DeskReadGuard, DeskWriteGuard } from './desk-access.guard.ts';
 import { OrgAccessGuard } from './org-access.guard.ts';
@@ -148,11 +147,9 @@ describe('collaboration write capabilities', () => {
     }
   });
 
-  test('approval creation and team creation require membership and desk.write', () => {
+  test('approval creation requires membership and desk.write', () => {
     expect(guarded(ApprovalsController, 'create')).toContain(OrgAccessGuard.name);
     expect(guarded(ApprovalsController, 'create')).toContain(DeskWriteGuard.name);
-    expect(guarded(TeamsController, 'create')).toContain(OrgAccessGuard.name);
-    expect(guarded(TeamsController, 'create')).toContain(DeskWriteGuard.name);
     expect(() => new DeskWriteGuard().canActivate(context('viewer'))).toThrow(ForbiddenException);
     for (const role of ['operator', 'admin', 'owner'] as const) {
       expect(new DeskWriteGuard().canActivate(context(role))).toBe(true);
