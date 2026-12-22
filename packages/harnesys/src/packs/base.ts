@@ -170,7 +170,8 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
     tools: [
       {
         name: 'shell',
-        description: 'Run a shell command; optional background / terminal / remote target.',
+        description:
+          'Run a shell command locally, over SSH or in a container; blocking or background/PTY job with timeout handoff.',
       },
       {
         name: 'shell_check',

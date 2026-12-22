@@ -33,9 +33,21 @@ export const TOOL_TARGET_SCHEMA: JsonSchema = {
         'host = run on the local machine; ssh = remote host (requires host); container = run inside a container (requires containerId)',
     },
     host: { type: 'string', description: SSH_HOST_DESCRIPTION },
-    user: { type: 'string' },
-    port: { type: 'integer' },
-    containerId: { type: 'string' },
+    user: {
+      type: 'string',
+      description:
+        'SSH username for an ad-hoc host; ignored when host matches a registered Harnesys host (the saved connection wins).',
+    },
+    port: {
+      type: 'integer',
+      description:
+        'SSH port for an ad-hoc host; ignored when host matches a registered Harnesys host (the saved connection wins).',
+    },
+    containerId: {
+      type: 'string',
+      description:
+        'Container id or name for a container target (required when kind is "container").',
+    },
   },
   required: ['kind'],
 };

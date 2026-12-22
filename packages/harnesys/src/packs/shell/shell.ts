@@ -12,11 +12,11 @@ import type {
 } from '../../domain/process-job.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { shellDescription, shellInputSchema } from './shell-contract.ts';
 import { gateShellCommand } from './shell-gate.ts';
 import { runOnHost } from './shell-host.ts';
 import {
   type SshTargetResolver,
-  TOOL_TARGET_SCHEMA,
   type ToolTargetInput,
   tryResolveRegistryTarget,
 } from './terminal-targets.ts';
@@ -94,30 +94,21 @@ export interface ShellPorts {
 }
 export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolDefinition {
   const defaultTimeout = options.timeout ?? DEFAULT_SHELL_TIMEOUT_MS;
+  const effectiveDefaultTimeout = Math.min(Math.max(1, defaultTimeout), MAX_SHELL_TIMEOUT_MS);
   const allowlist = options.allowlist ?? [];
   const blocklist = options.blocklist ?? [];
+  const contract = {
+    effectiveDefaultTimeout,
+    hasJobs: ports.jobs !== undefined,
+    reportsJobExit: ports.reportJobExit !== undefined,
+  };
   return tool('shell', {
     group: 'core',
     ...(ports.reportJobExit === undefined ? {} : { guidance: ['delegation'] as const }),
-    description:
-      'Run a shell command with cwd fixed to the thread workdir. Uses bash when installed, POSIX sh otherwise; no login rc files are sourced.' +
-      (ports.reportJobExit === undefined
-        ? ''
-        : ' A command left running in the background (run_in_background, block_until_ms: 0, or a timeout handoff) reports its exit into this thread as a message, so end the turn instead of waiting for it.'),
+    description: shellDescription(contract),
     operations: ['process'],
     sideEffect: 'write',
-    input: {
-      type: 'object',
-      properties: {
-        command: { type: 'string' },
-        timeout_ms: { type: 'integer', minimum: 1 },
-        run_in_background: { type: 'boolean' },
-        block_until_ms: { type: 'integer', minimum: 0 },
-        open_in_terminal: { type: 'boolean' },
-        target: TOOL_TARGET_SCHEMA,
-      },
-      required: ['command'],
-    },
+    input: shellInputSchema(contract),
     gate: async (input, scope) => {
       const parsedGate = input as ShellExecuteInput;
       const host = parsedGate.target?.kind === 'ssh' ? parsedGate.target.host : undefined;

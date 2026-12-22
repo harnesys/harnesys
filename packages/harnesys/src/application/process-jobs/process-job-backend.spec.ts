@@ -53,6 +53,18 @@ test('registry routes start and kill through backend for container target', () =
   expect(registry.kill(record.id)).toBe(false);
 });
 
+test('shell description interpolates the configured timeout default and conditional reporting', () => {
+  const def = shell({ timeout: 45000 }, { reportJobExit: () => {} });
+  expect(def.description).toContain('default 45000 ms');
+  expect(def.description).toContain('600000 ms');
+  expect(def.description).toContain('reports its exit into this thread');
+  const timeout = def.input.properties?.timeout_ms?.description as string;
+  expect(timeout).toContain('default 45000');
+  expect(def.input.properties?.open_in_terminal?.description).toContain('login rc files');
+  const bare = shell();
+  expect(bare.description).not.toContain('reports its exit into this thread');
+});
+
 test('shell pack rejects open_in_terminal in container mode', async () => {
   const def = shell();
   const result = (await def.execute(
