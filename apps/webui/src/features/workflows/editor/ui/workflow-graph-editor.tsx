@@ -23,7 +23,8 @@ import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-edit
 import { useWorkflowGraphEditor } from './use-workflow-graph-editor';
 import { WORKFLOW_GRAPH_DND_TYPE, WorkflowGraphNodeToolbar } from './workflow-graph-node-toolbar';
 import { WorkflowGraphSidePanel } from './workflow-graph-side-panel';
-import { WorkflowGraphToolbar, WorkflowGraphViewToolbar } from './workflow-graph-toolbar';
+import { WorkflowGraphStatusBar } from './workflow-graph-status-bar';
+import { WorkflowGraphViewToolbar } from './workflow-graph-toolbar';
 import { WorkflowInlineInspector } from './workflow-inline-inspector';
 import { WorkflowJsonTab } from './workflow-json-tab';
 
@@ -209,22 +210,10 @@ function WorkflowGraphEditorInner({
         onClose={editor.clearSelection}
       />
     );
+  const errorCount = issues.filter((issue) => (issue.severity ?? 'error') === 'error').length;
+  const warningCount = issues.length - errorCount;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-graph-editor">
-      <WorkflowGraphToolbar
-        crumbs={editor.crumbs}
-        onNavigate={(path) => {
-          editor.setDrillPath([...path]);
-          editor.clearSelection();
-        }}
-        mode={editor.mode}
-        onExpandAll={subflowsAvailable ? editor.expandAllSubflows : undefined}
-        onCollapseAll={subflowsAvailable ? editor.collapseAllSubflows : undefined}
-        liveActiveNode={editor.mode === 'canvas' ? editor.liveActiveNode : null}
-        liveActiveNodeLabel={editor.mode === 'canvas' ? editor.liveActiveNodeLabel : null}
-        followingActive={followActive}
-        onFocusActive={focusLiveActiveNode}
-      />
       <div className="relative flex min-h-0 flex-1 flex-col">
         {editor.mode === 'json' ? (
           <WorkflowJsonTab
@@ -357,6 +346,24 @@ function WorkflowGraphEditorInner({
           readOnly={readOnly}
         />
       </div>
+      <WorkflowGraphStatusBar
+        crumbs={editor.crumbs}
+        onNavigate={(path) => {
+          editor.setDrillPath([...path]);
+          editor.clearSelection();
+        }}
+        mode={editor.mode}
+        onExpandAll={subflowsAvailable ? editor.expandAllSubflows : undefined}
+        onCollapseAll={subflowsAvailable ? editor.collapseAllSubflows : undefined}
+        liveActiveNode={editor.mode === 'canvas' ? editor.liveActiveNode : null}
+        liveActiveNodeLabel={editor.mode === 'canvas' ? editor.liveActiveNodeLabel : null}
+        followingActive={followActive}
+        onFocusActive={focusLiveActiveNode}
+        nodeCount={currentGraph.nodes.length}
+        edgeCount={currentGraph.edges.length}
+        errorCount={errorCount}
+        warningCount={warningCount}
+      />
     </div>
   );
 }

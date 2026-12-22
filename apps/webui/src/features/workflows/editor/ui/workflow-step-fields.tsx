@@ -2,11 +2,7 @@ import type { HumanNode, ScriptNode, TransformNode, WaitNode } from '@harnesys/c
 import { useOrgId } from '@/shared/config/location';
 import { monacoLanguageForShell } from '../model/workflow-code-language';
 import { CodeInspectorField } from './workflow-code-field';
-import {
-  JsonInspectorField,
-  SchemaInspectorField,
-  WorkspaceInspectorField,
-} from './workflow-inspector-data-fields';
+import { JsonInspectorField, SchemaInspectorField } from './workflow-inspector-data-fields';
 import {
   ExpressionInspectorField,
   ListTextInspectorField,
@@ -16,6 +12,7 @@ import {
   TextInspectorField,
 } from './workflow-inspector-fields';
 import { ScriptEnvField } from './workflow-script-env-field';
+import { WorkspaceInspectorField } from './workflow-workspace-field';
 
 export function ScriptFields({
   node,

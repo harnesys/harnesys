@@ -28,8 +28,9 @@ import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { Tabs, TabsContent } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { useWorkflowLiveRun } from '../model/use-workflow-live-run';
 import { useWorkflowSubflowCatalog } from '../model/use-workflow-subflow-catalog';
 import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
@@ -264,6 +265,28 @@ export function WorkflowDetailSurface({
         }
         actions={
           <>
+            <ToggleGroup
+              size="sm"
+              variant="segment"
+              value={[tab]}
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next !== undefined) {
+                  setTab(detailTabOf(next));
+                }
+              }}
+              aria-label="Workflow view"
+            >
+              <ToggleGroupItem value="graph" data-testid="workflow-tab-graph">
+                Graph
+              </ToggleGroupItem>
+              <ToggleGroupItem value="runs" data-testid="workflow-tab-runs">
+                Runs
+              </ToggleGroupItem>
+              <ToggleGroupItem value="settings" data-testid="workflow-tab-settings">
+                Settings
+              </ToggleGroupItem>
+            </ToggleGroup>
             <Button
               variant="outline"
               size="sm"
@@ -302,17 +325,6 @@ export function WorkflowDetailSurface({
         onValueChange={(next) => setTab(detailTabOf(next))}
         className="min-h-0 flex-1 gap-0"
       >
-        <TabsList variant="line" className="mx-3 mb-1 w-fit shrink-0">
-          <TabsTrigger value="graph" data-testid="workflow-tab-graph">
-            Graph
-          </TabsTrigger>
-          <TabsTrigger value="runs" data-testid="workflow-tab-runs">
-            Runs
-          </TabsTrigger>
-          <TabsTrigger value="settings" data-testid="workflow-tab-settings">
-            Settings
-          </TabsTrigger>
-        </TabsList>
         <TabsContent value="graph" className="flex min-h-0 flex-1 flex-col">
           <WorkflowGraphEditor
             orgId={orgId}

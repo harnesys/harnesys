@@ -1,11 +1,14 @@
-import type { WorkflowNode, WorkflowRetry, WorkflowSpec } from '@harnesys/contracts';
+import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
 import { Trash2Icon, XIcon } from 'lucide-react';
-import type { WorkflowNodeIssue } from '@/features/workflows/common';
-import { workflowNodeLabel } from '@/features/workflows/common';
+import {
+  type WorkflowNodeIssue,
+  workflowNodeAppearance,
+  workflowNodeLabel,
+} from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
-import { AgentFields } from './workflow-agent-fields';
+import { AgentNodeTabs } from './workflow-agent-tabs';
 import {
   BranchFields,
   ForeachFields,
@@ -15,11 +18,12 @@ import {
 } from './workflow-control-fields';
 import { DecisionFields } from './workflow-decision-fields';
 import {
-  NumberInspectorField,
-  SelectInspectorField,
-  TextInspectorField,
-} from './workflow-inspector-fields';
-import { WorkflowNodeAppearanceLabel } from './workflow-node-appearance-label';
+  NodeLabelField,
+  NodeOnErrorField,
+  NodePhaseField,
+  NodeRetryFields,
+  NodeWorktreePolicyField,
+} from './workflow-node-common-fields';
 import {
   EndFields,
   FailFields,
@@ -28,10 +32,6 @@ import {
   NotifyFields,
 } from './workflow-output-fields';
 import { HumanFields, ScriptFields, TransformFields, WaitFields } from './workflow-step-fields';
-
-type CommonPatch = Partial<
-  Pick<WorkflowNode, 'label' | 'phase' | 'timeoutMs' | 'onError' | 'worktreePolicy' | 'retry'>
->;
 
 export interface WorkflowNodeInspectorProps {
   node: WorkflowNode;
@@ -46,19 +46,6 @@ export interface WorkflowNodeInspectorProps {
   onClose?: () => void;
 }
 
-function updateCommon(node: WorkflowNode, patch: CommonPatch): WorkflowNode {
-  return { ...node, ...patch } as WorkflowNode;
-}
-
-function updateRetry(node: WorkflowNode, patch: Partial<WorkflowRetry>): WorkflowRetry {
-  const current: WorkflowRetry = node.retry ?? {
-    maxAttempts: 1,
-    backoffMs: 0,
-    backoffMultiplier: 1,
-  };
-  return { ...current, ...patch };
-}
-
 export function WorkflowNodeInspector({
   node,
   spec,
@@ -71,18 +58,26 @@ export function WorkflowNodeInspector({
   onDelete,
   onClose,
 }: WorkflowNodeInspectorProps) {
-  const retry = node.retry ?? { maxAttempts: 1, backoffMs: 0, backoffMultiplier: 1 };
-  const phaseItems = [
-    { value: '', label: 'No phase' },
-    ...spec.phases.map((phase) => ({ value: phase.id, label: phase.title })),
-  ];
+  const appearance = workflowNodeAppearance(node.type);
+  const AppearanceIcon = appearance.icon;
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-node-inspector">
-      <div className="flex shrink-0 items-center gap-1.5 border-border border-b px-2.5 py-1.5">
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-xs">{workflowNodeLabel(node)}</p>
-          <p className="font-mono text-[10px] text-muted-foreground">
-            {node.id} · <WorkflowNodeAppearanceLabel type={node.type} />
+      <header className="flex shrink-0 items-start gap-2 border-border border-b px-2.5 py-2.5">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg',
+            appearance.iconWrap,
+          )}
+        >
+          <AppearanceIcon className="size-3.5" />
+        </span>
+        <div className="min-w-0 flex-1 pt-0.5">
+          <p className="truncate font-medium text-[13px] leading-tight">
+            {workflowNodeLabel(node)}
+          </p>
+          <p className="truncate pt-0.5 font-mono text-[10px] text-muted-foreground leading-tight">
+            {node.id} · {appearance.label}
           </p>
         </div>
         {onClose === undefined ? null : (
@@ -107,128 +102,48 @@ export function WorkflowNodeInspector({
         >
           <Trash2Icon />
         </Button>
-      </div>
-      <div
-        className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2"
-        data-testid="workflow-node-inspector-scroll"
-      >
-        <div className="flex flex-col gap-2.5">
-          {issues.length > 0 ? (
-            <div className="flex flex-col gap-0.5 rounded-md bg-destructive/10 px-2 py-1.5 text-[10px] text-destructive">
-              {issues.map((issue, index) => (
-                <span key={`${index}-${issue.message}`} className="break-words">
-                  {issue.message}
-                </span>
-              ))}
+      </header>
+      {issues.length > 0 ? (
+        <div className="mx-2.5 mt-2 flex shrink-0 flex-col gap-0.5 rounded-md bg-destructive/10 px-2 py-1.5 text-[10px] text-destructive">
+          {issues.map((issue, index) => (
+            <span key={`${index}-${issue.message}`} className="break-words">
+              {issue.message}
+            </span>
+          ))}
+        </div>
+      ) : null}
+      {node.type === 'agent' ? (
+        <AgentNodeTabs
+          node={node}
+          spec={spec}
+          variables={variables}
+          agents={agents}
+          {...(orgId === undefined ? {} : { orgId })}
+          onChange={onChange}
+        />
+      ) : (
+        <div
+          className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2"
+          data-testid="workflow-node-inspector-scroll"
+        >
+          <div className="flex flex-col gap-2.5">
+            <NodeLabelField node={node} onChange={onChange} />
+            <NodePhaseField node={node} spec={spec} onChange={onChange} />
+            <NodeRetryFields node={node} onChange={onChange} />
+            <NodeOnErrorField node={node} onChange={onChange} />
+            <NodeWorktreePolicyField node={node} onChange={onChange} />
+            <div className="flex flex-col gap-2.5 border-border/60 border-t pt-2.5">
+              <TypeFields
+                node={node}
+                variables={variables}
+                workflowOptions={workflowOptions}
+                {...(orgId === undefined ? {} : { orgId })}
+                onChange={onChange}
+              />
             </div>
-          ) : null}
-          <TextInspectorField
-            id="wf-node-label"
-            label="Label"
-            value={node.label ?? ''}
-            placeholder={node.id}
-            onChange={(value) =>
-              onChange({ ...node, label: value.length === 0 ? undefined : value })
-            }
-          />
-          <SelectInspectorField
-            id="wf-node-phase"
-            label="Phase"
-            value={node.phase ?? ''}
-            items={phaseItems}
-            onChange={(value) =>
-              onChange({ ...node, phase: value.length === 0 ? undefined : value })
-            }
-          />
-          <div className="grid grid-cols-2 gap-2">
-            <NumberInspectorField
-              id="wf-node-timeout"
-              label="Timeout (ms)"
-              value={node.timeoutMs}
-              min={1}
-              step={1000}
-              onChange={(value) => onChange({ ...node, timeoutMs: value })}
-            />
-            <NumberInspectorField
-              id="wf-node-retry-attempts"
-              label="Retry attempts"
-              value={retry.maxAttempts}
-              min={1}
-              max={20}
-              onChange={(value) =>
-                onChange({ ...node, retry: updateRetry(node, { maxAttempts: value ?? 1 }) })
-              }
-            />
-            <NumberInspectorField
-              id="wf-node-retry-backoff"
-              label="Backoff (ms)"
-              value={retry.backoffMs}
-              min={0}
-              step={500}
-              onChange={(value) =>
-                onChange({ ...node, retry: updateRetry(node, { backoffMs: value ?? 0 }) })
-              }
-            />
-            <NumberInspectorField
-              id="wf-node-retry-multiplier"
-              label="Backoff multiplier"
-              value={retry.backoffMultiplier}
-              min={1}
-              max={10}
-              step={0.5}
-              onChange={(value) =>
-                onChange({
-                  ...node,
-                  retry: updateRetry(node, { backoffMultiplier: value ?? 1 }),
-                })
-              }
-            />
-          </div>
-          <SelectInspectorField
-            id="wf-node-on-error"
-            label="On error"
-            value={node.onError ?? ''}
-            items={[
-              { value: '', label: 'Default' },
-              { value: 'fail', label: 'Fail run' },
-              { value: 'error-edge', label: 'Follow error edge' },
-            ]}
-            onChange={(value) =>
-              onChange({
-                ...node,
-                onError: value === 'fail' || value === 'error-edge' ? value : undefined,
-              })
-            }
-          />
-          <SelectInspectorField
-            id="wf-node-worktree-policy"
-            label="Worktree policy"
-            value={node.worktreePolicy ?? ''}
-            items={[
-              { value: '', label: 'Default (keep)' },
-              { value: 'keep', label: 'Keep' },
-              { value: 'cleanup-on-success', label: 'Cleanup on success' },
-            ]}
-            onChange={(value) =>
-              onChange({
-                ...node,
-                worktreePolicy:
-                  value === 'keep' || value === 'cleanup-on-success' ? value : undefined,
-              })
-            }
-          />
-          <div className={cn('flex flex-col gap-2.5 border-border/60 border-t pt-2.5')}>
-            <TypeFields
-              node={node}
-              variables={variables}
-              agents={agents}
-              workflowOptions={workflowOptions}
-              {...(orgId === undefined ? {} : { orgId })}
-              onChange={onChange}
-            />
           </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -236,14 +151,12 @@ export function WorkflowNodeInspector({
 function TypeFields({
   node,
   variables,
-  agents,
   workflowOptions,
   orgId,
   onChange,
 }: {
   node: WorkflowNode;
   variables: readonly string[];
-  agents: readonly WorkflowAgentOption[];
   workflowOptions: readonly WorkflowOption[];
   orgId?: string;
   onChange: (node: WorkflowNode) => void;
@@ -258,7 +171,7 @@ function TypeFields({
     case 'end':
       return <EndFields node={node} onChange={onChange} />;
     case 'agent':
-      return <AgentFields node={node} variables={variables} agents={agents} onChange={onChange} />;
+      return null;
     case 'decision':
       return (
         <DecisionFields
@@ -296,4 +209,4 @@ function TypeFields({
   }
 }
 
-export { updateCommon };
+export { updateCommon } from './workflow-node-common-fields';

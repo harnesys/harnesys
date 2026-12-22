@@ -1,186 +1,118 @@
-import type { AgentNode, WorkflowBudget } from '@harnesys/contracts';
-import type { WorkflowAgentOption } from '../model/workflow-editor-types';
-import { SchemaInspectorField, WorkspaceInspectorField } from './workflow-inspector-data-fields';
+import type { AgentNode } from '@harnesys/contracts';
+import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import {
-  ExpressionInspectorField,
-  ListTextInspectorField,
-  NumberInspectorField,
-  SelectInspectorField,
-  TextInspectorField,
-} from './workflow-inspector-fields';
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/shared/ui/select';
+import type { WorkflowAgentOption } from '../model/workflow-editor-types';
+import { SchemaInspectorField } from './workflow-inspector-data-fields';
+import { ExpressionInspectorField, InspectorField } from './workflow-inspector-fields';
 
-function updateBudget(node: AgentNode, patch: Partial<WorkflowBudget>): WorkflowBudget {
-  const current: WorkflowBudget = node.budget ?? { onExhaustion: 'error' };
-  return { ...current, ...patch };
+export function AgentGeneralFields({
+  node,
+  agents,
+  agent,
+  onChange,
+}: {
+  node: AgentNode;
+  agents: readonly WorkflowAgentOption[];
+  agent: Agent | undefined;
+  onChange: (node: AgentNode) => void;
+}) {
+  const known = agents.some((entry) => entry.id === node.agentId);
+  const items = [
+    ...agents.map((entry) => ({ value: entry.id, label: entry.name })),
+    ...(known
+      ? []
+      : [{ value: node.agentId, label: `Unknown agent ${node.agentId.slice(0, 8)}…` }]),
+  ];
+  return (
+    <div className="flex flex-col gap-2.5" data-testid="wf-node-agent-general">
+      <InspectorField
+        label="Agent"
+        htmlFor="wf-node-agent-id"
+        description="The agent definition this step runs. Its instructions, skills, MCP servers and dependencies apply."
+      >
+        <Select
+          items={items}
+          value={node.agentId}
+          onValueChange={(next) => {
+            if (typeof next === 'string') {
+              onChange({ ...node, agentId: next });
+            }
+          }}
+        >
+          <SelectTrigger
+            id="wf-node-agent-id"
+            className="h-8 w-full text-xs"
+            data-testid="wf-node-agent-id"
+          >
+            <SelectValue placeholder="Select agent" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectGroup>
+              {items.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </InspectorField>
+      {agent && agent.id === node.agentId ? (
+        <div
+          className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/25 px-2 py-2"
+          data-testid="wf-node-agent-summary"
+        >
+          <AgentRecordAvatar agent={agent} size="md" className="size-7 rounded-lg text-[10px]" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium text-[11px] leading-tight">
+              {agent.role || 'Agent'}
+            </p>
+            <p className="truncate pt-0.5 font-mono text-[10px] text-muted-foreground leading-snug">
+              {agent.primaryModel
+                ? `${agent.primaryModel.provider}/${agent.primaryModel.model}`
+                : 'No default model set'}
+              {agent.primaryModel?.effort ? ` · ${agent.primaryModel.effort}` : ''}
+            </p>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
-export function AgentFields({
+export function AgentPromptFields({
   node,
   variables,
-  agents,
   onChange,
 }: {
   node: AgentNode;
   variables: readonly string[];
-  agents: readonly WorkflowAgentOption[];
   onChange: (node: AgentNode) => void;
 }) {
-  const agentItems = agents.some((agent) => agent.id === node.agentId)
-    ? agents.map((agent) => ({ value: agent.id, label: agent.name }))
-    : [
-        ...agents.map((agent) => ({ value: agent.id, label: agent.name })),
-        { value: node.agentId, label: `Unknown agent ${node.agentId.slice(0, 8)}…` },
-      ];
-  const budget = node.budget ?? { onExhaustion: 'error' };
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4" data-testid="wf-node-agent-prompt-section">
       <ExpressionInspectorField
         id="wf-node-agent-prompt"
         label="Prompt"
         value={node.prompt}
         multiline
-        rows={4}
+        rows={7}
         variables={variables}
+        description="Template rendered for this step. Available variables are listed below."
         onChange={(value) => onChange({ ...node, prompt: value })}
-      />
-      <SelectInspectorField
-        id="wf-node-agent-id"
-        label="Agent"
-        value={node.agentId}
-        items={agentItems}
-        onChange={(value) => onChange({ ...node, agentId: value })}
-      />
-      <TextInspectorField
-        id="wf-node-agent-model"
-        label="Model override"
-        value={node.model ?? ''}
-        placeholder="provider/model"
-        mono
-        onChange={(value) =>
-          onChange({ ...node, ...(value.trim().length === 0 ? {} : { model: value }) })
-        }
-      />
-      <TextInspectorField
-        id="wf-node-agent-effort"
-        label="Effort"
-        value={node.effort ?? ''}
-        placeholder="low / medium / high"
-        onChange={(value) =>
-          onChange({ ...node, ...(value.trim().length === 0 ? {} : { effort: value }) })
-        }
-      />
-      <ListTextInspectorField
-        id="wf-node-agent-tools"
-        label="Tools"
-        value={node.tools ?? []}
-        placeholder="tool_a, tool_b"
-        description="Leave empty to inherit the agent tool set."
-        onChange={(value) => onChange({ ...node, ...(value.length === 0 ? {} : { tools: value }) })}
       />
       <SchemaInspectorField
         id="wf-node-agent-output-schema"
         label="Output schema"
         value={node.outputSchema}
         onChange={(value) => onChange({ ...node, outputSchema: value })}
-      />
-      <WorkspaceInspectorField
-        value={node.workspace}
-        onChange={(value) => onChange({ ...node, workspace: value })}
-      />
-      <NumberInspectorField
-        id="wf-node-agent-stall-ms"
-        label="Stall timeout (ms)"
-        value={node.stallMs}
-        min={1000}
-        step={1000}
-        onChange={(value) => onChange({ ...node, stallMs: value })}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <NumberInspectorField
-          id="wf-node-agent-budget-calls"
-          label="Max agent calls"
-          value={budget.maxAgentCalls}
-          min={1}
-          onChange={(value) =>
-            onChange({ ...node, budget: updateBudget(node, { maxAgentCalls: value }) })
-          }
-        />
-        <NumberInspectorField
-          id="wf-node-agent-budget-steps"
-          label="Max steps"
-          value={budget.maxSteps}
-          min={1}
-          onChange={(value) =>
-            onChange({ ...node, budget: updateBudget(node, { maxSteps: value }) })
-          }
-        />
-        <NumberInspectorField
-          id="wf-node-agent-budget-tokens"
-          label="Max tokens"
-          value={budget.maxTokens}
-          min={1}
-          onChange={(value) =>
-            onChange({ ...node, budget: updateBudget(node, { maxTokens: value }) })
-          }
-        />
-        <NumberInspectorField
-          id="wf-node-agent-budget-cost"
-          label="Max cost (USD)"
-          value={budget.maxCostUsd}
-          min={0}
-          step={0.01}
-          onChange={(value) =>
-            onChange({ ...node, budget: updateBudget(node, { maxCostUsd: value }) })
-          }
-        />
-      </div>
-      <SelectInspectorField
-        id="wf-node-budget-exhaustion"
-        label="Budget exhaustion"
-        value={budget.onExhaustion}
-        items={[
-          { value: 'error', label: 'Fail step' },
-          { value: 'ask', label: 'Ask for approval' },
-          { value: 'close', label: 'Close run' },
-        ]}
-        onChange={(value) =>
-          onChange({
-            ...node,
-            budget: updateBudget(node, {
-              onExhaustion: value as 'ask' | 'error' | 'close',
-            }),
-          })
-        }
-      />
-      <ListTextInspectorField
-        id="wf-node-agent-allow"
-        label="Allow tools"
-        value={node.permissions?.allow ?? []}
-        placeholder="tool_a, tool_b"
-        onChange={(value) =>
-          onChange({
-            ...node,
-            permissions: {
-              ...(node.permissions ?? {}),
-              ...(value.length === 0 ? { allow: undefined } : { allow: value }),
-            },
-          })
-        }
-      />
-      <ListTextInspectorField
-        id="wf-node-agent-deny"
-        label="Deny tools"
-        value={node.permissions?.deny ?? []}
-        placeholder="tool_a, tool_b"
-        onChange={(value) =>
-          onChange({
-            ...node,
-            permissions: {
-              ...(node.permissions ?? {}),
-              ...(value.length === 0 ? { deny: undefined } : { deny: value }),
-            },
-          })
-        }
       />
     </div>
   );

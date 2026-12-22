@@ -21,6 +21,32 @@ export interface InspectorFieldProps {
   children: ReactNode;
 }
 
+export function InspectorSection({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex flex-col gap-2">
+      <div className="flex h-5 items-center gap-2 px-0.5">
+        <h3 className="truncate font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+          {label}
+        </h3>
+        {hint === undefined ? null : (
+          <span className="shrink-0 font-mono text-[10px] text-muted-foreground/60 tabular-nums">
+            {hint}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-col gap-2.5">{children}</div>
+    </section>
+  );
+}
+
 export function InspectorField({ label, htmlFor, description, children }: InspectorFieldProps) {
   return (
     <Field className="gap-1">

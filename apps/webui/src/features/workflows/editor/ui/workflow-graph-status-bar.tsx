@@ -1,0 +1,144 @@
+import { CrosshairIcon } from 'lucide-react';
+import {
+  WorkflowBreadcrumbs,
+  type WorkflowDrillCrumb,
+  type WorkflowDrillStep,
+  workflowStepStatusVisual,
+} from '@/features/workflows/common';
+import {
+  type RunActiveNode,
+  runActiveNodePrefix,
+} from '@/features/workflows/runs/model/run-active-node';
+import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
+import { StatusDot } from '@/shared/ui/status-dot';
+
+export interface WorkflowGraphStatusBarProps {
+  crumbs: readonly WorkflowDrillCrumb[];
+  onNavigate: (path: readonly WorkflowDrillStep[]) => void;
+  mode: 'canvas' | 'json';
+  onExpandAll?: () => void;
+  onCollapseAll?: () => void;
+  liveActiveNode?: RunActiveNode | null;
+  liveActiveNodeLabel?: string | null;
+  followingActive?: boolean;
+  onFocusActive?: () => void;
+  nodeCount: number;
+  edgeCount: number;
+  errorCount: number;
+  warningCount: number;
+}
+
+export function WorkflowGraphStatusBar({
+  crumbs,
+  onNavigate,
+  mode,
+  onExpandAll,
+  onCollapseAll,
+  liveActiveNode,
+  liveActiveNodeLabel,
+  followingActive = true,
+  onFocusActive,
+  nodeCount,
+  edgeCount,
+  errorCount,
+  warningCount,
+}: WorkflowGraphStatusBarProps) {
+  return (
+    <footer
+      className="flex h-6 shrink-0 select-none items-center gap-1 overflow-x-auto border-border/60 border-t bg-muted/30 px-2 text-[11px] text-muted-foreground [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      data-testid="workflow-graph-status-bar"
+    >
+      <div className="flex min-w-0 shrink-0 items-center gap-1">
+        <WorkflowBreadcrumbs
+          crumbs={crumbs}
+          onNavigate={onNavigate}
+          testId="workflow-graph-breadcrumbs"
+        />
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        {liveActiveNode === null || liveActiveNode === undefined ? null : (
+          <Button
+            type="button"
+            size="xs"
+            variant={followingActive ? 'secondary' : 'ghost'}
+            className="h-5 max-w-56 px-1.5 text-[11px] text-muted-foreground"
+            aria-pressed={followingActive}
+            aria-label={`${runActiveNodePrefix(liveActiveNode)}: ${liveActiveNodeLabel ?? liveActiveNode.nodeId}. Center on active node`}
+            title={
+              followingActive
+                ? 'Following the active node — click to center'
+                : 'Follow active node — click to resume'
+            }
+            data-testid="workflow-active-node"
+            data-active-node-id={liveActiveNode.nodeId}
+            data-active-kind={liveActiveNode.kind}
+            data-status={liveActiveNode.status ?? 'none'}
+            data-following={followingActive ? 'true' : 'false'}
+            onClick={onFocusActive}
+          >
+            {followingActive ? (
+              <CrosshairIcon aria-hidden="true" />
+            ) : (
+              <StatusDot
+                tone={
+                  liveActiveNode.status === undefined
+                    ? 'idle'
+                    : workflowStepStatusVisual(liveActiveNode.status).tone
+                }
+                label={liveActiveNodeLabel ?? liveActiveNode.nodeId}
+              />
+            )}
+            <span className="truncate" data-testid="workflow-active-node-label">
+              {runActiveNodePrefix(liveActiveNode)}: {liveActiveNodeLabel ?? liveActiveNode.nodeId}
+            </span>
+          </Button>
+        )}
+        {mode === 'canvas' && onExpandAll !== undefined ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-5 px-1.5 text-[11px] text-muted-foreground"
+            onClick={onExpandAll}
+            data-testid="workflow-expand-all-subflows"
+          >
+            Expand all
+          </Button>
+        ) : null}
+        {mode === 'canvas' && onCollapseAll !== undefined ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-5 px-1.5 text-[11px] text-muted-foreground"
+            onClick={onCollapseAll}
+            data-testid="workflow-collapse-all-subflows"
+          >
+            Collapse all
+          </Button>
+        ) : null}
+        <span aria-hidden="true" className="mx-0.5 h-3 w-px shrink-0 bg-border/70" />
+        <span className="shrink-0 px-1 tabular-nums" data-testid="workflow-graph-counts">
+          {nodeCount} nodes · {edgeCount} edges
+        </span>
+        {errorCount > 0 ? (
+          <span
+            className="shrink-0 px-1 text-destructive tabular-nums"
+            data-testid="workflow-graph-errors"
+          >
+            {errorCount} error{errorCount === 1 ? '' : 's'}
+          </span>
+        ) : null}
+        {warningCount > 0 ? (
+          <span
+            className={cn('shrink-0 px-1 tabular-nums', 'text-status-warn')}
+            data-testid="workflow-graph-warnings"
+          >
+            {warningCount} warning{warningCount === 1 ? '' : 's'}
+          </span>
+        ) : null}
+      </div>
+    </footer>
+  );
+}

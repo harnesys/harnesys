@@ -10,7 +10,7 @@ import { useId } from 'react';
 import { Button } from '@/shared/ui/button';
 import { emptyWorkflowSubgraph } from '../model/workflow-catalog';
 import type { WorkflowOption } from '../model/workflow-editor-types';
-import { JsonInspectorField, WorkspaceInspectorField } from './workflow-inspector-data-fields';
+import { JsonInspectorField } from './workflow-inspector-data-fields';
 import {
   ExpressionInspectorField,
   NumberInspectorField,
@@ -18,6 +18,7 @@ import {
   SwitchInspectorField,
   TextInspectorField,
 } from './workflow-inspector-fields';
+import { WorkspaceInspectorField } from './workflow-workspace-field';
 
 const ERROR_MODE_ITEMS = [
   { value: 'fail-fast', label: 'Fail fast' },

@@ -21,8 +21,8 @@ import {
   SelectValue,
 } from '@/shared/ui/select';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
+import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { useWorkflowsWatch } from '../model/use-workflows-watch';
 import { filterWorkflowDefinitions, workflowTags } from '../model/workflow-library';
 import { buildWorkflowTree, filterWorkflowTree } from '../model/workflow-tree';
@@ -163,6 +163,25 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
         subtitle={`${definitions.length} definitions`}
         actions={
           <>
+            <ToggleGroup
+              size="sm"
+              variant="segment"
+              value={[tab]}
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next === 'definitions' || next === 'runs') {
+                  setTab(next);
+                }
+              }}
+              aria-label="Workflow view"
+            >
+              <ToggleGroupItem value="definitions" data-testid="workflows-tab-definitions">
+                Definitions
+              </ToggleGroupItem>
+              <ToggleGroupItem value="runs" data-testid="workflows-tab-runs">
+                Runs
+              </ToggleGroupItem>
+            </ToggleGroup>
             <Button
               variant="outline"
               size="sm"
@@ -223,25 +242,7 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
             </Select>
           </div>
         ) : null}
-        <Tabs
-          value={tab}
-          onValueChange={(next) => setTab(next === 'runs' ? 'runs' : 'definitions')}
-        >
-          <TabsList variant="line">
-            <TabsTrigger value="definitions" data-testid="workflows-tab-definitions">
-              Definitions
-            </TabsTrigger>
-            <TabsTrigger value="runs" data-testid="workflows-tab-runs">
-              Runs
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="definitions" className="mt-2">
-            {definitionsContent}
-          </TabsContent>
-          <TabsContent value="runs" className="mt-2">
-            {runsContent}
-          </TabsContent>
-        </Tabs>
+        {tab === 'definitions' ? definitionsContent : runsContent}
       </div>
     </div>
   );

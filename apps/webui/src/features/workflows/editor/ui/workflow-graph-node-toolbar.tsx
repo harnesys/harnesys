@@ -30,17 +30,17 @@ export function WorkflowGraphNodeToolbar({ onAdd }: { onAdd: (type: WorkflowNode
       role="toolbar"
       aria-label="Add workflow nodes"
       aria-orientation="horizontal"
-      className="scrollbar-none pointer-events-auto absolute top-2 left-1/2 z-10 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-lg border border-border/80 bg-popover/95 px-1.5 py-1 shadow-md backdrop-blur-sm"
+      className="scrollbar-none pointer-events-auto absolute top-2 left-1/2 z-10 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-1 overflow-x-auto rounded-xl border border-border/70 bg-popover/95 px-1.5 py-1 shadow-md backdrop-blur-sm"
       data-testid="workflow-palette"
     >
       {groups.map(({ group, entries }, index) => (
         <Fragment key={group}>
           {index === 0 ? null : (
-            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border/80" />
           )}
           <fieldset
             aria-label={WORKFLOW_NODE_GROUP_LABELS[group]}
-            className="m-0 flex shrink-0 items-center gap-0.5 border-0 p-0"
+            className="m-0 flex shrink-0 items-center gap-1 border-0 p-0"
           >
             {entries.map((entry) => (
               <NodeButton key={entry.type} entry={entry} onAdd={onAdd} />
@@ -75,18 +75,14 @@ function NodeButton({
               event.dataTransfer.effectAllowed = 'copy';
             }}
             onClick={() => onAdd(entry.type)}
-            className="flex size-7 shrink-0 cursor-grab items-center justify-center rounded-md outline-none transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 active:translate-y-px active:cursor-grabbing"
+            className={cn(
+              'flex size-7 shrink-0 cursor-grab items-center justify-center rounded-lg outline-none transition-[filter,transform,box-shadow] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-ring/50 active:translate-y-px active:cursor-grabbing',
+              appearance.iconWrap,
+            )}
           />
         }
       >
-        <span
-          className={cn(
-            'flex size-6 shrink-0 items-center justify-center rounded-[5px]',
-            appearance.iconWrap,
-          )}
-        >
-          <Icon className="size-3.5" aria-hidden="true" />
-        </span>
+        <Icon className="size-3.5" aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6} className="flex-col items-start gap-0.5">
         <span className="font-medium text-foreground">{appearance.label}</span>
