@@ -47,7 +47,10 @@ export function deskThreadsQuery(scopeId: string, includeArchived = false) {
 export function deskWorkflowThreadsQuery(scopeId: string) {
   return queryOptions({
     queryKey: [...deskQueryKey('threads', scopeId), 'workflows'],
-    queryFn: () => listThreads(scopeId, { includeWorkflows: true }),
+    queryFn: () =>
+      listThreads(scopeId, { includeWorkflows: true }).then((threads) =>
+        threads.filter((thread) => thread.kind === 'workflow'),
+      ),
     enabled: Boolean(scopeId),
     refetchOnWindowFocus: true,
   });

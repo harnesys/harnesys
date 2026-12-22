@@ -34,6 +34,8 @@ jobs:
           test -x build/harnesys-host
           test -x build/harnesys-web
           test -x build/harnesys
+      - name: Smoke-test compiled host startup
+        run: bun run check:compiled-host
       - name: Build the webui client bundle
         run: |
           bun run --cwd packages/sdk build

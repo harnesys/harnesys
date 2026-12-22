@@ -6,6 +6,7 @@ import {
   allThreadsView,
   DEFAULT_DISPLAY_MODES,
 } from './all-threads-view';
+import { combineSectionThreads } from './combine-section-threads';
 import { buildThreadTree } from './thread-tree';
 
 function thread(overrides: Partial<Thread> = {}): Thread {
@@ -74,6 +75,30 @@ describe('workflow threads in sidebar views', () => {
     expect(workflows?.issueGroups).toEqual([]);
     expect(workflows?.evalGroups).toEqual([]);
     expect(view.archivedTotal).toBe(0);
+  });
+
+  test('combineSectionThreads only appends workflow threads and dedupes ids', () => {
+    const stored = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
+    const workflow = thread({ id: 'workflow-1' });
+    const duplicate = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
+    const result = combineSectionThreads({
+      stored: [stored],
+      archived: [duplicate],
+      workflows: [duplicate, workflow],
+      showArchived: true,
+    });
+    expect(result.map((item) => item.id)).toEqual(['chat-1', 'workflow-1']);
+  });
+
+  test('combineSectionThreads ignores non-workflow rows from the workflow query', () => {
+    const stored = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
+    const duplicate = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
+    const result = combineSectionThreads({
+      stored: [stored],
+      workflows: [duplicate],
+      showArchived: false,
+    });
+    expect(result.map((item) => item.id)).toEqual(['chat-1']);
   });
 
   test('buildThreadTree drops workflow threads', () => {

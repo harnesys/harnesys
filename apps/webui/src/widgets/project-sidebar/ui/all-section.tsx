@@ -19,6 +19,7 @@ import {
   displayModeForKind,
   threadAgentId,
 } from '../model/all-threads-view';
+import { combineSectionThreads } from '../model/combine-section-threads';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { createIssueThreadFilter } from '../model/issue-thread-filter';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
@@ -105,21 +106,17 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     const workflowThreads = showWorkflows
       ? (workflowThreadsQuery.data ?? []).map(toClientThread)
       : [];
-    if (!showArchived) {
-      return workflowThreads.length === 0 ? storedThreads : [...storedThreads, ...workflowThreads];
-    }
-    const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
-    for (const summary of archivedThreadsQuery.data ?? []) {
-      if (summary.kind !== 'workflow' && !byId.has(summary.id)) {
-        byId.set(summary.id, toClientThread(summary));
-      }
-    }
-    for (const thread of workflowThreads) {
-      if (!byId.has(thread.id)) {
-        byId.set(thread.id, thread);
-      }
-    }
-    return [...byId.values()];
+    const archivedThreads = showArchived
+      ? (archivedThreadsQuery.data ?? [])
+          .filter((summary) => summary.kind !== 'workflow')
+          .map(toClientThread)
+      : [];
+    return combineSectionThreads({
+      stored: storedThreads,
+      archived: archivedThreads,
+      workflows: workflowThreads,
+      showArchived,
+    });
   }, [
     archivedThreadsQuery.data,
     showArchived,

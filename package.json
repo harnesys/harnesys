@@ -28,6 +28,7 @@
     "lint:fix:safe": "biome check --write .",
     "check:provider-names": "bun run scripts/check-provider-names.ts",
     "check:persistence-perf": "bun run scripts/check-persistence-perf.ts",
+    "check:compiled-host": "bun run scripts/check-compiled-host.ts build/harnesys-host",
     "check:compiler": "bun run scripts/compiler-health.ts",
     "impact": "bun run scripts/impact/impact.ts",
     "impact:diff": "bun run scripts/impact/impact-diff.ts",

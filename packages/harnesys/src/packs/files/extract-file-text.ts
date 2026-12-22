@@ -6,7 +6,6 @@ import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { LARGE_CSV_CHARS, largeCsvRows } from './csv-records.ts';
-import { ensurePdfDomMatrix, ensurePdfWorker } from './pdf-dom-matrix.ts';
 
 const MAX_TEXT_CHARS = 200_000;
 
@@ -113,8 +112,8 @@ async function extractText(format: string, buffer: Buffer): Promise<string> {
 }
 
 async function extractPdf(buffer: Buffer): Promise<string> {
-  ensurePdfDomMatrix();
-  await ensurePdfWorker();
+  const { preparePdfRuntime } = await import('./pdf-runtime.ts');
+  await preparePdfRuntime();
   const { PDFParse } = await import('pdf-parse');
   const parser = new PDFParse({ data: new Uint8Array(buffer), verbosity: 0 });
   try {

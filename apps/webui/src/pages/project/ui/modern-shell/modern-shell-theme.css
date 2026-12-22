@@ -25,10 +25,10 @@
     var(--modern-org-color) 30%,
     var(--modern-panel-border)
   );
-  --modern-glow-strong: color-mix(in oklab, var(--modern-org-color) 18%, transparent);
-  --modern-glow-mid: color-mix(in oklab, var(--modern-org-color) 11%, transparent);
-  --modern-glow-soft: color-mix(in oklab, var(--modern-org-color) 7%, transparent);
-  --modern-island-glow: color-mix(in oklab, var(--modern-org-color) 6%, transparent);
+  --modern-glow-strong: color-mix(in oklab, var(--modern-org-color) 12%, transparent);
+  --modern-glow-mid: color-mix(in oklab, var(--modern-org-color) 7%, transparent);
+  --modern-glow-soft: color-mix(in oklab, var(--modern-org-color) 4.5%, transparent);
+  --modern-island-glow: color-mix(in oklab, var(--modern-org-color) 4%, transparent);
 
   position: relative;
   display: flex;
