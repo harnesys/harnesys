@@ -76,13 +76,27 @@ describe('shellCheckTool', () => {
     expect(definition.gate).toBeUndefined();
   });
 
-  test('execute returns the verdict without spawning', () => {
-    const definition = shellCheckTool();
+  test('execute uses the configured rules without spawning', () => {
+    const definition = shellCheckTool({ blocklist: ['node script.js --publish'] });
     const result = definition.execute(
-      { command: 'env FOO=1 node script.js --publish', blocklist: ['node script.js --publish'] },
+      { command: 'env FOO=1 node script.js --publish' },
       { cwd: '.', paths: { allow: [] } },
     ) as { verdict: string; matchedSuffix: string };
     expect(result.verdict).toBe('deny');
     expect(result.matchedSuffix).toBe('node script.js --publish');
+  });
+
+  test('uses configured allowlist and scope for redirect checks', () => {
+    const definition = shellCheckTool({ allowlist: ['git *'] });
+    const allowed = definition.execute(
+      { command: 'git status' },
+      { cwd: '/work', paths: { allow: [] } },
+    ) as { verdict: string };
+    expect(allowed.verdict).toBe('allow');
+    const outside = definition.execute(
+      { command: 'git status > /tmp/out.txt' },
+      { cwd: '/work', paths: { allow: [], threadDir: '/work' } },
+    ) as { verdict: string };
+    expect(outside.verdict).toBe('ask');
   });
 });

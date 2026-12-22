@@ -1,5 +1,9 @@
 import path from 'node:path';
-import { commandShell } from '../../application/process-jobs/process-job-backend.ts';
+import {
+  commandShell,
+  killProcessGroup,
+  shellCommandArgs,
+} from '../../application/process-jobs/process-job-backend.ts';
 export async function runOnHost(
   command: string,
   timeoutMs: number,
@@ -11,7 +15,8 @@ export async function runOnHost(
 ) {
   const { signal, env } = opts;
   const started = performance.now();
-  const proc = Bun.spawn([commandShell(), '-c', command], {
+  const shell = commandShell(env);
+  const proc = Bun.spawn(shellCommandArgs(shell, command), {
     cwd: path.resolve(cwd),
     env,
     stdout: 'pipe',
@@ -56,16 +61,5 @@ export async function runOnHost(
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
-  }
-}
-function killProcessGroup(pid: number): void {
-  try {
-    process.kill(-pid, 'SIGKILL');
-  } catch {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      return;
-    }
   }
 }

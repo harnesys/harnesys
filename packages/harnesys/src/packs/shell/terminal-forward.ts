@@ -10,8 +10,6 @@ import {
   probeJobStartup,
 } from '../../application/process-jobs/job-wait.ts';
 import {
-  argvToShellCommand,
-  portForwardArgs,
   type RemoteCopyDirection,
   type RemoteCopyLocal,
   remoteCopyCommand,
@@ -22,6 +20,8 @@ import type { ProcessJobRecord } from '../../domain/process-job.ts';
 import type { FileAction } from '../../ports/file-access.ts';
 import type { ToolContext, ToolDefinition, ToolGate } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { watchJobExit } from './job-exit-watch.ts';
+import { preparePortForward, startAgentJob } from './terminal-forward-jobs.ts';
 import type { SshTargetResolver, TerminalSessionPorts } from './terminal-targets.ts';
 import {
   describeTarget,
@@ -29,7 +29,6 @@ import {
   sshAskGate,
   sshHostOf,
   type ToolTargetInput,
-  tryResolveRegistryTarget,
 } from './terminal-targets.ts';
 export interface TerminalForwardInput {
   mode: 'local' | 'remote' | 'dynamic';
@@ -127,8 +126,15 @@ function copyOutcome(
   record: ProcessJobRecord,
   startup: JobStartupOutcome,
 ): object {
+  const outputFile = record.outputFile === undefined ? {} : { outputFile: record.outputFile };
   if (startup.status === 'exited' && startup.exitCode === 0) {
-    return { sessionId: record.id, status: 'completed' as const, exitCode: 0, tail: startup.tail };
+    return {
+      sessionId: record.id,
+      status: 'completed' as const,
+      exitCode: 0,
+      tail: startup.tail,
+      ...outputFile,
+    };
   }
   const preposition = direction === 'push' ? 'to' : 'from';
   return {
@@ -136,8 +142,35 @@ function copyOutcome(
     status: 'failed' as const,
     exitCode: startup.exitCode,
     tail: startup.tail,
+    ...outputFile,
     error: `remote_copy ${direction} of ${local.path} ${preposition} ${describeTarget(target)} exited with code ${String(startup.exitCode)}${tailDetail(startup.tail)}`,
   };
+}
+async function prepareRemoteCopy(
+  parsed: TerminalCopyInput,
+  ctx: ToolContext,
+  ports: TerminalSessionPorts,
+): Promise<{ target: SshCopyTarget; local: RemoteCopyLocal; command: string } | { error: string }> {
+  if (parsed.direction !== 'push' && parsed.direction !== 'pull') {
+    return { error: 'direction must be push or pull' };
+  }
+  if (parsed.remote_path.trim().length === 0) {
+    return { error: 'remote_path must not be empty' };
+  }
+  try {
+    const target = await copyTargetOf(parsed, ports.resolveSshTarget);
+    const local = await resolveCopyLocal(ctx, parsed.local_path, parsed.direction);
+    const command = remoteCopyCommand({
+      target,
+      socketPath: target.controlPath ?? sshSocketPath(defaultSshRuntimeDir(), target),
+      direction: parsed.direction,
+      local,
+      remotePath: parsed.remote_path,
+    });
+    return { target, local, command };
+  } catch (err) {
+    return executionError(err);
+  }
 }
 export function forwardTools(
   ports: TerminalSessionPorts,
@@ -158,14 +191,21 @@ export function forwardTools(
     tool('port_forward', {
       group: 'core',
       description:
-        'Open an SSH port forward as a background job against an ssh target (kind "ssh" with host; there is no local/container forwarding mode). mode local (-L), remote (-R) or dynamic (-D); spec is an ssh forward spec like "18080:localhost:80". While the tunnel stays up the result reports status running; if ssh exits within the first seconds (bad host, auth failure, connect refused) the result reports status failed with exitCode and an output tail. Kill it with terminal_kill.',
+        'Open an SSH port forward as a background job against an ssh target (kind "ssh" with host; there is no local or container forwarding mode). mode local (-L), remote (-R) or dynamic (-D); spec is an ssh forward spec like "18080:localhost:80". While the tunnel stays up it returns { sessionId, status:"running", spec, outputFile? }; if ssh exits within roughly the first 2 seconds (bad host, auth failure, connect refused) it returns { sessionId, status:"failed", exitCode, tail, outputFile?, error }. Full output streams to outputFile; when exit reporting is available, the job reports its exit into this thread.',
       operations: ['process'],
       sideEffect: 'write',
       input: {
         type: 'object',
         properties: {
-          mode: { type: 'string', enum: ['local', 'remote', 'dynamic'] },
-          spec: { type: 'string' },
+          mode: {
+            type: 'string',
+            enum: ['local', 'remote', 'dynamic'],
+            description: 'Forward direction: local (-L), remote (-R) or dynamic SOCKS (-D).',
+          },
+          spec: {
+            type: 'string',
+            description: 'SSH forward specification, for example "18080:localhost:80".',
+          },
           target: SSH_TARGET_SCHEMA,
         },
         required: ['mode', 'spec', 'target'],
@@ -173,48 +213,23 @@ export function forwardTools(
       gate: (input) => sshAskGate(sshHostOf((input as TerminalForwardInput).target), ports),
       async execute(input, ctx) {
         const parsed = input as TerminalForwardInput;
-        const { target, error } = await tryResolveRegistryTarget(
-          parsed.target,
-          ports.resolveSshTarget,
-        );
-        if (error !== undefined) {
-          return { error };
+        const prepared = await preparePortForward(parsed, ports);
+        if ('error' in prepared) {
+          return { error: prepared.error };
         }
-        if (target?.kind !== 'ssh') {
-          return { error: 'port_forward requires an ssh target' };
-        }
-        if (parsed.spec.trim().length === 0) {
-          return { error: 'port_forward spec must not be empty' };
-        }
-        let command: string;
-        try {
-          command = argvToShellCommand(
-            portForwardArgs({
-              target,
-              socketPath: target.controlPath ?? sshSocketPath(defaultSshRuntimeDir(), target),
-              spec: parsed.spec,
-              mode: parsed.mode,
-            }),
-          );
-        } catch (err) {
-          return executionError(err);
-        }
-        const orgId = ports.resolveOrgId?.();
-        const record = ports.jobs.start({
-          cwd: ctx.cwd,
-          command,
-          mode: 'pipes',
+        const record = startAgentJob(ports, ctx, {
+          command: prepared.command,
           title: `port-forward ${parsed.mode} ${parsed.spec}`,
-          env: ctx.env,
-          orgId,
-          ...(ctx.threadId === undefined ? {} : { threadId: ctx.threadId }),
-          origin: 'agent',
-          process: { kind: 'host' },
         });
-        ports.onSessionSpawned?.(record);
         const startup = await probeJobStartup(ports.jobs, record, probeMs(), ctx.signal);
         if (startup === null) {
-          return { sessionId: record.id, status: record.status, spec: parsed.spec };
+          watchJobExit(ports.jobs, ports.reportJobExit, record.id);
+          return {
+            sessionId: record.id,
+            status: record.status,
+            spec: parsed.spec,
+            ...(record.outputFile === undefined ? {} : { outputFile: record.outputFile }),
+          };
         }
         return {
           sessionId: record.id,
@@ -222,75 +237,72 @@ export function forwardTools(
           exitCode: startup.exitCode,
           tail: startup.tail,
           spec: parsed.spec,
-          error: `port_forward to ${describeTarget(target)} exited with code ${String(startup.exitCode)} before the tunnel came up${tailDetail(startup.tail)}`,
+          ...(record.outputFile === undefined ? {} : { outputFile: record.outputFile }),
+          error: `port_forward to ${describeTarget(prepared.target)} exited with code ${String(startup.exitCode)} before the tunnel came up${tailDetail(startup.tail)}`,
         };
       },
     }),
     tool('remote_copy', {
       group: 'core',
       description:
-        'Copy files over SSH via a tar pipe, running as a background job. local_path resolves relative to the run workdir and must stay inside the allowed file roots. push: a file lands as remote_path/<basename>, a directory sends its contents into remote_path. pull: remote_path (a remote directory) is extracted into local_path, creating the local directory when missing. A job that finishes within the first seconds returns completed or failed with exitCode and an output tail; while still running, read it later with terminal_read.',
+        'Copy files over SSH via a tar pipe, running as a background job. local_path resolves relative to the run workdir and must stay inside the allowed file roots. push: a file lands at remote_path/<basename>, a directory sends its contents into remote_path. pull: remote_path (a remote directory) is extracted into local_path, creating the local directory when missing. A job that finishes within roughly the first 2 seconds returns { sessionId, status:"completed"|"failed", exitCode, tail, outputFile?, error? }; while still running it returns { sessionId, status:"running", outputFile? } and, when exit reporting is available, reports its exit into this thread.',
       operations: ['process'],
       sideEffect: 'write',
       input: {
         type: 'object',
         properties: {
-          direction: { type: 'string' },
-          local_path: { type: 'string' },
-          remote_path: { type: 'string' },
+          direction: {
+            type: 'string',
+            enum: ['push', 'pull'],
+            description: 'push = local to remote; pull = remote to local.',
+          },
+          local_path: {
+            type: 'string',
+            description:
+              'Local path relative to the run workdir (or absolute inside allowed roots). push accepts a file or directory; pull requires a directory target or a missing path to create.',
+          },
+          remote_path: {
+            type: 'string',
+            description:
+              'Path on the remote host: destination directory for push, source directory for pull.',
+          },
           host: {
             type: 'string',
             description:
               'Registered Harnesys host name (preferred; reuses the saved connection and its ControlMaster) or a raw hostname/IP for an ad-hoc ssh connection.',
           },
-          user: { type: 'string' },
-          port: { type: 'integer' },
+          user: {
+            type: 'string',
+            description: 'SSH username for an ad-hoc host; ignored for a registered host.',
+          },
+          port: {
+            type: 'integer',
+            description: 'SSH port for an ad-hoc host; ignored for a registered host.',
+          },
         },
         required: ['direction', 'local_path', 'remote_path', 'host'],
       },
       gate: copyGate,
       async execute(input, ctx) {
         const parsed = input as TerminalCopyInput;
-        if (parsed.direction !== 'push' && parsed.direction !== 'pull') {
-          return { error: 'direction must be push or pull' };
+        const prepared = await prepareRemoteCopy(parsed, ctx, ports);
+        if ('error' in prepared) {
+          return { error: prepared.error };
         }
-        if (parsed.remote_path.trim().length === 0) {
-          return { error: 'remote_path must not be empty' };
-        }
-        let target: SshCopyTarget;
-        let local: RemoteCopyLocal;
-        let command: string;
-        try {
-          target = await copyTargetOf(parsed, ports.resolveSshTarget);
-          local = await resolveCopyLocal(ctx, parsed.local_path, parsed.direction);
-          command = remoteCopyCommand({
-            target,
-            socketPath: target.controlPath ?? sshSocketPath(defaultSshRuntimeDir(), target),
-            direction: parsed.direction,
-            local,
-            remotePath: parsed.remote_path,
-          });
-        } catch (err) {
-          return executionError(err);
-        }
-        const orgId = ports.resolveOrgId?.();
-        const record = ports.jobs.start({
-          cwd: ctx.cwd,
-          command,
-          mode: 'pipes',
-          title: `remote_copy ${parsed.direction} ${local.path}`,
-          env: ctx.env,
-          orgId,
-          ...(ctx.threadId === undefined ? {} : { threadId: ctx.threadId }),
-          origin: 'agent',
-          process: { kind: 'host' },
+        const record = startAgentJob(ports, ctx, {
+          command: prepared.command,
+          title: `remote_copy ${parsed.direction} ${prepared.local.path}`,
         });
-        ports.onSessionSpawned?.(record);
         const startup = await probeJobStartup(ports.jobs, record, probeMs(), ctx.signal);
         if (startup === null) {
-          return { sessionId: record.id, status: record.status };
+          watchJobExit(ports.jobs, ports.reportJobExit, record.id);
+          return {
+            sessionId: record.id,
+            status: record.status,
+            ...(record.outputFile === undefined ? {} : { outputFile: record.outputFile }),
+          };
         }
-        return copyOutcome(parsed.direction, target, local, record, startup);
+        return copyOutcome(parsed.direction, prepared.target, prepared.local, record, startup);
       },
     }),
   ];

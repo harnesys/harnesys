@@ -21,6 +21,7 @@ export function orgPackInputs(
   pendingReports?: PendingThreadReports,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
+  const sessions = deps.terminalSessions;
   const reportJobExit = terminalExitReportOf({
     orgId: deps.orgId,
     executor: deps.executor,
@@ -28,6 +29,9 @@ export function orgPackInputs(
     actors: deps.actors,
     ...(pendingReports === undefined ? {} : { pendingReports }),
     logger: deps.logger,
+    ...(sessions === undefined
+      ? {}
+      : { readOutput: (jobId: string) => sessions.jobRegistry().read(jobId)?.text }),
   });
   return {
     orgId: deps.orgId,

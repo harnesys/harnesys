@@ -81,7 +81,7 @@ export function OrgToolchainShellSection({
 
       <SettingsField
         label="Shell"
-        description="Login shell used to probe PATH and to start interactive terminals."
+        description="Shell used for agent shell commands and interactive terminals; in auto mode its login PATH is probed for PATH resolution."
         htmlFor="toolchain-shell"
       >
         <Select value={shell} onValueChange={(value) => onPatch({ shell: value ?? 'auto' })}>

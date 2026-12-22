@@ -2,10 +2,18 @@ import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { evaluateShellCommand } from './shell-gate.ts';
 
+export interface ShellCheckScope {
+  cwd?: string;
+  paths?: { threadDir?: string };
+}
 export interface ShellCheckInput {
   command: string;
-  allowlist?: string[];
-  blocklist?: string[];
+  allowlist?: readonly string[];
+  blocklist?: readonly string[];
+}
+export interface ShellCheckOptions {
+  allowlist?: readonly string[];
+  blocklist?: readonly string[];
 }
 
 export interface ShellCheckResult {
@@ -19,11 +27,14 @@ export interface ShellCheckResult {
   suffixes: string[];
 }
 
-export function checkShellCommand(input: ShellCheckInput): ShellCheckResult {
+export function checkShellCommand(
+  input: ShellCheckInput,
+  scope?: ShellCheckScope,
+): ShellCheckResult {
   const command = typeof input.command === 'string' ? input.command : '';
   const allowlist = stringList(input.allowlist);
   const blocklist = stringList(input.blocklist);
-  const evaluation = evaluateShellCommand({ command }, allowlist, blocklist);
+  const evaluation = evaluateShellCommand({ command }, allowlist, blocklist, scope);
   return {
     command,
     verdict: evaluation.decision,
@@ -36,28 +47,41 @@ export function checkShellCommand(input: ShellCheckInput): ShellCheckResult {
   };
 }
 
-export function shellCheckTool(): ToolDefinition {
+export function shellCheckTool(options: ShellCheckOptions = {}): ToolDefinition {
+  const configuredAllowlist = stringList(options.allowlist);
+  const configuredBlocklist = stringList(options.blocklist);
   return tool('shell_check', {
     description:
-      'Check a shell command against the shell security rules without running it: returns the parsed segments, nested payloads, argv suffixes and the verdict (allow / deny / ask) with the matched pattern and a human-readable reason. Pass the same allowlist/blocklist that the shell tool uses to preview exactly how a command will be gated.',
+      'Check how a shell command would be gated for you without running it: returns parsed segments, nested payloads, argv suffixes, verdict (allow / deny / ask), matched pattern and a human-readable reason, using the shell rules configured for this agent. deny means the command is blocked; allow means it passes the shell rules without an extra process approval; ask means no allow rule matched and the call falls through to the process permission gate. Never spawns anything or requests approval.',
     operations: ['read'],
     sideEffect: 'read',
     input: {
       type: 'object',
       properties: {
-        command: { type: 'string' },
-        allowlist: { type: 'array', items: { type: 'string' } },
-        blocklist: { type: 'array', items: { type: 'string' } },
+        command: { type: 'string', description: 'Shell command line to check.' },
       },
       required: ['command'],
     },
-    execute(input) {
-      return checkShellCommand(input as ShellCheckInput);
+    execute(input, ctx) {
+      const parsed = input as { command: string };
+      return checkShellCommand(
+        {
+          command: parsed.command,
+          allowlist: [...configuredAllowlist],
+          blocklist: [...configuredBlocklist],
+        },
+        {
+          cwd: ctx.cwd,
+          ...(ctx.paths.threadDir === undefined
+            ? {}
+            : { paths: { threadDir: ctx.paths.threadDir } }),
+        },
+      );
     },
   });
 }
 
-function stringList(value: string[] | undefined): string[] {
+function stringList(value: readonly string[] | undefined): string[] {
   if (!Array.isArray(value)) {
     return [];
   }

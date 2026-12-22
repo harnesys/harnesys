@@ -15,9 +15,11 @@ export interface TerminalExitReportDeps {
   actors?: ActorDirectoryPort;
   pendingReports?: PendingThreadReports;
   logger?: Logger;
+  readOutput?: (jobId: string) => string | undefined;
 }
 
 const TITLE_MAX = 120;
+const OUTPUT_TAIL_MAX = 2000;
 
 export function terminalExitReportOf(
   deps: TerminalExitReportDeps,
@@ -34,7 +36,10 @@ export function terminalExitReportOf(
     const orgId = record.orgId ?? deps.orgId;
     const report = loadThreadRoster({ members: threadMembers, actors }, orgId, threadId)
       .then(async (roster) => {
-        const agentId = agentMembersOf(roster).at(0)?.agentId;
+        const agents = agentMembersOf(roster);
+        const agentId =
+          agents.find((member) => member.agentId === record.agentId)?.agentId ??
+          agents.at(0)?.agentId;
         if (agentId === undefined) {
           deps.logger?.warn(
             { orgId, threadId, jobId: record.id },
@@ -44,7 +49,7 @@ export function terminalExitReportOf(
         }
         await executor.enqueueThreadMessage(orgId, {
           threadId,
-          text: exitReportText(record),
+          text: exitReportText(record, deps.readOutput?.(record.id)),
           origin: BACKGROUND_AGENT_ORIGIN,
           targetAgentIds: [agentId],
           clientEventId: `terminal-exit:${record.id}`,
@@ -67,8 +72,15 @@ export function terminalExitReportOf(
   };
 }
 
-function exitReportText(record: ProcessJobRecord): string {
+export function exitReportText(record: ProcessJobRecord, output?: string): string {
   const title = record.title.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);
   const code = record.exitCode === null ? 'a signal' : `exit code ${record.exitCode}`;
-  return `Background terminal session "${title}" (${record.id}) exited with ${code}. Read its output with terminal_read(session: "${record.id}").`;
+  const file = record.outputFile === undefined ? '' : ` Output file: ${record.outputFile}.`;
+  const head = `Background job "${title}" (${record.id}) exited with ${code}.${file}`;
+  if (output === undefined || output === '') {
+    return head;
+  }
+  const omitted = Math.max(0, output.length - OUTPUT_TAIL_MAX);
+  const tail = `\nOutput tail:\n${omitted > 0 ? `… ${omitted} earlier chars omitted …\n` : ''}${output.slice(-OUTPUT_TAIL_MAX)}`;
+  return `${head}${tail}`;
 }

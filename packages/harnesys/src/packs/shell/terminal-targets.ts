@@ -30,7 +30,7 @@ export const TOOL_TARGET_SCHEMA: JsonSchema = {
       type: 'string',
       enum: [...TOOL_TARGET_KINDS],
       description:
-        'host = run on the local machine; ssh = remote host (requires host); container = run inside a container (requires containerId)',
+        'host = run on the local machine; ssh = run on a remote host (requires host; local cwd and PATH are not transferred); container = run inside a Docker container with the run cwd (requires containerId)',
     },
     host: { type: 'string', description: SSH_HOST_DESCRIPTION },
     user: {
@@ -73,6 +73,31 @@ export interface TerminalSessionPorts {
   sshHostApproved?: (host: string) => boolean | Promise<boolean>;
   resolveSshTarget?: SshTargetResolver;
   onSessionSpawned?: (record: ProcessJobRecord) => void;
+  reportJobExit?: (record: ProcessJobRecord) => void;
+}
+export interface ScopedJobLookup {
+  jobs?: ProcessJobRegistry;
+  resolveOrgId?: () => string | undefined;
+}
+/**
+ * Resolves a job by org-scoped name or global id. An id from another org is
+ * treated as missing; names are already keyed by org.
+ */
+export function resolveScopedJob(lookup: ScopedJobLookup, ref: string): ProcessJobRecord | null {
+  const jobs = lookup.jobs;
+  if (jobs === undefined) {
+    return null;
+  }
+  const orgId = lookup.resolveOrgId?.();
+  const byName = orgId === undefined ? null : jobs.getByName(orgId, ref);
+  const record = byName ?? jobs.get(ref);
+  if (record === null) {
+    return null;
+  }
+  if (orgId !== undefined && record.orgId !== orgId) {
+    return null;
+  }
+  return record;
 }
 export function describeTarget(target: ProcessJobTarget | undefined): string {
   if (target === undefined) {

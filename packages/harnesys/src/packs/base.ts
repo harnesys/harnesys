@@ -171,42 +171,51 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
       {
         name: 'shell',
         description:
-          'Run a shell command locally, over SSH or in a container; blocking or background/PTY job with timeout handoff.',
+          'Run a shell command locally, over SSH or in a container; stream full output to a plain-text log, auto-background on timeout, and stop or feed stdin of background jobs by id.',
       },
       {
         name: 'shell_check',
         description:
-          'Preview how a shell command will be gated (allow / deny / ask) without running it; returns parsed segments, nested payloads, the matched pattern and a reason.',
+          'Preview how a shell command will be gated for this agent without running it: parsed segments, nested payloads, matched pattern and reason.',
       },
       {
         name: 'terminal_spawn',
         description:
-          'Start a named terminal session (host, ssh or REPL) kept across calls; shared with the user in the sidebar.',
+          'Start a named terminal session (PTY or pipes, host/ssh/container) kept across calls and shared in the user sidebar.',
       },
       {
         name: 'terminal_write',
-        description: 'Write to a shared session stdin; 0x03 = Ctrl+C, 0x04 = EOF.',
+        description:
+          'Write raw data to a terminal session or job stdin; 0x03 = Ctrl+C, 0x04 = EOF.',
       },
       {
         name: 'terminal_read',
         description:
-          'Read session output (non-destructive); until-regex matches the raw PTY stream since `since`, incl. echoed input and ANSI — anchor patterns to output-only text (max 30s). Repeated reads of a still-running session return poll_loop_denied; background jobs report on exit.',
+          'Read output of a terminal session or job in this org (non-destructive, since/until paging; new output resets the poll guard).',
       },
       {
         name: 'terminal_kill',
-        description: 'Kill a session or background job; also the user shell if user-opened.',
+        description:
+          'Kill a terminal session or background job; also the user shell if user-opened.',
       },
       {
         name: 'terminal_list',
         description:
-          'List sessions and background jobs, including user-opened ones; repeated unchanged listings while a job runs return poll_loop_denied.',
+          'List sessions and background jobs of this org, including user-opened ones; repeated unchanged listings are rate-limited.',
       },
       {
         name: 'hosts_list',
         description: 'List registered SSH hosts and fleet-node flags; use names as ssh targets.',
       },
-      { name: 'port_forward', description: 'Open an SSH port forward as a background job.' },
-      { name: 'remote_copy', description: 'Copy files over SSH via tar pipe (push/pull).' },
+      {
+        name: 'port_forward',
+        description:
+          'Open an SSH port forward as a background job with a startup probe and exit reporting.',
+      },
+      {
+        name: 'remote_copy',
+        description: 'Copy files over SSH via a tar pipe (push/pull) with a startup probe.',
+      },
     ],
     skills: [],
     hasSettings: true,
@@ -214,7 +223,7 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
   create: (ctx) => ({
     tools: [
       shell(shellOptionsFromSpec(ctx.spec), ctx.ports),
-      shellCheckTool(),
+      shellCheckTool(shellOptionsFromSpec(ctx.spec)),
       ...terminalTools({
         jobs: ctx.ports.jobs,
         resolveOrgId: ctx.ports.resolveOrgId,
@@ -222,6 +231,9 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
         sshHostApproved: ctx.ports.sshHostApproved,
         resolveSshTarget: ctx.ports.resolveSshTarget,
         onSessionSpawned: ctx.ports.onSessionSpawned,
+        ...(ctx.ports.reportJobExit === undefined
+          ? {}
+          : { reportJobExit: ctx.ports.reportJobExit }),
       }),
       ...(ctx.ports.listRemoteHosts === undefined
         ? []
