@@ -1,5 +1,20 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import {
+  normalizeToolDisplayRules,
+  type ToolDisplayMode,
+  type ToolDisplayRules,
+} from './tool-display';
+
+export {
+  DEFAULT_TOOL_DISPLAY_MODE,
+  isToolDisplayMode,
+  TOOL_DISPLAY_LABELS,
+  TOOL_DISPLAY_MODES,
+  type ToolDisplayMode,
+  type ToolDisplayRules,
+  toolDisplayModeOf,
+} from './tool-display';
 export const CHAT_FONT_SIZES = ['small', 'medium', 'large', 'xl'] as const;
 export type ChatFontSize = (typeof CHAT_FONT_SIZES)[number];
 export const DEFAULT_CHAT_FONT_SIZE: ChatFontSize = 'medium';
@@ -52,10 +67,13 @@ export interface ChatPreferences {
   detailedStats: boolean;
   chatFontSize: ChatFontSize;
   feedDetail: FeedDetailMode;
+  toolDisplay: ToolDisplayRules;
   alwaysShowMessageActions: boolean;
   setDetailedStats: (enabled: boolean) => void;
   setChatFontSize: (size: ChatFontSize) => void;
   setFeedDetail: (mode: FeedDetailMode) => void;
+  setToolDisplayRule: (toolName: string, mode: ToolDisplayMode) => void;
+  removeToolDisplayRule: (toolName: string) => void;
   setAlwaysShowMessageActions: (always: boolean) => void;
 }
 export const useChatPreferences = create<ChatPreferences>()(
@@ -64,6 +82,7 @@ export const useChatPreferences = create<ChatPreferences>()(
       detailedStats: true,
       chatFontSize: DEFAULT_CHAT_FONT_SIZE,
       feedDetail: DEFAULT_FEED_DETAIL,
+      toolDisplay: {},
       alwaysShowMessageActions: true,
       setDetailedStats: (detailedStats) => set({ detailedStats }),
       setChatFontSize: (chatFontSize) => {
@@ -71,11 +90,29 @@ export const useChatPreferences = create<ChatPreferences>()(
         set({ chatFontSize });
       },
       setFeedDetail: (feedDetail) => set({ feedDetail }),
+      setToolDisplayRule: (toolName, mode) => {
+        const name = toolName.trim();
+        if (name.length === 0) {
+          return;
+        }
+        set((state) => ({
+          toolDisplay: { ...state.toolDisplay, [name]: mode },
+        }));
+      },
+      removeToolDisplayRule: (toolName) =>
+        set((state) => {
+          if (!(toolName in state.toolDisplay)) {
+            return state;
+          }
+          const toolDisplay = { ...state.toolDisplay };
+          delete toolDisplay[toolName];
+          return { toolDisplay };
+        }),
       setAlwaysShowMessageActions: (alwaysShowMessageActions) => set({ alwaysShowMessageActions }),
     }),
     {
       name: CHAT_PREFERENCES_STORAGE_KEY,
-      version: 6,
+      version: 7,
       migrate: (persisted) => {
         const prev = persisted as Record<string, unknown>;
         const storedFeedDetail = isFeedDetailMode(
@@ -92,6 +129,7 @@ export const useChatPreferences = create<ChatPreferences>()(
             : DEFAULT_CHAT_FONT_SIZE,
           feedDetail:
             storedFeedDetail ?? (prev.expandTools === true ? 'full' : DEFAULT_FEED_DETAIL),
+          toolDisplay: normalizeToolDisplayRules(prev.toolDisplay),
           alwaysShowMessageActions:
             typeof prev.alwaysShowMessageActions === 'boolean'
               ? prev.alwaysShowMessageActions
@@ -107,3 +145,11 @@ export const useChatPreferences = create<ChatPreferences>()(
     },
   ),
 );
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (event) => {
+    if (event.key === CHAT_PREFERENCES_STORAGE_KEY) {
+      void useChatPreferences.persist.rehydrate();
+    }
+  });
+}

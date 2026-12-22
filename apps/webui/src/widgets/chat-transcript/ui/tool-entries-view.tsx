@@ -2,10 +2,16 @@ import { cn } from '@/shared/lib/utils';
 import { ExpandableScroll } from '@/shared/ui/expandable-scroll';
 import { FileTypeIcon, FolderTypeIcon } from '@/shared/ui/icons';
 import type { EntriesDetail, GrepDetail, GrepMatchItem, ListEntryItem } from '../model/tool-output';
-export function ToolEntriesView({ detail }: { detail: EntriesDetail }) {
+export function ToolEntriesView({
+  detail,
+  defaultExpanded = false,
+}: {
+  detail: EntriesDetail;
+  defaultExpanded?: boolean;
+}) {
   return (
-    <div className="ml-4 overflow-hidden rounded-md font-mono text-[12px] leading-5">
-      <ExpandableScroll>
+    <div className="overflow-hidden rounded-md font-mono text-[12px] leading-5">
+      <ExpandableScroll defaultExpanded={defaultExpanded}>
         <div className="space-y-0.5 p-1.5">
           {detail.items.length === 0 ? (
             <div className="py-2 text-center text-[12px] text-muted-foreground">
@@ -39,11 +45,17 @@ function EntryRow({ item }: { item: ListEntryItem }) {
     </div>
   );
 }
-export function ToolGrepView({ detail }: { detail: GrepDetail }) {
+export function ToolGrepView({
+  detail,
+  defaultExpanded = false,
+}: {
+  detail: GrepDetail;
+  defaultExpanded?: boolean;
+}) {
   const grouped = groupMatchesByFile(detail.matches);
   return (
-    <div className="ml-4 overflow-hidden rounded-md font-mono text-[12px] leading-5">
-      <ExpandableScroll>
+    <div className="overflow-hidden rounded-md font-mono text-[12px] leading-5">
+      <ExpandableScroll defaultExpanded={defaultExpanded}>
         <div className="divide-y divide-border/30">
           {grouped.length === 0 ? (
             <div className="p-3 text-center text-[12px] text-muted-foreground">

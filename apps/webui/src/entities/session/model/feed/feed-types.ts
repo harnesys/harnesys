@@ -24,6 +24,7 @@ export interface SpawnInfo {
   steps: number;
   tokens: number;
   quotaSteps?: number;
+  quotaTokens?: number;
   workspace?: WorkspaceRef;
   preview?: string;
   spawnedAt?: number;

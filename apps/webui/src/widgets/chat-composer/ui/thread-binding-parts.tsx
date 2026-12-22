@@ -72,6 +72,15 @@ export function sourceForRef(
   return undefined;
 }
 
+export interface WorkspaceExtraOption {
+  key: string;
+  icon: React.ReactNode;
+  label: string;
+  detail: string;
+  selected: boolean;
+  onClick: () => void;
+}
+
 export function WorkspaceOptions({
   dirSources,
   recents,
@@ -81,6 +90,12 @@ export function WorkspaceOptions({
   onSource,
   onFolder,
   onCustom,
+  inheritLabel = 'Use agent default',
+  inheritDetail = "Follow the agent's default workspace",
+  threadLabel = 'Thread directory',
+  threadDetail = 'Private to this thread',
+  extraOptions = [],
+  extraLabel = 'Workflow',
 }: {
   dirSources: DirSource[];
   recents: string[];
@@ -90,6 +105,12 @@ export function WorkspaceOptions({
   onSource: (sourceId: string) => void;
   onFolder: (path: string) => void;
   onCustom: () => void;
+  inheritLabel?: string;
+  inheritDetail?: string;
+  threadLabel?: string;
+  threadDetail?: string;
+  extraOptions?: readonly WorkspaceExtraOption[];
+  extraLabel?: string;
 }) {
   const rootValues = new Set(
     dirSources.filter((entry) => entry.absoluteRoot).map((entry) => entry.absoluteRoot),
@@ -99,18 +120,33 @@ export function WorkspaceOptions({
     <div className="flex max-h-80 flex-col overflow-y-auto">
       <OptionRow
         icon={<HistoryIcon className="size-4" />}
-        label="Use agent default"
-        detail="Follow the agent's default workspace"
+        label={inheritLabel}
+        detail={inheritDetail}
         selected={currentValue === INHERIT_VALUE}
         onClick={onInherit}
       />
       <OptionRow
         icon={<FolderIcon className="size-4" />}
-        label="Thread directory"
-        detail="Private to this thread"
+        label={threadLabel}
+        detail={threadDetail}
         selected={currentValue === THREAD_MODE_VALUE}
         onClick={onThreadMode}
       />
+      {extraOptions.length > 0 ? (
+        <div className="mt-1 px-2 py-1 font-mono text-[10px] text-muted-foreground uppercase tracking-wide">
+          {extraLabel}
+        </div>
+      ) : null}
+      {extraOptions.map((option) => (
+        <OptionRow
+          key={option.key}
+          icon={option.icon}
+          label={option.label}
+          detail={option.detail}
+          selected={option.selected}
+          onClick={option.onClick}
+        />
+      ))}
       {dirSources.length > 0 ? (
         <div className="mt-1 px-2 py-1 font-mono text-[10px] text-muted-foreground uppercase tracking-wide">
           Sources

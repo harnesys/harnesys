@@ -610,6 +610,7 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
     if (t === 'agent.spawned') {
       const workspace = workspaceRefOf(m?.workspace);
       const quotaSteps = num(m?.quotaSteps);
+      const quotaTokens = num(m?.quotaTokens);
       return {
         type: 'agent.spawned',
         agentId,
@@ -617,6 +618,7 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
         spawnId,
         ...(m?.taskInput !== undefined ? { taskInput: m.taskInput } : {}),
         ...(quotaSteps === undefined ? {} : { quotaSteps }),
+        ...(quotaTokens === undefined ? {} : { quotaTokens }),
         ...(workspace === undefined ? {} : { workspace }),
       };
     }

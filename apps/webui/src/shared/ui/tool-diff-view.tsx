@@ -11,11 +11,13 @@ export function ToolDiffView({
   className,
   previewClassName,
   fullClassName,
+  defaultExpanded,
 }: {
   detail: DiffDetail;
   className?: string;
   previewClassName?: string;
   fullClassName?: string;
+  defaultExpanded?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const lang = detectLanguage(detail.path);
@@ -41,7 +43,11 @@ export function ToolDiffView({
         {copied ? <CheckIcon className="size-3 text-chart-1" /> : <CopyIcon className="size-3" />}
       </Button>
 
-      <ExpandableScroll previewClassName={previewClassName} fullClassName={fullClassName}>
+      <ExpandableScroll
+        previewClassName={previewClassName}
+        fullClassName={fullClassName}
+        defaultExpanded={defaultExpanded}
+      >
         <div className="divide-y divide-border/30">
           {detail.hunks.length === 0 ? (
             <div className="p-3 text-center text-muted-foreground">No visual diff chunks found</div>

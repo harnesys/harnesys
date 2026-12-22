@@ -13,6 +13,7 @@ export type AgentSessionEvents =
       spawnId: string;
       taskInput?: unknown;
       quotaSteps?: number;
+      quotaTokens?: number;
       workspace?: WorkspaceRef;
       seq?: number;
       runId?: string;

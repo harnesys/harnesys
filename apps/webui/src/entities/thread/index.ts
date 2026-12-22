@@ -7,6 +7,7 @@ export {
   viewerMutedIn,
 } from './model/thread';
 export { useThreadStore } from './model/thread.store';
+export { loadRecentDirectories, rememberRecentDirectory } from './model/thread-binding';
 export { toClientThread } from './model/thread-record';
 export {
   type ThreadWorktreeBinding,

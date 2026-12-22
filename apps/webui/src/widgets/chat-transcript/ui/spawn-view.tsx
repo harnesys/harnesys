@@ -2,11 +2,17 @@ import type { SessionEvent } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RotateCcwIcon, SquareIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { agentColorClass, useAgentStore } from '@/entities/agent';
+import {
+  agentColorClass,
+  agentCompactionMarks,
+  primaryModelIdOf,
+  useAgentStore,
+} from '@/entities/agent';
 import {
   createSpawnFold,
-  type SpawnStatus,
   spawnProcess,
+  spawnProcessOwned,
+  spawnSettleFromReport,
   spawnSnapshot,
   spawnTaskText,
   splitRuns,
@@ -16,8 +22,12 @@ import { useThreadEvents } from '@/features/desk';
 import type { IdeTab } from '@/features/ide';
 import { useOpenSpawnTab } from '@/features/ide';
 import { cancelRun, getRunSubtree, retryRun } from '@/shared/api';
+import { getActiveOrgId } from '@/shared/api/active-org';
+import { providersQuery } from '@/shared/api/providers';
+import { useOrgId } from '@/shared/config/location';
 import { entityColorDotStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
+import { AppBackground } from '@/shared/ui/app-background';
 import { Button } from '@/shared/ui/button';
 import {
   MessageScroller,
@@ -26,11 +36,9 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from '@/shared/ui/message-scroller';
-import { RunAttributionBadge } from '@/shared/ui/run-attribution-badge';
-import { StatusDot } from '@/shared/ui/status-dot';
+import { useTheme } from '@/shared/ui/theme-provider';
 import { toast } from '@/shared/ui/toast';
-import { SpawnLocationChip } from '@/widgets/chat-composer';
-import { ThreadDock } from '@/widgets/thread-dock';
+import { composerUsage, modelContextWindow } from '@/widgets/chat-composer';
 import { RetryBanner } from '@/widgets/thread-run-status';
 import { agentFallbackName } from '../model/agent-label';
 import { runContinuityStates } from '../model/run-continuity';
@@ -38,26 +46,41 @@ import { spawnFallback } from '../model/spawn-fallback';
 import { useSyncedThread } from '../model/thread-sync';
 import { EventStatus } from './event-facts';
 import { RunTurn } from './run-turn';
+import { SpawnDock } from './spawn-dock';
+import { SpawnHeader } from './spawn-header';
 
-const DOT_TONE: Record<SpawnStatus, 'live' | 'idle' | 'danger'> = {
-  running: 'live',
-  done: 'idle',
-  failed: 'danger',
-};
-const STATUS_LABEL: Record<SpawnStatus, string> = {
-  running: 'running',
-  done: 'done',
-  failed: 'failed',
-};
-const TASK_COLLAPSE_AT = 500;
 const EMPTY_EVENTS: SessionEvent[] = [];
 
 function spawnsOf(events: SessionEvent[]) {
   const fold = createSpawnFold();
   for (const event of events) {
-    spawnProcess(fold, event, undefined);
+    spawnSettleFromReport(fold, event, undefined);
+    const runId = typeof event.runId === 'string' ? event.runId : '';
+    if (runId !== '' && fold.spawnIds.has(runId)) {
+      spawnProcessOwned(fold, event, runId, undefined);
+      continue;
+    }
+    if (
+      event.type === 'agent.spawned' ||
+      event.type === 'agent.completed' ||
+      event.type === 'agent.failed'
+    ) {
+      spawnProcess(fold, event, undefined);
+    }
   }
   return spawnSnapshot(fold);
+}
+
+function usageEventsOf(events: SessionEvent[], spawnId: string): SessionEvent[] {
+  return events.filter(
+    (event) =>
+      !(
+        (event.type === 'agent.spawned' ||
+          event.type === 'agent.completed' ||
+          event.type === 'agent.failed') &&
+        event.spawnId === spawnId
+      ),
+  );
 }
 
 interface SpawnFallbackPanelProps {
@@ -174,7 +197,22 @@ export function SpawnView({
   const parentEvents = useThreadEvents(threadId);
   const agent = useAgentStore((state) => (spawn ? state.byId(spawn.agentId) : undefined));
   const thread = useThreadStore((state) => state.byId(threadId));
+  const parentAgent = useAgentStore((state) => {
+    const parentAgentId = thread?.agentId ?? null;
+    return parentAgentId ? state.byId(parentAgentId) : undefined;
+  });
   const activeRun = useThreadStore((state) => state.byId(threadId)?.activeRun ?? null);
+  const orgId = useOrgId() ?? getActiveOrgId() ?? '';
+  const { background } = useTheme();
+  const providers =
+    useQuery({
+      ...providersQuery(orgId),
+      enabled: Boolean(orgId),
+    }).data ?? [];
+  const modelId = primaryModelIdOf(agent?.primaryModel, providers);
+  const contextWindow = modelContextWindow(modelId, providers);
+  const compaction = agentCompactionMarks(agent ?? null, modelId, providers, contextWindow);
+  const usage = composerUsage(usageEventsOf(events, spawnId), contextWindow);
   const spawnedEvent = events.find(
     (
       ev,
@@ -183,9 +221,6 @@ export function SpawnView({
     } => ev.type === 'agent.spawned' && ev.spawnId === spawnId,
   );
   const spawnedTask = spawnedEvent ? spawnTaskText(spawnedEvent.taskInput) : undefined;
-  const [taskExpanded, setTaskExpanded] = useState(false);
-  const taskCollapsed =
-    spawnedTask !== undefined && Array.from(spawnedTask).length > TASK_COLLAPSE_AT && !taskExpanded;
   const running = spawn?.status === 'running';
   const failed = spawn?.status === 'failed';
   const queryClient = useQueryClient();
@@ -269,87 +304,65 @@ export function SpawnView({
     );
   }
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-spawn">
-      {spawnedTask ? (
-        <div className="shrink-0 border-border/60 border-b px-3 py-2" data-testid="ide-spawn-task">
-          <div className="mx-auto w-full max-w-3xl">
-            <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Task</div>
-            <div className="whitespace-pre-wrap text-[12px] text-foreground leading-5">
-              {taskCollapsed
-                ? Array.from(spawnedTask).slice(0, TASK_COLLAPSE_AT).join('')
-                : spawnedTask}
-            </div>
-            {Array.from(spawnedTask).length > TASK_COLLAPSE_AT ? (
-              <button
-                type="button"
-                onClick={() => setTaskExpanded((open) => !open)}
-                className="mt-1 cursor-pointer text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-              >
-                {taskExpanded ? 'Show less' : 'Show full task'}
-              </button>
-            ) : null}
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="ide-spawn">
+      <AppBackground variant={background} />
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+        <SpawnHeader
+          spawn={spawn}
+          agent={agent ?? null}
+          task={spawnedTask}
+          entries={events.length}
+        />
+        <div className="relative min-h-0 flex-1 overflow-hidden">
+          <div className="absolute inset-0">
+            <MessageScrollerProvider autoScroll>
+              <MessageScroller className="min-h-0 flex-1">
+                <MessageScrollerViewport>
+                  <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-5 px-4 py-8 text-[length:var(--chat-font-size)]">
+                    {runs.map((run, index) => {
+                      const state = continuity[index];
+                      const mergeGap = Boolean(state?.continuesFromPrevious) && index > 0;
+                      return (
+                        <MessageScrollerItem
+                          key={run.key}
+                          messageId={run.key}
+                          className={mergeGap ? '-mt-2' : undefined}
+                        >
+                          <RunTurn
+                            run={run}
+                            runId={run.runId ?? spawnId}
+                            streaming={Boolean(running) && index === runs.length - 1}
+                            threadId={threadId}
+                            onOpenSpawn={onOpenSpawn}
+                            readOnly
+                            continued={state?.continuesFromPrevious}
+                            showMessageActions={state?.showMessageActions}
+                          />
+                        </MessageScrollerItem>
+                      );
+                    })}
+                  </MessageScrollerContent>
+                </MessageScrollerViewport>
+              </MessageScroller>
+            </MessageScrollerProvider>
           </div>
         </div>
-      ) : null}
-      <MessageScrollerProvider autoScroll>
-        <MessageScroller className="min-h-0 flex-1">
-          <MessageScrollerViewport>
-            <MessageScrollerContent className="mx-auto w-full max-w-3xl gap-5 px-4 py-8 text-[length:var(--chat-font-size)]">
-              {runs.map((run, index) => {
-                const state = continuity[index];
-                const mergeGap = Boolean(state?.continuesFromPrevious) && index > 0;
-                return (
-                  <MessageScrollerItem
-                    key={run.key}
-                    messageId={run.key}
-                    className={mergeGap ? '-mt-2' : undefined}
-                  >
-                    <RunTurn
-                      run={run}
-                      runId={run.runId ?? spawnId}
-                      streaming={Boolean(running) && index === runs.length - 1}
-                      threadId={threadId}
-                      onOpenSpawn={onOpenSpawn}
-                      readOnly
-                      continued={state?.continuesFromPrevious}
-                      showMessageActions={state?.showMessageActions}
-                    />
-                  </MessageScrollerItem>
-                );
-              })}
-            </MessageScrollerContent>
-          </MessageScrollerViewport>
-        </MessageScroller>
-      </MessageScrollerProvider>
-      <div className="mx-auto w-full max-w-3xl px-4">
-        <RetryBanner threadId={threadId} runId={spawnId} />
+        <div className="mx-auto w-full max-w-3xl px-4">
+          <RetryBanner threadId={threadId} runId={spawnId} />
+        </div>
+        <SpawnDock
+          spawn={spawn}
+          task={spawnedTask}
+          orgId={orgId || null}
+          parentThread={thread ?? null}
+          parentAgent={parentAgent ?? null}
+          activeRun={activeRun}
+          usage={usage}
+          compaction={compaction}
+          contextWindow={contextWindow}
+          actions={actions}
+        />
       </div>
-      <ThreadDock
-        identity={{
-          icon: <StatusDot tone={DOT_TONE[spawn.status]} className="size-2" />,
-          title: (
-            <span className="inline-flex items-center gap-1.5" title={spawn.agentId}>
-              <span
-                aria-hidden
-                className={cn(
-                  'size-2 shrink-0 rounded-full',
-                  agentColorClass(agent?.color ?? null),
-                )}
-                style={entityColorDotStyle(agent?.color ?? null)}
-              />
-              {agent?.name ?? agentFallbackName(spawn.agentId)}
-            </span>
-          ),
-          meta: (
-            <>
-              <span className="truncate">{STATUS_LABEL[spawn.status]}</span>
-              <SpawnLocationChip threadId={threadId} workspace={spawn.workspace} />
-              {running ? <RunAttributionBadge run={activeRun} /> : null}
-            </>
-          ),
-          actions,
-        }}
-      />
     </div>
   );
 }

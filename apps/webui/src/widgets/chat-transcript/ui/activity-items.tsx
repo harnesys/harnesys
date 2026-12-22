@@ -1,6 +1,8 @@
 import { FileTextIcon, Link2Icon, ShieldAlertIcon, WebhookIcon } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import type { FeedChunk, FeedItem } from '@/entities/session';
+import { useChatPreferences } from '@/shared/lib/chat-preferences';
+import { filterHiddenToolItems } from '../model/tool-display-filter';
 import { ActivityLine } from './activity-line';
 import { ActivityRail } from './activity-rail';
 import { AskLine } from './ask-line';
@@ -20,13 +22,18 @@ function ActivityItemsImpl({
   threadId?: string;
   onOpenSpawn?: (spawnId: string, agentId: string) => void;
 }) {
+  const rules = useChatPreferences((state) => state.toolDisplay);
+  const visibleItems = useMemo(() => filterHiddenToolItems(items, rules), [items, rules]);
+  if (visibleItems.length === 0 && !pending) {
+    return null;
+  }
   return (
     <ActivityRail live={live}>
-      {items.length === 0 && pending ? (
+      {visibleItems.length === 0 && pending ? (
         <ThinkingLine text="" live={live} threadId={threadId} />
       ) : null}
-      {items.map((item, index) => {
-        const itemLive = live && index === items.length - 1;
+      {visibleItems.map((item, index) => {
+        const itemLive = live && index === visibleItems.length - 1;
         if (item.type === 'group') {
           return (
             <ToolGroup

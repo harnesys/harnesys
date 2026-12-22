@@ -1,5 +1,9 @@
 import type { WorkspaceRef } from '@harnesys/contracts';
-import { describeEnvironment, resolveEnvironment } from '@harnesys/studio-shared';
+import {
+  describeEnvironment,
+  resolveEnvironment,
+  WORKSPACE_PROVENANCE_LABEL,
+} from '@harnesys/studio-shared';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Agent } from '@/entities/agent';
@@ -30,10 +34,16 @@ export function ThreadBindingBar({
   orgId,
   thread,
   agent,
+  disabled = false,
+  workspaceOverride,
+  lockText,
 }: {
   orgId: string | null;
   thread: Thread | null;
   agent: Agent | null;
+  disabled?: boolean;
+  workspaceOverride?: WorkspaceRef | null;
+  lockText?: string;
 }) {
   const [directoryOpen, setDirectoryOpen] = useState(false);
   const phase = useRunPhase(thread?.id ?? null);
@@ -41,7 +51,8 @@ export function ThreadBindingBar({
   const runProfileId = thread?.runProfileId ?? null;
   const profileLocked = thread?.bindingLocked ?? false;
   const runActive = phase !== 'idle';
-  const rawRef = thread?.workspaceRef ?? null;
+  const overrideRef = concreteWorkspaceRef(workspaceOverride);
+  const rawRef = overrideRef ?? thread?.workspaceRef ?? null;
   const threadRef = rawRef !== null && rawRef.kind === 'inherit' ? null : rawRef;
   const profilesQuery = useQuery({
     ...executionProfilesQuery(orgId ?? ''),
@@ -66,24 +77,32 @@ export function ThreadBindingBar({
     issueRef,
     worktree: issueWorktree,
   } = useIssueWorkspaceRef(orgId, thread, sources);
-  const workspaceLocked = runActive || issueWorktree !== null;
-  const workspaceLockText =
-    issueWorktree !== null
-      ? 'Issue worktree is attached; the issue location is read-only'
-      : 'Workspace is locked while a run is active';
+  const workspaceLocked = disabled || runActive || issueWorktree !== null;
+  const workspaceLockText = lockMessageOf({
+    disabled,
+    lockText,
+    hasIssueWorktree: issueWorktree !== null,
+  });
   const sourceNameOf = (sourceId: string) =>
     sources.find((source) => source.id === sourceId)?.name ?? 'Unavailable';
-  const layers = workspaceLayers({ issueWorkspace, issueRef, threadRef, agent });
+  const baseLayers = workspaceLayers({ issueWorkspace, issueRef, threadRef, agent });
+  const layers =
+    overrideRef === null
+      ? baseLayers
+      : [{ origin: 'run' as const, ref: overrideRef }, ...baseLayers];
   const environment = resolveEnvironment({ layers, issue: issueWorkspace });
   const resolved = issueWorkspace || threadRef !== null || agent !== null;
   const chipLabel = resolved ? describeEnvironment(environment, sourceNameOf) : 'Use agent default';
-  const provenanceLabel = provenanceLabelOf(issueWorkspace, resolved, environment);
+  const provenanceLabel =
+    overrideRef === null
+      ? provenanceLabelOf(issueWorkspace, resolved, environment)
+      : WORKSPACE_PROVENANCE_LABEL.run;
   const refSource = sourceForRef(threadRef, sources, dirSources);
   const gitSource = refSource && sourceHasGitVcs(refSource) ? refSource : undefined;
   const gitStatus = useGitStatus(gitSource?.id ?? '');
   const currentValue = workspaceValueOf(threadRef);
   const patch = (body: { runProfileId?: string | null; workspaceRef?: WorkspaceRef | null }) => {
-    if (!thread) {
+    if (!thread || disabled) {
       return;
     }
     updateThreadBinding(thread.id, body)
@@ -100,6 +119,7 @@ export function ThreadBindingBar({
         runProfileId={runProfileId}
         profileLocked={profileLocked}
         threadReady={thread !== null}
+        disabled={disabled}
         profiles={profilesQuery.data?.items ?? []}
         onSelect={(profileId) => patch({ runProfileId: profileId })}
       />
@@ -111,6 +131,7 @@ export function ThreadBindingBar({
         chipLabel={chipLabel}
         provenanceLabel={provenanceLabel}
         gitSource={gitSource}
+        disabled={disabled}
         workspaceLocked={workspaceLocked}
         directoryOpen={directoryOpen}
         onDirectoryOpenChange={setDirectoryOpen}
@@ -127,6 +148,7 @@ export function ThreadBindingBar({
       <BranchControl
         gitSource={gitSource}
         profileLocked={profileLocked}
+        disabled={disabled}
         branchLabel={gitStatus?.branch ?? 'branch'}
       />
       <BindingLockBadge
@@ -136,6 +158,27 @@ export function ThreadBindingBar({
       />
     </div>
   );
+}
+
+function concreteWorkspaceRef(ref: WorkspaceRef | null | undefined): WorkspaceRef | null {
+  if (ref === undefined || ref === null || ref.kind === 'inherit') {
+    return null;
+  }
+  return ref;
+}
+
+function lockMessageOf(input: {
+  disabled: boolean;
+  lockText: string | undefined;
+  hasIssueWorktree: boolean;
+}): string {
+  if (input.disabled) {
+    return input.lockText ?? 'This thread is read-only';
+  }
+  if (input.hasIssueWorktree) {
+    return 'Issue worktree is attached; the issue location is read-only';
+  }
+  return 'Workspace is locked while a run is active';
 }
 
 function bindingErrorMessage(error: unknown): string {

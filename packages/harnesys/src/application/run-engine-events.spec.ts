@@ -188,6 +188,7 @@ describe('agent spawn/complete session event fields', () => {
         agentName: 'Verifier',
         spawnId: 'spawn-1',
         quotaSteps: 12,
+        quotaTokens: 250000,
         taskInput: { x: 1 },
         workspace: { kind: 'thread' },
       }),
@@ -198,6 +199,7 @@ describe('agent spawn/complete session event fields', () => {
       agentName: 'Verifier',
       spawnId: 'spawn-1',
       quotaSteps: 12,
+      quotaTokens: 250000,
       workspace: { kind: 'thread' },
     });
   });

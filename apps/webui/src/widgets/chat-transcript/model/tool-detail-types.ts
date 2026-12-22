@@ -53,6 +53,16 @@ export interface HttpDetail {
   body: string;
   durationMs?: number;
 }
+export interface BatchDiffItem {
+  path: string;
+  replacements?: number;
+  diff: DiffDetail;
+}
+export interface BatchDiffDetail {
+  type: 'diff-batch';
+  items: BatchDiffItem[];
+  failed: { path: string; error: string }[];
+}
 export interface GenericDetail {
   type: 'generic';
   title: string;
@@ -67,6 +77,7 @@ export type ToolDetail =
   | GrepDetail
   | TerminalDetail
   | HttpDetail
+  | BatchDiffDetail
   | GenericDetail;
 export function toolMeta(detail: ToolDetail): string[] {
   switch (detail.type) {
@@ -81,6 +92,23 @@ export function toolMeta(detail: ToolDetail): string[] {
       );
     case 'diff':
       return diffMeta(detail);
+    case 'diff-batch': {
+      const replacements = detail.items.reduce(
+        (total, item) => total + (item.replacements ?? 0),
+        0,
+      );
+      const added = detail.items.reduce((total, item) => total + item.diff.addedCount, 0);
+      const deleted = detail.items.reduce((total, item) => total + item.diff.deletedCount, 0);
+      const meta: string[] = [];
+      if (replacements > 0) {
+        meta.push(`${replacements} ${replacements === 1 ? 'replacement' : 'replacements'}`);
+      }
+      meta.push(`+${added}`, `-${deleted}`);
+      if (detail.failed.length > 0) {
+        meta.push(`${detail.failed.length} failed`);
+      }
+      return meta;
+    }
     case 'entries':
       return withTruncated(countLabel(detail.items.length, 'item'), detail.truncated);
     case 'grep':

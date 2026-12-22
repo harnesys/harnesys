@@ -51,8 +51,10 @@ function SpawnLineImpl({
     if (stepsText !== undefined) {
       badges.push({ text: stepsText });
     }
-    if (spawn.tokens > 0) {
-      badges.push({ text: `${formatTokenCount(spawn.tokens)} tok` });
+    if (spawn.tokens > 0 || spawn.quotaTokens !== undefined) {
+      const quota =
+        spawn.quotaTokens === undefined ? '' : `/${formatTokenCount(spawn.quotaTokens)}`;
+      badges.push({ text: `${formatTokenCount(spawn.tokens)}${quota} tok` });
     }
   }
   const failed = spawn.status === 'failed';

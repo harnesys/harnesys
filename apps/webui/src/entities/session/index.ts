@@ -21,6 +21,8 @@ export { hasCompactedAnchor, hasRunningCompaction, splitRuns } from './model/fee
 export {
   createSpawnFold,
   spawnProcess,
+  spawnProcessOwned,
+  spawnSettleFromReport,
   spawnSnapshot,
   spawnTaskText,
 } from './model/feed/feed-spawns.ts';

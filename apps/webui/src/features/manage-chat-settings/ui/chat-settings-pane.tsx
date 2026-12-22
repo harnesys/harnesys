@@ -10,6 +10,7 @@ import { SettingsField, SettingsSection, SettingsToggle } from '@/shared/ui/sett
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { AudioSettingsSection } from './audio-settings-section';
+import { ToolDisplaySettings } from './tool-display-settings';
 
 export function ChatSettingsPane() {
   const {
@@ -83,6 +84,8 @@ export function ChatSettingsPane() {
           onCheckedChange={setAlwaysShowMessageActions}
         />
       </SettingsSection>
+
+      <ToolDisplaySettings />
 
       <SettingsSection label="Display & Metrics">
         <SettingsToggle

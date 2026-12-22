@@ -16,11 +16,12 @@ import { mapLineHint, useFeedMap } from '@/entities/session';
 import { getThreadEvent } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { useChatPreferences } from '@/shared/lib/chat-preferences';
+import { toolDisplayModeOf } from '@/shared/lib/tool-display';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { isAutoOpen } from '../model/feed-detail-open';
 import { toolCaption } from '../model/tool-caption';
 import { parseEvalToolLinks } from '../model/tool-eval-link';
+import { autoOpenToolLine, shouldLoadFullEvent, toolInputVisible } from '../model/tool-line-open';
 import { toolDetail, toolMeta } from '../model/tool-output';
 import type { ActivityBadge, ActivityBadgeTone } from './activity-line';
 import { ActivityLine } from './activity-line';
@@ -202,6 +203,11 @@ function ToolLineImpl({
   threadId?: string;
 }) {
   const feedDetail = useChatPreferences((state) => state.feedDetail);
+  const rules = useChatPreferences((state) => state.toolDisplay);
+  const displayMode = toolDisplayModeOf(rules, pair.call.name);
+  const hidden = displayMode === 'hidden';
+  const expandedByDefault = displayMode === 'more';
+  const canExpand = !hidden;
   const [inputOpen, setInputOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const map = useFeedMap(threadId ?? null, pair.call.toolCallId);
@@ -212,15 +218,19 @@ function ToolLineImpl({
     parseLinkImageArtifact(pair) !== null ||
     parseLinkFileArtifact(pair) !== null;
   const evalLinks = parseEvalToolLinks(pair.call.name, pair.result?.output, getActiveOrgId());
-  const autoOpen =
-    isAutoOpen(feedDetail, live) ||
-    (feedDetail !== 'manual' && Boolean(map)) ||
-    hasArtifact ||
-    evalLinks.length > 0;
+  const autoOpen = autoOpenToolLine({
+    expandedByDefault,
+    canExpand,
+    feedDetail,
+    live,
+    map,
+    hasArtifact,
+    hasEvalLinks: evalLinks.length > 0,
+  });
   const fullEvent = useQuery({
     queryKey: ['thread-event', threadId, truncatedSeq],
     queryFn: () => loadFullThreadEvent(threadId, truncatedSeq),
-    enabled: (expanded || autoOpen) && truncatedSeq !== undefined && threadId !== undefined,
+    enabled: shouldLoadFullEvent(hidden, expanded, autoOpen, truncatedSeq, threadId),
     staleTime: Number.POSITIVE_INFINITY,
   });
   const view = resolvedPair(pair, fullEvent.data);
@@ -238,6 +248,7 @@ function ToolLineImpl({
   const failed = pair.result?.phase === 'failed' || map?.status === 'failed';
   const rawInput = toolInput(view);
   const hasInput = Boolean(rawInput.trim().length > 0);
+  const showInput = toolInputVisible(hasInput, canExpand);
   const image = parseImageArtifact(view, threadId);
   const file = parseFileArtifact(view, threadId);
   const linkImage = parseLinkImageArtifact(view);
@@ -253,6 +264,9 @@ function ToolLineImpl({
     ...(hasConfirm ? [confirmBadge(awaitingConfirm)] : []),
     ...mapBadges,
   ];
+  if (hidden) {
+    return null;
+  }
   return (
     <>
       <ActivityLine
@@ -263,10 +277,13 @@ function ToolLineImpl({
         active={active}
         failed={failed}
         defaultOpen={autoOpen}
-        hasContent
+        hasContent={canExpand}
+        expandLabel={canExpand ? { open: 'Less', closed: 'More' } : undefined}
+        indentContent={false}
+        contentClassName="pl-3"
         onOpenChange={setExpanded}
         tail={
-          hasInput ? (
+          showInput ? (
             <Button
               type="button"
               variant="ghost"
@@ -304,11 +321,11 @@ function ToolLineImpl({
         ) : null}
         <EvalToolResultCard links={evalLinks} />
         {artifactBodyOf(image, file, linkImage, linkFile) ?? (
-          <ToolDetailView detail={detail} />
+          <ToolDetailView detail={detail} defaultExpanded={expandedByDefault} />
         )}{' '}
       </ActivityLine>
 
-      {hasInput ? (
+      {showInput ? (
         <ToolInputDialog
           open={inputOpen}
           onOpenChange={setInputOpen}

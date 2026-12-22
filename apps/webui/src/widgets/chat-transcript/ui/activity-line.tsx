@@ -20,7 +20,9 @@ export function ActivityLine({
   failed = false,
   defaultOpen,
   hasContent = false,
+  expandLabel,
   indentContent = true,
+  contentClassName,
   onOpenChange,
   children,
 }: {
@@ -34,7 +36,9 @@ export function ActivityLine({
   failed?: boolean;
   defaultOpen?: boolean;
   hasContent?: boolean;
+  expandLabel?: { open: string; closed: string };
   indentContent?: boolean;
+  contentClassName?: string;
   onOpenChange?: (open: boolean) => void;
   children?: ReactNode;
 }) {
@@ -94,6 +98,18 @@ export function ActivityLine({
         </CollapsibleTrigger>
         {tail}
         {!open ? collapsedTail : null}
+        {collapsible && expandLabel ? (
+          <button
+            type="button"
+            className="shrink-0 text-[11px] text-muted-foreground/60 transition-colors hover:text-foreground"
+            onClick={(event) => {
+              event.stopPropagation();
+              changeOpen(!open);
+            }}
+          >
+            {open ? expandLabel.open : expandLabel.closed}
+          </button>
+        ) : null}
         {collapsible ? (
           <ChevronRightIcon
             className={cn(
@@ -105,7 +121,9 @@ export function ActivityLine({
       </div>
       {collapsible ? (
         <CollapsibleContent>
-          <div className={cn('pt-1.5 pb-0.5', indentContent && 'pl-[26px]')}>{children}</div>
+          <div className={cn('pt-1.5 pb-0.5', indentContent && 'pl-[26px]', contentClassName)}>
+            {children}
+          </div>
         </CollapsibleContent>
       ) : null}
     </Collapsible>

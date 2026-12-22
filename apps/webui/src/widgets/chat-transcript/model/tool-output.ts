@@ -2,7 +2,7 @@ import type { SessionEvent } from '@harnesys/studio-shared';
 import { toolCaption } from './tool-caption';
 import type { ToolDetail } from './tool-detail-types';
 import { asObject, has, parseJson } from './tool-json';
-import { isDiffOutput, parseDiffDetail } from './tool-output-diff';
+import { isDiffOutput, parseDiffDetail, parseEditBatchDetail } from './tool-output-diff';
 import {
   isFileOutput,
   isGlobOutput,
@@ -103,6 +103,12 @@ export function toolDetail(
 }
 
 function fileDetail(toolName: string, ctx: DetailContext): ToolDetail | undefined {
+  if (ctx.done && toolName === 'edit_file') {
+    const batch = parseEditBatchDetail(ctx.outputObj, ctx.input);
+    if (batch) {
+      return batch;
+    }
+  }
   if ((ctx.done && toolName === 'edit_file') || isDiffOutput(ctx.outputObj, ctx.rawOutput)) {
     const parsedDiff = parseDiffDetail(ctx.outputObj, ctx.rawOutput, ctx.input);
     if (parsedDiff) {

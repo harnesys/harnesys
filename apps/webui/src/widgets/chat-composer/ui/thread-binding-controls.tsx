@@ -28,12 +28,14 @@ export function ProfileControl({
   runProfileId,
   profileLocked,
   threadReady,
+  disabled,
   profiles,
   onSelect,
 }: {
   runProfileId: string | null;
   profileLocked: boolean;
   threadReady: boolean;
+  disabled?: boolean;
   profiles: Array<{ id: string; name: string }>;
   onSelect: (profileId: string | null) => void;
 }) {
@@ -41,7 +43,7 @@ export function ProfileControl({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        disabled={profileLocked || !threadReady}
+        disabled={disabled || profileLocked || !threadReady}
         className={cn(CHIP_TRIGGER_CLASS, 'max-w-36 shrink-0')}
         aria-label="Execution profile"
         data-testid="thread-binding-profile"
@@ -75,6 +77,7 @@ export interface WorkspaceControlProps {
   chipLabel: string;
   provenanceLabel: string | null;
   gitSource: Source | undefined;
+  disabled?: boolean;
   workspaceLocked: boolean;
   directoryOpen: boolean;
   onDirectoryOpenChange: (open: boolean) => void;
@@ -94,7 +97,7 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
         className={cn(CHIP_TRIGGER_CLASS, 'min-w-0 flex-1 shrink')}
         aria-label="Issue workspace"
         data-testid="thread-binding-directory"
-        disabled={!input.threadReady || input.issueId === null}
+        disabled={input.disabled || !input.threadReady || input.issueId === null}
         onClick={input.onOpenIssue}
       >
         <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -106,7 +109,7 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
   return (
     <Popover open={input.directoryOpen} onOpenChange={input.onDirectoryOpenChange}>
       <PopoverTrigger
-        disabled={input.workspaceLocked || !input.threadReady}
+        disabled={input.disabled || input.workspaceLocked || !input.threadReady}
         className={cn(CHIP_TRIGGER_CLASS, 'min-w-0 flex-1')}
         aria-label="Workspace"
         data-testid="thread-binding-directory"
@@ -142,10 +145,12 @@ export function WorkspaceControl(input: WorkspaceControlProps) {
 export function BranchControl({
   gitSource,
   profileLocked,
+  disabled,
   branchLabel,
 }: {
   gitSource: Source | undefined;
   profileLocked: boolean;
+  disabled?: boolean;
   branchLabel: string;
 }) {
   if (!gitSource) {
@@ -154,7 +159,7 @@ export function BranchControl({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        disabled={profileLocked}
+        disabled={disabled || profileLocked}
         className={cn(CHIP_TRIGGER_CLASS, 'max-w-32 shrink-0')}
         aria-label="Source git actions"
         data-testid="thread-binding-branch"
