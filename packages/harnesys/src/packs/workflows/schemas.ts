@@ -7,7 +7,6 @@ import {
   PublishWorkflowBodySchema,
   RetryWorkflowStepBodySchema,
   StartWorkflowRunBodySchema,
-  UpdateWorkflowBodySchema,
   ValidateWorkflowBodySchema,
   WORKFLOW_RUN_CONTROL_ACTIONS,
   WorkflowIdempotencyKeySchema,
@@ -109,45 +108,43 @@ export const GET_WORKFLOW_INPUT = packSchema(
   'workflow-get',
   'Read one workflow definition; pass versionId to also read one specific immutable version.',
 );
+const SPEC_FIELD = z
+  .record(z.string(), z.unknown())
+  .describe(
+    'WorkflowSpec (schemaVersion 1): meta, inputs/outputs JSON Schema, phases, graph nodes/edges, optional budget. See the workflow-authoring skill/spec reference; validated by the tool before writing with issues[] carrying path/nodeId/action.',
+  );
 
 export const CREATE_WORKFLOW_INPUT = packSchema(
-  CreateWorkflowBodySchema,
+  CreateWorkflowBodySchema.extend({ spec: SPEC_FIELD }),
   'workflow-create',
   'CreateWorkflowBody: name, optional slug/description/tags, and spec (WorkflowSpec schemaVersion 1: meta, inputs/outputs JSON Schema, phases, graph nodes/edges, optional budget).',
 );
 
 export const UPDATE_WORKFLOW_INPUT = packSchema(
-  z.object({
-    workflowId: UUID.describe('Workflow definition id to update.'),
-    ...UpdateWorkflowBodySchema.shape,
-  }),
+  CreateWorkflowBodySchema.omit({ slug: true, spec: true })
+    .partial()
+    .extend({
+      workflowId: UUID.describe('Workflow definition id to update.'),
+      spec: SPEC_FIELD.optional(),
+    }),
   'workflow-update',
   'Update a workflow definition: workflowId plus at least one of name, description, tags or spec. Omitted fields keep their value.',
 );
-
 export const VALIDATE_WORKFLOW_INPUT = packSchema(
   ValidateWorkflowBodySchema,
   'workflow-validate',
   'Candidate WorkflowSpec to validate without writing anything (any JSON; a contract-shaped spec gets the richest diagnostics).',
 );
 
-const SPEC_OVERRIDE_FIELD = z
-  .record(z.string(), z.unknown())
-  .optional()
-  .describe(
-    'Optional replacement WorkflowSpec (schemaVersion 1); validated by the tool before writing, with issues[] carrying path/nodeId/action.',
-  );
-
 export const PUBLISH_WORKFLOW_INPUT = packSchema(
   z.object({
     workflowId: UUID.describe('Workflow definition id to publish.'),
     changeNote: PublishWorkflowBodySchema.shape.changeNote,
-    spec: SPEC_OVERRIDE_FIELD,
+    spec: SPEC_FIELD.optional(),
   }),
   'workflow-publish',
   'Publish an immutable version: workflowId, optional replacement spec and optional changeNote.',
 );
-
 export const ARCHIVE_WORKFLOW_INPUT = packSchema(
   z.object({
     workflowId: UUID.describe('Workflow definition id to archive or restore.'),
@@ -318,7 +315,7 @@ export const TEMPLATE_INSTANTIATE_INPUT = packSchema(
     slug: InstantiateWorkflowTemplateBodySchema.shape.slug,
     description: InstantiateWorkflowTemplateBodySchema.shape.description,
     tags: InstantiateWorkflowTemplateBodySchema.shape.tags,
-    specOverride: SPEC_OVERRIDE_FIELD,
+    specOverride: SPEC_FIELD.optional(),
   }),
   'workflow-template-instantiate',
   'Instantiate a workflow template into a draft definition with optional name/slug/description/tags and specOverride.',

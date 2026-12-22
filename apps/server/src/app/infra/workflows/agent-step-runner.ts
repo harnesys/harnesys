@@ -210,15 +210,18 @@ export class WorkflowAgentStepRunner {
 
   async cancel(input: WorkflowAgentStepCancelInput): Promise<boolean> {
     const lifecycle = await this.deps.executor.lifecycle(input.orgId);
-    const record = await lifecycle.get(input.runId);
+    const active =
+      input.threadId.length > 0 ? await lifecycle.activeByThread(input.threadId) : null;
+    const targetRunId = active?.runId ?? input.runId;
+    const record = await lifecycle.get(targetRunId);
     if (record === null || RUN_TERMINAL_STATUSES.has(record.status)) {
       return false;
     }
     const reason = input.reason ?? 'workflow step cancelled';
     if (this.deps.cancelRun !== undefined) {
-      await this.deps.cancelRun.cancel(input.orgId, input.runId, reason);
+      await this.deps.cancelRun.cancel(input.orgId, targetRunId, reason);
     } else {
-      await this.deps.executor.cancel(input.orgId, input.runId, reason);
+      await this.deps.executor.cancel(input.orgId, targetRunId, reason);
     }
     return true;
   }

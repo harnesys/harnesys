@@ -113,7 +113,11 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
                     description:
                       'Graph nodes executed (start node included); the last allowed step is the toolless closing report, so 3 buys one tool turn.',
                   },
-                  maxTokens: { type: 'number' },
+                  maxTokens: {
+                    type: 'number',
+                    description:
+                      'Total tokens across every model call (prompt + completion). Each call resends the system prompt, tool schemas and history, and cached prompt tokens still count; a tool-heavy child can spend tens of thousands of tokens per call, so size the cap by expected calls × per-call context, not output text size.',
+                  },
                   deadlineMs: { type: 'number' },
                   policy: {
                     type: 'string',

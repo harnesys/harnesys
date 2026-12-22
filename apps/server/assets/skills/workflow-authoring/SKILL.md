@@ -216,7 +216,9 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   `idempotencyKey`.
 - **Human input is a `human` node**, durable on `workflow_human_tasks` — never `ask_user` or
   run-scoped approvals inside an agent step. Agents inside workflow steps cannot call `ask_user`,
-  `map`, `wait`, delegation or any `workflow_*` tool (`WORKFLOW_STEP_TOOL_POLICY`).
+  `map`, `wait` or any `workflow_*` tool (`WORKFLOW_STEP_TOOL_POLICY`). Delegation tools stay
+  available when the connected agent has them (narrow with the node `tools` field), and an agent
+  step waits for its spawned children and exit-reporting background jobs before completing.
 - **Secrets never go in a spec.** Prompt/script text and exported documents are portable; use
   vault-backed credentials/connection names and existing permissions. `script.env` may reference
   the org Vault with whole-value `secret:NAME` / `var:NAME` or inline `${secret:NAME}` / `${var:NAME}`

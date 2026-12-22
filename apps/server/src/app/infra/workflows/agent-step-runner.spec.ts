@@ -97,11 +97,28 @@ function setup() {
         : undefined;
     },
   } as AgentRegistryPort;
+  const activeRunOfThread = (threadId: string) => {
+    for (const rec of runs.values()) {
+      if (
+        rec.threadId === threadId &&
+        (rec.status === 'queued' ||
+          rec.status === 'running' ||
+          rec.status === 'waiting' ||
+          rec.status === 'needs_input')
+      ) {
+        return rec as { runId: string; threadId: string; status: string };
+      }
+    }
+    return null;
+  };
   const executor = Object.assign(Object.create(LocalExecutorPort.prototype), {
     async lifecycle() {
       return {
         async get(runId: string) {
           return runs.get(runId) ?? null;
+        },
+        async activeByThread(threadId: string) {
+          return activeRunOfThread(threadId);
         },
       };
     },
@@ -109,6 +126,18 @@ function setup() {
       return {
         async listByRun(runId: string) {
           return events.get(runId) ?? [];
+        },
+        async listByThread(threadId: string) {
+          const out: SessionEvent[] = [];
+          for (const [runId, list] of events) {
+            if (runs.get(runId)?.threadId !== threadId) {
+              continue;
+            }
+            for (const event of list) {
+              out.push({ ...event, runId: event.runId ?? runId } as SessionEvent);
+            }
+          }
+          return out;
         },
       };
     },

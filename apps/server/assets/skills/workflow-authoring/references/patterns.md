@@ -96,7 +96,8 @@ steps.gate.output.decision (approval) -> ...`
 - Set `timeoutMs` for durable deadlines (`onTimeout` fail/cancel). The task survives restarts on
   `workflow_human_tasks`; answer from the Inbox/run UI (no workflow tool answers it).
 - Do not use `ask_user` or run-scoped approvals in `agent` steps — they are removed/forbidden in
-  workflow agents. Reference: `human-approval-gate.json`.
+  workflow agents. Reference: `human-approval-gate.json`. Agent steps may delegate to subagents
+  when the connected agent has the `agents` tools and wait for those children before completing.
 
 ## 9. Decision nodes (System One)
 
@@ -194,8 +195,10 @@ config fields.
   for those. Design effect steps to be idempotent (unique client keys, `issueOp` createMany,
   idempotent scripts).
 - **Calling `workflow_*` inside an agent step.** The workflow step tool policy removes the
-  `workflows` pack and delegation/interactive tools; agents cannot create/run/control workflows,
-  cannot `ask_user`/`map`/`wait`/`agents_spawn`. Use an outer workflow node or a human node.
+  `workflows` pack and interactive tools; agents cannot create/run/control workflows or call
+  `ask_user`/`map`/`wait`. Delegation tools stay available when the agent has them; narrow them via
+  the node `tools` field. The step waits for spawned subagents and exit-reporting background jobs
+  before completing.
 - **Editing a published version.** Published versions are immutable. Update the draft / publish a
   new version; during a run only amendments restricted to unstarted steps are allowed (through the
   run UI/API, not by mutating the spec).

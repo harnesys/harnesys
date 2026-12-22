@@ -122,7 +122,7 @@ describe('workflows pack catalog and schemas', () => {
     expect(
       validateToolInput(tools.get('workflow_create')?.input, {
         name: 'Audit',
-        spec: { meta: {}, graph: {} },
+        spec: 'not an object',
       }).ok,
     ).toBe(false);
     expect(

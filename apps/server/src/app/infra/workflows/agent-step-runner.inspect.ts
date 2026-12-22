@@ -6,8 +6,8 @@ import {
   finalTextOf,
   interruptOf,
   parseOutputText,
-  usageOf,
 } from './agent-step-runner.helpers.ts';
+import { hasPendingThreadWork, inspectThreadWork } from './agent-step-runner.thread.ts';
 import type {
   WorkflowAgentStepError,
   WorkflowAgentStepInspectInput,
@@ -146,12 +146,21 @@ export async function inspectAgentStep(
   if (record === null) {
     return { status: 'unknown', threadId, runId: input.runId, usage: { ...EMPTY_USAGE } };
   }
-  const eventsStore = await deps.executor.events(input.orgId);
-  const events = await eventsStore.listByRun(input.runId);
+  const inspected = await inspectThreadWork(deps, input.orgId, threadId, record, input.runId);
+  const latest = inspected.snapshots[inspected.snapshots.length - 1];
+  if (latest === undefined) {
+    return { status: 'unknown', threadId, runId: input.runId, usage: inspected.usage };
+  }
   const base: InspectBase = {
-    threadId: record.threadId,
-    runId: input.runId,
-    usage: usageOf(events),
+    threadId,
+    runId: latest.runId,
+    usage: inspected.usage,
   };
-  return stateOfRecord(record, events, base, input.outputSchema);
+  if (latest.record.status === 'completed') {
+    if (hasPendingThreadWork(inspected.workState)) {
+      return { status: 'running', ...base };
+    }
+    return completedState(base, latest.events, input.outputSchema);
+  }
+  return stateOfRecord(latest.record, latest.events, base, input.outputSchema);
 }

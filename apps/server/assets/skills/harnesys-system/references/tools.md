@@ -176,8 +176,9 @@ handles, validation and run control. `decision` is a System One calibrated judgm
 permissions, run confirmation policy and use-case checks apply at the call. Injects static pack
 guidance pointing at the `workflow-authoring` skill (spec contract, patterns, bundled templates,
 validation fixes); grant the skill in `skills` alongside the tools. Workflow agent steps always have
-this pack, delegation, `agents` group, `ask_user`, `map` and `wait` removed by
-`WORKFLOW_STEP_TOOL_POLICY`; they cannot call `workflow_*`.
+this pack, `ask_user`, `map` and `wait` removed by `WORKFLOW_STEP_TOOL_POLICY`; they cannot call
+`workflow_*`. Delegation tools stay available when the agent has them (narrowable via node `tools`),
+and an agent step waits for spawned children and exit-reporting background jobs before completing.
 
 | Tool | Does |
 |---|---|

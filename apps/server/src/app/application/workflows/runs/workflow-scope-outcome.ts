@@ -12,13 +12,20 @@ export type ScopeOutcome =
 
 const ACTIVE_STATUSES = new Set(['queued', 'running', 'waiting', 'waiting_capacity']);
 
+function isDirectScopeChild(scopePrefix: string, pathKey: string): boolean {
+  if (!pathKey.startsWith(`${scopePrefix}/`)) {
+    return false;
+  }
+  return !pathKey.slice(scopePrefix.length + 1).includes('/');
+}
+
 export function scopeOutcomeOf(
   session: WorkflowExecutionSession,
   scopePrefix: string,
 ): ScopeOutcome {
   const steps = session
     .getStepsUnder(scopePrefix)
-    .filter((step) => step.pathKey !== scopePrefix)
+    .filter((step) => isDirectScopeChild(scopePrefix, step.pathKey))
     .sort((left, right) => (left.settledAt ?? '').localeCompare(right.settledAt ?? ''));
   const endSteps = steps.filter((step) => step.nodeType === 'end' && step.status === 'ok');
   if (endSteps.length > 0) {

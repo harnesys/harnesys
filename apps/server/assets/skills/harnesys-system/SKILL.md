@@ -44,8 +44,10 @@ them with the `workflow_*` tools (`workflow_list/get/create/update/validate/publ
 status/events/control/step_retry/templates_list/template_instantiate/export/import`) and the
 `workflow-authoring` skill; bundled starter templates live in `apps/server/assets/workflows/`.
 Triggers attach to a workflow from automations (`targetKind: "workflow"`), not from the spec. Workflow
-agent steps run in hidden `workflow` threads and have workflow/delegation/interactive tools removed by
-policy; human input inside a workflow uses a durable `human` node (answered in the Inbox/run UI).
+agent steps run in hidden `workflow` threads and have workflow/interactive tools removed by policy;
+delegation tools stay available when the agent has them (narrow with node `tools`), and an agent step
+waits for spawned children and exit-reporting background jobs before completing. Human input inside
+a workflow uses a durable `human` node (answered in the Inbox/run UI).
 Run events include `platform:workflows:run-started`, `platform:workflows:run-settled`,
 `platform:workflows:human-requested` and `platform:workflows:human-responded`.
 

@@ -87,8 +87,10 @@ agent capabilities), `budget?` (same shape as workflow budget), `permissions?` (
 deny?: string[] }` — only narrows or grants explicitly), `stallMs?` (1_000..3_600_000).
 Each agent step is a root run in a hidden workflow thread (`threads.kind='workflow'`). Its
 permissions are the intersection of the initiator/agent/definition policies. The workflow tool
-policy removes workflow/orchestration/delegation packs, the `agents` group, `ask_user`, `map` and
-`wait` from agent steps; human input only comes from `human` nodes. Output is validated locally
+policy removes the `workflows` pack, `ask_user`, `map` and `wait` from agent steps; delegation
+tools remain available when the agent has them and the node `tools` field can narrow the set. Human
+input only comes from `human` nodes. The step waits for spawned subagents and exit-reporting
+background jobs before completing. Output is validated locally
 against `outputSchema`; invalid output is repaired up to **5** attempts (`schema_repair_exhausted`),
 never silently accepted. Stall watchdog restarts up to **5** times.
 

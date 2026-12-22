@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
-import { edge, endNode, makeSpec, startNode, WORKFLOW_ID } from './workflow-spec.fixtures.ts';
+import { agentState } from './workflow-runtime.step-fakes.ts';
+import {
+  AGENT_ID,
+  edge,
+  endNode,
+  makeSpec,
+  startNode,
+  WORKFLOW_ID,
+} from './workflow-spec.fixtures.ts';
 
 describe('workflow containers', () => {
   test('parallel collect-null preserves declaration order and reports null for failed branch', async () => {
@@ -118,6 +126,85 @@ describe('workflow containers', () => {
     expect((await h.run(run.id)).outputs).toEqual({
       iterations: [{ iteration: 1 }, { iteration: 2 }],
     });
+  });
+
+  test('nested loop iteration end does not complete an enclosing foreach item while loop is active', async () => {
+    const h = createRuntimeHarness();
+    h.agents.add('org-1', AGENT_ID, 'writer');
+    let childCount = 0;
+    const children: Array<{ pathKey: string; runId: string }> = [];
+    h.agentSteps.onStart = (request) => {
+      childCount += 1;
+      const runId = `child-${childCount}`;
+      children.push({ pathKey: request.stepPathKey, runId });
+      return agentState('running', { runId, threadId: `thread-${childCount}`, output: null });
+    };
+    const loopBody = makeSpec({
+      nodes: [
+        startNode(),
+        { id: 'writer', type: 'agent', agentId: AGENT_ID, prompt: 'write {{ item }}' },
+        { id: 'loop_gate', type: 'transform', code: 'return { approved: false };' },
+        endNode('end', { approved: '{{ steps.loop_gate.output.approved }}' }),
+      ],
+      edges: [edge('start', 'writer'), edge('writer', 'loop_gate'), edge('loop_gate', 'end')],
+    });
+    const waveBody = makeSpec({
+      nodes: [
+        startNode(),
+        {
+          id: 'writing',
+          type: 'loop',
+          body: loopBody.graph,
+          until: 'steps.loop_gate.output.approved === true',
+          maxIterations: 3,
+          errorMode: 'fail-fast',
+        },
+        endNode('end', { iterations: '{{ steps.writing.output.iterations }}' }),
+      ],
+      edges: [edge('start', 'writing'), edge('writing', 'end', 'done')],
+    });
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        {
+          id: 'waves',
+          type: 'foreach',
+          items: '["poland","lithuania"]',
+          body: waveBody.graph,
+          maxItems: 10,
+          concurrency: 2,
+          errorMode: 'collect-errors',
+          streaming: false,
+        },
+        endNode('main', { waves: '{{ steps.waves.output }}' }),
+      ],
+      edges: [edge('start', 'waves'), edge('waves', 'main', 'done')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.tick();
+    for (const child of [...children]) {
+      h.agentSteps.setState(
+        child.runId,
+        agentState('completed', {
+          runId: child.runId,
+          threadId: `thread-${child.runId}`,
+          output: { ok: true },
+        }),
+      );
+    }
+    await h.tick();
+    await h.tick();
+    expect((await h.run(run.id)).status).toBe('running');
+    const loopStep = await h.step(run.id, 'root/foreach:waves[0]/loop:writing');
+    expect(loopStep.status).toBe('running');
+    expect(loopStep.settledAt).toBeNull();
+    const iterationOneWriter = await h.step(
+      run.id,
+      'root/foreach:waves[0]/loop:writing[1]/agent:writer',
+    );
+    expect(iterationOneWriter.status).toBe('running');
   });
 
   test('loop exhausts maxIterations and routes exhausted handle', async () => {

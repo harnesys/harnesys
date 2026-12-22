@@ -37,7 +37,7 @@ Hard rules:
 | `tools` | Required allowlist of exact tool names from `tools_catalog`, normally 2-5. The host resolves each name to what grants it. Core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes. |
 | `skills` | Registry skill names to attach (`search_skills` to browse). A name that does not exist does not fail creation; it simply never loads. Before configuring: confirm the skill is installed (visible in the registry) **and** grant it here — installing alone never gives an agent access. |
 | `mcpServers` | MCP server ids; tools arrive only for listed servers and only when named in `tools`. |
-| `model` | `{ provider, model, effort?, generation? }`. Must match the provider catalog (`model not found: provider/model` otherwise). Seeds every `llm:generate`/`control:route` node that has no model; it does not override explicit node models. Omitted: the project default model seeds missing nodes. There is no creator-model inheritance. |
+| `model` | `{ provider, model, effort?, generation? }`. Must match the provider catalog (`model not found: provider/model` otherwise). Seeds every `llm:generate`/`control:route` node that has no model; it does not override explicit node models or the `control:route` `"org-decision"` sentinel. Omitted: the project default model seeds missing nodes. There is no creator-model inheritance. |
 | `budget` | See §4. Omitted: the host stores `{ maxSteps: 50, policy: "ask" }` for a top-level agent; for `agents_create_subagent` the policy is forced to `"error"` (a delegate has no user to answer an `ask`). |
 | `permissions` | Gate map; both create tools accept it, and a permissions change always requires user approval (see §6). |
 | `graph` | Optional custom graph (see §7). Omit for the default ReAct loop. |
@@ -83,10 +83,11 @@ Grant them only to an agent that should **author and/or operate** workflows, and
 - Naming any `workflow_*` tool enables pack `workflows` automatically (source `pack:workflows` in
   `tools_catalog`). Prefer the 5-8 tools the role actually calls; each extra tool costs tokens.
 - An agent used as a **step executor inside a workflow** does not need (and cannot use) any
-  `workflow_*` tool: workflow agent steps always have pack `workflows`, the `agents` group,
-  delegation (`agents_spawn`/`handoff`/`status`/`send`/`stop`), `ask_user`, `map` and `wait` removed
-  by the workflow step tool policy (`WORKFLOW_STEP_TOOL_POLICY`), even when granted. Human input in
-  a workflow comes only from a `human` node; do not grant workflow tools to executor agents.
+  `workflow_*` tool: workflow agent steps always have pack `workflows`, `ask_user`, `map` and `wait`
+  removed by the workflow step tool policy (`WORKFLOW_STEP_TOOL_POLICY`), even when granted.
+  Delegation tools (`agents_spawn` and related `agents` tools) stay available when the agent has
+  them; narrow them per node with the workflow node's `tools` field. Human input in a workflow
+  comes only from a `human` node; do not grant workflow tools to executor agents.
 - Triggering a published workflow on a schedule/webhook/event is an automation (`automation_*`,
   `targetKind: "workflow"`), not a `workflow_*` tool; see the `automations` skill.
 
@@ -112,7 +113,7 @@ Call shape: `calls: [{ agentId, input, budget, permissions?, workspace, modeId?,
 
 - `agentId` resolves as exact id, unique id prefix (8+ chars), or name. Unknown or ambiguous fails at call time with the roster listed: `unknown spawn target "X". Available agents: ...`.
 - `input` is required: a plain string (wrapped into one user message) or `{ messages: [{ role: "user", content: "..." }] }`. Anything else is rejected: `input must be a string or { messages: [{ role, content }] }`.
-- `budget` is required per call: `{ maxSteps?, maxTokens?, deadlineMs? }`, at least one limit. It is the child's full quota for the run — independent of the parent's budget and of sibling children; a missing limit is unlimited. `policy` in it is accepted and ignored.
+- `budget` is required per call: `{ maxSteps?, maxTokens?, deadlineMs? }`, at least one limit. It is the child's full quota for the run — independent of the parent's budget and of sibling children; a missing limit is unlimited. `policy` in it is accepted and ignored. `maxTokens` sums every model call's full prompt (system prompt + tool schemas + history, including cache-read tokens) plus output; tool-heavy children can consume tens of thousands of tokens per call, so size it by expected calls × per-call context, not by output text size. Check the settled child's `budget` (`used`/`limit`) and `toolUse.unused` before re-spawning; trim tools and raise the cap rather than repeating the same budget.
 - `permissions` pre-approves gates for this child (see §6). Without a grant, a permission ask pauses the child and appears as an approval card in the owning thread; approve or deny resumes it, deny makes that call skip.
 - `workspace` is required and narrows the child run root: `{kind:"source"|"worktree"|"folder", path, subpath?}` with an absolute path on this run host; inherited and thread locations are rejected. An exact source root resolves to that source; a path inside a source (outside any worktree) resolves to the source plus the relative subpath; a path inside a worktree resolves to the worktree plus the subpath; a path outside every source is a folder and must be an existing directory outside protected roots. The path must be readable by you and never grants more than you have; your primary is not an implicit allow root when an override is used, and container-isolated parents accept only overrides inside their mounted primary/thread directory.
 - `sourcePaths` (optional) narrows which shared source roots the child gets, by absolute path on this run host; by default it inherits all of them with your access levels, and the child's own agent record can clip these grants, never add to them. A path inside a source resolves to that source root; a worktree path fails with `SOURCE_PATH_IS_WORKTREE`, an unknown path with `SOURCE_PATH_NOT_FOUND`, a path outside your sources with `spawn_sources_denied` (never silently dropped). `sourceLevels` maps those same absolute paths to `read`|`edit` and may only lower your level (higher fails `spawn_source_level_denied`); keys must be shared sources and, when `sourcePaths` is given, listed there.
@@ -186,7 +187,7 @@ The default graph the host stores when `graph` is omitted (you rarely need to wr
 }
 ```
 
-Write a custom graph only for shapes the loop cannot express (forced pipelines, fixed tool calls, conditional exits). Node types: `core:start`, `core:end` (optional `output` expr), `llm:generate` (`prompt`, optional `messages` as `$state.*`, required `model`, `tools`, `output` JSON schema), `control:route` (routes plus required `model`; no Auto mode), `tool:call` (fixed `name`+`args` XOR batch `calls`+`concurrency`, optional `approve`), `control:assign` (`patch`), `control:goto`, `control:spawn`, `control:map`, `control:handoff`, `control:wait`, `control:interrupt`, `control:yield`. A `control:map` body is text-only: it runs one model call per item with no tool registry, so keep the body to `llm:generate` (set `tools: []`) plus `control:yield`; a tool call fails that item.
+Write a custom graph only for shapes the loop cannot express (forced pipelines, fixed tool calls, conditional exits). Node types: `core:start`, `core:end` (optional `output` expr), `llm:generate` (`prompt`, optional `messages` as `$state.*`, required `model`, `tools`, `output` JSON schema), `control:route` (routes; `model` is a model ref or `"org-decision"` for the org System One decision model, optional `onError: "default"` to skip routing via the default edge when the route model is unavailable or fails), `tool:call` (fixed `name`+`args` XOR batch `calls`+`concurrency`, optional `approve`), `control:assign` (`patch`), `control:goto`, `control:spawn`, `control:map`, `control:handoff`, `control:wait`, `control:interrupt`, `control:yield`. A `control:map` body is text-only: it runs one model call per item with no tool registry, so keep the body to `llm:generate` (set `tools: []`) plus `control:yield`; a tool call fails that item.
 
 Validation you must satisfy (errors otherwise):
 

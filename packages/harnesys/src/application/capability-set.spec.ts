@@ -569,15 +569,13 @@ describe('boundaries tool reasons', () => {
 });
 
 describe('workflow agent step tool policy', () => {
-  test('removes workflow/orchestration/delegation packs, agents group and ask_user without sandbox', () => {
+  test('keeps delegation tools and removes workflow and interactive tools without sandbox', () => {
     const workflowTool = { ...toolOf('workflow_run'), group: 'workflows' };
-    const orchestrationTool = { ...toolOf('orchestrate'), group: 'orchestration' };
     const agentTool = { ...toolOf('agents_spawn'), group: 'agents' };
     const askUser = { ...toolOf('ask_user'), group: 'control', interactive: true };
     const normal = { ...toolOf('read_file'), group: 'files' };
     const def = defWith({
       workflows: true,
-      orchestration: true,
       agents: true,
       files: true,
       core: true,
@@ -585,7 +583,6 @@ describe('workflow agent step tool policy', () => {
     const set = resolveCapabilitySet(def, {
       registrations: [
         packOfTools('workflows', [workflowTool]),
-        packOfTools('orchestration', [orchestrationTool]),
         packOfTools('agents', [agentTool]),
         packOfTools('files', [normal]),
         packOfTools('core', [askUser]),
@@ -595,16 +592,14 @@ describe('workflow agent step tool policy', () => {
       makeLoadTools: () => toolOf('load_tools'),
       toolPolicy: WORKFLOW_STEP_TOOL_POLICY,
       discoverTool: (name) =>
-        [workflowTool, orchestrationTool, agentTool, askUser, normal].find(
-          (entry) => entry.name === name,
-        ),
+        [workflowTool, agentTool, askUser, normal].find((entry) => entry.name === name),
     });
     expect(set.registry.has('workflow_run')).toBe(false);
-    expect(set.registry.has('orchestrate')).toBe(false);
-    expect(set.registry.has('agents_spawn')).toBe(false);
+    expect(set.registry.has('agents_spawn')).toBe(true);
     expect(set.registry.has('ask_user')).toBe(false);
     expect(set.registry.has('read_file')).toBe(true);
     expect(set.discoverTool?.('workflow_run')).toBeUndefined();
+    expect(set.discoverTool?.('agents_spawn')?.name).toBe('agents_spawn');
     expect(set.discoverTool?.('read_file')?.name).toBe('read_file');
   });
 });

@@ -70,17 +70,11 @@ export interface CapabilityToolPolicy {
 }
 
 export const WORKFLOW_STEP_TOOL_POLICY: CapabilityToolPolicy = {
-  denyPacks: ['workflows', 'orchestration', 'delegation'],
-  denyGroups: ['agents'],
+  denyPacks: ['workflows'],
   denyTools: [
     'ask_user',
     'map',
     'wait',
-    'agents_spawn',
-    'agents_handoff',
-    'agents_status',
-    'agents_send',
-    'agents_stop',
     'workflow_list',
     'workflow_get',
     'workflow_create',
