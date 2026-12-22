@@ -86,7 +86,7 @@ import {
   collectPlanNodeTypes,
   droppedControlQueueNote,
 } from './graph-agent-controls.ts';
-import { isSkippedEntry, matchOutgoing } from './graph-edges.ts';
+import { isSkippedEntry, matchOutgoingEdge } from './graph-edges.ts';
 import { type HandoffNodeSpec, prepareHandoff } from './graph-handoff.ts';
 import {
   applyReducer,
@@ -692,6 +692,42 @@ function routeUnresolvedError(context: RouteUnresolvedContext): Error {
   const tail = routeUnresolvedTail(context.reason, context.minConfidence);
   return Object.assign(new Error(`${head} ${tail}`), { code: 'route_unresolved' });
 }
+interface GraphTraceCompletionInput {
+  node: Node;
+  nodeId: string;
+  durationMs: number;
+  output: unknown;
+  model: string | undefined;
+  status?: 'ok' | 'waiting';
+}
+function graphTraceCompletedPayload(input: GraphTraceCompletionInput): Record<string, unknown> {
+  const { node, nodeId, durationMs, output, model, status = 'ok' } = input;
+  const payload: Record<string, unknown> = {
+    phase: 'node.completed',
+    nodeId,
+    nodeType: node.type,
+    status,
+    durationMs,
+  };
+  if (model !== undefined) {
+    payload.model = model;
+  }
+  if (node.type === 'control:route') {
+    const out = output && typeof output === 'object' ? (output as Record<string, unknown>) : {};
+    payload.route = typeof out.route === 'string' ? out.route : null;
+    if (typeof out.confidence === 'number') {
+      payload.confidence = out.confidence;
+    }
+    if (out.fallback === true) {
+      payload.fallback = true;
+      const err = out.error as Record<string, unknown> | undefined;
+      if (typeof err?.message === 'string') {
+        payload.error = err.message;
+      }
+    }
+  }
+  return payload;
+}
 export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   let agent = opts.agent;
   let plan = opts.plan;
@@ -749,6 +785,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   }
   let entryPending = false;
   let entryResumeActive = false;
+  const traceOn = opts.agent.observability?.graphTrace === true && opts.mapContext === undefined;
+  let traceStartedAt = 0;
+  let traceModel: string | undefined;
   let compactionNote: LlmNote | undefined;
   let pressureNoted = false;
   const compactionGuard: CompactionGuard = { consecutiveFailures: 0, completedSteps: [] };
@@ -1125,20 +1164,28 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           });
         }
         const edgeSlots = graphSlots(opts, st, input, output);
-        let nxt: string | undefined;
+        let matched: ReturnType<typeof matchOutgoingEdge>;
         try {
-          nxt = matchOutgoing(plan.edgesByFrom.get(cur) ?? [], edgeSlots);
+          matched = matchOutgoingEdge(plan.edgesByFrom.get(cur) ?? [], edgeSlots);
         } catch (err) {
           const e = await commit('failed', 'run.failed');
           yield e;
           throw err;
         }
-        if (!nxt) {
+        if (!matched) {
           const e = await commit('failed', 'run.failed');
           yield e;
           throw Object.assign(new Error('no_matching_edge'), { code: 'no_matching_edge' });
         }
-        cur = nxt;
+        if (traceOn) {
+          yield await commit('running', 'graph.trace', 'recorded', {
+            phase: 'edge',
+            fromNodeId: cur,
+            toNodeId: matched.to,
+            ...(matched.when !== undefined ? { when: matched.when } : {}),
+          });
+        }
+        cur = matched.to;
         delete st.$resume;
         nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
         steps += 1;
@@ -1152,6 +1199,15 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         }
         continue;
       }
+    }
+    if (traceOn) {
+      traceStartedAt = Date.now();
+      traceModel = undefined;
+      yield await commit('running', 'graph.trace', 'recorded', {
+        phase: 'node.started',
+        nodeId: cur,
+        nodeType: node.type,
+      });
     }
     await emitHook(hooks, 'NodeStart', { node: { id: cur, type: node.type } });
     if (node.type === 'core:start') {
@@ -1347,6 +1403,20 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               text: unknown;
             }
           ).text,
+        );
+      }
+      if (traceOn) {
+        yield await commit(
+          'running',
+          'graph.trace',
+          'recorded',
+          graphTraceCompletedPayload({
+            node,
+            nodeId: cur,
+            durationMs: Date.now() - traceStartedAt,
+            output,
+            model: traceModel,
+          }),
         );
       }
       const e = await commit(
@@ -2189,6 +2259,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         };
       } else {
         const modelKind = binding.model.kind ?? 'chat';
+        traceModel = binding.model.name;
         await commit('running', 'model.requested', 'recorded', {
           model: binding.model.name,
           ...(binding.model.id ? { modelId: binding.model.id } : {}),
@@ -2375,6 +2446,26 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         yield ev;
         throw Object.assign(new Error('goto_target_missing'), { code: 'goto_target_missing' });
       }
+      if (traceOn) {
+        yield await commit(
+          'running',
+          'graph.trace',
+          'recorded',
+          graphTraceCompletedPayload({
+            node,
+            nodeId: cur,
+            durationMs: Date.now() - traceStartedAt,
+            output,
+            model: traceModel,
+          }),
+        );
+        yield await commit('running', 'graph.trace', 'recorded', {
+          phase: 'edge',
+          fromNodeId: cur,
+          toNodeId: tgt,
+          jump: true,
+        });
+      }
       cur = tgt;
       nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
       steps += 1;
@@ -2422,6 +2513,21 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       };
       await opts.state.commit(snap, [ev], { kind: 'recorded', sequence: seq });
       yield ev;
+      if (traceOn) {
+        yield await commit(
+          'running',
+          'graph.trace',
+          'recorded',
+          graphTraceCompletedPayload({
+            node,
+            nodeId: cur,
+            durationMs: Date.now() - traceStartedAt,
+            output,
+            model: traceModel,
+            status: 'waiting',
+          }),
+        );
+      }
       break;
     } else if (node.type === 'control:spawn') {
       const attempted = Array.isArray(st[STATE_SPAWN_STARTED_KEY])
@@ -2579,6 +2685,26 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         'Thread handed off to you. You own the conversation from here.',
       );
       yield await commit('running', 'node.completed');
+      if (traceOn) {
+        yield await commit(
+          'running',
+          'graph.trace',
+          'recorded',
+          graphTraceCompletedPayload({
+            node,
+            nodeId: cur,
+            durationMs: Date.now() - traceStartedAt,
+            output,
+            model: traceModel,
+          }),
+        );
+        yield await commit('running', 'graph.trace', 'recorded', {
+          phase: 'edge',
+          fromNodeId: cur,
+          toNodeId: prepared.startNodeId,
+          jump: true,
+        });
+      }
       cur = prepared.startNodeId;
       nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
       steps += 1;
@@ -2716,6 +2842,21 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       };
       await opts.state.commit(snap, [ev], { kind: 'recorded', sequence: seq });
       yield ev;
+      if (traceOn) {
+        yield await commit(
+          'running',
+          'graph.trace',
+          'recorded',
+          graphTraceCompletedPayload({
+            node,
+            nodeId: cur,
+            durationMs: Date.now() - traceStartedAt,
+            output,
+            model: traceModel,
+            status: 'waiting',
+          }),
+        );
+      }
       break;
     } else if (node.type === 'control:yield') {
       const e = await commit('failed', 'run.failed', 'recorded', {
@@ -2733,6 +2874,20 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       throw Object.assign(new Error(`unsupported node type: ${node.type}`), {
         code: 'node_unsupported',
       });
+    }
+    if (traceOn) {
+      yield await commit(
+        'running',
+        'graph.trace',
+        'recorded',
+        graphTraceCompletedPayload({
+          node,
+          nodeId: cur,
+          durationMs: Date.now() - traceStartedAt,
+          output,
+          model: traceModel,
+        }),
+      );
     }
     nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
     steps += 1;
@@ -2793,20 +2948,28 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       break;
     }
     const edgeSlots = graphSlots(opts, st, input, output);
-    let nxt: string | undefined;
+    let matched: ReturnType<typeof matchOutgoingEdge>;
     try {
-      nxt = matchOutgoing(plan.edgesByFrom.get(cur) ?? [], edgeSlots);
+      matched = matchOutgoingEdge(plan.edgesByFrom.get(cur) ?? [], edgeSlots);
     } catch (err) {
       const e = await commit('failed', 'run.failed');
       yield e;
       throw err;
     }
-    if (!nxt) {
+    if (!matched) {
       const e = await commit('failed', 'run.failed');
       yield e;
       throw Object.assign(new Error('no_matching_edge'), { code: 'no_matching_edge' });
     }
-    cur = nxt;
+    if (traceOn) {
+      yield await commit('running', 'graph.trace', 'recorded', {
+        phase: 'edge',
+        fromNodeId: cur,
+        toNodeId: matched.to,
+        ...(matched.when !== undefined ? { when: matched.when } : {}),
+      });
+    }
+    cur = matched.to;
     delete st.$resume;
   }
 }

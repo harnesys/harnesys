@@ -119,6 +119,7 @@ export const EVENT_TYPES = {
   NODE_STARTED: 'node.started',
   NODE_COMPLETED: 'node.completed',
   NODE_FAILED: 'node.failed',
+  GRAPH_TRACE: 'graph.trace',
   STATE_COMMITTED: 'state.committed',
   USER_MESSAGE: 'user.message',
   CONTEXT: 'context.event',

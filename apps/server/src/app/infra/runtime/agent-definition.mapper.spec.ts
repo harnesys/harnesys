@@ -278,3 +278,19 @@ describe('toAgentDefinition compaction', () => {
     expect(warnings).toHaveLength(0);
   });
 });
+
+describe('observability config', () => {
+  test('maps graphTrace and rawRequests from observabilityJson', () => {
+    const def = toAgentDefinition(
+      recordOf({ observabilityJson: { graphTrace: true, rawRequests: 'meta' } }),
+    );
+    expect(def.observability).toEqual({ graphTrace: true, rawRequests: 'meta' });
+  });
+
+  test('drops graphTrace when it is not enabled', () => {
+    expect(
+      toAgentDefinition(recordOf({ observabilityJson: { graphTrace: false } })).observability,
+    ).toBeUndefined();
+    expect(toAgentDefinition(recordOf({})).observability).toBeUndefined();
+  });
+});

@@ -6,11 +6,14 @@ import type { RequestPlan } from './llm-plan.ts';
 import type { ModelUsage } from './model-usage.ts';
 import type { ContextSessionEvent, SessionEventScope } from './session-event-types.ts';
 import type { AgentSessionEvents } from './session-events-agent.ts';
+import type { GraphTraceSessionEvent } from './session-events-graph-trace.ts';
+import type { MemorySessionEvent } from './session-events-memory.ts';
 import type { SideEffect } from './tools.ts';
 
 export type { ModelUsage } from './model-usage.ts';
 export type { SessionEventScope, SessionEventType } from './session-event-types.ts';
 export type { AgentSessionEvents } from './session-events-agent.ts';
+export type { GraphTraceSessionEvent } from './session-events-graph-trace.ts';
 
 export type SessionEvent = SessionEventScope &
   (
@@ -253,6 +256,8 @@ export type SessionEvent = SessionEventScope &
         runId?: string;
       }
     | AgentSessionEvents
+    | GraphTraceSessionEvent
+    | MemorySessionEvent
     | {
         type: 'map.started';
         nodeId: string;
@@ -331,19 +336,6 @@ export type SessionEvent = SessionEventScope &
           activeClaims: number;
         }>;
         summary: string;
-        seq?: number;
-        runId?: string;
-      }
-    | {
-        type: 'memory';
-        subtype: 'memory.consolidated' | 'memory.superseded' | 'memory.reflected';
-        added?: number;
-        updated?: number;
-        superseded?: number;
-        skipped?: number;
-        facts?: Array<{ factId: string; action: 'added' | 'updated'; text: string }>;
-        factId?: string;
-        supersededById?: string;
         seq?: number;
         runId?: string;
       }

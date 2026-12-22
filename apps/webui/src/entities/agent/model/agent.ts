@@ -61,6 +61,8 @@ export interface Agent {
   executionProfileId: string | null;
   modes: AgentMode[];
   maxConcurrentRuns?: number | null;
+  /** Debug: agent config records graph.trace events for graph runs. */
+  graphTrace?: boolean;
   createdAt: string;
   updatedAt: string;
   status: AgentStatus;

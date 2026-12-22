@@ -108,14 +108,18 @@ const RAW_REQUEST_MODES = new Set(['meta', 'full', 'off']);
 function observabilityFromConfig(config: Record<string, unknown>): AgentObservability | undefined {
   const raw =
     config.observabilityJson !== undefined ? config.observabilityJson : config.observability;
-  if (!raw || typeof raw !== 'object') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return undefined;
   }
-  const mode = (raw as Record<string, unknown>).rawRequests;
-  if (typeof mode !== 'string' || !RAW_REQUEST_MODES.has(mode)) {
-    return undefined;
+  const rec = raw as Record<string, unknown>;
+  const out: AgentObservability = {};
+  if (typeof rec.rawRequests === 'string' && RAW_REQUEST_MODES.has(rec.rawRequests)) {
+    out.rawRequests = rec.rawRequests as RawRequestMode;
   }
-  return { rawRequests: mode as RawRequestMode };
+  if (rec.graphTrace === true) {
+    out.graphTrace = true;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function graphFromConfig(config: Record<string, unknown>): AgentGraph {

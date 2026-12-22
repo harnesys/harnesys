@@ -74,6 +74,8 @@ export interface ToolOutputSettings {
 export type RawRequestMode = 'meta' | 'full' | 'off';
 export interface AgentObservability {
   rawRequests?: RawRequestMode;
+  /** Debug: emit `graph.trace` events for graph node transitions and route decisions. */
+  graphTrace?: boolean;
 }
 export type AgentNodes = Record<string, Node>;
 export type AgentEdges = Edge[];

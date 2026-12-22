@@ -2,6 +2,7 @@ import type { Agent } from '@/entities/agent';
 import { alert } from '@/shared/services/overlay';
 
 export { openAgentConfigDialog } from '../ui/agent-config-dialog';
+export { openAgentGraphEditorDialog } from '../ui/agent-graph-editor-dialog';
 export function confirmDeleteAgent(agent: Agent) {
   return alert.confirm({
     title: `Delete ${agent.name}?`,

@@ -599,6 +599,43 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
     }
     return { type: 'agent.handoff', agentId };
   }
+  if (t === EVENT_TYPES.GRAPH_TRACE) {
+    const m = ev.metadata as Record<string, unknown> | undefined;
+    const phase = m?.phase;
+    if (phase !== 'node.started' && phase !== 'node.completed' && phase !== 'edge') {
+      return null;
+    }
+    const rawStatus = m?.status;
+    let status: 'ok' | 'waiting' | 'error' | 'skipped' | undefined;
+    if (rawStatus === 'waiting' || rawStatus === 'error' || rawStatus === 'skipped') {
+      status = rawStatus;
+    } else if (phase === 'node.completed') {
+      status = 'ok';
+    }
+    let route: string | null | undefined;
+    if (m?.route === null) {
+      route = null;
+    } else if (typeof m?.route === 'string') {
+      route = m.route;
+    }
+    return {
+      type: 'graph.trace',
+      phase,
+      ...(typeof m?.nodeId === 'string' ? { nodeId: m.nodeId } : {}),
+      ...(typeof m?.nodeType === 'string' ? { nodeType: m.nodeType } : {}),
+      ...(typeof m?.fromNodeId === 'string' ? { fromNodeId: m.fromNodeId } : {}),
+      ...(typeof m?.toNodeId === 'string' ? { toNodeId: m.toNodeId } : {}),
+      ...(typeof m?.when === 'string' ? { when: m.when } : {}),
+      ...(m?.jump === true ? { jump: true } : {}),
+      ...(route !== undefined ? { route } : {}),
+      ...(typeof m?.confidence === 'number' ? { confidence: m.confidence } : {}),
+      ...(m?.fallback === true ? { fallback: true } : {}),
+      ...(typeof m?.model === 'string' ? { model: m.model } : {}),
+      ...(status !== undefined ? { status } : {}),
+      ...(typeof m?.durationMs === 'number' ? { durationMs: m.durationMs } : {}),
+      ...(typeof m?.error === 'string' ? { error: m.error } : {}),
+    };
+  }
   if (t === 'agent.spawned' || t === 'agent.completed' || t === 'agent.failed') {
     const m = ev.metadata as Record<string, unknown> | undefined;
     const agentId = typeof m?.agentId === 'string' ? m.agentId : ev.agentId;

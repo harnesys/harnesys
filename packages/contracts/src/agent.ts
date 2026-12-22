@@ -9,6 +9,8 @@ import { PresetIdSchema } from './preset-id.ts';
 import { WorkspaceRefSchema } from './workspace-ref.ts';
 
 const COMPACTION_CONFIG_KEYS = ['compaction', 'compactionJson'] as const;
+const OBSERVABILITY_CONFIG_KEYS = ['observability', 'observabilityJson'] as const;
+const RAW_REQUEST_MODES = ['meta', 'full', 'off'] as const;
 
 export const AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY = 'maxConcurrentRuns';
 
@@ -75,9 +77,45 @@ function validateAvatarConfig(config: Record<string, unknown>, ctx: z.Refinement
   }
 }
 
+function validateObservabilityConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  for (const key of OBSERVABILITY_CONFIG_KEYS) {
+    const raw = config[key];
+    if (raw === undefined || raw === null) {
+      continue;
+    }
+    if (typeof raw !== 'object' || Array.isArray(raw)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key],
+        message: `${key} must be an object`,
+      });
+      continue;
+    }
+    const rec = raw as Record<string, unknown>;
+    if (rec.graphTrace !== undefined && typeof rec.graphTrace !== 'boolean') {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key, 'graphTrace'],
+        message: 'graphTrace must be a boolean',
+      });
+    }
+    if (
+      rec.rawRequests !== undefined &&
+      rec.rawRequests !== null &&
+      !(RAW_REQUEST_MODES as readonly unknown[]).includes(rec.rawRequests)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key, 'rawRequests'],
+        message: `rawRequests must be one of: ${RAW_REQUEST_MODES.join(', ')}`,
+      });
+    }
+  }
+}
 function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
   validateForbiddenConfigKeys(config, ctx);
   validateAvatarConfig(config, ctx);
+  validateObservabilityConfig(config, ctx);
   for (const key of COMPACTION_CONFIG_KEYS) {
     const raw = config[key];
     if (raw === undefined || raw === null) {

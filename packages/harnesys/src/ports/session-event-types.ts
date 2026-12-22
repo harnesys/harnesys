@@ -36,6 +36,7 @@ export type SessionEventType =
   | 'wait.started'
   | 'wait.resumed'
   | 'placement.decided'
+  | 'graph.trace'
   | 'hook'
   | 'memory';
 

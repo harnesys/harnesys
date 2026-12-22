@@ -118,6 +118,7 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     ...(typeof config.maxConcurrentRuns === 'number'
       ? { maxConcurrentRuns: config.maxConcurrentRuns }
       : {}),
+    ...(graphTraceFromConfig(config) ? { graphTrace: true } : {}),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     status: 'idle',
@@ -125,6 +126,15 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     currentTask: record.primaryModel ? 'Ready.' : 'Set a graph model to chat.',
     lastActiveAt: new Date().toISOString(),
   };
+}
+
+function graphTraceFromConfig(config: Record<string, unknown>): boolean {
+  const raw =
+    config.observabilityJson !== undefined ? config.observabilityJson : config.observability;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return false;
+  }
+  return (raw as Record<string, unknown>).graphTrace === true;
 }
 
 function parseModes(modes: unknown): AgentMode[] {

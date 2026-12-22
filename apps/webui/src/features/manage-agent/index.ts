@@ -4,6 +4,7 @@ export {
   confirmDeleteAgent,
   confirmSwitchModel,
   openAgentConfigDialog,
+  openAgentGraphEditorDialog,
 } from './model/agent-dialogs';
 export {
   type AgentFieldsInput,
@@ -21,6 +22,11 @@ export type {
 } from './model/agent-graph-document';
 export { defaultReactGraph, fromFlow, harnesysGraphOf, toFlow } from './model/agent-graph-document';
 export {
+  GRAPH_NODE_HEIGHT,
+  GRAPH_NODE_WIDTH,
+  layoutGraph,
+} from './model/agent-graph-layout';
+export {
   modelIdOfRef,
   refOfModelId,
   withModelRef,
@@ -37,10 +43,15 @@ export { deleteAgent } from './model/delete-agent';
 export type { ModelGroup, ModelOption } from './model/model-groups';
 export { modelGroups, modelOptions } from './model/model-groups';
 export { modelSummary } from './model/model-summary';
-export { updateAgent, updateAgentCapabilities, updateAgentGraph } from './model/update-agent';
+export {
+  updateAgent,
+  updateAgentCapabilities,
+  updateAgentGraph,
+  updateAgentGraphTrace,
+} from './model/update-agent';
 export { AgentContextFields } from './ui/agent-context-fields';
 export { AgentEffortField, AgentGenerationFields } from './ui/agent-generation-fields';
-export { graphTypeIcon } from './ui/agent-graph-appearance';
+export { graphTypeIcon, graphTypeTint } from './ui/agent-graph-appearance';
 export type { AgentGraphPaneProps } from './ui/agent-graph-pane';
 export { AgentGraphPane } from './ui/agent-graph-pane';
 export { ToolSetControl } from './ui/agent-graph-tools-field';

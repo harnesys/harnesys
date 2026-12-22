@@ -59,6 +59,29 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
   }));
 }
 
+export async function updateAgentGraphTrace(orgId: string, agentId: string, enabled: boolean) {
+  const existing = await getOrgAgent(orgId, agentId);
+  const config = { ...(existing.config ?? {}) };
+  const current =
+    config.observabilityJson !== undefined ? config.observabilityJson : config.observability;
+  const next: Record<string, unknown> =
+    current && typeof current === 'object' && !Array.isArray(current)
+      ? { ...(current as Record<string, unknown>) }
+      : {};
+  if (enabled) {
+    next.graphTrace = true;
+  } else {
+    delete next.graphTrace;
+  }
+  if (Object.keys(next).length > 0) {
+    config.observabilityJson = next;
+  } else {
+    delete config.observabilityJson;
+  }
+  const record = await updateAgentInOrg(orgId, agentId, { config });
+  useAgentStore.getState().upsert(toClientAgentFromPublic(record));
+}
+
 export async function updateAgentGraph(orgId: string, agentId: string, graph: AgentGraph) {
   const existing = await getOrgAgent(orgId, agentId);
   const record = await updateAgentInOrg(orgId, agentId, {

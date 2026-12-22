@@ -65,7 +65,12 @@ export function runProcess(fold: RunFold, ev: SessionEvent, index: number): void
     closeRun(fold, failed, cancelled ? 'run.cancelled' : (ev.type as FeedRunTerminal));
     return;
   }
-  if (ev.type === 'model.retry' || ev.type === 'model.throttle' || ev.type === 'context') {
+  if (
+    ev.type === 'model.retry' ||
+    ev.type === 'model.throttle' ||
+    ev.type === 'context' ||
+    ev.type === 'graph.trace'
+  ) {
     return;
   }
   let run = fold.current;

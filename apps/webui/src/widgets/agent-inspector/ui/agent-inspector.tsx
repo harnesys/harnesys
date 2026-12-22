@@ -5,6 +5,7 @@ import {
   type LucideIcon,
   ScanSearchIcon,
   Settings2Icon,
+  WorkflowIcon,
 } from 'lucide-react';
 import { useSessionStore } from '@/entities/session';
 import {
@@ -20,6 +21,7 @@ import { ScrollArea } from '@/shared/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
 import { FilesPane } from './files-pane';
+import { GraphTracePane } from './graph-trace-pane';
 import { InspectorPane } from './inspector-pane';
 import { InspectorSummary } from './inspector-summary';
 import { MemoryPane } from './memory-pane';
@@ -30,6 +32,7 @@ const TABS: ReadonlyArray<{ value: InspectorTab; label: string; icon: LucideIcon
   { value: 'files', label: 'Files', icon: FolderIcon },
   { value: 'memory', label: 'Memory', icon: BrainIcon },
   { value: 'requests', label: 'Requests', icon: ArrowLeftRightIcon },
+  { value: 'graph', label: 'Graph trace', icon: WorkflowIcon },
 ];
 const THREAD_SETTINGS_TAB: { value: InspectorTab; label: string; icon: LucideIcon } = {
   value: 'settings',
@@ -41,7 +44,11 @@ export function AgentInspector({ width }: { width?: number }) {
   const agent = useSelectedAgent();
   const inspectorTab = useDeskStore((state) => state.inspectorTab);
   const thread = useSelectedThread();
-  const entries = useThreadEvents(thread?.id ?? null).length;
+  const events = useThreadEvents(thread?.id ?? null);
+  const entries = events.reduce(
+    (count, event) => (event.type === 'graph.trace' ? count : count + 1),
+    0,
+  );
   const streaming = useSessionStore(
     (state) => thread !== null && Boolean(state.activeRuns[thread.id]),
   );
@@ -125,6 +132,7 @@ export function AgentInspector({ width }: { width?: number }) {
           {activeTab.value === 'memory' && agent ? <MemoryPane agent={agent} /> : null}
           {activeTab.value === 'requests' ? <RawRequestsPane /> : null}
           {activeTab.value === 'inspector' && agent ? <InspectorPane agent={agent} /> : null}
+          {activeTab.value === 'graph' && agent ? <GraphTracePane agent={agent} /> : null}
           {activeTab.value === 'files' ? <FilesPane /> : null}
         </div>
       </ScrollArea>

@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type InspectorTab = 'files' | 'inspector' | 'memory' | 'requests' | 'settings';
+export type InspectorTab = 'files' | 'graph' | 'inspector' | 'memory' | 'requests' | 'settings';
 
 interface DeskState {
   inspectorTab: InspectorTab;
