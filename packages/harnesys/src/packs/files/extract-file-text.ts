@@ -1,6 +1,3 @@
-import * as mammoth from 'mammoth';
-import { PDFParse } from 'pdf-parse';
-import * as XLSX from 'xlsx';
 import { DEFAULT_PATH_BLOCKLIST } from '../../adapters/actions/constants.ts';
 import { yieldToEventLoop } from '../../adapters/actions/event-loop.ts';
 import { fileAccessGate, resolveFileTargetAsync } from '../../adapters/actions/file-guard.ts';
@@ -9,6 +6,7 @@ import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { LARGE_CSV_CHARS, largeCsvRows } from './csv-records.ts';
+import { ensurePdfDomMatrix, ensurePdfWorker } from './pdf-dom-matrix.ts';
 
 const MAX_TEXT_CHARS = 200_000;
 
@@ -115,6 +113,9 @@ async function extractText(format: string, buffer: Buffer): Promise<string> {
 }
 
 async function extractPdf(buffer: Buffer): Promise<string> {
+  ensurePdfDomMatrix();
+  await ensurePdfWorker();
+  const { PDFParse } = await import('pdf-parse');
   const parser = new PDFParse({ data: new Uint8Array(buffer), verbosity: 0 });
   try {
     const result = await parser.getText();
@@ -131,6 +132,7 @@ async function extractPdf(buffer: Buffer): Promise<string> {
 }
 
 async function extractDocx(buffer: Buffer): Promise<string> {
+  const mammoth = await import('mammoth');
   const result = await mammoth.convertToHtml({ buffer });
   const text = htmlTablesToMarkdown(result.value);
   const trimmed = text.trim();
@@ -186,6 +188,7 @@ export function htmlTablesToMarkdown(html: string): string {
 }
 
 async function extractSpreadsheet(buffer: Buffer): Promise<string> {
+  const XLSX = await import('xlsx');
   const workbook = XLSX.read(buffer, { type: 'buffer' });
   await yieldToEventLoop();
   const parts: string[] = [];
@@ -256,6 +259,7 @@ async function extractCsv(buffer: Buffer): Promise<string> {
   if (text !== undefined && text.length >= LARGE_CSV_CHARS) {
     return await toMarkdownTable(await largeCsvRows(text));
   }
+  const XLSX = await import('xlsx');
   const workbook =
     text === undefined
       ? XLSX.read(buffer, { type: 'buffer' })
