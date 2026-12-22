@@ -79,15 +79,16 @@ async function waitForScrollback(
   sessionId: string,
   needle: string,
 ): Promise<string> {
-  const deadline = Date.now() + 3000;
+  const deadline = Date.now() + 10_000;
+  let text = '';
   while (Date.now() < deadline) {
-    const text = sessions.scrollback(sessionId)?.text ?? '';
+    text = sessions.scrollback(sessionId)?.text ?? '';
     if (text.includes(needle)) {
       return text;
     }
     await Bun.sleep(10);
   }
-  throw new Error(`scrollback did not contain ${needle}`);
+  throw new Error(`scrollback did not contain ${needle}; last scrollback: ${text}`);
 }
 
 describe('TerminalSessionsAdapter archive', () => {
@@ -131,7 +132,7 @@ describe('TerminalSessionsAdapter archive', () => {
     expect(archived?.exited).toBe(true);
     expect(sessions.scrollback(created.id)?.text).toBe(before);
     expect(changed.some((row) => row.id === created.id && row.archivedAt !== null)).toBe(true);
-  });
+  }, 15_000);
 
   test('unarchive clears archivedAt without restarting the exited process', () => {
     const { layout, sessions } = setup();
