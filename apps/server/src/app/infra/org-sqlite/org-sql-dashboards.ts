@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS dashboards (
   name TEXT NOT NULL,
   color TEXT,
   icon TEXT,
+  archived_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (org_id, id)
@@ -54,6 +55,7 @@ export function migrateDashboardPresentationColumns(
   for (const column of [
     { name: 'color', ddl: 'TEXT' },
     { name: 'icon', ddl: 'TEXT' },
+    { name: 'archived_at', ddl: 'TEXT' },
   ]) {
     if (!present.has(column.name)) {
       exec(`ALTER TABLE dashboards ADD COLUMN ${column.name} ${column.ddl}`);

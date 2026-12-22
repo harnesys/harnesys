@@ -1,10 +1,10 @@
 export type WorkflowDefinitionArchiveStatus = 'draft' | 'active' | 'archived';
 
 /**
- * Narrow persistence seam for `workflow_archive` while SR-DEF has no archive
- * use-case/repository method. The SQL adapter flips `workflow_definitions.status`;
- * the pack adapter re-reads the definition through `GetWorkflowUseCase` and
- * writes the audit row. Move into the SR-DEF repository/use-case when available.
+ * Narrow persistence seam kept for compatibility. The pack now delegates
+ * archive/restore to `SetWorkflowArchiveUseCase`, which manages status,
+ * `archivedAt`, cascades and audit/events. This adapter also stamps
+ * `archived_at` when called directly.
  */
 export abstract class WorkflowDefinitionArchivePort {
   abstract setStatus(
@@ -12,5 +12,6 @@ export abstract class WorkflowDefinitionArchivePort {
     workflowId: string,
     status: WorkflowDefinitionArchiveStatus,
     updatedAt: string,
+    archivedAt?: string | null,
   ): Promise<void>;
 }

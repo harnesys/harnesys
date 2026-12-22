@@ -64,6 +64,7 @@ export const WorkflowDefinitionSchema = z.object({
   activeVersion: WorkflowVersionSchema.nullable().optional(),
   draft: WorkflowVersionSchema.nullable().optional(),
   createdBy: ActorRefSchema.nullable().optional(),
+  archivedAt: z.string().min(1).nullable().default(null),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
 });
@@ -73,6 +74,7 @@ export const ListWorkflowsQuerySchema = z.object({
   query: z.string().trim().min(1).max(200).optional(),
   tag: z.string().trim().min(1).max(48).optional(),
   status: WorkflowDefinitionStatusSchema.optional(),
+  includeArchived: z.enum(['true', 'false']).optional(),
 });
 export type ListWorkflowsQuery = z.infer<typeof ListWorkflowsQuerySchema>;
 

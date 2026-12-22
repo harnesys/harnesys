@@ -157,7 +157,7 @@ export interface AllThreadsViewInput {
   query: string;
   kindOrder: readonly AllThreadKind[];
   hiddenKinds: readonly AllThreadKind[];
-  showArchived: boolean;
+  archivedView: boolean;
   isArchived?: (thread: Thread) => boolean;
   isActive: (thread: Thread) => boolean;
   displayModes: Readonly<DisplayModes>;
@@ -188,7 +188,8 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
     if (!matchesScopes(thread, input.unitScopes, input.departmentsOf, input.viewerActorId)) {
       return false;
     }
-    if (!input.showArchived && isArchived(thread)) {
+    const archived = isArchived(thread);
+    if (input.archivedView ? !archived : archived) {
       return false;
     }
     if (!matchesThreadTitle(thread, input.query)) {
@@ -200,8 +201,8 @@ export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
     const active = input.isActive(thread);
     return active ? showActive : showInactive;
   });
-  const activeThreads = filtered.filter((thread) => !isArchived(thread));
-  const archivedThreads = filtered.filter(isArchived);
+  const activeThreads = input.archivedView ? [] : filtered;
+  const archivedThreads = input.archivedView ? filtered : [];
   const archivedModes = input.archivedDisplayModes ?? input.displayModes;
   const kindGroups = buildKindGroups(activeThreads, visibleKinds, input, input.displayModes);
   const archivedKindGroups = buildKindGroups(archivedThreads, visibleKinds, input, archivedModes);

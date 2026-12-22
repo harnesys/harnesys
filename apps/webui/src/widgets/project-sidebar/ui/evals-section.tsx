@@ -27,16 +27,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/toast';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useEvalsFilter } from '../model/evals-filter.store';
 import { RowActivityTrailing } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
-import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { EvalThreadsSection } from './eval-threads-section';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
@@ -56,8 +54,6 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
   const [open, setOpen] = useState(false);
   const query = useSectionSearchStore((state) => state.queries.evals);
   const toggleSearch = useSectionSearchStore((state) => state.toggleOpen);
-  const showArchived = useEvalsFilter((state) => state.showArchived);
-  const toggleShowArchived = useEvalsFilter((state) => state.toggleShowArchived);
   if (!orgId) {
     return null;
   }
@@ -120,14 +116,6 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
           <AwardIcon className="size-3" />
           Scorecards
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuSwitchItem
-          checked={showArchived}
-          onCheckedChange={toggleShowArchived}
-          data-testid="evals-show-archived"
-        >
-          Archived
-        </DropdownMenuSwitchItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -212,26 +200,32 @@ export function EvalsSection({
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const showArchived = useEvalsFilter((state) => state.showArchived);
+  const archiveView = useArchiveView((state) => state.view);
+  const archivedView = archiveView === 'archived';
   const benchesExpanded = useEvalsFilter((state) => state.benchesExpanded);
   const toggleBenchesExpanded = useEvalsFilter((state) => state.toggleBenchesExpanded);
   const benchesQuery = useQuery({
-    ...evalBenchesQuery(orgId, { includeArchived: showArchived }),
+    ...evalBenchesQuery(orgId, { includeArchived: archivedView }),
     enabled: Boolean(orgId),
   });
   const query = useSectionSearchStore((state) => state.queries.evals);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const items = benchesQuery.data?.items ?? [];
-  const activeItems = items.filter((bench) => (bench.archivedAt ?? null) === null);
-  const archivedItems = items.filter((bench) => (bench.archivedAt ?? null) !== null);
-  const visible = activeItems.filter((bench) => matchesSectionSearch(query, bench.title));
-  const visibleArchived = archivedItems.filter((bench) => matchesSectionSearch(query, bench.title));
+  const activeItems = items.filter((bench) =>
+    matchesArchiveView('list', (bench.archivedAt ?? null) !== null),
+  );
+  const archivedItems = items.filter((bench) =>
+    matchesArchiveView('archived', (bench.archivedAt ?? null) !== null),
+  );
+  const listedItems = archivedView ? archivedItems : activeItems;
+  const visible = listedItems.filter((bench) => matchesSectionSearch(query, bench.title));
   const toggleArchive = async (bench: EvalBenchSummary) => {
     const archived = (bench.archivedAt ?? null) !== null;
     try {
       const snapshot = await setEvalBenchArchived(orgId, bench.id, !archived);
       queryClient.setQueryData(evalBenchQueryKey(orgId, bench.id), snapshot);
       await queryClient.invalidateQueries({ queryKey: evalBenchesQueryKey(orgId) });
+      void queryClient.invalidateQueries({ queryKey: ['desk', 'threads'] });
     } catch (error) {
       toast.add({
         title: archived ? 'Could not restore eval' : 'Could not archive eval',
@@ -239,6 +233,21 @@ export function EvalsSection({
       });
     }
   };
+  const renderBench = (bench: EvalBenchSummary) => (
+    <EvalBenchRow
+      key={bench.id}
+      bench={bench}
+      selected={location.pathname === studioPath.eval(orgId, bench.id)}
+      onToggleArchive={() => void toggleArchive(bench)}
+      onOpen={() => {
+        if (!orgId) {
+          return;
+        }
+        void navigate(studioPath.eval(orgId, bench.id));
+        onSelectDone();
+      }}
+    />
+  );
 
   let content: ReactNode;
   if (benchesQuery.isError) {
@@ -250,8 +259,15 @@ export function EvalsSection({
         <Skeleton className="h-9 w-full" />
       </div>
     );
-  } else if (items.length === 0) {
-    content = (
+  } else if (listedItems.length === 0) {
+    content = archivedView ? (
+      <SidebarEmpty
+        title="No archived evals"
+        hint="Archived evals are kept here."
+        icon={FlaskConicalIcon}
+        testId="evals-archived-empty"
+      />
+    ) : (
       <SidebarEmpty
         title="No evals yet"
         hint="Compare agents and external runners side by side."
@@ -261,29 +277,12 @@ export function EvalsSection({
         testId="evals-empty"
       />
     );
-  } else {
+  } else if (visible.length === 0) {
     content = (
-      <>
-        {visible.length === 0 && visibleArchived.length === 0 ? (
-          <SectionSearchEmpty onClear={() => setQuery('evals', '')} testId="evals-search-empty" />
-        ) : null}
-        {visible.map((bench) => (
-          <EvalBenchRow
-            key={bench.id}
-            bench={bench}
-            selected={location.pathname === studioPath.eval(orgId, bench.id)}
-            onToggleArchive={() => void toggleArchive(bench)}
-            onOpen={() => {
-              if (!orgId) {
-                return;
-              }
-              void navigate(studioPath.eval(orgId, bench.id));
-              onSelectDone();
-            }}
-          />
-        ))}
-      </>
+      <SectionSearchEmpty onClear={() => setQuery('evals', '')} testId="evals-search-empty" />
     );
+  } else {
+    content = visible.map(renderBench);
   }
 
   return (
@@ -301,35 +300,18 @@ export function EvalsSection({
           onToggle={toggleBenchesExpanded}
           icon={<FlaskConicalIcon />}
           label="Evals"
-          count={activeItems.length > 0 ? activeItems.length : undefined}
+          count={listedItems.length > 0 ? listedItems.length : undefined}
           toggleTestId="evals-benches-toggle"
         />
         {benchesExpanded ? (
           <div className="flex flex-col gap-2">
             <div className="flex flex-col gap-0.5">{content}</div>
-            <ArchivedSidebarSection count={visibleArchived.length} testId="evals-archived-section">
-              {visibleArchived.map((bench) => (
-                <EvalBenchRow
-                  key={bench.id}
-                  bench={bench}
-                  selected={location.pathname === studioPath.eval(orgId, bench.id)}
-                  onToggleArchive={() => void toggleArchive(bench)}
-                  onOpen={() => {
-                    if (!orgId) {
-                      return;
-                    }
-                    void navigate(studioPath.eval(orgId, bench.id));
-                    onSelectDone();
-                  }}
-                />
-              ))}
-            </ArchivedSidebarSection>
           </div>
         ) : null}
       </div>
-      {benchesQuery.isSuccess && items.length > 0 ? (
+      {benchesQuery.isSuccess && (archivedView || listedItems.length > 0) ? (
         <EvalThreadsSection
-          benches={items}
+          benches={archivedView ? items : listedItems}
           activeThreadId={activeThreadId}
           onSelectDone={onSelectDone}
         />

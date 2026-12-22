@@ -7,7 +7,7 @@ import type {
 } from '@harnesys/contracts';
 import { ActorNotFound } from '../../domain/actor/actor.error.ts';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
-import type { ApprovalRecord } from '../../domain/approval/approval.ts';
+import type { ApprovalListFilter, ApprovalRecord } from '../../domain/approval/approval.ts';
 import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import type { ApprovalEligibilitySnapshot } from '../../domain/approval/approval-eligibility.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
@@ -40,6 +40,7 @@ interface VisibleApprovalInput {
   orgId: string;
   actor: ActorRecord;
   status: InboxStatus;
+  archived: boolean;
   limit: number;
   snapshot: ApprovalEligibilitySnapshot;
   cursor?: NotificationCursor;
@@ -57,13 +58,15 @@ export class InboxService {
   async list(input: InboxListInput): Promise<InboxListResponse> {
     const actor = await this.actorOf(input.principal, input.orgId);
     const limit = Math.min(input.query.limit, NOTIFICATION_INBOX_MAX_LIMIT);
+    const archived = input.query.archived === 'true';
     const notificationKind = input.query.kind === 'approval' ? null : input.query.kind;
     const includeNotifications = notificationKind !== null;
     const includeApprovals = input.query.kind === undefined || input.query.kind === 'approval';
     const notifications = includeNotifications
       ? await this.notifications.listForActor(input.orgId, actor.id, {
           limit: limit + 1,
-          unread: input.query.status !== 'history',
+          unread: !archived && input.query.status !== 'history',
+          archived,
           ...(notificationKind === undefined ? {} : { kind: notificationKind }),
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
         })
@@ -76,6 +79,7 @@ export class InboxService {
             orgId: input.orgId,
             actor,
             status: input.query.status,
+            archived,
             limit: limit + 1,
             snapshot: approvalSnapshot,
             ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
@@ -139,6 +143,19 @@ export class InboxService {
     }
   }
 
+  async archiveNotification(
+    principal: Principal,
+    orgId: string,
+    id: string,
+    archived: boolean,
+  ): Promise<void> {
+    const actor = await this.actorOf(principal, orgId);
+    const record = await this.notifications.archiveForActor(orgId, id, actor.id, archived);
+    if (record === null) {
+      throw new NotificationNotFound(id);
+    }
+  }
+
   private async filteredNotificationUnread(
     orgId: string,
     actorId: string,
@@ -156,14 +173,19 @@ export class InboxService {
   }
 
   private async visibleApprovals(input: VisibleApprovalInput): Promise<ApprovalRecord[]> {
+    let filter: ApprovalListFilter;
+    if (input.archived) {
+      filter = { archived: true };
+    } else if (input.status === 'history') {
+      filter = { statuses: ['approved', 'denied', 'cancelled', 'superseded'], archived: false };
+    } else {
+      filter = { status: 'pending', archived: false };
+    }
     return await this.approvals.list({
       orgId: input.orgId,
       actor: input.actor,
       snapshot: input.snapshot,
-      filter:
-        input.status === 'history'
-          ? { statuses: ['approved', 'denied', 'cancelled', 'superseded'] }
-          : { status: 'pending' },
+      filter,
       limit: input.limit,
       ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
     });
@@ -194,6 +216,7 @@ function toInboxItem(record: NotificationRecord): InboxItem {
     readAt: record.readAt,
     deliveredAt: record.deliveredAt,
     createdAt: record.createdAt,
+    archivedAt: record.archivedAt,
     readOnly: record.recipientActorId === null,
   };
 }
@@ -211,6 +234,7 @@ function toApprovalInboxItem(row: ApprovalRecord): InboxItem {
     readAt: null,
     deliveredAt: null,
     createdAt: row.createdAt,
+    archivedAt: row.archivedAt,
     readOnly: false,
   };
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminalIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useProjects } from '@/entities/project';
 import { deskTerminalsKey, useOrgTerminals } from '@/features/desk';
 import { useIdeStore, useOpenNewTerminal, useOpenTerminalTab } from '@/features/ide';
@@ -12,6 +13,8 @@ import {
   isHostTerminalError,
   renameOrgTerminal,
   renameTerminal,
+  setOrgTerminalArchived,
+  setTerminalArchived,
   stopOrgTerminal,
   stopTerminal,
   type TerminalSessionRecord,
@@ -31,6 +34,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
@@ -54,6 +58,13 @@ function showCreateError(error: unknown, openHosts: () => void): void {
 
 function isOrgLevelTerminal(session: TerminalSessionRecord): boolean {
   return session.origin === 'agent' || session.projectId === '';
+}
+
+function isTerminalArchived(session: TerminalSessionRecord): boolean {
+  return (
+    ((session as TerminalSessionRecord & { archivedAt?: string | null }).archivedAt ?? null) !==
+    null
+  );
 }
 
 function TerminalCreateMenuItems({ onCreated }: { onCreated?: () => void }) {
@@ -145,7 +156,9 @@ export function TerminalSectionActions({ onCreated }: { onCreated?: () => void }
     >
       <SectionSearchToggle section="terminal" />
       <DropdownMenuSeparator />
-      <DropdownMenuLabel>New terminal</DropdownMenuLabel>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>New terminal</DropdownMenuLabel>
+      </DropdownMenuGroup>
       <TerminalCreateMenuItems onCreated={onCreated} />
     </SectionMenu>
   );
@@ -161,11 +174,15 @@ export function TerminalSection({
   const openTerminalTab = useOpenTerminalTab();
   const queryClient = useQueryClient();
   const routeOrgId = useOrgId();
-  const sessions = useOrgTerminals();
-  const rows = sessions.map((session) => ({
-    projectId: session.projectId || routeOrgId || '',
-    session,
-  }));
+  const archiveView = useArchiveView((state) => state.view);
+  const archivedView = archiveView === 'archived';
+  const sessions = useOrgTerminals(archivedView);
+  const rows = sessions
+    .filter((session) => matchesArchiveView(archiveView, isTerminalArchived(session)))
+    .map((session) => ({
+      projectId: session.projectId || routeOrgId || '',
+      session,
+    }));
   const query = useSectionSearchStore((state) => state.queries.terminal);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const remove = useMutation({
@@ -212,6 +229,31 @@ export function TerminalSection({
       });
     },
   });
+  const toggleArchive = useMutation({
+    mutationFn: ({
+      projectId,
+      sessionId,
+      orgLevel,
+      archived,
+    }: {
+      projectId: string;
+      sessionId: string;
+      orgLevel: boolean;
+      archived: boolean;
+    }) =>
+      orgLevel
+        ? setOrgTerminalArchived(sessionId, archived)
+        : setTerminalArchived(projectId, sessionId, archived),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: deskTerminalsKey });
+    },
+    onError: (error, variables) => {
+      toast.add({
+        title: variables.archived ? 'Failed to archive terminal' : 'Failed to restore terminal',
+        description: error instanceof Error ? error.message : undefined,
+      });
+    },
+  });
   const rename = useMutation({
     mutationFn: ({
       projectId,
@@ -238,16 +280,19 @@ export function TerminalSection({
   const visibleRows = rows.filter(({ session }) =>
     matchesSectionSearch(query, session.title, session.name),
   );
-  return (
-    <div className="flex flex-col gap-0.5 pb-1 group-data-[collapsible=icon]:hidden">
-      <SectionSearch
-        section="terminal"
-        value={query}
-        onValueChange={(value) => setQuery('terminal', value)}
-        label="Search terminals"
-        testId="terminals-search"
-      />
-      {rows.length === 0 ? (
+  let emptyContent: ReactNode = null;
+  if (rows.length === 0) {
+    if (archivedView) {
+      emptyContent = (
+        <SidebarEmpty
+          title="No archived terminals"
+          hint="Archived terminals are kept here."
+          icon={SquareTerminalIcon}
+          testId="terminals-archived-empty"
+        />
+      );
+    } else {
+      emptyContent = (
         <TerminalCreateMenu
           onCreated={onSelectDone}
           trigger={
@@ -261,7 +306,19 @@ export function TerminalSection({
             />
           }
         />
-      ) : null}
+      );
+    }
+  }
+  return (
+    <div className="flex flex-col gap-0.5 pb-1 group-data-[collapsible=icon]:hidden">
+      <SectionSearch
+        section="terminal"
+        value={query}
+        onValueChange={(value) => setQuery('terminal', value)}
+        label="Search terminals"
+        testId="terminals-search"
+      />
+      {emptyContent}
       {isSearchableQuery(query) && rows.length > 0 && visibleRows.length === 0 ? (
         <SectionSearchEmpty
           onClear={() => setQuery('terminal', '')}
@@ -297,6 +354,15 @@ export function TerminalSection({
               sessionId: session.id,
               orgLevel: isOrgLevelTerminal(session),
               title,
+            })
+          }
+          archived={archivedView}
+          onToggleArchive={() =>
+            toggleArchive.mutate({
+              projectId,
+              sessionId: session.id,
+              orgLevel: isOrgLevelTerminal(session),
+              archived: !archivedView,
             })
           }
         />

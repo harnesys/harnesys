@@ -1,12 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
 import type { TerminalSessionRecord } from '@harnesys/studio-shared';
 import { z } from 'zod';
+import { ArchiveTerminalSessionUseCase } from '../../application/terminal/archive-terminal-session.use-case.ts';
 import { CreateHostTerminalUseCase } from '../../application/terminal/create-host-terminal.use-case.ts';
 import { CreateTerminalSessionUseCase } from '../../application/terminal/create-terminal-session.use-case.ts';
 import { DeleteTerminalSessionUseCase } from '../../application/terminal/delete-terminal-session.use-case.ts';
 import { ListTerminalSessionsUseCase } from '../../application/terminal/list-terminal-sessions.use-case.ts';
 import { RenameTerminalSessionUseCase } from '../../application/terminal/rename-terminal-session.use-case.ts';
 import { StopTerminalSessionUseCase } from '../../application/terminal/stop-terminal-session.use-case.ts';
+import { UnarchiveTerminalSessionUseCase } from '../../application/terminal/unarchive-terminal-session.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
@@ -27,6 +29,11 @@ const RenameTerminalBodySchema = z.object({
 });
 type RenameTerminalBody = z.infer<typeof RenameTerminalBodySchema>;
 
+const ListTerminalsQuerySchema = z.object({
+  includeArchived: z.enum(['true', 'false']).optional(),
+});
+type ListTerminalsQuery = z.infer<typeof ListTerminalsQuerySchema>;
+
 @Controller('orgs/:orgId/sources/:sourceId/terminals')
 export class TerminalsController {
   constructor(
@@ -35,14 +42,20 @@ export class TerminalsController {
     private readonly deleteSession: DeleteTerminalSessionUseCase,
     private readonly renameSession: RenameTerminalSessionUseCase,
     private readonly stopSession: StopTerminalSessionUseCase,
+    private readonly archiveSession: ArchiveTerminalSessionUseCase,
+    private readonly unarchiveSession: UnarchiveTerminalSessionUseCase,
   ) {}
 
   @Get()
   list(
     @Param('orgId') _orgId: string,
     @Param('sourceId') sourceId: string,
+    @Query(ListTerminalsQuerySchema) query: ListTerminalsQuery,
   ): TerminalSessionRecord[] {
-    return this.listSessions.execute({ projectId: sourceId });
+    return this.listSessions.execute({
+      projectId: sourceId,
+      includeArchived: query.includeArchived === 'true',
+    });
   }
 
   @Post()
@@ -53,6 +66,24 @@ export class TerminalsController {
     @SessionPrincipal() principal: Principal,
   ): Promise<TerminalSessionRecord> {
     return this.createSession.execute({ principal, orgId, projectId: sourceId, cwd: body.cwd });
+  }
+
+  @Patch(':sessionId/archive')
+  archive(
+    @Param('orgId') _orgId: string,
+    @Param('sourceId') sourceId: string,
+    @Param('sessionId') sessionId: string,
+  ): TerminalSessionRecord {
+    return this.archiveSession.execute({ projectId: sourceId, sessionId });
+  }
+
+  @Patch(':sessionId/unarchive')
+  unarchive(
+    @Param('orgId') _orgId: string,
+    @Param('sourceId') sourceId: string,
+    @Param('sessionId') sessionId: string,
+  ): TerminalSessionRecord {
+    return this.unarchiveSession.execute({ projectId: sourceId, sessionId });
   }
 
   @Patch(':sessionId')
@@ -94,11 +125,19 @@ export class OrgTerminalsController {
     private readonly deleteSession: DeleteTerminalSessionUseCase,
     private readonly renameSession: RenameTerminalSessionUseCase,
     private readonly stopSession: StopTerminalSessionUseCase,
+    private readonly archiveSession: ArchiveTerminalSessionUseCase,
+    private readonly unarchiveSession: UnarchiveTerminalSessionUseCase,
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): TerminalSessionRecord[] {
-    return this.listSessions.execute({ orgId });
+  list(
+    @Param('orgId') orgId: string,
+    @Query(ListTerminalsQuerySchema) query: ListTerminalsQuery,
+  ): TerminalSessionRecord[] {
+    return this.listSessions.execute({
+      orgId,
+      includeArchived: query.includeArchived === 'true',
+    });
   }
 
   @Post()
@@ -114,6 +153,22 @@ export class OrgTerminalsController {
       cwd: body.cwd,
       purpose: body.purpose,
     });
+  }
+
+  @Patch(':sessionId/archive')
+  archive(
+    @Param('orgId') _orgId: string,
+    @Param('sessionId') sessionId: string,
+  ): TerminalSessionRecord {
+    return this.archiveSession.execute({ sessionId });
+  }
+
+  @Patch(':sessionId/unarchive')
+  unarchive(
+    @Param('orgId') _orgId: string,
+    @Param('sessionId') sessionId: string,
+  ): TerminalSessionRecord {
+    return this.unarchiveSession.execute({ sessionId });
   }
 
   @Patch(':sessionId')

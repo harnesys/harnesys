@@ -4,6 +4,7 @@ import type { Kysely, Transaction } from 'kysely';
 import type {
   DashboardInsert,
   DashboardLayoutItemInput,
+  DashboardListOptions,
   DashboardPatch,
   DashboardRecord,
   DashboardSummaryRecord,
@@ -18,6 +19,7 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { DashboardWidgetsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { setDashboardArchived } from './dashboard-store.archive.ts';
 import {
   toDashboardInsertRow,
   toDashboardRecord,
@@ -41,14 +43,17 @@ export class DashboardStoreAdapter extends DashboardStorePort {
     this.logger = logger.child('dashboard-store');
   }
 
-  override async list(orgId: string): Promise<DashboardSummaryRecord[]> {
+  override async list(
+    orgId: string,
+    options?: DashboardListOptions,
+  ): Promise<DashboardSummaryRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const reader = this.reader(orgId, session);
-    const rows = await reader
-      .selectFrom('dashboards')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .execute();
+    let query = reader.selectFrom('dashboards').selectAll().where('org_id', '=', orgId);
+    if (options?.includeArchived !== true) {
+      query = query.where('archived_at', 'is', null);
+    }
+    const rows = await query.execute();
     const counts = new Map<string, number>();
     for (const row of await reader
       .selectFrom('dashboard_widgets')
@@ -109,6 +114,7 @@ export class DashboardStoreAdapter extends DashboardStorePort {
             ...(patch.name !== undefined ? { name: patch.name } : {}),
             ...(patch.color !== undefined ? { color: patch.color } : {}),
             ...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+            ...(patch.archivedAt !== undefined ? { archived_at: patch.archivedAt } : {}),
             updated_at: patch.updatedAt,
           })
           .where('org_id', '=', orgId)
@@ -118,6 +124,21 @@ export class DashboardStoreAdapter extends DashboardStorePort {
         return row === undefined ? undefined : toDashboardRecord(row);
       },
       'dashboard update',
+    );
+  }
+
+  override async setArchived(
+    orgId: string,
+    dashboardId: string,
+    archived: boolean,
+  ): Promise<DashboardRecord | undefined> {
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        return await setDashboardArchived(writeExecutorFor(orgId), orgId, dashboardId, archived);
+      },
+      'dashboard archive',
     );
   }
 

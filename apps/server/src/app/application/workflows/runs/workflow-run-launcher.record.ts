@@ -42,6 +42,7 @@ export function buildQueuedRunRecord(input: {
     errorCode: null,
     error: null,
     waitingReason: null,
+    archivedAt: null,
     createdAt: now,
     startedAt: null,
     settledAt: null,

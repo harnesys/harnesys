@@ -62,6 +62,7 @@ function toApprovalPublic(
     decidedAt: approval.decidedAt,
     decisionSeq: approval.decisionSeq,
     createdAt: approval.createdAt,
+    archivedAt: existing?.archivedAt ?? null,
   };
 }
 

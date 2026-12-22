@@ -275,6 +275,7 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 
 .modern-shell .modern-inspector {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   min-height: 0;
   overflow: hidden;

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   CreateWorkflowBodySchema,
+  ListWorkflowsQuerySchema,
   PublishWorkflowBodySchema,
   ValidateWorkflowBodySchema,
   validateWorkflowSpec,
@@ -70,6 +71,19 @@ describe('definitions, preflight, templates and export', () => {
     });
     expect(definition.tags).toEqual([]);
     expect(definition.activeVersionId).toBeNull();
+    expect(definition.archivedAt).toBeNull();
+    expect(
+      WorkflowDefinitionSchema.parse({
+        id: WORKFLOW_ID,
+        orgId: ORG_ID,
+        slug: 'audit',
+        name: 'Audit',
+        status: 'archived',
+        archivedAt: '2026-01-02T00:00:00Z',
+        createdAt: '2026-01-01T00:00:00Z',
+        updatedAt: '2026-01-01T00:00:00Z',
+      }).archivedAt,
+    ).toBe('2026-01-02T00:00:00Z');
     const version = WorkflowVersionSchema.parse({
       id: VERSION_ID,
       definitionId: WORKFLOW_ID,
@@ -91,6 +105,14 @@ describe('definitions, preflight, templates and export', () => {
     expect(WorkflowPreflightBodySchema.safeParse({}).success).toBe(false);
     expect(WorkflowPreflightBodySchema.safeParse({ spec: minimalSpec() }).success).toBe(true);
     expect(WorkflowPreflightBodySchema.safeParse({ workflowId: WORKFLOW_ID }).success).toBe(true);
+    expect(ListWorkflowsQuerySchema.parse({})).toEqual({});
+    expect(ListWorkflowsQuerySchema.parse({ includeArchived: 'true' })).toEqual({
+      includeArchived: 'true',
+    });
+    expect(
+      ListWorkflowsQuerySchema.parse({ includeArchived: 'false', status: 'archived' }),
+    ).toEqual({ includeArchived: 'false', status: 'archived' });
+    expect(ListWorkflowsQuerySchema.safeParse({ includeArchived: '1' }).success).toBe(false);
     const preflight = WorkflowPreflightResponseSchema.parse({
       phases: [],
       steps: { kind: 'exact', value: 2 },

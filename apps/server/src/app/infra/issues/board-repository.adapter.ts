@@ -27,6 +27,7 @@ import { assertExactOrder } from './board-order.ts';
 import {
   hydrateBoard,
   hydrateBoardRows,
+  listBoardRows,
   loadStatuses,
   persistEntrySwaps,
   toBoardRow,
@@ -55,15 +56,13 @@ export class IssueBoardRepositoryAdapter extends IssueBoardRepositoryPort {
     super();
   }
 
-  async listByOrg(orgId: string): Promise<IssueBoardRecord[]> {
+  async listByOrg(
+    orgId: string,
+    options?: { includeArchived?: boolean },
+  ): Promise<IssueBoardRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readExecutor(orgId, session);
-    const rows = await executor
-      .selectFrom('issue_boards')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .orderBy('created_at', 'asc')
-      .execute();
+    const rows = await listBoardRows(executor, orgId, options);
     return hydrateBoardRows(executor, orgId, rows);
   }
 

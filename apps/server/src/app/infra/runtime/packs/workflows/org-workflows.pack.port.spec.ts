@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { WorkflowExportDocument, WorkflowSpec } from '@harnesys/contracts';
 import { WorkflowPackError } from 'harnesys';
+import { memoryThread } from '../../../../application/threads/thread.fakes.ts';
 import { minimalSpec } from '../../../../application/workflows/definitions/workflow-test.fixtures.ts';
+import { agentState } from '../../../../application/workflows/runs/workflow-runtime.fakes.ts';
 import { agentSpec } from '../../../workflows/definitions/workflow-sql.test-fixtures.ts';
 import {
   AGENT_ID,
@@ -9,6 +11,7 @@ import {
   ORG_ID,
   SCOPE,
   setup,
+  startRun,
   type TestContext,
 } from './org-workflows.pack.port.fixtures.ts';
 
@@ -79,6 +82,7 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
     const published = await createPublished(ctx);
     const archived = await ctx.port.setWorkflowArchived(SCOPE, published.workflowId, true);
     expect(archived.definition.status).toBe('archived');
+    expect(archived.definition.archivedAt).not.toBeNull();
     expect(ctx.events.events.at(-1)).toMatchObject({
       type: 'definition',
       action: 'archived',
@@ -103,6 +107,7 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
 
     const restored = await ctx.port.setWorkflowArchived(SCOPE, archived.definition.id, false);
     expect(restored.definition.status).toBe('active');
+    expect(restored.definition.archivedAt).toBeNull();
     expect(ctx.events.events.at(-1)).toMatchObject({
       action: 'restored',
       workflowId: archived.definition.id,
@@ -123,6 +128,64 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
     expect(idempotent.definition.status).toBe('draft');
     expect(ctx.audit.rows.filter((row) => row.action === 'workflow_archived').length).toBe(2);
     expect(ctx.events.events).toHaveLength(eventsBeforeIdempotent);
+  });
+
+  test('archive cascades to runs, cancels active runs and archives workflow threads', async () => {
+    const published = await createPublished(ctx);
+    ctx.runtime.agents.add(ORG_ID, AGENT_ID, 'Worker');
+    ctx.runtime.agentSteps.onStart = (request) =>
+      agentState('queued', {
+        threadId: `thread-${request.workflowRunId}-1`,
+        runId: `child-${request.workflowRunId}-1`,
+      });
+    const started = await startRun(ctx, {
+      workflowId: published.workflowId,
+      versionId: published.versionId,
+      spec: published.spec,
+    });
+    await ctx.runtime.tick();
+    expect((await ctx.runtime.runs.find(ORG_ID, started.runId))?.status).toBe('running');
+    const threadId = 'thread-workflow-cascade';
+    ctx.runtime.threadRecords.set(
+      threadId,
+      memoryThread({
+        id: threadId,
+        orgId: ORG_ID,
+        kind: 'workflow',
+        metadata: { workflow: { runId: started.runId } },
+      }),
+    );
+
+    const archived = await ctx.port.setWorkflowArchived(SCOPE, published.workflowId, true);
+    expect(archived.definition.archivedAt).not.toBeNull();
+    const archivedRun = await ctx.runtime.runs.find(ORG_ID, started.runId);
+    expect(archivedRun?.status).toBe('cancelled');
+    expect(archivedRun?.outcome).toBe('cancelled');
+    expect(archivedRun?.archivedAt).not.toBeNull();
+    expect(ctx.runtime.threadRecords.get(threadId)?.archivedAt).not.toBeNull();
+    expect(
+      (
+        await ctx.runtime.listRuns.execute({
+          orgId: ORG_ID,
+          query: { limit: 50 },
+        })
+      ).items.map((item) => item.id),
+    ).not.toContain(started.runId);
+    expect(
+      (
+        await ctx.runtime.listRuns.execute({
+          orgId: ORG_ID,
+          query: { limit: 50, includeArchived: 'true' },
+        })
+      ).items.map((item) => item.id),
+    ).toContain(started.runId);
+
+    const restored = await ctx.port.setWorkflowArchived(SCOPE, published.workflowId, false);
+    expect(restored.definition.archivedAt).toBeNull();
+    const restoredRun = await ctx.runtime.runs.find(ORG_ID, started.runId);
+    expect(restoredRun?.status).toBe('cancelled');
+    expect(restoredRun?.archivedAt).toBeNull();
+    expect(ctx.runtime.threadRecords.get(threadId)?.archivedAt).toBeNull();
   });
 
   test('templates list and instantiate work, with template errors mapped', async () => {

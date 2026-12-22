@@ -17,6 +17,10 @@ export function matchesDefinitionFilter(
   row: DefinitionRow,
   filter: WorkflowDefinitionListFilter,
 ): boolean {
+  const archived = row.status === 'archived' || row.archived_at !== null;
+  if (!filter.includeArchived && filter.status !== 'archived' && archived) {
+    return false;
+  }
   if (filter.status !== undefined && row.status !== filter.status) {
     return false;
   }

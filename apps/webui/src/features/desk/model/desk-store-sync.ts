@@ -16,6 +16,7 @@ import {
   watchGitFileStatus,
   watchGitSummary,
 } from '@/shared/api/git';
+import { useArchiveView } from '@/widgets/project-sidebar/model/archive-view.store';
 import {
   deskAgentsQuery,
   deskAutomationsQuery,
@@ -237,7 +238,11 @@ export function useDeskStoreSync(
     }
     return watchAutomationsEvents(watchOrgId, (frame) => {
       queryClient.setQueryData(deskAutomationsQueryKey(scopeId), frame.items);
-      queryClient.setQueryData(archivedAutomationsQueryKey(watchOrgId), frame.archivedItems);
+      if (useArchiveView.getState().view === 'archived') {
+        queryClient.setQueryData(archivedAutomationsQueryKey(watchOrgId), frame.archivedItems);
+      } else {
+        void queryClient.invalidateQueries({ queryKey: archivedAutomationsQueryKey(watchOrgId) });
+      }
     });
   }, [scopeId, watchOrgId, queryClient]);
   const { orgEntities = false } = options;

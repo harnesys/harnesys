@@ -12,6 +12,7 @@ import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
 const NotificationListQuerySchema = z.object({
   unread: z.enum(['true', 'false']).optional(),
+  archived: z.enum(['true', 'false']).optional(),
   limit: z.coerce.number().int().positive().max(500).optional(),
 });
 type NotificationListQuery = z.infer<typeof NotificationListQuerySchema>;
@@ -33,6 +34,7 @@ export class NotificationsController {
       orgId,
       filter: {
         ...(query.unread === undefined ? {} : { unread: query.unread === 'true' }),
+        archived: query.archived === 'true',
         ...(query.limit === undefined ? {} : { limit: query.limit }),
       },
     });

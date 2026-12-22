@@ -1,10 +1,16 @@
+import type { ThreadSummary } from '@harnesys/contracts';
+import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
+import { ThreadBroadcastNotifier } from '../../threads/thread-broadcast.notifier.ts';
+import { ThreadSummaryAssembler } from '../../threads/thread-summary.assembler.ts';
 import { CreateWorkflowAmendmentUseCase } from '../amendments/create-workflow-amendment.use-case.ts';
 import { ListWorkflowAmendmentsUseCase } from '../amendments/list-workflow-amendments.use-case.ts';
 import { SaveAmendmentAsVersionUseCase } from '../amendments/save-amendment-as-version.use-case.ts';
+import { WorkflowArchiveCascadeService } from '../archive/workflow-archive-cascade.service.ts';
 import { ControlWorkflowRunUseCase } from '../control/control-workflow-run.use-case.ts';
 import { RetryWorkflowRunUseCase } from '../control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../control/retry-workflow-step.use-case.ts';
+import { SetWorkflowRunArchiveUseCase } from '../control/set-workflow-run-archive.use-case.ts';
 import { ListWorkflowHumanTasksUseCase } from '../human/list-workflow-human-tasks.use-case.ts';
 import { RespondWorkflowHumanTaskUseCase } from '../human/respond-workflow-human-task.use-case.ts';
 import { GetWorkflowAgentStepExecutionUseCase } from './get-workflow-agent-step-execution.use-case.ts';
@@ -152,6 +158,41 @@ export function createRuntimeServices(
     auditService,
     clock,
   );
+  const threadAssembler: ThreadSummaryAssembler = Object.assign(
+    Object.create(ThreadSummaryAssembler.prototype),
+    {
+      execute: async ({
+        orgId,
+        thread,
+      }: {
+        orgId: string;
+        thread: ThreadRecord;
+      }): Promise<ThreadSummary> =>
+        ({ id: thread.id, orgId, archivedAt: thread.archivedAt }) as ThreadSummary,
+    },
+  );
+  const threadNotifier: ThreadBroadcastNotifier = Object.assign(
+    Object.create(ThreadBroadcastNotifier.prototype),
+    {
+      publishSummary: async () => {},
+    },
+  );
+  const archiveCascade = new WorkflowArchiveCascadeService(
+    runs,
+    threads,
+    threadAssembler,
+    threadNotifier,
+    canceller,
+    steps,
+  );
+  const setRunArchive = new SetWorkflowRunArchiveUseCase(
+    runs,
+    archiveCascade,
+    events,
+    actorsResolver,
+    auditService,
+    clock,
+  );
   const createAmendment = new CreateWorkflowAmendmentUseCase(
     runs,
     steps,
@@ -191,6 +232,8 @@ export function createRuntimeServices(
     getRun,
     getAgentStepExecution,
     controlRun,
+    setRunArchive,
+    archiveCascade,
     retryStep,
     retryRun,
     createAmendment,

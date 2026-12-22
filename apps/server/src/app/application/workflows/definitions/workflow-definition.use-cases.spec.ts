@@ -232,6 +232,7 @@ describe('workflow definition use-cases', () => {
       principal,
     });
     expect(archived.status).toBe('archived');
+    expect(archived.archivedAt).not.toBeNull();
     expect(archived.versionCount).toBe(1);
     expect(await ctx.list.execute({ orgId: TEST_ORG_ID, query: {} })).toEqual([]);
     expect(

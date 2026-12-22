@@ -26,6 +26,7 @@ import {
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
+import { OrgArchiveRetentionSection } from './ui/org-archive-retention-section';
 import { OrgBackupSection } from './ui/org-backup-section';
 import { OrgColorField } from './ui/org-color-field';
 import { OrgConcurrencySection } from './ui/org-concurrency-section';
@@ -232,6 +233,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
           <OrgTimezoneSection orgId={entry.orgId} />
           <OrgDeliverySection orgId={entry.orgId} />
           <OrgConcurrencySection orgId={entry.orgId} />
+          <OrgArchiveRetentionSection orgId={entry.orgId} />
         </>
       ) : null}
 

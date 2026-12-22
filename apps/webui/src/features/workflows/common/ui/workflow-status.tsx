@@ -93,37 +93,61 @@ export interface WorkflowStatusOverlayProps {
   overlay?: WorkflowNodeOverlay;
   className?: string;
   testId?: string;
+  showStatus?: boolean;
+  showMetadata?: boolean;
 }
 
-export function WorkflowStatusOverlay({ overlay, className, testId }: WorkflowStatusOverlayProps) {
+export function WorkflowStatusOverlay({
+  overlay,
+  className,
+  testId,
+  showStatus = true,
+  showMetadata = true,
+}: WorkflowStatusOverlayProps) {
   if (overlay === undefined) {
     return null;
   }
   const showDuration = overlay.durationMs !== undefined && overlay.durationMs !== null;
+  const hasMetadata =
+    (overlay.attempt !== undefined && overlay.attempt > 0) ||
+    showDuration ||
+    overlay.locked === true;
+  const showRow = (showStatus && overlay.status !== undefined) || (showMetadata && hasMetadata);
+  const hasDetails =
+    overlay.progress !== undefined ||
+    overlay.errorMessage !== undefined ||
+    overlay.lockedReason !== undefined;
+  if (!showRow && !hasDetails) {
+    return null;
+  }
   return (
     <div
       className={cn('flex min-w-0 flex-col gap-1.5', className)}
       data-testid={testId ?? 'workflow-status-overlay'}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        {overlay.status === undefined ? null : <WorkflowStepStatusBadge status={overlay.status} />}
-        {overlay.attempt !== undefined && overlay.attempt > 0 ? (
-          <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
-            attempt {overlay.attempt}
-          </span>
-        ) : null}
-        {showDuration ? (
-          <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-            {formatWorkflowDuration(overlay.durationMs)}
-          </span>
-        ) : null}
-        {overlay.locked === true ? (
-          <span className="inline-flex items-center gap-1 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
-            <LockIcon aria-hidden="true" className="size-2.5" />
-            locked
-          </span>
-        ) : null}
-      </div>
+      {showRow ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {showStatus && overlay.status !== undefined ? (
+            <WorkflowStepStatusBadge status={overlay.status} />
+          ) : null}
+          {showMetadata && overlay.attempt !== undefined && overlay.attempt > 0 ? (
+            <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
+              attempt {overlay.attempt}
+            </span>
+          ) : null}
+          {showMetadata && showDuration ? (
+            <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+              {formatWorkflowDuration(overlay.durationMs)}
+            </span>
+          ) : null}
+          {showMetadata && overlay.locked === true ? (
+            <span className="inline-flex items-center gap-1 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+              <LockIcon aria-hidden="true" className="size-2.5" />
+              locked
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       {overlay.progress === undefined ? null : (
         <WorkflowForeachProgress progress={overlay.progress} />
       )}

@@ -127,6 +127,7 @@ export function definitionFromRow(
     activeVersion: extras.activeVersion,
     draft: extras.draft,
     createdBy,
+    archivedAt: row.archived_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });
@@ -174,6 +175,7 @@ export function definitionInsertValues(
     status: input.status,
     active_version_id: input.activeVersionId,
     created_by: input.createdBy?.id ?? null,
+    archived_at: input.archivedAt ?? null,
     created_at: input.createdAt,
     updated_at: input.updatedAt,
   };
@@ -187,6 +189,7 @@ export interface WorkflowDefinitionMetadataValues {
   status: WorkflowDefinitionStatus;
   activeVersionId: string | null;
   createdBy: ActorRef | null;
+  archivedAt?: string | null;
   createdAt?: string;
   updatedAt: string;
 }
@@ -202,6 +205,7 @@ export function importDefinitionInsertValues(
     status: WorkflowDefinitionStatus;
     activeVersionId: string | null;
     createdBy: ActorRef | null;
+    archivedAt?: string | null;
     createdAt: string;
     updatedAt: string;
   },
@@ -216,6 +220,7 @@ export function importDefinitionInsertValues(
     status: input.status,
     active_version_id: input.activeVersionId,
     created_by: input.createdBy?.id ?? null,
+    archived_at: input.archivedAt ?? null,
     created_at: input.createdAt,
     updated_at: input.updatedAt,
   };
@@ -232,6 +237,7 @@ export function definitionMetadataValues(
     status: input.status,
     active_version_id: input.activeVersionId,
     created_by: input.createdBy?.id ?? null,
+    ...(input.archivedAt === undefined ? {} : { archived_at: input.archivedAt }),
     ...(input.createdAt === undefined ? {} : { created_at: input.createdAt }),
     updated_at: input.updatedAt,
   };

@@ -124,35 +124,33 @@ export function ConversationRow({
       pinned={thread.pinned}
       metaRight={metaRight}
       tags={tags}
-      actionsCount={readOnly ? 0 : Number(canDelete) + 1}
+      actionsCount={readOnly ? 1 : Number(canDelete) + 1}
       actions={
-        readOnly ? null : (
-          <>
+        <>
+          <SidebarCardAction
+            label={archived ? 'Restore thread' : 'Archive thread'}
+            icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+            data-testid={
+              archived ? `conversation-restore-${thread.id}` : `conversation-archive-${thread.id}`
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleArchive(thread);
+            }}
+          />
+          {canDelete ? (
             <SidebarCardAction
-              label={archived ? 'Restore thread' : 'Archive thread'}
-              icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
-              data-testid={
-                archived ? `conversation-restore-${thread.id}` : `conversation-archive-${thread.id}`
-              }
+              label="Delete thread"
+              icon={<Trash2Icon />}
+              destructive
+              data-testid={`conversation-delete-${thread.id}`}
               onClick={(event) => {
                 event.stopPropagation();
-                toggleArchive(thread);
+                deleteThread(thread, { navigate: selected });
               }}
             />
-            {canDelete ? (
-              <SidebarCardAction
-                label="Delete thread"
-                icon={<Trash2Icon />}
-                destructive
-                data-testid={`conversation-delete-${thread.id}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  deleteThread(thread, { navigate: selected });
-                }}
-              />
-            ) : null}
-          </>
-        )
+          ) : null}
+        </>
       }
       draggable={!readOnly}
       onDragStart={

@@ -8,7 +8,10 @@ import type {
 } from './board.ts';
 
 export abstract class IssueBoardRepositoryPort {
-  abstract listByOrg(orgId: string): Promise<IssueBoardRecord[]>;
+  abstract listByOrg(
+    orgId: string,
+    options?: { includeArchived?: boolean },
+  ): Promise<IssueBoardRecord[]>;
   abstract findById(orgId: string, id: string): Promise<IssueBoardRecord | undefined>;
   abstract insert(rec: IssueBoardInsert): Promise<IssueBoardRecord>;
   abstract update(orgId: string, id: string, patch: IssueBoardPatch): Promise<IssueBoardRecord>;

@@ -9,6 +9,7 @@ export function toDashboardSummary(record: DashboardRecord, widgetCount: number)
     color: record.color,
     icon: record.icon,
     widgetCount,
+    archivedAt: record.archivedAt,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -25,6 +26,7 @@ export function toDashboardDetail(
     color: record.color,
     icon: record.icon,
     widgets: widgets.map(toDashboardWidget),
+    archivedAt: record.archivedAt,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };

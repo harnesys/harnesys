@@ -96,6 +96,30 @@ describe('workflow SQL repositories on SQLite', () => {
     ]);
   });
 
+  test('archived runs persist archivedAt and are hidden unless includeArchived', async () => {
+    const active = await store.runs.insert(makeRun());
+    const archived = await store.runs.insert(
+      makeRun({ createdAt: '2026-01-03T00:00:00.000Z', archivedAt: NOW }),
+    );
+    expect((await store.runs.find(store.orgId, archived.id))?.archivedAt).toBe(NOW);
+    const defaultPage = await store.runs.list(store.orgId, { limit: 50 });
+    expect(defaultPage.items.map((item) => item.id)).toEqual([active.id]);
+    const allPage = await store.runs.list(store.orgId, {
+      limit: 50,
+      includeArchived: true,
+    });
+    expect(allPage.items.map((item) => item.id).sort()).toEqual([active.id, archived.id].sort());
+    expect(
+      (await store.runs.listByDefinition(store.orgId, workflowId)).map((item) => item.id).sort(),
+    ).toEqual([active.id, archived.id].sort());
+
+    const cleared = await store.runs.update(store.orgId, archived.id, { archivedAt: null });
+    expect(cleared?.archivedAt).toBeNull();
+    expect(
+      (await store.runs.list(store.orgId, { limit: 50 })).items.map((item) => item.id).sort(),
+    ).toEqual([active.id, archived.id].sort());
+  });
+
   test('run leases are claimed atomically and released only by the matching owner', async () => {
     const run = await store.runs.insert(makeRun());
     const claimed = await store.runs.claimLease({

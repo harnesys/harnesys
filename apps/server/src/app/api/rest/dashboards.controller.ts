@@ -17,6 +17,7 @@ import type {
   DashboardListResponse,
   DashboardsCatalogResponse,
   DashboardWidget,
+  ListDashboardsQuery,
   UpdateDashboardBody,
   UpdateLayoutBody,
   WidgetInvokeBody,
@@ -24,6 +25,7 @@ import type {
 } from '@harnesys/contracts';
 import {
   CreateDashboardBodySchema,
+  ListDashboardsQuerySchema,
   UpdateDashboardBodySchema,
   UpdateLayoutBodySchema,
   WidgetInvokeBodySchema,
@@ -41,6 +43,7 @@ import { GetWidgetStateUseCase } from '../../application/dashboards/get-widget-s
 import { InvokeWidgetSourceUseCase } from '../../application/dashboards/invoke-widget-source.use-case.ts';
 import { ListDashboardsUseCase } from '../../application/dashboards/list-dashboards.use-case.ts';
 import { PutWidgetStateUseCase } from '../../application/dashboards/put-widget-state.use-case.ts';
+import { SetDashboardArchiveUseCase } from '../../application/dashboards/set-dashboard-archive.use-case.ts';
 import { TestWidgetSourceUseCase } from '../../application/dashboards/test-widget-source.use-case.ts';
 import { UpdateDashboardUseCase } from '../../application/dashboards/update-dashboard.use-case.ts';
 import { UpdateLayoutUseCase } from '../../application/dashboards/update-layout.use-case.ts';
@@ -66,6 +69,7 @@ export class DashboardsController {
     private readonly getDashboard: GetDashboardUseCase,
     private readonly getDashboardsCatalog: GetDashboardsCatalogUseCase,
     private readonly updateDashboard: UpdateDashboardUseCase,
+    private readonly setDashboardArchive: SetDashboardArchiveUseCase,
     private readonly deleteDashboard: DeleteDashboardUseCase,
     private readonly createWidget: CreateWidgetUseCase,
     private readonly updateWidget: UpdateWidgetUseCase,
@@ -79,8 +83,14 @@ export class DashboardsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): Promise<DashboardListResponse> {
-    return this.listDashboards.execute({ orgId });
+  list(
+    @Param('orgId') orgId: string,
+    @Query(ListDashboardsQuerySchema) query: ListDashboardsQuery,
+  ): Promise<DashboardListResponse> {
+    return this.listDashboards.execute({
+      orgId,
+      includeArchived: query.includeArchived === 'true',
+    });
   }
 
   @Post()
@@ -120,6 +130,22 @@ export class DashboardsController {
     @Body(UpdateDashboardBodySchema) body: UpdateDashboardBody,
   ): Promise<DashboardDetail> {
     return this.updateDashboard.execute({ orgId, dashboardId, body });
+  }
+
+  @Patch(':dashboardId/archive')
+  archive(
+    @Param('orgId') orgId: string,
+    @Param('dashboardId') dashboardId: string,
+  ): Promise<DashboardDetail> {
+    return this.setDashboardArchive.execute({ orgId, dashboardId, archived: true });
+  }
+
+  @Patch(':dashboardId/unarchive')
+  unarchive(
+    @Param('orgId') orgId: string,
+    @Param('dashboardId') dashboardId: string,
+  ): Promise<DashboardDetail> {
+    return this.setDashboardArchive.execute({ orgId, dashboardId, archived: false });
   }
 
   @Delete(':dashboardId')

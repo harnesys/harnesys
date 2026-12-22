@@ -1,6 +1,6 @@
 import type { RunEventStore, SessionEvent } from 'harnesys';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
-import type { ThreadRecord } from '../../../domain/thread/thread.ts';
+import type { ThreadPatch, ThreadRecord } from '../../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 
 const NOT_SUPPORTED = 'not supported in runtime tests';
@@ -10,8 +10,10 @@ export class FakeThreadRepository extends ThreadRepositoryPort {
     super();
   }
 
-  override async listByOrg(): Promise<never> {
-    throw new Error(NOT_SUPPORTED);
+  override async listByOrg(orgId: string): Promise<ThreadRecord[]> {
+    return [...this.records.values()]
+      .filter((record) => record.orgId === orgId)
+      .map((record) => structuredClone(record));
   }
 
   override async listActiveRuns(): Promise<never> {
@@ -38,8 +40,14 @@ export class FakeThreadRepository extends ThreadRepositoryPort {
     throw new Error(NOT_SUPPORTED);
   }
 
-  override async patch(): Promise<never> {
-    throw new Error(NOT_SUPPORTED);
+  override async patch(orgId: string, id: string, patch: ThreadPatch): Promise<ThreadRecord> {
+    const existing = this.records.get(id);
+    if (existing === undefined || existing.orgId !== orgId) {
+      throw new Error(`thread not found: ${id}`);
+    }
+    const next = { ...existing, ...patch } as ThreadRecord;
+    this.records.set(id, next);
+    return structuredClone(next);
   }
 
   override async updateTitle(): Promise<never> {

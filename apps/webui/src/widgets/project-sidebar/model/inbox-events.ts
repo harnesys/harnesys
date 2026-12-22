@@ -1,5 +1,6 @@
 import type { InboxItem, InboxItemKind, InboxStatus } from '@harnesys/contracts';
 import type { Thread } from '@/entities/thread';
+import { APPROVAL_ITEM_PREFIX, NOTIFICATION_ITEM_PREFIX } from '@/shared/api/inbox';
 import { matchesSectionSearch } from './section-search.store';
 
 export type InboxEventSectionKey = InboxItemKind | 'waiting' | 'error';
@@ -30,6 +31,50 @@ export const INBOX_EVENT_SECTION_LABELS: Record<InboxEventSectionKey, string> = 
   structure: 'Structure',
   system: 'System',
 };
+
+export interface InboxArchiveTarget {
+  kind: 'approval' | 'notification';
+  id: string;
+}
+
+export function inboxItemArchiveTarget(
+  item: Pick<InboxItem, 'id' | 'kind' | 'sourceKind' | 'sourceId'>,
+): InboxArchiveTarget {
+  if (item.kind === 'approval' || item.sourceKind === 'approval') {
+    const id =
+      item.sourceId ??
+      (item.id.startsWith(APPROVAL_ITEM_PREFIX)
+        ? item.id.slice(APPROVAL_ITEM_PREFIX.length)
+        : item.id);
+    return { kind: 'approval', id };
+  }
+  const id = item.id.startsWith(NOTIFICATION_ITEM_PREFIX)
+    ? item.id.slice(NOTIFICATION_ITEM_PREFIX.length)
+    : item.id;
+  return { kind: 'notification', id };
+}
+
+export function isInboxItemArchived(item: InboxItem): boolean {
+  return ((item as InboxItem & { archivedAt?: string | null }).archivedAt ?? null) !== null;
+}
+
+export interface InboxRowActions {
+  archive: boolean;
+  markRead: boolean;
+  delete: boolean;
+}
+
+export function inboxRowActions(input: {
+  kind: InboxItemKind;
+  archived: boolean;
+  unread: boolean;
+}): InboxRowActions {
+  return {
+    archive: true,
+    markRead: !input.archived && input.unread,
+    delete: input.archived && input.kind !== 'approval',
+  };
+}
 
 export type InboxEventEntry =
   | {

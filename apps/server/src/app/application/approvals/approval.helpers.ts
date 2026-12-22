@@ -37,6 +37,7 @@ export function toApprovalPublic(
     decidedAt: row.decidedAt,
     decisionSeq: row.decisionSeq,
     createdAt: row.createdAt,
+    archivedAt: row.archivedAt,
   };
 }
 

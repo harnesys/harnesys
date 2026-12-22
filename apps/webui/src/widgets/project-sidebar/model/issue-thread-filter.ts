@@ -11,7 +11,7 @@ export interface IssueThreadFilterState {
   boardScope: string;
   hiddenStatuses: readonly string[];
   onlyActive: boolean;
-  showArchived: boolean;
+  archivedView: boolean;
 }
 
 export interface IssueThreadFilterInput {
@@ -34,24 +34,31 @@ export function createIssueThreadFilter(input: IssueThreadFilterInput): IssueThr
   const issueById = new Map(input.issues.map((issue) => [issue.id, issue]));
   const issueOf = (thread: Thread): IssueRecord | null =>
     thread.issueId ? (issueById.get(thread.issueId) ?? null) : null;
+  const isArchived = (thread: Thread): boolean => {
+    if ((thread.archivedAt ?? null) !== null) {
+      return true;
+    }
+    return (issueOf(thread)?.archivedAt ?? null) !== null;
+  };
   const scoped = input.threads.filter((thread) => {
     const issue = issueOf(thread);
-    return issue !== null && (boardId === null || issue.boardId === boardId);
+    if (issue === null || (boardId !== null && issue.boardId !== boardId)) {
+      return false;
+    }
+    return input.state.archivedView ? isArchived(thread) : !isArchived(thread);
   });
   const finishedIds = finishedIssueThreadIds(scoped, {
     issues: input.issues,
     boards: input.boards,
   });
   const matches = (thread: Thread): boolean => {
-    if (!input.state.showArchived && (thread.archivedAt ?? null) !== null) {
+    const archived = isArchived(thread);
+    if (input.state.archivedView ? !archived : archived) {
       return false;
     }
     const issue = issueOf(thread);
     if (issue === null) {
-      return thread.issueId == null;
-    }
-    if (!input.state.showArchived && issue.archivedAt !== null) {
-      return false;
+      return !input.state.archivedView && thread.issueId == null;
     }
     if (boardId !== null && issue.boardId !== boardId) {
       return false;

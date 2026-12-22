@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@harnesys/brix';
 import type {
@@ -20,6 +21,7 @@ import type {
   GetIssueBoardResponse,
   ImportIssueBoardBody,
   ImportIssueBoardResponse,
+  ListIssueBoardsQuery,
   ListIssueBoardsResponse,
   PreviewBoardRulesBody,
   PreviewBoardRulesResponse,
@@ -32,6 +34,7 @@ import {
   BoardStatusInputSchema,
   CreateIssueBoardBodySchema,
   ImportIssueBoardBodySchema,
+  ListIssueBoardsQuerySchema,
   PreviewBoardRulesBodySchema,
   ReorderBoardRulesBodySchema,
   ReorderBoardStatusesBodySchema,
@@ -83,8 +86,13 @@ export class BoardsController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): Promise<ListIssueBoardsResponse> {
-    return this.listBoards.execute(orgId);
+  list(
+    @Param('orgId') orgId: string,
+    @Query(ListIssueBoardsQuerySchema) query: ListIssueBoardsQuery,
+  ): Promise<ListIssueBoardsResponse> {
+    return this.listBoards.execute(orgId, {
+      includeArchived: query.includeArchived === 'true',
+    });
   }
 
   @UseGuards(DeskWriteGuard)

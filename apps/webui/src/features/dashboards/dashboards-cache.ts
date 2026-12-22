@@ -10,6 +10,8 @@ import {
 } from './dashboards-keys';
 
 function toSummary(detail: DashboardDetail): DashboardSummary {
+  const archivedAt =
+    (detail as DashboardDetail & { archivedAt?: string | null }).archivedAt ?? null;
   return {
     id: detail.id,
     orgId: detail.orgId,
@@ -19,7 +21,8 @@ function toSummary(detail: DashboardDetail): DashboardSummary {
     widgetCount: detail.widgets.length,
     createdAt: detail.createdAt,
     updatedAt: detail.updatedAt,
-  };
+    archivedAt,
+  } as DashboardSummary;
 }
 
 function applyWidgetState(
@@ -67,6 +70,7 @@ function applyDashboardUpdated(
   if (detail) {
     queryClient.setQueryData<DashboardDetail>(dashboardDetailQueryKey(orgId, detail.id), detail);
   }
+  const archivedAt = (detail ?? dashboard) as { archivedAt?: string | null };
   queryClient.setQueryData<DashboardSummary[]>(dashboardsListQueryKey(orgId), (items) =>
     items?.map((item) =>
       item.id === dashboard.id
@@ -77,6 +81,7 @@ function applyDashboardUpdated(
             icon: dashboard.icon,
             updatedAt: dashboard.updatedAt,
             ...(detail ? { widgetCount: detail.widgets.length } : {}),
+            ...(archivedAt.archivedAt !== undefined ? { archivedAt: archivedAt.archivedAt } : {}),
           }
         : item,
     ),

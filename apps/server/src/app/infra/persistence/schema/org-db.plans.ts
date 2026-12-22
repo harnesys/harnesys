@@ -19,6 +19,7 @@ export interface ApprovalsTable {
   created_at: string;
   target_actor_id: string | null;
   decided_by_actor_id: string | null;
+  archived_at: string | null;
 }
 
 export interface ModePresetsTable {

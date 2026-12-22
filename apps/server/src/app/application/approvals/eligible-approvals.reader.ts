@@ -19,7 +19,7 @@ export interface EligibleApprovalsQuery {
   orgId: string;
   snapshot: ApprovalEligibilitySnapshot;
   actor: ActorRecord;
-  filter?: Pick<ApprovalListFilter, 'status' | 'statuses'>;
+  filter?: Pick<ApprovalListFilter, 'status' | 'statuses' | 'archived' | 'includeArchived'>;
   limit: number;
   cursor?: ApprovalListCursor;
 }
@@ -77,6 +77,10 @@ export class EligibleApprovalsReader {
     return await this.store.list(query.orgId, {
       ...(query.filter?.status === undefined ? {} : { status: query.filter.status }),
       ...(query.filter?.statuses === undefined ? {} : { statuses: query.filter.statuses }),
+      ...(query.filter?.archived === undefined ? {} : { archived: query.filter.archived }),
+      ...(query.filter?.includeArchived === undefined
+        ? {}
+        : { includeArchived: query.filter.includeArchived }),
       limit: ELIGIBLE_APPROVAL_SCAN_PAGE,
       ...(cursor === undefined ? {} : { before: cursor }),
     });

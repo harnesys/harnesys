@@ -1,4 +1,4 @@
-import type { InboxItemKind, InboxStatus } from '@harnesys/contracts';
+import type { InboxItem, InboxItemKind, InboxStatus } from '@harnesys/contracts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   applyAllNotificationsRead,
@@ -12,13 +12,22 @@ import {
   inboxScopeKey,
   markAllInboxRead,
   markInboxNotificationRead,
+  setInboxApprovalArchived,
+  setInboxNotificationArchived,
 } from '@/shared/api/inbox';
 import { useOrgId } from '@/shared/config/location';
 import { toast } from '@/shared/ui/toast';
+import { inboxItemArchiveTarget } from '@/widgets/project-sidebar/model/inbox-events';
 
-export function useInboxItems(kind: InboxItemKind | undefined, status: InboxStatus) {
+export function useInboxItems(
+  kind: InboxItemKind | undefined,
+  status: InboxStatus,
+  options: { archived?: boolean } = {},
+) {
   const orgId = useOrgId() ?? '';
-  return useInfiniteQuery(inboxInfiniteQuery(orgId, { kind, status }));
+  return useInfiniteQuery(
+    inboxInfiniteQuery(orgId, { kind, status, ...(options.archived ? { archived: true } : {}) }),
+  );
 }
 
 export function useInboxUnread(orgId: string, kind?: InboxItemKind) {
@@ -56,6 +65,30 @@ export function useDeleteInboxNotification() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
+    },
+  });
+}
+
+export function useSetInboxArchived() {
+  const orgId = useOrgId() ?? '';
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ item, archived }: { item: InboxItem; archived: boolean }) => {
+      const target = inboxItemArchiveTarget(item);
+      return target.kind === 'approval'
+        ? setInboxApprovalArchived(orgId, target.id, archived)
+        : setInboxNotificationArchived(orgId, target.id, archived);
+    },
+    onError: (error, { archived }) => {
+      toast.add({
+        title: archived ? 'Could not archive inbox item' : 'Could not restore inbox item',
+        description: error instanceof Error ? error.message : 'try again',
+        type: 'error',
+      });
+    },
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
+      void queryClient.invalidateQueries({ queryKey: ['approvals', orgId] });
     },
   });
 }

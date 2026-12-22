@@ -12,6 +12,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuSwitchItem,
 } from '@/shared/ui/dropdown-menu';
+import { useArchiveView } from '../model/archive-view.store';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
 
 const KIND_COLOR_FALLBACK = '#94a3b8';
@@ -24,27 +25,26 @@ interface KindOption {
 
 export function AutomationsFilterOptions() {
   const orgId = useOrgId() ?? '';
+  const archivedView = useArchiveView((state) => state.view) === 'archived';
   const live = useAutomationsInProjects(orgId ? [orgId] : []);
   const hiddenKinds = useAutomationsFilter((state) => state.hiddenKinds);
   const onlyActive = useAutomationsFilter((state) => state.onlyActive);
-  const showArchived = useAutomationsFilter((state) => state.showArchived);
   const toggleKind = useAutomationsFilter((state) => state.toggleKind);
   const toggleOnlyActive = useAutomationsFilter((state) => state.toggleOnlyActive);
-  const toggleShowArchived = useAutomationsFilter((state) => state.toggleShowArchived);
   const reset = useAutomationsFilter((state) => state.reset);
   const archived = useQuery({
     ...archivedAutomationsQuery(orgId),
-    enabled: Boolean(orgId) && showArchived,
+    enabled: Boolean(orgId) && archivedView,
   });
   const kinds = useQuery({ ...automationKindsQuery(orgId), enabled: Boolean(orgId) });
   const kindByKey = new Map(
     (kinds.data ?? []).map((kind) => [`${kind.integrationId}:${kind.kind}`, kind] as const),
   );
-  const archivedItems: ClientAutomation[] = showArchived
+  const archivedItems: ClientAutomation[] = archivedView
     ? (archived.data ?? []).map(toClientAutomation)
     : [];
-  const options = collectKindOptions([...live, ...archivedItems], kindByKey);
-  const filtersActive = hiddenKinds.length > 0 || onlyActive || showArchived;
+  const options = collectKindOptions(archivedView ? archivedItems : live, kindByKey);
+  const filtersActive = hiddenKinds.length > 0 || onlyActive;
   return (
     <>
       {options.length > 0 ? (
@@ -77,13 +77,6 @@ export function AutomationsFilterOptions() {
           data-testid="automations-only-active"
         >
           Only active
-        </DropdownMenuSwitchItem>
-        <DropdownMenuSwitchItem
-          checked={showArchived}
-          onCheckedChange={toggleShowArchived}
-          data-testid="automations-show-archived"
-        >
-          Archived
         </DropdownMenuSwitchItem>
       </DropdownMenuGroup>
       {filtersActive ? (

@@ -23,6 +23,7 @@ export const workflowDefinitionsTable = sqliteTable(
     createdBy: text('created_by'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
+    archivedAt: text('archived_at'),
   },
   (table) => ({
     orgSlugUnique: uniqueIndex('workflow_definitions_org_slug_unique').on(table.orgId, table.slug),
@@ -116,6 +117,7 @@ export const workflowRunsTable = sqliteTable(
     createdAt: text('created_at').notNull(),
     startedAt: text('started_at'),
     settledAt: text('settled_at'),
+    archivedAt: text('archived_at'),
   },
   (table) => ({
     orgIdempotencyKeyUnique: uniqueIndex('workflow_runs_org_idempotency_key_unique')

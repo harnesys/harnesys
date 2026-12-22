@@ -36,6 +36,7 @@ class InboxStore extends NotificationStorePort {
       sourceId: null,
       deliveredAt: null,
       ...row,
+      archivedAt: row.archivedAt ?? null,
     });
   }
 
@@ -53,6 +54,9 @@ class InboxStore extends NotificationStorePort {
     return this.rows
       .filter((row) => row.recipientActorId === actorId)
       .filter((row) => (filter?.unread === true ? row.readAt === null : true))
+      .filter((row) =>
+        filter?.archived === true ? row.archivedAt !== null : row.archivedAt === null,
+      )
       .slice(0, filter?.limit ?? 50);
   }
   async markRead(): Promise<NotificationRecord | null> {
@@ -80,6 +84,9 @@ class InboxStore extends NotificationStorePort {
   }
   async deleteForActor(): Promise<boolean> {
     return false;
+  }
+  async archiveForActor(): Promise<NotificationRecord | null> {
+    return null;
   }
   async unreadCount(): Promise<number> {
     return 0;

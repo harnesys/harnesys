@@ -49,6 +49,7 @@ export function openNotificationDialog(notification: NotificationRecord): void {
     readAt: notification.readAt,
     deliveredAt: notification.deliveredAt,
     createdAt: notification.createdAt,
+    archivedAt: notification.archivedAt,
     readOnly: notification.recipientActorId === null,
   });
 }

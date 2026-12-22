@@ -78,6 +78,7 @@ export function rowToRecord(row: ApprovalRow): ApprovalRecord {
     decisionSeq: row.decision_seq,
     resumeState: (row.resume_state ?? 'pending') as ApprovalResumeState,
     createdAt: row.created_at,
+    archivedAt: row.archived_at ?? null,
   };
 }
 

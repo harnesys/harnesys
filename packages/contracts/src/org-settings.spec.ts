@@ -1,7 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { RuntimeSnapshotSchema } from './org-execution-snapshot.ts';
 import {
+  ARCHIVE_CLEANUP_KINDS,
+  ARCHIVE_RETENTION_DEFAULTS,
+  type ArchiveRetentionSettings,
+  ArchiveRetentionSettingsSchema,
   applyOrgSettingsPatch,
+  DEFAULT_ARCHIVE_RETENTION_SETTINGS,
+  isValidCronExpression,
   mergeOrgSettings,
   OrgSettingsCategoriesSchema,
   OrgSettingsPatchSchema,
@@ -141,5 +147,134 @@ describe('workflow runtime org settings', () => {
         workflowsEnabled: false,
       }),
     ).toMatchObject({ workflowAgentConcurrency: 8, workflowsEnabled: false });
+  });
+});
+
+describe('archiveRetention settings', () => {
+  test('defaults to disabled 30-day midnight cleanup with all kinds enabled', () => {
+    const parsed = OrgSettingsSchema.parse({});
+    expect(parsed.archiveRetention).toEqual({
+      enabled: false,
+      retentionDays: 30,
+      schedule: '0 3 * * *',
+      excludedKinds: [],
+    });
+    expect(DEFAULT_ARCHIVE_RETENTION_SETTINGS).toEqual(parsed.archiveRetention);
+    expect(ARCHIVE_RETENTION_DEFAULTS).toEqual(parsed.archiveRetention);
+    expect(ArchiveRetentionSettingsSchema.parse({})).toEqual(parsed.archiveRetention);
+  });
+
+  test('accepts every cleanup kind and rejects unknown kinds', () => {
+    expect(
+      ArchiveRetentionSettingsSchema.parse({ excludedKinds: [...ARCHIVE_CLEANUP_KINDS] }),
+    ).toMatchObject({ excludedKinds: [...ARCHIVE_CLEANUP_KINDS] });
+    expect(ArchiveRetentionSettingsSchema.safeParse({ excludedKinds: ['unknown'] }).success).toBe(
+      false,
+    );
+    for (const kind of ARCHIVE_CLEANUP_KINDS) {
+      expect(ArchiveRetentionSettingsSchema.safeParse({ excludedKinds: [kind] }).success).toBe(
+        true,
+      );
+    }
+  });
+
+  test('validates retention day bounds and cron schedules', () => {
+    expect(ArchiveRetentionSettingsSchema.safeParse({ retentionDays: 1 }).success).toBe(true);
+    expect(ArchiveRetentionSettingsSchema.safeParse({ retentionDays: 3650 }).success).toBe(true);
+    for (const retentionDays of [0, -1, 3651, 1.5, '30']) {
+      expect(ArchiveRetentionSettingsSchema.safeParse({ retentionDays }).success).toBe(false);
+    }
+    for (const schedule of [
+      '0 3 * * *',
+      '*/5 * * * *',
+      '0 0 * * 0',
+      '0 0 * * 7',
+      '0 0 1 * *',
+      '15,30,45 1-5 * * 1-5',
+      '10-20/5 0 1,15 1-12 *',
+      ' 0 3 * * * ',
+    ]) {
+      expect(ArchiveRetentionSettingsSchema.safeParse({ schedule }).success).toBe(true);
+    }
+    for (const schedule of [
+      '',
+      '* * * *',
+      '* * * * * *',
+      '60 * * * *',
+      '* 24 * * *',
+      '* * 0 * *',
+      '* * 32 * *',
+      '* * * 0 *',
+      '* * * 13 *',
+      '* * * * 8',
+      '5-1 * * * *',
+      '*/0 * * * *',
+      '1,,2 * * * *',
+      '? * * * *',
+      '0 3 * * MON',
+      '0 3 * * * *',
+    ]) {
+      expect(ArchiveRetentionSettingsSchema.safeParse({ schedule }).success).toBe(false);
+    }
+    expect(isValidCronExpression('0 3 * * *')).toBe(true);
+    expect(isValidCronExpression('0 3 * *')).toBe(false);
+  });
+
+  test('patch/split/merge preserve and update archive retention settings', () => {
+    expect(OrgSettingsPatchSchema.safeParse({ archiveRetention: { enabled: true } }).success).toBe(
+      true,
+    );
+    expect(
+      OrgSettingsPatchSchema.safeParse({
+        archiveRetention: {
+          retentionDays: 90,
+          schedule: '30 2 * * *',
+          excludedKinds: ['terminals'],
+        },
+      }).success,
+    ).toBe(true);
+    expect(
+      OrgSettingsPatchSchema.safeParse({ archiveRetention: { retentionDays: 0 } }).success,
+    ).toBe(false);
+    expect(
+      OrgSettingsPatchSchema.safeParse({ archiveRetention: { schedule: 'bad' } }).success,
+    ).toBe(false);
+    expect(
+      OrgSettingsPatchSchema.safeParse({ archiveRetention: { excludedKinds: ['nope'] } }).success,
+    ).toBe(false);
+
+    const defaults = OrgSettingsSchema.parse({});
+    const configured = applyOrgSettingsPatch(defaults, {
+      archiveRetention: {
+        enabled: true,
+        retentionDays: 90,
+        schedule: '30 2 * * *',
+        excludedKinds: ['terminals', 'evals'],
+      },
+    });
+    const expected: ArchiveRetentionSettings = {
+      enabled: true,
+      retentionDays: 90,
+      schedule: '30 2 * * *',
+      excludedKinds: ['terminals', 'evals'],
+    };
+    expect(configured.archiveRetention).toEqual(expected);
+    expect(splitOrgSettings(configured).general.archiveRetention).toEqual(expected);
+
+    const partial = applyOrgSettingsPatch(configured, {
+      archiveRetention: { schedule: '0 4 * * 1', excludedKinds: ['inbox'] },
+    });
+    expect(partial.archiveRetention).toEqual({
+      enabled: true,
+      retentionDays: 90,
+      schedule: '0 4 * * 1',
+      excludedKinds: ['inbox'],
+    });
+
+    const preserved = applyOrgSettingsPatch(partial, { timezone: 'UTC' });
+    expect(preserved.archiveRetention).toEqual(partial.archiveRetention);
+
+    const categories = OrgSettingsCategoriesSchema.parse(splitOrgSettings(partial));
+    expect(mergeOrgSettings(categories).archiveRetention).toEqual(partial.archiveRetention);
   });
 });

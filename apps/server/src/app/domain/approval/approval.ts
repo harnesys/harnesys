@@ -88,6 +88,7 @@ export interface ApprovalRecord {
   decisionSeq: number;
   resumeState: ApprovalResumeState;
   createdAt: string;
+  archivedAt: string | null;
 }
 
 export interface ApprovalRequestInput {
@@ -122,6 +123,10 @@ export interface ApprovalListFilter {
   limit?: number;
   before?: ApprovalListCursor;
   createdBefore?: string;
+  /** true: only archived rows; false/undefined: only active rows unless includeArchived is true. */
+  archived?: boolean;
+  /** true: include archived rows when archived is not explicitly set. */
+  includeArchived?: boolean;
 }
 
 export interface ApprovalDecideInput {

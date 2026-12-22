@@ -14,6 +14,7 @@ import { ListApprovalsUseCase } from './list-approvals.use-case.ts';
 import { ListPermissionRulesUseCase } from './list-permission-rules.use-case.ts';
 import { RequestApprovalUseCase } from './request-approval.use-case.ts';
 import { RevokePermissionRuleUseCase } from './revoke-permission-rule.use-case.ts';
+import { SetApprovalArchiveUseCase } from './set-approval-archive.use-case.ts';
 
 const useCases = [
   RequestApprovalUseCase,
@@ -23,6 +24,7 @@ const useCases = [
   ListPermissionRulesUseCase,
   CreatePermissionRuleUseCase,
   RevokePermissionRuleUseCase,
+  SetApprovalArchiveUseCase,
 ];
 const services = [ApprovalTargetResolver, ApprovalRequestService, EligibleApprovalsReader];
 

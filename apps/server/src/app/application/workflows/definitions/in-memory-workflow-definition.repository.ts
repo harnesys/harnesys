@@ -17,6 +17,32 @@ interface StoredDefinition {
   versions: Map<string, WorkflowVersion>;
 }
 
+function matchesDefinitionListFilter(
+  def: WorkflowDefinition,
+  filter: WorkflowDefinitionListFilter,
+  needle: string | undefined,
+): boolean {
+  const archived = def.status === 'archived' || (def.archivedAt ?? null) !== null;
+  if (!filter.includeArchived && filter.status !== 'archived' && archived) {
+    return false;
+  }
+  if (filter.status !== undefined && def.status !== filter.status) {
+    return false;
+  }
+  if (filter.tag !== undefined && !def.tags.includes(filter.tag)) {
+    return false;
+  }
+  return matchesDefinitionQuery(def, needle);
+}
+
+function matchesDefinitionQuery(def: WorkflowDefinition, needle: string | undefined): boolean {
+  if (needle === undefined || needle.length === 0) {
+    return true;
+  }
+  const haystack = [def.name, def.description, def.slug, ...def.tags].join(' ').toLowerCase();
+  return haystack.includes(needle);
+}
+
 /** Test/support repository; production binding uses the SQL adapter after G2. */
 export class InMemoryWorkflowDefinitionRepository extends WorkflowDefinitionRepositoryPort {
   private readonly records = new Map<string, StoredDefinition>();
@@ -74,24 +100,7 @@ export class InMemoryWorkflowDefinitionRepository extends WorkflowDefinitionRepo
     const needle = filter.query?.trim().toLowerCase();
     return [...this.records.values()]
       .filter((record) => record.orgId === orgId)
-      .filter((record) => {
-        const def = record.definition;
-        if (filter.status !== undefined && def.status !== filter.status) {
-          return false;
-        }
-        if (filter.tag !== undefined && !def.tags.includes(filter.tag)) {
-          return false;
-        }
-        if (needle !== undefined && needle.length > 0) {
-          const haystack = [def.name, def.description, def.slug, ...def.tags]
-            .join(' ')
-            .toLowerCase();
-          if (!haystack.includes(needle)) {
-            return false;
-          }
-        }
-        return true;
-      })
+      .filter((record) => matchesDefinitionListFilter(record.definition, filter, needle))
       .sort(
         (left, right) =>
           right.definition.updatedAt.localeCompare(left.definition.updatedAt) ||
@@ -137,6 +146,7 @@ export class InMemoryWorkflowDefinitionRepository extends WorkflowDefinitionRepo
       tags: input.tags,
       status: input.status,
       activeVersionId: input.activeVersionId,
+      archivedAt: input.archivedAt ?? null,
       ...(input.createdBy === null ? {} : { createdBy: input.createdBy }),
       createdAt: input.createdAt,
       updatedAt: input.updatedAt,
@@ -171,6 +181,9 @@ export class InMemoryWorkflowDefinitionRepository extends WorkflowDefinitionRepo
     }
     if (input.status !== undefined) {
       record.definition.status = input.status;
+    }
+    if (input.archivedAt !== undefined) {
+      record.definition.archivedAt = input.archivedAt;
     }
     record.definition.updatedAt = input.updatedAt;
     return this.enrich(record);
@@ -303,6 +316,7 @@ export class InMemoryWorkflowDefinitionRepository extends WorkflowDefinitionRepo
     const definition: WorkflowDefinition = {
       ...input.definition,
       orgId,
+      archivedAt: input.definition.archivedAt ?? null,
       ...(input.definition.createdBy === null ? {} : { createdBy: input.definition.createdBy }),
     };
     const record: StoredDefinition = {

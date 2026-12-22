@@ -8,6 +8,7 @@ export const dashboardsTable = sqliteTable(
     name: text('name').notNull(),
     color: text('color'),
     icon: text('icon'),
+    archivedAt: text('archived_at'),
     createdAt: text('created_at').notNull(),
     updatedAt: text('updated_at').notNull(),
   },

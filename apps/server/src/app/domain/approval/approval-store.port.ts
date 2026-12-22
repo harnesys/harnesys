@@ -36,6 +36,11 @@ export abstract class ApprovalStorePort {
   ): Promise<ApprovalRecord[]>;
   abstract markResumeApplied(orgId: string, approvalId: string): Promise<ApprovalRecord | null>;
   abstract markResumeCancelled(orgId: string, approvalId: string): Promise<ApprovalRecord | null>;
+  abstract setArchived(
+    orgId: string,
+    approvalId: string,
+    archived: boolean,
+  ): Promise<ApprovalRecord | null>;
 }
 
 export type { ApprovalResumeState };

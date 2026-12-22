@@ -5,6 +5,7 @@ import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.por
 export interface ListTerminalSessionsInput {
   projectId?: string;
   orgId?: string;
+  includeArchived?: boolean;
 }
 
 @Injectable()
@@ -12,9 +13,10 @@ export class ListTerminalSessionsUseCase {
   constructor(private readonly sessions: TerminalSessionsPort) {}
 
   execute(input: ListTerminalSessionsInput): TerminalSessionRecord[] {
+    const options = { includeArchived: input.includeArchived === true };
     if (input.projectId) {
-      return this.sessions.list(input.projectId);
+      return this.sessions.list(input.projectId, options);
     }
-    return this.sessions.listAll(input.orgId);
+    return this.sessions.listAll(input.orgId, options);
   }
 }

@@ -113,6 +113,7 @@ export const DashboardSummarySchema = z.object({
   color: z.string().nullable(),
   icon: z.string(),
   widgetCount: z.number().int(),
+  archivedAt: z.string().min(1).nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -125,10 +126,16 @@ export const DashboardDetailSchema = z.object({
   color: z.string().nullable(),
   icon: z.string(),
   widgets: z.array(DashboardWidgetSchema),
+  archivedAt: z.string().min(1).nullable().default(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type DashboardDetail = z.infer<typeof DashboardDetailSchema>;
+
+export const ListDashboardsQuerySchema = z.object({
+  includeArchived: z.enum(['true', 'false']).optional(),
+});
+export type ListDashboardsQuery = z.infer<typeof ListDashboardsQuerySchema>;
 
 export const DashboardListResponseSchema = z.object({
   items: z.array(DashboardSummarySchema),

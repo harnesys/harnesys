@@ -73,6 +73,7 @@ export const ListWorkflowRunsQuerySchema = z.object({
   origin: WorkflowRunOriginSchema.optional(),
   /** When true, lists only top-level runs (excludes child subflow runs). */
   rootOnly: z.enum(['true', 'false']).optional(),
+  includeArchived: z.enum(['true', 'false']).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().min(1).optional(),
 });

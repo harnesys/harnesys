@@ -62,7 +62,7 @@ export async function countPendingEligibleApprovals(
     orgId,
     actor,
     snapshot: await snapshot(),
-    filter: { status: 'pending' },
+    filter: { status: 'pending', archived: false },
   });
 }
 

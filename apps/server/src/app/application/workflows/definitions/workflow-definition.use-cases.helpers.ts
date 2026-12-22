@@ -10,6 +10,7 @@ import { DeleteWorkflowUseCase } from './delete-workflow.use-case.ts';
 import { GetWorkflowUseCase } from './get-workflow.use-case.ts';
 import { InMemoryWorkflowDefinitionRepository } from './in-memory-workflow-definition.repository.ts';
 import { ListWorkflowsUseCase } from './list-workflows.use-case.ts';
+import { SetWorkflowArchiveUseCase } from './set-workflow-archive.use-case.ts';
 import { UpdateWorkflowUseCase } from './update-workflow.use-case.ts';
 import { ValidateWorkflowUseCase } from './validate-workflow.use-case.ts';
 import {
@@ -45,6 +46,7 @@ export function setup() {
     list: new ListWorkflowsUseCase(repository),
     update: new UpdateWorkflowUseCase(repository, validator, audit, events),
     delete: new DeleteWorkflowUseCase(repository, audit, events),
+    setArchive: new SetWorkflowArchiveUseCase(repository, audit, events),
     listVersions: new ListWorkflowVersionsUseCase(repository),
     getVersion: new GetWorkflowVersionUseCase(repository),
     publish: new PublishWorkflowUseCase(repository, validator, actors, audit, events),

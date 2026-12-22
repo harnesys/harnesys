@@ -23,6 +23,7 @@ export class WorkflowDefinitionArchiveSqlAdapter extends WorkflowDefinitionArchi
     workflowId: string,
     status: WorkflowDefinitionArchiveStatus,
     updatedAt: string,
+    archivedAt?: string | null,
   ): Promise<void> {
     await this.transactions.runInTransaction(
       orgId,
@@ -32,7 +33,7 @@ export class WorkflowDefinitionArchiveSqlAdapter extends WorkflowDefinitionArchi
         const row = await lockRow(
           executor
             .selectFrom('workflow_definitions')
-            .select(['id'])
+            .select(['id', 'archived_at'])
             .where('org_id', '=', orgId)
             .where('id', '=', workflowId),
           session,
@@ -40,9 +41,11 @@ export class WorkflowDefinitionArchiveSqlAdapter extends WorkflowDefinitionArchi
         if (row === undefined) {
           throw new WorkflowConflict('workflow_not_found', { workflowId });
         }
+        const nextArchivedAt =
+          status === 'archived' ? (archivedAt ?? row.archived_at ?? updatedAt) : null;
         await executor
           .updateTable('workflow_definitions')
-          .set({ status, updated_at: updatedAt })
+          .set({ status, archived_at: nextArchivedAt, updated_at: updatedAt })
           .where('org_id', '=', orgId)
           .where('id', '=', workflowId)
           .execute();

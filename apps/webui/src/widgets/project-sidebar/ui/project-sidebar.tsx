@@ -39,6 +39,7 @@ import { useSectionSignals } from '../model/section-signals';
 import { useSectionDnd } from '../model/use-section-dnd';
 import { useSourceTreePrefetch } from '../model/use-source-tree-prefetch';
 import { AccordionSection } from './accordion-section';
+import { ArchiveViewToggle } from './archive-view-toggle';
 import { sectionParts } from './section-parts';
 import { SectionRail } from './section-rail';
 import { SECTION_META, type SidebarSectionId } from './sections-meta';
@@ -253,8 +254,11 @@ export function ProjectSidebar({
         )}
       </SidebarContent>
 
-      <SidebarFooter className="border-t">
+      <SidebarFooter>
         <SidebarMenu>
+          <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
+            <ArchiveViewToggle className="group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:w-8" />
+          </SidebarMenuItem>
           <SidebarMenuItem className="flex flex-row items-center gap-1 group-data-[collapsible=icon]:flex-col-reverse">
             <div
               className="flex flex-1 items-center gap-2 px-1 group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:flex-none group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"

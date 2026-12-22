@@ -69,8 +69,9 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
         }
       }
     }
-    this.store.runs.set(record.id, cloneValue(record));
-    return cloneValue(record);
+    const stored = { ...cloneValue(record), archivedAt: record.archivedAt ?? null };
+    this.store.runs.set(record.id, stored);
+    return cloneValue(stored);
   }
 
   override async update(
@@ -95,6 +96,7 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
       .filter((record) => filter.status === undefined || record.status === filter.status)
       .filter((record) => filter.origin === undefined || record.origin === filter.origin)
       .filter((record) => filter.rootOnly !== true || record.parentRunId === null)
+      .filter((record) => filter.includeArchived === true || (record.archivedAt ?? null) === null)
       .sort((left, right) => {
         const leftKey = sortKey(left);
         const rightKey = sortKey(right);
@@ -115,6 +117,16 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
         ? sortKey(page[page.length - 1] as WorkflowRunRecord)
         : null;
     return { items: page.map(cloneValue), nextCursor };
+  }
+
+  override async listByDefinition(
+    orgId: string,
+    definitionId: string,
+  ): Promise<WorkflowRunRecord[]> {
+    return [...this.store.runs.values()]
+      .filter((record) => record.orgId === orgId && record.definitionId === definitionId)
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+      .map(cloneValue);
   }
 
   override async listRecoverable(orgId: string, limit = 100): Promise<WorkflowRunRecord[]> {

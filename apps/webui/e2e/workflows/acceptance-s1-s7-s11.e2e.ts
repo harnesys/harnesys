@@ -82,6 +82,7 @@ test.describe('Workflow acceptance S1/S7/S11 (UI)', () => {
     await expect(page.getByTestId('workflow-run-page')).toBeVisible();
     await expect(page.getByTestId('workflow-run-header')).toBeVisible();
     await expect(page.getByTestId('workflow-run-status')).toHaveAttribute('data-status', /.+/);
+    await page.getByTestId('toggle-inspector').click();
     await expect(page.getByTestId('run-inspector')).toBeVisible();
   });
 
@@ -100,6 +101,7 @@ test.describe('Workflow acceptance S1/S7/S11 (UI)', () => {
     await expect(page.getByTestId('workflow-graph-canvas')).toBeVisible();
 
     // Adding an unconnected node makes the graph invalid (unreachable node).
+    await page.getByTestId('toggle-inspector').click();
     await page.getByTestId('workflow-palette-note').click();
     await expect(page.getByTestId('workflow-node-note')).toBeAttached();
     const closeInspector = page.getByRole('button', { name: 'Close inspector' });

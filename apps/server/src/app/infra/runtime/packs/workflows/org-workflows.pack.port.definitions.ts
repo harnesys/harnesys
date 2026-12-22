@@ -15,20 +15,14 @@ import type {
   PublishWorkflowResponse,
   UpdateWorkflowBody,
   UpdateWorkflowResponse,
-  WorkflowDefinition,
   WorkflowDependencyRef,
   WorkflowExportDocument,
 } from '@harnesys/contracts';
 import { type CapabilityScope, WorkflowPackError } from 'harnesys';
-import { appendWorkflowAudit } from '../../../../application/workflows/definitions/workflow.helpers.ts';
 import { collectWorkflowSubflowRefs } from '../../../../domain/workflow/definition/workflow-export.ts';
 import type { OrgWorkflowsPackPortDeps } from './org-workflows.pack.port.shared.ts';
 import { assertNotArchived, principalFor } from './org-workflows.pack.port.shared.ts';
 import { runWithWorkflowPackErrors } from './org-workflows-pack.errors.ts';
-
-function restoredStatusOf(definition: WorkflowDefinition): 'draft' | 'active' {
-  return definition.activeVersionId === null ? 'draft' : 'active';
-}
 
 export async function listWorkflowsOperation(
   deps: OrgWorkflowsPackPortDeps,
@@ -37,12 +31,7 @@ export async function listWorkflowsOperation(
 ): Promise<ListWorkflowsResponse> {
   return await runWithWorkflowPackErrors(async () => {
     const items = await deps.definitions.list.execute({ orgId: scope.orgId, query });
-    return {
-      items:
-        query.status === undefined
-          ? items.filter((definition) => definition.status !== 'archived')
-          : items,
-    };
+    return { items };
   });
 }
 
@@ -144,40 +133,14 @@ export async function setWorkflowArchivedOperation(
   archived: boolean,
 ): Promise<GetWorkflowResponse> {
   return await runWithWorkflowPackErrors(async () => {
-    const definition = await deps.definitions.get.execute({
-      orgId: scope.orgId,
-      workflowId,
-    });
-    if (archived && definition.status === 'archived') {
-      return { definition };
-    }
-    if (!archived && definition.status !== 'archived') {
-      return { definition };
-    }
-    const nextStatus = archived ? 'archived' : restoredStatusOf(definition);
-    const now = new Date().toISOString();
-    await deps.archive.setStatus(scope.orgId, workflowId, nextStatus, now);
     const principal = await principalFor(deps, scope);
-    await appendWorkflowAudit(deps.audit, {
-      orgId: scope.orgId,
-      actorId: principal.userId,
-      action: archived ? 'workflow_archived' : 'workflow_restored',
-      resource: workflowId,
-      at: now,
-    });
-    const updated = await deps.definitions.get.execute({
+    const definition = await deps.definitions.setArchive.execute({
       orgId: scope.orgId,
       workflowId,
+      principal,
+      archived,
     });
-    deps.events.emit({
-      type: 'definition',
-      action: archived ? 'archived' : 'restored',
-      orgId: scope.orgId,
-      workflowId,
-      definition: updated,
-      at: now,
-    });
-    return { definition: updated };
+    return { definition };
   });
 }
 

@@ -269,6 +269,7 @@ export function EvalTrialDetail({
   pendingCancelId,
   onCancelParticipant,
   onClose,
+  embedded = false,
 }: {
   orgId: string;
   benchId: string;
@@ -277,6 +278,7 @@ export function EvalTrialDetail({
   pendingCancelId: string | null;
   onCancelParticipant: (participantId: string) => void;
   onClose: () => void;
+  embedded?: boolean;
 }) {
   const context = drawerContext(report, trialId);
   if (!context) {
@@ -284,7 +286,11 @@ export function EvalTrialDetail({
   }
   return (
     <div
-      className="flex flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-3"
+      className={
+        embedded
+          ? 'flex flex-col gap-4'
+          : 'flex flex-col gap-4 rounded-xl border border-border/60 bg-card/40 p-3'
+      }
       data-testid="eval-trial-detail"
     >
       <TrialDetailBody

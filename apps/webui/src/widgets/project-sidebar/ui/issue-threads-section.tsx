@@ -8,11 +8,12 @@ import { type Department, useDepartmentStore } from '@/entities/department';
 import { useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
-import { deskThreadsQuery, useWaitingThreads } from '@/features/desk';
+import { deskIssuesQuery, deskThreadsQuery, useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { useAllSection } from '../model/all-section.store';
 import { groupThreadsByAgent, groupThreadsByIssue } from '../model/all-threads-view';
+import { useArchiveView } from '../model/archive-view.store';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { issueThreadsView } from '../model/issue-threads-view';
@@ -20,7 +21,6 @@ import { foldStats, threadActivity } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive } from '../model/thread-order';
 import { AgentFoldCard } from './agent-fold-card';
-import { ArchivedSidebarSection } from './archived-sidebar-section';
 import {
   type ConversationDepartment,
   ConversationRow,
@@ -47,7 +47,13 @@ export function IssueThreadsSection({
   onSelectDone,
 }: IssueThreadsSectionProps) {
   const orgId = useOrgId() ?? '';
-  const issues = useIssueStore((state) => state.items);
+  const archivedView = useArchiveView((state) => state.view) === 'archived';
+  const storedIssues = useIssueStore((state) => state.items);
+  const archivedIssuesQuery = useQuery({
+    ...deskIssuesQuery(orgId, true),
+    enabled: Boolean(orgId) && archivedView,
+  });
+  const issues = archivedView ? (archivedIssuesQuery.data ?? storedIssues) : storedIssues;
   const storedThreads = useThreadStore(
     useShallow((state) =>
       orgId
@@ -71,7 +77,6 @@ export function IssueThreadsSection({
   const hiddenStatuses = useIssueThreadsFilter((state) => state.hiddenStatuses);
   const onlyActive = useIssueThreadsFilter((state) => state.onlyActive);
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
-  const showArchived = useIssueThreadsFilter((state) => state.showArchived);
   const expanded = useIssueThreadsFilter((state) => state.expanded);
   const displayMode = useAllSection((state) => state.displayModes.issues);
   const expandedAgents = useAllSection((state) => state.expandedAgents);
@@ -85,20 +90,16 @@ export function IssueThreadsSection({
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const archivedThreadsQuery = useQuery({
     ...deskThreadsQuery(orgId, true),
-    enabled: Boolean(orgId) && showArchived,
+    enabled: Boolean(orgId) && archivedView,
   });
   const threads = useMemo(() => {
-    if (!showArchived) {
-      return storedThreads;
+    if (!archivedView) {
+      return storedThreads.filter((thread) => (thread.archivedAt ?? null) === null);
     }
-    const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
-    for (const summary of archivedThreadsQuery.data ?? []) {
-      if (!byId.has(summary.id) && summary.kind === 'issue' && summary.issueId != null) {
-        byId.set(summary.id, toClientThread(summary));
-      }
-    }
-    return [...byId.values()];
-  }, [archivedThreadsQuery.data, showArchived, storedThreads]);
+    return (archivedThreadsQuery.data ?? [])
+      .filter((summary) => summary.kind === 'issue' && summary.issueId != null)
+      .map(toClientThread);
+  }, [archivedThreadsQuery.data, archivedView, storedThreads]);
   if (boards.length === 0) {
     return null;
   }
@@ -117,14 +118,15 @@ export function IssueThreadsSection({
     threads: matchingThreads,
     issues,
     boards,
-    state: { boardScope, hiddenStatuses, onlyActive, showArchived },
+    state: { boardScope, hiddenStatuses, onlyActive, archivedView },
     activeBoardId,
     activeThreadId,
-    showFinished,
+    showFinished: archivedView ? true : showFinished,
     isActive,
   });
   const { boardId, total, visible, archivedVisible, finishedShown, hiddenFinished } = view;
-  const hasUnread = visible.some((thread) => thread.unread && thread.mutedAt == null);
+  const shownThreads = archivedView ? archivedVisible : visible;
+  const hasUnread = shownThreads.some((thread) => thread.unread && thread.mutedAt == null);
   const departmentById = new Map(departments.map((department) => [department.id, department]));
   const agentById = new Map(agents.map((agent) => [agent.id, agent]));
   const boardById = new Map(boards.map((board) => [board.id, board]));
@@ -156,19 +158,21 @@ export function IssueThreadsSection({
       />
     );
   } else if (total === 0) {
+    let emptyHint = 'A thread appears when an issue starts working.';
+    if (archivedView) {
+      emptyHint = 'Archived issue threads are kept here.';
+    } else if (boardId) {
+      emptyHint = 'A thread appears when an issue on this board starts working.';
+    }
     listContent = (
       <SidebarEmpty
         icon={MessageSquareIcon}
-        title="No issue threads"
-        hint={
-          boardId
-            ? 'A thread appears when an issue on this board starts working.'
-            : 'A thread appears when an issue starts working.'
-        }
-        testId="issue-threads-empty"
+        title={archivedView ? 'No archived issue threads' : 'No issue threads'}
+        hint={emptyHint}
+        testId={archivedView ? 'issue-threads-archived-empty' : 'issue-threads-empty'}
       />
     );
-  } else if (visible.length === 0 && archivedVisible.length === 0) {
+  } else if (shownThreads.length === 0) {
     listContent = (
       <div className="flex flex-col gap-0.5">
         <SidebarEmpty
@@ -188,9 +192,9 @@ export function IssueThreadsSection({
       </div>
     );
   } else if (displayMode === 'flat') {
-    listContent = visible.map((thread) => renderRow(thread, { showAgentName: true }));
+    listContent = shownThreads.map((thread) => renderRow(thread, { showAgentName: true }));
   } else if (displayMode === 'issue') {
-    listContent = groupThreadsByIssue(visible).map((group) => {
+    listContent = groupThreadsByIssue(shownThreads).map((group) => {
       const issue = group.issueId ? issueById.get(group.issueId) : undefined;
       if (!group.issueId || !issue) {
         return group.threads.map((thread) => renderRow(thread));
@@ -211,7 +215,7 @@ export function IssueThreadsSection({
       );
     });
   } else {
-    listContent = groupThreadsByAgent(visible).map((group) => {
+    listContent = groupThreadsByAgent(shownThreads).map((group) => {
       const agent = group.agentId ? agentById.get(group.agentId) : undefined;
       if (!agent) {
         return group.threads.map((thread) => renderRow(thread));
@@ -241,12 +245,16 @@ export function IssueThreadsSection({
         onToggle={toggleExpanded}
         icon={<MessageSquareIcon />}
         label="Issue threads"
-        count={visible.length > 0 ? visible.length : undefined}
+        count={shownThreads.length > 0 ? shownThreads.length : undefined}
         unread={hasUnread && !expanded}
         toggleTestId="issue-threads-toggle"
         actions={
           <>
-            <IssueThreadsFilterMenu allowCurrentBoard testId="issue-threads-filter" />
+            <IssueThreadsFilterMenu
+              allowCurrentBoard
+              boards={boards}
+              testId="issue-threads-filter"
+            />
             <KindDisplayMenu kind="issues" testId="issue-threads-display" />
           </>
         }
@@ -254,13 +262,7 @@ export function IssueThreadsSection({
       {expanded ? (
         <div className="flex flex-col gap-2" data-testid="issue-threads-list">
           <div className="flex flex-col gap-0.5">{listContent}</div>
-          <ArchivedSidebarSection
-            count={archivedVisible.length}
-            testId="issue-threads-archived-section"
-          >
-            {archivedVisible.map((thread) => renderRow(thread, { showAgentName: true }))}
-          </ArchivedSidebarSection>
-          {hiddenFinished > 0 ? (
+          {!archivedView && hiddenFinished > 0 ? (
             <button
               type="button"
               className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
@@ -270,7 +272,7 @@ export function IssueThreadsSection({
               {hiddenFinished} finished hidden
             </button>
           ) : null}
-          {showFinished && finishedShown > 0 ? (
+          {!archivedView && showFinished && finishedShown > 0 ? (
             <button
               type="button"
               className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"

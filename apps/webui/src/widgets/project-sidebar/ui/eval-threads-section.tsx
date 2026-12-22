@@ -11,12 +11,12 @@ import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { useAllSection } from '../model/all-section.store';
 import { groupThreadsByEval } from '../model/all-threads-view';
+import { useArchiveView } from '../model/archive-view.store';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { useEvalsFilter } from '../model/evals-filter.store';
 import { foldStats, threadActivity } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive, sortThreadsByActivity } from '../model/thread-order';
-import { ArchivedSidebarSection } from './archived-sidebar-section';
 import {
   type ConversationDepartment,
   ConversationRow,
@@ -56,7 +56,7 @@ export function EvalThreadsSection({
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
   const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
-  const showArchived = useEvalsFilter((state) => state.showArchived);
+  const archivedView = useArchiveView((state) => state.view) === 'archived';
   const expanded = useEvalsFilter((state) => state.threadsExpanded);
   const toggleExpanded = useEvalsFilter((state) => state.toggleThreadsExpanded);
   const displayMode = useAllSection((state) => state.displayModes.evals);
@@ -66,20 +66,25 @@ export function EvalThreadsSection({
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const archivedThreadsQuery = useQuery({
     ...deskThreadsQuery(orgId, true),
-    enabled: Boolean(orgId) && showArchived,
+    enabled: Boolean(orgId) && archivedView,
   });
   const threads = useMemo(() => {
-    if (!showArchived) {
-      return storedThreads;
+    if (!archivedView) {
+      return storedThreads.filter((thread) => (thread.archivedAt ?? null) === null);
     }
-    const byId = new Map(storedThreads.map((thread) => [thread.id, thread] as const));
-    for (const summary of archivedThreadsQuery.data ?? []) {
-      if (!byId.has(summary.id) && summary.origin === 'eval' && summary.kind !== 'workflow') {
-        byId.set(summary.id, toClientThread(summary));
-      }
-    }
-    return [...byId.values()];
-  }, [archivedThreadsQuery.data, showArchived, storedThreads]);
+    const archivedBenchIds = new Set(
+      benches.filter((bench) => (bench.archivedAt ?? null) !== null).map((bench) => bench.id),
+    );
+    return (archivedThreadsQuery.data ?? [])
+      .filter(
+        (summary) =>
+          summary.origin === 'eval' &&
+          summary.kind !== 'workflow' &&
+          ((summary.archivedAt ?? null) !== null ||
+            (summary.evalBenchId !== undefined && archivedBenchIds.has(summary.evalBenchId))),
+      )
+      .map(toClientThread);
+  }, [archivedThreadsQuery.data, archivedView, benches, storedThreads]);
   const benchById = new Map(benches.map((bench) => [bench.id, bench] as const));
   const benchTitleOf = (thread: Thread): string | undefined =>
     (thread.evalBenchId ? benchById.get(thread.evalBenchId)?.title : undefined) ??
@@ -90,11 +95,14 @@ export function EvalThreadsSection({
   );
   const isActive = (thread: Thread): boolean =>
     isThreadActive(thread, runningIds) || waitingIds.has(thread.id);
-  const matchingActive = matchingThreads.filter((thread) => (thread.archivedAt ?? null) === null);
-  const matchingArchived = matchingThreads.filter((thread) => (thread.archivedAt ?? null) !== null);
+  const matchingActive = archivedView
+    ? []
+    : matchingThreads.filter((thread) => (thread.archivedAt ?? null) === null);
+  const matchingArchived = archivedView ? matchingThreads : [];
   const visible = sortThreadsByActivity(matchingActive, isActive);
   const archivedVisible = sortThreadsByActivity(matchingArchived, isActive);
-  const hasUnread = visible.some((thread) => thread.unread && thread.mutedAt == null);
+  const shownThreads = archivedView ? archivedVisible : visible;
+  const hasUnread = shownThreads.some((thread) => thread.unread && thread.mutedAt == null);
   const departmentById = new Map(departments.map((department) => [department.id, department]));
   const departmentsOf = (thread: Thread): ConversationDepartment[] =>
     threadDepartments(thread, actorDepartments)
@@ -126,15 +134,19 @@ export function EvalThreadsSection({
   } else if (threads.length === 0) {
     listContent = (
       <SidebarEmpty
-        title="No eval threads"
-        hint="A thread appears when an eval starts running."
-        testId="eval-threads-empty"
+        title={archivedView ? 'No archived eval threads' : 'No eval threads'}
+        hint={
+          archivedView
+            ? 'Archived eval threads are kept here.'
+            : 'A thread appears when an eval starts running.'
+        }
+        testId={archivedView ? 'eval-threads-archived-empty' : 'eval-threads-empty'}
       />
     );
   } else if (displayMode === 'flat') {
-    listContent = visible.map((thread) => renderRow(thread, { showAgentName: true }));
+    listContent = shownThreads.map((thread) => renderRow(thread, { showAgentName: true }));
   } else {
-    listContent = groupThreadsByEval(visible).map((group) => {
+    listContent = groupThreadsByEval(shownThreads).map((group) => {
       const bench = group.evalBenchId ? benchById.get(group.evalBenchId) : undefined;
       const key = `evals:${group.evalBenchId ?? group.evalBenchTitle ?? 'unknown'}`;
       return (
@@ -159,7 +171,7 @@ export function EvalThreadsSection({
         onToggle={toggleExpanded}
         icon={<MessageSquareIcon />}
         label="Eval threads"
-        count={visible.length > 0 ? visible.length : undefined}
+        count={shownThreads.length > 0 ? shownThreads.length : undefined}
         unread={hasUnread && !expanded}
         toggleTestId="eval-threads-toggle"
         actions={<KindDisplayMenu kind="evals" testId="eval-threads-display" />}
@@ -167,12 +179,6 @@ export function EvalThreadsSection({
       {expanded ? (
         <div className="flex flex-col gap-2" data-testid="eval-threads-list">
           <div className="flex flex-col gap-0.5">{listContent}</div>
-          <ArchivedSidebarSection
-            count={archivedVisible.length}
-            testId="eval-threads-archived-section"
-          >
-            {archivedVisible.map((thread) => renderRow(thread, { showAgentName: true }))}
-          </ArchivedSidebarSection>
         </div>
       ) : null}
     </div>

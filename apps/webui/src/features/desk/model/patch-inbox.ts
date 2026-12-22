@@ -28,11 +28,19 @@ function toInboxItem(record: NotificationRecord): InboxItem {
     readAt: record.readAt,
     deliveredAt: record.deliveredAt,
     createdAt: record.createdAt,
+    archivedAt: record.archivedAt,
     readOnly: record.recipientActorId === null,
   };
 }
 
 function matches(item: InboxItem, params: InboxQueryKeyParams): boolean {
+  const archived = (item as InboxItem & { archivedAt?: string | null }).archivedAt != null;
+  if (params.archived !== archived) {
+    return false;
+  }
+  if (archived) {
+    return params.kind === 'all' || params.kind === item.kind;
+  }
   if (params.status === 'history') {
     return false;
   }

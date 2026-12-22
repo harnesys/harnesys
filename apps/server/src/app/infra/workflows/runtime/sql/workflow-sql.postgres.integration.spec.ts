@@ -78,6 +78,7 @@ describePostgres(
         errorCode: null,
         error: null,
         waitingReason: null,
+        archivedAt: null,
         createdAt: NOW,
         startedAt: null,
         settledAt: null,

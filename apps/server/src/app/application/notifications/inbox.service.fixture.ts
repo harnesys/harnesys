@@ -42,6 +42,7 @@ export class InboxStore extends NotificationStorePort {
       sourceId: null,
       deliveredAt: null,
       ...record,
+      archivedAt: record.archivedAt ?? null,
     });
   }
 
@@ -61,6 +62,9 @@ export class InboxStore extends NotificationStorePort {
     const rows = this.rows
       .filter((row) => row.recipientActorId === actorId || row.recipientActorId === null)
       .filter((row) => (filter?.unread === true ? row.readAt === null : true))
+      .filter((row) =>
+        filter?.archived === true ? row.archivedAt !== null : row.archivedAt === null,
+      )
       .filter((row) => (filter?.kind === undefined ? true : row.kind === filter.kind))
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     return filter?.limit === undefined ? rows : rows.slice(0, filter.limit);
@@ -90,7 +94,7 @@ export class InboxStore extends NotificationStorePort {
   async markAllReadForActor(_orgId: string, actorId: string): Promise<number> {
     let updated = 0;
     for (const row of this.rows) {
-      if (row.recipientActorId === actorId && row.readAt === null) {
+      if (row.recipientActorId === actorId && row.readAt === null && row.archivedAt === null) {
         row.readAt = '2026-12-03T01:00:00.000Z';
         updated += 1;
       }
@@ -109,8 +113,31 @@ export class InboxStore extends NotificationStorePort {
     return true;
   }
 
+  async archiveForActor(
+    _orgId: string,
+    id: string,
+    actorId: string,
+    archived: boolean,
+  ): Promise<NotificationRecord | null> {
+    const row = this.rows.find(
+      (entry) =>
+        entry.id === id && (entry.recipientActorId === actorId || entry.recipientActorId === null),
+    );
+    if (row === undefined) {
+      return null;
+    }
+    if (archived) {
+      row.archivedAt ??= '2026-12-03T02:00:00.000Z';
+    } else {
+      row.archivedAt = null;
+    }
+    return row;
+  }
+
   async unreadCount(): Promise<number> {
-    return this.rows.filter((row) => row.recipientActorId === null && row.readAt === null).length;
+    return this.rows.filter(
+      (row) => row.recipientActorId === null && row.readAt === null && row.archivedAt === null,
+    ).length;
   }
 
   async unreadCountForActor(
@@ -122,6 +149,7 @@ export class InboxStore extends NotificationStorePort {
       (row) =>
         row.recipientActorId === actorId &&
         row.readAt === null &&
+        row.archivedAt === null &&
         (kind === undefined || row.kind === kind),
     ).length;
   }
@@ -152,6 +180,7 @@ export class InboxApprovals extends ApprovalStorePort {
       resumeState: 'pending',
       createdAt: NOW,
       ...row,
+      archivedAt: row.archivedAt ?? null,
     };
     this.rows.push(record);
     return record;
@@ -172,6 +201,15 @@ export class InboxApprovals extends ApprovalStorePort {
       .filter((row) =>
         filter.statuses === undefined ? true : filter.statuses.includes(row.status),
       )
+      .filter((row) => {
+        if (filter.archived === true) {
+          return row.archivedAt !== null;
+        }
+        if (filter.archived === false || filter.includeArchived !== true) {
+          return row.archivedAt === null;
+        }
+        return true;
+      })
       .filter((row) =>
         before === undefined
           ? true
@@ -185,8 +223,8 @@ export class InboxApprovals extends ApprovalStorePort {
       .slice(0, filter.limit ?? 50);
   }
 
-  async get(): Promise<ApprovalRecord | null> {
-    return null;
+  async get(_orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
+    return this.rows.find((row) => row.id === approvalId) ?? null;
   }
 
   async getByRunInterrupt(): Promise<ApprovalRecord | null> {
@@ -207,6 +245,23 @@ export class InboxApprovals extends ApprovalStorePort {
 
   async markResumeCancelled(): Promise<ApprovalRecord | null> {
     return null;
+  }
+
+  async setArchived(
+    _orgId: string,
+    approvalId: string,
+    archived: boolean,
+  ): Promise<ApprovalRecord | null> {
+    const row = this.rows.find((entry) => entry.id === approvalId);
+    if (row === undefined) {
+      return null;
+    }
+    if (archived) {
+      row.archivedAt ??= '2026-12-03T02:00:00.000Z';
+    } else {
+      row.archivedAt = null;
+    }
+    return row;
   }
 }
 

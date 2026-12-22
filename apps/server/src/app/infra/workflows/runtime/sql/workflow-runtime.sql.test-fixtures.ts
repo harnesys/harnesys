@@ -246,6 +246,7 @@ export function makeRunRecord(
     startedAt: null,
     settledAt: null,
     ...overrides,
+    archivedAt: overrides.archivedAt ?? null,
   };
 }
 

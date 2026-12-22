@@ -28,6 +28,7 @@ export const notificationsTable = sqliteTable(
     sourceId: text('source_id'),
     dedupeKey: text('dedupe_key'),
     deliveredAt: text('delivered_at'),
+    archivedAt: text('archived_at'),
   },
   (table) => ({
     orgIdx: index('notifications_org_idx').on(table.orgId, table.createdAt),

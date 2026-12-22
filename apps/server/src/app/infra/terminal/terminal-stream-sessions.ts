@@ -4,6 +4,7 @@ import type {
   TerminalDataListener,
   TerminalExitListener,
   TerminalScrollback,
+  TerminalSessionListOptions,
   TerminalStreamHandle,
 } from '../../domain/terminal/terminal-session.port.ts';
 
@@ -47,6 +48,7 @@ export class TerminalStreamSessions {
       title: this.resolveTitle(input.orgId, input.title),
       cwd: input.cwd,
       createdAt: new Date().toISOString(),
+      archivedAt: null,
       exitCode: null,
       exited: false,
       origin: input.origin,
@@ -71,10 +73,14 @@ export class TerminalStreamSessions {
     };
   }
 
-  listAll(orgId?: string): TerminalSessionRecord[] {
+  listAll(orgId?: string, options: TerminalSessionListOptions = {}): TerminalSessionRecord[] {
+    const includeArchived = options.includeArchived === true;
     const records: TerminalSessionRecord[] = [];
     for (const stream of this.streams.values()) {
       if (orgId !== undefined && stream.record.orgId !== orgId) {
+        continue;
+      }
+      if (!includeArchived && stream.record.archivedAt !== null) {
         continue;
       }
       records.push({ ...stream.record });
@@ -141,6 +147,32 @@ export class TerminalStreamSessions {
     };
   }
 
+  archive(sessionId: string): boolean | null {
+    const stream = this.streams.get(sessionId);
+    if (stream === undefined) {
+      return null;
+    }
+    if (!stream.settled) {
+      this.stop(sessionId);
+    }
+    stream.record = {
+      ...stream.record,
+      archivedAt: stream.record.archivedAt ?? new Date().toISOString(),
+    };
+    this.callbacks.onChanged(sessionId);
+    return true;
+  }
+
+  unarchive(sessionId: string): boolean | null {
+    const stream = this.streams.get(sessionId);
+    if (stream === undefined) {
+      return null;
+    }
+    stream.record = { ...stream.record, archivedAt: null };
+    this.callbacks.onChanged(sessionId);
+    return true;
+  }
+
   stop(sessionId: string): boolean | null {
     const stream = this.streams.get(sessionId);
     if (stream === undefined) {
@@ -174,7 +206,10 @@ export class TerminalStreamSessions {
 
   private pruneSettled(orgId: string): void {
     const settled = [...this.streams.entries()]
-      .filter(([, stream]) => stream.record.orgId === orgId && stream.settled)
+      .filter(
+        ([, stream]) =>
+          stream.record.orgId === orgId && stream.settled && stream.record.archivedAt === null,
+      )
       .sort(([, left], [, right]) => left.record.createdAt.localeCompare(right.record.createdAt));
     while (settled.length >= MAX_SETTLED_STREAMS_PER_ORG) {
       const oldest = settled.shift();

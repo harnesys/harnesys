@@ -117,7 +117,10 @@ export function useBoardStatusEditor(input: { orgId: string; boardId: string }) 
   };
   const moveIssuesAndRemove = async (statusKey: string, targetKey: string): Promise<boolean> => {
     try {
-      const boardIssues = await listIssues(input.orgId, input.boardId);
+      const boardIssues = await listIssues(input.orgId, {
+        boardId: input.boardId,
+        includeArchived: true,
+      });
       const moving = boardIssues.filter((issue) => issue.statusKey === statusKey);
       const issueStore = useIssueStore.getState();
       for (const issue of moving) {

@@ -22,6 +22,7 @@ function spendRow(budget?: ApprovalBudget): ApprovalRecord {
     decisionSeq: 0,
     resumeState: 'pending',
     createdAt: new Date(0).toISOString(),
+    archivedAt: null,
   };
 }
 

@@ -1,4 +1,11 @@
-import { CircleStopIcon, PencilIcon, SquareTerminalIcon, Trash2Icon } from 'lucide-react';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  CircleStopIcon,
+  PencilIcon,
+  SquareTerminalIcon,
+  Trash2Icon,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { TerminalSessionRecord } from '@/shared/api/terminals';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
@@ -43,17 +50,21 @@ function TerminalTitleInput({
 export function TerminalRow({
   session,
   selected,
+  archived = false,
   onSelect,
   onStop,
   onDelete,
   onRename,
+  onToggleArchive,
 }: {
   session: TerminalSessionRecord;
   selected: boolean;
+  archived?: boolean;
   onSelect: () => void;
   onStop: () => void;
   onDelete: () => void;
   onRename: (title: string) => void;
+  onToggleArchive: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const finishRename = (title: string) => {
@@ -80,6 +91,7 @@ export function TerminalRow({
     <SidebarCardRow
       testId={`terminal-${session.id}`}
       selected={selected}
+      archived={archived}
       leading={
         <span className="inline-flex size-7 shrink-0 items-center justify-center">
           <SquareTerminalIcon className="size-4 text-muted-foreground" />
@@ -114,9 +126,20 @@ export function TerminalRow({
           <RowActivityTrailing activity="running" />
         )
       }
-      actionsCount={session.exited ? 2 : 3}
+      actionsCount={session.exited ? 3 : 4}
       actions={
         <>
+          <SidebarCardAction
+            label={archived ? 'Restore terminal' : 'Archive terminal'}
+            icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+            data-testid={
+              archived ? `terminal-restore-${session.id}` : `terminal-archive-${session.id}`
+            }
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleArchive();
+            }}
+          />
           <SidebarCardAction
             label="Rename terminal"
             icon={<PencilIcon />}

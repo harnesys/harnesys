@@ -5,6 +5,7 @@ export {
   useInboxUnread,
   useMarkAllInboxRead,
   useMarkInboxRead,
+  useSetInboxArchived,
 } from './model/use-inbox-items';
 export {
   openApprovalDialog,

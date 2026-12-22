@@ -114,6 +114,10 @@ import {
   RUN_STARTED_AT_MIGRATION_VERSION,
 } from './org-migrations.run-started-at.ts';
 import {
+  applySidebarArchiveMigration,
+  SIDEBAR_ARCHIVE_MIGRATION_VERSION,
+} from './org-migrations.sidebar-archive.ts';
+import {
   applyStructureMigration,
   prepareStructureMigration,
   STRUCTURE_MIGRATION_VERSION,
@@ -319,6 +323,10 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION_VERSION,
     run: applyWorkflowStepsPendingIdempotencyMigration,
+  },
+  {
+    version: SIDEBAR_ARCHIVE_MIGRATION_VERSION,
+    run: applySidebarArchiveMigration,
   },
 ];
 

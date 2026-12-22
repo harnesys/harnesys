@@ -12,6 +12,7 @@ export interface WorkflowDefinitionsTable {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  archived_at: string | null;
 }
 
 export interface WorkflowVersionsTable {
@@ -77,6 +78,7 @@ export interface WorkflowRunsTable {
   created_at: string;
   started_at: string | null;
   settled_at: string | null;
+  archived_at: string | null;
 }
 
 export interface WorkflowStepsTable {

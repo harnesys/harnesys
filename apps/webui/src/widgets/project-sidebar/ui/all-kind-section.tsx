@@ -29,6 +29,7 @@ export function AllKindSection({
   departmentById,
   issueById,
   boardById,
+  boards,
   expandedAgents,
   expandedIssues,
   onToggleAgent,
@@ -45,6 +46,7 @@ export function AllKindSection({
   departmentById: ReadonlyMap<string, Department>;
   issueById: ReadonlyMap<string, IssueRecord>;
   boardById: ReadonlyMap<string, IssueBoardRecord>;
+  boards?: readonly IssueBoardRecord[];
   expandedAgents: readonly string[];
   expandedIssues: readonly string[];
   onToggleAgent: (key: string) => void;
@@ -138,7 +140,11 @@ export function AllKindSection({
         actions={
           <>
             {group.kind === 'issues' ? (
-              <IssueThreadsFilterMenu allowCurrentBoard={false} testId="issues-kind-filter" />
+              <IssueThreadsFilterMenu
+                allowCurrentBoard={false}
+                boards={boards}
+                testId="issues-kind-filter"
+              />
             ) : null}
             {isFoldableThreadKind(group.kind) ? (
               <KindDisplayMenu kind={group.kind} scope={scope} />

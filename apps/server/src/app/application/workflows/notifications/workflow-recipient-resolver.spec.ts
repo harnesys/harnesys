@@ -87,6 +87,7 @@ function makeRun(initiator: ActorRecord | null, issueId?: string): WorkflowRunRe
     errorCode: null,
     error: null,
     waitingReason: null,
+    archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     startedAt: null,
     settledAt: null,

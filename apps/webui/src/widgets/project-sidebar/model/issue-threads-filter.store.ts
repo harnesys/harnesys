@@ -19,13 +19,11 @@ interface IssueThreadsFilterState {
   hiddenStatuses: string[];
   onlyActive: boolean;
   showFinished: boolean;
-  showArchived: boolean;
   expanded: boolean;
   setBoardScope: (scope: string) => void;
   toggleStatus: (key: string) => void;
   toggleOnlyActive: () => void;
   toggleShowFinished: () => void;
-  toggleShowArchived: () => void;
   toggleExpanded: () => void;
   reset: () => void;
 }
@@ -35,7 +33,6 @@ const DEFAULTS = {
   hiddenStatuses: [] as string[],
   onlyActive: false,
   showFinished: false,
-  showArchived: false,
   expanded: true,
 } as const;
 
@@ -52,19 +49,22 @@ export const useIssueThreadsFilter = create<IssueThreadsFilterState>()(
         })),
       toggleOnlyActive: () => set((state) => ({ onlyActive: !state.onlyActive })),
       toggleShowFinished: () => set((state) => ({ showFinished: !state.showFinished })),
-      toggleShowArchived: () => set((state) => ({ showArchived: !state.showArchived })),
       toggleExpanded: () => set((state) => ({ expanded: !state.expanded })),
       reset: () => set({ ...DEFAULTS }),
     }),
     {
       name: ISSUE_THREADS_FILTER_STORAGE_KEY,
-      version: 2,
+      version: 3,
       migrate: (persisted) => {
-        const state = (persisted ?? {}) as Partial<IssueThreadsFilterState>;
+        const state = (persisted ?? {}) as Partial<IssueThreadsFilterState> & {
+          showArchived?: boolean;
+        };
         return {
-          ...state,
+          boardScope: state.boardScope ?? DEFAULTS.boardScope,
           hiddenStatuses: state.hiddenStatuses ?? [],
-          showArchived: state.showArchived ?? false,
+          onlyActive: state.onlyActive ?? false,
+          showFinished: state.showFinished ?? false,
+          expanded: state.expanded ?? true,
         } as IssueThreadsFilterState;
       },
       partialize: (state) => ({
@@ -72,7 +72,6 @@ export const useIssueThreadsFilter = create<IssueThreadsFilterState>()(
         hiddenStatuses: state.hiddenStatuses,
         onlyActive: state.onlyActive,
         showFinished: state.showFinished,
-        showArchived: state.showArchived,
         expanded: state.expanded,
       }),
     },

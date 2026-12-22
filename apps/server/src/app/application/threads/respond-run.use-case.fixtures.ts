@@ -52,6 +52,7 @@ export function makeApproval(overrides: Partial<ApprovalRecord> = {}): ApprovalR
     resumeState: 'pending',
     createdAt: new Date().toISOString(),
     ...overrides,
+    archivedAt: overrides.archivedAt ?? null,
   };
 }
 

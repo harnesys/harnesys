@@ -4,18 +4,12 @@ export function combineSectionThreads(input: {
   stored: readonly Thread[];
   archived?: readonly Thread[];
   workflows?: readonly Thread[];
-  showArchived: boolean;
+  archivedView: boolean;
 }): Thread[] {
   const byId = new Map<string, Thread>();
-  for (const thread of input.stored) {
+  const primary = input.archivedView ? (input.archived ?? []) : input.stored;
+  for (const thread of primary) {
     byId.set(thread.id, thread);
-  }
-  if (input.showArchived) {
-    for (const thread of input.archived ?? []) {
-      if (!byId.has(thread.id)) {
-        byId.set(thread.id, thread);
-      }
-    }
   }
   for (const thread of input.workflows ?? []) {
     if (thread.kind === 'workflow' && !byId.has(thread.id)) {

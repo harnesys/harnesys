@@ -63,6 +63,7 @@ export function workflowRun(parts: Partial<WorkflowRun> = {}): WorkflowRun {
     startedAt: NOW,
     settledAt: null,
     ...parts,
+    archivedAt: parts.archivedAt ?? null,
   };
 }
 

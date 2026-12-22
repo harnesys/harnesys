@@ -64,6 +64,7 @@ export const WorkflowRunSchema = z.object({
   errorCode: WorkflowRunErrorCodeSchema.nullable().optional(),
   error: WorkflowRunErrorSchema.nullable().optional(),
   waitingReason: z.string().min(1).nullable().optional(),
+  archivedAt: z.string().min(1).nullable().default(null),
   createdAt: z.string().min(1),
   startedAt: z.string().min(1).nullable(),
   settledAt: z.string().min(1).nullable(),

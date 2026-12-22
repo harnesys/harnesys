@@ -56,6 +56,7 @@ export interface WorkflowRunRecord {
   errorCode: string | null;
   error: WorkflowRunError | null;
   waitingReason: string | null;
+  archivedAt: string | null;
   createdAt: string;
   startedAt: string | null;
   settledAt: string | null;
@@ -76,6 +77,7 @@ export type WorkflowRunPatch = Partial<
     | 'errorCode'
     | 'error'
     | 'waitingReason'
+    | 'archivedAt'
     | 'startedAt'
     | 'settledAt'
     | 'definitionName'
@@ -88,6 +90,7 @@ export interface WorkflowRunListFilter {
   status?: WorkflowRunStatus;
   origin?: WorkflowRunOrigin;
   rootOnly?: boolean;
+  includeArchived?: boolean;
   limit: number;
   cursor?: string;
 }
@@ -250,6 +253,7 @@ export function toWorkflowRunPublic(record: WorkflowRunRecord): WorkflowRun {
     errorCode: record.errorCode as WorkflowRunErrorCode | null,
     error: record.error,
     waitingReason: record.waitingReason,
+    archivedAt: record.archivedAt ?? null,
     createdAt: record.createdAt,
     startedAt: record.startedAt,
     settledAt: record.settledAt,

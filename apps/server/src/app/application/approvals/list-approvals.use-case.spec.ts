@@ -33,6 +33,7 @@ class MemoryApprovals extends ApprovalStorePort {
       resumeState: 'pending',
       createdAt: NOW,
       ...row,
+      archivedAt: row.archivedAt ?? null,
     });
   }
 
@@ -51,6 +52,15 @@ class MemoryApprovals extends ApprovalStorePort {
       .filter((row) =>
         filter.statuses === undefined ? true : filter.statuses.includes(row.status),
       )
+      .filter((row) => {
+        if (filter.archived === true) {
+          return row.archivedAt !== null;
+        }
+        if (filter.archived === false || filter.includeArchived !== true) {
+          return row.archivedAt === null;
+        }
+        return true;
+      })
       .filter((row) =>
         before === undefined
           ? true
@@ -86,6 +96,23 @@ class MemoryApprovals extends ApprovalStorePort {
 
   async markResumeCancelled(): Promise<ApprovalRecord | null> {
     return null;
+  }
+
+  async setArchived(
+    _orgId: string,
+    approvalId: string,
+    archived: boolean,
+  ): Promise<ApprovalRecord | null> {
+    const row = this.rows.find((entry) => entry.id === approvalId);
+    if (row === undefined) {
+      return null;
+    }
+    if (archived) {
+      row.archivedAt ??= new Date().toISOString();
+    } else {
+      row.archivedAt = null;
+    }
+    return row;
   }
 }
 
@@ -177,6 +204,32 @@ describe('ListApprovalsUseCase', () => {
     });
     expect(response.items).toHaveLength(61);
     expect(response.items.some((item) => item.id === 'approval-alice')).toBe(true);
+  });
+
+  test('excludes archived approvals by default and includeArchived returns all', async () => {
+    const { useCase, approvals, alice } = await setup();
+    approvals.seed({ id: 'active', question: 'Active', targetActorId: alice });
+    approvals.seed({
+      id: 'archived',
+      question: 'Archived',
+      targetActorId: alice,
+      archivedAt: '2026-12-03T02:00:00.000Z',
+    });
+    const active = await useCase.execute({
+      orgId: ORG,
+      query: { limit: 50 },
+      acting: { kind: 'user', refId: 'carol' },
+    });
+    expect(active.items.map((item) => item.id)).toEqual(['active']);
+    const all = await useCase.execute({
+      orgId: ORG,
+      query: { limit: 50, includeArchived: 'true' },
+      acting: { kind: 'user', refId: 'carol' },
+    });
+    expect(all.items.map((item) => item.id).sort()).toEqual(['active', 'archived']);
+    expect(all.items.find((item) => item.id === 'archived')?.archivedAt).toBe(
+      '2026-12-03T02:00:00.000Z',
+    );
   });
 
   test('pages past the store page limit before applying eligibility', async () => {

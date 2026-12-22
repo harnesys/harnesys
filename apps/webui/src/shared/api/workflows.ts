@@ -3,8 +3,6 @@ import type {
   CreateWorkflowAmendmentBody,
   CreateWorkflowBody,
   CreateWorkflowTemplateBody,
-  GetWorkflowAgentStepExecutionResponse,
-  GetWorkflowRunResponse,
   ImportWorkflowBody,
   InstantiateWorkflowTemplateBody,
   ListWorkflowHumanTasksQuery,
@@ -34,13 +32,29 @@ import type {
   WorkflowTemplate,
   WorkflowVersion,
 } from '@harnesys/contracts';
-import { WORKFLOW_RUN_SSE_EVENT, workflowArtifactContentPath } from '@harnesys/contracts';
+import { WORKFLOW_RUN_SSE_EVENT } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson, apiUrl } from './client';
 import { authenticatedFetch } from './session';
 import { readSse } from './sse-read';
 
+export {
+  archiveWorkflow,
+  archiveWorkflowRun,
+  setWorkflowArchived,
+  setWorkflowRunArchived,
+  unarchiveWorkflow,
+  unarchiveWorkflowRun,
+} from './workflow-archive';
+export { loadWorkflowArtifactContent, workflowArtifactContentUrl } from './workflow-artifacts';
+export {
+  getWorkflowAgentStepExecution,
+  getWorkflowRun,
+  workflowAgentStepExecutionQueryKey,
+  workflowRunQuery,
+  workflowRunQueryKey,
+} from './workflow-run-query';
 export {
   WORKFLOW_RUNS_WATCH_TOPIC,
   WORKFLOWS_WATCH_TOPIC,
@@ -96,8 +110,18 @@ function querySuffix(params: Record<string, string | number | undefined>): strin
   return text.length === 0 ? '' : `?${text}`;
 }
 
-export const listWorkflows = async (orgId?: string, query?: ListWorkflowsQuery) => {
-  const suffix = querySuffix({ query: query?.query, tag: query?.tag, status: query?.status });
+export type ListWorkflowsQueryInput = Omit<ListWorkflowsQuery, 'includeArchived'> & {
+  includeArchived?: boolean | 'true' | 'false';
+};
+
+export const listWorkflows = async (orgId?: string, query?: ListWorkflowsQueryInput) => {
+  const suffix = querySuffix({
+    query: query?.query,
+    tag: query?.tag,
+    status: query?.status,
+    includeArchived:
+      query?.includeArchived === true || query?.includeArchived === 'true' ? 'true' : undefined,
+  });
   const res = await getJson<{ items: WorkflowDefinition[] }>(`${workflowsBase(orgId)}${suffix}`);
   return res.items;
 };
@@ -174,28 +198,24 @@ export const startIssueWorkflowRun = (
   const path = `/api/orgs/${encodeURIComponent(requireOrgId(orgId))}/issues/${encodeURIComponent(issueId)}/workflow-runs`;
   return sendField<WorkflowRun, 'run'>(path, 'POST', 'run', body);
 };
-export const listWorkflowRuns = async (orgId?: string, query?: ListWorkflowRunsQuery) => {
+export type ListWorkflowRunsQueryInput = Omit<ListWorkflowRunsQuery, 'includeArchived'> & {
+  includeArchived?: boolean | 'true' | 'false';
+};
+
+export const listWorkflowRuns = async (orgId?: string, query?: ListWorkflowRunsQueryInput) => {
   const suffix = querySuffix({
     workflowId: query?.workflowId,
     status: query?.status,
     origin: query?.origin,
+    rootOnly: query?.rootOnly,
     limit: query?.limit,
     cursor: query?.cursor,
+    includeArchived:
+      query?.includeArchived === true || query?.includeArchived === 'true' ? 'true' : undefined,
   });
   const res = await getJson<{ items: WorkflowRun[] }>(`${workflowRunsBase(orgId)}${suffix}`);
   return res.items;
 };
-export const getWorkflowRun = (orgId: string, runId: string): Promise<GetWorkflowRunResponse> =>
-  getJson<GetWorkflowRunResponse>(runPath(orgId, runId));
-export const getWorkflowAgentStepExecution = (
-  orgId: string,
-  runId: string,
-  pathKey: string,
-  attempt: number,
-): Promise<GetWorkflowAgentStepExecutionResponse> =>
-  getJson<GetWorkflowAgentStepExecutionResponse>(
-    `${runPath(orgId, runId)}/steps/${encodeURIComponent(pathKey)}/attempts/${attempt}/execution`,
-  );
 export const controlWorkflowRun = (orgId: string, runId: string, body: ControlWorkflowRunBody) =>
   sendField<WorkflowRun, 'run'>(`${runPath(orgId, runId)}/control`, 'POST', 'run', body);
 export const retryWorkflowRun = (orgId: string, runId: string, body: RetryWorkflowRunBody = {}) =>
@@ -279,36 +299,21 @@ export async function* streamWorkflowRunEvents(
     }
   }
 }
-export const workflowArtifactContentUrl = (orgId: string, artifactId: string): string =>
-  apiUrl(workflowArtifactContentPath(orgId, artifactId));
-export async function loadWorkflowArtifactContent(
-  orgId: string,
-  artifactId: string,
-  signal?: AbortSignal,
-): Promise<Blob> {
-  const resolved = requireOrgId(orgId);
-  const headers = new Headers({ 'X-Org-Id': resolved });
-  const url = apiUrl(workflowArtifactContentPath(resolved, artifactId));
-  const response = await authenticatedFetch(url, { headers, signal });
-  if (!response.ok) {
-    throw new ApiError(response.status, response.statusText || 'Workflow artifact load failed');
-  }
-  return response.blob();
-}
-function queryOn<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>, enabled: boolean) {
-  return queryOptions({ queryKey, queryFn, enabled });
-}
-export const workflowsQueryKey = (orgId: string) => ['workflows', orgId] as const;
-export const workflowsQuery = (orgId: string) =>
-  queryOptions({
-    queryKey: workflowsQueryKey(orgId),
-    queryFn: () => listWorkflows(orgId),
+
+export const workflowsQueryKey = (orgId: string, includeArchived = false) =>
+  includeArchived ? (['workflows', orgId, 'archived'] as const) : (['workflows', orgId] as const);
+export const workflowsQuery = (orgId: string, options: { includeArchived?: boolean } = {}) => {
+  const includeArchived = options.includeArchived === true;
+  return queryOptions({
+    queryKey: workflowsQueryKey(orgId, includeArchived),
+    queryFn: () => listWorkflows(orgId, includeArchived ? { includeArchived: true } : {}),
     enabled: Boolean(orgId),
     // Live updates arrive on the `workflows` watch topic; refetch on remount/focus
     // covers a dropped watch stream without adding polling.
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
+};
 export const workflowQueryKey = (orgId: string, workflowId: string) =>
   ['workflows', orgId, workflowId] as const;
 export const workflowQuery = (orgId: string, workflowId: string) =>
@@ -323,21 +328,11 @@ export const workflowVersionsQueryKey = (orgId: string, workflowId: string) =>
   ['workflows', orgId, workflowId, 'versions'] as const;
 export const workflowTemplatesQueryKey = (orgId: string) =>
   ['workflows', orgId, 'templates'] as const;
-export const workflowRunsQueryKey = (orgId: string, filter?: ListWorkflowRunsQuery) =>
+export const workflowRunsQueryKey = (orgId: string, filter?: ListWorkflowRunsQueryInput) =>
   ['workflow-runs', orgId, filter ?? {}] as const;
-export const workflowRunsQuery = (orgId: string, filter?: ListWorkflowRunsQuery) =>
-  queryOn(
-    workflowRunsQueryKey(orgId, filter),
-    () => listWorkflowRuns(orgId, filter),
-    Boolean(orgId),
-  );
-export const workflowRunQueryKey = (orgId: string, runId: string) =>
-  ['workflow-runs', orgId, runId] as const;
-export const workflowRunQuery = (orgId: string, runId: string) =>
-  queryOn(workflowRunQueryKey(orgId, runId), () => getWorkflowRun(orgId, runId), Boolean(runId));
-export const workflowAgentStepExecutionQueryKey = (
-  orgId: string,
-  runId: string,
-  pathKey: string,
-  attempt: number,
-) => ['workflow-runs', orgId, runId, 'agent-execution', pathKey, attempt] as const;
+export const workflowRunsQuery = (orgId: string, filter?: ListWorkflowRunsQueryInput) =>
+  queryOptions({
+    queryKey: workflowRunsQueryKey(orgId, filter),
+    queryFn: () => listWorkflowRuns(orgId, filter),
+    enabled: Boolean(orgId),
+  });

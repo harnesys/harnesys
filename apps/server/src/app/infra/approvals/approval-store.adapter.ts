@@ -27,6 +27,7 @@ import {
   findApprovalRow,
   rowToRecord,
 } from './approval-row.ts';
+import { setApprovalArchived } from './approval-store.archive.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -104,6 +105,7 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
           resume_state: 'pending',
           decision_seq: 0,
           created_at: new Date().toISOString(),
+          archived_at: null,
         })
         .execute();
       return { id, created: true };
@@ -159,6 +161,11 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     }
     if (filter.statuses !== undefined && filter.statuses.length > 0) {
       query = query.where('status', 'in', filter.statuses);
+    }
+    if (filter.archived === true) {
+      query = query.where('archived_at', 'is not', null);
+    } else if (filter.archived === false || filter.includeArchived !== true) {
+      query = query.where('archived_at', 'is', null);
     }
     if (filter.createdBefore !== undefined) {
       query = query.where('created_at', '<=', filter.createdBefore);
@@ -312,6 +319,17 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
         .returningAll()
         .executeTakeFirst();
       return row === undefined ? null : rowToRecord(row);
+    });
+  }
+
+  async setArchived(
+    orgId: string,
+    approvalId: string,
+    archived: boolean,
+  ): Promise<ApprovalRecord | null> {
+    return this.transactions.runInTransaction(orgId, async () => {
+      await this.provider.openOrg(orgId);
+      return await setApprovalArchived(this.writeExecutor(orgId), orgId, approvalId, archived);
     });
   }
 }

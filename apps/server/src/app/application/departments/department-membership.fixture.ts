@@ -176,6 +176,7 @@ export class FakeNotifications extends NotificationStorePort {
         sourceKind: input.sourceKind ?? null,
         sourceId: input.sourceId ?? null,
         deliveredAt: null,
+        archivedAt: null,
       },
       created: true,
     };
@@ -204,6 +205,9 @@ export class FakeNotifications extends NotificationStorePort {
   }
   async deleteForActor(): Promise<boolean> {
     return false;
+  }
+  async archiveForActor(): Promise<NotificationRecord | null> {
+    return null;
   }
   async unreadCount(): Promise<number> {
     return this.appended.length;

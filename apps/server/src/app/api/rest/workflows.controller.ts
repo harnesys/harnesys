@@ -55,6 +55,7 @@ import { GetWorkflowUseCase } from '../../application/workflows/definitions/get-
 import { ImportWorkflowUseCase } from '../../application/workflows/definitions/import-workflow.use-case.ts';
 import { ListWorkflowsUseCase } from '../../application/workflows/definitions/list-workflows.use-case.ts';
 import { PreflightWorkflowUseCase } from '../../application/workflows/definitions/preflight-workflow.use-case.ts';
+import { SetWorkflowArchiveUseCase } from '../../application/workflows/definitions/set-workflow-archive.use-case.ts';
 import { UpdateWorkflowUseCase } from '../../application/workflows/definitions/update-workflow.use-case.ts';
 import { ValidateWorkflowUseCase } from '../../application/workflows/definitions/validate-workflow.use-case.ts';
 import { CreateWorkflowTemplateUseCase } from '../../application/workflows/templates/create-workflow-template.use-case.ts';
@@ -77,6 +78,7 @@ export class WorkflowsController {
     private readonly createWorkflow: CreateWorkflowUseCase,
     private readonly updateWorkflow: UpdateWorkflowUseCase,
     private readonly deleteWorkflow: DeleteWorkflowUseCase,
+    private readonly setWorkflowArchive: SetWorkflowArchiveUseCase,
     private readonly listWorkflowVersions: ListWorkflowVersionsUseCase,
     private readonly getWorkflowVersion: GetWorkflowVersionUseCase,
     private readonly publishWorkflow: PublishWorkflowUseCase,
@@ -240,6 +242,38 @@ export class WorkflowsController {
       workflowId,
       principal,
       body,
+    });
+    return { definition };
+  }
+
+  @UseGuards(DeskWriteGuard)
+  @Patch(':workflowId/archive')
+  async archive(
+    @Param('orgId') orgId: string,
+    @Param('workflowId') workflowId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<GetWorkflowResponse> {
+    const definition = await this.setWorkflowArchive.execute({
+      orgId,
+      workflowId,
+      principal,
+      archived: true,
+    });
+    return { definition };
+  }
+
+  @UseGuards(DeskWriteGuard)
+  @Patch(':workflowId/unarchive')
+  async unarchive(
+    @Param('orgId') orgId: string,
+    @Param('workflowId') workflowId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<GetWorkflowResponse> {
+    const definition = await this.setWorkflowArchive.execute({
+      orgId,
+      workflowId,
+      principal,
+      archived: false,
     });
     return { definition };
   }

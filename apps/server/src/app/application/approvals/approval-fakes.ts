@@ -159,7 +159,6 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     }
     return closed;
   }
-
   async listResumable(
     _orgId: string,
     olderThan: string,
@@ -194,6 +193,18 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     row.decidedByActorId = null;
     row.decidedAt = new Date().toISOString();
     row.decisionSeq += 1;
+    return { ...row };
+  }
+  async setArchived(
+    _orgId: string,
+    approvalId: string,
+    archived: boolean,
+  ): Promise<ApprovalRecord | null> {
+    const row = this.rows.get(approvalId);
+    if (row === undefined) {
+      return null;
+    }
+    row.archivedAt = archived ? (row.archivedAt ?? new Date().toISOString()) : null;
     return { ...row };
   }
 }

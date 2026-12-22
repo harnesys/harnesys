@@ -23,7 +23,6 @@ export interface AllSectionState {
   toggleSearchOpen: () => void;
   kindOrder: AllThreadKind[];
   hiddenKinds: AllThreadKind[];
-  showArchived: boolean;
   collapsedKinds: AllThreadKind[];
   archivedCollapsedKinds: AllThreadKind[];
   expandedAgents: string[];
@@ -35,7 +34,6 @@ export interface AllSectionState {
   toggleView: (view: AllView) => void;
   setQuery: (query: string) => void;
   toggleKindHidden: (kind: AllThreadKind) => void;
-  toggleShowArchived: () => void;
   toggleKindCollapsed: (kind: AllThreadKind) => void;
   toggleArchivedKindCollapsed: (kind: AllThreadKind) => void;
   toggleAgentExpanded: (key: string) => void;
@@ -52,7 +50,6 @@ const FILTER_DEFAULTS = {
   unitScopes: [ALL_SCOPE_ORG],
   views: ['all'] as AllView[],
   query: '',
-  showArchived: false,
 };
 
 const SECTION_DEFAULTS = {
@@ -131,7 +128,6 @@ export const useAllSection = create<AllSectionState>()(
             ? state.hiddenKinds.filter((item) => item !== kind)
             : [...state.hiddenKinds, kind],
         })),
-      toggleShowArchived: () => set((state) => ({ showArchived: !state.showArchived })),
       toggleKindCollapsed: (kind) =>
         set((state) => ({
           collapsedKinds: state.collapsedKinds.includes(kind)
@@ -189,7 +185,7 @@ export const useAllSection = create<AllSectionState>()(
     }),
     {
       name: ALL_SECTION_STORAGE_KEY,
-      version: 15,
+      version: 16,
       migrate: (persisted) => migrateAllSectionState(persisted),
       partialize: (state) => ({
         unitScopes: state.unitScopes,
@@ -197,7 +193,6 @@ export const useAllSection = create<AllSectionState>()(
         query: state.query,
         kindOrder: state.kindOrder,
         hiddenKinds: state.hiddenKinds,
-        showArchived: state.showArchived,
         collapsedKinds: state.collapsedKinds,
         archivedCollapsedKinds: state.archivedCollapsedKinds,
         expandedAgents: state.expandedAgents,
@@ -216,6 +211,7 @@ export function migrateAllSectionState(persisted: unknown): AllSectionState {
     view?: AllView;
     displayMode?: string;
     displayModes?: Partial<Record<FoldableThreadKind, string>>;
+    showArchived?: boolean;
   };
   const unitScopes: string[] = [ALL_SCOPE_ORG];
   if (Array.isArray(state.unitScopes)) {
@@ -242,7 +238,7 @@ export function migrateAllSectionState(persisted: unknown): AllSectionState {
   const hiddenKinds = storedHidden.includes('workflows')
     ? storedHidden
     : [...storedHidden, 'workflows' as const];
-  const { displayMode: _legacyMode, ...rest } = state;
+  const { displayMode: _legacyMode, showArchived: _legacyShowArchived, ...rest } = state;
   return {
     ...rest,
     unitScopes,
@@ -257,6 +253,5 @@ export function migrateAllSectionState(persisted: unknown): AllSectionState {
     archivedCollapsedKinds: Array.isArray(state.archivedCollapsedKinds)
       ? state.archivedCollapsedKinds
       : [],
-    showArchived: state.showArchived === true,
   } as AllSectionState;
 }

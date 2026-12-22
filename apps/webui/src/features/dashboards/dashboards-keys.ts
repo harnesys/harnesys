@@ -2,8 +2,13 @@ import type { JsonValue } from '@harnesys/contracts';
 
 export const DASHBOARDS_ROOT_KEY = ['dashboards'] as const;
 
-export function dashboardsListQueryKey(orgId: string) {
-  return [...DASHBOARDS_ROOT_KEY, 'list', orgId] as const;
+export function dashboardsListQueryKey(orgId: string, includeArchived = false) {
+  return [
+    ...DASHBOARDS_ROOT_KEY,
+    'list',
+    orgId,
+    ...(includeArchived ? (['archived'] as const) : []),
+  ] as const;
 }
 
 export function dashboardDetailQueryKey(orgId: string, dashboardId: string) {

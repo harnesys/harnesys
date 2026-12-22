@@ -8,6 +8,7 @@ import type {
 } from '@harnesys/contracts';
 import { ArrowDownRightIcon, LockIcon } from 'lucide-react';
 import {
+  formatWorkflowDuration,
   WorkflowKeyValue,
   WorkflowKeyValueList,
   type WorkflowNodeOverlay,
@@ -90,13 +91,6 @@ function OverviewSection({
     <div data-testid="run-inspector-overview">
       <WorkflowPanelSection title="Overview">
         <WorkflowKeyValueList>
-          <WorkflowKeyValue label="Status">
-            {overlay?.status === undefined ? (
-              '—'
-            ) : (
-              <WorkflowStepStatusBadge status={overlay.status} />
-            )}
-          </WorkflowKeyValue>
           <WorkflowKeyValue label="Path" mono>
             {matchedSteps.length === 0
               ? (match?.instances[0]?.pathKey ?? '—')
@@ -184,7 +178,7 @@ export function RunInspector(props: RunInspectorProps) {
     }
     return (
       <aside
-        className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto border-border border-l bg-background p-4"
+        className="flex min-h-0 w-full flex-1 flex-col overflow-y-auto bg-background p-4"
         data-testid="run-inspector"
       >
         <p className="text-muted-foreground text-xs" data-testid="run-inspector-empty">
@@ -217,7 +211,7 @@ export function RunInspector(props: RunInspectorProps) {
       : null;
   return (
     <aside
-      className="flex min-h-0 w-full flex-1 flex-col overflow-hidden border-border border-l bg-background"
+      className="flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-background"
       aria-label="Step inspector"
       data-testid="run-inspector"
     >
@@ -237,11 +231,33 @@ export function RunInspector(props: RunInspectorProps) {
               {node.type}:{node.id}
             </p>
           </div>
-          {overlay?.status === undefined ? null : (
-            <WorkflowStepStatusBadge status={overlay.status} />
+          {overlay === undefined ? null : (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+              {overlay.attempt !== undefined && overlay.attempt > 0 ? (
+                <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  attempt {overlay.attempt}
+                </span>
+              ) : null}
+              {overlay.durationMs !== undefined && overlay.durationMs !== null ? (
+                <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                  {formatWorkflowDuration(overlay.durationMs)}
+                </span>
+              ) : null}
+              {overlay.locked === true ? (
+                <span className="inline-flex items-center gap-1 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+                  <LockIcon aria-hidden="true" className="size-2.5" />
+                  locked
+                </span>
+              ) : null}
+              {overlay.status === undefined ? null : (
+                <WorkflowStepStatusBadge status={overlay.status} />
+              )}
+            </div>
           )}
         </div>
-        {overlay === undefined ? null : <WorkflowStatusOverlay overlay={overlay} />}
+        {overlay === undefined ? null : (
+          <WorkflowStatusOverlay overlay={overlay} showStatus={false} showMetadata={false} />
+        )}
         {aggregateNote === null ? null : (
           <p className="rounded bg-muted px-2 py-1 text-[11px] text-muted-foreground">
             {aggregateNote}

@@ -145,12 +145,14 @@ export const ApprovalPublicSchema = z.object({
   decidedAt: z.string().nullable(),
   decisionSeq: z.number().int().nonnegative(),
   createdAt: z.string().min(1),
+  archivedAt: z.string().min(1).nullable().default(null),
 });
 export type ApprovalPublic = z.infer<typeof ApprovalPublicSchema>;
 
 export const ListApprovalsQuerySchema = z.object({
   status: ApprovalStatusSchema.optional(),
   limit: z.coerce.number().int().positive().max(500).optional(),
+  includeArchived: z.enum(['true', 'false']).optional(),
 });
 export type ListApprovalsQuery = z.infer<typeof ListApprovalsQuerySchema>;
 

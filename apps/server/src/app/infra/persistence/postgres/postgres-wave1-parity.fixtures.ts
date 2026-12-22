@@ -41,6 +41,7 @@ export const WAVE1_VERSIONS = [
   '0090_archive_orphan_eval_threads',
   '0091_workflows',
   '0092_workflow_steps_pending_idempotency',
+  '0093_sidebar_archive',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
@@ -308,8 +309,9 @@ export const WAVE1_ADDED_COLUMNS: Record<string, readonly string[]> = {
     'source_id',
     'dedupe_key',
     'delivered_at',
+    'archived_at',
   ],
-  approvals: ['target_actor_id', 'decided_by_actor_id'],
+  approvals: ['target_actor_id', 'decided_by_actor_id', 'archived_at'],
   issue_comments: ['author_actor_id'],
   issues: [
     'assignee_actor_id',

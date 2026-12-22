@@ -113,6 +113,7 @@ describe('workflow events bridge and watch publisher', () => {
       slug: 'audit',
       name: 'Audit',
       description: '',
+      archivedAt: null,
       tags: [],
       status: 'active' as const,
       activeVersionId: run.versionId,

@@ -16,8 +16,11 @@ export class ListIssueBoardsUseCase {
     private readonly journal: IssueExecutionJournalPort,
   ) {}
 
-  async execute(orgId: string): Promise<ListIssueBoardsResponse> {
-    const boards = await this.boards.listByOrg(orgId);
+  async execute(
+    orgId: string,
+    options?: { includeArchived?: boolean },
+  ): Promise<ListIssueBoardsResponse> {
+    const boards = await this.boards.listByOrg(orgId, options);
     const attempts = await this.journal.listBoardStatusAttempts(orgId);
     const byBoard = attemptsByBoard(attempts);
     return {

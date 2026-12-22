@@ -16,6 +16,7 @@ export const InboxItemSchema = z.object({
   readAt: z.string().nullable().default(null),
   deliveredAt: z.string().nullable().default(null),
   createdAt: z.string().min(1),
+  archivedAt: z.string().min(1).nullable().default(null),
   readOnly: z.boolean().default(false),
 });
 export type InboxItem = z.infer<typeof InboxItemSchema>;
@@ -26,6 +27,7 @@ export type InboxStatus = z.infer<typeof InboxStatusSchema>;
 export const InboxListQuerySchema = z.object({
   kind: InboxItemKindSchema.optional(),
   status: InboxStatusSchema.default('unread'),
+  archived: z.enum(['true', 'false']).optional(),
   cursor: z.string().min(1).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });

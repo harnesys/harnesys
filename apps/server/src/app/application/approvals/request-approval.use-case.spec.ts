@@ -41,6 +41,7 @@ function approval(): ApprovalRecord {
     decisionSeq: 0,
     resumeState: 'pending',
     createdAt: NOW,
+    archivedAt: null,
   };
 }
 

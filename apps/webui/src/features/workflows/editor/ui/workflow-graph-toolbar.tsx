@@ -1,4 +1,4 @@
-import { CrosshairIcon, PanelRightCloseIcon, PanelRightOpenIcon } from 'lucide-react';
+import { CrosshairIcon } from 'lucide-react';
 import {
   WorkflowBreadcrumbs,
   type WorkflowDrillCrumb,
@@ -12,20 +12,13 @@ import {
 } from '@/features/workflows/runs/model/run-active-node';
 import { Button } from '@/shared/ui/button';
 import { StatusDot } from '@/shared/ui/status-dot';
-import { useWorkflowGraphSidePanelStore } from '../model/workflow-graph-side-panel.store';
 
 export interface WorkflowGraphToolbarProps {
   crumbs: readonly WorkflowDrillCrumb[];
   onNavigate: (path: readonly WorkflowDrillStep[]) => void;
   mode: 'canvas' | 'json';
-  onModeChange: (mode: 'canvas' | 'json') => void;
-  rankdir: WorkflowRankdir;
-  onRankdirChange: (rankdir: WorkflowRankdir) => void;
-  onAutoLayout: () => void;
-  onFit?: () => void;
   onExpandAll?: () => void;
   onCollapseAll?: () => void;
-  readOnly: boolean;
   liveActiveNode?: RunActiveNode | null;
   liveActiveNodeLabel?: string | null;
   followingActive?: boolean;
@@ -36,21 +29,13 @@ export function WorkflowGraphToolbar({
   crumbs,
   onNavigate,
   mode,
-  onModeChange,
-  rankdir,
-  onRankdirChange,
-  onAutoLayout,
-  onFit,
   onExpandAll,
   onCollapseAll,
-  readOnly,
   liveActiveNode,
   liveActiveNodeLabel,
   followingActive = true,
   onFocusActive,
 }: WorkflowGraphToolbarProps) {
-  const sidePanelCollapsed = useWorkflowGraphSidePanelStore((state) => state.collapsed);
-  const toggleSidePanel = useWorkflowGraphSidePanelStore((state) => state.toggleCollapsed);
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-2.5 py-1.5">
       <WorkflowBreadcrumbs
@@ -96,106 +81,132 @@ export function WorkflowGraphToolbar({
             </span>
           </Button>
         )}
-        {mode === 'canvas' ? (
-          <>
-            {onExpandAll === undefined ? null : (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={onExpandAll}
-                data-testid="workflow-expand-all-subflows"
-              >
-                Expand all
-              </Button>
-            )}
-            {onCollapseAll === undefined ? null : (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={onCollapseAll}
-                data-testid="workflow-collapse-all-subflows"
-              >
-                Collapse all
-              </Button>
-            )}
-            {onFit === undefined ? null : (
-              <Button
-                type="button"
-                size="xs"
-                variant="ghost"
-                onClick={onFit}
-                data-testid="workflow-fit-view"
-              >
-                Fit
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              onClick={onAutoLayout}
-              disabled={readOnly}
-              data-testid="workflow-auto-layout"
-            >
-              Auto layout
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={rankdir === 'LR' ? 'secondary' : 'ghost'}
-              aria-pressed={rankdir === 'LR'}
-              onClick={() => onRankdirChange('LR')}
-            >
-              LR
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant={rankdir === 'TB' ? 'secondary' : 'ghost'}
-              aria-pressed={rankdir === 'TB'}
-              onClick={() => onRankdirChange('TB')}
-            >
-              TB
-            </Button>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-label={
-                sidePanelCollapsed ? 'Show workflow side panel' : 'Hide workflow side panel'
-              }
-              aria-pressed={!sidePanelCollapsed}
-              title={sidePanelCollapsed ? 'Show side panel' : 'Hide side panel'}
-              onClick={toggleSidePanel}
-              data-testid="workflow-toggle-side-panel"
-            >
-              {sidePanelCollapsed ? <PanelRightOpenIcon /> : <PanelRightCloseIcon />}
-            </Button>
-          </>
+        {mode === 'canvas' && onExpandAll !== undefined ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={onExpandAll}
+            data-testid="workflow-expand-all-subflows"
+          >
+            Expand all
+          </Button>
         ) : null}
-        <Button
-          type="button"
-          size="xs"
-          variant={mode === 'canvas' ? 'secondary' : 'ghost'}
-          aria-pressed={mode === 'canvas'}
-          onClick={() => onModeChange('canvas')}
-          data-testid="workflow-mode-canvas"
-        >
-          Graph
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant={mode === 'json' ? 'secondary' : 'ghost'}
-          aria-pressed={mode === 'json'}
-          onClick={() => onModeChange('json')}
-          data-testid="workflow-mode-json"
-        >
-          JSON
-        </Button>
+        {mode === 'canvas' && onCollapseAll !== undefined ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            onClick={onCollapseAll}
+            data-testid="workflow-collapse-all-subflows"
+          >
+            Collapse all
+          </Button>
+        ) : null}
       </div>
     </div>
   );
+}
+
+export interface WorkflowGraphViewToolbarProps {
+  mode: 'canvas' | 'json';
+  onModeChange: (mode: 'canvas' | 'json') => void;
+  rankdir: WorkflowRankdir;
+  onRankdirChange: (rankdir: WorkflowRankdir) => void;
+  onAutoLayout: () => void;
+  onFit?: () => void;
+  readOnly: boolean;
+}
+
+export function WorkflowGraphViewToolbar({
+  mode,
+  onModeChange,
+  rankdir,
+  onRankdirChange,
+  onAutoLayout,
+  onFit,
+  readOnly,
+}: WorkflowGraphViewToolbarProps) {
+  return (
+    <div
+      className="scrollbar-none pointer-events-auto absolute bottom-2 left-1/2 z-20 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-lg border border-border/80 bg-popover/95 px-1 py-0.5 shadow-md backdrop-blur-sm"
+      data-testid="workflow-view-toolbar"
+    >
+      {mode === 'canvas' ? (
+        <>
+          {onFit === undefined ? null : (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="text-muted-foreground"
+              onClick={onFit}
+              data-testid="workflow-fit-view"
+            >
+              Fit
+            </Button>
+          )}
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="text-muted-foreground"
+            onClick={onAutoLayout}
+            disabled={readOnly}
+            data-testid="workflow-auto-layout"
+          >
+            Auto layout
+          </Button>
+          <ToolbarDivider />
+          <Button
+            type="button"
+            size="xs"
+            variant={rankdir === 'LR' ? 'secondary' : 'ghost'}
+            className="text-muted-foreground"
+            aria-pressed={rankdir === 'LR'}
+            onClick={() => onRankdirChange('LR')}
+          >
+            LR
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={rankdir === 'TB' ? 'secondary' : 'ghost'}
+            className="text-muted-foreground"
+            aria-pressed={rankdir === 'TB'}
+            onClick={() => onRankdirChange('TB')}
+          >
+            TB
+          </Button>
+          <ToolbarDivider />
+        </>
+      ) : null}
+      <Button
+        type="button"
+        size="xs"
+        variant={mode === 'canvas' ? 'secondary' : 'ghost'}
+        className="text-muted-foreground"
+        aria-pressed={mode === 'canvas'}
+        onClick={() => onModeChange('canvas')}
+        data-testid="workflow-mode-canvas"
+      >
+        Graph
+      </Button>
+      <Button
+        type="button"
+        size="xs"
+        variant={mode === 'json' ? 'secondary' : 'ghost'}
+        className="text-muted-foreground"
+        aria-pressed={mode === 'json'}
+        onClick={() => onModeChange('json')}
+        data-testid="workflow-mode-json"
+      >
+        JSON
+      </Button>
+    </div>
+  );
+}
+
+function ToolbarDivider() {
+  return <span aria-hidden="true" className="mx-0.5 h-4 w-px shrink-0 bg-border" />;
 }

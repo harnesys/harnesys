@@ -27,7 +27,7 @@ export function TimelineAgentCalls({ orgId, runId, entry }: TimelineAgentCallsPr
   }
   return (
     <div
-      className="flex min-w-0 flex-col gap-0.5 border-border/40 border-t bg-muted/15 py-1 pr-3 font-mono text-[10px] leading-4"
+      className="flex min-w-0 flex-col gap-0.5 bg-muted/15 py-1 pr-3 font-mono text-[10px] leading-4"
       style={{ paddingLeft: 36 + Math.min(entry.depth, 4) * 8 }}
       data-testid={`run-timeline-agent-${entry.stepId}`}
     >

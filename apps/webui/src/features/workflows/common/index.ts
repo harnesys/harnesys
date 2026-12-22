@@ -284,6 +284,11 @@ export {
 } from './ui/workflow-edge-appearance';
 export type { WorkflowCanvasSelection, WorkflowFlowCanvasProps } from './ui/workflow-flow-canvas';
 export { WorkflowFlowCanvas } from './ui/workflow-flow-canvas';
+export {
+  WorkflowInspectorHost,
+  WorkflowInspectorPortal,
+  WorkflowInspectorProvider,
+} from './ui/workflow-inspector-portal';
 export { WorkflowNodeView } from './ui/workflow-node';
 export type { WorkflowNodeAppearance } from './ui/workflow-node-appearance';
 export { workflowNodeAppearance } from './ui/workflow-node-appearance';

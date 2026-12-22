@@ -5,6 +5,7 @@ export interface TerminalSessionRecord {
   title: string;
   cwd: string;
   createdAt: string;
+  archivedAt: string | null;
   exitCode: number | null;
   exited: boolean;
   origin: TerminalSessionOrigin;

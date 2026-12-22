@@ -1,34 +1,35 @@
 import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
-import { useQuery } from '@tanstack/react-query';
-import { LibraryIcon, PlayIcon, PlusIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
-import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { LibraryIcon, PlusIcon, UploadIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { DESK_QUERY_KEY } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
-import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import {
-  filterWorkflowRuns,
   openWorkflowCreateDialog,
   openWorkflowImportDialog,
   useWorkflowRunsWatch,
-  workflowRunLabel,
-  workflowRunOriginLabel,
 } from '@/features/workflows/library';
-import { formatRunDurationBetween } from '@/features/workflows/runs/model/run-format';
-import { workflowRunsQuery, workflowsQuery } from '@/shared/api/workflows';
+import {
+  archiveWorkflow,
+  archiveWorkflowRun,
+  unarchiveWorkflow,
+  unarchiveWorkflowRun,
+  workflowRunsQuery,
+  workflowsQuery,
+} from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
-import { formatDayTime } from '@/shared/lib/format-clock';
-import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
-import { Skeleton } from '@/shared/ui/skeleton';
-import { RowActivityTrailing, workflowRunActivity } from '../model/row-status';
+import { toast } from '@/shared/ui/toast';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useSectionSearchStore } from '../model/section-search.store';
+import {
+  isWorkflowDefinitionArchived,
+  isWorkflowRunArchived,
+} from '../model/workflows-section-view';
 import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
-import { SidebarCardRow } from './sidebar-card-row';
-import { SidebarEmpty } from './sidebar-empty';
-import { WorkflowsDefinitionsList } from './workflows-definitions-list';
+import { SectionSearch, SectionSearchToggle } from './section-search';
+import { WorkflowsTreeList } from './workflows-tree-list';
 
 export function WorkflowsSection({
   activeWorkflowId,
@@ -39,43 +40,83 @@ export function WorkflowsSection({
 }) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'definitions' | 'runs'>('definitions');
+  const queryClient = useQueryClient();
+  const archiveView = useArchiveView((state) => state.view);
+  const archivedView = archiveView === 'archived';
   const query = useSectionSearchStore((state) => state.queries.workflows);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
-  const definitionsQuery = useQuery(workflowsQuery(orgId));
-  const runsQuery = useQuery(workflowRunsQuery(orgId, { limit: 100, rootOnly: 'true' }));
-  useWorkflowRunsWatch(orgId);
-  const definitions = (definitionsQuery.data ?? []).filter(
-    (definition) => definition.status !== 'archived',
+  const definitionsQuery = useQuery(
+    workflowsQuery(orgId, archivedView ? { includeArchived: true } : {}),
   );
-  const allRuns = runsQuery.data ?? [];
-  const runs = filterWorkflowRuns(allRuns, { query });
+  const runsQuery = useQuery(
+    workflowRunsQuery(orgId, {
+      limit: 100,
+      ...(archivedView ? { includeArchived: true } : {}),
+    }),
+  );
+  useWorkflowRunsWatch(orgId);
+  const allRuns = (runsQuery.data ?? []).filter((run) =>
+    matchesArchiveView(archiveView, isWorkflowRunArchived(run)),
+  );
+  const archivedRunDefinitionIds = new Set(allRuns.map((run) => run.definitionId));
+  const definitions = (definitionsQuery.data ?? []).filter((definition) =>
+    archivedView
+      ? isWorkflowDefinitionArchived(definition) || archivedRunDefinitionIds.has(definition.id)
+      : matchesArchiveView(archiveView, isWorkflowDefinitionArchived(definition)),
+  );
+  const invalidateWorkflowCaches = async (): Promise<void> => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['workflows', orgId] }),
+      queryClient.invalidateQueries({ queryKey: ['workflow-runs', orgId] }),
+      queryClient.invalidateQueries({ queryKey: [DESK_QUERY_KEY, 'threads'] }),
+    ]);
+  };
+  const toggleDefinitionArchive = async (definition: WorkflowDefinition): Promise<void> => {
+    const archived = isWorkflowDefinitionArchived(definition);
+    try {
+      if (archived) {
+        await unarchiveWorkflow(orgId, definition.id);
+      } else {
+        await archiveWorkflow(orgId, definition.id);
+      }
+      await invalidateWorkflowCaches();
+    } catch (error) {
+      toast.add({
+        title: archived ? 'Could not restore workflow' : 'Could not archive workflow',
+        description: error instanceof Error ? error.message : 'Request failed',
+        type: 'error',
+      });
+    }
+  };
+  const toggleRunArchive = async (run: WorkflowRun): Promise<void> => {
+    const archived = isWorkflowRunArchived(run);
+    try {
+      if (archived) {
+        await unarchiveWorkflowRun(orgId, run.id);
+      } else {
+        await archiveWorkflowRun(orgId, run.id);
+      }
+      await invalidateWorkflowCaches();
+    } catch (error) {
+      toast.add({
+        title: archived ? 'Could not restore workflow run' : 'Could not archive workflow run',
+        description: error instanceof Error ? error.message : 'Request failed',
+        type: 'error',
+      });
+    }
+  };
   const openDefinition = (definition: WorkflowDefinition) => {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
     onSelectDone();
   };
-  const openRun = (runId: string, definitionId: string) => {
-    useIdeStore.getState().openWorkflow(orgId, definitionId, { runId });
-    void navigate(studioPath.workflowRun(orgId, definitionId, runId));
+  const openRun = (run: WorkflowRun) => {
+    useIdeStore.getState().openWorkflow(orgId, run.definitionId, { runId: run.id });
+    void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id));
     onSelectDone();
   };
   return (
     <div className="flex flex-col gap-1 pb-1" data-testid="workflows-section">
-      <div className="flex items-center gap-1 px-1">
-        <ModeButton
-          active={mode === 'definitions'}
-          label={`Definitions · ${definitions.length}`}
-          testId="workflows-sidebar-definitions"
-          onClick={() => setMode('definitions')}
-        />
-        <ModeButton
-          active={mode === 'runs'}
-          label={runsQuery.data === undefined ? 'Runs' : `Runs · ${allRuns.length}`}
-          testId="workflows-sidebar-runs"
-          onClick={() => setMode('runs')}
-        />
-      </div>
       <SectionSearch
         section="workflows"
         value={query}
@@ -83,132 +124,27 @@ export function WorkflowsSection({
         label="Search workflows"
         testId="workflows-search"
       />
-      {mode === 'definitions' ? (
-        <WorkflowsDefinitionsList
-          loading={definitionsQuery.isPending}
-          error={definitionsQuery.isError}
-          total={definitions.length}
-          definitions={definitions}
-          runs={allRuns}
-          query={query}
-          activeWorkflowId={activeWorkflowId}
-          onClear={() => setQuery('workflows', '')}
-          onOpen={openDefinition}
-        />
-      ) : (
-        <RunsContent
-          loading={runsQuery.isPending}
-          error={runsQuery.isError}
-          total={allRuns.length}
-          runs={runs}
-          onClear={() => setQuery('workflows', '')}
-          onOpen={openRun}
-        />
-      )}
-    </div>
-  );
-}
-
-function ModeButton({
-  active,
-  label,
-  testId,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  testId: string;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      size="xs"
-      variant={active ? 'secondary' : 'ghost'}
-      className={cn('h-6 px-1.5 text-[10px]', active && 'text-foreground')}
-      aria-pressed={active}
-      data-testid={testId}
-      onClick={onClick}
-    >
-      {label}
-    </Button>
-  );
-}
-
-function RunsContent({
-  loading,
-  error,
-  total,
-  runs,
-  onClear,
-  onOpen,
-}: {
-  loading: boolean;
-  error: boolean;
-  total: number;
-  runs: ReturnType<typeof filterWorkflowRuns>;
-  onClear: () => void;
-  onOpen: (runId: string, definitionId: string) => void;
-}) {
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-1 px-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
-  }
-  if (error) {
-    return <SidebarEmpty title="Failed to load runs" testId="workflow-runs-error" />;
-  }
-  if (total === 0) {
-    return (
-      <SidebarEmpty
-        title="No workflow runs"
-        hint="Run a workflow to see live and past runs here."
-        icon={PlayIcon}
-        testId="workflow-runs-empty"
+      {runsQuery.isError ? (
+        <p className="px-2 py-1 text-[11px] text-destructive" data-testid="workflow-runs-error">
+          Failed to load runs
+        </p>
+      ) : null}
+      <WorkflowsTreeList
+        loading={definitionsQuery.isPending}
+        error={definitionsQuery.isError}
+        total={definitions.length}
+        definitions={definitions}
+        runs={allRuns}
+        query={query}
+        activeWorkflowId={activeWorkflowId}
+        archivedView={archivedView}
+        onClear={() => setQuery('workflows', '')}
+        onOpen={openDefinition}
+        onOpenRun={openRun}
+        onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
+        onToggleArchiveRun={(run) => void toggleRunArchive(run)}
       />
-    );
-  }
-  if (runs.length === 0) {
-    return <SectionSearchEmpty onClear={onClear} testId="workflow-runs-search-empty" />;
-  }
-  return (
-    <div className="flex flex-col gap-0.5" data-testid="sidebar-workflow-runs">
-      {runs.map((run) => (
-        <SidebarRunRow key={run.id} run={run} onOpen={() => onOpen(run.id, run.definitionId)} />
-      ))}
     </div>
-  );
-}
-
-function SidebarRunRow({ run, onOpen }: { run: WorkflowRun; onOpen: () => void }) {
-  const timeZone = useOrgTimeZone();
-  const duration = formatRunDurationBetween(run.startedAt, run.settledAt, Date.now());
-  const version = run.versionNumber === undefined ? null : `v${run.versionNumber}`;
-  return (
-    <SidebarCardRow
-      testId={`workflow-run-row-${run.id}`}
-      dataAttributes={{ 'data-run-status': run.status }}
-      tooltip={`${workflowRunLabel(run)} · ${workflowRunOriginLabel(run.origin)} · ${run.id}`}
-      leading={
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
-          <WorkflowIcon className="size-3.5" aria-hidden="true" />
-        </span>
-      }
-      title={workflowRunLabel(run)}
-      meta={formatDayTime(run.createdAt, timeZone)}
-      metaRight={
-        <span className="flex shrink-0 items-center gap-1.5">
-          <RowActivityTrailing activity={workflowRunActivity(run)} />
-          <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
-            {version === null ? duration : `${version} · ${duration}`}
-          </span>
-        </span>
-      }
-      onClick={onOpen}
-    />
   );
 }
 

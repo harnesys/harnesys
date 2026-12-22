@@ -64,6 +64,7 @@ class MemoryNotificationStore extends NotificationStorePort {
       sourceKind: input.sourceKind ?? null,
       sourceId: input.sourceId ?? null,
       deliveredAt: null,
+      archivedAt: null,
     };
     this.rows.push(record);
     if (dedupeKey !== null) {
@@ -102,11 +103,10 @@ class MemoryNotificationStore extends NotificationStorePort {
   override async markAllReadForActor(): Promise<number> {
     return 0;
   }
-
   override async deleteForActor(): Promise<boolean> {
     return false;
   }
-
+  override archiveForActor = async (): Promise<NotificationRecord | null> => null;
   override async unreadCount(): Promise<number> {
     return 0;
   }

@@ -34,6 +34,7 @@ export interface NotificationRecord {
   sourceKind: NotificationSourceKind | null;
   sourceId: string | null;
   deliveredAt: string | null;
+  archivedAt: string | null;
 }
 
 export interface NotificationAppendInput {
@@ -59,6 +60,8 @@ export interface NotificationListFilter {
   limit?: number;
   kind?: NotificationKind;
   cursor?: NotificationCursor;
+  /** true: only archived rows; false/undefined: only active (non-archived) rows. */
+  archived?: boolean;
 }
 
 export interface NotificationCursor {

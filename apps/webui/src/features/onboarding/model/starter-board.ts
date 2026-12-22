@@ -118,7 +118,9 @@ async function seedStarterBoard(
     }));
   const created = existing === null;
   patchOnboardingState({ starterBoardId: board.id });
-  const titles = new Set((await listIssues(orgId, board.id)).map((issue) => issue.title));
+  const titles = new Set(
+    (await listIssues(orgId, { boardId: board.id })).map((issue) => issue.title),
+  );
   let tasksAdded = false;
   for (const task of STARTER_BOARD_TASKS) {
     if (titles.has(task.title)) {

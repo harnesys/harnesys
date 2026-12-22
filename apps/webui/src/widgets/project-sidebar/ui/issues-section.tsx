@@ -1,13 +1,18 @@
-import type { BoardStatus } from '@harnesys/studio-shared';
-import { PlusIcon, SquareKanbanIcon } from 'lucide-react';
+import type { BoardStatus, IssueBoardRecord } from '@harnesys/studio-shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArchiveIcon, ArchiveRestoreIcon, PlusIcon, SquareKanbanIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
+import { DESK_QUERY_KEY, deskBoardsQuery } from '@/features/desk';
 import {
   createBoardFromTemplate,
   openBoardPresetDialog,
   resolveBoardIcon,
+  restoreIssueBoard,
+  setIssueBoardArchive,
 } from '@/features/manage-issues';
 import {
   countIssuesByCategory,
@@ -21,16 +26,24 @@ import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { RowActivityTrailing } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
-import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { IssueThreadsSection } from './issue-threads-section';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroupHeader } from './sidebar-group-header';
+
+function isBoardArchived(board: IssueBoardRecord): boolean {
+  return (
+    board.status === 'archived' ||
+    ((board as IssueBoardRecord & { archivedAt?: string | null }).archivedAt ?? null) !== null
+  );
+}
 
 export function IssuesSection({
   activeBoardId,
@@ -43,7 +56,16 @@ export function IssuesSection({
   onSelectDone: () => void;
   loading?: boolean;
 }) {
-  const boards = useIssueBoardStore((state) => state.boards);
+  const orgId = useOrgId() ?? '';
+  const queryClient = useQueryClient();
+  const archiveView = useArchiveView((state) => state.view);
+  const archivedView = archiveView === 'archived';
+  const storedBoards = useIssueBoardStore((state) => state.boards);
+  const archivedBoardsQuery = useQuery({
+    ...deskBoardsQuery(orgId, true),
+    enabled: Boolean(orgId) && archivedView,
+  });
+  const sourceBoards = archivedView ? (archivedBoardsQuery.data ?? []) : storedBoards;
   const issueCount = useIssueStore(
     (state) =>
       state.items.filter((item) => item.parentIssueId === null && item.archivedAt === null).length,
@@ -52,15 +74,74 @@ export function IssuesSection({
   const startCreation = useStartBoardCreation();
   const query = useSectionSearchStore((state) => state.queries.issues);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
-  const sorted = [...boards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const activeBoards = sorted.filter((board) => board.status !== 'archived');
-  const archivedBoards = sorted.filter((board) => board.status === 'archived');
-  const visibleBoards = activeBoards.filter((board) => matchesSectionSearch(query, board.name));
-  const visibleArchivedBoards = archivedBoards.filter((board) =>
-    matchesSectionSearch(query, board.name),
+  const sorted = [...sourceBoards].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const activeBoards = sorted.filter((board) => matchesArchiveView('list', isBoardArchived(board)));
+  const archivedBoards = sorted.filter((board) =>
+    matchesArchiveView('archived', isBoardArchived(board)),
   );
+  const listedBoards = archivedView ? archivedBoards : activeBoards;
+  const visibleBoards = listedBoards.filter((board) => matchesSectionSearch(query, board.name));
+  const boardById = new Map<string, IssueBoardRecord>();
+  for (const board of storedBoards) {
+    boardById.set(board.id, board);
+  }
+  if (archivedView) {
+    for (const board of archivedBoardsQuery.data ?? []) {
+      boardById.set(board.id, board);
+    }
+  }
+  const threadBoards = [...boardById.values()];
   const boardsExpanded = useIssueBoardsFold((state) => state.expanded);
   const toggleBoardsExpanded = useIssueBoardsFold((state) => state.toggleExpanded);
+  const boardsLoading = loading || (archivedView && archivedBoardsQuery.isPending);
+  const toggleBoardArchive = async (board: IssueBoardRecord) => {
+    if (!orgId) {
+      return;
+    }
+    if (isBoardArchived(board)) {
+      await restoreIssueBoard(orgId, board.id);
+    } else {
+      await setIssueBoardArchive(orgId, board.id);
+    }
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: [DESK_QUERY_KEY, 'boards'] }),
+      queryClient.invalidateQueries({ queryKey: [DESK_QUERY_KEY, 'issues'] }),
+      queryClient.invalidateQueries({ queryKey: [DESK_QUERY_KEY, 'threads'] }),
+    ]);
+  };
+  const renderBoard = (board: IssueBoardRecord) => (
+    <IssueBoardRow
+      key={board.id}
+      boardId={board.id}
+      name={board.name}
+      icon={board.icon}
+      color={board.color}
+      selected={activeBoardId === board.id}
+      archived={isBoardArchived(board)}
+      onSelect={() => {
+        openBoard(board.id);
+        onSelectDone();
+      }}
+      onToggleArchive={() => void toggleBoardArchive(board)}
+    />
+  );
+  let boardsEmpty: ReactNode = null;
+  if (listedBoards.length === 0) {
+    if (boardsLoading) {
+      boardsEmpty = <BoardsEmptyState loading onCreate={startCreation} />;
+    } else if (archivedView) {
+      boardsEmpty = (
+        <SidebarEmpty
+          title="No archived boards"
+          hint="Archived boards are kept here."
+          icon={SquareKanbanIcon}
+          testId="issue-board-archived-empty"
+        />
+      );
+    } else {
+      boardsEmpty = <BoardsEmptyState loading={false} onCreate={startCreation} />;
+    }
+  }
   return (
     <div className="flex flex-col gap-2 pb-1">
       <SectionSearch
@@ -76,63 +157,26 @@ export function IssuesSection({
           onToggle={toggleBoardsExpanded}
           icon={<SquareKanbanIcon />}
           label="Boards"
-          count={activeBoards.length > 0 ? activeBoards.length : undefined}
+          count={listedBoards.length > 0 ? listedBoards.length : undefined}
           toggleTestId="issues-boards-toggle"
         />
         {boardsExpanded ? (
           <div className="flex flex-col gap-2">
             <div className="flex flex-col gap-0.5">
-              {visibleBoards.map((board) => (
-                <IssueBoardRow
-                  key={board.id}
-                  boardId={board.id}
-                  name={board.name}
-                  icon={board.icon}
-                  color={board.color}
-                  selected={activeBoardId === board.id}
-                  onSelect={() => {
-                    openBoard(board.id);
-                    onSelectDone();
-                  }}
-                />
-              ))}
-              {sorted.length === 0 ? (
-                <BoardsEmptyState loading={loading} onCreate={startCreation} />
-              ) : null}
-              {isSearchableQuery(query) &&
-              activeBoards.length > 0 &&
-              visibleBoards.length === 0 &&
-              visibleArchivedBoards.length === 0 ? (
+              {visibleBoards.map(renderBoard)}
+              {boardsEmpty}
+              {isSearchableQuery(query) && listedBoards.length > 0 && visibleBoards.length === 0 ? (
                 <SectionSearchEmpty
                   onClear={() => setQuery('issues', '')}
                   testId="issues-boards-search-empty"
                 />
               ) : null}
             </div>
-            <ArchivedSidebarSection
-              count={visibleArchivedBoards.length}
-              testId="issues-archived-section"
-            >
-              {visibleArchivedBoards.map((board) => (
-                <IssueBoardRow
-                  key={board.id}
-                  boardId={board.id}
-                  name={board.name}
-                  icon={board.icon}
-                  color={board.color}
-                  selected={activeBoardId === board.id}
-                  onSelect={() => {
-                    openBoard(board.id);
-                    onSelectDone();
-                  }}
-                />
-              ))}
-            </ArchivedSidebarSection>
           </div>
         ) : null}
       </div>
       <IssueThreadsSection
-        boards={sorted}
+        boards={threadBoards}
         activeBoardId={activeBoardId}
         activeThreadId={activeThreadId}
         onSelectDone={onSelectDone}
@@ -182,14 +226,18 @@ function IssueBoardRow({
   icon,
   color,
   selected,
+  archived = false,
   onSelect,
+  onToggleArchive,
 }: {
   boardId: string;
   name: string;
   icon: string;
   color: string | null;
   selected: boolean;
+  archived?: boolean;
   onSelect: () => void;
+  onToggleArchive: () => void;
 }) {
   const stats = useBoardCategoryStats(boardId);
   const active = useBoardHasActiveIssue(boardId);
@@ -204,6 +252,7 @@ function IssueBoardRow({
     <SidebarCardRow
       testId={`issue-board-${boardId}`}
       selected={selected}
+      archived={archived}
       dataAttributes={{ 'data-active-issue': active ? 'true' : 'false' }}
       leading={
         <span
@@ -222,6 +271,20 @@ function IssueBoardRow({
         active ? (
           <RowActivityTrailing activity="running" testId={`issue-board-active-${boardId}`} />
         ) : null
+      }
+      actionsCount={1}
+      actions={
+        <SidebarCardAction
+          label={archived ? 'Restore board' : 'Archive board'}
+          icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+          data-testid={
+            archived ? `issue-board-restore-${boardId}` : `issue-board-archive-${boardId}`
+          }
+          onClick={(event) => {
+            event.stopPropagation();
+            onToggleArchive();
+          }}
+        />
       }
       draggable
       onDragStart={(event) => {

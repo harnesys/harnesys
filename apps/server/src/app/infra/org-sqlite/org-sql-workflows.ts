@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS workflow_definitions (
   active_version_id TEXT,
   created_by TEXT,
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  archived_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS workflow_definitions_org_slug_unique
   ON workflow_definitions(org_id, slug);
@@ -91,7 +92,8 @@ CREATE TABLE IF NOT EXISTS workflow_runs (
   waiting_reason TEXT,
   created_at TEXT NOT NULL,
   started_at TEXT,
-  settled_at TEXT
+  settled_at TEXT,
+  archived_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS workflow_runs_org_idempotency_key_unique
   ON workflow_runs(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL;

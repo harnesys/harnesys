@@ -92,6 +92,48 @@ describe('IssueBoardRepositoryAdapter (sqlite)', () => {
     expect((await adapter.findById(orgId, boardId))?.rules[0]?.name).toBe('Renamed watchdog');
   });
 
+  test('listByOrg excludes archived boards unless includeArchived is true', async () => {
+    const now = new Date().toISOString();
+    const activeId = await insertTestBoard(
+      adapter,
+      orgId,
+      BOARD_TEMPLATES.simple.statuses.map((status) => ({ ...status })),
+    );
+    const archivedBoardId = crypto.randomUUID();
+    await adapter.insert({
+      id: archivedBoardId,
+      orgId,
+      name: 'Archived board',
+      description: '',
+      color: '#000000',
+      icon: 'box',
+      status: 'archived',
+      archivedAt: now,
+      createdAt: now,
+      updatedAt: now,
+      statuses: BOARD_TEMPLATES.simple.statuses.map((status) => ({ ...status })),
+    });
+    const archivedAtOnlyId = crypto.randomUUID();
+    await adapter.insert({
+      id: archivedAtOnlyId,
+      orgId,
+      name: 'Archived timestamp board',
+      description: '',
+      color: '#000000',
+      icon: 'box',
+      status: 'active',
+      archivedAt: now,
+      createdAt: now,
+      updatedAt: now,
+      statuses: BOARD_TEMPLATES.simple.statuses.map((status) => ({ ...status })),
+    });
+
+    expect((await adapter.listByOrg(orgId)).map((board) => board.id)).toEqual([activeId]);
+    expect(
+      (await adapter.listByOrg(orgId, { includeArchived: true })).map((board) => board.id).sort(),
+    ).toEqual([activeId, archivedAtOnlyId, archivedBoardId].sort());
+  });
+
   test('owning unit is stored, cleared and nulled when the unit is deleted', async () => {
     const now = new Date().toISOString();
     const departmentId = crypto.randomUUID();

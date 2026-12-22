@@ -8,6 +8,7 @@ import {
   Inject,
   Logger,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -48,6 +49,7 @@ import { SaveAmendmentAsVersionUseCase } from '../../application/workflows/amend
 import { ControlWorkflowRunUseCase } from '../../application/workflows/control/control-workflow-run.use-case.ts';
 import { RetryWorkflowRunUseCase } from '../../application/workflows/control/retry-workflow-run.use-case.ts';
 import { RetryWorkflowStepUseCase } from '../../application/workflows/control/retry-workflow-step.use-case.ts';
+import { SetWorkflowRunArchiveUseCase } from '../../application/workflows/control/set-workflow-run-archive.use-case.ts';
 import { GetWorkflowAgentStepExecutionUseCase } from '../../application/workflows/runs/get-workflow-agent-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from '../../application/workflows/runs/get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from '../../application/workflows/runs/list-workflow-runs.use-case.ts';
@@ -101,6 +103,7 @@ export class WorkflowRunsController {
     private readonly getRun: GetWorkflowRunUseCase,
     private readonly getAgentStepExecution: GetWorkflowAgentStepExecutionUseCase,
     private readonly controlRun: ControlWorkflowRunUseCase,
+    private readonly setRunArchive: SetWorkflowRunArchiveUseCase,
     private readonly retryRun: RetryWorkflowRunUseCase,
     private readonly retryStep: RetryWorkflowStepUseCase,
     private readonly createAmendment: CreateWorkflowAmendmentUseCase,
@@ -181,6 +184,28 @@ export class WorkflowRunsController {
     @Body(ControlWorkflowRunBodySchema) body: ControlWorkflowRunBody,
   ): Promise<ControlWorkflowRunResponse> {
     return this.controlRun.execute({ orgId, runId, body, principal });
+  }
+
+  @Patch(':runId/archive')
+  @HttpCode(200)
+  @UseGuards(DeskWriteGuard)
+  archive(
+    @Param('orgId') orgId: string,
+    @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<ControlWorkflowRunResponse> {
+    return this.setRunArchive.execute({ orgId, runId, archived: true, principal });
+  }
+
+  @Patch(':runId/unarchive')
+  @HttpCode(200)
+  @UseGuards(DeskWriteGuard)
+  unarchive(
+    @Param('orgId') orgId: string,
+    @Param('runId') runId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<ControlWorkflowRunResponse> {
+    return this.setRunArchive.execute({ orgId, runId, archived: false, principal });
   }
 
   @Post(':runId/retry')

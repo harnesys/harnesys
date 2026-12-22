@@ -1,20 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import { CogIcon, LayoutDashboardIcon, PlusIcon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, LayoutDashboardIcon, PlusIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { dashboardsListQuery } from '@/features/dashboards/dashboards-queries';
-import { resolveIcon } from '@/features/dashboards/model/icon-options';
 import {
-  openDashboardCreateDialog,
-  openDashboardSettingsDialog,
-} from '@/features/dashboards/ui/dashboard-settings-dialog';
-import { useIdeStore } from '@/features/ide';
+  dashboardsListQuery,
+  useDashboardsMutationInvalidator,
+} from '@/features/dashboards/dashboards-queries';
+import { resolveIcon } from '@/features/dashboards/model/icon-options';
+import { openDashboardCreateDialog } from '@/features/dashboards/ui/dashboard-settings-dialog';
+import { setDashboardArchived } from '@/shared/api/dashboards';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { toast } from '@/shared/ui/toast';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
@@ -25,7 +27,12 @@ import { SidebarEmpty } from './sidebar-empty';
 export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
-  const listQuery = useQuery(dashboardsListQuery(orgId));
+  const archiveView = useArchiveView((state) => state.view);
+  const archivedView = archiveView === 'archived';
+  const invalidateDashboards = useDashboardsMutationInvalidator(orgId);
+  const listQuery = useQuery(
+    dashboardsListQuery(orgId, archivedView ? { includeArchived: true } : {}),
+  );
   const query = useSectionSearchStore((state) => state.queries.dashboards);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
 
@@ -41,19 +48,25 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
     });
   };
 
-  const openSettings = (
-    dashboardId: string,
-    initial: { name: string; color: string | null; icon: string },
-  ): void => {
-    void openDashboardSettingsDialog(dashboardId, initial).then((result) => {
-      if (result?.action === 'removed') {
-        useIdeStore.getState().closeByEntity(orgId, 'dashboard', dashboardId);
-      }
-    });
-  };
-
-  const dashboards = listQuery.data ?? [];
+  const dashboards = (listQuery.data ?? []).filter((dashboard) =>
+    matchesArchiveView(
+      archiveView,
+      ((dashboard as typeof dashboard & { archivedAt?: string | null }).archivedAt ?? null) !==
+        null,
+    ),
+  );
   const visible = dashboards.filter((dashboard) => matchesSectionSearch(query, dashboard.name));
+  const toggleArchive = async (dashboardId: string, archived: boolean): Promise<void> => {
+    try {
+      await setDashboardArchived(orgId, dashboardId, !archived);
+      invalidateDashboards();
+    } catch (error) {
+      toast.add({
+        title: archived ? 'Could not restore dashboard' : 'Could not archive dashboard',
+        description: error instanceof Error ? error.message : 'Request failed',
+      });
+    }
+  };
   let content: ReactNode;
   if (listQuery.isError) {
     content = <SidebarEmpty title="Failed to load dashboards" testId="dashboards-error" />;
@@ -65,7 +78,14 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
       </div>
     );
   } else if (dashboards.length === 0) {
-    content = (
+    content = archivedView ? (
+      <SidebarEmpty
+        title="No archived dashboards"
+        hint="Archived dashboards are kept here."
+        icon={LayoutDashboardIcon}
+        testId="dashboards-archived-empty"
+      />
+    ) : (
       <SidebarEmpty
         title="No dashboards yet"
         hint="Collect charts and live metrics on a board."
@@ -93,17 +113,12 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
             color={dashboard.color}
             widgetCount={dashboard.widgetCount}
             selected={false}
+            archived={archivedView}
             onSelect={() => {
               void navigate(studioPath.dashboard(orgId, dashboard.id));
               onSelectDone();
             }}
-            onSettings={() =>
-              openSettings(dashboard.id, {
-                name: dashboard.name,
-                color: dashboard.color,
-                icon: dashboard.icon,
-              })
-            }
+            onToggleArchive={() => void toggleArchive(dashboard.id, archivedView)}
           />
         ))}
         <span className="sr-only" data-dashboard-count={dashboards.length} />
@@ -158,8 +173,9 @@ function DashboardRow({
   color,
   widgetCount,
   selected,
+  archived = false,
   onSelect,
-  onSettings,
+  onToggleArchive,
 }: {
   dashboardId: string;
   name: string;
@@ -167,14 +183,16 @@ function DashboardRow({
   color: string | null;
   widgetCount: number;
   selected: boolean;
+  archived?: boolean;
   onSelect: () => void;
-  onSettings: () => void;
+  onToggleArchive: () => void;
 }) {
   const DashboardIcon = resolveIcon(icon);
   return (
     <SidebarCardRow
       testId={`dashboard-${dashboardId}`}
       selected={selected}
+      archived={archived}
       leading={
         <span
           className={cn(
@@ -188,14 +206,17 @@ function DashboardRow({
       }
       title={name}
       meta={`${widgetCount} ${widgetCount === 1 ? 'widget' : 'widgets'}`}
+      actionsCount={1}
       actions={
         <SidebarCardAction
-          label="Configure dashboard"
-          icon={<CogIcon />}
-          data-testid={`dashboard-config-${dashboardId}`}
+          label={archived ? 'Restore dashboard' : 'Archive dashboard'}
+          icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+          data-testid={
+            archived ? `dashboard-restore-${dashboardId}` : `dashboard-archive-${dashboardId}`
+          }
           onClick={(event) => {
             event.stopPropagation();
-            onSettings();
+            onToggleArchive();
           }}
         />
       }

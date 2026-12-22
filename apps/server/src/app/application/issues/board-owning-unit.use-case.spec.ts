@@ -64,8 +64,14 @@ class FakeDepartments extends DepartmentRegistryPort {
 class FakeBoards extends IssueBoardRepositoryPort {
   readonly rows = new Map<string, IssueBoardRecord>();
 
-  listByOrg(): Promise<IssueBoardRecord[]> {
-    return Promise.resolve([...this.rows.values()]);
+  listByOrg(_orgId: string, options?: { includeArchived?: boolean }): Promise<IssueBoardRecord[]> {
+    const rows = [...this.rows.values()];
+    if (options?.includeArchived === true) {
+      return Promise.resolve(rows);
+    }
+    return Promise.resolve(
+      rows.filter((board) => board.status !== 'archived' && board.archivedAt === null),
+    );
   }
 
   findById(_orgId: string, id: string): Promise<IssueBoardRecord | undefined> {

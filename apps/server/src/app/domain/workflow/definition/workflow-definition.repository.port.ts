@@ -13,6 +13,7 @@ export interface WorkflowDefinitionListFilter {
   query?: string;
   tag?: string;
   status?: WorkflowDefinitionStatus;
+  includeArchived?: boolean;
 }
 
 export interface CreateWorkflowVersionRecord {
@@ -39,6 +40,7 @@ export interface CreateWorkflowDefinitionRecord {
   status: WorkflowDefinitionStatus;
   activeVersionId: string | null;
   createdBy: ActorRef | null;
+  archivedAt?: string | null;
   createdAt: string;
   updatedAt: string;
   version: CreateWorkflowVersionRecord;
@@ -49,6 +51,7 @@ export interface UpdateWorkflowDefinitionRecord {
   description?: string;
   tags?: string[];
   status?: WorkflowDefinitionStatus;
+  archivedAt?: string | null;
   updatedAt: string;
 }
 
@@ -79,6 +82,7 @@ export interface ImportWorkflowDefinitionRecord {
     status: WorkflowDefinitionStatus;
     activeVersionId: string | null;
     createdBy: ActorRef | null;
+    archivedAt?: string | null;
     createdAt: string;
     updatedAt: string;
   };

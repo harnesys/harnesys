@@ -36,6 +36,13 @@ export abstract class NotificationStorePort {
 
   abstract deleteForActor(orgId: string, id: string, actorId: string): Promise<boolean>;
 
+  abstract archiveForActor(
+    orgId: string,
+    id: string,
+    actorId: string,
+    archived: boolean,
+  ): Promise<NotificationRecord | null>;
+
   abstract unreadCount(orgId: string): Promise<number>;
 
   abstract unreadCountForActor(

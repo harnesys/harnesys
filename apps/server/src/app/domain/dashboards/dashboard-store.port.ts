@@ -2,6 +2,7 @@ import type { JsonValue } from '@harnesys/contracts';
 import type {
   DashboardInsert,
   DashboardLayoutItemInput,
+  DashboardListOptions,
   DashboardPatch,
   DashboardRecord,
   DashboardSummaryRecord,
@@ -11,7 +12,7 @@ import type {
 } from './dashboard.ts';
 
 export abstract class DashboardStorePort {
-  abstract list(orgId: string): Promise<DashboardSummaryRecord[]>;
+  abstract list(orgId: string, options?: DashboardListOptions): Promise<DashboardSummaryRecord[]>;
 
   abstract findDashboard(orgId: string, dashboardId: string): Promise<DashboardRecord | undefined>;
 
@@ -21,6 +22,12 @@ export abstract class DashboardStorePort {
     orgId: string,
     dashboardId: string,
     patch: DashboardPatch,
+  ): Promise<DashboardRecord | undefined>;
+
+  abstract setArchived(
+    orgId: string,
+    dashboardId: string,
+    archived: boolean,
   ): Promise<DashboardRecord | undefined>;
 
   abstract deleteDashboard(orgId: string, dashboardId: string): Promise<boolean>;

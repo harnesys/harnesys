@@ -8,6 +8,7 @@ import type { ExportWorkflowUseCase } from '../../../../application/workflows/de
 import type { GetWorkflowUseCase } from '../../../../application/workflows/definitions/get-workflow.use-case.ts';
 import type { ImportWorkflowUseCase } from '../../../../application/workflows/definitions/import-workflow.use-case.ts';
 import type { ListWorkflowsUseCase } from '../../../../application/workflows/definitions/list-workflows.use-case.ts';
+import type { SetWorkflowArchiveUseCase } from '../../../../application/workflows/definitions/set-workflow-archive.use-case.ts';
 import type { UpdateWorkflowUseCase } from '../../../../application/workflows/definitions/update-workflow.use-case.ts';
 import type { GetWorkflowRunUseCase } from '../../../../application/workflows/runs/get-workflow-run.use-case.ts';
 import type { WorkflowRunLauncher } from '../../../../application/workflows/runs/workflow-run-launcher.ts';
@@ -34,6 +35,7 @@ export interface OrgWorkflowsPackPortDeps {
     publish: Pick<PublishWorkflowUseCase, 'execute'>;
     export: Pick<ExportWorkflowUseCase, 'execute'>;
     import: Pick<ImportWorkflowUseCase, 'execute'>;
+    setArchive: Pick<SetWorkflowArchiveUseCase, 'execute'>;
   };
   templates: {
     list: Pick<ListWorkflowTemplatesUseCase, 'execute'>;
@@ -87,7 +89,7 @@ export function archivedError(workflowId: string): WorkflowPackError {
 }
 
 export function assertNotArchived(definition: WorkflowDefinition): void {
-  if (definition.status === 'archived') {
+  if (definition.status === 'archived' || (definition.archivedAt ?? null) !== null) {
     throw archivedError(definition.id);
   }
 }

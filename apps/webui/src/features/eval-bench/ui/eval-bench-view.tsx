@@ -191,7 +191,6 @@ export function EvalBenchView({
           onRetryReport={() => void reportQuery.refetch()}
           verdictSaving={verdictSaving}
           onSaveVerdict={handleVerdict}
-          onCancelParticipant={handleCancelParticipant}
           onShowBoard={() => changeView('board')}
           onAddParticipant={() => setAddOpen(true)}
           onRunAll={handleStart}

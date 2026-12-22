@@ -4,12 +4,14 @@ import {
   type WorkflowSpec,
 } from '@harnesys/contracts';
 import { useEffect, useState } from 'react';
+import { useDeskStore } from '@/features/desk/model/desk.store';
 import {
   drillBreadcrumbs,
   drillPathKey,
   findWorkflowNode,
   WorkflowBreadcrumbs,
   type WorkflowDrillStep,
+  WorkflowInspectorPortal,
   workflowNodeLabel,
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
@@ -128,10 +130,14 @@ export function RunPageWorkspace({
     setDrillPath(target.drillPath);
     setItemIndexes(target.itemIndexes);
     setSelectedNodeId(target.nodeId);
+    useDeskStore.getState().setInspectorOpen(true);
   };
   const selectGraphNode = (nodeId: string | null): void => {
     setSelectedNodeId(nodeId);
     setSelectedTimelineStepId(null);
+    if (nodeId !== null) {
+      useDeskStore.getState().setInspectorOpen(true);
+    }
   };
 
   const drillNode = (nodeId: string): void => {
@@ -202,109 +208,109 @@ export function RunPageWorkspace({
         </div>
       )}
       <RunHumanTasks tasks={live.state.humanTasks} />
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div
-            className="flex shrink-0 flex-wrap items-center gap-2 border-border border-b px-3 py-1.5"
-            data-testid="run-breadcrumb-bar"
-          >
-            {centerView === 'timeline' ? (
-              <span className="font-medium text-xs" data-testid="run-timeline-title">
-                Run timeline
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div
+          className="flex shrink-0 flex-wrap items-center gap-2 px-3 py-1.5"
+          data-testid="run-breadcrumb-bar"
+        >
+          {centerView === 'timeline' ? (
+            <span className="font-medium text-xs" data-testid="run-timeline-title">
+              Run timeline
+            </span>
+          ) : (
+            <WorkflowBreadcrumbs
+              crumbs={crumbs}
+              onNavigate={navigateDrill}
+              testId="run-breadcrumbs"
+            />
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            {centerView === 'graph' ? (
+              <span className="font-mono text-[10px] text-muted-foreground">
+                Enter to open container · Esc to go up
               </span>
-            ) : (
-              <WorkflowBreadcrumbs
-                crumbs={crumbs}
-                onNavigate={navigateDrill}
-                testId="run-breadcrumbs"
-              />
-            )}
-            <div className="ml-auto flex items-center gap-2">
-              <div className="inline-flex items-center gap-0.5 rounded-md border p-0.5">
-                <button
-                  type="button"
-                  className={cn(
-                    'rounded px-2 py-0.5 text-[11px] transition-colors',
-                    centerView === 'graph'
-                      ? 'bg-muted font-medium text-foreground'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                  aria-pressed={centerView === 'graph'}
-                  data-testid="run-view-graph"
-                  onClick={() => setCenterView('graph')}
-                >
-                  Graph
-                </button>
-                <button
-                  type="button"
-                  className={cn(
-                    'rounded px-2 py-0.5 text-[11px] transition-colors',
-                    centerView === 'timeline'
-                      ? 'bg-muted font-medium text-foreground'
-                      : 'text-muted-foreground hover:text-foreground',
-                  )}
-                  aria-pressed={centerView === 'timeline'}
-                  data-testid="run-view-timeline"
-                  onClick={() => setCenterView('timeline')}
-                >
-                  Timeline
-                </button>
-              </div>
-              {centerView === 'graph' ? (
-                <span className="font-mono text-[10px] text-muted-foreground">
-                  Enter to open container · Esc to go up
-                </span>
-              ) : null}
+            ) : null}
+            <div className="inline-flex items-center gap-0.5 rounded-md border p-0.5">
+              <button
+                type="button"
+                className={cn(
+                  'rounded px-2 py-0.5 text-[11px] transition-colors',
+                  centerView === 'graph'
+                    ? 'bg-muted font-medium text-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+                aria-pressed={centerView === 'graph'}
+                data-testid="run-view-graph"
+                onClick={() => setCenterView('graph')}
+              >
+                Graph
+              </button>
+              <button
+                type="button"
+                className={cn(
+                  'rounded px-2 py-0.5 text-[11px] transition-colors',
+                  centerView === 'timeline'
+                    ? 'bg-muted font-medium text-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+                aria-pressed={centerView === 'timeline'}
+                data-testid="run-view-timeline"
+                onClick={() => setCenterView('timeline')}
+              >
+                Timeline
+              </button>
             </div>
           </div>
-          <div className="flex min-h-0 min-w-0 flex-1">
-            {centerView === 'timeline' ? (
-              <RunTimelineView
-                orgId={orgId}
-                runId={run.id}
-                entries={timelineEntries}
-                selectedStepId={selectedTimelineStepId}
-                selectedNodeId={selectedNodeId}
-                onSelect={(entry) => {
-                  setSelectedTimelineStepId(entry.stepId);
-                  openTimelineTarget(entry.pathKey);
-                }}
-                onShowInGraph={(entry) => {
-                  setSelectedTimelineStepId(entry.stepId);
-                  openTimelineTarget(entry.pathKey);
-                  setCenterView('graph');
-                }}
-              />
-            ) : (
-              <>
-                {scope.container === null ? null : (
-                  <RunForeachItemsPanel
-                    title={containerView.title}
-                    items={containerView.items}
-                    selectedIndex={scope.container.selectedIndex}
-                    progress={containerView.progress}
-                    onSelect={selectItem}
-                  />
-                )}
-                <RunGraphView
-                  graph={scope.graph}
-                  scopeKey={`${scope.pathPrefix}:${scope.container?.path ?? ''}`}
-                  overlays={overlays.overlays}
-                  edgeOverlays={overlays.edgeOverlays}
-                  selectedNodeId={selectedNodeId}
-                  activeNode={activeNode}
-                  activeNodeLabel={activeNodeLabel}
-                  onSelectNode={selectGraphNode}
-                  onDrillNode={drillNode}
-                  onExitDrill={exitOneLevel}
-                  canExitDrill={drillPath.length > 0}
-                />
-              </>
-            )}
-          </div>
         </div>
+        <div className="flex min-h-0 min-w-0 flex-1">
+          {centerView === 'timeline' ? (
+            <RunTimelineView
+              orgId={orgId}
+              runId={run.id}
+              entries={timelineEntries}
+              selectedStepId={selectedTimelineStepId}
+              selectedNodeId={selectedNodeId}
+              onSelect={(entry) => {
+                setSelectedTimelineStepId(entry.stepId);
+                openTimelineTarget(entry.pathKey);
+              }}
+              onShowInGraph={(entry) => {
+                setSelectedTimelineStepId(entry.stepId);
+                openTimelineTarget(entry.pathKey);
+                setCenterView('graph');
+              }}
+            />
+          ) : (
+            <>
+              {scope.container === null ? null : (
+                <RunForeachItemsPanel
+                  title={containerView.title}
+                  items={containerView.items}
+                  selectedIndex={scope.container.selectedIndex}
+                  progress={containerView.progress}
+                  onSelect={selectItem}
+                />
+              )}
+              <RunGraphView
+                graph={scope.graph}
+                scopeKey={`${scope.pathPrefix}:${scope.container?.path ?? ''}`}
+                overlays={overlays.overlays}
+                edgeOverlays={overlays.edgeOverlays}
+                selectedNodeId={selectedNodeId}
+                activeNode={activeNode}
+                activeNodeLabel={activeNodeLabel}
+                onSelectNode={selectGraphNode}
+                onDrillNode={drillNode}
+                onExitDrill={exitOneLevel}
+                canExitDrill={drillPath.length > 0}
+              />
+            </>
+          )}
+        </div>
+      </div>
+      <WorkflowInspectorPortal>
         <div
-          className="flex max-h-[45%] min-h-0 w-full shrink-0 flex-col overflow-hidden border-border border-t lg:h-full lg:max-h-none lg:w-[380px] lg:border-t-0"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background"
           data-testid="run-inspector-panel"
         >
           <RunInspector
@@ -324,7 +330,7 @@ export function RunPageWorkspace({
             now={now}
           />
         </div>
-      </div>
+      </WorkflowInspectorPortal>
       {amendOpen ? (
         <RunAmendmentDialog
           open={amendOpen}

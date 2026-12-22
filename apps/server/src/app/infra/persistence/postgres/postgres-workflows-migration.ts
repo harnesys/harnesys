@@ -14,7 +14,8 @@ export const ORG_WORKFLOWS_MIGRATION: PostgresMigration = {
   active_version_id text,
   created_by text,
   created_at text NOT NULL,
-  updated_at text NOT NULL
+  updated_at text NOT NULL,
+  archived_at text
 )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS workflow_definitions_org_slug_unique
   ON workflow_definitions(org_id, slug)`,
@@ -86,7 +87,8 @@ export const ORG_WORKFLOWS_MIGRATION: PostgresMigration = {
   waiting_reason text,
   created_at text NOT NULL,
   started_at text,
-  settled_at text
+  settled_at text,
+  archived_at text
 )`,
     `CREATE UNIQUE INDEX IF NOT EXISTS workflow_runs_org_idempotency_key_unique
   ON workflow_runs(org_id, idempotency_key) WHERE idempotency_key IS NOT NULL`,

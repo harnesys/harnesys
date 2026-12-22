@@ -22,7 +22,7 @@ export function TimelineDecisionSummary({ entry }: { entry: RunTimelineEntry }) 
     }
     return (
       <div
-        className="border-border/40 border-t bg-muted/15 py-1 pr-3 font-mono text-[10px] text-muted-foreground leading-4"
+        className="bg-muted/15 py-1 pr-3 font-mono text-[10px] text-muted-foreground leading-4"
         style={{ paddingLeft }}
         data-testid={`run-timeline-decision-${entry.stepId}`}
       >
@@ -36,7 +36,7 @@ export function TimelineDecisionSummary({ entry }: { entry: RunTimelineEntry }) 
       : `${summary.modelLabel} · ${summary.usageLine}`;
   return (
     <div
-      className="flex min-w-0 flex-col gap-0.5 border-border/40 border-t bg-muted/15 py-1 pr-3 font-mono text-[10px] leading-4"
+      className="flex min-w-0 flex-col gap-0.5 bg-muted/15 py-1 pr-3 font-mono text-[10px] leading-4"
       style={{ paddingLeft }}
       data-testid={`run-timeline-decision-${entry.stepId}`}
     >

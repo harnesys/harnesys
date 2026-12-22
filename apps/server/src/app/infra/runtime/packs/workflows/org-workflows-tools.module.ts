@@ -7,6 +7,7 @@ import { ExportWorkflowUseCase } from '../../../../application/workflows/definit
 import { GetWorkflowUseCase } from '../../../../application/workflows/definitions/get-workflow.use-case.ts';
 import { ImportWorkflowUseCase } from '../../../../application/workflows/definitions/import-workflow.use-case.ts';
 import { ListWorkflowsUseCase } from '../../../../application/workflows/definitions/list-workflows.use-case.ts';
+import { SetWorkflowArchiveUseCase } from '../../../../application/workflows/definitions/set-workflow-archive.use-case.ts';
 import { UpdateWorkflowUseCase } from '../../../../application/workflows/definitions/update-workflow.use-case.ts';
 import { WorkflowDefinitionsUseCaseModule } from '../../../../application/workflows/definitions/workflow-definitions.use-case.module.ts';
 import { GetWorkflowRunUseCase } from '../../../../application/workflows/runs/get-workflow-run.use-case.ts';
@@ -53,6 +54,7 @@ import { WorkflowDefinitionArchiveSqlAdapter } from './workflow-definition-archi
         publishWorkflow: PublishWorkflowUseCase,
         exportWorkflow: ExportWorkflowUseCase,
         importWorkflow: ImportWorkflowUseCase,
+        setArchive: SetWorkflowArchiveUseCase,
         listTemplates: ListWorkflowTemplatesUseCase,
         instantiateTemplate: InstantiateWorkflowTemplateUseCase,
         archive: WorkflowDefinitionArchivePort,
@@ -77,6 +79,7 @@ import { WorkflowDefinitionArchiveSqlAdapter } from './workflow-definition-archi
             publish: publishWorkflow,
             export: exportWorkflow,
             import: importWorkflow,
+            setArchive,
           },
           templates: { list: listTemplates, instantiate: instantiateTemplate },
           archive,
@@ -102,6 +105,7 @@ import { WorkflowDefinitionArchiveSqlAdapter } from './workflow-definition-archi
         PublishWorkflowUseCase,
         ExportWorkflowUseCase,
         ImportWorkflowUseCase,
+        SetWorkflowArchiveUseCase,
         ListWorkflowTemplatesUseCase,
         InstantiateWorkflowTemplateUseCase,
         WorkflowDefinitionArchivePort,

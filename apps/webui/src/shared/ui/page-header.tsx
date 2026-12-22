@@ -3,9 +3,11 @@ import { cn } from '@/shared/lib/utils';
 
 interface PageHeaderProps {
   icon?: ReactNode;
+  titlePrefix?: ReactNode;
   title: ReactNode;
   badge?: ReactNode;
   subtitle?: ReactNode;
+  subtitleRow?: ReactNode;
   actions?: ReactNode;
   className?: string;
   nowrap?: boolean;
@@ -13,9 +15,11 @@ interface PageHeaderProps {
 
 export function PageHeader({
   icon,
+  titlePrefix,
   title,
   badge,
   subtitle,
+  subtitleRow,
   actions,
   className,
   nowrap = false,
@@ -30,13 +34,15 @@ export function PageHeader({
     >
       {icon}
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <span className="truncate font-medium text-sm leading-5">{title}</span>
+        <div className="flex min-w-0 items-center gap-1.5">
+          {titlePrefix}
+          <span className="min-w-0 truncate font-medium text-sm leading-5">{title}</span>
           {badge}
         </div>
-        {subtitle ? (
-          <div className="truncate text-[11px] text-muted-foreground leading-4">{subtitle}</div>
-        ) : null}
+        {subtitleRow ??
+          (subtitle ? (
+            <div className="truncate text-[11px] text-muted-foreground leading-4">{subtitle}</div>
+          ) : null)}
       </div>
       {actions ? (
         <div

@@ -47,6 +47,7 @@ export const NotificationRecordSchema = z.object({
   sourceKind: NotificationSourceKindSchema.nullable().default(null),
   sourceId: z.string().nullable().default(null),
   deliveredAt: z.string().nullable().default(null),
+  archivedAt: z.string().min(1).nullable().default(null),
 });
 export type NotificationRecord = z.infer<typeof NotificationRecordSchema>;
 

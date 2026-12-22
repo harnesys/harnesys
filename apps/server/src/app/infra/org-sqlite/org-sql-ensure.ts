@@ -1,4 +1,5 @@
 import { migrateExistingIssueScriptRuns } from './org-migrations.issue-scripts-settlement.ts';
+import { migrateSidebarArchiveColumns } from './org-migrations.sidebar-archive.ts';
 import {
   CREATE_ADDONS_SQL,
   CREATE_AGENT_CHANGES_SQL,
@@ -124,7 +125,6 @@ import {
   migrateMemoryTraceFactIndex,
   migrateMemoryTracesInstructionsColumn,
 } from './org-sql-memory.ts';
-
 import {
   type ColumnInfo,
   migrateIssueColumns,
@@ -319,5 +319,6 @@ export function ensureOrgSchema(
   exec(`${CREATE_DASHBOARDS_SQL}\n${CREATE_WORKFLOWS_SQL}`);
   migrateWorkflowStepsPendingIdempotencyColumn(exec, all);
   migrateDashboardPresentationColumns(exec, all);
+  migrateSidebarArchiveColumns(exec, all);
   return worktreeBranchDupes;
 }

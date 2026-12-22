@@ -68,6 +68,7 @@ function definition(
     tags: [],
     status: active === null ? 'draft' : 'active',
     activeVersionId: active?.id ?? null,
+    archivedAt: null,
     draftVersionId: draft?.id ?? null,
     activeVersion: active,
     draft,

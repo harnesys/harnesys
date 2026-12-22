@@ -96,10 +96,15 @@ export function dashboardsCatalogQuery(orgId: string) {
   });
 }
 
-export function dashboardsListQuery(orgId: string) {
+export interface DashboardsListOptions {
+  includeArchived?: boolean;
+}
+
+export function dashboardsListQuery(orgId: string, options: DashboardsListOptions = {}) {
+  const includeArchived = options.includeArchived === true;
   return queryOptions({
-    queryKey: dashboardsListQueryKey(orgId),
-    queryFn: () => listDashboards(orgId),
+    queryKey: dashboardsListQueryKey(orgId, includeArchived),
+    queryFn: () => listDashboards(orgId, { includeArchived }),
     enabled: Boolean(orgId),
   });
 }

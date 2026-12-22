@@ -79,6 +79,7 @@ Invalidated by: `approval`
 Query:
 - `status` — "pending" | "approved" | "denied" | "cancelled" | "superseded" (optional)
 - `limit` — integer (optional)
+- `includeArchived` — "true" | "false" (optional)
 
 | Response path | Type |
 |---|---|
@@ -146,6 +147,7 @@ Query:
 | `items[].decidedAt` | string \| null |
 | `items[].decisionSeq` | integer |
 | `items[].createdAt` | string |
+| `items[].archivedAt` | string \| null |
 
 ## automations — Automations
 
@@ -244,6 +246,7 @@ Query: none
 | `items[].color` | string \| null |
 | `items[].icon` | string |
 | `items[].widgetCount` | integer |
+| `items[].archivedAt` | string \| null |
 | `items[].createdAt` | string |
 | `items[].updatedAt` | string |
 
@@ -566,6 +569,7 @@ Query: none
 | `[].title` | string |
 | `[].cwd` | string |
 | `[].createdAt` | string |
+| `[].archivedAt` | string \| null |
 | `[].exitCode` | number \| null |
 | `[].exited` | boolean |
 | `[].origin` | "user" \| "agent" \| "automation" |
@@ -815,6 +819,7 @@ Query:
 - `status` — "queued" | "running" | "waiting" | "waiting_capacity" | "paused" | "completed" | "failed" | "cancelled" | "timeout" (optional)
 - `origin` — "ui" | "thread" | "issue" | "board_rule" | "schedule" | "webhook" | "event" | "api" | "subflow" (optional)
 - `rootOnly` — "true" | "false" (optional)
+- `includeArchived` — "true" | "false" (optional)
 - `limit` — integer (optional)
 - `cursor` — string (optional)
 
@@ -882,6 +887,7 @@ Query:
 | `items[].error.pathKey` | string |
 | `items[].error.details` | any |
 | `items[].waitingReason` | string \| null |
+| `items[].archivedAt` | string \| null |
 | `items[].createdAt` | string |
 | `items[].startedAt` | string \| null |
 | `items[].settledAt` | string \| null |
@@ -898,6 +904,7 @@ Query:
 - `query` — string (optional)
 - `tag` — string (optional)
 - `status` — "draft" | "active" | "archived" (optional)
+- `includeArchived` — "true" | "false" (optional)
 
 | Response path | Type |
 |---|---|
@@ -999,5 +1006,6 @@ Query:
 | `items[].createdBy.avatar` | string \| null |
 | `items[].createdBy.color` | string \| null |
 | `items[].createdBy.status` | "active" \| "inactive" \| "departed" |
+| `items[].archivedAt` | string \| null |
 | `items[].createdAt` | string |
 | `items[].updatedAt` | string |

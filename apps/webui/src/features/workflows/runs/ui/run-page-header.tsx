@@ -1,6 +1,7 @@
 import type { WorkflowRun } from '@harnesys/contracts';
-import { WorkflowIcon } from 'lucide-react';
+import { ArrowLeftIcon, WorkflowIcon } from 'lucide-react';
 import { WorkflowRunStatusBadge } from '@/features/workflows/common';
+import { Badge } from '@/shared/ui/badge';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
 import { formatTimestamp, shortId } from '../model/run-format';
@@ -41,45 +42,58 @@ function runSubtitle(run: WorkflowRun): string {
 export function RunPageHeader({ run, connection, actions, onAmend, onBack }: RunPageHeaderProps) {
   const connectionVisual = CONNECTION_VISUALS[connection];
   return (
-    <header className="shrink-0 border-border border-b" data-testid="workflow-run-header">
+    <header className="shrink-0" data-testid="workflow-run-header">
       <PageHeader
         icon={
           <PageHeaderIcon>
-            <WorkflowIcon aria-hidden="true" />
+            <WorkflowIcon aria-hidden="true" className="size-4" />
           </PageHeaderIcon>
         }
+        titlePrefix={
+          onBack === undefined ? undefined : (
+            <button
+              type="button"
+              className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              title="Back"
+              aria-label="Back"
+              data-testid="workflow-run-back"
+              onClick={onBack}
+            >
+              <ArrowLeftIcon aria-hidden="true" className="size-4" />
+            </button>
+          )
+        }
         title={<span data-testid="workflow-run-title">{run.definitionName ?? 'Workflow run'}</span>}
-        badge={
-          <span className="flex flex-wrap items-center gap-1.5">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] text-muted-foreground"
+        subtitleRow={
+          <div className="flex h-4 min-w-0 items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className="h-4 gap-1 px-1.5 py-0 font-normal text-[10px] text-muted-foreground"
               data-testid="run-connection-state"
               data-state={connection}
             >
               <StatusDot tone={connectionVisual.tone} label={connectionVisual.label} />
               {connectionVisual.label}
+            </Badge>
+            <span
+              className="min-w-0 truncate text-[11px] text-muted-foreground leading-4"
+              data-testid="workflow-run-subtitle"
+            >
+              {runSubtitle(run)}
             </span>
-            <span data-testid="workflow-run-status" data-status={run.status}>
-              <WorkflowRunStatusBadge status={run.status} />
+            <span
+              className="inline-flex shrink-0 items-center"
+              data-testid="workflow-run-status"
+              data-status={run.status}
+            >
+              <WorkflowRunStatusBadge
+                status={run.status}
+                className="h-4 gap-1 px-1.5 py-0 text-[10px]"
+              />
             </span>
-          </span>
+          </div>
         }
-        subtitle={<span data-testid="workflow-run-subtitle">{runSubtitle(run)}</span>}
-        actions={
-          <>
-            {onBack === undefined ? null : (
-              <button
-                type="button"
-                className="rounded-md border px-2 py-1 text-xs hover:bg-accent"
-                data-testid="workflow-run-back"
-                onClick={onBack}
-              >
-                Back
-              </button>
-            )}
-            <RunControls run={run} actions={actions} onAmend={onAmend} />
-          </>
-        }
+        actions={<RunControls run={run} actions={actions} onAmend={onAmend} />}
       />
     </header>
   );

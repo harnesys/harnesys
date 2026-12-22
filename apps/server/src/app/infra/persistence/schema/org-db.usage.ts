@@ -75,6 +75,7 @@ export interface NotificationsTable {
   source_id: string | null;
   dedupe_key: string | null;
   delivered_at: string | null;
+  archived_at: string | null;
 }
 
 export interface NotificationPreferencesTable {

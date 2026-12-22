@@ -23,6 +23,7 @@ export abstract class WorkflowRunRepositoryPort {
     patch: WorkflowRunPatch,
   ): Promise<WorkflowRunRecord | undefined>;
   abstract list(orgId: string, filter: WorkflowRunListFilter): Promise<WorkflowRunListPage>;
+  abstract listByDefinition(orgId: string, definitionId: string): Promise<WorkflowRunRecord[]>;
   abstract listRecoverable(orgId: string, limit?: number): Promise<WorkflowRunRecord[]>;
   abstract listChildRuns(orgId: string, parentRunId: string): Promise<WorkflowRunRecord[]>;
   abstract claimLease(input: WorkflowLeaseClaimInput): Promise<WorkflowLeaseClaimResult>;

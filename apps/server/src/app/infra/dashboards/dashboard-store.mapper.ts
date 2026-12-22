@@ -17,6 +17,7 @@ export function toDashboardRecord(row: Selectable<DashboardsTable>): DashboardRe
     name: row.name,
     color: row.color ?? null,
     icon: row.icon ?? 'layout-dashboard',
+    archivedAt: row.archived_at ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -29,6 +30,7 @@ export function toDashboardInsertRow(rec: DashboardInsert): DashboardsTable {
     name: rec.name,
     color: rec.color ?? null,
     icon: rec.icon ?? null,
+    archived_at: rec.archivedAt ?? null,
     created_at: rec.createdAt,
     updated_at: rec.updatedAt,
   };

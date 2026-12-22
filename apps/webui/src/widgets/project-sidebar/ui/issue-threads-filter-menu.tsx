@@ -28,28 +28,31 @@ const STATUS_COLOR_FALLBACK = '#94a3b8';
 interface IssueThreadsFilterMenuProps {
   allowCurrentBoard: boolean;
   testId: string;
+  boards?: readonly IssueBoardRecord[];
 }
 
-export function IssueThreadsFilterMenu({ allowCurrentBoard, testId }: IssueThreadsFilterMenuProps) {
-  const boards = useIssueBoardStore((state) => state.boards);
+export function IssueThreadsFilterMenu({
+  allowCurrentBoard,
+  testId,
+  boards: boardsProp,
+}: IssueThreadsFilterMenuProps) {
+  const storedBoards = useIssueBoardStore((state) => state.boards);
+  const boards = boardsProp ?? storedBoards;
   const boardScope = useIssueThreadsFilter((state) => state.boardScope);
   const hiddenStatuses = useIssueThreadsFilter((state) => state.hiddenStatuses);
   const onlyActive = useIssueThreadsFilter((state) => state.onlyActive);
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
-  const showArchived = useIssueThreadsFilter((state) => state.showArchived);
   const setBoardScope = useIssueThreadsFilter((state) => state.setBoardScope);
   const toggleStatus = useIssueThreadsFilter((state) => state.toggleStatus);
   const toggleOnlyActive = useIssueThreadsFilter((state) => state.toggleOnlyActive);
   const toggleShowFinished = useIssueThreadsFilter((state) => state.toggleShowFinished);
-  const toggleShowArchived = useIssueThreadsFilter((state) => state.toggleShowArchived);
   const reset = useIssueThreadsFilter((state) => state.reset);
   const statusOptions = collectStatusOptions(boards);
   const filtersActive =
     boardScope !== ISSUE_THREADS_SCOPE_CURRENT ||
     hiddenStatuses.length > 0 ||
     onlyActive ||
-    showFinished ||
-    showArchived;
+    showFinished;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -144,13 +147,6 @@ export function IssueThreadsFilterMenu({ allowCurrentBoard, testId }: IssueThrea
           >
             Finished threads
           </DropdownMenuSwitchItem>
-          <DropdownMenuSwitchItem
-            checked={showArchived}
-            onCheckedChange={toggleShowArchived}
-            data-testid="issue-threads-show-archived"
-          >
-            Archived
-          </DropdownMenuSwitchItem>
         </DropdownMenuGroup>
         {filtersActive ? (
           <DropdownMenuGroup>
@@ -171,9 +167,6 @@ function collectStatusOptions(
   const options: { key: string; label: string; color: string | null }[] = [];
   const seen = new Set<string>();
   for (const board of boards) {
-    if (board.status === 'archived') {
-      continue;
-    }
     for (const status of [...board.statuses].sort((a, b) => a.order - b.order)) {
       if (seen.has(status.key)) {
         continue;

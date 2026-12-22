@@ -49,6 +49,7 @@ export class RecordingStore extends NotificationStorePort {
         sourceKind: input.sourceKind ?? null,
         sourceId: input.sourceId ?? null,
         deliveredAt: null,
+        archivedAt: null,
       },
       created: true,
     };
@@ -73,6 +74,9 @@ export class RecordingStore extends NotificationStorePort {
   }
   override async deleteForActor(): Promise<boolean> {
     return false;
+  }
+  override async archiveForActor(): Promise<NotificationRecord | null> {
+    return null;
   }
   override async unreadCount(): Promise<number> {
     return 0;

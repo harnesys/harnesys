@@ -12,8 +12,16 @@ function terminalsUrl(projectId: string): string {
   return `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(projectId)}/terminals`;
 }
 
-export function listOrgTerminals(orgId: string): Promise<TerminalSessionRecord[]> {
-  return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/terminals`);
+export interface ListTerminalsOptions {
+  includeArchived?: boolean;
+}
+
+export function listOrgTerminals(
+  orgId: string,
+  options: ListTerminalsOptions = {},
+): Promise<TerminalSessionRecord[]> {
+  const query = options.includeArchived ? '?includeArchived=true' : '';
+  return apiJson(`/api/orgs/${encodeURIComponent(orgId)}/terminals${query}`);
 }
 
 export function createHostTerminal(
@@ -114,5 +122,28 @@ export function stopOrgTerminal(sessionId: string): Promise<void> {
   return apiJson(
     `/api/orgs/${encodeURIComponent(orgId)}/terminals/${encodeURIComponent(sessionId)}/stop`,
     { method: 'POST' },
+  );
+}
+
+export function setTerminalArchived(
+  projectId: string,
+  sessionId: string,
+  archived: boolean,
+): Promise<void> {
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson(`${terminalsUrl(projectId)}/${encodeURIComponent(sessionId)}/${action}`, {
+    method: 'PATCH',
+  });
+}
+
+export function setOrgTerminalArchived(sessionId: string, archived: boolean): Promise<void> {
+  const orgId = getActiveOrgId();
+  if (!orgId) {
+    throw new Error('No active org');
+  }
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson(
+    `/api/orgs/${encodeURIComponent(orgId)}/terminals/${encodeURIComponent(sessionId)}/${action}`,
+    { method: 'PATCH' },
   );
 }

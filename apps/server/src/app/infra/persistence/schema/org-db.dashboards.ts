@@ -4,6 +4,7 @@ export interface DashboardsTable {
   name: string;
   color: string | null;
   icon: string | null;
+  archived_at: string | null;
   created_at: string;
   updated_at: string;
 }

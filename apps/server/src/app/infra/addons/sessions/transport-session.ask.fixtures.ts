@@ -282,6 +282,7 @@ export function setup() {
     decisionSeq: 0,
     resumeState: 'pending',
     createdAt: NOW,
+    archivedAt: null,
   });
   const calls = new RecordingCalls();
   const repo = new ParkedSessions();

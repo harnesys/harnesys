@@ -35,6 +35,7 @@ function notification(recipientActorId: string | null): NotificationRecord {
     sourceKind: 'issue',
     sourceId: 'issue-1',
     deliveredAt: null,
+    archivedAt: null,
   };
 }
 

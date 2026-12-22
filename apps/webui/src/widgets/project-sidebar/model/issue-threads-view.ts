@@ -33,6 +33,10 @@ export function issueThreadsView(input: IssueThreadsViewInput): IssueThreadsView
     activeBoardId: input.activeBoardId,
     isActive: input.isActive,
   });
+  const issueById = new Map(input.issues.map((issue) => [issue.id, issue] as const));
+  const isArchived = (thread: Thread): boolean =>
+    (thread.archivedAt ?? null) !== null ||
+    (thread.issueId ? issueById.get(thread.issueId)?.archivedAt != null : false);
   const scoped = input.threads.filter((thread) => {
     const issue = thread.issueId
       ? input.issues.find((item) => item.id === thread.issueId)
@@ -40,17 +44,14 @@ export function issueThreadsView(input: IssueThreadsViewInput): IssueThreadsView
     return (
       issue !== undefined &&
       (filter.boardId === null || issue.boardId === filter.boardId) &&
-      (input.state.showArchived ||
-        ((thread.archivedAt ?? null) === null && issue.archivedAt === null))
+      (input.state.archivedView ? isArchived(thread) : !isArchived(thread))
     );
   });
   const filtered = scoped.filter(filter.matches);
-  const issueById = new Map(input.issues.map((issue) => [issue.id, issue] as const));
-  const isArchived = (thread: Thread): boolean =>
-    (thread.archivedAt ?? null) !== null ||
-    (thread.issueId ? issueById.get(thread.issueId)?.archivedAt != null : false);
-  const activeFiltered = filtered.filter((thread) => !isArchived(thread));
-  const archivedFiltered = filtered.filter(isArchived);
+  const activeFiltered = input.state.archivedView
+    ? []
+    : filtered.filter((thread) => !isArchived(thread));
+  const archivedFiltered = input.state.archivedView ? filtered : [];
   const finishedShown = activeFiltered.filter((thread) => filter.finishedIds.has(thread.id)).length;
   const visible = input.showFinished
     ? activeFiltered

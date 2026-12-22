@@ -30,9 +30,34 @@ function dashboardUrl(orgId: string, dashboardId: string): string {
   return `${dashboardsBase(orgId)}/${encodeURIComponent(dashboardId)}`;
 }
 
-export async function listDashboards(orgId: string): Promise<DashboardSummary[]> {
-  const res = await apiJson<DashboardListResponse>(dashboardsBase(orgId));
+export interface ListDashboardsOptions {
+  includeArchived?: boolean;
+}
+
+export async function listDashboards(
+  orgId: string,
+  options: ListDashboardsOptions = {},
+): Promise<DashboardSummary[]> {
+  const query = options.includeArchived ? '?includeArchived=true' : '';
+  const res = await apiJson<DashboardListResponse>(`${dashboardsBase(orgId)}${query}`);
   return res.items;
+}
+
+export function setDashboardArchived(
+  orgId: string,
+  dashboardId: string,
+  archived: boolean,
+): Promise<void> {
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson<void>(`${dashboardUrl(orgId, dashboardId)}/${action}`, { method: 'PATCH' });
+}
+
+export function archiveDashboard(orgId: string, dashboardId: string): Promise<void> {
+  return setDashboardArchived(orgId, dashboardId, true);
+}
+
+export function unarchiveDashboard(orgId: string, dashboardId: string): Promise<void> {
+  return setDashboardArchived(orgId, dashboardId, false);
 }
 
 export function getDashboard(orgId: string, dashboardId: string): Promise<DashboardDetail> {

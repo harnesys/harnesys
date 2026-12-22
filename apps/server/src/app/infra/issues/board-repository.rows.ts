@@ -29,6 +29,22 @@ export async function hydrateBoard(
   );
 }
 
+export async function listBoardRows(
+  executor: OrgExecutor,
+  orgId: string,
+  options?: { includeArchived?: boolean },
+): Promise<IssueBoardsTable[]> {
+  let query = executor
+    .selectFrom('issue_boards')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .orderBy('created_at', 'asc');
+  if (options?.includeArchived !== true) {
+    query = query.where('status', '!=', 'archived').where('archived_at', 'is', null);
+  }
+  return await query.execute();
+}
+
 export async function loadStatuses(
   executor: OrgExecutor,
   orgId: string,

@@ -5,6 +5,7 @@ import type {
 } from '@harnesys/contracts';
 import { BarChart3Icon, LayoutGridIcon, PlayIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useDeskStore } from '@/features/desk';
 import { Button } from '@/shared/ui/button';
 import {
   Empty,
@@ -21,8 +22,8 @@ import { EvalExportTab } from '../lab/ui/eval-export-tab';
 import { EvalMatrix } from '../lab/ui/eval-matrix';
 import { EvalOriginBanner } from '../lab/ui/eval-origin-banner';
 import { EvalScoresTab } from '../lab/ui/eval-scores-tab';
-import { EvalTrialDetail } from '../lab/ui/eval-trial-drawer';
 import { EvalWhyPanel } from '../lab/ui/eval-why-panel';
+import { useEvalInspectorStore } from '../model/eval-inspector.store';
 import { EvalExperimentSummary } from './eval-experiment-summary';
 import { EvalResultsSummary } from './eval-results-summary';
 
@@ -36,7 +37,6 @@ export function EvalResultsView({
   onRetryReport,
   verdictSaving,
   onSaveVerdict,
-  onCancelParticipant,
   onShowBoard,
   onAddParticipant,
   onRunAll,
@@ -56,7 +56,6 @@ export function EvalResultsView({
   onRetryReport: () => void;
   verdictSaving: boolean;
   onSaveVerdict: (body: SetEvalVerdictBody) => void;
-  onCancelParticipant: (participantId: string) => void;
   onShowBoard: () => void;
   onAddParticipant: () => void;
   onRunAll: () => void;
@@ -68,7 +67,10 @@ export function EvalResultsView({
   onRunFailed: () => void;
 }) {
   const [tab, setTab] = useState('matrix');
-  const [selectedTrialId, setSelectedTrialId] = useState<string | null>(null);
+  const openTrial = (trialId: string) => {
+    useEvalInspectorStore.getState().openTrial(benchId, trialId);
+    useDeskStore.getState().setInspectorOpen(true);
+  };
 
   if (!report) {
     return (
@@ -180,51 +182,29 @@ export function EvalResultsView({
             <TabsTrigger value="export">Share &amp; export</TabsTrigger>
           </TabsList>
         </div>
-        <div className="flex min-h-0 flex-1">
-          <div
-            className={`min-h-0 flex-1 overflow-y-auto p-3 ${selectedTrialId ? 'hidden lg:block' : ''}`}
-          >
-            <TabsContent value="matrix">
-              <EvalMatrix report={report} onOpenTrial={setSelectedTrialId} />
-            </TabsContent>
-            <TabsContent value="aggregates">
-              <EvalAggregates orgId={orgId} report={report} />
-            </TabsContent>
-            <TabsContent value="scores">
-              <EvalScoresTab
-                orgId={orgId}
-                benchId={benchId}
-                snapshot={snapshot}
-                report={report}
-                verdictSaving={verdictSaving}
-                onSaveVerdict={onSaveVerdict}
-              />
-            </TabsContent>
-            <TabsContent value="diagnosis">
-              <EvalWhyPanel
-                orgId={orgId}
-                benchId={benchId}
-                report={report}
-                onOpenTrial={setSelectedTrialId}
-              />
-            </TabsContent>
-            <TabsContent value="export">
-              <EvalExportTab orgId={orgId} benchId={benchId} report={report} />
-            </TabsContent>
-          </div>
-          {selectedTrialId ? (
-            <aside className="w-full max-w-md shrink-0 overflow-y-auto border-border/40 border-l p-3 lg:w-[420px]">
-              <EvalTrialDetail
-                orgId={orgId}
-                benchId={benchId}
-                report={report}
-                trialId={selectedTrialId}
-                pendingCancelId={null}
-                onCancelParticipant={onCancelParticipant}
-                onClose={() => setSelectedTrialId(null)}
-              />
-            </aside>
-          ) : null}
+        <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <TabsContent value="matrix">
+            <EvalMatrix report={report} onOpenTrial={openTrial} />
+          </TabsContent>
+          <TabsContent value="aggregates">
+            <EvalAggregates orgId={orgId} report={report} />
+          </TabsContent>
+          <TabsContent value="scores">
+            <EvalScoresTab
+              orgId={orgId}
+              benchId={benchId}
+              snapshot={snapshot}
+              report={report}
+              verdictSaving={verdictSaving}
+              onSaveVerdict={onSaveVerdict}
+            />
+          </TabsContent>
+          <TabsContent value="diagnosis">
+            <EvalWhyPanel orgId={orgId} benchId={benchId} report={report} onOpenTrial={openTrial} />
+          </TabsContent>
+          <TabsContent value="export">
+            <EvalExportTab orgId={orgId} benchId={benchId} report={report} />
+          </TabsContent>
         </div>
       </Tabs>
     </div>

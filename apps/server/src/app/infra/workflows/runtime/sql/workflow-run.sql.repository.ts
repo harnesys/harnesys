@@ -170,6 +170,23 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
     });
   }
 
+  override async listByDefinition(
+    orgId: string,
+    definitionId: string,
+  ): Promise<WorkflowRunRecord[]> {
+    return await readWorkflowSql(this.provider, orgId, async (executor) => {
+      const rows = await executor
+        .selectFrom('workflow_runs')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('definition_id', '=', definitionId)
+        .orderBy('created_at', 'asc')
+        .orderBy('id', 'asc')
+        .execute();
+      return await withRunNamesMany(executor, orgId, rows.map(runFromRow));
+    });
+  }
+
   override async listRecoverable(orgId: string, limit = 100): Promise<WorkflowRunRecord[]> {
     return await readWorkflowSql(this.provider, orgId, async (executor) => {
       const rows = await executor

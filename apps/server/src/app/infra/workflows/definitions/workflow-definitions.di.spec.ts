@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { Brix, type DynamicModule, Module } from '@harnesys/brix';
 import type { AppConfig } from '../../../../config.schema.ts';
 import { AppConfigSchema } from '../../../../config.schema.ts';
+import { WorkflowRunsController } from '../../../api/rest/workflow-runs.controller.ts';
 import { WorkflowsController } from '../../../api/rest/workflows.controller.ts';
 import { AppModule } from '../../../app.module.ts';
 import { WorkflowDefinitionsUseCaseModule } from '../../../application/workflows/definitions/workflow-definitions.use-case.module.ts';
@@ -78,6 +79,9 @@ describe('WorkflowDefinitions DI registration', () => {
       expect(actorPort).toBeInstanceOf(WorkflowActorAdapter);
       const controller = await app.container.resolve<WorkflowsController>(WorkflowsController);
       expect(controller).toBeInstanceOf(WorkflowsController);
+      const runsController =
+        await app.container.resolve<WorkflowRunsController>(WorkflowRunsController);
+      expect(runsController).toBeInstanceOf(WorkflowRunsController);
     } finally {
       await app.close();
       for (const [key, value] of Object.entries(previousEnv)) {

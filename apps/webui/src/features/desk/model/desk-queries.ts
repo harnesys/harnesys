@@ -44,11 +44,13 @@ export function deskThreadsQuery(scopeId: string, includeArchived = false) {
   });
 }
 
-export function deskWorkflowThreadsQuery(scopeId: string) {
+export function deskWorkflowThreadsQuery(scopeId: string, includeArchived = false) {
   return queryOptions({
-    queryKey: [...deskQueryKey('threads', scopeId), 'workflows'],
+    queryKey: includeArchived
+      ? [...deskQueryKey('threads', scopeId), 'workflows', 'archived']
+      : [...deskQueryKey('threads', scopeId), 'workflows'],
     queryFn: () =>
-      listThreads(scopeId, { includeWorkflows: true }).then((threads) =>
+      listThreads(scopeId, { includeWorkflows: true, includeArchived }).then((threads) =>
         threads.filter((thread) => thread.kind === 'workflow'),
       ),
     enabled: Boolean(scopeId),
@@ -68,10 +70,12 @@ export function deskAutomationsQuery(scopeId: string) {
   });
 }
 
-export function deskBoardsQuery(scopeId: string) {
+export function deskBoardsQuery(scopeId: string, includeArchived = false) {
   return queryOptions({
-    queryKey: deskQueryKey('boards', scopeId),
-    queryFn: () => listIssueBoards(scopeId),
+    queryKey: includeArchived
+      ? [...deskQueryKey('boards', scopeId), 'archived']
+      : deskQueryKey('boards', scopeId),
+    queryFn: () => listIssueBoards(scopeId, { includeArchived }),
     enabled: Boolean(scopeId),
   });
 }
@@ -84,24 +88,28 @@ export function deskLabelsQuery(scopeId: string) {
   });
 }
 
-export function deskIssuesQuery(scopeId: string) {
+export function deskIssuesQuery(scopeId: string, includeArchived = false) {
   return queryOptions({
-    queryKey: deskQueryKey('issues', scopeId),
-    queryFn: () => listIssues(scopeId),
+    queryKey: includeArchived
+      ? [...deskQueryKey('issues', scopeId), 'archived']
+      : deskQueryKey('issues', scopeId),
+    queryFn: () => listIssues(scopeId, { includeArchived }),
     enabled: Boolean(scopeId),
   });
 }
 
 export const deskTerminalsKey = [...DESK_QUERY_KEY, 'terminals'] as const;
 
-export function deskTerminalsQueryKey(orgId: string) {
-  return [...deskTerminalsKey, orgId] as const;
+export function deskTerminalsQueryKey(orgId: string, includeArchived = false) {
+  return includeArchived
+    ? ([...deskTerminalsKey, orgId, 'archived'] as const)
+    : ([...deskTerminalsKey, orgId] as const);
 }
 
-export function deskTerminalsQuery(orgId: string) {
+export function deskTerminalsQuery(orgId: string, includeArchived = false) {
   return queryOptions({
-    queryKey: deskTerminalsQueryKey(orgId),
-    queryFn: () => listOrgTerminals(orgId),
+    queryKey: deskTerminalsQueryKey(orgId, includeArchived),
+    queryFn: () => listOrgTerminals(orgId, { includeArchived }),
     enabled: Boolean(orgId),
     staleTime: 5000,
   });

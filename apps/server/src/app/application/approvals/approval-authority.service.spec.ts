@@ -87,6 +87,7 @@ function approval(overrides: Partial<ApprovalRecord> = {}): ApprovalRecord {
     resumeState: 'pending',
     createdAt: NOW,
     ...overrides,
+    archivedAt: overrides.archivedAt ?? null,
   };
 }
 

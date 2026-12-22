@@ -48,6 +48,7 @@ export function rowToRecord(row: NotificationRow): NotificationRecord {
       row.source_kind === null ? null : NotificationSourceKindSchema.parse(row.source_kind),
     sourceId: row.source_id,
     deliveredAt: row.delivered_at,
+    archivedAt: row.archived_at ?? null,
   };
 }
 

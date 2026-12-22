@@ -50,5 +50,74 @@ eachSurfaceDialect((harness) => {
       expect(await harness.dashboards.deleteDashboard(orgId, 'dash-1')).toBe(true);
       expect(await harness.dashboards.findDashboard(orgId, 'dash-1')).toBeUndefined();
     });
+
+    test('archives and restores dashboards while filtering the default list', async () => {
+      const orgId = await seedOrg(harness, 'dashboards-archive');
+      const active = await harness.dashboards.insertDashboard({
+        orgId,
+        id: 'dash-active',
+        name: 'Active',
+        color: null,
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+      expect(active.archivedAt).toBeNull();
+      await harness.dashboards.insertDashboard({
+        orgId,
+        id: 'dash-seeded-archived',
+        name: 'Seeded archived',
+        color: null,
+        archivedAt: NOW,
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+      await harness.dashboards.insertWidget({
+        orgId,
+        id: 'widget-archive',
+        dashboardId: 'dash-active',
+        rect: { x: 0, y: 0, w: 320, h: 200 },
+        doc: widgetDoc(),
+        status: 'active',
+        createdAt: NOW,
+        updatedAt: NOW,
+      });
+
+      expect((await harness.dashboards.list(orgId)).map((item) => item.id)).toEqual([
+        'dash-active',
+      ]);
+
+      const archived = await harness.dashboards.setArchived(orgId, 'dash-active', true);
+      expect(archived?.archivedAt).not.toBeNull();
+      expect((await harness.dashboards.list(orgId)).map((item) => item.id)).toEqual([]);
+      expect(
+        (await harness.dashboards.list(orgId, { includeArchived: true }))
+          .map((item) => item.id)
+          .sort(),
+      ).toEqual(['dash-active', 'dash-seeded-archived']);
+      expect(
+        (await harness.dashboards.list(orgId, { includeArchived: true })).find(
+          (item) => item.id === 'dash-active',
+        )?.widgetCount,
+      ).toBe(1);
+      expect(await harness.dashboards.findDashboard(orgId, 'dash-active')).toMatchObject({
+        archivedAt: archived?.archivedAt,
+      });
+
+      const archivedAgain = await harness.dashboards.setArchived(orgId, 'dash-active', true);
+      expect(archivedAgain?.archivedAt).toBe(archived?.archivedAt);
+
+      const restored = await harness.dashboards.setArchived(orgId, 'dash-active', false);
+      expect(restored?.archivedAt).toBeNull();
+      expect((await harness.dashboards.list(orgId)).map((item) => item.id)).toEqual([
+        'dash-active',
+      ]);
+
+      expect(await harness.dashboards.setArchived(orgId, 'missing', true)).toBeUndefined();
+
+      expect(await harness.dashboards.deleteDashboard(orgId, 'dash-active')).toBe(true);
+      expect(
+        (await harness.dashboards.list(orgId, { includeArchived: true })).map((item) => item.id),
+      ).toEqual(['dash-seeded-archived']);
+    });
   });
 });

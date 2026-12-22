@@ -54,7 +54,7 @@ function TimelineRow({
   const Icon = appearance.icon;
   return (
     <li
-      className="min-w-0 border-border/50 border-b"
+      className="min-w-0"
       data-testid={`run-timeline-row-${entry.stepId}`}
       data-path-key={entry.pathKey}
       data-status={entry.status}
@@ -154,7 +154,7 @@ export function RunTimelineView({
   const visible = entries.filter((entry) => rowMatches(entry, needle));
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-background" data-testid="run-timeline">
-      <div className="flex shrink-0 items-center gap-2 border-border border-b px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 px-3 py-2">
         <div className="relative min-w-40 max-w-sm flex-1">
           <SearchIcon
             aria-hidden="true"

@@ -1,16 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
 import { FilterIcon, InboxIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo } from 'react';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
 import { approvalsQuery } from '@/entities/approval';
-import type { Thread } from '@/entities/thread';
+import { type Thread, toClientThread } from '@/entities/thread';
+import { deskThreadsQuery } from '@/features/desk';
 import {
   openInboxEventDialog,
   useDeleteInboxNotification,
   useInboxItems,
   useInboxUnread,
   useMarkInboxRead,
+  useSetInboxArchived,
 } from '@/features/manage-inbox';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
@@ -18,11 +20,13 @@ import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import {
   buildInboxEntries,
   groupInboxEntries,
   INBOX_EVENT_SECTION_LABELS,
   type InboxEventEntry,
+  isInboxItemArchived,
   matchesInboxEntry,
 } from '../model/inbox-events';
 import { useInboxFilter } from '../model/inbox-filter.store';
@@ -63,16 +67,46 @@ export function InboxSection({
   const query = useSectionSearchStore((state) => state.queries.inbox);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const orgId = useOrgId() ?? '';
+  const archiveView = useArchiveView((state) => state.view);
+  const archivedView = archiveView === 'archived';
   const status = useInboxFilter((state) => state.status);
   const hiddenKinds = useInboxFilter((state) => state.hiddenKinds);
   const collapsedKinds = useInboxFilter((state) => state.collapsedKinds);
   const sort = useInboxFilter((state) => state.sort);
   const toggleCollapsedKind = useInboxFilter((state) => state.toggleCollapsedKind);
   const reset = useInboxFilter((state) => state.reset);
-  const itemsQuery = useInboxItems(undefined, status);
+  const itemsQuery = useInboxItems(undefined, status, archivedView ? { archived: true } : {});
+  const archivedThreadsQuery = useQuery({
+    ...deskThreadsQuery(orgId, true),
+    enabled: Boolean(orgId) && archivedView,
+  });
   const markRead = useMarkInboxRead();
   const deleteItem = useDeleteInboxNotification();
-  const itemRows = itemsQuery.data?.pages.flatMap((page) => page.items) ?? [];
+  const setArchived = useSetInboxArchived();
+  const itemRows = useMemo(
+    () =>
+      (itemsQuery.data?.pages.flatMap((page) => page.items) ?? []).filter((item) =>
+        matchesArchiveView(archiveView, isInboxItemArchived(item)),
+      ),
+    [archiveView, itemsQuery.data],
+  );
+  const archivedThreads = useMemo(() => {
+    if (!archivedView) {
+      return [];
+    }
+    return (archivedThreadsQuery.data ?? [])
+      .filter((summary) => summary.kind !== 'workflow' && (summary.archivedAt ?? null) !== null)
+      .map(toClientThread);
+  }, [archivedThreadsQuery.data, archivedView]);
+  const archivedErrorThreads = archivedThreads.filter((thread) => thread.lastError != null);
+  const archivedErrorIds = new Set(archivedErrorThreads.map((thread) => thread.id));
+  const archivedWaitingThreads = archivedThreads.filter(
+    (thread) =>
+      !archivedErrorIds.has(thread.id) &&
+      (thread.activeRun?.status === 'waiting' || thread.activeRun?.status === 'needs_input'),
+  );
+  const entryWaitingThreads = archivedView ? archivedWaitingThreads : waitingThreads;
+  const entryErrorThreads = archivedView ? archivedErrorThreads : errorThreads;
   const approvals = useQuery({
     ...approvalsQuery(orgId),
     enabled: Boolean(orgId) && itemRows.some((item) => item.kind === 'approval'),
@@ -88,9 +122,9 @@ export function InboxSection({
   };
   const entries = buildInboxEntries({
     items: itemRows,
-    waitingThreads,
-    errorThreads,
-    status,
+    waitingThreads: entryWaitingThreads,
+    errorThreads: entryErrorThreads,
+    status: archivedView ? 'unread' : status,
   });
   const matchingEntries = entries.filter((entry) => matchesInboxEntry(entry, query, agentNameOf));
   const groups = groupInboxEntries(matchingEntries, hiddenKinds, sort);
@@ -110,15 +144,27 @@ export function InboxSection({
       </div>
     );
   } else if (entries.length === 0) {
-    content =
-      status === 'history' ? (
+    let emptyContent: ReactNode;
+    if (archivedView) {
+      emptyContent = (
+        <SidebarEmpty
+          title="No archived inbox items"
+          hint="Archived notifications, approvals and threads are kept here."
+          icon={InboxIcon}
+          testId="inbox-archived-empty"
+        />
+      );
+    } else if (status === 'history') {
+      emptyContent = (
         <SidebarEmpty
           title="No inbox history"
           hint="Read notifications and decided approvals are kept here."
           icon={InboxIcon}
           testId="inbox-history-empty"
         />
-      ) : (
+      );
+    } else {
+      emptyContent = (
         <SidebarEmpty
           title="All caught up"
           hint="Approvals, mentions, assignments and waiting threads land here."
@@ -126,6 +172,8 @@ export function InboxSection({
           testId="inbox-empty"
         />
       );
+    }
+    content = emptyContent;
   } else if (groups.length === 0) {
     content =
       searchActive && hiddenKinds.length === 0 ? (
@@ -196,16 +244,21 @@ export function InboxSection({
             ? (approvalStatusById.get(entry.item.sourceId ?? '') ?? null)
             : null
         }
+        archived={archivedView}
         dimmed={
-          status === 'history' || (entry.item.kind !== 'approval' && entry.item.readAt !== null)
+          archivedView ||
+          status === 'history' ||
+          (entry.item.kind !== 'approval' && entry.item.readAt !== null)
         }
         markPending={markRead.isPending}
         deletePending={deleteItem.isPending}
+        archivePending={setArchived.isPending}
         onOpen={() => {
           openInboxEventDialog(entry.item);
         }}
         onMarkRead={() => markRead.mutate(entry.item.id)}
         onDelete={() => deleteItem.mutate(entry.item.id)}
+        onToggleArchive={() => setArchived.mutate({ item: entry.item, archived: !archivedView })}
       />
     );
   }

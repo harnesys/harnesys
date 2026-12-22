@@ -24,7 +24,11 @@ export class WorkflowDefinitionReaderAdapter extends WorkflowDefinitionReaderPor
     versionId?: string,
   ): Promise<WorkflowResolvedVersion | undefined> {
     const definition = await this.repository.getDefinition(orgId, workflowId);
-    if (definition === null || definition.status === 'archived') {
+    if (
+      definition === null ||
+      definition.status === 'archived' ||
+      (definition.archivedAt ?? null) !== null
+    ) {
       return undefined;
     }
     const version =

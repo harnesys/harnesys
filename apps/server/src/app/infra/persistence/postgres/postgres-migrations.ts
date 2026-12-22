@@ -38,6 +38,7 @@ import { ORG_RUN_CONCURRENCY_MIGRATION } from './postgres-run-concurrency-migrat
 import { ORG_RUN_STARTED_AT_MIGRATION } from './postgres-run-started-at-migration.ts';
 import { ORG_RUN_STOP_REASON_MIGRATION } from './postgres-run-stop-reason-migration.ts';
 import { ORG_SETTINGS_MIGRATIONS } from './postgres-settings-migrations.ts';
+import { ORG_SIDEBAR_ARCHIVE_MIGRATION } from './postgres-sidebar-archive-migration.ts';
 import { ORG_SOURCES_DEFAULT_MIGRATION } from './postgres-sources-default-migration.ts';
 import { ORG_SOURCES_PATHS_BACKUP_MIGRATION } from './postgres-sources-paths-backup-migration.ts';
 import { ORG_STRUCTURE_MIGRATIONS } from './postgres-structure-migrations.ts';
@@ -93,6 +94,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_ARCHIVE_ORPHAN_EVAL_MIGRATION,
   ORG_WORKFLOWS_MIGRATION,
   ORG_WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION,
+  ORG_SIDEBAR_ARCHIVE_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

@@ -8,15 +8,13 @@ import type {
   NotificationRecord,
   NotificationUnreadSummary,
 } from '../../domain/notifications/notification.ts';
-import {
-  NOTIFICATION_LIST_DEFAULT_LIMIT,
-  NOTIFICATION_LIST_MAX_LIMIT,
-} from '../../domain/notifications/notification.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
+import { archiveNotificationForActor } from './notification.store.archive.ts';
 import { deleteNotificationForActor } from './notification.store.delete.ts';
+import { queryNotifications } from './notification.store.list.ts';
 import {
   findRowByDedupe,
   type NotificationRow,
@@ -55,6 +53,7 @@ export class NotificationStore extends NotificationStorePort {
       sourceKind,
       sourceId,
       deliveredAt: null,
+      archivedAt: null,
     };
     return await orgTransactions().runInTransaction(
       orgId,
@@ -79,6 +78,7 @@ export class NotificationStore extends NotificationStorePort {
             source_id: sourceId,
             dedupe_key: dedupeKey,
             delivered_at: null,
+            archived_at: null,
           })
           .returningAll();
         const inserted =
@@ -110,7 +110,7 @@ export class NotificationStore extends NotificationStorePort {
     filter: NotificationListFilter = {},
   ): Promise<NotificationRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.listQuery(this.readerOf(orgId, session), orgId, null, filter);
+    const rows = await queryNotifications(this.readerOf(orgId, session), orgId, null, filter);
     return rows.map((row) => rowToRecord(row));
   }
 
@@ -120,7 +120,7 @@ export class NotificationStore extends NotificationStorePort {
     filter: NotificationListFilter = {},
   ): Promise<NotificationRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.listQuery(this.readerOf(orgId, session), orgId, actorId, filter);
+    const rows = await queryNotifications(this.readerOf(orgId, session), orgId, actorId, filter);
     return rows.map((row) => rowToRecord(row));
   }
 
@@ -187,6 +187,7 @@ export class NotificationStore extends NotificationStorePort {
           .where('org_id', '=', orgId)
           .where('recipient_actor_id', '=', actorId)
           .where('read_at', 'is', null)
+          .where('archived_at', 'is', null)
           .executeTakeFirst();
         return Number(result.numUpdatedRows ?? 0);
       },
@@ -196,6 +197,15 @@ export class NotificationStore extends NotificationStorePort {
 
   override async deleteForActor(orgId: string, id: string, actorId: string): Promise<boolean> {
     return await deleteNotificationForActor(this.provider, orgId, id, actorId);
+  }
+
+  override async archiveForActor(
+    orgId: string,
+    id: string,
+    actorId: string,
+    archived: boolean,
+  ): Promise<NotificationRecord | null> {
+    return await archiveNotificationForActor(this.provider, orgId, id, actorId, archived);
   }
 
   override async unreadCount(orgId: string): Promise<number> {
@@ -229,47 +239,13 @@ export class NotificationStore extends NotificationStorePort {
       .where('org_id', '=', orgId)
       .where('recipient_actor_id', '=', actorId)
       .where('read_at', 'is', null)
+      .where('archived_at', 'is', null)
       .executeTakeFirst();
     return {
       unread: Number(row?.unread ?? 0),
       assignments: Number(row?.assignments ?? 0),
       mentions: Number(row?.mentions ?? 0),
     };
-  }
-
-  private async listQuery(
-    executor: OrgExecutor,
-    orgId: string,
-    actorId: string | null,
-    filter: NotificationListFilter,
-  ): Promise<NotificationRow[]> {
-    const limit = Math.min(
-      filter.limit ?? NOTIFICATION_LIST_DEFAULT_LIMIT,
-      NOTIFICATION_LIST_MAX_LIMIT,
-    );
-    let query = executor.selectFrom('notifications').selectAll().where('org_id', '=', orgId);
-    query =
-      actorId === null
-        ? query.where('recipient_actor_id', 'is', null)
-        : query.where((eb) =>
-            eb.or([eb('recipient_actor_id', '=', actorId), eb('recipient_actor_id', 'is', null)]),
-          );
-    if (filter.unread === true) {
-      query = query.where('read_at', 'is', null);
-    }
-    if (filter.kind !== undefined) {
-      query = query.where('kind', '=', filter.kind);
-    }
-    if (filter.cursor !== undefined) {
-      const cursor = filter.cursor;
-      query = query.where((eb) =>
-        eb.or([
-          eb('created_at', '<', cursor.createdAt),
-          eb.and([eb('created_at', '=', cursor.createdAt), eb('id', '<', cursor.id)]),
-        ]),
-      );
-    }
-    return await query.orderBy('created_at', 'desc').orderBy('id', 'desc').limit(limit).execute();
   }
 
   private async markRowRead(
@@ -323,7 +299,8 @@ export class NotificationStore extends NotificationStorePort {
       .selectFrom('notifications')
       .select((eb) => eb.fn.countAll<number | string>().as('count'))
       .where('org_id', '=', orgId)
-      .where('read_at', 'is', null);
+      .where('read_at', 'is', null)
+      .where('archived_at', 'is', null);
     query =
       actorId === null
         ? query.where('recipient_actor_id', 'is', null)

@@ -5,12 +5,10 @@ import {
   type WorkflowCanvasIssueInput,
   type WorkflowDrillStep,
   type WorkflowDrillTarget,
+  WorkflowInspectorPortal,
 } from '@/features/workflows/common';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { useWorkflowGraphSidePanel } from '../model/use-workflow-graph-side-panel';
 import type { WorkflowAgentOption, WorkflowOption } from '../model/workflow-editor-types';
-import { useWorkflowGraphSidePanelStore } from '../model/workflow-graph-side-panel.store';
 import { EdgeInspector, IssuesOverview } from './workflow-graph-panels';
 import { WorkflowNodeInspector } from './workflow-node-inspector';
 
@@ -58,11 +56,6 @@ export function WorkflowGraphSidePanel({
   onClearSelection,
   inlineInspector,
 }: WorkflowGraphSidePanelProps) {
-  const collapsed = useWorkflowGraphSidePanelStore((state) => state.collapsed);
-  const panel = useWorkflowGraphSidePanel();
-  if (collapsed) {
-    return null;
-  }
   const nodeIssues =
     selectedNode === null
       ? []
@@ -148,49 +141,13 @@ export function WorkflowGraphSidePanel({
       </>
     );
   return (
-    <div
-      className={cn('flex min-h-0 shrink-0', panel.isResizing && 'select-none')}
-      style={{ width: panel.width }}
-    >
-      {/* biome-ignore lint/a11y/useSemanticElements: interactive splitter must be a focusable separator */}
+    <WorkflowInspectorPortal>
       <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize workflow side panel"
-        aria-valuemin={panel.minWidth}
-        aria-valuemax={panel.maxWidth}
-        aria-valuenow={Math.round(panel.width)}
-        tabIndex={0}
-        title="Drag to resize · double-click to reset"
-        data-testid="workflow-graph-side-panel-resizer"
-        className="group relative w-1.5 shrink-0 touch-none outline-none focus-visible:bg-accent"
-        style={{ cursor: 'col-resize' }}
-        onPointerDown={panel.onPointerDown}
-        onPointerMove={panel.onPointerMove}
-        onPointerUp={panel.onPointerUp}
-        onPointerCancel={panel.onPointerCancel}
-        onKeyDown={panel.onKeyDown}
-        onDoubleClick={panel.onDoubleClick}
-      >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-border transition-colors',
-            panel.isResizing ? 'bg-foreground/50' : 'group-hover:bg-foreground/25',
-          )}
-        />
-      </div>
-      <aside
-        className="flex min-h-0 min-w-0 flex-1 flex-col border-border border-l bg-background/60"
+        className="flex min-h-0 min-w-0 flex-1 flex-col bg-background"
         data-testid="workflow-graph-side-panel"
       >
         {content}
-      </aside>
-    </div>
+      </div>
+    </WorkflowInspectorPortal>
   );
-}
-
-/** Kept here so callers don't need to import the editor model just for a breadcrumb label. */
-export function sidePanelDrillKey(drillPath: readonly WorkflowDrillStep[]): string {
-  return drillPathKey(drillPath);
 }

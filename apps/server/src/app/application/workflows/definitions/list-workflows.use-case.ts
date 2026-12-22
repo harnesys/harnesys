@@ -13,14 +13,14 @@ export class ListWorkflowsUseCase {
   constructor(private readonly repository: WorkflowDefinitionRepositoryPort) {}
 
   async execute(request: ListWorkflowsRequest): Promise<WorkflowDefinition[]> {
+    const includeArchived =
+      request.query.includeArchived === 'true' || request.query.status === 'archived';
     const filter: WorkflowDefinitionListFilter = {
       ...(request.query.query === undefined ? {} : { query: request.query.query }),
       ...(request.query.tag === undefined ? {} : { tag: request.query.tag }),
       ...(request.query.status === undefined ? {} : { status: request.query.status }),
+      ...(includeArchived ? { includeArchived: true } : {}),
     };
-    const items = await this.repository.listDefinitions(request.orgId, filter);
-    return request.query.status === undefined
-      ? items.filter((item) => item.status !== 'archived')
-      : items;
+    return await this.repository.listDefinitions(request.orgId, filter);
   }
 }

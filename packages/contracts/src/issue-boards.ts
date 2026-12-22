@@ -65,6 +65,11 @@ export const UpdateIssueBoardBodySchema = z.object({
 });
 export type UpdateIssueBoardBody = z.infer<typeof UpdateIssueBoardBodySchema>;
 
+export const ListIssueBoardsQuerySchema = z.object({
+  includeArchived: z.enum(['true', 'false']).optional(),
+});
+export type ListIssueBoardsQuery = z.infer<typeof ListIssueBoardsQuerySchema>;
+
 export const ListIssueBoardsResponseSchema = z.object({
   items: z.array(IssueBoardPublicSchema),
 });

@@ -50,9 +50,17 @@ function boardFrom(res: GetIssueBoardResponse | CreateIssueBoardResponse): Issue
   return res.board;
 }
 
-export async function listIssueBoards(orgId?: string): Promise<IssueBoardRecord[]> {
+export interface ListIssueBoardsOptions {
+  includeArchived?: boolean;
+}
+
+export async function listIssueBoards(
+  orgId?: string,
+  options: ListIssueBoardsOptions = {},
+): Promise<IssueBoardRecord[]> {
   const resolved = requireOrgId(orgId);
-  const res = await apiJson<ListIssueBoardsResponse>(boardsBase(resolved));
+  const query = options.includeArchived ? '?includeArchived=true' : '';
+  const res = await apiJson<ListIssueBoardsResponse>(`${boardsBase(resolved)}${query}`);
   return res.items;
 }
 
@@ -229,13 +237,27 @@ export function setIssueBoardArchived(
   ).then((res) => boardFrom(res));
 }
 
-export async function listIssues(orgId?: string, boardId?: string): Promise<IssueRecord[]> {
+export interface ListIssuesOptions {
+  boardId?: string;
+  includeArchived?: boolean;
+}
+
+export async function listIssues(
+  orgId?: string,
+  options: ListIssuesOptions = {},
+): Promise<IssueRecord[]> {
   const resolved = requireOrgId(orgId);
-  const params = new URLSearchParams({ includeArchived: 'true' });
-  if (boardId) {
-    params.set('boardId', boardId);
+  const params = new URLSearchParams();
+  if (options.includeArchived) {
+    params.set('includeArchived', 'true');
   }
-  const res = await apiJson<ListIssuesResponse>(`${issuesBase(resolved)}?${params.toString()}`);
+  if (options.boardId) {
+    params.set('boardId', options.boardId);
+  }
+  const query = params.toString();
+  const res = await apiJson<ListIssuesResponse>(
+    `${issuesBase(resolved)}${query.length > 0 ? `?${query}` : ''}`,
+  );
   return res.items;
 }
 

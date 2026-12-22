@@ -36,7 +36,10 @@ export class ListApprovalsUseCase {
       orgId: request.orgId,
       snapshot,
       actor,
-      filter: request.query?.status === undefined ? {} : { status: request.query.status },
+      filter: {
+        ...(request.query?.status === undefined ? {} : { status: request.query.status }),
+        ...(request.query?.includeArchived === 'true' ? { includeArchived: true } : {}),
+      },
       limit: request.query?.limit ?? APPROVAL_LIST_DEFAULT_LIMIT,
     });
     const actorById = actorsOf(snapshot.actors, rows);

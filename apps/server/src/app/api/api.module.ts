@@ -56,6 +56,7 @@ import { ActorModule } from '../infra/actor/actor.module.ts';
 import { AddonWiringModule } from '../infra/addons/wiring/addons-wiring.module.ts';
 import { AgentChangeModule } from '../infra/agent/agent-change.module.ts';
 import { AgentMemoryModule } from '../infra/agent-memory/agent-memory.module.ts';
+import { ArchiveRetentionModule } from '../infra/archive/archive-retention.module.ts';
 import { AutomationsModule } from '../infra/automations/automations.module.ts';
 import { ContentModule } from '../infra/content/content.module.ts';
 import { ContentGuardModule } from '../infra/content-guard/content-guard.module.ts';
@@ -200,6 +201,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     PersistenceModule,
     DashboardsInfraModule,
     AddonWiringModule,
+    ArchiveRetentionModule,
     NotificationsInfraModule,
     NotificationsUseCaseModule,
     WorkflowDefinitionsInfraModule,

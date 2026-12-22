@@ -1,10 +1,11 @@
 import type { ApprovalStatus, InboxItem } from '@harnesys/contracts';
-import { CheckIcon, Trash2Icon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, CheckIcon, Trash2Icon } from 'lucide-react';
 import { statusLabel, statusTone } from '@/entities/approval';
 import { INBOX_KIND_ICONS, INBOX_KIND_TONES } from '@/features/manage-inbox';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
+import { inboxRowActions } from '../model/inbox-events';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 
@@ -19,21 +20,27 @@ const APPROVAL_STATUS_TONES: Record<ReturnType<typeof statusTone>, string> = {
 export function InboxEventRow({
   item,
   dimmed,
+  archived = false,
   markPending,
   approvalStatus,
   deletePending,
+  archivePending = false,
   onOpen,
   onMarkRead,
   onDelete,
+  onToggleArchive,
 }: {
   item: InboxItem;
   approvalStatus?: ApprovalStatus | null;
   dimmed: boolean;
+  archived?: boolean;
   markPending: boolean;
   deletePending: boolean;
+  archivePending?: boolean;
   onOpen: () => void;
   onMarkRead: () => void;
   onDelete: () => void;
+  onToggleArchive: () => void;
 }) {
   const Icon = INBOX_KIND_ICONS[item.kind];
   const tone = INBOX_KIND_TONES[item.kind];
@@ -47,14 +54,14 @@ export function InboxEventRow({
     item.kind === 'approval'
       ? 'Review and decide'
       : item.text || fieldsSummary || (item.readOnly ? 'Org notice' : '');
-  const showActions = unread || item.kind !== 'approval';
-  const canDelete = item.kind !== 'approval';
-  const actionsCount = showActions ? 1 + (canDelete && unread ? 1 : 0) : undefined;
+  const rowActions = inboxRowActions({ kind: item.kind, archived, unread });
+  const actionsCount =
+    Number(rowActions.archive) + Number(rowActions.markRead) + Number(rowActions.delete);
   return (
     <SidebarCardRow
       testId={`inbox-item-${item.id}`}
       selected={false}
-      archived={dimmed}
+      archived={dimmed || archived}
       unread={unread}
       leading={
         <span
@@ -85,35 +92,47 @@ export function InboxEventRow({
       tooltip={meta || item.title}
       actionsCount={actionsCount}
       actions={
-        showActions ? (
-          <>
-            {unread ? (
-              <SidebarCardAction
-                label="Mark read"
-                icon={<CheckIcon />}
-                disabled={markPending}
-                data-testid={`inbox-item-read-${item.id}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onMarkRead();
-                }}
-              />
-            ) : null}
-            {canDelete ? (
-              <SidebarCardAction
-                label="Delete notification"
-                icon={<Trash2Icon />}
-                destructive
-                disabled={deletePending}
-                data-testid={`inbox-item-delete-${item.id}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDelete();
-                }}
-              />
-            ) : null}
-          </>
-        ) : null
+        <>
+          {rowActions.archive ? (
+            <SidebarCardAction
+              label={archived ? 'Restore item' : 'Archive item'}
+              icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+              disabled={archivePending}
+              data-testid={
+                archived ? `inbox-item-restore-${item.id}` : `inbox-item-archive-${item.id}`
+              }
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleArchive();
+              }}
+            />
+          ) : null}
+          {rowActions.markRead ? (
+            <SidebarCardAction
+              label="Mark read"
+              icon={<CheckIcon />}
+              disabled={markPending}
+              data-testid={`inbox-item-read-${item.id}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onMarkRead();
+              }}
+            />
+          ) : null}
+          {rowActions.delete ? (
+            <SidebarCardAction
+              label="Delete notification"
+              icon={<Trash2Icon />}
+              destructive
+              disabled={deletePending}
+              data-testid={`inbox-item-delete-${item.id}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDelete();
+              }}
+            />
+          ) : null}
+        </>
       }
       onClick={onOpen}
     />

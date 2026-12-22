@@ -26,10 +26,11 @@ export function filterWorkflowDefinitions(
   definitions: readonly WorkflowDefinition[],
   query: string,
   tag?: string | null,
+  options: { includeArchived?: boolean } = {},
 ): WorkflowDefinition[] {
   const needle = query.trim().toLowerCase();
   return definitions.filter((definition) => {
-    if (definition.status === 'archived') {
+    if (!options.includeArchived && definition.status === 'archived') {
       return false;
     }
     if (tag !== undefined && tag !== null && tag.length > 0 && !definition.tags.includes(tag)) {

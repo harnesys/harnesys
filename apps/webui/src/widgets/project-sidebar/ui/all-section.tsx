@@ -8,7 +8,13 @@ import { useIssueBoardStore, useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
 import { openCreateChatDialog } from '@/features/create-chat';
-import { deskThreadsQuery, deskWorkflowThreadsQuery, useWaitingThreads } from '@/features/desk';
+import {
+  deskBoardsQuery,
+  deskIssuesQuery,
+  deskThreadsQuery,
+  deskWorkflowThreadsQuery,
+  useWaitingThreads,
+} from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { useAllSection } from '../model/all-section.store';
 import {
@@ -19,6 +25,7 @@ import {
   displayModeForKind,
   threadAgentId,
 } from '../model/all-threads-view';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { combineSectionThreads } from '../model/combine-section-threads';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { createIssueThreadFilter } from '../model/issue-thread-filter';
@@ -29,7 +36,6 @@ import { isThreadActive } from '../model/thread-order';
 import { AllKindSection } from './all-kind-section';
 import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
-import { ArchivedSidebarSection } from './archived-sidebar-section';
 import { ConversationRow, type ConversationRowOptions } from './conversations-row';
 import { SidebarEmpty } from './sidebar-empty';
 
@@ -41,6 +47,8 @@ interface AllSectionProps {
 
 export function AllSection({ activeThreadId, onSelectDone, loading = false }: AllSectionProps) {
   const orgId = useOrgId() ?? '';
+  const archiveView = useArchiveView((state) => state.view);
+  const archivedView = archiveView === 'archived';
   const storedThreads = useThreadStore(
     useShallow((state) =>
       orgId ? state.items.filter((item) => item.orgId === orgId && item.kind !== 'workflow') : [],
@@ -58,8 +66,18 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
         : [],
     ),
   );
-  const issues = useIssueStore((state) => state.items);
-  const boards = useIssueBoardStore((state) => state.boards);
+  const storedIssues = useIssueStore((state) => state.items);
+  const storedBoards = useIssueBoardStore((state) => state.boards);
+  const archivedIssuesQuery = useQuery({
+    ...deskIssuesQuery(orgId, true),
+    enabled: Boolean(orgId) && archivedView,
+  });
+  const archivedBoardsQuery = useQuery({
+    ...deskBoardsQuery(orgId, true),
+    enabled: Boolean(orgId) && archivedView,
+  });
+  const issues = archivedView ? (archivedIssuesQuery.data ?? []) : storedIssues;
+  const boards = archivedView ? (archivedBoardsQuery.data ?? []) : storedBoards;
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const actorDepartments = useActorDepartments();
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
@@ -69,7 +87,6 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const query = useAllSection((state) => state.query);
   const kindOrder = useAllSection((state) => state.kindOrder);
   const hiddenKinds = useAllSection((state) => state.hiddenKinds);
-  const showArchived = useAllSection((state) => state.showArchived);
   const collapsedKinds = useAllSection((state) => state.collapsedKinds);
   const archivedCollapsedKinds = useAllSection((state) => state.archivedCollapsedKinds);
   const expandedAgents = useAllSection((state) => state.expandedAgents);
@@ -82,7 +99,6 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       boardScope: state.boardScope,
       hiddenStatuses: state.hiddenStatuses,
       onlyActive: state.onlyActive,
-      showArchived: state.showArchived,
     })),
   );
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
@@ -96,32 +112,43 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const showWorkflows = !hiddenKinds.includes('workflows');
   const archivedThreadsQuery = useQuery({
     ...deskThreadsQuery(orgId, true),
-    enabled: Boolean(orgId) && showArchived,
+    enabled: Boolean(orgId) && archivedView,
   });
-  const workflowThreadsQuery = useQuery({
+  const activeWorkflowThreadsQuery = useQuery({
     ...deskWorkflowThreadsQuery(orgId),
-    enabled: Boolean(orgId) && showWorkflows,
+    enabled: Boolean(orgId) && showWorkflows && !archivedView,
+  });
+  const archivedWorkflowThreadsQuery = useQuery({
+    ...deskWorkflowThreadsQuery(orgId, true),
+    enabled: Boolean(orgId) && showWorkflows && archivedView,
   });
   const threads = useMemo(() => {
+    const workflowSummaries = archivedView
+      ? (archivedWorkflowThreadsQuery.data ?? [])
+      : (activeWorkflowThreadsQuery.data ?? []);
     const workflowThreads = showWorkflows
-      ? (workflowThreadsQuery.data ?? []).map(toClientThread)
+      ? workflowSummaries
+          .map(toClientThread)
+          .filter((thread) => matchesArchiveView(archiveView, (thread.archivedAt ?? null) !== null))
       : [];
-    const archivedThreads = showArchived
+    const archivedThreads = archivedView
       ? (archivedThreadsQuery.data ?? [])
           .filter((summary) => summary.kind !== 'workflow')
           .map(toClientThread)
       : [];
     return combineSectionThreads({
-      stored: storedThreads,
+      stored: storedThreads.filter((thread) => (thread.archivedAt ?? null) === null),
       archived: archivedThreads,
       workflows: workflowThreads,
-      showArchived,
+      archivedView,
     });
   }, [
+    activeWorkflowThreadsQuery.data,
+    archiveView,
     archivedThreadsQuery.data,
-    showArchived,
+    archivedView,
+    archivedWorkflowThreadsQuery.data,
     showWorkflows,
-    workflowThreadsQuery.data,
     storedThreads,
   ]);
   const agentById = new Map(agents.map((agent) => [agent.id, agent]));
@@ -141,12 +168,13 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     threads,
     issues,
     boards,
-    state: issueFilterState,
+    state: { ...issueFilterState, archivedView },
     activeBoardId: null,
     isActive,
   });
   const issueThreadVisible = (thread: Thread): boolean =>
-    issueFilter.matches(thread) && (showFinished || !issueFilter.finishedIds.has(thread.id));
+    issueFilter.matches(thread) &&
+    (archivedView || showFinished || !issueFilter.finishedIds.has(thread.id));
   const isArchivedThread = (thread: Thread): boolean =>
     (thread.archivedAt ?? null) !== null ||
     (thread.issueId ? (issueById.get(thread.issueId)?.archivedAt ?? null) !== null : false);
@@ -159,7 +187,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     query,
     kindOrder,
     hiddenKinds,
-    showArchived,
+    archivedView,
     isArchived: isArchivedThread,
     isActive,
     displayModes,
@@ -199,6 +227,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       departmentById={departmentById}
       issueById={issueById}
       boardById={boardById}
+      boards={boards}
       expandedAgents={expandedAgents}
       expandedIssues={expandedIssues}
       onToggleAgent={toggleAgentExpanded}
@@ -217,14 +246,23 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   } else if (threads.length === 0) {
     content = (
       <div className="px-1">
-        <SidebarEmpty
-          title="No conversations"
-          hint="Start a chat with a teammate or an agent."
-          icon={MessageSquareIcon}
-          actionLabel="New chat"
-          onAction={startChat}
-          testId="all-empty"
-        />
+        {archivedView ? (
+          <SidebarEmpty
+            title="No archived threads"
+            hint="Archived conversations are kept here."
+            icon={MessageSquareIcon}
+            testId="all-archived-empty"
+          />
+        ) : (
+          <SidebarEmpty
+            title="No conversations"
+            hint="Start a chat with a teammate or an agent."
+            icon={MessageSquareIcon}
+            actionLabel="New chat"
+            onAction={startChat}
+            testId="all-empty"
+          />
+        )}
       </div>
     );
   } else if (view.total + view.archivedTotal === 0) {
@@ -246,15 +284,10 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
         </button>
       </div>
     );
+  } else if (archivedView) {
+    content = view.archivedKindGroups.map((group) => renderKind(group, true));
   } else {
-    content = (
-      <>
-        {view.kindGroups.map((group) => renderKind(group))}
-        <ArchivedSidebarSection count={view.archivedTotal} testId="all-archived-section" nested>
-          {view.archivedKindGroups.map((group) => renderKind(group, true))}
-        </ArchivedSidebarSection>
-      </>
-    );
+    content = view.kindGroups.map((group) => renderKind(group));
   }
   return (
     <div className="flex flex-col gap-2 pb-1" data-testid="all-section">

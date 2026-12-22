@@ -21,7 +21,9 @@ export {
 export {
   DESK_QUERY_KEY,
   deskAutomationsQueryKey,
+  deskBoardsQuery,
   deskGitSummaryQuery,
+  deskIssuesQuery,
   deskTerminalsKey,
   deskThreadsQuery,
   deskWorkflowThreadsQuery,

@@ -9,6 +9,7 @@ import { GetWorkflowUseCase } from '../../../../application/workflows/definition
 import { ImportWorkflowUseCase } from '../../../../application/workflows/definitions/import-workflow.use-case.ts';
 import { InMemoryWorkflowTemplateRepository } from '../../../../application/workflows/definitions/in-memory-workflow-template.repository.ts';
 import { ListWorkflowsUseCase } from '../../../../application/workflows/definitions/list-workflows.use-case.ts';
+import { SetWorkflowArchiveUseCase } from '../../../../application/workflows/definitions/set-workflow-archive.use-case.ts';
 import { UpdateWorkflowUseCase } from '../../../../application/workflows/definitions/update-workflow.use-case.ts';
 import {
   RecordingWorkflowDefinitionEvents,
@@ -143,6 +144,7 @@ export function setup(): TestContext {
     publish: new PublishWorkflowUseCase(repository, validator, actors, audit, events),
     export: new ExportWorkflowUseCase(repository),
     import: new ImportWorkflowUseCase(repository, validator, actors, audit, events),
+    setArchive: new SetWorkflowArchiveUseCase(repository, audit, events, runtime.archiveCascade),
   };
   const templates = {
     list: new ListWorkflowTemplatesUseCase(orgTemplates, bundled),

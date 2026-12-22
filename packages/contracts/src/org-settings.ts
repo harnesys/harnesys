@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidCronField } from './cron-expression.ts';
 import {
   WORKFLOW_AGENT_CONCURRENCY_DEFAULT,
   WORKFLOW_AGENT_CONCURRENCY_MAX,
@@ -139,6 +140,56 @@ export const DEFAULT_ONBOARDING_SETTINGS: OnboardingSettings = OnboardingSetting
 export const SkillsPolicySchema = z.enum(['open', 'restricted']);
 export type SkillsPolicy = z.infer<typeof SkillsPolicySchema>;
 
+export const ARCHIVE_CLEANUP_KINDS = [
+  'inbox',
+  'terminals',
+  'automations',
+  'evals',
+  'workflows',
+  'workflowRuns',
+  'dashboards',
+  'boards',
+  'issues',
+  'threads',
+] as const;
+export const ArchiveCleanupKindSchema = z.enum(ARCHIVE_CLEANUP_KINDS);
+export type ArchiveCleanupKind = z.infer<typeof ArchiveCleanupKindSchema>;
+
+export const ARCHIVE_RETENTION_DAYS_MIN = 1;
+export const ARCHIVE_RETENTION_DAYS_MAX = 3650;
+export const ARCHIVE_RETENTION_DAYS_DEFAULT = 30;
+export const ARCHIVE_RETENTION_SCHEDULE_DEFAULT = '0 3 * * *';
+
+/** Pure 5-field cron validator (`minute hour day-of-month month day-of-week`). */
+export function isValidCronExpression(expression: string): boolean {
+  const fields = expression.trim().split(/\s+/);
+  return fields.length === 5 && fields.every((field, index) => isValidCronField(field, index));
+}
+
+const ArchiveRetentionSettingsShape = {
+  enabled: z.boolean(),
+  retentionDays: z.number().int().min(ARCHIVE_RETENTION_DAYS_MIN).max(ARCHIVE_RETENTION_DAYS_MAX),
+  schedule: z
+    .string()
+    .refine(isValidCronExpression, { message: 'invalid 5-field cron expression' }),
+  excludedKinds: z.array(ArchiveCleanupKindSchema),
+};
+
+export const ArchiveRetentionSettingsSchema = z.object({
+  enabled: ArchiveRetentionSettingsShape.enabled.default(false),
+  retentionDays: ArchiveRetentionSettingsShape.retentionDays.default(
+    ARCHIVE_RETENTION_DAYS_DEFAULT,
+  ),
+  schedule: ArchiveRetentionSettingsShape.schedule.default(ARCHIVE_RETENTION_SCHEDULE_DEFAULT),
+  excludedKinds: ArchiveRetentionSettingsShape.excludedKinds.default([]),
+});
+export type ArchiveRetentionSettings = z.infer<typeof ArchiveRetentionSettingsSchema>;
+
+export const DEFAULT_ARCHIVE_RETENTION_SETTINGS: ArchiveRetentionSettings =
+  ArchiveRetentionSettingsSchema.parse({});
+export const ARCHIVE_RETENTION_DEFAULTS: ArchiveRetentionSettings =
+  DEFAULT_ARCHIVE_RETENTION_SETTINGS;
+
 const GeneralSettingsShape = {
   /** Model id used only to seed graph nodes when creating agents; never read at runtime. */
   defaultModelId: z.string(),
@@ -156,6 +207,7 @@ const GeneralSettingsShape = {
     .max(WORKFLOW_AGENT_CONCURRENCY_MAX),
   workflowsEnabled: z.boolean(),
   timezone: z.string().refine(isIanaTimeZone, { message: 'unknown timezone' }),
+  archiveRetention: ArchiveRetentionSettingsSchema,
 };
 
 export const GeneralSettingsSchema = z.object({
@@ -170,6 +222,9 @@ export const GeneralSettingsSchema = z.object({
   ),
   workflowsEnabled: GeneralSettingsShape.workflowsEnabled.default(true),
   timezone: GeneralSettingsShape.timezone.default('UTC'),
+  archiveRetention: GeneralSettingsShape.archiveRetention.default(
+    DEFAULT_ARCHIVE_RETENTION_SETTINGS,
+  ),
 });
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;
 
@@ -186,6 +241,7 @@ export type OrgSettings = z.infer<typeof OrgSettingsSchema>;
 
 export const OrgSettingsPatchSchema = z.object({
   ...z.object(GeneralSettingsShape).partial().shape,
+  archiveRetention: z.object(ArchiveRetentionSettingsShape).partial().optional(),
   browser: z.object(BrowserSettingsShape).partial().optional(),
   webSearch: z.object(WebSearchSettingsShape).partial().optional(),
   toolchain: z.object(ToolchainSettingsShape).partial().optional(),
@@ -217,6 +273,7 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
       workflowAgentConcurrency: settings.workflowAgentConcurrency,
       workflowsEnabled: settings.workflowsEnabled,
       timezone: settings.timezone,
+      archiveRetention: settings.archiveRetention,
     },
     browser: settings.browser,
     webSearch: settings.webSearch,
@@ -264,6 +321,10 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
           ? categories.general.workflowsEnabled
           : patch.workflowsEnabled,
       timezone: patch.timezone ?? categories.general.timezone,
+      archiveRetention:
+        patch.archiveRetention === undefined
+          ? categories.general.archiveRetention
+          : { ...categories.general.archiveRetention, ...patch.archiveRetention },
     },
     browser: { ...categories.browser, ...patch.browser },
     webSearch: { ...categories.webSearch, ...patch.webSearch },

@@ -13,14 +13,12 @@ interface AutomationsFilterState {
   hiddenKinds: string[];
   collapsedKinds: string[];
   onlyActive: boolean;
-  showArchived: boolean;
   query: string;
   searchOpen: boolean;
   toggleSearchOpen: () => void;
   toggleKind: (key: string) => void;
   toggleCollapsedKind: (key: string) => void;
   toggleOnlyActive: () => void;
-  toggleShowArchived: () => void;
   setQuery: (query: string) => void;
   reset: () => void;
 }
@@ -28,7 +26,6 @@ interface AutomationsFilterState {
 const FILTER_DEFAULTS = {
   hiddenKinds: [] as string[],
   onlyActive: false,
-  showArchived: false,
 } as const;
 
 const DEFAULTS = {
@@ -61,17 +58,28 @@ export const useAutomationsFilter = create<AutomationsFilterState>()(
             : [...state.collapsedKinds, key],
         })),
       toggleOnlyActive: () => set((state) => ({ onlyActive: !state.onlyActive })),
-      toggleShowArchived: () => set((state) => ({ showArchived: !state.showArchived })),
       setQuery: (query) => set({ query }),
       reset: () => set({ ...FILTER_DEFAULTS }),
     }),
     {
       name: AUTOMATIONS_FILTER_STORAGE_KEY,
+      version: 2,
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as Partial<AutomationsFilterState> & {
+          showArchived?: boolean;
+        };
+        return {
+          hiddenKinds: state.hiddenKinds ?? [],
+          collapsedKinds: state.collapsedKinds ?? [],
+          onlyActive: state.onlyActive ?? false,
+          query: state.query ?? '',
+          searchOpen: state.searchOpen ?? false,
+        } as AutomationsFilterState;
+      },
       partialize: (state) => ({
         hiddenKinds: state.hiddenKinds,
         collapsedKinds: state.collapsedKinds,
         onlyActive: state.onlyActive,
-        showArchived: state.showArchived,
         query: state.query,
       }),
     },

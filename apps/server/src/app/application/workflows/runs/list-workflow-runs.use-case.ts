@@ -16,6 +16,7 @@ export class ListWorkflowRunsUseCase {
       ...(input.query.status === undefined ? {} : { status: input.query.status }),
       ...(input.query.origin === undefined ? {} : { origin: input.query.origin }),
       ...(input.query.rootOnly === 'true' ? { rootOnly: true } : {}),
+      ...(input.query.includeArchived === 'true' ? { includeArchived: true } : {}),
       ...(input.query.cursor === undefined ? {} : { cursor: input.query.cursor }),
       limit: input.query.limit,
     });

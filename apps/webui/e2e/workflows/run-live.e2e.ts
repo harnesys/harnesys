@@ -36,6 +36,7 @@ test.describe('Workflow live run graph', () => {
     await expect(page.getByTestId('run-connection-state')).toHaveAttribute('data-state', 'open');
     await expect(page.getByTestId('run-controls-bar')).toBeVisible();
     await expect(page.getByTestId('run-graph-keyboard')).toBeVisible();
+    await page.getByTestId('toggle-inspector').click();
     await expect(page.getByTestId('run-inspector')).toBeVisible();
     await expect(page.getByTestId('run-inspector-empty')).toBeVisible();
 
@@ -59,6 +60,7 @@ test.describe('Workflow live run graph', () => {
     await page.goto(runUrl(runId));
     const keyboard = page.getByTestId('run-graph-keyboard');
     await expect(keyboard).toBeVisible();
+    await page.getByTestId('toggle-inspector').click();
     await keyboard.focus();
     await keyboard.press('ArrowDown');
     await expect(keyboard).toHaveAttribute('data-focused-node', /../);
@@ -71,6 +73,7 @@ test.describe('Workflow live run graph', () => {
     await page.goto(runUrl(foreachRunId));
     const containerNode = page.locator('[data-testid^="workflow-node-foreach:"]').first();
     await expect(containerNode).toBeVisible();
+    await page.getByTestId('toggle-inspector').click();
     await containerNode.dblclick();
     await expect(page.getByTestId('run-breadcrumbs')).toBeVisible();
     await expect(page.getByTestId('run-foreach-items-panel')).toBeVisible();

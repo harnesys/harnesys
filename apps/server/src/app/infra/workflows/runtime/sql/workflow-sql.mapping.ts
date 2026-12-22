@@ -104,6 +104,7 @@ export function runFromRow(row: WorkflowRunRow): WorkflowRunRecord {
     errorCode: row.error_code as WorkflowRunErrorCode | null,
     error,
     waitingReason: row.waiting_reason,
+    archivedAt: row.archived_at ?? null,
     createdAt: row.created_at,
     startedAt: row.started_at,
     settledAt: row.settled_at,
@@ -144,6 +145,7 @@ export function runInsertValues(
     error_code: record.errorCode,
     error_json: encodeNullableJson(record.error),
     waiting_reason: record.waitingReason,
+    archived_at: record.archivedAt ?? null,
     created_at: record.createdAt,
     started_at: record.startedAt,
     settled_at: record.settledAt,
@@ -200,6 +202,9 @@ function applyRunExecutionPatch(
   }
   if ('waitingReason' in patch) {
     values.waiting_reason = patch.waitingReason ?? null;
+  }
+  if ('archivedAt' in patch) {
+    values.archived_at = patch.archivedAt ?? null;
   }
   if ('startedAt' in patch) {
     values.started_at = patch.startedAt ?? null;

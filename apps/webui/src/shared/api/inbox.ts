@@ -13,6 +13,7 @@ import {
 import { apiJson } from './client';
 
 export const NOTIFICATION_ITEM_PREFIX = 'notification:';
+export const APPROVAL_ITEM_PREFIX = 'approval:';
 
 export const inboxQueryKey = ['inbox'] as const;
 
@@ -20,12 +21,14 @@ export interface InboxQueryParams {
   kind?: InboxItemKind;
   status?: InboxStatus;
   limit?: number;
+  archived?: boolean;
 }
 
 export interface InboxQueryKeyParams {
   kind: InboxItemKind | 'all';
   status: InboxStatus;
   limit: number | null;
+  archived: boolean;
 }
 
 export function inboxScopeKey(orgId: string) {
@@ -37,6 +40,7 @@ export function inboxQueryKeyFor(orgId: string, params: InboxQueryParams) {
     kind: params.kind ?? 'all',
     status: params.status ?? 'unread',
     limit: params.limit ?? null,
+    archived: params.archived === true,
   };
   return [...inboxScopeKey(orgId), keyParams] as const;
 }
@@ -55,6 +59,9 @@ function inboxSearch(params: InboxQueryParams, cursor?: string | null): string {
   }
   if (params.limit !== undefined) {
     search.set('limit', String(params.limit));
+  }
+  if (params.archived) {
+    search.set('archived', 'true');
   }
   if (cursor) {
     search.set('cursor', cursor);
@@ -174,4 +181,34 @@ export function deleteInboxNotification(orgId: string, itemId: string): Promise<
   return apiJson<void>(`${inboxBase(orgId)}/notifications/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+}
+
+export function setInboxNotificationArchived(
+  orgId: string,
+  itemId: string,
+  archived: boolean,
+): Promise<void> {
+  const id = notificationIdOf(itemId);
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson<void>(`${inboxBase(orgId)}/notifications/${encodeURIComponent(id)}/${action}`, {
+    method: 'POST',
+  });
+}
+
+export function setInboxApprovalArchived(
+  orgId: string,
+  approvalId: string,
+  archived: boolean,
+): Promise<void> {
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson<void>(
+    `${inboxBase(orgId)}/approvals/${encodeURIComponent(approvalId)}/${action}`,
+    { method: 'POST' },
+  );
+}
+
+export function inboxApprovalId(itemId: string): string {
+  return itemId.startsWith(APPROVAL_ITEM_PREFIX)
+    ? itemId.slice(APPROVAL_ITEM_PREFIX.length)
+    : itemId;
 }

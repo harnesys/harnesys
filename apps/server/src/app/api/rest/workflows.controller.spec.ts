@@ -8,6 +8,7 @@ import { InMemoryWorkflowDefinitionRepository } from '../../application/workflow
 import { InMemoryWorkflowTemplateRepository } from '../../application/workflows/definitions/in-memory-workflow-template.repository.ts';
 import { ListWorkflowsUseCase } from '../../application/workflows/definitions/list-workflows.use-case.ts';
 import { PreflightWorkflowUseCase } from '../../application/workflows/definitions/preflight-workflow.use-case.ts';
+import { SetWorkflowArchiveUseCase } from '../../application/workflows/definitions/set-workflow-archive.use-case.ts';
 import { UpdateWorkflowUseCase } from '../../application/workflows/definitions/update-workflow.use-case.ts';
 import { ValidateWorkflowUseCase } from '../../application/workflows/definitions/validate-workflow.use-case.ts';
 import {
@@ -56,6 +57,7 @@ function setup() {
     new CreateWorkflowUseCase(repository, validator, actors, audit),
     new UpdateWorkflowUseCase(repository, validator, audit),
     new DeleteWorkflowUseCase(repository, audit),
+    new SetWorkflowArchiveUseCase(repository, audit),
     new ListWorkflowVersionsUseCase(repository),
     new GetWorkflowVersionUseCase(repository),
     new PublishWorkflowUseCase(repository, validator, actors, audit),
@@ -161,6 +163,31 @@ describe('WorkflowsController', () => {
     expect((await controller.get(TEST_ORG_ID, created.definition.id)).definition.status).toBe(
       'archived',
     );
+  });
+
+  test('archive and unarchive routes return definition with archivedAt', async () => {
+    const { controller } = setup();
+    const created = await controller.create(TEST_ORG_ID, principal, {
+      name: 'Audit',
+      spec: minimalSpec(),
+    });
+    const archived = await controller.archive(TEST_ORG_ID, created.definition.id, principal);
+    expect(archived.definition.status).toBe('archived');
+    expect(archived.definition.archivedAt).not.toBeNull();
+    expect((await controller.list(TEST_ORG_ID, {})).items).toHaveLength(0);
+    expect(
+      (await controller.list(TEST_ORG_ID, { includeArchived: 'true' })).items.map(
+        (item) => item.id,
+      ),
+    ).toEqual([created.definition.id]);
+    expect(
+      (await controller.list(TEST_ORG_ID, { status: 'archived' })).items.map((item) => item.id),
+    ).toEqual([created.definition.id]);
+
+    const restored = await controller.unarchive(TEST_ORG_ID, created.definition.id, principal);
+    expect(restored.definition.status).toBe('draft');
+    expect(restored.definition.archivedAt).toBeNull();
+    expect((await controller.list(TEST_ORG_ID, {})).items).toHaveLength(1);
   });
 
   test('templates list, create and instantiate responses', async () => {

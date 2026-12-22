@@ -69,6 +69,7 @@ class RequestStore extends ApprovalStorePort {
       decisionSeq: 0,
       resumeState: 'pending',
       createdAt: new Date().toISOString(),
+      archivedAt: null,
     });
     return { id, created: true };
   }
@@ -102,6 +103,10 @@ class RequestStore extends ApprovalStorePort {
   }
 
   async markResumeCancelled(): Promise<ApprovalRecord | null> {
+    return null;
+  }
+
+  async setArchived(): Promise<null> {
     return null;
   }
 }

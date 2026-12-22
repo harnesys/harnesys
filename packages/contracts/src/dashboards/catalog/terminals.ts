@@ -8,6 +8,7 @@ export const TerminalSessionSchema = z.object({
   title: z.string(),
   cwd: z.string(),
   createdAt: z.string(),
+  archivedAt: z.string().nullable().default(null),
   exitCode: z.number().nullable(),
   exited: z.boolean(),
   origin: z.enum(['user', 'agent', 'automation']),

@@ -1,6 +1,7 @@
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { StatusDot } from '@/shared/ui/status-dot';
 import {
+  ArchiveViewToggle,
   SECTION_META,
   type SectionParts,
   type SectionSignal,
@@ -21,6 +22,7 @@ export function RailSectionPanel({
   fill?: boolean;
 }) {
   const label = SECTION_META[id].label;
+  const showArchiveFooter = id !== 'git' && id !== 'projects';
   return (
     <section
       aria-label={label}
@@ -61,6 +63,11 @@ export function RailSectionPanel({
           <div className="px-2 pb-2">{parts.content}</div>
         </ScrollArea>
       )}
+      {showArchiveFooter ? (
+        <footer className="shrink-0 p-2" data-testid="rail-panel-footer">
+          <ArchiveViewToggle />
+        </footer>
+      ) : null}
     </section>
   );
 }

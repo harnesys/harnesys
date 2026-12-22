@@ -66,6 +66,10 @@ class RowStoreStub extends ApprovalStorePort {
   async markResumeCancelled(): Promise<null> {
     return null;
   }
+
+  async setArchived(): Promise<null> {
+    return null;
+  }
 }
 
 class LiveClaims extends EventClaimPort {
@@ -140,6 +144,7 @@ function pendingRow(): ApprovalRecord {
     decisionSeq: 0,
     resumeState: 'pending',
     createdAt: new Date(0).toISOString(),
+    archivedAt: null,
   };
 }
 

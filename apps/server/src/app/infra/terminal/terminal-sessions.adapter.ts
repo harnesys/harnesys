@@ -17,17 +17,17 @@ import {
   type TerminalExitListener,
   type TerminalJobSnapshot,
   type TerminalScrollback,
+  type TerminalSessionListOptions,
   TerminalSessionsPort,
   type TerminalStreamHandle,
 } from '../../domain/terminal/terminal-session.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
+import {
+  archiveTerminalSession,
+  type SessionMeta,
+  unarchiveTerminalSession,
+} from './terminal-session-archive.ts';
 import { TerminalStreamSessions } from './terminal-stream-sessions.ts';
-
-interface SessionMeta {
-  projectId: string;
-  orgId: string;
-  hostId?: string;
-}
 
 function targetLabelOf(job: ProcessJobRecord | TerminalJobSnapshot): string {
   const target = job.target as
@@ -58,6 +58,7 @@ function toSessionRecord(job: ProcessJobRecord, meta: SessionMeta): TerminalSess
     title: job.title,
     cwd: job.cwd,
     createdAt: job.createdAt,
+    archivedAt: meta.archivedAt,
     exitCode: job.exitCode,
     exited: job.status !== 'running',
     origin: job.origin ?? 'user',
@@ -100,11 +101,12 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     );
   }
 
-  list(projectId: string): TerminalSessionRecord[] {
-    return this.listAll().filter((record) => record.projectId === projectId);
+  list(projectId: string, options: TerminalSessionListOptions = {}): TerminalSessionRecord[] {
+    return this.listAll(undefined, options).filter((record) => record.projectId === projectId);
   }
 
-  listAll(orgId?: string): TerminalSessionRecord[] {
+  listAll(orgId?: string, options: TerminalSessionListOptions = {}): TerminalSessionRecord[] {
+    const includeArchived = options.includeArchived === true;
     const records: TerminalSessionRecord[] = [];
     for (const [sessionId, meta] of this.metaBySession) {
       const job = this.jobs.get(sessionId);
@@ -115,9 +117,12 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
       if (orgId !== undefined && meta.orgId !== orgId) {
         continue;
       }
+      if (!includeArchived && meta.archivedAt !== null) {
+        continue;
+      }
       records.push(toSessionRecord(job, meta));
     }
-    records.push(...this.streams.listAll(orgId));
+    records.push(...this.streams.listAll(orgId, options));
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
@@ -151,6 +156,7 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
       projectId: input.projectId,
       orgId: input.orgId ?? '',
       ...(hostId === undefined ? {} : { hostId }),
+      archivedAt: null,
     };
     this.metaBySession.set(job.id, meta);
     this.watchExit(job.id);
@@ -191,7 +197,12 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   upsertExternal(job: TerminalJobSnapshot): void {
-    const meta: SessionMeta = { projectId: '', orgId: job.orgId ?? '' };
+    const existing = this.metaBySession.get(job.id);
+    const meta: SessionMeta = {
+      projectId: '',
+      orgId: job.orgId ?? '',
+      archivedAt: existing?.archivedAt ?? null,
+    };
     this.metaBySession.set(job.id, meta);
     this.watchExit(job.id);
     this.emitChanged(job.id);
@@ -277,6 +288,40 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
       this.events.emit(meta?.orgId ?? '', { type: 'removed', sessionId });
     }
     return removed;
+  }
+
+  archive(sessionId: string): TerminalSessionRecord | null {
+    return archiveTerminalSession(this.archiveContext(), sessionId);
+  }
+
+  unarchive(sessionId: string): TerminalSessionRecord | null {
+    return unarchiveTerminalSession(this.archiveContext(), sessionId);
+  }
+
+  listArchived(orgId?: string): TerminalSessionRecord[] {
+    return this.listAll(orgId, { includeArchived: true }).filter(
+      (record) => record.archivedAt !== null,
+    );
+  }
+
+  deleteArchivedBefore(cutoff: string, orgId?: string): number {
+    let deleted = 0;
+    for (const record of this.listArchived(orgId)) {
+      if (record.archivedAt !== null && record.archivedAt < cutoff && this.delete(record.id)) {
+        deleted += 1;
+      }
+    }
+    return deleted;
+  }
+
+  private archiveContext() {
+    return {
+      jobs: this.jobs,
+      streams: this.streams,
+      metaBySession: this.metaBySession,
+      get: (sessionId: string) => this.get(sessionId),
+      emitChanged: (sessionId: string) => this.emitChanged(sessionId),
+    };
   }
 
   private emitChanged(sessionId: string): void {

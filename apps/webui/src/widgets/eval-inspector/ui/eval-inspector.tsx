@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftIcon, FlaskConicalIcon, PencilIcon, XIcon } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useDeskStore } from '@/features/desk';
+import { EvalTrialDetail } from '@/features/eval-bench/lab/ui/eval-trial-drawer';
 import { useEvalInspectorStore } from '@/features/eval-bench/model/eval-inspector.store';
 import { useEvalBenchActions } from '@/features/eval-bench/model/use-eval-bench';
 import { EvalColumnSettingsContent } from '@/features/eval-bench/ui/eval-column-settings-content';
@@ -10,6 +11,7 @@ import { EvalPromptDialog } from '@/features/eval-bench/ui/eval-prompt-dialog';
 import { orgScopedAgentsQuery } from '@/shared/api';
 import { evalBenchQuery } from '@/shared/api/eval-bench';
 import { evalVariantsQuery } from '@/shared/api/eval-lab';
+import { evalBenchReportQuery } from '@/shared/api/eval-lab-report';
 import { Button } from '@/shared/ui/button';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { Spinner } from '@/shared/ui/spinner';
@@ -58,6 +60,11 @@ export function EvalInspector({
   const snapshot = snapshotQuery.data;
   const mode = inspector.benchId === benchId ? inspector.mode : null;
   const participantId = inspector.benchId === benchId ? inspector.participantId : null;
+  const trialId = inspector.benchId === benchId ? inspector.trialId : null;
+  const reportQuery = useQuery({
+    ...evalBenchReportQuery(orgId, benchId),
+    enabled: Boolean(orgId && benchId) && mode === 'trial' && trialId !== null,
+  });
   const participants = snapshot
     ? [...snapshot.participants].sort((left, right) => left.position - right.position)
     : [];
@@ -98,6 +105,11 @@ export function EvalInspector({
       throw error;
     }
   };
+  const handleCancelParticipant = (targetParticipantId: string) => {
+    actions.cancelParticipant.mutate(targetParticipantId, {
+      onError: (error) => notifyError('Could not cancel participant', error),
+    });
+  };
   const promptLocked =
     snapshot?.bench.suite !== null ||
     snapshot?.bench.status !== 'draft' ||
@@ -114,6 +126,8 @@ export function EvalInspector({
   if (mode === 'settings') {
     title = 'Participant settings';
     subtitle = participant?.label ?? 'Participant';
+  } else if (mode === 'trial') {
+    title = 'Trial details';
   }
 
   let body: ReactNode;
@@ -144,6 +158,40 @@ export function EvalInspector({
     ) : (
       <p className="px-1.5 py-3 text-muted-foreground text-xs">Participant unavailable.</p>
     );
+  } else if (mode === 'trial') {
+    const report = reportQuery.data;
+    if (trialId === null) {
+      body = <p className="px-1.5 py-3 text-muted-foreground text-xs">Trial unavailable.</p>;
+    } else if (reportQuery.isPending) {
+      body = (
+        <div className="flex flex-1 items-center justify-center py-10">
+          <Spinner className="size-4 text-muted-foreground" />
+        </div>
+      );
+    } else if (report === undefined) {
+      body = (
+        <p className="px-1.5 py-3 text-muted-foreground text-xs">
+          {reportQuery.isError ? reportQuery.error.message : 'Results unavailable.'}
+        </p>
+      );
+    } else {
+      body = (
+        <EvalTrialDetail
+          embedded
+          orgId={orgId}
+          benchId={benchId}
+          report={report}
+          trialId={trialId}
+          pendingCancelId={
+            actions.cancelParticipant.isPending
+              ? (actions.cancelParticipant.variables ?? null)
+              : null
+          }
+          onCancelParticipant={handleCancelParticipant}
+          onClose={() => useEvalInspectorStore.getState().showOverview(benchId)}
+        />
+      );
+    }
   } else {
     body = (
       <div className="flex flex-col gap-2">

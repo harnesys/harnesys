@@ -149,6 +149,7 @@ export function runRecord(overrides: Partial<WorkflowRunRecord> = {}): WorkflowR
     startedAt: NOW,
     settledAt: null,
     ...overrides,
+    archivedAt: overrides.archivedAt ?? null,
   };
 }
 

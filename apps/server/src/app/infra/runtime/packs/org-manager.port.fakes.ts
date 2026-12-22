@@ -185,6 +185,7 @@ export class FakeApprovals extends ApprovalStorePort {
   async markResumeCancelled(): Promise<null> {
     return null;
   }
+  setArchived = async (): Promise<null> => null;
 }
 
 export class FakeIssues extends IssueRepositoryPort {

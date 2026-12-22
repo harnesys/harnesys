@@ -214,6 +214,60 @@ describe('NotificationStore', () => {
     expect(next).toHaveLength(1);
     expect(next[0]?.id).toBe(all.at(-1)?.id);
   });
+
+  test('archive hides rows from default lists and unread counts until unarchived', async () => {
+    const store = await storeWithActors(['actor-a', 'actor-b']);
+    const alice = await store.append('org-1', personal('alice', 'actor-a'));
+    const bob = await store.append('org-1', personal('bob', 'actor-b'));
+    const notice = await store.append('org-1', message('notice'));
+
+    expect(await store.unreadCountForActor('org-1', 'actor-a')).toBe(1);
+    const archived = await store.archiveForActor('org-1', alice.record.id, 'actor-a', true);
+    expect(archived?.archivedAt).toEqual(expect.any(String));
+    expect(await store.archiveForActor('org-1', bob.record.id, 'actor-a', true)).toBeNull();
+
+    expect((await store.listForActor('org-1', 'actor-a')).map((row) => row.id)).toEqual([
+      notice.record.id,
+    ]);
+    expect(
+      (await store.listForActor('org-1', 'actor-a', { archived: true })).map((row) => row.id),
+    ).toEqual([alice.record.id]);
+    expect((await store.list('org-1', { archived: true })).map((row) => row.id)).toEqual([]);
+    expect(await store.unreadCountForActor('org-1', 'actor-a')).toBe(0);
+
+    const stamp = archived?.archivedAt ?? '';
+    await Bun.sleep(5);
+    const archivedAgain = await store.archiveForActor('org-1', alice.record.id, 'actor-a', true);
+    expect(archivedAgain?.archivedAt).toBe(stamp);
+
+    const unarchived = await store.archiveForActor('org-1', alice.record.id, 'actor-a', false);
+    expect(unarchived?.archivedAt).toBeNull();
+    expect((await store.listForActor('org-1', 'actor-a')).map((row) => row.id).sort()).toEqual(
+      [alice.record.id, notice.record.id].sort(),
+    );
+    expect(await store.unreadCountForActor('org-1', 'actor-a')).toBe(1);
+  });
+
+  test('org notices can be archived by an actor and mark-all-read skips archived rows', async () => {
+    const store = await storeWithActors(['actor-a']);
+    const notice = await store.append('org-1', message('notice'));
+    const first = await store.append('org-1', personal('alice 1', 'actor-a'));
+    await store.append('org-1', personal('alice 2', 'actor-a'));
+
+    expect(
+      (await store.archiveForActor('org-1', notice.record.id, 'actor-a', true))?.archivedAt,
+    ).toEqual(expect.any(String));
+    expect(await store.unreadCount('org-1')).toBe(0);
+    expect(
+      (await store.archiveForActor('org-1', first.record.id, 'actor-a', true))?.archivedAt,
+    ).toEqual(expect.any(String));
+
+    expect(await store.markAllReadForActor('org-1', 'actor-a')).toBe(1);
+    expect((await store.list('org-1')).map((row) => row.id)).toEqual([]);
+    expect((await store.list('org-1', { archived: true })).map((row) => row.id)).toEqual([
+      notice.record.id,
+    ]);
+  });
 });
 
 describe('NotificationStore org isolation on SQLite', () => {

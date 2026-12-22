@@ -23,6 +23,7 @@ function definition(overrides: Partial<WorkflowDefinition> = {}): WorkflowDefini
     tags: ['security', 'code'],
     status: 'active',
     activeVersionId: null,
+    archivedAt: null,
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
@@ -39,6 +40,7 @@ function run(overrides: Partial<WorkflowRun> = {}): WorkflowRun {
     status: 'running',
     outcome: null,
     initiator: null,
+    archivedAt: null,
     inputs: {},
     usage: {
       usd: 0,

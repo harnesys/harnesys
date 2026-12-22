@@ -23,6 +23,9 @@ export function applyRunListFilters(
   if (filter.rootOnly === true) {
     next = next.where('parent_run_id', 'is', null);
   }
+  if (filter.includeArchived !== true) {
+    next = next.where('archived_at', 'is', null);
+  }
   if (filter.cursor === undefined) {
     return next;
   }

@@ -57,6 +57,7 @@ export function makeRun(overrides: Partial<WorkflowRun> = {}): WorkflowRun {
     initiator: null,
     status: 'running',
     outcome: null,
+    archivedAt: null,
     inputs: {},
     outputs: null,
     usage: {

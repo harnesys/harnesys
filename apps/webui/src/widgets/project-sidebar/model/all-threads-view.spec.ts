@@ -36,7 +36,7 @@ function viewInput(
     query: '',
     kindOrder: ALL_THREAD_KINDS,
     hiddenKinds: [],
-    showArchived: true,
+    archivedView: false,
     isActive: () => false,
     displayModes: { ...DEFAULT_DISPLAY_MODES },
     flatSort: 'time',
@@ -77,6 +77,39 @@ describe('workflow threads in sidebar views', () => {
     expect(view.archivedTotal).toBe(0);
   });
 
+  test('allThreadsView in archived mode shows only archived threads', () => {
+    const active = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
+    const archived = thread({
+      id: 'chat-2',
+      kind: 'chat',
+      title: 'Archived chat',
+      archivedAt: '2026-01-02T00:00:00.000Z',
+    });
+    const view = allThreadsView(
+      viewInput([active, archived], { archivedView: true, hiddenKinds: [] }),
+    );
+    expect(view.total).toBe(0);
+    expect(view.kindGroups).toEqual([]);
+    expect(view.archivedTotal).toBe(1);
+    expect(
+      view.archivedKindGroups.flatMap((group) => group.threads).map((item) => item.id),
+    ).toEqual(['chat-2']);
+  });
+
+  test('allThreadsView in list mode excludes archived threads', () => {
+    const active = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
+    const archived = thread({
+      id: 'chat-2',
+      kind: 'chat',
+      title: 'Archived chat',
+      archivedAt: '2026-01-02T00:00:00.000Z',
+    });
+    const view = allThreadsView(viewInput([active, archived], { hiddenKinds: [] }));
+    expect(view.total).toBe(1);
+    expect(view.archivedTotal).toBe(0);
+    expect(view.archivedKindGroups).toEqual([]);
+  });
+
   test('combineSectionThreads only appends workflow threads and dedupes ids', () => {
     const stored = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
     const workflow = thread({ id: 'workflow-1' });
@@ -85,9 +118,27 @@ describe('workflow threads in sidebar views', () => {
       stored: [stored],
       archived: [duplicate],
       workflows: [duplicate, workflow],
-      showArchived: true,
+      archivedView: false,
     });
     expect(result.map((item) => item.id)).toEqual(['chat-1', 'workflow-1']);
+  });
+
+  test('combineSectionThreads in archived mode ignores active stored threads', () => {
+    const stored = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
+    const archived = thread({
+      id: 'chat-2',
+      kind: 'chat',
+      title: 'Archived chat',
+      archivedAt: '2026-01-02T00:00:00.000Z',
+    });
+    const workflow = thread({ id: 'workflow-1' });
+    const result = combineSectionThreads({
+      stored: [stored],
+      archived: [archived],
+      workflows: [workflow],
+      archivedView: true,
+    });
+    expect(result.map((item) => item.id)).toEqual(['chat-2', 'workflow-1']);
   });
 
   test('combineSectionThreads ignores non-workflow rows from the workflow query', () => {
@@ -96,7 +147,7 @@ describe('workflow threads in sidebar views', () => {
     const result = combineSectionThreads({
       stored: [stored],
       workflows: [duplicate],
-      showArchived: false,
+      archivedView: false,
     });
     expect(result.map((item) => item.id)).toEqual(['chat-1']);
   });

@@ -81,6 +81,7 @@ export class ImportWorkflowUseCase {
         status,
         activeVersionId,
         createdBy: actor,
+        archivedAt: status === 'archived' ? (document.definition.archivedAt ?? now) : null,
         createdAt,
         updatedAt: now,
       },

@@ -19,6 +19,8 @@ import { ProcessNotificationDeliveriesUseCase } from './process-notification-del
 import { RegisterPushSubscriptionUseCase } from './register-push-subscription.use-case.ts';
 import { RotatePushSubscriptionUseCase } from './rotate-push-subscription.use-case.ts';
 import { SendTestPushUseCase } from './send-test-push.use-case.ts';
+import { SetInboxApprovalArchiveUseCase } from './set-inbox-approval-archive.use-case.ts';
+import { SetInboxNotificationArchiveUseCase } from './set-inbox-notification-archive.use-case.ts';
 import { UnregisterPushSubscriptionUseCase } from './unregister-push-subscription.use-case.ts';
 import { UpdateNotificationChannelUseCase } from './update-notification-channel.use-case.ts';
 
@@ -29,6 +31,8 @@ const useCases = [
   MarkInboxReadUseCase,
   MarkAllInboxReadUseCase,
   DeleteInboxNotificationUseCase,
+  SetInboxNotificationArchiveUseCase,
+  SetInboxApprovalArchiveUseCase,
   ProcessNotificationDeliveriesUseCase,
   GetNotificationSettingsUseCase,
   UpdateNotificationChannelUseCase,

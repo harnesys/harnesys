@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS approvals (
   resume_state TEXT NOT NULL DEFAULT 'pending',
   target_actor_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
   decided_by_actor_id TEXT REFERENCES actors(id) ON DELETE SET NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  archived_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS approvals_run_interrupt
   ON approvals(org_id, run_id, interrupt_id)
@@ -102,7 +103,8 @@ CREATE TABLE IF NOT EXISTS notifications (
   source_kind TEXT,
   source_id TEXT,
   dedupe_key TEXT,
-  delivered_at TEXT
+  delivered_at TEXT,
+  archived_at TEXT
 );
 CREATE INDEX IF NOT EXISTS notifications_org_idx ON notifications(org_id, created_at);
 `;

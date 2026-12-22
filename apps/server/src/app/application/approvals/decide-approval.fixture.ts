@@ -39,6 +39,7 @@ export function approvalRow(): ApprovalRecord {
     decisionSeq: 0,
     resumeState: 'pending',
     createdAt: new Date(0).toISOString(),
+    archivedAt: null,
   };
 }
 
@@ -113,6 +114,10 @@ export class StoreStub extends ApprovalStorePort {
     return null;
   }
   async markResumeCancelled(): Promise<ApprovalRecord | null> {
+    return null;
+  }
+
+  async setArchived(): Promise<null> {
     return null;
   }
 }

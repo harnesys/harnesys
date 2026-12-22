@@ -39,7 +39,7 @@ import {
   workflowGraphAtPath,
 } from '../model/workflow-editor-model';
 import type { WorkflowAgentOption } from '../model/workflow-editor-types';
-import { WORKFLOW_GRAPH_DND_TYPE } from './workflow-graph-palette';
+import { WORKFLOW_GRAPH_DND_TYPE } from './workflow-graph-node-toolbar';
 
 export interface UseWorkflowGraphEditorInput {
   workflowId?: string;

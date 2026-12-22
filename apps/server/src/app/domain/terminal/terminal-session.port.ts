@@ -49,9 +49,13 @@ export interface TerminalJobSnapshot {
   target?: unknown;
 }
 
+export interface TerminalSessionListOptions {
+  includeArchived?: boolean;
+}
+
 export abstract class TerminalSessionsPort {
-  abstract list(projectId: string): TerminalSessionRecord[];
-  abstract listAll(orgId?: string): TerminalSessionRecord[];
+  abstract list(projectId: string, options?: TerminalSessionListOptions): TerminalSessionRecord[];
+  abstract listAll(orgId?: string, options?: TerminalSessionListOptions): TerminalSessionRecord[];
   abstract get(sessionId: string): TerminalSessionRecord | null;
   abstract create(input: CreateTerminalSessionInput): TerminalSessionRecord;
   abstract openStream(input: OpenTerminalStreamInput): TerminalStreamHandle;
@@ -68,4 +72,8 @@ export abstract class TerminalSessionsPort {
   abstract scrollback(sessionId: string): TerminalScrollback | null;
   abstract stop(sessionId: string): boolean;
   abstract delete(sessionId: string): boolean;
+  abstract archive(sessionId: string): TerminalSessionRecord | null;
+  abstract unarchive(sessionId: string): TerminalSessionRecord | null;
+  abstract listArchived(orgId?: string): TerminalSessionRecord[];
+  abstract deleteArchivedBefore(cutoff: string, orgId?: string): number;
 }

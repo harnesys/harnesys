@@ -19,6 +19,7 @@ import {
   useIdeTabs,
 } from '@/features/ide';
 import { ensureStarterBoard } from '@/features/onboarding/model/starter-board';
+import { WorkflowInspectorHost, WorkflowInspectorProvider } from '@/features/workflows/common';
 import { useStudioLocation } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
@@ -114,6 +115,9 @@ function InspectorView({
   orgId: string | null;
   width?: number;
 }): React.ReactNode {
+  if (activeTab.kind === 'workflow') {
+    return <WorkflowInspectorHost width={width} />;
+  }
   if (activeTab.kind === 'file' && activeTab.path && activeTab.target?.source === 'project') {
     return (
       <FileInspector
@@ -139,7 +143,8 @@ function activeTabSupportsInspector(activeTab: IdeTab | null): boolean {
     activeTab.kind === 'file' ||
     activeTab.kind === 'dashboard' ||
     activeTab.kind === 'eval' ||
-    activeTab.kind === 'preview'
+    activeTab.kind === 'preview' ||
+    activeTab.kind === 'workflow'
   );
 }
 
@@ -303,24 +308,28 @@ function ProjectShell({
   }
   if (modernShell) {
     return (
-      <ModernProjectShell
-        shellRef={shellRef}
-        sidebarWidth={sidebarWidth}
-        sidebarDragging={sidebarDragging}
-        sidebarLabeled={sidebarLabeled}
-        onSidebarResizeStart={onSidebarResizeStart}
-        hasTabs={hasTabs}
-        hasActiveTab={Boolean(activeTab)}
-        inspectorOpen={inspectorOpen}
-        inspectorWidth={inspectorWidth}
-        inspector={
-          showInspector && activeTab ? <InspectorView activeTab={activeTab} orgId={orgId} /> : null
-        }
-        inspectorDragging={dragging}
-        onInspectorResizeStart={onResizeStart}
-        emptyDesk={<EmptyDesk showToolbar={false} inspectorOpen={inspectorOpen} />}
-        orgId={orgId}
-      />
+      <WorkflowInspectorProvider>
+        <ModernProjectShell
+          shellRef={shellRef}
+          sidebarWidth={sidebarWidth}
+          sidebarDragging={sidebarDragging}
+          sidebarLabeled={sidebarLabeled}
+          onSidebarResizeStart={onSidebarResizeStart}
+          hasTabs={hasTabs}
+          hasActiveTab={Boolean(activeTab)}
+          inspectorOpen={inspectorOpen}
+          inspectorWidth={inspectorWidth}
+          inspector={
+            showInspector && activeTab ? (
+              <InspectorView activeTab={activeTab} orgId={orgId} />
+            ) : null
+          }
+          inspectorDragging={dragging}
+          onInspectorResizeStart={onResizeStart}
+          emptyDesk={<EmptyDesk showToolbar={false} inspectorOpen={inspectorOpen} />}
+          orgId={orgId}
+        />
+      </WorkflowInspectorProvider>
     );
   }
   const inspector =
@@ -332,46 +341,48 @@ function ProjectShell({
       />
     ) : null;
   return (
-    <div ref={shellRef} className="flex min-h-svh w-full" data-testid="project-shell">
-      {railMode ? (
-        <ProjectRail
-          width={sidebarWidth}
-          dragging={sidebarDragging}
-          labeled={sidebarLabeled}
-          onResizeStart={onSidebarResizeStart}
-        />
-      ) : (
-        <ProjectSidebar onResizeStart={onSidebarResizeStart} />
-      )}
-      <SidebarInset className="min-w-0 bg-background">
-        {hasTabs ? (
-          <div className="flex min-h-0 min-w-0 flex-1">
-            <IdeLayoutView />
-          </div>
-        ) : (
-          <EmptyDesk showToolbar={!railMode} inspectorOpen={inspectorOpen} />
-        )}
-      </SidebarInset>
-      {inspector && !isMobile ? (
-        <>
-          <Resizer
-            label="Resize inspector"
-            testId="inspector-split-resize"
-            dragging={dragging}
-            onResizeStart={onResizeStart}
+    <WorkflowInspectorProvider>
+      <div ref={shellRef} className="flex min-h-svh w-full" data-testid="project-shell">
+        {railMode ? (
+          <ProjectRail
+            width={sidebarWidth}
+            dragging={sidebarDragging}
+            labeled={sidebarLabeled}
+            onResizeStart={onSidebarResizeStart}
           />
-          {inspector}
-        </>
-      ) : null}
-      {inspector && isMobile ? (
-        <MobileInspectorDrawer
-          open={showInspector}
-          onOpenChange={(open) => useDeskStore.getState().setInspectorOpen(open)}
-        >
-          {inspector}
-        </MobileInspectorDrawer>
-      ) : null}
-      <EvalOverlays />
-    </div>
+        ) : (
+          <ProjectSidebar onResizeStart={onSidebarResizeStart} />
+        )}
+        <SidebarInset className="min-w-0 bg-background">
+          {hasTabs ? (
+            <div className="flex min-h-0 min-w-0 flex-1">
+              <IdeLayoutView />
+            </div>
+          ) : (
+            <EmptyDesk showToolbar={!railMode} inspectorOpen={inspectorOpen} />
+          )}
+        </SidebarInset>
+        {inspector && !isMobile ? (
+          <>
+            <Resizer
+              label="Resize inspector"
+              testId="inspector-split-resize"
+              dragging={dragging}
+              onResizeStart={onResizeStart}
+            />
+            {inspector}
+          </>
+        ) : null}
+        {inspector && isMobile ? (
+          <MobileInspectorDrawer
+            open={showInspector}
+            onOpenChange={(open) => useDeskStore.getState().setInspectorOpen(open)}
+          >
+            {inspector}
+          </MobileInspectorDrawer>
+        ) : null}
+        <EvalOverlays />
+      </div>
+    </WorkflowInspectorProvider>
   );
 }

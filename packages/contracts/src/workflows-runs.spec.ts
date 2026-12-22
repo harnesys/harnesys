@@ -4,6 +4,7 @@ import { RespondWorkflowHumanTaskBodySchema, WorkflowHumanTaskSchema } from './w
 import {
   ControlWorkflowRunBodySchema,
   CreateWorkflowAmendmentBodySchema,
+  ListWorkflowRunsQuerySchema,
   RetryWorkflowRunBodySchema,
   RetryWorkflowStepBodySchema,
   SaveAmendmentAsVersionBodySchema,
@@ -63,7 +64,20 @@ describe('runs, steps, attempts, events and human tasks', () => {
       settledAt: null,
     });
     expect(run.outcome).toBeNull();
+    expect(run.archivedAt).toBeNull();
     expect(run.usage.usd).toBe(0);
+    expect(
+      WorkflowRunSchema.parse({
+        ...run,
+        status: 'cancelled',
+        archivedAt: '2026-01-02T00:00:00Z',
+      }).archivedAt,
+    ).toBe('2026-01-02T00:00:00Z');
+    expect(ListWorkflowRunsQuerySchema.parse({}).includeArchived).toBeUndefined();
+    expect(ListWorkflowRunsQuerySchema.parse({ includeArchived: 'true' }).includeArchived).toBe(
+      'true',
+    );
+    expect(ListWorkflowRunsQuerySchema.safeParse({ includeArchived: 'yes' }).success).toBe(false);
     expect(WorkflowRunSchema.safeParse({ ...run, status: 'bogus' }).success).toBe(false);
     const step = WorkflowStepSchema.parse({
       id: STEP_ID,

@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { WorkflowSpec } from '@harnesys/contracts';
 import { validateWorkflowSpec } from 'harnesys';
+import { agentState } from '../../application/workflows/runs/workflow-runtime.fakes.ts';
 import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
 import {
   AGENT_ID,
@@ -39,6 +40,7 @@ function controllerFor(h: ReturnType<typeof createRuntimeHarness>): WorkflowRuns
     h.getRun,
     h.getAgentStepExecution,
     h.controlRun,
+    h.setRunArchive,
     h.retryRun,
     h.retryStep,
     h.createAmendment,
@@ -116,6 +118,56 @@ describe('WorkflowRunsController', () => {
         {},
       ),
     ).rejects.toMatchObject({ errorCode: 'ENTITY_NOT_FOUND' });
+  });
+
+  test('archive and unarchive routes stamp and clear archivedAt', async () => {
+    const h = createRuntimeHarness();
+    h.agents.add(h.orgId, AGENT_ID, 'Worker');
+    h.agentSteps.onStart = (request) =>
+      agentState('queued', {
+        threadId: `thread-${request.workflowRunId}-1`,
+        runId: `child-${request.workflowRunId}-1`,
+      });
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      normalized(
+        makeSpec({
+          inputs: { type: 'object' },
+          nodes: [
+            startNode(),
+            { id: 'work', type: 'agent', agentId: AGENT_ID, prompt: 'go' },
+            endNode(),
+          ],
+          edges: [edge('start', 'work'), edge('work', 'end')],
+        }),
+      ),
+    );
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.tick();
+    expect((await h.run(run.id)).status).toBe('running');
+    const controller = controllerFor(h);
+    const principal = {
+      kind: 'user' as const,
+      userId: h.userId,
+      capabilities: ['desk.write'],
+      orgId: h.orgId,
+    };
+    const archived = await controller.archive(h.orgId, run.id, principal);
+    expect(archived.run.archivedAt).not.toBeNull();
+    expect(archived.run.status).toBe('cancelled');
+    expect(
+      (await h.listRuns.execute({ orgId: h.orgId, query: { limit: 50 } })).items.map(
+        (item) => item.id,
+      ),
+    ).not.toContain(run.id);
+    const restored = await controller.unarchive(h.orgId, run.id, principal);
+    expect(restored.run.archivedAt).toBeNull();
+    expect(restored.run.status).toBe('cancelled');
+    expect(
+      (await h.listRuns.execute({ orgId: h.orgId, query: { limit: 50 } })).items.map(
+        (item) => item.id,
+      ),
+    ).toContain(run.id);
   });
 
   test('agent step execution route decodes the path key and validates the attempt number', async () => {

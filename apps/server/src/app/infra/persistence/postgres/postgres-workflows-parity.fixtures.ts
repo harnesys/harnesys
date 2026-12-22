@@ -11,6 +11,7 @@ export const WORKFLOW_PARITY_TABLES: Record<string, readonly string[]> = {
     'created_by',
     'created_at',
     'updated_at',
+    'archived_at',
   ],
   workflow_versions: [
     'id',
@@ -73,6 +74,7 @@ export const WORKFLOW_PARITY_TABLES: Record<string, readonly string[]> = {
     'created_at',
     'started_at',
     'settled_at',
+    'archived_at',
   ],
   workflow_steps: [
     'id',

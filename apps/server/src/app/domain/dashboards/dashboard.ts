@@ -6,12 +6,17 @@ export interface DashboardRecord {
   name: string;
   color: string | null;
   icon: string;
+  archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface DashboardSummaryRecord extends DashboardRecord {
   widgetCount: number;
+}
+
+export interface DashboardListOptions {
+  includeArchived?: boolean;
 }
 
 export interface DashboardWidgetRecord {
@@ -32,6 +37,7 @@ export interface DashboardInsert {
   name: string;
   color?: string | null;
   icon?: string;
+  archivedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -40,6 +46,7 @@ export interface DashboardPatch {
   name?: string;
   color?: string | null;
   icon?: string;
+  archivedAt?: string | null;
   updatedAt: string;
 }
 
