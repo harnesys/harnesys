@@ -23,6 +23,16 @@ export function modelRefOfNode(node: Node): AgentModelRef | undefined {
   return model.provider && model.model ? model : undefined;
 }
 
+export function nodeNeedsModelSeed(node: Node): boolean {
+  if (!isModelBearingNode(node)) {
+    return false;
+  }
+  if (node.type === 'control:route' && node.model === ORG_DECISION_MODEL_REF) {
+    return false;
+  }
+  return modelRefOfNode(node) === undefined;
+}
+
 export function modelRefsOfGraph(graph: AgentGraph): AgentModelRef[] {
   const refs: AgentModelRef[] = [];
   const seen = new Set<string>();
@@ -63,7 +73,7 @@ export function seedGraphModelRefs<T extends AgentGraph>(graph: T, ref: AgentMod
   const nodes: GraphNodes = { ...graph.nodes };
   let changed = false;
   for (const [id, node] of Object.entries(nodes)) {
-    if (!isModelBearingNode(node) || node.model !== undefined) {
+    if (!isModelBearingNode(node) || !nodeNeedsModelSeed(node)) {
       continue;
     }
     nodes[id] = { ...node, model: ref };

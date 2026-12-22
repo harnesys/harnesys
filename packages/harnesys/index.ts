@@ -425,6 +425,7 @@ export {
   isModelBearingNode,
   modelRefOfNode,
   modelRefsOfGraph,
+  nodeNeedsModelSeed,
   ORG_DECISION_MODEL_REF,
   primaryModelRefOfGraph,
   seedGraphModelRefs,

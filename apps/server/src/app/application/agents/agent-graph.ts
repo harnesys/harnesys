@@ -4,6 +4,7 @@ import {
   type AgentModelRef,
   firstModelNodeId,
   isModelBearingNode,
+  nodeNeedsModelSeed,
   primaryModelRefOfGraph,
   seedGraphModelRefs,
 } from 'harnesys';
@@ -38,9 +39,7 @@ export function toPrimaryModel(ref: AgentModelRef): AgentPrimaryModel {
 
 export function graphNeedsModelSeed(config: Record<string, unknown>): boolean {
   const graph = agentGraphOfConfig(config);
-  return Object.values(graph.nodes).some(
-    (node) => isModelBearingNode(node) && node.model === undefined,
-  );
+  return Object.values(graph.nodes).some((node) => nodeNeedsModelSeed(node));
 }
 
 export function withPrimaryGraphModel(

@@ -164,6 +164,38 @@ describe('agentCatalogCreate model validation before write', () => {
     });
   });
 
+  test('valid model refs and the org-decision route sentinel are preserved', async () => {
+    const graph: AgentGraph = {
+      nodes: {
+        start: { type: 'core:start' },
+        think: {
+          type: 'llm:generate',
+          prompt: 'main',
+          messages: '$state.messages',
+          model: { provider: 'provider-1', model: 'model-1' },
+        },
+        route: {
+          type: 'control:route',
+          routes: [{ key: 'done' }],
+          model: 'org-decision',
+        },
+        end: { type: 'core:end' },
+      },
+      edges: [
+        { from: 'start', to: 'think' },
+        { from: 'think', to: 'end' },
+        { from: 'think', to: 'route' },
+      ],
+      primary: 'think',
+    };
+    const created = await create({ ...base, graph });
+    const saved = created.config.graphJson as AgentGraph;
+    expect(saved.nodes.think).toMatchObject({
+      model: { provider: 'provider-1', model: 'model-1' },
+    });
+    expect(saved.nodes.route).toMatchObject({ model: 'org-decision' });
+  });
+
   test('an unresolvable graph node model with no default fails before write', async () => {
     const { agents, createAgent } = fixture({ defaultModelId: '' });
     await agents.insert(agentRecord('creator', 'Creator'));

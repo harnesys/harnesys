@@ -10,6 +10,7 @@ export {
   type ModelBearingNode,
   modelRefOfNode,
   modelRefsOfGraph,
+  nodeNeedsModelSeed,
   ORG_DECISION_MODEL_REF,
   primaryModelRefOfGraph,
   seedGraphModelRefs,
