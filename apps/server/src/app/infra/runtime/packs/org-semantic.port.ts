@@ -29,7 +29,12 @@ import {
   visibilityOf,
   writeFactRow,
 } from './org-semantic.facts.ts';
-import { searchForQuery, selectForQuery, writeEmbedding } from './org-semantic-embedding.ts';
+import {
+  applyEmbedding,
+  prepareEmbedding,
+  searchForQuery,
+  selectForQuery,
+} from './org-semantic-embedding.ts';
 import { projectFactIndex, touchFact } from './org-semantic-project.ts';
 import { toMemoryRecord } from './org-semantic-rows.ts';
 
@@ -94,6 +99,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   async upsert(scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
+    const prepared = await prepareEmbedding(this.embeddings, input.text);
     return await orgTransactions().runInTransaction(
       scopeId.orgId,
       async () => {
@@ -102,7 +108,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
         if (input.supersedes !== undefined) {
           await assertSupersedes(executor, scopeId, input.supersedes);
         }
-        const record = await writeFactRow(executor, this.embeddings, scopeId, input);
+        const record = await writeFactRow(executor, scopeId, input, prepared);
         if (input.supersedes !== undefined) {
           await markSuperseded(executor, scopeId, input.supersedes, record.id);
         }
@@ -113,6 +119,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   async update(scopeId: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord> {
+    const prepared = await prepareEmbedding(this.embeddings, input.text);
     return await orgTransactions().runInTransaction(
       scopeId.orgId,
       async () => {
@@ -131,7 +138,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
           .where('id', '=', row.id)
           .where('org_id', '=', scopeId.orgId)
           .execute();
-        const embedding = await writeEmbedding(scopeId, this.embeddings, row.id, input.text);
+        const embedding = await applyEmbedding(scopeId, row.id, prepared);
         return {
           ...toMemoryRecord(row),
           text: input.text,
@@ -182,6 +189,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   async merge(scopeId: MemoryScopeId, input: SemanticMergeInput): Promise<SemanticMergeResult> {
+    const prepared = await prepareEmbedding(this.embeddings, input.text);
     return await orgTransactions().runInTransaction(
       scopeId.orgId,
       async () => {
@@ -202,13 +210,18 @@ export class OrgSemanticPort implements SemanticMemoryPort {
         }
         const scope = rows[0]?.scope === 'long' ? 'long' : 'session';
         const threadId = scope === 'session' ? (rows[0]?.thread_id ?? scopeId.threadId) : undefined;
-        const record = await writeFactRow(executor, this.embeddings, scopeId, {
-          scope,
-          text: input.text,
-          key: input.key,
-          threadId,
-          source: 'agent',
-        });
+        const record = await writeFactRow(
+          executor,
+          scopeId,
+          {
+            scope,
+            text: input.text,
+            key: input.key,
+            threadId,
+            source: 'agent',
+          },
+          prepared,
+        );
         const superseded = await markSuperseded(executor, scopeId, ids, record.id);
         return { record, superseded, not_found: notFound };
       },

@@ -7,10 +7,9 @@ import type {
 } from 'harnesys';
 import { memoryEmbeddingState } from 'harnesys';
 import type { ExpressionBuilder, Selectable } from 'kysely';
-import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
 import type { OrgExecutor } from '../../org-sqlite/org-executor.ts';
 import type { MemoryFactsTable, OrgDB } from '../../persistence/schema/org-db.ts';
-import { writeEmbedding } from './org-semantic-embedding.ts';
+import { applyEmbedding, type PreparedEmbedding } from './org-semantic-embedding.ts';
 import { toMemoryRecord } from './org-semantic-rows.ts';
 
 export type MemoryFactRow = Selectable<MemoryFactsTable>;
@@ -81,9 +80,9 @@ export async function findKeyedRow(
 
 export async function writeFactRow(
   executor: OrgExecutor,
-  embeddings: EmbeddingsPort | undefined,
   scopeId: MemoryScopeId,
   input: SemanticUpsertInput,
+  preparedEmbedding: PreparedEmbedding,
 ): Promise<MemoryRecord> {
   const now = new Date().toISOString();
   if (input.key !== undefined) {
@@ -103,7 +102,7 @@ export async function writeFactRow(
         .where('id', '=', existing.id)
         .where('org_id', '=', scopeId.orgId)
         .execute();
-      const embedding = await writeEmbedding(scopeId, embeddings, existing.id, input.text);
+      const embedding = await applyEmbedding(scopeId, existing.id, preparedEmbedding);
       return {
         ...toMemoryRecord(existing),
         text: input.text,
@@ -139,7 +138,7 @@ export async function writeFactRow(
       embed_error: null,
     })
     .execute();
-  const embedding = await writeEmbedding(scopeId, embeddings, id, input.text);
+  const embedding = await applyEmbedding(scopeId, id, preparedEmbedding);
   return {
     id,
     scope: input.scope,

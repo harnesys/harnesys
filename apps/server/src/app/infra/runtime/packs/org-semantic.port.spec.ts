@@ -3,6 +3,7 @@ import type { MemoryScopeId, SemanticProjectInput, SemanticProjectQueryInput } f
 import type { EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
 import {
   bindOrgTransactions,
+  orgTransactions,
   unbindOrgTransactions,
 } from '../../../domain/persistence/transaction-context.ts';
 import { decodeEmbedding } from '../../knowledge/embedding-vec.ts';
@@ -258,6 +259,44 @@ describe('OrgSemanticPort', () => {
       expect(row?.embedding_model).toBe('fake-embed');
       expect(decodeEmbedding(row?.embedding)).toEqual([1, 0, 0]);
     } finally {
+      close();
+    }
+  });
+
+  test('upsert releases org transaction while embedding is pending', async () => {
+    let releaseEmbed: () => void = () => {};
+    let markEmbedStarted: () => void = () => {};
+    const embedGate = new Promise<void>((resolve) => {
+      releaseEmbed = resolve;
+    });
+    const embedStarted = new Promise<void>((resolve) => {
+      markEmbedStarted = resolve;
+    });
+    const embeddings: EmbeddingsPort = {
+      available: () => Promise.resolve(true),
+      resolvedModel: () => Promise.resolve({ provider: 'fake', model: 'fake-embed' }),
+      configuredModelRef: () => ({ provider: 'fake', model: 'fake-embed' }),
+      async embed(texts) {
+        markEmbedStarted();
+        await embedGate;
+        return texts.map(() => [1, 0, 0]);
+      },
+    };
+    const { port, close } = setup(embeddings);
+    try {
+      const pending = port.upsert(SCOPE, { scope: 'long', text: 'slow fact', source: 'agent' });
+      await embedStarted;
+      const concurrent = orgTransactions().runInTransaction(SCOPE.orgId, async () => 'ok');
+      const outcome = await Promise.race([
+        concurrent.then(() => 'free'),
+        new Promise<string>((resolve) => setTimeout(() => resolve('blocked'), 100)),
+      ]);
+      releaseEmbed();
+      const [saved] = await Promise.all([pending, concurrent]);
+      expect(outcome).toBe('free');
+      expect(saved.embeddingModel).toBe('fake-embed');
+    } finally {
+      releaseEmbed();
       close();
     }
   });

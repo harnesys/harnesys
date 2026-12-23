@@ -100,41 +100,52 @@ export async function searchForQuery(
   return scored.slice(0, input.topK).map((entry) => entry.row);
 }
 
-export async function writeEmbedding(
-  scopeId: MemoryScopeId,
+export type PreparedEmbedding =
+  | { readonly kind: 'none' }
+  | { readonly kind: 'vector'; readonly vector: number[]; readonly model: string }
+  | { readonly kind: 'error'; readonly error: unknown };
+
+export async function prepareEmbedding(
   embeddings: EmbeddingsPort | undefined,
-  id: string,
   text: string,
-): Promise<EmbeddingWriteResult> {
+): Promise<PreparedEmbedding> {
   const model = await embedModel(embeddings);
   if (model === undefined || embeddings === undefined) {
-    return { embeddingModel: null, embeddingError: null };
+    return { kind: 'none' };
   }
   try {
-    const [vec] = await embeddings.embed([text]);
-    const writer = () => writeExecutorFor(scopeId.orgId);
-    if (vec === undefined) {
-      return {
-        embeddingModel: null,
-        embeddingError: await storeEmbeddingFailure(
-          writer(),
-          scopeId,
-          id,
-          new Error('no embedding returned'),
-        ),
-      };
+    const [vector] = await embeddings.embed([text]);
+    if (vector === undefined) {
+      return { kind: 'error', error: new Error('no embedding returned') };
     }
-    await storeEmbedding(writer(), scopeId, id, vec, model);
-    return { embeddingModel: model, embeddingError: null };
+    return { kind: 'vector', vector, model };
+  } catch (error) {
+    return { kind: 'error', error };
+  }
+}
+
+export async function applyEmbedding(
+  scopeId: MemoryScopeId,
+  id: string,
+  prepared: PreparedEmbedding,
+): Promise<EmbeddingWriteResult> {
+  if (prepared.kind === 'none') {
+    return { embeddingModel: null, embeddingError: null };
+  }
+  const writer = () => writeExecutorFor(scopeId.orgId);
+  if (prepared.kind === 'error') {
+    return {
+      embeddingModel: null,
+      embeddingError: await storeEmbeddingFailure(writer(), scopeId, id, prepared.error),
+    };
+  }
+  try {
+    await storeEmbedding(writer(), scopeId, id, prepared.vector, prepared.model);
+    return { embeddingModel: prepared.model, embeddingError: null };
   } catch (error) {
     return {
       embeddingModel: null,
-      embeddingError: await storeEmbeddingFailure(
-        writeExecutorFor(scopeId.orgId),
-        scopeId,
-        id,
-        error,
-      ),
+      embeddingError: await storeEmbeddingFailure(writer(), scopeId, id, error),
     };
   }
 }
