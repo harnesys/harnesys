@@ -1,4 +1,5 @@
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { attachmentPlaceholder } from '@/shared/lib/thread-attachment-link';
 import { inlineEntityKind, inlineEntityText, isInlineEntityNode } from './inline-entity-node';
 export interface ComposerPayload {
   text: string;
@@ -41,8 +42,12 @@ function appendInlineEntity(child: ProseMirrorNode, text: string, state: Seriali
   }
   if (kind === 'file') {
     const token = (child.attrs.token as string | undefined) ?? '';
-    if (token.length > 0 && !state.attachments.includes(token)) {
-      state.attachments.push(token);
+    if (token.length > 0) {
+      if (!state.attachments.includes(token)) {
+        state.attachments.push(token);
+      }
+      const gap = text.length > 0 && !text.endsWith(' ') ? ' ' : '';
+      return `${text}${gap}${attachmentPlaceholder(token, ref)} `;
     }
   }
   const gap = text.length > 0 && !text.endsWith(' ') ? ' ' : '';

@@ -3,12 +3,12 @@ import { ApiError } from '@/shared/api';
 import { toast } from '@/shared/ui/toast';
 import type { ComposerPayload } from './composer-doc';
 import type { ComposerMode } from './composer-mode';
-import { uploadAndSend } from './composer-send';
+import { type UploadAndSendItem, uploadAndSend } from './composer-send';
 import { runSlashCommand } from './run-slash-command';
 import type { SlashCommand } from './slash-commands';
 export interface ComposerSubmitOptions {
   payload: ComposerPayload;
-  files: File[];
+  files: UploadAndSendItem[];
   threadId: string;
   quote?: MessageQuote;
   mode: ComposerMode;

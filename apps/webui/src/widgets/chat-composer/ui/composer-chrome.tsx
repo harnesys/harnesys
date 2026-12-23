@@ -60,7 +60,7 @@ export function ComposerShortcutsHint({ newline = true }: { newline?: boolean } 
 export function consumeComposerPaste(
   event: ClipboardEvent,
   pendingNames: string[],
-  addFiles: (files: File[]) => void,
+  addFiles: (files: File[], pastedText?: File) => void,
 ): void {
   const files = filesFromClipboard(event.clipboardData);
   const pasted = fileFromPastedText(event.clipboardData.getData('text/plain'), pendingNames);
@@ -68,7 +68,7 @@ export function consumeComposerPaste(
     return;
   }
   event.preventDefault();
-  addFiles(pasted ? [...files, pasted] : files);
+  addFiles(pasted ? [...files, pasted] : files, pasted);
 }
 
 export function composerPasteIsHandled(data: DataTransfer, pendingNames: string[]): boolean {

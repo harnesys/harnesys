@@ -24,7 +24,7 @@ export function inlineEntityText(kind: EntityKind, ref: string, href: string): s
     if (href.length === 0) {
       return ref;
     }
-    return `[${refBasename(ref)}](${href})`;
+    return `[${escapeLinkLabel(refBasename(ref))}](${href})`;
   }
   if (href.length === 0) {
     return ref;
@@ -33,6 +33,9 @@ export function inlineEntityText(kind: EntityKind, ref: string, href: string): s
 }
 function refBasename(ref: string): string {
   return ref.slice(ref.lastIndexOf('/') + 1);
+}
+function escapeLinkLabel(label: string): string {
+  return label.replace(/([\\[\]])/g, '\\$1');
 }
 export const InlineEntityNode = Node.create<InlineEntityAttrs>({
   name: INLINE_ENTITY_TYPE,

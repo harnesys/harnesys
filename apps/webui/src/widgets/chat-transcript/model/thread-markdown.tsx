@@ -4,10 +4,11 @@ import { type ComponentProps, type ComponentType, type ReactNode, useMemo } from
 import type { Components } from 'react-markdown';
 import { AgentRefAvatar } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
-import { useFileLinkComponents } from '@/features/ide';
+import { openFile, useFileLinkComponents } from '@/features/ide';
 import { useUserColor } from '@/shared/api/members';
 import { parseEntityHref } from '@/shared/lib/entity-ref-link';
 import { markMentions, mentionHandle, mentionSlugOf } from '@/shared/lib/markdown-mentions';
+import { parseThreadAttachmentHref } from '@/shared/lib/thread-attachment-link';
 import { cn } from '@/shared/lib/utils';
 import { EntityChip } from '@/shared/ui/entity-chip';
 import { Markdown } from '@/shared/ui/markdown';
@@ -60,6 +61,28 @@ export function useThreadMarkdownComponents(threadId?: string): Components {
               label={entityLabel(props.children)}
               title={`${entity.kind} id: ${entity.id}`}
             />
+          );
+        }
+        const attachment = parseThreadAttachmentHref(props.href);
+        if (attachment) {
+          const label = entityLabel(props.children);
+          return (
+            <button
+              type="button"
+              className="cursor-pointer text-left"
+              title={label}
+              onClick={() =>
+                openFile({
+                  source: 'thread-attachment',
+                  threadId: attachment.threadId,
+                  attachmentId: attachment.attachmentId,
+                  name: label,
+                  mediaType: '',
+                })
+              }
+            >
+              <EntityChip kind="file" label={label} title={label} />
+            </button>
           );
         }
         const slug = mentionSlugOf(props.href);

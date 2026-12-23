@@ -2,12 +2,20 @@ import type { MessageQuote } from '@harnesys/contracts';
 import type { ThreadAttachment } from '@harnesys/studio-shared';
 import { sendMessage } from '@/features/send-message';
 import { uploadThreadAttachment } from '@/shared/api';
+import {
+  resolveAttachmentPlaceholders,
+  threadAttachmentMarkdownLink,
+} from '@/shared/lib/thread-attachment-link';
 import type { ComposerMode } from './composer-mode';
+export interface UploadAndSendItem {
+  token: string;
+  file: File;
+}
 export interface UploadAndSendOptions {
   threadId: string;
   content: string;
   quote?: MessageQuote;
-  files: File[];
+  files: UploadAndSendItem[];
   mode: ComposerMode;
   skills: string[];
   mentionedActorIds: string[];
@@ -16,12 +24,21 @@ export interface UploadAndSendOptions {
 export async function uploadAndSend(options: UploadAndSendOptions): Promise<void> {
   const { threadId, content, quote, files, mode, skills, mentionedActorIds, onFailure } = options;
   const uploaded: ThreadAttachment[] = [];
-  for (const file of files) {
-    uploaded.push(await uploadThreadAttachment(threadId, file));
+  const uploadedByToken = new Map<string, ThreadAttachment>();
+  for (const item of files) {
+    const attachment = await uploadThreadAttachment(threadId, item.file);
+    uploaded.push(attachment);
+    uploadedByToken.set(item.token, attachment);
   }
+  const resolvedContent = resolveAttachmentPlaceholders(content, (token, label) => {
+    const attachment = uploadedByToken.get(token);
+    return attachment
+      ? threadAttachmentMarkdownLink(attachment.name || label, threadId, attachment.id)
+      : null;
+  });
   await sendMessage({
     threadId,
-    content,
+    content: resolvedContent,
     quote,
     attachments: uploaded,
     mode,

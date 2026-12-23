@@ -34,7 +34,7 @@ export function submitEditorComposer({
   };
   const files = payload.attachments.flatMap((token) => {
     const file = getPendingFile(token);
-    return file ? [file] : [];
+    return file ? [{ token, file }] : [];
   });
   submitComposer({
     payload,

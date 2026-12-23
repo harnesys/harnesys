@@ -31,6 +31,12 @@ describe('inline entity text for the agent', () => {
     expect(inlineEntityText('board', 'Roadmap', '')).toBe('Roadmap');
   });
 
+  test('a file chip with an uploaded href becomes a markdown link', () => {
+    expect(inlineEntityText('file', 'src/Pasted [text].txt', 'thread-attachment:t:1')).toBe(
+      '[Pasted \\[text\\].txt](thread-attachment:t:1)',
+    );
+  });
+
   test('skill chip stays a bare name', () => {
     expect(inlineEntityText('skill', 'plan', '')).toBe('plan');
   });

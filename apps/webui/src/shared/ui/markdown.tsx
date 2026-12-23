@@ -23,7 +23,7 @@ const STREAM_REMARK: PluggableList = [remarkGfm];
 const FULL_REMARK: PluggableList = [remarkGfm, remarkMath];
 const STREAM_REHYPE: PluggableList = [];
 const FULL_REHYPE: PluggableList = [rehypeKatex];
-const APP_LINK_SCHEMES = ['entity:', 'mention:'];
+const APP_LINK_SCHEMES = ['entity:', 'mention:', 'thread-attachment:'];
 
 function markdownUrlTransform(url: string): string {
   return APP_LINK_SCHEMES.some((scheme) => url.startsWith(scheme)) ? url : defaultUrlTransform(url);
