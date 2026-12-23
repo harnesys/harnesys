@@ -13,6 +13,8 @@ interface CapabilityAccumulator {
   tools: Set<string>;
   subflowWorkflowIds: Set<string>;
   usesScripts: boolean;
+  usesHttp: boolean;
+  usesTools: boolean;
   usesIssueOps: boolean;
   usesNotify: boolean;
   usesHuman: boolean;
@@ -45,6 +47,13 @@ function recordNode(acc: CapabilityAccumulator, node: WorkflowNode): void {
       acc.usesScripts = true;
       acc.usesWorktrees = acc.usesWorktrees || usesWorktree(node.workspace);
       break;
+    case 'http':
+      acc.usesHttp = true;
+      break;
+    case 'tool':
+      acc.usesTools = true;
+      acc.tools.add(node.name);
+      break;
     case 'foreach':
       acc.usesWorktrees = acc.usesWorktrees || usesWorktree(node.workspace);
       break;
@@ -71,6 +80,8 @@ function emptyAccumulator(): CapabilityAccumulator {
     tools: new Set(),
     subflowWorkflowIds: new Set(),
     usesScripts: false,
+    usesHttp: false,
+    usesTools: false,
     usesIssueOps: false,
     usesNotify: false,
     usesHuman: false,
@@ -92,6 +103,8 @@ export function deriveWorkflowCapabilities(spec: WorkflowSpec): WorkflowCapabili
       })),
     tools: [...acc.tools].sort(),
     usesScripts: acc.usesScripts,
+    usesHttp: acc.usesHttp,
+    usesTools: acc.usesTools,
     usesIssueOps: acc.usesIssueOps,
     usesNotify: acc.usesNotify,
     usesHuman: acc.usesHuman,

@@ -255,6 +255,44 @@ values are ordinary non-secret data and are not redacted. A missing/empty key is
 and fails the step with `vault_secret_missing` before execution; never put secret literals in a
 spec.
 
+### `http`
+Typed REST/webhook effect: `method` (`GET` default | `POST` | `PUT` | `PATCH` | `DELETE` | `HEAD`),
+`url` (template), `headers?` (header name → value template), `query?` (name → string/number/boolean
+template), `body?` (JSON value rendered recursively; sent only for non-`GET`/`HEAD`), `auth?`
+(Vault secret ref), `outputSchema?`. Templates render first, then Vault references resolve.
+`auth` accepts `"secret:NAME"` / `"${secret:NAME}"` (Bearer by default) or
+`{ "ref": "secret:NAME", "scheme": "bearer" | "basic" | "header", "header"?, "username"? }`.
+Secrets may appear only as Vault references in `auth`, `headers`, `query`, `body` and `url` —
+sensitive headers and secret-named keys (`authorization`, `token`, `api_key`, `password`, ...)
+reject literals with `secret_literal_forbidden`. Requests use the platform egress guard (https only,
+private/loopback addresses blocked — this is a platform gate, not a tool grant) and an 8 MiB
+response cap; network/transport failures are `http_failed`, timeouts `http_timeout`, missing Vault
+keys `vault_secret_missing`. Non-2xx responses fail the step (`http_failed` with `details.status`,
+`bodyPreview` capped at 2000 chars and `bodyTruncated`) so retries/`error` edges apply; output is
+`{ status, ok, headers, body }` with `body` parsed as JSON when the response is JSON, else text/null.
+Sensitive response headers (`set-cookie`, `authorization`, `x-api-key`, ...) are masked as
+`[redacted]`; error details never include full response headers or body. `outputSchema` validates
+that output object; a mismatch fails with `http_invalid_output` (failure kind `invalid-output`,
+retryable via `retryOn: ["invalid-output"]`). Vault secret values are redacted from output, errors
+and events. Preflight warns on missing Vault keys (`vault_secret_missing`, severity `error`).
+`body` declared on `GET`/`HEAD` is ignored at runtime and produces the `http_body_ignored` warning.
+
+### `tool`
+Typed direct MCP/pack tool call without an LLM: `name` (registered MCP/pack tool name), `input`
+(JSON value rendered recursively; Vault refs allowed), `outputSchema?`. It runs with the initiating
+agent's effective tool scope (packs, mode, tool allowlist, disallowed tools and permissions), plus
+the workflow step policy: `ask_user`/`map`/`wait` and `workflow_*` are forbidden (`tool_not_allowed`),
+and a non-agent initiator (user, schedule, webhook) cannot run tool steps (`permission_denied`). A
+tool not granted/enabled for the initiator fails `tool_not_found` with `details.available` (first 20
+granted names, `availableTotal`, hint) and an interactive permission ask fails `permission_denied`
+(workflow tool steps have no approval channel; pre-approve via the agent's permissions or durable
+rules). Vault refs are allowed in `input`; secret-named keys (including sensitive headers) reject
+literals with `secret_literal_forbidden`. Input validation and tool gates are enforced; timeout
+`timeoutMs` (default 30000). Failures are `tool_failed`, timeouts `tool_timeout`, missing Vault keys
+`vault_secret_missing`; an `outputSchema` mismatch is `tool_invalid_output` (failure kind
+`invalid-output`, retryable via `retryOn: ["invalid-output"]`). Output is the tool result; secret
+values from Vault refs are redacted. Preflight warns on missing Vault keys.
+
 ### `transform`
 `code` (JS function body, 1..100k), `when?` (expression), `seed?` (int), `inputSchema?`,
 `outputSchema?`, `limits?` (`timeoutMs` default 5000 max 60000, `memoryMb` default 64 max 512,
@@ -400,7 +438,8 @@ Specs are strict: unknown fields on the spec, meta, graph, edges, phases, budget
 rejected (`unknown_field`, with a did-you-mean suggestion when close to a contract field).
 
 - **Templates** (`{{ ... }}`) are data-only substitution, checked statically. Allowed inside:
-  `agent.prompt`, `script.command/args/env/cwd`, `subflow.inputs`, `human.title/prompt`, `notify.title/text`,
+  `agent.prompt`, `script.command/args/env/cwd`, `http.url/headers/query/body`, `tool.input`,
+  `subflow.inputs`, `human.title/prompt`, `notify.title/text`,
   `note.text`, `fail.message`, `fail.details`, `end.output`, `issueOp.input`, `decision.state` (string or recursive
   JSON values), `decision.images`, and decision question `instructions`/criteria descriptions
   (choice option keys are static). A whole-value template
@@ -446,20 +485,22 @@ success only; warnings are reported in the result). `merge` is not part of the i
 ## Capabilities and effects
 
 Compiled capabilities (`WorkflowVersion.capabilities`) collect `agents: [{ agentId, nodeIds }]`,
-`tools`, `usesScripts`, `usesIssueOps`, `usesNotify`, `usesHuman`, `usesWorktrees`, `usesSubflows`,
-`subflowWorkflowIds`. Preflight (`preflightWorkflow`) estimates steps/agent calls/cost ranges from
+`tools`, `usesScripts`, `usesHttp`, `usesTools`, `usesIssueOps`, `usesNotify`, `usesHuman`,
+`usesWorktrees`, `usesSubflows`, `subflowWorkflowIds`. Preflight (`preflightWorkflow`) estimates steps/agent calls/cost ranges from
 the spec + inputs (including decision steps inside `foreach`/`loop`/`parallel` and subflows expanded
 recursively), lists agents/scripts, and warns about dynamic/large fan-out, unknown cost (`cost_estimate_unknown`,
 including decision steps whose token usage is not statically known — expected for decision
 nodes; post-hoc cost comes from provider-reported cost or org model pricing fallback), the default
-decision model (`decision_model_default`), missing script Vault keys (`vault_secret_missing`,
+decision model (`decision_model_default`), missing script/http/tool Vault keys (`vault_secret_missing`,
 severity `error`), invalid inputs and limit overflow. Runs with decision, agent or script steps
 (including inside subflows) or estimated steps > 50 (default `confirmationStepThreshold`, e.g. a
 dynamic foreach with high `maxItems` estimates a range crossing the threshold) require
 confirmation (`confirmationRequired`); deterministic workflows under the threshold do not.
-Effect nodes: `agent`, `script`, `issueOp`, `notify`; a
-failure with unknown effect outcome becomes `indeterminate` and requires an explicit retry with an
-idempotency key. Each new attempt without an explicit `idempotencyKey` gets a deterministic key
+`http`, `tool`, `issueOp` and `notify` are deterministic, zero-cost effect nodes, so they do not by
+themselves trigger `confirmationRequired`; add a `human` gate before side-effecting HTTP/webhook or
+tool steps when approval is required. Effect nodes: `agent`, `script`, `http`, `tool`, `issueOp`,
+`notify`; a failure with unknown effect outcome becomes `indeterminate` and requires an explicit
+retry with an idempotency key. Each new attempt without an explicit `idempotencyKey` gets a deterministic key
 `wf:<hash(runId:pathKey:attempt)>`; a retry (attempt 2) without an explicit key is a new attempt
 with a new key (no dedupe with attempt 1), so pass the same `idempotencyKey` to repeat an effect
 with dedupe; for `indeterminate` an explicit key is required. `decision` is not an effect node and

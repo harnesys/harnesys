@@ -42,6 +42,44 @@ describe('pack catalog', () => {
     expect(names).toEqual(['web_search', 'fetch', 'browser_open', 'browser_snapshot']);
     expect(entry?.skills).toContain('browser');
   });
+
+  test('catalog carries created tool input and output schemas', () => {
+    const inputSchema = {
+      type: 'object',
+      properties: { query: { type: 'string' } },
+      required: ['query'],
+    };
+    const outputSchema = { type: 'object', properties: { ok: { type: 'boolean' } } };
+    const registration: PackRegistration = registerPack(
+      definePack({
+        name: 'schema_pack',
+        version: '1.0.0',
+        description: 'tools with schemas',
+        meta: {
+          tools: [{ name: 'typed_tool', description: 'typed' }],
+          skills: [],
+          hasSettings: false,
+        },
+        create: () => ({
+          tools: [
+            {
+              name: 'typed_tool',
+              description: 'typed',
+              input: inputSchema,
+              outputSchema,
+              execute: () => ({ ok: true }),
+            },
+          ],
+        }),
+      }),
+    );
+    const entry = packCatalog([registration])[0];
+    expect(entry?.tools[0]).toMatchObject({
+      name: 'typed_tool',
+      inputSchema,
+      outputSchema,
+    });
+  });
 });
 
 function fsRegistry(names: string[]): SkillRegistry {

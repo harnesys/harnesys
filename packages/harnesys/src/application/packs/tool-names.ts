@@ -11,6 +11,8 @@ export interface PackCatalogEntry {
   tools: Array<{
     name: string;
     description: string;
+    inputSchema?: Record<string, unknown>;
+    outputSchema?: Record<string, unknown>;
   }>;
   skills: string[];
 }
@@ -46,13 +48,13 @@ export function packCatalog(registrations: PackRegistration[]): PackCatalogEntry
       skills: r.pack.meta.skills,
     }));
 }
-function catalogTools(r: PackRegistration): Array<{
-  name: string;
-  description: string;
-}> {
-  if (r.pack.meta.tools.length > 0) {
-    return r.pack.meta.tools.map((t) => ({ name: t.name, description: t.description }));
-  }
+function createdToolSchemas(
+  r: PackRegistration,
+): Map<string, { input?: Record<string, unknown>; output?: Record<string, unknown> }> {
+  const schemas = new Map<
+    string,
+    { input?: Record<string, unknown>; output?: Record<string, unknown> }
+  >();
   try {
     const out = r.pack.create({
       ports: (r.ports ?? {}) as Record<string, unknown>,
@@ -64,8 +66,46 @@ function catalogTools(r: PackRegistration): Array<{
         threadId: '_',
       },
     });
-    return (out.tools ?? []).map((t) => ({ name: t.name, description: t.description }));
+    for (const tool of out.tools ?? []) {
+      schemas.set(tool.name, {
+        ...(tool.input !== null && typeof tool.input === 'object' && !Array.isArray(tool.input)
+          ? { input: tool.input as Record<string, unknown> }
+          : {}),
+        ...(tool.outputSchema !== null &&
+        typeof tool.outputSchema === 'object' &&
+        !Array.isArray(tool.outputSchema)
+          ? { output: tool.outputSchema as Record<string, unknown> }
+          : {}),
+      });
+    }
   } catch {
-    return [];
+    return schemas;
   }
+  return schemas;
+}
+
+function catalogTools(r: PackRegistration): Array<{
+  name: string;
+  description: string;
+  inputSchema?: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
+}> {
+  const created = createdToolSchemas(r);
+  if (r.pack.meta.tools.length > 0) {
+    return r.pack.meta.tools.map((t) => {
+      const schema = created.get(t.name);
+      return {
+        name: t.name,
+        description: t.description,
+        ...(schema?.input === undefined ? {} : { inputSchema: schema.input }),
+        ...(schema?.output === undefined ? {} : { outputSchema: schema.output }),
+      };
+    });
+  }
+  return [...created.entries()].map(([name, schema]) => ({
+    name,
+    description: r.pack.meta.tools.find((tool) => tool.name === name)?.description ?? name,
+    ...(schema.input === undefined ? {} : { inputSchema: schema.input }),
+    ...(schema.output === undefined ? {} : { outputSchema: schema.output }),
+  }));
 }

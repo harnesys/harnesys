@@ -220,6 +220,17 @@ function dataFacts(node: WorkflowNode): Array<InspectorFact | null> | null {
         node.when === undefined ? null : { label: 'When', value: node.when, mono: true },
         jsonFact('Limits', node.limits),
       ];
+    case 'http':
+      return [
+        { label: 'Method', value: node.method, mono: true },
+        { label: 'URL', value: node.url, mono: true },
+        jsonFact('Headers', node.headers),
+        jsonFact('Query', node.query),
+        jsonFact('Body', node.body),
+        jsonFact('Auth', node.auth),
+      ];
+    case 'tool':
+      return [{ label: 'Tool', value: node.name, mono: true }, jsonFact('Input', node.input)];
     case 'issueOp':
       return [
         { label: 'Operation', value: node.operation, mono: true },

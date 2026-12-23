@@ -76,6 +76,19 @@ export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionCo
       return node.input !== undefined
         ? renderTemplatesDeep(node.input, context)
         : contextSnapshot(context, node.id);
+    case 'http':
+      return {
+        method: node.method,
+        url: renderTemplate(node.url, context),
+        ...(node.headers === undefined
+          ? {}
+          : { headers: renderTemplatesDeep(node.headers, context) }),
+        ...(node.query === undefined ? {} : { query: renderTemplatesDeep(node.query, context) }),
+        ...(node.body === undefined ? {} : { body: renderTemplatesDeep(node.body, context) }),
+        ...(node.auth === undefined ? {} : { auth: node.auth }),
+      };
+    case 'tool':
+      return { name: node.name, input: renderTemplatesDeep(node.input, context) };
     case 'transform':
     case 'branch':
     case 'human':

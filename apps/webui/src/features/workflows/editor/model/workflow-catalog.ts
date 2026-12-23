@@ -39,6 +39,12 @@ export const WORKFLOW_NODE_CATALOG: readonly WorkflowNodeTypeInfo[] = [
   },
   { type: 'script', group: 'steps', description: 'Run a shell command in the workspace.' },
   { type: 'transform', group: 'steps', description: 'Pure sandboxed JS transformation.' },
+  {
+    type: 'http',
+    group: 'steps',
+    description: 'Call a REST endpoint or webhook with Vault-backed auth.',
+  },
+  { type: 'tool', group: 'steps', description: 'Call an MCP or pack tool directly.' },
   { type: 'human', group: 'steps', description: 'Wait for a person: approval, form or question.' },
   { type: 'wait', group: 'steps', description: 'Wait for a timer or platform event.' },
   {
@@ -140,6 +146,10 @@ export function defaultWorkflowNode(
       };
     case 'transform':
       return { id, type: 'transform', code: 'return input;' };
+    case 'http':
+      return { id, type: 'http', method: 'GET', url: 'https://example.com' };
+    case 'tool':
+      return { id, type: 'tool', name: 'tool_name', input: {} };
     case 'branch':
       return {
         id,

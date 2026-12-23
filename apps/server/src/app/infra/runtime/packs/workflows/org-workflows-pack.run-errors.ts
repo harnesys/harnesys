@@ -27,7 +27,7 @@ function firstWarningCode(warnings: unknown): string | undefined {
 
 function preflightWarningCode(warningCode: string | undefined): string {
   if (warningCode === undefined) {
-    return 'workflow_validation_failed';
+    return 'validation_error';
   }
   if (
     warningCode.startsWith('limit_') ||
@@ -45,11 +45,11 @@ function preflightWarningCode(warningCode: string | undefined): string {
   if (warningCode === 'foreach_items_exceed_max') {
     return 'limit_max_items';
   }
-  return 'workflow_validation_failed';
+  return 'validation_error';
 }
 
 function preflightActionFor(code: string): string {
-  if (code === 'workflow_validation_failed') {
+  if (code === 'validation_error') {
     return 'Fix the issues named in the preflight warnings, then retry workflow_run.';
   }
   if (code === 'workspace_unavailable' || code === 'agent_not_found') {

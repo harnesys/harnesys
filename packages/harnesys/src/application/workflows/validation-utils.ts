@@ -67,7 +67,10 @@ export function schemaInvalidActionFor(path: readonly (string | number)[], messa
     typeof path[path.length - 2] === 'number' &&
     path[path.length - 3] === 'nodes'
   ) {
-    return 'Set node.type to one of: start, end, agent, decision, script, transform, branch, parallel, foreach, loop, subflow, human, wait, issueOp, notify, note, fail.';
+    return 'Set node.type to one of: start, end, agent, decision, script, transform, http, tool, branch, parallel, foreach, loop, subflow, human, wait, issueOp, notify, note, fail.';
+  }
+  if (path.includes('auth')) {
+    return 'Use a Vault secret reference like {"auth":"secret:API_TOKEN"} (or "${secret:API_TOKEN}"); literal secrets are not allowed in workflow specs.';
   }
   if (joined.startsWith('graph.nodes.')) {
     const field = last === undefined ? 'node' : String(last);
@@ -179,6 +182,16 @@ const VALIDATION_ISSUE_ACTIONS: Record<string, string> = {
     'Fix issueOp.input to match the operation schema: create/createMany need boardId + title; get/update/move/comment/attach/assign need issueId (wait needs issueId or issueIds[]); remove unknown fields and match field types.',
   env_key_reserved:
     'Rename or remove the HARNESYS_* env key; those variables are reserved by the harness.',
+  secret_literal_forbidden:
+    'Move the secret into the Vault and reference it as secret:NAME or ${secret:NAME} in auth/url/headers/query/body or tool.input.',
+  http_invalid_url:
+    'Set http.url to an absolute URL; static URLs must be valid and use http or https.',
+  http_body_ignored:
+    'Remove http.body or switch http.method to POST, PUT, PATCH or DELETE; GET/HEAD requests do not send a body.',
+  tool_not_allowed:
+    'Workflow tool steps cannot call workflow_* or interactive tools (ask_user, map, wait); pick a concrete MCP or pack tool.',
+  limit_http_headers: 'Reduce http.headers to 100 entries or fewer.',
+  limit_http_query: 'Reduce http.query to 100 parameters or fewer.',
   locked_node_changed:
     'Keep started/settled nodes unchanged; start a new run to change their logic.',
   locked_edge_changed:

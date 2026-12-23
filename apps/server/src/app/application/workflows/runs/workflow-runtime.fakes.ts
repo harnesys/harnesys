@@ -9,6 +9,7 @@ import type {
 
 export { FakeAgents } from './workflow-runtime.agent-fakes.ts';
 export { expressionsForTests } from './workflow-runtime.expression.ts';
+export { FakeHttpExecutor, FakeToolExecutor } from './workflow-runtime.integration-fakes.ts';
 export {
   agentState,
   defaultDecisionOutput,

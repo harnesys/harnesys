@@ -10,6 +10,8 @@ export interface DnsEntry {
 export interface AddonEgressOptions {
   /** The org grant explicitly admits plain http and private/internal network addresses. */
   allowHttp?: boolean;
+  /** Override the permission_denied detail when plain http is not allowed. */
+  insecureDetail?: string;
 }
 
 export function evaluateAddonEgress(
@@ -20,7 +22,9 @@ export function evaluateAddonEgress(
 ): void {
   if (url.protocol !== 'https:' && !options.allowHttp) {
     throw new AddonError('permission_denied', {
-      detail: 'only https URLs are allowed; grant http.fetch with allowHttp for insecure URLs',
+      detail:
+        options.insecureDetail ??
+        'only https URLs are allowed; grant http.fetch with allowHttp for insecure URLs',
     });
   }
   if (allowedHosts !== null && !hostCovered(url.hostname.toLowerCase(), allowedHosts)) {

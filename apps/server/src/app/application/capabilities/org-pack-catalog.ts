@@ -27,8 +27,16 @@ export function listOrgCatalogTools(registry: PackRegistryPort): Array<{
   name: string;
   description: string;
   group?: string;
+  inputSchema?: Record<string, unknown>;
+  outputSchema?: Record<string, unknown>;
 }> {
-  const tools: Array<{ name: string; description: string; group?: string }> = [];
+  const tools: Array<{
+    name: string;
+    description: string;
+    group?: string;
+    inputSchema?: Record<string, unknown>;
+    outputSchema?: Record<string, unknown>;
+  }> = [];
   const seen = new Set<string>();
   for (const pack of listOrgPackCatalog(registry)) {
     for (const tool of pack.tools) {
@@ -40,6 +48,8 @@ export function listOrgCatalogTools(registry: PackRegistryPort): Array<{
         name: tool.name,
         description: tool.description,
         group: pack.name,
+        ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
+        ...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema }),
       });
     }
   }

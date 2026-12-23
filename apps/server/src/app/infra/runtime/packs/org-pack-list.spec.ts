@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { listOrgPackCatalog } from '../../../application/capabilities/org-pack-catalog.ts';
+import {
+  listOrgCatalogTools,
+  listOrgPackCatalog,
+} from '../../../application/capabilities/org-pack-catalog.ts';
 import { isHostWired, orgPackNames } from '../../../domain/runtime/org-pack-list.ts';
 import { CorePackRegistryAdapter } from './core-pack-registry.adapter.ts';
 import { wireOrgPackNames } from './wire-org-packs.ts';
@@ -11,6 +14,16 @@ describe('org pack single source', () => {
         .map((p) => p.name)
         .sort(),
     ).toEqual([...orgPackNames()].sort());
+  });
+  test('org tool catalog exposes input schemas for form generation', () => {
+    const tools = listOrgCatalogTools(new CorePackRegistryAdapter());
+    const readFile = tools.find((tool) => tool.name === 'read_file');
+    expect(readFile?.group).toBe('files');
+    expect(readFile?.inputSchema).toMatchObject({
+      type: 'object',
+      properties: { path: { type: 'string' } },
+    });
+    expect(tools.filter((tool) => tool.inputSchema !== undefined).length).toBeGreaterThan(50);
   });
   test('host wiring flags match runtime packs', () => {
     expect(

@@ -19,10 +19,12 @@ export class AiSdkMcpConnection implements McpConnection {
     const out: RawToolDescriptor[] = [];
     for (const item of listed.tools) {
       const description = typeof item.description === 'string' ? item.description : '';
+      const outputSchema = (item as { outputSchema?: unknown }).outputSchema;
       out.push({
         name: item.name,
         description,
         inputSchema: toInputSchema(item.inputSchema),
+        ...(isRecord(outputSchema) ? { outputSchema } : {}),
       });
     }
     return out;

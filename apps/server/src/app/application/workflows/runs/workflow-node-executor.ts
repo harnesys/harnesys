@@ -10,6 +10,10 @@ import type { SecretStorePort } from '../../../domain/secret/secret-store.port.t
 import type { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
 import type { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import type { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import type {
+  WorkflowHttpExecutorPort,
+  WorkflowToolExecutorPort,
+} from '../../../domain/workflow/run/workflow-integration.port.ts';
 import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import type { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
@@ -27,7 +31,9 @@ import { executeAgentAttempt } from './workflow-agent.handler.ts';
 import { type AgentHandlerDeps, agentPreAttempt } from './workflow-agent-admission.ts';
 import { type DecisionHandlerDeps, executeDecisionAttempt } from './workflow-decision.handler.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import { executeHttpAttempt } from './workflow-http.handler.ts';
 import { executeHumanAttempt, executeWaitAttempt } from './workflow-human-wait.handler.ts';
+import type { IntegrationHandlerDeps } from './workflow-integration.shared.ts';
 import type {
   AttemptContext,
   AttemptOutcome,
@@ -44,6 +50,7 @@ import {
 } from './workflow-script.handler.ts';
 import type { WorkflowStepLifecycle } from './workflow-step.lifecycle.ts';
 import { executeSubflowAttempt } from './workflow-subflow.handler.ts';
+import { executeToolAttempt } from './workflow-tool.handler.ts';
 import { executeBranchAttempt, executeTransformAttempt } from './workflow-transform.handler.ts';
 
 export interface WorkflowNodeExecutorDeps {
@@ -54,6 +61,8 @@ export interface WorkflowNodeExecutorDeps {
   agentSteps: WorkflowAgentStepPort;
   decisionSteps: WorkflowDecisionStepPort;
   scripts: WorkflowScriptExecutorPort;
+  http: WorkflowHttpExecutorPort;
+  tools: WorkflowToolExecutorPort;
   secrets: SecretStorePort;
   humanTasks: WorkflowHumanTaskRepositoryPort;
   humanTaskService: WorkflowHumanTaskService;
@@ -78,6 +87,7 @@ export class WorkflowNodeExecutor {
   private readonly agentDeps: AgentHandlerDeps;
   private readonly decisionDeps: DecisionHandlerDeps;
   private readonly scriptDeps: ScriptHandlerDeps;
+  private readonly integrationDeps: IntegrationHandlerDeps;
   private readonly actionDeps: ActionHandlerDeps;
 
   constructor(private readonly deps: WorkflowNodeExecutorDeps) {
@@ -94,6 +104,11 @@ export class WorkflowNodeExecutor {
       executor: deps.scripts,
       secrets: deps.secrets,
       ...(deps.workspaces === undefined ? {} : { workspaces: deps.workspaces }),
+    };
+    this.integrationDeps = {
+      http: deps.http,
+      tools: deps.tools,
+      secrets: deps.secrets,
     };
     this.actionDeps = {
       issueOperations: deps.issueOperations,
@@ -155,6 +170,10 @@ export class WorkflowNodeExecutor {
         return await executeDecisionAttempt(ctx, this.decisionDeps);
       case 'script':
         return await executeScriptAttempt(ctx, this.scriptDeps);
+      case 'http':
+        return await executeHttpAttempt(ctx, this.integrationDeps);
+      case 'tool':
+        return await executeToolAttempt(ctx, this.integrationDeps);
       case 'transform':
         return await executeTransformAttempt(ctx, { expressions: this.deps.expressions });
       case 'branch':

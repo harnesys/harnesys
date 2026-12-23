@@ -1,14 +1,19 @@
 import {
   type EndNode,
   type FailNode,
+  type HttpNode,
   type IssueOpNode,
   type NoteNode,
   type NotifyNode,
+  WORKFLOW_HTTP_METHODS,
   WORKFLOW_ISSUE_OP_KINDS,
+  type WorkflowHttpAuth,
+  type WorkflowHttpMethod,
+  type WorkflowHttpQuery,
   type WorkflowIssueOpKind,
   type WorkflowNotifyTarget,
 } from '@harnesys/contracts';
-import { JsonInspectorField } from './workflow-inspector-data-fields';
+import { JsonInspectorField, SchemaInspectorField } from './workflow-inspector-data-fields';
 import { SelectInspectorField, TextInspectorField } from './workflow-inspector-fields';
 
 export function IssueOpFields({
@@ -133,6 +138,104 @@ export function FailFields({
         label="Details"
         value={node.details ?? {}}
         onChange={(value) => onChange({ ...node, details: value })}
+      />
+    </div>
+  );
+}
+
+function authText(auth: WorkflowHttpAuth | undefined): string {
+  if (auth === undefined) {
+    return '';
+  }
+  if (typeof auth === 'string') {
+    return auth;
+  }
+  return JSON.stringify(auth);
+}
+
+export function HttpFields({
+  node,
+  onChange,
+}: {
+  node: HttpNode;
+  onChange: (node: HttpNode) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <SelectInspectorField
+        id="wf-node-http-method"
+        label="Method"
+        value={node.method}
+        items={WORKFLOW_HTTP_METHODS.map((method) => ({ value: method, label: method }))}
+        onChange={(value) => onChange({ ...node, method: value as WorkflowHttpMethod })}
+      />
+      <TextInspectorField
+        id="wf-node-http-url"
+        label="URL"
+        value={node.url}
+        mono
+        placeholder="https://api.example.com/v1/items/{{ inputs.id }}"
+        onChange={(value) => onChange({ ...node, url: value })}
+      />
+      <TextInspectorField
+        id="wf-node-http-auth"
+        label="Auth (Vault ref)"
+        value={authText(node.auth)}
+        mono
+        placeholder="secret:API_TOKEN"
+        description='Use "secret:NAME" for Bearer auth or { "ref": "secret:NAME", "scheme": "header", "header": "X-API-Key" }.'
+        onChange={(value) => {
+          const trimmed = value.trim();
+          if (trimmed.length === 0) {
+            const next = { ...node };
+            delete next.auth;
+            onChange(next);
+            return;
+          }
+          if (trimmed.startsWith('{')) {
+            try {
+              onChange({ ...node, auth: JSON.parse(trimmed) as WorkflowHttpAuth });
+              return;
+            } catch {
+              // Keep the raw text so the user can finish typing; validation reports the shape.
+            }
+          }
+          onChange({ ...node, auth: value });
+        }}
+      />
+      <JsonInspectorField
+        id="wf-node-http-headers"
+        label="Headers"
+        value={node.headers ?? {}}
+        onChange={(value) =>
+          onChange({
+            ...node,
+            headers: value as Record<string, string>,
+          })
+        }
+      />
+      <JsonInspectorField
+        id="wf-node-http-query"
+        label="Query"
+        value={node.query ?? {}}
+        onChange={(value) =>
+          onChange({
+            ...node,
+            query: value as WorkflowHttpQuery,
+          })
+        }
+      />
+      <JsonInspectorField
+        id="wf-node-http-body"
+        label="Body"
+        value={node.body ?? {}}
+        onChange={(value) => onChange({ ...node, body: value })}
+      />
+      <SchemaInspectorField
+        id="wf-node-http-output-schema"
+        label="Output schema"
+        value={node.outputSchema}
+        onChange={(value) => onChange({ ...node, outputSchema: value })}
       />
     </div>
   );

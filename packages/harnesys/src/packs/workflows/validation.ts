@@ -86,6 +86,16 @@ const ISSUE_ACTIONS: Record<string, string> = {
   schema_dialect: 'Remove $schema or use a draft 2020-12 dialect URI.',
   issue_op_input_invalid:
     'Fix issueOp.input to match the operation schema: create/createMany need boardId + title; get/update/move/comment/attach/assign need issueId (wait needs issueIds[]); remove unknown fields and match field types.',
+  secret_literal_forbidden:
+    'Move the secret into the Vault and reference it as secret:NAME or ${secret:NAME} in auth/url/headers/query/body or tool.input.',
+  http_invalid_url:
+    'Set http.url to an absolute URL; static URLs must be valid and use http or https.',
+  http_body_ignored:
+    'Remove http.body or switch http.method to POST, PUT, PATCH or DELETE; GET/HEAD requests do not send a body.',
+  tool_not_allowed:
+    'Workflow tool steps cannot call workflow_* or interactive tools (ask_user, map, wait); pick a concrete MCP or pack tool.',
+  limit_http_headers: 'Reduce http.headers to 100 entries or fewer.',
+  limit_http_query: 'Reduce http.query to 100 parameters or fewer.',
 };
 
 const SCHEMA_PREFIX_ACTION =

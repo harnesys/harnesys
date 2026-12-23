@@ -21,6 +21,10 @@ import { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-age
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import {
+  WorkflowHttpExecutorPort,
+  WorkflowToolExecutorPort,
+} from '../../../domain/workflow/run/workflow-integration.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import {
@@ -50,6 +54,8 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
       agentSteps: WorkflowAgentStepPort,
       decisionSteps: WorkflowDecisionStepPort,
       scripts: WorkflowScriptExecutorPort,
+      http: WorkflowHttpExecutorPort,
+      tools: WorkflowToolExecutorPort,
       secrets: SecretStorePort,
       humanTasks: WorkflowHumanTaskRepositoryPort,
       humanTaskService: WorkflowHumanTaskService,
@@ -68,6 +74,8 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         agentSteps,
         decisionSteps,
         scripts,
+        http,
+        tools,
         secrets,
         humanTasks,
         humanTaskService,
@@ -86,6 +94,8 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
       WorkflowAgentStepPort,
       WorkflowDecisionStepPort,
       WorkflowScriptExecutorPort,
+      WorkflowHttpExecutorPort,
+      WorkflowToolExecutorPort,
       SecretStorePort,
       WorkflowHumanTaskRepositoryPort,
       WorkflowHumanTaskService,

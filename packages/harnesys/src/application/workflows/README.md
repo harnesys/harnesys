@@ -6,7 +6,10 @@ transforms are evaluated outside CORE through `WorkflowExpressionPort`.
 
 ## Validation
 
-- `validateWorkflowSpec(input, options?)` / `parseWorkflowSpec(input, options?)` — raw graph
+- `validateWorkflowSpec(input, options?)` / `parseWorkflowSpec(input, options?)` — validation for
+  typed integration nodes `http` (REST/webhook, `outputSchema`, Vault auth) and `tool`
+  (direct MCP/pack call) includes literal-secret rejection (`secret_literal_forbidden`), static URL
+  checks and forbidden workflow/interactive tools (`tool_not_allowed`). Raw graph
   structure (duplicates, handles, start/end, edge endpoints), contracts schema normalization,
   reachability, DAG/cycle checks, dominator-based step-reference checking (`steps.<id>...
   available only from dominating/outer steps`), scope variables (`item/index/items` inside
@@ -39,7 +42,11 @@ transforms are evaluated outside CORE through `WorkflowExpressionPort`.
   default decision model). Preflight warning codes are canonical
   (`WORKFLOW_PREFLIGHT_WARNING_CODES`):
   `dynamic_fanout`, `large_fanout`, `foreach_items_exceed_max`, `agent_calls_exceed_limit`,
-  `cost_estimate_unknown`, `decision_model_default`, `invalid_inputs`. Validation issue codes
+  `cost_estimate_unknown`, `decision_model_default`, `invalid_inputs`. HTTP/tool nodes are effect
+  nodes; their failures map to `http_failed`/`http_timeout`/`http_invalid_output` and
+  `tool_failed`/`tool_timeout`/`tool_invalid_output` (`outputSchema` mismatch is failure kind
+  `invalid-output`, retryable). Tool steps execute with the initiating agent's effective tool scope.
+  Validation issue codes
   stay distinct; dry-run maps `limit_max_items`/`limit_max_agent_calls` validation issues to the
   canonical warning codes.
 

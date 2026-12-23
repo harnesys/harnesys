@@ -203,6 +203,7 @@ export class ToolPackFamilyModule implements FamilyModule<ToolPackSchema> {
       name: exposedToolName(d.name, tool.name),
       description: l10nText(tool.description),
       input: tool.inputSchema as JsonSchema,
+      ...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema as JsonSchema }),
       sideEffect: tool.effect,
       execute: (input: unknown): Promise<ToolCallResult> => {
         const scope = getHostToolScope();

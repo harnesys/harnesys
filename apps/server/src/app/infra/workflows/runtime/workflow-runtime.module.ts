@@ -55,6 +55,10 @@ import {
 } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowEventRepositoryPort } from '../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import {
+  WorkflowHttpExecutorPort,
+  WorkflowToolExecutorPort,
+} from '../../../domain/workflow/run/workflow-integration.port.ts';
 import { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
@@ -154,6 +158,8 @@ import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts
     WorkflowWorkspaceResolverPort,
     WorkflowScriptPlacementPort,
     WorkflowScriptExecutorPort,
+    WorkflowHttpExecutorPort,
+    WorkflowToolExecutorPort,
     WorkflowAgentStepPort,
     WorkflowDecisionStepPort,
     WorkflowEventLogService,

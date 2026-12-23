@@ -156,7 +156,33 @@ resolves the active published version at start. Depth limit is 8; cancel cascade
 Subflows are not in the bundled templates (they need a real target workflow id) — add one only
 after `workflow_list` confirms the published id.
 
-## 11. Triggers and platform events
+## 11. Typed REST/webhook and direct tool steps (no LLM)
+
+- **Enrichment without an agent.** `http` calls CRM/Jira/Sheets/webhook endpoints deterministically:
+  set `method`, `url` (templates allowed), `headers`/`query`/`body`, `outputSchema`, and pass auth
+  only through Vault (`auth: "secret:API_TOKEN"` or `{ "ref": "secret:API_TOKEN", "scheme": "header",
+  "header": "X-API-Key" }`). Never inline tokens/keys in headers, query, body or URL.
+- Output is `{ status, ok, headers, body }`; add `outputSchema` for that envelope (usually
+  `properties.body` with the API fields you read). Non-2xx fails `http_failed` (inspect
+  `details.status` and capped `details.bodyPreview`); schema mismatch fails `http_invalid_output`
+  (failure kind `invalid-output`); retry/timeout (`http_timeout`) and `onError: "error-edge"` work
+  like other effect steps.
+- **Fan-out over items with `foreach` + `http`.** Use one `http` step in the body instead of an
+  agent per item: `items: inputs.rows`, body URL `.../items/{{ item.id }}`, result available as
+  `steps.<foreach>.output` (`collect-errors` gives `{ values, errors }`). This costs ~0 tokens
+  versus one agent call per item.
+- **Call an MCP/pack tool without the model.** `tool { name: "github__list_issues", input:
+  { repo: "{{ inputs.repo }}" }, outputSchema }` calls the registered tool directly with Vault refs
+  supported in `input`. It runs with the initiating agent's effective tool scope (packs, mode,
+  allowlist, permissions), so grant the tool to the initiator first and start from an agent thread;
+  non-agent initiators get `permission_denied`, missing grants get `tool_not_found` with
+  `details.available`. Read `steps.<id>.output`; failures are `tool_failed`/`tool_timeout`, output
+  schema mismatch is `tool_invalid_output`. `workflow_*`, `ask_user`, `map` and `wait` are rejected
+  (`tool_not_allowed`).
+- **Secrets:** only Vault refs (`secret:NAME` / `${secret:NAME}`) in `http` and `tool.input` values;
+  specs with literal secrets in secret-named keys fail validation (`secret_literal_forbidden`).
+
+## 12. Triggers and platform events
 
 A workflow spec has no trigger fields. To run a published workflow on a schedule, webhook or event,
 create an automation with `automation_create` (or `automation_update`) and `targetKind: "workflow"`:
@@ -197,12 +223,13 @@ skill for kind-specific config fields.
 - **Swallowing errors with empty catch-all edges.** Every `error` edge target should either recover
   with typed data or fail with a clear `fail`/report; do not drop failed items silently.
 - **Secrets or tokens in specs/templates/exports.** Use vault-backed credentials/connections
-  (script env Vault refs `secret:NAME`/`${secret:NAME}`, `var:NAME`/`${var:NAME}`) and permission
-  gates; exported documents are portable and must stay secret-free. Never inline secret literals.
-- **Relying on auto-retry for effects.** `agent`/`script`/`issueOp`/`notify` steps can end
-  `indeterminate`; `workflow_step_retry`/`workflow_control retry` require an explicit idempotency key
-  for those. Design effect steps to be idempotent (unique client keys, `issueOp` createMany,
-  idempotent scripts).
+  (script env/http/tool Vault refs `secret:NAME`/`${secret:NAME}`, `var:NAME`/`${var:NAME}`) and
+  permission gates; exported documents are portable and must stay secret-free. Never inline secret
+  literals — specs with literal secrets fail validation.
+- **Relying on auto-retry for effects.** `agent`/`script`/`http`/`tool`/`issueOp`/`notify` steps can
+  end `indeterminate`; `workflow_step_retry`/`workflow_control retry` require an explicit
+  idempotency key for those. Design effect steps to be idempotent (unique client keys, `issueOp`
+  createMany, idempotent scripts/webhooks).
 - **Calling `workflow_*` inside an agent step.** The workflow step tool policy removes the
   `workflows` pack and interactive tools; agents cannot create/run/control workflows or call
   `ask_user`/`map`/`wait`. Delegation tools stay available when the agent has them; narrow them via

@@ -7,8 +7,9 @@ when_to_use: "Whenever the task asks to create, edit, validate, publish, run, pa
 # Workflow Authoring
 
 Workflows are durable, versioned multi-step orchestrations: agent steps, System One decision
-nodes, shell scripts, sandboxed JavaScript transforms, branches, parallel/foreach/loop containers,
-subflows, durable human gates, issue/notify effects. A workflow is defined by a `WorkflowSpec` JSON
+nodes, shell scripts, typed HTTP/webhook and direct tool-call steps, sandboxed JavaScript
+transforms, branches, parallel/foreach/loop containers, subflows, durable human gates,
+issue/notify effects. A workflow is defined by a `WorkflowSpec` JSON
 document (`schemaVersion: 1`) and run through immutable published versions.
 
 Use the `workflow_*` tools for authoring and operation. Use `automation_*` to attach a schedule,
@@ -24,7 +25,7 @@ only when the task needs it:
 | `references/spec-reference.md` | Exact WorkflowSpec contract: meta/inputs/outputs/phases/budget, every node type and its fields, handles, expressions, templates, JSON Schema rules, limits, retries and errors | Writing or editing any spec, or checking a field name |
 | `references/skeletons.md` | Copy-paste complete valid specs for common patterns (minimal, agent, branch, foreach, loop, human gate, script+Vault, decision gate, parallel) | Start any new or edited workflow from the closest valid skeleton |
 | `references/tools.md` | Every `workflow_*` tool: inputs, outputs, lifecycle order, error codes and next actions | Choosing which tool to call or fixing a tool error |
-| `references/patterns.md` | Recipes: fan-out + outputSchema, fan-out/in (S1/S4), parallel worktree-per-item (S3), loop-until (S2/S6), FSM via loop+branch, parallel, subflow, human gate, decision triage/human escalation/judge loop/filter patterns, wait, issueOp/notify, triggers, anti-patterns | Designing a workflow, not just translating a spec |
+| `references/patterns.md` | Recipes: fan-out + outputSchema, fan-out/in (S1/S4), parallel worktree-per-item (S3), loop-until (S2/S6), FSM via loop+branch, parallel, subflow, human gate, decision triage/human escalation/judge loop/filter patterns, typed HTTP/tool steps, wait, issueOp/notify, triggers, anti-patterns | Designing a workflow, not just translating a spec |
 | `references/templates.md` | The 11 bundled starter templates, their inputs/outputs/placeholder agent ids and how to instantiate/override them | A starter template fits, or the user asks what templates exist |
 | `references/troubleshooting.md` | Validation issue codes and fixes, runtime error/stop codes, control-state errors, effect/indeterminate semantics | `workflow_validate` or a tool returned issues/errors |
 
@@ -40,8 +41,10 @@ only when the task needs it:
    overview or `nodeIds:[...]` to read selected nodes; edit with `workflow_update specPatch`),
    `workflow_templates_list` (summaries; `detail:true` for specs), `agents_list` (exact agent ids
    for `agent` nodes). Never invent ids or input names.
-3. **Author the spec.** Follow `references/spec-reference.md`. Give every agent/script/transform an
-   `outputSchema` when its result drives control flow or later steps. Include a `branch default` edge
+3. **Author the spec.** Follow `references/spec-reference.md`. Give every
+   agent/script/transform/http/tool step an `outputSchema` when its result drives control flow or
+   later steps. For REST/webhooks and MCP tool calls use typed `http`/`tool` steps (no LLM cost);
+   pass secrets only as Vault references. Include a `branch default` edge
    and explicit `error` edges where failures should route to a handler.
 4. **Validate before saving.** `workflow_validate { spec }` returns `{ valid, issues }`; each issue
    has `path`, `code`, `message`, `severity`, optional `nodeId` and `action`. Fix **every** error and
@@ -143,12 +146,14 @@ only when the task needs it:
 5. Reference only dominating steps: `{{ steps.<id>.output.<field> }}` with no expressions inside
    `{{ }}`; use underscore node ids (`agent_step`) for nodes referenced in templates — hyphens can
    break `{{ steps.<id>... }}` parsing. Put conditions/arithmetic in `when`/`until`/`while`/`items`/`transform`.
-6. Any `agent`/`script`/`transform` whose output is read later needs a strict `outputSchema`
+6. Any `agent`/`script`/`transform`/`http`/`tool` whose output is read later needs a strict
+   `outputSchema`
    (`type: "object"`, `properties`, `required`, `additionalProperties: false`) and the agent prompt
    must say "Return ONLY JSON".
 7. Use `transform` for deterministic logic (no I/O), `decision` for classification/scoring (not an
    agent: no `agentId`/tools), and `human` for human input (never `ask_user` inside an agent).
-   Effects (`agent`/`script`/`issueOp`/`notify`) are not auto-retried when outcome is indeterminate.
+   Effects (`agent`/`script`/`http`/`tool`/`issueOp`/`notify`) are not auto-retried when outcome is
+   indeterminate.
 8. After `workflow_publish`, call `workflow_run`. On `confirmation_required`, show the user the plan
    and wait for explicit confirmation; pass `confirm: true` only after the user confirms.
 9. If validation still fails after 2–3 attempts, simplify the graph (remove containers/branches) to
@@ -238,8 +243,9 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   `map`, `wait` or any `workflow_*` tool (`WORKFLOW_STEP_TOOL_POLICY`). Delegation tools stay
   available when the connected agent has them (narrow with the node `tools` field), and an agent
   step waits for its spawned children and exit-reporting background jobs before completing.
-- **Secrets never go in a spec.** Prompt/script text and exported documents are portable; use
-  vault-backed credentials/connection names and existing permissions. `script.env` may reference
+- **Secrets never go in a spec.** Prompt/script/http/tool text and exported documents are portable; use
+  vault-backed credentials/connection names and existing permissions. `script.env`, `http` and
+  `tool.input` may reference
   the org Vault with whole-value `secret:NAME` / `var:NAME` or inline `${secret:NAME}` / `${var:NAME}`
   (resolved at runtime after `{{ }}` templates; missing keys fail preflight/step with
   `vault_secret_missing`; `secret:` values are redacted in output/errors/events, `var:` values are
@@ -256,7 +262,11 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   Show that plan to the user, ask for explicit confirmation, then retry `workflow_run` with
   `confirm: true` and the same `idempotencyKey`. Never pass `confirm: true` on your own; never
   loop-retry `policy_denied` (permissions or org settings such as disabled workflows — `confirm`
-  does not override it).
+  does not override it). Deterministic, zero-cost effect steps (`http`, `tool`, `issueOp`, `notify`)
+  do not by themselves trigger confirmation; add a `human` gate before side-effecting HTTP/webhook or
+  tool steps when approval is required. Tool steps run with the initiating agent's effective tool
+  scope (agent initiators only; non-agent initiators fail `permission_denied`), so they never widen
+  the initiator's rights.
 - **Bundled templates use placeholder agent ids** (`11111111-1111-4111-8111-111111111101` …
   `...108`). Instantiate with `specOverride` that maps them to real agents from `agents_list`.
 
@@ -280,4 +290,4 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 | `limit_max_agent_calls` / `limit_max_items` | Reduce fan-out `maxItems`, loop `maxIterations`, or batch the input; limits are named in the error. |
 | `must have required property 'spec'` / `received keys: input` | Pass `spec` as a top-level field: `workflow_validate { "spec": { ... } }`; do not wrap arguments in `{"input": ...}` or `{"arguments": ...}`. |
 | `loop_exceeded` | Do not repeat the same call or identical error; change the call shape or stop and report the blocker. |
-| `vault_secret_missing` | Add the missing key to the org Vault, or fix the `secret:NAME`/`${secret:NAME}`/`var:NAME`/`${var:NAME}` reference in `script.env`. |
+| `vault_secret_missing` | Add the missing key to the org Vault, or fix the `secret:NAME`/`${secret:NAME}`/`var:NAME`/`${var:NAME}` reference in `script.env`, `http/auth/headers/query/body` or `tool.input`. |

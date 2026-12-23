@@ -2,13 +2,13 @@ import type { ScriptNode, WorkflowErrorCode } from '@harnesys/contracts';
 import { renderTemplate, validateJsonSchemaValue, type WorkflowExpressionContext } from 'harnesys';
 import type { WorkflowScriptShell } from '../../../domain/fleet/workflow-script-run.port.ts';
 import type { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { WorkflowVaultSecretMissingError } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
 import {
   redactWorkflowSecretDetails,
   redactWorkflowSecretText,
   resolveWorkflowScriptVaultEnv,
-  WorkflowVaultSecretMissingError,
   type WorkflowVaultSecretValue,
-} from '../../../domain/workflow/definition/workflow-vault-refs.ts';
+} from '../../../domain/workflow/definition/workflow-vault-resolver.ts';
 import type {
   WorkflowScriptExecutorPort,
   WorkflowScriptRunOutcome,

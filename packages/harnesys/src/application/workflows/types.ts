@@ -42,7 +42,7 @@ export const WORKFLOW_RETRY_DEFAULT_ON = [
   'invalid-output',
 ] as const;
 
-export const EFFECT_NODE_TYPES = ['agent', 'script', 'issueOp', 'notify'] as const;
+export const EFFECT_NODE_TYPES = ['agent', 'script', 'http', 'tool', 'issueOp', 'notify'] as const;
 export type WorkflowEffectNodeType = (typeof EFFECT_NODE_TYPES)[number];
 
 export interface WorkflowStepContextValue {

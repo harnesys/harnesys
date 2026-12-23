@@ -139,6 +139,16 @@ export function defaultFailureErrorCode(
       return 'wait_timeout';
     case 'subflow':
       return 'subflow_failed';
+    case 'http':
+      if (kind === 'timeout') {
+        return 'http_timeout';
+      }
+      return kind === 'invalid-output' ? 'http_invalid_output' : 'http_failed';
+    case 'tool':
+      if (kind === 'timeout') {
+        return 'tool_timeout';
+      }
+      return kind === 'invalid-output' ? 'tool_invalid_output' : 'tool_failed';
     case 'issueOp':
       return 'issue_op_failed';
     case 'notify':
@@ -225,6 +235,8 @@ const TIMEOUT_ERROR_CODES: ReadonlySet<string> = new Set([
   'script_timeout',
   'transform_timeout',
   'decision_timeout',
+  'http_timeout',
+  'tool_timeout',
   'human_timeout',
   'wait_timeout',
   'deadline_exceeded',

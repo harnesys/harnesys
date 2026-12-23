@@ -31,6 +31,7 @@ import { createOrgRunControl, emitSpawnFailure } from './org-runtime-run-control
 import { createRunTargetResolver } from './org-runtime-run-target.ts';
 import { cancelThreadRun, retryThreadRun, sendThreadMessage } from './org-runtime-runs.ts';
 import { createRuntimeSessionFor } from './org-runtime-session-for.ts';
+import { createOrgToolInvoker } from './org-runtime-tools.ts';
 import { createOrgWaitTicker } from './org-runtime-wait.ts';
 import { orgPackInputs, wireOrgPacks } from './packs/wire-org-packs.ts';
 import { PendingCheckpointSink } from './pending-checkpoint.sink.ts';
@@ -119,7 +120,6 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     persistence: deps.persistence,
     orgId: deps.orgId,
   };
-
   let claimer: RunClaimer | undefined;
   const delegatedApprovals = createDelegatedApprovalHub(deps);
   const modelGate = deps.modelGateFactory?.forOrg(deps.orgId);
@@ -343,6 +343,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     wakeRuns: waitTicker.wake,
     listMcpServers: () => plugin.listMcp(),
     reloadMcp: (serverId, entry) => plugin.applyMcp(serverId, entry),
+    invokeTool: createOrgToolInvoker({ deps, plugin, packRegistrations }),
     delegatedApprovals,
     ...closer,
   };

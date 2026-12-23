@@ -22,6 +22,10 @@ import {
   validateTemplatesDeep,
   type WorkflowDataVariable,
 } from './validate-expressions.ts';
+import {
+  validateHttpIntegrationFields,
+  validateToolIntegrationFields,
+} from './validate-integration.ts';
 import { validateIssueOpInput } from './validate-issue-op.ts';
 import { addValidationIssue, type IssuePath } from './validation-utils.ts';
 
@@ -40,6 +44,11 @@ function validateSchemasAtNode(
     if (node.inputSchema !== undefined) {
       fields.push(['inputSchema', node.inputSchema]);
     }
+    if (node.outputSchema !== undefined) {
+      fields.push(['outputSchema', node.outputSchema]);
+    }
+  }
+  if (node.type === 'http' || node.type === 'tool') {
     if (node.outputSchema !== undefined) {
       fields.push(['outputSchema', node.outputSchema]);
     }
@@ -268,6 +277,23 @@ function validateNodeFields(
       if (node.input !== undefined) {
         validateTemplatesDeep(node.input, base, [...nodePath, 'input'], 'input');
       }
+      break;
+    case 'http':
+      validateTemplateField(node.url, base, [...nodePath, 'url'], 'url');
+      if (node.headers !== undefined) {
+        validateTemplatesDeep(node.headers, base, [...nodePath, 'headers'], 'headers');
+      }
+      if (node.query !== undefined) {
+        validateTemplatesDeep(node.query, base, [...nodePath, 'query'], 'query');
+      }
+      if (node.body !== undefined) {
+        validateTemplatesDeep(node.body, base, [...nodePath, 'body'], 'body');
+      }
+      validateHttpIntegrationFields(node, nodePath, ctx.issues);
+      break;
+    case 'tool':
+      validateTemplatesDeep(node.input, base, [...nodePath, 'input'], 'input');
+      validateToolIntegrationFields(node, nodePath, ctx.issues);
       break;
     case 'transform': {
       const syntaxError = transformSyntaxError(node.code);

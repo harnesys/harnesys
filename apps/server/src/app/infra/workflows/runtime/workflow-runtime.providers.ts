@@ -44,6 +44,10 @@ import {
 } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
 import { WorkflowEventRepositoryPort } from '../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
+import {
+  WorkflowHttpExecutorPort,
+  WorkflowToolExecutorPort,
+} from '../../../domain/workflow/run/workflow-integration.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import {
@@ -68,8 +72,10 @@ import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent
 import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
 import { WorkflowDecisionStepAdapter } from './decision/workflow-decision.adapter.ts';
 import { EventBusWorkflowWaitAdapter } from './event-bus-workflow-wait.adapter.ts';
+import { LocalWorkflowHttpExecutor } from './local-workflow-http.executor.ts';
 import { HybridWorkflowScriptExecutor } from './local-workflow-script.executor.ts';
 import { LocalWorkflowThreadEventAdapter } from './local-workflow-thread-event.adapter.ts';
+import { LocalWorkflowToolExecutor } from './local-workflow-tool.executor.ts';
 import { InProcessWorkflowRuntimeEvents } from './memory/in-process-workflow-events.ts';
 import { OrgSettingsWorkflowRuntimeSettings } from './org-settings.runtime-settings.adapter.ts';
 import { WorkflowAmendmentSqlRepository } from './sql/workflow-amendment.sql.repository.ts';
@@ -241,6 +247,15 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
     inject: [WorkflowWorkspaceResolverAdapter],
   },
   { provide: WorkflowScriptExecutorPort, useClass: HybridWorkflowScriptExecutor },
+  {
+    provide: WorkflowHttpExecutorPort,
+    useFactory: () => new LocalWorkflowHttpExecutor(),
+  },
+  {
+    provide: WorkflowToolExecutorPort,
+    useFactory: (executor: LocalExecutorPort) => new LocalWorkflowToolExecutor(executor),
+    inject: [LocalExecutorPort],
+  },
   {
     provide: WorkflowAgentStepRunner,
     useFactory: (

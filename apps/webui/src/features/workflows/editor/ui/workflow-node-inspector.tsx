@@ -27,11 +27,13 @@ import {
 import {
   EndFields,
   FailFields,
+  HttpFields,
   IssueOpFields,
   NoteFields,
   NotifyFields,
 } from './workflow-output-fields';
 import { HumanFields, ScriptFields, TransformFields, WaitFields } from './workflow-step-fields';
+import { ToolFields } from './workflow-tool-fields';
 
 export interface WorkflowNodeInspectorProps {
   node: WorkflowNode;
@@ -184,6 +186,12 @@ function TypeFields({
       return <ScriptFields node={node} onChange={onChange} />;
     case 'transform':
       return <TransformFields node={node} variables={variables} onChange={onChange} />;
+    case 'http':
+      return <HttpFields node={node} onChange={onChange} />;
+    case 'tool':
+      return (
+        <ToolFields node={node} {...(orgId === undefined ? {} : { orgId })} onChange={onChange} />
+      );
     case 'branch':
       return <BranchFields node={node} variables={variables} onChange={onChange} />;
     case 'parallel':

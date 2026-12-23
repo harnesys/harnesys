@@ -35,6 +35,8 @@ interface WorkflowVersionShape {
     agents: Array<{ agentId: string; nodeIds: string[] }>;
     tools: string[];
     usesScripts: boolean;
+    usesHttp?: boolean;
+    usesTools?: boolean;
     usesIssueOps: boolean;
     usesNotify: boolean;
     usesHuman: boolean;
@@ -101,6 +103,8 @@ describe('workflow definitions HTTP acceptance', () => {
       agents: [{ agentId: AGENT_ID, nodeIds: ['ask'] }],
       tools: ['read_file', 'shell'],
       usesScripts: true,
+      usesHttp: false,
+      usesTools: false,
       usesIssueOps: true,
       usesNotify: true,
       usesHuman: true,

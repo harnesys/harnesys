@@ -207,6 +207,8 @@ const NODE_KEYS: Record<string, string[]> = {
     'verdict',
   ],
   transform: ['code', 'when', 'seed', 'inputSchema', 'outputSchema', 'limits'],
+  http: ['method', 'url', 'headers', 'query', 'body', 'auth', 'outputSchema'],
+  tool: ['name', 'input', 'outputSchema'],
   branch: ['cases', 'default'],
   parallel: ['branches', 'errorMode'],
   foreach: [
@@ -605,7 +607,13 @@ export function validateNodeOutput(
   value: unknown,
 ): WorkflowSchemaValidationResult {
   let schema: WorkflowJsonSchema | undefined;
-  if (node.type === 'agent' || node.type === 'script' || node.type === 'transform') {
+  if (
+    node.type === 'agent' ||
+    node.type === 'script' ||
+    node.type === 'transform' ||
+    node.type === 'http' ||
+    node.type === 'tool'
+  ) {
     schema = node.outputSchema;
   }
   if (schema === undefined) {

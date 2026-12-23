@@ -129,6 +129,7 @@ export interface ToolDefinition {
   group?: string;
   operations?: string[];
   input: JsonSchema;
+  outputSchema?: JsonSchema;
   execute: ToolExecute;
   sideEffect?: SideEffect;
   interactive?: boolean;
@@ -172,6 +173,7 @@ export function tool(
     group?: string;
     operations?: string[];
     input: JsonSchema;
+    outputSchema?: JsonSchema;
     execute: ToolExecute;
     sideEffect?: SideEffect;
     interactive?: boolean;
@@ -193,6 +195,7 @@ export function tool(
     group: spec.group,
     operations: spec.operations,
     input: strictRootObject(spec.input),
+    ...(spec.outputSchema === undefined ? {} : { outputSchema: spec.outputSchema }),
     execute: spec.execute,
     sideEffect: spec.sideEffect,
     interactive: spec.interactive,

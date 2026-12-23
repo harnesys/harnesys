@@ -4,6 +4,10 @@ import {
   LocalExecutorPort,
   type QueuedThreadMessage,
 } from '../../domain/thread/local-executor.port.ts';
+import type {
+  WorkflowToolCallOutcome,
+  WorkflowToolCallRequest,
+} from '../../domain/workflow/run/workflow-integration.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
   listMcpServersOf,
@@ -90,6 +94,9 @@ export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
     threadSeq: number,
   ): Promise<SessionEvent> =>
     this.ensure(orgId).then((runtime) => runtime.removeThreadEvent(threadId, threadSeq));
+
+  override invokeTool = async (input: WorkflowToolCallRequest): Promise<WorkflowToolCallOutcome> =>
+    (await this.ensure(input.orgId)).invokeTool(input);
 
   override tickWaitTimers = async (orgId: string): Promise<number> =>
     (await this.ensure(orgId)).tickWaitTimers();

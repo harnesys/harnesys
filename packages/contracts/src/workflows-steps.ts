@@ -17,6 +17,7 @@ import { WorkflowNodeBaseShape } from './workflows-node-base.ts';
 import { WorkflowErrorCodeSchema } from './workflows-status.ts';
 
 export * from './workflows-decision.ts';
+export * from './workflows-integration-steps.ts';
 export * from './workflows-node-base.ts';
 
 export const WorkflowPermissionOverrideSchema = z

@@ -102,6 +102,8 @@ describe('failure mapping and resolution', () => {
   test('maps node types and failure kinds to workflow error codes', () => {
     expect(defaultFailureErrorCode('agent', 'stalled')).toBe('agent_stalled');
     expect(defaultFailureErrorCode('agent', 'invalid-output')).toBe('agent_invalid_output');
+    expect(defaultFailureErrorCode('http', 'invalid-output')).toBe('http_invalid_output');
+    expect(defaultFailureErrorCode('tool', 'invalid-output')).toBe('tool_invalid_output');
     expect(defaultFailureErrorCode('agent', 'failed')).toBe('agent_failed');
     expect(defaultFailureErrorCode('script', 'timeout')).toBe('script_timeout');
     expect(defaultFailureErrorCode('script', 'failed')).toBe('script_failed');

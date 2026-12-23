@@ -25,8 +25,10 @@ import {
   FakeAudit,
   FakeDecisionSteps,
   FakeDefinitions,
+  FakeHttpExecutor,
   FakeScriptExecutor,
   FakeSecrets,
+  FakeToolExecutor,
   FakeVersionWriter,
   FakeWaitEvents,
   fakeIssueOperations,
@@ -85,6 +87,8 @@ export function createRuntimeHarnessMocks(orgId: string, userId: string) {
   const agentSteps = new FakeAgentSteps();
   const decisionSteps = new FakeDecisionSteps();
   const scripts = new FakeScriptExecutor();
+  const http = new FakeHttpExecutor();
+  const tools = new FakeToolExecutor();
   const secrets = new FakeSecrets();
   const providers = new StubProviders();
   const models = new StubModels();
@@ -183,6 +187,8 @@ export function createRuntimeHarnessMocks(orgId: string, userId: string) {
     agentSteps,
     decisionSteps,
     scripts,
+    http,
+    tools,
     secrets,
     providers,
     models,

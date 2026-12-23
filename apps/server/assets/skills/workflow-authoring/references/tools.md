@@ -142,11 +142,16 @@ agents_list (agent ids) ─┘                                       │
   `warnings`. Show that plan to the user, ask for explicit confirmation, and only then retry
   `workflow_run` with `confirm: true` (keep the same `idempotencyKey`). Never pass `confirm: true`
   on your own. `policy_denied` (permissions or org settings such as disabled workflows) cannot be
-  overridden by `confirm: true` and must not be loop-retried.
+  overridden by `confirm: true` and must not be loop-retried. Deterministic, zero-cost effect steps
+  (`http`, `tool`, `issueOp`, `notify`) do not by themselves set `confirmationRequired`; gate
+  side-effecting HTTP/webhook or tool steps behind a `human` node when approval is needed. Tool
+  steps run with the initiating agent's effective tool scope (agent initiators only), so they never
+  widen the initiator's rights.
 - Errors: `version_not_published` (publish first), `workflow_not_found`, `workflow_input_invalid`
   (inputs do not match `inputSchema`), `validation_error` (preflight warnings/errors such as
-  `vault_secret_missing` for missing script Vault keys or `decision_box_unsupported` when a box
-  question targets a provider that cannot evaluate it), `confirmation_required`, `policy_denied`,
+  `vault_secret_missing` for missing script/http/tool Vault keys or `decision_box_unsupported` when
+  a box question targets a provider that cannot evaluate it), `confirmation_required`,
+  `policy_denied`,
   `limit_max_items`, `limit_max_agent_calls`, `limit_max_concurrent_agents`, `budget_max_cost`/
   `budget_max_tokens`/`budget_max_steps`, `deadline_exceeded`.
 

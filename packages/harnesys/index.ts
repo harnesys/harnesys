@@ -293,6 +293,7 @@ export {
 } from './src/application/skills/lint-skill.ts';
 export { parseSkillFile } from './src/application/skills/parse-skill-file.ts';
 export { filterSkills } from './src/application/skills/skills-catalog.ts';
+export { runSingleToolCall } from './src/application/tool-approve.ts';
 export type {
   CapabilityBoundaries,
   ModeBindingSource,
@@ -308,6 +309,7 @@ export {
   toolStateOfExplain,
   unavailableToolText,
 } from './src/application/tool-availability.ts';
+export type { ToolCallContext, ToolCallResult } from './src/application/tool-call.ts';
 export type {
   ToolMessage,
   UnansweredToolCall,

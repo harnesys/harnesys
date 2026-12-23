@@ -64,6 +64,16 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Use item/index/items only inside foreach bodies (and itemKey) and iteration only inside loop bodies and conditions.',
   unknown_field:
     'Remove the unknown field or rename it to the suggested contract field; workflow specs reject unknown fields.',
+  secret_literal_forbidden:
+    'Move the secret into the Vault and reference it as secret:NAME or ${secret:NAME} in auth/url/headers/query/body or tool.input.',
+  http_invalid_url:
+    'Set http.url to an absolute URL; static URLs must be valid and use http or https.',
+  http_body_ignored:
+    'Remove http.body or switch http.method to POST, PUT, PATCH or DELETE; GET/HEAD requests do not send a body.',
+  tool_not_allowed:
+    'Workflow tool steps cannot call workflow_* or interactive tools (ask_user, map, wait); pick a concrete MCP or pack tool.',
+  limit_http_headers: 'Reduce http.headers to 100 entries or fewer.',
+  limit_http_query: 'Reduce http.query to 100 parameters or fewer.',
   expression_compile_failed:
     'Fix the JavaScript syntax in the expression/source; expressions are evaluated in the workflow sandbox.',
   template_syntax:

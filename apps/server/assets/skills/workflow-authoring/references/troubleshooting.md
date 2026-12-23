@@ -58,6 +58,10 @@ numbers). Importing with a new name rewrites `spec.meta.name` and recomputes `co
 | `scope_variable_unavailable` | `item`/`index`/`items` outside foreach, or `iteration` outside loop. | Move the expression into the container body/condition or reference an outer input. |
 | `template_syntax` / `template_expression_invalid` / `template_reference_unknown` | `{{ }}` malformed, expression/arithmetic inside template, unknown root. Also reported for paths in decision `state` (string or JSON), `images`, `questions.<id>.instructions` and criteria descriptions. | Templates allow only data references `inputs/steps/item/index/items/iteration` (e.g. `{{ steps.x.output.y }}`); compute in a transform or expression field. Choice option keys are static and never templated. |
 | `loop_missing_condition` | Loop has neither `until` nor `while`. | Add at least one bound condition (schema requires it). |
+| `secret_literal_forbidden` | Literal secret in `http` auth/url/headers/query/body or `tool.input` secret-named key (including sensitive headers). | Move it to the Vault and reference it as `secret:NAME` or `${secret:NAME}`. |
+| `http_invalid_url` | `http.url` is not an absolute http/https URL (or has userinfo). | Use an absolute `https://` URL (templates allowed); pass credentials via `auth`. |
+| `http_body_ignored` (warning) | `http.body` is declared on `GET`/`HEAD`. | Remove `body` or switch to `POST`/`PUT`/`PATCH`/`DELETE`. |
+| `tool_not_allowed` | `tool.name` is a workflow-control or interactive tool (`workflow_*`, `ask_user`, `map`, `wait`). | Use a concrete MCP or pack tool name. |
 | `limit_max_items` / `limit_max_concurrency` / `limit_max_agent_calls` / `limit_loop_iterations` / `limit_nodes` / `limit_total_nodes` / `limit_graph_nesting` | Exceeds contract limits. | Reduce fan-out/iterations/nodes; split the workflow; concurrency 1..256; agent calls ≤1000/run; 1000 nodes/graph, 4096 total; nesting 16. |
 | `subflow_depth_exceeded` / `unknown_subflow_workflow` | Subflow depth >8, or `workflowId` is missing, archived, or has no published version in this org. Checked by `workflow_validate`, create/update/publish and import. | Reduce nesting; use an existing workflow id from `workflow_list` and publish it first (direct self-reference during update/publish is allowed). |
 | `subflow_version_missing` | Pinned subflow `versionId` does not exist or is not published. | Publish that version, or omit `versionId` to use the child's active published version. |
@@ -81,8 +85,20 @@ explicitly.
 
 Decision: `decision_failed` (decision model declined/errored/stalled) and `decision_timeout`
 (node `timeoutMs`); decision is not an effect node. Script: `script_failed`, `script_timeout`,
-`vault_secret_missing` (script env references a Vault key that is absent/empty — set it in the Vault
-or fix the `secret:NAME`/`var:NAME`/`${secret:NAME}`/`${var:NAME}` reference).
+`vault_secret_missing` (script/env/http/tool references a Vault key that is absent/empty — set it in
+the Vault or fix the `secret:NAME`/`var:NAME`/`${secret:NAME}`/`${var:NAME}` reference).
+HTTP: `http_failed` (network/non-2xx/egress blocked; non-2xx details carry `status`,
+`bodyPreview` capped at 2000 chars, `bodyTruncated`; sensitive response headers are masked and full
+headers/body are not copied into errors), `http_timeout`, `http_invalid_output` (response did not
+match `outputSchema`; failure kind `invalid-output`, retryable via `retryOn: ["invalid-output"]`),
+`vault_secret_missing`. Tool: `tool_failed` (tool error/unsupported tool), `tool_timeout`,
+`tool_invalid_output` (result did not match `outputSchema`, failed as `invalid-output`),
+`tool_not_found` (not granted/enabled in the initiating agent's effective scope; details carry
+`available`, `availableTotal`, hint), `permission_denied` (tool gate asks for interactive approval,
+or a non-agent initiator tried a tool step), `vault_secret_missing`. Literal secrets in
+`http`/`tool` specs (including `tool.input` sensitive keys) fail validation with
+`secret_literal_forbidden`; workflow-control/interactive tools fail with `tool_not_allowed`;
+`http.body` on `GET`/`HEAD` warns `http_body_ignored`.
 Transform: `transform_failed`, `transform_timeout`
 (sandbox limits/syntax/runtime; source has no I/O). Expressions: `expression_compile_failed`
 (syntax), `expression_evaluation_failed` (runtime), `step_not_executed` (condition references a
@@ -111,8 +127,8 @@ org model pricing fallback), `dynamic_fanout`, `large_fanout`. Preflight errors 
 (static source/worktree workspace id not found; message lists available sources),
 `agent_not_found` (static agent node id not found; message lists available agents),
 `subflow_dependency_missing` (missing/archived/unpublished subflow workflow at run preflight; `workflow_validate` uses `unknown_subflow_workflow`),
-`subflow_version_missing` (missing/unpublished pinned version; also used by `workflow_validate`), `vault_secret_missing` (a `script.env` Vault reference points to a
-missing/empty key; message names the storage key, script node and env key), `decision_box_unsupported`
+`subflow_version_missing` (missing/unpublished pinned version; also used by `workflow_validate`), `vault_secret_missing` (a `script.env`, `http` or `tool` Vault reference points to a
+missing/empty key; message names the storage key, node type/id and field), `decision_box_unsupported`
 (a `decision` node has a `box` question but the resolved decision model driver — e.g. OpenRouter —
 cannot evaluate boxes; use a typesafe provider such as Alibaba/Qwen or remove the box question),
 `decision_model_unavailable` / `decision_model_not_decision` (box-decision model is missing, disabled

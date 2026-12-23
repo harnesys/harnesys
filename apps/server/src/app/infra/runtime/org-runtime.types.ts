@@ -90,6 +90,10 @@ import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-part
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
 import type { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
+import type {
+  WorkflowToolCallOutcome,
+  WorkflowToolCallRequest,
+} from '../../domain/workflow/run/workflow-integration.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { DelegatedApprovalHub } from './delegated-approval-hub.ts';
 import type { ModelCatalog } from './model-catalog.ts';
@@ -145,6 +149,7 @@ export interface OrgRuntime {
   wakeRuns(wakeKey: string, agentId?: string): Promise<number>;
   listMcpServers(): Promise<McpServerInfo[]>;
   reloadMcp(serverId: string, entry: StdioEntry | UrlEntry | null): Promise<void>;
+  invokeTool(input: WorkflowToolCallRequest): Promise<WorkflowToolCallOutcome>;
   delegatedApprovals?: DelegatedApprovalHub;
   close(): Promise<void>;
   closeWhenIdle(): Promise<void>;

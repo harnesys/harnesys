@@ -94,6 +94,8 @@ export const WORKFLOW_NODE_TYPES = [
   'decision',
   'script',
   'transform',
+  'http',
+  'tool',
   'branch',
   'parallel',
   'foreach',

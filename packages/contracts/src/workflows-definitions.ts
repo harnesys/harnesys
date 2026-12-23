@@ -22,6 +22,8 @@ export const WorkflowCapabilitiesSchema = z.object({
     .default([]),
   tools: z.array(z.string().min(1)).default([]),
   usesScripts: z.boolean().default(false),
+  usesHttp: z.boolean().optional(),
+  usesTools: z.boolean().optional(),
   usesIssueOps: z.boolean().default(false),
   usesNotify: z.boolean().default(false),
   usesHuman: z.boolean().default(false),

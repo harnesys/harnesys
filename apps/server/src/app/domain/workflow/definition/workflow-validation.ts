@@ -86,6 +86,14 @@ const ISSUE_ACTIONS: Record<string, string> = {
   schema_contradiction:
     'Fix the JSON Schema contradiction (bounds, required vs additionalProperties, enum/const); schemas must be draft 2020-12.',
   schema_dialect: 'Remove $schema or use a draft 2020-12 dialect URI.',
+  secret_literal_forbidden:
+    'Move the secret into the Vault and reference it as secret:NAME or ${secret:NAME} in auth/url/headers/query/body.',
+  http_invalid_url:
+    'Set http.url to an absolute URL; static URLs must be valid and use http or https.',
+  tool_not_allowed:
+    'Workflow tool steps cannot call workflow_* or interactive tools (ask_user, map, wait); pick a concrete MCP or pack tool.',
+  limit_http_headers: 'Reduce http.headers to 100 entries or fewer.',
+  limit_http_query: 'Reduce http.query to 100 parameters or fewer.',
 };
 
 const SCHEMA_PREFIX_ACTION =

@@ -3,6 +3,8 @@ import { z } from 'zod';
 export const PackCatalogToolSchema = z.object({
   name: z.string().min(1),
   description: z.string(),
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
+  outputSchema: z.record(z.string(), z.unknown()).optional(),
 });
 export type PackCatalogTool = z.infer<typeof PackCatalogToolSchema>;
 
@@ -26,6 +28,8 @@ export const OrgToolSchema = z.object({
   name: z.string().min(1),
   description: z.string(),
   group: z.string().optional(),
+  inputSchema: z.record(z.string(), z.unknown()).optional(),
+  outputSchema: z.record(z.string(), z.unknown()).optional(),
 });
 export type OrgTool = z.infer<typeof OrgToolSchema>;
 

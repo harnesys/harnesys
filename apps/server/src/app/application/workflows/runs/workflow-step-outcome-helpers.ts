@@ -10,6 +10,12 @@ export function invalidOutputCodeOf(node: WorkflowNode): WorkflowErrorCode {
   if (node.type === 'transform') {
     return 'transform_failed';
   }
+  if (node.type === 'http') {
+    return 'http_invalid_output';
+  }
+  if (node.type === 'tool') {
+    return 'tool_invalid_output';
+  }
   return 'script_failed';
 }
 
@@ -17,7 +23,12 @@ export function failureKindOfAttempt(
   attempt: WorkflowAttemptRecord,
 ): WorkflowFailureKind | undefined {
   if (attempt.status === 'failed') {
-    return attempt.error?.code === 'agent_invalid_output' ? 'invalid-output' : 'failed';
+    const code = attempt.error?.code;
+    return code === 'agent_invalid_output' ||
+      code === 'http_invalid_output' ||
+      code === 'tool_invalid_output'
+      ? 'invalid-output'
+      : 'failed';
   }
   if (attempt.status === 'timeout') {
     return 'timeout';

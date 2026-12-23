@@ -43,6 +43,8 @@ const LEAF_NODE_TYPES: ReadonlySet<string> = new Set([
   'agent',
   'decision',
   'script',
+  'http',
+  'tool',
   'transform',
   'branch',
   'human',
