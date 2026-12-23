@@ -6,7 +6,7 @@ import {
 } from '@harnesys/studio-shared';
 import { useState } from 'react';
 import { packLabels } from '@/entities/tool-catalog';
-import { ModeChecklist, type ToolPackageGroup, ToolPackageGrid } from '@/features/manage-agent';
+import { ModeChecklist, ToolPackageGrid, type ToolPackageGroup } from '@/features/manage-agent';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -113,14 +113,15 @@ function buildPresetToolGroups(
   const labels = packLabels(packs.map((pack) => pack.name));
   const groups: ToolPackageGroup[] = packs.map((pack) => {
     const label = labels.get(pack.name);
+    const groupLabel = (() => {
+      if (label === undefined) {
+        return pack.name;
+      }
+      return label.addon ? `${label.title} · ${label.addon}` : label.title;
+    })();
     return {
       key: `pack:${pack.name}`,
-      label:
-        label === undefined
-          ? pack.name
-          : label.addon
-            ? `${label.title} · ${label.addon}`
-            : label.title,
+      label: groupLabel,
       tools: [...new Set(pack.tools)].sort((a, b) => a.localeCompare(b)),
     };
   });

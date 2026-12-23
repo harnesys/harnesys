@@ -11,7 +11,7 @@ import { Textarea } from '@/shared/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { MODE_INSTRUCTIONS_MAX } from '../model/agent-mode-fields';
-import { type ToolPackageGroup, ToolPackageGrid } from './tool-package-grid';
+import { ToolPackageGrid, type ToolPackageGroup } from './tool-package-grid';
 
 interface AgentModeEditorProps {
   form: UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
