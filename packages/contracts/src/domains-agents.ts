@@ -26,6 +26,7 @@ export {
   CreateAgentFromPresetBodySchema,
   type ListAgentsResponse,
   ListAgentsResponseSchema,
+  normalizeAgentAvatarEmoji,
   type UpdateAgentBody,
   UpdateAgentBodySchema,
 } from './agent.ts';
