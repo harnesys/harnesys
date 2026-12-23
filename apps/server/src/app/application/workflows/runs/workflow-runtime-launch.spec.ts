@@ -265,4 +265,49 @@ describe('workflow runtime launch and policy', () => {
     );
     expect(h.threadEvents.calls).toHaveLength(1);
   });
+
+  test('records a thread settle event once with the calling agent target', async () => {
+    const h = createRuntimeHarness();
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      makeSpec({
+        inputs: { type: 'object' },
+        nodes: [startNode(), endNode()],
+        edges: [edge('start', 'end')],
+      }),
+    );
+    const threadId = crypto.randomUUID();
+    const agentId = crypto.randomUUID();
+    const run = await h.start(
+      WORKFLOW_ID,
+      {},
+      {
+        origin: 'thread',
+        originRef: { threadId, agentId },
+        idempotencyKey: 'thread-settle-key',
+      },
+    );
+    await h.settlement.settle({
+      orgId: h.orgId,
+      runId: run.id,
+      status: 'completed',
+      outcome: 'completed',
+    });
+    await h.settlement.settle({
+      orgId: h.orgId,
+      runId: run.id,
+      status: 'completed',
+      outcome: 'completed',
+    });
+    expect(h.threadEvents.settledCalls).toHaveLength(1);
+    expect(h.threadEvents.settledCalls[0]).toMatchObject({
+      orgId: h.orgId,
+      runId: run.id,
+      workflowId: WORKFLOW_ID,
+      status: 'completed',
+      outcome: 'completed',
+      origin: 'thread',
+      originRef: { threadId, agentId },
+    });
+  });
 });

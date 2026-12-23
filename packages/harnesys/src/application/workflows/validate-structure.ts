@@ -1,4 +1,4 @@
-import type { WorkflowValidationIssue } from '@harnesys/contracts';
+import { WORKFLOW_NODE_TYPES, type WorkflowValidationIssue } from '@harnesys/contracts';
 import { addValidationIssue, type IssuePath } from './validation-utils.ts';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -13,10 +13,13 @@ function addIssue(
     message: string;
     nodeId?: string;
     severity?: 'error' | 'warning';
+    action?: string;
   },
 ): void {
   addValidationIssue(issues, input);
 }
+
+const ALLOWED_NODE_TYPES = WORKFLOW_NODE_TYPES.join(', ');
 
 export function handlesOfRawNode(node: unknown): Set<string> | null {
   if (!isRecord(node) || typeof node.type !== 'string') {
@@ -119,8 +122,31 @@ function validateRawGraph(
   let startCount = 0;
   let endCount = 0;
   for (const [index, value] of nodes.entries()) {
+    const nodePath: IssuePath = [...basePath, 'nodes', index];
     if (!isRecord(value)) {
+      addIssue(issues, {
+        path: nodePath,
+        code: 'schema_invalid',
+        message: `node at index ${index} must be a JSON object with string id and type`,
+        action: `Replace node index ${index} with an object such as {"id":"step","type":"agent","agentId":"<uuid>","prompt":"..."}. Allowed types: ${ALLOWED_NODE_TYPES}.`,
+      });
       continue;
+    }
+    if (typeof value.type !== 'string' || value.type.length === 0) {
+      addIssue(issues, {
+        path: [...nodePath, 'type'],
+        code: 'schema_invalid',
+        message: `node ${typeof value.id === 'string' ? `"${value.id}"` : `at index ${index}`} is missing type`,
+        action: `Add node.type; allowed types: ${ALLOWED_NODE_TYPES}.`,
+      });
+    } else if (!(WORKFLOW_NODE_TYPES as readonly string[]).includes(value.type)) {
+      addIssue(issues, {
+        path: [...nodePath, 'type'],
+        code: 'schema_invalid',
+        message: `node ${typeof value.id === 'string' ? `"${value.id}"` : `at index ${index}`} has unknown type ${JSON.stringify(value.type)}; allowed types: ${ALLOWED_NODE_TYPES}`,
+        ...(typeof value.id === 'string' ? { nodeId: value.id } : {}),
+        action: `Change node.type to one of: ${ALLOWED_NODE_TYPES}. Use "end" for a terminal node, "agent" for LLM work, "branch" for conditional routing, and "loop"/"foreach" for repetition.`,
+      });
     }
     const type = value.type;
     if (type === 'start') {
@@ -129,12 +155,18 @@ function validateRawGraph(
     if (type === 'end') {
       endCount += 1;
     }
-    if (typeof value.id !== 'string') {
+    if (typeof value.id !== 'string' || value.id.trim().length === 0) {
+      addIssue(issues, {
+        path: [...nodePath, 'id'],
+        code: 'schema_invalid',
+        message: `node at index ${index} is missing string id`,
+        action: 'Add a unique non-empty string id (e.g. "start", "done", "verify").',
+      });
       continue;
     }
     if (byId.has(value.id)) {
       addIssue(issues, {
-        path: [...basePath, 'nodes', index, 'id'],
+        path: [...nodePath, 'id'],
         code: 'duplicate_node_id',
         message: `duplicate node id "${value.id}"`,
         nodeId: value.id,
@@ -142,7 +174,6 @@ function validateRawGraph(
       continue;
     }
     byId.set(value.id, { node: value, index });
-    const nodePath: IssuePath = [...basePath, 'nodes', index];
     if (value.type === 'branch') {
       checkRawBranchCases(value, value.id, nodePath, issues);
     }

@@ -23,6 +23,11 @@ import {
   WORKFLOW_STATUS_INCLUDES,
 } from './schemas.ts';
 import { invalidWorkflowInput } from './tool-input.ts';
+import {
+  WORKFLOW_STATUS_TOOL,
+  withWorkflowEventsPoll,
+  withWorkflowStatusPoll,
+} from './workflow-poll.ts';
 
 const RUN_ID_INPUT = z.object({ runId: z.string().uuid() });
 
@@ -144,7 +149,7 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
     tool('workflow_run', {
       group: 'workflows',
       description:
-        'Start a workflow run asynchronously from this thread. Input { workflowId, versionId?, inputs?, budget?, idempotencyKey?, confirm? }: versionId pins an immutable version, omitted runs the active published version (fails with version_not_published until workflow_publish); inputs must satisfy the workflow inputSchema from workflow_get; budget caps agent calls/steps/tokens/cost/deadline with onExhaustion ask|error|close; origin and originRef are set by the host to this thread. Returns { run } immediately; it does not wait for completion — observe with workflow_status(runId) and workflow_events(runId), steer with workflow_control and workflow_step_retry. Pass idempotencyKey when retrying the call to avoid duplicate runs. Pass confirm=true only after the user confirmed a preflight-driven run (agent/script/budget thresholds or org policy). Without confirm the call is refused with confirmation_required (details carry confirmationRequired: true, steps, agentCalls, scripts and warnings: show them to the user, ask for explicit confirmation, then retry with confirm: true and the same idempotencyKey) or policy_denied (org/agent policy, e.g. workflows disabled; never loop-retry). Errors: workflow_not_found, version_not_published (call workflow_publish first), workflow_input_invalid (inputs do not match inputSchema), validation_error (preflight warnings such as vault_secret_missing for missing script Vault keys or decision_box_unsupported when a box question targets a provider that cannot evaluate it), limit_max_items, limit_max_agent_calls, limit_max_concurrent_agents, budget_max_*, confirmation_required, policy_denied. Example: { "workflowId": "<uuid>", "inputs": { "target": "src" }, "idempotencyKey": "audit-src-1" }.',
+        'Start a workflow run asynchronously from this thread. Input { workflowId, versionId?, inputs?, budget?, idempotencyKey?, confirm? }: versionId pins an immutable version, omitted runs the active published version (fails with version_not_published until workflow_publish); inputs must satisfy the workflow inputSchema from workflow_get; budget caps agent calls/steps/tokens/cost/deadline with onExhaustion ask|error|close; origin and originRef are set by the host to this thread. Returns { run } immediately; it does not wait for completion. When started from a thread, a settle report is posted back into this thread and wakes the calling agent when the run reaches a terminal status — do NOT poll workflow_status in a loop: it is a diagnostic snapshot and repeated calls for an unchanged active run return poll_loop_denied; continue independent work or end your turn and wait for the settle report. Steer with workflow_control and workflow_step_retry. Pass idempotencyKey when retrying the call to avoid duplicate runs. Pass confirm=true only after the user confirmed a preflight-driven run (agent/script/budget thresholds or org policy). Without confirm the call is refused with confirmation_required (details carry confirmationRequired: true, steps, agentCalls, scripts and warnings: show them to the user, ask for explicit confirmation, then retry with confirm: true and the same idempotencyKey) or policy_denied (org/agent policy, e.g. workflows disabled; never loop-retry). Errors: workflow_not_found, version_not_published (call workflow_publish first), workflow_input_invalid (inputs do not match inputSchema), validation_error (preflight warnings such as vault_secret_missing for missing script Vault keys or decision_box_unsupported when a box question targets a provider that cannot evaluate it), limit_max_items, limit_max_agent_calls, limit_max_concurrent_agents, budget_max_*, confirmation_required, policy_denied. Example: { "workflowId": "<uuid>", "inputs": { "target": "src" }, "idempotencyKey": "audit-src-1" }.',
       input: RUN_WORKFLOW_INPUT,
       sideEffect: 'write',
       execute: (raw) =>
@@ -157,7 +162,10 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
           const body: StartWorkflowRunBody = {
             ...parsed.data,
             origin: 'thread',
-            originRef: { threadId: scope.threadId },
+            originRef: {
+              threadId: scope.threadId,
+              ...(scope.agentId.length > 0 ? { agentId: scope.agentId } : {}),
+            },
           };
           return await deps.port.startRun(scope, body);
         }),
@@ -165,7 +173,7 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
     tool('workflow_status', {
       group: 'workflows',
       description:
-        'Read one workflow run: { run, steps, humanTasks, amendments, artifacts }. run carries status (queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|timeout), outcome, verdict (optional top-level business result token), inputs, outputs, usage { usd, tokens, steps, agentCalls, cacheReadTokens, cacheWriteTokens }, budget, stopReason, errorCode/error, waitingReason and timestamps. steps carry nodeId, nodeType, pathKey, status (queued|running|waiting|waiting_capacity|ok|failed|skipped|cancelled|indeterminate), currentAttempt, inputHash, output, artifactRefs, error and attempts[] (attempt, status, error/stallReason, childRunId/childThreadId/childWorkflowRunId/scriptRunId/humanTaskId, costUsd, tokens, durationMs). humanTasks lists durable human gates (approval/form/question) with status pending|answered|expired|cancelled and response when answered; answer them from the Inbox/run UI or human-task API, not with workflow tools. Use step pathKey values for workflow_step_retry / workflow_events. Optional include (run, steps, humanTasks, amendments, artifacts) projects the result to only the selected top-level keys; omitted include returns the full raw payload. Optional stepOffset (>=0, default 0) and stepLimit (1..500) paginate steps (only when steps is included or include is omitted) and add top-level stepsTotal, stepsCount, stepsOffset and nextStepOffset (when more steps remain); stepOffset/stepLimit without steps included fail with workflow_input_invalid. Errors: workflow_run_not_found, workflow_input_invalid.',
+        'Read one workflow run: { run, steps, humanTasks, amendments, artifacts }. This is a one-shot diagnostic snapshot, NOT a wait API: repeated calls for an active run whose status, steps and humanTasks have not changed within the cooldown return poll_loop_denied instead of data. Do not loop on workflow_status to wait for completion; do other work or end your turn — when the run was started from this thread, a settle report wakes the calling agent. run carries status (queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|timeout), outcome, verdict (optional top-level business result token), inputs, outputs, usage { usd, tokens, steps, agentCalls, cacheReadTokens, cacheWriteTokens }, budget, stopReason, errorCode/error, waitingReason and timestamps. steps carry nodeId, nodeType, pathKey, status (queued|running|waiting|waiting_capacity|ok|failed|skipped|cancelled|indeterminate), currentAttempt, inputHash, output, artifactRefs, error and attempts[] (attempt, status, error/stallReason, childRunId/childThreadId/childWorkflowRunId/scriptRunId/humanTaskId, costUsd, tokens, durationMs). humanTasks lists durable human gates (approval/form/question) with status pending|answered|expired|cancelled and response when answered; answer them from the Inbox/run UI or human-task API, not with workflow tools. Use step pathKey values for workflow_step_retry / workflow_events. Optional include (run, steps, humanTasks, amendments, artifacts) projects the result to only the selected top-level keys; omitted include returns the full raw payload. Optional stepOffset (>=0, default 0) and stepLimit (1..500) paginate steps (only when steps is included or include is omitted) and add top-level stepsTotal, stepsCount, stepsOffset and nextStepOffset (when more steps remain); stepOffset/stepLimit without steps included fail with workflow_input_invalid. Errors: workflow_run_not_found, poll_loop_denied, workflow_input_invalid.',
       input: STATUS_WORKFLOW_INPUT,
       sideEffect: 'read',
       execute: (raw) =>
@@ -185,16 +193,17 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
             ]);
           }
           const result = await deps.port.getRun(deps.resolveScope(), runId);
-          if (include === undefined && !hasStepParams) {
-            return result;
-          }
-          return projectRunStatus(result, include, stepOffset, stepLimit);
+          const output =
+            include === undefined && !hasStepParams
+              ? result
+              : projectRunStatus(result, include, stepOffset, stepLimit);
+          return withWorkflowStatusPoll(output, result);
         }),
     }),
     tool('workflow_events', {
       group: 'workflows',
       description:
-        'Read the durable event journal (workflow_events) of one run in seq order. Input { runId, fromSeq?, limit? }: fromSeq returns events with seq > fromSeq (omit or 0 for the beginning; pass the previous nextFromSeq to continue without gaps); limit is 1..500 (default 100). Returns { runId, events, latestSeq, nextFromSeq } where each event is { id, runId, seq, type, payload, createdAt }. Event types: run.queued/started/status/paused/resumed/stopped/recovered/settled/error, step.queued/started/waiting/succeeded/failed/skipped/cancelled/indeterminate, attempt.started/succeeded/failed/retrying, human.requested/responded/expired/cancelled, artifact.created, amendment.created. Use for debugging what happened or why a step failed; current state is workflow_status. Errors: workflow_run_not_found, workflow_input_invalid.',
+        'Read the durable event journal (workflow_events) of one run in seq order. One-shot diagnostic/diagnosis read, NOT a wait API: repeated calls for the same runId and fromSeq whose events and latestSeq have not changed return poll_loop_denied; do not poll it in a loop. Input { runId, fromSeq?, limit? }: fromSeq returns events with seq > fromSeq (omit or 0 for the beginning; pass the previous nextFromSeq to continue without gaps); limit is 1..500 (default 100). Returns { runId, events, latestSeq, nextFromSeq } where each event is { id, runId, seq, type, payload, createdAt }. Event types: run.queued/started/status/paused/resumed/stopped/recovered/settled/error, step.queued/started/waiting/succeeded/failed/skipped/cancelled/indeterminate, attempt.started/succeeded/failed/retrying, human.requested/responded/expired/cancelled, artifact.created, amendment.created. Use for debugging what happened or why a step failed; current state is workflow_status. Errors: workflow_run_not_found, poll_loop_denied, workflow_input_invalid.',
       input: EVENTS_WORKFLOW_INPUT,
       sideEffect: 'read',
       execute: (raw) =>
@@ -204,10 +213,11 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
             return invalidWorkflowInput('workflow_events', parsed.error.issues);
           }
           const { runId, fromSeq, limit } = parsed.data;
-          return await deps.port.listRunEvents(deps.resolveScope(), runId, {
+          const result = await deps.port.listRunEvents(deps.resolveScope(), runId, {
             ...(fromSeq === undefined ? {} : { fromSeq }),
             ...(limit === undefined ? {} : { limit }),
           });
+          return withWorkflowEventsPoll(result, fromSeq ?? 0);
         }),
     }),
     tool('workflow_control', {
@@ -216,7 +226,15 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
         'Steer a workflow run with action pause|resume|stop|cancel|soft-stop|retry. pause stops scheduling new steps while active steps reach a safe point; resume continues a paused/waiting run; stop and cancel cascade-cancel steps/scripts/agent runs (stop = normal user stop, cancel = explicit cancellation, soft-stop = lets an active executing step finish before cancelling and cancels queued/waiting/paused runs immediately); retry starts a new attempt for failed/indeterminate/cancelled work of the run (optional stepPathKey narrows to one step, optional input replaces the input, idempotencyKey is required by policy for effectful/indeterminate work — effects are never auto-retried). reason is recorded in the journal (1..500 chars). stepPathKey/input/idempotencyKey are accepted only with action "retry" and rejected for other actions. Returns { run }. Read workflow_status first; action must fit the current status (e.g. no pause on a terminal run). Errors: workflow_run_not_found, workflow_invalid_state, workflow_conflict (concurrent control/amendment), workflow_idempotency_required, policy_denied, workflow_input_invalid.',
       input: CONTROL_WORKFLOW_INPUT,
       sideEffect: 'write',
-      execute: (raw) => runWorkflowGuard(() => executeWorkflowControl(deps, raw)),
+      execute: (raw, ctx) =>
+        runWorkflowGuard(async () => {
+          const output = await executeWorkflowControl(deps, raw);
+          const runId = (raw as { runId?: unknown } | null)?.runId;
+          if (typeof runId === 'string') {
+            ctx.pollGuard?.reset(WORKFLOW_STATUS_TOOL, runId);
+          }
+          return output;
+        }),
     }),
     tool('workflow_step_retry', {
       group: 'workflows',
@@ -224,7 +242,7 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
         'Retry one workflow step by runId and stepPathKey (pathKey from workflow_status steps[], e.g. root/agent:verify or root/foreach:audit[12]/agent:verify). Input: runId, stepPathKey, optional input (replacement step input; omit to reuse the recorded input), idempotencyKey (explicit key required by policy for effectful/indeterminate steps; effects are never auto-retried), restart (true restarts a live agent attempt as a new attempt while keeping the journal), reason (1..500 chars). Completed steps before it are not rerun; changed input invalidates the step and its descendants. Returns { step, run }. Errors: workflow_run_not_found, workflow_step_not_found (read steps in workflow_status for exact pathKey), workflow_step_not_retryable (step is not failed/indeterminate/cancelled or is already running), workflow_idempotency_required, workflow_conflict, policy_denied, workflow_input_invalid.',
       input: STEP_RETRY_WORKFLOW_INPUT,
       sideEffect: 'write',
-      execute: (raw) =>
+      execute: (raw, ctx) =>
         runWorkflowGuard(async () => {
           const target = STEP_RETRY_TARGET_INPUT.safeParse(raw ?? {});
           if (!target.success) {
@@ -237,12 +255,14 @@ export function createWorkflowRunTools(deps: WorkflowToolsDeps): ToolDefinition[
           if (!body.success) {
             return invalidWorkflowInput('workflow_step_retry', body.error.issues);
           }
-          return await deps.port.retryStep(
+          const output = await deps.port.retryStep(
             deps.resolveScope(),
             target.data.runId,
             target.data.stepPathKey,
             body.data,
           );
+          ctx.pollGuard?.reset(WORKFLOW_STATUS_TOOL, target.data.runId);
+          return output;
         }),
     }),
   ];

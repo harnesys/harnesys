@@ -1,5 +1,21 @@
 # Workflow validation and runtime troubleshooting
 
+## Fast path before the first validation call
+
+- Pass the spec as a JSON object under `spec`: `{ "spec": { "meta": { "name": "..." }, "graph": { "nodes": [...], "edges": [...] } } }`.
+  Never stringify `spec` (`{ "spec": "{\"meta\":...}" }` is rejected) and never wrap arguments in
+  `input`/`arguments`/`body`.
+- Required shape: `meta.name` (string) and `graph { nodes, edges }`. `schemaVersion` defaults to 1;
+  `inputs`, `outputs` and `phases` default to empty. Start from a copyable skeleton in
+  `references/skeletons.md` or a bundled template instead of hand-building the first spec.
+- Every graph needs exactly one `start`, at least one `end`, unique node/edge ids, valid
+  `fromHandle`s, and `branch` nodes need a `default` edge. Do not put container bodies inline as
+  bare arrays — `foreach`/`loop` use `body: { nodes, edges }`, `parallel` uses
+  `branches: [{ id, graph: { nodes, edges } }]`.
+- Loop output is `{ iterations, exhausted }`; branching directly on `steps.<loop>.output.passed`
+  or `.summary` fails because those fields live on the last element of `iterations`. Add a
+  `transform` after the loop to read `ctx.steps.<loop>.output.iterations.at(-1)`.
+
 ## Validation issues (`workflow_validate`, `workflow_create/update/publish`, import)
 
 Every issue is `{ path, code, message, severity, nodeId?, action? }`. Fix all `error` issues; also
@@ -13,6 +29,7 @@ fix `branch_no_default` warnings. Re-run `workflow_validate` until `{ valid: tru
 | `duplicate_node_id` / `duplicate_edge_id` / `duplicate_branch_case` / `duplicate_parallel_branch` | Ids repeat in one graph/container. | Use unique lowercase slug ids. |
 | `start_count` / `end_count` / `start_has_incoming` | Graph/body lacks exactly one start or an end, or an edge targets start. | Every graph and container body needs one `start`, at least one `end`, and no incoming edge to start. |
 | `edge_endpoint_missing` | Edge references a node id not in the same graph. | Fix `from`/`to` or create the node. |
+| `poll_loop_denied` | Repeated unchanged `workflow_status`/`workflow_events`/`agents_status`/terminal snapshot while target is still active. | Stop polling — continue independent work or end the turn; re-check only after a state change or user request. |
 | `edge_handle_invalid` | Handle not exposed by source node. | `out`/`error`; branch `case:<id>`/`default`; foreach `done`/`empty`/`error`; loop `done`/`exhausted`/`error`; parallel `done`/`error`. |
 | `edge_ambiguous` | Two edges leave the same handle of one node. | Keep one outgoing edge per handle; use a branch node for alternatives. |
 | `node_dead_end` | Non-terminal node has no outgoing edge. | Connect `out`/`done`/`exhausted`/`default`/`case:<id>` or remove the node. |

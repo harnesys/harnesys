@@ -1,7 +1,7 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RotateCcwIcon, SquareIcon } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import {
   agentColorClass,
   agentCompactionMarks,
@@ -42,6 +42,7 @@ import { composerUsage, modelContextWindow } from '@/widgets/chat-composer';
 import { RetryBanner } from '@/widgets/thread-run-status';
 import { agentFallbackName } from '../model/agent-label';
 import { runContinuityStates } from '../model/run-continuity';
+import { mergeSpawnSubtreeEvents } from '../model/spawn-events';
 import { spawnFallback } from '../model/spawn-fallback';
 import { useSyncedThread } from '../model/thread-sync';
 import { EventStatus } from './event-facts';
@@ -191,10 +192,17 @@ export function SpawnView({
   });
   useSyncedThread(threadId);
   const openSpawnTab = useOpenSpawnTab();
-  const events = subtreeQuery.data?.events ?? EMPTY_EVENTS;
+  const parentEvents = useThreadEvents(threadId);
+  const snapshotEvents = subtreeQuery.data?.events ?? EMPTY_EVENTS;
+  const events = useMemo(
+    () =>
+      parentEvents.length === 0 && snapshotEvents.length === 0
+        ? EMPTY_EVENTS
+        : mergeSpawnSubtreeEvents(snapshotEvents, parentEvents, spawnId),
+    [parentEvents, snapshotEvents, spawnId],
+  );
   const spawns = spawnsOf(events);
   const spawn = spawns.find((item) => item.spawnId === spawnId);
-  const parentEvents = useThreadEvents(threadId);
   const agent = useAgentStore((state) => (spawn ? state.byId(spawn.agentId) : undefined));
   const thread = useThreadStore((state) => state.byId(threadId));
   const parentAgent = useAgentStore((state) => {

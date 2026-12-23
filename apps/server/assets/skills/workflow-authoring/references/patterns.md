@@ -49,8 +49,11 @@ files' output. Reference: `review-changes.json`.
   the `error` handle into a `transform` that normalizes `{ passed: false, details }` so the loop
   continues to the next round instead of killing the run. Then `until: "steps.track.output.passed ||
   iteration + 1 >= inputs.maxRounds"`.
-- Connect both `done` and `exhausted` to a branch that checks `steps.<loop>.output.passed` and makes
-  pass/fail explicit in the report. `exhausted` means max iterations were hit.
+- Loop output is `{ iterations, exhausted }`: the last body `end` output is
+  `steps.<loop>.output.iterations.at(-1)`, not top-level fields. Connect `done` and `exhausted` to a
+  `transform` that reads the last iteration (for example `{ passed, details, rounds }`) and branch
+  on that transform's output; `steps.<loop>.output.exhausted === true` means max iterations were hit.
+  Make pass/fail explicit in the report.
 - No-progress variant: have the checker/fixer return a `progressKey` or `progressed` boolean; stop
   early when `!steps.<id>.output.progressed` or when `iteration + 1 >= inputs.noProgressLimit`.
   If you need to compare sets across rounds (flaky tests), canonicalize the set (dedupe + sort +
@@ -123,8 +126,9 @@ Omit `model` to use the org default decision model (preflight warns `decision_mo
 - **Judge/refine loop.** Put a refining `agent`/`script` and a judge `decision` (boolean
   `passed`/score `quality`) in a `loop` body; stop with `until:
   "steps.judge.output.answers.passed.probability >= 0.8 || iteration + 1 >= inputs.maxRounds"` plus
-  `maxIterations`; connect both `done` and `exhausted` to a branch that checks the final score and
-  reports pass/fail honestly. Validate the judge still references the latest body step output.
+  `maxIterations`; connect both `done` and `exhausted` to a `transform` that summarizes the last
+  loop iteration and branch on that transform's output to report pass/fail honestly. Validate the
+  judge still references the latest body step output.
 - **Parallel arbitration / choose best.** After a `parallel` or `foreach` produces candidates, a
   `decision` arbitrates: use a `choice` with static option keys when candidate ids are known, or
   `score` criteria with a fixed rubric (e.g. correctness/readability) and pick the best in a

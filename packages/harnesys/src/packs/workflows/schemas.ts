@@ -7,7 +7,6 @@ import {
   PublishWorkflowBodySchema,
   RetryWorkflowStepBodySchema,
   StartWorkflowRunBodySchema,
-  ValidateWorkflowBodySchema,
   WORKFLOW_RUN_CONTROL_ACTIONS,
   WorkflowIdempotencyKeySchema,
   WorkflowPathKeySchema,
@@ -108,10 +107,13 @@ export const GET_WORKFLOW_INPUT = packSchema(
   'workflow-get',
   'Read one workflow definition; pass versionId to also read one specific immutable version.',
 );
+const MINIMAL_SPEC_EXAMPLE =
+  '{"meta":{"name":"Example"},"graph":{"nodes":[{"id":"start","type":"start"},{"id":"done","type":"end"}],"edges":[{"id":"e1","from":"start","fromHandle":"out","to":"done"}]}}';
+
 const SPEC_FIELD = z
   .record(z.string(), z.unknown())
   .describe(
-    'WorkflowSpec (schemaVersion 1): meta, inputs/outputs JSON Schema, phases, graph nodes/edges, optional budget. See the workflow-authoring skill/spec reference; validated by the tool before writing with issues[] carrying path/nodeId/action.',
+    `WorkflowSpec as a JSON object (never a JSON string): schemaVersion 1, meta { name }, graph { nodes, edges }, optional inputs/outputs JSON Schema, phases, budget. Minimal valid spec: ${MINIMAL_SPEC_EXAMPLE}. See workflow-authoring skill references/spec-reference.md; validated before writing with issues[] carrying path/nodeId/action.`,
   );
 
 export const CREATE_WORKFLOW_INPUT = packSchema(
@@ -131,9 +133,15 @@ export const UPDATE_WORKFLOW_INPUT = packSchema(
   'Update a workflow definition: workflowId plus at least one of name, description, tags or spec. Omitted fields keep their value.',
 );
 export const VALIDATE_WORKFLOW_INPUT = packSchema(
-  ValidateWorkflowBodySchema,
+  z.object({
+    spec: z
+      .record(z.string(), z.unknown())
+      .describe(
+        `WorkflowSpec as a JSON object, passed directly under "spec" (do not stringify it and do not wrap arguments in input/arguments): meta { name }, graph { nodes, edges }, optional schemaVersion 1, inputs/outputs JSON Schema, phases, budget. Minimal valid spec: ${MINIMAL_SPEC_EXAMPLE}.`,
+      ),
+  }),
   'workflow-validate',
-  'Candidate WorkflowSpec to validate without writing anything (any JSON; a contract-shaped spec gets the richest diagnostics).',
+  'Validate a candidate WorkflowSpec object without writing anything. Pass { "spec": { ...WorkflowSpec object... } }; issues[] carry path, code, message, severity, action.',
 );
 
 export const PUBLISH_WORKFLOW_INPUT = packSchema(

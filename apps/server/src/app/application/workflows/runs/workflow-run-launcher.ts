@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { Injectable } from '@harnesys/brix';
 import type {
   ActorRef,
   WorkflowBudget,
@@ -31,7 +31,6 @@ import {
   type WorkflowRuntimeSettings,
   WorkflowRuntimeSettingsPort,
 } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
-import { WorkflowThreadEventPort } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { workflowDecisionPreflightWarnings } from '../definitions/workflow-decision-preflight.ts';
 import {
   dedupeWorkflowPreflightWarnings,
@@ -59,8 +58,6 @@ export interface LaunchWorkflowRunInput {
 
 @Injectable()
 export class WorkflowRunLauncher {
-  private readonly logger: Logger;
-
   constructor(
     private readonly definitions: WorkflowDefinitionReaderPort,
     private readonly runs: WorkflowRunRepositoryPort,
@@ -68,15 +65,11 @@ export class WorkflowRunLauncher {
     private readonly kicker: WorkflowRunKickPort,
     private readonly settings: WorkflowRuntimeSettingsPort,
     private readonly clock: WorkflowClockPort,
-    private readonly threadEvents: WorkflowThreadEventPort,
     private readonly secrets: SecretStorePort,
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
     private readonly memorySettings: OrgMemorySettingsPort,
-    @Inject(Logger) logger: Logger,
-  ) {
-    this.logger = logger.child('workflow-run-launcher');
-  }
+  ) {}
 
   async launch(input: LaunchWorkflowRunInput): Promise<WorkflowRunRecord> {
     const existing = await this.findByIdempotencyKey(input);
@@ -236,42 +229,8 @@ export class WorkflowRunLauncher {
       },
       orgId,
     );
-    await this.maybeRecordThreadRunStarted(inserted);
     this.events.emitRun(inserted, 'created');
     this.kicker.kick(orgId, inserted.id);
-  }
-
-  private async maybeRecordThreadRunStarted(inserted: WorkflowRunRecord): Promise<void> {
-    if (
-      inserted.origin !== 'thread' ||
-      inserted.originRef?.threadId === undefined ||
-      inserted.parentRunId !== null
-    ) {
-      return;
-    }
-    const threadId = inserted.originRef.threadId;
-    try {
-      await this.threadEvents.recordRunStarted({
-        orgId: inserted.orgId,
-        runId: inserted.id,
-        workflowId: inserted.definitionId,
-        workflowName: inserted.definitionName ?? inserted.definitionId,
-        status: inserted.status,
-        origin: inserted.origin,
-        originRef: inserted.originRef,
-        at: inserted.createdAt,
-      });
-    } catch (error) {
-      this.logger.warn(
-        {
-          orgId: inserted.orgId,
-          runId: inserted.id,
-          threadId,
-          error: error instanceof Error ? error.message : String(error),
-        },
-        'workflow run thread event failed',
-      );
-    }
   }
 
   private async evaluatePreflight(input: {

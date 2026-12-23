@@ -164,6 +164,41 @@
           }
         },
         {
+          "id": "loop_result",
+          "type": "transform",
+          "phase": "report",
+          "label": "Final round result",
+          "code": "const out = ctx.steps.hunt.output || {};\nconst iterations = Array.isArray(out.iterations) ? out.iterations : [];\nconst last = iterations[iterations.length - 1] || {};\nconst failedTests = Array.isArray(last.failedTests) ? last.failedTests : [];\nreturn { stable: last.stable === true, roundsRun: iterations.length, failedTests, exhausted: out.exhausted === true };",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "stable": {
+                "type": "boolean"
+              },
+              "roundsRun": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "failedTests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "exhausted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "stable",
+              "roundsRun",
+              "failedTests",
+              "exhausted"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
           "id": "after",
           "type": "branch",
           "phase": "report",
@@ -171,7 +206,7 @@
           "cases": [
             {
               "id": "stable",
-              "when": "steps.hunt.output.stable === true",
+              "when": "steps.loop_result.output.stable === true",
               "label": "Stable"
             }
           ],
@@ -213,7 +248,7 @@
             ],
             "additionalProperties": false
           },
-          "prompt": "Test command: {{ inputs.testCommand }}\nLoop result: {{ steps.hunt.output }}\nReport whether the failing set is stable (empty) within {{ inputs.rounds }} rounds and list remaining failures. Return ONLY JSON {\"stable\":true|false,\"roundsRun\":<integer>,\"failedTests\":[\"...\"],\"summary\":\"...\"}."
+          "prompt": "Test command: {{ inputs.testCommand }}\nLoop result: {{ steps.loop_result.output }}\nReport whether the failing set is stable (empty) within {{ inputs.rounds }} rounds and list remaining failures. Return ONLY JSON {\"stable\":true|false,\"roundsRun\":<integer>,\"failedTests\":[\"...\"],\"summary\":\"...\"}."
         },
         {
           "id": "failed",
@@ -243,13 +278,19 @@
           "id": "e2",
           "from": "hunt",
           "fromHandle": "done",
+          "to": "loop_result"
+        },
+        {
+          "id": "e2b",
+          "from": "loop_result",
+          "fromHandle": "out",
           "to": "after"
         },
         {
           "id": "e3",
           "from": "hunt",
           "fromHandle": "exhausted",
-          "to": "after"
+          "to": "loop_result"
         },
         {
           "id": "e4",

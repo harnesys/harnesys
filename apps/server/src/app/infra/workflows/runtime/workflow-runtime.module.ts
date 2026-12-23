@@ -37,6 +37,7 @@ import { WorkflowRunCoordinator } from '../../../application/workflows/runs/work
 import { WorkflowRunLauncher } from '../../../application/workflows/runs/workflow-run-launcher.ts';
 import { WorkflowRunSettlementService } from '../../../application/workflows/runs/workflow-run-settlement.service.ts';
 import { WorkflowRunTickerService } from '../../../application/workflows/runs/workflow-run-ticker.service.ts';
+import { WorkflowThreadEventBridge } from '../../../application/workflows/runs/workflow-thread-event.bridge.ts';
 import { ActorDirectoryPort } from '../../../domain/actor/actor-directory.port.ts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import { OrgMachineStore } from '../../../domain/machine/org-machine-store.port.ts';
@@ -106,6 +107,7 @@ import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts
     WorkflowAuditService,
     WorkflowArtifactService,
     WorkflowRunSettlementService,
+    WorkflowThreadEventBridge,
     WorkflowRunCanceller,
     WorkflowRecipientResolver,
     WorkflowNotificationService,
@@ -161,6 +163,7 @@ import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts
     WorkflowAuditService,
     WorkflowArtifactService,
     WorkflowRunSettlementService,
+    WorkflowThreadEventBridge,
     WorkflowRunCanceller,
     WorkflowNotificationService,
     WorkflowHumanTaskService,

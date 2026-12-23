@@ -68,9 +68,10 @@ there; otherwise the run fails with the node's error.
 
 ### `start` / `end` / `fail` / `note`
 - `start`: entry; exactly one per graph/body; no incoming edges.
-- `end`: `output?: Record<string, string>` of template values (`"{{ steps.id.output.field }}"`);
-  whole-template bindings keep raw JSON types (arrays/objects/numbers), mixed templates interpolate
-  strings.
+- `end`: `output?: Record<string, JSON value>` — string values are templates
+  (`"{{ steps.id.output.field }}"`), other JSON literals (`false`, `0`, arrays, objects) pass
+  through unchanged. Whole-template bindings keep raw JSON types (arrays/objects/numbers/booleans);
+  mixed templates interpolate strings.
 - `fail`: `{ code: WorkflowErrorCode | slug, message: template, details? }` — controlled typed failure.
   `code` must be a `WORKFLOW_ERROR_CODES` value (e.g. `script_failed`, `agent_failed`) or a kebab
   slug (`a-z0-9-`, e.g. `loop-failed`); underscore slugs like `loop_exhausted` are not valid there.
@@ -251,6 +252,12 @@ conditions; loop conditions may reference body step outputs (`steps.<id>.output`
 - Reaching `maxIterations` routes to `exhausted`; body failure routes to `error` (or fails with
   `fail-fast`). Always connect `done`, `exhausted` and (where relevant) `error`; no graph cycles
   outside loop bodies.
+- Loop step output is `{ iterations: unknown[], exhausted: boolean }`; `iterations` holds each
+  body `end` output in order. It does **not** expose body fields (like `passed`) at the top level.
+  Outside the body read `steps.<loopId>.output.exhausted` and `steps.<loopId>.output.iterations`;
+  to branch on the final round result, add a `transform` after the loop that reads the last
+  iteration (`ctx.steps.<loopId>.output.iterations.at(-1)`) and branch on that transform's output.
+  Expressions reject dynamic `steps.<id>[...]` indexing, so do the indexing in the transform.
 
 ### `subflow`
 `workflowId` (UUID of a published workflow), optional `versionId` (pins a version; omitted resolves

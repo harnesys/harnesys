@@ -49,9 +49,14 @@ only when the task needs it:
    immutable active version. A workflow without a published version cannot run
    (`version_not_published`).
 6. **Run and observe.** `workflow_run` returns immediately with `{ run }`; it is asynchronous.
-   Use `workflow_status { runId }` (status, steps, attempts, humanTasks, artifacts, usage, error),
-   `workflow_events { runId, fromSeq? }` (durable journal), `workflow_control` (pause/resume/stop/
-   cancel/soft-stop/retry), `workflow_step_retry { runId, stepPathKey }` for one step. Human gates
+   `workflow_status { runId }` is a one-shot diagnostic snapshot (status, steps, attempts,
+   humanTasks, artifacts, usage, error), **not a wait API**: do not poll it in a loop — repeated
+   calls for an unchanged active run return `poll_loop_denied`. The same applies to
+   `workflow_events` (same runId/fromSeq unchanged returns `poll_loop_denied`). A run started from a thread posts a
+   settle report back into that thread and wakes the calling agent when it finishes; do other work
+   or end your turn, and inspect only when you need progress or to diagnose a failure. `workflow_events { runId,
+   fromSeq? }` reads the durable journal, `workflow_control` handles pause/resume/stop/cancel/
+   soft-stop/retry, and `workflow_step_retry { runId, stepPathKey }` retries one step. Human gates
    appear in `workflow_status.humanTasks` and are answered from the Inbox/run UI — no workflow tool
    answers them.
 7. **Reuse/transfer.** `workflow_export { workflowId }` returns a portable document; pass it as

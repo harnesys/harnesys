@@ -81,8 +81,11 @@ agents_list (agent ids) ─┘                                       │
   originRef are set by the host to the calling thread; unknown/origin fields are rejected by the
   tool input schema). `inputs` must satisfy the workflow `inputSchema`; `budget` caps
   `maxAgentCalls/maxSteps/maxTokens/maxCostUsd/deadlineMs` with `onExhaustion: ask|error|close`.
-- Returns `{ run }` immediately (status `queued`/`running`...). It is asynchronous: observe with
-  `workflow_status`/`workflow_events`, intervene with `workflow_control`/`workflow_step_retry`.
+- Returns `{ run }` immediately (status `queued`/`running`...). It is asynchronous: inspect with
+  `workflow_status`/`workflow_events` when needed, intervene with `workflow_control`/
+  `workflow_step_retry`. Do not poll `workflow_status` in a loop — repeated unchanged active
+  snapshots return `poll_loop_denied`. A run started from a thread posts a settle report that wakes
+  the calling agent on terminal status; do other work or end your turn instead.
 - Pass `idempotencyKey` when retrying this call to avoid duplicate runs.
 - **Confirmation.** Runs with agent/script/decision steps (or other preflight thresholds) are
   refused until confirmed: without `confirm: true` the call fails with `confirmation_required` and
@@ -99,6 +102,9 @@ agents_list (agent ids) ─┘                                       │
 
 ### `workflow_status`
 - Input: `{ runId, include?, stepOffset?, stepLimit? }`: `include` selects top-level keys (`run`, `steps`, `humanTasks`, `amendments`, `artifacts`; omit for the full payload); `stepOffset` (>=0, default 0) and `stepLimit` (1..500) paginate `steps` (requires `steps` included or `include` omitted) and add `stepsTotal`, `stepsCount`, `stepsOffset`, `nextStepOffset?`.
+- One-shot diagnostic snapshot, **not a wait API**. Repeated calls for an active run whose status,
+  steps and humanTasks have not changed within the cooldown return `poll_loop_denied`; do not poll
+  it to wait for completion — a thread-started run posts a settle report that wakes the caller.
 - Returns `{ run, steps, humanTasks, amendments, artifacts }` (projected/paginated when requested).
   - `run`: `status` (`queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|
     timeout`), `outcome` (`completed|failed|cancelled|timeout`), `outputs`, `verdict`, `usage
@@ -119,10 +125,12 @@ agents_list (agent ids) ─┘                                       │
 
 ### `workflow_events`
 - Input: `{ runId, fromSeq?, limit? }` (limit 1..500, default 100; `fromSeq` returns seq > fromSeq).
+- Not a wait API: repeated reads with the same `runId`/`fromSeq` and unchanged `latestSeq` return
+  `poll_loop_denied`; do not poll the journal.
 - Returns `{ runId, events, latestSeq, nextFromSeq }`; events are `{ id, runId, seq, type, payload,
   createdAt }` with `type` from `WORKFLOW_EVENT_TYPES` (`run.*`, `step.*`, `attempt.*`, `human.*`,
   `artifact.created`, `amendment.created`). Page with `nextFromSeq` until `nextFromSeq` is null.
-- Errors: `workflow_run_not_found`.
+- Errors: `workflow_run_not_found`, `poll_loop_denied`.
 
 ### `workflow_control`
 - Input: `{ runId, action: "pause"|"resume"|"stop"|"cancel"|"soft-stop"|"retry", reason?,

@@ -72,6 +72,20 @@ describe('validateToolInput', () => {
     expect(errors).not.toContain('leak-me-123');
   });
 
+  test('object type errors on stringified JSON objects hint to pass the parsed object', () => {
+    const schema = {
+      type: 'object',
+      properties: { spec: { type: 'object' } },
+      required: ['spec'],
+    };
+    const result = validateToolInput(schema, {
+      spec: JSON.stringify({ meta: { name: 'x' } }),
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors).toContain('must be object — at /spec');
+    expect(result.errors).toContain('pass the parsed object directly, do not stringify it');
+  });
+
   test('root required errors sort and bound received keys and skip the hint for plain keys', () => {
     const schema = {
       type: 'object',

@@ -4,6 +4,7 @@ import type {
   WorkflowValidationSeverity,
 } from '@harnesys/contracts';
 import { validateWorkflowSpec as validateCoreWorkflowSpec } from '../../application/workflows/validate-spec.ts';
+import { schemaInvalidActionFor } from '../../application/workflows/validation-utils.ts';
 
 const ISSUE_ACTIONS: Record<string, string> = {
   schema_invalid:
@@ -66,6 +67,9 @@ const SCHEMA_PREFIX_ACTION =
   'Fix the JSON Schema: draft 2020-12, consistent bounds, required properties declared when additionalProperties is false.';
 
 export function actionForWorkflowIssue(issue: WorkflowValidationIssue): string {
+  if (issue.code === 'schema_invalid') {
+    return schemaInvalidActionFor(issue.path, issue.message);
+  }
   const known = ISSUE_ACTIONS[issue.code];
   if (known !== undefined) {
     return known;

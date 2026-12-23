@@ -29,6 +29,8 @@ import {
   actionForValidationIssue,
   addValidationIssue,
   type IssuePath,
+  isRecord,
+  schemaInvalidActionFor,
 } from './validation-utils.ts';
 
 interface ResolvedValidationOptions {
@@ -54,32 +56,128 @@ function resolveOptions(options: WorkflowValidationOptions | undefined): Resolve
   return resolved;
 }
 
-function mapZodIssues(
-  input: unknown,
-  issues: Array<{ path: PropertyKey[]; code: string; message: string }>,
-): WorkflowValidationIssue[] {
-  return issues.map((issue) => {
-    const path: IssuePath = issue.path.map((part): string | number =>
-      typeof part === 'number' ? part : String(part),
-    );
-    const mapped: WorkflowValidationIssue = {
-      path,
-      code: 'schema_invalid',
-      message: issue.message,
-      severity: 'error',
-      action: actionForValidationIssue({ code: 'schema_invalid', path, severity: 'error' }),
-    };
-    const nodeId = mapZodPathToNodeId(input, path);
-    if (nodeId !== undefined) {
-      mapped.nodeId = nodeId;
-    } else {
-      const mentioned = /node "([^"]+)"/.exec(issue.message);
-      if (mentioned?.[1] !== undefined) {
-        mapped.nodeId = mentioned[1];
-      }
+interface ZodIssueLike {
+  path: PropertyKey[];
+  code: string;
+  message: string;
+  expected?: string;
+  received?: string;
+  errors?: ZodIssueLike[][];
+}
+
+interface FlatZodIssue {
+  path: PropertyKey[];
+  issue: ZodIssueLike;
+}
+
+function unionBranchScore(branch: readonly ZodIssueLike[]): number {
+  let score = branch.length;
+  for (const issue of branch) {
+    const last = issue.path[issue.path.length - 1];
+    // A node-type discriminator mismatch is never the useful explanation of a union failure.
+    if (issue.code === 'invalid_value' && last === 'type') {
+      score += 1000;
     }
-    return mapped;
-  });
+  }
+  return score;
+}
+
+function selectUnionBranch(
+  branches: readonly (readonly ZodIssueLike[])[],
+): readonly ZodIssueLike[] {
+  let best: readonly ZodIssueLike[] = [];
+  let bestScore = Number.POSITIVE_INFINITY;
+  for (const branch of branches) {
+    if (branch.length === 0) {
+      continue;
+    }
+    const score = unionBranchScore(branch);
+    if (score < bestScore) {
+      best = branch;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+function flattenZodIssue(issue: ZodIssueLike): FlatZodIssue[] {
+  if (issue.code === 'invalid_union' && Array.isArray(issue.errors) && issue.errors.length > 0) {
+    const branch = selectUnionBranch(issue.errors);
+    if (branch.length > 0) {
+      return branch.flatMap((child) =>
+        flattenZodIssue({ ...child, path: [...issue.path, ...child.path] }),
+      );
+    }
+  }
+  return [{ path: issue.path, issue }];
+}
+
+function formatZodIssueMessage(issue: ZodIssueLike, path: IssuePath): string {
+  if (issue.code === 'invalid_type') {
+    const label = path.length === 0 ? 'spec' : String(path[path.length - 1]);
+    const expected = issue.expected ?? 'a valid value';
+    const received = issue.received ?? /received ([a-z]+)/.exec(issue.message)?.[1];
+    if (received === 'undefined') {
+      return `${label}: required (expected ${expected})`;
+    }
+    if (received !== undefined) {
+      return `${label}: expected ${expected}, received ${received}`;
+    }
+  }
+  return issue.message;
+}
+
+function nonObjectSpecIssue(input: unknown): WorkflowValidationIssue {
+  let received: string = typeof input;
+  if (input === null) {
+    received = 'null';
+  } else if (Array.isArray(input)) {
+    received = 'array';
+  }
+  const message =
+    typeof input === 'string'
+      ? 'spec is a JSON string, but a WorkflowSpec object is required (do not stringify spec)'
+      : `spec must be a WorkflowSpec object, received ${received}`;
+  return {
+    path: [],
+    code: 'schema_invalid',
+    message,
+    severity: 'error',
+    action: schemaInvalidActionFor([], message),
+  };
+}
+
+function mapZodIssues(input: unknown, issues: readonly ZodIssueLike[]): WorkflowValidationIssue[] {
+  return issues
+    .flatMap((issue) => flattenZodIssue(issue))
+    .map(({ path: rawPath, issue }) => {
+      const path: IssuePath = rawPath.map((part): string | number =>
+        typeof part === 'number' ? part : String(part),
+      );
+      const message = formatZodIssueMessage(issue, path);
+      const mapped: WorkflowValidationIssue = {
+        path,
+        code: 'schema_invalid',
+        message,
+        severity: 'error',
+        action: actionForValidationIssue({
+          code: 'schema_invalid',
+          path,
+          message,
+          severity: 'error',
+        }),
+      };
+      const nodeId = mapZodPathToNodeId(input, path);
+      if (nodeId !== undefined) {
+        mapped.nodeId = nodeId;
+      } else {
+        const mentioned = /node "([^"]+)"/.exec(issue.message);
+        if (mentioned?.[1] !== undefined) {
+          mapped.nodeId = mentioned[1];
+        }
+      }
+      return mapped;
+    });
 }
 
 function validateTopLevelSchemas(spec: WorkflowSpec, issues: WorkflowValidationIssue[]): void {
@@ -125,6 +223,9 @@ export function validateWorkflowSpec(
   const rawIssues = collectRawStructureIssues(input);
   if (rawIssues.length > 0) {
     return { valid: false, issues: rawIssues };
+  }
+  if (!isRecord(input)) {
+    return { valid: false, issues: [nonObjectSpecIssue(input)] };
   }
   const parsed = WorkflowSpecSchema.safeParse(input);
   if (!parsed.success) {

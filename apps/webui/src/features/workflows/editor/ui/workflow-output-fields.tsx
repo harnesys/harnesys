@@ -152,7 +152,7 @@ export function EndFields({
         label="Output mapping"
         value={node.output ?? {}}
         description="Map output keys to expressions."
-        onChange={(value) => onChange({ ...node, output: value as Record<string, string> })}
+        onChange={(value) => onChange({ ...node, output: value as Record<string, unknown> })}
       />
     </div>
   );

@@ -150,6 +150,33 @@ describe('bundled workflow templates', () => {
     expect(humanSpec.graph.nodes.some((node) => node.type === 'human')).toBe(true);
   });
 
+  test('templates read loop results through the loop output contract', () => {
+    const collectLoopIds = (nodes: WorkflowNode[]): string[] =>
+      nodes.flatMap((node) => {
+        if (node.type === 'loop') {
+          return [node.id, ...collectLoopIds(node.body.nodes)];
+        }
+        if (node.type === 'foreach') {
+          return collectLoopIds(node.body.nodes);
+        }
+        if (node.type === 'parallel') {
+          return node.branches.flatMap((branch) => collectLoopIds(branch.graph.nodes));
+        }
+        return [];
+      });
+    for (const { slug, doc } of readTemplates()) {
+      const parsed = WorkflowSpecSchema.parse(doc.spec);
+      const serialized = JSON.stringify(parsed);
+      for (const loopId of collectLoopIds(parsed.graph.nodes)) {
+        const escaped = loopId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const pattern = new RegExp(`steps\\.${escaped}\\.output\\.([A-Za-z0-9_]+)`, 'g');
+        const fields = Array.from(serialized.matchAll(pattern), (match) => match[1] ?? '');
+        const invalid = fields.filter((field) => field !== 'iterations' && field !== 'exhausted');
+        expect({ slug, loopId, invalid }).toEqual({ slug, loopId, invalid: [] });
+      }
+    }
+  });
+
   test('decision templates branch on decision answers/confidence and escalate low confidence to a human', () => {
     const triage = readTemplates().find((entry) => entry.slug === 'decision-triage-gate');
     const triageSpec = WorkflowSpecSchema.parse(triage?.doc.spec);

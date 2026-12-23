@@ -214,6 +214,38 @@
           }
         },
         {
+          "id": "loop_result",
+          "type": "transform",
+          "phase": "decide",
+          "label": "Final round result",
+          "code": "const out = ctx.steps.fix_loop.output || {};\nconst iterations = Array.isArray(out.iterations) ? out.iterations : [];\nconst last = iterations[iterations.length - 1] || {};\nreturn { passed: last.passed === true, details: typeof last.details === 'string' ? last.details : '', rounds: iterations.length, exhausted: out.exhausted === true };",
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "passed": {
+                "type": "boolean"
+              },
+              "details": {
+                "type": "string"
+              },
+              "rounds": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "exhausted": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "passed",
+              "details",
+              "rounds",
+              "exhausted"
+            ],
+            "additionalProperties": false
+          }
+        },
+        {
           "id": "after",
           "type": "branch",
           "phase": "decide",
@@ -221,7 +253,7 @@
           "cases": [
             {
               "id": "passed",
-              "when": "steps.fix_loop.output.passed === true",
+              "when": "steps.loop_result.output.passed === true",
               "label": "Check passed"
             }
           ],
@@ -256,7 +288,7 @@
             ],
             "additionalProperties": false
           },
-          "prompt": "Goal: {{ inputs.goal }}\nLoop result: {{ steps.fix_loop.output }}\nReturn ONLY JSON {\"passed\":true|false,\"rounds\":<integer>,\"summary\":\"...\"} describing whether the check passed and what changed."
+          "prompt": "Goal: {{ inputs.goal }}\nLoop result: {{ steps.loop_result.output }}\nReturn ONLY JSON {\"passed\":true|false,\"rounds\":<integer>,\"summary\":\"...\"} describing whether the check passed and what changed."
         },
         {
           "id": "failed",
@@ -285,13 +317,19 @@
           "id": "e2",
           "from": "fix_loop",
           "fromHandle": "done",
+          "to": "loop_result"
+        },
+        {
+          "id": "e2b",
+          "from": "loop_result",
+          "fromHandle": "out",
           "to": "after"
         },
         {
           "id": "e3",
           "from": "fix_loop",
           "fromHandle": "exhausted",
-          "to": "after"
+          "to": "loop_result"
         },
         {
           "id": "e4",

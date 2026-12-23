@@ -36,7 +36,7 @@ export type StartNode = z.infer<typeof StartNodeSchema>;
 export const EndNodeSchema = z.object({
   ...WorkflowNodeBaseShape,
   type: z.literal('end'),
-  output: z.record(z.string(), z.string()).optional(),
+  output: z.record(z.string(), z.unknown()).optional(),
 });
 export type EndNode = z.infer<typeof EndNodeSchema>;
 

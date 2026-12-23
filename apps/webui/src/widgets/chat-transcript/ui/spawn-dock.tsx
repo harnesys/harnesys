@@ -13,7 +13,7 @@ import { useNow } from '../model/use-now';
 
 function SpawnDockTask({ task }: { task: string }) {
   const [expanded, setExpanded] = useState(false);
-  const [overflowing, setOverflowing] = useState(false);
+  const [hiddenLines, setHiddenLines] = useState(0);
   const taskRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const element = taskRef.current;
@@ -21,16 +21,23 @@ function SpawnDockTask({ task }: { task: string }) {
       return;
     }
     const measure = () => {
-      if (!expanded) {
-        setOverflowing(element.scrollHeight > element.clientHeight + 1);
+      if (expanded) {
+        return;
       }
+      const overflow = element.scrollHeight - element.clientHeight;
+      if (overflow <= 1) {
+        setHiddenLines(0);
+        return;
+      }
+      const lineHeight = Number.parseFloat(getComputedStyle(element).lineHeight) || 20;
+      setHiddenLines(Math.max(1, Math.ceil(overflow / lineHeight)));
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, [expanded]);
-  const expandable = overflowing || expanded;
+  const expandable = hiddenLines > 0 || expanded;
   return (
     <div className="border-border/60 border-b px-3.5 py-2" data-testid="spawn-dock-task">
       <div className="text-[11px] text-muted-foreground uppercase tracking-wide">Task</div>
@@ -39,7 +46,7 @@ function SpawnDockTask({ task }: { task: string }) {
         className={cn(
           expanded
             ? 'max-h-[70vh] overflow-y-auto overscroll-contain pr-1'
-            : 'max-h-20 overflow-hidden',
+            : 'max-h-[60px] overflow-hidden',
         )}
         data-testid="spawn-dock-task-text"
       >
@@ -52,7 +59,9 @@ function SpawnDockTask({ task }: { task: string }) {
           className="mt-1 cursor-pointer text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
           data-testid="spawn-dock-task-toggle"
         >
-          {expanded ? 'Show less' : 'Show full task'}
+          {expanded
+            ? 'Show less'
+            : `Show full task (+${hiddenLines} ${hiddenLines === 1 ? 'line' : 'lines'})`}
         </button>
       ) : null}
     </div>

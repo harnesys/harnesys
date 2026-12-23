@@ -47,6 +47,7 @@ import {
   WorkflowRuntimeSettingsPort,
 } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import {
+  type WorkflowRunSettledThreadEventInput,
   type WorkflowRunStartedThreadEventInput,
   WorkflowThreadEventPort,
 } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
@@ -110,9 +111,14 @@ export class StaticSettings extends WorkflowRuntimeSettingsPort {
 
 export class RecordingWorkflowThreadEventPort extends WorkflowThreadEventPort {
   calls: WorkflowRunStartedThreadEventInput[] = [];
+  settledCalls: WorkflowRunSettledThreadEventInput[] = [];
 
   override async recordRunStarted(input: WorkflowRunStartedThreadEventInput): Promise<void> {
     this.calls.push(input);
+  }
+
+  override async recordRunSettled(input: WorkflowRunSettledThreadEventInput): Promise<void> {
+    this.settledCalls.push(input);
   }
 }
 

@@ -148,6 +148,7 @@ export const WorkflowRunOriginSchema = z.enum(WORKFLOW_RUN_ORIGINS);
 
 export const WorkflowRunOriginRefSchema = z.object({
   threadId: z.string().uuid().optional(),
+  agentId: z.string().uuid().optional(),
   messageId: z.string().min(1).optional(),
   issueId: z.string().uuid().optional(),
   boardId: z.string().uuid().optional(),

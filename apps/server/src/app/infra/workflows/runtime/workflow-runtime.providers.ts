@@ -163,8 +163,22 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
       transactions: OrgTransactionPort,
       persistence: PersistenceProvider,
       threadEvents: ThreadEventsPort,
-    ) => new LocalWorkflowThreadEventAdapter(threads, transactions, persistence, threadEvents),
-    inject: [ThreadRepositoryPort, OrgTransactionPort, PersistenceProvider, ThreadEventsPort],
+      executor: LocalExecutorPort,
+    ) =>
+      new LocalWorkflowThreadEventAdapter(
+        threads,
+        transactions,
+        persistence,
+        threadEvents,
+        executor,
+      ),
+    inject: [
+      ThreadRepositoryPort,
+      OrgTransactionPort,
+      PersistenceProvider,
+      ThreadEventsPort,
+      LocalExecutorPort,
+    ],
   },
   { provide: WorkflowWaitEventPort, useClass: EventBusWorkflowWaitAdapter },
   {

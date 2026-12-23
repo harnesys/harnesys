@@ -288,26 +288,58 @@ real id from `agents_list`. Keep schemas strict (`type: "object"`, `properties`,
 ```json
 {
   "schemaVersion": 1,
-  "meta": { "name": "Loop until done workflow", "tags": ["loop"] },
+  "meta": {
+    "name": "Loop until done workflow",
+    "tags": [
+      "loop"
+    ]
+  },
   "inputs": {
     "type": "object",
     "properties": {
-      "goal": { "type": "string" },
-      "maxRounds": { "type": "integer", "minimum": 1, "maximum": 20 }
+      "goal": {
+        "type": "string"
+      },
+      "maxRounds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+      }
     },
-    "required": ["goal", "maxRounds"],
+    "required": [
+      "goal",
+      "maxRounds"
+    ],
     "additionalProperties": false
   },
   "outputs": {
     "type": "object",
-    "properties": { "passed": { "type": "boolean" }, "summary": { "type": "string" } },
-    "required": ["passed", "summary"],
+    "properties": {
+      "passed": {
+        "type": "boolean"
+      },
+      "summary": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "passed",
+      "summary"
+    ],
     "additionalProperties": false
   },
-  "phases": [{ "id": "work", "title": "Work" }],
+  "phases": [
+    {
+      "id": "work",
+      "title": "Work"
+    }
+  ],
   "graph": {
     "nodes": [
-      { "id": "start", "type": "start" },
+      {
+        "id": "start",
+        "type": "start"
+      },
       {
         "id": "fix_loop",
         "type": "loop",
@@ -318,17 +350,30 @@ real id from `agents_list`. Keep schemas strict (`type: "object"`, `properties`,
         "errorMode": "fail-fast",
         "body": {
           "nodes": [
-            { "id": "body-start", "type": "start" },
+            {
+              "id": "body-start",
+              "type": "start"
+            },
             {
               "id": "work",
               "type": "agent",
               "label": "Make progress",
-              "agentId": "11111111-1111-4111-8111-111111111101",
+              "agentId": "11111111-1111-4111-8111-111111111111",
               "prompt": "Goal: {{ inputs.goal }}\nRound {{ iteration }}.\nMake progress and report whether the goal is complete. Return ONLY JSON {\"summary\":\"...\",\"done\":true|false}.",
               "outputSchema": {
                 "type": "object",
-                "properties": { "summary": { "type": "string" }, "done": { "type": "boolean" } },
-                "required": ["summary", "done"],
+                "properties": {
+                  "summary": {
+                    "type": "string"
+                  },
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "summary",
+                  "done"
+                ],
                 "additionalProperties": false
               }
             },
@@ -339,8 +384,18 @@ real id from `agents_list`. Keep schemas strict (`type: "object"`, `properties`,
               "code": "const work = ctx.steps.work.output || {};\nreturn { passed: work.done === true, summary: typeof work.summary === 'string' ? work.summary : '' };",
               "outputSchema": {
                 "type": "object",
-                "properties": { "passed": { "type": "boolean" }, "summary": { "type": "string" } },
-                "required": ["passed", "summary"],
+                "properties": {
+                  "passed": {
+                    "type": "boolean"
+                  },
+                  "summary": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "passed",
+                  "summary"
+                ],
                 "additionalProperties": false
               }
             },
@@ -354,32 +409,128 @@ real id from `agents_list`. Keep schemas strict (`type: "object"`, `properties`,
             }
           ],
           "edges": [
-            { "id": "b1", "from": "body-start", "fromHandle": "out", "to": "work" },
-            { "id": "b2", "from": "work", "fromHandle": "out", "to": "check" },
-            { "id": "b3", "from": "check", "fromHandle": "out", "to": "body-end" }
+            {
+              "id": "b1",
+              "from": "body-start",
+              "fromHandle": "out",
+              "to": "work"
+            },
+            {
+              "id": "b2",
+              "from": "work",
+              "fromHandle": "out",
+              "to": "check"
+            },
+            {
+              "id": "b3",
+              "from": "check",
+              "fromHandle": "out",
+              "to": "body-end"
+            }
           ]
+        }
+      },
+      {
+        "id": "loop_result",
+        "type": "transform",
+        "phase": "work",
+        "label": "Summarize final round",
+        "code": "const out = ctx.steps.fix_loop.output || {};\nconst rounds = Array.isArray(out.iterations) ? out.iterations : [];\nconst last = rounds[rounds.length - 1] || {};\nreturn { passed: last.passed === true, summary: typeof last.summary === 'string' ? last.summary : '', exhausted: out.exhausted === true };",
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "passed": {
+              "type": "boolean"
+            },
+            "summary": {
+              "type": "string"
+            },
+            "exhausted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "passed",
+            "summary",
+            "exhausted"
+          ],
+          "additionalProperties": false
+        }
+      },
+      {
+        "id": "after",
+        "type": "branch",
+        "phase": "work",
+        "label": "Check outcome",
+        "cases": [
+          {
+            "id": "passed",
+            "when": "steps.loop_result.output.passed === true",
+            "label": "Passed"
+          }
+        ],
+        "default": {
+          "label": "Not done"
         }
       },
       {
         "id": "done",
         "type": "end",
         "output": {
-          "passed": "{{ steps.fix_loop.output.passed }}",
-          "summary": "{{ steps.fix_loop.output.summary }}"
+          "passed": "{{ steps.loop_result.output.passed }}",
+          "summary": "{{ steps.loop_result.output.summary }}"
         }
       },
       {
         "id": "failed",
         "type": "fail",
-        "code": "loop-exhausted",
+        "code": "loop-failed",
         "message": "Loop did not complete within {{ inputs.maxRounds }} rounds for {{ inputs.goal }}"
       }
     ],
     "edges": [
-      { "id": "e1", "from": "start", "fromHandle": "out", "to": "fix_loop" },
-      { "id": "e2", "from": "fix_loop", "fromHandle": "done", "to": "done" },
-      { "id": "e3", "from": "fix_loop", "fromHandle": "exhausted", "to": "failed" },
-      { "id": "e4", "from": "fix_loop", "fromHandle": "error", "to": "failed" }
+      {
+        "id": "e1",
+        "from": "start",
+        "fromHandle": "out",
+        "to": "fix_loop"
+      },
+      {
+        "id": "e2",
+        "from": "fix_loop",
+        "fromHandle": "done",
+        "to": "loop_result"
+      },
+      {
+        "id": "e3",
+        "from": "fix_loop",
+        "fromHandle": "exhausted",
+        "to": "loop_result"
+      },
+      {
+        "id": "e4",
+        "from": "fix_loop",
+        "fromHandle": "error",
+        "to": "failed"
+      },
+      {
+        "id": "e5",
+        "from": "loop_result",
+        "fromHandle": "out",
+        "to": "after"
+      },
+      {
+        "id": "e6",
+        "from": "after",
+        "fromHandle": "case:passed",
+        "to": "done"
+      },
+      {
+        "id": "e7",
+        "from": "after",
+        "fromHandle": "default",
+        "to": "failed"
+      }
     ]
   }
 }

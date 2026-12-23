@@ -58,6 +58,89 @@ describe('validateWorkflowSpec structure', () => {
     expect(parseWorkflowSpec({ meta: { name: 'Minimal' }, graph: startEnd() }).phases).toEqual([]);
   });
 
+  test('accepts literal JSON values in end.output and reports node schema errors with fields', () => {
+    const endOutput = validateWorkflowSpec({
+      meta: { name: 'Literal end output' },
+      graph: graph(
+        [
+          { id: 'start', type: 'start' },
+          {
+            id: 'done',
+            type: 'end',
+            output: { ok: false, count: 0, summary: 'done', meta: { approved: false } },
+          },
+        ],
+        [{ id: 'e1', from: 'start', fromHandle: 'out', to: 'done' }],
+      ),
+    });
+    expect(endOutput.valid).toBe(true);
+    expect(endOutput.spec?.graph.nodes[1]).toMatchObject({
+      output: { ok: false, count: 0, summary: 'done', meta: { approved: false } },
+    });
+
+    const invalid = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            { id: 'agent', type: 'agent', prompt: false, agentId: AGENT_A },
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'agent' },
+            { id: 'e2', from: 'agent', fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(invalid.valid).toBe(false);
+    const issue = invalid.issues.find((entry) => entry.code === 'schema_invalid');
+    expect(issue?.nodeId).toBe('agent');
+    expect(issue?.path).toEqual(['graph', 'nodes', 1, 'prompt']);
+    expect(issue?.message).toContain('expected string');
+    expect(issue?.message).toContain('received boolean');
+  });
+
+  test('gives educational issues for stringified spec, missing fields and unknown node types', () => {
+    const stringified = validateWorkflowSpec(
+      JSON.stringify({
+        meta: { name: 'Stringified' },
+        graph: startEnd(),
+      }),
+    );
+    expect(stringified.valid).toBe(false);
+    const stringIssue = stringified.issues[0];
+    expect(stringIssue?.code).toBe('schema_invalid');
+    expect(stringIssue?.message).toContain('JSON string');
+    expect(stringIssue?.action).toContain('do not quote or escape the object');
+
+    const missingMeta = validateWorkflowSpec({ graph: startEnd() });
+    expect(missingMeta.valid).toBe(false);
+    const metaIssue = missingMeta.issues.find((issue) => issue.path.join('.') === 'meta');
+    expect(metaIssue?.message).toContain('meta: required');
+    expect(metaIssue?.action).toContain('spec.meta');
+
+    const unknownNode = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            { id: 'oops', type: 'agnt' },
+            { id: 'done', type: 'end' },
+          ],
+          [{ id: 'e1', from: 'start', fromHandle: 'out', to: 'done' }],
+        ),
+      ),
+    );
+    expect(unknownNode.valid).toBe(false);
+    const typeIssue = unknownNode.issues.find(
+      (issue) => issue.path.join('.') === 'graph.nodes.1.type',
+    );
+    expect(typeIssue?.message).toContain('unknown type "agnt"');
+    expect(typeIssue?.message).toContain('allowed types');
+    expect(typeIssue?.action).toContain('Change node.type');
+  });
+
   test('reports duplicate node ids and invalid handles with node paths', () => {
     const duplicate = validateWorkflowSpec(
       specWithGraph(
@@ -355,6 +438,6 @@ describe('validateWorkflowSpec structure', () => {
     const reservedIssue = cases[4]?.issues.find((issue) => issue.code === 'env_key_reserved');
     expect(reservedIssue?.action).toContain('HARNESYS_WORKFLOW_RUN_ID');
     const schemaIssue = cases[5]?.issues.find((issue) => issue.code === 'schema_invalid');
-    expect(schemaIssue?.action).toContain('WorkflowSpec schema');
+    expect(schemaIssue?.action).toContain('spec.graph.nodes');
   });
 });

@@ -4,16 +4,21 @@ import {
   bindOrgTransactions,
   unbindOrgTransactions,
 } from '../../../domain/persistence/transaction-context.ts';
+import type { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import type { ThreadRecord } from '../../../domain/thread/thread.ts';
 import {
   ThreadEventsPort,
   type ThreadRunEvent,
 } from '../../../domain/thread/thread-events.port.ts';
 import type { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
-import type { WorkflowRunStartedThreadEventInput } from '../../../domain/workflow/run/workflow-thread-event.port.ts';
+import type {
+  WorkflowRunSettledThreadEventInput,
+  WorkflowRunStartedThreadEventInput,
+} from '../../../domain/workflow/run/workflow-thread-event.port.ts';
 import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
 import {
   LocalWorkflowThreadEventAdapter,
+  workflowRunSettledThreadEventClientId,
   workflowRunThreadEventClientId,
 } from './local-workflow-thread-event.adapter.ts';
 import {
@@ -72,7 +77,28 @@ async function insertThread(
   });
 }
 
-function setup(threads: Array<{ id: string; kind: 'chat' | 'workflow' }>) {
+async function insertAgent(store: SqliteWorkflowRuntimeStore, id: string): Promise<void> {
+  await store.transactions.runInTransaction(store.orgId, async () => {
+    await store.provider.openOrg(store.orgId);
+    await writeExecutorFor(store.orgId)
+      .insertInto('agents')
+      .values({
+        id,
+        org_id: store.orgId,
+        name: `agent ${id}`,
+        role: 'assistant',
+        instructions: '',
+        created_at: NOW,
+        updated_at: NOW,
+      })
+      .execute();
+  });
+}
+
+function setup(
+  threads: Array<{ id: string; kind: 'chat' | 'workflow' }>,
+  executor?: LocalExecutorPort,
+) {
   const store = createSqliteWorkflowRuntimeStore();
   bindOrgTransactions(store.transactions);
   const events = new FakeThreadEvents();
@@ -87,6 +113,7 @@ function setup(threads: Array<{ id: string; kind: 'chat' | 'workflow' }>) {
     store.transactions,
     store.provider,
     events,
+    executor,
   );
   return { store, adapter, events };
 }
@@ -170,6 +197,66 @@ describe('LocalWorkflowThreadEventAdapter', () => {
         .where('conversational', '=', 1)
         .execute();
       expect(afterReplay).toHaveLength(1);
+      expect(events.emitted).toHaveLength(1);
+    } finally {
+      unbindOrgTransactions(store.transactions);
+      store.close();
+    }
+  });
+
+  test('queues a targeted settle report and drains the thread for the calling agent', async () => {
+    const drained: string[] = [];
+    const executor = {
+      drainMessageQueue: async (_orgId: string, threadId: string) => {
+        drained.push(threadId);
+        return { status: 'empty' as const };
+      },
+    } as LocalExecutorPort;
+    const { store, adapter, events } = setup([{ id: THREAD_ID, kind: 'chat' }], executor);
+    try {
+      await insertThread(store, THREAD_ID, 'chat');
+      const orgId = store.orgId;
+      const agentId = '00000000-0000-4000-8000-000000000123';
+      await insertAgent(store, agentId);
+      const settledInput: WorkflowRunSettledThreadEventInput = {
+        ...input({ orgId, originRef: { threadId: THREAD_ID, agentId } }),
+        status: 'completed',
+        outcome: 'completed',
+        verdict: 'ok',
+        stopReason: null,
+        errorCode: null,
+        errorMessage: null,
+        at: NOW,
+      };
+      await adapter.recordRunSettled(settledInput);
+      await adapter.recordRunSettled(settledInput);
+      const session = await store.provider.openOrg(orgId);
+      const rows = await session.kyselyReader
+        .selectFrom('run_events')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('thread_id', '=', THREAD_ID)
+        .where('conversational', '=', 1)
+        .execute();
+      expect(rows).toHaveLength(1);
+      const metadata = JSON.parse(rows[0]?.metadata ?? '{}') as { text: string };
+      expect(rows[0]?.client_event_id).toBe(workflowRunSettledThreadEventClientId(RUN_ID));
+      const parsed = parseThreadEventText(metadata.text);
+      expect(parsed).toMatchObject({
+        kind: 'workflow',
+        code: RUN_ID,
+        status: 'completed',
+        instructions: expect.stringContaining('workflow_status'),
+      });
+      const queued = await session.kyselyReader
+        .selectFrom('thread_message_queue')
+        .selectAll()
+        .where('org_id', '=', orgId)
+        .where('thread_id', '=', THREAD_ID)
+        .execute();
+      expect(queued).toHaveLength(1);
+      expect(queued[0]?.target_agent_id).toBe(agentId);
+      expect(drained).toEqual([THREAD_ID]);
       expect(events.emitted).toHaveLength(1);
     } finally {
       unbindOrgTransactions(store.transactions);

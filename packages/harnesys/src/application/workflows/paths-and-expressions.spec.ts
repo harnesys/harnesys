@@ -108,10 +108,15 @@ describe('context and template rendering', () => {
     expect(renderTemplateValue('{{ steps.plan.output.files }}', context)).toEqual(['a', 'b']);
     expect(
       renderTemplatesDeep(
-        { target: '{{ inputs.target }}', list: ['{{ inputs.name }}', 1] },
+        {
+          target: '{{ inputs.target }}',
+          list: ['{{ inputs.name }}', 1],
+          ok: false,
+          count: 0,
+        },
         context,
       ),
-    ).toEqual({ target: 'main', list: ['Ada', 1] });
+    ).toEqual({ target: 'main', list: ['Ada', 1], ok: false, count: 0 });
   });
 
   test('derives nested item/iteration contexts without mutating the base', () => {

@@ -122,7 +122,7 @@ export function formatAjvErrors(errors: readonly ErrorObject[], data?: unknown):
     }
     lines.push(
       collapsed.get(error) ??
-        `${error.message ?? 'failed a schema constraint'}${enumAllowedValues(error)} — at ${pathOf(error)}${receivedKeysHint(error, data)}`,
+        `${error.message ?? 'failed a schema constraint'}${enumAllowedValues(error)} — at ${pathOf(error)}${receivedTypeHint(error, data)}${receivedKeysHint(error, data)}`,
     );
   }
   if (lines.length <= MAX_ERROR_LINES) {
@@ -218,6 +218,36 @@ function isJsonObjectString(value: unknown): boolean {
     return false;
   }
 }
+function valueAtInstancePath(data: unknown, path: string): unknown {
+  if (data === undefined || data === null || path === '') {
+    return data;
+  }
+  let current: unknown = data;
+  for (const rawSegment of path.slice(1).split('/')) {
+    const segment = rawSegment.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (Array.isArray(current)) {
+      current = current[Number(segment)];
+    } else if (isPlainObject(current)) {
+      current = current[segment];
+    } else {
+      return undefined;
+    }
+  }
+  return current;
+}
+
+function receivedTypeHint(error: ErrorObject, data: unknown): string {
+  if (error.keyword !== 'type') {
+    return '';
+  }
+  const expected = (error.params as { type?: unknown }).type;
+  const value = valueAtInstancePath(data, error.instancePath);
+  if (expected === 'object' && isJsonObjectString(value)) {
+    return '; the value is a JSON string containing an object — pass the parsed object directly, do not stringify it';
+  }
+  return '';
+}
+
 function receivedKeysHint(error: ErrorObject, data: unknown): string {
   if (error.keyword !== 'required' || error.instancePath !== '' || !isPlainObject(data)) {
     return '';

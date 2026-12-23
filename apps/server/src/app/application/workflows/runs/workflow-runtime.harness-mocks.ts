@@ -50,6 +50,7 @@ import {
   MemoryWorkflowEventRepository,
   MemoryWorkflowStore,
 } from './workflow-runtime.memory-store.ts';
+import { WorkflowThreadEventBridge } from './workflow-thread-event.bridge.ts';
 
 export function createRuntimeHarnessMocks(orgId: string, userId: string) {
   const clock = new ManualClock();
@@ -64,13 +65,15 @@ export function createRuntimeHarnessMocks(orgId: string, userId: string) {
   const runtimeEvents = new InProcessWorkflowRuntimeEvents();
   const emitted: WorkflowRuntimeEvent[] = [];
   runtimeEvents.subscribe((event) => emitted.push(event));
+  const threadEvents = new RecordingWorkflowThreadEventPort();
+  const threadEventBridge = new WorkflowThreadEventBridge(runtimeEvents, threadEvents, logger);
+  threadEventBridge.onModuleInit();
   const definitionEvents = new InProcessWorkflowDefinitionEvents();
   const definitionEmitted: WorkflowDefinitionEvent[] = [];
   definitionEvents.subscribe((event) => definitionEmitted.push(event));
   const definitions = new FakeDefinitions();
   const versionWriter = new FakeVersionWriter();
   const settings = new StaticSettings();
-  const threadEvents = new RecordingWorkflowThreadEventPort();
   const kicker = new WorkflowRunKicker();
   const events = new WorkflowEventLogService(eventRepo, runtimeEvents, clock);
   const agents = new FakeAgents();
@@ -131,12 +134,10 @@ export function createRuntimeHarnessMocks(orgId: string, userId: string) {
     kicker,
     settings,
     clock,
-    threadEvents,
     secrets,
     providers,
     models,
     memorySettings,
-    logger,
   );
   const plans = new WorkflowPlanLoader(definitions, amendments);
   const canceller = new WorkflowRunCanceller(

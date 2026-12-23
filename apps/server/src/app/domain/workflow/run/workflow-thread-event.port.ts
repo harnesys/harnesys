@@ -1,4 +1,5 @@
 import type {
+  WorkflowOutcome,
   WorkflowRunOrigin,
   WorkflowRunOriginRef,
   WorkflowRunStatus,
@@ -15,11 +16,20 @@ export interface WorkflowRunStartedThreadEventInput {
   at: string;
 }
 
+export interface WorkflowRunSettledThreadEventInput extends WorkflowRunStartedThreadEventInput {
+  outcome?: WorkflowOutcome | null;
+  stopReason?: string | null;
+  verdict?: string | null;
+  errorCode?: string | null;
+  errorMessage?: string | null;
+}
+
 /**
- * Records a `kind: 'workflow'` thread event in the user's origin thread when a
- * workflow run is created from chat. Subflows and hidden workflow threads must
- * never receive the event.
+ * Records `kind: 'workflow'` thread events in the user's origin thread when a
+ * workflow run is created or settles from chat. Subflows and hidden workflow
+ * threads must never receive these events.
  */
 export abstract class WorkflowThreadEventPort {
   abstract recordRunStarted(input: WorkflowRunStartedThreadEventInput): Promise<void>;
+  abstract recordRunSettled(input: WorkflowRunSettledThreadEventInput): Promise<void>;
 }
