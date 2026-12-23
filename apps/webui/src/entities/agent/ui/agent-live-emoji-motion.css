@@ -261,60 +261,31 @@
 
 @keyframes pack-sleepy-closed {
   0%,
-  70%,
-  88%,
+  84%,
+  93%,
   100% {
-    opacity: 0;
-    scale: 1 0.8;
-  }
-  74%,
-  84% {
     opacity: 1;
     scale: 1 1;
+  }
+  86%,
+  90% {
+    opacity: 0;
+    scale: 1 0.8;
   }
 }
 
 @keyframes pack-sleepy-open {
-  0% {
-    opacity: 1;
-    scale: 1 1;
-    translate: 0 0;
-  }
-  52% {
-    translate: -1.4px 0;
-  }
-  64% {
-    translate: 1.4px 0;
-  }
-  70% {
-    opacity: 1;
-    scale: 1 1;
-    translate: 0 0;
-  }
-  74%,
-  84% {
+  0%,
+  84%,
+  93%,
+  100% {
     opacity: 0;
     scale: 1 0.12;
-    translate: 0 0;
   }
-  88%,
-  100% {
+  86%,
+  90% {
     opacity: 1;
     scale: 1 1;
-    translate: 0 0;
-  }
-}
-
-@keyframes pack-sleepy-mouth {
-  0%,
-  70%,
-  88%,
-  100% {
-    scale: 1.06;
-  }
-  74%,
-  84% {
-    scale: 0.92;
   }
 }
 

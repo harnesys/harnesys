@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react';
-import { entityColorTextStyle, entityColorTintStyle } from '@/shared/lib/entity-colors';
+import { entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import {
   type Agent,
@@ -12,7 +12,7 @@ import {
   resolvedAgentAvatarMode,
 } from '../model/agent';
 import { useAgentStore } from '../model/agent.store';
-import { agentColorTextClass, agentColorTintClass } from '../model/agent-colors';
+import { agentColorTintClass } from '../model/agent-colors';
 import { AgentLiveEmoji } from './agent-live-emoji';
 
 const AVATAR_SIZES = {
@@ -56,7 +56,9 @@ export const AgentAvatar = memo(function AgentAvatar({
   const emojiVariant = mascot ? configuredAgentAvatarEmoji(emoji) : undefined;
   let content: ReactNode;
   if (mascot) {
-    content = <AgentLiveEmoji variant={emojiVariant} state={state} animated={animated} />;
+    content = (
+      <AgentLiveEmoji variant={emojiVariant} state={state} color={color} animated={animated} />
+    );
   } else if (resolved === 'image' && src) {
     content = <img src={src} alt={title ?? initials} className="size-full object-cover" />;
   } else {
@@ -71,10 +73,10 @@ export const AgentAvatar = memo(function AgentAvatar({
       className={cn(
         'flex shrink-0 items-center justify-center overflow-hidden rounded-full font-medium',
         AVATAR_SIZES[size],
-        mascot ? agentColorTextClass(color) : agentColorTintClass(color),
+        mascot ? undefined : agentColorTintClass(color),
         className,
       )}
-      style={mascot ? entityColorTextStyle(color) : entityColorTintStyle(color)}
+      style={mascot ? undefined : entityColorTintStyle(color)}
     >
       {content}
     </span>

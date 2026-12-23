@@ -28,7 +28,7 @@ export function PackDefs({ prefix }: PackProps) {
       <linearGradient id={`${prefix}-body`} x1="0" y1="0" x2="0.9" y2="1">
         <stop offset="0" stopColor="var(--pack-hi)" />
         <stop offset=".16" stopColor="var(--pack-light)" />
-        <stop offset=".48" stopColor="currentColor" />
+        <stop offset=".48" stopColor="var(--pack-base)" />
         <stop offset=".78" stopColor="var(--pack-shadow)" />
         <stop offset="1" stopColor="var(--pack-deep)" />
       </linearGradient>

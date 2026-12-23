@@ -2,12 +2,14 @@ import { memo, type RefObject, useEffect, useId, useRef } from 'react';
 import { cn } from '@/shared/lib/utils';
 import type { AgentAvatarEmoji, AgentStatus } from '../model/agent';
 import { PackMascot, PackMascotStage } from './agent-live-emoji-pack';
+import { packMascotPaletteStyle } from './agent-live-emoji-palette';
 import './agent-live-emoji.css';
 import './agent-live-emoji-motion.css';
 
 export interface AgentLiveEmojiProps {
   variant?: AgentAvatarEmoji;
   state?: AgentStatus;
+  color?: string | null;
   animated?: boolean;
   className?: string;
 }
@@ -21,12 +23,14 @@ export interface AgentLiveEmojiProps {
 export const AgentLiveEmoji = memo(function AgentLiveEmoji({
   variant = 'cyclops',
   state = 'idle',
+  color = null,
   animated = false,
   className,
 }: AgentLiveEmojiProps) {
   const rootRef = useRef<HTMLSpanElement>(null);
   const stageRef = useRef<HTMLSpanElement>(null);
   const prefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const palette = packMascotPaletteStyle(color);
   usePointerDepth({ rootRef, stageRef, enabled: animated });
   if (!animated) {
     return (
@@ -36,6 +40,7 @@ export const AgentLiveEmoji = memo(function AgentLiveEmoji({
         data-avatar-emoji={variant}
         data-avatar-state={state}
         data-avatar-animated="false"
+        style={palette}
         className={cn('agent-live-emoji', className)}
       >
         <PackMascot variant={variant} prefix={prefix} />
@@ -49,6 +54,7 @@ export const AgentLiveEmoji = memo(function AgentLiveEmoji({
       data-avatar-emoji={variant}
       data-avatar-state={state}
       data-avatar-animated="true"
+      style={palette}
       className={cn('agent-live-emoji agent-live-emoji--animated', className)}
     >
       <span ref={stageRef} className="agent-live-emoji__stage">

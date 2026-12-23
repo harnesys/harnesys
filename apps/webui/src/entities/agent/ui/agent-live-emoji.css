@@ -1,25 +1,3 @@
-.agent-live-emoji,
-.agent-live-emoji__pack {
-  --pack-hi: color-mix(in oklab, currentColor 22%, white);
-  --pack-soft: color-mix(in oklab, currentColor 38%, white);
-  --pack-light: color-mix(in oklab, currentColor 80%, white);
-  --pack-mid: color-mix(in oklab, currentColor 88%, black);
-  --pack-shadow: color-mix(in oklab, currentColor 58%, #03121e);
-  --pack-deep: color-mix(in oklab, currentColor 26%, #010a14);
-  --pack-edge: color-mix(in oklab, currentColor 55%, white);
-  --pack-edge-2: color-mix(in oklab, currentColor 59%, white);
-  --pack-edge-dim: color-mix(in oklab, currentColor 68%, white);
-  --pack-outline: color-mix(in oklab, currentColor 36%, #010b14);
-  --pack-shell-hi: color-mix(in oklab, currentColor 20%, white);
-  --pack-shell-gloss: color-mix(in oklab, currentColor 13%, white);
-  --pack-shell-shadow: color-mix(in oklab, currentColor 38%, #83b8c8);
-  --pack-shell-deep: color-mix(in oklab, currentColor 38%, #164a62);
-  --pack-visor-stroke: color-mix(in oklab, currentColor 30%, #32677b);
-  --pack-visor-stroke-2: color-mix(in oklab, currentColor 30%, #3b7187);
-  --pack-shadow-line: color-mix(in oklab, currentColor 30%, #5d8799);
-  --pack-shadow-line-2: color-mix(in oklab, currentColor 30%, #5e8a9a);
-}
-
 .agent-live-emoji {
   position: relative;
   display: block;
@@ -275,18 +253,14 @@
   opacity: 0.45;
 }
 
-/* Sleepy rests with its eye open, then takes a slow sleepy blink. */
+/* Sleepy rests with its eye closed and briefly blinks it open once in a while. */
 .agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
 .agent-live-emoji__plane--eyes {
-  animation: pack-sleepy-closed 5.2s ease-in-out infinite;
+  animation: pack-sleepy-closed 4.6s ease-in-out infinite;
 }
 .agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
   .agent-live-emoji__plane--eyes-open {
-  animation: pack-sleepy-open 5.2s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
-  .agent-live-emoji__plane--face {
-  animation: pack-sleepy-mouth 5.2s ease-in-out infinite;
+  animation: pack-sleepy-open 4.6s ease-in-out infinite;
 }
 .agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="running"]
   .agent-live-emoji__plane--eyes {

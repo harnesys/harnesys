@@ -86,12 +86,7 @@ export function entityColorTintStyle(color: string | null): CSSProperties {
     color,
   };
 }
-export function entityColorTextStyle(color: string | null): CSSProperties {
-  if (!isCustomColor(color) || color === null) {
-    return {};
-  }
-  return { color };
-}
+
 export function entityColorDotStyle(color: string | null): CSSProperties {
   return isCustomColor(color) ? { backgroundColor: color } : {};
 }
