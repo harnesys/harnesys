@@ -72,7 +72,15 @@ function useCloseMissingTab(tabId: string, isMissing: boolean): void {
   }, [isMissing, openDesk, tabId]);
 }
 
-function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) {
+function ThreadTabContent({
+  tab,
+  threadId,
+  active,
+}: {
+  tab: IdeTab;
+  threadId: string;
+  active: boolean;
+}) {
   const { background } = useTheme();
   const orgId = useOrgId() ?? tab.projectId;
   useThreadHistoryPrefetch(threadId);
@@ -141,7 +149,7 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
           <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="relative min-h-0 flex-1 overflow-hidden">
               <div className="absolute inset-0">
-                <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+                <ThreadPanel threadId={thread.id} agent={agent ?? null} active={active} />
               </div>
             </div>
             <HitlPrompt threadId={thread.id} />
@@ -163,10 +171,10 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
           <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="relative min-h-0 flex-1 overflow-hidden">
               <div className="absolute inset-0">
-                <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
+                <ThreadPanel threadId={thread.id} agent={agent ?? null} active={active} />
               </div>
             </div>
-            <HitlPrompt />
+            <HitlPrompt threadId={thread.id} />
             {agentUnavailable ? (
               <AgentUnavailableNotice />
             ) : (
@@ -183,7 +191,7 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         <ThreadHeader thread={thread} agent={agent ?? null} projectId={tab.projectId} />
         <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-          <ThreadJournal threadId={thread.id} agent={agent ?? null} />
+          <ThreadJournal threadId={thread.id} agent={agent ?? null} active={active} />
           <HitlPrompt />
           {agentUnavailable || !agent ? (
             <AgentUnavailableNotice />
@@ -249,30 +257,27 @@ function FileTabContent({
 }
 
 export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab: IdeTab | null }) {
-  const persistentTabs = tabs.filter((tab) => tab.kind === 'preview' || tab.kind === 'file');
-  const activeTransient =
-    activeTab && activeTab.kind !== 'preview' && activeTab.kind !== 'file' ? activeTab : null;
-  const activePersistentId =
-    activeTab && (activeTab.kind === 'preview' || activeTab.kind === 'file') ? activeTab.id : null;
+  // Mount each tab on first activation and keep it mounted (hidden) while it
+  // stays open, so switching tabs preserves component state and avoids
+  // re-fetching/rebuilding the page.
+  const activeTabId = activeTab?.id ?? null;
   const [mountedIds, setMountedIds] = useState<Set<string>>(
-    () => new Set(activePersistentId ? [activePersistentId] : []),
+    () => new Set(activeTabId ? [activeTabId] : []),
   );
   useEffect(() => {
-    if (!activePersistentId) {
+    if (!activeTabId) {
       return;
     }
     setMountedIds((prev) => {
-      if (prev.has(activePersistentId)) {
+      if (prev.has(activeTabId)) {
         return prev;
       }
       const next = new Set(prev);
-      next.add(activePersistentId);
+      next.add(activeTabId);
       return next;
     });
-  }, [activePersistentId]);
-  const renderedTabs = persistentTabs.filter(
-    (tab) => mountedIds.has(tab.id) || tab.id === activePersistentId,
-  );
+  }, [activeTabId]);
+  const renderedTabs = tabs.filter((tab) => mountedIds.has(tab.id) || tab.id === activeTabId);
   return (
     <>
       {renderedTabs.map((tab) => {
@@ -287,13 +292,6 @@ export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab
           </div>
         );
       })}
-      {activeTransient && (
-        <IdeTabContent
-          key={activeTransient.id}
-          tab={activeTransient}
-          projectId={activeTransient.projectId}
-        />
-      )}
       {!activeTab && tabs.length === 0 && (
         <div className="flex flex-1 items-center justify-center text-muted-foreground text-sm">
           No tab
@@ -316,7 +314,7 @@ export function IdeTabContent({
   const { background } = useTheme();
   const dashboardOrgId = orgId ?? projectId;
   if (tab.kind === 'thread' && tab.threadId) {
-    return <ThreadTabContent tab={tab} threadId={tab.threadId} />;
+    return <ThreadTabContent tab={tab} threadId={tab.threadId} active={active} />;
   }
   if (tab.kind === 'board' && tab.boardId) {
     return <BoardSurface projectId={projectId} boardId={tab.boardId} />;

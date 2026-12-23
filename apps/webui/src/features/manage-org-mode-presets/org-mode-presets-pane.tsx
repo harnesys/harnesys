@@ -63,13 +63,10 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
   const skillsQuery = useQuery(orgSkillsQuery(orgId));
   const packsQuery = useQuery(orgCapabilitiesQuery(orgId));
   const skillNames = (skillsQuery.data?.skills ?? []).map((skill) => skill.name);
-  const toolNames = [
-    ...new Set(
-      (packsQuery.data?.capabilities ?? [])
-        .filter((pack) => !pack.name.endsWith('-memory'))
-        .flatMap((pack) => pack.tools.map((tool) => tool.name)),
-    ),
-  ].sort();
+  const toolPacks = (packsQuery.data?.capabilities ?? [])
+    .filter((pack) => !pack.name.endsWith('-memory'))
+    .map((pack) => ({ name: pack.name, tools: pack.tools.map((tool) => tool.name) }));
+  const toolNames = [...new Set(toolPacks.flatMap((pack) => pack.tools))].sort();
 
   async function refreshCache() {
     await queryClient.invalidateQueries({ queryKey: orgModePresetsQueryKey(orgId) });
@@ -240,6 +237,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                       preset={toStudioPreset(preset)}
                       skillNames={skillNames}
                       toolNames={toolNames}
+                      toolPacks={toolPacks}
                       busy={update.isPending}
                       onSave={(formDraft) =>
                         update.mutate(
@@ -268,6 +266,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                   preset={draft.preset ? toStudioPreset(draft.preset) : null}
                   skillNames={skillNames}
                   toolNames={toolNames}
+                  toolPacks={toolPacks}
                   busy={create.isPending}
                   onSave={(formDraft) =>
                     create.mutate(formDraft, { onSuccess: () => setEditing(null) })

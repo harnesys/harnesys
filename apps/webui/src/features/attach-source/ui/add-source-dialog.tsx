@@ -202,108 +202,110 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
   };
   return (
     <form
-      className="flex flex-col gap-4"
+      className="flex min-h-0 flex-1 flex-col gap-4"
       onSubmit={form.handleSubmit((values) => {
         mutation.mutate(values);
       })}
     >
-      <Tabs className="gap-4" value={tab} onValueChange={changeTab}>
-        <SourceTabTriggers
-          sshSelected={sshSelected}
-          cloudCount={kinds.cloud.length}
-          gitCount={kinds.git.length}
-        />
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="add-source-name">Name</FieldLabel>
-            <Input
-              id="add-source-name"
-              value={name}
-              placeholder="Optional display name"
-              onChange={(event) => {
-                nameTouchedRef.current = true;
-                form.setValue('name', event.target.value);
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <Tabs className="gap-4" value={tab} onValueChange={changeTab}>
+          <SourceTabTriggers
+            sshSelected={sshSelected}
+            cloudCount={kinds.cloud.length}
+            gitCount={kinds.git.length}
+          />
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="add-source-name">Name</FieldLabel>
+              <Input
+                id="add-source-name"
+                value={name}
+                placeholder="Optional display name"
+                onChange={(event) => {
+                  nameTouchedRef.current = true;
+                  form.setValue('name', event.target.value);
+                }}
+              />
+              <FieldDescription>Defaults to the folder or repository name.</FieldDescription>
+            </Field>
+            <SourceDestinationField
+              orgId={orgId ?? ''}
+              idPrefix="add-source"
+              hostOptions={hostOptions}
+              hostValue={hostValue}
+              onHostChange={changeHost}
+              hostId={route.hostId}
+              connectionId={route.connectionId}
+              defaultHostId={route.hostId || selfNodeId || undefined}
+              defaultName={name}
+              destination={destinationPath}
+              onDestinationChange={(next) => {
+                changeDestination(form, next, tab, nameTouchedRef.current);
+              }}
+              required={tab === 'folder'}
+              label={tab === 'folder' ? 'Folder path' : 'Destination folder (optional)'}
+              invalid={form.formState.errors.destinationPath !== undefined}
+              error={form.formState.errors.destinationPath?.message ?? null}
+            />
+            <VisibilityField form={form} />
+            <TrustGuardField checked={trustGuard} onChange={setTrustGuard} />
+          </FieldGroup>
+          <TabsContent value="folder">
+            <p className="text-muted-foreground text-xs">
+              The selected folder becomes the source. Its absolute path is shown above.
+            </p>
+          </TabsContent>
+          {sshSelected ? null : (
+            <GitTabContent
+              form={form}
+              onDefaultName={(next) => setDefaultName(form, next, nameTouchedRef.current)}
+            />
+          )}
+          <TabsContent value="addon-cloud">
+            <AddonSourceSelect
+              orgId={orgId ?? ''}
+              options={kinds.cloud}
+              selectedValue={addonValue}
+              onSelectKind={setAddonValue}
+              accountId={form.watch('accountId') || undefined}
+              onAccountChange={(next) => form.setValue('accountId', next ?? '')}
+              onSelection={(selection) => {
+                selectAddon(form, selection, nameTouchedRef.current);
+              }}
+              onDefaultName={(next) => {
+                setDefaultName(form, next, nameTouchedRef.current);
               }}
             />
-            <FieldDescription>Defaults to the folder or repository name.</FieldDescription>
-          </Field>
-          <SourceDestinationField
-            orgId={orgId ?? ''}
-            idPrefix="add-source"
-            hostOptions={hostOptions}
-            hostValue={hostValue}
-            onHostChange={changeHost}
-            hostId={route.hostId}
-            connectionId={route.connectionId}
-            defaultHostId={route.hostId || selfNodeId || undefined}
-            defaultName={name}
-            destination={destinationPath}
-            onDestinationChange={(next) => {
-              changeDestination(form, next, tab, nameTouchedRef.current);
-            }}
-            required={tab === 'folder'}
-            label={tab === 'folder' ? 'Folder path' : 'Destination folder (optional)'}
-            invalid={form.formState.errors.destinationPath !== undefined}
-            error={form.formState.errors.destinationPath?.message ?? null}
-          />
-          <VisibilityField form={form} />
-          <TrustGuardField checked={trustGuard} onChange={setTrustGuard} />
-        </FieldGroup>
-        <TabsContent value="folder">
-          <p className="text-muted-foreground text-xs">
-            The selected folder becomes the source. Its absolute path is shown above.
-          </p>
-        </TabsContent>
-        {sshSelected ? null : (
-          <GitTabContent
-            form={form}
-            onDefaultName={(next) => setDefaultName(form, next, nameTouchedRef.current)}
-          />
-        )}
-        <TabsContent value="addon-cloud">
-          <AddonSourceSelect
-            orgId={orgId ?? ''}
-            options={kinds.cloud}
-            selectedValue={addonValue}
-            onSelectKind={setAddonValue}
-            accountId={form.watch('accountId') || undefined}
-            onAccountChange={(next) => form.setValue('accountId', next ?? '')}
-            onSelection={(selection) => {
-              selectAddon(form, selection, nameTouchedRef.current);
-            }}
-            onDefaultName={(next) => {
-              setDefaultName(form, next, nameTouchedRef.current);
-            }}
-          />
-        </TabsContent>
-        <TabsContent value="addon-git">
-          <AddonSourceSelect
-            orgId={orgId ?? ''}
-            options={kinds.git}
-            selectedValue={addonValue}
-            onSelectKind={setAddonValue}
-            accountId={form.watch('accountId') || undefined}
-            onAccountChange={(next) => form.setValue('accountId', next ?? '')}
-            onSelection={(selection) => {
-              selectAddon(form, selection, nameTouchedRef.current);
-            }}
-            onDefaultName={(next) => {
-              setDefaultName(form, next, nameTouchedRef.current);
-            }}
-          />
-        </TabsContent>
-        {failed ? (
-          <FailedSourcePanel
-            failure={failed}
-            sourceId={failedSource?.id ?? null}
-            pending={mutation.isPending}
-            onRetry={() => mutation.mutate(failed.values)}
-            onDetach={() => {
-              runDetach(failedSource, orgId, () => setFailed(null));
-            }}
-          />
-        ) : null}
-      </Tabs>
+          </TabsContent>
+          <TabsContent value="addon-git">
+            <AddonSourceSelect
+              orgId={orgId ?? ''}
+              options={kinds.git}
+              selectedValue={addonValue}
+              onSelectKind={setAddonValue}
+              accountId={form.watch('accountId') || undefined}
+              onAccountChange={(next) => form.setValue('accountId', next ?? '')}
+              onSelection={(selection) => {
+                selectAddon(form, selection, nameTouchedRef.current);
+              }}
+              onDefaultName={(next) => {
+                setDefaultName(form, next, nameTouchedRef.current);
+              }}
+            />
+          </TabsContent>
+          {failed ? (
+            <FailedSourcePanel
+              failure={failed}
+              sourceId={failedSource?.id ?? null}
+              pending={mutation.isPending}
+              onRetry={() => mutation.mutate(failed.values)}
+              onDetach={() => {
+                runDetach(failedSource, orgId, () => setFailed(null));
+              }}
+            />
+          ) : null}
+        </Tabs>
+      </div>
       <DialogFooter>
         <Button type="button" variant="outline" onClick={() => onResolve?.()}>
           Cancel

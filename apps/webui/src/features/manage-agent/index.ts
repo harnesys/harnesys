@@ -56,6 +56,10 @@ export type { AgentGraphPaneProps } from './ui/agent-graph-pane';
 export { AgentGraphPane } from './ui/agent-graph-pane';
 export { ToolSetControl } from './ui/agent-graph-tools-field';
 export { ModeChecklist } from './ui/agent-mode-editor';
+export {
+  type ToolPackageGroup,
+  ToolPackageGrid,
+} from './ui/tool-package-grid';
 export { ConfigEntityCard, initialsFromLabel } from './ui/config-entity-card';
 export { effortLabel } from './ui/effort-label';
 export { EffortSlider } from './ui/effort-slider';

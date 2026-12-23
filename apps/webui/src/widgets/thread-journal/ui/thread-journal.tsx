@@ -48,8 +48,9 @@ function lastCompactRunKey(runs: FeedRun[]): string | null {
 export interface ThreadJournalProps {
   threadId: string;
   agent: Agent | null;
+  active?: boolean;
 }
-export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
+export function ThreadJournal({ threadId, agent, active = true }: ThreadJournalProps) {
   const hasEvents = useSessionStore((state) => (state.events[threadId]?.length ?? 0) > 0);
   const runs = useThreadRuns(threadId);
   const thread = useThreadStore((state) => state.byId(threadId));
@@ -63,7 +64,7 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
   } else if (!hasEvents && !streaming && !compacting) {
     body = (
       <>
-        <EmptyThreadReadSync threadId={threadId} />
+        {active ? <EmptyThreadReadSync threadId={threadId} /> : null}
         <ThreadEmpty agent={agent} threadId={threadId} />
       </>
     );
@@ -116,7 +117,7 @@ export function ThreadJournal({ threadId, agent }: ThreadJournalProps) {
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <MessageScrollerButton behavior={prefersReducedMotion() ? 'auto' : 'smooth'} />
-          <ThreadReadSync threadId={threadId} onAtEnd={renderWindow.reset} />
+          {active ? <ThreadReadSync threadId={threadId} onAtEnd={renderWindow.reset} /> : null}
         </MessageScroller>
       </MessageScrollerProvider>
     );

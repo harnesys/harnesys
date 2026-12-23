@@ -5,7 +5,8 @@ import {
   type ModePreset,
 } from '@harnesys/studio-shared';
 import { useState } from 'react';
-import { ModeChecklist } from '@/features/manage-agent';
+import { packLabels } from '@/entities/tool-catalog';
+import { ModeChecklist, type ToolPackageGroup, ToolPackageGrid } from '@/features/manage-agent';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
@@ -96,12 +97,57 @@ function isGate(value: string): value is ModeOpGate {
   return value === 'allow' || value === 'ask' || value === 'deny';
 }
 function mergeNames(available: string[], selected: string[]): string[] {
-  return [...selected, ...available.filter((name) => !selected.includes(name))];
+  return [...new Set([...selected, ...available])].sort((a, b) => a.localeCompare(b));
+}
+export interface PresetToolPack {
+  name: string;
+  tools: string[];
+}
+function buildPresetToolGroups(
+  toolPacks: PresetToolPack[] | undefined,
+  toolNames: string[],
+  selectedTools: string[],
+): ToolPackageGroup[] {
+  const packs =
+    toolPacks && toolPacks.length > 0 ? toolPacks : [{ name: 'tools', tools: toolNames }];
+  const labels = packLabels(packs.map((pack) => pack.name));
+  const groups: ToolPackageGroup[] = packs.map((pack) => {
+    const label = labels.get(pack.name);
+    return {
+      key: `pack:${pack.name}`,
+      label:
+        label === undefined
+          ? pack.name
+          : label.addon
+            ? `${label.title} · ${label.addon}`
+            : label.title,
+      tools: [...new Set(pack.tools)].sort((a, b) => a.localeCompare(b)),
+    };
+  });
+  const available = new Set(packs.flatMap((pack) => pack.tools));
+  const outsideTools = selectedTools.filter((name) => !available.has(name)).sort();
+  if (outsideTools.length > 0) {
+    groups.push({
+      key: 'outside',
+      label: 'Outside catalog',
+      tools: outsideTools,
+      outside: true,
+    });
+  }
+  return groups
+    .filter((group) => group.tools.length > 0)
+    .sort((a, b) => {
+      if (Boolean(a.outside) !== Boolean(b.outside)) {
+        return a.outside ? 1 : -1;
+      }
+      return a.label.localeCompare(b.label);
+    });
 }
 interface ModePresetEditorProps {
   preset: ModePreset | null;
   skillNames: string[];
   toolNames: string[];
+  toolPacks?: PresetToolPack[];
   busy?: boolean;
   onSave: (draft: ModePresetDraft) => void;
   onCancel: () => void;
@@ -110,6 +156,7 @@ export function ModePresetEditor({
   preset,
   skillNames,
   toolNames,
+  toolPacks,
   busy = false,
   onSave,
   onCancel,
@@ -136,10 +183,18 @@ export function ModePresetEditor({
         : [...current.skills, name],
     }));
   }
-  const selectedTools = state.tools === null ? toolNames : state.tools;
+  const availableTools = [
+    ...new Set(
+      (toolPacks && toolPacks.length > 0 ? toolPacks.flatMap((pack) => pack.tools) : toolNames).map(
+        (name) => name,
+      ),
+    ),
+  ].sort();
+  const selectedTools = state.tools === null ? availableTools : state.tools;
+  const toolGroups = buildPresetToolGroups(toolPacks, toolNames, selectedTools);
   function toggleTool(name: string) {
     setState((current) => {
-      const selected = current.tools === null ? toolNames : current.tools;
+      const selected = current.tools === null ? availableTools : current.tools;
       return {
         ...current,
         tools: selected.includes(name)
@@ -214,51 +269,51 @@ export function ModePresetEditor({
             <p className="text-[11px] text-destructive">Max {INSTRUCTIONS_MAX} characters</p>
           ) : null}
         </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <ModeChecklist
-            title="Skills"
-            emptyHint={skillNames.length === 0 ? 'No skills in `.harnesys/skills`.' : null}
-            items={mergeNames(skillNames, state.skills)}
-            selected={state.skills}
-            outside={(name) => !skillNames.includes(name)}
-            outsideLabel="outside catalog"
-            disabled={contentLocked}
-            onToggle={toggleSkill}
-          />
-          <div className="flex flex-col gap-1">
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-                Tools
-              </p>
-              {state.tools === null ? null : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  disabled={contentLocked}
-                  onClick={() => patch({ tools: null })}
-                >
-                  Use all agent tools
-                </Button>
-              )}
-            </div>
-            <p className="text-[11px] text-muted-foreground leading-snug">
-              {state.tools === null
-                ? 'Inherit: the preset keeps each agent tool selection unchanged.'
-                : 'Strict subset: an agent that installs this preset only sees these tools.'}
+        <ModeChecklist
+          title="Skills"
+          emptyHint={skillNames.length === 0 ? 'No skills in `.harnesys/skills`.' : null}
+          items={mergeNames(skillNames, state.skills)}
+          selected={state.skills}
+          outside={(name) => !skillNames.includes(name)}
+          outsideLabel="outside catalog"
+          disabled={contentLocked}
+          onToggle={toggleSkill}
+        />
+        <section className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
+              Tools
             </p>
-            <ModeChecklist
-              title="Tools"
-              emptyHint={toolNames.length === 0 ? 'No tools in this project catalog.' : null}
-              items={mergeNames(toolNames, selectedTools)}
+            {state.tools === null ? null : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={contentLocked}
+                onClick={() => patch({ tools: null })}
+              >
+                Use all agent tools
+              </Button>
+            )}
+          </div>
+          <p className="text-[11px] text-muted-foreground leading-snug">
+            {state.tools === null
+              ? 'Inherit: the preset keeps each agent tool selection unchanged.'
+              : 'Strict subset: an agent that installs this preset only sees these tools.'}
+          </p>
+          {availableTools.length === 0 ? (
+            <p className="text-[11px] text-muted-foreground">No tools in this project catalog.</p>
+          ) : (
+            <ToolPackageGrid
+              groups={toolGroups}
               selected={selectedTools}
-              outside={(name) => !toolNames.includes(name)}
+              ariaPrefix="Mode preset tools"
               outsideLabel="outside catalog"
               disabled={contentLocked}
               onToggle={toggleTool}
             />
-          </div>
-        </div>
+          )}
+        </section>
         <div className="grid grid-cols-2 gap-3">
           {GATES.map((gate) => (
             <Field key={gate.name}>
