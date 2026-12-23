@@ -103,10 +103,6 @@
   transform-origin: 50% 52%;
 }
 
-.agent-live-emoji__plane--eyes-open {
-  opacity: 0;
-}
-
 .agent-live-emoji__plane--face {
   transform: translateZ(0.3em);
   transform-origin: 50% 68%;
@@ -143,6 +139,10 @@
   transform-origin: 50% 70%;
 }
 
+.agent-live-emoji__plane--eyes-open {
+  opacity: 0;
+}
+
 .agent-live-emoji[data-avatar-tilting="true"] .agent-live-emoji__stage {
   will-change: transform;
 }
@@ -165,7 +165,7 @@
   animation: pack-ring-sway 5s ease-in-out infinite;
 }
 .agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--eyes {
-  animation: pack-blink 4.2s ease-in-out infinite;
+  animation: pack-blink 4.8s ease-in-out infinite;
 }
 .agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--face {
   animation: pack-face-bob 3.4s ease-in-out infinite;
@@ -275,18 +275,18 @@
   opacity: 0.45;
 }
 
-/* Sleepy rests with its eye open, then takes a slow sleepy blink. */
+/* Sleepy is drawn with a closed eye, so it periodically opens for a peek. */
 .agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
 .agent-live-emoji__plane--eyes {
-  animation: pack-sleepy-closed 5.2s ease-in-out infinite;
+  animation: pack-sleepy-closed 4.4s ease-in-out infinite;
 }
 .agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
   .agent-live-emoji__plane--eyes-open {
-  animation: pack-sleepy-open 5.2s ease-in-out infinite;
+  animation: pack-sleepy-peek 4.4s ease-in-out infinite;
 }
 .agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
   .agent-live-emoji__plane--face {
-  animation: pack-sleepy-mouth 5.2s ease-in-out infinite;
+  animation: pack-sleepy-mouth 4.4s ease-in-out infinite;
 }
 .agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="running"]
   .agent-live-emoji__plane--eyes {
