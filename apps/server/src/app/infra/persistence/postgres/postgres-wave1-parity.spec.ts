@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { CREATE_PROMPTS_SQL } from '../../org-sqlite/org-migrations.prompts.ts';
 import { ORG_SQLITE_MIGRATION_VERSIONS } from '../../org-sqlite/org-migrations.ts';
 import {
   CREATE_AGENTS_SQL,
@@ -111,6 +112,7 @@ const SQLITE_DDL = [
   CREATE_EVAL_PROMOTIONS_SQL,
   CREATE_EVAL_SCORECARDS_SQL,
   CREATE_WORKFLOWS_SQL,
+  CREATE_PROMPTS_SQL,
 ].join('\n');
 
 const POSTGRES_DDL = ORG_SCHEMA_MIGRATIONS.flatMap((migration) => migration.statements).join('\n');
@@ -278,9 +280,8 @@ const EVAL_AND_SCRIPT_INDEXES = [
 ];
 
 describe('Wave 1 SQLite/Postgres schema parity', () => {
-  test('SQLite and Postgres declare the same 0042-0093 version namespace', () => {
+  test('SQLite and Postgres declare the same 0042-0094 version namespace', () => {
     expect([...ORG_SQLITE_MIGRATION_VERSIONS]).toEqual([...WAVE1_VERSIONS]);
-
     const postgresVersions = ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version);
     expect(postgresVersions).toEqual(expect.arrayContaining([...WAVE1_VERSIONS]));
     expect(new Set(postgresVersions).size).toBe(postgresVersions.length);
@@ -296,7 +297,6 @@ describe('Wave 1 SQLite/Postgres schema parity', () => {
       expect(sorted([...(postgres ?? [])]), `Postgres columns ${table}`).toEqual(sorted(expected));
     }
   });
-
   test('new columns on existing tables exist in both definitions', () => {
     for (const [table, expected] of Object.entries(WAVE1_ADDED_COLUMNS)) {
       const sqlite = SQLITE_TABLES.get(table);

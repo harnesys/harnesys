@@ -93,6 +93,7 @@ import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
+import { applyPromptsMigration, PROMPTS_MIGRATION_VERSION } from './org-migrations.prompts.ts';
 import {
   applyProviderRateLimitsMigration,
   PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
@@ -327,6 +328,10 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: SIDEBAR_ARCHIVE_MIGRATION_VERSION,
     run: applySidebarArchiveMigration,
+  },
+  {
+    version: PROMPTS_MIGRATION_VERSION,
+    run: applyPromptsMigration,
   },
 ];
 

@@ -90,23 +90,30 @@ export function discoverCommandComponents(
 } {
   const components: PluginComponent[] = [];
   const diagnostics: PluginDiagnostic[] = [];
-  for (const dir of dirs) {
+  const walk = (dir: string, prefix: string[], depth: number): void => {
     if (!isDirectory(dir)) {
-      continue;
+      return;
     }
     for (const name of listDir(dir, diagnostics)) {
-      if (!name.endsWith('.md')) {
+      if (name.startsWith('.')) {
         continue;
       }
       const file = path.join(dir, name);
-      if (!isFile(file)) {
+      if (isDirectory(file)) {
+        if (depth < 8) {
+          walk(file, [...prefix, name], depth + 1);
+        }
+        continue;
+      }
+      if (!name.endsWith('.md') || !isFile(file)) {
         continue;
       }
       const stem = path.parse(name).name;
-      let commandName = stem;
+      const fallback = [...prefix, stem].join(':');
+      let commandName = fallback;
       const content = readFile(file, diagnostics);
       if (content !== undefined) {
-        commandName = parseInventoryMarkdown(content).name ?? stem;
+        commandName = parseInventoryMarkdown(content).name ?? fallback;
       }
       const spec: CommandSpec = { id: `${ctx.pluginName}:${commandName}`, name: commandName, file };
       components.push({
@@ -116,6 +123,9 @@ export function discoverCommandComponents(
         status: 'native',
       });
     }
+  };
+  for (const dir of dirs) {
+    walk(dir, [], 0);
   }
   return { components, diagnostics };
 }

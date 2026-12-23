@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: composer state and action wiring live together here
 import { DEFAULT_MODE_ID, type SessionEvent } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
@@ -7,6 +8,7 @@ import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
+import { openPromptPicker } from '@/features/manage-prompts';
 import { mutateThread } from '@/features/manage-thread-members';
 import { ThreadQueueStack } from '@/features/message-queue';
 import { pendingHitl, useRunPhase } from '@/features/send-message';
@@ -238,6 +240,19 @@ function ChatComposerInner({
             onChange={handleDraftChange}
             onSubmit={submit}
             onSlashCommand={runSlashCommand}
+            onPromptCommand={(at) => {
+              const scopeOrgId = orgId ?? agent?.orgId ?? '';
+              if (!scopeOrgId) {
+                return;
+              }
+              void openPromptPicker({ orgId: scopeOrgId, agentId: agent?.id }).then((prompt) => {
+                if (!prompt) {
+                  return;
+                }
+                editorRef.current?.insertPlainText(prompt.description, at);
+                editorRef.current?.focus();
+              });
+            }}
             shouldConsumePaste={(data) => composerPasteIsHandled(data, pendingNames)}
           />
           <InputGroupAddon align="block-end" className="justify-between gap-2 px-2 pb-2">
@@ -335,11 +350,11 @@ function ChatComposerInner({
   function cancelDropPrompt() {
     setDropPrompt(null);
   }
-  function addFiles(files: File[]) {
+  function addFiles(files: File[], pastedText?: File) {
     const accepted = addComposerFiles(files, inputModalities);
     for (const file of accepted) {
       const token = crypto.randomUUID();
-      putPendingFile(token, file);
+      putPendingFile(token, file, { editableText: file === pastedText });
       editorRef.current?.insertFileMention(file.name, undefined, token);
     }
   }

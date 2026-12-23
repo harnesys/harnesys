@@ -40,6 +40,7 @@ import { OrgMachineUseCaseModule } from '../application/org-machine/org-machine.
 import { PluginsUseCaseModule } from '../application/plugins/plugins.use-case.module.ts';
 import { PresetUseCaseModule } from '../application/presets/preset.use-case.module.ts';
 import { PreviewUseCaseModule } from '../application/preview/preview.use-case.module.ts';
+import { PromptsUseCaseModule } from '../application/prompts/prompts.use-case.module.ts';
 import { ProviderUseCaseModule } from '../application/providers/provider.use-case.module.ts';
 import { ReleaseUseCaseModule } from '../application/release/release.use-case.module.ts';
 import { SkillsUseCaseModule } from '../application/skills/skills.use-case.module.ts';
@@ -90,6 +91,7 @@ import { PersistenceModule } from '../infra/persistence/persistence.module.ts';
 import { PresenceModule } from '../infra/presence/presence.module.ts';
 import { PresetsModule } from '../infra/presets/presets.module.ts';
 import { PreviewModule } from '../infra/preview/preview.module.ts';
+import { PromptsModule } from '../infra/prompts/prompts.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
 import { RunAdmissionModule } from '../infra/run-admission/run-admission.module.ts';
 import { AgentDeletionToolsModule } from '../infra/runtime/packs/agent-deletion-tools.module.ts';
@@ -177,6 +179,8 @@ import { SessionGuard } from './guards/session.guard.ts';
     McpUseCaseModule,
     ModePresetsUseCaseModule,
     PluginsUseCaseModule,
+    PromptsUseCaseModule,
+    PromptsModule,
     PresetUseCaseModule,
     PreviewUseCaseModule,
     PreviewModule,

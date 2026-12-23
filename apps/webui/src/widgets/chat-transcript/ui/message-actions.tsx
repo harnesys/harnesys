@@ -23,7 +23,7 @@ interface MessageActionsProps {
   onToggleAnchor?: () => void;
   onCopy: () => void;
   onReply?: () => void;
-  onSaveAsBullet?: () => void;
+  onSaveAsPrompt?: () => void;
   onEdit?: () => void;
   onBranch?: () => void;
   onRetry?: () => void;
@@ -38,7 +38,7 @@ export function MessageActions({
   onToggleAnchor,
   onCopy,
   onReply,
-  onSaveAsBullet,
+  onSaveAsPrompt,
   onEdit,
   onBranch,
   onRetry,
@@ -94,14 +94,14 @@ export function MessageActions({
           <AnchorIcon />
         </Button>
       ) : null}
-      {onSaveAsBullet ? (
+      {onSaveAsPrompt ? (
         <Button
           variant="ghost"
           size="icon-xs"
           className="text-muted-foreground hover:bg-transparent hover:text-foreground"
-          onClick={onSaveAsBullet}
-          aria-label="Save as bullet"
-          title="Save as bullet"
+          onClick={onSaveAsPrompt}
+          aria-label="Save as prompt"
+          title="Save as prompt"
         >
           <BookmarkPlusIcon />
         </Button>

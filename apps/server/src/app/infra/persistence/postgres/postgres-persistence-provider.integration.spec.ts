@@ -206,6 +206,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0091_workflows',
       '0092_workflow_steps_pending_idempotency',
       '0093_sidebar_archive',
+      '0094_prompts',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);
@@ -413,6 +414,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       'plugin_approvals',
       'plugin_server_state',
       'plugins',
+      'prompts',
       'run_events',
       'run_snapshots',
       'runs',

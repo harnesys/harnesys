@@ -89,6 +89,7 @@ import {
 import { PluginsController } from './rest/plugins.controller.ts';
 import { PresetsController } from './rest/presets.controller.ts';
 import { PreviewController } from './rest/preview.controller.ts';
+import { PromptsController } from './rest/prompts.controller.ts';
 import { ProvidersController } from './rest/providers.controller.ts';
 import { PushRotationController } from './rest/push-rotation.controller.ts';
 
@@ -187,6 +188,7 @@ export const API_CONTROLLERS = [
   HostSkillsController,
   McpController,
   ModePresetsController,
+  PromptsController,
   PluginsController,
   PluginRegistriesController,
   PluginCatalogController,

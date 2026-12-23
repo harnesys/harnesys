@@ -3,6 +3,7 @@ import type { Agent } from '@/entities/agent';
 import { useThreadStore } from '@/entities/thread';
 import { useAgentThreads } from '@/features/desk';
 import { useOpenThreadTab } from '@/features/ide';
+import { PromptList } from '@/features/manage-prompts';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import {
@@ -14,7 +15,6 @@ import {
   CategoryLandingSectionLabel,
   CategoryLandingTitle,
 } from '@/shared/ui/category-landing';
-import { AgentBulletList } from './agent-bullet-list';
 import { AssistantEmptyThread } from './assistant-empty-thread';
 
 const MAX_RECENT_THREADS = 3;
@@ -58,7 +58,7 @@ export function ThreadEmpty({
       <CategoryLandingTitle>{agent.name} is on the floor</CategoryLandingTitle>
       <CategoryLandingDescription>{agent.instructions}</CategoryLandingDescription>
       <div className="mt-6 grid min-w-0 grid-cols-1 items-start gap-x-8 gap-y-5 sm:mt-8 sm:gap-y-7 md:grid-cols-2">
-        <AgentBulletList key={agent.id} agent={agent} threadId={threadId} />
+        <PromptList key={agent.id} agent={agent} threadId={threadId} />
         <section className="min-w-0">
           <div className="mb-2.5 flex h-6 items-center">
             <CategoryLandingSectionLabel icon={<MessagesSquareIcon />} className="mb-0">

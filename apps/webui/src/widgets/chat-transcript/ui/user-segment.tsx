@@ -2,9 +2,12 @@ import type { MessageQuote } from '@harnesys/contracts';
 import type { SessionEvent, ThreadEventView } from '@harnesys/studio-shared';
 import { memo, useState } from 'react';
 import { useSessionStore } from '@/entities/session';
+import { useSelectedAgent } from '@/features/desk';
+import { openPromptEditor } from '@/features/manage-prompts';
 import { jumpHandlerOf, QuoteBlock, quoteOfEvent, replyHandlerOf } from '@/features/message-quote';
 import { editUserMessage, rerunIssueTask } from '@/features/send-message';
 import { useOrgId } from '@/shared/config/location';
+import { stripThreadAttachmentLinks } from '@/shared/lib/thread-attachment-link';
 import { cn } from '@/shared/lib/utils';
 import { toast } from '@/shared/ui/toast';
 import { splitDirectiveTags } from '../model/directive-tag';
@@ -236,14 +239,26 @@ function IssueSegmentActions({
   issueId: string | null;
 }) {
   const orgId = useOrgId();
+  const agent = useSelectedAgent();
   return (
     <MessageActions
       entryId={entryId}
       align="end"
       onCopy={() => {
-        void navigator.clipboard.writeText(rawText);
+        void navigator.clipboard.writeText(stripThreadAttachmentLinks(rawText));
         toast.add({ title: 'Copied.' });
       }}
+      onSaveAsPrompt={
+        agent && rawText.trim().length > 0
+          ? () => {
+              void openPromptEditor({
+                orgId: agent.orgId,
+                initialAgentId: agent.id,
+                initialDescription: rawText,
+              });
+            }
+          : undefined
+      }
       onRetry={
         issueId && orgId
           ? () => {

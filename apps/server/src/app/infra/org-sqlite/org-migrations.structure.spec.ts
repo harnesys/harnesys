@@ -219,6 +219,7 @@ describe('0043_structure migration', () => {
         { version: '0091_workflows' },
         { version: '0092_workflow_steps_pending_idempotency' },
         { version: '0093_sidebar_archive' },
+        { version: '0094_prompts' },
       ]);
     } finally {
       sqlite.close();

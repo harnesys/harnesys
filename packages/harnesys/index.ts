@@ -206,10 +206,19 @@ export {
   type SkillFileReader,
 } from './src/application/plugins/bind-skills.ts';
 export {
+  type ExpandPluginVarsContext,
+  expandPluginVars,
+} from './src/application/plugins/expand-plugin-vars.ts';
+export {
   type MergedPluginMcp,
   mergePluginMcpFragments,
   type PluginMcpBinding,
 } from './src/application/plugins/merge-plugin-runtime.ts';
+export {
+  type ParsedCommandPrompt,
+  parseCommandPromptMarkdown,
+  stripShellInjections,
+} from './src/application/plugins/parse-command-prompt.ts';
 export {
   pluginAgentId,
   pluginAgentNameOf,

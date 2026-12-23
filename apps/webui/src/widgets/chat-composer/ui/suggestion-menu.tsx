@@ -19,6 +19,7 @@ export interface SlashSuggestionOptions {
   isDisabled(): boolean;
   onExecute(command: SlashCommand): void;
   onPicker(command: SlashCommand, at: number, editor: Editor, consumed: string): void;
+  onPromptPicker(command: SlashCommand, at: number): void;
 }
 export interface SuggestionMenuHandle {
   onKeyDown(event: KeyboardEvent): boolean;
@@ -36,7 +37,7 @@ export function createSlashSuggestion(options: SlashSuggestionOptions) {
           pluginKey: slashSuggestionKey,
           editor: this.editor,
           char: '/',
-          allowedPrefixes: [' '],
+          allowedPrefixes: [' ', '\n'],
           placement: 'top-start',
           offset: { mainAxis: 8 },
           floatingUi: { strategy: 'fixed' },
@@ -48,6 +49,8 @@ export function createSlashSuggestion(options: SlashSuggestionOptions) {
             editor.chain().focus().deleteRange(range).run();
             if (props.outcome.type === 'picker') {
               options.onPicker(props, range.from, editor, consumed);
+            } else if (props.outcome.type === 'prompt') {
+              options.onPromptPicker(props, range.from);
             } else {
               options.onExecute(props);
             }

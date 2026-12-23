@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: tiptap editor extensions and handle wiring stay together here
 import './composer-editor.css';
 import { Extension } from '@tiptap/core';
 import { Document } from '@tiptap/extension-document';
@@ -61,7 +62,7 @@ export interface ComposerEditorHandle {
   insertFileMention(ref: string, href?: string, token?: string): void;
   insertEntity(entity: DraggedEntity, at?: number | null): void;
   insertPreviewElement(label: string, context: string, href?: string): void;
-  insertPlainText(text: string): void;
+  insertPlainText(text: string, at?: number | null): void;
   setVoiceText(text: string): void;
   commitVoiceText(): void;
   cancelVoiceText(): void;
@@ -77,6 +78,7 @@ export interface ComposerEditorProps {
   onChange(payload: ComposerPayload): void;
   onSubmit(): void;
   onSlashCommand(command: SlashCommand): void;
+  onPromptCommand?(at: number): void;
   shouldConsumePaste(data: DataTransfer): boolean;
 }
 export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
@@ -167,6 +169,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
               bottom: Math.max(8, window.innerHeight - box.top + 8),
             });
           },
+          onPromptPicker: (_command, at) => latest.current.onPromptCommand?.(at),
         }),
         createFileSuggestion({
           isDisabled: () => latest.current.disabled,
@@ -289,8 +292,12 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       [editor],
     );
     const insertPlainText = useCallback(
-      (text: string) => {
-        editor.chain().focus().insertContent(text).run();
+      (text: string, at?: number | null) => {
+        if (at !== undefined && at !== null) {
+          editor.chain().focus().insertContentAt(at, text).run();
+        } else {
+          editor.chain().focus().insertContent(text).run();
+        }
       },
       [editor],
     );

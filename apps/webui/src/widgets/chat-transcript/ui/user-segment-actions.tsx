@@ -1,5 +1,5 @@
-import { saveAgentBullet } from '@/entities/agent';
 import { useDeskStore, useSelectedAgent, useSelectedThread } from '@/features/desk';
+import { openPromptEditor } from '@/features/manage-prompts';
 import {
   deleteOptimisticUserMessage,
   deleteUserMessage,
@@ -9,6 +9,7 @@ import {
 import { branchThread } from '@/features/switch-thread';
 import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { stripThreadAttachmentLinks } from '@/shared/lib/thread-attachment-link';
 import { toast } from '@/shared/ui/toast';
 import { MessageActions } from './message-actions';
 import type { SendInput } from './user-message-edit';
@@ -46,6 +47,8 @@ export function UserSegmentActions({
   const thread = useSelectedThread();
   const projectId = studioFocusProjectId(useStudioLocation().focus);
   const { openThread } = useStudioNavigation();
+  const copyText = stripThreadAttachmentLinks(rawText);
+  const promptText = stripThreadAttachmentLinks(bulletText);
   return (
     <MessageActions
       entryId={entryId}
@@ -55,14 +58,17 @@ export function UserSegmentActions({
       onReply={onReply}
       onEdit={onEdit}
       onCopy={() => {
-        void navigator.clipboard.writeText(rawText);
+        void navigator.clipboard.writeText(copyText);
         toast.add({ title: 'Copied.' });
       }}
-      onSaveAsBullet={
-        agent && bulletText.trim().length > 0
+      onSaveAsPrompt={
+        agent && promptText.trim().length > 0
           ? () => {
-              saveAgentBullet(agent, bulletText);
-              toast.add({ title: 'Saved as bullet.' });
+              void openPromptEditor({
+                orgId: agent.orgId,
+                initialAgentId: agent.id,
+                initialDescription: promptText,
+              });
             }
           : undefined
       }

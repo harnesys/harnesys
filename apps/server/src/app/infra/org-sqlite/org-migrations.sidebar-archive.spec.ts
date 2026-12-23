@@ -17,9 +17,9 @@ function columns(sqlite: Database, table: string): string[] {
 }
 
 describe('0093_sidebar_archive', () => {
-  test('is the latest registered SQLite migration', () => {
+  test('is registered in the SQLite migration chain', () => {
     expect(SIDEBAR_ARCHIVE_MIGRATION_VERSION).toBe('0093_sidebar_archive');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0093_sidebar_archive');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0094_prompts');
   });
 
   test('adds archived_at to sidebar entity tables idempotently', () => {

@@ -91,6 +91,10 @@ import type {
   PluginServerStateTable,
   PluginsTable,
 } from './org-db.plugins.ts';
+import type { PromptsTable } from './org-db.prompts.ts';
+
+export type { PromptsTable } from './org-db.prompts.ts';
+
 import type {
   ExecutionProfileNodesTable,
   ExecutionProfilesTable,
@@ -329,6 +333,7 @@ export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, Notif
   plugins: PluginsTable;
   plugin_approvals: PluginApprovalsTable;
   plugin_server_state: PluginServerStateTable;
+  prompts: PromptsTable;
   dashboards: DashboardsTable;
   dashboard_widgets: DashboardWidgetsTable;
   dashboard_widget_state: DashboardWidgetStateTable;

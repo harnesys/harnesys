@@ -196,6 +196,14 @@ export {
   wipeProject,
 } from './projects';
 export {
+  createPrompt,
+  deletePrompt,
+  fetchPrompts,
+  promptsQuery,
+  promptsQueryKey,
+  updatePrompt,
+} from './prompts';
+export {
   type AttachProviderModelInput,
   attachProviderModel,
   type CreateProviderInput,

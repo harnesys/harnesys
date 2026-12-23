@@ -42,9 +42,20 @@ export const WAVE1_VERSIONS = [
   '0091_workflows',
   '0092_workflow_steps_pending_idempotency',
   '0093_sidebar_archive',
+  '0094_prompts',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
+  prompts: [
+    'org_id',
+    'id',
+    'name',
+    'description',
+    'scope',
+    'agent_ids_json',
+    'created_at',
+    'updated_at',
+  ],
   actors: [
     'id',
     'org_id',

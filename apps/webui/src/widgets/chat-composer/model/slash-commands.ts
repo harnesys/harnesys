@@ -16,6 +16,9 @@ export type SlashCommandOutcome =
   | {
       type: 'picker';
       kind: EntityKind;
+    }
+  | {
+      type: 'prompt';
     };
 export interface SlashCommand {
   name: string;
@@ -63,6 +66,11 @@ export const SLASH_COMMANDS: SlashCommand[] = [
         return 'Nothing to compact';
       },
     },
+  },
+  {
+    name: 'prompt',
+    description: 'Insert a prompt at the cursor',
+    outcome: { type: 'prompt' },
   },
   {
     name: 'skills',
