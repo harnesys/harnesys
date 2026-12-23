@@ -3,7 +3,6 @@ import {
   AGENT_AVATAR_EMOJIS,
   AGENT_AVATAR_MODES,
   CreateAgentBodySchema,
-  normalizeAgentAvatarEmoji,
   UpdateAgentBodySchema,
 } from './domains-agents.ts';
 
@@ -45,24 +44,8 @@ describe('agent avatar config validation', () => {
       badEmoji.error?.issues.some((issue) => issue.path.join('.') === 'config.avatarEmoji'),
     ).toBe(true);
     expect(
-      badEmoji.error?.issues.some((issue) => issue.message.includes('cyclops, visor, cat')),
+      badEmoji.error?.issues.some((issue) => issue.message.includes('robot, cat, ghost')),
     ).toBe(true);
-  });
-
-  test('maps legacy mascot ids onto the redesigned roster', () => {
-    expect(normalizeAgentAvatarEmoji('robot')).toBe('cyclops');
-    expect(normalizeAgentAvatarEmoji('alien')).toBe('orbit');
-    expect(normalizeAgentAvatarEmoji('cat')).toBe('cat');
-    expect(normalizeAgentAvatarEmoji('ghost')).toBe('sleepy');
-    expect(normalizeAgentAvatarEmoji('blob')).toBe('capsule');
-    expect(normalizeAgentAvatarEmoji('owl')).toBe('visor');
-    expect(normalizeAgentAvatarEmoji('jelly')).toBe('target');
-    expect(normalizeAgentAvatarEmoji('fox')).toBe('bunny');
-    const legacy = CreateAgentBodySchema.safeParse({
-      name: 'Bot',
-      config: { avatarMode: 'emoji', avatarEmoji: 'ghost' },
-    });
-    expect(legacy.success).toBe(true);
   });
 
   test('offers between four and eight distinct live emoji mascots', () => {

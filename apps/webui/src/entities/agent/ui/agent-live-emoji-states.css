@@ -1,0 +1,99 @@
+.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__rig {
+  animation: agent-live-breathe 4s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--eyes {
+  animation: agent-live-blink 4.8s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--back {
+  animation: agent-live-back-sway 3.6s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--front {
+  animation: agent-live-front-twinkle 3.2s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__gloss {
+  animation: agent-live-gloss-shimmer 4s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__rig {
+  animation: agent-live-bob 0.95s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--eyes {
+  animation: agent-live-eye-scan 0.85s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--back {
+  animation: agent-live-back-wiggle 0.78s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--front {
+  animation: agent-live-front-twinkle-fast 1.1s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__rig {
+  animation: agent-live-tilt 2.4s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--eyes {
+  animation: agent-live-eye-look-up 1.9s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--back {
+  animation: agent-live-back-wait 2.2s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--front {
+  animation: agent-live-front-twinkle 2.4s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__rig {
+  animation: agent-live-shake 2.8s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--back {
+  rotate: 3deg;
+  opacity: 0.85;
+}
+
+.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--front {
+  opacity: 0.12;
+}
+
+.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__gloss {
+  opacity: 0.3;
+}
+
+.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__rig {
+  animation: agent-live-breathe 5s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--back {
+  animation: agent-live-back-sleep 6s ease-in-out infinite;
+}
+
+.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--front {
+  opacity: 0.12;
+}
+
+.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__gloss {
+  opacity: 0.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-live-emoji--animated[data-avatar-state] .agent-live-emoji__rig,
+  .agent-live-emoji--animated[data-avatar-state] .agent-live-emoji__plane--back,
+  .agent-live-emoji--animated[data-avatar-state] .agent-live-emoji__plane--eyes,
+  .agent-live-emoji--animated[data-avatar-state] .agent-live-emoji__plane--front,
+  .agent-live-emoji--animated[data-avatar-state] .agent-live-emoji__gloss {
+    animation: none;
+    will-change: auto;
+  }
+
+  .agent-live-emoji--animated[data-avatar-state] .agent-live-emoji__stage {
+    transform: none;
+  }
+}

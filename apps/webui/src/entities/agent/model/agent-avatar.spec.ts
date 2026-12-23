@@ -37,17 +37,14 @@ describe('agent avatar mode', () => {
   test('parses only supported modes and emoji variants', () => {
     expect(parseAgentAvatarMode('emoji')).toBe('emoji');
     expect(parseAgentAvatarMode('gif')).toBeNull();
-    expect(parseAgentAvatarEmoji('bunny')).toBe('bunny');
-    expect(parseAgentAvatarEmoji('ghost')).toBe('sleepy');
-    expect(parseAgentAvatarEmoji('cat')).toBe('cat');
+    expect(parseAgentAvatarEmoji('owl')).toBe('owl');
     expect(parseAgentAvatarEmoji('dragon')).toBeNull();
   });
 
   test('defaults the live emoji variant to the first supported mascot', () => {
     expect(configuredAgentAvatarEmoji(null)).toBe(AGENT_AVATAR_EMOJIS[0]);
     expect(configuredAgentAvatarEmoji('dragon')).toBe(AGENT_AVATAR_EMOJIS[0]);
-    expect(configuredAgentAvatarEmoji('orbit')).toBe('orbit');
-    expect(configuredAgentAvatarEmoji('fox')).toBe('bunny');
+    expect(configuredAgentAvatarEmoji('fox')).toBe('fox');
   });
 });
 
@@ -79,7 +76,7 @@ function agent(id: string, name: string, color: string | null = null): Agent {
     color,
     avatar: null,
     avatarMode: 'emoji',
-    avatarEmoji: 'cyclops',
+    avatarEmoji: 'robot',
     hooks: [],
     enabledPlugins: {},
     defaultModeId: null,

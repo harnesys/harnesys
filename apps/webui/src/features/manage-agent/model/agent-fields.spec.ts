@@ -102,17 +102,17 @@ describe('context and tool output knobs', () => {
       color: 'cyan',
       avatar: null,
       avatarMode: 'emoji',
-      avatarEmoji: 'orbit',
+      avatarEmoji: 'fox',
     });
     const parsed = agentFieldsSchema.parse(fields);
     expect(parsed.avatarMode).toBe('emoji');
-    expect(parsed.avatarEmoji).toBe('orbit');
+    expect(parsed.avatarEmoji).toBe('fox');
     const draft = toAgentDraft(parsed);
     expect(draft.avatarMode).toBe('emoji');
-    expect(draft.avatarEmoji).toBe('orbit');
+    expect(draft.avatarEmoji).toBe('fox');
   });
 
-  test('legacy agents without explicit avatar fields default to initials and the first mascot', () => {
+  test('legacy agents without explicit avatar fields default to initials and the robot mascot', () => {
     const fields = agentFieldsFrom({
       name: 'Coder',
       role: 'Operator',
@@ -120,6 +120,6 @@ describe('context and tool output knobs', () => {
     });
     const parsed = agentFieldsSchema.parse(fields);
     expect(parsed.avatarMode).toBe('initials');
-    expect(parsed.avatarEmoji).toBe('cyclops');
+    expect(parsed.avatarEmoji).toBe('robot');
   });
 });

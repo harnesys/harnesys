@@ -1,0 +1,158 @@
+/*
+ * Every keyframe below animates only individual transform properties or
+ * opacity on HTML layer wrappers. Never animate properties on elements inside
+ * the SVGs: WebKit repaints the whole SVG every frame for those, which is the
+ * same trap the live-dot ripple and thinking pulse had to avoid.
+ */
+@keyframes agent-live-breathe {
+  0%,
+  100% {
+    scale: 1;
+  }
+  50% {
+    scale: 1.025;
+  }
+}
+
+@keyframes agent-live-bob {
+  0%,
+  100% {
+    translate: 0 0.55px;
+  }
+  50% {
+    translate: 0 -0.75px;
+  }
+}
+
+@keyframes agent-live-tilt {
+  0%,
+  100% {
+    translate: 0 0.3px;
+    rotate: -2deg;
+  }
+  50% {
+    translate: 0 -0.5px;
+    rotate: 2deg;
+  }
+}
+
+@keyframes agent-live-shake {
+  0%,
+  78%,
+  100% {
+    translate: 0 0;
+  }
+  82% {
+    translate: -1.15px 0;
+  }
+  86% {
+    translate: 1.15px 0;
+  }
+  90% {
+    translate: -0.75px 0;
+  }
+  94% {
+    translate: 0.75px 0;
+  }
+}
+
+@keyframes agent-live-blink {
+  0%,
+  86%,
+  100% {
+    scale: 1 1;
+  }
+  92% {
+    scale: 1 0.12;
+  }
+}
+
+@keyframes agent-live-eye-scan {
+  0%,
+  100% {
+    translate: -1.05px 0;
+  }
+  50% {
+    translate: 1.05px 0;
+  }
+}
+
+@keyframes agent-live-eye-look-up {
+  0%,
+  100% {
+    translate: 0 -1.1px;
+  }
+  50% {
+    translate: 0 -1.65px;
+  }
+}
+
+@keyframes agent-live-back-sway {
+  0%,
+  100% {
+    rotate: -1.3deg;
+  }
+  50% {
+    rotate: 1.3deg;
+  }
+}
+
+@keyframes agent-live-back-wiggle {
+  0%,
+  100% {
+    rotate: -2.2deg;
+  }
+  50% {
+    rotate: 2.2deg;
+  }
+}
+
+@keyframes agent-live-back-wait {
+  0%,
+  100% {
+    rotate: 0.7deg;
+  }
+  50% {
+    rotate: 1.9deg;
+  }
+}
+
+@keyframes agent-live-back-sleep {
+  0%,
+  100% {
+    rotate: 1.8deg;
+  }
+  50% {
+    rotate: 2.8deg;
+  }
+}
+
+@keyframes agent-live-front-twinkle {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes agent-live-front-twinkle-fast {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes agent-live-gloss-shimmer {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+  50% {
+    opacity: 0.78;
+  }
+}

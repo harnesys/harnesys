@@ -24,30 +24,22 @@ describe('parseAgentAvatarMode', () => {
 describe('parseAgentAvatarEmoji', () => {
   test('accepts every supported mascot', () => {
     for (const variant of [
-      'cyclops',
-      'visor',
+      'robot',
       'cat',
-      'orbit',
-      'capsule',
-      'sleepy',
-      'target',
-      'bunny',
+      'ghost',
+      'alien',
+      'blob',
+      'owl',
+      'jelly',
+      'fox',
     ] as const) {
       expect(parseAgentAvatarEmoji(variant)).toEqual({ avatarEmoji: variant });
     }
   });
 
-  test('maps legacy mascot ids onto the redesigned roster', () => {
-    expect(parseAgentAvatarEmoji('robot')).toEqual({ avatarEmoji: 'cyclops' });
-    expect(parseAgentAvatarEmoji(' ALIEN ')).toEqual({ avatarEmoji: 'orbit' });
-    expect(parseAgentAvatarEmoji('ghost')).toEqual({ avatarEmoji: 'sleepy' });
-    expect(parseAgentAvatarEmoji(' FOX ')).toEqual({ avatarEmoji: 'bunny' });
-  });
-
   test('rejects unknown mascots and non-strings', () => {
     expect(parseAgentAvatarEmoji('dragon')).toEqual({
-      error:
-        'avatarEmoji must be one of: cyclops, visor, cat, orbit, capsule, sleepy, target, bunny',
+      error: 'avatarEmoji must be one of: robot, cat, ghost, alien, blob, owl, jelly, fox',
     });
     expect(parseAgentAvatarEmoji(42).error).toBeDefined();
     expect(parseAgentAvatarEmoji(null)).toEqual({});

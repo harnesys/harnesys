@@ -326,21 +326,21 @@ function avatarModeHint(mode: AgentAvatarMode, hasImage: boolean): string {
 
 function avatarEmojiLabel(variant: AgentAvatarEmoji): string {
   switch (variant) {
-    case 'cyclops':
-      return 'Cyclops';
-    case 'visor':
-      return 'Visor';
+    case 'robot':
+      return 'Robot';
     case 'cat':
-      return 'Cat Bot';
-    case 'orbit':
-      return 'Orbit';
-    case 'capsule':
-      return 'Capsule';
-    case 'sleepy':
-      return 'Sleepy';
-    case 'target':
-      return 'Target';
-    case 'bunny':
-      return 'Bunny';
+      return 'Cat';
+    case 'ghost':
+      return 'Ghost';
+    case 'alien':
+      return 'Alien';
+    case 'blob':
+      return 'Blob';
+    case 'owl':
+      return 'Owl';
+    case 'jelly':
+      return 'Jelly';
+    case 'fox':
+      return 'Fox';
   }
 }

@@ -21,14 +21,14 @@ export const AGENT_AVATAR_EMOJI_CONFIG_KEY = 'avatarEmoji';
 
 export const AGENT_AVATAR_MODES = ['image', 'emoji', 'initials'] as const;
 export const AGENT_AVATAR_EMOJIS = [
-  'cyclops',
-  'visor',
+  'robot',
   'cat',
-  'orbit',
-  'capsule',
-  'sleepy',
-  'target',
-  'bunny',
+  'ghost',
+  'alien',
+  'blob',
+  'owl',
+  'jelly',
+  'fox',
 ] as const;
 
 export const AgentAvatarModeSchema = z.enum(AGENT_AVATAR_MODES);
@@ -36,29 +36,6 @@ export type AgentAvatarMode = z.infer<typeof AgentAvatarModeSchema>;
 
 export const AgentAvatarEmojiSchema = z.enum(AGENT_AVATAR_EMOJIS);
 export type AgentAvatarEmoji = z.infer<typeof AgentAvatarEmojiSchema>;
-
-/** Pre-redesign mascot ids kept as read aliases so saved agents map onto the new roster. */
-const LEGACY_AGENT_AVATAR_EMOJIS: Record<string, AgentAvatarEmoji> = {
-  robot: 'cyclops',
-  alien: 'orbit',
-  ghost: 'sleepy',
-  blob: 'capsule',
-  owl: 'visor',
-  jelly: 'target',
-  fox: 'bunny',
-  wisp: 'sleepy',
-  sprout: 'bunny',
-  moth: 'visor',
-  squid: 'capsule',
-  ufo: 'orbit',
-};
-
-export function normalizeAgentAvatarEmoji(value: unknown): unknown {
-  if (typeof value !== 'string') {
-    return value;
-  }
-  return LEGACY_AGENT_AVATAR_EMOJIS[value] ?? value;
-}
 
 function validateForbiddenConfigKeys(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
   for (const key of Object.keys(config)) {
@@ -90,7 +67,7 @@ function validateAvatarConfig(config: Record<string, unknown>, ctx: z.Refinement
   if (
     avatarEmoji !== undefined &&
     avatarEmoji !== null &&
-    !AgentAvatarEmojiSchema.safeParse(normalizeAgentAvatarEmoji(avatarEmoji)).success
+    !AgentAvatarEmojiSchema.safeParse(avatarEmoji).success
   ) {
     ctx.addIssue({
       code: 'custom',

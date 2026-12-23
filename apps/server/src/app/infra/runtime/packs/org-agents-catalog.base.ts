@@ -1,9 +1,5 @@
 import { ConflictException } from '@harnesys/brix';
-import {
-  AgentAvatarEmojiSchema,
-  AgentAvatarModeSchema,
-  normalizeAgentAvatarEmoji,
-} from '@harnesys/contracts';
+import { AgentAvatarEmojiSchema, AgentAvatarModeSchema } from '@harnesys/contracts';
 import type {
   AgentCatalogCreated,
   AgentCatalogCreateInput,
@@ -72,6 +68,7 @@ export interface OrgAgentsCatalogBaseDeps {
 
 export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
   constructor(protected readonly deps: OrgAgentsCatalogBaseDeps) {}
+
   async list(
     scope: CapabilityScope,
     filter?: { role?: string; name?: string },
@@ -87,9 +84,7 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
     });
     const base = rows.map((row) => {
       const avatarMode = AgentAvatarModeSchema.safeParse(row.config.avatarMode);
-      const avatarEmoji = AgentAvatarEmojiSchema.safeParse(
-        normalizeAgentAvatarEmoji(row.config.avatarEmoji),
-      );
+      const avatarEmoji = AgentAvatarEmojiSchema.safeParse(row.config.avatarEmoji);
       return {
         id: row.id,
         name: row.name,
@@ -347,4 +342,6 @@ export class OrgAgentsCatalogBasePort implements AgentsCatalogPort {
   }
 }
 
-const definitionOf = (agent: AgentRecord): AgentDefinition => toAgentDefinition(agent);
+async function definitionOf(agent: AgentRecord): Promise<AgentDefinition> {
+  return toAgentDefinition(agent);
+}

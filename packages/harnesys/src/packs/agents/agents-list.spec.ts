@@ -255,7 +255,7 @@ describe('agents_list', () => {
         parentId: null,
         color: 'teal',
         avatarMode: 'emoji',
-        avatarEmoji: 'cyclops',
+        avatarEmoji: 'cat',
       },
       {
         id: 'foreign-1',
@@ -276,7 +276,7 @@ describe('agents_list', () => {
       level: 'top',
       color: 'teal',
       avatarMode: 'emoji',
-      avatarEmoji: 'cyclops',
+      avatarEmoji: 'cat',
     });
     expect(filtered.agents[0]?.instructions).toBeUndefined();
     const all = listPayload(await tool.execute({ compact: true, scope: 'all' }, ctx));

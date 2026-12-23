@@ -9,7 +9,6 @@ import {
   type AgentHook,
   type AgentPrimaryModel,
   type AgentSourceLevel,
-  normalizeAgentAvatarEmoji,
   type WorkspaceRef,
 } from '@harnesys/contracts';
 import type {
@@ -155,7 +154,7 @@ export function parseAgentAvatarMode(value: unknown): AgentAvatarMode | null {
 }
 
 export function parseAgentAvatarEmoji(value: unknown): AgentAvatarEmoji | null {
-  const parsed = AgentAvatarEmojiSchema.safeParse(normalizeAgentAvatarEmoji(value));
+  const parsed = AgentAvatarEmojiSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 
@@ -219,7 +218,6 @@ export {
   AgentAvatarEmojiSchema,
   type AgentAvatarMode,
   AgentAvatarModeSchema,
-  normalizeAgentAvatarEmoji,
 };
 
 export function initialsFromName(name: string): string {

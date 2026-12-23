@@ -151,7 +151,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     color: null,
     avatar: null,
     avatarMode: 'initials',
-    avatarEmoji: 'cyclops',
+    avatarEmoji: 'robot',
     memoryPolicy: null,
   };
 }

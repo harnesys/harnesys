@@ -1,41 +1,9 @@
-.agent-live-emoji,
-.agent-live-emoji__pack {
-  --pack-hi: color-mix(in oklab, currentColor 22%, white);
-  --pack-soft: color-mix(in oklab, currentColor 38%, white);
-  --pack-light: color-mix(in oklab, currentColor 80%, white);
-  --pack-mid: color-mix(in oklab, currentColor 88%, black);
-  --pack-shadow: color-mix(in oklab, currentColor 58%, #03121e);
-  --pack-deep: color-mix(in oklab, currentColor 26%, #010a14);
-  --pack-edge: color-mix(in oklab, currentColor 55%, white);
-  --pack-edge-2: color-mix(in oklab, currentColor 59%, white);
-  --pack-edge-dim: color-mix(in oklab, currentColor 68%, white);
-  --pack-outline: color-mix(in oklab, currentColor 36%, #010b14);
-  --pack-shell-hi: color-mix(in oklab, currentColor 20%, white);
-  --pack-shell-gloss: color-mix(in oklab, currentColor 13%, white);
-  --pack-shell-shadow: color-mix(in oklab, currentColor 38%, #83b8c8);
-  --pack-shell-deep: color-mix(in oklab, currentColor 38%, #164a62);
-  --pack-visor-stroke: color-mix(in oklab, currentColor 30%, #32677b);
-  --pack-visor-stroke-2: color-mix(in oklab, currentColor 30%, #3b7187);
-  --pack-shadow-line: color-mix(in oklab, currentColor 30%, #5d8799);
-  --pack-shadow-line-2: color-mix(in oklab, currentColor 30%, #5e8a9a);
-}
-
 .agent-live-emoji {
   position: relative;
   display: block;
   width: 100%;
   height: 100%;
   color: inherit;
-}
-
-.agent-live-emoji__pack,
-.agent-live-emoji__art {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
 }
 
 .agent-live-emoji--animated {
@@ -52,17 +20,29 @@
   transform: rotateX(0deg) rotateY(0deg);
 }
 
-.agent-live-emoji--animated .agent-live-emoji__stage,
-.agent-live-emoji--animated .agent-live-emoji__rig,
-.agent-live-emoji__plane {
-  transform-style: preserve-3d;
+.agent-live-emoji__rig,
+.agent-live-emoji__plane--back,
+.agent-live-emoji__plane--eyes,
+.agent-live-emoji__plane--front {
+  will-change: transform, opacity;
 }
 
-.agent-live-emoji__defs {
+.agent-live-emoji__gloss {
   position: absolute;
-  width: 0;
-  height: 0;
-  overflow: hidden;
+  inset: 0;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: radial-gradient(circle at 32% 25%, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 46%);
+  opacity: 0.7;
+}
+
+.agent-live-emoji__flat,
+.agent-live-emoji__layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
 }
 
@@ -70,280 +50,211 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  will-change: transform, opacity;
+  transform-style: preserve-3d;
 }
 
 .agent-live-emoji__plane--back {
-  transform: translateZ(-0.32em);
+  transform: translateZ(-0.38em);
   transform-origin: 50% 78%;
-}
-
-.agent-live-emoji__plane--ears {
-  transform: translateZ(-0.18em);
-  transform-origin: 50% 40%;
-}
-
-.agent-live-emoji__plane--antenna {
-  transform: translateZ(0.2em);
-  transform-origin: 50% 15%;
-}
-
-.agent-live-emoji__plane--ring-back {
-  transform: translateZ(-0.35em);
-  transform-origin: 50% 54%;
 }
 
 .agent-live-emoji__plane--mid {
   transform: translateZ(0);
 }
 
-.agent-live-emoji__plane--eyes,
-.agent-live-emoji__plane--eyes-open {
-  transform: translateZ(0.36em);
-  transform-origin: 50% 52%;
+.agent-live-emoji__plane--eyes {
+  transform: translateZ(0.34em);
+  transform-origin: 50% 53%;
 }
 
 .agent-live-emoji__plane--face {
   transform: translateZ(0.3em);
-  transform-origin: 50% 68%;
 }
 
-.agent-live-emoji__plane--ring-front {
-  transform: translateZ(0.45em);
-  transform-origin: 50% 54%;
+.agent-live-emoji__plane--front {
+  transform: translateZ(0.55em);
 }
 
-[data-avatar-emoji="orbit"] .agent-live-emoji__plane--antenna {
-  transform-origin: 70% 25%;
+.agent-live-emoji__ground-shadow {
+  fill: currentColor;
+  opacity: 0.14;
 }
 
-[data-avatar-emoji="cyclops"] .agent-live-emoji__plane--eyes {
-  transform-origin: 50% 50%;
+.agent-live-emoji__shell,
+.agent-live-emoji__soft {
+  fill: currentColor;
+  fill-opacity: 0.16;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linejoin: round;
 }
 
-[data-avatar-emoji="capsule"] .agent-live-emoji__plane--eyes,
-[data-avatar-emoji="bunny"] .agent-live-emoji__plane--eyes {
-  transform-origin: 50% 54%;
+.agent-live-emoji__shell {
+  stroke-width: 1.35;
 }
 
-[data-avatar-emoji="target"] .agent-live-emoji__plane--eyes {
-  transform-origin: 50% 55%;
+.agent-live-emoji__solid {
+  fill: currentColor;
 }
 
-[data-avatar-emoji="sleepy"] .agent-live-emoji__plane--eyes,
-[data-avatar-emoji="sleepy"] .agent-live-emoji__plane--eyes-open {
-  transform-origin: 50% 56%;
+.agent-live-emoji__head-oval {
+  fill: currentColor;
+  fill-opacity: 0.14;
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
-[data-avatar-emoji="sleepy"] .agent-live-emoji__plane--face {
-  transform-origin: 50% 70%;
+.agent-live-emoji__line-soft,
+.agent-live-emoji__beak-open {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.65;
 }
 
-.agent-live-emoji__plane--eyes-open {
-  opacity: 0;
+.agent-live-emoji__beak-open {
+  fill: currentColor;
+  fill-opacity: 0.2;
+  opacity: 0.9;
+  stroke-width: 1.4;
+}
+
+.agent-live-emoji__eye-disc {
+  fill: currentColor;
+  fill-opacity: 0.1;
+  stroke: currentColor;
+  stroke-width: 1.25;
+}
+
+.agent-live-emoji__seam,
+.agent-live-emoji__ear-line,
+.agent-live-emoji__shine,
+.agent-live-emoji__stem,
+.agent-live-emoji__mouth,
+.agent-live-emoji__lid,
+.agent-live-emoji__lid-line {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.agent-live-emoji__seam {
+  stroke-width: 1.2;
+  opacity: 0.7;
+}
+
+.agent-live-emoji__badge {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  opacity: 0.75;
+}
+
+.agent-live-emoji__badge-dot {
+  fill: currentColor;
+  opacity: 0.9;
+}
+
+.agent-live-emoji__ear {
+  fill: currentColor;
+  fill-opacity: 0.5;
+  stroke: currentColor;
+  stroke-width: 1.1;
+  stroke-linejoin: round;
+}
+
+.agent-live-emoji__ear-line {
+  stroke-width: 1.3;
+  opacity: 0.95;
+}
+
+.agent-live-emoji__head {
+  fill: currentColor;
+  fill-opacity: 0.14;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.agent-live-emoji__shine {
+  stroke-width: 1.1;
+  opacity: 0.45;
+}
+
+.agent-live-emoji__sclera {
+  fill: currentColor;
+  fill-opacity: 0.08;
+  stroke: currentColor;
+  stroke-width: 1.55;
+}
+
+.agent-live-emoji__iris-outer {
+  fill: currentColor;
+  fill-opacity: 0.42;
+}
+
+.agent-live-emoji__iris-inner {
+  fill: currentColor;
+  opacity: 0.92;
+}
+
+.agent-live-emoji__glint,
+.agent-live-emoji__orb-glint {
+  fill: #fff;
+  fill-opacity: 0.85;
+}
+
+.agent-live-emoji__lid {
+  stroke-width: 1.8;
+  opacity: 0.9;
+}
+
+.agent-live-emoji__lid-line {
+  stroke-width: 1.8;
+}
+
+.agent-live-emoji__cheek {
+  fill: currentColor;
+  opacity: 0.32;
+}
+
+.agent-live-emoji__mouth {
+  stroke-width: 1.6;
+}
+
+.agent-live-emoji__mouth-o {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.55;
+}
+
+.agent-live-emoji__stem {
+  stroke-width: 1.45;
+}
+
+.agent-live-emoji__orb {
+  fill: currentColor;
+  opacity: 0.9;
+}
+
+.agent-live-emoji__sparkles {
+  fill: currentColor;
+  opacity: 0.45;
+}
+
+.agent-live-emoji--animated .agent-live-emoji__stage,
+.agent-live-emoji--animated .agent-live-emoji__rig {
+  transform-style: preserve-3d;
+}
+
+.agent-live-emoji--animated .agent-live-emoji__gloss {
+  transform: translate3d(0, 0, 0.6em);
+  will-change: transform, opacity;
 }
 
 .agent-live-emoji[data-avatar-tilting="true"] .agent-live-emoji__stage {
   will-change: transform;
-}
-
-/* Idle: gentle breathing and blinking. */
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__rig {
-  animation: pack-breathe 4s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--back {
-  animation: pack-back-sway 3.6s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--ears {
-  animation: pack-ears-idle 3.8s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--antenna {
-  animation: pack-antenna-idle 3.2s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--ring-back,
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--ring-front {
-  animation: pack-ring-sway 5s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--eyes {
-  animation: pack-blink 4.8s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="idle"] .agent-live-emoji__plane--face {
-  animation: pack-face-bob 3.4s ease-in-out infinite;
-}
-
-/* Running: faster bob, scanning eyes, wiggling appendages. */
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__rig {
-  animation: pack-bob 0.95s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--back {
-  animation: pack-back-wiggle 0.78s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--ears {
-  animation: pack-ears-run 0.7s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--antenna {
-  animation: pack-antenna-run 0.55s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--ring-back,
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--ring-front {
-  animation: pack-ring-run 1.4s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--eyes {
-  animation: pack-eye-scan 0.85s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="running"] .agent-live-emoji__plane--face {
-  animation: pack-face-bob 0.9s ease-in-out infinite;
-}
-
-/* Waiting: tilted head, looking up. */
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__rig {
-  animation: pack-tilt 2.4s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--back {
-  animation: pack-back-wait 2.2s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--ears {
-  animation: pack-ears-wait 2s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--antenna {
-  animation: pack-antenna-wait 1.8s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--ring-back,
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--ring-front {
-  animation: pack-ring-wait 2.6s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--eyes {
-  animation: pack-eye-look-up 1.9s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="waiting"] .agent-live-emoji__plane--face {
-  opacity: 0.9;
-}
-
-/* Error: shake and dim. */
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__rig {
-  animation: pack-shake 2.8s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--back {
-  rotate: 3deg;
-  opacity: 0.85;
-}
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--ears {
-  rotate: 4deg;
-  opacity: 0.85;
-}
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--antenna {
-  rotate: 8deg;
-  opacity: 0.7;
-}
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--ring-back,
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--ring-front {
-  rotate: 3deg;
-  opacity: 0.72;
-}
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--eyes {
-  scale: 0.94;
-  opacity: 0.78;
-}
-.agent-live-emoji--animated[data-avatar-state="error"] .agent-live-emoji__plane--face {
-  opacity: 0.6;
-}
-
-/* Offline: slow breathing and dimmed eyes. */
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__rig {
-  animation: pack-breathe 5s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--back {
-  animation: pack-back-sleep 6s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--ears {
-  animation: pack-ears-sleep 5.5s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--antenna {
-  rotate: 14deg;
-  opacity: 0.55;
-}
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--ring-back,
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--ring-front {
-  rotate: 2deg;
-  opacity: 0.65;
-}
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--eyes {
-  scale: 1 0.86;
-  opacity: 0.38;
-}
-.agent-live-emoji--animated[data-avatar-state="offline"] .agent-live-emoji__plane--face {
-  opacity: 0.45;
-}
-
-/* Sleepy is drawn with a closed eye, so it periodically opens for a peek. */
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
-.agent-live-emoji__plane--eyes {
-  animation: pack-sleepy-closed 4.4s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
-  .agent-live-emoji__plane--eyes-open {
-  animation: pack-sleepy-peek 4.4s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="idle"]
-  .agent-live-emoji__plane--face {
-  animation: pack-sleepy-mouth 4.4s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="running"]
-  .agent-live-emoji__plane--eyes {
-  animation: none;
-  scale: 1 0.8;
-  opacity: 0;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="running"]
-  .agent-live-emoji__plane--eyes-open {
-  animation: pack-eye-scan 0.85s ease-in-out infinite;
-  scale: 1;
-  opacity: 1;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="waiting"]
-  .agent-live-emoji__plane--eyes {
-  animation: none;
-  scale: 1 0.8;
-  opacity: 0;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="waiting"]
-  .agent-live-emoji__plane--eyes-open {
-  animation: pack-eye-look-up 1.9s ease-in-out infinite;
-  scale: 1;
-  opacity: 1;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="error"]
-  .agent-live-emoji__plane--eyes {
-  animation: none;
-  scale: 1 0.8;
-  opacity: 0;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="error"]
-  .agent-live-emoji__plane--eyes-open {
-  scale: 0.94;
-  opacity: 0.78;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="offline"]
-  .agent-live-emoji__plane--eyes {
-  scale: 1;
-  opacity: 0.35;
-  animation: pack-glow-pulse 3.6s ease-in-out infinite;
-}
-.agent-live-emoji--animated[data-avatar-emoji="sleepy"][data-avatar-state="offline"]
-  .agent-live-emoji__plane--eyes-open {
-  opacity: 0;
-}
-
-/* Target scans a wider sweep across its display brackets. */
-.agent-live-emoji--animated[data-avatar-emoji="target"][data-avatar-state="running"]
-.agent-live-emoji__plane--eyes {
-  animation: pack-target-scan 1.1s ease-in-out infinite;
-}
-
-/* Cyclops has no visor screen: keep its eye present when offline. */
-.agent-live-emoji--animated[data-avatar-emoji="cyclops"][data-avatar-state="offline"]
-.agent-live-emoji__plane--eyes {
-  scale: 0.94;
-  opacity: 0.7;
-  animation: pack-glow-pulse 3.6s ease-in-out infinite;
 }

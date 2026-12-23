@@ -20,7 +20,6 @@ export {
   formatContextWindow,
   initialsFromName,
   isTopLevelAgent,
-  normalizeAgentAvatarEmoji,
   parseAgentAvatarEmoji,
   parseAgentAvatarMode,
   resolvedAgentAvatarMode,

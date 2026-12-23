@@ -8,7 +8,6 @@ import {
   AgentAvatarEmojiSchema,
   AgentAvatarModeSchema,
   DEFAULT_MODE_ID,
-  normalizeAgentAvatarEmoji,
 } from '@harnesys/contracts';
 import { type ActorRecord, toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
@@ -49,7 +48,7 @@ export function assertAllowedAgentConfig(config: Record<string, unknown>): void 
   if (
     avatarEmoji !== undefined &&
     avatarEmoji !== null &&
-    !AgentAvatarEmojiSchema.safeParse(normalizeAgentAvatarEmoji(avatarEmoji)).success
+    !AgentAvatarEmojiSchema.safeParse(avatarEmoji).success
   ) {
     throw new AgentValidationException(
       `config.${AGENT_AVATAR_EMOJI_CONFIG_KEY} must be one of: ${AGENT_AVATAR_EMOJIS.join(', ')}`,

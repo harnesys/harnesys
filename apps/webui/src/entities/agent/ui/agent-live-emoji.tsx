@@ -1,9 +1,13 @@
-import { memo, type RefObject, useEffect, useId, useRef } from 'react';
+import { memo, type ReactNode, type RefObject, useEffect, useRef } from 'react';
 import { cn } from '@/shared/lib/utils';
 import type { AgentAvatarEmoji, AgentStatus } from '../model/agent';
-import { PackMascot, PackMascotStage } from './agent-live-emoji-pack';
+import { CatMascot, GhostMascot, RobotMascot } from './agent-live-emoji-mascots-a';
+import { AlienMascot, BlobMascot, OwlMascot } from './agent-live-emoji-mascots-b';
+import { FoxMascot, JellyMascot } from './agent-live-emoji-mascots-c';
+import type { MascotParts } from './agent-live-emoji-parts';
 import './agent-live-emoji.css';
-import './agent-live-emoji-motion.css';
+import './agent-live-emoji-keyframes.css';
+import './agent-live-emoji-states.css';
 
 export interface AgentLiveEmojiProps {
   variant?: AgentAvatarEmoji;
@@ -12,22 +16,37 @@ export interface AgentLiveEmojiProps {
   className?: string;
 }
 
+type AvatarLayer = 'back' | 'mid' | 'eyes' | 'face' | 'front';
+
+const MASCOTS: Record<AgentAvatarEmoji, (state: AgentStatus) => MascotParts> = {
+  robot: (state) => RobotMascot({ state }),
+  cat: (state) => CatMascot({ state }),
+  ghost: (state) => GhostMascot({ state }),
+  alien: (state) => AlienMascot({ state }),
+  blob: (state) => BlobMascot({ state }),
+  owl: (state) => OwlMascot({ state }),
+  jelly: (state) => JellyMascot({ state }),
+  fox: (state) => FoxMascot({ state }),
+};
+
 /**
- * Built-in 3D-style mascot avatars. Animated copies split each mascot into
- * depth layers rendered as separate SVG boxes inside a CSS 3D stage. Every
- * animation targets only transform and opacity on HTML layer wrappers so
- * WebKit can keep it on the compositor; static copies render one flat SVG.
+ * Built-in animated mascot avatars. Animated copies split the mascot into
+ * depth planes rendered as separate SVG boxes inside a CSS 3D stage for
+ * pseudo-3D parallax without WebGL or canvas. Every animation targets only
+ * transform and opacity on HTML layer wrappers so WebKit can keep it on the
+ * compositor; static copies render a single flat SVG with no 3D context.
  */
 export const AgentLiveEmoji = memo(function AgentLiveEmoji({
-  variant = 'cyclops',
+  variant = 'robot',
   state = 'idle',
   animated = false,
   className,
 }: AgentLiveEmojiProps) {
   const rootRef = useRef<HTMLSpanElement>(null);
   const stageRef = useRef<HTMLSpanElement>(null);
-  const prefix = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  usePointerDepth({ rootRef, stageRef, enabled: animated });
+  const glossRef = useRef<HTMLSpanElement>(null);
+  usePointerDepth({ rootRef, stageRef, glossRef, enabled: animated });
+  const parts = MASCOTS[variant](state);
   if (!animated) {
     return (
       <span
@@ -38,7 +57,14 @@ export const AgentLiveEmoji = memo(function AgentLiveEmoji({
         data-avatar-animated="false"
         className={cn('agent-live-emoji', className)}
       >
-        <PackMascot variant={variant} prefix={prefix} />
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className="agent-live-emoji__flat">
+          {parts.back}
+          {parts.mid}
+          {parts.eyes}
+          {parts.face}
+          {parts.front}
+        </svg>
+        <span className="agent-live-emoji__gloss" />
       </span>
     );
   }
@@ -53,16 +79,32 @@ export const AgentLiveEmoji = memo(function AgentLiveEmoji({
     >
       <span ref={stageRef} className="agent-live-emoji__stage">
         <span className="agent-live-emoji__rig">
-          <PackMascotStage variant={variant} prefix={prefix} />
+          <EmojiLayer layer="back" content={parts.back} />
+          <EmojiLayer layer="mid" content={parts.mid} />
+          <EmojiLayer layer="eyes" content={parts.eyes} />
+          <EmojiLayer layer="face" content={parts.face} />
+          <EmojiLayer layer="front" content={parts.front} />
+          <span ref={glossRef} className="agent-live-emoji__gloss" />
         </span>
       </span>
     </span>
   );
 });
 
+function EmojiLayer({ layer, content }: { layer: AvatarLayer; content: ReactNode }) {
+  return (
+    <span className={cn('agent-live-emoji__plane', `agent-live-emoji__plane--${layer}`)}>
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true" className="agent-live-emoji__layer">
+        {content}
+      </svg>
+    </span>
+  );
+}
+
 interface PointerDepthArgs {
   rootRef: RefObject<HTMLSpanElement | null>;
   stageRef: RefObject<HTMLSpanElement | null>;
+  glossRef: RefObject<HTMLSpanElement | null>;
   enabled: boolean;
 }
 
@@ -71,14 +113,15 @@ interface PointerDepthArgs {
  * window-level move listeners, no per-move layout reads, and no work once the
  * spring settles.
  */
-function usePointerDepth({ rootRef, stageRef, enabled }: PointerDepthArgs): void {
+function usePointerDepth({ rootRef, stageRef, glossRef, enabled }: PointerDepthArgs): void {
   useEffect(() => {
     if (!enabled) {
       return;
     }
     const element = rootRef.current;
     const stage = stageRef.current;
-    if (!element || !stage || typeof window === 'undefined') {
+    const gloss = glossRef.current;
+    if (!element || !stage || !gloss || typeof window === 'undefined') {
       return;
     }
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
@@ -92,6 +135,7 @@ function usePointerDepth({ rootRef, stageRef, enabled }: PointerDepthArgs): void
     let frame = 0;
     const apply = () => {
       stage.style.transform = `rotateX(${(-currentY * 12).toFixed(2)}deg) rotateY(${(currentX * 14).toFixed(2)}deg)`;
+      gloss.style.transform = `translate3d(${(-currentX * 0.35).toFixed(3)}em, ${(-currentY * 0.35).toFixed(3)}em, 0.6em)`;
     };
     const tick = () => {
       frame = 0;
@@ -169,7 +213,7 @@ function usePointerDepth({ rootRef, stageRef, enabled }: PointerDepthArgs): void
       window.removeEventListener('resize', invalidateRect);
       window.removeEventListener('scroll', invalidateRect, true);
     };
-  }, [enabled, rootRef, stageRef]);
+  }, [enabled, rootRef, stageRef, glossRef]);
 }
 
 function clamp(value: number, min: number, max: number): number {
