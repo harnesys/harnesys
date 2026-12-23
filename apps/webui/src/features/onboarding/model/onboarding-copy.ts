@@ -1,4 +1,4 @@
-import type { OnboardingChecklistKey, OnboardingWizardStepId } from './onboarding-progress';
+import type { OnboardingWizardStepId } from './onboarding-progress';
 
 export interface OnboardingStep {
   title: string;
@@ -109,41 +109,6 @@ export const WIZARD_STEP_HINTS: Record<OnboardingWizardStepId, string> = {
   provider: 'Agents need a model to think with. Connect one API or local runtime.',
   models: 'Pick the models this org can use. Discovery lists what the provider serves.',
   agents: 'Genie is the default chief of staff. Add specialists only if you need them.',
-};
-
-export const CHECKLIST_TITLE = 'Getting set up';
-export const CHECKLIST_BODY =
-  'Finish these to get the most out of Harnesys. Genie in the assistant can do most of it for you.';
-export const CHECKLIST_HIDE = 'Hide checklist';
-
-export const CHECKLIST_LABELS: Record<OnboardingChecklistKey, string> = {
-  provider: 'Connect a provider',
-  models: 'Attach models',
-  agents: 'Create an agent',
-  dashboard: 'Build a dashboard',
-  board: 'Create a board',
-  issue: 'Add the first issue',
-  issueDone: 'Finish an issue',
-};
-
-export const CHECKLIST_HINTS: Record<OnboardingChecklistKey, string> = {
-  provider: 'An API or local runtime your agents can call.',
-  models: 'At least one model attached to that provider.',
-  agents: 'Genie comes first; specialists after.',
-  dashboard: 'Ask Genie to draw dashboards for your company.',
-  board: 'Boards hold the tasks and their column rules.',
-  issue: 'A task on a board, from idea to done.',
-  issueDone: 'Move an issue to a finished column when the work is done.',
-};
-
-export const CHECKLIST_STARTERS: Record<OnboardingChecklistKey, string> = {
-  provider: 'Help me connect an AI provider so my agents can run.',
-  models: 'Help me choose and attach the right models.',
-  agents: 'Create an agent shaped around how my team works.',
-  dashboard: 'Build dashboards for my company: spend, fleet health, and the work in flight.',
-  board: 'Set up a board that matches how my team works.',
-  issue: "Create my first issues. I'll describe the project and the work.",
-  issueDone: 'Show me how a board rule fires an agent on a task.',
 };
 
 export const ASSISTANT_FALLBACK_STARTERS = [

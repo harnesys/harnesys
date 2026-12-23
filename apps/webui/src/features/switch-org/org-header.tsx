@@ -1,6 +1,8 @@
 import { ChevronDownIcon, LogInIcon, PlusIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { TOUR_TRIGGER_ICON } from '@/features/onboarding/model/tour-steps';
+import { useProductTourStore } from '@/features/onboarding/model/tour-store';
 import { useOrgStore } from '@/features/switch-org/org-context';
 import { activateOrg } from '@/shared/api/orgs';
 import { studioPath } from '@/shared/config/routes';
@@ -16,6 +18,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
+
+function TourIcon() {
+  const Icon = TOUR_TRIGGER_ICON;
+  return <Icon className="size-4" />;
+}
 
 function OrgDot({ orgId, color }: { orgId: string; color?: string | null }) {
   const dot = orgDotTint(orgId, color);
@@ -61,6 +68,7 @@ export function OrgHeader({
         className,
       )}
       data-open={menuOpen ? '' : undefined}
+      data-tour="org-header"
       data-testid="org-header"
     >
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -130,6 +138,16 @@ export function OrgHeader({
               );
             })}
           </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            data-testid="org-tour-open"
+            onClick={() => {
+              useProductTourStore.getState().start(active.orgId);
+            }}
+          >
+            <TourIcon />
+            Product tour
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={() => {

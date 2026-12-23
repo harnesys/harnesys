@@ -53,6 +53,7 @@ export function AccordionSection({
   return (
     <div className="group/section contents">
       <div
+        data-tour-section={id}
         className={cn(
           'group/head flex h-7 shrink-0 items-center gap-0.5 rounded-md px-1 transition-colors',
           'text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',

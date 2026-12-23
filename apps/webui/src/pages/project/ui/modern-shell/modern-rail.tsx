@@ -56,6 +56,7 @@ export function ModernRail({
   return (
     <div
       className="modern-rail-wrap"
+      data-tour="sidebar"
       data-testid="project-rail"
       data-panel-open={panelOpen ? 'true' : 'false'}
     >

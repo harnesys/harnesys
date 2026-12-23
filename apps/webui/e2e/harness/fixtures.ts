@@ -161,14 +161,19 @@ export const test = base.extend<E2eFixtures>({
   authedPage: async ({ browser, e2eState }, use) => {
     const context = await browser.newContext({ baseURL: e2eState.uiUrl });
     await context.addInitScript(
-      ({ refreshToken }) => {
+      ({ refreshToken, orgId }) => {
         try {
           window.localStorage.setItem('harnesys.refresh', refreshToken);
+          // The first-run product tour would block clicks in unrelated flows.
+          window.localStorage.setItem(
+            'harnesys.tour.v1',
+            JSON.stringify({ completedOrgIds: [orgId] }),
+          );
         } catch {
           // localStorage is not available on non-page origins
         }
       },
-      { refreshToken: e2eState.refreshToken },
+      { refreshToken: e2eState.refreshToken, orgId: e2eState.orgId },
     );
     const page = await context.newPage();
     await use(page);

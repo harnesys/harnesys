@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { PanelRightIcon, XIcon } from 'lucide-react';
 import {
   type CSSProperties,
@@ -6,10 +5,9 @@ import {
   type MouseEvent as ReactMouseEvent,
   Suspense,
   useEffect,
-  useRef,
 } from 'react';
 import { Navigate, useParams } from 'react-router';
-import { DESK_QUERY_KEY, useDeskStore } from '@/features/desk';
+import { useDeskStore } from '@/features/desk';
 import { EvalOverlays } from '@/features/eval-bench';
 import {
   type IdeTab,
@@ -18,10 +16,9 @@ import {
   useIdeTabNavigation,
   useIdeTabs,
 } from '@/features/ide';
-import { ensureStarterBoard } from '@/features/onboarding/model/starter-board';
+import { ProductTour } from '@/features/onboarding';
 import { WorkflowInspectorHost, WorkflowInspectorProvider } from '@/features/workflows/common';
 import { useStudioLocation } from '@/shared/config/location';
-import { useStudioNavigation } from '@/shared/config/navigation';
 import { studioPath } from '@/shared/config/routes';
 import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
@@ -74,6 +71,7 @@ export function ProjectPage() {
         sidebarLabeled={sidebarLabeled}
         modernShell={modernShell}
       />
+      <ProductTour />
     </SidebarProvider>
   );
 }
@@ -279,28 +277,6 @@ function ProjectShell({
     }
   }, [threadTabId]);
   useIdeSync();
-  const queryClient = useQueryClient();
-  const { openBoard } = useStudioNavigation();
-  const seededOrg = useRef<string | null>(null);
-  useEffect(() => {
-    if (!orgId || seededOrg.current === orgId) {
-      return;
-    }
-    seededOrg.current = orgId;
-    void ensureStarterBoard(orgId, queryClient)
-      .then((result) => {
-        if (!result) {
-          return;
-        }
-        if (result.changed) {
-          void queryClient.invalidateQueries({ queryKey: DESK_QUERY_KEY });
-        }
-        if (result.created) {
-          openBoard(result.boardId);
-        }
-      })
-      .catch(() => undefined);
-  }, [orgId, openBoard, queryClient]);
   const bareProject = Boolean(params.projectId && focus.kind === 'none');
   const showInspector = !bareProject && inspectorOpen && activeTabSupportsInspector(activeTab);
   if (bareProject) {
@@ -353,7 +329,7 @@ function ProjectShell({
         ) : (
           <ProjectSidebar onResizeStart={onSidebarResizeStart} />
         )}
-        <SidebarInset className="min-w-0 bg-background">
+        <SidebarInset className="min-w-0 bg-background" data-tour="workspace">
           {hasTabs ? (
             <div className="flex min-h-0 min-w-0 flex-1">
               <IdeLayoutView />

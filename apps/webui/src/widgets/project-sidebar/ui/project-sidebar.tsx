@@ -14,7 +14,7 @@ import {
   useWaitingThreads,
 } from '@/features/desk';
 import { useIdeTabs } from '@/features/ide';
-import { OnboardingChecklist } from '@/features/onboarding';
+import { ProductTourTrigger } from '@/features/onboarding';
 import { OrgHeader } from '@/features/switch-org';
 import { appMetaQuery } from '@/shared/api';
 import { useStudioLocation } from '@/shared/config/location';
@@ -210,13 +210,13 @@ export function ProjectSidebar({
   };
   const partsFor = (id: SidebarSectionId) => sectionParts(id, partsContext);
   return (
-    <Sidebar collapsible="icon" data-testid="project-sidebar">
+    <Sidebar collapsible="icon" data-testid="project-sidebar" data-tour="sidebar">
       <SidebarHeader className="flex flex-col gap-1 p-2 group-data-[collapsible=icon]:items-center">
         <div className="flex w-full min-w-0 items-center gap-1">
           <div className="flex min-w-0 flex-1 items-center group-data-[collapsible=icon]:justify-center">
             <OrgHeader />
           </div>
-          <OnboardingChecklist className="shrink-0 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden" />
+          <ProductTourTrigger className="shrink-0 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden" />
           <AssistantChatToggle className="shrink-0 text-sidebar-foreground/60 group-data-[collapsible=icon]:hidden" />{' '}
         </div>
       </SidebarHeader>

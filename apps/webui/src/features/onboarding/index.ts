@@ -1,4 +1,3 @@
-export { OnboardingChecklist } from './ui/onboarding-checklist';
 export { OnboardingChoose } from './ui/onboarding-choose';
 export { OnboardingCreatePanel } from './ui/onboarding-create-panel';
 export { OnboardingError } from './ui/onboarding-error';
@@ -9,3 +8,5 @@ export { OnboardingProviderModels } from './ui/onboarding-provider-models';
 export { OnboardingShell } from './ui/onboarding-shell';
 export { OnboardingSignInPanel } from './ui/onboarding-sign-in-panel';
 export { OnboardingSignUpPanel } from './ui/onboarding-sign-up-panel';
+export { ProductTour } from './ui/product-tour';
+export { ProductTourTrigger } from './ui/tour-trigger';

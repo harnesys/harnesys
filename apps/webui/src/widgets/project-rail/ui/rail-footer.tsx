@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { UserRoundIcon } from 'lucide-react';
+import { ProductTourTrigger } from '@/features/onboarding';
 import { currentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { ShortcutsButton } from '@/shared/services/shortcuts';
@@ -21,6 +22,7 @@ export function RailFooter({
       {assistant ? (
         <AssistantChatToggle className={`${FOOTER_ICON_CLASS} mb-1.5 text-muted-foreground`} />
       ) : null}
+      <ProductTourTrigger className={FOOTER_ICON_CLASS} />
       <SidebarSectionsVisibility className={FOOTER_ICON_CLASS} />
       <SidebarSectionsConfig className={FOOTER_ICON_CLASS} />
       <ShortcutsButton />

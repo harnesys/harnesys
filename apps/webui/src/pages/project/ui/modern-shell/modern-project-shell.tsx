@@ -72,7 +72,7 @@ export function ModernProjectShell({
           labeled={sidebarLabeled}
           onResizeStart={onSidebarResizeStart}
         />
-        <main className="modern-island modern-main" data-testid="modern-main">
+        <main className="modern-island modern-main" data-tour="workspace" data-testid="modern-main">
           {hasTabs ? <ModernIdeLayoutView /> : emptyDesk}
         </main>
         {inspector ? (

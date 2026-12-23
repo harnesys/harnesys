@@ -30,6 +30,7 @@ export function SidebarSectionsConfig({ className }: { className?: string }) {
           <SidebarMenuButton
             tooltip="Settings"
             aria-label="Open settings menu"
+            data-tour="settings-menu"
             data-testid="nav-sections"
             className={cn('w-auto', className)}
           />

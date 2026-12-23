@@ -15,6 +15,7 @@ export function AssistantChatToggle({ className }: { className?: string }) {
       aria-label="Assistant"
       aria-pressed={visible}
       className={cn('text-muted-foreground', visible && 'bg-muted text-foreground', className)}
+      data-tour="assistant-toggle"
       data-testid="assistant-chat-toggle"
       onClick={toggleVisible}
     >

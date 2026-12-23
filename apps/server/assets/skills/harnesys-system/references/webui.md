@@ -24,7 +24,7 @@ Desk tabs are addressed under the desk route: `thread/<threadId>`, `board/<board
 
 ## Desk shell
 
-- **Left sidebar** (`widgets/project-sidebar`): org header, setup checklist, inbox bell and assistant toggle in the header; then accordion sections Inbox, Direct messages, Agents, Channels, Issues, Sources, Dashboards, Automations, Git, Terminal. Sections can be reordered, collapsed, hidden and resized; a collapsed sidebar becomes an icon rail. Footer holds the app version (links to Updates) and the section visibility/config menus.
+- **Left sidebar** (`widgets/project-sidebar`, or the modern rail in `widgets/project-rail`): org header, product tour trigger and assistant toggle in the header/rail footer; then sections Inbox, Threads, Issues, Sources, Dashboards, Experiments, Workflows, Automations, Git, Terminal. Sections can be reordered, collapsed, hidden and resized; a collapsed sidebar becomes an icon rail. Footer holds the app version (links to Updates), the section visibility/config menus and account access.
 - **Center**: an IDE-style tab area. Opening a thread, board, dashboard, file, diff or terminal adds a tab; with no tabs the desk shows the “Nothing open” home with actions to start a thread or an issue.
 - **Right inspector**: for a thread it shows the agent inspector (Inspector, Files, Memory, Requests tabs), for a dashboard it shows the widget constructor, for a file it shows file details. Width is resizable.
 
@@ -97,7 +97,7 @@ updates arrive over SSE. The sidebar Inbox section and the bell show the persona
 
 - The sparkles button in the sidebar header toggles the panel; the collapsed form is a draggable launcher with unread and run-status dots.
 - The header switches **agent** (every top-level agent in the org) and **thread** (that agent’s chat threads, plus “New chat”). The choice is remembered per agent in local storage.
-- With no thread yet it starts one automatically. The empty state offers three starter prompts derived from pending onboarding checklist items, falling back to generic starters when setup is complete.
+- With no thread yet it starts one automatically. The empty state offers three generic starter prompts.
 - Position, size and open state persist across reloads.
 
 ## Settings pages
@@ -138,7 +138,7 @@ updates arrive over SSE. The sidebar Inbox section and the bell show the persona
 
 1. `/onboarding/choose` — create or join.
 2. Create → provider → models → agents. Each step auto-skips when its signal is already satisfied (a provider exists, a model is attached, an agent exists); models also offers “Skip for now”.
-3. Entering the desk the first time seeds a **“Getting started”** board from the `dev` template with four backlog issues (take the tour, run an agent, fire an agent from the board, ask for dashboards). It is created once per organization (tracked in org settings) and opens automatically.
-4. The same seeding adds one board rule: entering **Todo** assigns the default agent (Genie) and starts a run, so the third issue demonstrates the rules engine. The rule is written only when the org already has an agent; otherwise the next desk visit retries.
-5. The sidebar header shows a **setup checklist** popover next to the inbox bell, with a pulsing dot instead of a counter. Items in order: connect a provider, attach models, create an agent, create a board, add the first issue, finish an issue, build a dashboard. Each row has a one-line description, and clicking it either opens the matching settings page (provider, models), the preset step (agents) or opens the board and the matching demo issue in the issue drawer. Items tick from live data, can be hidden, and the popover disappears when all seven are done.
-6. The assistant’s starter prompts follow the same checklist, asking about the first unfinished items.
+3. Entering the desk the first time starts a guided **product tour** (`features/onboarding/ui/product-tour.tsx`). It dims the interface and spotlights, in order: the org menu, the sidebar sections overview, Inbox, Threads, Issues & boards, Sources, Dashboards, Workflows, Automations, the Home quick-create actions, the assistant toggle and the settings menu, then closes on a summary card. Arrow keys navigate, Left/Right step back and forward, Escape or Skip closes.
+4. The tour runs once per organization (completion stored in browser local storage under `harnesys.tour.v1`). It can be replayed from the compass button in the sidebar header or modern rail footer, from the organization menu → **Product tour**, or from the Home **Take the tour** action card.
+5. No boards, issues, rules or other demo content are seeded for a new organization. Empty sidebar sections offer their own create actions (for example **New board** in Issues, **New dashboard** in Dashboards, **Add source** in Sources).
+6. On a fresh desk, the Home **New issue** action opens the board preset dialog first when no board exists, then creates the issue on that board. The assistant’s empty thread offers three generic starter prompts.

@@ -67,6 +67,7 @@ function SectionRailButton({
           <button
             type="button"
             aria-label={label}
+            data-tour-section={id}
             data-testid={`section-rail-${id}`}
             className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent data-popup-open:text-sidebar-accent-foreground"
           />

@@ -51,6 +51,7 @@ export function RailNavButton({
               type="button"
               aria-label={status ? `${label}, ${status}` : label}
               aria-pressed={active}
+              data-tour-section={id}
               data-testid={`rail-section-${id}`}
               onClick={onSelect}
               {...dragProps}
