@@ -33,7 +33,6 @@ export function ModernRail({
   const partsFor = useRailParts();
   const order = useAccordionStore((state) => state.order);
   const hidden = useAccordionStore((state) => state.hidden);
-  const signals = useSectionSignals();
   const { draggingId, dropHintFor, headerProps } = useSectionDnd();
   const [selected, setSelected] = useState<SidebarSectionId | null>(loadRailSection);
   const { open, setOpen } = useSidebar();
@@ -44,6 +43,7 @@ export function ModernRail({
       visible.push(id);
     }
   }
+  const signals = useSectionSignals(visible);
   const activeId = resolveActiveRailSection(visible, selected);
   const select = (id: SidebarSectionId) => {
     setSelected(id);

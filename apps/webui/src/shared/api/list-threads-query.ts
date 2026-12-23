@@ -1,6 +1,11 @@
 export interface ListThreadsQueryOptions {
   includeArchived?: boolean;
   includeWorkflows?: boolean;
+  categories?: readonly string[];
+  issueBoardId?: string | null;
+  issueStatusKeys?: readonly string[];
+  onlyActive?: boolean;
+  excludeFinished?: boolean;
 }
 
 export function listThreadsQuery(options: ListThreadsQueryOptions): string {
@@ -10,6 +15,21 @@ export function listThreadsQuery(options: ListThreadsQueryOptions): string {
   }
   if (options.includeWorkflows) {
     params.set('includeWorkflows', 'true');
+  }
+  if (options.categories !== undefined) {
+    params.set('categories', [...new Set(options.categories)].sort().join(','));
+  }
+  if (options.issueBoardId) {
+    params.set('issueBoardId', options.issueBoardId);
+  }
+  if (options.issueStatusKeys !== undefined) {
+    params.set('issueStatusKeys', [...new Set(options.issueStatusKeys)].sort().join(','));
+  }
+  if (options.onlyActive) {
+    params.set('onlyActive', 'true');
+  }
+  if (options.excludeFinished) {
+    params.set('excludeFinished', 'true');
   }
   const query = params.toString();
   return query.length > 0 ? `?${query}` : '';

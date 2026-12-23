@@ -9,7 +9,7 @@ import { deskWorkflowThreadsQuery, useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { Skeleton } from '@/shared/ui/skeleton';
-import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
+import { useArchiveView } from '../model/archive-view.store';
 import { threadDepartments, useActorDepartments } from '../model/department-lookup';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { isThreadActive, sortThreadsByActivity } from '../model/thread-order';
@@ -33,6 +33,7 @@ export function WorkflowThreadsSection({
   const archiveView = useArchiveView((state) => state.view);
   const archivedView = archiveView === 'archived';
   const expanded = useWorkflowsFilter((state) => state.threadsExpanded);
+  const showArchivedThreads = useWorkflowsFilter((state) => state.showArchivedThreads);
   const toggleExpanded = useWorkflowsFilter((state) => state.toggleThreadsExpanded);
   const query = useSectionSearchStore((state) => state.queries.workflows);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
@@ -43,16 +44,21 @@ export function WorkflowThreadsSection({
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
   const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
+  const includeArchived = archivedView || showArchivedThreads;
   const threadsQuery = useQuery({
-    ...deskWorkflowThreadsQuery(orgId, archivedView),
-    enabled: Boolean(orgId),
+    ...deskWorkflowThreadsQuery(orgId, includeArchived),
+    enabled: Boolean(orgId) && expanded,
   });
   const threads = useMemo(() => {
     const summaries = threadsQuery.data ?? [];
-    return summaries
-      .map(toClientThread)
-      .filter((thread) => matchesArchiveView(archiveView, (thread.archivedAt ?? null) !== null));
-  }, [archiveView, threadsQuery.data]);
+    return summaries.map(toClientThread).filter((thread) => {
+      const archived = (thread.archivedAt ?? null) !== null;
+      if (archivedView) {
+        return archived;
+      }
+      return showArchivedThreads || !archived;
+    });
+  }, [archivedView, showArchivedThreads, threadsQuery.data]);
   const matchingThreads = threads.filter((thread) => matchesSectionSearch(query, thread.title));
   const searchActive = isSearchableQuery(query);
   const isActive = (thread: Thread): boolean =>

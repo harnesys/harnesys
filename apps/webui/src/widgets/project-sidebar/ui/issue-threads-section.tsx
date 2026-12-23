@@ -1,5 +1,5 @@
 import type { IssueBoardRecord } from '@harnesys/studio-shared';
-import { useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery } from '@tanstack/react-query';
 import { FilterIcon, MessageSquareIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -8,9 +8,15 @@ import { type Department, useDepartmentStore } from '@/entities/department';
 import { useIssueStore } from '@/entities/issue';
 import { useSessionStore } from '@/entities/session';
 import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
-import { deskIssuesQuery, deskThreadsQuery, useWaitingThreads } from '@/features/desk';
+import {
+  DESK_QUERY_KEY,
+  deskIssuesQuery,
+  deskThreadsQuery,
+  useWaitingThreads,
+} from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
+import { Skeleton } from '@/shared/ui/skeleton';
 import { useAllSection } from '../model/all-section.store';
 import { groupThreadsByAgent, groupThreadsByIssue } from '../model/all-threads-view';
 import { useArchiveView } from '../model/archive-view.store';
@@ -19,6 +25,7 @@ import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { issueThreadsView } from '../model/issue-threads-view';
 import { foldStats, threadActivity } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
+import { useIssueThreadQueryOptions } from '../model/thread-load-scope';
 import { isThreadActive } from '../model/thread-order';
 import { AgentFoldCard } from './agent-fold-card';
 import {
@@ -88,10 +95,16 @@ export function IssueThreadsSection({
   const reset = useIssueThreadsFilter((state) => state.reset);
   const query = useSectionSearchStore((state) => state.queries.issues);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
+  const archivedIssueOptions = useIssueThreadQueryOptions(activeBoardId, true);
   const archivedThreadsQuery = useQuery({
-    ...deskThreadsQuery(orgId, true),
-    enabled: Boolean(orgId) && archivedView,
+    ...deskThreadsQuery(orgId, {
+      includeArchived: true,
+      categories: ['issues'],
+      ...archivedIssueOptions,
+    }),
+    enabled: Boolean(orgId) && archivedView && expanded,
   });
+  const threadsFetching = useIsFetching({ queryKey: [DESK_QUERY_KEY, 'threads', orgId] }) > 0;
   const threads = useMemo(() => {
     if (!archivedView) {
       return storedThreads.filter((thread) => (thread.archivedAt ?? null) === null);
@@ -147,7 +160,17 @@ export function IssueThreadsSection({
     />
   );
   let listContent: ReactNode;
-  if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
+  const loadingThreads =
+    (threadsFetching && threads.length === 0) ||
+    (archivedView && archivedThreadsQuery.isPending && expanded);
+  if (loadingThreads) {
+    listContent = (
+      <div className="flex flex-col gap-1 px-1" data-testid="issue-threads-loading">
+        <Skeleton className="h-9 w-full" />
+        <Skeleton className="h-9 w-full" />
+      </div>
+    );
+  } else if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
     listContent = (
       <SectionSearchEmpty
         onClear={() => setQuery('issues', '')}

@@ -19,9 +19,15 @@ import {
 } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
-import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuSwitchItem,
+} from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
-import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
+import { useArchiveView } from '../model/archive-view.store';
 import { useSectionSearchStore } from '../model/section-search.store';
 import { useWorkflowsFilter } from '../model/workflows-filter.store';
 import {
@@ -52,25 +58,39 @@ export function WorkflowsSection({
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const workflowsExpanded = useWorkflowsFilter((state) => state.workflowsExpanded);
   const toggleWorkflowsExpanded = useWorkflowsFilter((state) => state.toggleWorkflowsExpanded);
-  const definitionsQuery = useQuery(
-    workflowsQuery(orgId, archivedView ? { includeArchived: true } : {}),
-  );
-  const runsQuery = useQuery(
-    workflowRunsQuery(orgId, {
+  const showArchivedWorkflows = useWorkflowsFilter((state) => state.showArchivedWorkflows);
+  const showArchivedRuns = useWorkflowsFilter((state) => state.showArchivedRuns);
+  const includeArchivedWorkflows = archivedView || showArchivedWorkflows;
+  const includeArchivedRuns = archivedView || showArchivedRuns;
+  const definitionsQuery = useQuery({
+    ...workflowsQuery(orgId, { includeArchived: includeArchivedWorkflows }),
+    enabled: Boolean(orgId) && workflowsExpanded,
+  });
+  const runsQuery = useQuery({
+    ...workflowRunsQuery(orgId, {
       limit: 100,
-      ...(archivedView ? { includeArchived: true } : {}),
+      ...(includeArchivedRuns ? { includeArchived: true } : {}),
     }),
+    enabled: Boolean(orgId) && workflowsExpanded,
+  });
+  useWorkflowRunsWatch(workflowsExpanded ? orgId : '');
+  const allRuns = (runsQuery.data ?? []).filter((run) => {
+    const archived = isWorkflowRunArchived(run);
+    if (archivedView) {
+      return archived;
+    }
+    return showArchivedRuns || !archived;
+  });
+  const archivedRunDefinitionIds = new Set(
+    allRuns.filter((run) => isWorkflowRunArchived(run)).map((run) => run.definitionId),
   );
-  useWorkflowRunsWatch(orgId);
-  const allRuns = (runsQuery.data ?? []).filter((run) =>
-    matchesArchiveView(archiveView, isWorkflowRunArchived(run)),
-  );
-  const archivedRunDefinitionIds = new Set(allRuns.map((run) => run.definitionId));
-  const definitions = (definitionsQuery.data ?? []).filter((definition) =>
-    archivedView
-      ? isWorkflowDefinitionArchived(definition) || archivedRunDefinitionIds.has(definition.id)
-      : matchesArchiveView(archiveView, isWorkflowDefinitionArchived(definition)),
-  );
+  const definitions = (definitionsQuery.data ?? []).filter((definition) => {
+    const archived = isWorkflowDefinitionArchived(definition);
+    if (archivedView) {
+      return archived || archivedRunDefinitionIds.has(definition.id);
+    }
+    return showArchivedWorkflows || !archived;
+  });
   const invalidateWorkflowCaches = async (): Promise<void> => {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['workflows', orgId] }),
@@ -175,6 +195,15 @@ export function WorkflowsSection({
 export function WorkflowsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
+  const archivedView = useArchiveView((state) => state.view) === 'archived';
+  const showArchivedWorkflows = useWorkflowsFilter((state) => state.showArchivedWorkflows);
+  const showArchivedRuns = useWorkflowsFilter((state) => state.showArchivedRuns);
+  const showArchivedThreads = useWorkflowsFilter((state) => state.showArchivedThreads);
+  const toggleShowArchivedWorkflows = useWorkflowsFilter(
+    (state) => state.toggleShowArchivedWorkflows,
+  );
+  const toggleShowArchivedRuns = useWorkflowsFilter((state) => state.toggleShowArchivedRuns);
+  const toggleShowArchivedThreads = useWorkflowsFilter((state) => state.toggleShowArchivedThreads);
   const openCreated = (definition: WorkflowDefinition | null) => {
     if (!definition) {
       return;
@@ -183,7 +212,7 @@ export function WorkflowsSectionActions() {
     void navigate(studioPath.workflow(orgId, definition.id));
   };
   return (
-    <SectionMenu label="Workflows actions" contentClassName="w-52" testId="workflows-section-menu">
+    <SectionMenu label="Workflows actions" contentClassName="w-56" testId="workflows-section-menu">
       <SectionSearchToggle section="workflows" />
       <DropdownMenuItem
         data-testid="workflows-create"
@@ -213,6 +242,38 @@ export function WorkflowsSectionActions() {
         <LibraryIcon className="size-3" />
         Open library
       </DropdownMenuItem>
+      {archivedView ? null : (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuLabel>Show archived</DropdownMenuLabel>
+            <DropdownMenuSwitchItem
+              checked={showArchivedWorkflows}
+              disabled={archivedView}
+              onCheckedChange={() => toggleShowArchivedWorkflows()}
+              data-testid="workflows-show-archived-workflows"
+            >
+              Workflows
+            </DropdownMenuSwitchItem>
+            <DropdownMenuSwitchItem
+              checked={showArchivedRuns}
+              disabled={archivedView}
+              onCheckedChange={() => toggleShowArchivedRuns()}
+              data-testid="workflows-show-archived-runs"
+            >
+              Runs
+            </DropdownMenuSwitchItem>
+            <DropdownMenuSwitchItem
+              checked={showArchivedThreads}
+              disabled={archivedView}
+              onCheckedChange={() => toggleShowArchivedThreads()}
+              data-testid="workflows-show-archived-threads"
+            >
+              Threads
+            </DropdownMenuSwitchItem>
+          </DropdownMenuGroup>
+        </>
+      )}
     </SectionMenu>
   );
 }

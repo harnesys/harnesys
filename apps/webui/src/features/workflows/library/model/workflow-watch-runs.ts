@@ -1,19 +1,18 @@
 import type {
   GetWorkflowRunResponse,
-  ListWorkflowRunsQuery,
   WorkflowHumanTask,
   WorkflowRun,
   WorkflowStep,
 } from '@harnesys/contracts';
 import type { EventsWatchWorkflowRunsFrame } from '@harnesys/studio-shared';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import { workflowRunQueryKey } from '@/shared/api/workflows';
+import { type ListWorkflowRunsQueryInput, workflowRunQueryKey } from '@/shared/api/workflows';
 import { isHumanTask, isRecord, isRunDetail } from './workflow-watch-shared';
 
 const WORKFLOW_RUNS_KEY = 'workflow-runs';
 const WORKFLOW_HUMAN_TASKS_KEY = 'workflow-human-tasks';
 
-type CachedRunFilter = Partial<ListWorkflowRunsQuery>;
+type CachedRunFilter = Partial<ListWorkflowRunsQueryInput>;
 
 function runFilterOfKey(key: QueryKey): CachedRunFilter {
   const candidate = key[2];
@@ -29,6 +28,13 @@ function runListLimitOfKey(key: QueryKey): number {
 }
 
 function matchesRunFilter(run: WorkflowRun, filter: CachedRunFilter): boolean {
+  if (
+    filter.includeArchived !== true &&
+    filter.includeArchived !== 'true' &&
+    (run.archivedAt ?? null) !== null
+  ) {
+    return false;
+  }
   if (filter.workflowId !== undefined && run.definitionId !== filter.workflowId) {
     return false;
   }

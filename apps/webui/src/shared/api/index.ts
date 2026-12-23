@@ -235,6 +235,7 @@ export {
   setAccess,
   subscribeSessionDead,
 } from './session';
+export type { ListThreadsQueryOptions } from './list-threads-query';
 export { readSse } from './sse-read';
 export {
   createTerminal,

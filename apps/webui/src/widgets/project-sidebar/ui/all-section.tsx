@@ -15,11 +15,12 @@ import {
   deskWorkflowThreadsQuery,
   useWaitingThreads,
 } from '@/features/desk';
-import { useOrgId } from '@/shared/config/location';
+import { useOrgId, useStudioLocation } from '@/shared/config/location';
 import { useAllSection } from '../model/all-section.store';
 import {
   ALL_SCOPE_MINE,
   ALL_SCOPE_ORG,
+  ALL_THREAD_KINDS,
   type AllKindGroup,
   allThreadsView,
   displayModeForKind,
@@ -32,6 +33,7 @@ import { createIssueThreadFilter } from '../model/issue-thread-filter';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { type RowActivity, threadActivity } from '../model/row-status';
 import { useOpenThread } from '../model/thread-actions';
+import { useIssueThreadQueryOptions } from '../model/thread-load-scope';
 import { isThreadActive } from '../model/thread-order';
 import { AllKindSection } from './all-kind-section';
 import { AllSectionSkeleton } from './all-section-skeleton';
@@ -47,6 +49,8 @@ interface AllSectionProps {
 
 export function AllSection({ activeThreadId, onSelectDone, loading = false }: AllSectionProps) {
   const orgId = useOrgId() ?? '';
+  const { focus } = useStudioLocation();
+  const activeBoardId = focus.kind === 'board' ? focus.boardId : null;
   const archiveView = useArchiveView((state) => state.view);
   const archivedView = archiveView === 'archived';
   const storedThreads = useThreadStore(
@@ -68,16 +72,6 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   );
   const storedIssues = useIssueStore((state) => state.items);
   const storedBoards = useIssueBoardStore((state) => state.boards);
-  const archivedIssuesQuery = useQuery({
-    ...deskIssuesQuery(orgId, true),
-    enabled: Boolean(orgId) && archivedView,
-  });
-  const archivedBoardsQuery = useQuery({
-    ...deskBoardsQuery(orgId, true),
-    enabled: Boolean(orgId) && archivedView,
-  });
-  const issues = archivedView ? (archivedIssuesQuery.data ?? []) : storedIssues;
-  const boards = archivedView ? (archivedBoardsQuery.data ?? []) : storedBoards;
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const actorDepartments = useActorDepartments();
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
@@ -110,9 +104,26 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const resetSections = useAllSection((state) => state.resetSections);
   const startChat = useStartChat();
   const showWorkflows = !hiddenKinds.includes('workflows');
+  const visibleCategories = ALL_THREAD_KINDS.filter(
+    (kind) => kind !== 'workflows' && !hiddenKinds.includes(kind),
+  );
+  const showIssues = visibleCategories.includes('issues');
+  const archivedIssueOptions = useIssueThreadQueryOptions(activeBoardId, true);
+  const archivedIssuesQuery = useQuery({
+    ...deskIssuesQuery(orgId, true),
+    enabled: Boolean(orgId) && archivedView && showIssues,
+  });
+  const archivedBoardsQuery = useQuery({
+    ...deskBoardsQuery(orgId, true),
+    enabled: Boolean(orgId) && archivedView && showIssues,
+  });
   const archivedThreadsQuery = useQuery({
-    ...deskThreadsQuery(orgId, true),
-    enabled: Boolean(orgId) && archivedView,
+    ...deskThreadsQuery(orgId, {
+      includeArchived: true,
+      categories: visibleCategories,
+      ...(showIssues ? archivedIssueOptions : {}),
+    }),
+    enabled: Boolean(orgId) && archivedView && visibleCategories.length > 0,
   });
   const activeWorkflowThreadsQuery = useQuery({
     ...deskWorkflowThreadsQuery(orgId),
@@ -122,6 +133,8 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     ...deskWorkflowThreadsQuery(orgId, true),
     enabled: Boolean(orgId) && showWorkflows && archivedView,
   });
+  const issues = archivedView ? (archivedIssuesQuery.data ?? []) : storedIssues;
+  const boards = archivedView ? (archivedBoardsQuery.data ?? []) : storedBoards;
   const threads = useMemo(() => {
     const workflowSummaries = archivedView
       ? (archivedWorkflowThreadsQuery.data ?? [])
@@ -169,7 +182,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     issues,
     boards,
     state: { ...issueFilterState, archivedView },
-    activeBoardId: null,
+    activeBoardId,
     isActive,
   });
   const issueThreadVisible = (thread: Thread): boolean =>

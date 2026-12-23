@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import {
   fetchOrgAgents,
+  type ListThreadsQueryOptions,
   listAutomations,
   listIssueBoards,
   listIssueLabels,
@@ -34,25 +35,52 @@ export function deskDepartmentsQuery(scopeId: string) {
   return orgDepartmentsQuery(scopeId);
 }
 
-export function deskThreadsQuery(scopeId: string, includeArchived = false) {
+function threadOptionsKey(options: ListThreadsQueryOptions): unknown[] {
+  const key: unknown[] = [];
+  if (options.includeArchived) {
+    key.push('archived');
+  }
+  if (options.includeWorkflows) {
+    key.push('workflows');
+  }
+  if (options.categories !== undefined) {
+    key.push('categories', [...new Set(options.categories)].sort());
+  }
+  if (options.issueBoardId) {
+    key.push('board', options.issueBoardId);
+  }
+  if (options.issueStatusKeys !== undefined) {
+    key.push('statuses', [...new Set(options.issueStatusKeys)].sort());
+  }
+  if (options.onlyActive) {
+    key.push('onlyActive');
+  }
+  if (options.excludeFinished) {
+    key.push('excludeFinished');
+  }
+  return key;
+}
+
+export function deskThreadsQuery(scopeId: string, options: ListThreadsQueryOptions = {}) {
   return queryOptions({
-    queryKey: includeArchived
-      ? [...deskQueryKey('threads', scopeId), 'archived']
-      : deskQueryKey('threads', scopeId),
-    queryFn: () => listThreads(scopeId, { includeArchived }),
-    enabled: Boolean(scopeId),
+    queryKey: [...deskQueryKey('threads', scopeId), ...threadOptionsKey(options)],
+    queryFn: () => listThreads(scopeId, options),
+    enabled:
+      Boolean(scopeId) && (options.categories === undefined || options.categories.length > 0),
   });
 }
 
 export function deskWorkflowThreadsQuery(scopeId: string, includeArchived = false) {
   return queryOptions({
     queryKey: includeArchived
-      ? [...deskQueryKey('threads', scopeId), 'workflows', 'archived']
-      : [...deskQueryKey('threads', scopeId), 'workflows'],
+      ? [...deskQueryKey('threads', scopeId), 'workflow-threads', 'archived']
+      : [...deskQueryKey('threads', scopeId), 'workflow-threads'],
     queryFn: () =>
-      listThreads(scopeId, { includeWorkflows: true, includeArchived }).then((threads) =>
-        threads.filter((thread) => thread.kind === 'workflow'),
-      ),
+      listThreads(scopeId, {
+        includeWorkflows: true,
+        includeArchived,
+        categories: ['workflows'],
+      }),
     enabled: Boolean(scopeId),
     refetchOnWindowFocus: true,
   });

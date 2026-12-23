@@ -74,7 +74,7 @@ export function createIssueThreadFilter(input: IssueThreadFilterInput): IssueThr
   return { boardId, finishedIds, matches };
 }
 
-function resolveBoardId(
+export function resolveBoardId(
   scope: string,
   activeBoardId: string | null,
   boards: readonly IssueBoardRecord[],

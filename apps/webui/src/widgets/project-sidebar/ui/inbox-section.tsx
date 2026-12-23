@@ -32,6 +32,7 @@ import {
 import { useInboxFilter } from '../model/inbox-filter.store';
 import { useSectionSearchStore } from '../model/section-search.store';
 import { useOpenThread } from '../model/thread-actions';
+import { useVisibleThreadCategories } from '../model/thread-load-scope';
 import { inboxSectionIcon } from './inbox-event-meta';
 import { InboxEventRow } from './inbox-event-row';
 import { InboxFilterOptions } from './inbox-filter-menu';
@@ -76,9 +77,13 @@ export function InboxSection({
   const toggleCollapsedKind = useInboxFilter((state) => state.toggleCollapsedKind);
   const reset = useInboxFilter((state) => state.reset);
   const itemsQuery = useInboxItems(undefined, status, archivedView ? { archived: true } : {});
+  const visibleThreadCategories = useVisibleThreadCategories();
   const archivedThreadsQuery = useQuery({
-    ...deskThreadsQuery(orgId, true),
-    enabled: Boolean(orgId) && archivedView,
+    ...deskThreadsQuery(orgId, {
+      includeArchived: true,
+      categories: visibleThreadCategories,
+    }),
+    enabled: Boolean(orgId) && archivedView && visibleThreadCategories.length > 0,
   });
   const markRead = useMarkInboxRead();
   const deleteItem = useDeleteInboxNotification();

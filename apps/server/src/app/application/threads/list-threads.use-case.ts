@@ -1,20 +1,25 @@
 import { Injectable } from '@harnesys/brix';
 import type {
   ListThreadsResponse,
+  ThreadCategory,
   ThreadMemberPublic,
   ThreadParticipant,
 } from '@harnesys/contracts';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
+import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
+import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
   isHiddenThreadKind,
+  type ThreadActiveRun,
   type ThreadMemberRecord,
   type ThreadRecord,
 } from '../../domain/thread/thread.ts';
+import { originOf } from './thread-origin.ts';
 import { canReadThread, hasActiveOwner } from '../../domain/thread/thread-access.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
@@ -28,6 +33,40 @@ export interface ListThreadsRequest {
   principal: Principal;
   includeArchived?: boolean;
   includeWorkflows?: boolean;
+  categories?: readonly ThreadCategory[];
+  issueBoardId?: string;
+  issueStatusKeys?: readonly string[];
+  onlyActive?: boolean;
+  excludeFinished?: boolean;
+}
+
+const LIVE_RUN_STATUSES = new Set(['queued', 'running', 'waiting', 'needs_input']);
+
+function threadCategoryOf(thread: ThreadRecord): ThreadCategory {
+  const origin = originOf(thread);
+  if (thread.kind === 'workflow') {
+    return 'workflows';
+  }
+  if (origin === 'eval') {
+    return 'evals';
+  }
+  if (thread.kind === 'issue') {
+    return 'issues';
+  }
+  if (thread.kind === 'direct') {
+    return 'people';
+  }
+  if (thread.kind === 'group') {
+    return 'groups';
+  }
+  if (origin === 'automation') {
+    return 'runs';
+  }
+  return 'agents';
+}
+
+function isThreadActive(run: ThreadActiveRun | undefined): boolean {
+  return run !== undefined && LIVE_RUN_STATUSES.has(run.status);
 }
 
 interface ThreadListSnapshot {
@@ -49,6 +88,8 @@ export class ListThreadsUseCase {
     private readonly users: UserRepository,
     private readonly nodes: NodeRepository,
     private readonly transactions: OrgTransactionPort,
+    private readonly issues: IssueRepositoryPort,
+    private readonly boards: IssueBoardRepositoryPort,
   ) {}
 
   async execute(request: ListThreadsRequest): Promise<ListThreadsResponse> {
@@ -64,14 +105,67 @@ export class ListThreadsUseCase {
     const actorById = new Map(allActors.map((actor) => [actor.id, actor] as const));
     const capabilities = request.principal.kind === 'user' ? request.principal.capabilities : [];
     const snapshot = await this.transactions.runInTransaction(request.orgId, async () => {
+      const categories = request.categories === undefined ? null : new Set(request.categories);
+      const activeByThread = new Map(
+        (await this.threads.listActiveRuns(request.orgId)).map(
+          (run) => [run.threadId, run] as const,
+        ),
+      );
+      const hasIssueFilter =
+        request.issueBoardId !== undefined ||
+        request.issueStatusKeys !== undefined ||
+        request.excludeFinished === true;
+      const issueById = hasIssueFilter
+        ? new Map(
+            (await this.issues.listByOrg(request.orgId)).map((issue) => [issue.id, issue] as const),
+          )
+        : null;
+      const boardById =
+        request.issueBoardId !== undefined || request.excludeFinished === true
+          ? new Map(
+              (await this.boards.listByOrg(request.orgId)).map((board) => [board.id, board] as const),
+            )
+          : null;
+      const statusKeys =
+        request.issueStatusKeys === undefined ? null : new Set(request.issueStatusKeys);
       const rows = (await this.threads.listByOrg(request.orgId)).filter((thread) => {
         if (isHiddenThreadKind(thread.kind)) {
-          const includeWorkflow = request.includeWorkflows === true && thread.kind === 'workflow';
+          const includeWorkflow =
+            (request.includeWorkflows === true || categories?.has('workflows') === true) &&
+            thread.kind === 'workflow';
           if (!includeWorkflow) {
             return false;
           }
         }
-        return request.includeArchived === true ? true : (thread.archivedAt ?? null) === null;
+        if (request.includeArchived !== true && (thread.archivedAt ?? null) !== null) {
+          return false;
+        }
+        const category = threadCategoryOf(thread);
+        if (categories !== null && !categories.has(category)) {
+          return false;
+        }
+        if (request.onlyActive === true && !isThreadActive(activeByThread.get(thread.id))) {
+          return false;
+        }
+        if (category !== 'issues' || !hasIssueFilter) {
+          return true;
+        }
+        const issue = thread.issueId ? issueById?.get(thread.issueId) : undefined;
+        if (request.issueBoardId !== undefined && issue?.boardId !== request.issueBoardId) {
+          return false;
+        }
+        if (statusKeys !== null && (issue === undefined || !statusKeys.has(issue.statusKey))) {
+          return false;
+        }
+        if (request.excludeFinished === true && issue !== undefined) {
+          const status = boardById?.get(issue.boardId)?.statuses.find(
+            (entry) => entry.key === issue.statusKey,
+          );
+          if (status?.category === 'finished' || status?.category === 'cancelled') {
+            return false;
+          }
+        }
+        return true;
       });
       const threadIds = rows.map((thread) => thread.id);
       const memberRows = await this.members.listByThreads(request.orgId, threadIds);
@@ -84,11 +178,6 @@ export class ListThreadsUseCase {
       const readStateMap = new Map(
         (await this.readStates.listByThreads(request.orgId, threadIds)).map(
           (row) => [`${row.threadId}:${row.actorId}`, row] as const,
-        ),
-      );
-      const activeByThread = new Map(
-        (await this.threads.listActiveRuns(request.orgId)).map(
-          (run) => [run.threadId, run] as const,
         ),
       );
       const ranThreadIds = await this.threads.threadIdsWithRuns(request.orgId);

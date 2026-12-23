@@ -63,13 +63,16 @@ function applyDefinitionFrame(
   if (workflowId === undefined) {
     return;
   }
-  const removed = frame.action === 'deleted' || frame.action === 'archived';
-  const listKey = workflowsQueryKey(orgId);
-  if (queryClient.getQueryData<WorkflowDefinition[]>(listKey) !== undefined) {
+  const applyList = (listKey: readonly unknown[], includeArchived: boolean): void => {
+    if (queryClient.getQueryData<WorkflowDefinition[]>(listKey) === undefined) {
+      return;
+    }
     queryClient.setQueryData<WorkflowDefinition[]>(listKey, (current) => {
       if (!Array.isArray(current)) {
         return current;
       }
+      const removed =
+        frame.action === 'deleted' || (frame.action === 'archived' && !includeArchived);
       if (removed) {
         return current.filter((item) => item.id !== workflowId);
       }
@@ -77,12 +80,18 @@ function applyDefinitionFrame(
       if (definition === undefined) {
         return current;
       }
+      const archived = definition.status === 'archived' || (definition.archivedAt ?? null) !== null;
+      if (archived && !includeArchived) {
+        return current.filter((item) => item.id !== workflowId);
+      }
       const next = current.some((item) => item.id === definition.id)
         ? current.map((item) => (item.id === definition.id ? definition : item))
         : [definition, ...current];
       return sortDefinitions(next);
     });
-  }
+  };
+  applyList(workflowsQueryKey(orgId), false);
+  applyList(workflowsQueryKey(orgId, true), true);
   if (frame.action === 'deleted') {
     if (queryClient.getQueryData(workflowQueryKey(orgId, workflowId)) !== undefined) {
       queryClient.removeQueries({ queryKey: workflowQueryKey(orgId, workflowId), exact: true });

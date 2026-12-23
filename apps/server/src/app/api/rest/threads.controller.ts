@@ -26,6 +26,7 @@ import type {
   RetryRunResponse,
   SendThreadRunBody,
   StreamRunEventsQuery,
+  ThreadCategory,
   ThreadPublic,
   ThreadSummary,
   UpdateThreadBindingBody,
@@ -117,6 +118,16 @@ export class ThreadsController {
       principal,
       includeArchived: query.includeArchived === 'true',
       includeWorkflows: query.includeWorkflows === 'true',
+      categories: query.categories
+        ?.split(',')
+        .filter((item): item is ThreadCategory => item.length > 0),
+      issueBoardId: query.issueBoardId,
+      issueStatusKeys:
+        query.issueStatusKeys === undefined
+          ? undefined
+          : query.issueStatusKeys.split(',').filter((item) => item.length > 0),
+      onlyActive: query.onlyActive === 'true',
+      excludeFinished: query.excludeFinished === 'true',
     });
   }
   @Post()

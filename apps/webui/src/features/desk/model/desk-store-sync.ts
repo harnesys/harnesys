@@ -7,6 +7,7 @@ import { toClientDepartment, useDepartmentStore } from '@/entities/department';
 import { useIssueBoardStore, useIssueLabelStore, useIssueStore } from '@/entities/issue';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { syncRunStateFromThread } from '@/features/send-message/model/sync-run-state';
+import type { ListThreadsQueryOptions } from '@/shared/api';
 import { archivedAutomationsQueryKey } from '@/shared/api/automations';
 import { watchAutomationsEvents } from '@/shared/api/events';
 import {
@@ -17,6 +18,7 @@ import {
   watchGitSummary,
 } from '@/shared/api/git';
 import { useArchiveView } from '@/widgets/project-sidebar/model/archive-view.store';
+import { useThreadLoadOptions } from '@/widgets/project-sidebar/model/thread-load-scope';
 import {
   deskAgentsQuery,
   deskAutomationsQuery,
@@ -56,11 +58,11 @@ export const SIDEBAR_DESK_SLICES: readonly DeskSliceName[] = [
   'departments',
 ];
 
-function useDeskSlices(scopeId: string) {
+function useDeskSlices(scopeId: string, threadOptions: ListThreadsQueryOptions) {
   return useQueries({
     queries: [
       deskAgentsQuery(scopeId),
-      deskThreadsQuery(scopeId),
+      deskThreadsQuery(scopeId, threadOptions),
       deskBoardsQuery(scopeId),
       deskLabelsQuery(scopeId),
       deskIssuesQuery(scopeId),
@@ -90,12 +92,16 @@ function useDeskSlices(scopeId: string) {
   });
 }
 
-function deskSliceQuery(slice: DeskSliceName, scopeId: string) {
+function deskSliceQuery(
+  slice: DeskSliceName,
+  scopeId: string,
+  threadOptions: ListThreadsQueryOptions,
+) {
   switch (slice) {
     case 'agents':
       return deskAgentsQuery(scopeId);
     case 'threads':
-      return deskThreadsQuery(scopeId);
+      return deskThreadsQuery(scopeId, threadOptions);
     case 'boards':
       return deskBoardsQuery(scopeId);
     case 'labels':
@@ -108,9 +114,10 @@ function deskSliceQuery(slice: DeskSliceName, scopeId: string) {
 }
 
 function useDeskSettled(scopeId: string, slices: readonly DeskSliceName[]) {
+  const threadOptions = useThreadLoadOptions();
   const selected = ALL_DESK_SLICES.filter((slice) => slices.includes(slice));
   return useQueries({
-    queries: selected.map((slice) => deskSliceQuery(slice, scopeId)),
+    queries: selected.map((slice) => deskSliceQuery(slice, scopeId, threadOptions)),
     combine: (results) => {
       const settledBySlice: Record<DeskSliceName, boolean> = {
         agents: false,
@@ -224,8 +231,10 @@ export function useDeskStoreSync(
   options: { orgEntities?: boolean; orgId?: string } = {},
 ): boolean {
   const queryClient = useQueryClient();
+  const threadOptions = useThreadLoadOptions();
   const { ready, agents, threads, boards, labels, issues, departments } = useDeskSlices(
     scopeId ?? '',
+    threadOptions,
   );
   const automationsQuery = useQuery({
     ...deskAutomationsQuery(scopeId ?? ''),

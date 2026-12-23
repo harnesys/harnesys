@@ -31,8 +31,10 @@ function hasSignal(signal: SectionSignal | undefined): boolean {
   return Boolean(signal && (signal.live || signal.attention > 0));
 }
 
-export function useSectionSignals(): SectionSignals {
+export function useSectionSignals(enabledSections?: readonly SidebarSectionId[]): SectionSignals {
   const orgId = useOrgId();
+  const isEnabled = (id: SidebarSectionId): boolean =>
+    enabledSections === undefined || enabledSections.includes(id);
   const inboxUnread = useInboxUnread(orgId ?? '').data?.unread ?? 0;
   const projectIds = (useProjects().data ?? []).map((project) => project.id);
   const scopeIds = orgId ? [...projectIds, orgId] : projectIds;
@@ -49,8 +51,16 @@ export function useSectionSignals(): SectionSignals {
   const terminals = useOrgTerminals();
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
   const gitChanges = useGitChanges();
-  const evalBenches = useQuery(evalBenchesQuery(orgId ?? '')).data?.items ?? [];
-  const workflowRuns = useQuery(workflowRunsQuery(orgId ?? '')).data ?? [];
+  const evalBenches =
+    useQuery({
+      ...evalBenchesQuery(orgId ?? ''),
+      enabled: Boolean(orgId) && isEnabled('evals'),
+    }).data?.items ?? [];
+  const workflowRuns =
+    useQuery({
+      ...workflowRunsQuery(orgId ?? ''),
+      enabled: Boolean(orgId) && isEnabled('workflows'),
+    }).data ?? [];
 
   const running = new Set(runningIds);
   const isLive = (thread: Thread) =>

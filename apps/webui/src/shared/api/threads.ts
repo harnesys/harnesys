@@ -16,7 +16,7 @@ import type {
   ThreadSummary,
 } from '@harnesys/studio-shared';
 import { getActiveOrgId } from './active-org';
-import { listThreadsQuery } from './list-threads-query';
+import { type ListThreadsQueryOptions, listThreadsQuery } from './list-threads-query';
 import { toStudioSummary } from './thread-summary';
 
 export { toStudioSummary } from './thread-summary';
@@ -64,7 +64,7 @@ export function toStudioRecord(record: ThreadPublic): ThreadRecord {
 
 export function listThreads(
   orgId: string,
-  options: { includeArchived?: boolean; includeWorkflows?: boolean } = {},
+  options: ListThreadsQueryOptions = {},
 ): Promise<ThreadSummary[]> {
   const resolved = getActiveOrgId() ?? orgId;
   return apiJson<ListThreadsResponse>(`${threadsBase(resolved)}${listThreadsQuery(options)}`).then(

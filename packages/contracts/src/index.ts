@@ -41,6 +41,8 @@ export {
   AddThreadAgentBodySchema,
   type AddThreadParticipantBody,
   AddThreadParticipantBodySchema,
+  type ThreadCategory,
+  ThreadCategorySchema,
   type ThreadContextFile,
   ThreadContextFileSchema,
   ThreadContextFilesSchema,

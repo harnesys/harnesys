@@ -151,10 +151,10 @@ export function ProjectSidebar({
   const containerRef = useRef<HTMLDivElement>(null);
   const [dragPair, setDragPair] = useState<string | null>(null);
   const { draggingId, dropHintFor, headerProps } = useSectionDnd();
-  const signals = useSectionSignals();
   const visibleSections = order.filter(
     (id): id is SidebarSectionId => isSidebarSectionId(id) && !hidden[id],
   );
+  const signals = useSectionSignals(visibleSections);
   const expanded = visibleSections.filter((id) => !(collapsed[id] ?? false));
   const shares = normalizeShares(expanded, sizes);
   const resizePairs: {

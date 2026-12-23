@@ -17,9 +17,10 @@ export function SidebarSectionsVisibility({ className }: { className?: string })
   const order = useAccordionStore((state) => state.order);
   const hidden = useAccordionStore((state) => state.hidden);
   const setVisibility = useAccordionStore((state) => state.setVisibility);
-  const signals = useSectionSignals();
   const sections = order.filter((id): id is SidebarSectionId => Object.hasOwn(SECTION_META, id));
-  const showAttention = hasHiddenSignal(sections, hidden, signals);
+  const visibleSections = sections.filter((id) => !hidden[id]);
+  const signals = useSectionSignals(visibleSections);
+  const showAttention = hasHiddenSignal(visibleSections, hidden, signals);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
