@@ -164,9 +164,14 @@ create an automation with `automation_create` (or `automation_update`) and `targ
 `{{text}}`, `{{fields}}`, `{{runKey}}`). Platform events emitted by workflow runs:
 `platform:workflows:run-started`, `platform:workflows:run-settled`,
 `platform:workflows:human-requested`, `platform:workflows:human-responded` (read schemas with
-`automation_events { name }`). Workflow triggers require a published version and are idempotent per
-trigger fire (`trigger-fire:<instanceId>:<runKey>`). See the `automations` skill for kind-specific
-config fields.
+`automation_events { name }`). `wait` event nodes listen to the same org-wide bus: a wait on
+`platform:workflows:run-settled` (or another platform event) without `filter` catches the first
+matching event in the org, including child or unrelated runs; set `filter` for a specific
+workflow/run (e.g. `{ "workflowId": "<uuid>" }`, `{ "parentRunId": "<uuid>" }`, or
+`{ "runId": "<uuid>" }`). `filter` is a shallow exact match on top-level payload fields with static
+values; `waitFor` does not support `{{ }}` templates. Workflow triggers require a published version
+and are idempotent per trigger fire (`trigger-fire:<instanceId>:<runKey>`). See the `automations`
+skill for kind-specific config fields.
 
 ## Anti-patterns
 

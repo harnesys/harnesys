@@ -264,7 +264,8 @@ export function createMcpTools(deps: CreateMcpToolsParams): ToolDefinition[] {
       group: 'mcp',
       operations: ['mcp_manage'],
       sideEffect: 'write',
-      description: 'Remove an MCP server entry from the org config.',
+      description:
+        'Remove an MCP server entry from the org config; use mcp_toggle to disable it temporarily instead. Returns { removed: serverId }.',
       input: {
         type: 'object',
         properties: { serverId: SERVER_ID_PROPERTY },

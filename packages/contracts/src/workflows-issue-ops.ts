@@ -113,13 +113,31 @@ export const WORKFLOW_ISSUE_WAIT_MODES = ['all', 'any'] as const;
 export type WorkflowIssueWaitMode = (typeof WORKFLOW_ISSUE_WAIT_MODES)[number];
 export const WORKFLOW_ISSUE_WAIT_MODES_SCHEMA = z.enum(WORKFLOW_ISSUE_WAIT_MODES);
 
-export const WorkflowIssueWaitInputSchema = z.object({
-  issueIds: z.array(z.string().uuid()).min(1).max(WORKFLOW_FANOUT_MAX_ITEMS),
+const WorkflowIssueWaitFields = {
   mode: WORKFLOW_ISSUE_WAIT_MODES_SCHEMA.default('all'),
   until: z.enum(['closed', 'finished']).default('closed'),
   timeoutMs: z.number().int().min(1).max(WORKFLOW_WAIT_MAX_MS).optional(),
-});
+};
+
+export const WorkflowIssueWaitInputSchema = z.union([
+  z
+    .object({
+      issueId: z.string().uuid(),
+      ...WorkflowIssueWaitFields,
+    })
+    .strict(),
+  z
+    .object({
+      issueIds: z.array(z.string().uuid()).min(1).max(WORKFLOW_FANOUT_MAX_ITEMS),
+      ...WorkflowIssueWaitFields,
+    })
+    .strict(),
+]);
 export type WorkflowIssueWaitInput = z.infer<typeof WorkflowIssueWaitInputSchema>;
+
+export function workflowIssueWaitIdsOf(input: WorkflowIssueWaitInput): string[] {
+  return 'issueIds' in input ? input.issueIds : [input.issueId];
+}
 
 export const WorkflowIssueWaitOutcomeSchema = z.enum(['all-settled', 'any-settled', 'timeout']);
 export type WorkflowIssueWaitOutcome = z.infer<typeof WorkflowIssueWaitOutcomeSchema>;
@@ -187,6 +205,32 @@ export interface WorkflowIssueOperations {
     input: WorkflowIssueNotifyInput,
   ): Promise<WorkflowIssueNotifyOutput>;
 }
+
+export const WORKFLOW_ISSUE_OP_KIND_LIST = [
+  'create',
+  'createMany',
+  'get',
+  'update',
+  'move',
+  'comment',
+  'attach',
+  'assign',
+  'wait',
+  'notify',
+] as const;
+
+export const WORKFLOW_ISSUE_OP_INPUT_SCHEMAS = {
+  create: WorkflowIssueCreateInputSchema,
+  createMany: WorkflowIssueCreateManyInputSchema,
+  get: WorkflowIssueGetInputSchema,
+  update: WorkflowIssueUpdateInputSchema,
+  move: WorkflowIssueMoveInputSchema,
+  comment: WorkflowIssueCommentInputSchema,
+  attach: WorkflowIssueAttachInputSchema,
+  assign: WorkflowIssueAssignInputSchema,
+  wait: WorkflowIssueWaitInputSchema,
+  notify: WorkflowIssueNotifyInputSchema,
+} as const;
 
 export interface WorkflowIssueOpOutputMap {
   create: WorkflowIssueCreateOutput;

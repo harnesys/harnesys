@@ -147,7 +147,7 @@ describePostgres(
       });
       await publish.execute({ orgId, workflowId: source.id, principal, body: {} });
       const agentDoc = await exporter.execute({ orgId, workflowId: source.id });
-      const imported = await importer.execute({
+      const { definition: imported } = await importer.execute({
         orgId,
         principal,
         body: {

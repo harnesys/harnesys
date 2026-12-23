@@ -127,6 +127,7 @@ async function restoreMissingApprovals(
     }
     await requestApprovalForPark({
       orgId: deps.orgId,
+      provider: deps.provider,
       requests,
       park,
       runAgentId: row.agent_id,
@@ -208,12 +209,15 @@ async function discardApprovalsOfTerminalRuns(
   const session = await deps.provider.openOrg(deps.orgId);
   const rows = await kyselyExecutorFor(deps.orgId, session)
     .selectFrom('runs')
-    .select(['run_id', 'status'])
-    .where('org_id', '=', deps.orgId)
-    .where('run_id', 'in', runIds)
+    .leftJoin('threads', 'threads.id', 'runs.thread_id')
+    .select(['runs.run_id as run_id', 'runs.status as status', 'threads.kind as thread_kind'])
+    .where('runs.org_id', '=', deps.orgId)
+    .where('runs.run_id', 'in', runIds)
     .execute();
   const terminal = new Set(
-    rows.filter((row) => TERMINAL_RUN_STATUSES.has(row.status)).map((row) => row.run_id),
+    rows
+      .filter((row) => TERMINAL_RUN_STATUSES.has(row.status) || row.thread_kind === 'workflow')
+      .map((row) => row.run_id),
   );
   for (const runId of terminal) {
     for (const approval of await approvals.markRunCancelled(deps.orgId, runId)) {

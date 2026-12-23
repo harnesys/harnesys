@@ -9,7 +9,7 @@ import type {
   ForeachItem,
   WorkflowExpressionContext,
 } from 'harnesys';
-import type { ForeachRunState } from './workflow-container.foreach.ts';
+import { type ForeachRunState, partialForeachOutput } from './workflow-container.foreach.ts';
 import {
   cancelSiblings,
   emitProgress,
@@ -18,6 +18,7 @@ import {
 import type { ForeachRunInput } from './workflow-container.runner.ts';
 import { ensureItemWorktree } from './workflow-container.worktrees.ts';
 import type { GraphResult } from './workflow-graph.types.ts';
+import { directScopeFailureOf } from './workflow-scope-outcome.ts';
 import { attachItemWorktree } from './workflow-workspace.context.ts';
 
 export type ForeachStepOutcome = { kind: 'continue' } | { kind: 'return'; result: GraphResult };
@@ -99,6 +100,11 @@ async function runForeachItem(ctx: ForeachItemContext): Promise<ForeachStepOutco
   }
   ctx.state.active.delete(ctx.item.index);
   if (result.kind === 'ok') {
+    const handledFailure = directScopeFailureOf(ctx.input.session, ctx.prefix);
+    if (handledFailure !== undefined) {
+      await recordFailedForeachItem(ctx, handledFailure);
+      return await failFastOutcome(ctx, handledFailure);
+    }
     await recordOkForeachItem(ctx, result.output);
     return { kind: 'continue' };
   }
@@ -204,6 +210,7 @@ async function failFastOutcome(
       pathKey: ctx.input.pathKey,
       parentGraph: ctx.input.parentGraph,
       error,
+      output: partialForeachOutput(ctx.plan, ctx.state),
     }),
   };
 }

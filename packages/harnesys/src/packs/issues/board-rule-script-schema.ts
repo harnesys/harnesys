@@ -10,12 +10,12 @@ export const BOARD_RULE_SCRIPT_ACTION_PROPERTIES = {
     type: 'string',
     pattern: '^[a-z0-9][a-z0-9_-]{0,48}$',
     description:
-      'Required for run_script: lowercase slug identifying this script step; script_settled triggers reference it.',
+      'Required for run_script and run_workflow: lowercase slug identifying this action step; matching script_settled or workflow_settled triggers reference it.',
   },
   script: {
     type: 'object',
     description:
-      'Required for run_script: runs in the card workspace with the board-script JSON document on stdin. stdout must be one JSON object; its verdict must match the verdicts declared on the action. Exit 0 = completed (with declared verdicts an invalid or missing JSON verdict settles failed), non-zero = failed, timeout = timeout.',
+      'Required for run_script: runs in the card workspace with the board-script JSON document on stdin (kind, step, phase, org/board/issue context, workspace, firedAt and the issue snapshot; it does not repeat the script command or args). With declared verdicts, stdout must be a single JSON object whose verdict matches one of them (invalid or missing output settles failed). Exit 0 settles completed, non-zero failed, a timeout settles timeout (separately from failed), and a stopped script settles cancelled.',
     properties: {
       command: {
         type: 'string',
@@ -57,24 +57,24 @@ export const BOARD_RULE_SCRIPT_ACTION_PROPERTIES = {
     uniqueItems: true,
     items: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,38}$' },
     description:
-      'run_script only: verdict tokens the script may return in its JSON stdout; a returned verdict must be one of them. Branch on them with script_settled verdicts.',
+      'run_script and run_workflow: verdict tokens declared on the action; for run_script the JSON stdout verdict must match one of them, for run_workflow the workflow output verdict must be one of them. Branch on them with script_settled/workflow_settled verdicts.',
   },
   phase: {
     type: 'string',
     enum: [...SCRIPT_PHASES],
     description:
-      'run_script only; defaults to gate. gate runs before the next dispatch and suppresses it until the script settles; effect runs detached as a side effect and never gates dispatch. Moving the card out of the waiting column cancels an active gate; archiving/deleting cancels active scripts.',
+      'run_script and run_workflow; phase=gate (default) runs before the next dispatch and suppresses it until the action settles (a running gate or unhandled settlement blocks every dispatch path); phase=effect runs detached as a side effect and never gates dispatch. Moving the card out of the waiting column cancels an active gate; archiving/deleting cancels active scripts; restart recovery replays interrupted settlements through script_settled.',
   },
   comment: {
     type: 'string',
     enum: [...SCRIPT_COMMENT_MODES],
     description:
-      'run_script and run_workflow; defaults to always. Post the outcome on the card always, only when the outcome is not completed (on_failure: failed, timeout or cancelled), or never.',
+      'run_script and run_workflow; defaults to always. Post the outcome on the card always, on_failure posts unless the outcome is completed (failed, timeout or cancelled), or never.',
   },
   workflowId: {
     type: 'string',
     description:
-      'Required for run_workflow: id of a published workflow definition in this organization.',
+      'Required for run_workflow: id of a published workflow in this organization; starts it with inputs { issue, args } and settles a workflow_settled branch by outcome/verdict.',
   },
   workflowVersion: {
     type: 'integer',

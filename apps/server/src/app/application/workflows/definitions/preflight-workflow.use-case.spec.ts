@@ -141,6 +141,7 @@ describe('preflight workflow use-case', () => {
     });
     expect(bySpec.workflowId).toBeUndefined();
     expect(bySpec.steps).toEqual({ kind: 'exact', value: 0 });
+    expect(bySpec.confirmationRequired).toBe(false);
 
     await expect(
       ctx.preflight.execute({
@@ -173,6 +174,19 @@ describe('preflight workflow use-case', () => {
       orgId: TEST_ORG_ID,
       principal,
       body: { name: 'Target', slug: 'target', spec: minimalSpec('Target') },
+    });
+    const draftTarget = await ctx.preflight.execute({
+      orgId: TEST_ORG_ID,
+      body: { spec: subflowSpec(target.id), inputs: {} },
+    });
+    expect(
+      draftTarget.warnings.some((warning) => warning.code === 'subflow_dependency_missing'),
+    ).toBe(true);
+    await ctx.publish.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: target.id,
+      principal,
+      body: {},
     });
     const present = await ctx.preflight.execute({
       orgId: TEST_ORG_ID,

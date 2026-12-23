@@ -8,17 +8,17 @@ import type {
 import { WORKFLOW_FANOUT_MAX_ITEMS, WORKFLOW_MAX_AGENT_CALLS } from '@harnesys/contracts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 
-export type BudgetCheckResult =
-  | { kind: 'ok' }
-  | {
-      kind: 'blocked';
-      code: WorkflowErrorCode;
-      message: string;
-      stopReason: WorkflowStopReason;
-      details: Record<string, unknown>;
-      policy: 'ask' | 'error' | 'close';
-      error: WorkflowRunError;
-    };
+export interface BlockedBudgetResult {
+  kind: 'blocked';
+  code: WorkflowErrorCode;
+  message: string;
+  stopReason: WorkflowStopReason;
+  details: Record<string, unknown>;
+  policy: 'ask' | 'error' | 'close';
+  error: WorkflowRunError;
+}
+
+export type BudgetCheckResult = { kind: 'ok' } | BlockedBudgetResult;
 
 interface RuntimeLimits {
   maxAgentCalls: number;
@@ -184,7 +184,7 @@ function blocked(input: {
   stopReason: WorkflowStopReason;
   details: Record<string, unknown>;
   policy: 'ask' | 'error' | 'close';
-}): BudgetCheckResult {
+}): BlockedBudgetResult {
   return {
     kind: 'blocked',
     code: input.code,

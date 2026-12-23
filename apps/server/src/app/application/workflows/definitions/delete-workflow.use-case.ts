@@ -15,9 +15,9 @@ export interface DeleteWorkflowRequest {
 
 /**
  * Soft-deletes a workflow by archiving its definition. Versions, runs and
- * trigger references stay intact; unfinished runs are cancelled and the
- * definition plus runs/threads are hidden from live lists and cannot start
- * new runs.
+ * trigger references stay intact; unfinished runs are left running (not
+ * hidden), terminal runs/threads are archived, and the definition cannot
+ * start new runs.
  */
 @Injectable()
 export class DeleteWorkflowUseCase {

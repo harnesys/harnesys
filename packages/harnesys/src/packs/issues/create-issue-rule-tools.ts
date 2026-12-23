@@ -47,7 +47,7 @@ interface BoardFlowSummary {
 }
 
 const FLOW_DESCRIPTION =
-  "flow is the board's settle graph after the change: { mode, warnings }. In flow mode the pipeline is ready only when warnings is empty; each warning names the column or rule at fault and the fix. Manual boards carry no graph warnings but still report script-dead-ref, script-duplicate-step and script-missing-branch because scripts run independently of settle edges; a gate step without script_settled branches warns via script-missing-branch (completion re-reconciles, failure/timeout/cancellation blocks the card). Workflows add workflow-dead-ref, workflow-duplicate-step and workflow-missing-branch only for run_workflow/workflow_settled constructs. Read flow.warnings after every change; board_flow_get returns the same audit with nodes, edges, the script steps (scripts) and the workflow steps (workflows).";
+  "flow is the board's settle graph after the change: { mode, warnings }. In flow mode the pipeline is ready only when warnings is empty; each warning names the column or rule at fault and the fix. Manual boards carry no graph warnings but still report script warnings (script-dead-ref, script-duplicate-step, script-missing-branch). Workflows add workflow-dead-ref, workflow-duplicate-step and workflow-missing-branch for run_workflow/workflow_settled constructs. Read flow.warnings after every change; board_flow_get returns the same audit with nodes, edges, scripts and workflows.";
 
 function flowSummary(board: IssueBoardRecord): BoardFlowSummary {
   const { mode, warnings } = projectBoardFlow(board);
@@ -86,14 +86,18 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger → conditions → actions). Without ruleId a new rule is appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered (statusKey), issue_created, run_settled with required outcomes (completed, failed, budget-exhausted, cancelled), optional statusKey source column, and optional verdicts or noVerdict filter (mutually exclusive); script_settled with required step (matching a run_script action step) and outcomes (completed, failed, timeout, cancelled), optional statusKey (the column where the card waits for the script), and the same optional verdicts or noVerdict filter (mutually exclusive); workflow_settled with required step (matching a run_workflow action step) and outcomes (completed, failed, timeout, cancelled), optional statusKey, verdicts/noVerdict (mutually exclusive). Actions: assign, redispatch, set_status, add_label, remove_label, unassign, notify, wake_agent (deprecated), stop, run_script, run_workflow. run_workflow { step, workflowId, workflowVersion?, args?, verdicts?, phase?, comment? } starts a published workflow with inputs { issue, args } and settles a workflow_settled branch by outcome/verdict (phase=gate blocks dispatch until it settles; phase=effect is detached). run_script { step, script: { command, args?, shell?, timeoutS?, env? }, verdicts?, phase?, comment? } runs the command in the card workspace: stdin receives the board-script JSON document (kind, step, phase, org/board/issue context, workspace, firedAt and the issue snapshot; it does not repeat the script command or args). With declared verdicts, stdout must be a single JSON object whose verdict matches one of them (invalid or missing output settles failed); exit 0 settles completed, non-zero failed, and a timeout settles timeout (separately from failed); a stopped script settles cancelled. phase=gate (default) runs before the next dispatch and suppresses it until the script settles; phase=effect runs detached as a side effect and never gates dispatch. comment defaults to always (always|on_failure|never; on_failure posts unless the outcome is completed). A running gate or unhandled settlement blocks every dispatch path; moving the card out cancels an active gate, archiving/deleting cancels active scripts, and restart recovery replays interrupted settlements through script_settled. Declare verdicts on the action and give script_settled rules explicit branches for reject, error and timeout outcomes like run_settled; pin script_settled statusKey to the column where the card waits, and bound repair loops with attempts conditions. conditions are ANDed. preview=true with issueId evaluates the payload with the real fire engine and writes nothing (matchedRuleIds, skippedRules, finalStatusKey, assignee, labels/unassign, notifications, dispatch fire|waiting|blocked|none, and scripts when present; an active script gate reports blocked, and an unsaved rule uses the stable preview-only ruleId 00000000-0000-4000-8000-000000000000 in matchedRuleIds/scripts[].ruleId while top-level ruleId stays null). A save returns { board, flow }, where ' +
+        'Create or update a board automation rule (trigger → ANDed conditions → actions). Without ruleId a new rule is appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered, issue_created, run_settled, script_settled, workflow_settled. Actions: assign, redispatch, set_status, add_label, remove_label, unassign, notify, wake_agent (deprecated), stop, run_script, run_workflow. Field requirements, verdicts/noVerdict mutual exclusion and script/workflow step semantics are on the trigger and action schema fields. preview=true with issueId evaluates the payload with the real fire engine and writes nothing (projection fields on the preview parameter). A save returns { board, flow }, where ' +
         FLOW_DESCRIPTION +
-        ' Rule semantics, edge patterns, preview details and warning fixes: load the issue-ops skill.',
+        ' Rule semantics, edge patterns, script/workflow branches, preview details and warning fixes: load the issue-ops skill.',
       input: {
         type: 'object',
         properties: {
-          boardId: { type: 'string' },
-          ruleId: { type: 'string', description: 'Pass to update an existing rule of this board.' },
+          boardId: { type: 'string', description: 'Board id from issue_board_list.' },
+          ruleId: {
+            type: 'string',
+            description:
+              'Pass to update an existing rule of this board; omit to create a new rule.',
+          },
           name: {
             type: 'string',
             description:
@@ -107,12 +111,12 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 type: 'string',
                 pattern: '^[a-z0-9][a-z0-9_-]{0,48}$',
                 description:
-                  'Required for script_settled: the lowercase slug of the run_script action step that settled.',
+                  'Required for script_settled (matching a run_script action step) and workflow_settled (matching a run_workflow action step): the lowercase slug of the action step that settled.',
               },
               statusKey: {
                 type: 'string',
                 description:
-                  'Required for status_entered; optional for run_settled: the run source column; optional for script_settled: the column where the card waits for the script (pinned rules fire only while the card still sits there; omit for a global legacy rule).',
+                  'Required for status_entered; optional for run_settled: the run source column; optional for script_settled and workflow_settled: the column where the card waits for the script or workflow (pinned rules fire only while the card still sits there; omit for a global legacy rule).',
               },
               outcomes: {
                 type: 'array',
@@ -128,7 +132,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                   ),
                 },
                 description:
-                  'Required for run_settled (completed, failed, budget-exhausted, cancelled) and script_settled (completed, failed, timeout, cancelled): settled outcomes to react to (cancelled matches only when listed).',
+                  'Required for run_settled (completed, failed, budget-exhausted, cancelled), script_settled (completed, failed, timeout, cancelled) and workflow_settled (completed, failed, timeout, cancelled): settled outcomes to react to (cancelled matches only when listed).',
               },
               verdicts: {
                 type: 'array',
@@ -137,18 +141,20 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 uniqueItems: true,
                 items: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,38}$' },
                 description:
-                  'run_settled and script_settled: fire only when the settled run issue_verdict token or script verdict is listed; a settle without one never matches. Excludes noVerdict.',
+                  'run_settled, script_settled and workflow_settled: fire only when the settled run issue_verdict token, script verdict or workflow verdict is listed; a settle without one never matches. Excludes noVerdict.',
               },
               noVerdict: {
                 type: 'boolean',
                 description:
-                  'run_settled and script_settled: fire only when the settled run or script recorded no verdict. Excludes verdicts.',
+                  'run_settled, script_settled and workflow_settled: fire only when the settled run or script recorded no verdict, or the settled workflow recorded none. Excludes verdicts.',
               },
             },
             required: ['type'],
           },
           conditions: {
             type: 'array',
+            description:
+              'Conditions are ANDed; use attempts conditions to bound repair loops. Each condition type uses labelId, priority (1..4), issueType, scope/op/value (attempts) or value (has_open_blockers boolean, assignee_kind user|agent|none, attempts counter).',
             items: {
               type: 'object',
               properties: {
@@ -250,7 +256,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
           preview: {
             type: 'boolean',
             description:
-              'Preview only: run the rule against issueId with the real fire engine and return the projection; nothing is saved. Requires issueId.',
+              'Preview only: run the rule against issueId with the real fire engine and return the projection without saving anything. Projection carries matchedRuleIds, skippedRules, finalStatusKey, assignee, labels/unassign, notifications, dispatch fire|waiting|blocked|none, and scripts/workflows when present; an active script or workflow gate reports blocked, and an unsaved rule uses the stable preview-only ruleId 00000000-0000-4000-8000-000000000000 in matchedRuleIds/scripts[].ruleId while top-level ruleId stays null. Requires issueId.',
           },
           issueId: {
             type: 'string',

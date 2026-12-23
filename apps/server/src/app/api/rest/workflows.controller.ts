@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@harnesys/brix';
 import type {
+  ArchiveWorkflowResponse,
   CreateWorkflowBody,
   CreateWorkflowResponse,
   CreateWorkflowTemplateBody,
@@ -136,7 +137,7 @@ export class WorkflowsController {
     @Param('orgId') orgId: string,
     @Body(ValidateWorkflowBodySchema) body: ValidateWorkflowBody,
   ): Promise<ValidateWorkflowResponse> {
-    return this.validateWorkflow.execute({ orgId, spec: body.spec });
+    return this.validateWorkflow.execute({ orgId, spec: body.spec, workflowId: body.workflowId });
   }
 
   @Post('preflight')
@@ -156,8 +157,8 @@ export class WorkflowsController {
     @SessionPrincipal() principal: UserPrincipal,
     @Body(ImportWorkflowBodySchema) body: ImportWorkflowBody,
   ): Promise<ImportWorkflowResponse> {
-    const definition = await this.importWorkflow.execute({ orgId, principal, body });
-    return { definition };
+    const result = await this.importWorkflow.execute({ orgId, principal, body });
+    return { definition: result.definition, idMapping: result.idMapping };
   }
 
   @Get()
@@ -252,14 +253,13 @@ export class WorkflowsController {
     @Param('orgId') orgId: string,
     @Param('workflowId') workflowId: string,
     @SessionPrincipal() principal: UserPrincipal,
-  ): Promise<GetWorkflowResponse> {
-    const definition = await this.setWorkflowArchive.execute({
+  ): Promise<ArchiveWorkflowResponse> {
+    return await this.setWorkflowArchive.executeWithDetails({
       orgId,
       workflowId,
       principal,
       archived: true,
     });
-    return { definition };
   }
 
   @UseGuards(DeskWriteGuard)
@@ -268,14 +268,13 @@ export class WorkflowsController {
     @Param('orgId') orgId: string,
     @Param('workflowId') workflowId: string,
     @SessionPrincipal() principal: UserPrincipal,
-  ): Promise<GetWorkflowResponse> {
-    const definition = await this.setWorkflowArchive.execute({
+  ): Promise<ArchiveWorkflowResponse> {
+    return await this.setWorkflowArchive.executeWithDetails({
       orgId,
       workflowId,
       principal,
       archived: false,
     });
-    return { definition };
   }
 
   @UseGuards(DeskWriteGuard)

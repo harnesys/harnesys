@@ -81,6 +81,11 @@ describe('workflow runtime', () => {
     const second = await h.start(WORKFLOW_ID, { n: 9 }, { idempotencyKey: 'idem-1' });
     expect(second.id).toBe(first.id);
     expect(second.inputs).toEqual({ n: 1 });
+    const secondWorkflowId = '33333333-3333-4333-8333-333333333333';
+    h.registerWorkflow(secondWorkflowId, spec);
+    await expect(
+      h.start(secondWorkflowId, { n: 2 }, { idempotencyKey: 'idem-1' }),
+    ).rejects.toMatchObject({ details: { code: 'idempotency_conflict' } });
   });
 
   test('runs agent step through admission, validates output and aggregates usage', async () => {

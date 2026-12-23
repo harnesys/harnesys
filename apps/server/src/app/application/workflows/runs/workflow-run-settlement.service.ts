@@ -52,6 +52,9 @@ export class WorkflowRunSettlementService {
     if (isTerminalWorkflowRunStatus(run.status)) {
       return run;
     }
+    if (input.lease !== undefined && run.status === 'paused') {
+      return run;
+    }
     const now = new Date(this.clock.nowMs()).toISOString();
     const error = input.error ?? null;
     const patch: WorkflowRunPatch = {
@@ -65,10 +68,7 @@ export class WorkflowRunSettlementService {
       ...(input.verdict === undefined ? {} : { verdict: input.verdict }),
       settledAt: now,
     };
-    const updated = await this.updateRun(input, run, patch, now);
-    if (updated === undefined) {
-      throw new WorkflowRunNotFoundException(run.id);
-    }
+    const updated = await this.applySettlement(input, run, patch, now);
     await this.recordSettledEvents(input, updated, error);
     this.events.emitRun(updated, 'settled');
     await this.notifySettledHook(input, updated, now);
@@ -76,6 +76,25 @@ export class WorkflowRunSettlementService {
       this.kicker.kick(updated.orgId, updated.parentRunId);
     }
     return updated;
+  }
+
+  private async applySettlement(
+    input: SettleWorkflowRunInput,
+    run: WorkflowRunRecord,
+    patch: WorkflowRunPatch,
+    now: string,
+  ): Promise<WorkflowRunRecord> {
+    const updated = await this.updateRun(input, run, patch, now);
+    if (updated !== undefined) {
+      return updated;
+    }
+    if (input.lease !== undefined) {
+      const current = await this.runs.find(input.orgId, input.runId);
+      if (current !== undefined && current.status === 'paused') {
+        return current;
+      }
+    }
+    throw new WorkflowRunNotFoundException(run.id);
   }
 
   private async updateRun(

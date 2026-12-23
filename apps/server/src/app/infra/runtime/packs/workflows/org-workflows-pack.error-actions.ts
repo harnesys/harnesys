@@ -47,6 +47,10 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Use a static steps.<nodeId> path; dynamic steps[...] references are rejected.',
   scope_variable_unavailable:
     'Use item/index/items only inside foreach bodies (and itemKey) and iteration only inside loop bodies and conditions.',
+  unknown_field:
+    'Remove the unknown field or rename it to the suggested contract field; workflow specs reject unknown fields.',
+  expression_compile_failed:
+    'Fix the JavaScript syntax in the expression/source; expressions are evaluated in the workflow sandbox.',
   template_syntax:
     'Close every template tag: values are data references like {{ inputs.x }} or {{ steps.<nodeId>.output.field }}.',
   template_expression_invalid:
@@ -67,6 +71,10 @@ const ISSUE_ACTIONS: Record<string, string> = {
   subflow_depth_exceeded: 'Reduce nested subflow depth to 8 or fewer.',
   unknown_subflow_workflow:
     'Use the workflowId of an existing workflow from workflow_list (publish it first).',
+  subflow_version_missing:
+    "Publish the pinned version or omit versionId to use the workflow's active published version.",
+  subflow_cycle:
+    'Remove the cyclic subflow chain; workflows must not transitively reference themselves through subflows.',
   schema_contradiction:
     'Fix the JSON Schema contradiction (bounds, required vs additionalProperties, enum/const); schemas must be draft 2020-12.',
   schema_dialect: 'Remove $schema or use a draft 2020-12 dialect URI.',

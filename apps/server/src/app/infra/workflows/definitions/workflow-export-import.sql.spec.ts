@@ -110,7 +110,7 @@ describe('workflow export/import on SQLite', () => {
       agentSpec(TEST_AGENT_ID),
     );
     const document = await ctx.exporter.execute({ orgId: ctx.orgId, workflowId: sourceId });
-    const imported = await ctx.importer.execute({
+    const { definition: imported } = await ctx.importer.execute({
       orgId: ctx.orgId,
       principal: ctx.principal,
       body: {
@@ -149,13 +149,14 @@ describe('workflow export/import on SQLite', () => {
         body: { document, slug: 'imported-agent' },
       }),
     ).rejects.toBeInstanceOf(WorkflowConflict);
-    const replaced = await ctx.importer.execute({
+    const { definition: replaced } = await ctx.importer.execute({
       orgId: ctx.orgId,
       principal: ctx.principal,
       body: { document, slug: 'imported-agent', name: 'Replaced', overwrite: true },
     });
     expect(replaced.id).toBe(imported.id);
     expect(replaced.name).toBe('Replaced');
+    expect(replaced.activeVersion?.spec.meta.name).toBe('Replaced');
     expect(replaced.versionCount).toBe(1);
     expect(replaced.activeVersionId).not.toBe(imported.activeVersionId);
   });
@@ -168,7 +169,7 @@ describe('workflow export/import on SQLite', () => {
       body: { name: 'Draft flow', slug: 'draft-flow', spec: minimalSpec('Draft flow') },
     });
     const document = await ctx.exporter.execute({ orgId: ctx.orgId, workflowId: created.id });
-    const imported = await ctx.importer.execute({
+    const { definition: imported } = await ctx.importer.execute({
       orgId: ctx.orgId,
       principal: ctx.principal,
       body: { document, slug: 'draft-copy' },

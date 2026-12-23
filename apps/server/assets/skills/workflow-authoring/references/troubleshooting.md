@@ -24,7 +24,10 @@ fix `branch_no_default` warnings. Re-run `workflow_validate` until `{ valid: tru
 | Code | Cause | Fix |
 |---|---|---|
 | `schema_invalid` | Contract Zod validation failed (missing required field, bad enum/id, wrong type). | Read `path` (e.g. `graph.nodes.2.outputSchema`, `graph.nodes.1.images`) and the message; fields are listed in `spec-reference.md`. |
+| `unknown_field` | A key is not part of the workflow contract at that path (typos like `outputShema`, `timoutMs`, `promt`, or stray root fields). | Remove the key or rename it to the did-you-mean field; specs are strict. |
+| `expression_compile_failed` | `when`/`until`/`while`/`items`/`concurrency`/`itemKey` or transform `code` has invalid JS syntax. | Fix the JS syntax; the same sandbox wrapper is checked at validation. |
 | `schema_invalid` on decision `questions` / `images` | Empty or >16 questions, choice criteria empty/>50 options, score criteria empty/>50 levels, boolean criteria without `true`/`false`, non-PNG/JPEG image or box without exactly one image (`decision node with a box question requires exactly one image in images`). | Fix `questions` (1..16) and `images` (base64 PNG/JPEG data URL or template; exactly 1 when a `box` question is present), then `workflow_validate`. |
+| `issue_op_input_invalid` | `issueOp.input` does not match the operation contract: unknown field, missing required field (`boardId`/`title`, `issueId`/`issueIds`), or wrong type. | Fix `input` per `spec-reference.md` (§ issueOp); use whole-value templates for ids from prior steps. |
 | `schema_contradiction` / `schema_dialect` / `schema_*` | JSON Schema bounds conflict, required missing from properties with `additionalProperties:false`, enum/const mismatch, non-2020-12 `$schema`. | Use draft 2020-12; make `required` a subset of declared properties; fix min/max bounds. |
 | `duplicate_node_id` / `duplicate_edge_id` / `duplicate_branch_case` / `duplicate_parallel_branch` | Ids repeat in one graph/container. | Use unique lowercase slug ids. |
 | `start_count` / `end_count` / `start_has_incoming` | Graph/body lacks exactly one start or an end, or an edge targets start. | Every graph and container body needs one `start`, at least one `end`, and no incoming edge to start. |
@@ -37,51 +40,75 @@ fix `branch_no_default` warnings. Re-run `workflow_validate` until `{ valid: tru
 | `graph_cycle` | Edges form a cycle outside a loop body. | Use a `loop` node; only loop bodies repeat. |
 | `branch_no_default` (warning) | Branch has no `default` edge; an unmatched expression fails the node with `branch_no_match`. | Add a `default` edge (to a handler/end/fail node). |
 | `unknown_phase` | `node.phase` is not in `spec.phases`. | Add the phase or remove `node.phase`. |
-| `step_reference_not_preceding` / `unknown_step_reference` | `steps.<id>` is not guaranteed executed before the node (forward/self/sibling branch). | Reference only dominating/outer steps; pass data through container output. |
+| `step_reference_not_preceding` / `unknown_step_reference` | `steps.<id>` is not guaranteed executed before the node (forward/self/sibling branch), or a loop `until` references a step that does not dominate every end, or `while` references a body step. | Reference only dominating/outer steps; pass data through container output; use `until` (not `while`) for body step outputs in loops. |
 | `steps_reference_missing_node` / `dynamic_step_reference` | `steps` used without an id or with `steps[expr]`. | Use static `steps.<nodeId>.output.field`. |
 | `scope_variable_unavailable` | `item`/`index`/`items` outside foreach, or `iteration` outside loop. | Move the expression into the container body/condition or reference an outer input. |
 | `template_syntax` / `template_expression_invalid` / `template_reference_unknown` | `{{ }}` malformed, expression/arithmetic inside template, unknown root. Also reported for paths in decision `state` (string or JSON), `images`, `questions.<id>.instructions` and criteria descriptions. | Templates allow only data references `inputs/steps/item/index/items/iteration` (e.g. `{{ steps.x.output.y }}`); compute in a transform or expression field. Choice option keys are static and never templated. |
 | `loop_missing_condition` | Loop has neither `until` nor `while`. | Add at least one bound condition (schema requires it). |
 | `limit_max_items` / `limit_max_concurrency` / `limit_max_agent_calls` / `limit_loop_iterations` / `limit_nodes` / `limit_total_nodes` / `limit_graph_nesting` | Exceeds contract limits. | Reduce fan-out/iterations/nodes; split the workflow; concurrency 1..256; agent calls ≤1000/run; 1000 nodes/graph, 4096 total; nesting 16. |
-| `subflow_depth_exceeded` / `unknown_subflow_workflow` | Subflow depth >8 or unknown workflowId. | Reduce nesting; use an existing workflow id from `workflow_list` (publish it first). |
+| `subflow_depth_exceeded` / `unknown_subflow_workflow` | Subflow depth >8, or `workflowId` is missing, archived, or has no published version in this org. Checked by `workflow_validate`, create/update/publish and import. | Reduce nesting; use an existing workflow id from `workflow_list` and publish it first (direct self-reference during update/publish is allowed). |
+| `subflow_version_missing` | Pinned subflow `versionId` does not exist or is not published. | Publish that version, or omit `versionId` to use the child's active published version. |
+| `subflow_cycle` | Subflow references form a cycle through resolved published versions (e.g. A→B→A), including cycles reachable through currently updated/published workflows. | Break the cycle: remove the subflow link that closes the loop or split the shared logic into an acyclic workflow. |
 
 ## Runtime error codes (`WorkflowRunError.code`) and stop reasons
 
-`Workspace unavailable`: `workspace_unavailable` — placement could not resolve a host for the
-workspace; step fails before an attempt (no side effects). Fix the workspace binding.
+`Workspace unavailable`: `workspace_unavailable` (placement/workspace could not resolve),
+`cwd_not_found` (script `cwd` directory missing), `cwd_outside_workspace` (script `cwd` escapes
+the workspace root); these fail before an attempt with no side effects. Fix the workspace binding
+or `cwd`.
 
-Agent: `agent_failed`, `agent_stalled` (stall watchdog exhausted ≤5 restarts), `agent_invalid_output`
-(output failed `outputSchema` after repair attempts), `schema_repair_exhausted` (repair attempts
-exhausted ≤5). Tighten prompt/outputSchema; retry explicitly.
+Agent: `agent_failed`, `agent_not_found` (unknown agent id; preflight also reports it),
+`agent_stalled` (stall watchdog exhausted ≤5 restarts), `agent_invalid_output` (output failed
+`outputSchema` after repair attempts), `schema_repair_exhausted` (repair attempts exhausted ≤5),
+`permission_denied` (agent triggered a permission ask; workflow agent steps have no interactive
+approval channel, so the child run is cancelled and the step fails fast — `node.permissions.allow`
+pre-approves operation ask gates but never overrides deny or file-access roots; widen the node
+workspace for paths outside it or handle it on an `error` edge). Tighten prompt/outputSchema; retry
+explicitly.
 
 Decision: `decision_failed` (decision model declined/errored/stalled) and `decision_timeout`
 (node `timeoutMs`); decision is not an effect node. Script: `script_failed`, `script_timeout`,
 `vault_secret_missing` (script env references a Vault key that is absent/empty — set it in the Vault
 or fix the `secret:NAME`/`var:NAME`/`${secret:NAME}`/`${var:NAME}` reference).
 Transform: `transform_failed`, `transform_timeout`
-(sandbox limits/syntax/runtime; source has no I/O). Branch: `branch_no_match` (no case matched and
-no default route). Subflow: `subflow_failed`, `subflow_depth_exceeded`. Human: `human_timeout`.
-Wait: `wait_timeout`. Effects: `issue_op_failed`, `notify_failed`. Effect ambiguity: `indeterminate`
-(requires explicit retry with idempotencyKey). Limits/budget: `limit_max_items`,
-`limit_max_agent_calls`, `limit_max_concurrent_agents`, `budget_max_cost`, `budget_max_tokens`,
-`budget_max_steps`, `deadline_exceeded`, `capacity_unavailable`. Lifecycle/policy: `cancelled`,
+(sandbox limits/syntax/runtime; source has no I/O). Expressions: `expression_compile_failed`
+(syntax), `expression_evaluation_failed` (runtime), `step_not_executed` (condition references a
+step with no output in the current scope/iteration). Branch: `branch_no_match` (no case matched and
+no default route). Subflow: `subflow_failed` (carries `details.childStatus` and
+`details.childErrorCode`), `subflow_depth_exceeded`. Human: `human_timeout`.
+Wait: `wait_timeout`. Effects: `issue_op_failed`, `notify_failed` (unresolved explicit
+actor/org-role targets carry `details.unresolved`). Effect ambiguity: `indeterminate`
+(requires explicit retry with idempotencyKey). Foreach: `foreach_items_not_array`,
+`duplicate_item_key`, `limit_max_items`, `limit_max_concurrent_agents`; fail-fast containers keep
+partial `{ values, errors }` in `output`/`error.details.partial` for the `error` edge. Limits/budget:
+`limit_max_agent_calls`, `budget_max_cost`, `budget_max_tokens`, `budget_max_steps`,
+`deadline_exceeded`, `capacity_unavailable` (node-level `node.budget` failures carry
+`details.scope: "node"` and the node id/limit/usage). Lifecycle/policy: `cancelled`,
 `workflow_not_found`, `version_not_published`, `policy_denied`, `internal_error`.
 
 Preflight warnings (severity `warning`, do not block `valid:true`): `decision_model_default` when a
 decision node omits `model` (org default/first available decision model is used),
 `cost_estimate_unknown` when decision/model token usage or dynamic fan-out makes cost
 non-static, `dynamic_fanout`, `large_fanout`. Preflight errors (severity `error`, block
-`workflow_run` and are returned by the preflight API/run dialog): `subflow_dependency_missing`,
-`subflow_version_missing`, `vault_secret_missing` (a `script.env` Vault reference points to a
+`workflow_run` and are returned by the preflight API/run dialog): `workspace_source_missing`
+(static source/worktree workspace id not found; message lists available sources),
+`agent_not_found` (static agent node id not found; message lists available agents),
+`subflow_dependency_missing` (missing/archived/unpublished subflow workflow at run preflight; `workflow_validate` uses `unknown_subflow_workflow`),
+`subflow_version_missing` (missing/unpublished pinned version; also used by `workflow_validate`), `vault_secret_missing` (a `script.env` Vault reference points to a
 missing/empty key; message names the storage key, script node and env key), `decision_box_unsupported`
 (a `decision` node has a `box` question but the resolved decision model driver — e.g. OpenRouter —
 cannot evaluate boxes; use a typesafe provider such as Alibaba/Qwen or remove the box question),
 `decision_model_unavailable` / `decision_model_not_decision` (box-decision model is missing, disabled
-or not kind Decision), invalid inputs and limit overflow. Preflight recursively expands subflows
+or not kind Decision; `workflow_validate` checks only schema/questions/images and does not depend on
+provider/model, returning `{ valid, issues }` without preflight details — these driver/model checks
+run at `workflow_run` preflight and surface as `validation_error`; workflow tools do not list
+decision models, so inspect the Models page/provider API), invalid inputs and limit overflow.
+Preflight recursively expands subflows
 (scripts, agents, decisions, estimates, warnings and confirmation), and reports unresolved subflow
 dependencies/versions, cycles (`subflow_cycle`) and depth overflow (`subflow_depth_exceeded`) as
 errors. Runs with decision or agent/script steps — including scripts/agents inside subflows — set
-`confirmationRequired: true` and need explicit confirmation.
+`confirmationRequired: true` and need explicit confirmation. Deterministic workflows without
+decision, agent or script steps (and without large step counts) do not require confirmation.
 
 `run.stopReason`: `user-stop`, `user-cancel`, `deadline`, `budget-exhausted`, `step-error`,
 `subflow-error`, `parent-cancelled`, `capacity-timeout`, `issue-inactive`, `policy-denied`,
@@ -99,12 +126,20 @@ errors. Runs with decision or agent/script steps — including scripts/agents in
 
 ## Control and retry errors
 
+- `pause` freezes a run (including a `waiting` timer/human/subflow run): while `paused` it is not
+  advanced by the ticker/recovery, keeps its `waitingReason`, and does not settle. `resume` emits
+  `run.resumed`, returns the run to `queued` with the preserved reason, and the first tick continues
+  or re-enters the wait (a timer deadline that passed during the pause completes immediately after
+  resume).
 - `workflow_invalid_state`: e.g. pause on a terminal run, retry on a completed run, resume on a
   running run. Read `workflow_status` and choose an action matching the status.
 - `workflow_step_not_retryable`: step is not failed/indeterminate/cancelled or an attempt is still
   running (`restart:true` restarts a live agent attempt as a new attempt).
 - `workflow_idempotency_required`: an effectful/indeterminate step or run retry needs an explicit
-  `idempotencyKey`. Do not omit it for effects.
+  `idempotencyKey`. Do not omit it for effects. A new attempt without an explicit key gets a
+  deterministic key `wf:<hash(runId:pathKey:attempt)>`; retry attempt 2 therefore uses a new key
+  and does not dedupe against attempt 1 — pass the same `idempotencyKey` to repeat an effect with
+  dedupe (for `indeterminate`, an explicit key is required).
 - `workflow_conflict`: concurrent control/amendment; re-read state and retry.
 - `version_not_published`: publish first (`workflow_publish`).
 - `confirmation_required`: `workflow_run` needs explicit confirmation (`details` carries
@@ -118,7 +153,10 @@ errors. Runs with decision or agent/script steps — including scripts/agents in
 ## Debugging a stuck or failed run
 
 1. `workflow_status { runId }`: read `run.status`, `waitingReason`, `stopReason`, `errorCode/error`,
-   failed/indeterminate steps and the last `attempts[]` (`error`, `stallReason`, child ids, cost).
+   `failedSteps` (failed/indeterminate steps, including failures handled by error edges; a container
+   whose error is attributed to a failed child step is not duplicated), steps (container steps also
+   have an aggregate attempt in `attempts[]`) and the last attempts (`error`, `stallReason`, child
+   ids, cost). `run.usage.steps` counts executed leaf/container attempts (not `start`/`end`).
 2. `workflow_events { runId, fromSeq: 0, limit: 200 }`: trace `run.*`, `step.*`, `attempt.*`,
    `human.*` events in seq order; page with `nextFromSeq`.
 3. For agent failures: inspect the step attempt (`childRunId`/`childThreadId`) and fix prompt or

@@ -138,56 +138,62 @@ export const WORKFLOW_WORKTREE_POLICIES = ['keep', 'cleanup-on-success'] as cons
 export type WorkflowWorktreePolicy = (typeof WORKFLOW_WORKTREE_POLICIES)[number];
 export const WorkflowWorktreePolicySchema = z.enum(WORKFLOW_WORKTREE_POLICIES);
 
-export const WorkflowRetrySchema = z.object({
-  maxAttempts: z.number().int().min(1).max(WORKFLOW_RETRY_MAX_ATTEMPTS).default(1),
-  backoffMs: z
-    .number()
-    .int()
-    .min(0)
-    .max(WORKFLOW_MAX_BACKOFF_MS)
-    .default(WORKFLOW_DEFAULT_BACKOFF_MS),
-  backoffMultiplier: z.number().min(1).max(10).default(WORKFLOW_DEFAULT_BACKOFF_MULTIPLIER),
-  maxBackoffMs: z.number().int().min(0).max(WORKFLOW_MAX_BACKOFF_MS).optional(),
-  retryOn: z
-    .array(z.enum(['failed', 'timeout', 'stalled', 'invalid-output']))
-    .min(1)
-    .optional(),
-});
+export const WorkflowRetrySchema = z
+  .object({
+    maxAttempts: z.number().int().min(1).max(WORKFLOW_RETRY_MAX_ATTEMPTS).default(1),
+    backoffMs: z
+      .number()
+      .int()
+      .min(0)
+      .max(WORKFLOW_MAX_BACKOFF_MS)
+      .default(WORKFLOW_DEFAULT_BACKOFF_MS),
+    backoffMultiplier: z.number().min(1).max(10).default(WORKFLOW_DEFAULT_BACKOFF_MULTIPLIER),
+    maxBackoffMs: z.number().int().min(0).max(WORKFLOW_MAX_BACKOFF_MS).optional(),
+    retryOn: z
+      .array(z.enum(['failed', 'timeout', 'stalled', 'invalid-output']))
+      .min(1)
+      .optional(),
+  })
+  .strict();
 export type WorkflowRetry = z.infer<typeof WorkflowRetrySchema>;
 
 export const WorkflowWorkspaceRefSchema = z.union([
   WorkspaceRefSchema,
-  z.object({ kind: z.literal('issue') }),
-  z.object({ kind: z.literal('worktree-per-item') }),
+  z.object({ kind: z.literal('issue') }).strict(),
+  z.object({ kind: z.literal('worktree-per-item') }).strict(),
 ]);
 export type WorkflowWorkspaceRef = z.infer<typeof WorkflowWorkspaceRefSchema>;
 
-export const WorkflowSandboxLimitsSchema = z.object({
-  timeoutMs: z.number().int().min(1).max(60_000).default(WORKFLOW_SANDBOX_DEFAULT_TIMEOUT_MS),
-  memoryMb: z.number().int().min(1).max(512).default(WORKFLOW_SANDBOX_DEFAULT_MEMORY_MB),
-  maxInputBytes: z
-    .number()
-    .int()
-    .min(1)
-    .max(16_777_216)
-    .default(WORKFLOW_SANDBOX_DEFAULT_MAX_BYTES),
-  maxOutputBytes: z
-    .number()
-    .int()
-    .min(1)
-    .max(16_777_216)
-    .default(WORKFLOW_SANDBOX_DEFAULT_MAX_BYTES),
-});
+export const WorkflowSandboxLimitsSchema = z
+  .object({
+    timeoutMs: z.number().int().min(1).max(60_000).default(WORKFLOW_SANDBOX_DEFAULT_TIMEOUT_MS),
+    memoryMb: z.number().int().min(1).max(512).default(WORKFLOW_SANDBOX_DEFAULT_MEMORY_MB),
+    maxInputBytes: z
+      .number()
+      .int()
+      .min(1)
+      .max(16_777_216)
+      .default(WORKFLOW_SANDBOX_DEFAULT_MAX_BYTES),
+    maxOutputBytes: z
+      .number()
+      .int()
+      .min(1)
+      .max(16_777_216)
+      .default(WORKFLOW_SANDBOX_DEFAULT_MAX_BYTES),
+  })
+  .strict();
 export type WorkflowSandboxLimits = z.infer<typeof WorkflowSandboxLimitsSchema>;
 
-export const WorkflowBudgetSchema = z.object({
-  maxAgentCalls: z.number().int().min(1).max(WORKFLOW_MAX_AGENT_CALLS).optional(),
-  maxSteps: z.number().int().min(1).max(1_000_000).optional(),
-  maxTokens: z.number().int().min(1).optional(),
-  maxCostUsd: z.number().finite().nonnegative().optional(),
-  deadlineMs: z.number().int().min(1).max(WORKFLOW_DEADLINE_MAX_MS).optional(),
-  onExhaustion: z.enum(['ask', 'error', 'close']).default('error'),
-});
+export const WorkflowBudgetSchema = z
+  .object({
+    maxAgentCalls: z.number().int().min(1).max(WORKFLOW_MAX_AGENT_CALLS).optional(),
+    maxSteps: z.number().int().min(1).max(1_000_000).optional(),
+    maxTokens: z.number().int().min(1).optional(),
+    maxCostUsd: z.number().finite().nonnegative().optional(),
+    deadlineMs: z.number().int().min(1).max(WORKFLOW_DEADLINE_MAX_MS).optional(),
+    onExhaustion: z.enum(['ask', 'error', 'close']).default('error'),
+  })
+  .strict();
 export type WorkflowBudget = z.infer<typeof WorkflowBudgetSchema>;
 
 export const WorkflowWorktreeResultSchema = z.object({

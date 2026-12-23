@@ -1,24 +1,30 @@
 import { z } from 'zod';
 
 export const WorkspaceRefSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('inherit') }),
-  z.object({ kind: z.literal('thread') }),
-  z.object({
-    kind: z.literal('source'),
-    sourceId: z.string().min(1),
-    subpath: z.string().min(1).optional(),
-  }),
-  z.object({
-    kind: z.literal('worktree'),
-    sourceId: z.string().min(1),
-    worktreeId: z.string().min(1),
-    subpath: z.string().min(1).optional(),
-  }),
-  z.object({
-    kind: z.literal('folder'),
-    hostId: z.string().min(1).optional(),
-    path: z.string().min(1),
-  }),
+  z.object({ kind: z.literal('inherit') }).strict(),
+  z.object({ kind: z.literal('thread') }).strict(),
+  z
+    .object({
+      kind: z.literal('source'),
+      sourceId: z.string().min(1),
+      subpath: z.string().min(1).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('worktree'),
+      sourceId: z.string().min(1),
+      worktreeId: z.string().min(1),
+      subpath: z.string().min(1).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('folder'),
+      hostId: z.string().min(1).optional(),
+      path: z.string().min(1),
+    })
+    .strict(),
 ]);
 export type WorkspaceRef = z.infer<typeof WorkspaceRefSchema>;
 

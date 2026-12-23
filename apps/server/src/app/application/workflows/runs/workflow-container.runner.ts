@@ -10,16 +10,17 @@ import {
 } from 'harnesys';
 import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
+import { cancelActiveUnderPrefix } from './workflow-container.cancel.ts';
 import {
   cleanupForeachOnSuccess,
   collectedForeachResults,
   initializeForeachState,
+  partialForeachOutput,
   planForForeach,
 } from './workflow-container.foreach.ts';
 import { runForeachItemPass } from './workflow-container.foreach-items.ts';
 import { failContainerWithError, internalError } from './workflow-container.results.ts';
 import {
-  cancelActiveUnderPrefix,
   prepareContainer,
   preparedContainerResult,
   succeedContainer,
@@ -50,8 +51,9 @@ export interface ForeachRunInput {
 async function failForeachCollection(input: {
   run: ForeachRunInput;
   error: WorkflowRunError | undefined;
+  output?: unknown;
 }): Promise<GraphResult> {
-  const { run, error } = input;
+  const { run, error, output } = input;
   await cancelActiveUnderPrefix({
     session: run.session,
     prefix: run.pathKey,
@@ -64,6 +66,7 @@ async function failForeachCollection(input: {
     pathKey: run.pathKey,
     parentGraph: run.parentGraph,
     error: error ?? internalError(run.node.id, run.pathKey, 'foreach failed'),
+    ...(output === undefined ? {} : { output }),
   });
 }
 
@@ -111,7 +114,8 @@ export async function runForeachContainer(input: ForeachRunInput): Promise<Graph
   }
   const plan = planResult.plan;
   if (plan.items.length === 0) {
-    return await succeedContainer(session, node, pathKey, []);
+    const emptyOutput = node.errorMode === 'collect-errors' ? { values: [], errors: [] } : [];
+    return await succeedContainer(session, node, pathKey, emptyOutput);
   }
   const values = plan.items.map((entry) => entry.value);
   const contextFor = (item: ForeachItem): WorkflowExpressionContext =>
@@ -155,7 +159,11 @@ export async function runForeachContainer(input: ForeachRunInput): Promise<Graph
   }
   let collected = collectedForeachResults(node, plan, state);
   if (!collected.ok) {
-    return await failForeachCollection({ run: input, error: collected.error });
+    return await failForeachCollection({
+      run: input,
+      error: collected.error,
+      output: partialForeachOutput(plan, state),
+    });
   }
   const cleaned = await cleanupForeachOnSuccess({
     session,

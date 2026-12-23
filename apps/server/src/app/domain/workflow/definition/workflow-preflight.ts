@@ -10,6 +10,7 @@ import {
   type WorkflowSpec,
   type WorkflowValidationSeverity,
 } from '@harnesys/contracts';
+import { parseLiteralArrayLength } from 'harnesys';
 import {
   addEstimates,
   exactEstimate,
@@ -79,8 +80,9 @@ function estimateForeachItems(
   state: PreflightState,
 ): WorkflowEstimate {
   const known = readInputArray(items, state.inputs);
-  if (known !== null) {
-    const count = known.length;
+  const literalLength = known === null ? parseLiteralArrayLength(items) : null;
+  const count = known !== null ? known.length : literalLength;
+  if (count !== null) {
     if (count > maxItems) {
       addWarning(state, {
         code: 'foreach_items_exceed_max',
@@ -297,6 +299,11 @@ export function buildWorkflowPreflight(
       message: 'agent step cost is not statically known without model pricing',
     });
   }
+  const confirmationRequired =
+    (maxValueOf(state.agentCalls) ?? 0) > 0 ||
+    state.usesDecision ||
+    state.scripts.size > 0 ||
+    (maxValueOf(state.steps) ?? 0) > 50;
   const response: WorkflowPreflightResponse = {
     phases: spec.phases,
     steps: state.steps,
@@ -308,7 +315,7 @@ export function buildWorkflowPreflight(
     ),
     warnings: state.warnings,
     limits: DEFAULT_WORKFLOW_LIMITS,
-    confirmationRequired: true,
+    confirmationRequired,
   };
   return WorkflowPreflightResponseSchema.parse(response);
 }

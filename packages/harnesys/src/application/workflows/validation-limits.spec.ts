@@ -155,6 +155,18 @@ describe('validateWorkflowSpec limits, subflows and errors', () => {
       knownWorkflowIds: new Set(['44444444-4444-4444-8444-444444444444']),
     });
     expect(codes(unknownLink)).toContain('unknown_subflow_workflow');
+    const pinned = structuredClone(subflowSpec) as typeof subflowSpec & {
+      graph: { nodes: Array<Record<string, unknown>> };
+    };
+    const subflowNode = pinned.graph.nodes[1];
+    if (subflowNode !== undefined) {
+      subflowNode.versionId = '66666666-6666-4666-8666-666666666666';
+    }
+    const missingVersion = validateWorkflowSpec(pinned, {
+      knownWorkflowIds: new Set([WORKFLOW_ID]),
+      knownWorkflowVersions: new Map([[WORKFLOW_ID, new Set()]]),
+    });
+    expect(codes(missingVersion)).toContain('subflow_version_missing');
   });
 
   test('parseWorkflowSpec throws WorkflowValidationError with issues', () => {

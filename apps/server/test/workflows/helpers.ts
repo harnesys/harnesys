@@ -204,7 +204,12 @@ export function capabilitiesSpec(name = 'Capabilities QA'): Record<string, unkno
           allowAttachments: false,
           onTimeout: 'fail',
         },
-        { id: 'card', type: 'issueOp', operation: 'comment', input: { text: 'hi' } },
+        {
+          id: 'card',
+          type: 'issueOp',
+          operation: 'comment',
+          input: { issueId: '00000000-0000-4000-8000-000000000001', body: 'hi' },
+        },
         { id: 'ping', type: 'notify', title: 'Done', text: 'Workflow done' },
         { id: 'end', type: 'end' },
       ],

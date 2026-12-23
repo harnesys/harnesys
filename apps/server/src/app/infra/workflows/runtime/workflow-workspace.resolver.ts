@@ -92,7 +92,12 @@ export class WorkflowWorkspaceResolverAdapter
   ): Promise<WorkflowAgentWorkspaceResolution> {
     const workspace = await this.requestedWorkspace(input);
     if (workspace === undefined) {
-      return { ok: true };
+      return {
+        ok: false,
+        message:
+          'workspace not set: the node has no workspace, the origin thread has no workspace, and the organization has no default source; set node.workspace or bind a workspace to the thread',
+        details: { code: 'workspace_unavailable' },
+      };
     }
     if (workspace.kind === 'worktree-per-item') {
       return this.worktreePerItemWorkspace(input);
@@ -106,20 +111,31 @@ export class WorkflowWorkspaceResolverAdapter
   private async requestedWorkspace(
     input: AgentWorkspaceInput,
   ): Promise<WorkflowWorkspaceRef | undefined> {
-    const requested = input.workspace;
-    if (requested?.kind !== 'inherit' && requested?.kind !== 'thread') {
+    const requested: WorkflowWorkspaceRef = input.workspace ?? { kind: 'inherit' };
+    if (requested.kind !== 'inherit' && requested.kind !== 'thread') {
       return requested;
     }
     const threadRef = await threadWorkspaceRefOfRun(this.deps, input.orgId, input.run);
     if (
-      threadRef === null ||
-      threadRef === undefined ||
-      threadRef.kind === 'inherit' ||
-      threadRef.kind === 'thread'
+      threadRef !== null &&
+      threadRef !== undefined &&
+      threadRef.kind !== 'inherit' &&
+      threadRef.kind !== 'thread'
     ) {
-      return undefined;
+      return threadRef;
     }
-    return threadRef;
+    const issueId = input.issueId ?? issueIdOfWorkflowRun(input.run);
+    if (issueId !== undefined) {
+      const issueRef = await resolveIssueWorkspaceRef(this.deps, input.orgId, issueId);
+      if (issueRef.ok) {
+        return issueRef.ref;
+      }
+    }
+    const defaultSource = await this.deps.sources.findDefaultSource(input.orgId);
+    if (defaultSource !== null) {
+      return { kind: 'source', sourceId: defaultSource.id };
+    }
+    return undefined;
   }
 
   private worktreePerItemWorkspace(input: AgentWorkspaceInput): WorkflowAgentWorkspaceResolution {

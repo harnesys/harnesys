@@ -55,16 +55,20 @@ async function resumeExistingChild(
     };
   }
   if (child.status === 'failed' || child.status === 'cancelled' || child.status === 'timeout') {
+    const childErrorCode = child.error?.code ?? null;
+    const childErrorSuffix =
+      child.error === null ? '' : ` (${child.error.code}: ${child.error.message})`;
     return {
       kind: 'failed',
       error: {
         code: 'subflow_failed',
-        message: `subflow run ${child.id} settled ${child.status}`,
+        message: `subflow run ${child.id} settled ${child.status}${childErrorSuffix}`,
         nodeId: node.id,
         pathKey: ctx.pathKey,
         details: {
           childWorkflowRunId: child.id,
           childStatus: child.status,
+          childErrorCode,
           childError: child.error ?? null,
         },
       },

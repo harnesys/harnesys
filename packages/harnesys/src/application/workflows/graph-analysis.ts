@@ -14,6 +14,7 @@ export interface GraphValidationContext {
   subflowDepth: number;
   maxSubflowDepth: number;
   knownWorkflowIds?: ReadonlySet<string>;
+  knownWorkflowVersions?: ReadonlyMap<string, ReadonlySet<string>>;
   phaseIds: ReadonlySet<string>;
   allStepIds: ReadonlySet<string>;
 }
@@ -305,6 +306,73 @@ export function strictDominators(analysis: GraphAnalysis, nodeId: string): Set<s
     }
   }
   return result;
+}
+
+/**
+ * Graph nodes that execute on every successful path through the graph (they
+ * dominate every reachable end node). Used for loop `until` conditions: only
+ * these step outputs are guaranteed to exist for the just-completed iteration.
+ */
+export function stepsDominatingAllEnds(graph: WorkflowGraph): Set<string> {
+  const startId = graph.nodes.find((node) => node.type === 'start')?.id;
+  if (startId === undefined) {
+    return new Set();
+  }
+  const outgoing = new Map<string, string[]>();
+  const incoming = new Map<string, string[]>();
+  for (const node of graph.nodes) {
+    outgoing.set(node.id, []);
+    incoming.set(node.id, []);
+  }
+  for (const edge of graph.edges) {
+    if (!outgoing.has(edge.from) || !incoming.has(edge.to)) {
+      continue;
+    }
+    outgoing.get(edge.from)?.push(edge.to);
+    incoming.get(edge.to)?.push(edge.from);
+  }
+  const reachable = new Set<string>();
+  const queue = [startId];
+  while (queue.length > 0) {
+    const current = queue.shift() as string;
+    if (reachable.has(current)) {
+      continue;
+    }
+    reachable.add(current);
+    for (const next of outgoing.get(current) ?? []) {
+      if (!reachable.has(next)) {
+        queue.push(next);
+      }
+    }
+  }
+  const order = topologicalOrder(
+    graph.nodes.map((node) => node.id),
+    outgoing,
+    incoming,
+    reachable,
+  );
+  const dominators = computeDominators(startId, order, incoming, reachable);
+  const ends = graph.nodes
+    .filter((node) => node.type === 'end' && reachable.has(node.id))
+    .map((node) => node.id);
+  if (ends.length === 0) {
+    return new Set();
+  }
+  let guaranteed: Set<string> | undefined;
+  for (const endId of ends) {
+    const dom = dominators.get(endId) ?? new Set<string>();
+    const strict = new Set([...dom].filter((id) => id !== endId));
+    if (guaranteed === undefined) {
+      guaranteed = strict;
+      continue;
+    }
+    for (const candidate of guaranteed) {
+      if (!strict.has(candidate)) {
+        guaranteed.delete(candidate);
+      }
+    }
+  }
+  return guaranteed ?? new Set();
 }
 
 export function unionSets<T>(first: ReadonlySet<T>, second: ReadonlySet<T>): Set<T> {

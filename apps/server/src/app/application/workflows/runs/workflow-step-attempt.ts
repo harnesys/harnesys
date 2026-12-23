@@ -30,6 +30,18 @@ export async function startNewAttempt(
   input: AttemptStartInput,
   outcomes: WorkflowStepOutcomeWriter,
 ): Promise<LeafStepResult> {
+  if (input.node.type === 'agent') {
+    return await input.session.withAgentStartLock(
+      async () => await startNewAttemptUnlocked(input, outcomes),
+    );
+  }
+  return await startNewAttemptUnlocked(input, outcomes);
+}
+
+async function startNewAttemptUnlocked(
+  input: AttemptStartInput,
+  outcomes: WorkflowStepOutcomeWriter,
+): Promise<LeafStepResult> {
   const guard = await attemptGuard(input, outcomes);
   if (guard !== undefined) {
     return guard;
@@ -289,44 +301,40 @@ export async function settlePreAttemptFailure(
         input: effectiveInput,
       })) ?? step;
   }
+  const handle = hasErrorEdge && node.onError !== 'fail' ? 'error' : 'fail';
   await session.record('step.failed', {
     pathKey,
     nodeId: node.id,
     error: pre.error,
-    handle: hasErrorEdge ? 'error' : 'fail',
+    handle,
   });
   session.emitRun('updated');
   await outcomes.audit(session, node, pathKey, 'failed');
   return {
     kind: 'failed',
     error: pre.error,
-    handle: hasErrorEdge ? 'error' : 'fail',
+    handle,
     step,
   };
 }
 
 async function ensureRunStarted(session: WorkflowExecutionSession): Promise<void> {
-  if (session.run.startedAt === null) {
-    const nowIso = session.nowIso();
-    await session.updateRun({ status: 'running', startedAt: nowIso, waitingReason: null });
-    await session.record('run.started', { startedAt: nowIso });
+  const action = await session.ensureRunStarted();
+  if (action === 'started') {
+    const startedAt = session.run.startedAt ?? session.nowIso();
+    await session.record('run.started', { startedAt });
     session.emitRun('started');
     return;
   }
-  if (session.run.status !== 'running' && session.run.status !== 'paused') {
-    await session.updateRun({ status: 'running', waitingReason: null });
+  if (action === 'updated') {
     session.emitRun('updated');
   }
 }
 
 async function incrementUsage(session: WorkflowExecutionSession, nodeType: string): Promise<void> {
-  const current = session.run.usage;
-  await session.updateRun({
-    usage: {
-      ...current,
-      steps: current.steps + 1,
-      agentCalls: current.agentCalls + (nodeType === 'agent' ? 1 : 0),
-    },
+  await session.incrementRunUsage({
+    steps: 1,
+    agentCalls: nodeType === 'agent' ? 1 : 0,
   });
 }
 

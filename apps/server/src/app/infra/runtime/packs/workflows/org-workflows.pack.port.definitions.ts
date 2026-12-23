@@ -1,4 +1,5 @@
 import type {
+  ArchiveWorkflowResponse,
   CreateWorkflowBody,
   CreateWorkflowResponse,
   GetWorkflowResponse,
@@ -131,16 +132,15 @@ export async function setWorkflowArchivedOperation(
   scope: CapabilityScope,
   workflowId: string,
   archived: boolean,
-): Promise<GetWorkflowResponse> {
+): Promise<ArchiveWorkflowResponse> {
   return await runWithWorkflowPackErrors(async () => {
     const principal = await principalFor(deps, scope);
-    const definition = await deps.definitions.setArchive.execute({
+    return await deps.definitions.setArchive.executeWithDetails({
       orgId: scope.orgId,
       workflowId,
       principal,
       archived,
     });
-    return { definition };
   });
 }
 
@@ -229,11 +229,11 @@ export async function importWorkflowOperation(
 ): Promise<ImportWorkflowResponse> {
   return await runWithWorkflowPackErrors(async () => {
     const principal = await principalFor(deps, scope);
-    const definition = await deps.definitions.import.execute({
+    const result = await deps.definitions.import.execute({
       orgId: scope.orgId,
       principal,
       body,
     });
-    return { definition };
+    return { definition: result.definition, idMapping: result.idMapping };
   });
 }

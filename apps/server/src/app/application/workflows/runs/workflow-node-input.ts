@@ -73,6 +73,9 @@ export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionCo
     case 'decision':
       return buildDecisionInput(node, context);
     case 'script':
+      return node.input !== undefined
+        ? renderTemplatesDeep(node.input, context)
+        : contextSnapshot(context, node.id);
     case 'transform':
     case 'branch':
     case 'human':
@@ -94,7 +97,7 @@ export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionCo
       return {
         code: node.code,
         message: renderTemplate(node.message, context),
-        details: node.details,
+        details: renderTemplatesDeep(node.details, context),
       };
     case 'start':
     case 'end':

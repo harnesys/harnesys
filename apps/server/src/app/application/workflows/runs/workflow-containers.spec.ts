@@ -89,6 +89,104 @@ describe('workflow containers', () => {
     expect((await h.run(run.id)).error?.code).toBe('transform_failed');
   });
 
+  test('foreach error edge does not hide a failed item in fail-fast mode', async () => {
+    const h = createRuntimeHarness();
+    const body = makeSpec({
+      nodes: [
+        startNode(),
+        {
+          id: 'mk',
+          type: 'transform',
+          code: 'if (item === "bad") { throw new Error("boom"); } return { v: item, i: index };',
+          onError: 'error-edge',
+        },
+        endNode('end', { v: '{{ steps.mk.output.v }}', i: '{{ steps.mk.output.i }}' }),
+      ],
+      edges: [edge('start', 'mk'), edge('mk', 'end', 'out'), edge('mk', 'end', 'error')],
+    });
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        {
+          id: 'fan',
+          type: 'foreach',
+          items: '["ok","bad","ok2"]',
+          body: body.graph,
+          maxItems: 10,
+          concurrency: 1,
+          errorMode: 'fail-fast',
+          streaming: false,
+        },
+        endNode('end'),
+      ],
+      edges: [edge('start', 'fan'), edge('fan', 'end', 'done')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.driveUntil(async () => (await h.run(run.id)).status === 'failed');
+    const settled = await h.run(run.id);
+    expect(settled.status).toBe('failed');
+    expect(settled.error).toMatchObject({
+      code: 'transform_failed',
+      pathKey: 'root/foreach:fan[1]/transform:mk',
+    });
+  });
+
+  test('foreach collect-errors records items failed through an error edge', async () => {
+    const h = createRuntimeHarness();
+    const body = makeSpec({
+      nodes: [
+        startNode(),
+        {
+          id: 'mk',
+          type: 'transform',
+          code: 'if (item === "bad") { throw new Error("boom"); } return { v: item, i: index };',
+          onError: 'error-edge',
+        },
+        endNode('end', { v: '{{ steps.mk.output.v }}', i: '{{ steps.mk.output.i }}' }),
+      ],
+      edges: [edge('start', 'mk'), edge('mk', 'end', 'out'), edge('mk', 'end', 'error')],
+    });
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        {
+          id: 'fan',
+          type: 'foreach',
+          items: '["ok","bad","ok2"]',
+          body: body.graph,
+          maxItems: 10,
+          concurrency: 1,
+          errorMode: 'collect-errors',
+          streaming: false,
+        },
+        endNode('end', { out: '{{ steps.fan.output }}' }),
+      ],
+      edges: [edge('start', 'fan'), edge('fan', 'end', 'done')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
+    const settled = await h.run(run.id);
+    expect(settled.status).toBe('completed');
+    expect(settled.outputs).toMatchObject({
+      out: {
+        values: [{ v: 'ok', i: 0 }, null, { v: 'ok2', i: 2 }],
+        errors: [
+          {
+            index: 1,
+            error: {
+              code: 'transform_failed',
+              pathKey: 'root/foreach:fan[1]/transform:mk',
+            },
+          },
+        ],
+      },
+    });
+  });
+
   test('loop runs body until condition and returns iterations', async () => {
     const h = createRuntimeHarness();
     const body = makeSpec({

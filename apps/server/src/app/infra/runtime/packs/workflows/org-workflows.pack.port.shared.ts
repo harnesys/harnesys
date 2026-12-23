@@ -35,7 +35,7 @@ export interface OrgWorkflowsPackPortDeps {
     publish: Pick<PublishWorkflowUseCase, 'execute'>;
     export: Pick<ExportWorkflowUseCase, 'execute'>;
     import: Pick<ImportWorkflowUseCase, 'execute'>;
-    setArchive: Pick<SetWorkflowArchiveUseCase, 'execute'>;
+    setArchive: Pick<SetWorkflowArchiveUseCase, 'execute' | 'executeWithDetails'>;
   };
   templates: {
     list: Pick<ListWorkflowTemplatesUseCase, 'execute'>;

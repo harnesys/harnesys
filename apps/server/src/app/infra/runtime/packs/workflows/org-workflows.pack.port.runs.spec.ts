@@ -72,6 +72,7 @@ describe('OrgWorkflowsPackPort runs and control', () => {
       slug: 'draft-only',
       spec: minimalSpec(),
     });
+    ctx.runtime.registerWorkflow(draftOnly.definition.id, minimalSpec(), { active: false });
     await expect(
       ctx.port.startRun(SCOPE, { workflowId: draftOnly.definition.id, inputs: {} }),
     ).rejects.toMatchObject({ code: 'version_not_published' });

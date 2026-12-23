@@ -80,7 +80,7 @@ function conflictError(
       });
     case 'no_draft_version':
       return new WorkflowPackError({
-        code: 'workflow_conflict',
+        code: 'no_draft_version',
         message: error.message,
         action:
           'Call workflow_get to confirm the current draft; pass spec to workflow_publish or update the draft first.',

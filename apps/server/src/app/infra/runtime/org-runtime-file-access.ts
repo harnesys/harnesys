@@ -291,12 +291,12 @@ async function derivedRulesOf(
   deps: FileAccessRuntimeDeps,
   prepared: PreparedTargetRef,
 ): Promise<FileRuleInput[]> {
+  const primary = prepared.runtime.primaryKind;
   return derivedFileRules({
-    workspaceRoot: await resolveRoot(
-      deps,
-      await workspaceSourceIdOf(deps),
-      prepared.runtime.hostId,
-    ),
+    // The run root is the node/thread workspace; do not grant the org default
+    // source implicitly when a run is anchored to another source/worktree.
+    workspaceRoot:
+      primary === 'source' || primary === 'worktree' ? prepared.runtime.primaryDirectory : null,
     sharedSources: await sharedSourceAccessOf(deps, prepared),
     threadDir: prepared.paths.threadDir,
     agentId: prepared.agent.id,
@@ -321,10 +321,6 @@ async function sharedSourceAccessOf(
     });
   }
   return out;
-}
-
-async function workspaceSourceIdOf(deps: FileAccessRuntimeDeps): Promise<string | null> {
-  return (await deps.sources.findDefaultSource(deps.orgId))?.id ?? null;
 }
 
 async function resolveRoot(

@@ -146,7 +146,12 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
 
   override async claimLease(input: WorkflowLeaseClaimInput): Promise<WorkflowLeaseClaimResult> {
     const record = this.store.runs.get(input.runId);
-    if (record === undefined || record.orgId !== input.orgId || isTerminalRun(record)) {
+    if (
+      record === undefined ||
+      record.orgId !== input.orgId ||
+      isTerminalRun(record) ||
+      record.status === 'paused'
+    ) {
       return { claimed: false, leaseEpoch: record?.leaseEpoch ?? 0 };
     }
     if (input.expectedEpoch !== undefined && record.leaseEpoch !== input.expectedEpoch) {
@@ -201,6 +206,7 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
     if (
       record === undefined ||
       record.orgId !== input.orgId ||
+      record.status === 'paused' ||
       record.leaseOwner !== input.owner ||
       record.leaseEpoch !== input.epoch
     ) {

@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable } from '@harnesys/brix';
 import type {
   ActorRef,
   WorkflowBudget,
@@ -10,8 +10,10 @@ import type {
 } from '@harnesys/contracts';
 import { compileWorkflow, validateWorkflowInputs, WorkflowValidationError } from 'harnesys';
 import { OrgMemorySettingsPort } from '../../../domain/agent/agent-memory.port.ts';
+import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { workflowVaultPreflightWarnings } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
 import {
@@ -38,6 +40,7 @@ import {
   type WorkflowSubflowResolution,
 } from '../definitions/workflow-preflight-expansion.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
+import { workflowReferencePreflightWarnings } from './workflow-reference-preflight.ts';
 import { buildQueuedRunRecord } from './workflow-run-launcher.record.ts';
 
 export interface LaunchWorkflowRunInput {
@@ -69,11 +72,14 @@ export class WorkflowRunLauncher {
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
     private readonly memorySettings: OrgMemorySettingsPort,
+    @Inject(SourceRegistryPort) private readonly sources?: SourceRegistryPort,
+    @Inject(AgentRegistryPort) private readonly agents?: AgentRegistryPort,
   ) {}
 
   async launch(input: LaunchWorkflowRunInput): Promise<WorkflowRunRecord> {
     const existing = await this.findByIdempotencyKey(input);
     if (existing !== undefined) {
+      this.assertIdempotencyMatch(input, existing);
       return existing;
     }
     const runtimeSettings = await this.loadRuntimeSettings(input);
@@ -106,6 +112,27 @@ export class WorkflowRunLauncher {
     return await this.runs.findByIdempotencyKey(input.orgId, input.idempotencyKey);
   }
 
+  private assertIdempotencyMatch(input: LaunchWorkflowRunInput, existing: WorkflowRunRecord): void {
+    const sameDefinition = existing.definitionId === input.workflowId;
+    const sameVersion = input.versionId === undefined || existing.versionId === input.versionId;
+    if (sameDefinition && sameVersion) {
+      return;
+    }
+    throw new WorkflowRunConflictException(
+      `idempotency key "${input.idempotencyKey ?? existing.idempotencyKey ?? ''}" is already used by workflow ${existing.definitionId} (run ${existing.id})`,
+      {
+        code: 'idempotency_conflict',
+        reason: 'idempotency_conflict',
+        idempotencyKey: input.idempotencyKey,
+        workflowId: input.workflowId,
+        ...(input.versionId === undefined ? {} : { versionId: input.versionId }),
+        existingRunId: existing.id,
+        existingWorkflowId: existing.definitionId,
+        existingVersionId: existing.versionId,
+      },
+    );
+  }
+
   private async loadRuntimeSettings(
     input: LaunchWorkflowRunInput,
   ): Promise<WorkflowRuntimeSettings> {
@@ -134,12 +161,19 @@ export class WorkflowRunLauncher {
     if (resolved !== undefined) {
       return resolved;
     }
+    const definition = await this.definitions.findDefinition(input.orgId, input.workflowId);
+    if (definition === undefined) {
+      throw new WorkflowRunValidationException(`workflow not found: ${input.workflowId}`, {
+        code: 'workflow_not_found',
+        workflowId: input.workflowId,
+      });
+    }
     throw new WorkflowRunValidationException(
       input.versionId === undefined
         ? `workflow ${input.workflowId} has no published version to run`
         : `workflow ${input.workflowId} version ${input.versionId} was not found or is not published`,
       {
-        code: input.versionId === undefined ? 'workflow_not_found' : 'version_not_published',
+        code: 'version_not_published',
         workflowId: input.workflowId,
         ...(input.versionId === undefined ? {} : { versionId: input.versionId }),
       },
@@ -153,7 +187,7 @@ export class WorkflowRunLauncher {
       if (error instanceof WorkflowValidationError) {
         throw new WorkflowRunValidationException(
           `workflow definition is invalid: ${error.message}`,
-          { code: 'internal_error', issues: error.issues },
+          { code: 'workflow_validation_failed', issues: error.issues },
         );
       }
       throw error;
@@ -211,6 +245,7 @@ export class WorkflowRunLauncher {
       if (input.idempotencyKey !== undefined && error instanceof WorkflowRunConflictException) {
         const existing = await this.runs.findByIdempotencyKey(input.orgId, input.idempotencyKey);
         if (existing !== undefined) {
+          this.assertIdempotencyMatch(input, existing);
           return { record: existing, created: false };
         }
       }
@@ -266,12 +301,19 @@ export class WorkflowRunLauncher {
         })),
       );
     }
+    const referenceWarnings = await workflowReferencePreflightWarnings({
+      orgId: input.orgId,
+      specs: expansion.expandedSpecs,
+      ...(this.sources === undefined ? {} : { sources: this.sources }),
+      ...(this.agents === undefined ? {} : { agents: this.agents }),
+    });
     return {
       preflight: expansion.preflight,
       warnings: dedupeWorkflowPreflightWarnings([
         ...vaultWarnings,
         ...decisionWarnings,
         ...expansion.preflight.warnings,
+        ...referenceWarnings,
       ]),
     };
   }

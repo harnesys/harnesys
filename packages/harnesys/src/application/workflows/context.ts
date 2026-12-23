@@ -111,7 +111,10 @@ export function renderTemplateValue(template: string, context: WorkflowExpressio
     const parsed = extractTemplateExpressions(trimmed);
     if (parsed.ok && parsed.expressions.length === 1) {
       const path = parsedPathOrThrow(parsed.expressions[0] ?? '');
-      return resolveReferencePath(path, context);
+      const value = resolveReferencePath(path, context);
+      // Preserve the output key for a missing path as explicit null instead of
+      // dropping it during JSON serialization.
+      return value === undefined ? null : value;
     }
   }
   if (!template.includes('{{')) {

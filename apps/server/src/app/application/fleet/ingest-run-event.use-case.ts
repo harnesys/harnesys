@@ -203,6 +203,10 @@ export class IngestRunEventUseCase {
     runAgentId: string | undefined,
     events: SessionEvent[],
   ): Promise<void> {
+    const thread = await this.threads.findById(orgId, threadId);
+    if (thread?.kind === 'workflow') {
+      return;
+    }
     for (const park of observedParks(threadId, runId, events)) {
       try {
         if (runAgentId === undefined) {

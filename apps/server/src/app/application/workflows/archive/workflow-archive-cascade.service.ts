@@ -18,13 +18,17 @@ function workflowRunIdOf(thread: ThreadRecord): string | undefined {
   return typeof runId === 'string' && runId.length > 0 ? runId : undefined;
 }
 
+export interface WorkflowDefinitionArchiveCascadeResult {
+  activeRunIds: string[];
+}
+
 /**
  * Cascades archive/restore state from workflow definitions and runs to their
  * runs and spawned workflow threads.
  *
- * Archiving a run cancels an unfinished run through the normal cancellation
- * path before stamping `archivedAt`. Re-archiving preserves the first archived
- * timestamp. Restoring clears `archivedAt` without changing run status.
+ * Archiving a definition leaves in-flight (non-terminal) runs running and
+ * reports their ids in `activeRunIds`; terminal runs and their linked threads
+ * get `archivedAt`. Restoring clears `archivedAt` without changing run status.
  */
 @Injectable()
 export class WorkflowArchiveCascadeService {
@@ -38,22 +42,39 @@ export class WorkflowArchiveCascadeService {
     private readonly steps?: WorkflowStepRepositoryPort,
   ) {}
 
-  async archiveDefinition(orgId: string, definitionId: string, at: string): Promise<void> {
+  async archiveDefinition(
+    orgId: string,
+    definitionId: string,
+    at: string,
+  ): Promise<WorkflowDefinitionArchiveCascadeResult> {
     const runs = await this.runs.listByDefinition(orgId, definitionId);
+    const archivedRunIds: string[] = [];
+    const activeRunIds: string[] = [];
     for (const run of runs) {
+      if (!isTerminalRun(run)) {
+        // Archiving a definition must not stop or hide in-flight runs; they
+        // keep running with their pinned version until they settle.
+        activeRunIds.push(run.id);
+        continue;
+      }
       await this.archiveRunOnly(run, at);
+      archivedRunIds.push(run.id);
     }
-    await this.setLinkedThreadsArchived(
-      orgId,
-      runs.map((run) => run.id),
-      true,
-      at,
-    );
+    await this.setLinkedThreadsArchived(orgId, archivedRunIds, true, at);
+    return { activeRunIds };
   }
 
-  async unarchiveDefinition(orgId: string, definitionId: string, at: string): Promise<void> {
+  async unarchiveDefinition(
+    orgId: string,
+    definitionId: string,
+    at: string,
+  ): Promise<WorkflowDefinitionArchiveCascadeResult> {
     const runs = await this.runs.listByDefinition(orgId, definitionId);
+    const activeRunIds: string[] = [];
     for (const run of runs) {
+      if (!isTerminalRun(run)) {
+        activeRunIds.push(run.id);
+      }
       if ((run.archivedAt ?? null) !== null) {
         await this.runs.update(orgId, run.id, { archivedAt: null });
       }
@@ -64,6 +85,7 @@ export class WorkflowArchiveCascadeService {
       false,
       at,
     );
+    return { activeRunIds };
   }
 
   async archiveRun(

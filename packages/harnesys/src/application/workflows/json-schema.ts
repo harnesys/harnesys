@@ -236,10 +236,18 @@ function compileAjvSchema(schema: WorkflowJsonSchema): ValidateFunction {
   return compiled;
 }
 
+function schemaIssueCodeForMessage(message: string): string {
+  return /greater than|not below|not above|only applies to|not declared in properties|not present in enum|must be unique|does not match the declared type|no enum value matches/i.test(
+    message,
+  )
+    ? 'schema_contradiction'
+    : 'schema_invalid';
+}
+
 export function validateJsonSchemaDefinition(schema: unknown): WorkflowSchemaIssue[] {
   const issues: WorkflowSchemaIssue[] = [];
   for (const issue of findWorkflowJsonSchemaIssues(schema)) {
-    addIssue(issues, issue.path, 'schema_invalid', issue.message);
+    addIssue(issues, issue.path, schemaIssueCodeForMessage(issue.message), issue.message);
   }
   if (!isWorkflowJsonSchemaValue(schema)) {
     return issues;

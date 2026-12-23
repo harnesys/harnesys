@@ -53,6 +53,11 @@ describe('issue operations schemas', () => {
 
   test('wait and notify inputs parse and output exposes issue and wait result', () => {
     expect(WorkflowIssueWaitInputSchema.parse({ issueIds: [ISSUE_ID] }).mode).toBe('all');
+    expect(WorkflowIssueWaitInputSchema.parse({ issueId: ISSUE_ID }).mode).toBe('all');
+    expect(WorkflowIssueWaitInputSchema.safeParse({}).success).toBe(false);
+    expect(
+      WorkflowIssueWaitInputSchema.safeParse({ issueId: ISSUE_ID, issueIds: [ISSUE_ID] }).success,
+    ).toBe(false);
     expect(
       WorkflowIssueWaitInputSchema.safeParse({ issueIds: [ISSUE_ID], mode: 'some' }).success,
     ).toBe(false);

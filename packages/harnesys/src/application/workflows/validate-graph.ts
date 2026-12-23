@@ -6,9 +6,9 @@ import {
 } from '@harnesys/contracts';
 import {
   analyzeGraph,
-  collectGraphNodeIds,
   type GraphScope,
   type GraphValidationContext,
+  stepsDominatingAllEnds,
   strictDominators,
   unionSets,
 } from './graph-analysis.ts';
@@ -16,11 +16,13 @@ import { validateJsonSchemaDefinition } from './json-schema.ts';
 import { isReservedWorkflowEnvKey } from './types.ts';
 import {
   type ExpressionValidationScope,
+  transformSyntaxError,
   validateExpressionField,
   validateTemplateField,
   validateTemplatesDeep,
   type WorkflowDataVariable,
 } from './validate-expressions.ts';
+import { validateIssueOpInput } from './validate-issue-op.ts';
 import { addValidationIssue, type IssuePath } from './validation-utils.ts';
 
 const NO_VARIABLES: ReadonlySet<WorkflowDataVariable> = new Set();
@@ -127,6 +129,16 @@ function validateNodeLimitsAndLinks(
         message: `subflow "${node.id}" links to unknown workflow "${node.workflowId}"`,
         nodeId: node.id,
       });
+    } else if (node.versionId !== undefined && ctx.knownWorkflowVersions !== undefined) {
+      const versions = ctx.knownWorkflowVersions.get(node.workflowId);
+      if (versions === undefined || !versions.has(node.versionId)) {
+        addValidationIssue(ctx.issues, {
+          path: [...nodePath, 'versionId'],
+          code: 'subflow_version_missing',
+          message: `subflow "${node.id}" references missing version "${node.versionId}" of workflow "${node.workflowId}"`,
+          nodeId: node.id,
+        });
+      }
     }
   }
 }
@@ -253,12 +265,25 @@ function validateNodeFields(
       if (node.cwd !== undefined) {
         validateTemplateField(node.cwd, base, [...nodePath, 'cwd'], 'cwd');
       }
+      if (node.input !== undefined) {
+        validateTemplatesDeep(node.input, base, [...nodePath, 'input'], 'input');
+      }
       break;
-    case 'transform':
+    case 'transform': {
+      const syntaxError = transformSyntaxError(node.code);
+      if (syntaxError !== undefined) {
+        addValidationIssue(ctx.issues, {
+          path: [...nodePath, 'code'],
+          code: 'expression_compile_failed',
+          message: `transform "${node.id}" code has invalid JS syntax: ${syntaxError}`,
+          nodeId: node.id,
+        });
+      }
       if (node.when !== undefined) {
         validateExpressionField(node.when, base, [...nodePath, 'when'], 'when');
       }
       break;
+    }
     case 'branch':
       for (const [index, entry] of node.cases.entries()) {
         validateExpressionField(
@@ -306,9 +331,18 @@ function validateNodeFields(
         validateTemplateField(node.prompt, base, [...nodePath, 'prompt'], 'prompt');
       }
       break;
-    case 'issueOp':
+    case 'issueOp': {
       validateTemplatesDeep(node.input, base, [...nodePath, 'input'], 'input');
+      for (const issue of validateIssueOpInput(node.operation, node.input)) {
+        addValidationIssue(ctx.issues, {
+          path: [...nodePath, 'input', ...issue.path],
+          code: 'issue_op_input_invalid',
+          message: `issueOp "${node.id}" (${node.operation}) input: ${issue.message}`,
+          nodeId: node.id,
+        });
+      }
       break;
+    }
     case 'notify':
       validateTemplateField(node.title, base, [...nodePath, 'title'], 'title');
       validateTemplateField(node.text, base, [...nodePath, 'text'], 'text');
@@ -318,6 +352,9 @@ function validateNodeFields(
       break;
     case 'fail':
       validateTemplateField(node.message, base, [...nodePath, 'message'], 'message');
+      if (node.details !== undefined) {
+        validateTemplatesDeep(node.details, base, [...nodePath, 'details'], 'details');
+      }
       break;
   }
 }
@@ -378,19 +415,28 @@ export function validateWorkflowGraph(
         depth + 1,
         ctx,
       );
-      const conditionSteps = unionSets(available, new Set(collectGraphNodeIds(node.body)));
-      const conditionScope: ExpressionValidationScope = {
-        availableSteps: conditionSteps,
+      const loopGuaranteedSteps = unionSets(available, stepsDominatingAllEnds(node.body));
+      const untilScope: ExpressionValidationScope = {
+        availableSteps: loopGuaranteedSteps,
         allStepIds: ctx.allStepIds,
         variables: vars,
         nodeId: node.id,
         issues: ctx.issues,
       };
       if (node.until !== undefined) {
-        validateExpressionField(node.until, conditionScope, [...nodePath, 'until'], 'until');
+        validateExpressionField(node.until, untilScope, [...nodePath, 'until'], 'until');
       }
       if (node.while !== undefined) {
-        validateExpressionField(node.while, conditionScope, [...nodePath, 'while'], 'while');
+        // `while` is evaluated before the first iteration, so body step outputs
+        // are not guaranteed to exist yet; use `until` for data-dependent loops.
+        const whileScope: ExpressionValidationScope = {
+          availableSteps: available,
+          allStepIds: ctx.allStepIds,
+          variables: vars,
+          nodeId: node.id,
+          issues: ctx.issues,
+        };
+        validateExpressionField(node.while, whileScope, [...nodePath, 'while'], 'while');
       }
     } else if (node.type === 'parallel') {
       for (const [branchIndex, branch] of node.branches.entries()) {

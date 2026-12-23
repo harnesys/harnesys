@@ -1,4 +1,5 @@
 import type {
+  ArchiveWorkflowResponse,
   ControlWorkflowRunBody,
   ControlWorkflowRunResponse,
   CreateWorkflowBody,
@@ -112,7 +113,7 @@ export class OrgWorkflowsPackPort implements WorkflowsPackPort {
     scope: CapabilityScope,
     workflowId: string,
     archived: boolean,
-  ): Promise<GetWorkflowResponse> {
+  ): Promise<ArchiveWorkflowResponse> {
     return await setWorkflowArchivedOperation(this.deps, scope, workflowId, archived);
   }
 

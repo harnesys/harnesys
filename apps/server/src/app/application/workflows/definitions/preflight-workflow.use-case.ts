@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import {
+  type WorkflowDefinition,
   type WorkflowPreflightBody,
   type WorkflowPreflightResponse,
   WorkflowPreflightResponseSchema,
@@ -105,17 +106,41 @@ export class PreflightWorkflowUseCase {
     versionId?: string,
   ): Promise<WorkflowSubflowResolution> {
     const definition = await this.repository.getDefinition(orgId, workflowId);
-    if (definition === null) {
-      return { ok: false, missing: 'workflow' };
+    if (
+      definition === null ||
+      definition.status === 'archived' ||
+      (definition.archivedAt ?? null) !== null
+    ) {
+      return { ok: false, missing: versionId === undefined ? 'workflow' : 'version' };
     }
     const version =
       versionId === undefined
-        ? await this.pickVersion(orgId, definition.id, definition.activeVersionId)
+        ? await this.activePublishedVersion(orgId, definition)
         : await this.repository.getVersion(orgId, definition.id, versionId);
-    if (version === null) {
-      return { ok: false, missing: 'version' };
+    if (version === null || version.status !== 'published') {
+      return { ok: false, missing: versionId === undefined ? 'workflow' : 'version' };
     }
     return { ok: true, spec: version.spec };
+  }
+
+  private async activePublishedVersion(
+    orgId: string,
+    definition: WorkflowDefinition,
+  ): Promise<WorkflowVersion | null> {
+    if (definition.activeVersion !== undefined) {
+      return definition.activeVersion !== null && definition.activeVersion.status === 'published'
+        ? definition.activeVersion
+        : null;
+    }
+    if (definition.activeVersionId === null) {
+      return null;
+    }
+    const version = await this.repository.getVersion(
+      orgId,
+      definition.id,
+      definition.activeVersionId,
+    );
+    return version !== null && version.status === 'published' ? version : null;
   }
 
   private async resolveTarget(

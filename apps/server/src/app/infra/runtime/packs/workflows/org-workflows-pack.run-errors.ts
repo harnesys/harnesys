@@ -36,7 +36,26 @@ function preflightWarningCode(warningCode: string | undefined): string {
   ) {
     return warningCode;
   }
+  if (warningCode === 'workspace_source_missing') {
+    return 'workspace_unavailable';
+  }
+  if (warningCode === 'agent_not_found') {
+    return 'agent_not_found';
+  }
+  if (warningCode === 'foreach_items_exceed_max') {
+    return 'limit_max_items';
+  }
   return 'workflow_validation_failed';
+}
+
+function preflightActionFor(code: string): string {
+  if (code === 'workflow_validation_failed') {
+    return 'Fix the issues named in the preflight warnings, then retry workflow_run.';
+  }
+  if (code === 'workspace_unavailable' || code === 'agent_not_found') {
+    return 'Fix the missing workspace source or agent reference named in the preflight warning (available ids are listed), then retry workflow_run.';
+  }
+  return 'Reduce the fan-out/concurrency/steps or raise the workflow budget/limits intentionally, then retry.';
 }
 
 function preflightErrorOf(
@@ -50,10 +69,7 @@ function preflightErrorOf(
   return packError({
     code: mapped,
     message,
-    action:
-      mapped === 'workflow_validation_failed'
-        ? 'Fix the issues named in the preflight warnings, then retry workflow_run.'
-        : 'Reduce the fan-out/concurrency/steps or raise the workflow budget/limits intentionally, then retry.',
+    action: preflightActionFor(mapped),
     details,
   });
 }
@@ -159,6 +175,14 @@ function runValidationError(
 ): WorkflowPackError {
   const message = error.message;
   const code = typeof details.code === 'string' ? details.code : undefined;
+  if (code === 'workflow_not_found') {
+    return packError({
+      code: 'workflow_not_found',
+      message,
+      action: 'Call workflow_list for the exact workflow ids.',
+      details,
+    });
+  }
   return (
     versionNotPublishedErrorOf(message, code, details) ??
     invalidInputErrorOf(message, details) ??
@@ -180,6 +204,19 @@ function runConflictError(
   error: WorkflowRunConflictException,
   details: Record<string, unknown>,
 ): WorkflowPackError {
+  if (
+    details.code === 'idempotency_conflict' ||
+    details.reason === 'idempotency_conflict' ||
+    error.message.includes('idempotency key')
+  ) {
+    return packError({
+      code: 'idempotency_conflict',
+      message: error.message,
+      action:
+        'Use a unique idempotencyKey per workflow definition, or retry with the same workflowId/versionId (or omit versionId).',
+      details,
+    });
+  }
   if (error.message.includes('use restart=true') || /step .* is /.test(error.message)) {
     return packError({
       code: 'workflow_step_not_retryable',
@@ -223,7 +260,7 @@ export function runDomainErrorOf(
       code: 'workflow_invalid_state',
       message: error.message,
       action:
-        'Read workflow_status first and choose an action that matches the current run status (pause/resume on non-terminal runs).',
+        'Read workflow_status first and choose an action that matches the current run status: pause/resume on non-terminal runs; stop/cancel/soft-stop on active runs; retry only failed, cancelled or timeout runs.',
       details,
     });
   }

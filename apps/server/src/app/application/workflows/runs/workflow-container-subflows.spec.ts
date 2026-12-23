@@ -69,6 +69,46 @@ describe('workflow container subflows', () => {
     expect(child.versionId).toBe(childVersion?.versionId ?? '');
   });
 
+  test('subflow failure keeps subflow_failed and exposes child error code in details', async () => {
+    const h = createRuntimeHarness();
+    h.registerWorkflow(
+      CHILD_ID,
+      makeSpec({
+        name: 'Child fails',
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'boom', type: 'fail', code: 'child-failed', message: 'child exploded' },
+          endNode(),
+        ],
+        edges: [edge('start', 'boom'), edge('boom', 'end')],
+      }),
+    );
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      makeSpec({
+        name: 'Parent',
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'call', type: 'subflow', workflowId: CHILD_ID, inputs: {} },
+          endNode(),
+        ],
+        edges: [edge('start', 'call'), edge('call', 'end')],
+      }),
+    );
+    const run = await h.start(WORKFLOW_ID, {});
+    await h.driveUntil(async () => (await h.run(run.id)).status === 'failed');
+    const settled = await h.run(run.id);
+    expect(settled.status).toBe('failed');
+    expect(settled.error?.code).toBe('subflow_failed');
+    expect(settled.error?.details).toMatchObject({
+      childStatus: 'failed',
+      childErrorCode: 'child-failed',
+    });
+    expect(settled.error?.message).toContain('child-failed');
+  });
+
   test('subflow starts a confirmation-required child from a trusted parent run', async () => {
     const h = createRuntimeHarness();
     h.agents.add(h.orgId, AGENT_ID, 'Worker');

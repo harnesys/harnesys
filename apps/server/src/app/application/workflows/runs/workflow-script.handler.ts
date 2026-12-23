@@ -1,4 +1,4 @@
-import type { ScriptNode } from '@harnesys/contracts';
+import type { ScriptNode, WorkflowErrorCode } from '@harnesys/contracts';
 import { renderTemplate, validateJsonSchemaValue, type WorkflowExpressionContext } from 'harnesys';
 import type { WorkflowScriptShell } from '../../../domain/fleet/workflow-script-run.port.ts';
 import type { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
@@ -37,10 +37,19 @@ function scriptShellOf(value: string): WorkflowScriptShell {
   return value === 'zsh' || value === 'sh' || value === 'powershell' ? value : 'bash';
 }
 
+function preflightFailureCode(details: Record<string, unknown> | undefined): WorkflowErrorCode {
+  const code = details?.code;
+  if (code === 'cwd_not_found' || code === 'cwd_outside_workspace') {
+    return code;
+  }
+  return 'workspace_unavailable';
+}
+
 export async function scriptPreAttempt(input: {
   session: WorkflowExecutionSession;
   node: ScriptNode;
   pathKey: string;
+  expressionContext: WorkflowExpressionContext;
   deps: ScriptHandlerDeps;
 }): Promise<PreAttemptResult | PreAttemptDecline | PreAttemptFailure> {
   const { session, node, pathKey, deps } = input;
@@ -54,19 +63,21 @@ export async function scriptPreAttempt(input: {
     ...(itemWorktree === undefined ? {} : { itemWorktree }),
   });
   const issueId = issueIdOfWorkflowRun(session.run);
+  const renderedCwd =
+    node.cwd === undefined ? undefined : renderTemplate(node.cwd, input.expressionContext);
   const preflight = await deps.executor.preflight({
     orgId: session.run.orgId,
     runId: session.run.id,
     stepPathKey: pathKey,
     ...(workspace === undefined ? {} : { workspace }),
-    ...(node.cwd === undefined ? {} : { cwd: node.cwd }),
+    ...(renderedCwd === undefined ? {} : { cwd: renderedCwd }),
     ...(issueId === undefined ? {} : { issueId }),
   });
   if (!preflight.ok) {
     return {
       kind: 'failed',
       error: {
-        code: 'workspace_unavailable',
+        code: preflightFailureCode(preflight.details),
         message: preflight.message,
         nodeId: node.id,
         pathKey,

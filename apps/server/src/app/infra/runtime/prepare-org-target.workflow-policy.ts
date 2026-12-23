@@ -158,6 +158,16 @@ export function narrowPermissions(base: PermissionMap, requested: PermissionMap)
   const out = { ...base };
   for (const [op, gate] of Object.entries(requested)) {
     const current = out[op] ?? 'ask';
+    if (gate === 'deny') {
+      out[op] = 'deny';
+      continue;
+    }
+    if (gate === 'allow') {
+      // Workflow agent steps have no interactive approval channel: an explicit
+      // node allow pre-approves an ask gate, but can never override deny.
+      out[op] = current === 'deny' ? 'deny' : 'allow';
+      continue;
+    }
     out[op] = severity[gate] >= severity[current] ? gate : current;
   }
   return out;

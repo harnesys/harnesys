@@ -50,7 +50,7 @@ export function setup() {
     listVersions: new ListWorkflowVersionsUseCase(repository),
     getVersion: new GetWorkflowVersionUseCase(repository),
     publish: new PublishWorkflowUseCase(repository, validator, actors, audit, events),
-    validate: new ValidateWorkflowUseCase(validator),
+    validate: new ValidateWorkflowUseCase(validator, repository),
   };
 }
 

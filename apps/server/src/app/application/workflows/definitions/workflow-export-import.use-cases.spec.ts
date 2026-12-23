@@ -124,7 +124,7 @@ describe('workflow export/import use-cases', () => {
     );
     const document = await ctx.exporter.execute({ orgId: TEST_ORG_ID, workflowId: sourceId });
     const eventsBeforeImport = ctx.events.events.length;
-    const imported = await ctx.importer.execute({
+    const { definition: imported, idMapping } = await ctx.importer.execute({
       orgId: TEST_ORG_ID,
       principal,
       body: {
@@ -137,7 +137,12 @@ describe('workflow export/import use-cases', () => {
     expect(imported.slug).toBe('imported-agent');
     expect(imported.status).toBe('active');
     expect(imported.activeVersionId).not.toBeNull();
+    expect(imported.activeVersion?.spec.meta.name).toBe('Agent flow');
     expect(imported.activeVersion?.spec).not.toEqual(document.versions[0]?.spec);
+    expect(idMapping).toEqual({
+      definitionId: { from: document.definition.id, to: imported.id },
+      versionIds: { [document.versions[0]?.id ?? '']: imported.activeVersionId ?? '' },
+    });
     expect(imported.activeVersion?.capabilities.agents).toEqual([
       { agentId: TEST_AGENT_ID_2, nodeIds: ['ask'] },
     ]);
@@ -162,7 +167,7 @@ describe('workflow export/import use-cases', () => {
     const ctx = setup();
     const sourceId = await createPublished(ctx, 'Audit', 'audit');
     const document = await ctx.exporter.execute({ orgId: TEST_ORG_ID, workflowId: sourceId });
-    const first = await ctx.importer.execute({
+    const { definition: first } = await ctx.importer.execute({
       orgId: TEST_ORG_ID,
       principal,
       body: { document, slug: 'copy' },
@@ -176,13 +181,14 @@ describe('workflow export/import use-cases', () => {
       }),
     ).rejects.toThrow(WorkflowConflict);
     expect(ctx.events.events).toHaveLength(eventsBeforeConflict);
-    const replaced = await ctx.importer.execute({
+    const { definition: replaced } = await ctx.importer.execute({
       orgId: TEST_ORG_ID,
       principal,
       body: { document, slug: 'copy', name: 'Replaced', overwrite: true },
     });
     expect(replaced.id).toBe(first.id);
     expect(replaced.name).toBe('Replaced');
+    expect(replaced.activeVersion?.spec.meta.name).toBe('Replaced');
     expect(replaced.versionCount).toBe(first.versionCount);
     expect(ctx.events.events.at(-1)).toMatchObject({
       action: 'imported',
@@ -198,7 +204,7 @@ describe('workflow export/import use-cases', () => {
       body: { name: 'Draft flow', slug: 'draft-flow', spec: agentSpec() },
     });
     const document = await ctx.exporter.execute({ orgId: TEST_ORG_ID, workflowId: created.id });
-    const importedDraft = await ctx.importer.execute({
+    const { definition: importedDraft } = await ctx.importer.execute({
       orgId: TEST_ORG_ID,
       principal,
       body: { document, slug: 'draft-copy' },
@@ -217,6 +223,23 @@ describe('workflow export/import use-cases', () => {
         },
       }),
     ).rejects.toThrow(WorkflowValidation);
+  });
+
+  test('import derives slug from a new name, syncs spec.meta.name and returns id mapping', async () => {
+    const ctx = setup();
+    const sourceId = await createPublished(ctx, 'Audit', 'audit');
+    const document = await ctx.exporter.execute({ orgId: TEST_ORG_ID, workflowId: sourceId });
+    const { definition: imported, idMapping } = await ctx.importer.execute({
+      orgId: TEST_ORG_ID,
+      principal,
+      body: { document, name: 'Renamed Flow' },
+    });
+    expect(imported.slug).toBe('renamed-flow');
+    expect(imported.name).toBe('Renamed Flow');
+    expect(imported.activeVersion?.spec.meta.name).toBe('Renamed Flow');
+    expect(idMapping.definitionId).toEqual({ from: sourceId, to: imported.id });
+    const versionId = document.versions[0]?.id ?? '';
+    expect(idMapping.versionIds[versionId]).toBe(imported.activeVersionId ?? '');
   });
 
   test('import rejects malformed version-definition linkage', async () => {

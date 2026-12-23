@@ -9,6 +9,7 @@ import type { PlacementTrigger } from '../../../domain/fleet/pending-placement.t
 import type { WorkflowAgentStepPort } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
 import type { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
+import { checkNodeBudget, nodeBudgetUsageOf } from './workflow-node-budget.ts';
 import type {
   PreAttemptDecline,
   PreAttemptFailure,
@@ -149,6 +150,27 @@ export async function agentPreAttempt(input: {
   deps: AgentHandlerDeps;
 }): Promise<PreAttemptResult | PreAttemptDecline | PreAttemptFailure> {
   const { session, node, pathKey, deps } = input;
+  if (node.budget !== undefined) {
+    const usage = await nodeBudgetUsageOf(session, node.id);
+    const blocked = checkNodeBudget({
+      nodeId: node.id,
+      budget: node.budget,
+      usage,
+      phase: 'before',
+      nowMs: session.nowMs(),
+    });
+    if (blocked !== undefined) {
+      return {
+        kind: 'failed',
+        error: {
+          ...blocked.error,
+          nodeId: node.id,
+          pathKey,
+        },
+        stopReason: blocked.stopReason,
+      };
+    }
+  }
   const limit = session.settings.workflowAgentConcurrency;
   const inRun = await session.countActiveAgentStepsInRun();
   if (inRun >= limit) {
@@ -163,7 +185,7 @@ export async function agentPreAttempt(input: {
     return {
       kind: 'failed',
       error: {
-        code: 'agent_failed',
+        code: 'agent_not_found',
         message: `agent not found: ${node.agentId}`,
         nodeId: node.id,
         pathKey,

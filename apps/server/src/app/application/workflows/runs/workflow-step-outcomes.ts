@@ -1,11 +1,8 @@
 import type { WorkflowAttemptStatus, WorkflowNode, WorkflowRunError } from '@harnesys/contracts';
-import {
-  isWorkflowEffectNode,
-  resolveStepFailure,
-  validateNodeOutput,
-  type WorkflowFailureKind,
-} from 'harnesys';
+import { isWorkflowEffectNode, validateNodeOutput, type WorkflowFailureKind } from 'harnesys';
 import type { WorkflowArtifactService } from './workflow-artifact.service.ts';
+import { agentBudgetExhaustedOutcome } from './workflow-node-budget.ts';
+import { failureResolution } from './workflow-step-failure.ts';
 import {
   failureKindOfAttempt,
   invalidOutputCodeOf,
@@ -33,6 +30,12 @@ export class WorkflowStepOutcomeWriter {
 
   async finishAttempt(ctx: AttemptContext, outcome: AttemptOutcome): Promise<LeafStepResult> {
     const durationMs = Math.max(0, ctx.nowMs() - Date.parse(ctx.attempt.startedAt));
+    if (outcome.kind === 'ok') {
+      const budgetFailure = await agentBudgetExhaustedOutcome(ctx, outcome);
+      if (budgetFailure !== undefined) {
+        return await this.finishFailure(ctx, budgetFailure, durationMs);
+      }
+    }
     switch (outcome.kind) {
       case 'ok':
         return await this.finishOk(ctx, outcome, durationMs);
@@ -273,9 +276,9 @@ export class WorkflowStepOutcomeWriter {
       outcome.error.code === 'indeterminate' ? 'indeterminate' : 'failed',
     );
     const hasErrorEdge = graph.nodes[node.id]?.route.error !== undefined && node.onError !== 'fail';
-    const resolution = resolveStepFailure({
+    const resolution = failureResolution({
       node,
-      failedAttempt: attempt.attempt,
+      attempt: attempt.attempt,
       failure: outcome.failureKind as WorkflowFailureKind,
       error: outcome.error,
       hasErrorEdge,
@@ -327,15 +330,11 @@ export class WorkflowStepOutcomeWriter {
     if (usage === undefined) {
       return;
     }
-    const current = session.run.usage;
-    await session.updateRun({
-      usage: {
-        ...current,
-        usd: current.usd + (usage.costUsd ?? 0),
-        tokens: current.tokens + (usage.tokens ?? 0),
-        cacheReadTokens: current.cacheReadTokens + (usage.cacheReadTokens ?? 0),
-        cacheWriteTokens: current.cacheWriteTokens + (usage.cacheWriteTokens ?? 0),
-      },
+    await session.incrementRunUsage({
+      usd: usage.costUsd ?? 0,
+      tokens: usage.tokens ?? 0,
+      cacheReadTokens: usage.cacheReadTokens ?? 0,
+      cacheWriteTokens: usage.cacheWriteTokens ?? 0,
     });
   }
 }

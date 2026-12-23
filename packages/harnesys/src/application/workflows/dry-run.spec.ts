@@ -119,6 +119,103 @@ describe('buildWorkflowDryRun and preflightWorkflow', () => {
     expect(staticDry.warnings.some((warning) => warning.code === 'dynamic_fanout')).toBe(false);
   });
 
+  test('uses exact counts for literal foreach arrays and omits dynamic fanout warnings', () => {
+    const literal = specOf(
+      graph(
+        [
+          { id: 'start', type: 'start' },
+          {
+            id: 'audit',
+            type: 'foreach',
+            items: '[1, 2, 3]',
+            maxItems: 10,
+            body: graph(
+              [
+                { id: 'bs', type: 'start' },
+                { id: 'verify', type: 'agent', prompt: 'Verify', agentId: AGENT_A },
+                { id: 'be', type: 'end' },
+              ],
+              [
+                { id: 'b1', from: 'bs', fromHandle: 'out', to: 'verify' },
+                { id: 'b2', from: 'verify', fromHandle: 'out', to: 'be' },
+              ],
+            ),
+          },
+          { id: 'done', type: 'end' },
+        ],
+        [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'audit' },
+          { id: 'e2', from: 'audit', fromHandle: 'done', to: 'done' },
+          { id: 'e3', from: 'audit', fromHandle: 'empty', to: 'done' },
+        ],
+      ),
+    );
+    const result = preflightWorkflow(literal);
+    expect(result.steps).toEqual({ kind: 'exact', value: 4 });
+    expect(result.agentCalls).toEqual({ kind: 'exact', value: 3 });
+    expect(result.warnings.some((warning) => warning.code === 'dynamic_fanout')).toBe(false);
+    expect(result.warnings.some((warning) => warning.code === 'large_fanout')).toBe(false);
+
+    const small = specOf(
+      graph(
+        [
+          { id: 'start', type: 'start' },
+          {
+            id: 'audit',
+            type: 'foreach',
+            items: "['a', 'b', 'c']",
+            maxItems: 2,
+            body: graph(
+              [
+                { id: 'bs', type: 'start' },
+                { id: 'verify', type: 'agent', prompt: 'Verify', agentId: AGENT_A },
+                { id: 'be', type: 'end' },
+              ],
+              [
+                { id: 'b1', from: 'bs', fromHandle: 'out', to: 'verify' },
+                { id: 'b2', from: 'verify', fromHandle: 'out', to: 'be' },
+              ],
+            ),
+          },
+          { id: 'done', type: 'end' },
+        ],
+        [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'audit' },
+          { id: 'e2', from: 'audit', fromHandle: 'done', to: 'done' },
+          { id: 'e3', from: 'audit', fromHandle: 'empty', to: 'done' },
+        ],
+      ),
+    );
+    const exceeded = preflightWorkflow(small);
+    expect(exceeded.warnings).toContainEqual(
+      expect.objectContaining({
+        code: 'foreach_items_exceed_max',
+        severity: 'error',
+        nodeId: 'audit',
+      }),
+    );
+  });
+
+  test('estimates deterministic workflows without requiring confirmation', () => {
+    const deterministic = specOf(
+      graph(
+        [
+          { id: 'start', type: 'start' },
+          { id: 'shape', type: 'transform', code: 'return { ok: true };' },
+          { id: 'done', type: 'end' },
+        ],
+        [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'shape' },
+          { id: 'e2', from: 'shape', fromHandle: 'out', to: 'done' },
+        ],
+      ),
+    );
+    const preflight = preflightWorkflow(deterministic);
+    expect(preflight.confirmationRequired).toBe(false);
+    expect(preflight.steps).toEqual({ kind: 'exact', value: 1 });
+    expect(preflight.agentCalls).toEqual({ kind: 'exact', value: 0 });
+  });
+
   test('estimates dynamic foreach and loop ranges with warnings', () => {
     const dynamic = buildWorkflowDryRun(foreachSpec(4), {
       inputs: {},

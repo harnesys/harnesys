@@ -8,16 +8,23 @@ import {
   type ParkFileRuntime,
 } from '../../domain/approval/park-observer.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
-import { runAgentIdOf, runStatusOf } from './run-row-queries.ts';
+import { runAgentIdOf, runStatusOf, threadKindOf } from './run-row-queries.ts';
 
 export async function requestApprovalForPark(input: {
   orgId: string;
+  provider?: PersistenceProvider;
   requests: ApprovalRequester;
   park: ObservedPark;
   runAgentId?: string;
   fileRuntime?: ParkFileRuntime;
   logger?: Logger;
 }): Promise<void> {
+  if (
+    input.provider !== undefined &&
+    (await threadKindOf(input.provider, input.orgId, input.park.threadId)) === 'workflow'
+  ) {
+    return;
+  }
   if (input.runAgentId === undefined) {
     input.logger?.debug(
       { orgId: input.orgId, runId: input.park.runId, threadId: input.park.threadId },
@@ -40,6 +47,9 @@ export async function requestRunParkApprovals(input: {
   onError?: (error: unknown, park: ObservedPark) => void;
   logger?: Logger;
 }): Promise<void> {
+  if ((await threadKindOf(input.provider, input.orgId, input.threadId)) === 'workflow') {
+    return;
+  }
   for (const park of observedParks(input.threadId, input.runId, input.events)) {
     try {
       if ((await runStatusOf(input.provider, input.orgId, input.runId)) !== 'needs_input') {
@@ -49,6 +59,7 @@ export async function requestRunParkApprovals(input: {
       const runAgentId = await runAgentIdOf(input.provider, input.orgId, input.runId);
       await requestApprovalForPark({
         orgId: input.orgId,
+        provider: input.provider,
         requests: input.requests,
         park,
         ...(runAgentId === undefined ? {} : { runAgentId }),

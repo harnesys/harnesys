@@ -8,9 +8,9 @@ import {
   type WorkflowBranchResult,
   type WorkflowExpressionContext,
 } from 'harnesys';
+import { cancelActiveUnderPrefix } from './workflow-container.cancel.ts';
 import type { ContainerRunDeps } from './workflow-container.runner.ts';
 import {
-  cancelActiveUnderPrefix,
   failContainer,
   prepareContainer,
   preparedContainerResult,
@@ -18,7 +18,7 @@ import {
 } from './workflow-container.shared.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { GraphResult, RunGraphInput } from './workflow-graph.types.ts';
-import { scopeOutcomeOf } from './workflow-scope-outcome.ts';
+import { directScopeFailureOf, scopeOutcomeOf } from './workflow-scope-outcome.ts';
 
 export interface ParallelRunInput {
   session: WorkflowExecutionSession;
@@ -35,7 +35,15 @@ export interface ParallelRunInput {
 type BranchProcessing =
   | { kind: 'done' }
   | { kind: 'pending' }
-  | { kind: 'result'; result: GraphResult };
+  | { kind: 'blocked'; result: GraphResult }
+  | { kind: 'failed'; branchId: string; error: WorkflowRunError };
+
+interface ParallelRunState {
+  input: ParallelRunInput;
+  branches: readonly CompiledWorkflowBranch[];
+  results: Map<string, WorkflowBranchResult>;
+  failFastCancel: { branchId: string; promise: Promise<void> } | undefined;
+}
 
 export async function runParallelContainer(input: ParallelRunInput): Promise<GraphResult> {
   const { session, node, compiledNode, parentGraph, pathKey, expressionContext } = input;
@@ -50,39 +58,56 @@ export async function runParallelContainer(input: ParallelRunInput): Promise<Gra
     return preparedContainerResult(prepared);
   }
   const branches = compiledNode.branches ?? [];
-  const results = new Map<string, WorkflowBranchResult>();
-  let pending = false;
-  for (const branch of branches) {
-    const processed = await processBranch(input, branches, branch, results);
-    if (processed.kind === 'result') {
-      return processed.result;
-    }
-    if (processed.kind === 'pending') {
-      pending = true;
-    }
+  const state: ParallelRunState = {
+    input,
+    branches,
+    results: new Map<string, WorkflowBranchResult>(),
+    failFastCancel: undefined,
+  };
+  const outcomes = await Promise.all(branches.map((branch) => processBranch(state, branch)));
+  const blocked = outcomes.find(
+    (outcome): outcome is Extract<BranchProcessing, { kind: 'blocked' }> =>
+      outcome.kind === 'blocked',
+  );
+  if (blocked !== undefined) {
+    return blocked.result;
   }
-  if (pending) {
+  const failed = outcomes.find(
+    (outcome): outcome is Extract<BranchProcessing, { kind: 'failed' }> =>
+      outcome.kind === 'failed',
+  );
+  if (failed !== undefined && node.errorMode === 'fail-fast') {
+    await cancelParallelBranches(state, failed.branchId);
+    return await failContainer({
+      session,
+      node,
+      pathKey,
+      parentGraph,
+      error: failed.error,
+      output: partialParallelOutput(state, failed.branchId),
+    });
+  }
+  if (outcomes.some((outcome) => outcome.kind === 'pending')) {
     return { kind: 'pending' };
   }
-  return await collectAndSucceed(input, branches, results);
+  return await collectAndSucceed(state);
 }
 
 async function processBranch(
-  input: ParallelRunInput,
-  branches: readonly CompiledWorkflowBranch[],
+  state: ParallelRunState,
   branch: CompiledWorkflowBranch,
-  results: Map<string, WorkflowBranchResult>,
 ): Promise<BranchProcessing> {
+  const { input } = state;
   const { session, node, scopePrefix, expressionContext, runGraph } = input;
   const prefix = parallelBranchPathKey(scopePrefix, node, branch.id);
   const existing = branchOutcome(session, prefix, branch.id);
   if (existing.kind === 'result') {
-    results.set(branch.id, existing.result);
-    if (!existing.result.ok && node.errorMode === 'fail-fast') {
-      const error = existing.result.error ?? internalError(node.id, prefix, 'branch failed');
-      return { kind: 'result', result: await failFastBranches(input, branches, branch.id, error) };
+    if (existing.result.ok) {
+      state.results.set(branch.id, existing.result);
+      return { kind: 'done' };
     }
-    return { kind: 'done' };
+    const error = existing.result.error ?? internalError(node.id, prefix, 'branch failed');
+    return await failedBranchProcessing(state, branch, error);
   }
   const result = await runGraph({
     session,
@@ -91,33 +116,67 @@ async function processBranch(
     expressionContext,
   });
   if (result.kind === 'blocked') {
-    return { kind: 'result', result };
+    return { kind: 'blocked', result };
   }
   if (result.kind === 'pending') {
     return { kind: 'pending' };
   }
   if (result.kind === 'ok') {
-    results.set(branch.id, { branchId: branch.id, ok: true, output: result.output });
-    return { kind: 'done' };
+    return await okBranchProcessing(state, branch, prefix, result.output);
   }
   const error =
     result.kind === 'failed' || result.kind === 'indeterminate'
       ? result.error
       : (result.error ?? cancelledError(node.id, prefix));
-  results.set(branch.id, { branchId: branch.id, ok: false, error });
-  if (node.errorMode === 'fail-fast') {
-    return { kind: 'result', result: await failFastBranches(input, branches, branch.id, error) };
+  return await failedBranchProcessing(state, branch, error);
+}
+
+async function okBranchProcessing(
+  state: ParallelRunState,
+  branch: CompiledWorkflowBranch,
+  prefix: string,
+  output: unknown,
+): Promise<BranchProcessing> {
+  const handledFailure = directScopeFailureOf(state.input.session, prefix);
+  if (handledFailure !== undefined) {
+    return await failedBranchProcessing(state, branch, handledFailure);
   }
+  state.results.set(branch.id, { branchId: branch.id, ok: true, output });
   return { kind: 'done' };
 }
 
-async function failFastBranches(
-  input: ParallelRunInput,
-  branches: readonly CompiledWorkflowBranch[],
-  failedBranchId: string,
+async function failedBranchProcessing(
+  state: ParallelRunState,
+  branch: CompiledWorkflowBranch,
   error: WorkflowRunError,
-): Promise<GraphResult> {
-  const { session, node, scopePrefix, pathKey, parentGraph, deps } = input;
+): Promise<BranchProcessing> {
+  state.results.set(branch.id, { branchId: branch.id, ok: false, error });
+  if (state.input.node.errorMode !== 'fail-fast') {
+    return { kind: 'done' };
+  }
+  await triggerFailFastCancellation(state, branch.id);
+  return { kind: 'failed', branchId: branch.id, error };
+}
+
+async function triggerFailFastCancellation(
+  state: ParallelRunState,
+  branchId: string,
+): Promise<void> {
+  if (state.failFastCancel === undefined) {
+    state.failFastCancel = {
+      branchId,
+      promise: cancelParallelBranches(state, branchId),
+    };
+  }
+  await state.failFastCancel.promise;
+}
+
+async function cancelParallelBranches(
+  state: ParallelRunState,
+  failedBranchId: string,
+): Promise<void> {
+  const { input, branches } = state;
+  const { session, node, scopePrefix, deps } = input;
   for (const branch of branches) {
     if (branch.id === failedBranchId) {
       continue;
@@ -129,20 +188,35 @@ async function failFastBranches(
       ...(deps.canceller === undefined ? {} : { canceller: deps.canceller }),
     });
   }
-  return await failContainer({
-    session,
-    node,
-    pathKey,
-    parentGraph,
-    error,
-  });
 }
 
-async function collectAndSucceed(
-  input: ParallelRunInput,
-  branches: readonly CompiledWorkflowBranch[],
-  results: Map<string, WorkflowBranchResult>,
-): Promise<GraphResult> {
+function partialParallelOutput(
+  state: ParallelRunState,
+  failedBranchId: string,
+): {
+  values: Record<string, unknown>;
+  errors: Array<{ branchId: string; error: WorkflowRunError }>;
+} {
+  const values: Record<string, unknown> = {};
+  const errors: Array<{ branchId: string; error: WorkflowRunError }> = [];
+  for (const branch of state.branches) {
+    const result = state.results.get(branch.id);
+    values[branch.id] = result?.ok === true ? result.output : null;
+    if (result === undefined || result.ok) {
+      continue;
+    }
+    const error =
+      result.error ?? internalError(state.input.node.id, state.input.pathKey, 'branch failed');
+    if (error.code === 'cancelled' && branch.id !== failedBranchId) {
+      continue;
+    }
+    errors.push({ branchId: branch.id, error });
+  }
+  return { values, errors };
+}
+
+async function collectAndSucceed(state: ParallelRunState): Promise<GraphResult> {
+  const { input, branches, results } = state;
   const { session, node, pathKey, parentGraph } = input;
   const collected = collectParallelResults(
     node.errorMode,
@@ -156,6 +230,7 @@ async function collectAndSucceed(
       pathKey,
       parentGraph,
       error: collected.error ?? internalError(node.id, pathKey, 'parallel failed'),
+      output: partialParallelOutput(state, collected.failedBranchId ?? ''),
     });
   }
   return await succeedContainer(session, node, pathKey, collected.output);
@@ -168,6 +243,10 @@ function branchOutcome(
 ): { kind: 'result'; result: WorkflowBranchResult } | { kind: 'run' } {
   const outcome = scopeOutcomeOf(session, prefix);
   if (outcome.status === 'ok') {
+    const handledFailure = directScopeFailureOf(session, prefix);
+    if (handledFailure !== undefined) {
+      return { kind: 'result', result: { branchId, ok: false, error: handledFailure } };
+    }
     return { kind: 'result', result: { branchId, ok: true, output: outcome.output } };
   }
   if (outcome.status === 'failed' || outcome.status === 'indeterminate') {

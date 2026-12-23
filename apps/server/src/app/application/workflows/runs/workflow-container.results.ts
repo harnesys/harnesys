@@ -6,11 +6,12 @@ import {
   type WorkflowItemResult,
   WorkflowSemanticError,
 } from 'harnesys';
+import { cancelActiveUnderPrefix } from './workflow-container.cancel.ts';
 import type { ForeachRunInput } from './workflow-container.runner.ts';
-import { cancelActiveUnderPrefix, failContainer } from './workflow-container.shared.ts';
+import { failContainer } from './workflow-container.shared.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { GraphResult } from './workflow-graph.types.ts';
-import { scopeOutcomeOf } from './workflow-scope-outcome.ts';
+import { directScopeFailureOf, scopeOutcomeOf } from './workflow-scope-outcome.ts';
 
 export function initialItemOutcome(
   session: WorkflowExecutionSession,
@@ -19,6 +20,13 @@ export function initialItemOutcome(
 ): { kind: 'result'; result: WorkflowItemResult } | { kind: 'active' } | { kind: 'new' } {
   const outcome = scopeOutcomeOf(session, prefix);
   if (outcome.status === 'ok') {
+    const handledFailure = directScopeFailureOf(session, prefix);
+    if (handledFailure !== undefined) {
+      return {
+        kind: 'result',
+        result: { index: item.index, key: item.key, ok: false, error: handledFailure },
+      };
+    }
     return {
       kind: 'result',
       result: { index: item.index, key: item.key, ok: true, output: outcome.output },
@@ -103,6 +111,7 @@ export async function failContainerWithError(input: {
   pathKey: string;
   parentGraph: CompiledWorkflowGraph;
   error: WorkflowRunError;
+  output?: unknown;
 }): Promise<GraphResult> {
   return await failContainer({
     session: input.session,
@@ -110,6 +119,7 @@ export async function failContainerWithError(input: {
     pathKey: input.pathKey,
     parentGraph: input.parentGraph,
     error: input.error,
+    ...(input.output === undefined ? {} : { output: input.output }),
   });
 }
 

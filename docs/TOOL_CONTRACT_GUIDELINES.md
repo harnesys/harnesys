@@ -3,7 +3,9 @@
 Rules every agent-facing surface must satisfy, distilled from the AX audits (board `AX Feedback`) and the
 fixes in `docs/AX_AUDIT_2_FIX_PLAN.md`. Applies to tool implementations in `packages/harnesys/src/packs/`,
 their descriptions and pack meta, skill prose under `apps/server/assets/skills/`, and the server
-use-cases/ports they call. Violations are defects, not style.
+use-cases/ports they call. Violations are defects, not style. For research-backed guidance on writing
+tool descriptions, parameter schemas and skills (including trigger/output evals), see
+[SKILL_AND_TOOL_AUTHORING.md](./SKILL_AND_TOOL_AUTHORING.md).
 
 ## Error messages
 

@@ -153,6 +153,7 @@ class RecordingNotifications {
       failed: 0,
       truncated: false,
       orgNotice: input.recipientActorIds.length === 0,
+      notificationIds: input.recipientActorIds.map(() => crypto.randomUUID()),
     };
   }
 }

@@ -6,6 +6,7 @@ import {
   type WorkflowDefinitionStatus,
   type WorkflowExportDocument,
   WorkflowExportDocumentSchema,
+  type WorkflowImportIdMapping,
   type WorkflowVersion,
 } from '@harnesys/contracts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
@@ -18,7 +19,9 @@ import {
 import type { CreateWorkflowVersionRecord } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/definition/workflow-definition.repository.port.ts';
 import {
+  assertValidWorkflowSlug,
   buildWorkflowVersionContent,
+  slugifyWorkflowName,
   type WorkflowVersionContent,
 } from '../../../domain/workflow/definition/workflow-definition.ts';
 import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
@@ -37,6 +40,11 @@ export interface ImportWorkflowRequest {
   body: ImportWorkflowBody;
 }
 
+export interface ImportWorkflowResult {
+  definition: WorkflowDefinition;
+  idMapping: WorkflowImportIdMapping;
+}
+
 @Injectable()
 export class ImportWorkflowUseCase {
   constructor(
@@ -48,13 +56,22 @@ export class ImportWorkflowUseCase {
     private readonly events?: WorkflowDefinitionEventsPort,
   ) {}
 
-  async execute(request: ImportWorkflowRequest): Promise<WorkflowDefinition> {
+  async execute(request: ImportWorkflowRequest): Promise<ImportWorkflowResult> {
     const document = parseDocument(request.body.document);
     const now = new Date().toISOString();
     const actor = await this.actors.resolveUserActorRef(request.orgId, request.principal.userId);
-    const mapped = await this.mapVersions(request, document.versions, actor, now);
-    const requestedSlug = request.body.slug ?? document.definition.slug;
+    const name = request.body.name?.trim() ?? document.definition.name;
+    const requestedSlug = resolveImportSlug(request.body, document, name);
     const existing = await this.repository.findDefinitionBySlug(request.orgId, requestedSlug);
+    const mapped = await this.mapVersions({
+      orgId: request.orgId,
+      versions: document.versions,
+      agentMapping: request.body.agentMapping,
+      actor,
+      now,
+      name,
+      currentWorkflowId: existing?.id,
+    });
     if (existing !== null && request.body.overwrite !== true) {
       throw new WorkflowConflict('slug_conflict', {
         slug: requestedSlug,
@@ -63,7 +80,6 @@ export class ImportWorkflowUseCase {
     }
     const definitionId = existing?.id ?? crypto.randomUUID();
     const createdAt = existing?.createdAt ?? now;
-    const name = request.body.name?.trim() ?? document.definition.name;
     const activeVersionId = pickActiveVersionId(
       document.definition.activeVersionId,
       mapped.idMap,
@@ -105,23 +121,40 @@ export class ImportWorkflowUseCase {
       ...eventVersionIdOf(definition),
       at: now,
     });
-    return definition;
+    return {
+      definition,
+      idMapping: {
+        definitionId: { from: document.definition.id, to: definition.id },
+        versionIds: Object.fromEntries(mapped.idMap),
+      },
+    };
   }
 
-  private async mapVersions(
-    request: ImportWorkflowRequest,
-    versions: readonly WorkflowVersion[],
-    actor: ActorRef | null,
-    now: string,
-  ): Promise<{ versions: CreateWorkflowVersionRecord[]; idMap: Map<string, string> }> {
-    const sorted = [...versions].sort((left, right) => left.versionNumber - right.versionNumber);
+  private async mapVersions(input: {
+    orgId: string;
+    versions: readonly WorkflowVersion[];
+    agentMapping: Record<string, string> | undefined;
+    actor: ActorRef | null;
+    now: string;
+    name: string;
+    currentWorkflowId?: string;
+  }): Promise<{ versions: CreateWorkflowVersionRecord[]; idMap: Map<string, string> }> {
+    const { orgId, actor, now, name, currentWorkflowId } = input;
+    const sorted = [...input.versions].sort(
+      (left, right) => left.versionNumber - right.versionNumber,
+    );
     ensureUniqueVersionNumbers(sorted);
-    const mapping = request.body.agentMapping ?? {};
+    const mapping = input.agentMapping ?? {};
     const records: CreateWorkflowVersionRecord[] = [];
     const idMap = new Map<string, string>();
     for (const version of sorted) {
       const mappedSpec = mapWorkflowSpecAgentIds(version.spec, mapping);
-      const parsedSpec = await assertValidWorkflowSpec(this.validator, mappedSpec);
+      const syncedSpec = { ...mappedSpec, meta: { ...mappedSpec.meta, name } };
+      const parsedSpec = await assertValidWorkflowSpec(this.validator, syncedSpec, {
+        orgId,
+        repository: this.repository,
+        ...(currentWorkflowId === undefined ? {} : { currentWorkflowId }),
+      });
       const content = buildWorkflowVersionContent(parsedSpec);
       const id = crypto.randomUUID();
       idMap.set(version.id, id);
@@ -129,6 +162,20 @@ export class ImportWorkflowUseCase {
     }
     return { versions: records, idMap };
   }
+}
+
+function resolveImportSlug(
+  body: ImportWorkflowBody,
+  document: WorkflowExportDocument,
+  name: string,
+): string {
+  if (body.slug !== undefined) {
+    return assertValidWorkflowSlug(body.slug);
+  }
+  if (body.name !== undefined && name !== document.definition.name) {
+    return assertValidWorkflowSlug(slugifyWorkflowName(name));
+  }
+  return document.definition.slug;
 }
 
 function parseDocument(document: WorkflowExportDocument) {

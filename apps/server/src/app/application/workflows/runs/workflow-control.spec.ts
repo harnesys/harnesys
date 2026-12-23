@@ -32,7 +32,7 @@ function queuedAgent(h: ReturnType<typeof createRuntimeHarness>): void {
 }
 
 describe('workflow control and retry', () => {
-  test('pause stops scheduling, active step finishes, resume completes', async () => {
+  test('pause freezes scheduling and resume finishes the active step', async () => {
     const h = createRuntimeHarness();
     queuedAgent(h);
     h.registerWorkflow(WORKFLOW_ID, agentSpec());
@@ -58,7 +58,7 @@ describe('workflow control and retry', () => {
     );
     await h.tick();
     expect((await h.run(run.id)).status).toBe('paused');
-    expect((await h.step(run.id, 'root/agent:work')).status).toBe('ok');
+    expect((await h.step(run.id, 'root/agent:work')).status).toBe('running');
     const resumed = await h.controlRun.execute({
       orgId: h.orgId,
       runId: run.id,
@@ -67,6 +67,7 @@ describe('workflow control and retry', () => {
     });
     expect(resumed.run.status).toBe('queued');
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
+    expect((await h.step(run.id, 'root/agent:work')).status).toBe('ok');
     expect((await h.run(run.id)).outputs).toEqual({ out: true });
   });
 

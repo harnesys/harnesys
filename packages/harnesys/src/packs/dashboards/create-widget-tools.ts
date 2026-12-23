@@ -93,7 +93,8 @@ export function createWidgetTools(deps: WidgetToolsDeps): ToolDefinition[] {
     }),
     tool('dashboard_widgets_delete', {
       group: 'dashboards',
-      description: 'Delete a widget from a dashboard.',
+      description:
+        'Delete a widget from a dashboard; use dashboard_widgets_update to edit it instead of removing it. Returns { ok, widgetId }.',
       input: {
         type: 'object',
         properties: {

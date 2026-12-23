@@ -88,6 +88,18 @@ export type ListWorkflowRunsResponse = z.infer<typeof ListWorkflowRunsResponseSc
 export const GetWorkflowRunResponseSchema = z.object({
   run: WorkflowRunSchema,
   steps: z.array(WorkflowStepSchema),
+  failedSteps: z
+    .array(
+      z.object({
+        pathKey: z.string().min(1),
+        nodeId: z.string().min(1),
+        nodeType: z.string().min(1),
+        status: z.string().min(1),
+        errorCode: z.string().nullable().optional(),
+        message: z.string().nullable().optional(),
+      }),
+    )
+    .optional(),
   humanTasks: z.array(WorkflowHumanTaskSchema).default([]),
   amendments: z.array(WorkflowAmendmentSchema).default([]),
   artifacts: z.array(WorkflowArtifactSchema).default([]),

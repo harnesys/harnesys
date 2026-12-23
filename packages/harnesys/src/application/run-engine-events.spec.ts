@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { Event } from '../domain/snapshot.ts';
 import { eventToSessionEvent } from './run-engine-events.ts';
+import { needsImmediateJournalFlush } from './run-engine-segment.ts';
 
 function graphEvent(type: string, metadata: Record<string, unknown>): Event {
   return {
@@ -281,5 +282,11 @@ describe('retry events', () => {
       code: 'structured_output_invalid',
       issues: [{ instancePath: '/score', message: 'must be integer' }],
     });
+  });
+
+  test('flushes model.usage immediately so cancellation cannot drop spent usage', () => {
+    expect(needsImmediateJournalFlush({ type: 'model.usage', usage: {} } as never)).toBe(true);
+    expect(needsImmediateJournalFlush({ type: 'model.chunk', text: 'x' } as never)).toBe(false);
+    expect(needsImmediateJournalFlush({ type: 'model.retry' } as never)).toBe(true);
   });
 });

@@ -6,12 +6,49 @@ import type {
 } from '../../../domain/workflow/run/workflow-run.ts';
 import { WORKFLOW_NOTIFICATION_SINK } from '../../../domain/workflow/run/workflow-runtime.tokens.ts';
 import type { WorkflowNotificationSink } from './workflow-notification.sink.ts';
-import { WorkflowRecipientResolver } from './workflow-recipient-resolver.ts';
+import {
+  type UnresolvedNotifyTarget,
+  WorkflowRecipientResolver,
+} from './workflow-recipient-resolver.ts';
 
 export interface WorkflowHumanNotified {
   delivered: number;
   duplicates: number;
   failed: number;
+}
+
+export interface WorkflowNotifyNodeResult {
+  delivered: number;
+  duplicates: number;
+  failed: number;
+  truncated: boolean;
+  orgNotice: boolean;
+  notificationIds: string[];
+  unresolved?: UnresolvedNotifyTarget[];
+}
+
+export class WorkflowNotifyTargetsUnresolvedError extends Error {
+  readonly details: { unresolved: UnresolvedNotifyTarget[] };
+
+  constructor(unresolved: UnresolvedNotifyTarget[]) {
+    super(
+      `notify targets could not be resolved to active users: ${unresolved
+        .map(describeUnresolvedTarget)
+        .join('; ')}. Update the notify node targets or pick an active teammate.`,
+    );
+    this.name = 'WorkflowNotifyTargetsUnresolvedError';
+    this.details = { unresolved };
+  }
+}
+
+function describeUnresolvedTarget(target: UnresolvedNotifyTarget): string {
+  if (target.kind === 'actor') {
+    return `actor ${target.actorId ?? '(missing id)'} (${target.reason})`;
+  }
+  if (target.kind === 'org-role') {
+    return `org-role ${target.role ?? '(missing role)'} (${target.reason})`;
+  }
+  return `${target.kind} (${target.reason})`;
 }
 
 @Injectable()
@@ -59,12 +96,16 @@ export class WorkflowNotificationService {
     title: string;
     text: string;
     targets: readonly WorkflowNotifyTarget[];
-  }): Promise<{ delivered: number; duplicates: number; failed: number }> {
-    const recipients = await this.recipients.resolveNotifyTargets(
+  }): Promise<WorkflowNotifyNodeResult> {
+    const resolved = await this.recipients.resolveNotifyTargets(
       input.run.orgId,
       input.run,
       input.targets,
     );
+    const blocking = resolved.unresolved.filter((entry) => entry.blocking);
+    if (blocking.length > 0) {
+      throw new WorkflowNotifyTargetsUnresolvedError(blocking);
+    }
     const result = await this.sink.notify({
       orgId: input.run.orgId,
       kind: 'workflow',
@@ -76,10 +117,18 @@ export class WorkflowNotificationService {
         { label: 'Run', value: input.run.id },
         { label: 'Step', value: input.pathKey },
       ],
-      recipientActorIds: recipients,
+      recipientActorIds: resolved.actorIds,
       dedupeKey: `workflow-notify:${input.run.id}:${input.pathKey}:${input.attempt}`,
     });
-    return { delivered: result.delivered, duplicates: result.duplicates, failed: result.failed };
+    return {
+      delivered: result.delivered,
+      duplicates: result.duplicates,
+      failed: result.failed,
+      truncated: result.truncated,
+      orgNotice: result.orgNotice,
+      notificationIds: result.notificationIds ?? [],
+      ...(resolved.unresolved.length === 0 ? {} : { unresolved: resolved.unresolved }),
+    };
   }
 
   async notifyRunSettled(input: {

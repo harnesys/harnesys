@@ -42,7 +42,7 @@ export const WORKFLOW_SQL_REQUIREMENTS = {
   claimLease: `UPDATE workflow_runs
     SET lease_owner = :owner, lease_expires_at = :expiresAt, lease_epoch = lease_epoch + 1
     WHERE id = :runId AND org_id = :orgId
-      AND status NOT IN ('completed', 'failed', 'cancelled', 'timeout')
+      AND status NOT IN ('paused', 'completed', 'failed', 'cancelled', 'timeout')
       AND (lease_owner IS NULL OR lease_expires_at IS NULL OR lease_expires_at <= :now)
       AND (:expectedEpoch IS NULL OR lease_epoch = :expectedEpoch)
     RETURNING lease_epoch`,
@@ -67,7 +67,7 @@ export const WORKFLOW_SQL_REQUIREMENTS = {
       AND r.status NOT IN ('completed', 'failed', 'cancelled', 'timeout')`,
   listRecoverable: `SELECT * FROM workflow_runs
     WHERE org_id = :orgId
-      AND status IN ('queued', 'running', 'waiting', 'waiting_capacity', 'paused')
+      AND status IN ('queued', 'running', 'waiting', 'waiting_capacity')
     ORDER BY created_at ASC LIMIT :limit`,
 } as const;
 

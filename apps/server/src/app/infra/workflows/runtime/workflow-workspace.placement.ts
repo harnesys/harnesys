@@ -1,13 +1,20 @@
+import { realpathSync } from 'node:fs';
 import type { WorkflowWorkspaceRef, WorkspaceRef } from '@harnesys/contracts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 import type { WorkflowScriptPlacement } from '../../../domain/workflow/run/workflow-script.port.ts';
+import { issueIdOfWorkflowRun } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import type { WorkflowWorkspaceDeps } from './workflow-workspace.deps.ts';
 import {
   resolveWorkspaceHost,
   resolveWorkspaceRoot,
   unavailablePlacement,
 } from './workflow-workspace.placement-host.ts';
-import { composePath, errorMessage, isDirectory } from './workflow-workspace.util.ts';
+import {
+  errorMessage,
+  isDirectory,
+  isPathInside,
+  resolveCwdWithinRoot,
+} from './workflow-workspace.util.ts';
 
 export type IssueWorkspaceRefResolution =
   | { ok: true; ref: Extract<WorkspaceRef, { kind: 'source' | 'worktree' }> }
@@ -112,11 +119,7 @@ export async function placeWorkflowScript(
   deps: WorkflowWorkspaceDeps,
   input: ScriptPlacementInput,
 ): Promise<WorkflowScriptPlacement> {
-  const workspace = input.workspace;
-  if (workspace === undefined) {
-    const base = deps.layout.ensureOrgWorkspaceSource(input.orgId);
-    return localPlacement(deps, base, input.cwd);
-  }
+  const workspace = input.workspace ?? { kind: 'inherit' };
   if (workspace.kind === 'worktree-per-item') {
     return unavailablePlacement(
       'worktree-per-item script workspace must be resolved by the foreach runner',
@@ -159,15 +162,29 @@ async function placeInheritedScript(
   const threadRef =
     run === undefined ? null : await threadWorkspaceRefOfRun(deps, input.orgId, run);
   if (
-    threadRef === null ||
-    threadRef === undefined ||
-    threadRef.kind === 'inherit' ||
-    threadRef.kind === 'thread'
+    threadRef !== null &&
+    threadRef !== undefined &&
+    threadRef.kind !== 'inherit' &&
+    threadRef.kind !== 'thread'
   ) {
-    const base = deps.layout.ensureOrgWorkspaceSource(input.orgId);
-    return localPlacement(deps, base, input.cwd);
+    return await placeWorkflowScript(deps, { ...input, workspace: threadRef });
   }
-  return await placeWorkflowScript(deps, { ...input, workspace: threadRef });
+  const issueId = input.issueId ?? (run === undefined ? undefined : issueIdOfWorkflowRun(run));
+  if (issueId !== undefined) {
+    const issueRef = await resolveIssueWorkspaceRef(deps, input.orgId, issueId);
+    if (issueRef.ok) {
+      return await placeWorkflowScript(deps, { ...input, workspace: issueRef.ref });
+    }
+  }
+  const defaultSource = await deps.sources.findDefaultSource(input.orgId);
+  if (defaultSource !== null) {
+    return await placeWorkflowScript(deps, {
+      ...input,
+      workspace: { kind: 'source', sourceId: defaultSource.id },
+    });
+  }
+  const base = deps.layout.ensureOrgWorkspaceSource(input.orgId);
+  return localPlacement(base, input.cwd);
 }
 
 async function placeFolderScript(
@@ -180,17 +197,21 @@ async function placeFolderScript(
     const folder = resolved?.kind === 'folder' ? resolved : workspace;
     const hostId = folder.hostId ?? deps.machineConfig.get().id;
     if (hostId === deps.machineConfig.get().id) {
-      return localPlacement(deps, folder.path, input.cwd);
+      return localPlacement(folder.path, input.cwd);
     }
     const nodeError = await assertRemoteNode(deps, input.orgId, hostId);
     if (nodeError !== null) {
       return nodeError;
     }
-    return {
-      kind: 'remote',
-      nodeId: hostId,
-      cwd: composePath(folder.path, input.cwd, true),
-    };
+    const cwd = resolveCwdWithinRoot(folder.path, input.cwd, true);
+    if (!cwd.ok) {
+      return unavailablePlacement(cwd.message, {
+        code: cwd.code,
+        workspaceRoot: cwd.workspaceRoot,
+        cwd: cwd.cwd,
+      });
+    }
+    return { kind: 'remote', nodeId: hostId, cwd: cwd.path };
   } catch (error) {
     return unavailablePlacement(errorMessage(error), { code: 'workspace_unavailable' });
   }
@@ -217,11 +238,18 @@ async function placeSourceOrWorktree(
   if (typeof resolvedRoot !== 'string') {
     return resolvedRoot;
   }
-  const finalCwd = composePath(resolvedRoot, cwd, remote);
   if (remote) {
-    return { kind: 'remote', nodeId: host, cwd: finalCwd };
+    const resolvedCwd = resolveCwdWithinRoot(resolvedRoot, cwd, true);
+    if (!resolvedCwd.ok) {
+      return unavailablePlacement(resolvedCwd.message, {
+        code: resolvedCwd.code,
+        workspaceRoot: resolvedCwd.workspaceRoot,
+        cwd: resolvedCwd.cwd,
+      });
+    }
+    return { kind: 'remote', nodeId: host, cwd: resolvedCwd.path };
   }
-  return localPlacement(deps, finalCwd, undefined);
+  return localPlacement(resolvedRoot, cwd);
 }
 
 async function assertRemoteNode(
@@ -240,18 +268,61 @@ async function assertRemoteNode(
   return null;
 }
 
-function localPlacement(
-  deps: WorkflowWorkspaceDeps,
-  base: string,
-  cwd: string | undefined,
-): WorkflowScriptPlacement {
-  const resolved = composePath(base, cwd, false);
-  if (!isDirectory(resolved)) {
+function localPlacement(base: string, cwd: string | undefined): WorkflowScriptPlacement {
+  if (!isDirectory(base)) {
     return {
       kind: 'unavailable',
-      message: `workspace folder not found on host ${deps.machineConfig.get().id}: ${resolved}`,
-      details: { code: 'workspace_unavailable', path: resolved },
+      message: `workspace folder not found: ${base}`,
+      details: { code: 'workspace_unavailable', path: base },
     };
   }
-  return { kind: 'local', cwd: resolved };
+  const resolved = resolveCwdWithinRoot(base, cwd, false);
+  if (!resolved.ok) {
+    return {
+      kind: 'unavailable',
+      message: resolved.message,
+      details: {
+        code: resolved.code,
+        workspaceRoot: resolved.workspaceRoot,
+        cwd: resolved.cwd,
+      },
+    };
+  }
+  if (!isDirectory(resolved.path)) {
+    return {
+      kind: 'unavailable',
+      message: `cwd not found or not a directory: ${resolved.path}`,
+      details: {
+        code: 'cwd_not_found',
+        path: resolved.path,
+        workspaceRoot: base,
+      },
+    };
+  }
+  try {
+    const realBase = realpathSync(base);
+    const realCwd = realpathSync(resolved.path);
+    if (!isPathInside(realBase, realCwd) || !isDirectory(realCwd)) {
+      return {
+        kind: 'unavailable',
+        message: `cwd escapes the workspace root: ${cwd ?? resolved.path}`,
+        details: {
+          code: 'cwd_outside_workspace',
+          workspaceRoot: realBase,
+          path: realCwd,
+        },
+      };
+    }
+  } catch {
+    return {
+      kind: 'unavailable',
+      message: `cwd not found or not a directory: ${resolved.path}`,
+      details: {
+        code: 'cwd_not_found',
+        path: resolved.path,
+        workspaceRoot: base,
+      },
+    };
+  }
+  return { kind: 'local', cwd: resolved.path };
 }

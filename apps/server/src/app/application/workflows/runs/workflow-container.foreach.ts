@@ -1,5 +1,6 @@
 import type {
   WorkflowForeachNode,
+  WorkflowRunError,
   WorkflowWorkspaceRef,
   WorkflowWorktreePolicy,
   WorkflowWorktreeResult,
@@ -211,4 +212,42 @@ export function collectedForeachResults(
   state: ForeachRunState,
 ) {
   return collectForeachResults(node.errorMode, orderedForeachResults(plan, state.results));
+}
+
+/**
+ * Partial aggregate returned to error-edge consumers when a fail-fast foreach
+ * aborts. Shape matches collect-errors `{ values, errors }`; items that have
+ * not produced an output (failed, cancelled or not started) map to null.
+ */
+export function partialForeachOutput(
+  plan: ForeachExecutionPlan,
+  state: ForeachRunState,
+): {
+  values: unknown[];
+  errors: Array<{ index: number; key?: string; error: WorkflowRunError }>;
+} {
+  const values = plan.items.map((item) => {
+    const result = state.results.get(item.index);
+    return result?.ok === true ? result.output : null;
+  });
+  const errors: Array<{
+    index: number;
+    key?: string;
+    error: WorkflowRunError;
+  }> = [];
+  for (const item of plan.items) {
+    const result = state.results.get(item.index);
+    if (result === undefined || result.ok) {
+      continue;
+    }
+    errors.push({
+      index: item.index,
+      ...(result.key === undefined ? {} : { key: result.key }),
+      error: result.error ?? {
+        code: 'internal_error',
+        message: `foreach item ${item.index} failed without an error`,
+      },
+    });
+  }
+  return { values, errors };
 }

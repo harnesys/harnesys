@@ -23,7 +23,10 @@ export const mcpCapability = definePack<McpCapabilityPorts, Record<string, unkno
       },
       { name: 'mcp_check', description: 'Health-check a configured MCP server.' },
       { name: 'mcp_toggle', description: 'Enable or disable a configured MCP server.' },
-      { name: 'mcp_remove', description: 'Remove an MCP server entry.' },
+      {
+        name: 'mcp_remove',
+        description: 'Remove an MCP server entry from the org config; returns { removed }.',
+      },
     ],
     skills: [],
     hasSettings: false,

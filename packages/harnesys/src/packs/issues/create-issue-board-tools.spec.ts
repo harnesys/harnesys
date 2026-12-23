@@ -171,17 +171,23 @@ describe('board_rule_save preview', () => {
     expect(result.preview).toEqual(preview);
   });
 
-  test('the description names the no-write preview and its fields', () => {
+  test('the description names the no-write preview and the preview parameter carries its fields', () => {
     const tools = createIssueRuleTools({ issues: {} as never, resolveScope: () => scope });
-    const description = toolOf(tools, 'board_rule_save').description;
+    const tool = toolOf(tools, 'board_rule_save');
+    const description = tool.description;
+    const preview = (
+      tool.input as {
+        properties: { preview: { description: string } };
+      }
+    ).properties.preview.description;
     expect(description).toContain('preview=true with issueId');
     expect(description).toContain(
       'evaluates the payload with the real fire engine and writes nothing',
     );
-    expect(description).toContain('finalStatusKey');
-    expect(description).toContain('matchedRuleIds');
-    expect(description).toContain('skippedRules');
     expect(description).toContain('issue-ops skill');
+    expect(preview).toContain('finalStatusKey');
+    expect(preview).toContain('matchedRuleIds');
+    expect(preview).toContain('skippedRules');
   });
 });
 

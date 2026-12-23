@@ -1,6 +1,7 @@
 import {
   type BranchNode,
   DEFAULT_WORKFLOW_LIMITS,
+  WORKFLOW_AGENT_CONCURRENCY_MAX,
   type WorkflowErrorMode,
   type WorkflowForeachNode,
   type WorkflowHandle,
@@ -8,6 +9,7 @@ import {
   type WorkflowRunError,
 } from '@harnesys/contracts';
 import { deriveExpressionContext } from './context.ts';
+import { evaluateCheckedExpression } from './expression-eval.ts';
 import type {
   WorkflowExpressionContext,
   WorkflowExpressionOptions,
@@ -82,7 +84,29 @@ export async function evaluateCondition(
   context: WorkflowExpressionContext,
   options?: WorkflowExpressionOptions,
 ): Promise<boolean> {
-  return Boolean(await port.evaluateExpression(expression, context, options));
+  return Boolean(await evaluateCheckedExpression(port, expression, context, options));
+}
+
+function branchCaseError(node: BranchNode, caseId: string, error: unknown): WorkflowSemanticError {
+  if (error instanceof WorkflowSemanticError) {
+    const existingDetails =
+      typeof error.details === 'object' && error.details !== null && !Array.isArray(error.details)
+        ? (error.details as Record<string, unknown>)
+        : {};
+    return new WorkflowSemanticError({
+      code: error.code,
+      message: `branch "${node.id}" case "${caseId}" condition evaluation failed: ${error.message}`,
+      nodeId: node.id,
+      ...(error.pathKey === undefined ? {} : { pathKey: error.pathKey }),
+      details: { ...existingDetails, branchId: node.id, caseId },
+    });
+  }
+  return new WorkflowSemanticError({
+    code: 'expression_evaluation_failed',
+    message: `branch "${node.id}" case "${caseId}" condition evaluation failed: ${error instanceof Error ? error.message : String(error)}`,
+    nodeId: node.id,
+    details: { branchId: node.id, caseId },
+  });
 }
 
 export async function decideBranch(
@@ -92,7 +116,12 @@ export async function decideBranch(
   options?: WorkflowExpressionOptions,
 ): Promise<BranchDecision> {
   for (const entry of node.cases) {
-    const value = await port.evaluateExpression(entry.when, context, options);
+    let value: unknown;
+    try {
+      value = await evaluateCheckedExpression(port, entry.when, context, options);
+    } catch (error) {
+      throw branchCaseError(node, entry.id, error);
+    }
     if (value) {
       return { handle: `case:${entry.id}`, caseId: entry.id, matched: true, value };
     }
@@ -137,13 +166,21 @@ function resolveConcurrencyValue(
   }
   if (typeof raw !== 'number' || !Number.isFinite(raw)) {
     throw new WorkflowSemanticError({
-      code: 'internal_error',
-      message: `foreach "${node.id}" concurrency must evaluate to a finite number`,
+      code: 'limit_max_concurrent_agents',
+      message: `foreach "${node.id}" concurrency must evaluate to a finite number; got ${String(raw)}`,
       nodeId: node.id,
       details: { kind: 'foreach_concurrency_invalid', value: raw },
     });
   }
   const floored = Math.floor(raw);
+  if (floored < 1 || floored > WORKFLOW_AGENT_CONCURRENCY_MAX) {
+    throw new WorkflowSemanticError({
+      code: 'limit_max_concurrent_agents',
+      message: `foreach "${node.id}" concurrency must be between 1 and ${WORKFLOW_AGENT_CONCURRENCY_MAX}; got ${raw}`,
+      nodeId: node.id,
+      details: { kind: 'foreach_concurrency_out_of_range', value: raw },
+    });
+  }
   return Math.max(limits.agentConcurrencyMin, Math.min(limits.agentConcurrencyMax, floored));
 }
 
@@ -154,13 +191,14 @@ export async function resolveForeachPlan(
   options?: ForeachPlanOptions,
 ): Promise<ForeachExecutionPlan> {
   const limits: WorkflowLimits = { ...DEFAULT_WORKFLOW_LIMITS, ...options?.limits };
-  const evaluated = await port.evaluateExpression(node.items, context, options?.expression);
+  const evaluated = await evaluateCheckedExpression(port, node.items, context, options?.expression);
   if (!Array.isArray(evaluated)) {
+    const actualType = evaluated === null ? 'null' : typeof evaluated;
     throw new WorkflowSemanticError({
-      code: 'internal_error',
-      message: `foreach "${node.id}" items expression must evaluate to an array`,
+      code: 'foreach_items_not_array',
+      message: `foreach "${node.id}" items expression must evaluate to an array, got ${actualType}`,
       nodeId: node.id,
-      details: { kind: 'foreach_items_not_array' },
+      details: { kind: 'foreach_items_not_array', actualType },
     });
   }
   const maxItems = Math.min(node.maxItems, limits.fanoutMaxItems);
@@ -178,6 +216,7 @@ export async function resolveForeachPlan(
     });
   }
   const items: ForeachItem[] = [];
+  const seenKeys = new Map<string, number>();
   for (const [index, value] of evaluated.entries()) {
     let key = String(index);
     if (node.itemKey !== undefined) {
@@ -186,18 +225,34 @@ export async function resolveForeachPlan(
         index,
         items: evaluated,
       });
-      const evaluatedKey = await port.evaluateExpression(
+      const evaluatedKey = await evaluateCheckedExpression(
+        port,
         node.itemKey,
         itemContext,
         options?.expression,
       );
       key = itemKeyText(evaluatedKey, index);
     }
+    const firstIndex = seenKeys.get(key);
+    if (firstIndex !== undefined) {
+      throw new WorkflowSemanticError({
+        code: 'duplicate_item_key',
+        message: `foreach "${node.id}" itemKey produced duplicate key "${key}" for items ${firstIndex} and ${index}`,
+        nodeId: node.id,
+        details: { kind: 'duplicate_item_key', key, firstIndex, index },
+      });
+    }
+    seenKeys.set(key, index);
     items.push({ index, key, value });
   }
   let concurrencyRaw: unknown = node.concurrency;
   if (typeof node.concurrency === 'string') {
-    concurrencyRaw = await port.evaluateExpression(node.concurrency, context, options?.expression);
+    concurrencyRaw = await evaluateCheckedExpression(
+      port,
+      node.concurrency,
+      context,
+      options?.expression,
+    );
   }
   const concurrency = resolveConcurrencyValue(node, concurrencyRaw, items.length, limits);
   return { items, keys: items.map((item) => item.key), concurrency };

@@ -1,5 +1,6 @@
 import type { WorkflowLoopNode } from '@harnesys/contracts';
 import { deriveExpressionContext } from './context.ts';
+import { evaluateCheckedExpression } from './expression-eval.ts';
 import type {
   WorkflowExpressionContext,
   WorkflowExpressionOptions,
@@ -58,7 +59,7 @@ export async function planLoopIteration(input: PlanLoopIterationInput): Promise<
       iteration: input.completedIterations,
     });
     const keepGoing = Boolean(
-      await port.evaluateExpression(node.while, iterationContext, input.options),
+      await evaluateCheckedExpression(port, node.while, iterationContext, input.options),
     );
     if (!keepGoing) {
       return { action: 'done', iteration: input.completedIterations, reason: 'while' };
@@ -84,7 +85,7 @@ export async function decideLoopAfterIteration(
   }
   const iterationContext = deriveExpressionContext(context, { iteration });
   const satisfied = Boolean(
-    await port.evaluateExpression(node.until, iterationContext, input.options),
+    await evaluateCheckedExpression(port, node.until, iterationContext, input.options),
   );
   if (satisfied) {
     return { done: true, reason: 'until' };

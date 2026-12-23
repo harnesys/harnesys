@@ -1,3 +1,4 @@
+import type { WorkflowErrorCode } from '@harnesys/contracts';
 import {
   evaluateExpression,
   evaluateTransform,
@@ -25,25 +26,63 @@ function sandboxOptions(options: WorkflowExpressionOptions | undefined) {
   };
 }
 
-function mapSandboxError(error: unknown, expression: string): never {
-  if (isSandboxError(error)) {
-    const timedOut = error.code === 'timeout';
-    throw new WorkflowSemanticError({
-      code: timedOut ? 'transform_timeout' : 'transform_failed',
-      message:
-        error.code === 'timeout'
-          ? 'workflow expression/transform timed out'
-          : `workflow expression/transform failed (${error.code}): ${error.message}`,
-      details: {
-        sandboxCode: error.code,
-        stage: error.stage,
-        ...(error.path === undefined ? {} : { path: error.path }),
-        ...(error.guestError === undefined ? {} : { guestError: error.guestError }),
-        expression: expression.slice(0, 200),
-      },
-    });
+const DETAIL_SOURCE_LIMIT = 400;
+
+function sourceDetail(source: string): string {
+  if (source.length <= DETAIL_SOURCE_LIMIT) {
+    return source;
   }
-  throw error;
+  return `${source.slice(0, DETAIL_SOURCE_LIMIT)}…[truncated ${source.length - DETAIL_SOURCE_LIMIT} chars]`;
+}
+
+function sandboxErrorCode(
+  sandboxCode: string,
+  kind: 'expression' | 'transform',
+): WorkflowErrorCode {
+  if (kind === 'transform') {
+    return sandboxCode === 'timeout' ? 'transform_timeout' : 'transform_failed';
+  }
+  if (sandboxCode === 'syntax_error') {
+    return 'expression_compile_failed';
+  }
+  return 'expression_evaluation_failed';
+}
+
+function sandboxErrorMessage(
+  sandboxCode: string,
+  detail: string,
+  kind: 'expression' | 'transform',
+): string {
+  if (sandboxCode === 'timeout') {
+    return `workflow ${kind === 'transform' ? 'transform' : 'expression'} timed out`;
+  }
+  if (kind === 'transform') {
+    return `workflow expression/transform failed (${sandboxCode}): ${detail}`;
+  }
+  return `workflow expression failed (${sandboxCode}): ${detail}`;
+}
+
+function mapSandboxError(error: unknown, source: string, kind: 'expression' | 'transform'): never {
+  if (!isSandboxError(error)) {
+    throw error;
+  }
+  const details: Record<string, unknown> = {
+    sandboxCode: error.code,
+    stage: error.stage,
+    expression: sourceDetail(source),
+    sourceChars: source.length,
+  };
+  if (error.path !== undefined) {
+    details.path = error.path;
+  }
+  if (error.guestError !== undefined) {
+    details.guestError = error.guestError;
+  }
+  throw new WorkflowSemanticError({
+    code: sandboxErrorCode(error.code, kind),
+    message: sandboxErrorMessage(error.code, error.message, kind),
+    details,
+  });
 }
 
 const expressionPort: WorkflowExpressionPort = {
@@ -55,7 +94,7 @@ const expressionPort: WorkflowExpressionPort = {
     try {
       return await evaluateExpression(expression, context, sandboxOptions(options));
     } catch (error) {
-      return mapSandboxError(error, expression);
+      return mapSandboxError(error, expression, 'expression');
     }
   },
   async evaluateTransform(
@@ -71,7 +110,7 @@ const expressionPort: WorkflowExpressionPort = {
           : {}),
       });
     } catch (error) {
-      return mapSandboxError(error, source);
+      return mapSandboxError(error, source, 'transform');
     }
   },
 };

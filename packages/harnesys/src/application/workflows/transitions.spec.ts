@@ -166,7 +166,7 @@ describe('foreach planning and result collection', () => {
         port,
         ctx({ files: ['a'], limit: 0 }),
       ),
-    ).resolves.toMatchObject({ concurrency: 1 });
+    ).rejects.toMatchObject({ code: 'limit_max_concurrent_agents' });
 
     await expect(
       resolveForeachPlan(foreachNode({ maxItems: 2 }), port, ctx({ files: [1, 2, 3] })),
@@ -175,8 +175,8 @@ describe('foreach planning and result collection', () => {
     await expect(
       resolveForeachPlan(foreachNode(), port, ctx({ files: 'nope' })),
     ).rejects.toMatchObject({
-      code: 'internal_error',
-      details: { kind: 'foreach_items_not_array' },
+      code: 'foreach_items_not_array',
+      details: { kind: 'foreach_items_not_array', actualType: 'string' },
     });
 
     await expect(

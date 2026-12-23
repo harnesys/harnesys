@@ -19,6 +19,37 @@ function isDirectScopeChild(scopePrefix: string, pathKey: string): boolean {
   return !pathKey.slice(scopePrefix.length + 1).includes('/');
 }
 
+/**
+ * A body graph can still reach an `end` node through an `error` edge after a
+ * step failed. That handled failure must not make the item/branch look clean:
+ * report the first direct failed/indeterminate step under the scope.
+ */
+export function directScopeFailureOf(
+  session: WorkflowExecutionSession,
+  scopePrefix: string,
+): WorkflowRunError | undefined {
+  const steps = session
+    .getStepsUnder(scopePrefix)
+    .filter((step) => isDirectScopeChild(scopePrefix, step.pathKey))
+    .sort(
+      (left, right) =>
+        (left.startedAt ?? '').localeCompare(right.startedAt ?? '') ||
+        left.pathKey.localeCompare(right.pathKey),
+    );
+  const failed = steps.find((step) => step.status === 'failed' || step.status === 'indeterminate');
+  if (failed === undefined) {
+    return undefined;
+  }
+  return (
+    failed.error ?? {
+      code: failed.status === 'indeterminate' ? 'indeterminate' : 'internal_error',
+      message: `step ${failed.pathKey} failed`,
+      nodeId: failed.nodeId,
+      pathKey: failed.pathKey,
+    }
+  );
+}
+
 export function scopeOutcomeOf(
   session: WorkflowExecutionSession,
   scopePrefix: string,

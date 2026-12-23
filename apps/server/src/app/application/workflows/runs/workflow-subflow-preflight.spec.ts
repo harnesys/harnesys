@@ -65,6 +65,26 @@ async function captureError(promise: Promise<unknown>): Promise<unknown> {
 }
 
 describe('workflow subflow preflight expansion', () => {
+  test('launcher does not require confirmation for a deterministic workflow', async () => {
+    const h = createRuntimeHarness();
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      makeSpec({
+        name: 'Deterministic',
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'shape', type: 'transform', code: 'return { ok: true };' },
+          endNode(),
+        ],
+        edges: [edge('start', 'shape'), edge('shape', 'end')],
+      }),
+    );
+    const started = await h.start(WORKFLOW_ID, {}, { confirm: false });
+    await h.driveUntil(async () => (await h.run(started.id)).status === 'completed');
+    expect((await h.run(started.id)).status).toBe('completed');
+  });
+
   test('launcher requires confirmation for nested subflow scripts', async () => {
     const h = createRuntimeHarness();
     h.registerWorkflow(SUBFLOW_ID, childScriptsSpec());

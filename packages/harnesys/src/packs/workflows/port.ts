@@ -1,4 +1,5 @@
 import type {
+  ArchiveWorkflowResponse,
   ControlWorkflowRunBody,
   ControlWorkflowRunResponse,
   CreateWorkflowBody,
@@ -81,7 +82,7 @@ export interface WorkflowsPackPort {
     scope: CapabilityScope,
     workflowId: string,
     archived: boolean,
-  ): Promise<GetWorkflowResponse>;
+  ): Promise<ArchiveWorkflowResponse>;
   /** SR-RUN: create a run (origin/thread supplied by the tool; idempotency honored). */
   startRun(scope: CapabilityScope, body: StartWorkflowRunBody): Promise<StartWorkflowRunResponse>;
   /** SR-RUN: read a run with steps, attempts, human tasks, amendments and artifacts. */

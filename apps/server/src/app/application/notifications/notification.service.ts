@@ -39,6 +39,7 @@ export interface NotificationFanOutResult {
   failed: number;
   truncated: boolean;
   orgNotice: boolean;
+  notificationIds: string[];
 }
 
 @Injectable()
@@ -82,6 +83,7 @@ export class NotificationService {
       failed: 0,
       truncated,
       orgNotice: false,
+      notificationIds: [],
     };
     for (const actorId of selected) {
       const dedupeKey = input.dedupeKey ?? `${input.kind}:${input.sourceId}:${actorId}`;
@@ -156,6 +158,7 @@ export class NotificationService {
     appended: NotificationAppendResult,
     result: NotificationFanOutResult,
   ): void {
+    result.notificationIds.push(appended.record.id);
     if (appended.created) {
       result.delivered += 1;
       this.emit(input.orgId, appended.record);
@@ -191,6 +194,7 @@ export class NotificationService {
       failed: 0,
       truncated,
       orgNotice: true,
+      notificationIds: [],
     };
     if (currentTransactionScope()?.orgId === input.orgId) {
       await this.writeNoticeJoined(input, result);
@@ -256,6 +260,7 @@ export class NotificationService {
     appended: NotificationAppendResult,
     result: NotificationFanOutResult,
   ): void {
+    result.notificationIds.push(appended.record.id);
     if (appended.created) {
       result.delivered = 1;
       this.emit(orgId, appended.record);

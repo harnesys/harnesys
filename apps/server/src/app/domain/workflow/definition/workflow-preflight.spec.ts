@@ -110,8 +110,29 @@ describe('workflow preflight', () => {
     expect(result.costUsd).toEqual({ kind: 'exact', value: 0 });
     expect(result.agents).toEqual([]);
     expect(result.scripts).toEqual([]);
-    expect(result.confirmationRequired).toBe(true);
+    expect(result.confirmationRequired).toBe(false);
     expect(result.limits.maxAgentCalls).toBe(1000);
+  });
+
+  test('deterministic transform workflow does not require confirmation', () => {
+    const spec = WorkflowSpecSchema.parse({
+      meta: { name: 'Transform' },
+      graph: {
+        nodes: [
+          { id: 'start', type: 'start' },
+          { id: 'shape', type: 'transform', code: 'return { ok: true };' },
+          { id: 'done', type: 'end' },
+        ],
+        edges: [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'shape' },
+          { id: 'e2', from: 'shape', fromHandle: 'out', to: 'done' },
+        ],
+      },
+    });
+    const result = buildWorkflowPreflight(spec);
+    expect(result.confirmationRequired).toBe(false);
+    expect(result.agentCalls).toEqual({ kind: 'exact', value: 0 });
+    expect(result.scripts).toEqual([]);
   });
 
   test('agent spec reports exact calls and unknown cost warning', () => {
@@ -148,6 +169,20 @@ describe('workflow preflight', () => {
       files: ['a', 'b', 'c'],
     });
     expect(result.warnings).toContainEqual(
+      expect.objectContaining({
+        code: 'foreach_items_exceed_max',
+        nodeId: 'each',
+        severity: 'error',
+      }),
+    );
+  });
+
+  test('foreach literal array gets an exact count without dynamic fanout warnings', () => {
+    const result = buildWorkflowPreflight(foreachSpec({ items: '[1, 2, 3]', maxItems: 10 }));
+    expect(result.steps).toEqual({ kind: 'exact', value: 12 });
+    expect(result.warnings).toEqual([]);
+    const exceeded = buildWorkflowPreflight(foreachSpec({ items: '[1, 2, 3]', maxItems: 2 }));
+    expect(exceeded.warnings).toContainEqual(
       expect.objectContaining({
         code: 'foreach_items_exceed_max',
         nodeId: 'each',

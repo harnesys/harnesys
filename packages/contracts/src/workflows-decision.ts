@@ -207,6 +207,7 @@ export const DecisionNodeSchema = z
     model: DecisionModelRefSchema.optional(),
     questions: DecisionQuestionsSchema,
   })
+  .strict()
   .superRefine((node, ctx) => {
     const hasBox = Object.values(node.questions).some((question) => question.type === 'box');
     if (!hasBox) {

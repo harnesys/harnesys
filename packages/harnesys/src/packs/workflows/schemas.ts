@@ -12,45 +12,14 @@ import {
   WorkflowPathKeySchema,
 } from '@harnesys/contracts';
 import { z } from 'zod';
-import type { JsonSchema } from '../../domain/json-schema.ts';
+import { MINIMAL_SPEC_EXAMPLE, SPEC_FIELD } from './definition-fields.ts';
+import { packSchema, UUID } from './pack-schema.ts';
 
-const SCHEMA_ID_BASE = 'urn:harnesys:contracts:workflows';
-
-/**
- * Zod's JSON Schema output is wider than the pack's `JsonSchema` (boolean
- * subschemas, `$defs` references, `format: "uuid"` annotations). Every schema
- * is generated from the `@harnesys/contracts` workflow schemas; `$id` keeps
- * `#/$defs/...` refs resolving against this schema. Zod emits `format: "uuid"`
- * alongside its regex pattern; the tool validator's Ajv has no formats plugin
- * and logs unknown-format warnings, so drop the redundant format annotation.
- */
-function stripFormats(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(stripFormats);
-  }
-  if (typeof value !== 'object' || value === null) {
-    return value;
-  }
-  const out: Record<string, unknown> = {};
-  for (const [key, entry] of Object.entries(value)) {
-    if (key === 'format' && typeof entry === 'string') {
-      continue;
-    }
-    out[key] = stripFormats(entry);
-  }
-  return out;
-}
-
-function packSchema(schema: z.ZodType, id: string, description?: string): JsonSchema {
-  const json = stripFormats(z.toJSONSchema(schema, { io: 'input' })) as JsonSchema;
-  return {
-    ...json,
-    $id: `${SCHEMA_ID_BASE}:${id}`,
-    ...(description === undefined ? {} : { description }),
-  };
-}
-
-const UUID = z.string().uuid();
+export {
+  GET_WORKFLOW_INPUT,
+  UPDATE_WORKFLOW_INPUT,
+  UPDATE_WORKFLOW_SPEC_PATCH,
+} from './definition-schemas.ts';
 
 export const WORKFLOW_LIST_SORTS = [
   'updated_desc',
@@ -97,41 +66,24 @@ export const LIST_WORKFLOWS_INPUT = packSchema(
   'List workflow definitions with filters (query, tag, status), sort (default updated_desc), pagination (limit 1..200 default 50, offset default 0) and detail (default false: summary rows without specs).',
 );
 
-export const GET_WORKFLOW_INPUT = packSchema(
-  z.object({
-    workflowId: UUID.describe('Workflow definition id from workflow_list or workflow_create.'),
-    versionId: UUID.optional().describe(
-      'Optional immutable version id; when passed the response also carries that version.',
-    ),
-  }),
-  'workflow-get',
-  'Read one workflow definition; pass versionId to also read one specific immutable version.',
-);
-const MINIMAL_SPEC_EXAMPLE =
-  '{"meta":{"name":"Example"},"graph":{"nodes":[{"id":"start","type":"start"},{"id":"done","type":"end"}],"edges":[{"id":"e1","from":"start","fromHandle":"out","to":"done"}]}}';
-
-const SPEC_FIELD = z
-  .record(z.string(), z.unknown())
-  .describe(
-    `WorkflowSpec as a JSON object (never a JSON string): schemaVersion 1, meta { name }, graph { nodes, edges }, optional inputs/outputs JSON Schema, phases, budget. Minimal valid spec: ${MINIMAL_SPEC_EXAMPLE}. See workflow-authoring skill references/spec-reference.md; validated before writing with issues[] carrying path/nodeId/action.`,
-  );
-
 export const CREATE_WORKFLOW_INPUT = packSchema(
-  CreateWorkflowBodySchema.extend({ spec: SPEC_FIELD }),
+  CreateWorkflowBodySchema.extend({
+    name: CreateWorkflowBodySchema.shape.name.describe('Workflow name (trimmed 1..160 chars).'),
+    slug: CreateWorkflowBodySchema.shape.slug.describe(
+      'Optional URL slug: lowercase a-z, 0-9 and - starting alphanumeric, max 64 chars; derived from name when omitted.',
+    ),
+    description: CreateWorkflowBodySchema.shape.description.describe(
+      'Optional description (max 4000 chars).',
+    ),
+    tags: CreateWorkflowBodySchema.shape.tags.describe(
+      'Optional tags (max 50, each trimmed 1..48 chars).',
+    ),
+    spec: SPEC_FIELD,
+  }),
   'workflow-create',
   'CreateWorkflowBody: name, optional slug/description/tags, and spec (WorkflowSpec schemaVersion 1: meta, inputs/outputs JSON Schema, phases, graph nodes/edges, optional budget).',
 );
 
-export const UPDATE_WORKFLOW_INPUT = packSchema(
-  CreateWorkflowBodySchema.omit({ slug: true, spec: true })
-    .partial()
-    .extend({
-      workflowId: UUID.describe('Workflow definition id to update.'),
-      spec: SPEC_FIELD.optional(),
-    }),
-  'workflow-update',
-  'Update a workflow definition: workflowId plus at least one of name, description, tags or spec. Omitted fields keep their value.',
-);
 export const VALIDATE_WORKFLOW_INPUT = packSchema(
   z.object({
     spec: z
@@ -139,9 +91,12 @@ export const VALIDATE_WORKFLOW_INPUT = packSchema(
       .describe(
         `WorkflowSpec as a JSON object, passed directly under "spec" (do not stringify it and do not wrap arguments in input/arguments): meta { name }, graph { nodes, edges }, optional schemaVersion 1, inputs/outputs JSON Schema, phases, budget. Minimal valid spec: ${MINIMAL_SPEC_EXAMPLE}.`,
       ),
+    workflowId: UUID.optional().describe(
+      'Workflow definition being updated; enables self/cycle checks identical to update/publish (mutual subflow cycles are caught even for a candidate spec, and a direct self-reference is allowed). Omit for create/new spec.',
+    ),
   }),
   'workflow-validate',
-  'Validate a candidate WorkflowSpec object without writing anything. Pass { "spec": { ...WorkflowSpec object... } }; issues[] carry path, code, message, severity, action.',
+  'Validate a candidate WorkflowSpec object without writing anything. Pass { "spec": { ...WorkflowSpec object... }, "workflowId"?: "..." }; workflowId supplies existing-workflow context like update/publish. issues[] carry path, code, message, severity, action.',
 );
 
 export const PUBLISH_WORKFLOW_INPUT = packSchema(
@@ -165,8 +120,34 @@ export const ARCHIVE_WORKFLOW_INPUT = packSchema(
   'Archive (default) or restore a workflow definition.',
 );
 
+const RunWorkflowToolInputSchema = StartWorkflowRunBodySchema.omit({
+  origin: true,
+  originRef: true,
+})
+  .extend({
+    workflowId: StartWorkflowRunBodySchema.shape.workflowId.describe(
+      'Workflow definition id from workflow_list or workflow_get.',
+    ),
+    versionId: StartWorkflowRunBodySchema.shape.versionId.describe(
+      'Optional immutable published version id to pin; omitted runs the active published version (fails version_not_published until workflow_publish).',
+    ),
+    inputs: StartWorkflowRunBodySchema.shape.inputs.describe(
+      'Workflow inputs object; must satisfy the inputSchema from workflow_get (default {}).',
+    ),
+    idempotencyKey: StartWorkflowRunBodySchema.shape.idempotencyKey.describe(
+      'Optional idempotency key (trimmed 1..200 chars): retrying with the same key for the same workflow/version returns the existing run; reuse for another workflow/version fails idempotency_conflict. Pass it when retrying the call.',
+    ),
+    budget: StartWorkflowRunBodySchema.shape.budget.describe(
+      'Optional run budget: maxAgentCalls (1..1000), maxSteps (1..1000000), maxTokens (>=1), maxCostUsd (>=0), deadlineMs (1..2592000000) and onExhaustion ask|error|close (default error).',
+    ),
+    confirm: StartWorkflowRunBodySchema.shape.confirm.describe(
+      'Pass true ONLY after the user explicitly confirmed the preflight plan from confirmation_required; required when confirmationRequired is true or org confirmation policy applies, otherwise rejected with confirmation_required or policy_denied. Never confirm on your own.',
+    ),
+  })
+  .strict();
+
 export const RUN_WORKFLOW_INPUT = packSchema(
-  StartWorkflowRunBodySchema.omit({ origin: true, originRef: true }).strict(),
+  RunWorkflowToolInputSchema,
   'workflow-run',
   'Start a workflow run asynchronously from this thread: workflowId, optional versionId, inputs, budget, idempotencyKey and confirm. Origin and originRef are set by the host to this thread.',
 );
@@ -174,6 +155,7 @@ export const RUN_WORKFLOW_INPUT = packSchema(
 export const WORKFLOW_STATUS_INCLUDES = [
   'run',
   'steps',
+  'failedSteps',
   'humanTasks',
   'amendments',
   'artifacts',
@@ -186,7 +168,9 @@ export const STATUS_WORKFLOW_INPUT = packSchema(
       include: z
         .array(z.enum(WORKFLOW_STATUS_INCLUDES))
         .optional()
-        .describe('Top-level keys to return; omit for the full payload.'),
+        .describe(
+          'Top-level keys to return (run, steps, failedSteps, humanTasks, amendments, artifacts); omit for the full payload.',
+        ),
       stepOffset: z
         .number()
         .int()
@@ -203,7 +187,7 @@ export const STATUS_WORKFLOW_INPUT = packSchema(
     })
     .strict(),
   'workflow-status',
-  'Read one workflow run: run, steps, humanTasks, amendments and artifacts. Optional include projects to selected keys; stepOffset/stepLimit paginate steps and add stepsTotal/stepsCount/stepsOffset/nextStepOffset metadata.',
+  'Read one workflow run: run, steps, failedSteps, humanTasks, amendments and artifacts. Optional include projects to selected keys; stepOffset/stepLimit paginate steps and add stepsTotal/stepsCount/stepsOffset/nextStepOffset metadata.',
 );
 
 export const EVENTS_WORKFLOW_INPUT = packSchema(

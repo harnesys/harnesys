@@ -16,6 +16,21 @@ export async function runStatusOf(
   return row?.status;
 }
 
+export async function threadKindOf(
+  provider: PersistenceProvider,
+  orgId: string,
+  threadId: string,
+): Promise<string | undefined> {
+  const session = await provider.openOrg(orgId);
+  const row = await kyselyExecutorFor(orgId, session)
+    .selectFrom('threads')
+    .select('kind')
+    .where('org_id', '=', orgId)
+    .where('id', '=', threadId)
+    .executeTakeFirst();
+  return row?.kind;
+}
+
 export async function runAgentIdOf(
   provider: PersistenceProvider,
   orgId: string,

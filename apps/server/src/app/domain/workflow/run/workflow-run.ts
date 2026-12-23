@@ -211,8 +211,7 @@ export function isRecoverableRunStatus(status: WorkflowRunStatus): boolean {
     status === 'queued' ||
     status === 'running' ||
     status === 'waiting' ||
-    status === 'waiting_capacity' ||
-    status === 'paused'
+    status === 'waiting_capacity'
   );
 }
 

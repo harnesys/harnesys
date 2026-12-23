@@ -29,7 +29,10 @@ export const dashboardsCapability = definePack<DashboardsPackPorts, Record<strin
         name: 'dashboards_get',
         description: 'Full dashboard detail: widgets, rects, docs and draft/active status.',
       },
-      { name: 'dashboards_update', description: 'Rename a dashboard.' },
+      {
+        name: 'dashboards_update',
+        description: 'Rename a dashboard (1-120 chars); returns { ok, dashboardId }.',
+      },
       {
         name: 'dashboards_delete',
         description: 'Delete a dashboard and all its widgets. Destructive.',
@@ -62,7 +65,10 @@ export const dashboardsCapability = definePack<DashboardsPackPorts, Record<strin
         description:
           'Update a widget rect and/or doc; a doc change to an agent-created widget returns to draft.',
       },
-      { name: 'dashboard_widgets_delete', description: 'Delete a widget.' },
+      {
+        name: 'dashboard_widgets_delete',
+        description: 'Delete a widget from a dashboard; returns { ok, widgetId }.',
+      },
       {
         name: 'dashboard_widgets_move',
         description: 'Batch-move widgets on the 8 px pixel grid (items of widgetId + rect).',

@@ -217,7 +217,6 @@ function isActiveForCoordinator(run: WorkflowRunRecord): boolean {
     run.status === 'queued' ||
     run.status === 'running' ||
     run.status === 'waiting' ||
-    run.status === 'waiting_capacity' ||
-    run.status === 'paused'
+    run.status === 'waiting_capacity'
   );
 }

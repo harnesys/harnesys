@@ -154,9 +154,10 @@ describe('issue_verdict tool', () => {
     expect(trigger?.properties?.noVerdict).toEqual({
       type: 'boolean',
       description:
-        'run_settled and script_settled: fire only when the settled run or script recorded no verdict. Excludes verdicts.',
+        'run_settled, script_settled and workflow_settled: fire only when the settled run or script recorded no verdict, or the settled workflow recorded none. Excludes verdicts.',
     });
-    expect(save.description).toContain('verdicts or noVerdict filter (mutually exclusive)');
+    expect(trigger?.properties?.verdicts?.description).toContain('Excludes noVerdict');
+    expect(trigger?.properties?.noVerdict?.description).toContain('Excludes verdicts');
     expect(save.description).toContain('script_settled');
   });
 });

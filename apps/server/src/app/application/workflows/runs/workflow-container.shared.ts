@@ -5,49 +5,16 @@ import {
   type WorkflowExpressionContext,
 } from 'harnesys';
 import type { WorkflowStepRecord } from '../../../domain/workflow/run/workflow-run.ts';
-import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
+import {
+  attachPartialToError,
+  containerHandleOf,
+  ensureContainerRunStarted,
+  settleContainerAttempt,
+  startContainerAttempt,
+} from './workflow-container.attempts.ts';
 import { containerInputHash } from './workflow-container-plan.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { GraphResult } from './workflow-graph.types.ts';
-
-export function containerHandleOf(node: WorkflowNode, output: unknown): WorkflowHandle {
-  if (node.type === 'foreach') {
-    if (Array.isArray(output) && output.length === 0) {
-      return 'empty';
-    }
-    if (
-      output !== null &&
-      typeof output === 'object' &&
-      Array.isArray((output as { values?: unknown }).values) &&
-      (output as { values: unknown[] }).values.length === 0
-    ) {
-      return 'empty';
-    }
-    return 'done';
-  }
-  if (node.type === 'loop') {
-    return output !== null &&
-      typeof output === 'object' &&
-      (output as { exhausted?: unknown }).exhausted === true
-      ? 'exhausted'
-      : 'done';
-  }
-  return 'done';
-}
-
-export async function ensureContainerRunStarted(session: WorkflowExecutionSession): Promise<void> {
-  if (session.run.startedAt === null) {
-    const nowIso = session.nowIso();
-    await session.updateRun({ status: 'running', startedAt: nowIso, waitingReason: null });
-    await session.record('run.started', { startedAt: nowIso });
-    session.emitRun('started');
-    return;
-  }
-  if (session.run.status !== 'running' && session.run.status !== 'paused') {
-    await session.updateRun({ status: 'running', waitingReason: null });
-    session.emitRun('updated');
-  }
-}
 
 export type PreparedContainer =
   | { kind: 'reuse'; output: unknown; handle: WorkflowHandle }
@@ -146,7 +113,13 @@ async function beginContainerStep(input: {
       settledAt: null,
       startedAt: existing.startedAt ?? nowIso,
     });
-    return updated ?? existing;
+    return await startContainerAttempt({
+      session,
+      step: updated ?? existing,
+      node,
+      pathKey,
+      nowIso,
+    });
   }
   const step = await session.insertStep({
     id: session.newId(),
@@ -168,8 +141,9 @@ async function beginContainerStep(input: {
   await incrementContainerUsage(session);
   await session.record('step.queued', { pathKey, nodeId: node.id, nodeType: node.type });
   await session.record('step.started', { pathKey, nodeId: node.id, nodeType: node.type });
+  const started = await startContainerAttempt({ session, step, node, pathKey, nowIso });
   session.emitRun('updated');
-  return step;
+  return started;
 }
 
 export async function prepareContainer(input: {
@@ -216,12 +190,28 @@ export async function succeedContainer(
 ): Promise<GraphResult> {
   const handle = containerHandleOf(node, output);
   const nowIso = session.nowIso();
+  const settledAttempt = await settleContainerAttempt({
+    session,
+    pathKey,
+    status: 'ok',
+    error: null,
+    nowIso,
+  });
   const updated = await session.updateStep(pathKey, {
     status: 'ok',
     output,
     error: null,
     settledAt: nowIso,
   });
+  if (settledAttempt !== undefined) {
+    await session.record('attempt.succeeded', {
+      pathKey,
+      attempt: settledAttempt.attempt,
+      durationMs: settledAttempt.durationMs,
+      nodeId: node.id,
+      container: true,
+    });
+  }
   await session.record('step.succeeded', {
     pathKey,
     nodeId: node.id,
@@ -239,35 +229,74 @@ export async function failContainer(input: {
   pathKey: string;
   parentGraph: CompiledWorkflowGraph;
   error: WorkflowRunError;
+  /** Partial `{ values, errors }` aggregate preserved for error-edge consumers. */
+  output?: unknown;
 }): Promise<GraphResult> {
-  const { session, node, pathKey, error } = input;
+  const { session, node, pathKey } = input;
   const nowIso = session.nowIso();
   const handle = containerErrorHandle(input.parentGraph, node);
+  const error =
+    input.output === undefined ? input.error : attachPartialToError(input.error, input.output);
+  const outputPatch = input.output === undefined ? {} : { output: input.output };
   if (error.code === 'indeterminate') {
+    await settleContainerAttempt({
+      session,
+      pathKey,
+      status: 'indeterminate',
+      error,
+      nowIso,
+    });
     await session.updateStep(pathKey, {
       status: 'indeterminate',
       error,
       settledAt: nowIso,
+      ...outputPatch,
     });
     await session.record('step.indeterminate', { pathKey, nodeId: node.id, error });
     session.emitRun('updated');
     return { kind: 'indeterminate', error };
   }
   if (error.code === 'cancelled') {
+    await settleContainerAttempt({
+      session,
+      pathKey,
+      status: 'cancelled',
+      error,
+      nowIso,
+    });
     await session.updateStep(pathKey, {
       status: 'cancelled',
       error,
       settledAt: nowIso,
+      ...outputPatch,
     });
     await session.record('step.cancelled', { pathKey, nodeId: node.id, error });
     session.emitRun('updated');
     return { kind: 'cancelled', error };
   }
+  const settledAttempt = await settleContainerAttempt({
+    session,
+    pathKey,
+    status: 'failed',
+    error,
+    nowIso,
+  });
   await session.updateStep(pathKey, {
     status: 'failed',
     error,
     settledAt: nowIso,
+    ...outputPatch,
   });
+  if (settledAttempt !== undefined) {
+    await session.record('attempt.failed', {
+      pathKey,
+      attempt: settledAttempt.attempt,
+      durationMs: settledAttempt.durationMs,
+      error,
+      nodeId: node.id,
+      container: true,
+    });
+  }
   await session.record('step.failed', { pathKey, nodeId: node.id, handle, error });
   session.emitRun('updated');
   return {
@@ -287,50 +316,7 @@ function containerErrorHandle(
 }
 
 async function incrementContainerUsage(session: WorkflowExecutionSession): Promise<void> {
-  const current = session.run.usage;
-  await session.updateRun({
-    usage: { ...current, steps: current.steps + 1 },
-  });
-}
-
-export async function cancelActiveUnderPrefix(input: {
-  session: WorkflowExecutionSession;
-  prefix: string;
-  reason: string;
-  canceller?: WorkflowRunCanceller;
-}): Promise<void> {
-  const { session, prefix, reason, canceller } = input;
-  const steps = session.getStepsUnder(prefix);
-  for (const step of steps) {
-    if (
-      step.status !== 'running' &&
-      step.status !== 'waiting' &&
-      step.status !== 'waiting_capacity' &&
-      step.status !== 'queued'
-    ) {
-      continue;
-    }
-    if (canceller !== undefined) {
-      await canceller.cancelStepAttempts(session.run, step, reason);
-    }
-    const updated = await session.updateStep(step.pathKey, {
-      status: 'cancelled',
-      settledAt: session.nowIso(),
-      error: {
-        code: 'cancelled',
-        message: reason,
-        pathKey: step.pathKey,
-      },
-    });
-    await session.record('step.cancelled', {
-      pathKey: step.pathKey,
-      nodeId: step.nodeId,
-      reason,
-    });
-    if (updated !== undefined) {
-      session.emitRun('updated');
-    }
-  }
+  await session.incrementRunUsage({ steps: 1 });
 }
 
 export {

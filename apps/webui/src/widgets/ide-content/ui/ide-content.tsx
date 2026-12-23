@@ -144,6 +144,7 @@ function ThreadTabContent({ tab, threadId }: { tab: IdeTab; threadId: string }) 
                 <ThreadPanel threadId={thread.id} agent={agent ?? null} active />
               </div>
             </div>
+            <HitlPrompt threadId={thread.id} />
             <ChatComposer key={thread.id} thread={thread} agent={agent ?? null} />
           </div>
         </div>

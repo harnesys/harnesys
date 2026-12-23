@@ -70,7 +70,8 @@ export function createDashboardTools(deps: DashboardToolsDeps): ToolDefinition[]
     }),
     tool('dashboards_update', {
       group: 'dashboards',
-      description: 'Rename a dashboard.',
+      description:
+        'Rename an existing dashboard (name 1..120 chars); use dashboard_widgets_* to edit widgets and dashboards_delete to remove it. Returns { ok, dashboardId }.',
       input: {
         type: 'object',
         properties: {

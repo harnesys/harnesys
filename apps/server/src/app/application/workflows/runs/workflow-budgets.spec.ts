@@ -99,6 +99,32 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
     expect(settled.stopReason).toBe('budget-exhausted');
   });
 
+  test('run exposes graph budget and launch override', async () => {
+    const h = createRuntimeHarness();
+    const spec = makeSpec({
+      inputs: { type: 'object' },
+      budget: { maxSteps: 5, onExhaustion: 'error' },
+      nodes: [startNode(), endNode()],
+      edges: [edge('start', 'end')],
+    });
+    h.registerWorkflow(WORKFLOW_ID, spec);
+    const run = await h.start(WORKFLOW_ID, {});
+    expect(run.budget).toEqual({ maxSteps: 5, onExhaustion: 'error' });
+    expect((await h.getRun.execute({ orgId: h.orgId, runId: run.id })).run.budget).toEqual({
+      maxSteps: 5,
+      onExhaustion: 'error',
+    });
+    const overridden = await h.start(
+      WORKFLOW_ID,
+      {},
+      { budget: { maxSteps: 2, onExhaustion: 'close' } },
+    );
+    expect((await h.getRun.execute({ orgId: h.orgId, runId: overridden.id })).run.budget).toEqual({
+      maxSteps: 2,
+      onExhaustion: 'close',
+    });
+  });
+
   test('foreach enforces maxItems with limit_max_items', async () => {
     const h = createRuntimeHarness();
     const body = makeSpec({

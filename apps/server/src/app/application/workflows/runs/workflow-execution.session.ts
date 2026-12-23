@@ -1,6 +1,5 @@
 import type { WorkflowEventType, WorkflowSpec, WorkflowWorktreeResult } from '@harnesys/contracts';
 import {
-  type CompiledWorkflowGraph,
   type CompiledWorkflowPlan,
   createExpressionContext,
   type WorkflowExpressionContext,
@@ -20,6 +19,9 @@ import type { WorkflowRuntimeSettings } from '../../../domain/workflow/run/workf
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 import { toExpressionContextValue } from './workflow-execution.context.ts';
+import { ancestorPrefixes, isVisible } from './workflow-execution.scope.ts';
+
+export { findCompiledGraphNode, graphPrefixOf } from './workflow-execution.scope.ts';
 
 export class WorkflowLeaseLostError extends Error {
   constructor(runId: string) {
@@ -32,6 +34,8 @@ export class WorkflowExecutionSession {
   private readonly stepCache = new Map<string, WorkflowStepRecord>();
   private readonly attemptCache = new Map<string, WorkflowAttemptRecord[]>();
   private readonly itemWorktrees = new Map<string, WorkflowWorktreeResult>();
+  private mutationTail: Promise<void> = Promise.resolve();
+  private agentStartTail: Promise<void> = Promise.resolve();
 
   constructor(
     public run: WorkflowRunRecord,
@@ -81,21 +85,51 @@ export class WorkflowExecutionSession {
     );
   }
 
+  /**
+   * Serializes session mutations so concurrent parallel branches cannot lose
+   * read-modify-write updates (usage counters) or interleave repository writes.
+   */
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.mutationTail.then(task, task);
+    this.mutationTail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  /**
+   * Serializes admission + step/attempt start of agent leaves so concurrent
+   * parallel branches cannot both pass the run/org concurrency capacity check.
+   */
+  async withAgentStartLock<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.agentStartTail.then(task, task);
+    this.agentStartTail = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
   async insertStep(step: WorkflowStepRecord): Promise<WorkflowStepRecord> {
-    const inserted = await this.steps.insert(step, this.run.orgId);
-    this.stepCache.set(inserted.pathKey, inserted);
-    return inserted;
+    return await this.enqueue(async () => {
+      const inserted = await this.steps.insert(step, this.run.orgId);
+      this.stepCache.set(inserted.pathKey, inserted);
+      return inserted;
+    });
   }
 
   async updateStep(
     pathKey: string,
     patch: WorkflowStepPatch,
   ): Promise<WorkflowStepRecord | undefined> {
-    const updated = await this.steps.update(this.run.id, pathKey, patch, this.run.orgId);
-    if (updated !== undefined) {
-      this.stepCache.set(pathKey, updated);
-    }
-    return updated;
+    return await this.enqueue(async () => {
+      const updated = await this.steps.update(this.run.id, pathKey, patch, this.run.orgId);
+      if (updated !== undefined) {
+        this.stepCache.set(pathKey, updated);
+      }
+      return updated;
+    });
   }
 
   async listAttempts(step: WorkflowStepRecord): Promise<WorkflowAttemptRecord[]> {
@@ -109,13 +143,15 @@ export class WorkflowExecutionSession {
   }
 
   async insertAttempt(attempt: WorkflowAttemptRecord): Promise<WorkflowAttemptRecord> {
-    const inserted = await this.steps.insertAttempt(attempt, this.run.orgId);
-    const step = [...this.stepCache.values()].find((entry) => entry.id === attempt.stepId);
-    if (step !== undefined) {
-      const rows = await this.steps.listAttempts(step.id, this.run.orgId);
-      this.attemptCache.set(step.pathKey, rows);
-    }
-    return inserted;
+    return await this.enqueue(async () => {
+      const inserted = await this.steps.insertAttempt(attempt, this.run.orgId);
+      const step = [...this.stepCache.values()].find((entry) => entry.id === attempt.stepId);
+      if (step !== undefined) {
+        const rows = await this.steps.listAttempts(step.id, this.run.orgId);
+        this.attemptCache.set(step.pathKey, rows);
+      }
+      return inserted;
+    });
   }
 
   async updateAttempt(
@@ -123,13 +159,15 @@ export class WorkflowExecutionSession {
     attempt: number,
     patch: WorkflowAttemptPatch,
   ): Promise<WorkflowAttemptRecord | undefined> {
-    const updated = await this.steps.updateAttempt(step.id, attempt, patch, this.run.orgId);
-    const rows = await this.steps.listAttempts(step.id, this.run.orgId);
-    this.attemptCache.set(step.pathKey, rows);
-    return updated;
+    return await this.enqueue(async () => {
+      const updated = await this.steps.updateAttempt(step.id, attempt, patch, this.run.orgId);
+      const rows = await this.steps.listAttempts(step.id, this.run.orgId);
+      this.attemptCache.set(step.pathKey, rows);
+      return updated;
+    });
   }
 
-  async updateRun(patch: WorkflowRunPatch): Promise<WorkflowRunRecord> {
+  private async applyRunUpdate(patch: WorkflowRunPatch): Promise<WorkflowRunRecord> {
     const updated =
       this.lease === undefined
         ? await this.runs.update(this.run.orgId, this.run.id, patch)
@@ -151,8 +189,52 @@ export class WorkflowExecutionSession {
     return this.run;
   }
 
+  async updateRun(patch: WorkflowRunPatch): Promise<WorkflowRunRecord> {
+    return await this.enqueue(() => this.applyRunUpdate(patch));
+  }
+
+  async incrementRunUsage(delta: {
+    usd?: number;
+    tokens?: number;
+    steps?: number;
+    agentCalls?: number;
+    cacheReadTokens?: number;
+    cacheWriteTokens?: number;
+  }): Promise<WorkflowRunRecord> {
+    return await this.enqueue(async () => {
+      const current = this.run.usage;
+      return await this.applyRunUpdate({
+        usage: {
+          usd: current.usd + (delta.usd ?? 0),
+          tokens: current.tokens + (delta.tokens ?? 0),
+          steps: current.steps + (delta.steps ?? 0),
+          agentCalls: current.agentCalls + (delta.agentCalls ?? 0),
+          cacheReadTokens: current.cacheReadTokens + (delta.cacheReadTokens ?? 0),
+          cacheWriteTokens: current.cacheWriteTokens + (delta.cacheWriteTokens ?? 0),
+        },
+      });
+    });
+  }
+
+  async ensureRunStarted(): Promise<'started' | 'updated' | undefined> {
+    return await this.enqueue(async () => {
+      if (this.run.startedAt === null) {
+        const nowIso = this.nowIso();
+        await this.applyRunUpdate({ status: 'running', startedAt: nowIso, waitingReason: null });
+        return 'started';
+      }
+      if (this.run.status !== 'running' && this.run.status !== 'paused') {
+        await this.applyRunUpdate({ status: 'running', waitingReason: null });
+        return 'updated';
+      }
+      return undefined;
+    });
+  }
+
   async record(type: WorkflowEventType, payload: unknown): Promise<void> {
-    await this.events.record(this.run.id, type, payload, this.run.orgId);
+    await this.enqueue(async () => {
+      await this.events.record(this.run.id, type, payload, this.run.orgId);
+    });
   }
 
   emitRun(action: 'started' | 'updated' | 'settled', humanTaskId?: string): void {
@@ -256,52 +338,4 @@ export class WorkflowExecutionSession {
     }
     return undefined;
   }
-}
-
-export function graphPrefixOf(prefix: string): string {
-  return prefix;
-}
-
-export function findCompiledGraphNode(graph: CompiledWorkflowGraph, nodeId: string) {
-  return graph.nodes[nodeId];
-}
-
-function ancestorPrefixes(scopePrefix: string): string[] {
-  if (scopePrefix === 'root') {
-    return ['root'];
-  }
-  const segments = scopePrefix.split('/');
-  const prefixes: string[] = [];
-  for (let index = 1; index <= segments.length; index += 1) {
-    prefixes.push(segments.slice(0, index).join('/'));
-  }
-  return prefixes;
-}
-
-function isScopeInstanceSegment(segment: string): boolean {
-  return /\[[0-9]+\]$/.test(segment) || segment.startsWith('branch:');
-}
-
-function isVisible(stepPath: string, scopePrefix: string, allowed: string[]): boolean {
-  if (stepPath === scopePrefix) {
-    return true;
-  }
-  if (stepPath.startsWith(`${scopePrefix}/`)) {
-    return true;
-  }
-  let best = '';
-  for (const prefix of allowed) {
-    if (stepPath.startsWith(`${prefix}/`) && prefix.length > best.length) {
-      best = prefix;
-    }
-  }
-  if (best.length === 0) {
-    return false;
-  }
-  const remainder = stepPath.slice(best.length + 1);
-  if (remainder.length === 0) {
-    return true;
-  }
-  const first = remainder.split('/')[0] ?? '';
-  return !isScopeInstanceSegment(first);
 }

@@ -205,7 +205,8 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
       },
       {
         name: 'hosts_list',
-        description: 'List registered SSH hosts and fleet-node flags; use names as ssh targets.',
+        description:
+          'List registered SSH hosts and fleet-node flags (returns { hosts }); use names as ssh targets.',
       },
       {
         name: 'port_forward',

@@ -55,6 +55,7 @@ export class ControlWorkflowRunUseCase {
         result = await this.resume(run, input.body.reason);
         break;
       case 'stop':
+        this.assertNotTerminal(run, 'stop');
         result = await this.canceller.cancelRun({
           orgId: input.orgId,
           runId: run.id,
@@ -63,6 +64,7 @@ export class ControlWorkflowRunUseCase {
         });
         break;
       case 'cancel':
+        this.assertNotTerminal(run, 'cancel');
         result = await this.canceller.cancelRun({
           orgId: input.orgId,
           runId: run.id,
@@ -84,6 +86,15 @@ export class ControlWorkflowRunUseCase {
     return { run: toWorkflowRunPublic(result) };
   }
 
+  private assertNotTerminal(run: WorkflowRunRecord, action: string): void {
+    if (isTerminalRun(run)) {
+      throw new WorkflowRunIllegalStateException(
+        `cannot ${action} workflow run in terminal status ${run.status}`,
+        { runId: run.id, status: run.status },
+      );
+    }
+  }
+
   private async pause(run: WorkflowRunRecord, reason?: string) {
     if (isTerminalRun(run)) {
       throw new WorkflowRunIllegalStateException(
@@ -96,7 +107,7 @@ export class ControlWorkflowRunUseCase {
     }
     const updated = await this.runs.update(run.orgId, run.id, {
       status: 'paused',
-      waitingReason: null,
+      // Preserve waitingReason: a paused waiting run still shows why it was waiting.
     });
     if (updated === undefined) {
       throw new WorkflowRunNotFoundException(run.id);
@@ -120,7 +131,8 @@ export class ControlWorkflowRunUseCase {
     }
     const updated = await this.runs.update(run.orgId, run.id, {
       status: 'queued',
-      waitingReason: null,
+      // Preserve waitingReason so a resumed waiting run keeps its reason and
+      // the first post-resume tick restores/continues the same wait.
     });
     if (updated === undefined) {
       throw new WorkflowRunNotFoundException(run.id);

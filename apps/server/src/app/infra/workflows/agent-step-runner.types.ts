@@ -67,67 +67,53 @@ export interface WorkflowAgentStepError {
   details?: Record<string, unknown>;
 }
 
+export interface WorkflowAgentStepStateBase {
+  threadId: string;
+  runId: string;
+  usage: WorkflowAgentStepUsage;
+  /** ISO timestamp when the child run was first started, if known. */
+  startedAt?: string;
+  /** ISO timestamp when the child run reached a terminal state, if known. */
+  completedAt?: string;
+}
+
 export type WorkflowAgentStepState =
-  | {
+  | (WorkflowAgentStepStateBase & {
       status: 'completed';
-      threadId: string;
-      runId: string;
       output: unknown;
       structured?: unknown;
       text?: string;
-      usage: WorkflowAgentStepUsage;
-    }
-  | {
+    })
+  | (WorkflowAgentStepStateBase & {
       status: 'failed';
-      threadId: string;
-      runId: string;
       error: WorkflowAgentStepError;
-      usage: WorkflowAgentStepUsage;
-    }
-  | {
+    })
+  | (WorkflowAgentStepStateBase & {
       status: 'cancelled';
-      threadId: string;
-      runId: string;
       reason?: string;
-      usage: WorkflowAgentStepUsage;
-    }
-  | {
+    })
+  | (WorkflowAgentStepStateBase & {
       status: 'needs_input';
-      threadId: string;
-      runId: string;
       interrupt: WorkflowAgentStepInterrupt;
-      usage: WorkflowAgentStepUsage;
-    }
-  | {
+    })
+  | (WorkflowAgentStepStateBase & {
       status: 'waiting';
-      threadId: string;
-      runId: string;
       wakeKey?: string;
       fireAt?: number;
-      usage: WorkflowAgentStepUsage;
-    }
-  | {
+    })
+  | (WorkflowAgentStepStateBase & {
       status: 'queued' | 'running';
-      threadId: string;
-      runId: string;
       waitingForProfileId?: string;
-      usage: WorkflowAgentStepUsage;
-    }
-  | {
+    })
+  | (WorkflowAgentStepStateBase & {
       status: 'deferred';
-      threadId: string;
-      runId: string;
       code: string;
       reason: string;
       details?: Record<string, unknown>;
-      usage: WorkflowAgentStepUsage;
-    }
-  | {
+    })
+  | (WorkflowAgentStepStateBase & {
       status: 'unknown';
-      threadId: string;
-      runId: string;
-      usage: WorkflowAgentStepUsage;
-    };
+    });
 
 export interface WorkflowAgentStepStartOutcome {
   /** Deterministic hidden thread and run ids for this attempt. */

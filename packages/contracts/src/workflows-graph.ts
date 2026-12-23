@@ -103,61 +103,69 @@ export interface WorkflowLoopNode extends WorkflowNodeBaseFields {
   errorMode: z.infer<typeof WorkflowErrorModeSchema>;
 }
 
-export const WorkflowEdgeSchema: z.ZodType<WorkflowEdge> = z.object({
-  id: z.string().min(1).max(128),
-  from: WorkflowNodeIdSchema,
-  fromHandle: WorkflowHandleSchema,
-  to: WorkflowNodeIdSchema,
-  label: z.string().trim().min(1).max(160).optional(),
-});
+export const WorkflowEdgeSchema: z.ZodType<WorkflowEdge> = z
+  .object({
+    id: z.string().min(1).max(128),
+    from: WorkflowNodeIdSchema,
+    fromHandle: WorkflowHandleSchema,
+    to: WorkflowNodeIdSchema,
+    label: z.string().trim().min(1).max(160).optional(),
+  })
+  .strict();
 
-export const WorkflowParallelBranchSchema: z.ZodType<WorkflowParallelBranch> = z.object({
-  id: WorkflowNodeIdSchema,
-  label: z.string().trim().min(1).max(160).optional(),
-  graph: z.lazy(() => WorkflowGraphSchema),
-});
+export const WorkflowParallelBranchSchema: z.ZodType<WorkflowParallelBranch> = z
+  .object({
+    id: WorkflowNodeIdSchema,
+    label: z.string().trim().min(1).max(160).optional(),
+    graph: z.lazy(() => WorkflowGraphSchema),
+  })
+  .strict();
 
-export const WorkflowParallelNodeSchema: z.ZodType<WorkflowParallelNode> = z.object({
-  id: WorkflowNodeIdSchema,
-  phase: WorkflowPhaseIdSchema.optional(),
-  label: z.string().trim().min(1).max(160).optional(),
-  retry: WorkflowRetrySchema.optional(),
-  timeoutMs: z.number().int().min(1).optional(),
-  onError: z.enum(['fail', 'error-edge']).optional(),
-  worktreePolicy: WorkflowWorktreePolicySchema.optional(),
-  type: z.literal('parallel'),
-  branches: z.array(WorkflowParallelBranchSchema).min(1).max(WORKFLOW_MAX_PARALLEL_BRANCHES),
-  errorMode: WorkflowErrorModeSchema.default('fail-fast'),
-});
+export const WorkflowParallelNodeSchema: z.ZodType<WorkflowParallelNode> = z
+  .object({
+    id: WorkflowNodeIdSchema,
+    phase: WorkflowPhaseIdSchema.optional(),
+    label: z.string().trim().min(1).max(160).optional(),
+    retry: WorkflowRetrySchema.optional(),
+    timeoutMs: z.number().int().min(1).optional(),
+    onError: z.enum(['fail', 'error-edge']).optional(),
+    worktreePolicy: WorkflowWorktreePolicySchema.optional(),
+    type: z.literal('parallel'),
+    branches: z.array(WorkflowParallelBranchSchema).min(1).max(WORKFLOW_MAX_PARALLEL_BRANCHES),
+    errorMode: WorkflowErrorModeSchema.default('fail-fast'),
+  })
+  .strict();
 
-export const WorkflowForeachNodeSchema: z.ZodType<WorkflowForeachNode> = z.object({
-  id: WorkflowNodeIdSchema,
-  phase: WorkflowPhaseIdSchema.optional(),
-  label: z.string().trim().min(1).max(160).optional(),
-  retry: WorkflowRetrySchema.optional(),
-  timeoutMs: z.number().int().min(1).optional(),
-  onError: z.enum(['fail', 'error-edge']).optional(),
-  worktreePolicy: WorkflowWorktreePolicySchema.optional(),
-  type: z.literal('foreach'),
-  items: z.string().trim().min(1).max(4000),
-  itemKey: z.string().trim().min(1).max(4000).optional(),
-  concurrency: z
-    .union([
-      z.number().int().min(1).max(WORKFLOW_AGENT_CONCURRENCY_MAX),
-      z.string().trim().min(1).max(4000),
-    ])
-    .optional(),
-  body: z.lazy(() => WorkflowGraphSchema),
-  maxItems: z
-    .number()
-    .int()
-    .min(1)
-    .max(WORKFLOW_FANOUT_MAX_ITEMS)
-    .default(WORKFLOW_FANOUT_MAX_ITEMS),
-  errorMode: WorkflowErrorModeSchema.default('fail-fast'),
-  streaming: z.boolean().default(false),
-  workspace: WorkflowWorkspaceRefSchema.optional(),
-});
+export const WorkflowForeachNodeSchema: z.ZodType<WorkflowForeachNode> = z
+  .object({
+    id: WorkflowNodeIdSchema,
+    phase: WorkflowPhaseIdSchema.optional(),
+    label: z.string().trim().min(1).max(160).optional(),
+    retry: WorkflowRetrySchema.optional(),
+    timeoutMs: z.number().int().min(1).optional(),
+    onError: z.enum(['fail', 'error-edge']).optional(),
+    worktreePolicy: WorkflowWorktreePolicySchema.optional(),
+    type: z.literal('foreach'),
+    items: z.string().trim().min(1).max(4000),
+    itemKey: z.string().trim().min(1).max(4000).optional(),
+    concurrency: z
+      .union([
+        z.number().int().min(1).max(WORKFLOW_AGENT_CONCURRENCY_MAX),
+        z.string().trim().min(1).max(4000),
+      ])
+      .optional(),
+    body: z.lazy(() => WorkflowGraphSchema),
+    maxItems: z
+      .number()
+      .int()
+      .min(1)
+      .max(WORKFLOW_FANOUT_MAX_ITEMS)
+      .default(WORKFLOW_FANOUT_MAX_ITEMS),
+    errorMode: WorkflowErrorModeSchema.default('fail-fast'),
+    streaming: z.boolean().default(false),
+    workspace: WorkflowWorkspaceRefSchema.optional(),
+  })
+  .strict();
 
 export const WorkflowLoopNodeSchema: z.ZodType<WorkflowLoopNode> = z
   .object({
@@ -175,6 +183,7 @@ export const WorkflowLoopNodeSchema: z.ZodType<WorkflowLoopNode> = z
     maxIterations: z.number().int().min(1).max(WORKFLOW_MAX_LOOP_ITERATIONS),
     errorMode: WorkflowErrorModeSchema.default('fail-fast'),
   })
+  .strict()
   .superRefine((node, ctx) => {
     if (node.until === undefined && node.while === undefined) {
       ctx.addIssue({
@@ -314,14 +323,20 @@ function checkGraphEdges(
 
 export const WorkflowGraphSchema: z.ZodType<WorkflowGraph> = z
   .lazy(() =>
-    z.object({
-      nodes: z.array(WorkflowNodeSchema).min(2),
-      edges: z.array(WorkflowEdgeSchema),
-      layout: z
-        .object({
-          nodes: z.record(z.string(), z.object({ x: z.number().finite(), y: z.number().finite() })),
-        })
-        .optional(),
-    }),
+    z
+      .object({
+        nodes: z.array(WorkflowNodeSchema).min(2),
+        edges: z.array(WorkflowEdgeSchema),
+        layout: z
+          .object({
+            nodes: z.record(
+              z.string(),
+              z.object({ x: z.number().finite(), y: z.number().finite() }).strict(),
+            ),
+          })
+          .strict()
+          .optional(),
+      })
+      .strict(),
   )
   .superRefine((graph, ctx) => checkGraphNodes(graph, ctx));

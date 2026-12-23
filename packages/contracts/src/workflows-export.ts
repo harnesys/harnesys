@@ -32,7 +32,17 @@ export const ImportWorkflowBodySchema = z.object({
 });
 export type ImportWorkflowBody = z.infer<typeof ImportWorkflowBodySchema>;
 
+export const WorkflowImportIdMappingSchema = z.object({
+  definitionId: z.object({
+    from: z.string().uuid(),
+    to: z.string().uuid(),
+  }),
+  versionIds: z.record(z.string().uuid(), z.string().uuid()),
+});
+export type WorkflowImportIdMapping = z.infer<typeof WorkflowImportIdMappingSchema>;
+
 export const ImportWorkflowResponseSchema = z.object({
   definition: WorkflowDefinitionSchema,
+  idMapping: WorkflowImportIdMappingSchema.optional(),
 });
 export type ImportWorkflowResponse = z.infer<typeof ImportWorkflowResponseSchema>;

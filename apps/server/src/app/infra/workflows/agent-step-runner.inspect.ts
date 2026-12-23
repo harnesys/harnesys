@@ -20,6 +20,16 @@ interface InspectBase {
   threadId: string;
   runId: string;
   usage: WorkflowAgentStepUsage;
+  startedAt?: string;
+  completedAt?: string;
+}
+
+function terminalBase(base: InspectBase, record: RunRecord): InspectBase {
+  return {
+    ...base,
+    ...(record.startedAt === undefined ? {} : { startedAt: record.startedAt }),
+    completedAt: record.updatedAt,
+  };
 }
 
 function failedState(base: InspectBase, error: WorkflowAgentStepError): WorkflowAgentStepState {
@@ -111,17 +121,17 @@ function stateOfRecord(
 ): WorkflowAgentStepState {
   switch (record.status) {
     case 'completed':
-      return completedState(base, events, outputSchema);
+      return completedState(terminalBase(base, record), events, outputSchema);
     case 'failed':
       return failedState(
-        base,
+        terminalBase(base, record),
         failureOf(events) ?? { code: 'run_failed', message: 'workflow agent run failed' },
       );
     case 'cancelled':
-      return cancelledState(base, events);
+      return cancelledState(terminalBase(base, record), events);
     case 'dead_lettered':
       return failedState(
-        base,
+        terminalBase(base, record),
         failureOf(events) ?? {
           code: 'dead_lettered',
           message: 'workflow agent run was dead-lettered',
@@ -155,12 +165,13 @@ export async function inspectAgentStep(
     threadId,
     runId: latest.runId,
     usage: inspected.usage,
+    ...(latest.record.startedAt === undefined ? {} : { startedAt: latest.record.startedAt }),
   };
   if (latest.record.status === 'completed') {
     if (hasPendingThreadWork(inspected.workState)) {
       return { status: 'running', ...base };
     }
-    return completedState(base, latest.events, input.outputSchema);
+    return completedState(terminalBase(base, latest.record), latest.events, input.outputSchema);
   }
   return stateOfRecord(latest.record, latest.events, base, input.outputSchema);
 }

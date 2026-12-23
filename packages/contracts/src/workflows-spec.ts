@@ -7,19 +7,23 @@ import {
 import { type WorkflowGraph, WorkflowGraphSchema, type WorkflowNode } from './workflows-graph.ts';
 import { WorkflowJsonSchemaSchema } from './workflows-json-schema.ts';
 
-export const WorkflowMetaSchema = z.object({
-  name: z.string().trim().min(1).max(160),
-  description: z.string().max(4000).optional(),
-  tags: z.array(z.string().trim().min(1).max(48)).max(50).default([]),
-  icon: z.string().trim().min(1).max(64).optional(),
-  color: z.string().trim().min(1).max(64).optional(),
-});
+export const WorkflowMetaSchema = z
+  .object({
+    name: z.string().trim().min(1).max(160),
+    description: z.string().max(4000).optional(),
+    tags: z.array(z.string().trim().min(1).max(48)).max(50).default([]),
+    icon: z.string().trim().min(1).max(64).optional(),
+    color: z.string().trim().min(1).max(64).optional(),
+  })
+  .strict();
 export type WorkflowMeta = z.infer<typeof WorkflowMetaSchema>;
 
-export const WorkflowPhaseSchema = z.object({
-  id: WorkflowPhaseIdSchema,
-  title: z.string().trim().min(1).max(120),
-});
+export const WorkflowPhaseSchema = z
+  .object({
+    id: WorkflowPhaseIdSchema,
+    title: z.string().trim().min(1).max(120),
+  })
+  .strict();
 export type WorkflowPhase = z.infer<typeof WorkflowPhaseSchema>;
 
 function collectAllNodes(graph: WorkflowGraph, into: WorkflowNode[] = []): WorkflowNode[] {
@@ -46,6 +50,7 @@ export const WorkflowSpecSchema = z
     graph: WorkflowGraphSchema,
     budget: WorkflowBudgetSchema.optional(),
   })
+  .strict()
   .superRefine((spec, ctx) => {
     const phaseIds = new Set<string>();
     for (const phase of spec.phases) {

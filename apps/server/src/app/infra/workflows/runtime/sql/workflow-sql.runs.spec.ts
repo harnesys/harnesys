@@ -31,6 +31,7 @@ describe('workflow SQL repositories on SQLite', () => {
   test('runs persist usage, names, idempotency and list pages', async () => {
     const run = makeRun({
       idempotencyKey: 'run-idem-1',
+      budget: { maxSteps: 4, onExhaustion: 'error' },
       usage: {
         usd: 1.25,
         tokens: 30,
@@ -48,6 +49,7 @@ describe('workflow SQL repositories on SQLite', () => {
       id: run.id,
       definitionName: 'SQL Run Test',
       versionNumber: 1,
+      budget: { maxSteps: 4, onExhaustion: 'error' },
       usage: run.usage,
       waitingReason: 'waiting for human',
     });
@@ -94,6 +96,44 @@ describe('workflow SQL repositories on SQLite', () => {
       run.id,
       second.id,
     ]);
+
+    const paused = await store.runs.insert(
+      makeRun({
+        createdAt: '2026-01-04T00:00:00.000Z',
+        status: 'paused',
+        waitingReason: 'wait:root/wait:pause',
+        leaseOwner: 'worker-paused',
+        leaseExpiresAt: '2026-01-02T03:05:05.000Z',
+        leaseEpoch: 1,
+      }),
+    );
+    expect((await store.runs.listRecoverable(store.orgId)).map((item) => item.id)).toEqual([
+      run.id,
+      second.id,
+    ]);
+    expect(
+      await store.runs.claimLease({
+        orgId: store.orgId,
+        runId: paused.id,
+        owner: 'worker-a',
+        now: '2026-01-05T00:00:00.000Z',
+        expiresAt: '2026-01-05T00:01:00.000Z',
+      }),
+    ).toEqual({ claimed: false, leaseEpoch: 1 });
+    expect(
+      await store.runs.updateLeased({
+        orgId: store.orgId,
+        runId: paused.id,
+        owner: 'worker-paused',
+        epoch: 1,
+        patch: { status: 'completed', outcome: 'completed', waitingReason: null },
+        now: '2026-01-05T00:00:00.000Z',
+      }),
+    ).toBeUndefined();
+    expect(await store.runs.find(store.orgId, paused.id)).toMatchObject({
+      status: 'paused',
+      waitingReason: 'wait:root/wait:pause',
+    });
   });
 
   test('archived runs persist archivedAt and are hidden unless includeArchived', async () => {

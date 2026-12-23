@@ -57,6 +57,10 @@ export interface WorkflowAgentStepUsageState {
   threadId: string;
   runId: string;
   usage: WorkflowAgentStepUsage;
+  /** ISO timestamp when the child run was first started, if known. */
+  startedAt?: string;
+  /** ISO timestamp when the child run reached a terminal state, if known. */
+  completedAt?: string;
 }
 
 export type WorkflowAgentStepState =

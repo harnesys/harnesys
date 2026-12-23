@@ -107,7 +107,7 @@ export const workflowsCapability = definePack<WorkflowsCapabilityPorts, Record<s
       {
         name: 'workflow_import',
         description:
-          'Import a WorkflowExportDocument with optional agentMapping and overwrite; validates embedded specs.',
+          'Import a WorkflowExportDocument with optional agentMapping, overwrite and name/slug overrides; syncs spec.meta.name, validates embedded specs and returns idMapping.',
       },
     ],
     skills: [],

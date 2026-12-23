@@ -99,6 +99,8 @@ export interface WorkflowValidationOptions {
   maxSubflowDepth?: number;
   /** Optional static link check for subflow nodes. */
   knownWorkflowIds?: ReadonlySet<string>;
+  /** Optional static version check for pinned subflow versionId references. */
+  knownWorkflowVersions?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 export interface WorkflowValidationResult {

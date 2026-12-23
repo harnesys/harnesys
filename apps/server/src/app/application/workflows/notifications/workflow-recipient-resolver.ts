@@ -7,6 +7,35 @@ import { orgRoleCapability } from '../../../domain/identity/org-role-capability.
 import { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
 import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-run.ts';
 
+export type UnresolvedNotifyTargetReason =
+  | 'actor_not_found'
+  | 'actor_inactive'
+  | 'actor_not_user'
+  | 'role_empty'
+  | 'initiator_unresolved'
+  | 'issue_unresolved';
+
+export type WorkflowNotifyTargetKind =
+  | 'actor'
+  | 'org-role'
+  | 'issue-assignee'
+  | 'issue-author'
+  | 'initiator';
+
+export interface UnresolvedNotifyTarget {
+  kind: WorkflowNotifyTargetKind;
+  reason: UnresolvedNotifyTargetReason;
+  /** Explicit actor/org-role targets must resolve to an active user; contextual targets may fall back. */
+  blocking: boolean;
+  actorId?: string;
+  role?: 'owner' | 'admin';
+}
+
+export interface ResolvedNotifyTargets {
+  actorIds: string[];
+  unresolved: UnresolvedNotifyTarget[];
+}
+
 @Injectable()
 export class WorkflowRecipientResolver {
   constructor(
@@ -82,46 +111,98 @@ export class WorkflowRecipientResolver {
     orgId: string,
     run: WorkflowRunRecord,
     targets: readonly WorkflowNotifyTarget[],
-  ): Promise<string[]> {
+  ): Promise<ResolvedNotifyTargets> {
     const result = new Set<string>();
+    const unresolved: UnresolvedNotifyTarget[] = [];
     for (const target of targets) {
-      switch (target.kind) {
-        case 'actor':
-          await this.addUserActor(orgId, target.actorId, result);
-          break;
-        case 'org-role':
-          await this.addOrgRole(orgId, target.role, result);
-          break;
-        case 'initiator':
-          await this.addUserActor(orgId, run.initiator?.id, result);
-          break;
-        case 'issue-assignee':
-        case 'issue-author': {
-          const issueId = run.originRef?.issueId;
-          if (issueId === undefined) {
-            break;
-          }
-          const issue = await this.issueActors.lookup(orgId, issueId);
-          await this.addUserActor(
-            orgId,
-            target.kind === 'issue-assignee'
-              ? (issue?.assigneeActorId ?? null)
-              : (issue?.authorActorId ?? null),
-            result,
-          );
-          break;
-        }
+      const entry = await this.resolveNotifyTarget(orgId, run, target, result);
+      if (entry !== null) {
+        unresolved.push(entry);
       }
     }
-    return [...result];
+    return { actorIds: [...result], unresolved };
+  }
+
+  private async resolveNotifyTarget(
+    orgId: string,
+    run: WorkflowRunRecord,
+    target: WorkflowNotifyTarget,
+    result: Set<string>,
+  ): Promise<UnresolvedNotifyTarget | null> {
+    switch (target.kind) {
+      case 'actor':
+        return await this.resolveActorTarget(orgId, target.actorId, result);
+      case 'org-role':
+        return await this.resolveRoleTarget(orgId, target.role, result);
+      case 'initiator':
+        return await this.resolveInitiatorTarget(orgId, run, result);
+      case 'issue-assignee':
+      case 'issue-author':
+        return await this.resolveIssueTarget(orgId, run, target.kind, result);
+    }
+  }
+
+  private async resolveActorTarget(
+    orgId: string,
+    actorId: string,
+    result: Set<string>,
+  ): Promise<UnresolvedNotifyTarget | null> {
+    const status = await this.addUserActorWithStatus(orgId, actorId, result);
+    if (status === 'resolved') {
+      return null;
+    }
+    return {
+      kind: 'actor',
+      actorId,
+      reason: unresolvedActorReason(status),
+      blocking: true,
+    };
+  }
+
+  private async resolveRoleTarget(
+    orgId: string,
+    role: 'owner' | 'admin',
+    result: Set<string>,
+  ): Promise<UnresolvedNotifyTarget | null> {
+    const added = await this.addOrgRole(orgId, role, result);
+    return added === 0 ? { kind: 'org-role', role, reason: 'role_empty', blocking: true } : null;
+  }
+
+  private async resolveInitiatorTarget(
+    orgId: string,
+    run: WorkflowRunRecord,
+    result: Set<string>,
+  ): Promise<UnresolvedNotifyTarget | null> {
+    const status = await this.addUserActorWithStatus(orgId, run.initiator?.id, result);
+    return status === 'resolved'
+      ? null
+      : { kind: 'initiator', reason: 'initiator_unresolved', blocking: false };
+  }
+
+  private async resolveIssueTarget(
+    orgId: string,
+    run: WorkflowRunRecord,
+    kind: 'issue-assignee' | 'issue-author',
+    result: Set<string>,
+  ): Promise<UnresolvedNotifyTarget | null> {
+    const issueId = run.originRef?.issueId;
+    if (issueId === undefined) {
+      return { kind, reason: 'issue_unresolved', blocking: false };
+    }
+    const issue = await this.issueActors.lookup(orgId, issueId);
+    const actorId =
+      kind === 'issue-assignee' ? (issue?.assigneeActorId ?? null) : (issue?.authorActorId ?? null);
+    const status = await this.addUserActorWithStatus(orgId, actorId, result);
+    return status === 'resolved' ? null : { kind, reason: 'issue_unresolved', blocking: false };
   }
 
   private async addOrgRole(
     orgId: string,
     role: 'owner' | 'admin',
     result: Set<string>,
-  ): Promise<void> {
+  ): Promise<number> {
     const capability = orgRoleCapability(role);
+    let matched = 0;
     for (const membership of await this.memberships.listByOrg(orgId)) {
       if (!membership.capabilities.includes(capability)) {
         continue;
@@ -129,8 +210,10 @@ export class WorkflowRecipientResolver {
       const actor = await this.actors.findByRef(orgId, 'user', membership.userId);
       if (isActiveUser(actor)) {
         result.add(actor.id);
+        matched += 1;
       }
     }
+    return matched;
   }
 
   private async addOrgLeadersOrAnyUser(orgId: string, result: Set<string>): Promise<void> {
@@ -165,16 +248,44 @@ export class WorkflowRecipientResolver {
     actorId: string | null | undefined,
     result: Set<string>,
   ): Promise<void> {
+    await this.addUserActorWithStatus(orgId, actorId, result);
+  }
+
+  private async addUserActorWithStatus(
+    orgId: string,
+    actorId: string | null | undefined,
+    result: Set<string>,
+  ): Promise<'resolved' | 'missing' | 'inactive' | 'not_user'> {
     if (actorId === undefined || actorId === null || actorId.length === 0) {
-      return;
+      return 'missing';
     }
     const actor = await this.actors.findById(orgId, actorId);
-    if (isActiveUser(actor)) {
-      result.add(actor.id);
+    if (actor === null) {
+      return 'missing';
     }
+    if (actor.kind !== 'user') {
+      return 'not_user';
+    }
+    if (actor.status !== 'active') {
+      return 'inactive';
+    }
+    result.add(actor.id);
+    return 'resolved';
   }
 }
 
 function isActiveUser(actor: ActorRecord | null): actor is ActorRecord {
   return actor !== null && actor.kind === 'user' && actor.status === 'active';
+}
+
+function unresolvedActorReason(
+  status: 'missing' | 'inactive' | 'not_user',
+): UnresolvedNotifyTargetReason {
+  if (status === 'missing') {
+    return 'actor_not_found';
+  }
+  if (status === 'inactive') {
+    return 'actor_inactive';
+  }
+  return 'actor_not_user';
 }

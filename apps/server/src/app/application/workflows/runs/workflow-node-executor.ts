@@ -139,6 +139,7 @@ export class WorkflowNodeExecutor {
           session,
           node,
           pathKey,
+          expressionContext: input.expressionContext,
           deps: this.scriptDeps,
         });
     }

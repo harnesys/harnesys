@@ -40,6 +40,7 @@ interface ResolvedValidationOptions {
   subflowDepth: number;
   maxSubflowDepth: number;
   knownWorkflowIds?: ReadonlySet<string>;
+  knownWorkflowVersions?: ReadonlyMap<string, ReadonlySet<string>>;
 }
 
 function resolveOptions(options: WorkflowValidationOptions | undefined): ResolvedValidationOptions {
@@ -53,6 +54,9 @@ function resolveOptions(options: WorkflowValidationOptions | undefined): Resolve
   if (options?.knownWorkflowIds !== undefined) {
     resolved.knownWorkflowIds = options.knownWorkflowIds;
   }
+  if (options?.knownWorkflowVersions !== undefined) {
+    resolved.knownWorkflowVersions = options.knownWorkflowVersions;
+  }
   return resolved;
 }
 
@@ -63,6 +67,7 @@ interface ZodIssueLike {
   expected?: string;
   received?: string;
   errors?: ZodIssueLike[][];
+  keys?: string[];
 }
 
 interface FlatZodIssue {
@@ -147,13 +152,262 @@ function nonObjectSpecIssue(input: unknown): WorkflowValidationIssue {
   };
 }
 
+const SPEC_KEYS = ['schemaVersion', 'meta', 'inputs', 'outputs', 'phases', 'graph', 'budget'];
+const META_KEYS = ['name', 'description', 'tags', 'icon', 'color'];
+const GRAPH_KEYS = ['nodes', 'edges', 'layout'];
+const EDGE_KEYS = ['id', 'from', 'fromHandle', 'to', 'label'];
+const PHASE_KEYS = ['id', 'title'];
+const RETRY_KEYS = ['maxAttempts', 'backoffMs', 'backoffMultiplier', 'maxBackoffMs', 'retryOn'];
+const BUDGET_KEYS = [
+  'maxAgentCalls',
+  'maxSteps',
+  'maxTokens',
+  'maxCostUsd',
+  'deadlineMs',
+  'onExhaustion',
+];
+const NODE_BASE_KEYS = [
+  'id',
+  'phase',
+  'label',
+  'retry',
+  'timeoutMs',
+  'onError',
+  'worktreePolicy',
+  'type',
+];
+const NODE_KEYS: Record<string, string[]> = {
+  start: [],
+  end: ['output'],
+  agent: [
+    'prompt',
+    'agentId',
+    'outputSchema',
+    'workspace',
+    'model',
+    'effort',
+    'tools',
+    'budget',
+    'permissions',
+    'stallMs',
+  ],
+  decision: ['state', 'images', 'model', 'questions'],
+  script: [
+    'command',
+    'args',
+    'shell',
+    'env',
+    'cwd',
+    'workspace',
+    'input',
+    'inputSchema',
+    'outputSchema',
+    'timeoutS',
+    'verdict',
+  ],
+  transform: ['code', 'when', 'seed', 'inputSchema', 'outputSchema', 'limits'],
+  branch: ['cases', 'default'],
+  parallel: ['branches', 'errorMode'],
+  foreach: [
+    'items',
+    'itemKey',
+    'concurrency',
+    'body',
+    'maxItems',
+    'errorMode',
+    'streaming',
+    'workspace',
+  ],
+  loop: ['body', 'until', 'while', 'maxIterations', 'errorMode'],
+  subflow: ['workflowId', 'versionId', 'inputs'],
+  human: [
+    'kind',
+    'title',
+    'prompt',
+    'schema',
+    'options',
+    'allowAttachments',
+    'assignee',
+    'onTimeout',
+  ],
+  wait: ['waitFor'],
+  issueOp: ['operation', 'input'],
+  notify: ['title', 'text', 'targets'],
+  note: ['text', 'level'],
+  fail: ['code', 'message', 'details'],
+};
+
+function valueAtPath(root: unknown, path: readonly (string | number)[]): unknown {
+  let current = root;
+  for (const segment of path) {
+    if (current === null || current === undefined || typeof current !== 'object') {
+      return undefined;
+    }
+    if (typeof segment === 'number') {
+      if (!Array.isArray(current)) {
+        return undefined;
+      }
+      current = current[segment];
+    } else {
+      if (Array.isArray(current)) {
+        return undefined;
+      }
+      current = (current as Record<string, unknown>)[segment];
+    }
+  }
+  return current;
+}
+
+function knownKeysForPath(
+  input: unknown,
+  path: readonly (string | number)[],
+): string[] | undefined {
+  if (path.length === 0) {
+    return SPEC_KEYS;
+  }
+  const last = path[path.length - 1];
+  const raw = valueAtPath(input, path);
+  if (isRecord(raw) && typeof raw.type === 'string') {
+    const typeKeys = NODE_KEYS[raw.type];
+    if (typeKeys !== undefined) {
+      return [...NODE_BASE_KEYS, ...typeKeys];
+    }
+  }
+  if (last === 'meta') {
+    return META_KEYS;
+  }
+  if (last === 'graph' || (isRecord(raw) && Array.isArray(raw.nodes) && Array.isArray(raw.edges))) {
+    return GRAPH_KEYS;
+  }
+  if (isRecord(raw) && 'from' in raw && 'to' in raw && 'fromHandle' in raw) {
+    return EDGE_KEYS;
+  }
+  if (isRecord(raw) && 'worktreePolicy' in raw) {
+    return NODE_BASE_KEYS;
+  }
+  if (isRecord(raw) && typeof raw.kind === 'string' && path.includes('workspace')) {
+    switch (raw.kind) {
+      case 'inherit':
+      case 'thread':
+      case 'issue':
+      case 'worktree-per-item':
+        return ['kind'];
+      case 'source':
+        return ['kind', 'sourceId', 'subpath'];
+      case 'worktree':
+        return ['kind', 'sourceId', 'worktreeId', 'subpath'];
+      case 'folder':
+        return ['kind', 'hostId', 'path'];
+      default:
+        return ['kind'];
+    }
+  }
+  if (last === 'retry') {
+    return RETRY_KEYS;
+  }
+  if (last === 'budget' && isRecord(raw)) {
+    return BUDGET_KEYS;
+  }
+  if (isRecord(raw) && 'maxIterations' in raw && 'errorMode' in raw) {
+    return [...NODE_BASE_KEYS, ...(NODE_KEYS.loop ?? [])];
+  }
+  if (path.includes('cases') && typeof last === 'number') {
+    return ['id', 'when', 'label'];
+  }
+  if (path.includes('phases') && typeof last === 'number') {
+    return PHASE_KEYS;
+  }
+  if (path.includes('branches') && typeof last === 'number') {
+    return ['id', 'label', 'graph'];
+  }
+  if (isRecord(raw) && typeof raw.title === 'string' && 'options' in raw) {
+    return NODE_KEYS.human;
+  }
+  return undefined;
+}
+
+function editDistance(left: string, right: string): number {
+  const a = left.toLowerCase();
+  const b = right.toLowerCase();
+  const previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    let diagonal = previous[0] ?? 0;
+    previous[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const saved = previous[j] ?? 0;
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      previous[j] = Math.min((previous[j] ?? 0) + 1, (previous[j - 1] ?? 0) + 1, diagonal + cost);
+      diagonal = saved;
+    }
+  }
+  return previous[b.length] ?? Math.max(a.length, b.length);
+}
+
+function suggestKey(key: string, known: readonly string[] | undefined): string | undefined {
+  if (known === undefined || known.length === 0) {
+    return undefined;
+  }
+  let best: { key: string; distance: number } | undefined;
+  for (const candidate of known) {
+    const distance = editDistance(key, candidate);
+    if (best === undefined || distance < best.distance) {
+      best = { key: candidate, distance };
+    }
+  }
+  if (best === undefined) {
+    return undefined;
+  }
+  const threshold = Math.max(2, Math.floor(key.length / 3));
+  return best.distance <= threshold ? best.key : undefined;
+}
+
+function unknownFieldIssue(input: unknown, path: IssuePath, key: string): WorkflowValidationIssue {
+  const known = knownKeysForPath(input, path);
+  const suggestion = suggestKey(key, known);
+  const message =
+    suggestion === undefined
+      ? `unknown field "${key}"`
+      : `unknown field "${key}"; did you mean "${suggestion}"?`;
+  const mapped: WorkflowValidationIssue = {
+    path: [...path, key],
+    code: 'unknown_field',
+    message,
+    severity: 'error',
+    action:
+      suggestion === undefined
+        ? `Remove unknown field "${key}" or check the WorkflowSpec contract for allowed fields.`
+        : `Rename "${key}" to "${suggestion}" (or remove it).`,
+  };
+  const nodeId = mapZodPathToNodeId(input, [...path, key]);
+  if (nodeId !== undefined) {
+    mapped.nodeId = nodeId;
+  }
+  return mapped;
+}
+
 function mapZodIssues(input: unknown, issues: readonly ZodIssueLike[]): WorkflowValidationIssue[] {
   return issues
     .flatMap((issue) => flattenZodIssue(issue))
-    .map(({ path: rawPath, issue }) => {
+    .flatMap(({ path: rawPath, issue }) => {
       const path: IssuePath = rawPath.map((part): string | number =>
         typeof part === 'number' ? part : String(part),
       );
+      if (issue.code === 'unrecognized_keys') {
+        const keys = issue.keys ?? [];
+        if (keys.length > 0) {
+          return keys.map((key) => unknownFieldIssue(input, path, key));
+        }
+        const message = formatZodIssueMessage(issue, path);
+        return [
+          {
+            path,
+            code: 'unknown_field',
+            message,
+            severity: 'error' as const,
+            action: 'Remove the unknown field(s) or use the correct contract field names.',
+          },
+        ];
+      }
       const message = formatZodIssueMessage(issue, path);
       const mapped: WorkflowValidationIssue = {
         path,
@@ -176,7 +430,7 @@ function mapZodIssues(input: unknown, issues: readonly ZodIssueLike[]): Workflow
           mapped.nodeId = mentioned[1];
         }
       }
-      return mapped;
+      return [mapped];
     });
 }
 
@@ -271,6 +525,9 @@ export function validateWorkflowSpec(
   };
   if (resolved.knownWorkflowIds !== undefined) {
     ctx.knownWorkflowIds = resolved.knownWorkflowIds;
+  }
+  if (resolved.knownWorkflowVersions !== undefined) {
+    ctx.knownWorkflowVersions = resolved.knownWorkflowVersions;
   }
   validateSpecGraph(spec.graph, ctx);
   const valid = !issues.some((issue) => issue.severity === 'error');

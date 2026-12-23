@@ -76,7 +76,8 @@ there; otherwise the run fails with the node's error.
   `code` must be a `WORKFLOW_ERROR_CODES` value (e.g. `script_failed`, `agent_failed`) or a kebab
   slug (`a-z0-9-`, e.g. `loop-failed`); underscore slugs like `loop_exhausted` are not valid there.
   A custom slug is preserved as the step/run `error.code` and `run.errorCode` (with `stopReason`
-  `step-error`), not rewritten to `internal_error`.
+  `step-error`), not rewritten to `internal_error`. `details` is a recursive JSON value; templates
+  inside it are validated and rendered at runtime just like `message`.
 - `note`: `{ text: template, level?: "info" | "warning" }` — progress note; handle `out`/`error`.
 
 ### `agent`
@@ -87,13 +88,28 @@ Schema, draft 2020-12), `workspace` (`{kind:"inherit"|"thread"}`, `{kind:"source
 agent capabilities), `budget?` (same shape as workflow budget), `permissions?` (`{ allow?: string[],
 deny?: string[] }` — only narrows or grants explicitly), `stallMs?` (1_000..3_600_000).
 Each agent step is a root run in a hidden workflow thread (`threads.kind='workflow'`). Its
-permissions are the intersection of the initiator/agent/definition policies. The workflow tool
-policy removes the `workflows` pack, `ask_user`, `map` and `wait` from agent steps; delegation
-tools remain available when the agent has them and the node `tools` field can narrow the set. Human
-input only comes from `human` nodes. The step waits for spawned subagents and exit-reporting
-background jobs before completing. Output is validated locally
-against `outputSchema`; invalid output is repaired up to **5** attempts (`schema_repair_exhausted`),
-never silently accepted. Stall watchdog restarts up to **5** times.
+`workspace` becomes the run cwd and primary allowed root for that hidden thread; omitting it
+defaults to the origin thread workspace, then the issue workspace for issue-origin runs, then the
+org default source. Its permissions are the intersection of the initiator/agent/definition
+policies. The workflow tool policy removes the `workflows` pack, `ask_user`, `map` and `wait` from
+agent steps; delegation tools remain available when the agent has them and the node `tools` field
+can narrow the set. Human input only comes from `human` nodes. There is no interactive approval
+channel: if the agent triggers a permission `ask`, the child run is cancelled and the step fails
+fast with `permission_denied` (details carry askId, tool, operation, path and requiredAllowKey), so
+an `error` edge can escalate. `node.permissions.allow` pre-approves operation ask gates (e.g.
+`fs.write`, `process`, `network`) but never overrides an explicit `deny`, agent tool allowlists, or
+file-access roots; a file outside the node workspace root still fails with `permission_denied` —
+point `node.workspace` at a directory containing it or grant the agent file access. Other
+user-input asks fail fast as `agent_failed`. The step waits for spawned subagents and
+exit-reporting background jobs before completing. Output is validated locally against
+`outputSchema`; invalid output is repaired up to **5** attempts (`schema_repair_exhausted`), never
+silently accepted. Stall watchdog restarts up to **5** times. If the node sets `timeoutMs`, a step
+that reaches the deadline is recorded as a timeout (`attempt.status=timeout`, `agent_failed` with
+`details.timeoutMs`); a child that finished before the deadline completes normally even if the tick
+arrived later, while a child observed terminal after the deadline becomes a timeout. Timeout usage
+comes from recorded child `model.usage` events (including model calls finished before or during
+cancellation); if no model call finished before cancellation, usage stays 0 and no child usage row
+is created, which is expected.
 
 ### `decision` (System One)
 Cheap calibrated judgment step. It is **not** an agent: no `agentId`, `prompt`, `tools` or
@@ -188,15 +204,30 @@ warns `decision_model_default` when `model` is omitted, and runs with decision s
 confirmation (`confirmationRequired`). Box/image contract violations surface as `schema_invalid`
 on `graph.nodes.<i>.images` (e.g. "requires exactly one image in images"). Validation also checks
 templates in `state`, `images`, every `instructions` and criteria description.
+`workflow_validate` returns `{ valid, issues }` (no preflight `details`), checks only the spec
+schema/questions/images, and does not depend on provider/model availability. Box support by the
+model driver and the presence/enabled state/kind of the decision model are checked by preflight
+at `workflow_run` (`decision_box_unsupported`, `decision_model_unavailable`,
+`decision_model_not_decision`; the run error is `validation_error`). Workflow tools do not list
+decision models — inspect the Models page/provider API for a `kind: decision` model.
 
 ### `script`
 `command` (template), `args?` (≤64, templates), `shell?` (`bash` default | `zsh` | `sh` |
 `powershell`), `env?` (keys `^[A-Z_][A-Z0-9_]*$`; values are templates and may reference the org
-Vault), `cwd?` (template), `workspace?`, `inputSchema?`,
-`outputSchema?`, `timeoutS?` (1..3600, default 60), `verdict?` (boolean). JSON stdin/stdout, exit
-code, cancellation. On a remote/fleet workspace it runs through the worker script command; if the
-placement cannot resolve a host the step fails before an attempt with `workspace_unavailable`.
-Use it for deterministic checks/gates; declare `outputSchema` when output is parsed.
+Vault), `cwd?` (template), `workspace?`, `input?` (custom JSON value rendered recursively from
+templates), `inputSchema?`, `outputSchema?`, `timeoutS?` (1..3600, default 60), `verdict?`
+(boolean). JSON stdin/stdout, exit code, cancellation. Stdin is `input` when provided (validated by
+`inputSchema` against the rendered value), otherwise the context snapshot
+`{ inputs, steps, item?, index?, items?, iteration? }`. Omitting `workspace` inherits the origin
+thread workspace, then the issue workspace for issue-origin runs, then the org default source;
+`cwd` is composed relative to that root. On a remote/fleet workspace it runs through the worker
+script command; if the placement cannot resolve a host the step fails before an attempt with
+`workspace_unavailable`. Use it for deterministic checks/gates; declare `outputSchema` when output
+is parsed.
+
+`cwd` must stay inside the selected workspace root (relative paths only for remote roots; `..`
+escapes and absolute paths outside the root fail with `cwd_outside_workspace`; a missing directory
+fails with `cwd_not_found`).
 
 Vault references in `env` values: whole-value `secret:NAME` / `var:NAME` (exact string) or inline
 placeholders `${secret:NAME}` / `${var:NAME}` (multiple allowed, e.g. `Bearer ${secret:API_TOKEN}`).
@@ -227,27 +258,43 @@ Example: `steps.route.output.approved === true`, `inputs.count > 2 && !inputs.dr
 `branches: [{ id, label?, graph }]` (1..64, unique ids), `errorMode?` (`fail-fast` default |
 `collect-null` | `collect-errors`). Branches run concurrently and join at `done`; branch results keep
 declaration order in an object keyed by branch id (`collect-errors` returns `{ values, errors }`).
-Each branch is a full graph with its own `start`/`end`.
+Each branch is a full graph with its own `start`/`end`. The container step records an aggregate
+attempt (`attempts[]`) for the whole join, while branch steps keep their own attempts/timeline.
+On fail-fast the failed container stores the partial aggregate `{ values, errors }` in its `output`
+and `error.details.partial`; an `error` edge can read it via `ctx.steps.<parallelId>.output`
+(and `failedSteps` does not duplicate the container when the failure is attributed to a child step).
 
 ### `foreach`
-`items` (expression returning the array — e.g. `inputs.files` or `steps.discover.output.candidates`),
-`itemKey?` (expression over `item`/`index`/`items`), `concurrency?` (number 1..256 or expression;
-default 2, clamped to org limits), `body` (graph), `maxItems?` (1..4096, default 4096), `errorMode?`
+`items` (expression returning the array — e.g. `inputs.files`, `steps.discover.output.candidates` or a literal array such as `[1, 2, 3]`; preflight estimates an exact count for `inputs.*` arrays and literal arrays, otherwise dynamic 0..`maxItems`),
+`itemKey?` (expression over `item`/`index`/`items`; evaluated keys must be unique within the
+foreach — duplicates fail with `duplicate_item_key`; keys appear in `collect-errors` `errors[].key`
+and worktree branch names), `concurrency?` (number 1..256 or expression; default 2, clamped to org
+limits; an expression must evaluate to an integer 1..256 or the container fails with
+`limit_max_concurrent_agents`), `body` (graph), `maxItems?` (1..4096, default 4096), `errorMode?`
 (`fail-fast` default | `collect-null` | `collect-errors`), `streaming?` (default false),
 `workspace?` (include `{ kind: "worktree-per-item" }` to give each item its own worktree/branch —
 result `{ sourceId, worktreeId, branch, path, policy, warning? }`, policy via `worktreePolicy`).
 Inside the body: `item`, `index`, `items` are in scope for templates and expressions. Results are
 collected in deterministic item order: `fail-fast` -> array of outputs (first failure fails the
 container); `collect-null` -> array with `null` for failed items; `collect-errors` -> `{ values,
-errors }`. Handles: `done` (items processed), `empty` (empty array), `error` (fail-fast failure).
+errors }` (including `{ values: [], errors: [] }` for an empty array). A non-array `items`
+expression fails with `foreach_items_not_array`. A fail-fast container still keeps the partial
+`{ values, errors }` aggregate in `output`/`error.details.partial`, readable from an `error` edge;
+the container step also records an aggregate attempt in `attempts[]`. Handles: `done` (items
+processed), `empty` (empty array), `error` (fail-fast failure).
 Default fan-out is bounded by the 4096 item limit and the 1000 agent-call run limit; keep `maxItems`
 realistic so preflight does not flag `limit_max_agent_calls`.
 
 ### `loop`
 `body` (graph), `until?` and/or `while?` (expressions; at least one is required by schema),
 `maxIterations` (1..1000), `errorMode?`. `iteration` is in scope (0-based) in the body and in
-conditions; loop conditions may reference body step outputs (`steps.<id>.output`).
-- `while` is checked before each iteration (false -> `done`).
+conditions. Each iteration has its own step scope: `steps.<id>.output` in the body and in `until`
+refers only to the just-completed/current iteration (never a value left over from an earlier
+iteration). `until` may reference only body steps that dominate every end node (guaranteed to run
+on every successful iteration path); a skipped/failed step without output fails conditions with
+`step_not_executed` instead of a sandbox TypeError or stale value.
+- `while` is checked before each iteration (false -> `done`). Because it runs before iteration 0,
+  it cannot reference body step outputs; use `until` for data-dependent loop exits.
 - `until` is checked after each iteration (true -> `done`).
 - Reaching `maxIterations` routes to `exhausted`; body failure routes to `error` (or fails with
   `fail-fast`). Always connect `done`, `exhausted` and (where relevant) `error`; no graph cycles
@@ -261,9 +308,17 @@ conditions; loop conditions may reference body step outputs (`steps.<id>.output`
 
 ### `subflow`
 `workflowId` (UUID of a published workflow), optional `versionId` (pins a version; omitted resolves
-the active published version at start), `inputs` (record of templates). Depth limit 8; cancellation
-cascades to child runs; failures follow the step `onError`/`error` handle. The child workflow's
-input/output schemas validate the boundary.
+the active published version at start), `inputs` (record of templates). Validation
+(`workflow_validate`, create/update/publish/import) checks links against the org: a missing,
+archived or unpublished workflow is `unknown_subflow_workflow`; a missing or unpublished pinned
+`versionId` is `subflow_version_missing` (direct self-reference during update/publish is allowed).
+The same validation resolves published dependency versions (pinned `versionId` or active) and
+rejects cycles such as A→B→A with `subflow_cycle`; shared dependencies (diamonds) are allowed.
+At run preflight the same unresolved dependency is reported as `subflow_dependency_missing` /
+`subflow_version_missing`; cycles are also `subflow_cycle`. Depth limit 8; cancellation
+cascades to child runs; failures follow the step `onError`/`error` handle (the run error stays
+`subflow_failed` and carries the child's status/code in `details.childStatus` and
+`details.childErrorCode`). The child workflow's input/output schemas validate the boundary.
 
 ### `human`
 `kind` (`approval` | `form` | `question`), `title` (template, ≤200), `prompt?` (template, ≤20k),
@@ -275,41 +330,70 @@ required for `question`), `allowAttachments?` (default false), `assignee?` (`act
 the response is stored and the step continues. Approvals return `{ decision: "approved"|"denied",
 note? }`, forms `{ kind:"form", values }`, questions `{ kind:"question", answer }`; inspect them in
 `workflow_status.humanTasks` (answered/cancelled/expired included). Answer via the UI/human API —
-workflow tools do not respond to human tasks.
+workflow tools do not respond to human tasks, and responses require a user session (an agent cannot
+self-approve a human gate by design). The task record carries the optional form `schema` beside
+`payload` (approval/question tasks have no form schema).
 
 ### `wait`
 `waitFor`: `{ kind: "timer", durationMs }` (1..7 days) or `{ kind: "event", eventName, filter? }`
 (wait for a platform/add-on event with optional payload filter). Durable timer/event wait with
 optional node `timeoutMs` (`wait_timeout`). Prefer `wait` events over agent polling.
+Events are delivered on an org-wide bus: `platform:workflows:run-settled` (and other platform
+events) without `filter` matches the first such event in the org, including child or unrelated
+runs. To wait for a specific workflow/run, set `filter` (e.g. `{ "workflowId": "<uuid>" }`,
+`{ "parentRunId": "<uuid>" }`, or `{ "runId": "<uuid>" }`). `filter` is a shallow exact match on
+top-level payload fields with static values; `waitFor` does not support `{{ }}` templates.
 
 ### `issueOp`
 `operation`: `create | createMany | get | update | move | comment | attach | assign | wait | notify`;
 `input`: record of templates matching the operation's contract in
-`packages/contracts/src/workflows-issue-ops.ts`. Runs through the single issue-writer port with
-permissions/approval/audit; `wait` supports mode `all|any` and `until closed|finished`; `notify`
-targets actor/org-role/issue-assignee/issue-author/initiator.
+`packages/contracts/src/workflows-issue-ops.ts`. Validation and runtime check each operation's
+schema, required fields and unknown keys (`issue_op_input_invalid`): `create`/`createMany` require
+`boardId` + `title` (each `createMany.items[]` needs `boardId`); `get`/`update`/`move`/`comment`/
+`attach`/`assign` require `issueId`; `wait` accepts `issueId` or `issueIds[]` plus mode
+`all|any` and `until closed|finished`; `notify` targets
+actor/org-role/issue-assignee/issue-author/initiator. Runs through the single issue-writer port with
+permissions/approval/audit.
 
 ### `notify`
 `title` (template), `text` (template), `targets` (1..50 of `{kind:"actor",actorId}` |
 `{kind:"org-role",role}` | `{kind:"issue-assignee"}` | `{kind:"issue-author"}` |
 `{kind:"initiator"}`; default initiator). Sends inbox notifications via the notification service.
+Explicit `actor` targets must be active user actors and explicit `org-role` targets must resolve to
+at least one active user; otherwise the step fails with `notify_failed` and
+`details.unresolved` instead of silently falling back. Explicit actor/org-role failures remain
+blocking. Contextual targets (`initiator`, issue assignee/author) are non-blocking; an unresolved
+contextual target stays in output `unresolved` (e.g. `{ "kind": "initiator", "reason":
+"initiator_unresolved", "blocking": false }` for a `notify` targeting initiator in an agent-origin
+run). If no recipient resolves after resolution, the notification service creates an org notice as
+a normal fallback (`orgNotice: true`), e.g. `{ delivered: 1, orgNotice: true, notificationIds:
+[...], unresolved: [...] }`. The step output carries `{ delivered, duplicates, failed, truncated,
+orgNotice, notificationIds, unresolved? }` where `notificationIds` are ids of created notification
+records.
 
 ## Data, templates and expressions
 
 Whole run context: `inputs`, `steps.<nodeId>.output`, `item`, `index`, `items` (inside foreach),
 `iteration` (inside loop), plus deterministic `now`, `nowIso`, `random()`.
 
+Specs are strict: unknown fields on the spec, meta, graph, edges, phases, budgets and nodes are
+rejected (`unknown_field`, with a did-you-mean suggestion when close to a contract field).
+
 - **Templates** (`{{ ... }}`) are data-only substitution, checked statically. Allowed inside:
   `agent.prompt`, `script.command/args/env/cwd`, `subflow.inputs`, `human.title/prompt`, `notify.title/text`,
-  `note.text`, `fail.message`, `end.output`, `issueOp.input`, `decision.state` (string or recursive
+  `note.text`, `fail.message`, `fail.details`, `end.output`, `issueOp.input`, `decision.state` (string or recursive
   JSON values), `decision.images`, and decision question `instructions`/criteria descriptions
   (choice option keys are static). A whole-value template
-  (`"{{ steps.x.output }}"`) preserves the raw JSON type; mixed templates stringify.
+  (`"{{ steps.x.output }}"`) preserves the raw JSON type; missing paths render as `null` (key kept);
+  mixed templates stringify and missing paths render as an empty string.
   No expressions inside `{{ }}` — `{{ inputs.a + 1 }}` is rejected.
 - **Expressions** are pure JS evaluated in the sandbox with the same globals: `when` (transform/branch),
-  `until`/`while` (loop), `items`, `concurrency` (when a string), `itemKey`. Use `===`, `&&`/`||`,
-  comparisons, array methods; no I/O, no global state. `now`, `nowIso` and `random()` are
-  deterministic/seeded per step; do not use `Date.now()`/`Math.random()` expectations.
+  `until`/`while` (loop), `items`, `concurrency` (when a string), `itemKey`. Syntax is compiled and
+  checked at validation (`expression_compile_failed`); runtime evaluation failures use
+  `expression_evaluation_failed`, and referencing a step without current output uses
+  `step_not_executed`. Use `===`, `&&`/`||`, comparisons, array methods; no I/O, no global state.
+  `now`, `nowIso` and `random()` are deterministic/seeded per step; do not use
+  `Date.now()`/`Math.random()` expectations.
 - **JSON Schemas** (`inputs`, `outputs`, `outputSchema`, `inputSchema`, form schema) must be JSON
   Schema draft 2020-12. Validated: Ajv compile, keyword types, contradictions (`min > max`,
   `required` keys absent from `properties` while `additionalProperties:false`, duplicate enum,
@@ -323,13 +407,18 @@ Whole run context: `inputs`, `steps.<nodeId>.output`, `item`, `index`, `items` (
 ## Workspaces
 
 `workspace` (agent/script/foreach) accepts:
-- `{ "kind": "inherit" }` — inherit the run/thread workspace.
-- `{ "kind": "thread" }` — the thread workspace.
+
+- `{ "kind": "inherit" }` — inherit the run/thread workspace (also the default when omitted).
+- `{ "kind": "thread" }` — the origin thread workspace.
 - `{ "kind": "source", "sourceId": "...", "subpath"?: "..." }` — source root (or its subtree).
 - `{ "kind": "worktree", "sourceId": "...", "worktreeId": "...", "subpath"?: "..." }` — a worktree.
 - `{ "kind": "folder", "path": "/abs/dir", "hostId"?: "..." }` — a folder on a host.
 - `{ "kind": "issue" }` — resolve from the issue snapshot when started from an issue.
 - `{ "kind": "worktree-per-item" }` — foreach isolation: one worktree/branch per item.
+
+Default/inherit resolution order for both agent and script nodes: origin thread `workspaceRef`,
+then the issue workspace for issue-origin runs, then the org default source. The selected workspace
+is the node cwd AND its primary allowed root.
 
 `worktreePolicy`: `keep` (default) or `cleanup-on-success` (deletes clean, unpushed worktrees on
 success only; warnings are reported in the result). `merge` is not part of the initial contract.
@@ -343,7 +432,14 @@ the spec + inputs (including decision steps inside `foreach`/`loop`/`parallel` a
 recursively), lists agents/scripts, and warns about dynamic/large fan-out, unknown cost (`cost_estimate_unknown`,
 including decision steps whose token usage is not statically known), the default decision model
 (`decision_model_default`), missing script Vault keys (`vault_secret_missing`, severity `error`),
-invalid inputs and limit overflow. Runs with decision steps require
-confirmation (`confirmationRequired`). Effect nodes: `agent`, `script`, `issueOp`, `notify`; a
+invalid inputs and limit overflow. Runs with decision, agent or script steps (including inside
+subflows) or unusually many steps require confirmation (`confirmationRequired`); deterministic
+workflows without them do not. Effect nodes: `agent`, `script`, `issueOp`, `notify`; a
 failure with unknown effect outcome becomes `indeterminate` and requires an explicit retry with an
-idempotency key. `decision` is not an effect node and is not an agent call.
+idempotency key. Each new attempt without an explicit `idempotencyKey` gets a deterministic key
+`wf:<hash(runId:pathKey:attempt)>`; a retry (attempt 2) without an explicit key is a new attempt
+with a new key (no dedupe with attempt 1), so pass the same `idempotencyKey` to repeat an effect
+with dedupe; for `indeterminate` an explicit key is required. `decision` is not an effect node and
+is not an agent call. `run.usage.steps`
+counts started leaf and container step attempts (including retries); `start`/`end` are not counted.
+Empty containers still count as one container step.

@@ -88,6 +88,11 @@ export class PublishWorkflowUseCase {
     if (draft === null) {
       throw new WorkflowConflict('no_draft_version', { workflowId: request.workflowId });
     }
+    await assertValidWorkflowSpec(this.validator, draft.spec, {
+      orgId: request.orgId,
+      repository: this.repository,
+      currentWorkflowId: request.workflowId,
+    });
     if (request.body.changeNote !== undefined) {
       await this.repository.updateDraftVersion(request.orgId, request.workflowId, draft.id, {
         spec: draft.spec,
@@ -107,7 +112,11 @@ export class PublishWorkflowUseCase {
     draft: WorkflowVersion | null,
     latest: WorkflowVersion | null,
   ): Promise<string> {
-    const parsed = await assertValidWorkflowSpec(this.validator, request.body.spec);
+    const parsed = await assertValidWorkflowSpec(this.validator, request.body.spec, {
+      orgId: request.orgId,
+      repository: this.repository,
+      currentWorkflowId: request.workflowId,
+    });
     const content = buildWorkflowVersionContent(parsed);
     const now = new Date().toISOString();
     if (draft !== null) {

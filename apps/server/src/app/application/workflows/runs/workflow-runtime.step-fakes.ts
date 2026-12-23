@@ -174,7 +174,11 @@ export class FakeScriptExecutor extends WorkflowScriptExecutorPort {
     | { ok: false; message: string; details?: Record<string, unknown> } = { ok: true };
   executes: WorkflowScriptRunInput[] = [];
   cancels: Array<{ orgId: string; runId: string; stepPathKey: string; scriptRunId?: string }> = [];
-  onExecute: ((input: WorkflowScriptRunInput) => WorkflowScriptRunOutcome) | null = null;
+  onExecute:
+    | ((
+        input: WorkflowScriptRunInput,
+      ) => WorkflowScriptRunOutcome | Promise<WorkflowScriptRunOutcome>)
+    | null = null;
 
   override async preflight(): Promise<
     { ok: true } | { ok: false; message: string; details?: Record<string, unknown> }
@@ -185,7 +189,7 @@ export class FakeScriptExecutor extends WorkflowScriptExecutorPort {
   override async execute(input: WorkflowScriptRunInput): Promise<WorkflowScriptRunOutcome> {
     this.executes.push(input);
     if (this.onExecute !== null) {
-      return this.onExecute(input);
+      return await this.onExecute(input);
     }
     return {
       status: 'ok',

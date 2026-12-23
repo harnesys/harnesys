@@ -8,7 +8,9 @@ import {
   branchNoMatchError,
   decideBranch,
   evaluateCondition,
+  extractExpressionReferences,
   validateJsonSchemaValue,
+  type WorkflowExpressionContext,
   type WorkflowExpressionPort,
   WorkflowSemanticError,
 } from 'harnesys';
@@ -16,6 +18,81 @@ import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts'
 
 export interface TransformHandlerDeps {
   expressions: WorkflowExpressionPort;
+}
+
+const TRANSFORM_CODE_DETAIL_LIMIT = 400;
+
+function transformCodeDetail(code: string): string {
+  if (code.length <= TRANSFORM_CODE_DETAIL_LIMIT) {
+    return code;
+  }
+  return `${code.slice(0, TRANSFORM_CODE_DETAIL_LIMIT)}…[truncated ${code.length - TRANSFORM_CODE_DETAIL_LIMIT} chars]`;
+}
+
+function stepReferenceParts(
+  reference: ReturnType<typeof extractExpressionReferences>[number],
+): { stepId: string; readsOutput: boolean } | undefined {
+  if (reference.dynamicTail) {
+    return undefined;
+  }
+  const segments =
+    reference.segments[0] === 'ctx' ? reference.segments.slice(1) : reference.segments;
+  if (segments[0] !== 'steps') {
+    return undefined;
+  }
+  const stepId = segments[1];
+  if (typeof stepId !== 'string' || stepId.length === 0) {
+    return undefined;
+  }
+  return { stepId, readsOutput: segments[2] === 'output' };
+}
+
+function transformStepReferenceError(
+  code: string,
+  reference: ReturnType<typeof extractExpressionReferences>[number],
+  context: WorkflowExpressionContext,
+): WorkflowSemanticError | undefined {
+  const parts = stepReferenceParts(reference);
+  if (parts === undefined) {
+    return undefined;
+  }
+  if (!Object.hasOwn(context.steps, parts.stepId)) {
+    return new WorkflowSemanticError({
+      code: 'step_not_executed',
+      message: `transform references step "${parts.stepId}", which has not executed in this scope`,
+      details: { stepId: parts.stepId, expression: transformCodeDetail(code) },
+    });
+  }
+  const step = context.steps[parts.stepId];
+  if (!parts.readsOutput || step === undefined) {
+    return undefined;
+  }
+  const readableStatus =
+    step.status === undefined ||
+    step.status === 'ok' ||
+    step.status === 'failed' ||
+    step.status === 'indeterminate';
+  if (step.output !== undefined && readableStatus) {
+    return undefined;
+  }
+  return new WorkflowSemanticError({
+    code: 'step_not_executed',
+    message: `transform references output of step "${parts.stepId}", which did not produce output in this scope (status: ${step.status ?? 'unknown'})`,
+    details: {
+      stepId: parts.stepId,
+      stepStatus: step.status ?? null,
+      expression: transformCodeDetail(code),
+    },
+  });
+}
+
+function assertTransformStepReferences(code: string, context: WorkflowExpressionContext): void {
+  for (const reference of extractExpressionReferences(code)) {
+    const error = transformStepReferenceError(code, reference, context);
+    if (error !== undefined) {
+      throw error;
+    }
+  }
 }
 
 export async function executeTransformAttempt(
@@ -46,6 +123,9 @@ export async function executeTransformAttempt(
       if (!proceed) {
         return { kind: 'skipped', output: null };
       }
+    }
+    if (deps.expressions.evaluateTransform !== undefined) {
+      assertTransformStepReferences(node.code, ctx.expressionContext);
     }
     const output = await deps.expressions.evaluateTransform?.(node.code, ctx.expressionContext, {
       ...options,
@@ -115,6 +195,13 @@ export async function executeBranchAttempt(
       },
     };
   } catch (error) {
+    if (error instanceof WorkflowSemanticError) {
+      return {
+        kind: 'failed',
+        error: errorToRunError(error, node.id, ctx.pathKey),
+        failureKind: error.code === 'expression_compile_failed' ? 'invalid-output' : 'failed',
+      };
+    }
     return failed(
       ctx,
       'branch_no_match',
@@ -155,12 +242,20 @@ function failed(
   };
 }
 
-function errorToRunError(error: WorkflowSemanticError): WorkflowRunError {
+function errorToRunError(
+  error: WorkflowSemanticError,
+  nodeId?: string,
+  pathKey?: string,
+): WorkflowRunError {
   return {
     code: error.code,
     message: error.message,
-    ...(error.nodeId === undefined ? {} : { nodeId: error.nodeId }),
-    ...(error.pathKey === undefined ? {} : { pathKey: error.pathKey }),
+    ...(error.nodeId === undefined && nodeId === undefined
+      ? {}
+      : { nodeId: error.nodeId ?? nodeId }),
+    ...(error.pathKey === undefined && pathKey === undefined
+      ? {}
+      : { pathKey: error.pathKey ?? pathKey }),
     ...(error.details === undefined ? {} : { details: error.details }),
   };
 }

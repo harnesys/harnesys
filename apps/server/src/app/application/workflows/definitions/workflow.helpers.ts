@@ -1,6 +1,7 @@
 import type {
   WorkflowDefinition,
   WorkflowSpec,
+  WorkflowValidationIssue,
   WorkflowVersion,
   WorkflowVersionStatus,
 } from '@harnesys/contracts';
@@ -20,11 +21,18 @@ import {
   resolveUniqueWorkflowSlug,
   slugifyWorkflowName,
 } from '../../../domain/workflow/definition/workflow-definition.ts';
-import type { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import type {
+  WorkflowSpecValidationResult,
+  WorkflowSpecValidatorPort,
+} from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
 import {
   normalizeWorkflowSpec,
   withWorkflowIssueActions,
 } from '../../../domain/workflow/definition/workflow-validation.ts';
+import {
+  type WorkflowSubflowLinkValidationOptions,
+  workflowSubflowLinkIssues,
+} from './workflow-subflow-links.ts';
 
 export function eventVersionIdOf(definition: WorkflowDefinition): { versionId?: string } {
   const versionId =
@@ -107,11 +115,54 @@ export async function requireWorkflowVersion(
   return version;
 }
 
+export interface WorkflowSpecOrgValidationScope extends WorkflowSubflowLinkValidationOptions {
+  orgId: string;
+  repository: WorkflowDefinitionRepositoryPort;
+}
+
+export async function validateWorkflowSpecInOrg(
+  validator: WorkflowSpecValidatorPort,
+  spec: unknown,
+  scope: WorkflowSpecOrgValidationScope,
+): Promise<WorkflowSpecValidationResult> {
+  const result = await validator.validate(spec);
+  let issues = result.issues;
+  if (result.valid && !issues.some((issue) => issue.severity !== 'warning')) {
+    try {
+      const normalized = normalizeWorkflowSpec(spec);
+      const linkIssues = await workflowSubflowLinkIssues(
+        scope.repository,
+        scope.orgId,
+        normalized,
+        scope.currentWorkflowId === undefined ? {} : { currentWorkflowId: scope.currentWorkflowId },
+      );
+      issues = [...issues, ...linkIssues];
+    } catch (error) {
+      if (!(error instanceof WorkflowValidation)) {
+        throw error;
+      }
+      const details = error.details as { issues?: WorkflowValidationIssue[] } | undefined;
+      if (Array.isArray(details?.issues)) {
+        issues = [...issues, ...details.issues];
+      }
+    }
+  }
+  const withActions = withWorkflowIssueActions(issues);
+  return {
+    valid: !withActions.some((issue) => issue.severity !== 'warning'),
+    issues: withActions,
+  };
+}
+
 export async function assertValidWorkflowSpec(
   validator: WorkflowSpecValidatorPort,
   spec: unknown,
+  scope?: WorkflowSpecOrgValidationScope,
 ): Promise<WorkflowSpec> {
-  const result = await validator.validate(spec);
+  const result =
+    scope === undefined
+      ? await validator.validate(spec)
+      : await validateWorkflowSpecInOrg(validator, spec, scope);
   const issues = withWorkflowIssueActions(result.issues);
   const hasErrors = issues.some((issue) => issue.severity !== 'warning');
   if (!result.valid || hasErrors) {
@@ -151,7 +202,10 @@ export async function createWorkflowDraft(
   services: WorkflowDraftServices,
   input: CreateWorkflowDraftInput,
 ): Promise<WorkflowDefinition> {
-  const spec = await assertValidWorkflowSpec(services.validator, input.spec);
+  const spec = await assertValidWorkflowSpec(services.validator, input.spec, {
+    orgId: input.orgId,
+    repository: services.repository,
+  });
   const content = buildWorkflowVersionContent(spec);
   const slug = await resolveSlugForNewDefinition(
     services.repository,

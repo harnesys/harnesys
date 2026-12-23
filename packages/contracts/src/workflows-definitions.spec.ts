@@ -53,6 +53,14 @@ describe('definitions, preflight, templates and export', () => {
     expect(CreateWorkflowBodySchema.safeParse({ name: 'Audit' }).success).toBe(false);
     expect(PublishWorkflowBodySchema.safeParse({ changeNote: 'v1' }).success).toBe(true);
     expect(ValidateWorkflowBodySchema.safeParse({ spec: minimalSpec() }).success).toBe(true);
+    expect(
+      ValidateWorkflowBodySchema.safeParse({ spec: minimalSpec(), workflowId: WORKFLOW_ID })
+        .success,
+    ).toBe(true);
+    expect(
+      ValidateWorkflowBodySchema.safeParse({ spec: minimalSpec(), workflowId: 'not-a-uuid' })
+        .success,
+    ).toBe(false);
     expect(validateWorkflowSpec(minimalSpec())).toEqual({ valid: true, issues: [] });
     const invalid = validateWorkflowSpec({ meta: { name: 'x' }, graph: graphOf([], []) });
     expect(invalid.valid).toBe(false);

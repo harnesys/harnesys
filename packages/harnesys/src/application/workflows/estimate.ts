@@ -8,6 +8,7 @@ import type {
 } from '@harnesys/contracts';
 import type { CompiledWorkflowGraph, CompiledWorkflowPlan } from './compile.ts';
 import { createExpressionContext } from './context.ts';
+import { parseLiteralArrayLength } from './literal-array.ts';
 import { nodePathKey, parallelBranchPathKey } from './paths.ts';
 import { parseReferencePath, resolveReferencePath } from './references.ts';
 import { WORKFLOW_PREFLIGHT_WARNING_CODES } from './types.ts';
@@ -59,8 +60,17 @@ function multiplyMultiplicity(a: Multiplicity, b: Multiplicity): Multiplicity {
 function foreachItemRange(
   node: Extract<WorkflowNode, { type: 'foreach' }>,
   state: EstimateState,
-): { range: Multiplicity; dynamic: boolean; exceeded: boolean } {
+): { range: Multiplicity; dynamic: boolean; exceeded: boolean; count?: number } {
   const maxItems = Math.min(node.maxItems, state.limits.fanoutMaxItems);
+  const literalLength = parseLiteralArrayLength(node.items);
+  if (literalLength !== null) {
+    return {
+      range: { min: literalLength, max: literalLength },
+      dynamic: false,
+      exceeded: literalLength > maxItems,
+      count: literalLength,
+    };
+  }
   const parsed = parseReferencePath(node.items);
   if (parsed.ok) {
     const context = createExpressionContext({ inputs: state.inputs });
@@ -71,6 +81,7 @@ function foreachItemRange(
         range: { min: length, max: length },
         dynamic: false,
         exceeded: length > maxItems,
+        count: length,
       };
     }
   }
@@ -189,11 +200,16 @@ export function estimateGraph(
           });
         }
         if (items.exceeded) {
+          const maxItems = Math.min(node.maxItems, state.limits.fanoutMaxItems);
+          const message =
+            items.count === undefined
+              ? `foreach "${node.id}" items exceed maxItems ${maxItems}`
+              : `foreach "${node.id}" has ${items.count} items, exceeding maxItems ${maxItems}`;
           state.warnings.push({
             code: WORKFLOW_PREFLIGHT_WARNING_CODES.foreachItemsExceedMax,
             severity: 'error',
             nodeId: node.id,
-            message: `foreach "${node.id}" items exceed maxItems ${Math.min(node.maxItems, state.limits.fanoutMaxItems)}`,
+            message,
           });
         }
         estimateGraph(

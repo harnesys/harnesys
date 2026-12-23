@@ -41,6 +41,7 @@ function harness() {
       failed: 0,
       truncated: false,
       orgNotice: false,
+      notificationIds: input.recipientActorIds.map(() => crypto.randomUUID()),
     };
   };
   const notifier = new ThreadMentionNotifier(actors, notifications, {

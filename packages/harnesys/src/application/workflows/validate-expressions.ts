@@ -106,12 +106,42 @@ function checkReferenceSegments(
   }
 }
 
+export function expressionSyntaxError(expression: string): string | undefined {
+  try {
+    // Mirrors the sandbox wrapper for expressions; compiling only, never executing.
+    new Function(`"use strict"; return (\n${expression}\n);`);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
+export function transformSyntaxError(code: string): string | undefined {
+  try {
+    // Mirrors the sandbox wrapper for transforms; compiling only, never executing.
+    new Function('ctx', `"use strict";\n${code}`);
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+}
+
 export function validateExpressionField(
   expression: string,
   scope: ExpressionValidationScope,
   path: IssuePath,
   fieldName: string,
 ): void {
+  const syntaxError = expressionSyntaxError(expression);
+  if (syntaxError !== undefined) {
+    addValidationIssue(scope.issues, {
+      path,
+      code: 'expression_compile_failed',
+      nodeId: scope.nodeId,
+      message: `node "${scope.nodeId}" ${fieldName} has invalid JS syntax: ${syntaxError}`,
+    });
+    return;
+  }
   for (const reference of extractExpressionReferences(expression)) {
     checkReferenceSegments(
       reference.segments,

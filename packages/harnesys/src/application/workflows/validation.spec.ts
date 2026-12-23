@@ -358,6 +358,113 @@ describe('validateWorkflowSpec structure', () => {
     ).toBe(true);
   });
 
+  test('validates issueOp inputs per operation while allowing templates', () => {
+    const issueSpec = (node: Record<string, unknown>) =>
+      specWithGraph(
+        graph(
+          [{ id: 'start', type: 'start' }, node, { id: 'done', type: 'end' }],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: String(node.id) },
+            { id: 'e2', from: String(node.id), fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      );
+    const validWait = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            {
+              id: 'create',
+              type: 'issueOp',
+              operation: 'create',
+              input: { boardId: AGENT_A, title: 'Card' },
+            },
+            {
+              id: 'wait',
+              type: 'issueOp',
+              operation: 'wait',
+              input: {
+                issueId: '{{ steps.create.output.issue.id }}',
+                mode: 'all',
+                until: 'closed',
+              },
+            },
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'create' },
+            { id: 'e2', from: 'create', fromHandle: 'out', to: 'wait' },
+            { id: 'e3', from: 'wait', fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(validWait.valid).toBe(true);
+
+    const validCreate = validateWorkflowSpec(
+      issueSpec({
+        id: 'create',
+        type: 'issueOp',
+        operation: 'create',
+        input: {
+          boardId: 'c5ee5d0f-700e-4588-9799-d656e7a8d847',
+          title: 'Card {{ inputs.name }}',
+          statusKey: 'blocked',
+        },
+      }),
+    );
+    expect(validCreate.valid).toBe(true);
+
+    const missingBoard = validateWorkflowSpec(
+      issueSpec({ id: 'create', type: 'issueOp', operation: 'create', input: { title: 'Card' } }),
+    );
+    expect(missingBoard.valid).toBe(false);
+    expect(
+      missingBoard.issues.some(
+        (issue) =>
+          issue.code === 'issue_op_input_invalid' &&
+          issue.path.join('.') === 'graph.nodes.1.input.boardId',
+      ),
+    ).toBe(true);
+
+    const badWait = validateWorkflowSpec(
+      issueSpec({
+        id: 'wait',
+        type: 'issueOp',
+        operation: 'wait',
+        input: { issueIds: ['not-a-uuid'], bogus: true },
+      }),
+    );
+    expect(badWait.valid).toBe(false);
+    const codes = badWait.issues
+      .filter((issue) => issue.code === 'issue_op_input_invalid')
+      .map((issue) => issue.path.join('.'));
+    expect(codes.some((path) => path.endsWith('.bogus'))).toBe(true);
+    expect(badWait.issues.every((issue) => typeof issue.action === 'string')).toBe(true);
+  });
+
+  test('validates script custom input templates and keeps multiline templates valid', () => {
+    const scriptSpec = (input: unknown) =>
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            { id: 'shell', type: 'script', command: 'cat', input },
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'shell' },
+            { id: 'e2', from: 'shell', fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      );
+    expect(validateWorkflowSpec(scriptSpec({ name: '{{ inputs.name }}' })).valid).toBe(true);
+    const bad = validateWorkflowSpec(scriptSpec({ name: '{{ steps.missing.output.x }}' }));
+    expect(bad.valid).toBe(false);
+    expect(bad.issues.some((issue) => issue.code === 'unknown_step_reference')).toBe(true);
+  });
+
   test('attaches a deterministic action to every validation issue', () => {
     const cases = [
       validateWorkflowSpec({ meta: { name: 'No start' }, graph: { nodes: [], edges: [] } }),

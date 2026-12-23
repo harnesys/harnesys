@@ -53,6 +53,10 @@ export function validationFailedResult(
     code: 'workflow_validation_failed',
     action:
       'Fix every issue in issues[] (each carries path, code, message and an action), then call workflow_validate again before saving or publishing.',
+    details: {
+      code: 'workflow_validation_failed',
+      issues: prefixed,
+    },
     issues: prefixed,
   };
 }

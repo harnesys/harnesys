@@ -86,6 +86,12 @@ export type ListWorkflowsResponse = z.infer<typeof ListWorkflowsResponseSchema>;
 export const GetWorkflowResponseSchema = z.object({ definition: WorkflowDefinitionSchema });
 export type GetWorkflowResponse = z.infer<typeof GetWorkflowResponseSchema>;
 
+export const ArchiveWorkflowResponseSchema = z.object({
+  definition: WorkflowDefinitionSchema,
+  activeRunIds: z.array(z.string().uuid()),
+});
+export type ArchiveWorkflowResponse = z.infer<typeof ArchiveWorkflowResponseSchema>;
+
 export const CreateWorkflowBodySchema = z.object({
   name: z.string().trim().min(1).max(160),
   slug: WorkflowSlugSchema.optional(),
@@ -156,6 +162,13 @@ export const ValidateWorkflowBodySchema = z.object({
     .unknown()
     .describe(
       'WorkflowSpec JSON document (schemaVersion 1); pass it directly as the top-level "spec" field, not wrapped in input/arguments.',
+    ),
+  workflowId: z
+    .string()
+    .uuid()
+    .optional()
+    .describe(
+      'Workflow definition being updated; enables self/cycle checks identical to update/publish. Omit for create/new spec.',
     ),
 });
 export type ValidateWorkflowBody = z.infer<typeof ValidateWorkflowBodySchema>;

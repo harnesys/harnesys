@@ -1,57 +1,20 @@
 import type { AgentNode, WorkflowErrorCode } from '@harnesys/contracts';
 import { effectiveStepTimeoutMs } from 'harnesys';
-import type {
-  WorkflowAgentStepState,
-  WorkflowAgentStepUsage,
-} from '../../../domain/workflow/run/workflow-agent-step.port.ts';
+import type { WorkflowAgentStepState } from '../../../domain/workflow/run/workflow-agent-step.port.ts';
 import type { AgentHandlerDeps } from './workflow-agent-admission.ts';
+import { permissionGuidance, permissionInterruptView } from './workflow-agent-permission.ts';
+import { cancelChildAttempt, timeoutOutcome, usageOf } from './workflow-agent-timeout.ts';
 import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts';
-
-function isTerminalAgentState(state: WorkflowAgentStepState): boolean {
-  return state.status === 'completed' || state.status === 'failed' || state.status === 'cancelled';
-}
-
-async function cancelChildAttempt(ctx: AttemptContext, deps: AgentHandlerDeps): Promise<void> {
-  if (ctx.attempt.childRunId && ctx.attempt.childThreadId) {
-    await deps.stepRunner
-      .cancel({
-        orgId: ctx.session.run.orgId,
-        threadId: ctx.attempt.childThreadId,
-        runId: ctx.attempt.childRunId,
-        reason: 'workflow step timeout',
-      })
-      .catch(() => false);
-  }
-}
-
-async function timeoutOutcome(
-  ctx: AttemptContext,
-  node: AgentNode,
-  state: WorkflowAgentStepState,
-  timeoutMs: number,
-  deps: AgentHandlerDeps,
-): Promise<AttemptOutcome | undefined> {
-  if (isTerminalAgentState(state) || ctx.nowMs() - Date.parse(ctx.attempt.startedAt) < timeoutMs) {
-    return undefined;
-  }
-  await cancelChildAttempt(ctx, deps);
-  return {
-    kind: 'failed',
-    error: {
-      code: 'agent_failed',
-      message: `agent step timed out after ${timeoutMs}ms`,
-      nodeId: node.id,
-      pathKey: ctx.pathKey,
-      details: { timeoutMs },
-    },
-    failureKind: 'timeout',
-    usage: usageOf(state),
-  };
-}
 
 function agentErrorCodeOf(raw: string): WorkflowErrorCode {
   if (raw === 'invalid_structured_output' || raw === 'agent_invalid_output') {
     return 'agent_invalid_output';
+  }
+  if (raw === 'agent_not_found') {
+    return 'agent_not_found';
+  }
+  if (raw === 'permission_denied') {
+    return 'permission_denied';
   }
   if (raw === 'agent_stalled' || raw === 'stalled' || raw === 'stalled_restart_exhausted') {
     return 'agent_stalled';
@@ -62,6 +25,9 @@ function agentErrorCodeOf(raw: string): WorkflowErrorCode {
 function failureKindOf(code: WorkflowErrorCode): 'failed' | 'invalid-output' | 'stalled' {
   if (code === 'agent_invalid_output') {
     return 'invalid-output';
+  }
+  if (code === 'permission_denied') {
+    return 'failed';
   }
   if (code === 'agent_stalled') {
     return 'stalled';
@@ -85,6 +51,62 @@ function failedStateOutcome(
       details: { agentCode: state.error.code, ...(state.error.details ?? {}) },
     },
     failureKind: failureKindOf(code),
+    usage: usageOf(state),
+  };
+}
+
+function needsInputDetails(
+  interrupt: {
+    askId: string;
+    source?: string;
+    reason?: string;
+    tool?: unknown;
+  },
+  view: ReturnType<typeof permissionInterruptView>,
+  isPermission: boolean,
+): Record<string, unknown> {
+  return {
+    askId: interrupt.askId,
+    ...(interrupt.source === undefined ? {} : { interruptSource: interrupt.source }),
+    ...(interrupt.reason === undefined ? {} : { reason: interrupt.reason }),
+    ...(view.toolName === undefined ? {} : { toolName: view.toolName }),
+    ...(view.operation === undefined ? {} : { operation: view.operation }),
+    ...(view.path === undefined ? {} : { path: view.path }),
+    ...(view.fileAction === undefined ? {} : { fileAction: view.fileAction }),
+    ...(isPermission && view.operation !== undefined ? { requiredAllowKey: view.operation } : {}),
+    ...(interrupt.tool === undefined ? {} : { tool: interrupt.tool }),
+  };
+}
+
+async function needsInputOutcome(
+  ctx: AttemptContext,
+  node: AgentNode,
+  state: Extract<WorkflowAgentStepState, { status: 'needs_input' }>,
+  deps: AgentHandlerDeps,
+): Promise<AttemptOutcome> {
+  const interrupt = state.interrupt;
+  const isPermission = interrupt.source === 'permission';
+  await cancelChildAttempt(
+    ctx,
+    deps,
+    isPermission
+      ? 'workflow step permission ask denied (no interactive user)'
+      : 'workflow step requested user input (no interactive user)',
+  );
+  const view = permissionInterruptView(interrupt);
+  const message = isPermission
+    ? `agent step "${node.id}" requested permission: ${view.label}. Workflow agent steps have no interactive user. ${permissionGuidance(view)}`
+    : `agent step "${node.id}" requested user input (${interrupt.source ?? 'interrupt'}: ${view.label}). Workflow agent steps cannot ask users; use a human node or remove the tool that asks, then retry.`;
+  return {
+    kind: 'failed',
+    error: {
+      code: isPermission ? 'permission_denied' : 'agent_failed',
+      message,
+      nodeId: node.id,
+      pathKey: ctx.pathKey,
+      details: needsInputDetails(interrupt, view, isPermission),
+    },
+    failureKind: 'failed',
     usage: usageOf(state),
   };
 }
@@ -157,6 +179,7 @@ async function agentStateOutcome(
   ctx: AttemptContext,
   node: AgentNode,
   state: WorkflowAgentStepState,
+  deps: AgentHandlerDeps,
 ): Promise<AttemptOutcome> {
   switch (state.status) {
     case 'completed':
@@ -175,11 +198,7 @@ async function agentStateOutcome(
         usage: usageOf(state),
       };
     case 'needs_input':
-      await markWaiting(ctx, 'waiting', `agent:${ctx.pathKey}`, {
-        kind: 'agent_needs_input',
-        interrupt: state.interrupt,
-      });
-      return { kind: 'pending', stepStatus: 'waiting' };
+      return await needsInputOutcome(ctx, node, state, deps);
     case 'waiting':
       await markWaiting(ctx, 'waiting', `agent:${ctx.pathKey}`, {
         kind: 'agent_waiting',
@@ -210,14 +229,5 @@ export async function applyState(
       return timedOut;
     }
   }
-  return await agentStateOutcome(ctx, node, state);
-}
-
-function usageOf(state: { usage: WorkflowAgentStepUsage }) {
-  return {
-    costUsd: state.usage.costUsd,
-    tokens: state.usage.inputTokens + state.usage.outputTokens,
-    cacheReadTokens: state.usage.cacheReadTokens,
-    cacheWriteTokens: state.usage.cacheWriteTokens,
-  };
+  return await agentStateOutcome(ctx, node, state, deps);
 }

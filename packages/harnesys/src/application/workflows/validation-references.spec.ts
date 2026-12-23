@@ -205,6 +205,146 @@ describe('validateWorkflowSpec references and scopes', () => {
     expect(codes(invalid)).toContain('unknown_step_reference');
   });
 
+  test('validates loop condition dominance, while body refs and JS syntax', () => {
+    const loop = (body: WorkflowGraph, until: string, extra: Record<string, unknown> = {}) => ({
+      id: 'loop',
+      type: 'loop',
+      until,
+      maxIterations: 3,
+      body,
+      ...extra,
+    });
+    const branchBody = graph(
+      [
+        { id: 'body-start', type: 'start' },
+        { id: 'route', type: 'branch', cases: [{ id: 'yes', when: 'true' }] },
+        agentNode('gate', 'Gate'),
+        agentNode('skip', 'Skip'),
+        { id: 'body-end', type: 'end' },
+      ],
+      [
+        { id: 'b1', from: 'body-start', fromHandle: 'out', to: 'route' },
+        { id: 'b2', from: 'route', fromHandle: 'case:yes', to: 'gate' },
+        { id: 'b3', from: 'route', fromHandle: 'default', to: 'skip' },
+        { id: 'b4', from: 'gate', fromHandle: 'out', to: 'body-end' },
+        { id: 'b5', from: 'skip', fromHandle: 'out', to: 'body-end' },
+      ],
+    );
+    const conditionOutsideDominator = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            loop(branchBody, 'steps.gate.output.ok'),
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'loop' },
+            { id: 'e2', from: 'loop', fromHandle: 'done', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(codes(conditionOutsideDominator)).toContain('step_reference_not_preceding');
+
+    const linearBody = graph(
+      [
+        { id: 'body-start', type: 'start' },
+        agentNode('work', 'Work'),
+        { id: 'body-end', type: 'end' },
+      ],
+      [
+        { id: 'b1', from: 'body-start', fromHandle: 'out', to: 'work' },
+        { id: 'b2', from: 'work', fromHandle: 'out', to: 'body-end' },
+      ],
+    );
+    const whileBodyRef = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            loop(linearBody, 'true', { while: 'steps.work.status === "ok"' }),
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'loop' },
+            { id: 'e2', from: 'loop', fromHandle: 'done', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(codes(whileBodyRef)).toContain('step_reference_not_preceding');
+
+    const badSyntax = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            {
+              id: 'route',
+              type: 'branch',
+              cases: [{ id: 'yes', when: 'inputs.n === && 1' }],
+            },
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'route' },
+            { id: 'e2', from: 'route', fromHandle: 'default', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(codes(badSyntax)).toContain('expression_compile_failed');
+  });
+
+  test('reports unknown fields with did-you-mean and keeps JSON Schema actions specific', () => {
+    const agentSpec = (node: Record<string, unknown>) =>
+      specWithGraph(
+        graph(
+          [{ id: 'start', type: 'start' }, node, { id: 'done', type: 'end' }],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: String(node.id) },
+            { id: 'e2', from: String(node.id), fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      );
+    const typo = validateWorkflowSpec(
+      agentSpec({ id: 'work', type: 'agent', agentId: AGENT_A, promt: 'do it' }),
+    );
+    const unknown = typo.issues.find((issue) => issue.code === 'unknown_field');
+    expect(unknown?.path).toEqual(['graph', 'nodes', 1, 'promt']);
+    expect(unknown?.message).toContain('did you mean "prompt"?');
+
+    const withExtra = validateWorkflowSpec({
+      ...agentSpec({ id: 'work', type: 'agent', agentId: AGENT_A, prompt: 'ok', bogusField: 1 }),
+      bogusTop: true,
+    });
+    expect(withExtra.issues.filter((issue) => issue.code === 'unknown_field')).toHaveLength(2);
+
+    const badSchema = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            agentNode('work', 'Work', {
+              outputSchema: { type: 'object', properties: { a: { type: 'nope' } } },
+            }),
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'work' },
+            { id: 'e2', from: 'work', fromHandle: 'out', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    const schemaIssue = badSchema.issues.find((issue) =>
+      issue.message.includes('JSON Schema type'),
+    );
+    expect(schemaIssue?.action).toContain('JSON Schema');
+    expect(schemaIssue?.action).not.toContain('Set node.type');
+  });
+
   test('rejects sibling references across parallel branches', () => {
     const result = validateWorkflowSpec(
       specWithGraph(

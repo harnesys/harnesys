@@ -61,7 +61,7 @@ function setup() {
     new ListWorkflowVersionsUseCase(repository),
     new GetWorkflowVersionUseCase(repository),
     new PublishWorkflowUseCase(repository, validator, actors, audit),
-    new ValidateWorkflowUseCase(validator),
+    new ValidateWorkflowUseCase(validator, repository),
     new PreflightWorkflowUseCase(
       repository,
       validator,

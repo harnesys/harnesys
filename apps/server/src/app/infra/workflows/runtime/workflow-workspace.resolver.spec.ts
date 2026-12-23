@@ -118,7 +118,10 @@ describe('WorkflowWorkspaceResolverAdapter agent workspaces', () => {
       run: runRecord(),
       workspace: { kind: 'inherit' },
     });
-    expect(noThread).toEqual({ ok: true });
+    expect(noThread).toEqual({
+      ok: true,
+      workspaceRef: { kind: 'source', sourceId: SOURCE_ID },
+    });
 
     h.fakes.threads.findById = async () =>
       threadRecord({ kind: 'worktree', sourceId: SOURCE_ID, worktreeId: WORKTREE_ID });
@@ -167,7 +170,7 @@ describe('WorkflowWorkspaceResolverAdapter script placement', () => {
     });
     expect(notYet).toMatchObject({
       kind: 'unavailable',
-      details: { code: 'workspace_unavailable' },
+      details: { code: 'cwd_not_found' },
     });
     mkdirSync(join(h.folderDir, 'sub'));
     const local = await h.resolver.resolvePlacement({
@@ -177,6 +180,26 @@ describe('WorkflowWorkspaceResolverAdapter script placement', () => {
       cwd: 'sub',
     });
     expect(local).toEqual({ kind: 'local', cwd: join(h.folderDir, 'sub') });
+    const traversal = await h.resolver.resolvePlacement({
+      orgId: ORG_ID,
+      runId: 'run-1',
+      workspace: { kind: 'folder', path: h.folderDir },
+      cwd: '../../..',
+    });
+    expect(traversal).toMatchObject({
+      kind: 'unavailable',
+      details: { code: 'cwd_outside_workspace' },
+    });
+    const absolute = await h.resolver.resolvePlacement({
+      orgId: ORG_ID,
+      runId: 'run-1',
+      workspace: { kind: 'folder', path: h.folderDir },
+      cwd: '/tmp',
+    });
+    expect(absolute).toMatchObject({
+      kind: 'unavailable',
+      details: { code: 'cwd_outside_workspace' },
+    });
 
     const missing = await h.resolver.resolvePlacement({
       orgId: ORG_ID,
@@ -275,7 +298,7 @@ describe('WorkflowWorkspaceResolverAdapter script placement', () => {
       runId: 'run-1',
       workspace: { kind: 'inherit' },
     });
-    expect(fallback).toEqual({ kind: 'local', cwd: h.orgWorkspaceDir });
+    expect(fallback).toEqual({ kind: 'local', cwd: h.sourceRoot });
 
     const run = runRecord({ originRef: { threadId: THREAD_ID } });
     h.fakes.runs.find = async () => run;

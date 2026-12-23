@@ -143,6 +143,7 @@ export function createRuntimeActorMocks(orgId: string, userId: string) {
         failed: 0,
         truncated: false,
         orgNotice: false,
+        notificationIds: input.recipientActorIds.map(() => crypto.randomUUID()),
       };
     },
   };

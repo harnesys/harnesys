@@ -58,6 +58,16 @@ function isJournalBoundaryCard(event: SessionEvent): boolean {
     event.type === 'wait.started'
   );
 }
+
+/**
+ * Usage events must be durable as soon as a model call completes. Otherwise a
+ * cancellation (which bumps the run lease epoch) can discard a pending
+ * model.usage event from the in-memory journal buffer and lose already-spent
+ * tokens/cost.
+ */
+export function needsImmediateJournalFlush(event: SessionEvent): boolean {
+  return event.type === 'model.usage' || isToolBoundary(event) || isJournalBoundaryCard(event);
+}
 export function failMessageOf(err: unknown): string {
   if (isProviderError(err)) {
     return finalProviderMessage(err);
@@ -541,8 +551,7 @@ export async function runSegment(
       ctx.pending.push(admitted);
       if (
         ctx.pending.length >= env.journalBatch ||
-        isToolBoundary(mapped) ||
-        isJournalBoundaryCard(mapped) ||
+        needsImmediateJournalFlush(mapped) ||
         Date.now() - lastFlushAt >= env.liveFlushMs
       ) {
         if (!(await flushJournal(env, ctx))) {

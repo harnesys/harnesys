@@ -24,6 +24,7 @@ import type {
   WorkflowIssueWaitInput,
   WorkflowIssueWaitOutput,
 } from '@harnesys/contracts';
+import { workflowIssueWaitIdsOf } from '@harnesys/contracts';
 import { AddIssueCommentUseCase } from '../../application/issues/add-issue-comment.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from '../../application/issues/add-issue-source-attachment.use-case.ts';
 import { AssignIssueUseCase } from '../../application/issues/assign-issue.use-case.ts';
@@ -228,9 +229,10 @@ export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort 
   ): Promise<WorkflowIssueWaitOutput> {
     const deadline =
       input.timeoutMs === undefined ? null : Date.now() + Math.max(1, input.timeoutMs);
+    const issueIds = workflowIssueWaitIdsOf(input);
     while (true) {
       const issues = await Promise.all(
-        input.issueIds.map((issueId) =>
+        issueIds.map((issueId) =>
           loadWaitEntry({
             issues: this.issues,
             boards: this.boards,

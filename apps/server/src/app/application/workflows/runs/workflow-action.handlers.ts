@@ -18,9 +18,12 @@ import type {
   WorkflowIssueWaitInput,
   WorkflowRunErrorCode,
 } from '@harnesys/contracts';
-import { WorkflowRunErrorCodeSchema } from '@harnesys/contracts';
-import { renderTemplate } from 'harnesys';
-import { WorkflowNotificationService } from '../notifications/workflow-notification.service.ts';
+import { WORKFLOW_ISSUE_OP_INPUT_SCHEMAS, WorkflowRunErrorCodeSchema } from '@harnesys/contracts';
+import { renderTemplate, renderTemplatesDeep } from 'harnesys';
+import {
+  WorkflowNotificationService,
+  WorkflowNotifyTargetsUnresolvedError,
+} from '../notifications/workflow-notification.service.ts';
 import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts';
 
 export interface ActionHandlerDeps {
@@ -33,10 +36,33 @@ export async function executeIssueOpAttempt(
   deps: ActionHandlerDeps,
 ): Promise<AttemptOutcome> {
   const node = ctx.node as IssueOpNode;
-  const input =
+  const rawInput =
     ctx.input !== null && typeof ctx.input === 'object' && !Array.isArray(ctx.input)
       ? (ctx.input as Record<string, unknown>)
       : {};
+  const schema = WORKFLOW_ISSUE_OP_INPUT_SCHEMAS[node.operation];
+  const parsedInput = schema.safeParse(rawInput);
+  if (!parsedInput.success) {
+    const details = parsedInput.error.issues.map((issue) => ({
+      path: issue.path.map((part) => (typeof part === 'number' ? part : String(part))),
+      message: issue.message,
+      code: issue.code,
+    }));
+    return {
+      kind: 'failed',
+      error: {
+        code: 'issue_op_failed',
+        message: `issueOp "${node.id}" (${node.operation}) input is invalid: ${details
+          .map((entry) => `${entry.path.join('.') || '$'}: ${entry.message}`)
+          .join('; ')}`,
+        nodeId: node.id,
+        pathKey: ctx.pathKey,
+        details: { operation: node.operation, issues: details },
+      },
+      failureKind: 'failed',
+    };
+  }
+  const input = parsedInput.data as Record<string, unknown>;
   const opContext: WorkflowIssueOpContext = {
     orgId: ctx.session.run.orgId,
     runId: ctx.session.run.id,
@@ -120,6 +146,9 @@ export async function executeNotifyAttempt(
         message: error instanceof Error ? error.message : String(error),
         nodeId: node.id,
         pathKey: ctx.pathKey,
+        ...(error instanceof WorkflowNotifyTargetsUnresolvedError
+          ? { details: error.details }
+          : {}),
       },
       failureKind: 'failed',
     };
@@ -145,7 +174,9 @@ export async function executeFailAttempt(ctx: AttemptContext): Promise<AttemptOu
       message,
       nodeId: node.id,
       pathKey: ctx.pathKey,
-      ...(node.details === undefined ? {} : { details: node.details }),
+      ...(node.details === undefined
+        ? {}
+        : { details: renderTemplatesDeep(node.details, ctx.expressionContext) }),
     },
     failureKind: 'failed',
   };

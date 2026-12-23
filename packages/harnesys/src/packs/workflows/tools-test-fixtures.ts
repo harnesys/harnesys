@@ -174,6 +174,9 @@ export class FakePort implements WorkflowsPackPort {
   calls: Array<{ method: string; args: unknown[] }> = [];
   workflowItems: WorkflowDefinition[] = [];
   templateItems: WorkflowTemplate[] = [];
+  workflowById = new Map<string, WorkflowDefinition>();
+  workflowVersionById = new Map<string, WorkflowVersion>();
+  failWorkflowLookup = false;
 
   private record(method: string, args: unknown[]): void {
     this.calls.push({ method, args });
@@ -186,12 +189,18 @@ export class FakePort implements WorkflowsPackPort {
 
   async getWorkflow(scope: CapabilityScope, workflowId: string) {
     this.record('getWorkflow', [scope, workflowId]);
-    return { definition: definition() } as never;
+    if (this.failWorkflowLookup) {
+      throw new Error(`workflow_not_found: ${workflowId}`);
+    }
+    return { definition: this.workflowById.get(workflowId) ?? definition() };
   }
 
   async getWorkflowVersion(scope: CapabilityScope, workflowId: string, versionId: string) {
     this.record('getWorkflowVersion', [scope, workflowId, versionId]);
-    return { version: { id: versionId } } as never;
+    const version =
+      this.workflowVersionById.get(`${workflowId}:${versionId}`) ??
+      workflowVersion({ id: versionId, definitionId: workflowId });
+    return { version };
   }
 
   async createWorkflow(scope: CapabilityScope, body: CreateWorkflowBody) {
@@ -211,7 +220,7 @@ export class FakePort implements WorkflowsPackPort {
 
   async setWorkflowArchived(scope: CapabilityScope, workflowId: string, archived: boolean) {
     this.record('setWorkflowArchived', [scope, workflowId, archived]);
-    return { definition: definition() } as never;
+    return { definition: definition(), activeRunIds: [] } as never;
   }
 
   async startRun(scope: CapabilityScope, body: StartWorkflowRunBody) {

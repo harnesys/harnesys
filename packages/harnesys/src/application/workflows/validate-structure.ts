@@ -164,11 +164,12 @@ function validateRawGraph(
       });
       continue;
     }
-    if (byId.has(value.id)) {
+    const duplicateOf = byId.get(value.id);
+    if (duplicateOf !== undefined) {
       addIssue(issues, {
         path: [...nodePath, 'id'],
         code: 'duplicate_node_id',
-        message: `duplicate node id "${value.id}"`,
+        message: `duplicate node id "${value.id}" (first at nodes[${duplicateOf.index}])`,
         nodeId: value.id,
       });
       continue;

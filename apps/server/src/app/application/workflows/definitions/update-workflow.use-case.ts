@@ -92,7 +92,11 @@ export class UpdateWorkflowUseCase {
     spec: unknown,
     now: string,
   ): Promise<string> {
-    const parsed = await assertValidWorkflowSpec(this.validator, spec);
+    const parsed = await assertValidWorkflowSpec(this.validator, spec, {
+      orgId,
+      repository: this.repository,
+      currentWorkflowId: workflowId,
+    });
     const content = buildWorkflowVersionContent(parsed);
     const versions = await this.repository.listVersions(orgId, workflowId);
     const draft = draftVersionOf(versions);

@@ -14,6 +14,15 @@ const MINIMAL_VALID_SPEC =
  * shown verbatim to agents, so each one names the field, the expected shape and
  * a copyable fix where possible.
  */
+function isJsonSchemaPath(path: readonly (string | number)[]): boolean {
+  if (path[0] === 'inputs' || path[0] === 'outputs') {
+    return path.length > 1;
+  }
+  return path.some(
+    (segment) => segment === 'outputSchema' || segment === 'inputSchema' || segment === 'schema',
+  );
+}
+
 export function schemaInvalidActionFor(path: readonly (string | number)[], message = ''): string {
   if (message.includes('JSON string')) {
     return 'Pass spec as a JSON object, not a JSON string: workflow_validate arguments are { "spec": { "schemaVersion": 1, "meta": { "name": "..." }, "graph": { "nodes": [...], "edges": [...] } } } — do not quote or escape the object.';
@@ -50,7 +59,14 @@ export function schemaInvalidActionFor(path: readonly (string | number)[], messa
   if (joined === 'phases') {
     return 'Set spec.phases to an array of { id, title } objects with unique ids (or omit it); node.phase must match one of those ids.';
   }
-  if (joined.startsWith('graph.nodes.') && joined.endsWith('.type')) {
+  if (isJsonSchemaPath(path)) {
+    return `Fix the JSON Schema at ${joined}: use draft 2020-12 types (null, boolean, object, array, number, string, integer), declare required properties in properties, keep min/max bounds consistent, and use additionalProperties: false deliberately.`;
+  }
+  if (
+    last === 'type' &&
+    typeof path[path.length - 2] === 'number' &&
+    path[path.length - 3] === 'nodes'
+  ) {
     return 'Set node.type to one of: start, end, agent, decision, script, transform, branch, parallel, foreach, loop, subflow, human, wait, issueOp, notify, note, fail.';
   }
   if (joined.startsWith('graph.nodes.')) {
@@ -83,6 +99,9 @@ export function schemaInvalidActionFor(path: readonly (string | number)[], messa
   if (joined.startsWith('graph.edges.')) {
     return 'Fix the edge field: each edge is { id, from, fromHandle, to }; fromHandle must be valid for the source node (out/error; branch case:<id>/default; foreach done/empty/error; loop done/exhausted/error; parallel done/error).';
   }
+  if (joined === 'spec') {
+    return `Fix the spec field to match WorkflowSpec schemaVersion 1. Minimal valid spec: ${MINIMAL_VALID_SPEC}.`;
+  }
   return `Fix the field at ${joined || 'spec'} to match WorkflowSpec schemaVersion 1. Minimal valid spec: ${MINIMAL_VALID_SPEC}.`;
 }
 
@@ -111,12 +130,16 @@ const VALIDATION_ISSUE_ACTIONS: Record<string, string> = {
   branch_no_default: 'Add an edge from the branch node handle "default".',
   unknown_phase: 'Declare the phase id in spec.phases or remove node.phase.',
   step_reference_not_preceding:
-    'Reference only steps that always execute before this node (or outer steps inside containers).',
+    'Reference only steps that always execute before this node (or outer steps inside containers; in loop conditions, only steps that run on every iteration path before until).',
   unknown_step_reference: 'Change the reference to an existing preceding step id.',
   steps_reference_missing_node: 'Use steps.<nodeId>.output with a concrete node id.',
   dynamic_step_reference: 'Use a static steps.<nodeId> reference instead of steps[...].',
   scope_variable_unavailable:
     'Use item/index/items only inside foreach bodies and iteration only inside loop bodies/conditions.',
+  unknown_field:
+    'Remove the unknown field or rename it to the suggested contract field; workflow specs reject unknown fields.',
+  expression_compile_failed:
+    'Fix the JavaScript syntax in the expression/source; expressions are evaluated in the workflow sandbox.',
   template_syntax: 'Close every {{ ... }} template tag.',
   template_expression_invalid:
     'Use only data references like {{ inputs.x }} or {{ steps.<id>.output.field }} in templates.',
@@ -133,6 +156,12 @@ const VALIDATION_ISSUE_ACTIONS: Record<string, string> = {
   limit_graph_nesting: 'Reduce container nesting to 16 levels or less.',
   subflow_depth_exceeded: 'Reduce nested subflow depth to 8 or fewer.',
   unknown_subflow_workflow: 'Use the id of an existing workflow or publish it first.',
+  subflow_version_missing:
+    "Publish the pinned version or omit versionId to use the workflow's active published version.",
+  subflow_cycle:
+    'Remove the cyclic subflow chain; workflows must not transitively reference themselves through subflows.',
+  issue_op_input_invalid:
+    'Fix issueOp.input to match the operation schema: create/createMany need boardId + title; get/update/move/comment/attach/assign need issueId (wait needs issueId or issueIds[]); remove unknown fields and match field types.',
   env_key_reserved:
     'Rename or remove the HARNESYS_* env key; those variables are reserved by the harness.',
   locked_node_changed:

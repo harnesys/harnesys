@@ -306,7 +306,7 @@ describe('workflow recipient resolver', () => {
     ).toEqual([plainUser.id]);
   });
 
-  test('notify targets drop agent actors and keep active users', async () => {
+  test('notify targets resolve active users and report unresolved explicit targets', async () => {
     const { resolver } = setup({
       actors: [agent, owner, plainUser],
       memberships: [{ userId: 'user-owner', capabilities: ['org.delete'] }],
@@ -315,9 +315,19 @@ describe('workflow recipient resolver', () => {
       await resolver.resolveNotifyTargets(ORG_ID, makeRun(plainUser), [
         { kind: 'actor', actorId: agent.id },
         { kind: 'actor', actorId: owner.id },
+        { kind: 'actor', actorId: 'missing-actor' },
+        { kind: 'org-role', role: 'owner' },
+        { kind: 'org-role', role: 'admin' },
         { kind: 'initiator' },
       ]),
-    ).toEqual([owner.id, plainUser.id]);
+    ).toEqual({
+      actorIds: [owner.id, plainUser.id],
+      unresolved: [
+        { kind: 'actor', actorId: agent.id, reason: 'actor_not_user', blocking: true },
+        { kind: 'actor', actorId: 'missing-actor', reason: 'actor_not_found', blocking: true },
+        { kind: 'org-role', role: 'admin', reason: 'role_empty', blocking: true },
+      ],
+    });
   });
 
   test('run settled recipients use a user initiator and otherwise fall back to owners', async () => {

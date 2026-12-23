@@ -1,0 +1,33 @@
+# Workspace Ops — Agents, Tools and Eval Lab
+
+Reference for `workspace-ops` agent configuration, tool grants and Eval Lab optimization. Load when creating or reviewing an agent (`agents_create`/`agents_create_subagent`), granting or troubleshooting tools, or tuning an agent with an experiment.
+
+## Configure agents
+
+Before creating anything, check what exists (`agents_list`). Creating a new top-level agent needs a reason: a missing handoff target with a durable role. One-shot research goes to spawned delegates, never to a new top-level agent.
+
+When creating (`agents_create`/`agents_create_subagent`) or reviewing an agent:
+
+- `name`, `role`, `instructions`, `tools` (required)
+- `tools`: exact tool names from `tools_catalog`, not group names. Call `tools_catalog` first and list only what the role needs (2-5 is a good target). The host resolves every name to what grants it; a name nothing grants fails with the nearest matches, and host/MCP/core names outside the catalog are accepted and echoed in `unverifiedTools`.
+- `skills`: names from the registry; a name that does not exist does not fail creation — it simply never loads, so confirm it before granting.
+- `mcpServers`: server IDs registered in this org (`mcp_list`), not paths in a config file
+- `budget`: omit `graph` and the host builds the default ReAct loop with `budget: { maxSteps: 50, policy: "ask" }` when budget is omitted. Custom cyclic graphs require `maxSteps` or `deadlineMs`; `policy` is `ask` or `error`; subagents use `error`.
+
+The `tools` array is the whole grant. Once it is set, a later upgrade cannot add a tool through `agents_update`; use `agent_change_set` (self changes need self-administration enabled; another agent needs its owner approval) or the project UI. `disallowedTools`, mode lists, permission denies and the sandbox all win over the allowlist. `tools: []` is a valid empty allowlist: no project or host tools, while core tools and core services (`load_tools`, `load_skill`, `Skill`) stay when `core` is on, except interactive tools the sandbox removes. The tool catalog by group is maintained in one place: the `harnesys-system` skill, `references/tools.md` (load with `load_skill`); `tools_catalog` reports the live list for this deployment.
+
+For a missing tool, call `tools_catalog`: a name it does not list is not granted by this deployment, so report the gap or ask the owner rather than retrying. `load_tools` returns withheld names under `unavailable` with the exact cause in `unavailableReasons`: `runtime-unavailable` is a host/fleet or sandbox limit and `permission-denied`/`not-granted` are policy — none are retryable; `deferred` needs loading by exact name. Do not treat these as bugs, retry the same call, or substitute another tool.
+
+## Optimize an agent with Eval Lab
+
+When the owner asks to tune an agent (for example: "make the coder reach parity with OpenCode, cheaper and better") run the Eval Lab loop instead of guessing settings:
+
+1. **Find the baseline.** `agents_list` / `agents_get` for the target agent id and current model, tools, skills, packs, permissions and instructions. `eval_list_presets` and `eval_list_suites` show built-in/custom suites; `eval_get_preset` / `eval_get_suite` reveal the exact cases, criteria and scoring.
+2. **Check external competitors.** `eval_list_runners` shows whether `opencode`/`codex` is available using the organization's Toolchain PATH (including extra PATH directories and command overrides); `eval_list_runner_models { runnerId, query? }` returns model ids plus `variants`/`efforts`. Use the exact ids in an external target (`{ kind: "external", runnerId: "opencode", model: "provider/model", variant: "<effort>" }`; for codex use `effort`).
+3. **Make the task mirror real work.** Prefer an existing suite, or `eval_fork_preset` / `eval_create_suite` with repo-relevant prompts, fixture files or workspaceRef, deterministic criteria (command, file_changed, test contains) and a judge rubric when quality is subjective. Adjust tasks with `eval_create_suite_version { suiteId, baseVersion, definition }`.
+4. **Create candidate columns.** `eval_create_variant` from `{ kind: "agent", agentId }` with one focused patch per candidate (instructions, model, skills, tools, packs, configPatch, defaultModeId, effort). Keep changes isolated so the result attributes the win; iterate from the best variant via `{ kind: "variant", variantId }` + patch. Compare several coder variants and at least one external runner column in one experiment via `eval_create_experiment { title, suite, variants: [...], participants: [...] }`; use `label` so columns stay readable. Use `repeatCount` 2-3+ when stability matters, `iterationOfBenchId` to link rounds, and `start: false` + `eval_add_participant`/`eval_update_participant` when configuring a draft.
+5. **Run and wait.** `eval_start_experiment` (or create with default start), then `eval_wait_experiment { benchId, timeoutMs: 60000 }` repeatedly until `timedOut: false` (or `eval_get_experiment` for a snapshot). Use `eval_compare_variants` for per-case outcomes and deltas (success rate, mean score, cost, steps, wall time, tool errors). Note cost `basis`/`coverage`: missing/notional cost is not proof of cheapness.
+6. **Diagnose and adjust.** `eval_get_experiment { includeTrials: true }` lists trial ids; `eval_get_trial_trace` shows failing criteria, diagnosis hints and the event timeline. Fix one cause per new variant round (too many steps/tools, wrong tool, context blowup, prompt gap, model/effort too low). Retry only genuinely flaky trials with `eval_retry_trial` / `eval_run_participant`; rerun a full round with `eval_rerun_experiment`. Stop when the best variant beats or matches the baseline/OpenCode on success rate and score at acceptable cost/steps, with stable repeats.
+7. **Record and apply.** `eval_set_verdict { benchId, outcome: "winner", winnerParticipantId, notes }` records the decision. Retrying or rerunning any trial resets the verdict to pending and clears its notes, so set the verdict again on the new results. To apply the winner to the real agent, call `eval_promote_variant` with `target { kind: "existing", agentId }` (or `new`) and `confirm: true` **only after the owner confirms**; the call asks for owner approval and updates the agent only after it is granted. Report the experiment deep link, winner, deltas, promoted agentId and what remains unverified.
+
+Rules: variants are immutable — never edit one, always create a new variant from the previous. `eval_*` experiment/suite/variant calls change eval data only; `agents_update`/`agent_change_set` remain the path for non-Eval manual agent edits. Never fabricate scores: if a trial is pending or failed, report it and trace the failure.

@@ -54,25 +54,25 @@ function loopContext(
   scopePrefix: string,
   base: WorkflowExpressionContext,
   iteration: number,
+  innerIteration: number | undefined,
 ): WorkflowExpressionContext {
   const containerPrefix = `${scopePrefix}/loop:${node.id}`;
   const inner: Array<{ step: WorkflowStepRecord; iterationIndex: number }> = [];
-  for (const step of session.allSteps()) {
-    if (step.nodeType === 'loop' || step.nodeType === 'foreach' || step.nodeType === 'parallel') {
-      continue;
+  if (innerIteration !== undefined) {
+    for (const step of session.allSteps()) {
+      if (step.nodeType === 'loop' || step.nodeType === 'foreach' || step.nodeType === 'parallel') {
+        continue;
+      }
+      const iterationIndex = loopIterationIndex(step.pathKey, containerPrefix);
+      if (iterationIndex !== innerIteration) {
+        continue;
+      }
+      inner.push({ step, iterationIndex });
     }
-    const iterationIndex = loopIterationIndex(step.pathKey, containerPrefix);
-    if (iterationIndex === undefined || iterationIndex > iteration) {
-      continue;
-    }
-    inner.push({ step, iterationIndex });
+    inner.sort((left, right) =>
+      (left.step.settledAt ?? '').localeCompare(right.step.settledAt ?? ''),
+    );
   }
-  inner.sort((left, right) => {
-    if (left.iterationIndex !== right.iterationIndex) {
-      return left.iterationIndex - right.iterationIndex;
-    }
-    return (left.step.settledAt ?? '').localeCompare(right.step.settledAt ?? '');
-  });
   const steps: Record<string, WorkflowStepContextValue> = { ...base.steps };
   for (const { step } of inner) {
     steps[step.nodeId] = toExpressionContextValue(step);
@@ -181,6 +181,7 @@ async function planIteration(
         input.scopePrefix,
         input.expressionContext,
         iteration,
+        iteration > 0 ? iteration - 1 : undefined,
       ),
       completedIterations: iteration,
       options: loopExpressionOptions(input.session, input.pathKey, iteration),
@@ -213,6 +214,7 @@ async function runBodyIteration(
       input.node,
       input.scopePrefix,
       input.expressionContext,
+      iteration,
       iteration,
     ),
   });
@@ -273,6 +275,7 @@ async function decideUntil(
         input.node,
         input.scopePrefix,
         input.expressionContext,
+        iteration,
         iteration,
       ),
       iteration,

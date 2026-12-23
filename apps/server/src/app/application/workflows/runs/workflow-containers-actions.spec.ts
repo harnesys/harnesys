@@ -33,7 +33,10 @@ describe('workflow container actions', () => {
           id: 'create',
           type: 'issueOp',
           operation: 'create',
-          input: { title: 'Child {{ inputs.name }}' },
+          input: {
+            boardId: 'c5ee5d0f-700e-4588-9799-d656e7a8d847',
+            title: 'Child {{ inputs.name }}',
+          },
         },
         {
           id: 'tell',

@@ -14,14 +14,21 @@ export interface SetWorkflowArchiveRequest {
   archived: boolean;
 }
 
+export interface SetWorkflowArchiveResult {
+  definition: WorkflowDefinition;
+  /** Non-terminal runs left running by archive (or still active on restore). */
+  activeRunIds: string[];
+}
+
 function restoredStatusOf(definition: WorkflowDefinition): 'draft' | 'active' {
   return definition.activeVersionId === null ? 'draft' : 'active';
 }
 
 /**
- * Archives or restores a workflow definition. Archiving cascades to its runs
- * (cancelling unfinished ones) and their spawned threads; restoring clears
- * archived state on those runs and threads.
+ * Archives or restores a workflow definition. Archiving hides the definition
+ * and archives terminal runs/threads; in-flight runs are not stopped and are
+ * reported in `activeRunIds`. Restoring clears archived state on those runs
+ * and threads without changing run status.
  */
 @Injectable()
 export class SetWorkflowArchiveUseCase {
@@ -35,6 +42,10 @@ export class SetWorkflowArchiveUseCase {
   ) {}
 
   async execute(request: SetWorkflowArchiveRequest): Promise<WorkflowDefinition> {
+    return (await this.executeWithDetails(request)).definition;
+  }
+
+  async executeWithDetails(request: SetWorkflowArchiveRequest): Promise<SetWorkflowArchiveResult> {
     const current = await requireWorkflowDefinition(
       this.repository,
       request.orgId,
@@ -51,16 +62,21 @@ export class SetWorkflowArchiveUseCase {
     request: SetWorkflowArchiveRequest,
     current: WorkflowDefinition,
     now: string,
-  ): Promise<WorkflowDefinition> {
+  ): Promise<SetWorkflowArchiveResult> {
     if (current.status === 'archived' && (current.archivedAt ?? null) !== null) {
-      return current;
+      const cascade = await this.cascade?.archiveDefinition(
+        request.orgId,
+        request.workflowId,
+        current.archivedAt ?? now,
+      );
+      return { definition: current, activeRunIds: cascade?.activeRunIds ?? [] };
     }
     const definition = await this.repository.updateDefinition(request.orgId, request.workflowId, {
       status: 'archived',
       archivedAt: current.archivedAt ?? now,
       updatedAt: now,
     });
-    await this.cascade?.archiveDefinition(request.orgId, request.workflowId, now);
+    const cascade = await this.cascade?.archiveDefinition(request.orgId, request.workflowId, now);
     await appendWorkflowAudit(this.audit, {
       orgId: request.orgId,
       actorId: request.principal.userId,
@@ -76,24 +92,24 @@ export class SetWorkflowArchiveUseCase {
       definition,
       at: now,
     });
-    return definition;
+    return { definition, activeRunIds: cascade?.activeRunIds ?? [] };
   }
 
   private async unarchive(
     request: SetWorkflowArchiveRequest,
     current: WorkflowDefinition,
     now: string,
-  ): Promise<WorkflowDefinition> {
+  ): Promise<SetWorkflowArchiveResult> {
     const archived = current.status === 'archived' || (current.archivedAt ?? null) !== null;
     if (!archived) {
-      return current;
+      return { definition: current, activeRunIds: [] };
     }
     const definition = await this.repository.updateDefinition(request.orgId, request.workflowId, {
       status: restoredStatusOf(current),
       archivedAt: null,
       updatedAt: now,
     });
-    await this.cascade?.unarchiveDefinition(request.orgId, request.workflowId, now);
+    const cascade = await this.cascade?.unarchiveDefinition(request.orgId, request.workflowId, now);
     await appendWorkflowAudit(this.audit, {
       orgId: request.orgId,
       actorId: request.principal.userId,
@@ -109,6 +125,6 @@ export class SetWorkflowArchiveUseCase {
       definition,
       at: now,
     });
-    return definition;
+    return { definition, activeRunIds: cascade?.activeRunIds ?? [] };
   }
 }

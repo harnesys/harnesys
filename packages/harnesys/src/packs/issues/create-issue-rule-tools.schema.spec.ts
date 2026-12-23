@@ -155,23 +155,54 @@ describe('board_rule_save schema shapes for script steps', () => {
     expect(action.comment.enum).toEqual(['always', 'on_failure', 'never']);
   });
 
-  test('description documents workspace, stdin/stdout, phases, branching and warnings', () => {
-    const description = toolOf(ruleTools(), 'board_rule_save').description;
+  test('description and schema fields document workspace, stdin/stdout, phases, branching and warnings', () => {
+    const tool = toolOf(ruleTools(), 'board_rule_save');
+    const description = tool.description;
     expect(description).toContain('run_script');
-    expect(description).toContain('card workspace');
-    expect(description).toContain('board-script JSON document');
-    expect(description).toContain('single JSON object');
-    expect(description).toContain('verdict matches one of them');
-    expect(description).toContain('invalid or missing output settles failed');
-    expect(description).toContain('on_failure posts unless the outcome is completed');
-    expect(description).toContain('exit 0 settles completed');
-    expect(description).toContain('timeout settles timeout');
-    expect(description).toContain('phase=gate (default)');
-    expect(description).toContain('phase=effect runs detached');
     expect(description).toContain('script_settled');
-    expect(description).toContain('column where the card waits');
-    expect(description).toContain('attempts conditions');
     expect(description).toContain('script-dead-ref');
     expect(description).toContain('script-duplicate-step');
+    const input = tool.input as {
+      properties: {
+        trigger: {
+          properties: {
+            step: { description: string };
+            statusKey: { description: string };
+            outcomes: { description: string };
+          };
+        };
+        conditions: { description: string };
+        actions: {
+          items: {
+            properties: {
+              script: { description: string };
+              phase: { description: string };
+              comment: { description: string };
+            };
+          };
+        };
+      };
+    };
+    const action = input.properties.actions.items.properties;
+    expect(action.script.description).toContain('card workspace');
+    expect(action.script.description).toContain('board-script JSON document');
+    expect(action.script.description).toContain('single JSON object');
+    expect(action.script.description).toContain('verdict matches one of them');
+    expect(action.script.description).toContain('invalid or missing output settles failed');
+    expect(action.script.description).toContain('Exit 0 settles completed');
+    expect(action.script.description).toContain('timeout settles timeout');
+    expect(action.script.description).toContain('stopped script settles cancelled');
+    expect(action.comment.description).toContain(
+      'on_failure posts unless the outcome is completed',
+    );
+    expect(action.phase.description).toContain('phase=gate (default)');
+    expect(action.phase.description).toContain('phase=effect runs detached');
+    expect(input.properties.trigger.properties.step.description).toContain('script_settled');
+    expect(input.properties.trigger.properties.step.description).toContain('workflow_settled');
+    expect(input.properties.trigger.properties.statusKey.description).toContain(
+      'column where the card waits',
+    );
+    expect(input.properties.trigger.properties.outcomes.description).toContain('workflow_settled');
+    expect(input.properties.conditions.description).toContain('attempts conditions');
   });
 });

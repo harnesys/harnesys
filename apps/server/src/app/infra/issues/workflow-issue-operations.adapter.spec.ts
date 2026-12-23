@@ -206,6 +206,12 @@ describe('WorkflowIssueOperationsAdapter', () => {
     });
     expect(allSettled.settled).toBe(true);
     expect(allSettled.reason).toBe('all-settled');
+    const singleSettled = await a.wait(CONTEXT, {
+      issueId: 'issue-1',
+      mode: 'all',
+      until: 'closed',
+    });
+    expect(singleSettled.settled).toBe(true);
     const timedOut = await a.wait(CONTEXT, {
       issueIds: ['issue-1', 'issue-2'],
       mode: 'any',

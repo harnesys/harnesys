@@ -36,8 +36,10 @@ only when the task needs it:
    Inside a workflow, use a `decision` node for cheap calibrated classification/judgment gates and
    an `agent` step when you need generated text, reasoning, tools or effects.
 2. **Inspect first.** `workflow_list` (existing definitions), `workflow_get { workflowId }`
-   (activeVersion/draft/inputSchema), `workflow_templates_list` (summaries; `detail:true` for specs), `agents_list`
-   (exact agent ids for `agent` nodes). Never invent ids or input names.
+   (activeVersion/draft/inputSchema; large specs auto-project — use `summary:true` for the node
+   overview or `nodeIds:[...]` to read selected nodes; edit with `workflow_update specPatch`),
+   `workflow_templates_list` (summaries; `detail:true` for specs), `agents_list` (exact agent ids
+   for `agent` nodes). Never invent ids or input names.
 3. **Author the spec.** Follow `references/spec-reference.md`. Give every agent/script/transform an
    `outputSchema` when its result drives control flow or later steps. Include a `branch default` edge
    and explicit `error` edges where failures should route to a handler.
@@ -45,8 +47,8 @@ only when the task needs it:
    has `path`, `code`, `message`, `severity`, optional `nodeId` and `action`. Fix **every** error and
    every `branch_no_default` warning, then validate again.
 5. **Create/update, then publish.** `workflow_create` (new definition, starts as draft) or
-   `workflow_update` (existing definition, edits the draft), then `workflow_publish` to create the
-   immutable active version. A workflow without a published version cannot run
+   `workflow_update` (existing definition, edits the draft; use `specPatch` RFC 6902 ops for
+   large specs), then `workflow_publish` to create the immutable active version. A workflow without a published version cannot run
    (`version_not_published`).
 6. **Run and observe.** `workflow_run` returns immediately with `{ run }`; it is asynchronous.
    `workflow_status { runId }` is a one-shot diagnostic snapshot (status, steps, attempts,
@@ -61,7 +63,10 @@ only when the task needs it:
    answers them.
 7. **Reuse/transfer.** `workflow_export { workflowId }` returns a portable document; pass it as
    `document` to `workflow_import` with optional `agentMapping` (old agentId → new agentId) and
-   `overwrite`. `workflow_archive` archives/restores a definition; running runs are not stopped.
+   `overwrite`; a new `name` without `slug` derives the slug and syncs `spec.meta.name`, and the
+   response includes `idMapping` (old → new definition/version ids). `workflow_archive`
+   archives/restores a definition; running runs are not stopped and are reported in the response as
+   `activeRunIds`.
 
 ## Minimal valid spec
 
@@ -183,7 +188,10 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   entry: base64 PNG/JPEG data URL or `{{ ... }}` template rendering to one). `images` max 16.
 - `model?` is `{ "provider": "...", "model": "..." }`; omit it for the org decision model (preflight
   warns `decision_model_default`, cost is `cost_estimate_unknown`, and decision runs need
-  confirmation).
+  confirmation). `workflow_validate` does not check provider/model/driver (schema/questions/images
+  only); preflight at `workflow_run` reports `decision_box_unsupported`,
+  `decision_model_unavailable` or `decision_model_not_decision` as `validation_error`. Workflow
+  tools do not list decision models — inspect the Models page/provider API.
 - Branch/loop expressions read `steps.<id>.output.answers.<qid>.choice|probability|score|box`,
   `steps.<id>.output.confidence.<qid>` and `steps.<id>.output.legend.<qid>.<key>`; e.g.
   `steps.triage.output.answers.route.choice === 'urgent' && steps.triage.output.confidence.route >= 0.7`
@@ -198,8 +206,8 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 ## Ground rules
 
 - **No invented fields, types or handles.** The contract is `packages/contracts/src/workflows-*.ts`;
-  `references/spec-reference.md` mirrors it. Node ids and case ids are lowercase slugs
-  (`a-z`, `0-9`, `_`, `-`).
+  `references/spec-reference.md` mirrors it. Unknown fields are rejected (`unknown_field` with a
+  did-you-mean suggestion). Node ids and case ids are lowercase slugs (`a-z`, `0-9`, `_`, `-`).
 - **One start, at least one end per graph/body; no cycles** except loop bodies. Repeated execution
   is only a `loop` node with `until` or `while` and `maxIterations`.
 - **Reference only preceding steps.** `steps.<nodeId>.output` is valid only from nodes that run
@@ -252,7 +260,7 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 | `branch_no_default` warning | Add an edge from handle `default` of the branch node. |
 | `step_reference_not_preceding` | Reference only steps that run before on every path; move computation after the container or pass data via container output. |
 | `version_not_published` on run | Call `workflow_publish` first (or pass a published `versionId`). |
-| `workflow_invalid_state` on control | Read `workflow_status` first; only non-terminal runs can pause/resume, and a retry needs failed/indeterminate/cancelled work. |
+| `workflow_invalid_state` on control | Read `workflow_status` first; only non-terminal runs can pause/resume (`pause` freezes a waiting run and preserves `waitingReason`, `resume` continues it), and a retry needs failed/indeterminate/cancelled work. |
 | `workflow_idempotency_required` | Pass `idempotencyKey` when retrying an indeterminate/effectful step or run. |
 | `confirmation_required` | Show `details` (`steps`, `agentCalls`, `scripts`, `warnings`) to the user, get explicit confirmation, then retry `workflow_run` with `confirm: true`. |
 | `policy_denied` | Report the permission/policy denial (e.g. workflows disabled); `confirm: true` does not override it; do not loop-retry. |
