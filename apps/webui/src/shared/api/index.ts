@@ -94,6 +94,7 @@ export {
 export * from './index-agents';
 export * from './index-issues';
 export * from './index-knowledge';
+export type { ListThreadsQueryOptions } from './list-threads-query';
 export { issueMemberInvite, listMembers, type MemberView } from './members';
 export { type AppMeta, appMetaQuery, getAppMeta } from './meta';
 export {
@@ -235,7 +236,6 @@ export {
   setAccess,
   subscribeSessionDead,
 } from './session';
-export type { ListThreadsQueryOptions } from './list-threads-query';
 export { readSse } from './sse-read';
 export {
   createTerminal,

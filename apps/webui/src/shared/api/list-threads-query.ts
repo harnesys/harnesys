@@ -3,7 +3,7 @@ export interface ListThreadsQueryOptions {
   includeWorkflows?: boolean;
   categories?: readonly string[];
   issueBoardId?: string | null;
-  issueStatusKeys?: readonly string[];
+  excludeIssueStatusKeys?: readonly string[];
   onlyActive?: boolean;
   excludeFinished?: boolean;
 }
@@ -22,8 +22,11 @@ export function listThreadsQuery(options: ListThreadsQueryOptions): string {
   if (options.issueBoardId) {
     params.set('issueBoardId', options.issueBoardId);
   }
-  if (options.issueStatusKeys !== undefined) {
-    params.set('issueStatusKeys', [...new Set(options.issueStatusKeys)].sort().join(','));
+  if (options.excludeIssueStatusKeys !== undefined) {
+    params.set(
+      'excludeIssueStatusKeys',
+      [...new Set(options.excludeIssueStatusKeys)].sort().join(','),
+    );
   }
   if (options.onlyActive) {
     params.set('onlyActive', 'true');

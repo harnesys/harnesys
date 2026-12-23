@@ -36,26 +36,18 @@ export function buildIssueThreadQueryOptions(input: {
   archivedView: boolean;
 }): Pick<
   ListThreadsQueryOptions,
-  'issueBoardId' | 'issueStatusKeys' | 'onlyActive' | 'excludeFinished'
+  'issueBoardId' | 'excludeIssueStatusKeys' | 'onlyActive' | 'excludeFinished'
 > {
   const options: Pick<
     ListThreadsQueryOptions,
-    'issueBoardId' | 'issueStatusKeys' | 'onlyActive' | 'excludeFinished'
+    'issueBoardId' | 'excludeIssueStatusKeys' | 'onlyActive' | 'excludeFinished'
   > = {};
   const boardId = resolveBoardId(input.state.boardScope, input.activeBoardId, input.boards);
   if (boardId !== null) {
     options.issueBoardId = boardId;
   }
   if (input.state.hiddenStatuses.length > 0) {
-    const keys = new Set<string>();
-    for (const board of input.boards) {
-      for (const status of board.statuses) {
-        if (!input.state.hiddenStatuses.includes(status.key)) {
-          keys.add(status.key);
-        }
-      }
-    }
-    options.issueStatusKeys = [...keys].sort();
+    options.excludeIssueStatusKeys = [...input.state.hiddenStatuses].sort();
   }
   if (input.state.onlyActive) {
     options.onlyActive = true;
@@ -116,7 +108,7 @@ export function useIssueThreadQueryOptions(
   applyFilters = true,
 ): Pick<
   ListThreadsQueryOptions,
-  'issueBoardId' | 'issueStatusKeys' | 'onlyActive' | 'excludeFinished'
+  'issueBoardId' | 'excludeIssueStatusKeys' | 'onlyActive' | 'excludeFinished'
 > {
   const issueState = useIssueThreadsFilter(
     useShallow((state) => ({

@@ -273,6 +273,7 @@ export function IssueThreadsSection({
             <IssueThreadsFilterMenu
               allowCurrentBoard
               boards={boards}
+              loading={threadsFetching}
               testId="issue-threads-filter"
             />
             <KindDisplayMenu kind="issues" testId="issue-threads-display" />

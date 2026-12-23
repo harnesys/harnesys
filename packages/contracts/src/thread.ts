@@ -14,17 +14,6 @@ export type CreateThreadKind = z.infer<typeof CreateThreadKindSchema>;
 export const ThreadOriginSchema = z.enum(['user', 'automation', 'eval']);
 export type ThreadOrigin = z.infer<typeof ThreadOriginSchema>;
 
-export const ThreadCategorySchema = z.enum([
-  'agents',
-  'evals',
-  'groups',
-  'issues',
-  'people',
-  'runs',
-  'workflows',
-]);
-export type ThreadCategory = z.infer<typeof ThreadCategorySchema>;
-
 export const ThreadVisibilitySchema = z.enum(['org', 'members']);
 export type ThreadVisibility = z.infer<typeof ThreadVisibilitySchema>;
 
@@ -332,27 +321,6 @@ export const ThreadWorkspacePathResponseSchema = z.object({
 });
 export type ThreadWorkspacePathResponse = z.infer<typeof ThreadWorkspacePathResponseSchema>;
 
-const ThreadCategoriesQuerySchema = z
-  .string()
-  .refine(
-    (value) =>
-      value
-        .split(',')
-        .filter((item) => item.length > 0)
-        .every((item) => ThreadCategorySchema.safeParse(item).success),
-    'invalid thread categories',
-  );
-
-export const ListThreadsQuerySchema = z.object({
-  includeArchived: z.enum(['true', 'false']).optional(),
-  includeWorkflows: z.enum(['true', 'false']).optional(),
-  categories: ThreadCategoriesQuerySchema.optional(),
-  issueBoardId: z.string().min(1).optional(),
-  issueStatusKeys: z.string().optional(),
-  onlyActive: z.enum(['true', 'false']).optional(),
-  excludeFinished: z.enum(['true', 'false']).optional(),
-});
-export type ListThreadsQuery = z.infer<typeof ListThreadsQuerySchema>;
 export const ListThreadsResponseSchema = z.object({
   items: z.array(ThreadSummarySchema),
 });
@@ -375,3 +343,5 @@ export const ListThreadAttachmentsResponseSchema = z.object({
   items: z.array(ThreadAttachmentSchema),
 });
 export type ListThreadAttachmentsResponse = z.infer<typeof ListThreadAttachmentsResponseSchema>;
+
+export * from './thread-list-query.ts';

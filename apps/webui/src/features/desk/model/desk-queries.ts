@@ -49,8 +49,8 @@ function threadOptionsKey(options: ListThreadsQueryOptions): unknown[] {
   if (options.issueBoardId) {
     key.push('board', options.issueBoardId);
   }
-  if (options.issueStatusKeys !== undefined) {
-    key.push('statuses', [...new Set(options.issueStatusKeys)].sort());
+  if (options.excludeIssueStatusKeys !== undefined) {
+    key.push('excludeStatuses', [...new Set(options.excludeIssueStatusKeys)].sort());
   }
   if (options.onlyActive) {
     key.push('onlyActive');

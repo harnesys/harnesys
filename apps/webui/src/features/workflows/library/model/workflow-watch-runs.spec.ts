@@ -72,6 +72,23 @@ describe('workflow run watch cache updates', () => {
     expect(queryClient.getQueryData<WorkflowRun[]>(allFilter)?.[0]?.status).toBe('completed');
   });
 
+  test('archived run frames skip active-only cached lists', () => {
+    const { queryClient } = guardedClient();
+    const activeFilter = workflowRunsQueryKey(ORG_ID, { limit: 50 });
+    const archivedFilter = workflowRunsQueryKey(ORG_ID, { limit: 50, includeArchived: true });
+    const activeRun = run();
+    queryClient.setQueryData(activeFilter, [activeRun]);
+    queryClient.setQueryData(archivedFilter, [activeRun]);
+
+    const archived = run({ archivedAt: '2026-01-01T00:00:03.000Z' });
+    applyWorkflowRunsWatchFrame(queryClient, ORG_ID, runFrame({ run: archived }));
+
+    expect(queryClient.getQueryData<WorkflowRun[]>(activeFilter)).toEqual([]);
+    expect(queryClient.getQueryData<WorkflowRun[]>(archivedFilter)?.[0]?.archivedAt).toBe(
+      '2026-01-01T00:00:03.000Z',
+    );
+  });
+
   test('run detail helpers sync stream state, steps and human task responses directly', () => {
     const { queryClient, counters } = guardedClient();
     const listKey = workflowRunsQueryKey(ORG_ID, { limit: 50 });

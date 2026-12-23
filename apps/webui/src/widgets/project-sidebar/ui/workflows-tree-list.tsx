@@ -41,6 +41,7 @@ export interface WorkflowsTreeListProps {
   query: string;
   activeWorkflowId: string | null;
   archivedView?: boolean;
+  includeArchived?: boolean;
   onClear: () => void;
   onOpen: (definition: WorkflowDefinition) => void;
   onOpenRun: (run: WorkflowRun) => void;
@@ -57,6 +58,7 @@ export function WorkflowsTreeList({
   query,
   activeWorkflowId,
   archivedView = false,
+  includeArchived = archivedView,
   onClear,
   onOpen,
   onOpenRun,
@@ -95,9 +97,7 @@ export function WorkflowsTreeList({
   }
   const searchActive = isSearchableQuery(query);
   const fullTree = buildWorkflowTree(definitions);
-  const view = buildWorkflowSidebarView(fullTree, runs, query, {
-    includeArchived: archivedView,
-  });
+  const view = buildWorkflowSidebarView(fullTree, runs, query, { includeArchived });
   if (view.tree.length === 0) {
     return <SectionSearchEmpty onClear={onClear} testId="workflows-search-empty" />;
   }

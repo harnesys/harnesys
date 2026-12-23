@@ -70,9 +70,10 @@ function useDeskSlices(scopeId: string, threadOptions: ListThreadsQueryOptions) 
     ],
     combine: (results) => {
       const [agents, threads, boards, labels, issues, departments] = results;
+      const threadsDisabled = threadOptions.categories?.length === 0;
       const settledBySlice: Record<DeskSliceName, boolean> = {
         agents: settled(agents),
-        threads: settled(threads),
+        threads: settled(threads) || threadsDisabled,
         boards: settled(boards),
         labels: settled(labels),
         issues: settled(issues),
@@ -129,7 +130,9 @@ function useDeskSettled(scopeId: string, slices: readonly DeskSliceName[]) {
       };
       for (const slice of selected) {
         const index = selected.indexOf(slice);
-        settledBySlice[slice] = settled(results[index]);
+        settledBySlice[slice] =
+          settled(results[index]) ||
+          (slice === 'threads' && threadOptions.categories?.length === 0);
       }
       return settledBySlice;
     },
@@ -274,8 +277,9 @@ export function useDeskStoreSync(
         agents.items.filter((item) => item.status !== 'archived').map(toClientAgentFromPublic),
       );
   }, [scopeId, agents]);
+  const threadsDisabled = threadOptions.categories?.length === 0;
   useEffect(() => {
-    if (!scopeId || !threads) {
+    if (!scopeId || (!threads && !threadsDisabled)) {
       return;
     }
     const openedWorkflowThreads = useThreadStore
@@ -284,13 +288,13 @@ export function useDeskStoreSync(
     useThreadStore
       .getState()
       .replaceOrg(scopeId, [
-        ...threads.filter((thread) => thread.kind !== 'workflow').map(toClientThread),
+        ...(threads ?? []).filter((thread) => thread.kind !== 'workflow').map(toClientThread),
         ...openedWorkflowThreads,
       ]);
-    for (const thread of threads) {
+    for (const thread of threads ?? []) {
       syncRunStateFromThread(thread.id, thread.activeRun ?? null);
     }
-  }, [scopeId, threads]);
+  }, [scopeId, threads, threadsDisabled]);
   useEffect(() => {
     if (!scopeId || !departments) {
       return;

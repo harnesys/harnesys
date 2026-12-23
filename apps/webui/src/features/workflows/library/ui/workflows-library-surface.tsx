@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/shared/ui/select';
 import { Skeleton } from '@/shared/ui/skeleton';
+import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { useWorkflowsWatch } from '../model/use-workflows-watch';
@@ -35,11 +36,17 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
   const [tab, setTab] = useState<'definitions' | 'runs'>('definitions');
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('__all__');
+  const [showArchivedWorkflows, setShowArchivedWorkflows] = useState(false);
+  const [showArchivedRuns, setShowArchivedRuns] = useState(false);
   useWorkflowsWatch(orgId);
   const queryClient = useQueryClient();
-  const definitionsQuery = useQuery(workflowsQuery(orgId));
+  const definitionsQuery = useQuery(
+    workflowsQuery(orgId, { includeArchived: showArchivedWorkflows }),
+  );
   const definitions = (definitionsQuery.data ?? []).filter(
-    (definition) => definition.status !== 'archived',
+    (definition) =>
+      showArchivedWorkflows ||
+      (definition.status !== 'archived' && (definition.archivedAt ?? null) === null),
   );
   const deleteMutation = useMutation({
     mutationFn: (definition: WorkflowDefinition) => deleteWorkflow(orgId, definition.id),
@@ -145,6 +152,8 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
       orgId={orgId}
       height={440}
       testId="workflows-library-runs"
+      includeArchived={showArchivedRuns}
+      onToggleArchived={() => setShowArchivedRuns((current) => !current)}
       onOpen={(run) => {
         useIdeStore.getState().openWorkflow(orgId, run.definitionId, { runId: run.id });
         void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id));
@@ -210,6 +219,16 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
                 data-testid="workflows-search"
               />
             </div>
+            <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs">
+              <Switch
+                size="sm"
+                aria-label="Show archived workflows"
+                checked={showArchivedWorkflows}
+                onCheckedChange={() => setShowArchivedWorkflows((current) => !current)}
+                data-testid="workflows-library-show-archived"
+              />
+              Show archived
+            </span>
             <Select
               items={[
                 { value: '__all__', label: 'All tags' },

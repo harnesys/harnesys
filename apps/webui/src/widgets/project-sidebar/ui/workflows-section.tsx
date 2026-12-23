@@ -177,6 +177,7 @@ export function WorkflowsSection({
                 query={query}
                 activeWorkflowId={activeWorkflowId}
                 archivedView={archivedView}
+                includeArchived={includeArchivedWorkflows}
                 onClear={() => setQuery('workflows', '')}
                 onOpen={openDefinition}
                 onOpenRun={openRun}

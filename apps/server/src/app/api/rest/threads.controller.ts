@@ -26,7 +26,6 @@ import type {
   RetryRunResponse,
   SendThreadRunBody,
   StreamRunEventsQuery,
-  ThreadCategory,
   ThreadPublic,
   ThreadSummary,
   UpdateThreadBindingBody,
@@ -79,7 +78,11 @@ import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { streamRunSse } from './thread-run-sse.ts';
-import { sendThreadRunRequest, threadEventRequest } from './threads.controller.requests.ts';
+import {
+  listThreadsRequest,
+  sendThreadRunRequest,
+  threadEventRequest,
+} from './threads.controller.requests.ts';
 
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/threads')
@@ -113,22 +116,7 @@ export class ThreadsController {
     @SessionPrincipal() principal: Principal,
     @Query(ListThreadsQuerySchema) query: ListThreadsQuery,
   ): Promise<ListThreadsResponse> {
-    return this.listThreads.execute({
-      orgId,
-      principal,
-      includeArchived: query.includeArchived === 'true',
-      includeWorkflows: query.includeWorkflows === 'true',
-      categories: query.categories
-        ?.split(',')
-        .filter((item): item is ThreadCategory => item.length > 0),
-      issueBoardId: query.issueBoardId,
-      issueStatusKeys:
-        query.issueStatusKeys === undefined
-          ? undefined
-          : query.issueStatusKeys.split(',').filter((item) => item.length > 0),
-      onlyActive: query.onlyActive === 'true',
-      excludeFinished: query.excludeFinished === 'true',
-    });
+    return listThreadsRequest(this.listThreads, orgId, principal, query);
   }
   @Post()
   @HttpCode(201)

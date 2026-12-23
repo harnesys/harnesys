@@ -1,12 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import type { IssueBoardRecord, IssueRecord } from '@harnesys/studio-shared';
 import type { Principal } from '../../domain/identity/principal.ts';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
-import type { ThreadReadStateRecord } from '../../domain/thread/thread.ts';
+import type { ThreadActiveRun, ThreadReadStateRecord } from '../../domain/thread/thread.ts';
 import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
-import type { IssueBoardRecord, IssueRecord } from '@harnesys/studio-shared';
-import type { ThreadActiveRun } from '../../domain/thread/thread.ts';
-import type { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
-import type { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
 import { ListThreadsUseCase } from './list-threads.use-case.ts';
 import {
@@ -44,12 +41,16 @@ const TRANSACTIONS: OrgTransactionPort = {
   afterCommit: () => {},
 };
 
-function build(input: {
-  issues?: IssueRecord[];
-  boards?: IssueBoardRecord[];
-  activeRuns?: ThreadActiveRun[];
-} = {}) {
+function build(
+  input: {
+    issues?: IssueRecord[];
+    boards?: IssueBoardRecord[];
+    activeRuns?: ThreadActiveRun[];
+    seed?: (threads: MemoryThreads) => void;
+  } = {},
+) {
   const threads = new MemoryThreads();
+  input.seed?.(threads);
   threads.seed(memoryThread({ id: 'chat-1', orgId: ORG, kind: 'chat', visibility: 'org' }));
   threads.seed(
     memoryThread({
@@ -78,12 +79,8 @@ function build(input: {
     createdAt: '2026-01-01T00:00:00.000Z',
     updatedAt: '2026-01-01T00:00:00.000Z',
   });
-  const issues = {
-    listByOrg: async () => input.issues ?? [],
-  } as unknown as IssueRepositoryPort;
-  const boards = {
-    listByOrg: async () => input.boards ?? [],
-  } as unknown as IssueBoardRepositoryPort;
+  const issues = { listByOrg: async () => input.issues ?? [] } as never;
+  const boards = { listByOrg: async () => input.boards ?? [] } as never;
   return new ListThreadsUseCase(
     threads,
     new MemoryThreadMembers(),
@@ -128,18 +125,28 @@ describe('ListThreadsUseCase workflow threads', () => {
   });
 });
 
-
 describe('ListThreadsUseCase filters', () => {
   test('filters threads by sidebar category', async () => {
-    const useCase = build();
-    const threads = (useCase as unknown as { threads: MemoryThreads }).threads;
-    threads.seed(memoryThread({ id: 'run-1', orgId: ORG, kind: 'chat', metadata: { origin: 'automation' } }));
-    threads.seed(memoryThread({ id: 'dm-1', orgId: ORG, kind: 'direct' }));
-    threads.seed(memoryThread({ id: 'group-1', orgId: ORG, kind: 'group' }));
-    threads.seed(memoryThread({ id: 'issue-1', orgId: ORG, kind: 'issue', issueId: 'issue-a' }));
-    threads.seed(
-      memoryThread({ id: 'eval-1', orgId: ORG, kind: 'chat', metadata: { origin: 'eval' } }),
-    );
+    const useCase = build({
+      seed: (threads) => {
+        threads.seed(
+          memoryThread({
+            id: 'run-1',
+            orgId: ORG,
+            kind: 'chat',
+            metadata: { origin: 'automation' },
+          }),
+        );
+        threads.seed(memoryThread({ id: 'dm-1', orgId: ORG, kind: 'direct' }));
+        threads.seed(memoryThread({ id: 'group-1', orgId: ORG, kind: 'group' }));
+        threads.seed(
+          memoryThread({ id: 'issue-1', orgId: ORG, kind: 'issue', issueId: 'issue-a' }),
+        );
+        threads.seed(
+          memoryThread({ id: 'eval-1', orgId: ORG, kind: 'chat', metadata: { origin: 'eval' } }),
+        );
+      },
+    });
     const result = await useCase.execute({
       orgId: ORG,
       principal: PRINCIPAL,
@@ -170,24 +177,19 @@ describe('ListThreadsUseCase filters', () => {
     const useCase = build({
       issues,
       boards,
-      activeRuns: [
-        {
-          orgId: ORG,
-          threadId: 'issue-b',
-          runId: 'run-b',
-          status: 'running',
-          jobId: null,
-          projectId: 'p1',
-          agentId: null,
-          startedAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        } as ThreadActiveRun,
-      ],
+      activeRuns: [{ runId: 'run-b', threadId: 'issue-b', status: 'running' }],
+      seed: (threads) => {
+        threads.seed(
+          memoryThread({ id: 'issue-a', orgId: ORG, kind: 'issue', issueId: 'issue-a' }),
+        );
+        threads.seed(
+          memoryThread({ id: 'issue-b', orgId: ORG, kind: 'issue', issueId: 'issue-b' }),
+        );
+        threads.seed(
+          memoryThread({ id: 'issue-c', orgId: ORG, kind: 'issue', issueId: 'issue-c' }),
+        );
+      },
     });
-    const threads = (useCase as unknown as { threads: MemoryThreads }).threads;
-    threads.seed(memoryThread({ id: 'issue-a', orgId: ORG, kind: 'issue', issueId: 'issue-a' }));
-    threads.seed(memoryThread({ id: 'issue-b', orgId: ORG, kind: 'issue', issueId: 'issue-b' }));
-    threads.seed(memoryThread({ id: 'issue-c', orgId: ORG, kind: 'issue', issueId: 'issue-c' }));
 
     const base = {
       orgId: ORG,
@@ -197,8 +199,8 @@ describe('ListThreadsUseCase filters', () => {
     const byBoard = await useCase.execute({ ...base, issueBoardId: 'board-1' });
     expect(byBoard.items.map((item) => item.id).sort()).toEqual(['issue-a', 'issue-b']);
 
-    const byStatus = await useCase.execute({ ...base, issueStatusKeys: ['todo'] });
-    expect(byStatus.items.map((item) => item.id).sort()).toEqual(['issue-a', 'issue-c']);
+    const withoutDone = await useCase.execute({ ...base, excludeIssueStatusKeys: ['done'] });
+    expect(withoutDone.items.map((item) => item.id).sort()).toEqual(['issue-a', 'issue-c']);
 
     const activeOnly = await useCase.execute({ ...base, onlyActive: true });
     expect(activeOnly.items.map((item) => item.id)).toEqual(['issue-b']);

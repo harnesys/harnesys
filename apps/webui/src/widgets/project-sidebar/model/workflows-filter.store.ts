@@ -32,8 +32,7 @@ export const useWorkflowsFilter = create<WorkflowsFilterState>()(
       toggleThreadsExpanded: () => set((state) => ({ threadsExpanded: !state.threadsExpanded })),
       toggleShowArchivedWorkflows: () =>
         set((state) => ({ showArchivedWorkflows: !state.showArchivedWorkflows })),
-      toggleShowArchivedRuns: () =>
-        set((state) => ({ showArchivedRuns: !state.showArchivedRuns })),
+      toggleShowArchivedRuns: () => set((state) => ({ showArchivedRuns: !state.showArchivedRuns })),
       toggleShowArchivedThreads: () =>
         set((state) => ({ showArchivedThreads: !state.showArchivedThreads })),
     }),

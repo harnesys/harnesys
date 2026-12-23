@@ -17,6 +17,7 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Spinner } from '@/shared/ui/spinner';
+import { Switch } from '@/shared/ui/switch';
 import { errorStatusOf } from '../model/run-controls';
 import { formatRunDurationBetween, formatUsageCostLine, shortId } from '../model/run-format';
 import {
@@ -36,6 +37,8 @@ export interface WorkflowRunsListProps {
   height?: number;
   className?: string;
   testId?: string;
+  includeArchived?: boolean;
+  onToggleArchived?: () => void;
 }
 
 const ROW_HEIGHT = 84;
@@ -60,10 +63,15 @@ export function WorkflowRunsList({
   height,
   className,
   testId = 'workflow-runs-list',
+  includeArchived = false,
+  onToggleArchived,
 }: WorkflowRunsListProps) {
   const queryClient = useQueryClient();
   const timeZone = useOrgTimeZone();
-  const filter = workflowId === undefined ? { limit: 50 } : { workflowId, limit: 50 };
+  const filter =
+    workflowId === undefined
+      ? { limit: 50, ...(includeArchived ? { includeArchived: true } : {}) }
+      : { workflowId, limit: 50, ...(includeArchived ? { includeArchived: true } : {}) };
   const query = useQuery({
     ...workflowRunsQuery(orgId, filter),
     enabled: Boolean(orgId),
@@ -173,6 +181,18 @@ export function WorkflowRunsList({
             <SelectItem value="oldest">Oldest</SelectItem>
           </SelectContent>
         </Select>
+        {onToggleArchived !== undefined ? (
+          <span className="flex shrink-0 items-center gap-1.5 text-muted-foreground text-xs">
+            <Switch
+              size="sm"
+              aria-label="Show archived runs"
+              checked={includeArchived}
+              onCheckedChange={onToggleArchived}
+              data-testid="workflow-runs-show-archived"
+            />
+            Show archived
+          </span>
+        ) : null}
         <Button
           type="button"
           size="icon-sm"

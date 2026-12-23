@@ -1,16 +1,44 @@
 import type {
   AcceptedRunResponse,
   DeleteThreadEventResponse,
+  ListThreadsQuery,
+  ListThreadsResponse,
   SendThreadRunBody,
+  ThreadCategory,
 } from '@harnesys/contracts';
 import type { DeleteThreadEventUseCase } from '../../application/threads/delete-thread-event.use-case.ts';
 import type {
   GetThreadEventResponse,
   GetThreadEventUseCase,
 } from '../../application/threads/get-thread-event.use-case.ts';
+import type { ListThreadsUseCase } from '../../application/threads/list-threads.use-case.ts';
 import { userRunStart } from '../../application/threads/run-attribution.ts';
 import type { SendThreadRunUseCase } from '../../application/threads/send-thread-run.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+
+export function listThreadsRequest(
+  useCase: ListThreadsUseCase,
+  orgId: string,
+  principal: Principal,
+  query: ListThreadsQuery,
+): Promise<ListThreadsResponse> {
+  return useCase.execute({
+    orgId,
+    principal,
+    includeArchived: query.includeArchived === 'true',
+    includeWorkflows: query.includeWorkflows === 'true',
+    categories: query.categories
+      ?.split(',')
+      .filter((item): item is ThreadCategory => item.length > 0),
+    issueBoardId: query.issueBoardId,
+    excludeIssueStatusKeys:
+      query.excludeIssueStatusKeys === undefined
+        ? undefined
+        : query.excludeIssueStatusKeys.split(',').filter((item) => item.length > 0),
+    onlyActive: query.onlyActive === 'true',
+    excludeFinished: query.excludeFinished === 'true',
+  });
+}
 
 export function threadEventRequest(
   useCase: GetThreadEventUseCase,

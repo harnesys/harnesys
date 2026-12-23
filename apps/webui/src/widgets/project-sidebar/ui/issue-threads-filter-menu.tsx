@@ -16,6 +16,7 @@ import {
   DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
+import { Spinner } from '@/shared/ui/spinner';
 import {
   boardScopeOf,
   ISSUE_THREADS_SCOPE_ALL,
@@ -29,12 +30,14 @@ interface IssueThreadsFilterMenuProps {
   allowCurrentBoard: boolean;
   testId: string;
   boards?: readonly IssueBoardRecord[];
+  loading?: boolean;
 }
 
 export function IssueThreadsFilterMenu({
   allowCurrentBoard,
   testId,
   boards: boardsProp,
+  loading = false,
 }: IssueThreadsFilterMenuProps) {
   const storedBoards = useIssueBoardStore((state) => state.boards);
   const boards = boardsProp ?? storedBoards;
@@ -63,17 +66,22 @@ export function IssueThreadsFilterMenu({
             size="icon-xs"
             title="Filter issue threads"
             aria-label="Filter issue threads"
+            aria-busy={loading}
             data-testid={testId}
             className="relative text-muted-foreground"
           />
         }
       >
-        <ListFilterIcon
-          className={cn(
-            'size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground',
-            filtersActive && 'text-sidebar-foreground/70',
-          )}
-        />
+        {loading ? (
+          <Spinner className="size-3.5 text-sidebar-foreground/50" />
+        ) : (
+          <ListFilterIcon
+            className={cn(
+              'size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground',
+              filtersActive && 'text-sidebar-foreground/70',
+            )}
+          />
+        )}
         {filtersActive ? (
           <span className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-foreground/60">
             <span className="sr-only">Filter active</span>
@@ -112,24 +120,28 @@ export function IssueThreadsFilterMenu({
             ))}
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Status</DropdownMenuLabel>
-          {statusOptions.map((option) => (
-            <DropdownMenuCheckboxItem
-              key={option.key}
-              checked={!hiddenStatuses.includes(option.key)}
-              onCheckedChange={() => toggleStatus(option.key)}
-              data-testid={`issue-threads-status-${option.key}`}
-            >
-              <span
-                className="size-2 shrink-0 rounded-full"
-                style={{ backgroundColor: option.color ?? STATUS_COLOR_FALLBACK }}
-              />
-              <span className="truncate">{option.label}</span>
-            </DropdownMenuCheckboxItem>
-          ))}
-        </DropdownMenuGroup>
+        {statusOptions.length > 0 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Status</DropdownMenuLabel>
+              {statusOptions.map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.key}
+                  checked={!hiddenStatuses.includes(option.key)}
+                  onCheckedChange={() => toggleStatus(option.key)}
+                  data-testid={`issue-threads-status-${option.key}`}
+                >
+                  <span
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: option.color ?? STATUS_COLOR_FALLBACK }}
+                  />
+                  <span className="truncate">{option.label}</span>
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuGroup>
+          </>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuGroup>
           <DropdownMenuLabel>Show</DropdownMenuLabel>
