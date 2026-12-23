@@ -52,12 +52,14 @@
 
 @keyframes pack-blink {
   0%,
-  86%,
+  80%,
+  90%,
   100% {
     scale: 1 1;
   }
-  92% {
-    scale: 1 0.12;
+  84%,
+  86% {
+    scale: 1.05 0.06;
   }
 }
 
@@ -259,53 +261,60 @@
 
 @keyframes pack-sleepy-closed {
   0%,
-  52%,
-  92%,
+  70%,
+  88%,
   100% {
-    opacity: 1;
-    scale: 1 1;
-  }
-  56%,
-  86% {
     opacity: 0;
     scale: 1 0.8;
   }
+  74%,
+  84% {
+    opacity: 1;
+    scale: 1 1;
+  }
 }
 
-@keyframes pack-sleepy-peek {
-  0%,
-  52%,
-  92%,
-  100% {
+@keyframes pack-sleepy-open {
+  0% {
+    opacity: 1;
+    scale: 1 1;
+    translate: 0 0;
+  }
+  52% {
+    translate: -1.4px 0;
+  }
+  64% {
+    translate: 1.4px 0;
+  }
+  70% {
+    opacity: 1;
+    scale: 1 1;
+    translate: 0 0;
+  }
+  74%,
+  84% {
     opacity: 0;
     scale: 1 0.12;
     translate: 0 0;
   }
-  56%,
-  86% {
+  88%,
+  100% {
     opacity: 1;
     scale: 1 1;
     translate: 0 0;
-  }
-  66% {
-    translate: -1.8px 0;
-  }
-  76%,
-  80% {
-    translate: 1.8px 0;
   }
 }
 
 @keyframes pack-sleepy-mouth {
   0%,
-  52%,
-  92%,
+  70%,
+  88%,
   100% {
-    scale: 1;
+    scale: 1.06;
   }
-  56%,
-  86% {
-    scale: 1.15;
+  74%,
+  84% {
+    scale: 0.92;
   }
 }
 
