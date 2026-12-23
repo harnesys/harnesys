@@ -177,6 +177,74 @@ function computeDominators(
   return dominators;
 }
 
+interface ContainerHandleWarning {
+  handle: string;
+  code: string;
+  message: string;
+}
+
+function missingContainerHandleWarnings(
+  node: Extract<WorkflowNode, { type: 'foreach' | 'loop' | 'parallel' }>,
+): ContainerHandleWarning[] {
+  const id = node.id;
+  if (node.type === 'foreach') {
+    const warnings: ContainerHandleWarning[] = [
+      {
+        handle: 'done',
+        code: 'foreach_no_done',
+        message: `foreach "${id}" has no "done" edge; non-empty item runs end the graph early`,
+      },
+      {
+        handle: 'empty',
+        code: 'foreach_no_empty',
+        message: `foreach "${id}" has no "empty" edge; empty item lists end the graph early`,
+      },
+    ];
+    if (node.errorMode === 'fail-fast') {
+      warnings.push({
+        handle: 'error',
+        code: 'foreach_no_error',
+        message: `foreach "${id}" has no "error" edge; fail-fast item failures fail the run instead of routing to an error handler`,
+      });
+    }
+    return warnings;
+  }
+  if (node.type === 'loop') {
+    return [
+      {
+        handle: 'done',
+        code: 'loop_no_done',
+        message: `loop "${id}" has no "done" edge; a satisfied loop condition ends the graph early`,
+      },
+      {
+        handle: 'exhausted',
+        code: 'loop_no_exhausted',
+        message: `loop "${id}" has no "exhausted" edge; reaching maxIterations ends the graph early`,
+      },
+      {
+        handle: 'error',
+        code: 'loop_no_error',
+        message: `loop "${id}" has no "error" edge; iteration failures fail the run instead of routing to an error handler`,
+      },
+    ];
+  }
+  const warnings: ContainerHandleWarning[] = [
+    {
+      handle: 'done',
+      code: 'parallel_no_done',
+      message: `parallel "${id}" has no "done" edge; successful branches end the graph early`,
+    },
+  ];
+  if (node.errorMode === 'fail-fast') {
+    warnings.push({
+      handle: 'error',
+      code: 'parallel_no_error',
+      message: `parallel "${id}" has no "error" edge; fail-fast branch failures fail the run instead of routing to an error handler`,
+    });
+  }
+  return warnings;
+}
+
 export function analyzeGraph(
   graph: WorkflowGraph,
   graphPath: IssuePath,
@@ -289,6 +357,26 @@ export function analyzeGraph(
         message: `branch "${node.id}" has no default edge; unmatched cases fail with branch_no_match`,
         nodeId: node.id,
       });
+    }
+    if (
+      (node.type === 'foreach' || node.type === 'loop' || node.type === 'parallel') &&
+      (outgoing.get(node.id) ?? []).length > 0
+    ) {
+      const handles = new Set(
+        graph.edges.filter((edge) => edge.from === node.id).map((edge) => edge.fromHandle),
+      );
+      for (const warning of missingContainerHandleWarnings(node)) {
+        if (handles.has(warning.handle)) {
+          continue;
+        }
+        addValidationIssue(ctx.issues, {
+          path: [...graphPath, 'nodes', index],
+          code: warning.code,
+          severity: 'warning',
+          message: warning.message,
+          nodeId: node.id,
+        });
+      }
     }
   }
   return { reachable, order, dominators, outgoing, byId };

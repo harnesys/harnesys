@@ -45,7 +45,7 @@ only when the task needs it:
    and explicit `error` edges where failures should route to a handler.
 4. **Validate before saving.** `workflow_validate { spec }` returns `{ valid, issues }`; each issue
    has `path`, `code`, `message`, `severity`, optional `nodeId` and `action`. Fix **every** error and
-   every `branch_no_default` warning, then validate again.
+   warnings such as `branch_no_default` and missing container outcome handles, then validate again.
 5. **Create/update, then publish.** `workflow_create` (new definition, starts as draft) or
    `workflow_update` (existing definition, edits the draft; use `specPatch` RFC 6902 ops for
    large specs), then `workflow_publish` to create the immutable active version. A workflow without a published version cannot run
@@ -63,8 +63,9 @@ only when the task needs it:
    answers them.
 7. **Reuse/transfer.** `workflow_export { workflowId }` returns a portable document; pass it as
    `document` to `workflow_import` with optional `agentMapping` (old agentId → new agentId) and
-   `overwrite`; a new `name` without `slug` derives the slug and syncs `spec.meta.name`, and the
-   response includes `idMapping` (old → new definition/version ids). `workflow_archive`
+   `overwrite`; a new `name` without `slug` derives the slug and rewrites `spec.meta.name` (and
+   recomputes `contentHash`) of imported versions, and the response includes `idMapping` (old → new
+   definition/version ids). `workflow_archive`
    archives/restores a definition; running runs are not stopped and are reported in the response as
    `activeRunIds`.
 
@@ -126,7 +127,8 @@ only when the task needs it:
 1. Prefer a bundled template (`workflow_templates_list` + `workflow_template_instantiate`) or the
    closest skeleton from `references/skeletons.md`; do not write a large spec from scratch.
 2. Keep the graph small and add nodes gradually. After every change call `workflow_validate` and fix
-   **all** issues with severity `error` plus every `branch_no_default` warning.
+   **all** issues with severity `error` plus warnings such as `branch_no_default` and missing
+   container outcome handles.
 3. Pass tool arguments as top-level fields: `workflow_validate { "spec": { ... } }` — never wrap in
    `{"input": ...}` or `{"arguments": ...}`. If the tool input schema rejects the call, read the
    required fields and rewrite the call; never repeat the same call. Identical repeated errors stop
@@ -134,8 +136,10 @@ only when the task needs it:
 4. Before validating, check the invariants: exactly one `start`, at least one `end`, every node is
    reachable and has an outgoing edge (unless terminal), ids are lowercase slugs, each edge is
    `{ "id", "from", "fromHandle", "to" }`, every branch has a `default` edge, `foreach` has
-   `done`/`empty`/`error`, `loop` has `done`/`exhausted`/`error`, `parallel` has `done`/`error`, and
-   regular nodes use `out`/`error` where needed.
+   `done`/`empty`/`error`, `loop` has `done`/`exhausted`/`error`, `parallel` has `done`/`error`
+   (required by convention: validation warns when missing, specs remain valid, but runtime falls
+   back — missing route ends the graph early, foreach item failure without `error` fails the run,
+   empty foreach without `empty` falls through), and regular nodes use `out`/`error` where needed.
 5. Reference only dominating steps: `{{ steps.<id>.output.<field> }}` with no expressions inside
    `{{ }}`; use underscore node ids (`agent_step`) for nodes referenced in templates — hyphens can
    break `{{ steps.<id>... }}` parsing. Put conditions/arithmetic in `when`/`until`/`while`/`items`/`transform`.
@@ -187,7 +191,8 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   1..50 keys), `score` (`criteria` ordered level array, 1..50), `box` (needs exactly one `images`
   entry: base64 PNG/JPEG data URL or `{{ ... }}` template rendering to one). `images` max 16.
 - `model?` is `{ "provider": "...", "model": "..." }`; omit it for the org decision model (preflight
-  warns `decision_model_default`, cost is `cost_estimate_unknown`, and decision runs need
+  warns `decision_model_default`, cost is `cost_estimate_unknown` — expected for decisions; post-hoc
+  cost comes from provider-reported cost or org model pricing fallback — and decision runs need
   confirmation). `workflow_validate` does not check provider/model/driver (schema/questions/images
   only); preflight at `workflow_run` reports `decision_box_unsupported`,
   `decision_model_unavailable` or `decision_model_not_decision` as `validation_error`. Workflow
@@ -223,10 +228,11 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   probabilities/choices/scores/boxes (`decision_failed`/`decision_timeout`); use `agent` for
   generated text, reasoning, tools or effects. `decision` is a node, never callable from
   `transform`/`branch`/`script`; inside an agent step use the decision pack `decide` tool.
-- **Effects are honest.** Completed steps never rerun. After an uncertain failure an effect step
-  (`agent`, `script`, `issueOp`, `notify`) becomes `indeterminate` and is not auto-retried; retry
-  explicitly with `workflow_step_retry` (or `workflow_control action:"retry"`) and an
-  `idempotencyKey`.
+- **Effects are honest.** Completed steps never rerun and cannot be retried;
+  `workflow_step_retry { restart:true }` only restarts a live/active attempt (running/waiting/queued
+  step of a non-terminal run). After an uncertain failure an effect step (`agent`, `script`,
+  `issueOp`, `notify`) becomes `indeterminate` and is not auto-retried; retry explicitly with
+  `workflow_step_retry` (or `workflow_control action:"retry"`) and an explicit `idempotencyKey`.
 - **Human input is a `human` node**, durable on `workflow_human_tasks` — never `ask_user` or
   run-scoped approvals inside an agent step. Agents inside workflow steps cannot call `ask_user`,
   `map`, `wait` or any `workflow_*` tool (`WORKFLOW_STEP_TOOL_POLICY`). Delegation tools stay
@@ -242,7 +248,9 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 - **Respect limits:** up to 4096 items per foreach/parallel, 1000 agent calls per run, agent
   concurrency 1..256 (default 16, foreach default 2), loop iterations ≤ 1000, 1000 nodes per graph /
   4096 total, nesting 16, subflow depth 8, schema repair attempts 5, stall restarts 5.
-- **Run confirmation.** A run may require confirmation (preflight policy/thresholds). `workflow_run`
+- **Run confirmation.** A run may require confirmation: preflight sets `confirmationRequired` when it
+  has agent/script/decision steps or estimated steps > 50 (default `confirmationStepThreshold`,
+  e.g. dynamic foreach fan-out with high `maxItems`). `workflow_run`
   without `confirm: true` then fails with `confirmation_required` and `details` containing
   `confirmationRequired: true`, `steps`, `agentCalls`, `scripts` and `warnings` (no run is created).
   Show that plan to the user, ask for explicit confirmation, then retry `workflow_run` with
@@ -258,9 +266,11 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 |---|---|
 | `workflow_validation_failed` / `valid:false` | Read each issue's `path`, `nodeId` and `action`; fix the spec and run `workflow_validate` again. Full code table: `references/troubleshooting.md`. |
 | `branch_no_default` warning | Add an edge from handle `default` of the branch node. |
+| Missing container outcome handle warning | Spec stays valid, but runtime falls back (missing route ends early; foreach item failure without `error` fails run; empty foreach without `empty` falls through). Add the expected `done`/`empty`/`exhausted`/`error` edge. |
 | `step_reference_not_preceding` | Reference only steps that run before on every path; move computation after the container or pass data via container output. |
 | `version_not_published` on run | Call `workflow_publish` first (or pass a published `versionId`). |
 | `workflow_invalid_state` on control | Read `workflow_status` first; only non-terminal runs can pause/resume (`pause` freezes a waiting run and preserves `waitingReason`, `resume` continues it), and a retry needs failed/indeterminate/cancelled work. |
+| `workflow_step_not_retryable` | Completed steps cannot be retried; `restart:true` only restarts a live/active attempt of a non-terminal run. Retry only failed/indeterminate/cancelled steps (indeterminate needs an explicit `idempotencyKey`). |
 | `workflow_idempotency_required` | Pass `idempotencyKey` when retrying an indeterminate/effectful step or run. |
 | `confirmation_required` | Show `details` (`steps`, `agentCalls`, `scripts`, `warnings`) to the user, get explicit confirmation, then retry `workflow_run` with `confirm: true`. |
 | `policy_denied` | Report the permission/policy denial (e.g. workflows disabled); `confirm: true` does not override it; do not loop-retry. |

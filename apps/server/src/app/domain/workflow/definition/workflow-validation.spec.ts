@@ -49,6 +49,34 @@ describe('workflow validation issue actions', () => {
     ).toContain('Review this warning');
   });
 
+  test('explains fail.code slug format against WORKFLOW_ERROR_CODES', () => {
+    const parsed = WorkflowSpecSchema.safeParse({
+      meta: { name: 'Bad fail code' },
+      graph: {
+        nodes: [
+          { id: 'start', type: 'start' },
+          { id: 'stop', type: 'fail', code: 'loop_exhausted', message: 'no' },
+          { id: 'done', type: 'end' },
+        ],
+        edges: [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'stop' },
+          { id: 'e2', from: 'stop', fromHandle: 'error', to: 'done' },
+        ],
+      },
+    });
+    expect(parsed.success).toBe(false);
+    if (parsed.success) {
+      return;
+    }
+    const failIssue = workflowIssuesFromZod(parsed.error).find(
+      (entry) => entry.path[entry.path.length - 1] === 'code',
+    );
+    expect(failIssue?.message).toContain('WORKFLOW_ERROR_CODES');
+    expect(failIssue?.message).toContain('kebab-case');
+    expect(failIssue?.action).toContain('loop-exhausted');
+    expect(failIssue?.action).toContain('agent_failed');
+  });
+
   test('maps Zod issues to contract issues with non-empty actions', () => {
     const parsed = WorkflowSpecSchema.safeParse({
       meta: { name: '' },

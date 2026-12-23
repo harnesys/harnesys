@@ -172,6 +172,7 @@ describe('workflow template use-cases', () => {
     });
     expect(overridden.slug).toBe('custom-audit');
     expect(overridden.name).toBe('Custom audit');
+    expect(overridden.draft?.spec.meta.name).toBe('Custom audit');
     expect(overridden.description).toBe('override');
     expect(overridden.tags).toEqual(['override']);
     expect(overridden.draft?.capabilities.agents).toHaveLength(1);

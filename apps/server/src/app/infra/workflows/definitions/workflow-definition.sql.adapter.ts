@@ -243,6 +243,7 @@ export class WorkflowDefinitionSqlAdapter extends WorkflowDefinitionSqlReads {
       await executor
         .updateTable('workflow_definitions')
         .set({
+          ...(input.name === undefined ? {} : { name: input.name }),
           active_version_id: versionId,
           status: 'active',
           updated_at: input.updatedAt,

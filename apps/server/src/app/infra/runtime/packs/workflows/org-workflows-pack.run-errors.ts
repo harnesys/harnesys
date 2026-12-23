@@ -217,12 +217,16 @@ function runConflictError(
       details,
     });
   }
-  if (error.message.includes('use restart=true') || /step .* is /.test(error.message)) {
+  if (
+    error.message.includes('cannot restart') ||
+    error.message.includes('completed steps cannot be retried') ||
+    /step .* is /.test(error.message)
+  ) {
     return packError({
       code: 'workflow_step_not_retryable',
       message: error.message,
       action:
-        'Retry only failed, indeterminate or cancelled steps, or pass restart=true to restart a completed/active step.',
+        'Retry only failed, indeterminate or cancelled steps. Pass restart=true only to restart an active attempt of a non-terminal run; completed steps and finished runs cannot be restarted.',
       details,
     });
   }

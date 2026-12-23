@@ -128,6 +128,15 @@ describe('workflow recovery and fail-fast', () => {
         principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
       }),
     ).rejects.toThrow(/idempotencyKey/);
+    await expect(
+      h.retryStep.execute({
+        orgId: h.orgId,
+        runId: run.id,
+        pathKey: 'root/script:effect',
+        body: { restart: true },
+        principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      }),
+    ).rejects.toThrow(/idempotencyKey/);
     await h.retryStep.execute({
       orgId: h.orgId,
       runId: run.id,

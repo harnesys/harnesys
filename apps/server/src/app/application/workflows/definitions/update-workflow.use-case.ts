@@ -7,12 +7,14 @@ import { WorkflowDefinitionRepositoryPort } from '../../../domain/workflow/defin
 import { buildWorkflowVersionContent } from '../../../domain/workflow/definition/workflow-definition.ts';
 import { WorkflowDefinitionEventsPort } from '../../../domain/workflow/definition/workflow-definition-events.port.ts';
 import { WorkflowSpecValidatorPort } from '../../../domain/workflow/definition/workflow-spec-validator.port.ts';
+import { normalizeWorkflowSpec } from '../../../domain/workflow/definition/workflow-validation.ts';
 import {
   appendWorkflowAudit,
   assertValidWorkflowSpec,
   draftVersionOf,
   latestVersionOf,
   requireWorkflowDefinition,
+  withWorkflowSpecName,
 } from './workflow.helpers.ts';
 
 export interface UpdateWorkflowRequest {
@@ -33,13 +35,30 @@ export class UpdateWorkflowUseCase {
   ) {}
 
   async execute(request: UpdateWorkflowRequest): Promise<WorkflowDefinition> {
-    await requireWorkflowDefinition(this.repository, request.orgId, request.workflowId);
+    const current = await requireWorkflowDefinition(
+      this.repository,
+      request.orgId,
+      request.workflowId,
+    );
     const now = new Date().toISOString();
+    const requestedName = request.body.name?.trim();
     let versionId: string | undefined;
+    let specName: string | undefined;
     if (request.body.spec !== undefined) {
-      versionId = await this.saveSpec(request.orgId, request.workflowId, request.body.spec, now);
+      const saved = await this.saveSpec(
+        request.orgId,
+        request.workflowId,
+        request.body.spec,
+        requestedName,
+        now,
+      );
+      versionId = saved.versionId;
+      specName = saved.name;
+    } else if (requestedName !== undefined) {
+      versionId = await this.syncDraftName(request.orgId, request.workflowId, requestedName, now);
     }
-    const patch = metadataPatch(request.body, now);
+    const canonicalName = requestedName ?? specName;
+    const patch = metadataPatch(request.body, canonicalName, current.name, now);
     if (patch === null) {
       const updated = await requireWorkflowDefinition(
         this.repository,
@@ -90,9 +109,11 @@ export class UpdateWorkflowUseCase {
     orgId: string,
     workflowId: string,
     spec: unknown,
+    overrideName: string | undefined,
     now: string,
-  ): Promise<string> {
-    const parsed = await assertValidWorkflowSpec(this.validator, spec, {
+  ): Promise<{ versionId: string; name: string }> {
+    const specToSave = overrideName === undefined ? spec : withWorkflowSpecName(spec, overrideName);
+    const parsed = await assertValidWorkflowSpec(this.validator, specToSave, {
       orgId,
       repository: this.repository,
       currentWorkflowId: workflowId,
@@ -106,9 +127,37 @@ export class UpdateWorkflowUseCase {
         ...(draft.changeNote === undefined ? {} : { changeNote: draft.changeNote }),
         updatedAt: now,
       });
-      return draft.id;
+      return { versionId: draft.id, name: parsed.meta.name };
     }
-    return await this.createNextDraft(orgId, workflowId, content, latestVersionOf(versions), now);
+    const versionId = await this.createNextDraft(
+      orgId,
+      workflowId,
+      content,
+      latestVersionOf(versions),
+      now,
+    );
+    return { versionId, name: parsed.meta.name };
+  }
+
+  private async syncDraftName(
+    orgId: string,
+    workflowId: string,
+    name: string,
+    now: string,
+  ): Promise<string | undefined> {
+    const versions = await this.repository.listVersions(orgId, workflowId);
+    const draft = draftVersionOf(versions);
+    if (draft === null) {
+      return undefined;
+    }
+    const parsed = normalizeWorkflowSpec(withWorkflowSpecName(draft.spec, name));
+    const content = buildWorkflowVersionContent(parsed);
+    await this.repository.updateDraftVersion(orgId, workflowId, draft.id, {
+      ...content,
+      ...(draft.changeNote === undefined ? {} : { changeNote: draft.changeNote }),
+      updatedAt: now,
+    });
+    return draft.id;
   }
 
   private async createNextDraft(
@@ -143,12 +192,14 @@ export class UpdateWorkflowUseCase {
 
 function metadataPatch(
   body: UpdateWorkflowBody,
+  canonicalName: string | undefined,
+  currentName: string,
   updatedAt: string,
 ): UpdateWorkflowDefinitionRecord | null {
   const patch: UpdateWorkflowDefinitionRecord = { updatedAt };
   let changed = false;
-  if (body.name !== undefined) {
-    patch.name = body.name.trim();
+  if (canonicalName !== undefined && (body.name !== undefined || canonicalName !== currentName)) {
+    patch.name = canonicalName;
     changed = true;
   }
   if (body.description !== undefined) {

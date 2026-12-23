@@ -45,17 +45,23 @@ export class PublishWorkflowUseCase {
   async execute(
     request: PublishWorkflowRequest,
   ): Promise<{ definition: WorkflowDefinition; version: WorkflowVersion }> {
-    await requireWorkflowDefinition(this.repository, request.orgId, request.workflowId);
+    const current = await requireWorkflowDefinition(
+      this.repository,
+      request.orgId,
+      request.workflowId,
+    );
     const versions = await this.repository.listVersions(request.orgId, request.workflowId);
     const draft = draftVersionOf(versions);
-    const versionId = await this.prepareDraft(request, draft, latestVersionOf(versions));
+    const prepared = await this.prepareDraft(request, draft, latestVersionOf(versions));
     const actor = await this.actors.resolveUserActorRef(request.orgId, request.principal.userId);
     const now = new Date().toISOString();
+    const rename =
+      prepared.name !== undefined && prepared.name !== current.name ? { name: prepared.name } : {};
     const published = await this.repository.publishVersion(
       request.orgId,
       request.workflowId,
-      versionId,
-      { publishedAt: now, publishedBy: actor, updatedAt: now },
+      prepared.versionId,
+      { publishedAt: now, publishedBy: actor, updatedAt: now, ...rename },
     );
     await appendWorkflowAudit(this.audit, {
       orgId: request.orgId,
@@ -81,7 +87,7 @@ export class PublishWorkflowUseCase {
     request: PublishWorkflowRequest,
     draft: WorkflowVersion | null,
     latest: WorkflowVersion | null,
-  ): Promise<string> {
+  ): Promise<{ versionId: string; name?: string }> {
     if (request.body.spec !== undefined) {
       return await this.saveAndPickDraft(request, draft, latest);
     }
@@ -104,14 +110,14 @@ export class PublishWorkflowUseCase {
         updatedAt: new Date().toISOString(),
       });
     }
-    return draft.id;
+    return { versionId: draft.id };
   }
 
   private async saveAndPickDraft(
     request: PublishWorkflowRequest,
     draft: WorkflowVersion | null,
     latest: WorkflowVersion | null,
-  ): Promise<string> {
+  ): Promise<{ versionId: string; name: string }> {
     const parsed = await assertValidWorkflowSpec(this.validator, request.body.spec, {
       orgId: request.orgId,
       repository: this.repository,
@@ -125,7 +131,7 @@ export class PublishWorkflowUseCase {
         ...noteFor(request.body.changeNote, draft.changeNote),
         updatedAt: now,
       });
-      return draft.id;
+      return { versionId: draft.id, name: parsed.meta.name };
     }
     const created = await this.repository.createVersion(request.orgId, request.workflowId, {
       id: crypto.randomUUID(),
@@ -137,6 +143,6 @@ export class PublishWorkflowUseCase {
       publishedBy: null,
       createdAt: now,
     });
-    return created.id;
+    return { versionId: created.id, name: parsed.meta.name };
   }
 }

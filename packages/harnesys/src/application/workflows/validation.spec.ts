@@ -141,6 +141,51 @@ describe('validateWorkflowSpec structure', () => {
     expect(typeIssue?.action).toContain('Change node.type');
   });
 
+  test('explains fail.code accepts WORKFLOW_ERROR_CODES or kebab-case slugs, not underscores', () => {
+    const invalid = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            { id: 'stop', type: 'fail', code: 'loop_exhausted', message: 'No more retries' },
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'stop' },
+            { id: 'e2', from: 'stop', fromHandle: 'error', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(invalid.valid).toBe(false);
+    const issue = invalid.issues.find(
+      (entry) => entry.code === 'schema_invalid' && entry.path.join('.') === 'graph.nodes.1.code',
+    );
+    expect(issue?.nodeId).toBe('stop');
+    expect(issue?.message).toContain('WORKFLOW_ERROR_CODES');
+    expect(issue?.message).toContain('kebab-case');
+    expect(issue?.message).toContain('loop_exhausted');
+    expect(issue?.action).toContain('loop-exhausted');
+    expect(issue?.action).toContain('agent_failed');
+
+    const valid = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            { id: 'stop', type: 'fail', code: 'loop-exhausted', message: 'No more retries' },
+            { id: 'done', type: 'end' },
+          ],
+          [
+            { id: 'e1', from: 'start', fromHandle: 'out', to: 'stop' },
+            { id: 'e2', from: 'stop', fromHandle: 'error', to: 'done' },
+          ],
+        ),
+      ),
+    );
+    expect(valid.valid).toBe(true);
+  });
+
   test('reports duplicate node ids and invalid handles with node paths', () => {
     const duplicate = validateWorkflowSpec(
       specWithGraph(
@@ -203,6 +248,64 @@ describe('validateWorkflowSpec structure', () => {
     expect(result.issues.find((issue) => issue.code === 'branch_no_default')?.severity).toBe(
       'warning',
     );
+  });
+
+  test('warns when container outcome handles are missing', () => {
+    const body = graph(
+      [
+        { id: 'inner_start', type: 'start' },
+        { id: 'inner_end', type: 'end' },
+      ],
+      [{ id: 'inner_edge', from: 'inner_start', fromHandle: 'out', to: 'inner_end' }],
+    );
+    const result = validateWorkflowSpec({
+      meta: { name: 'Container warnings' },
+      inputs: { type: 'object', properties: { items: { type: 'array' } } },
+      graph: graph(
+        [
+          { id: 'start', type: 'start' },
+          { id: 'fan', type: 'foreach', items: 'inputs.items', body },
+          { id: 'retry', type: 'loop', maxIterations: 3, until: 'true', body },
+          {
+            id: 'both',
+            type: 'parallel',
+            branches: [{ id: 'left', graph: body }],
+          },
+          { id: 'done', type: 'end' },
+        ],
+        [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'fan' },
+          { id: 'e2', from: 'fan', fromHandle: 'done', to: 'retry' },
+          { id: 'e3', from: 'retry', fromHandle: 'done', to: 'both' },
+          { id: 'e4', from: 'both', fromHandle: 'done', to: 'done' },
+        ],
+      ),
+    });
+    expect(result.valid).toBe(true);
+    const warnings = result.issues.filter((issue) => issue.severity === 'warning');
+    expect(warnings.map((issue) => issue.code)).toEqual([
+      'foreach_no_empty',
+      'foreach_no_error',
+      'loop_no_exhausted',
+      'loop_no_error',
+      'parallel_no_error',
+    ]);
+    expect(warnings.every((issue) => (issue.action?.trim().length ?? 0) > 0)).toBe(true);
+
+    const deadEnd = validateWorkflowSpec(
+      specWithGraph(
+        graph(
+          [
+            { id: 'start', type: 'start' },
+            { id: 'fan', type: 'foreach', items: 'inputs.items', body },
+            { id: 'done', type: 'end' },
+          ],
+          [{ id: 'e1', from: 'start', fromHandle: 'out', to: 'fan' }],
+        ),
+      ),
+    );
+    expect(codes(deadEnd)).toContain('node_dead_end');
+    expect(codes(deadEnd).some((code) => code.startsWith('foreach_no_'))).toBe(false);
   });
 
   test('rejects ambiguous outgoing edges from the same handle', () => {

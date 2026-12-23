@@ -290,6 +290,9 @@ export class InMemoryWorkflowDefinitionRepository extends WorkflowDefinitionRepo
     version.publishedBy = input.publishedBy;
     record.definition.activeVersionId = version.id;
     record.definition.status = 'active';
+    if (input.name !== undefined) {
+      record.definition.name = input.name;
+    }
     record.definition.updatedAt = input.updatedAt;
     return {
       definition: this.enrich(record),

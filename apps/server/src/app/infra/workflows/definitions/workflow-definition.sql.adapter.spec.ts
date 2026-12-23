@@ -98,7 +98,7 @@ describe('WorkflowDefinitionSqlAdapter on SQLite', () => {
       published_by: null,
       change_note: null,
     });
-    expect(JSON.parse(versionRow.spec_json)).toEqual(minimalSpec());
+    expect(JSON.parse(versionRow.spec_json)).toEqual(minimalSpec('Audit Files'));
     const draft = created.draft;
     if (draft === null || draft === undefined) {
       throw new Error('expected draft version');

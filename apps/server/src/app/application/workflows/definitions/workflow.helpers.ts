@@ -154,6 +154,21 @@ export async function validateWorkflowSpecInOrg(
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Override only `spec.meta.name` while preserving the rest of the spec and meta fields.
+ * Invalid spec/meta shapes are left untouched so schema validation still rejects them.
+ */
+export function withWorkflowSpecName(spec: unknown, name: string): unknown {
+  if (!isRecord(spec) || !isRecord(spec.meta)) {
+    return spec;
+  }
+  return { ...spec, meta: { ...spec.meta, name } };
+}
+
 export async function assertValidWorkflowSpec(
   validator: WorkflowSpecValidatorPort,
   spec: unknown,
@@ -202,16 +217,21 @@ export async function createWorkflowDraft(
   services: WorkflowDraftServices,
   input: CreateWorkflowDraftInput,
 ): Promise<WorkflowDefinition> {
-  const spec = await assertValidWorkflowSpec(services.validator, input.spec, {
-    orgId: input.orgId,
-    repository: services.repository,
-  });
+  const name = input.name.trim();
+  const spec = await assertValidWorkflowSpec(
+    services.validator,
+    withWorkflowSpecName(input.spec, name),
+    {
+      orgId: input.orgId,
+      repository: services.repository,
+    },
+  );
   const content = buildWorkflowVersionContent(spec);
   const slug = await resolveSlugForNewDefinition(
     services.repository,
     input.orgId,
     input.slug,
-    input.name,
+    name,
   );
   const actor = await services.actors.resolveUserActorRef(input.orgId, input.principal.userId);
   const now = new Date().toISOString();
@@ -220,7 +240,7 @@ export async function createWorkflowDraft(
   return await services.repository.createDefinition(input.orgId, {
     id: workflowId,
     slug,
-    name: input.name.trim(),
+    name,
     description: input.description ?? '',
     tags: input.tags ?? [],
     status: 'draft',

@@ -1,4 +1,5 @@
 import {
+  WORKFLOW_ERROR_CODES,
   type WorkflowSpec,
   WorkflowSpecSchema,
   type WorkflowValidationIssue,
@@ -30,6 +31,21 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Move repeated execution into a loop node; cycles between graph nodes are rejected, only loop bodies repeat.',
   branch_no_default:
     'Add an edge from the branch node handle "default" so unmatched cases route somewhere.',
+  foreach_no_done:
+    'Add an edge from the foreach node handle "done" so non-empty item runs continue the workflow.',
+  foreach_no_empty:
+    'Add an edge from the foreach node handle "empty" so empty item lists do not end the graph early.',
+  foreach_no_error:
+    'Add an edge from the foreach node handle "error" to handle fail-fast item failures.',
+  loop_no_done:
+    'Add an edge from the loop node handle "done" so a satisfied condition continues the workflow.',
+  loop_no_exhausted:
+    'Add an edge from the loop node handle "exhausted" so reaching maxIterations does not end the graph early.',
+  loop_no_error: 'Add an edge from the loop node handle "error" to handle iteration failures.',
+  parallel_no_done:
+    'Add an edge from the parallel node handle "done" so successful branches continue the workflow.',
+  parallel_no_error:
+    'Add an edge from the parallel node handle "error" to handle fail-fast branch failures.',
   unknown_phase: 'Declare the phase id in spec.phases or remove node.phase.',
   step_reference_not_preceding:
     'Reference only steps that run before this node on every path (or an outer step inside foreach/loop/parallel bodies).',
@@ -98,9 +114,19 @@ function issueLocation(issue: Pick<WorkflowValidationIssue, 'path' | 'nodeId'>):
   return issue.nodeId === undefined ? path : `${path} (node ${issue.nodeId})`;
 }
 
+function isFailCodeSlugIssue(issue: Pick<WorkflowValidationIssue, 'path' | 'message'>): boolean {
+  return (
+    issue.path[issue.path.length - 1] === 'code' &&
+    (issue.message.includes('lowercase slug') || issue.message.includes('WORKFLOW_ERROR_CODES'))
+  );
+}
+
 export function actionForWorkflowIssue(issue: WorkflowValidationIssue): string {
   if (hasAction(issue.action)) {
     return issue.action;
+  }
+  if (isFailCodeSlugIssue(issue)) {
+    return `Use a known WORKFLOW_ERROR_CODES value (${WORKFLOW_ERROR_CODES.join(', ')}) or a lowercase kebab-case slug (a-z, 0-9, -, e.g. "loop-exhausted", not "loop_exhausted").`;
   }
   const known = ISSUE_ACTIONS[issue.code];
   if (known !== undefined) {
@@ -151,13 +177,18 @@ export function workflowIssuesFromZod(error: ZodError): WorkflowValidationIssue[
         );
       }
     }
+    const path = issue.path.map((part): string | number =>
+      typeof part === 'number' ? part : String(part),
+    );
+    const message =
+      path[path.length - 1] === 'code' && issue.message.includes('lowercase slug')
+        ? 'fail.code must be a known WORKFLOW_ERROR_CODES value or a lowercase kebab-case slug (a-z, 0-9, -)'
+        : issue.message;
     return [
       withWorkflowIssueAction({
-        path: issue.path.map((part): string | number =>
-          typeof part === 'number' ? part : String(part),
-        ),
+        path,
         code: issue.code,
-        message: issue.message,
+        message,
         severity: 'error' as const,
       }),
     ];

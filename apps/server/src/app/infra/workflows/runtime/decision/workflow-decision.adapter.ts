@@ -1,13 +1,9 @@
 import {
   type DecisionModelRef,
   type UsagePurpose,
-  type WorkflowDecisionAnswer,
   type WorkflowDecisionOutput,
-  WorkflowDecisionOutputSchema,
-  type WorkflowDecisionUsage,
 } from '@harnesys/contracts';
 import {
-  type DecisionAnswer,
   type DecisionQuestion,
   type DecisionResult,
   type DecisionUsage,
@@ -29,6 +25,7 @@ import {
   WorkflowDecisionStepPort,
   type WorkflowDecisionStepRequest,
 } from '../../../../domain/workflow/run/workflow-decision.port.ts';
+import { hasReportedCost, normalizeOutput } from './workflow-decision-output.ts';
 import { buildWorkflowDecisionState } from './workflow-decision-state.ts';
 
 const WORKFLOW_DECISION_PURPOSE: UsagePurpose = 'workflow.decision';
@@ -38,112 +35,16 @@ export interface WorkflowDecisionStepAdapterDeps {
   models: LlmModelPort;
   secrets: SecretStorePort;
   record: (orgId: string, entry: ModelCallEntry) => Promise<void>;
+  resolveCost?: (
+    orgId: string,
+    input: { model: string; modelId: string | null; usage: unknown },
+  ) => Promise<{ costUsd: number }>;
   decisionModelId?: (orgId: string) => Promise<string | undefined>;
   gateFactory?: ModelGateFactoryPort;
 }
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function normalizeTokenValue(value: number | undefined): number | undefined {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return undefined;
-  }
-  return Math.max(0, Math.round(value));
-}
-
-function normalizeUsage(usage: DecisionUsage): WorkflowDecisionUsage {
-  const normalized: WorkflowDecisionUsage = {};
-  const inputTokens = normalizeTokenValue(usage.inputTokens);
-  const outputTokens = normalizeTokenValue(usage.outputTokens);
-  const reportedTotal = normalizeTokenValue(usage.totalTokens);
-  if (inputTokens !== undefined) {
-    normalized.inputTokens = inputTokens;
-  }
-  if (outputTokens !== undefined) {
-    normalized.outputTokens = outputTokens;
-  }
-  if (reportedTotal !== undefined) {
-    normalized.totalTokens = reportedTotal;
-  } else if (inputTokens !== undefined || outputTokens !== undefined) {
-    normalized.totalTokens = (inputTokens ?? 0) + (outputTokens ?? 0);
-  }
-  if (typeof usage.cost === 'number' && Number.isFinite(usage.cost) && usage.cost >= 0) {
-    normalized.cost = usage.cost;
-  }
-  return normalized;
-}
-
-function normalizeAnswer(answer: DecisionAnswer): WorkflowDecisionAnswer {
-  switch (answer.type) {
-    case 'boolean':
-      return { type: 'boolean', probability: answer.probability };
-    case 'choice':
-      return {
-        type: 'choice',
-        choice: answer.choice,
-        ...(answer.probabilities === undefined ? {} : { probabilities: answer.probabilities }),
-      };
-    case 'score':
-      return {
-        type: 'score',
-        score: answer.score,
-        ...(answer.probabilities === undefined ? {} : { probabilities: answer.probabilities }),
-      };
-    case 'box':
-      return {
-        type: 'box',
-        box: {
-          top: answer.box.top,
-          bottom: answer.box.bottom,
-          left: answer.box.left,
-          right: answer.box.right,
-        },
-      };
-  }
-}
-
-function normalizeAnswers(
-  answers: Record<string, DecisionAnswer>,
-): Record<string, WorkflowDecisionAnswer> {
-  const out: Record<string, WorkflowDecisionAnswer> = {};
-  for (const [id, answer] of Object.entries(answers)) {
-    out[id] = normalizeAnswer(answer);
-  }
-  return out;
-}
-
-function normalizeOutput(
-  request: WorkflowDecisionStepRequest,
-  binding: ModelBinding,
-  result: DecisionResult,
-): WorkflowDecisionOutput {
-  const candidate = {
-    answers: normalizeAnswers(result.answers),
-    confidence: result.confidence ?? {},
-    legend: result.legend ?? {},
-    usage: normalizeUsage(result.usage),
-    warnings: result.warnings ?? [],
-    ...(result.modelId !== undefined && result.modelId.length > 0
-      ? { modelId: result.modelId }
-      : {}),
-    model: {
-      provider: binding.name,
-      model: binding.model.name,
-    },
-  };
-  const parsed = WorkflowDecisionOutputSchema.safeParse(candidate);
-  if (!parsed.success) {
-    throw new WorkflowDecisionStepError(
-      'decision_failed',
-      `decision "${request.nodeId}" returned an invalid decision output: ${parsed.error.issues
-        .map((issue) => `${issue.path.join('.') || '$'}: ${issue.message}`)
-        .join('; ')}`,
-      { nodeId: request.nodeId, issues: parsed.error.issues },
-    );
-  }
-  return parsed.data;
 }
 
 export class WorkflowDecisionStepAdapter extends WorkflowDecisionStepPort {
@@ -217,7 +118,8 @@ export class WorkflowDecisionStepAdapter extends WorkflowDecisionStepPort {
               { nodeId: request.nodeId, reason: errorMessage(error) },
             );
           }
-          return normalizeOutput(request, binding, result);
+          const priced = await this.withResolvedCost(request, binding, result);
+          return normalizeOutput(request, binding, priced);
         },
         (output) => output.usage,
       );
@@ -242,6 +144,35 @@ export class WorkflowDecisionStepAdapter extends WorkflowDecisionStepPort {
         clearTimeout(timer);
       }
     }
+  }
+
+  private async withResolvedCost(
+    request: WorkflowDecisionStepRequest,
+    binding: ModelBinding,
+    result: DecisionResult,
+  ): Promise<DecisionResult> {
+    if (hasReportedCost(result.usage) || this.deps.resolveCost === undefined) {
+      return result;
+    }
+    const pricingUsage: DecisionUsage = { ...result.usage };
+    delete pricingUsage.cost;
+    try {
+      const resolved = await this.deps.resolveCost(request.orgId, {
+        model: binding.model.name,
+        modelId: binding.model.id ?? null,
+        usage: pricingUsage,
+      });
+      if (
+        typeof resolved.costUsd === 'number' &&
+        Number.isFinite(resolved.costUsd) &&
+        resolved.costUsd > 0
+      ) {
+        return { ...result, usage: { ...result.usage, cost: resolved.costUsd } };
+      }
+    } catch {
+      // Pricing lookup is best-effort; never fail a decision because cost could not be resolved.
+    }
+    return result;
   }
 
   private async bindingOf(request: WorkflowDecisionStepRequest): Promise<ModelBinding> {

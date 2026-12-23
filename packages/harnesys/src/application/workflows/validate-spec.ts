@@ -1,5 +1,6 @@
 import {
   DEFAULT_WORKFLOW_LIMITS,
+  WORKFLOW_ERROR_CODES,
   WORKFLOW_SUBFLOW_MAX_DEPTH,
   type WorkflowGraph,
   type WorkflowJsonSchema,
@@ -385,6 +386,31 @@ function unknownFieldIssue(input: unknown, path: IssuePath, key: string): Workfl
   return mapped;
 }
 
+function failNodeCodeIssue(
+  input: unknown,
+  path: IssuePath,
+  issue: ZodIssueLike,
+): WorkflowValidationIssue | undefined {
+  if (path[path.length - 1] !== 'code' || !issue.message.includes('lowercase slug')) {
+    return undefined;
+  }
+  const node = valueAtPath(input, path.slice(0, -1));
+  if (!isRecord(node) || node.type !== 'fail') {
+    return undefined;
+  }
+  const raw = valueAtPath(input, path);
+  const received = typeof raw === 'string' ? `"${raw}"` : JSON.stringify(raw);
+  const issueNodeId = mapZodPathToNodeId(input, path);
+  return {
+    path,
+    code: 'schema_invalid',
+    message: `fail.code must be a known WORKFLOW_ERROR_CODES value or a lowercase kebab-case slug (a-z, 0-9, -); received ${received}`,
+    severity: 'error',
+    action: `Use hyphens instead of underscores (e.g. "loop-exhausted", not "loop_exhausted"). Known codes: ${WORKFLOW_ERROR_CODES.join(', ')}; or choose a custom lowercase kebab-case slug.`,
+    ...(issueNodeId === undefined ? {} : { nodeId: issueNodeId }),
+  };
+}
+
 function mapZodIssues(input: unknown, issues: readonly ZodIssueLike[]): WorkflowValidationIssue[] {
   return issues
     .flatMap((issue) => flattenZodIssue(issue))
@@ -392,6 +418,10 @@ function mapZodIssues(input: unknown, issues: readonly ZodIssueLike[]): Workflow
       const path: IssuePath = rawPath.map((part): string | number =>
         typeof part === 'number' ? part : String(part),
       );
+      const failCode = failNodeCodeIssue(input, path, issue);
+      if (failCode !== undefined) {
+        return [failCode];
+      }
       if (issue.code === 'unrecognized_keys') {
         const keys = issue.keys ?? [];
         if (keys.length > 0) {

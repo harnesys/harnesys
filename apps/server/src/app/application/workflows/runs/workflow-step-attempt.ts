@@ -58,8 +58,8 @@ async function startNewAttemptUnlocked(
     hasErrorEdge,
   } = input;
   const nowIso = session.nowIso();
-  let step = await ensureQueuedStep(input, existing);
   await ensureRunStarted(session);
+  let step = await ensureQueuedStep(input, existing);
   await incrementUsage(session, node.type);
   const attemptIdempotencyKey =
     step.pendingIdempotencyKey ??
@@ -100,13 +100,6 @@ async function startNewAttemptUnlocked(
       settledAt: null,
       pendingIdempotencyKey: null,
     })) ?? step;
-  await session.record('attempt.started', {
-    pathKey,
-    attempt: attempt.attempt,
-    nodeId: node.id,
-    nodeType: node.type,
-    inputHash: storedHash,
-  });
   if (firstStart) {
     await session.record('step.started', {
       pathKey,
@@ -115,6 +108,13 @@ async function startNewAttemptUnlocked(
       attempt: attempt.attempt,
     });
   }
+  await session.record('attempt.started', {
+    pathKey,
+    attempt: attempt.attempt,
+    nodeId: node.id,
+    nodeType: node.type,
+    inputHash: storedHash,
+  });
   session.emitRun('updated');
   const ctx = createAttemptContext({
     session,

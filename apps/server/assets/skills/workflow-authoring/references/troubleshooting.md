@@ -19,7 +19,19 @@
 ## Validation issues (`workflow_validate`, `workflow_create/update/publish`, import)
 
 Every issue is `{ path, code, message, severity, nodeId?, action? }`. Fix all `error` issues; also
-fix `branch_no_default` warnings. Re-run `workflow_validate` until `{ valid: true, issues: [] }`.
+fix `branch_no_default` warnings and warnings for missing expected container outcome handles
+(`foreach` `done`/`empty`/`error`, `loop` `done`/`exhausted`/`error`, `parallel` `done`/`error`;
+missing handles are warnings, not errors, so specs remain valid). Re-run `workflow_validate` until
+`{ valid: true, issues: [] }`. Runtime fallback for missing container handles: a missing route
+handle silently ends the graph early; a foreach item failure without an `error` edge fails the run
+with the item error (e.g. `transform_failed`); an empty foreach without an `empty` edge falls
+through/ends rather than erroring.
+
+Import errors: `workflow_input_invalid` means the tool input or import document failed the import
+schema (malformed shape, `versions[]` row missing `spec`/`inputSchema`/`outputSchema`/
+`capabilities`/`contentHash`; see `details`); `workflow_import_invalid` means the export document
+failed semantic validation after schema parse (e.g. `definitionId` mismatch, duplicate version
+numbers). Importing with a new name rewrites `spec.meta.name` and recomputes `contentHash`.
 
 | Code | Cause | Fix |
 |---|---|---|
@@ -39,6 +51,7 @@ fix `branch_no_default` warnings. Re-run `workflow_validate` until `{ valid: tru
 | `unreachable_node` | Node is not reachable from start. | Connect it or remove it. |
 | `graph_cycle` | Edges form a cycle outside a loop body. | Use a `loop` node; only loop bodies repeat. |
 | `branch_no_default` (warning) | Branch has no `default` edge; an unmatched expression fails the node with `branch_no_match`. | Add a `default` edge (to a handler/end/fail node). |
+| Missing container outcome handles (warning) | `foreach`/`loop`/`parallel` lacks an expected handle edge (`done`/`empty`/`exhausted`/`error`). Not an error: spec stays valid, but runtime falls back (missing route ends graph early; foreach item failure without `error` fails run; empty foreach without `empty` falls through). | Connect the expected handles from the container node. |
 | `unknown_phase` | `node.phase` is not in `spec.phases`. | Add the phase or remove `node.phase`. |
 | `step_reference_not_preceding` / `unknown_step_reference` | `steps.<id>` is not guaranteed executed before the node (forward/self/sibling branch), or a loop `until` references a step that does not dominate every end, or `while` references a body step. | Reference only dominating/outer steps; pass data through container output; use `until` (not `while`) for body step outputs in loops. |
 | `steps_reference_missing_node` / `dynamic_step_reference` | `steps` used without an id or with `steps[expr]`. | Use static `steps.<nodeId>.output.field`. |
@@ -80,7 +93,10 @@ Wait: `wait_timeout`. Effects: `issue_op_failed`, `notify_failed` (unresolved ex
 actor/org-role targets carry `details.unresolved`). Effect ambiguity: `indeterminate`
 (requires explicit retry with idempotencyKey). Foreach: `foreach_items_not_array`,
 `duplicate_item_key`, `limit_max_items`, `limit_max_concurrent_agents`; fail-fast containers keep
-partial `{ values, errors }` in `output`/`error.details.partial` for the `error` edge. Limits/budget:
+partial `{ values, errors }` in `output`/`error.details.partial` for the `error` edge, and without
+an `error` edge an item failure fails the run with the item error (e.g. `transform_failed`);
+`errors[].key` and paths/worktree branches use stringified keys (`String()` for number/boolean,
+`JSON.stringify` for object, fallback `String(index)` for null/undefined). Limits/budget:
 `limit_max_agent_calls`, `budget_max_cost`, `budget_max_tokens`, `budget_max_steps`,
 `deadline_exceeded`, `capacity_unavailable` (node-level `node.budget` failures carry
 `details.scope: "node"` and the node id/limit/usage). Lifecycle/policy: `cancelled`,
@@ -89,7 +105,8 @@ partial `{ values, errors }` in `output`/`error.details.partial` for the `error`
 Preflight warnings (severity `warning`, do not block `valid:true`): `decision_model_default` when a
 decision node omits `model` (org default/first available decision model is used),
 `cost_estimate_unknown` when decision/model token usage or dynamic fan-out makes cost
-non-static, `dynamic_fanout`, `large_fanout`. Preflight errors (severity `error`, block
+non-static (expected for decision nodes; post-hoc cost is recorded from provider-reported cost or
+org model pricing fallback), `dynamic_fanout`, `large_fanout`. Preflight errors (severity `error`, block
 `workflow_run` and are returned by the preflight API/run dialog): `workspace_source_missing`
 (static source/worktree workspace id not found; message lists available sources),
 `agent_not_found` (static agent node id not found; message lists available agents),
@@ -106,9 +123,10 @@ decision models, so inspect the Models page/provider API), invalid inputs and li
 Preflight recursively expands subflows
 (scripts, agents, decisions, estimates, warnings and confirmation), and reports unresolved subflow
 dependencies/versions, cycles (`subflow_cycle`) and depth overflow (`subflow_depth_exceeded`) as
-errors. Runs with decision or agent/script steps — including scripts/agents inside subflows — set
-`confirmationRequired: true` and need explicit confirmation. Deterministic workflows without
-decision, agent or script steps (and without large step counts) do not require confirmation.
+errors. Runs with decision or agent/script steps — including scripts/agents inside subflows — or
+estimated steps > 50 (default `confirmationStepThreshold`, e.g. a dynamic foreach with high
+`maxItems`) set `confirmationRequired: true` and need explicit confirmation. Deterministic
+workflows below the step threshold do not require confirmation.
 
 `run.stopReason`: `user-stop`, `user-cancel`, `deadline`, `budget-exhausted`, `step-error`,
 `subflow-error`, `parent-cancelled`, `capacity-timeout`, `issue-inactive`, `policy-denied`,
@@ -133,8 +151,11 @@ decision, agent or script steps (and without large step counts) do not require c
   resume).
 - `workflow_invalid_state`: e.g. pause on a terminal run, retry on a completed run, resume on a
   running run. Read `workflow_status` and choose an action matching the status.
-- `workflow_step_not_retryable`: step is not failed/indeterminate/cancelled or an attempt is still
-  running (`restart:true` restarts a live agent attempt as a new attempt).
+- `workflow_step_not_retryable`: step has no failed/indeterminate/cancelled work to retry, is a
+  completed step (completed steps cannot be retried and never rerun), or `restart:true` was used
+  without a live/active attempt (running/waiting/queued step of a non-terminal run).
+  `restart:true` only restarts a live/active attempt as a new attempt; indeterminate retry still
+  requires an explicit `idempotencyKey`.
 - `workflow_idempotency_required`: an effectful/indeterminate step or run retry needs an explicit
   `idempotencyKey`. Do not omit it for effects. A new attempt without an explicit key gets a
   deterministic key `wf:<hash(runId:pathKey:attempt)>`; retry attempt 2 therefore uses a new key

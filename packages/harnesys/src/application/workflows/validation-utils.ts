@@ -128,6 +128,21 @@ const VALIDATION_ISSUE_ACTIONS: Record<string, string> = {
   unreachable_node: 'Connect the node on a path reachable from the start node, or remove it.',
   graph_cycle: 'Replace the cycle with a loop node; only loop bodies may repeat.',
   branch_no_default: 'Add an edge from the branch node handle "default".',
+  foreach_no_done:
+    'Add an edge from the foreach node handle "done" so non-empty item runs continue the workflow.',
+  foreach_no_empty:
+    'Add an edge from the foreach node handle "empty" so empty item lists do not end the graph early.',
+  foreach_no_error:
+    'Add an edge from the foreach node handle "error" to handle fail-fast item failures.',
+  loop_no_done:
+    'Add an edge from the loop node handle "done" so a satisfied condition continues the workflow.',
+  loop_no_exhausted:
+    'Add an edge from the loop node handle "exhausted" so reaching maxIterations does not end the graph early.',
+  loop_no_error: 'Add an edge from the loop node handle "error" to handle iteration failures.',
+  parallel_no_done:
+    'Add an edge from the parallel node handle "done" so successful branches continue the workflow.',
+  parallel_no_error:
+    'Add an edge from the parallel node handle "error" to handle fail-fast branch failures.',
   unknown_phase: 'Declare the phase id in spec.phases or remove node.phase.',
   step_reference_not_preceding:
     'Reference only steps that always execute before this node (or outer steps inside containers; in loop conditions, only steps that run on every iteration path before until).',

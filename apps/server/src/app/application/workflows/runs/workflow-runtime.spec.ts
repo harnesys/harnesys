@@ -52,9 +52,16 @@ describe('workflow runtime', () => {
     const eventTypes = (await h.runEvents(run.id)).map((event) => event.type);
     expect(eventTypes).toContain('run.queued');
     expect(eventTypes).toContain('run.started');
+    expect(eventTypes).toContain('step.queued');
     expect(eventTypes).toContain('step.started');
+    expect(eventTypes).toContain('attempt.started');
     expect(eventTypes).toContain('step.succeeded');
     expect(eventTypes).toContain('run.settled');
+    expect(eventTypes.indexOf('step.queued')).toBeGreaterThan(eventTypes.indexOf('run.started'));
+    expect(eventTypes.indexOf('step.started')).toBeGreaterThan(eventTypes.indexOf('step.queued'));
+    expect(eventTypes.indexOf('attempt.started')).toBeGreaterThan(
+      eventTypes.indexOf('step.started'),
+    );
     expect(h.settlementHook.events).toHaveLength(1);
     expect(h.settlementHook.events[0]).toMatchObject({
       runId: run.id,

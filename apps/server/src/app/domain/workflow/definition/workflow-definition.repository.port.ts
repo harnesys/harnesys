@@ -69,6 +69,7 @@ export interface PublishWorkflowVersionRecord {
   publishedAt: string;
   publishedBy: ActorRef | null;
   updatedAt: string;
+  name?: string;
 }
 
 export interface ImportWorkflowDefinitionRecord {

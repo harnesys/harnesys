@@ -68,4 +68,50 @@ describe('workflow definition publish use-cases', () => {
     expect(published.version.capabilities.agents).toHaveLength(1);
     expect(published.version.changeNote).toBe('with agents');
   });
+
+  test('publish with replacement spec syncs definition name and keeps prior versions immutable', async () => {
+    const ctx = setup();
+    const created = await ctx.create.execute({
+      orgId: TEST_ORG_ID,
+      principal,
+      body: { name: 'Audit', spec: minimalSpec('Audit') },
+    });
+    const first = await ctx.publish.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      principal,
+      body: {},
+    });
+    const source = minimalSpec('Placeholder');
+    const replacement = {
+      ...source,
+      meta: { ...source.meta, name: '  Publish Rename  ' },
+    };
+    const published = await ctx.publish.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      principal,
+      body: { spec: replacement, changeNote: 'rename on publish' },
+    });
+    expect(published.definition.name).toBe('Publish Rename');
+    expect(published.definition.activeVersionId).toBe(published.version.id);
+    expect(published.version.spec.meta.name).toBe('Publish Rename');
+    expect(published.version.versionNumber).toBe(2);
+    expect(ctx.events.events.at(-1)).toMatchObject({
+      type: 'definition',
+      action: 'published',
+      workflowId: created.id,
+      definition: published.definition,
+      version: published.version,
+      versionId: published.version.id,
+    });
+    expect(ctx.audit.rows.at(-1)?.action).toBe('workflow_published');
+    const firstVersion = await ctx.getVersion.execute({
+      orgId: TEST_ORG_ID,
+      workflowId: created.id,
+      versionId: first.version.id,
+    });
+    expect(firstVersion.spec.meta.name).toBe('Audit');
+    expect(firstVersion.contentHash).toBe(first.version.contentHash);
+  });
 });

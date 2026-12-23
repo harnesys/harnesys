@@ -18,6 +18,12 @@ All ids (node ids, phase ids, branch case ids, parallel branch ids) are lowercas
 | `graph` | yes | `{ nodes (≥2), edges, layout? }` — exactly one `start`, at least one `end` |
 | `budget` | optional | `{ maxAgentCalls? 1..1000, maxSteps? 1..1_000_000, maxTokens? ≥1, maxCostUsd? ≥0, deadlineMs? 1..30d, onExhaustion? ask\|error\|close (default error) }` |
 
+`onExhaustion` controls budget/deadline exhaustion: `ask` pauses the run and creates an approval
+task (resumes on approval); `error` settles the run as failure/timeout with the mapped error;
+`close` settles the run as `cancelled` with outcome `cancelled`, `stopReason` `budget-exhausted`
+(or `deadline`), and `errorCode` `budget_max_steps` / `deadline_exceeded` (or the exceeded budget
+code).
+
 `layout` is presentation only: `{ nodes: { [nodeId]: { x: number, y: number } } }`; changing it does
 not change execution hashes.
 
@@ -34,7 +40,8 @@ not change execution hashes.
   parallel branches cannot reference each other; forward/self references and dynamic `steps[x]` are
   rejected.
 - Warnings (not blocking `valid:true`, but fix before running): `branch_no_default` when a branch
-  node has no `default` edge.
+  node has no `default` edge, and warnings for missing expected container outcome handles
+  (`foreach` `done`/`empty`/`error`, `loop` `done`/`exhausted`/`error`, `parallel` `done`/`error`).
 - Limits: 1000 nodes per graph, 4096 nodes total across nested graphs, graph nesting 16, subflow
   depth 8, phases 50, branch cases 32, parallel branches 64, foreach `maxItems` ≤4096, loop
   `maxIterations` ≤1000, `maxAgentCalls` 1000, decision questions 1..16, images ≤16 (exactly 1
@@ -61,6 +68,13 @@ not change execution hashes.
 | `parallel` | `done`, `error` |
 | every other node | `out`, `error` |
 
+Container outcome handles (`foreach` `done`/`empty`/`error`, `loop` `done`/`exhausted`/`error`,
+`parallel` `done`/`error`) are required by convention; validation emits warnings (not errors) when
+expected handles are missing, so specs remain valid. Runtime fallback when an edge is missing: a
+missing route handle silently ends the graph early; a foreach item failure without an `error` edge
+fails the run with the item error (e.g. `transform_failed`); an empty foreach without an `empty`
+edge falls through/ends rather than erroring.
+
 On failure after retries: if an `error` edge exists (or `onError` routes to it) execution continues
 there; otherwise the run fails with the node's error.
 
@@ -73,8 +87,9 @@ there; otherwise the run fails with the node's error.
   through unchanged. Whole-template bindings keep raw JSON types (arrays/objects/numbers/booleans);
   mixed templates interpolate strings.
 - `fail`: `{ code: WorkflowErrorCode | slug, message: template, details? }` — controlled typed failure.
-  `code` must be a `WORKFLOW_ERROR_CODES` value (e.g. `script_failed`, `agent_failed`) or a kebab
-  slug (`a-z0-9-`, e.g. `loop-failed`); underscore slugs like `loop_exhausted` are not valid there.
+  Accepted `code` values are a `WORKFLOW_ERROR_CODES` value (e.g. `script_failed`, `agent_failed`)
+  or a kebab-case slug (`a-z`, `0-9`, `-`, e.g. `loop-failed`); underscores are rejected
+  (`loop_exhausted` is not valid there).
   A custom slug is preserved as the step/run `error.code` and `run.errorCode` (with `stopReason`
   `step-error`), not rewritten to `internal_error`. `details` is a recursive JSON value; templates
   inside it are validated and rendered at runtime just like `message`.
@@ -199,9 +214,11 @@ Minimal decision node:
 ```
 Failures: `decision_failed` (model declined/error/stalled) and `decision_timeout` (node
 `timeoutMs`); retries use the node `retry` policy like other leaf steps. Preflight counts one
-decision as one step (not an `agentCalls`), marks `costUsd` unknown (`cost_estimate_unknown`),
-warns `decision_model_default` when `model` is omitted, and runs with decision steps require
-confirmation (`confirmationRequired`). Box/image contract violations surface as `schema_invalid`
+decision as one step (not an `agentCalls`), marks `costUsd` unknown (`cost_estimate_unknown` is
+expected for decision nodes), warns `decision_model_default` when `model` is omitted, and runs
+with decision steps require confirmation (`confirmationRequired`). Post-hoc cost is recorded from
+provider-reported cost, with org model pricing as fallback when the provider reports none.
+Box/image contract violations surface as `schema_invalid`
 on `graph.nodes.<i>.images` (e.g. "requires exactly one image in images"). Validation also checks
 templates in `state`, `images`, every `instructions` and criteria description.
 `workflow_validate` returns `{ valid, issues }` (no preflight `details`), checks only the spec
@@ -268,7 +285,9 @@ and `error.details.partial`; an `error` edge can read it via `ctx.steps.<paralle
 `items` (expression returning the array — e.g. `inputs.files`, `steps.discover.output.candidates` or a literal array such as `[1, 2, 3]`; preflight estimates an exact count for `inputs.*` arrays and literal arrays, otherwise dynamic 0..`maxItems`),
 `itemKey?` (expression over `item`/`index`/`items`; evaluated keys must be unique within the
 foreach — duplicates fail with `duplicate_item_key`; keys appear in `collect-errors` `errors[].key`
-and worktree branch names), `concurrency?` (number 1..256 or expression; default 2, clamped to org
+and paths/worktree branch names, always as strings: `String()` for number/boolean,
+`JSON.stringify` for object, fallback `String(index)` for null/undefined), `concurrency?` (number
+1..256 or expression; default 2, clamped to org
 limits; an expression must evaluate to an integer 1..256 or the container fails with
 `limit_max_concurrent_agents`), `body` (graph), `maxItems?` (1..4096, default 4096), `errorMode?`
 (`fail-fast` default | `collect-null` | `collect-errors`), `streaming?` (default false),
@@ -281,7 +300,8 @@ errors }` (including `{ values: [], errors: [] }` for an empty array). A non-arr
 expression fails with `foreach_items_not_array`. A fail-fast container still keeps the partial
 `{ values, errors }` aggregate in `output`/`error.details.partial`, readable from an `error` edge;
 the container step also records an aggregate attempt in `attempts[]`. Handles: `done` (items
-processed), `empty` (empty array), `error` (fail-fast failure).
+processed), `empty` (empty array), `error` (fail-fast failure); missing outcome handles are
+warnings (specs remain valid) and have the runtime fallbacks described under Handles.
 Default fan-out is bounded by the 4096 item limit and the 1000 agent-call run limit; keep `maxItems`
 realistic so preflight does not flag `limit_max_agent_calls`.
 
@@ -430,11 +450,14 @@ Compiled capabilities (`WorkflowVersion.capabilities`) collect `agents: [{ agent
 `subflowWorkflowIds`. Preflight (`preflightWorkflow`) estimates steps/agent calls/cost ranges from
 the spec + inputs (including decision steps inside `foreach`/`loop`/`parallel` and subflows expanded
 recursively), lists agents/scripts, and warns about dynamic/large fan-out, unknown cost (`cost_estimate_unknown`,
-including decision steps whose token usage is not statically known), the default decision model
-(`decision_model_default`), missing script Vault keys (`vault_secret_missing`, severity `error`),
-invalid inputs and limit overflow. Runs with decision, agent or script steps (including inside
-subflows) or unusually many steps require confirmation (`confirmationRequired`); deterministic
-workflows without them do not. Effect nodes: `agent`, `script`, `issueOp`, `notify`; a
+including decision steps whose token usage is not statically known — expected for decision
+nodes; post-hoc cost comes from provider-reported cost or org model pricing fallback), the default
+decision model (`decision_model_default`), missing script Vault keys (`vault_secret_missing`,
+severity `error`), invalid inputs and limit overflow. Runs with decision, agent or script steps
+(including inside subflows) or estimated steps > 50 (default `confirmationStepThreshold`, e.g. a
+dynamic foreach with high `maxItems` estimates a range crossing the threshold) require
+confirmation (`confirmationRequired`); deterministic workflows under the threshold do not.
+Effect nodes: `agent`, `script`, `issueOp`, `notify`; a
 failure with unknown effect outcome becomes `indeterminate` and requires an explicit retry with an
 idempotency key. Each new attempt without an explicit `idempotencyKey` gets a deterministic key
 `wf:<hash(runId:pathKey:attempt)>`; a retry (attempt 2) without an explicit key is a new attempt

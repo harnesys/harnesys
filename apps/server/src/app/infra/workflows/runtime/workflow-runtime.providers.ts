@@ -63,6 +63,7 @@ import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/work
 import { OrgMemorySettingsStore } from '../../memory/org-memory-settings.store.ts';
 import { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { recordModelCall } from '../../usage/record-model-call.ts';
+import { costOfUsage } from '../../usage/usage-cost.ts';
 import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent-step-runner.ts';
 import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
 import { WorkflowDecisionStepAdapter } from './decision/workflow-decision.adapter.ts';
@@ -289,6 +290,14 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
         gateFactory,
         decisionModelId: (orgId) => settings.decisionModelId(orgId),
         record: (orgId, entry) => recordModelCall({ provider: persistence, logger }, orgId, entry),
+        resolveCost: async (orgId, input) => {
+          try {
+            const session = await persistence.openOrg(orgId);
+            return await costOfUsage(session.kyselyReader, { orgId, ...input });
+          } catch {
+            return { costUsd: 0, pricingSource: 'none', providerCostUsd: null, prices: null };
+          }
+        },
       });
     },
     inject: [

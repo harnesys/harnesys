@@ -190,7 +190,7 @@ describe('OrgWorkflowsPackPort definitions and templates', () => {
     });
     expect(instantiated.definition.status).toBe('draft');
     expect(instantiated.definition.name).toBe('From template');
-    expect(instantiated.definition.draft?.spec.meta.name).toBe('Bundled Audit');
+    expect(instantiated.definition.draft?.spec.meta.name).toBe('From template');
 
     const orgTemplate = await ctx.orgTemplates.createTemplate(ORG_ID, {
       id: crypto.randomUUID(),

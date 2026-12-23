@@ -36,6 +36,12 @@ import { WorkflowPlanLoader } from '../runs/workflow-plan-loader.ts';
 import { WorkflowRunCanceller } from './workflow-run-canceller.ts';
 
 const OVERRIDE_PREFIX = 'override:';
+const ACTIVE_STEP_STATUSES: ReadonlySet<string> = new Set([
+  'queued',
+  'running',
+  'waiting',
+  'waiting_capacity',
+]);
 
 interface RetryStepInput {
   orgId: string;
@@ -160,16 +166,37 @@ export class RetryWorkflowStepUseCase {
     body: RetryWorkflowStepBody,
     restart: boolean,
   ): void {
-    if (!restart && !['failed', 'indeterminate', 'cancelled'].includes(step.status)) {
-      throw new WorkflowRunConflictException(
-        `step ${step.pathKey} is ${step.status}; use restart=true to restart a completed or active step`,
-        { runId: run.id, pathKey: step.pathKey, status: step.status },
-      );
-    }
-    if (!restart && step.status === 'indeterminate' && body.idempotencyKey === undefined) {
+    if (step.status === 'indeterminate' && body.idempotencyKey === undefined) {
       throw new WorkflowRunValidationException(
         `retrying indeterminate step ${step.pathKey} requires an explicit idempotencyKey`,
         { runId: run.id, pathKey: step.pathKey },
+      );
+    }
+    if (restart) {
+      if (step.status === 'ok') {
+        throw new WorkflowRunConflictException(
+          `step ${step.pathKey} is ok; completed steps cannot be retried`,
+          { runId: run.id, pathKey: step.pathKey, status: step.status },
+        );
+      }
+      if (isTerminalRun(run)) {
+        throw new WorkflowRunConflictException(
+          `step ${step.pathKey} is ${step.status}; cannot restart in a finished run (run is ${run.status}); retry failed, indeterminate or cancelled work without restart`,
+          { runId: run.id, pathKey: step.pathKey, status: step.status, runStatus: run.status },
+        );
+      }
+      if (!ACTIVE_STEP_STATUSES.has(step.status)) {
+        throw new WorkflowRunConflictException(
+          `step ${step.pathKey} is ${step.status}; restart=true restarts only an active attempt (queued, running or waiting)`,
+          { runId: run.id, pathKey: step.pathKey, status: step.status },
+        );
+      }
+      return;
+    }
+    if (!['failed', 'indeterminate', 'cancelled'].includes(step.status)) {
+      throw new WorkflowRunConflictException(
+        `step ${step.pathKey} is ${step.status}; only failed, indeterminate or cancelled steps can be retried (restart=true only restarts an active attempt)`,
+        { runId: run.id, pathKey: step.pathKey, status: step.status },
       );
     }
   }

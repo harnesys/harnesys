@@ -236,6 +236,51 @@ describe('OrgWorkflowsPackPort runs and control', () => {
     expect(retried.run.status).toBe('queued');
   });
 
+  test('maps completed step and terminal run restart refusals to workflow_step_not_retryable', async () => {
+    const started = await startRun(ctx);
+    const now = '2026-01-01T00:00:00.000Z';
+    await ctx.runtime.steps.insert({
+      id: crypto.randomUUID(),
+      runId: started.runId,
+      pathKey: 'root/agent:ask',
+      nodeId: 'ask',
+      nodeType: 'agent',
+      status: 'ok',
+      currentAttempt: 1,
+      inputHash: 'hash',
+      input: {},
+      artifactRefs: [],
+      error: null,
+      startedAt: now,
+      settledAt: now,
+    });
+    await ctx.runtime.runs.update(SCOPE.orgId, started.runId, {
+      status: 'completed',
+      outcome: 'completed',
+      settledAt: now,
+    });
+    const completed = await ctx.port
+      .retryStep(SCOPE, started.runId, 'root/agent:ask', { restart: true })
+      .catch((error: unknown) => error);
+    expect(completed).toMatchObject({
+      code: 'workflow_step_not_retryable',
+      action: expect.stringContaining('completed steps and finished runs cannot be restarted'),
+    });
+    expect((completed as Error).message).toContain('completed steps cannot be retried');
+
+    await ctx.runtime.steps.update(started.runId, 'root/agent:ask', {
+      status: 'cancelled',
+    });
+    const terminal = await ctx.port
+      .retryStep(SCOPE, started.runId, 'root/agent:ask', { restart: true })
+      .catch((error: unknown) => error);
+    expect(terminal).toMatchObject({
+      code: 'workflow_step_not_retryable',
+      action: expect.stringContaining('completed steps and finished runs cannot be restarted'),
+    });
+    expect((terminal as Error).message).toContain('cannot restart in a finished run');
+  });
+
   test('retryRun requires idempotencyKey with indeterminate steps and rejects completed runs', async () => {
     const started = await startRun(ctx);
     const now = '2026-01-01T00:00:00.000Z';
