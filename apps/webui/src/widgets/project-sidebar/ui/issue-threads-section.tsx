@@ -100,9 +100,6 @@ export function IssueThreadsSection({
       .filter((summary) => summary.kind === 'issue' && summary.issueId != null)
       .map(toClientThread);
   }, [archivedThreadsQuery.data, archivedView, storedThreads]);
-  if (boards.length === 0) {
-    return null;
-  }
   const issueById = new Map(issues.map((issue) => [issue.id, issue]));
   const matchingThreads = threads.filter((thread) =>
     matchesSectionSearch(

@@ -28,7 +28,7 @@ export const DEFAULT_HIDDEN_KINDS: readonly AllThreadKind[] = ['workflows'];
 
 export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
   agents: 'Agents',
-  evals: 'Evals',
+  evals: 'Experiments',
   groups: 'Groups',
   issues: 'Issues',
   people: 'People',

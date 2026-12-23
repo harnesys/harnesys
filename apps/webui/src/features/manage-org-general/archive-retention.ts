@@ -16,7 +16,7 @@ export const ARCHIVE_CLEANUP_KIND_LABELS: Record<ArchiveCleanupKind, string> = {
   inbox: 'Inbox',
   terminals: 'Terminal sessions',
   automations: 'Automations',
-  evals: 'Evals',
+  evals: 'Experiments',
   workflows: 'Workflows',
   workflowRuns: 'Workflow runs',
   dashboards: 'Dashboards',

@@ -29,18 +29,18 @@ export function ArchiveViewToggle({
       data-view={view}
       onClick={toggle}
       className={cn(
-        'inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md border border-sidebar-border/60 bg-sidebar-accent/30 p-0.5 text-muted-foreground text-xs outline-none transition-colors hover:bg-sidebar-accent/60 focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-        stacked ? 'w-full flex-col gap-0.5' : 'w-full gap-0.5',
-        'group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0',
-        iconOnly && 'size-8 w-auto justify-center p-0',
+        'inline-flex shrink-0 cursor-pointer items-center rounded-lg bg-muted p-[2px] text-muted-foreground text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring',
+        stacked ? 'w-full flex-col gap-0.5' : 'h-7 w-full gap-0.5',
+        'group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-[2px]',
+        iconOnly && 'size-8 w-auto justify-center',
         className,
       )}
     >
       {iconOnly ? (
         <span
           className={cn(
-            'inline-flex size-7 items-center justify-center rounded',
-            archived && 'bg-sidebar-accent text-sidebar-foreground',
+            'inline-flex size-full items-center justify-center rounded-md',
+            archived && 'bg-background text-foreground shadow-sm dark:bg-input',
           )}
         >
           {archived ? (
@@ -53,19 +53,19 @@ export function ArchiveViewToggle({
         <>
           <ToggleLabel
             active={!archived}
-            icon={<ListIcon className="size-3 shrink-0" aria-hidden />}
+            icon={<ListIcon className="size-3.5 shrink-0" aria-hidden />}
             label="List"
             className="group-data-[collapsible=icon]:hidden"
             stacked={stacked}
           />
           <ToggleLabel
             active={archived}
-            icon={<ArchiveIcon className="size-3 shrink-0" aria-hidden />}
+            icon={<ArchiveIcon className="size-3.5 shrink-0" aria-hidden />}
             label="Archived"
             className="group-data-[collapsible=icon]:hidden"
             stacked={stacked}
           />
-          <span className="hidden size-7 items-center justify-center rounded group-data-[collapsible=icon]:inline-flex">
+          <span className="hidden size-full items-center justify-center rounded-md group-data-[collapsible=icon]:inline-flex group-data-[collapsible=icon]:bg-background group-data-[collapsible=icon]:text-foreground group-data-[collapsible=icon]:shadow-sm dark:group-data-[collapsible=icon]:bg-input">
             {archived ? (
               <ArchiveIcon className="size-4 shrink-0" aria-hidden />
             ) : (
@@ -94,11 +94,11 @@ function ToggleLabel({
   return (
     <span
       className={cn(
-        'inline-flex min-w-0 items-center justify-center rounded px-1.5 py-1 text-[11px] transition-colors',
-        stacked ? 'w-full gap-1 px-1 py-0.5 text-[10px]' : 'flex-1 gap-1',
+        'inline-flex min-w-0 items-center justify-center rounded-md px-2 text-sm transition-colors',
+        stacked ? 'w-full gap-1 px-1 py-0.5 text-xs' : 'h-full flex-1 gap-1.5',
         active
-          ? 'bg-sidebar-accent font-medium text-sidebar-foreground shadow-sm'
-          : 'text-sidebar-foreground/60',
+          ? 'bg-background font-medium text-foreground shadow-sm dark:bg-input dark:text-foreground'
+          : 'text-muted-foreground hover:text-foreground',
         className,
       )}
     >

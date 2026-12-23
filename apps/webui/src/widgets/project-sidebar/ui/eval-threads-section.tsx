@@ -134,11 +134,11 @@ export function EvalThreadsSection({
   } else if (threads.length === 0) {
     listContent = (
       <SidebarEmpty
-        title={archivedView ? 'No archived eval threads' : 'No eval threads'}
+        title={archivedView ? 'No archived experiment threads' : 'No experiment threads'}
         hint={
           archivedView
-            ? 'Archived eval threads are kept here.'
-            : 'A thread appears when an eval starts running.'
+            ? 'Archived experiment threads are kept here.'
+            : 'A thread appears when an experiment starts running.'
         }
         testId={archivedView ? 'eval-threads-archived-empty' : 'eval-threads-empty'}
       />
@@ -170,7 +170,7 @@ export function EvalThreadsSection({
         expanded={expanded}
         onToggle={toggleExpanded}
         icon={<MessageSquareIcon />}
-        label="Eval threads"
+        label="Experiment threads"
         count={shownThreads.length > 0 ? shownThreads.length : undefined}
         unread={hasUnread && !expanded}
         toggleTestId="eval-threads-toggle"

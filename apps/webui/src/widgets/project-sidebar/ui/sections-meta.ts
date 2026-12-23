@@ -34,7 +34,7 @@ export const SECTION_META: Record<
   issues: { label: 'Issues', icon: SquareKanbanIcon },
   projects: { label: 'Sources', icon: FolderIcon },
   dashboards: { label: 'Dashboards', icon: LayoutDashboardIcon },
-  evals: { label: 'Evals', icon: FlaskConicalIcon },
+  evals: { label: 'Experiments', icon: FlaskConicalIcon },
   workflows: { label: 'Workflows', icon: WorkflowIcon },
   automations: { label: 'Automations', icon: ZapIcon },
   git: { label: 'Git', icon: GitBranchIcon },

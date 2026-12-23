@@ -64,8 +64,8 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
           <Button
             variant="ghost"
             size="icon-xs"
-            title="Evals actions"
-            aria-label="Evals actions"
+            title="Experiments actions"
+            aria-label="Experiments actions"
             data-testid="evals-section-menu"
           />
         }
@@ -83,7 +83,7 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
           }}
         >
           <SearchIcon className="size-3" />
-          Search evals
+          Search experiments
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="evals-menu-create"
@@ -93,7 +93,7 @@ function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) 
           }}
         >
           <PlusIcon className="size-3" />
-          New eval
+          New experiment
         </DropdownMenuItem>
         <DropdownMenuItem
           data-testid="evals-menu-presets"
@@ -251,7 +251,7 @@ export function EvalsSection({
 
   let content: ReactNode;
   if (benchesQuery.isError) {
-    content = <SidebarEmpty title="Failed to load evals" testId="evals-error" />;
+    content = <SidebarEmpty title="Failed to load experiments" testId="evals-error" />;
   } else if (benchesQuery.isPending) {
     content = (
       <div className="flex flex-col gap-1 px-1">
@@ -262,17 +262,17 @@ export function EvalsSection({
   } else if (listedItems.length === 0) {
     content = archivedView ? (
       <SidebarEmpty
-        title="No archived evals"
-        hint="Archived evals are kept here."
+        title="No archived experiments"
+        hint="Archived experiments are kept here."
         icon={FlaskConicalIcon}
         testId="evals-archived-empty"
       />
     ) : (
       <SidebarEmpty
-        title="No evals yet"
+        title="No experiments yet"
         hint="Compare agents and external runners side by side."
         icon={FlaskConicalIcon}
-        actionLabel="New eval"
+        actionLabel="New experiment"
         onAction={() => orgId && void navigate(studioPath.evalNew(orgId))}
         testId="evals-empty"
       />
@@ -291,7 +291,7 @@ export function EvalsSection({
         section="evals"
         value={query}
         onValueChange={(value) => setQuery('evals', value)}
-        label="Search evals"
+        label="Search experiments"
         testId="evals-search"
       />
       <div className="flex min-w-0 flex-col gap-0.5" data-testid="evals-benches-section">
@@ -299,7 +299,7 @@ export function EvalsSection({
           expanded={benchesExpanded}
           onToggle={toggleBenchesExpanded}
           icon={<FlaskConicalIcon />}
-          label="Evals"
+          label="Experiments"
           count={listedItems.length > 0 ? listedItems.length : undefined}
           toggleTestId="evals-benches-toggle"
         />
@@ -309,13 +309,11 @@ export function EvalsSection({
           </div>
         ) : null}
       </div>
-      {benchesQuery.isSuccess && (archivedView || listedItems.length > 0) ? (
-        <EvalThreadsSection
-          benches={archivedView ? items : listedItems}
-          activeThreadId={activeThreadId}
-          onSelectDone={onSelectDone}
-        />
-      ) : null}
+      <EvalThreadsSection
+        benches={items}
+        activeThreadId={activeThreadId}
+        onSelectDone={onSelectDone}
+      />
     </div>
   );
 }

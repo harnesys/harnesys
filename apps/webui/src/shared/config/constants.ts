@@ -16,6 +16,7 @@ export const ISSUE_THREADS_FILTER_STORAGE_KEY = 'harnesys.issue-threads-filter';
 export const ISSUE_BOARDS_FOLD_STORAGE_KEY = 'harnesys.issue-boards-fold';
 export const AUTOMATIONS_FILTER_STORAGE_KEY = 'harnesys.automations-filter';
 export const EVALS_FILTER_STORAGE_KEY = 'harnesys.evals-filter';
+export const WORKFLOWS_FILTER_STORAGE_KEY = 'harnesys.workflows-filter';
 export const INBOX_FILTER_STORAGE_KEY = 'harnesys.inbox-filter';
 export const ALL_SECTION_STORAGE_KEY = 'harnesys.all-section';
 export const SIDEBAR_SECTION_SEARCH_STORAGE_KEY = 'harnesys.sidebar-section-search';

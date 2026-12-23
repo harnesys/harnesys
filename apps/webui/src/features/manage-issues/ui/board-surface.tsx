@@ -161,31 +161,31 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
               aria-label="Board view"
             >
               <ToggleGroupItem value="kanban" title="Board" data-testid="issue-view-kanban">
-                <KanbanIcon className="size-3.5" />
+                <KanbanIcon className="size-4" />
               </ToggleGroupItem>
               <ToggleGroupItem value="list" title="List" data-testid="issue-view-list">
-                <ListIcon className="size-3.5" />
+                <ListIcon className="size-4" />
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="diagram"
                 title="Dependency graph — cards, blockers and relations"
                 data-testid="issue-view-diagram"
               >
-                <NetworkIcon className="size-3.5" />
+                <NetworkIcon className="size-4" />
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="flow"
                 title="Automation flow — columns, settle edges, rules and warnings"
                 data-testid="issue-view-flow"
               >
-                <WorkflowIcon className="size-3.5" />
+                <WorkflowIcon className="size-4" />
               </ToggleGroupItem>
               <ToggleGroupItem
                 value="roadmap"
                 title="Roadmap — schedule, duration and deadlines"
                 data-testid="issue-view-roadmap"
               >
-                <ChartGanttIcon className="size-3.5" />
+                <ChartGanttIcon className="size-4" />
               </ToggleGroupItem>
             </ToggleGroup>
             {settings.mode === 'roadmap' ? null : (

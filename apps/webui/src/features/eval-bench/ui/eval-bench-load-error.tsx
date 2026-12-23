@@ -35,7 +35,7 @@ export function BenchLoadError({
             Retry
           </Button>
           <Link to={studioPath.evals(orgId)} className={buttonVariants({ variant: 'outline' })}>
-            Back to Evals
+            Back to Experiments
           </Link>
         </EmptyContent>
       </Empty>

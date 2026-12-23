@@ -288,7 +288,7 @@ export function EvalNewDialog({ orgId }: { orgId: string }) {
               <CardTitle>Suite and repeats (optional)</CardTitle>
               <CardDescription>
                 Run the single task, or pin a preset/custom suite version and repeat every case.
-                Presets and suites are managed from the Evals sidebar header.
+                Presets and suites are managed from the Experiments sidebar header.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">

@@ -78,7 +78,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
     case 'evals':
       return {
         icon: <Icon />,
-        title: 'Evals',
+        title: 'Experiments',
         actions: <EvalsSectionActions />,
         content: <EvalsSection activeThreadId={ctx.activeThreadId} onSelectDone={onSelectDone} />,
       };
@@ -104,6 +104,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         content: (
           <WorkflowsSection
             activeWorkflowId={ctx.activeWorkflowId ?? null}
+            activeThreadId={ctx.activeThreadId}
             onSelectDone={onSelectDone}
           />
         ),

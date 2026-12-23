@@ -1,6 +1,6 @@
 import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LibraryIcon, PlusIcon, UploadIcon } from 'lucide-react';
+import { LibraryIcon, PlusIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { DESK_QUERY_KEY } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
@@ -23,19 +23,24 @@ import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useSectionSearchStore } from '../model/section-search.store';
+import { useWorkflowsFilter } from '../model/workflows-filter.store';
 import {
   isWorkflowDefinitionArchived,
   isWorkflowRunArchived,
 } from '../model/workflows-section-view';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchToggle } from './section-search';
+import { SidebarGroupHeader } from './sidebar-group-header';
+import { WorkflowThreadsSection } from './workflow-threads-section';
 import { WorkflowsTreeList } from './workflows-tree-list';
 
 export function WorkflowsSection({
   activeWorkflowId,
+  activeThreadId,
   onSelectDone,
 }: {
   activeWorkflowId: string | null;
+  activeThreadId: string | null;
   onSelectDone: () => void;
 }) {
   const orgId = useOrgId() ?? '';
@@ -45,6 +50,8 @@ export function WorkflowsSection({
   const archivedView = archiveView === 'archived';
   const query = useSectionSearchStore((state) => state.queries.workflows);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
+  const workflowsExpanded = useWorkflowsFilter((state) => state.workflowsExpanded);
+  const toggleWorkflowsExpanded = useWorkflowsFilter((state) => state.toggleWorkflowsExpanded);
   const definitionsQuery = useQuery(
     workflowsQuery(orgId, archivedView ? { includeArchived: true } : {}),
   );
@@ -116,7 +123,7 @@ export function WorkflowsSection({
     onSelectDone();
   };
   return (
-    <div className="flex flex-col gap-1 pb-1" data-testid="workflows-section">
+    <div className="flex flex-col gap-2 pb-1" data-testid="workflows-section">
       <SectionSearch
         section="workflows"
         value={query}
@@ -129,21 +136,38 @@ export function WorkflowsSection({
           Failed to load runs
         </p>
       ) : null}
-      <WorkflowsTreeList
-        loading={definitionsQuery.isPending}
-        error={definitionsQuery.isError}
-        total={definitions.length}
-        definitions={definitions}
-        runs={allRuns}
-        query={query}
-        activeWorkflowId={activeWorkflowId}
-        archivedView={archivedView}
-        onClear={() => setQuery('workflows', '')}
-        onOpen={openDefinition}
-        onOpenRun={openRun}
-        onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
-        onToggleArchiveRun={(run) => void toggleRunArchive(run)}
-      />
+      <div className="flex min-w-0 flex-col gap-0.5" data-testid="workflows-definitions-section">
+        <SidebarGroupHeader
+          expanded={workflowsExpanded}
+          onToggle={toggleWorkflowsExpanded}
+          icon={<WorkflowIcon />}
+          label="Workflows"
+          count={definitions.length > 0 ? definitions.length : undefined}
+          toggleTestId="workflows-definitions-toggle"
+        />
+        {workflowsExpanded ? (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-0.5">
+              <WorkflowsTreeList
+                loading={definitionsQuery.isPending}
+                error={definitionsQuery.isError}
+                total={definitions.length}
+                definitions={definitions}
+                runs={allRuns}
+                query={query}
+                activeWorkflowId={activeWorkflowId}
+                archivedView={archivedView}
+                onClear={() => setQuery('workflows', '')}
+                onOpen={openDefinition}
+                onOpenRun={openRun}
+                onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
+                onToggleArchiveRun={(run) => void toggleRunArchive(run)}
+              />
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <WorkflowThreadsSection activeThreadId={activeThreadId} onSelectDone={onSelectDone} />
     </div>
   );
 }
