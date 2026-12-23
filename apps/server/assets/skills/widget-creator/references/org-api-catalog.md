@@ -836,6 +836,7 @@ Query:
 | `items[].origin` | "ui" \| "thread" \| "issue" \| "board_rule" \| "schedule" \| "webhook" \| "event" \| "api" \| "subflow" |
 | `items[].originRef` | object |
 | `items[].originRef.threadId` | string |
+| `items[].originRef.agentId` | string |
 | `items[].originRef.messageId` | string |
 | `items[].originRef.issueId` | string |
 | `items[].originRef.boardId` | string |
