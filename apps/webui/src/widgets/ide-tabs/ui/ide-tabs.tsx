@@ -275,7 +275,7 @@ function IdeTabView({
               takeIdeDrag();
             }}
             className={cn(
-              'group/tab relative flex max-w-44 shrink-0 animate-tab-enter items-center rounded-md p-0.5 pl-2 text-[0.74rem] transition-colors duration-150 sm:max-w-52',
+              'group/tab relative flex max-w-44 shrink-0 animate-tab-enter items-center rounded-md py-0.5 pr-1.5 pl-2 text-[0.74rem] transition-colors duration-150 sm:max-w-52',
               selected
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
@@ -294,21 +294,22 @@ function IdeTabView({
               ) : null}
               <span className="min-w-0 flex-1 truncate leading-3">{label}</span>
             </button>
-            <button
-              type="button"
-              data-testid={`ide-close-${tab.id}`}
-              className={cn(
-                'flex size-5 items-center justify-center rounded-sm text-muted-foreground transition-opacity duration-150 hover:bg-background/30 hover:text-foreground',
-                selected ? 'opacity-100' : 'opacity-0 group-hover/tab:opacity-100',
-              )}
-              onClick={(e) => {
-                e.stopPropagation();
-                onClose();
-              }}
-              aria-label="Close tab"
-            >
-              <XIcon className="size-3" />
-            </button>
+            <span className="grid shrink-0 grid-cols-[0fr] transition-[grid-template-columns] group-hover/tab:grid-cols-[1fr] has-[:focus-visible]:grid-cols-[1fr] max-md:grid-cols-[1fr]">
+              <span className="overflow-hidden">
+                <button
+                  type="button"
+                  data-testid={`ide-close-${tab.id}`}
+                  className="flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-background/30 hover:text-foreground focus-visible:opacity-100 group-hover/tab:opacity-100 max-md:opacity-100"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onClose();
+                  }}
+                  aria-label="Close tab"
+                >
+                  <XIcon className="size-3" />
+                </button>
+              </span>
+            </span>
           </div>
         }
       />
