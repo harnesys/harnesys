@@ -4,7 +4,7 @@ import { isMacDesktopShell } from '@/features/pwa/model/pwa';
 import { OrgHeader } from '@/features/switch-org';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
-import { SidebarTrigger } from '@/shared/ui/sidebar';
+import { SidebarTrigger, useSidebar } from '@/shared/ui/sidebar';
 import { IdeGroupTabs } from '@/widgets/ide-tabs';
 import './modern-shell.css';
 
@@ -18,6 +18,7 @@ export function ModernTopbar({
   onToggleInspector: () => void;
 }) {
   const workspace = useIdeTabs();
+  const { isMobile } = useSidebar();
   const activeGroupId = workspace.activeGroupId ?? workspace.groups[0]?.id ?? null;
   const activeGroup = activeGroupId
     ? (workspace.groups.find((group) => group.id === activeGroupId) ?? null)
@@ -25,11 +26,13 @@ export function ModernTopbar({
   return (
     <header className="modern-topbar" data-testid="modern-topbar" data-window-drag-region="">
       <div className="modern-topbar-left">
-        <OrgHeader
-          topbar
-          className="modern-org"
-          avatarClassName={isMacDesktopShell() ? 'size-6 text-[11px]' : undefined}
-        />
+        {isMobile ? null : (
+          <OrgHeader
+            topbar
+            className="modern-org"
+            avatarClassName={isMacDesktopShell() ? 'size-6 text-[11px]' : undefined}
+          />
+        )}
         <SidebarTrigger className="modern-sidebar-toggle" />
       </div>
       <div className="modern-tabbar">

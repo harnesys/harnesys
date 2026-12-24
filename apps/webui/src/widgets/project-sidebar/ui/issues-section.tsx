@@ -23,19 +23,18 @@ import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { cn } from '@/shared/lib/utils';
-import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { RowActivityTrailing } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { IssueThreadsSection } from './issue-threads-section';
-import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
+import { SidebarMenu } from './sidebar-menu';
 import { SidebarSkeleton } from './sidebar-skeleton';
 
 function isBoardArchived(board: IssueBoardRecord): boolean {
@@ -313,13 +312,28 @@ function BoardsEmptyState({ loading, onCreate }: { loading: boolean; onCreate: (
 export function IssuesSectionActions() {
   const startCreation = useStartBoardCreation();
   return (
-    <SectionMenu label="Issues actions" contentClassName="w-48" testId="issues-section-menu">
-      <SectionSearchToggle section="issues" />
-      <DropdownMenuItem data-testid="issue-board-create" onClick={startCreation}>
-        <PlusIcon className="size-3" />
-        New board
-      </DropdownMenuItem>
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Issues actions', testId: 'issues-section-menu' },
+        search: 'issues',
+        sections: [
+          {
+            id: 'actions',
+            label: 'Actions',
+            items: [
+              {
+                kind: 'action',
+                id: 'new-board',
+                label: 'New board',
+                icon: PlusIcon,
+                testId: 'issue-board-create',
+                onClick: startCreation,
+              },
+            ],
+          },
+        ],
+      }}
+    />
   );
 }
 

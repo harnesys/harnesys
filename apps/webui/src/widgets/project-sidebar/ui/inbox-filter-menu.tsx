@@ -2,27 +2,19 @@ import { CheckCheckIcon } from 'lucide-react';
 import { useInboxUnread, useMarkAllInboxRead } from '@/features/manage-inbox';
 import { useOrgId } from '@/shared/config/location';
 import {
-  DropdownMenuCheckboxItem,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-} from '@/shared/ui/dropdown-menu';
-import {
   INBOX_EVENT_SECTION_LABELS,
   INBOX_EVENT_SECTION_ORDER,
   type InboxSort,
 } from '../model/inbox-events';
 import { hasActiveInboxFilters, useInboxFilter } from '../model/inbox-filter.store';
+import type { SidebarMenuSection } from './sidebar-menu';
 
 const SORT_OPTIONS: readonly { value: InboxSort; label: string }[] = [
   { value: 'newest', label: 'Newest first' },
   { value: 'oldest', label: 'Oldest first' },
 ];
 
-export function InboxFilterOptions() {
+export function useInboxMenuSections(): SidebarMenuSection[] {
   const orgId = useOrgId() ?? '';
   const status = useInboxFilter((state) => state.status);
   const hiddenKinds = useInboxFilter((state) => state.hiddenKinds);
@@ -34,92 +26,91 @@ export function InboxFilterOptions() {
   const unread = useInboxUnread(orgId).data?.unread ?? 0;
   const markAll = useMarkAllInboxRead();
   const filtersActive = hasActiveInboxFilters({ status, hiddenKinds, sort });
-  return (
-    <>
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Show</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={status}
-          onValueChange={(value) => {
+  const sections: SidebarMenuSection[] = [
+    {
+      id: 'show',
+      label: 'Show',
+      items: [
+        {
+          kind: 'radio',
+          id: 'status',
+          value: status,
+          onValueChange: (value) => {
             if (value === 'unread' || value === 'history') {
               setStatus(value);
             }
-          }}
-        >
-          <DropdownMenuRadioItem value="unread" data-testid="inbox-filter-status-unread">
-            Unread
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="history" data-testid="inbox-filter-status-history">
-            History
-          </DropdownMenuRadioItem>
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Sections</DropdownMenuLabel>
-        {INBOX_EVENT_SECTION_ORDER.map((kind) => (
-          <DropdownMenuCheckboxItem
-            key={kind}
-            checked={!hiddenKinds.includes(kind)}
-            onCheckedChange={() => {
-              toggleKind(kind);
-            }}
-            data-testid={`inbox-filter-kind-${kind}`}
-          >
-            {INBOX_EVENT_SECTION_LABELS[kind]}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Sort by</DropdownMenuLabel>
-        <DropdownMenuRadioGroup
-          value={sort}
-          onValueChange={(value) => {
+          },
+          options: [
+            { value: 'unread', label: 'Unread', testId: 'inbox-filter-status-unread' },
+            { value: 'history', label: 'History', testId: 'inbox-filter-status-history' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'sections',
+      label: 'Sections',
+      items: INBOX_EVENT_SECTION_ORDER.map((kind) => ({
+        kind: 'checkbox' as const,
+        id: kind,
+        label: INBOX_EVENT_SECTION_LABELS[kind],
+        testId: `inbox-filter-kind-${kind}`,
+        checked: !hiddenKinds.includes(kind),
+        onCheckedChange: () => toggleKind(kind),
+      })),
+    },
+    {
+      id: 'sort',
+      label: 'Sort by',
+      items: [
+        {
+          kind: 'radio',
+          id: 'sort',
+          value: sort,
+          onValueChange: (value) => {
             if (value === 'newest' || value === 'oldest') {
               setSort(value);
             }
-          }}
-        >
-          {SORT_OPTIONS.map((option) => (
-            <DropdownMenuRadioItem
-              key={option.value}
-              value={option.value}
-              data-testid={`inbox-filter-sort-${option.value}`}
-            >
-              {option.label}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuGroup>
-      {status === 'unread' ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Actions</DropdownMenuLabel>
-            <DropdownMenuItem
-              disabled={markAll.isPending || unread === 0}
-              onClick={() => {
-                markAll.mutate();
-              }}
-              data-testid="inbox-mark-all-read"
-            >
-              <CheckCheckIcon className="size-3.5" />
-              Mark all read
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </>
-      ) : null}
-      {filtersActive ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={reset} data-testid="inbox-filter-reset">
-              Reset filters
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </>
-      ) : null}
-    </>
-  );
+          },
+          options: SORT_OPTIONS.map((option) => ({
+            value: option.value,
+            label: option.label,
+            testId: `inbox-filter-sort-${option.value}`,
+          })),
+        },
+      ],
+    },
+  ];
+  if (status === 'unread') {
+    sections.push({
+      id: 'actions',
+      label: 'Actions',
+      items: [
+        {
+          kind: 'action',
+          id: 'mark-all-read',
+          label: 'Mark all read',
+          icon: CheckCheckIcon,
+          disabled: markAll.isPending || unread === 0,
+          onClick: () => markAll.mutate(),
+          testId: 'inbox-mark-all-read',
+        },
+      ],
+    });
+  }
+  if (filtersActive) {
+    sections.push({
+      id: 'reset',
+      items: [
+        {
+          kind: 'action',
+          id: 'reset-filters',
+          label: 'Reset filters',
+          onClick: reset,
+          testId: 'inbox-filter-reset',
+        },
+      ],
+    });
+  }
+  return sections;
 }

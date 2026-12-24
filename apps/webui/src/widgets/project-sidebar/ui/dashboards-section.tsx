@@ -13,16 +13,15 @@ import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
-import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
-import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
+import { SidebarMenu } from './sidebar-menu';
 import { SidebarSkeleton } from './sidebar-skeleton';
 
 export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }) {
@@ -145,26 +144,33 @@ export function DashboardsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   return (
-    <SectionMenu
-      label="Dashboards actions"
-      contentClassName="w-48"
-      testId="dashboards-section-menu"
-    >
-      <SectionSearchToggle section="dashboards" />
-      <DropdownMenuItem
-        data-testid="dashboards-create"
-        onClick={() =>
-          void openDashboardCreateDialog().then((result) => {
-            if (result?.action === 'created') {
-              void navigate(studioPath.dashboard(orgId, result.dashboardId));
-            }
-          })
-        }
-      >
-        <PlusIcon className="size-3" />
-        New dashboard
-      </DropdownMenuItem>
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Dashboards actions', testId: 'dashboards-section-menu' },
+        search: 'dashboards',
+        sections: [
+          {
+            id: 'actions',
+            label: 'Actions',
+            items: [
+              {
+                kind: 'action',
+                id: 'new-dashboard',
+                label: 'New dashboard',
+                icon: PlusIcon,
+                testId: 'dashboards-create',
+                onClick: () =>
+                  void openDashboardCreateDialog().then((result) => {
+                    if (result?.action === 'created') {
+                      void navigate(studioPath.dashboard(orgId, result.dashboardId));
+                    }
+                  }),
+              },
+            ],
+          },
+        ],
+      }}
+    />
   );
 }
 

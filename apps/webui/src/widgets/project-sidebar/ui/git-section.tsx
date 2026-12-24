@@ -6,6 +6,7 @@ import { matchesSectionSearch, useSectionSearchStore } from '../model/section-se
 import { GitSectionMenu } from './git-menu';
 import { GitProjectPanel } from './git-project-panel';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
 
@@ -58,16 +59,14 @@ export function GitSection() {
     });
   };
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-0.5">
-      <div className="shrink-0">
-        <SectionSearch
-          section="git"
-          value={query}
-          onValueChange={(value) => setQuery('git', value)}
-          label="Search git changes"
-          testId="git-search"
-        />
-      </div>
+    <SidebarCategory testId="git-section" fill>
+      <SectionSearch
+        section="git"
+        value={query}
+        onValueChange={(value) => setQuery('git', value)}
+        label="Search git changes"
+        testId="git-search"
+      />
       {changes.length === 0 ? (
         <SidebarEmpty
           title="No Git repositories"
@@ -111,7 +110,7 @@ export function GitSection() {
               ))}
         </>
       )}
-    </div>
+    </SidebarCategory>
   );
 }
 

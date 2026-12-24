@@ -18,7 +18,6 @@ import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import { DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import {
   buildInboxEntries,
@@ -34,23 +33,26 @@ import { useOpenThread } from '../model/thread-actions';
 import { useVisibleThreadCategories } from '../model/thread-load-scope';
 import { inboxSectionIcon } from './inbox-event-meta';
 import { InboxEventRow } from './inbox-event-row';
-import { InboxFilterOptions } from './inbox-filter-menu';
+import { useInboxMenuSections } from './inbox-filter-menu';
 import { InboxThreadRow } from './inbox-thread-row';
-import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
+import { SidebarMenu } from './sidebar-menu';
 import { SidebarNoMatches } from './sidebar-no-matches';
 import { SidebarSkeleton } from './sidebar-skeleton';
 
 export function InboxSectionActions() {
+  const sections = useInboxMenuSections();
   return (
-    <SectionMenu label="Inbox actions" contentClassName="w-56" testId="inbox-section-menu">
-      <SectionSearchToggle section="inbox" />
-      <DropdownMenuSeparator />
-      <InboxFilterOptions />
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Inbox actions', testId: 'inbox-section-menu' },
+        search: 'inbox',
+        sections,
+      }}
+    />
   );
 }
 

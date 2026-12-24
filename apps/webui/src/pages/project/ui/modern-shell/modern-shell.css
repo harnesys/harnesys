@@ -196,10 +196,10 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   flex: 1 1 auto;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
   min-height: 0;
-  padding: 0;
+  padding: 2px 0;
   overflow-y: auto;
   scrollbar-width: none;
 }
@@ -209,7 +209,7 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 }
 
 .modern-shell[data-sidebar-layout="labeled"] .modern-rail-nav {
-  gap: 4px;
+  gap: 8px;
 }
 
 /* Labeled rail buttons use a 56px width (icon + label), centered in the
@@ -219,12 +219,12 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 }
 
 .modern-shell .modern-rail [data-testid="rail-footer"] {
-  gap: 6px;
+  gap: 4px;
   padding: 8px 0 6px;
 }
 
 .modern-shell .modern-rail [data-testid="assistant-chat-toggle"] {
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   border-radius: var(--radius-md);
 }
 
@@ -314,7 +314,11 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
     flex: 0 0 auto;
     width: auto;
     max-width: none;
-    padding-left: 6px;
+    padding-left: 4px;
+  }
+
+  .modern-shell .modern-rail-wrap[data-panel-open="true"] {
+    margin-right: 0;
   }
 
   .modern-shell .modern-body {

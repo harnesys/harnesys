@@ -11,7 +11,8 @@ import { InboxSection, InboxSectionActions, InboxSectionBadge } from './inbox-se
 import { IssuesSection, IssuesSectionActions } from './issues-section';
 import { ProjectsActions, ProjectsTitle, ProjectsTrees } from './projects-section';
 import { SECTION_META, type SidebarSectionId } from './sections-meta';
-import { TerminalSection, TerminalSectionActions } from './terminal-section';
+import { TerminalSectionActions } from './terminal-create-menu';
+import { TerminalSection } from './terminal-section';
 import { ThreadsSectionActions } from './threads-section-actions';
 import { WorkflowsSection, WorkflowsSectionActions } from './workflows-section';
 

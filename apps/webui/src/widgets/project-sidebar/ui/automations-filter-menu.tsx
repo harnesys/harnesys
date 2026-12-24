@@ -4,16 +4,9 @@ import { useAutomationsInProjects } from '@/features/desk';
 import { automationKindLabel } from '@/integrations/registry';
 import { archivedAutomationsQuery, automationKindsQuery } from '@/shared/api/automations';
 import { useOrgId } from '@/shared/config/location';
-import {
-  DropdownMenuCheckboxItem,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSwitchItem,
-} from '@/shared/ui/dropdown-menu';
 import { useArchiveView } from '../model/archive-view.store';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
+import type { SidebarMenuSection } from './sidebar-menu';
 
 const KIND_COLOR_FALLBACK = '#94a3b8';
 
@@ -23,7 +16,7 @@ interface KindOption {
   color: string | null;
 }
 
-export function AutomationsFilterOptions() {
+export function useAutomationsMenuSections(): SidebarMenuSection[] {
   const orgId = useOrgId() ?? '';
   const archivedView = useArchiveView((state) => state.view) === 'archived';
   const live = useAutomationsInProjects(orgId ? [orgId] : []);
@@ -45,50 +38,56 @@ export function AutomationsFilterOptions() {
     : [];
   const options = collectKindOptions(archivedView ? archivedItems : live, kindByKey);
   const filtersActive = hiddenKinds.length > 0 || onlyActive;
-  return (
-    <>
-      {options.length > 0 ? (
-        <>
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Kind</DropdownMenuLabel>
-            {options.map((option) => (
-              <DropdownMenuCheckboxItem
-                key={option.key}
-                checked={!hiddenKinds.includes(option.key)}
-                onCheckedChange={() => toggleKind(option.key)}
-                data-testid={`automations-kind-${option.key}`}
-              >
-                <span
-                  className="size-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: option.color ?? KIND_COLOR_FALLBACK }}
-                />
-                <span className="truncate">{option.label}</span>
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuGroup>
-          <DropdownMenuSeparator />
-        </>
-      ) : null}
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>Show</DropdownMenuLabel>
-        <DropdownMenuSwitchItem
-          checked={onlyActive}
-          onCheckedChange={toggleOnlyActive}
-          data-testid="automations-only-active"
-        >
-          Only active
-        </DropdownMenuSwitchItem>
-      </DropdownMenuGroup>
-      {filtersActive ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={reset} data-testid="automations-filter-reset">
-            Reset filters
-          </DropdownMenuItem>
-        </>
-      ) : null}
-    </>
-  );
+  const sections: SidebarMenuSection[] = [];
+  if (options.length > 0) {
+    sections.push({
+      id: 'kind',
+      label: 'Kind',
+      items: options.map((option) => ({
+        kind: 'checkbox' as const,
+        id: option.key,
+        label: <span className="truncate">{option.label}</span>,
+        testId: `automations-kind-${option.key}`,
+        checked: !hiddenKinds.includes(option.key),
+        onCheckedChange: () => toggleKind(option.key),
+        leading: (
+          <span
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: option.color ?? KIND_COLOR_FALLBACK }}
+          />
+        ),
+      })),
+    });
+  }
+  sections.push({
+    id: 'show',
+    label: 'Show',
+    items: [
+      {
+        kind: 'switch',
+        id: 'only-active',
+        label: 'Only active',
+        testId: 'automations-only-active',
+        checked: onlyActive,
+        onCheckedChange: toggleOnlyActive,
+      },
+    ],
+  });
+  if (filtersActive) {
+    sections.push({
+      id: 'reset',
+      items: [
+        {
+          kind: 'action',
+          id: 'reset-filters',
+          label: 'Reset filters',
+          testId: 'automations-filter-reset',
+          onClick: reset,
+        },
+      ],
+    });
+  }
+  return sections;
 }
 
 function collectKindOptions(

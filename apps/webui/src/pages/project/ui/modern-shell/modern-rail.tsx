@@ -1,5 +1,6 @@
 import { XIcon } from 'lucide-react';
 import { type MouseEvent as ReactMouseEvent, useState } from 'react';
+import { OrgHeader } from '@/features/switch-org';
 import { cn } from '@/shared/lib/utils';
 import { Resizer } from '@/shared/ui/resizer';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
@@ -63,7 +64,7 @@ export function ModernRail({
     : open && activeId !== null && activeParts !== null;
   let mobileNavSpacing = '';
   if (isMobile) {
-    mobileNavSpacing = labeled ? 'gap-1 px-1 pb-2' : 'gap-2 px-0.5 pb-2';
+    mobileNavSpacing = labeled ? 'gap-2 px-1 py-0.5' : 'gap-3 px-0.5 py-0.5';
   }
   const nav = (
     <nav
@@ -101,36 +102,41 @@ export function ModernRail({
           <SheetContent
             side="left"
             showCloseButton={false}
-            className="w-[min(380px,94vw)]! max-w-none! flex-row! gap-0 bg-sidebar p-0 text-sidebar-foreground"
+            className="w-[min(400px,94vw)]! max-w-none! flex-col! gap-0! border-sidebar-border/70 border-r bg-[color-mix(in_oklab,var(--sidebar)_78%,transparent)]! p-0! text-sidebar-foreground shadow-2xl backdrop-blur-2xl"
           >
             <SheetHeader className="sr-only">
               <SheetTitle>Navigation</SheetTitle>
               <SheetDescription>Switch between workspace sections.</SheetDescription>
             </SheetHeader>
-            <aside
-              className={cn(
-                'flex shrink-0 flex-col border-sidebar-border border-r bg-sidebar',
-                labeled ? 'w-20' : 'w-11',
-              )}
-              data-testid="project-rail-bar"
-            >
-              <div className="flex h-11 shrink-0 items-center justify-center">
-                <button
-                  type="button"
-                  title="Close navigation"
-                  aria-label="Close navigation"
-                  onClick={() => setOpenMobile(false)}
-                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-                >
-                  <XIcon className="size-4" />
-                </button>
-              </div>
-              {nav}
-              <RailFooter assistant labeled={labeled} />
-            </aside>
-            {panelOpen && activeId && activeParts ? (
-              <RailSectionPanel id={activeId} parts={activeParts} signal={signals[activeId]} />
-            ) : null}
+            <div className="flex h-12 shrink-0 items-center gap-2 border-sidebar-border/60 border-b px-3">
+              <OrgHeader topbar className="min-w-0 flex-1 pr-1" />
+              <button
+                type="button"
+                title="Close navigation"
+                aria-label="Close navigation"
+                onClick={() => setOpenMobile(false)}
+                className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+              >
+                <XIcon className="size-4" />
+              </button>
+            </div>
+            <div className="flex min-h-0 flex-1 flex-row">
+              <aside
+                className={cn(
+                  'flex h-full shrink-0 flex-col border-sidebar-border/60 border-r bg-transparent',
+                  labeled ? 'w-20' : 'w-11',
+                )}
+                data-testid="project-rail-bar"
+              >
+                {nav}
+                <RailFooter assistant labeled={labeled} />
+              </aside>
+              {panelOpen && activeId && activeParts ? (
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                  <RailSectionPanel id={activeId} parts={activeParts} signal={signals[activeId]} />
+                </div>
+              ) : null}
+            </div>
           </SheetContent>
         </Sheet>
       </div>

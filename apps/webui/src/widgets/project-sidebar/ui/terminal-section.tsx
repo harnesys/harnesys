@@ -1,16 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { SquareTerminalIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useProjects } from '@/entities/project';
 import { deskTerminalsKey, useOrgTerminals } from '@/features/desk';
-import { useIdeStore, useOpenNewTerminal, useOpenTerminalTab } from '@/features/ide';
-import { useOpenHostTerminal } from '@/features/ide/model/open-ide';
-import { connectionStatusLabel, connectionStatusTone } from '@/features/manage-hosts/host-status';
-import { hostsQuery } from '@/shared/api/hosts';
+import { useIdeStore, useOpenTerminalTab } from '@/features/ide';
 import {
   deleteOrgTerminal,
   deleteTerminal,
-  isHostTerminalError,
   renameOrgTerminal,
   renameTerminal,
   setOrgTerminalArchived,
@@ -22,40 +17,14 @@ import {
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
-import { RowChip } from '@/shared/ui/capability-rows';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
-import { StatusDot } from '@/shared/ui/status-dot';
 import { toast } from '@/shared/ui/toast';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
-import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
+import { TerminalCreateMenu } from './terminal-create-menu';
 import { TerminalRow } from './terminal-row';
-
-function showCreateError(error: unknown, openHosts: () => void): void {
-  const description = error instanceof Error ? error.message : undefined;
-  if (isHostTerminalError(error)) {
-    toast.add({
-      type: 'error',
-      title: 'Failed to create terminal',
-      description,
-      actionProps: { children: 'Open Hosts', onClick: openHosts },
-      data: { onClick: openHosts },
-    });
-    return;
-  }
-  toast.add({ type: 'error', title: 'Failed to create terminal', description });
-}
 
 function isOrgLevelTerminal(session: TerminalSessionRecord): boolean {
   return session.origin === 'agent' || session.projectId === '';
@@ -68,102 +37,6 @@ function isTerminalArchived(session: TerminalSessionRecord): boolean {
   );
 }
 
-function TerminalCreateMenuItems({ onCreated }: { onCreated?: () => void }) {
-  const orgId = useOrgId() ?? '';
-  const openNewTerminal = useOpenNewTerminal();
-  const openHostTerminal = useOpenHostTerminal();
-  const { openHosts } = useStudioNavigation();
-  const projects = useProjects().data ?? [];
-  const hosts = (useQuery(hostsQuery(orgId)).data ?? []).flatMap((host) =>
-    host.kind === 'ssh' && host.connection !== undefined
-      ? [{ id: host.id, name: host.name, connection: host.connection }]
-      : [],
-  );
-  const run = (open: () => Promise<unknown>) => {
-    void open().catch((error: unknown) => showCreateError(error, openHosts));
-    onCreated?.();
-  };
-  return (
-    <>
-      {projects.length === 0 && hosts.length === 0 ? (
-        <DropdownMenuItem disabled>Open a shell in one of your sources or hosts.</DropdownMenuItem>
-      ) : null}
-      {projects.length > 0 ? (
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Sources</DropdownMenuLabel>
-          {projects.map((project) => (
-            <DropdownMenuItem
-              key={project.id}
-              data-testid={`terminals-create-${project.id}`}
-              onClick={() => run(() => openNewTerminal(project.id))}
-            >
-              <SquareTerminalIcon className="size-3.5" />
-              <span className="truncate">{project.name}</span>
-              {project.driver === 'ssh' ? (
-                <span className="ml-auto flex">
-                  <RowChip>SSH</RowChip>
-                </span>
-              ) : null}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      ) : null}
-      {projects.length > 0 && hosts.length > 0 ? <DropdownMenuSeparator /> : null}
-      {hosts.length > 0 ? (
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Hosts</DropdownMenuLabel>
-          {hosts.map((host) => (
-            <DropdownMenuItem
-              key={host.id}
-              data-testid={`terminals-create-host-${host.connection.id}`}
-              onClick={() => run(() => openHostTerminal(orgId, host.connection.id))}
-            >
-              <StatusDot
-                tone={connectionStatusTone(host.connection.status.state)}
-                label={connectionStatusLabel(host.connection.status.state)}
-              />
-              <span className="truncate">{host.name}</span>
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuGroup>
-      ) : null}
-    </>
-  );
-}
-
-function TerminalCreateMenu({
-  trigger,
-  onCreated,
-}: {
-  trigger: React.ReactElement;
-  onCreated?: () => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger render={trigger} />
-      <DropdownMenuContent align="start" className="min-w-48">
-        <TerminalCreateMenuItems onCreated={onCreated} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-export function TerminalSectionActions({ onCreated }: { onCreated?: () => void }) {
-  return (
-    <SectionMenu
-      label="Terminal actions"
-      contentClassName="min-w-48"
-      testId="terminal-section-menu"
-    >
-      <SectionSearchToggle section="terminal" />
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuLabel>New terminal</DropdownMenuLabel>
-      </DropdownMenuGroup>
-      <TerminalCreateMenuItems onCreated={onCreated} />
-    </SectionMenu>
-  );
-}
 export function TerminalSection({
   activeSessionId,
   onSelectDone,

@@ -74,7 +74,10 @@ export function RailNavButton({
           ) : null}
           {signal?.attention ? (
             <span
-              className={cn('absolute flex', labeled ? 'top-0 right-0' : '-right-0.5 -bottom-0.5')}
+              className={cn(
+                'pointer-events-none absolute flex',
+                labeled ? 'top-0 right-0' : 'right-0 bottom-0',
+              )}
             >
               <SectionSignalBadge signal={signal} />
             </span>

@@ -18,9 +18,9 @@ export function RailFooter({
   labeled?: boolean;
 }) {
   return (
-    <div className="flex shrink-0 flex-col items-center gap-1.5 p-2" data-testid="rail-footer">
+    <div className="flex shrink-0 flex-col items-center gap-1 p-2" data-testid="rail-footer">
       {assistant ? (
-        <AssistantChatToggle className={`${FOOTER_ICON_CLASS} mb-1.5 text-muted-foreground`} />
+        <AssistantChatToggle className={`${FOOTER_ICON_CLASS} mb-1 text-muted-foreground`} />
       ) : null}
       <ProductTourTrigger className={FOOTER_ICON_CLASS} />
       <SidebarSectionsVisibility className={FOOTER_ICON_CLASS} />

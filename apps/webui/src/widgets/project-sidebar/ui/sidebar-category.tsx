@@ -1,8 +1,20 @@
 import type { ReactNode } from 'react';
+import { cn } from '@/shared/lib/utils';
 
-export function SidebarCategory({ testId, children }: { testId?: string; children: ReactNode }) {
+export function SidebarCategory({
+  testId,
+  fill = false,
+  children,
+}: {
+  testId?: string;
+  fill?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-2 pb-1" data-testid={testId}>
+    <div
+      className={cn('flex min-w-0 flex-col gap-2 pb-1', fill && 'min-h-0 flex-1')}
+      data-testid={testId}
+    >
       {children}
     </div>
   );

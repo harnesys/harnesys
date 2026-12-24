@@ -10,7 +10,7 @@ import {
   PlusIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { benchStatusLabel } from '@/features/eval-bench/model/eval-format';
 import {
   evalBenchesQuery,
@@ -20,57 +20,77 @@ import {
 } from '@/shared/api/eval-bench';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
-import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useEvalsFilter } from '../model/evals-filter.store';
 import { RowActivityTrailing } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { EvalThreadsSection } from './eval-threads-section';
-import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
+import { SidebarMenu } from './sidebar-menu';
 import { SidebarSkeleton } from './sidebar-skeleton';
 
 export function EvalsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   return (
-    <SectionMenu label="Experiments actions" contentClassName="w-48" testId="evals-section-menu">
-      <SectionSearchToggle section="evals" />
-      <DropdownMenuItem
-        data-testid="evals-menu-create"
-        onClick={() => orgId && void navigate(studioPath.evalNew(orgId))}
-      >
-        <PlusIcon className="size-3" />
-        New experiment
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        data-testid="evals-menu-presets"
-        render={<Link to={studioPath.evalPresets(orgId)} />}
-      >
-        <ListChecksIcon className="size-3" />
-        Presets
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        data-testid="evals-menu-suites"
-        render={<Link to={studioPath.evalSuites(orgId)} />}
-      >
-        <LayersIcon className="size-3" />
-        Suites
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        data-testid="evals-menu-scorecards"
-        render={<Link to={studioPath.evalScorecards(orgId)} />}
-      >
-        <AwardIcon className="size-3" />
-        Scorecards
-      </DropdownMenuItem>
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Experiments actions', testId: 'evals-section-menu' },
+        search: 'evals',
+        sections: [
+          {
+            id: 'actions',
+            label: 'Actions',
+            items: [
+              {
+                kind: 'action',
+                id: 'new-experiment',
+                label: 'New experiment',
+                icon: PlusIcon,
+                testId: 'evals-menu-create',
+                onClick: () => orgId && void navigate(studioPath.evalNew(orgId)),
+              },
+            ],
+          },
+          {
+            id: 'library',
+            label: 'Library',
+            items: [
+              {
+                kind: 'action',
+                id: 'presets',
+                label: 'Presets',
+                icon: ListChecksIcon,
+                testId: 'evals-menu-presets',
+                href: studioPath.evalPresets(orgId),
+              },
+              {
+                kind: 'action',
+                id: 'suites',
+                label: 'Suites',
+                icon: LayersIcon,
+                testId: 'evals-menu-suites',
+                href: studioPath.evalSuites(orgId),
+              },
+              {
+                kind: 'action',
+                id: 'scorecards',
+                label: 'Scorecards',
+                icon: AwardIcon,
+                testId: 'evals-menu-scorecards',
+                href: studioPath.evalScorecards(orgId),
+              },
+            ],
+          },
+        ],
+      }}
+    />
   );
 }
 

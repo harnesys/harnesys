@@ -19,13 +19,6 @@ import {
 } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
-import {
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSwitchItem,
-} from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
 import { useArchiveView } from '../model/archive-view.store';
 import { useSectionSearchStore } from '../model/section-search.store';
@@ -34,10 +27,10 @@ import {
   isWorkflowDefinitionArchived,
   isWorkflowRunArchived,
 } from '../model/workflows-section-view';
-import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchToggle } from './section-search';
+import { SectionSearch } from './section-search';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarGroup } from './sidebar-group';
+import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
 import { WorkflowThreadsSection } from './workflow-threads-section';
 import { WorkflowsTreeList } from './workflows-tree-list';
 
@@ -214,69 +207,84 @@ export function WorkflowsSectionActions() {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
   };
+  const sections: SidebarMenuSection[] = [
+    {
+      id: 'actions',
+      label: 'Actions',
+      items: [
+        {
+          kind: 'action',
+          id: 'new-workflow',
+          label: 'New workflow',
+          icon: PlusIcon,
+          testId: 'workflows-create',
+          onClick: () => {
+            void openWorkflowCreateDialog(orgId).then(openCreated);
+          },
+        },
+        {
+          kind: 'action',
+          id: 'import-workflow',
+          label: 'Import workflow',
+          icon: UploadIcon,
+          testId: 'workflows-import',
+          onClick: () => {
+            void openWorkflowImportDialog(orgId).then(openCreated);
+          },
+        },
+        {
+          kind: 'action',
+          id: 'open-library',
+          label: 'Open library',
+          icon: LibraryIcon,
+          testId: 'workflows-open-library',
+          onClick: () => {
+            useIdeStore.getState().openWorkflows(orgId);
+            void navigate(studioPath.workflows(orgId));
+          },
+        },
+      ],
+    },
+  ];
+  if (!archivedView) {
+    sections.push({
+      id: 'archived',
+      label: 'Show archived',
+      items: [
+        {
+          kind: 'switch',
+          id: 'workflows',
+          label: 'Workflows',
+          testId: 'workflows-show-archived-workflows',
+          checked: showArchivedWorkflows,
+          onCheckedChange: () => toggleShowArchivedWorkflows(),
+        },
+        {
+          kind: 'switch',
+          id: 'runs',
+          label: 'Runs',
+          testId: 'workflows-show-archived-runs',
+          checked: showArchivedRuns,
+          onCheckedChange: () => toggleShowArchivedRuns(),
+        },
+        {
+          kind: 'switch',
+          id: 'threads',
+          label: 'Threads',
+          testId: 'workflows-show-archived-threads',
+          checked: showArchivedThreads,
+          onCheckedChange: () => toggleShowArchivedThreads(),
+        },
+      ],
+    });
+  }
   return (
-    <SectionMenu label="Workflows actions" contentClassName="w-56" testId="workflows-section-menu">
-      <SectionSearchToggle section="workflows" />
-      <DropdownMenuItem
-        data-testid="workflows-create"
-        onClick={() => {
-          void openWorkflowCreateDialog(orgId).then(openCreated);
-        }}
-      >
-        <PlusIcon className="size-3" />
-        New workflow
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        data-testid="workflows-import"
-        onClick={() => {
-          void openWorkflowImportDialog(orgId).then(openCreated);
-        }}
-      >
-        <UploadIcon className="size-3" />
-        Import workflow
-      </DropdownMenuItem>
-      <DropdownMenuItem
-        data-testid="workflows-open-library"
-        onClick={() => {
-          useIdeStore.getState().openWorkflows(orgId);
-          void navigate(studioPath.workflows(orgId));
-        }}
-      >
-        <LibraryIcon className="size-3" />
-        Open library
-      </DropdownMenuItem>
-      {archivedView ? null : (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>Show archived</DropdownMenuLabel>
-            <DropdownMenuSwitchItem
-              checked={showArchivedWorkflows}
-              disabled={archivedView}
-              onCheckedChange={() => toggleShowArchivedWorkflows()}
-              data-testid="workflows-show-archived-workflows"
-            >
-              Workflows
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem
-              checked={showArchivedRuns}
-              disabled={archivedView}
-              onCheckedChange={() => toggleShowArchivedRuns()}
-              data-testid="workflows-show-archived-runs"
-            >
-              Runs
-            </DropdownMenuSwitchItem>
-            <DropdownMenuSwitchItem
-              checked={showArchivedThreads}
-              disabled={archivedView}
-              onCheckedChange={() => toggleShowArchivedThreads()}
-              data-testid="workflows-show-archived-threads"
-            >
-              Threads
-            </DropdownMenuSwitchItem>
-          </DropdownMenuGroup>
-        </>
-      )}
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Workflows actions', testId: 'workflows-section-menu' },
+        search: 'workflows',
+        sections,
+      }}
+    />
   );
 }

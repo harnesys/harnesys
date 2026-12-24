@@ -1,47 +1,75 @@
 import { PlusIcon } from 'lucide-react';
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '@/shared/ui/dropdown-menu';
-import { AllFlatSortOptions } from './all-flat-sort-menu';
+import { useAllSection } from '../model/all-section.store';
+import { ALL_FLAT_SORT_OPTIONS } from '../model/all-threads-view';
 import { useStartChat } from './all-section';
 import { AllConfigureOptions } from './all-sections-menu';
-import { SectionMenu } from './section-menu';
-import { SectionSearchToggle } from './section-search';
-import { ThreadsMarkAllReadItem } from './threads-actions-menu';
+import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
+import { useThreadsMarkAllReadItem } from './threads-actions-menu';
 
 export function ThreadsSectionActions() {
   const startChat = useStartChat();
+  const flatSort = useAllSection((state) => state.flatSort);
+  const setFlatSort = useAllSection((state) => state.setFlatSort);
+  const markAllRead = useThreadsMarkAllReadItem();
+  const sections: SidebarMenuSection[] = [
+    {
+      id: 'sort',
+      label: 'Sort by',
+      items: [
+        {
+          kind: 'radio',
+          id: 'flat-sort',
+          value: flatSort,
+          onValueChange: (value) => {
+            if (value === 'time' || value === 'agent') {
+              setFlatSort(value);
+            }
+          },
+          options: ALL_FLAT_SORT_OPTIONS.map((option) => ({
+            value: option.id,
+            label: option.label,
+            testId: `all-flat-sort-${option.id}`,
+          })),
+        },
+      ],
+    },
+    {
+      id: 'view',
+      label: 'View',
+      items: [
+        {
+          kind: 'submenu',
+          id: 'configure-view',
+          label: 'Configure view',
+          testId: 'all-configure',
+          contentClassName: 'w-64 p-2',
+          children: <AllConfigureOptions />,
+        },
+      ],
+    },
+    {
+      id: 'actions',
+      label: 'Actions',
+      items: [
+        {
+          kind: 'action',
+          id: 'new-chat',
+          label: 'New chat',
+          icon: PlusIcon,
+          testId: 'all-create-chat',
+          onClick: startChat,
+        },
+        markAllRead,
+      ],
+    },
+  ];
   return (
-    <SectionMenu label="Threads actions" contentClassName="w-56" testId="threads-section-menu">
-      <SectionSearchToggle section="threads" />
-      <DropdownMenuItem
-        data-testid="all-create-chat"
-        onClick={() => {
-          startChat();
-        }}
-      >
-        <PlusIcon className="size-3" />
-        New chat
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger data-testid="all-flat-sort">Sort by</DropdownMenuSubTrigger>
-        <DropdownMenuSubContent>
-          <AllFlatSortOptions />
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger data-testid="all-configure">Configure view</DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="w-64 p-2">
-          <AllConfigureOptions />
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
-      <DropdownMenuSeparator />
-      <ThreadsMarkAllReadItem />
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Threads actions', testId: 'threads-section-menu' },
+        search: 'threads',
+        sections,
+      }}
+    />
   );
 }

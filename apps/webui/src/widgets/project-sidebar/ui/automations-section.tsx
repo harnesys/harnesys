@@ -16,18 +16,17 @@ import {
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { cn } from '@/shared/lib/utils';
-import { DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 import { IconRef } from '@/shared/ui/icon';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
 import { useSectionSearchStore } from '../model/section-search.store';
 import { AutomationRow } from './automation-row';
-import { AutomationsFilterOptions } from './automations-filter-menu';
-import { SectionMenu } from './section-menu';
-import { SectionSearch, SectionSearchToggle } from './section-search';
+import { useAutomationsMenuSections } from './automations-filter-menu';
+import { SectionSearch } from './section-search';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
+import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
 import { SidebarNoMatches } from './sidebar-no-matches';
 import { SidebarSkeleton } from './sidebar-skeleton';
 
@@ -39,25 +38,33 @@ export function AutomationsSectionActions({
   onDone?: () => void;
 }) {
   const createAutomation = useCreateAutomation(agents, onDone);
+  const filterSections = useAutomationsMenuSections();
+  const sections: SidebarMenuSection[] = [
+    ...filterSections.filter((section) => section.id !== 'reset'),
+    {
+      id: 'actions',
+      label: 'Actions',
+      items: [
+        {
+          kind: 'action',
+          id: 'new-automation',
+          label: 'New automation',
+          icon: PlusIcon,
+          testId: 'automations-create',
+          onClick: () => createAutomation(),
+        },
+      ],
+    },
+    ...filterSections.filter((section) => section.id === 'reset'),
+  ];
   return (
-    <SectionMenu
-      label="Automations actions"
-      contentClassName="w-56"
-      testId="automations-section-menu"
-    >
-      <SectionSearchToggle section="automations" />
-      <DropdownMenuItem
-        data-testid="automations-create"
-        onClick={() => {
-          createAutomation();
-        }}
-      >
-        <PlusIcon className="size-3" />
-        New automation
-      </DropdownMenuItem>
-      <DropdownMenuSeparator />
-      <AutomationsFilterOptions />
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Automations actions', testId: 'automations-section-menu' },
+        search: 'automations',
+        sections,
+      }}
+    />
   );
 }
 

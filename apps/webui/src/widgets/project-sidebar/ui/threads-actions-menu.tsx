@@ -4,9 +4,9 @@ import { useCallback, useSyncExternalStore } from 'react';
 import { useThreadStore } from '@/entities/thread';
 import { cachedThreadUnread, scheduleMarkAllThreadsRead } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
-import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
+import type { SidebarMenuActionItem } from './sidebar-menu';
 
-export function ThreadsMarkAllReadItem() {
+export function useThreadsMarkAllReadItem(): SidebarMenuActionItem {
   const orgId = useOrgId() ?? '';
   const queryClient = useQueryClient();
   const storeHasUnread = useThreadStore((state) =>
@@ -21,19 +21,17 @@ export function ThreadsMarkAllReadItem() {
     () => cachedThreadUnread(queryClient, orgId),
     () => false,
   );
-  const hasUnread = storeHasUnread || cacheHasUnread;
-  return (
-    <DropdownMenuItem
-      disabled={!hasUnread}
-      data-testid="threads-mark-all-read"
-      onClick={() => {
-        if (orgId) {
-          scheduleMarkAllThreadsRead(orgId);
-        }
-      }}
-    >
-      <CheckCheckIcon />
-      Mark all as read
-    </DropdownMenuItem>
-  );
+  return {
+    kind: 'action',
+    id: 'mark-all-read',
+    label: 'Mark all as read',
+    icon: CheckCheckIcon,
+    testId: 'threads-mark-all-read',
+    disabled: !(storeHasUnread || cacheHasUnread),
+    onClick: () => {
+      if (orgId) {
+        scheduleMarkAllThreadsRead(orgId);
+      }
+    },
+  };
 }

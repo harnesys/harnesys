@@ -1,28 +1,12 @@
 import type { IssueBoardRecord } from '@harnesys/studio-shared';
-import { ListFilterIcon } from 'lucide-react';
 import { useIssueBoardStore } from '@/entities/issue';
-import { cn } from '@/shared/lib/utils';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSwitchItem,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
-import { Spinner } from '@/shared/ui/spinner';
 import {
   boardScopeOf,
   ISSUE_THREADS_SCOPE_ALL,
   ISSUE_THREADS_SCOPE_CURRENT,
   useIssueThreadsFilter,
 } from '../model/issue-threads-filter.store';
+import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
 
 const STATUS_COLOR_FALLBACK = '#94a3b8';
 
@@ -56,120 +40,110 @@ export function IssueThreadsFilterMenu({
     hiddenStatuses.length > 0 ||
     onlyActive ||
     showFinished;
+  const sections: SidebarMenuSection[] = [
+    {
+      id: 'board',
+      label: 'Board',
+      items: [
+        {
+          kind: 'radio',
+          id: 'board-scope',
+          value: boardScope,
+          onValueChange: setBoardScope,
+          options: [
+            ...(allowCurrentBoard
+              ? [
+                  {
+                    value: ISSUE_THREADS_SCOPE_CURRENT,
+                    label: 'Current board',
+                    testId: 'issue-threads-scope-current',
+                  },
+                ]
+              : []),
+            {
+              value: ISSUE_THREADS_SCOPE_ALL,
+              label: 'All boards',
+              testId: 'issue-threads-scope-all',
+            },
+            ...boards.map((board) => ({
+              value: boardScopeOf(board.id),
+              label: board.name,
+              testId: `issue-threads-scope-${board.id}`,
+            })),
+          ],
+        },
+      ],
+    },
+  ];
+  if (statusOptions.length > 0) {
+    sections.push({
+      id: 'status',
+      label: 'Status',
+      items: statusOptions.map((option) => ({
+        kind: 'checkbox' as const,
+        id: option.key,
+        label: <span className="truncate">{option.label}</span>,
+        testId: `issue-threads-status-${option.key}`,
+        checked: !hiddenStatuses.includes(option.key),
+        onCheckedChange: () => toggleStatus(option.key),
+        leading: (
+          <span
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: option.color ?? STATUS_COLOR_FALLBACK }}
+          />
+        ),
+      })),
+    });
+  }
+  sections.push({
+    id: 'show',
+    label: 'Show',
+    items: [
+      {
+        kind: 'switch',
+        id: 'only-active',
+        label: 'Only active',
+        testId: 'issue-threads-only-active',
+        checked: onlyActive,
+        onCheckedChange: toggleOnlyActive,
+      },
+      {
+        kind: 'switch',
+        id: 'show-finished',
+        label: 'Finished threads',
+        testId: 'issue-threads-show-finished',
+        checked: showFinished,
+        onCheckedChange: toggleShowFinished,
+      },
+    ],
+  });
+  if (filtersActive) {
+    sections.push({
+      id: 'reset',
+      items: [
+        {
+          kind: 'action',
+          id: 'reset-filters',
+          label: 'Reset filters',
+          testId: 'issue-threads-filter-reset',
+          onClick: reset,
+        },
+      ],
+    });
+  }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title="Filter issue threads"
-            aria-label="Filter issue threads"
-            aria-busy={loading}
-            data-testid={testId}
-            className="relative text-muted-foreground"
-          />
-        }
-      >
-        {loading ? (
-          <Spinner className="size-3.5 text-sidebar-foreground/50" />
-        ) : (
-          <ListFilterIcon
-            className={cn(
-              'size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground',
-              filtersActive && 'text-sidebar-foreground/70',
-            )}
-          />
-        )}
-        {filtersActive ? (
-          <span className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-foreground/60">
-            <span className="sr-only">Filter active</span>
-          </span>
-        ) : null}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Board</DropdownMenuLabel>
-          <DropdownMenuRadioGroup
-            value={boardScope}
-            onValueChange={(value) => setBoardScope(String(value))}
-          >
-            {allowCurrentBoard ? (
-              <DropdownMenuRadioItem
-                value={ISSUE_THREADS_SCOPE_CURRENT}
-                data-testid="issue-threads-scope-current"
-              >
-                Current board
-              </DropdownMenuRadioItem>
-            ) : null}
-            <DropdownMenuRadioItem
-              value={ISSUE_THREADS_SCOPE_ALL}
-              data-testid="issue-threads-scope-all"
-            >
-              All boards
-            </DropdownMenuRadioItem>
-            {boards.map((board) => (
-              <DropdownMenuRadioItem
-                key={board.id}
-                value={boardScopeOf(board.id)}
-                data-testid={`issue-threads-scope-${board.id}`}
-              >
-                {board.name}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        {statusOptions.length > 0 ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>Status</DropdownMenuLabel>
-              {statusOptions.map((option) => (
-                <DropdownMenuCheckboxItem
-                  key={option.key}
-                  checked={!hiddenStatuses.includes(option.key)}
-                  onCheckedChange={() => toggleStatus(option.key)}
-                  data-testid={`issue-threads-status-${option.key}`}
-                >
-                  <span
-                    className="size-2 shrink-0 rounded-full"
-                    style={{ backgroundColor: option.color ?? STATUS_COLOR_FALLBACK }}
-                  />
-                  <span className="truncate">{option.label}</span>
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuGroup>
-          </>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Show</DropdownMenuLabel>
-          <DropdownMenuSwitchItem
-            checked={onlyActive}
-            onCheckedChange={toggleOnlyActive}
-            data-testid="issue-threads-only-active"
-          >
-            Only active
-          </DropdownMenuSwitchItem>
-          <DropdownMenuSwitchItem
-            checked={showFinished}
-            onCheckedChange={toggleShowFinished}
-            data-testid="issue-threads-show-finished"
-          >
-            Finished threads
-          </DropdownMenuSwitchItem>
-        </DropdownMenuGroup>
-        {filtersActive ? (
-          <DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={reset} data-testid="issue-threads-filter-reset">
-              Reset filters
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <SidebarMenu
+      config={{
+        trigger: {
+          label: 'Filter issue threads',
+          testId,
+          icon: 'filter',
+          active: filtersActive,
+          loading,
+        },
+        sections,
+      }}
+    />
   );
 }
 

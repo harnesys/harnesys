@@ -23,7 +23,7 @@ export function RailSectionPanel({
     <section
       aria-label={label}
       data-testid={`rail-panel-${id}`}
-      className="flex min-h-0 w-full flex-1 flex-col bg-sidebar text-sidebar-foreground"
+      className="flex min-h-0 w-full flex-1 flex-col text-sidebar-foreground"
     >
       <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-3">
         <span className="flex size-4 shrink-0 items-center justify-center text-sidebar-foreground/60 [&>svg]:size-4">
@@ -40,7 +40,7 @@ export function RailSectionPanel({
       </header>
       {parts.fill ? (
         <div
-          className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 pb-1"
+          className="flex min-h-0 flex-1 flex-col overflow-hidden px-2 pb-2"
           data-testid={`rail-panel-content-${id}`}
         >
           {parts.content}

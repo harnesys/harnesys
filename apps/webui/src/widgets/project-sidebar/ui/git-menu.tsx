@@ -8,14 +8,9 @@ import {
   useOrgGitSummaries,
 } from '@/features/source-control';
 import { invalidateGitQueries } from '@/shared/api/git';
-import {
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from '@/shared/ui/dropdown-menu';
+import { DropdownMenuGroup, DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { GitActiveRepoMenuItems } from './git-active-menu';
-import { SectionMenu } from './section-menu';
-import { SectionSearchToggle } from './section-search';
+import { SidebarMenu } from './sidebar-menu';
 
 export function GitTitle() {
   const summaries = useOrgGitSummaries() ?? [];
@@ -48,15 +43,15 @@ export function GitSectionActions() {
   const changes = useGitChanges();
   const entry = changes.length === 1 ? changes[0] : undefined;
   return (
-    <SectionMenu label="Git actions" contentClassName="min-w-52" testId="git-section-menu">
-      <SectionSearchToggle section="git" />
-      {entry ? (
-        <>
-          <DropdownMenuSeparator />
-          <GitRepoMenuItems projectId={entry.project.id} />
-        </>
-      ) : null}
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Git actions', testId: 'git-section-menu' },
+        search: 'git',
+        sections: entry
+          ? [{ id: 'repository', render: <GitRepoMenuItems projectId={entry.project.id} /> }]
+          : [],
+      }}
+    />
   );
 }
 export function GitRepoMenuItems({
@@ -140,8 +135,11 @@ function GitInitMenuItems({
 
 export function GitSectionMenu({ projectId }: { projectId: string }) {
   return (
-    <SectionMenu label="Git actions" contentClassName="min-w-52">
-      <GitRepoMenuItems projectId={projectId} />
-    </SectionMenu>
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Git actions' },
+        sections: [{ id: 'repository', render: <GitRepoMenuItems projectId={projectId} /> }],
+      }}
+    />
   );
 }

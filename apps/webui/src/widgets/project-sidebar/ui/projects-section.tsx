@@ -20,17 +20,9 @@ import {
   knowledgeIndexStatesQuery,
 } from '@/shared/api/knowledge-index';
 import { useOrgId } from '@/shared/config/location';
-import {
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuSwitchItem,
-} from '@/shared/ui/dropdown-menu';
 import { useExplorerHiddenStore } from '../model/explorer-hidden.store';
 import { useHiddenSourceIds, useSourceVisibilityStore } from '../model/source-visibility.store';
-import { SectionMenu } from './section-menu';
-import { SectionSearchToggle } from './section-search';
+import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
 import { SourceRootIcon } from './source-root-icon';
 
 export function ProjectsTitle() {
@@ -79,90 +71,103 @@ export function ProjectsActions() {
   const hidden = useHiddenSourceIds(orgId);
   const toggleHidden = useSourceVisibilityStore((state) => state.toggleHidden);
   const showAll = useSourceVisibilityStore((state) => state.showAll);
-  return (
-    <SectionMenu label="Sources actions" contentClassName="min-w-44" testId="projects-section-menu">
-      <DropdownMenuGroup>
-        <SectionSearchToggle section="projects" />
-        <DropdownMenuItem
-          data-testid="projects-semantic-search"
-          onClick={() => {
+  const sections: SidebarMenuSection[] = [
+    {
+      id: 'actions',
+      label: 'Actions',
+      items: [
+        {
+          kind: 'action',
+          id: 'semantic-search',
+          label: 'Semantic search',
+          icon: BrainCircuitIcon,
+          testId: 'projects-semantic-search',
+          onClick: () => {
             void openSemanticSearchDialog();
-          }}
-        >
-          <BrainCircuitIcon className="size-3" />
-          Semantic search
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="projects-find-in-files"
-          onClick={() => {
+          },
+        },
+        {
+          kind: 'action',
+          id: 'find-in-files',
+          label: 'Find in files',
+          icon: SearchIcon,
+          testId: 'projects-find-in-files',
+          onClick: () => {
             void openFindInFilesDialog();
-          }}
-        >
-          <SearchIcon className="size-3" />
-          Find in files
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="projects-add-project"
-          onClick={() => {
+          },
+        },
+        {
+          kind: 'action',
+          id: 'add-source',
+          label: 'Add source',
+          icon: PlusIcon,
+          testId: 'projects-add-project',
+          onClick: () => {
             void openAddSourceDialog({ tab: 'folder' });
-          }}
-        >
-          <PlusIcon className="size-3" />
-          Add source
-        </DropdownMenuItem>
-      </DropdownMenuGroup>
-      {sources.length > 0 ? (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <div className="flex items-center justify-between pr-2">
-              <DropdownMenuLabel>In this section</DropdownMenuLabel>
-              {hidden.length > 0 ? (
-                <DropdownMenuItem
-                  data-testid="projects-show-all-sources"
-                  className="h-auto px-1.5 py-0.5 text-[10px] focus:bg-transparent"
-                  onClick={() => {
-                    showAll(orgId);
-                  }}
-                >
-                  Show all
-                </DropdownMenuItem>
-              ) : null}
-            </div>
-            {sources.map((source) => {
-              const isVisible = !hidden.includes(source.id);
-              return (
-                <DropdownMenuSwitchItem
-                  key={source.id}
-                  data-testid={`projects-source-visibility-${source.id}`}
-                  checked={isVisible}
-                  onCheckedChange={(checked) => {
-                    toggleHidden(orgId, source.id, !checked);
-                  }}
-                >
-                  <SourceRootIcon
-                    driver={source.driver}
-                    hasGit={source.hasGit === true}
-                    hasRemote={source.gitRemote != null}
-                    isDefault={source.isDefault === true}
-                    isLocal={source.hostId != null && source.hostId === selfNodeCached()}
-                    open={false}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{source.name}</span>
-                </DropdownMenuSwitchItem>
-              );
-            })}
-          </DropdownMenuGroup>
-        </>
-      ) : null}
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuSwitchItem checked={showHidden} onCheckedChange={setShowHidden}>
-          {showHidden ? <EyeOffIcon className="size-3" /> : <EyeIcon className="size-3" />}
-          {showHidden ? 'Hide hidden files' : 'Show hidden files'}
-        </DropdownMenuSwitchItem>
-      </DropdownMenuGroup>
-    </SectionMenu>
+          },
+        },
+      ],
+    },
+  ];
+  if (sources.length > 0) {
+    sections.push({
+      id: 'sources',
+      label: 'Sources',
+      items: [
+        ...sources.map((source) => ({
+          kind: 'switch' as const,
+          id: source.id,
+          label: <span className="min-w-0 flex-1 truncate">{source.name}</span>,
+          testId: `projects-source-visibility-${source.id}`,
+          checked: !hidden.includes(source.id),
+          onCheckedChange: (checked: boolean) => toggleHidden(orgId, source.id, !checked),
+          leading: (
+            <SourceRootIcon
+              driver={source.driver}
+              hasGit={source.hasGit === true}
+              hasRemote={source.gitRemote != null}
+              isDefault={source.isDefault === true}
+              isLocal={source.hostId != null && source.hostId === selfNodeCached()}
+              open={false}
+            />
+          ),
+        })),
+        ...(hidden.length > 0
+          ? [
+              {
+                kind: 'action' as const,
+                id: 'show-all-sources',
+                label: 'Show all sources',
+                testId: 'projects-show-all-sources',
+                onClick: () => showAll(orgId),
+              },
+            ]
+          : []),
+      ],
+    });
+  }
+  sections.push({
+    id: 'files',
+    label: 'Files',
+    items: [
+      {
+        kind: 'switch',
+        id: 'show-hidden',
+        label: showHidden ? 'Hide hidden files' : 'Show hidden files',
+        checked: showHidden,
+        onCheckedChange: setShowHidden,
+        leading: showHidden ? <EyeOffIcon className="size-3" /> : <EyeIcon className="size-3" />,
+      },
+    ],
+  });
+  return (
+    <SidebarMenu
+      config={{
+        trigger: { label: 'Sources actions', testId: 'projects-section-menu' },
+        search: 'projects',
+        sections,
+      }}
+    />
   );
 }
 
