@@ -284,26 +284,39 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
   },
 ];
 
-const QUICK_SETTINGS_IDS = new Set<string>([
-  'account',
+const QUICK_SETTINGS_IDS: string[] = [
+  'general',
   'structure',
   'members',
   'usage',
+  'skills',
+  'mcp',
+  'addons',
+  'plugins',
+  'providers',
+  'hosts',
   'appearance',
   'chat',
   'editor',
   'notifications',
-  'providers',
-  'skills',
-  'mcp',
-  'addons',
-  'hosts',
-]);
+  'updates',
+];
+
+/** Labels overridden in the sidebar gear menu (full settings keep the original label). */
+const QUICK_SETTINGS_LABEL_OVERRIDES: Record<string, string> = {
+  general: 'Organization',
+};
 
 /** Grouped shortcuts surfaced in the sidebar gear menu. */
 export const QUICK_SETTINGS_GROUPS: SettingsNavGroup[] = WINDOW_SETTINGS_GROUPS.map((group) => ({
   ...group,
-  items: group.items.filter((item) => QUICK_SETTINGS_IDS.has(item.id)),
+  items: group.items
+    .filter((item) => QUICK_SETTINGS_IDS.includes(item.id))
+    .map((item) => {
+      const label = QUICK_SETTINGS_LABEL_OVERRIDES[item.id];
+      return label ? { ...item, label } : item;
+    })
+    .sort((a, b) => QUICK_SETTINGS_IDS.indexOf(a.id) - QUICK_SETTINGS_IDS.indexOf(b.id)),
 })).filter((group) => group.items.length > 0);
 
 export function findSettingsItem(id: string): SettingsNavItem | undefined {
