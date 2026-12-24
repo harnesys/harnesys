@@ -45,20 +45,6 @@ export function EvalsSectionActions() {
         search: 'evals',
         sections: [
           {
-            id: 'actions',
-            label: 'Actions',
-            items: [
-              {
-                kind: 'action',
-                id: 'new-experiment',
-                label: 'New experiment',
-                icon: PlusIcon,
-                testId: 'evals-menu-create',
-                onClick: () => orgId && void navigate(studioPath.evalNew(orgId)),
-              },
-            ],
-          },
-          {
             id: 'library',
             label: 'Library',
             items: [
@@ -85,6 +71,20 @@ export function EvalsSectionActions() {
                 icon: AwardIcon,
                 testId: 'evals-menu-scorecards',
                 href: studioPath.evalScorecards(orgId),
+              },
+            ],
+          },
+          {
+            id: 'actions',
+            label: 'Actions',
+            items: [
+              {
+                kind: 'action',
+                id: 'new-experiment',
+                label: 'New experiment',
+                icon: PlusIcon,
+                testId: 'evals-menu-create',
+                onClick: () => orgId && void navigate(studioPath.evalNew(orgId)),
               },
             ],
           },

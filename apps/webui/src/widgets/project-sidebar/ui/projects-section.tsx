@@ -71,44 +71,7 @@ export function ProjectsActions() {
   const hidden = useHiddenSourceIds(orgId);
   const toggleHidden = useSourceVisibilityStore((state) => state.toggleHidden);
   const showAll = useSourceVisibilityStore((state) => state.showAll);
-  const sections: SidebarMenuSection[] = [
-    {
-      id: 'actions',
-      label: 'Actions',
-      items: [
-        {
-          kind: 'action',
-          id: 'semantic-search',
-          label: 'Semantic search',
-          icon: BrainCircuitIcon,
-          testId: 'projects-semantic-search',
-          onClick: () => {
-            void openSemanticSearchDialog();
-          },
-        },
-        {
-          kind: 'action',
-          id: 'find-in-files',
-          label: 'Find in files',
-          icon: SearchIcon,
-          testId: 'projects-find-in-files',
-          onClick: () => {
-            void openFindInFilesDialog();
-          },
-        },
-        {
-          kind: 'action',
-          id: 'add-source',
-          label: 'Add source',
-          icon: PlusIcon,
-          testId: 'projects-add-project',
-          onClick: () => {
-            void openAddSourceDialog({ tab: 'folder' });
-          },
-        },
-      ],
-    },
-  ];
+  const sections: SidebarMenuSection[] = [];
   if (sources.length > 0) {
     sections.push({
       id: 'sources',
@@ -157,6 +120,42 @@ export function ProjectsActions() {
         checked: showHidden,
         onCheckedChange: setShowHidden,
         leading: showHidden ? <EyeOffIcon className="size-3" /> : <EyeIcon className="size-3" />,
+      },
+    ],
+  });
+  sections.push({
+    id: 'actions',
+    label: 'Actions',
+    items: [
+      {
+        kind: 'action',
+        id: 'semantic-search',
+        label: 'Semantic search',
+        icon: BrainCircuitIcon,
+        testId: 'projects-semantic-search',
+        onClick: () => {
+          void openSemanticSearchDialog();
+        },
+      },
+      {
+        kind: 'action',
+        id: 'find-in-files',
+        label: 'Find in files',
+        icon: SearchIcon,
+        testId: 'projects-find-in-files',
+        onClick: () => {
+          void openFindInFilesDialog();
+        },
+      },
+      {
+        kind: 'action',
+        id: 'add-source',
+        label: 'Add source',
+        icon: PlusIcon,
+        testId: 'projects-add-project',
+        onClick: () => {
+          void openAddSourceDialog({ tab: 'folder' });
+        },
       },
     ],
   });

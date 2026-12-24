@@ -207,45 +207,7 @@ export function WorkflowsSectionActions() {
     useIdeStore.getState().openWorkflow(orgId, definition.id);
     void navigate(studioPath.workflow(orgId, definition.id));
   };
-  const sections: SidebarMenuSection[] = [
-    {
-      id: 'actions',
-      label: 'Actions',
-      items: [
-        {
-          kind: 'action',
-          id: 'new-workflow',
-          label: 'New workflow',
-          icon: PlusIcon,
-          testId: 'workflows-create',
-          onClick: () => {
-            void openWorkflowCreateDialog(orgId).then(openCreated);
-          },
-        },
-        {
-          kind: 'action',
-          id: 'import-workflow',
-          label: 'Import workflow',
-          icon: UploadIcon,
-          testId: 'workflows-import',
-          onClick: () => {
-            void openWorkflowImportDialog(orgId).then(openCreated);
-          },
-        },
-        {
-          kind: 'action',
-          id: 'open-library',
-          label: 'Open library',
-          icon: LibraryIcon,
-          testId: 'workflows-open-library',
-          onClick: () => {
-            useIdeStore.getState().openWorkflows(orgId);
-            void navigate(studioPath.workflows(orgId));
-          },
-        },
-      ],
-    },
-  ];
+  const sections: SidebarMenuSection[] = [];
   if (!archivedView) {
     sections.push({
       id: 'archived',
@@ -278,6 +240,43 @@ export function WorkflowsSectionActions() {
       ],
     });
   }
+  sections.push({
+    id: 'actions',
+    label: 'Actions',
+    items: [
+      {
+        kind: 'action',
+        id: 'new-workflow',
+        label: 'New workflow',
+        icon: PlusIcon,
+        testId: 'workflows-create',
+        onClick: () => {
+          void openWorkflowCreateDialog(orgId).then(openCreated);
+        },
+      },
+      {
+        kind: 'action',
+        id: 'import-workflow',
+        label: 'Import workflow',
+        icon: UploadIcon,
+        testId: 'workflows-import',
+        onClick: () => {
+          void openWorkflowImportDialog(orgId).then(openCreated);
+        },
+      },
+      {
+        kind: 'action',
+        id: 'open-library',
+        label: 'Open library',
+        icon: LibraryIcon,
+        testId: 'workflows-open-library',
+        onClick: () => {
+          useIdeStore.getState().openWorkflows(orgId);
+          void navigate(studioPath.workflows(orgId));
+        },
+      },
+    ],
+  });
   return (
     <SidebarMenu
       config={{
