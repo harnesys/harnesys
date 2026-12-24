@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { SkillDocument, SkillSummary } from '../domain/skill.ts';
+import type { ContextEventKind } from '../ports/session-event-types.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
+import type { LlmNote } from './llm-notes.ts';
 import {
   formatClearedDeferredToolsContext,
   formatClearedModeContext,
@@ -12,12 +14,17 @@ import {
 } from './mode-directive.ts';
 import { formatDeferredSummary, resolveProgressiveTools } from './tools/exposure.ts';
 
-export type ContextEventKind = 'mode_directive' | 'recommended_skills' | 'deferred_tools';
+export type { ContextEventKind } from '../ports/session-event-types.ts';
 
 export interface ContextSnapshot {
   kind: ContextEventKind;
   text: string;
   hash: string;
+}
+
+export interface ContextNoteSnapshot {
+  kind: ContextEventKind;
+  notes: readonly LlmNote[];
 }
 
 export interface ContextEventChange {
@@ -40,6 +47,8 @@ const SUPERSEDES_LABEL: Record<ContextEventKind, string> = {
   mode_directive: 'Supersedes earlier mode context.',
   recommended_skills: 'Supersedes earlier recommended skills context.',
   deferred_tools: 'Supersedes earlier deferred tools context.',
+  team: 'Supersedes earlier team context.',
+  memory_semantic: 'Supersedes earlier memory context.',
 };
 
 export function hashContext(text: string): string {
@@ -77,10 +86,19 @@ export function contextMessageOf(change: ContextEventChange): ContextEventMessag
   };
 }
 
+function clearedContextNote(tag: string, message: string): string {
+  return [`<${tag}>`, message, `</${tag}>`].join('\n');
+}
+
 const CLEARED_TEXT: Record<ContextEventKind, string> = {
   mode_directive: formatClearedModeContext(),
   recommended_skills: formatClearedRecommendedContext(),
   deferred_tools: formatClearedDeferredToolsContext(),
+  team: clearedContextNote('team', 'No team card is available in this context.'),
+  memory_semantic: clearedContextNote(
+    'memory-semantic',
+    'No semantic memory facts are currently projected.',
+  ),
 };
 
 export function diffContextSnapshots(
@@ -187,12 +205,29 @@ async function loadDirectiveSkills(
   return { loaded, missing };
 }
 
+function formatContextNote(note: LlmNote): string {
+  return [`<${note.tag}>`, note.text, `</${note.tag}>`].join('\n');
+}
+
+function contextNoteSnapshot(kind: ContextEventKind, notes: readonly LlmNote[]): ContextSnapshot {
+  const text = notes
+    .filter((note) => note.text.length > 0)
+    .map(formatContextNote)
+    .join('\n');
+  return {
+    kind,
+    text,
+    hash: hashContext(text.length > 0 ? text : `${kind}:none`),
+  };
+}
+
 export async function buildContextSnapshots(input: {
   agent: AgentDefinition;
   state: Record<string, unknown>;
   skills?: SkillRegistry;
   skillsEnabled?: boolean;
   toolRegistry: Map<string, ToolDefinition>;
+  contextNotes?: readonly ContextNoteSnapshot[];
 }): Promise<ContextSnapshot[]> {
   const { agent, state, skills, toolRegistry } = input;
   const skillsEnabled = input.skillsEnabled !== false;
@@ -236,5 +271,14 @@ export async function buildContextSnapshots(input: {
     text: deferredText,
     hash: hashContext(deferredText.length > 0 ? deferredText : 'deferred:none'),
   });
+  const contextNotesByKind = new Map<ContextEventKind, LlmNote[]>();
+  for (const entry of input.contextNotes ?? []) {
+    const notes = contextNotesByKind.get(entry.kind) ?? [];
+    notes.push(...entry.notes);
+    contextNotesByKind.set(entry.kind, notes);
+  }
+  for (const [kind, notes] of contextNotesByKind) {
+    snapshots.push(contextNoteSnapshot(kind, notes));
+  }
   return snapshots;
 }

@@ -72,7 +72,12 @@ import {
   runSummaryPassIfDue,
 } from './compaction/run.ts';
 import type { Plan } from './compile.ts';
-import { buildContextSnapshots, contextMessageOf, diffContextSnapshots } from './context-events.ts';
+import {
+  buildContextSnapshots,
+  type ContextNoteSnapshot,
+  contextMessageOf,
+  diffContextSnapshots,
+} from './context-events.ts';
 import type { Slots } from './expr-eval.ts';
 import { evalExpr } from './expr-eval.ts';
 import {
@@ -835,6 +840,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     cwd: opts.paths?.cwd ?? '',
   });
   const hookNotes: LlmNote[] = [];
+  const contextNoteErrors: string[] = [];
   const sessionStart = await emitHook(hooks, 'SessionStart', {
     source: isResumable ? 'resume' : 'startup',
   });
@@ -905,6 +911,38 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   function overBudget(): BudgetOver | null {
     return budgetOver(budgetState(), Date.now());
   }
+  function noteContextOf(nodeId: string): LlmNoteContext {
+    return {
+      agentId: agent.id,
+      runId,
+      sessionId: opts.state.sessionId,
+      nodeId,
+      steps,
+      state: st,
+      permissions: opts.permissions,
+      userText: typeof input === 'string' ? input : undefined,
+    };
+  }
+  async function collectContextNotes(noteCtx: LlmNoteContext): Promise<ContextNoteSnapshot[]> {
+    const providers = [
+      ...(opts.notes ?? []),
+      ...capabilityNotes,
+      ...caps.enabled.flatMap((c) => c.notes),
+    ];
+    const out: ContextNoteSnapshot[] = [];
+    for (const provider of providers) {
+      const kind = provider.contextKind;
+      if (kind === undefined) {
+        continue;
+      }
+      try {
+        out.push({ kind, notes: await provider(noteCtx) });
+      } catch (e) {
+        contextNoteErrors.push(`${noteCtx.nodeId}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    return out;
+  }
   async function* emitContextEvents(): AsyncGenerator<Event> {
     const skillsPolicy = opts.universe?.skillsPolicy;
     const skillsEnabled = opts.universe?.skillsEnabled !== false;
@@ -914,12 +952,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       opts.skills === undefined
         ? undefined
         : effectiveSkillRegistry(agent, opts.skills, packOutputs, { openAccess });
+    const contextNotes = await collectContextNotes(noteContextOf(cur));
     const snapshots = await buildContextSnapshots({
       agent,
       state: st,
       ...(registry === undefined ? {} : { skills: registry }),
       skillsEnabled,
       toolRegistry,
+      contextNotes,
     });
     const messages = Array.isArray(st.messages) ? (st.messages as unknown[]) : [];
     if (!Array.isArray(st.messages)) {
@@ -1701,19 +1741,13 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 ),
               );
             }
-            const notesErrors: string[] = [];
+            const notesErrors: string[] = contextNoteErrors.splice(0, contextNoteErrors.length);
             if (opts.notes?.length || capabilityNotes.length > 0 || caps.enabled.length > 0) {
-              const noteCtx: LlmNoteContext = {
-                agentId: agent.id,
-                runId,
-                sessionId: opts.state.sessionId,
-                nodeId: cur,
-                steps,
-                state: st,
-                permissions: opts.permissions,
-                userText: typeof input === 'string' ? input : undefined,
-              };
+              const noteCtx = noteContextOf(cur);
               for (const provider of [...(opts.notes ?? []), ...capabilityNotes]) {
+                if (provider.contextKind !== undefined) {
+                  continue;
+                }
                 try {
                   notes.push(...(await provider(noteCtx)));
                 } catch (e) {
@@ -1722,6 +1756,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               }
               for (const c of caps.enabled) {
                 for (const provider of c.notes) {
+                  if (provider.contextKind !== undefined) {
+                    continue;
+                  }
                   try {
                     notes.push(...(await provider(noteCtx)));
                   } catch (e) {

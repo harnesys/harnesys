@@ -1,3 +1,17 @@
+export const CONTEXT_EVENT_KINDS = [
+  'mode_directive',
+  'recommended_skills',
+  'deferred_tools',
+  'team',
+  'memory_semantic',
+] as const;
+
+export type ContextEventKind = (typeof CONTEXT_EVENT_KINDS)[number];
+
+export function isContextEventKind(value: unknown): value is ContextEventKind {
+  return typeof value === 'string' && (CONTEXT_EVENT_KINDS as readonly string[]).includes(value);
+}
+
 export type SessionEventType =
   | 'user'
   | 'text-delta'
@@ -42,7 +56,7 @@ export type SessionEventType =
 
 export interface ContextSessionEvent {
   type: 'context';
-  kind: 'mode_directive' | 'recommended_skills' | 'deferred_tools';
+  kind: ContextEventKind;
   text: string;
   hash: string;
   supersedes?: boolean;

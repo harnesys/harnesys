@@ -141,6 +141,7 @@ describe('memory pack notes', () => {
       scope: SCOPE,
     });
     const pinProjection = lastNote(pin);
+    expect(pinProjection.contextKind).toBeUndefined();
     expect(await pinProjection(NOTE_CTX)).toEqual([{ tag: 'memory-pin', text: 'alpha rule' }]);
     expect(pinCalls).toEqual([[1500]]);
 
@@ -151,6 +152,7 @@ describe('memory pack notes', () => {
       scope: SCOPE,
     });
     const semanticProjection = lastNote(semantic);
+    expect(semanticProjection.contextKind).toBe('memory_semantic');
     expect(await semanticProjection(NOTE_CTX)).toEqual([
       { tag: 'memory-semantic', text: 'session fact' },
     ]);

@@ -81,6 +81,7 @@ export {
   type ContextEventChange,
   type ContextEventKind,
   type ContextEventMessage,
+  type ContextNoteSnapshot,
   type ContextSnapshot,
   contextMessageOf,
   diffContextSnapshots,
@@ -136,7 +137,12 @@ export {
 } from './src/application/llm.ts';
 export type { PromptCacheKeyInput, PromptCacheKeyParts } from './src/application/llm-cache-key.ts';
 export { promptCacheKeyOf } from './src/application/llm-cache-key.ts';
-export type { LlmNote, LlmNoteContext, LlmNoteProvider } from './src/application/llm-notes.ts';
+export type {
+  LlmNote,
+  LlmNoteContext,
+  LlmNoteProvider,
+} from './src/application/llm-notes.ts';
+export { contextNoteProvider } from './src/application/llm-notes.ts';
 export type {
   StructuredOutputIssue,
   StructuredOutputValidationResult,

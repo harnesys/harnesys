@@ -142,6 +142,51 @@ describe('context event state changes', () => {
     expect(messages).toHaveLength(1);
   });
 
+  test('emits team and semantic memory note snapshots and clears an empty one', async () => {
+    const agent = {
+      id: 'agent',
+      prompts: { main: { instructions: '' } },
+      graph: { nodes: {}, edges: [] },
+    };
+    const snapshots = await buildContextSnapshots({
+      agent,
+      state: {},
+      toolRegistry: new Map(),
+      contextNotes: [
+        { kind: 'team', notes: [{ tag: 'team', text: 'You are Reviewer.' }] },
+        { kind: 'memory_semantic', notes: [{ tag: 'memory-semantic', text: '- fact one' }] },
+      ],
+    });
+    expect(snapshots.find((s) => s.kind === 'team')?.text).toBe(
+      '<team>\nYou are Reviewer.\n</team>',
+    );
+    expect(snapshots.find((s) => s.kind === 'memory_semantic')?.text).toBe(
+      '<memory-semantic>\n- fact one\n</memory-semantic>',
+    );
+    const messages: unknown[] = [];
+    const first = diffContextSnapshots(messages, snapshots);
+    expect(first.map((change) => change.kind).sort()).toEqual(['memory_semantic', 'team']);
+    for (const change of first) {
+      messages.push(contextMessageOf(change));
+    }
+
+    const nextSnapshots = await buildContextSnapshots({
+      agent,
+      state: {},
+      toolRegistry: new Map(),
+      contextNotes: [
+        { kind: 'team', notes: [{ tag: 'team', text: 'You are Reviewer.' }] },
+        { kind: 'memory_semantic', notes: [] },
+      ],
+    });
+    const second = diffContextSnapshots(messages, nextSnapshots);
+    expect(second).toHaveLength(1);
+    expect(second[0]?.kind).toBe('memory_semantic');
+    expect(second[0]?.supersedes).toBe(true);
+    expect(second[0]?.text).toContain('<memory-semantic>');
+    expect(second[0]?.text).toContain('No semantic memory facts');
+  });
+
   test('forced skills are not duplicated in the recommended manifest', async () => {
     const registry = registryOf({
       review: { description: 'Review', whenToUse: 'review', instructions: 'BODY' },

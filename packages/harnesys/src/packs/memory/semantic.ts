@@ -1,5 +1,9 @@
 import { DEFAULT_MEMORY_POLICY } from '@harnesys/contracts';
-import type { LlmNote, LlmNoteContext } from '../../application/llm-notes.ts';
+import {
+  contextNoteProvider,
+  type LlmNote,
+  type LlmNoteContext,
+} from '../../application/llm-notes.ts';
 import {
   DEFAULT_SEMANTIC_AUTO_PROJECT_LONG,
   DEFAULT_SEMANTIC_AUTO_PROJECT_SESSION,
@@ -135,10 +139,10 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
         'Thread- or run-bound state belongs in session scope or the plan, never in long. ' +
         'The injected memory is an index (key, first line, age, access count), not full text: call memory_get with a key or id to read a fact, and memory_search to find facts by topic.',
       notes: [
-        async (noteCtx: LlmNoteContext) => {
+        contextNoteProvider('memory_semantic', async (noteCtx: LlmNoteContext) => {
           const text = await cachedProjection(ctx, cache, noteCtx);
           return text === '' ? [] : [{ tag: 'memory-semantic', text } satisfies LlmNote];
-        },
+        }),
       ],
     };
   },

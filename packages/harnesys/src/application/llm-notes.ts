@@ -1,4 +1,5 @@
 import type { PermissionMap } from '../ports/permissions.ts';
+import type { ContextEventKind } from '../ports/session-event-types.ts';
 import type { BudgetLeft } from './budget.ts';
 import { STOP_AFTER_IDENTICAL_CALLS, STOP_AFTER_SAME_FAILURES } from './loop-guard.ts';
 export interface LlmNote {
@@ -15,7 +16,19 @@ export interface LlmNoteContext {
   permissions?: PermissionMap;
   userText?: string;
 }
-export type LlmNoteProvider = (ctx: LlmNoteContext) => LlmNote[] | Promise<LlmNote[]>;
+export type LlmNoteProvider = ((ctx: LlmNoteContext) => LlmNote[] | Promise<LlmNote[]>) & {
+  /**
+   * When set, the provider feeds a persisted context event at turn start
+   * instead of a per-step runtime tail note.
+   */
+  contextKind?: ContextEventKind;
+};
+export function contextNoteProvider(
+  kind: ContextEventKind,
+  provider: (ctx: LlmNoteContext) => LlmNote[] | Promise<LlmNote[]>,
+): LlmNoteProvider {
+  return Object.assign(provider, { contextKind: kind });
+}
 export function assembleNotes(notes: LlmNote[]): string {
   if (notes.length === 0) {
     return '';

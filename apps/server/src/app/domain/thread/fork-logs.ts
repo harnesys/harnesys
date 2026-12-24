@@ -1,5 +1,5 @@
 import { isMemoryUsagePurpose } from '@harnesys/contracts';
-import type { MessageSource, SessionEvent } from 'harnesys';
+import type { ContextEventKind, MessageSource, SessionEvent } from 'harnesys';
 import { sourceOfEvent, stampMessageSource } from 'harnesys';
 
 export interface SeedMessage {
@@ -8,7 +8,7 @@ export interface SeedMessage {
   attachments?: unknown[];
   origin?: string;
   kind?: 'context';
-  contextKind?: 'mode_directive' | 'recommended_skills' | 'deferred_tools';
+  contextKind?: ContextEventKind;
   contextHash?: string;
   contextSupersedes?: true;
   src?: MessageSource | null;

@@ -10,6 +10,7 @@ import type { Event } from '../domain/snapshot.ts';
 import type { RequestPlan, RequestSection, RequestSectionId } from '../ports/llm-plan.ts';
 import type { PendingSessionEvent } from '../ports/run-event-store.ts';
 import type { ModelUsage, SessionEvent } from '../ports/session.ts';
+import { isContextEventKind } from '../ports/session-event-types.ts';
 import { isSideEffect } from '../ports/tools.ts';
 
 function num(value: unknown): number | undefined {
@@ -185,11 +186,7 @@ export function eventToSessionEvent(ev: Event): SessionEvent | null {
     const kind = m?.kind;
     const text = m?.text;
     const hash = m?.hash;
-    if (
-      (kind === 'mode_directive' || kind === 'recommended_skills' || kind === 'deferred_tools') &&
-      typeof text === 'string' &&
-      typeof hash === 'string'
-    ) {
+    if (isContextEventKind(kind) && typeof text === 'string' && typeof hash === 'string') {
       return {
         type: 'context',
         kind,

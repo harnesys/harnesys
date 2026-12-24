@@ -146,6 +146,7 @@ describe('createDirectoryTeamCardNote', () => {
       chart: async () => chart(),
     };
     const provider = createDirectoryTeamCardNote({ orgId: 'org-1', directory });
+    expect(provider.contextKind).toBe('team');
     const notes = await provider({
       agentId: 'agent-1',
       runId: 'run-1',

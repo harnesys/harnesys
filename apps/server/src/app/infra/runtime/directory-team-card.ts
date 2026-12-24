@@ -8,7 +8,7 @@ import type {
   InboxToolSummary,
   LlmNoteProvider,
 } from 'harnesys';
-import { isOn, overrideOf } from 'harnesys';
+import { contextNoteProvider, isOn, overrideOf } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { agentPackDeclarations } from '../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -26,14 +26,14 @@ export interface DirectoryTeamCardNoteDeps {
 }
 
 export function createDirectoryTeamCardNote(deps: DirectoryTeamCardNoteDeps): LlmNoteProvider {
-  return async (ctx) => {
+  return contextNoteProvider('team', async (ctx) => {
     const card = await deps.directory.teamCard(deps.orgId, ctx.agentId);
     if (card === null) {
       return [{ tag: 'team', text: TEAM_CARD_MISSING }];
     }
     const inbox = await inboxSummary(deps, ctx.agentId);
     return [{ tag: 'team', text: formatTeamCard(card, inbox) }];
-  };
+  });
 }
 
 export function formatTeamCard(
