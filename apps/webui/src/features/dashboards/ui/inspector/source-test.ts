@@ -1,6 +1,8 @@
-import type { Expr, WidgetSource } from '@harnesys/contracts';
+import type { WidgetSource } from '@harnesys/contracts';
 import { testWidgetSource } from '@/shared/api/dashboards';
 import { orgApiRequest } from '../../render/data/source-client';
+import { queryRoots, resolveQuery } from '../../render/data/source-signature';
+import { evaluateExpr } from '../../render/engine/expr-eval';
 
 export interface TestOutcome {
   ok: boolean;
@@ -12,14 +14,19 @@ export interface TestOutcome {
  * app); external ones must go through the server invoke/proxy endpoint,
  * which resolves vault refs and enforces the egress guard.
  */
-export async function runSourceTest(orgId: string, source: WidgetSource): Promise<TestOutcome> {
+export async function runSourceTest(
+  orgId: string,
+  source: WidgetSource,
+  state: Record<string, unknown> = {},
+): Promise<TestOutcome> {
   if (source.kind === 'orgApi') {
+    const roots = queryRoots(orgId, () => state, Date.now());
     const json = await orgApiRequest({
       orgId,
       path: source.path,
       method: source.method,
-      query: stringQuery(source.query),
-      body: source.body,
+      query: resolveQuery(source.query, roots),
+      body: source.body === undefined ? undefined : evaluateExpr(source.body, roots),
     });
     return { ok: true, text: summarize(json) };
   }
@@ -30,18 +37,6 @@ export async function runSourceTest(orgId: string, source: WidgetSource): Promis
       ? summarize(outcome.json)
       : `${outcome.error ?? 'Request failed'}${outcome.status ? ` (HTTP ${outcome.status})` : ''}`,
   };
-}
-
-/** The probe sends plain string literals; expression values are stringified. */
-function stringQuery(query: Record<string, Expr> | undefined): Record<string, string> | undefined {
-  if (!query) {
-    return undefined;
-  }
-  const result: Record<string, string> = {};
-  for (const [key, value] of Object.entries(query)) {
-    result[key] = typeof value === 'string' ? value : JSON.stringify(value);
-  }
-  return result;
 }
 
 /** Keep previews small: arrays collapse to their first row plus a count. */

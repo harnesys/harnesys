@@ -4,30 +4,11 @@ import type { ReactNode } from 'react';
 import { asNumeric, asText } from '../coerce';
 import type { PrimitiveComponentProps } from '../primitive-props';
 import { WidgetEmptyState } from '../states';
+import { asMetricFormat, formatMetricValue } from './format';
 
 export const MetricIcon: LucideIcon = SparklesIcon;
 
-export type MetricFormat = 'number' | 'percent' | 'currency' | 'compact';
-
-function asFormat(value: unknown): MetricFormat | undefined {
-  if (value === 'number' || value === 'percent' || value === 'currency' || value === 'compact') {
-    return value;
-  }
-  return undefined;
-}
-
-function formatValue(value: number, format: MetricFormat | undefined): string {
-  switch (format) {
-    case 'percent':
-      return value.toLocaleString(undefined, { style: 'percent', maximumFractionDigits: 1 });
-    case 'currency':
-      return value.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
-    case 'compact':
-      return value.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 });
-    default:
-      return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  }
-}
+export type { MetricFormat } from './format';
 
 function trendClass(delta: number): string {
   if (delta > 0) {
@@ -88,7 +69,8 @@ export function MetricPrimitive({ props }: PrimitiveComponentProps): ReactNode {
   const label = asText(props.label);
   const delta = asNumeric(props.delta);
   const deltaLabel = asText(props.deltaLabel);
-  const format = asFormat(props.format);
+  const format = asMetricFormat(props.format);
+  const digits = props.digits;
   const sparkline = Array.isArray(props.sparkline)
     ? props.sparkline
         .map((entry) => asNumeric(entry))
@@ -100,13 +82,13 @@ export function MetricPrimitive({ props }: PrimitiveComponentProps): ReactNode {
       {label ? <div className="truncate text-muted-foreground text-xs">{label}</div> : null}
       <div className="flex min-w-0 items-baseline gap-2">
         <span className="truncate font-semibold text-3xl tabular-nums leading-none">
-          {formatValue(value, format)}
+          {formatMetricValue(value, format, digits)}
         </span>
         {delta !== undefined ? (
           <span className={`flex min-w-0 items-baseline gap-1 text-xs ${trendClass(delta)}`}>
             <span className="shrink-0 tabular-nums">
               {trendArrow(delta) ? `${trendArrow(delta)} ` : null}
-              {formatValue(Math.abs(delta), format)}
+              {formatMetricValue(Math.abs(delta), format, digits)}
             </span>
             {deltaLabel ? (
               <span className="truncate text-muted-foreground">{deltaLabel}</span>

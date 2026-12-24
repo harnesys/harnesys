@@ -18,6 +18,8 @@ export interface ExprRoots {
   event: unknown;
   row: unknown;
   org: { id: string };
+  /** Snapshot used by `now()`; omitted callers read the wall clock once per evaluation. */
+  nowMs?: number;
 }
 
 export interface ExprDiagnostic {
@@ -95,8 +97,11 @@ function evaluateArgs(
   roots: ExprRoots,
   path: string,
   diagnostics: ExprDiagnostic[],
+  nowMs: number,
 ): unknown[] {
-  return args.map((arg, index) => walk(arg, roots, withPath(path, `args[${index}]`), diagnostics));
+  return args.map((arg, index) =>
+    walk(arg, roots, withPath(path, `args[${index}]`), diagnostics, nowMs),
+  );
 }
 
 function evaluateLazyArgs(
@@ -105,9 +110,10 @@ function evaluateLazyArgs(
   roots: ExprRoots,
   path: string,
   diagnostics: ExprDiagnostic[],
+  nowMs: number,
 ): unknown[] {
   const read = (index: number): unknown =>
-    walk(args[index], roots, withPath(path, `args[${index}]`), diagnostics);
+    walk(args[index], roots, withPath(path, `args[${index}]`), diagnostics, nowMs);
   if (fnName === 'if') {
     const condition = read(0);
     if (isTruthy(condition)) {
@@ -137,6 +143,7 @@ function evaluateFn(
   roots: ExprRoots,
   path: string,
   diagnostics: ExprDiagnostic[],
+  nowMs: number,
 ): unknown {
   const name = node.fn;
   if (typeof name !== 'string' || !Object.hasOwn(EXPR_FN_SIGNATURES, name)) {
@@ -163,10 +170,10 @@ function evaluateFn(
     return null;
   }
   const values = LAZY_FN_NAMES.has(fnName)
-    ? evaluateLazyArgs(fnName, node.args, roots, path, diagnostics)
-    : evaluateArgs(node.args, roots, path, diagnostics);
+    ? evaluateLazyArgs(fnName, node.args, roots, path, diagnostics, nowMs)
+    : evaluateArgs(node.args, roots, path, diagnostics, nowMs);
   try {
-    return implementation(values);
+    return implementation(values, { nowMs });
   } catch (error) {
     diagnostics.push({ path, message: `${fnName} failed: ${messageOf(error)}` });
     return null;
@@ -178,9 +185,10 @@ function walk(
   roots: ExprRoots,
   path: string,
   diagnostics: ExprDiagnostic[],
+  nowMs: number,
 ): unknown {
   if (Array.isArray(expr)) {
-    return expr.map((entry, index) => walk(entry, roots, `${path}[${index}]`, diagnostics));
+    return expr.map((entry, index) => walk(entry, roots, `${path}[${index}]`, diagnostics, nowMs));
   }
   if (!isPlainObject(expr)) {
     return expr;
@@ -203,11 +211,11 @@ function walk(
     return evaluateTemplate(expr.tpl, roots, path, diagnostics);
   }
   if (Object.hasOwn(expr, 'fn')) {
-    return evaluateFn(expr, roots, path, diagnostics);
+    return evaluateFn(expr, roots, path, diagnostics, nowMs);
   }
   const walked: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(expr)) {
-    walked[key] = walk(value, roots, withPath(path, key), diagnostics);
+    walked[key] = walk(value, roots, withPath(path, key), diagnostics, nowMs);
   }
   return walked;
 }
@@ -217,7 +225,8 @@ export function evaluateExpr(
   roots: ExprRoots,
   diagnostics: ExprDiagnostic[] = [],
 ): unknown {
-  return walk(expr, roots, '', diagnostics);
+  const nowMs = roots.nowMs ?? Date.now();
+  return walk(expr, roots, '', diagnostics, nowMs);
 }
 
 export function evaluateBinding(

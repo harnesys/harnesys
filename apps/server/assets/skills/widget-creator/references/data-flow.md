@@ -64,6 +64,10 @@ Rules the guard enforces:
 | `concat` | 1+ | arrays joined into one array, non-array values appended |
 | `join` | 1-2 | list entries as text, second argument is the separator (default `", "`) |
 | `format` | 1-2 | human text: `number`, `percent` (0..1 fraction), `currency`, `date`, `relative`, or an options object `{ kind, currency, digits, locale }` |
+| `add` / `sub` / `mul` / `div` | 2 | scalar arithmetic on numbers; non-numeric input and division by zero return `null` |
+| `now` | 0 | current UTC time as an ISO 8601 string |
+| `dateAdd` | 3 | ISO time shifted by an amount and unit (`second`, `minute`, `hour`, `day`, `week`, `month`, `year`) |
+| `startOf` / `endOf` | 2-3 | start / end of a unit (`second`, `minute`, `hour`, `day`, `week`, `month`, `year`) as an ISO string; optional third argument is an IANA timezone (default `UTC`) |
 | `eq` / `neq` | 2 | deep equality, `null` equals `null` |
 | `gt` / `gte` / `lt` / `lte` | 2 | ordering; `null` when the pair is not comparable |
 | `and` / `or` | 1+ | truthiness across all arguments |
@@ -89,6 +93,17 @@ Rules the guard enforces:
 | `secretRefs` | - | vault names the headers reference |
 | `cacheTtlSeconds` | - | `0`-`3600`; `0` disables caching |
 | `refresh` | below | below |
+
+Relative date windows go in the source `query` without hardcoded dates. For today (UTC), or a rolling window:
+
+```json
+"query": {
+  "from": { "fn": "startOf", "args": [{ "fn": "now", "args": [] }, "day"] },
+  "to": { "fn": "now", "args": [] }
+}
+```
+
+Add a third argument to `startOf`/`endOf` for the org timezone, for example `"Europe/Moscow"`. A fixed period uses `dateAdd`: `{ "fn": "dateAdd", "args": [{ "fn": "now", "args": [] }, -7, "day"] }`.
 
 `refresh` is `{ mode, intervalSeconds?, topics? }`:
 

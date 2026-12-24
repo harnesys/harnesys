@@ -94,6 +94,11 @@ export interface UsageRunRow {
   costUsd: number;
   pricingSource: UsagePricingSource;
   calls: number;
+  status: string | null;
+  statusKey: string | null;
+  nodeId: string | null;
+  outcome: string | null;
+  stopReason: string | null;
   ts: string;
 }
 

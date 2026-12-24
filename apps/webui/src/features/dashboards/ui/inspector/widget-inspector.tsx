@@ -214,6 +214,7 @@ function WidgetConstructor({
               orgId={orgId}
               catalog={catalog}
               sources={doc.sources}
+              state={doc.state}
               onChange={(sources) => edit({ ...doc, sources })}
             />
           </Section>

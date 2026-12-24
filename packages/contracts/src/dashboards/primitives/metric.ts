@@ -24,6 +24,11 @@ export const metricPrimitive = definePrimitive({
       label: 'Format',
       hint: 'Percent expects a 0-1 fraction (0.42 renders 42%); currency renders USD',
     }),
+    digits: z.number().int().min(0).max(10).nullish().meta({
+      label: 'Digits',
+      hint: 'Maximum fraction digits for number, percent, currency and compact formats',
+      control: 'number',
+    }),
     sparkline: z.array(z.number()).nullish().meta({
       label: 'Sparkline',
       hint: 'Array of numbers',

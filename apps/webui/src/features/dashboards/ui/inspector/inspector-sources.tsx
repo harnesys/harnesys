@@ -9,6 +9,7 @@ interface SourcesEditorProps {
   orgId: string;
   catalog: DashboardCatalogEntryDto[];
   sources: WidgetSource[];
+  state: Record<string, unknown>;
   onChange: (sources: WidgetSource[]) => void;
 }
 
@@ -16,6 +17,7 @@ export function SourcesEditor({
   orgId,
   catalog,
   sources,
+  state,
   onChange,
 }: SourcesEditorProps): React.ReactNode {
   const [tested, setTested] = useState<Record<string, TestOutcome>>({});
@@ -57,7 +59,7 @@ export function SourcesEditor({
     }
     setTesting((prev) => ({ ...prev, [source.id]: true }));
     try {
-      const outcome = await runSourceTest(orgId, source);
+      const outcome = await runSourceTest(orgId, source, state);
       setTested((prev) => ({ ...prev, [source.id]: outcome }));
     } catch (error) {
       setTested((prev) => ({

@@ -204,6 +204,11 @@ export const UsageRunRowSchema = z.object({
   costUsd: z.number(),
   pricingSource: UsagePricingSourceSchema,
   calls: z.number(),
+  status: z.string().nullable(),
+  statusKey: z.string().nullable(),
+  nodeId: z.string().nullable(),
+  outcome: z.string().nullable(),
+  stopReason: z.string().nullable(),
   ts: z.string(),
 });
 export type UsageRunRow = z.infer<typeof UsageRunRowSchema>;

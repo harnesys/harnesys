@@ -143,6 +143,27 @@ export interface TokenBreakdown {
   totalTokens: number;
 }
 
+/** Settled outcome of a run: the issue journal's outcome, or the run lifecycle status. */
+export function runOutcomeOf(
+  status: string | null,
+  executionOutcome: string | null,
+): string | null {
+  if (executionOutcome !== null && executionOutcome !== '') {
+    return executionOutcome;
+  }
+  switch (status) {
+    case 'completed':
+      return 'completed';
+    case 'failed':
+    case 'dead_lettered':
+      return 'failed';
+    case 'cancelled':
+      return 'cancelled';
+    default:
+      return null;
+  }
+}
+
 export function tokenBreakdownOf(input: {
   inputTokens: number;
   outputTokens: number;

@@ -1,7 +1,7 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { UsageRunsReport } from '../../../domain/usage/usage-port.ts';
-import { tokenBreakdownOf } from '../../../domain/usage/usage-port.ts';
+import { runOutcomeOf, tokenBreakdownOf } from '../../../domain/usage/usage-port.ts';
 import type { OrgDB } from '../schema/org-db.ts';
 import { pricingSourceOf } from './usage-report.helpers.ts';
 
@@ -28,10 +28,26 @@ export async function selectRunsReport({
   agents,
   models,
 }: RunsReportQuery): Promise<UsageRunsReport> {
+  const executions = executor
+    .selectFrom('issue_executions')
+    .select([
+      'org_id',
+      'run_id',
+      sql<string | null>`max(requested_status)`.as('requested_status'),
+      sql<string | null>`max(outcome)`.as('outcome'),
+      sql<string | null>`max(stop_reason)`.as('stop_reason'),
+    ])
+    .where('run_id', 'is not', null)
+    .groupBy(['org_id', 'run_id']);
   const joined = executor
     .selectFrom('usage')
     .leftJoin('runs', (join) =>
       join.onRef('runs.run_id', '=', 'usage.run_id').on('runs.org_id', '=', orgId),
+    )
+    .leftJoin(executions.as('executions'), (join) =>
+      join
+        .onRef('executions.run_id', '=', 'usage.run_id')
+        .onRef('executions.org_id', '=', 'usage.org_id'),
     )
     .where('usage.org_id', '=', orgId)
     .where('usage.ts', '>=', from)
@@ -74,6 +90,13 @@ export async function selectRunsReport({
       ),
       sql<number | string | null>`sum(usage.cost_usd)`.as('cost_usd_total'),
       sql<number | string | null>`count(*)`.as('calls'),
+      sql<string | null>`max(runs.status)`.as('status'),
+      sql<string | null>`max(executions.requested_status)`.as('status_key'),
+      sql<string | null>`max(runs.on_node_id)`.as('node_id'),
+      sql<string | null>`max(executions.outcome)`.as('outcome'),
+      sql<string | null>`coalesce(max(executions.stop_reason), max(runs.stop_reason))`.as(
+        'stop_reason',
+      ),
       sql<string>`max(usage.ts)`.as('last_ts'),
     ])
     .groupBy(['usage.run_id', 'usage.model'])
@@ -146,6 +169,11 @@ export async function selectRunsReport({
       costUsd: Number(row.cost_usd_total ?? 0),
       pricingSource: pricingSourceOf(row.pricing_source),
       calls: Number(row.calls ?? 0),
+      status: row.status ?? null,
+      statusKey: row.status_key ?? null,
+      nodeId: row.node_id ?? null,
+      outcome: runOutcomeOf(row.status ?? null, row.outcome ?? null),
+      stopReason: row.stop_reason ?? null,
       ts: row.last_ts,
     })),
     totals: {

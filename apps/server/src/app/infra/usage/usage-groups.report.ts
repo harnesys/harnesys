@@ -1,7 +1,7 @@
 import type { Kysely, RawBuilder, Transaction } from 'kysely';
 import { sql } from 'kysely';
 import type { UsageGroupRow } from '../../domain/usage/usage-port.ts';
-import { tokenBreakdownOf } from '../../domain/usage/usage-port.ts';
+import { runOutcomeOf, tokenBreakdownOf } from '../../domain/usage/usage-port.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
@@ -12,6 +12,7 @@ interface UsageRunGroupQueryRow {
   node_id: string | null;
   outcome: string | null;
   stop_reason: string | null;
+  status: string | null;
   input_tokens: number | string | null;
   output_tokens: number | string | null;
   cache_read_tokens: number | string | null;
@@ -62,7 +63,8 @@ export async function selectUsageRunGroupRows({
       max(executions.requested_status) AS status_key,
       max(runs.on_node_id) AS node_id,
       max(executions.outcome) AS outcome,
-      max(executions.stop_reason) AS stop_reason,
+      coalesce(max(executions.stop_reason), max(runs.stop_reason)) AS stop_reason,
+      max(runs.status) AS status,
       sum(usage.input_tokens) AS input_tokens,
       sum(usage.output_tokens) AS output_tokens,
       sum(coalesce(usage.cache_read_tokens, 0)) AS cache_read_tokens,
@@ -110,7 +112,7 @@ export async function selectUsageRunGroupRows({
     runs: Number(row.runs ?? 0),
     statusKey: row.status_key,
     nodeId: row.node_id,
-    outcome: row.outcome,
+    outcome: runOutcomeOf(row.status, row.outcome),
     stopReason: row.stop_reason,
   }));
 }

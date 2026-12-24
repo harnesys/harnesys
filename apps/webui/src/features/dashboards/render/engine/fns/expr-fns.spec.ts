@@ -82,11 +82,46 @@ describe('expr function library', () => {
     expect(EXPR_FNS.format([12, { kind: 'currency', currency: 'USD', locale: 'en-US' }])).toBe(
       '$12.00',
     );
+    expect(
+      EXPR_FNS.format([0.0123, { kind: 'currency', currency: 'USD', digits: 4, locale: 'en-US' }]),
+    ).toBe('$0.0123');
     expect(EXPR_FNS.format(['2024-01-15', { kind: 'date', locale: 'en-US' }])).toBe('Jan 15, 2024');
     expect(EXPR_FNS.format([Date.now(), { kind: 'relative', locale: 'en-US' }])).toBe('now');
     expect(EXPR_FNS.format([null])).toBeNull();
     expect(EXPR_FNS.format(['abc', 'number'])).toBeNull();
     expect(EXPR_FNS.format([1, 'unknown-kind'])).toBeNull();
+  });
+
+  test('arithmetic works on numbers and maps division by zero or bad input to null', () => {
+    expect(EXPR_FNS.add([2, 3])).toBe(5);
+    expect(EXPR_FNS.sub([2, 3])).toBe(-1);
+    expect(EXPR_FNS.mul([2, '3'])).toBe(6);
+    expect(EXPR_FNS.div([7, 2])).toBe(3.5);
+    expect(EXPR_FNS.div([1, 0])).toBeNull();
+    expect(EXPR_FNS.div([0, 0])).toBeNull();
+    expect(EXPR_FNS.add(['x', 1])).toBeNull();
+    expect(EXPR_FNS.mul([null, 2])).toBeNull();
+  });
+
+  test('date helpers expose the clock, relative offsets and calendar boundaries', () => {
+    const nowMs = Date.parse('2026-12-24T10:15:30.250Z');
+    expect(EXPR_FNS.now([], { nowMs })).toBe('2026-12-24T10:15:30.250Z');
+    expect(EXPR_FNS.dateAdd(['2026-12-24T10:15:00.000Z', -1, 'day'])).toBe(
+      '2026-12-23T10:15:00.000Z',
+    );
+    expect(EXPR_FNS.dateAdd(['2026-01-31T00:00:00.000Z', 1, 'month'])).toBe(
+      '2026-03-03T00:00:00.000Z',
+    );
+    expect(EXPR_FNS.startOf(['2026-12-24T10:15:00.000Z', 'day'])).toBe('2026-12-24T00:00:00.000Z');
+    expect(EXPR_FNS.endOf(['2026-12-24T10:15:00.000Z', 'day'])).toBe('2026-12-24T23:59:59.999Z');
+    expect(EXPR_FNS.startOf(['2026-12-24T10:15:00.000Z', 'day', 'Europe/Moscow'])).toBe(
+      '2026-12-23T21:00:00.000Z',
+    );
+    expect(EXPR_FNS.endOf(['2026-12-24T10:15:00.000Z', 'day', 'Europe/Moscow'])).toBe(
+      '2026-12-24T20:59:59.999Z',
+    );
+    expect(EXPR_FNS.startOf(['2026-12-24T10:15:00.000Z', 'quarter'])).toBeNull();
+    expect(EXPR_FNS.startOf(['2026-12-24T10:15:00.000Z', 'day', 'Mars/Olympus'])).toBeNull();
   });
 
   test('comparisons compare numbers, strings, and structures', () => {

@@ -40,10 +40,13 @@ Evaluation order: source `query`/`body` (state and org only — a source cannot
 read another source) → `derived` in dependency order (cycles rejected) → item
 `bindings` → `visibleWhen` → `rowBindings`.
 
-The function library (`count`, `filter`, `where`, `pluck`, `groupCount`, `format`, …) is
-declared in `packages/contracts/src/dashboards/expr.ts`
-(`EXPR_FN_SIGNATURES`) and implemented in `render/engine/fns/`. The agent-facing
-signature table is `apps/server/assets/skills/widget-creator/references/data-flow.md`.
+The function library (`count`, `filter`, `where`, `pluck`, `groupCount`, `format`,
+`add`/`sub`/`mul`/`div`, `now`/`dateAdd`/`startOf`/`endOf`, …) is declared in
+`packages/contracts/src/dashboards/expr.ts` (`EXPR_FN_SIGNATURES`) and implemented
+in `render/engine/fns/`. `now()` reads a per-evaluation clock snapshot; source
+signatures use a stable snapshot so a time-based query does not refetch on every
+render while fetches read the real clock. The agent-facing signature table is
+`apps/server/assets/skills/widget-creator/references/data-flow.md`.
 
 `filter(list, path)` keeps entries whose value at the path is truthy;
 `where(list, path, op, value?)` compares with `eq`, `neq`, `gt`, `gte`, `lt`,

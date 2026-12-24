@@ -167,6 +167,35 @@ describe('checkWidgetDoc', () => {
     expect(firstIssue(doc).message).toContain('expects a comparison value');
   });
 
+  test('arithmetic and date calls pass validation in derived values and source query', () => {
+    const doc = {
+      ...compositeDoc(),
+      sources: [
+        ...(compositeDoc().sources as Record<string, unknown>[]),
+        {
+          kind: 'orgApi',
+          id: 'usage',
+          path: '/orgs/acme/usage',
+          query: {
+            from: { fn: 'startOf', args: [{ fn: 'now', args: [] }, 'day'] },
+            to: { fn: 'now', args: [] },
+          },
+        },
+      ],
+      derived: {
+        ...(compositeDoc().derived as Record<string, unknown>),
+        avgCost: {
+          fn: 'div',
+          args: [{ ref: 'sources.usage.totals.costUsd' }, { ref: 'sources.usage.totals.runs' }],
+        },
+      },
+    };
+    expect(validate(doc).derived.avgCost).toEqual({
+      fn: 'div',
+      args: [{ ref: 'sources.usage.totals.costUsd' }, { ref: 'sources.usage.totals.runs' }],
+    });
+  });
+
   test('fully dynamic callApi path is rejected because the org is unverifiable', () => {
     const doc = singleItem(
       compositeDoc(),

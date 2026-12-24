@@ -246,4 +246,57 @@ describe('UsageAdapter grouped reports (issue / run)', () => {
     expect(report.totals.costUsd).toBe(12.5);
     expect(report.range.groupBy).toBe('day');
   });
+
+  test('runs report carries per-run status, outcome and execution details', async () => {
+    const session = await provider.openOrg(orgId);
+    session.sqlite.exec(`
+      INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, stop_reason, on_node_id, created_at, updated_at)
+      VALUES ('run-failed', '${orgId}', 'thread-1', NULL, 'agent-1', 'failed', 'exit 1', NULL, '${now}', '${now}');
+    `);
+    await adapter.record(orgId, {
+      id: 'usage-run-failed',
+      ts: '2026-10-21T15:00:00.000Z',
+      agentId: 'agent-1',
+      runId: 'run-failed',
+      model: 'model-1',
+      inputTokens: 5,
+      outputTokens: 1,
+      costUsd: 0.25,
+      pricingSource: 'catalog',
+    });
+    const report = await adapter.runsReport(orgId, {
+      orgId,
+      from: '2026-10-01T00:00:00.000Z',
+      to: '2026-10-31T23:59:59.999Z',
+    });
+    const byKey = new Map(report.rows.map((row) => [`${row.runId}:${row.model}`, row]));
+    expect(byKey.get('run-1:model-1')).toMatchObject({
+      status: 'completed',
+      statusKey: 'todo',
+      nodeId: 'node-7',
+      outcome: 'completed',
+      stopReason: 'normal stop',
+    });
+    expect(byKey.get('run-2:model-1')).toMatchObject({
+      status: 'running',
+      statusKey: 'doing',
+      nodeId: null,
+      outcome: null,
+      stopReason: null,
+    });
+    expect(byKey.get('run-failed:model-1')).toMatchObject({
+      status: 'failed',
+      statusKey: null,
+      nodeId: null,
+      outcome: 'failed',
+      stopReason: 'exit 1',
+    });
+    expect(byKey.get('run-orphan:model-1')).toMatchObject({
+      status: null,
+      statusKey: null,
+      nodeId: null,
+      outcome: null,
+      stopReason: null,
+    });
+  });
 });

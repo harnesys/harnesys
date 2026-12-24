@@ -66,6 +66,9 @@ export function useWidgetSources(args: UseWidgetSourcesArgs): WidgetSourcesContr
   const settledRef = useRef(new Set<string>());
   const stableSources = useStableSources(sources);
   const abortRef = useRef(new Map<string, AbortController>());
+  // Signatures use a stable clock: a live `now()` would change every render
+  // and refetch on every state update. Fetches still read the real clock.
+  const signatureNowRef = useRef(Date.now());
 
   const invokeExternal = async (sourceId: string, params?: unknown): Promise<unknown> => {
     const source = sources.find((entry) => entry.id === sourceId);
@@ -96,7 +99,7 @@ export function useWidgetSources(args: UseWidgetSourcesArgs): WidgetSourcesContr
     const signal = controller.signal;
     setPendingCount((count) => count + 1);
     setStatus((prev) => ({ ...prev, [source.id]: { loading: true, error: null } }));
-    const roots = queryRoots(orgId, getState);
+    const roots = queryRoots(orgId, getState, Date.now());
     const request: Promise<unknown> =
       source.kind === 'orgApi'
         ? orgApiRequest({
@@ -202,7 +205,7 @@ export function useWidgetSources(args: UseWidgetSourcesArgs): WidgetSourcesContr
       signature:
         refreshModeOf(source) === 'manual'
           ? null
-          : sourceSignature(source, queryRoots(orgId, getState)),
+          : sourceSignature(source, queryRoots(orgId, getState, signatureNowRef.current)),
     })),
   );
   const signaturesRef = useRef<string | null>(null);

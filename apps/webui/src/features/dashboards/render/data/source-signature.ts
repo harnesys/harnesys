@@ -17,7 +17,11 @@ export function errorOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function queryRoots(orgId: string, getState?: () => Record<string, unknown>): ExprRoots {
+export function queryRoots(
+  orgId: string,
+  getState?: () => Record<string, unknown>,
+  nowMs?: number,
+): ExprRoots {
   return {
     state: getState?.() ?? {},
     sources: {},
@@ -26,6 +30,7 @@ export function queryRoots(orgId: string, getState?: () => Record<string, unknow
     event: null,
     row: null,
     org: { id: orgId },
+    ...(nowMs === undefined ? {} : { nowMs }),
   };
 }
 

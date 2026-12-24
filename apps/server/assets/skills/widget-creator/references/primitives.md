@@ -224,6 +224,7 @@ Default rect: 96×64 px; minimum 64×64 px
 | `delta` | number \| string \| null | no | - | Shown in Format; positive renders up, negative down |
 | `deltaLabel` | string \| null | no | - | Delta label |
 | `format` | "number" \| "percent" \| "currency" \| "compact" \| null | no | `"number"` | Percent expects a 0-1 fraction (0.42 renders 42%); currency renders USD |
+| `digits` | integer \| null | no | - | Maximum fraction digits for number, percent, currency and compact formats |
 | `sparkline` | array of number \| null | no | - | Array of numbers |
 
 Events: none

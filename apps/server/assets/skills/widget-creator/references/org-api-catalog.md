@@ -792,6 +792,11 @@ Query:
 | `rows[].costUsd` | number |
 | `rows[].pricingSource` | "provider" \| "manual" \| "catalog" \| "none" \| "mixed" |
 | `rows[].calls` | number |
+| `rows[].status` | string \| null |
+| `rows[].statusKey` | string \| null |
+| `rows[].nodeId` | string \| null |
+| `rows[].outcome` | string \| null |
+| `rows[].stopReason` | string \| null |
 | `rows[].ts` | string |
 | `totals` | object |
 | `totals.inputTokens` | number |
