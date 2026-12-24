@@ -35,6 +35,9 @@ export function memorySummaryOf(record: MemoryRecord): MemorySummary {
   return {
     ...base,
     ...(record.key === undefined ? {} : { key: record.key }),
+    ...(record.promotedAt === null || record.promotedAt === undefined
+      ? {}
+      : { promoted: true as const }),
     ...(record.archivedAt === null || record.archivedAt === undefined
       ? {}
       : { archivedAt: record.archivedAt }),

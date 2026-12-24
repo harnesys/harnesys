@@ -27,6 +27,7 @@ import { FilesPane } from './files-pane';
 import { GraphTracePane } from './graph-trace-pane';
 import { InspectorPane } from './inspector-pane';
 import { InspectorSummary } from './inspector-summary';
+import { InstructionsSection } from './instructions-section';
 import { MemoryPane } from './memory-pane';
 import { RawRequestsPane } from './raw-requests-pane';
 
@@ -46,7 +47,7 @@ const THREAD_SETTINGS_TAB: { value: InspectorTab; label: string; icon: LucideIco
 function MemoryTabBadge({ count }: { count: number }) {
   return (
     <span
-      className="pointer-events-none absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-amber-500 px-1 font-mono font-semibold text-[9px] text-black tabular-nums leading-none"
+      className="pointer-events-none absolute top-0 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-400 px-1 font-bold font-mono text-[10px] text-black tabular-nums leading-none ring-2 ring-background"
       aria-hidden="true"
       data-testid="inspector-memory-badge"
     >
@@ -177,6 +178,7 @@ export function AgentInspector({ width }: { width?: number }) {
       </header>
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col px-2.5 pt-3 pb-10">
+          {agent ? <InstructionsSection agent={agent} /> : null}
           {activeTab.value === 'settings' && thread ? (
             <ThreadSettingsPanel thread={thread} />
           ) : null}

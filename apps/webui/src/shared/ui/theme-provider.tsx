@@ -1,4 +1,5 @@
 import {
+  type Context,
   createContext,
   type ReactNode,
   useCallback,
@@ -40,7 +41,17 @@ interface ThemeProviderState {
 }
 
 const COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)';
-const ThemeProviderContext = createContext<ThemeProviderState | undefined>(undefined);
+// Keep one context object across Vite HMR module re-evaluations: otherwise a
+// hot-updated consumer can look up a different context than the mounted provider.
+const themeGlobal = globalThis as typeof globalThis & {
+  __harnesysThemeProviderContext?: Context<ThemeProviderState | undefined>;
+};
+if (!themeGlobal.__harnesysThemeProviderContext) {
+  themeGlobal.__harnesysThemeProviderContext = createContext<ThemeProviderState | undefined>(
+    undefined,
+  );
+}
+const ThemeProviderContext = themeGlobal.__harnesysThemeProviderContext;
 
 function getSystemTheme(): ResolvedTheme {
   if (window.matchMedia(COLOR_SCHEME_QUERY).matches) {

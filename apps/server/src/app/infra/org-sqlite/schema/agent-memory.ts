@@ -49,6 +49,7 @@ export const memoryFactsTable = sqliteTable(
     accessCount: integer('access_count').notNull().default(0),
     supersededBy: text('superseded_by'),
     archivedAt: text('archived_at'),
+    promotedAt: text('promoted_at'),
     embedding: blob('embedding', { mode: 'buffer' }),
     embeddingModel: text('embedding_model'),
     embedError: text('embed_error'),

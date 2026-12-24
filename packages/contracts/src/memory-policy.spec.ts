@@ -52,7 +52,7 @@ describe('parseMemoryPolicy', () => {
     expect(policy?.projectBudgetTokens).toBe(800);
     expect(policy?.pinBudgetTokens).toBe(1500);
     expect(policy?.relevanceTopK).toBe(8);
-    expect(policy?.relevanceMinChars).toBe(24);
+    expect(policy?.relevanceMinChars).toBe(1);
     expect(policy?.factClipChars).toBe(200);
   });
 

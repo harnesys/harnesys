@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import type { EmbeddingModelRef, EmbeddingsPort } from '../../../domain/knowledge/embeddings.ts';
 import { encodeEmbedding } from '../../knowledge/embedding-vec.ts';
-import { CREATE_AGENT_MEMORY_SQL } from '../../org-sqlite/org-sql.ts';
+import { CREATE_AGENT_MEMORY_SQL, CREATE_MEMORY_PROMOTIONS_SQL } from '../../org-sqlite/org-sql.ts';
 import type { PersistenceProvider } from '../../persistence/persistence-provider.ts';
 import { inMemorySqliteProvider } from '../../persistence/sqlite/persistence-session.fixture.ts';
 import { OrgSemanticPort } from './org-semantic.port.ts';
@@ -86,6 +86,7 @@ export class FakeEmbeddings implements EmbeddingsPort {
 export function setupSemanticPort(embeddings?: EmbeddingsPort) {
   const sqlite = new Database(':memory:');
   sqlite.exec(CREATE_AGENT_MEMORY_SQL);
+  sqlite.exec(CREATE_MEMORY_PROMOTIONS_SQL);
   const provider = inMemorySqliteProvider(sqlite);
   return { port: new OrgSemanticPort(provider, embeddings), provider, close: () => sqlite.close() };
 }

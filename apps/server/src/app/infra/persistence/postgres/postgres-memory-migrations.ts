@@ -145,6 +145,25 @@ const ORG_MEMORY_RETRIEVALS_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_MEMORY_PROMOTED_MIGRATION: PostgresMigration = {
+  version: '0095_memory_facts_promoted',
+  statements: [`ALTER TABLE memory_facts ADD COLUMN IF NOT EXISTS promoted_at text`],
+};
+
+const ORG_MEMORY_PROMOTED_BACKFILL_MIGRATION: PostgresMigration = {
+  version: '0096_memory_promoted_backfill',
+  statements: [
+    `UPDATE memory_facts
+        SET promoted_at = p.decided_at
+       FROM memory_promotions p
+      WHERE memory_facts.promoted_at IS NULL
+        AND p.org_id = memory_facts.org_id
+        AND p.agent_name = memory_facts.agent_name
+        AND p.fact_id = memory_facts.id
+        AND p.status = 'approved'`,
+  ],
+};
+
 export const ORG_MEMORY_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MEMORY_CORE_MIGRATION,
   ORG_MEMORY_REFLECTION_MIGRATION,
@@ -152,4 +171,6 @@ export const ORG_MEMORY_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MEMORY_SETTINGS_MIGRATION,
   ORG_MEMORY_ARCHIVE_MIGRATION,
   ORG_MEMORY_RETRIEVALS_MIGRATION,
+  ORG_MEMORY_PROMOTED_MIGRATION,
+  ORG_MEMORY_PROMOTED_BACKFILL_MIGRATION,
 ];

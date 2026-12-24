@@ -857,6 +857,7 @@ CREATE TABLE IF NOT EXISTS memory_facts (
   access_count INTEGER NOT NULL DEFAULT 0,
   superseded_by TEXT,
   archived_at TEXT,
+  promoted_at TEXT,
   embedding BLOB,
   embedding_model TEXT,
   embed_error TEXT

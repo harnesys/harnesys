@@ -26,6 +26,7 @@ export class InboxPromotions extends AgentPromotionStorePort {
   async setStatus(): Promise<boolean> {
     return true;
   }
+  async markFactPromoted(): Promise<void> {}
   async candidates(): Promise<PromotionCandidate[]> {
     return [];
   }

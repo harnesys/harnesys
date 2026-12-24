@@ -192,7 +192,7 @@ describe('memory pack notes', () => {
     expect(await lastNote(noProjection)(NOTE_CTX)).toEqual([]);
   });
 
-  test('long userText projects by query, short falls back to window', async () => {
+  test('non-empty userText projects by query, empty falls back to window', async () => {
     const windowCalls: { scopes?: string[] }[] = [];
     const queryCalls: { query: string; topK: number; halfLifeDays: number }[] = [];
     const semantic = semanticMemoryCapability.create({
@@ -209,11 +209,20 @@ describe('memory pack notes', () => {
     expect(queryCalls).toEqual([{ query: long, topK: 8, halfLifeDays: 30 }]);
     expect(windowCalls).toEqual([]);
 
-    expect(await projection({ ...NOTE_CTX, runId: 'run-2', userText: 'Продолжай' })).toEqual([
+    expect(await projection({ ...NOTE_CTX, runId: 'run-2', userText: 'давай' })).toEqual([
+      { tag: 'memory-semantic', text: 'matched fact' },
+    ]);
+    expect(queryCalls).toEqual([
+      { query: long, topK: 8, halfLifeDays: 30 },
+      { query: 'давай', topK: 8, halfLifeDays: 30 },
+    ]);
+    expect(windowCalls).toEqual([]);
+
+    expect(await projection({ ...NOTE_CTX, runId: 'run-3', userText: '' })).toEqual([
       { tag: 'memory-semantic', text: 'matched fact' },
     ]);
     expect(windowCalls).toEqual([{ scopes: ['session', 'long'] }]);
-    expect(queryCalls).toHaveLength(1);
+    expect(queryCalls).toHaveLength(2);
   });
 
   test('projection is cached per run', async () => {

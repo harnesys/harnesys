@@ -277,7 +277,10 @@ export class OrgSemanticPort implements SemanticMemoryPort {
       .where((eb) => visibilityOf(eb, scopeId));
     return includeInactive
       ? base
-      : base.where('archived_at', 'is', null).where('superseded_by', 'is', null);
+      : base
+          .where('archived_at', 'is', null)
+          .where('superseded_by', 'is', null)
+          .where('promoted_at', 'is', null);
   }
 
   private async countVisibleFacts(

@@ -1,5 +1,5 @@
 export interface PromotionBlock {
-  id: string;
+  id?: string;
   date: string;
   text: string;
 }
@@ -7,14 +7,17 @@ export interface PromotionBlock {
 export const PROMOTION_MARKER = '<!-- memory:promotion ';
 
 export function promotionEntryOf(block: PromotionBlock): string {
-  return `${PROMOTION_MARKER}${block.id} ${block.date} -->\n- ${block.text}`;
+  return `- [${block.date}] ${block.text}`;
 }
 
 export function appendPromotionBlock(instructions: string, block: PromotionBlock): string {
-  if (instructions.includes(`${PROMOTION_MARKER}${block.id} `)) {
+  const entry = promotionEntryOf(block);
+  if (instructions.includes(entry)) {
     return instructions;
   }
-  const entry = promotionEntryOf(block);
+  if (block.id !== undefined && instructions.includes(`${PROMOTION_MARKER}${block.id} `)) {
+    return instructions;
+  }
   if (instructions.length === 0) {
     return entry;
   }

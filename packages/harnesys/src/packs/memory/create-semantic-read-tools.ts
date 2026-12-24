@@ -1,16 +1,56 @@
 import { DEFAULT_MEMORY_POLICY, type MemoryPolicy } from '@harnesys/contracts';
-import type { MemoryScopeId, SemanticMemoryPort } from '../../ports/memory.ts';
+import type { MemoryScopeId, SemanticMemoryPort, SemanticScope } from '../../ports/memory.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { decorate, refOf, targetOf } from './semantic-tool-helpers.ts';
 import type { MemoryGetInput, MemoryListInput, MemorySearchInput } from './semantic-tool-inputs.ts';
 import { memorySummaryOf } from './summary.ts';
 
 const EMPTY_SEARCH_HINT = 'no relevant memories; try different words';
+const PROMOTED_SEARCH_HINT =
+  'matching memory was promoted into agent instructions; check the instructions instead';
 
 export interface SemanticReadToolsParams {
   port: SemanticMemoryPort;
   resolveScope: () => MemoryScopeId;
   policy?: MemoryPolicy;
+}
+
+function queryTermsOf(query: string): string[] {
+  return query
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((term) => term.length >= 2);
+}
+
+async function promotedHintOf(
+  port: SemanticMemoryPort,
+  scopeId: MemoryScopeId,
+  scope: SemanticScope | undefined,
+  query: string,
+): Promise<string | undefined> {
+  const records = await port.list(scopeId, {
+    includeArchived: true,
+    ...(scope === undefined ? {} : { scope }),
+  });
+  const promoted = records.filter(
+    (record) =>
+      record.promotedAt !== null &&
+      record.promotedAt !== undefined &&
+      record.archivedAt == null &&
+      record.supersededBy == null,
+  );
+  if (promoted.length === 0) {
+    return undefined;
+  }
+  const terms = queryTermsOf(query);
+  const matched = promoted.filter((record) => {
+    const haystack = `${record.key ?? ''}\n${record.text}`.toLowerCase();
+    return terms.some((term) => haystack.includes(term));
+  });
+  if (matched.length > 0) {
+    return PROMOTED_SEARCH_HINT;
+  }
+  return undefined;
 }
 
 function policyNumber(value: unknown, fallback: number): number {
@@ -27,7 +67,7 @@ export function createSemanticReadTools(params: SemanticReadToolsParams): ToolDe
     tool('memory_list', {
       group: 'memory',
       description:
-        'List curated semantic memory facts for this agent scope. compact returns curation rows only (id, key, size, updatedAt, accessCount, embedding state, first line) instead of full texts — prefer it for hygiene work. Archived and superseded facts are hidden unless includeArchived is true.',
+        'List curated semantic memory facts for this agent scope. compact returns curation rows only (id, key, size, updatedAt, accessCount, embedding state, first line) instead of full texts — prefer it for hygiene work. Archived, superseded, and promoted facts are hidden unless includeArchived is true.',
       input: {
         type: 'object',
         properties: {
@@ -59,6 +99,7 @@ export function createSemanticReadTools(params: SemanticReadToolsParams): ToolDe
       group: 'memory',
       description:
         'Search curated semantic memory by query and return the best matching facts as compact rows (id, key, size, updatedAt, accessCount, embedding state, first line). ' +
+        'Promoted facts are hidden because they already live in agent instructions; when a search misses and the query matches a promoted fact, the hint points to it instead of retrying. ' +
         'Use memory_get with the returned key or id when you need the full text. Vector search is used when an embedding model is configured; otherwise ranking falls back to lexical match plus recency and access count.',
       input: {
         type: 'object',
@@ -126,7 +167,8 @@ export function createSemanticReadTools(params: SemanticReadToolsParams): ToolDe
           DEFAULT_MEMORY_POLICY.searchEmptyHint,
         );
         if (results.length === 0 && emptyHint) {
-          return { query, count: 0, results, hint: EMPTY_SEARCH_HINT };
+          const promotedHint = await promotedHintOf(port, resolveScope(), parsed.scope, query);
+          return { query, count: 0, results, hint: promotedHint ?? EMPTY_SEARCH_HINT };
         }
         return { query, count: results.length, results };
       },

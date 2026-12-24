@@ -335,6 +335,8 @@ describe('0045_assignments migration', () => {
         { version: '0092_workflow_steps_pending_idempotency' },
         { version: '0093_sidebar_archive' },
         { version: '0094_prompts' },
+        { version: '0095_memory_facts_promoted' },
+        { version: '0096_memory_promoted_backfill' },
       ]);
 
       const backupsAfterFirst = backups();

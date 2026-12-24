@@ -48,6 +48,7 @@ export {
   updateAgentCapabilities,
   updateAgentGraph,
   updateAgentGraphTrace,
+  updateAgentInstructions,
 } from './model/update-agent';
 export { AgentContextFields } from './ui/agent-context-fields';
 export { AgentEffortField, AgentGenerationFields } from './ui/agent-generation-fields';

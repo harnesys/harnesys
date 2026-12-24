@@ -29,6 +29,9 @@ export function toMemoryRecord(row: Selectable<MemoryFactsTable>): MemoryRecord 
     accessCount: row.access_count,
     lastAccessedAt: row.last_accessed_at,
     importance: row.importance,
+    ...(row.promoted_at === null || row.promoted_at === undefined
+      ? {}
+      : { promotedAt: row.promoted_at }),
     archivedAt: row.archived_at,
     supersededBy: row.superseded_by,
     embeddingModel,

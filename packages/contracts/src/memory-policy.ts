@@ -68,7 +68,7 @@ export const DEFAULT_MEMORY_POLICY = {
   projectBudgetTokens: 800,
   pinBudgetTokens: 1500,
   relevanceTopK: 8,
-  relevanceMinChars: 24,
+  relevanceMinChars: 1,
   factClipChars: 200,
   projectMinScore: 0,
   projectTopRatio: 0,

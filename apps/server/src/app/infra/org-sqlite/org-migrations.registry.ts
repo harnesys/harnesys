@@ -74,6 +74,12 @@ import {
   ISSUE_VERDICT_MIGRATION_VERSION,
 } from './org-migrations.issue-verdict.ts';
 import {
+  applyMemoryPromotedBackfill,
+  applyMemoryPromotedMigration,
+  MEMORY_PROMOTED_BACKFILL_VERSION,
+  MEMORY_PROMOTED_MIGRATION_VERSION,
+} from './org-migrations.memory-promoted.ts';
+import {
   applyModelConcurrencyMigration,
   MODEL_CONCURRENCY_MIGRATION_VERSION,
 } from './org-migrations.model-concurrency.ts';
@@ -333,6 +339,8 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: PROMPTS_MIGRATION_VERSION,
     run: applyPromptsMigration,
   },
+  { version: MEMORY_PROMOTED_MIGRATION_VERSION, run: applyMemoryPromotedMigration },
+  { version: MEMORY_PROMOTED_BACKFILL_VERSION, run: applyMemoryPromotedBackfill },
 ];
 
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(

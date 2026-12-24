@@ -104,7 +104,14 @@ export abstract class AgentPromotionStorePort {
     status: PromotionDecision,
     decidedAt: string,
     decidedBy: string,
+    instructionBlock?: string,
   ): Promise<boolean>;
+  abstract markFactPromoted(
+    orgId: string,
+    agentName: string,
+    factId: string,
+    promotedAt: string,
+  ): Promise<void>;
   abstract candidates(
     orgId: string,
     agentName: string,

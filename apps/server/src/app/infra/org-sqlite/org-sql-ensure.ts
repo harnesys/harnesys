@@ -123,6 +123,7 @@ import {
   migrateAgentMemoryArchiveColumn,
   migrateAgentMemoryConsolidationColumns,
   migrateAgentMemoryEmbeddingColumns,
+  migrateAgentMemoryPromotedColumn,
   migrateMemoryTraceFactIndex,
   migrateMemoryTracesInstructionsColumn,
 } from './org-sql-memory.ts';
@@ -157,6 +158,7 @@ export {
   migrateAgentMemoryArchiveColumn,
   migrateAgentMemoryConsolidationColumns,
   migrateAgentMemoryEmbeddingColumns,
+  migrateAgentMemoryPromotedColumn,
   migrateMemoryTracesInstructionsColumn,
 } from './org-sql-memory.ts';
 export { migrateOrgMemorySettingsModelColumns, migrateOrgMemorySettingsTriageRubricColumn };
@@ -289,6 +291,7 @@ export function ensureOrgSchema(
     migrateAgentMemoryConsolidationColumns(exec, all);
     migrateAgentMemoryEmbeddingColumns(exec, all);
     migrateAgentMemoryArchiveColumn(exec, all);
+    migrateAgentMemoryPromotedColumn(exec, all);
     migrateMemoryTracesInstructionsColumn(exec, all);
     migrateMemoryTraceFactIndex(exec);
   }

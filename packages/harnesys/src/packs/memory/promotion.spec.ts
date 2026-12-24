@@ -8,9 +8,8 @@ describe('appendPromotionBlock', () => {
       date: '2026-10-24',
       text: 'Prefers concise answers.',
     });
-    expect(result).toBe(
-      'Existing instructions.\n\n<!-- memory:promotion p-1 2026-10-24 -->\n- Prefers concise answers.',
-    );
+    expect(result).toBe('Existing instructions.\n\n- [2026-10-24] Prefers concise answers.');
+    expect(result).not.toContain('p-1');
   });
 
   test('is idempotent for the same promotion id', () => {

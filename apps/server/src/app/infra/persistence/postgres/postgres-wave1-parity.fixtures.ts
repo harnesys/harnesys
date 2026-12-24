@@ -43,6 +43,8 @@ export const WAVE1_VERSIONS = [
   '0092_workflow_steps_pending_idempotency',
   '0093_sidebar_archive',
   '0094_prompts',
+  '0095_memory_facts_promoted',
+  '0096_memory_promoted_backfill',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {

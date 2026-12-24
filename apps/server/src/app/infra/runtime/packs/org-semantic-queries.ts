@@ -28,6 +28,28 @@ import { FACT_SCAN_LIMIT, idOrder, toMemoryRecord } from './org-semantic-rows.ts
 
 type Reader = OrgExecutor;
 
+async function targetRowWithPromotionFallback(
+  reader: OrgExecutor,
+  scopeId: MemoryScopeId,
+  target: SemanticTarget,
+): Promise<MemoryFactRow | null> {
+  const row = await targetRowOf(reader, scopeId, target);
+  if (row !== null || target.id === undefined || target.id === '') {
+    return row;
+  }
+  const promotion = await reader
+    .selectFrom('memory_promotions')
+    .select('fact_id')
+    .where('org_id', '=', scopeId.orgId)
+    .where('agent_name', '=', scopeId.agentName)
+    .where('id', '=', target.id)
+    .executeTakeFirst();
+  if (promotion === undefined) {
+    return null;
+  }
+  return await targetRowOf(reader, scopeId, { id: promotion.fact_id });
+}
+
 export async function getFactRecord(
   provider: PersistenceProvider,
   scopeId: MemoryScopeId,
@@ -36,7 +58,11 @@ export async function getFactRecord(
 ): Promise<MemoryRecord | null> {
   if (options.touchAccess !== true && options.retrievalLog !== true) {
     const session = await provider.openOrg(scopeId.orgId);
-    const row = await targetRowOf(kyselyExecutorFor(scopeId.orgId, session), scopeId, target);
+    const row = await targetRowWithPromotionFallback(
+      kyselyExecutorFor(scopeId.orgId, session),
+      scopeId,
+      target,
+    );
     return row === null ? null : toMemoryRecord(row);
   }
   return await orgTransactions().runInTransaction(
@@ -44,7 +70,11 @@ export async function getFactRecord(
     async () => {
       const session = await provider.openOrg(scopeId.orgId);
       const executor = writeExecutorFor(scopeId.orgId);
-      const row = await targetRowOf(kyselyExecutorFor(scopeId.orgId, session), scopeId, target);
+      const row = await targetRowWithPromotionFallback(
+        kyselyExecutorFor(scopeId.orgId, session),
+        scopeId,
+        target,
+      );
       if (row === null) {
         return null;
       }
@@ -200,7 +230,8 @@ export async function searchFacts(
         .where('agent_name', '=', scopeId.agentName)
         .where((eb) => visibilityOf(eb, scopeId))
         .where('archived_at', 'is', null)
-        .where('superseded_by', 'is', null);
+        .where('superseded_by', 'is', null)
+        .where('promoted_at', 'is', null);
       const query = input.scope === undefined ? base : base.where('scope', '=', input.scope);
       const rows = await query
         .orderBy('updated_at', 'desc')

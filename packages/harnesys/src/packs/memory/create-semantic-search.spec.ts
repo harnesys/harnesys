@@ -144,6 +144,48 @@ describe('memory_search thresholds and output', () => {
     expect(withoutHint).not.toHaveProperty('hint');
   });
 
+  test('empty search hints when promoted facts match, and list flags them', async () => {
+    const port = new FakeSearchPort();
+    port.hideSearchResults = true;
+    port.records = [
+      {
+        id: 'fact-promoted',
+        scope: 'long',
+        key: 'deploy-topic',
+        text: 'kubernetes deploys on Tuesdays',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z',
+        source: 'agent',
+        promotedAt: '2026-12-01T00:00:00.000Z',
+      },
+    ];
+    const result = (await pick(searchTools(port), 'memory_search').execute(
+      { query: 'kubernetes' },
+      CTX,
+    )) as { query: string; count: number; results: unknown[]; hint?: string };
+    expect(result).toEqual({
+      query: 'kubernetes',
+      count: 0,
+      results: [],
+      hint: 'matching memory was promoted into agent instructions; check the instructions instead',
+    });
+    const unrelated = (await pick(searchTools(port), 'memory_search').execute(
+      { query: 'борщ' },
+      CTX,
+    )) as { query: string; count: number; results: unknown[]; hint?: string };
+    expect(unrelated).toEqual({
+      query: 'борщ',
+      count: 0,
+      results: [],
+      hint: 'no relevant memories; try different words',
+    });
+    const listed = (await pick(searchTools(port), 'memory_list').execute(
+      { compact: true, includeArchived: true },
+      CTX,
+    )) as Array<{ id: string; promoted?: true }>;
+    expect(listed).toEqual([expect.objectContaining({ id: 'fact-promoted', promoted: true })]);
+  });
+
   test('access touch flags follow policy for search and get', async () => {
     const port = new FakeSearchPort();
     port.records = recordsOf(1);

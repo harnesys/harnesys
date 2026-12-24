@@ -11,6 +11,7 @@ sqlite.exec(`
     org_id TEXT NOT NULL,
     agent_name TEXT NOT NULL,
     text TEXT NOT NULL DEFAULT '',
+    promoted_at TEXT,
     embedding BLOB,
     embedding_model TEXT,
     embed_error TEXT,

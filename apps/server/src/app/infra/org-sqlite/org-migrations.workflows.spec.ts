@@ -61,7 +61,7 @@ function seedRun(sqlite: Database, runId = 'run-1'): void {
 describe('0091_workflows', () => {
   test('is the last SQLite migration version', () => {
     expect(WORKFLOWS_MIGRATION_VERSION).toBe('0091_workflows');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0094_prompts');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0096_memory_promoted_backfill');
   });
 
   test('creates all workflow tables, columns and indexes idempotently', () => {

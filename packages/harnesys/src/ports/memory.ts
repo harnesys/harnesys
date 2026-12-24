@@ -35,6 +35,7 @@ export interface MemoryRecord {
   threadId?: string;
   accessCount?: number;
   lastAccessedAt?: string | null;
+  promotedAt?: string | null;
   archivedAt?: string | null;
   supersededBy?: string | null;
   embeddingModel?: string | null;
@@ -74,6 +75,7 @@ export interface MemorySummary {
   source: MemoryRecordSource;
   embedding: MemoryEmbeddingState;
   firstLine: string;
+  promoted?: true;
   archivedAt?: string;
   supersededBy?: string;
   score?: number;

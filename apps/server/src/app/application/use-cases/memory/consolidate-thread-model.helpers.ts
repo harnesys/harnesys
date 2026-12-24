@@ -91,6 +91,39 @@ function compactEvent(event: SessionEvent): Array<Record<string, unknown>> {
   return [];
 }
 
+const TOOL_METADATA_KEYS = new Set(['author', 'displayName']);
+
+function stripToolMetadata(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripToolMetadata);
+  }
+  if (value === null || typeof value !== 'object') {
+    return value;
+  }
+  const result: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    if (TOOL_METADATA_KEYS.has(key)) {
+      continue;
+    }
+    result[key] = stripToolMetadata(entry);
+  }
+  return result;
+}
+
+function compactToolOutput(output: unknown): string {
+  const serialized = serializeToolOutput(output);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(serialized);
+  } catch {
+    return serialized;
+  }
+  if (parsed === null || typeof parsed !== 'object') {
+    return serialized;
+  }
+  return JSON.stringify(stripToolMetadata(parsed), null, 2);
+}
+
 function compactToolEvent(
   event: Extract<SessionEvent, { type: 'tool' }>,
 ): Array<Record<string, unknown>> {
@@ -102,7 +135,7 @@ function compactToolEvent(
       type: 'tool',
       name: event.name,
       ...(event.input === undefined ? {} : { input: event.input }),
-      ...(event.output === undefined ? {} : { output: clip(serializeToolOutput(event.output)) }),
+      ...(event.output === undefined ? {} : { output: clip(compactToolOutput(event.output)) }),
     },
   ];
 }

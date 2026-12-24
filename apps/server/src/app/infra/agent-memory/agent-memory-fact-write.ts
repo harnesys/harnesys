@@ -116,6 +116,7 @@ async function upsertFact(
         updated_at: now,
         archived_at: null,
         superseded_by: null,
+        promoted_at: null,
       })
       .where('id', '=', factId)
       .where('org_id', '=', orgId)
@@ -138,6 +139,7 @@ async function upsertFact(
         last_accessed_at: null,
         superseded_by: null,
         archived_at: null,
+        promoted_at: null,
         embedding: null,
         embedding_model: null,
         embed_error: null,

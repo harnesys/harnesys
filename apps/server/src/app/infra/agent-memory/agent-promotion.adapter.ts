@@ -14,6 +14,7 @@ import {
   decidePromotion,
   deletePendingPromotionByFact,
   insertPromotionPending,
+  markFactPromoted,
   type OrgExecutor,
   pendingPromotionSummary,
   pendingPromotions,
@@ -69,9 +70,28 @@ export class AgentPromotionAdapter extends AgentPromotionStorePort {
     status: PromotionDecision,
     decidedAt: string,
     decidedBy: string,
+    instructionBlock?: string,
   ): Promise<boolean> {
     return this.transactions.runInTransaction(orgId, () =>
-      decidePromotion(this.writerOf(orgId), { orgId, id, status, decidedAt, decidedBy }),
+      decidePromotion(this.writerOf(orgId), {
+        orgId,
+        id,
+        status,
+        decidedAt,
+        decidedBy,
+        ...(instructionBlock === undefined ? {} : { instructionBlock }),
+      }),
+    );
+  }
+
+  markFactPromoted(
+    orgId: string,
+    agentName: string,
+    factId: string,
+    promotedAt: string,
+  ): Promise<void> {
+    return this.transactions.runInTransaction(orgId, () =>
+      markFactPromoted(this.writerOf(orgId), orgId, agentName, factId, promotedAt),
     );
   }
 

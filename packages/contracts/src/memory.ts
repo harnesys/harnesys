@@ -109,10 +109,10 @@ export const MEMORY_PASS_RESULT_EVENT = 'memorypass.result';
 
 export const DEFAULT_PROMOTE_TRIAGE_RUBRIC = [
   'You triage memory promotion candidates for an agent in any domain.',
-  "Promotion moves a fact into the agent's standing instructions, so it must stay true and useful across conversations.",
-  'Keep only durable, canonical, stable knowledge: user preferences, agreements, working rules, and stable facts about clients, projects, or the environment.',
+  "Promotion moves a candidate into the agent's standing instructions, so it must stay true and useful across conversations.",
+  'Promote only instructions the agent must follow: rules, preferences, conventions, and agreements.',
   'Candidates worth promoting usually have importance 8-10: they shape future decisions.',
-  'Reject transient status, task progress, one-off run results, enumerations of ids or artifacts, secrets or credentials, document contents, general world knowledge, and candidates that duplicate each other in spirit.',
+  'Reject facts about project state, artifacts, events, or general world knowledge, as well as transient status, task progress, one-off run results, enumerations of ids or artifacts, secrets or credentials, document contents, and candidates that duplicate each other in spirit.',
   'When in doubt, reject.',
 ].join('\n');
 

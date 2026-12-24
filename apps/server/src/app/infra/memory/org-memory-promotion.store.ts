@@ -147,6 +147,7 @@ export interface PromotionDecisionInput {
   status: PromotionDecision;
   decidedAt: string;
   decidedBy: string;
+  instructionBlock?: string | null;
 }
 
 export async function decidePromotion(
@@ -155,12 +156,35 @@ export async function decidePromotion(
 ): Promise<boolean> {
   const result = await executor
     .updateTable('memory_promotions')
-    .set({ status: input.status, decided_at: input.decidedAt, decided_by: input.decidedBy })
+    .set({
+      status: input.status,
+      decided_at: input.decidedAt,
+      decided_by: input.decidedBy,
+      ...(input.instructionBlock === undefined
+        ? {}
+        : { instruction_block: input.instructionBlock }),
+    })
     .where('org_id', '=', input.orgId)
     .where('id', '=', input.id)
     .where('status', '=', 'pending')
     .executeTakeFirst();
   return Number(result.numUpdatedRows) > 0;
+}
+
+export async function markFactPromoted(
+  executor: OrgExecutor,
+  orgId: string,
+  agentName: string,
+  factId: string,
+  promotedAt: string,
+): Promise<void> {
+  await executor
+    .updateTable('memory_facts')
+    .set({ promoted_at: promotedAt })
+    .where('id', '=', factId)
+    .where('org_id', '=', orgId)
+    .where('agent_name', '=', agentName)
+    .execute();
 }
 
 export async function appendPromotionInstructionBlock(

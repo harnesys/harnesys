@@ -59,6 +59,15 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
   }));
 }
 
+export async function updateAgentInstructions(
+  orgId: string,
+  agentId: string,
+  instructions: string,
+) {
+  const record = await updateAgentInOrg(orgId, agentId, { instructions });
+  useAgentStore.getState().upsert(toClientAgentFromPublic(record));
+}
+
 export async function updateAgentGraphTrace(orgId: string, agentId: string, enabled: boolean) {
   const existing = await getOrgAgent(orgId, agentId);
   const config = { ...(existing.config ?? {}) };

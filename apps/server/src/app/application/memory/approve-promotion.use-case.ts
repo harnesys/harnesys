@@ -36,23 +36,26 @@ export class ApprovePromotionUseCase {
   async execute(request: PromotionDecisionRequest): Promise<PromotionDecisionResult> {
     const agent = await requireAgent(this.agents, request.orgId, request.agentId);
     const record = await this.pendingRecordOf(request, agent.name);
+    const now = new Date().toISOString();
     const block = promotionEntryOf({
       id: record.id,
-      date: new Date().toISOString().slice(0, 10),
+      date: now.slice(0, 10),
       text: record.text,
     });
     const decided = await this.promotions.setStatus(
       request.orgId,
       record.id,
       'approved',
-      new Date().toISOString(),
+      now,
       'user',
+      block,
     );
     if (!decided) {
       throw new EntityNotFoundException('Memory promotion not found or already decided', {
         promotionId: request.promotionId,
       });
     }
+    await this.promotions.markFactPromoted(request.orgId, agent.name, record.factId, now);
     await this.promotions.appendInstructionBlock(request.orgId, agent.name, block);
     return { id: record.id, status: 'approved' };
   }

@@ -96,6 +96,16 @@ export function migrateAgentMemoryEmbeddingColumns(
   }
 }
 
+export function migrateAgentMemoryPromotedColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(memory_facts)').map((col) => col.name));
+  if (!present.has('promoted_at')) {
+    exec('ALTER TABLE memory_facts ADD COLUMN promoted_at TEXT');
+  }
+}
+
 export function migrateAgentMemoryArchiveColumn(
   exec: (sql: string) => void,
   all: (sql: string) => ColumnInfo[],

@@ -22,8 +22,10 @@ import {
 } from '../persistence/transaction/org-transaction.fixture.ts';
 import {
   appendPromotionInstructionBlock,
+  decidePromotion,
   deletePendingPromotionByFact,
   insertPromotionPending,
+  markFactPromoted,
   pendingPromotions,
   promotionCandidates,
 } from './org-memory-promotion.store.ts';
@@ -177,6 +179,39 @@ describe('memory promotions', () => {
     expect(pending[0]?.id).toBe('promo-1');
     expect(pending[0]?.factId).toBe('fact-1');
     expect(pending[0]?.text).toBe('Ships deploys on Tuesdays.');
+  });
+
+  test('decidePromotion stores the instruction block and markFactPromoted stamps the fact', async () => {
+    await insertPending(session, 'promo-1', 'fact-1', '2026-10-24T01:00:00.000Z');
+    const block = promotionEntryOf({
+      id: 'promo-1',
+      date: '2026-10-24',
+      text: 'Ships deploys on Tuesdays.',
+    });
+    expect(
+      await decidePromotion(session.kysely, {
+        orgId: ORG_ID,
+        id: 'promo-1',
+        status: 'approved',
+        decidedAt: STAMP,
+        decidedBy: 'user',
+        instructionBlock: block,
+      }),
+    ).toBe(true);
+    const promotion = await session.kysely
+      .selectFrom('memory_promotions')
+      .select(['status', 'instruction_block'])
+      .where('id', '=', 'promo-1')
+      .executeTakeFirstOrThrow();
+    expect(promotion).toEqual({ status: 'approved', instruction_block: block });
+
+    await markFactPromoted(session.kysely, ORG_ID, AGENT_NAME, 'fact-1', STAMP);
+    const fact = await session.kysely
+      .selectFrom('memory_facts')
+      .select('promoted_at')
+      .where('id', '=', 'fact-1')
+      .executeTakeFirstOrThrow();
+    expect(fact.promoted_at).toBe(STAMP);
   });
 
   test('deletePendingByFact removes only that fact pending rows', async () => {

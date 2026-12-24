@@ -13,6 +13,7 @@ sqlite.exec(`
     text TEXT NOT NULL,
     importance INTEGER NOT NULL DEFAULT 5,
     updated_at TEXT NOT NULL,
+    promoted_at TEXT,
     embedding BLOB,
     embedding_model TEXT,
     embed_error TEXT,

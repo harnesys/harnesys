@@ -100,13 +100,14 @@ export async function writeFactRow(
           updated_at: now,
           archived_at: null,
           superseded_by: null,
+          promoted_at: null,
         })
         .where('id', '=', existing.id)
         .where('org_id', '=', scopeId.orgId)
         .execute();
       const embedding = await applyEmbedding(scopeId, existing.id, preparedEmbedding);
       return {
-        ...toMemoryRecord(existing),
+        ...toMemoryRecord({ ...existing, promoted_at: null }),
         text: input.text,
         source: input.source,
         threadId: threadId ?? undefined,
@@ -137,6 +138,7 @@ export async function writeFactRow(
       last_accessed_at: null,
       superseded_by: null,
       archived_at: null,
+      promoted_at: null,
       embedding: null,
       embedding_model: null,
       embed_error: null,
