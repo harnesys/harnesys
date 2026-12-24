@@ -24,7 +24,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/shared
 import { SidebarTrigger } from '@/shared/ui/sidebar';
 import { ideDrag, setIdeDrag, takeIdeDrag } from '../model/ide-dnd';
 import { GroupMenuItems } from './group-menu-items';
-import { TabIcon, useTabLabel } from './tab-meta';
+import { TabActivityDot, TabIcon, useTabLabel } from './tab-meta';
 import { useTabFlip } from './use-tab-flip';
 
 export function IdeGroupTabs({
@@ -288,6 +288,7 @@ function IdeTabView({
             >
               <span className="size-[18px] shrink-0" />
               {tab.kind === 'file' && tab.dirty ? <span className="size-1.5 shrink-0" /> : null}
+              <TabActivityDot tab={tab} />
               <span className="leading-3">{label}</span>
             </span>
             <button
@@ -305,6 +306,7 @@ function IdeTabView({
               {tab.kind === 'file' && tab.dirty ? (
                 <span className="size-1.5 shrink-0 rounded-full bg-live" title="Unsaved" />
               ) : null}
+              <TabActivityDot tab={tab} />
               <span className="min-w-0 flex-1 truncate leading-3">{label}</span>
             </button>
             <button

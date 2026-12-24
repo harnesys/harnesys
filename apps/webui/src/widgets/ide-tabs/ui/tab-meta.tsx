@@ -35,12 +35,7 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
     return <FileTypeIcon name={tab.path} size="xs" className="opacity-70" />;
   }
   if (tab.kind === 'thread' && tab.threadId) {
-    return (
-      <>
-        <ThreadTabIcon threadId={tab.threadId} />
-        <ThreadRunningDot threadId={tab.threadId} />
-      </>
-    );
+    return <ThreadTabIcon threadId={tab.threadId} />;
   }
   if (tab.kind === 'spawn') {
     return <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />;
@@ -58,12 +53,7 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
     return <FlaskConicalIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   if (tab.kind === 'workflow' && tab.workflowId) {
-    return (
-      <>
-        <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />
-        <WorkflowTabRunningDot workflowId={tab.workflowId} />
-      </>
-    );
+    return <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   if (tab.kind === 'workflows') {
     return <WorkflowIcon className="size-3.5 shrink-0 opacity-70" />;
@@ -78,6 +68,15 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
     return <HistoryIcon className="size-3.5 shrink-0 opacity-70" />;
   }
   return <FileIcon className="size-3.5 shrink-0 opacity-70" />;
+}
+export function TabActivityDot({ tab }: { tab: IdeTab }) {
+  if (tab.kind === 'thread' && tab.threadId) {
+    return <ThreadRunningDot threadId={tab.threadId} />;
+  }
+  if (tab.kind === 'workflow' && tab.workflowId) {
+    return <WorkflowTabRunningDot workflowId={tab.workflowId} />;
+  }
+  return null;
 }
 function BoardTabIcon({ boardId }: { boardId: string }) {
   const board = useIssueBoardStore((state) => (boardId ? state.boardById(boardId) : undefined));
