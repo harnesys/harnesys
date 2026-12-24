@@ -600,6 +600,14 @@ describe('executeSpawn child result collection', () => {
     const reports = await settled(1);
     expect(reports[0]?.error?.code).toBe('budget_exceeded');
     expect(reports[0]?.output).toMatchObject(report);
+    expect(reports[0]?.budget).toEqual({
+      kind: 'steps',
+      limit: 6,
+      used: 7,
+      closingStep: true,
+    });
+    expect(reports[0]?.usage).toEqual({ steps: 7, tokens: 1200 });
+    expect(reports[0]?.quota).toEqual({ maxSteps: 6, maxTokens: 2000 });
   });
 
   test('keeps the budget failure visible when the child composed no report', async () => {

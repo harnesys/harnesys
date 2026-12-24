@@ -48,6 +48,18 @@ export interface BackgroundToolStatus {
   output?: unknown;
   error?: { code: string; message: string };
   blocked?: Array<{ tool: string; reason: string }>;
+  budget?: {
+    kind: 'steps' | 'tokens' | 'deadline';
+    limit: number;
+    used: number;
+    closingStep: boolean;
+  };
+  quota?: {
+    maxSteps?: number;
+    maxTokens?: number;
+    deadlineMs?: number;
+  };
+  usage?: { steps: number; tokens: number };
   effects?: SpawnEffectsJournal;
   caps?: string[];
   toolUse?: SpawnToolUse;

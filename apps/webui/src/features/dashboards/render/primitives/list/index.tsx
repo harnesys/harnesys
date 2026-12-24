@@ -69,7 +69,7 @@ export function ListPrimitive({ props, emit }: PrimitiveComponentProps): ReactNo
             <button
               type="button"
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted/50',
+                'flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-foreground/[0.05]',
                 dismissible && 'pr-8',
               )}
               onClick={() => emit('itemClick', { row: entry.row, index: entry.index })}

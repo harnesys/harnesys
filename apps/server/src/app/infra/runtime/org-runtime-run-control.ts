@@ -1,6 +1,6 @@
 import type { Logger } from '@harnesys/brix';
 import { isMemoryUsagePurpose } from '@harnesys/contracts';
-import { BACKGROUND_AGENT_ORIGIN, threadEventText } from '@harnesys/studio-shared';
+import { BACKGROUND_AGENT_ORIGIN } from '@harnesys/studio-shared';
 import {
   type BackgroundSpawnHandle,
   type BackgroundToolStatus,
@@ -14,60 +14,19 @@ import {
 import type { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import type { OrgStoreScope } from './org-runtime.types.ts';
-import { blockedTextOf, capsTextOf, effectsTextOf } from './spawn-report-format.ts';
+import {
+  type BackgroundBudgetHit,
+  type BackgroundQuota,
+  type BackgroundUsage,
+  backgroundReportTextOf,
+} from './spawn-report-format.ts';
+
+export { backgroundReportTextOf } from './spawn-report-format.ts';
 
 const TAIL_EVENTS = 240;
 const TAIL_MAX_CHARS = 600;
 const TAIL_RUN_MAX_CHARS = 200;
-const REPORT_OUTPUT_MAX_CHARS = 4000;
 const NO_RUNNING_AGENT = 'no running background agent with this spawnId in this thread';
-
-function recordOf(value: unknown): Record<string, unknown> | null {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
-function assistantContentOf(rec: Record<string, unknown>): string | null {
-  if (rec.role !== undefined && rec.role !== 'assistant') {
-    return null;
-  }
-  const content = rec.content;
-  if (typeof content === 'string') {
-    return content;
-  }
-  if (!Array.isArray(content)) {
-    return null;
-  }
-  const parts: string[] = [];
-  for (const part of content) {
-    const row = recordOf(part);
-    if (row !== null && typeof row.text === 'string' && row.text) {
-      parts.push(row.text);
-    }
-  }
-  return parts.length > 0 ? parts.join('\n') : null;
-}
-
-function outputTextOf(output: unknown): string {
-  if (typeof output === 'string') {
-    return output;
-  }
-  if (output === null || output === undefined) {
-    return '';
-  }
-  const rec = recordOf(output);
-  const text = rec === null ? null : assistantContentOf(rec);
-  return text ?? safeJsonOf(output);
-}
-
-function safeJsonOf(output: unknown): string {
-  try {
-    return JSON.stringify(output);
-  } catch {
-    return String(output);
-  }
-}
 
 interface TailStep {
   kind: 'text' | 'reasoning' | 'marker';
@@ -149,6 +108,9 @@ function statusOfHandle(
     ...(handle.output !== undefined ? { output: handle.output } : {}),
     ...(handle.error !== undefined ? { error: handle.error } : {}),
     ...(handle.blocked !== undefined ? { blocked: handle.blocked } : {}),
+    ...(handle.budget !== undefined ? { budget: handle.budget } : {}),
+    ...(handle.quota !== undefined ? { quota: handle.quota } : {}),
+    ...(handle.usage !== undefined ? { usage: handle.usage } : {}),
     ...(handle.effects !== undefined ? { effects: handle.effects } : {}),
     ...(handle.caps !== undefined ? { caps: handle.caps } : {}),
     ...(handle.toolUse !== undefined ? { toolUse: handle.toolUse } : {}),
@@ -234,8 +196,12 @@ interface BackgroundReportEnqueueInput {
   output?: unknown;
   error?: { code: string; message: string };
   blocked?: Array<{ tool: string; reason: string }>;
+  budget?: BackgroundBudgetHit;
+  quota?: BackgroundQuota;
+  usage?: BackgroundUsage;
   effects?: SpawnEffectsJournal;
   caps?: string[];
+  toolUse?: { total: number; used: string[]; unused: string[] };
 }
 
 export interface BackgroundSpawnFailure {
@@ -302,49 +268,4 @@ export function createBackgroundReportFn(
 
 export function backgroundReportClientEventId(spawnId: string): string {
   return `bg-report:${spawnId}`;
-}
-
-export function backgroundReportTextOf(input: {
-  spawnId: string;
-  agentName?: string;
-  agentId: string;
-  output?: unknown;
-  error?: { code: string; message: string };
-  blocked?: Array<{ tool: string; reason: string }>;
-  effects?: SpawnEffectsJournal;
-  caps?: string[];
-}): string {
-  const base = {
-    kind: 'background' as const,
-    source: input.agentName ?? input.agentId,
-    code: input.spawnId,
-    at: new Date().toISOString(),
-  };
-  if (input.error !== undefined) {
-    const extras = [
-      blockedTextOf(input.blocked),
-      effectsTextOf(input.effects),
-      capsTextOf(input.caps),
-    ]
-      .filter((part): part is string => part !== null)
-      .join('\n\n');
-    if (input.error.code === 'spawn_aborted') {
-      return threadEventText({ ...base, status: 'stopped', body: extras });
-    }
-    const failure = `\`${input.error.code}\`: ${input.error.message}`;
-    return threadEventText({ ...base, status: 'failed', body: joinBodyParts(failure, extras) });
-  }
-  const text = outputTextOf(input.output);
-  const trimmed =
-    text.length > REPORT_OUTPUT_MAX_CHARS ? `${text.slice(0, REPORT_OUTPUT_MAX_CHARS)}...` : text;
-  return threadEventText({
-    ...base,
-    status: 'finished',
-    body: trimmed,
-    instructions: `Use \`agents_status\` with spawnId \`${input.spawnId}\` and \`output: true\` for the full output.`,
-  });
-}
-
-function joinBodyParts(...parts: string[]): string {
-  return parts.filter((part) => part.trim() !== '').join('\n\n');
 }

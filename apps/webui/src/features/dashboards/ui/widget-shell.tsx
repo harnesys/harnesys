@@ -14,7 +14,6 @@ import { useRef, useState } from 'react';
 import { downloadWidgetDoc, readWidgetDocFile } from '@/features/dashboards/model/widget-transfer';
 import { cn } from '@/shared/lib/utils';
 import { alert } from '@/shared/services/overlay';
-import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
@@ -84,12 +83,10 @@ export function WidgetShell({
     // real <button> root is invalid HTML; role=button keeps it accessible.
     // biome-ignore lint/a11y/useSemanticElements: nested buttons forbid a <button> root
     <div
-      className={cn(
-        'group/shell relative flex h-full flex-col overflow-hidden rounded-xl border bg-card',
-        draft && 'border-dashed',
-        highlighted && 'ring-1 ring-live/50',
-      )}
+      className={cn('dashboard-glass group/shell relative flex h-full flex-col overflow-hidden')}
       data-testid={`dashboard-widget-${widget.id}`}
+      data-draft={draft ? 'true' : 'false'}
+      data-highlighted={highlighted ? 'true' : 'false'}
       data-selected={selected ? 'true' : 'false'}
       role="button"
       tabIndex={0}
@@ -106,7 +103,7 @@ export function WidgetShell({
     >
       <div
         className={cn(
-          'dashboard-widget-drag-handle flex items-center gap-1.5 border-b bg-muted/40 px-2 py-1.5',
+          'dashboard-widget-drag-handle flex items-center gap-1.5 px-3 pt-2.5 pb-1',
           editMode ? 'cursor-grab touch-none select-none active:cursor-grabbing' : 'cursor-default',
         )}
       >
@@ -117,13 +114,24 @@ export function WidgetShell({
           )}
         />
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
-          {WidgetIcon ? <WidgetIcon className="size-3 shrink-0 text-muted-foreground" /> : null}
-          <span className="truncate font-medium text-xs">{widget.doc.title}</span>
+          {WidgetIcon ? (
+            <span
+              className={cn(
+                'flex size-5 shrink-0 items-center justify-center rounded-md bg-foreground/[0.06] text-muted-foreground transition-colors',
+                (highlighted || selected) && 'bg-live/12 text-live',
+              )}
+            >
+              <WidgetIcon className="size-3" />
+            </span>
+          ) : null}
+          <span className="truncate font-medium text-foreground/85 text-xs tracking-wide">
+            {widget.doc.title}
+          </span>
         </span>
         {draft ? (
-          <Badge variant="secondary" className="shrink-0">
+          <span className="shrink-0 rounded-full bg-live/12 px-2 py-0.5 font-medium text-[10px] text-live uppercase tracking-[0.14em]">
             Draft
-          </Badge>
+          </span>
         ) : null}
         {selected ? (
           <DropdownMenu>
@@ -225,7 +233,7 @@ export function WidgetShell({
           }}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-hidden p-2">{children}</div>
+      <div className="min-h-0 flex-1 overflow-hidden px-3 pt-1 pb-3">{children}</div>
       <ApproveWidgetDialog
         open={approveOpen}
         onOpenChange={setApproveOpen}

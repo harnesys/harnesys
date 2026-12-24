@@ -150,7 +150,7 @@ export function BoardCanvas({
   const emptyState =
     dashboard.widgets.length === 0 ? (
       <div className="flex h-full items-center justify-center p-6">
-        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed px-10 py-12 text-muted-foreground">
+        <div className="flex flex-col items-center gap-3 rounded-2xl border border-foreground/10 border-dashed bg-card/40 px-10 py-12 text-muted-foreground backdrop-blur-xl">
           <p className="text-sm">This dashboard is empty</p>
           <Button
             variant="outline"
@@ -165,11 +165,11 @@ export function BoardCanvas({
     ) : null;
 
   return (
-    <div ref={measureRef} className="flex min-h-0 flex-1 flex-col">
+    <div ref={measureRef} className="dashboard-board flex min-h-0 flex-1 flex-col">
       {emptyState}
       {dashboard.widgets.length > 0 && !stacked ? (
         <SlotGrid
-          className="min-h-0 flex-1 p-4"
+          className="z-10 min-h-0 flex-1 p-4"
           entries={layout}
           referenceWidth={referenceWidth}
           editable={editMode}

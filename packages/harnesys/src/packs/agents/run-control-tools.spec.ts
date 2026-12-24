@@ -117,6 +117,33 @@ describe('agents_status child detail', () => {
     expect(pollObservationsOf(withOutput)).toBeUndefined();
   });
 
+  test('settled child detail exposes budget, quota and usage', async () => {
+    const rows = [
+      statusRow({
+        spawnId: 'spn-4',
+        agentName: 'Dashboard Master',
+        status: 'failed',
+        idleMs: undefined,
+        error: {
+          code: 'budget_exceeded',
+          message: 'spawn child ended with status budget_exceeded',
+        },
+        budget: { kind: 'tokens', limit: 320000, used: 409634, closingStep: true },
+        quota: { maxSteps: 60, maxTokens: 320000, deadlineMs: 1200000 },
+        usage: { steps: 19, tokens: 409634 },
+      }),
+    ];
+    const out = await run({ spawnId: 'spn-4' }, rows);
+    expect(out.budget).toEqual({
+      kind: 'tokens',
+      limit: 320000,
+      used: 409634,
+      closingStep: true,
+    });
+    expect(out.quota).toEqual({ maxSteps: 60, maxTokens: 320000, deadlineMs: 1200000 });
+    expect(out.usage).toEqual({ steps: 19, tokens: 409634 });
+  });
+
   test('unknown spawnId lists the known ones and output without spawnId is rejected', async () => {
     const unknown = await run({ spawnId: 'spn-404' });
     expect(unknown.error).toContain('spn-404');

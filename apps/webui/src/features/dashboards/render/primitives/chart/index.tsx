@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { LineChartIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import type { MouseHandlerDataParam } from 'recharts';
 import {
   Area,
@@ -24,7 +24,14 @@ import { WidgetEmptyState } from '../states';
 
 export const ChartIcon: LucideIcon = LineChartIcon;
 
-const PALETTE = ['#6366f1', '#22c55e', '#f59e0b', '#ef4444', '#06b6d4', '#a855f7'];
+const PALETTE = [
+  'var(--chart-1)',
+  'var(--status-info)',
+  'var(--status-ok)',
+  'var(--status-warn)',
+  'var(--status-violet)',
+  'var(--chart-2)',
+];
 
 interface ChartSeries {
   key: string;
@@ -41,7 +48,7 @@ function stringList(value: unknown): string[] {
 }
 
 function colorOf(colors: string[], index: number): string {
-  return colors[index] ?? PALETTE[index % PALETTE.length] ?? '#6366f1';
+  return colors[index] ?? PALETTE[index % PALETTE.length] ?? 'var(--chart-1)';
 }
 
 function rowKeys(rows: ChartRow[], excluded: string): string[] {
@@ -82,6 +89,7 @@ function chartIndexOf(raw: number | string | null | undefined): number | undefin
 }
 
 export function ChartPrimitive({ props, emit }: PrimitiveComponentProps): ReactNode {
+  const gradientBase = `chart-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const rows = asRecordArray(props.data);
   if (rows.length === 0) {
     return <WidgetEmptyState message="No chart data" />;
@@ -126,6 +134,39 @@ export function ChartPrimitive({ props, emit }: PrimitiveComponentProps): ReactN
     return next;
   });
 
+  const defs = (fadeBottom: number): ReactNode => (
+    <defs>
+      {series.map((entry, index) => (
+        <linearGradient key={entry.key} id={`${gradientBase}-${index}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" style={{ stopColor: entry.color, stopOpacity: 0.95 }} />
+          <stop offset="100%" style={{ stopColor: entry.color, stopOpacity: fadeBottom }} />
+        </linearGradient>
+      ))}
+    </defs>
+  );
+  const grid = (
+    <CartesianGrid
+      vertical={false}
+      stroke="var(--border)"
+      strokeOpacity={0.5}
+      strokeDasharray="3 6"
+    />
+  );
+  const xAxis = (
+    <XAxis
+      dataKey={xKey}
+      tickLine={false}
+      axisLine={false}
+      minTickGap={24}
+      tick={{ fontSize: 10 }}
+      tickMargin={8}
+    />
+  );
+  const yAxis = (
+    <YAxis tickLine={false} axisLine={false} width={36} tick={{ fontSize: 10 }} tickMargin={4} />
+  );
+  const chartMargin = { top: 8, right: 4, left: -10, bottom: 0 };
+
   let chart: ReactNode;
   if (kind === 'pie') {
     const valueKey = yKeys[0];
@@ -142,9 +183,11 @@ export function ChartPrimitive({ props, emit }: PrimitiveComponentProps): ReactN
           }))}
           dataKey={valueKey}
           nameKey={xKey}
-          innerRadius="55%"
-          outerRadius="80%"
-          paddingAngle={2}
+          innerRadius="62%"
+          outerRadius="88%"
+          paddingAngle={3}
+          cornerRadius={6}
+          stroke="none"
           onClick={(_entry, index) => {
             emitPoint(index);
           }}
@@ -157,43 +200,55 @@ export function ChartPrimitive({ props, emit }: PrimitiveComponentProps): ReactN
     );
   } else if (kind === 'bar') {
     chart = (
-      <BarChart data={chartRows} onClick={onChartClick}>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" />
-        <XAxis dataKey={xKey} tickLine={false} axisLine={false} minTickGap={24} />
-        <YAxis tickLine={false} axisLine={false} width={32} />
-        <ChartTooltip content={<ChartTooltipContent />} />
-        {series.map((entry) => (
-          <Bar key={entry.key} dataKey={entry.key} fill={entry.color} radius={3} />
+      <BarChart data={chartRows} margin={chartMargin} onClick={onChartClick}>
+        {defs(0.35)}
+        {grid}
+        {xAxis}
+        {yAxis}
+        <ChartTooltip
+          cursor={{ fill: 'var(--foreground)', fillOpacity: 0.04 }}
+          content={<ChartTooltipContent />}
+        />
+        {series.map((entry, index) => (
+          <Bar
+            key={entry.key}
+            dataKey={entry.key}
+            fill={`url(#${gradientBase}-${index})`}
+            radius={[7, 7, 2, 2]}
+            maxBarSize={36}
+          />
         ))}
       </BarChart>
     );
   } else if (kind === 'area') {
     chart = (
-      <AreaChart data={chartRows} onClick={onChartClick}>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" />
-        <XAxis dataKey={xKey} tickLine={false} axisLine={false} minTickGap={24} />
-        <YAxis tickLine={false} axisLine={false} width={32} />
+      <AreaChart data={chartRows} margin={chartMargin} onClick={onChartClick}>
+        {defs(0)}
+        {grid}
+        {xAxis}
+        {yAxis}
         <ChartTooltip content={<ChartTooltipContent />} />
-        {series.map((entry) => (
+        {series.map((entry, index) => (
           <Area
             key={entry.key}
             dataKey={entry.key}
             type="monotone"
             stroke={entry.color}
-            fill={entry.color}
-            fillOpacity={0.2}
+            fill={`url(#${gradientBase}-${index})`}
+            fillOpacity={1}
             strokeWidth={2}
             dot={chartRows.length < 2}
+            activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--card)' }}
           />
         ))}
       </AreaChart>
     );
   } else {
     chart = (
-      <LineChart data={chartRows} onClick={onChartClick}>
-        <CartesianGrid vertical={false} strokeDasharray="3 3" />
-        <XAxis dataKey={xKey} tickLine={false} axisLine={false} minTickGap={24} />
-        <YAxis tickLine={false} axisLine={false} width={32} />
+      <LineChart data={chartRows} margin={chartMargin} onClick={onChartClick}>
+        {grid}
+        {xAxis}
+        {yAxis}
         <ChartTooltip content={<ChartTooltipContent />} />
         {series.map((entry) => (
           <Line
@@ -203,6 +258,7 @@ export function ChartPrimitive({ props, emit }: PrimitiveComponentProps): ReactN
             stroke={entry.color}
             strokeWidth={2}
             dot={chartRows.length < 2}
+            activeDot={{ r: 4, strokeWidth: 2, stroke: 'var(--card)' }}
           />
         ))}
       </LineChart>

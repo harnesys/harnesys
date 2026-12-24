@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { GaugeIcon as GaugeLucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
 import { asNumeric, asText } from '../coerce';
 import type { PrimitiveComponentProps } from '../primitive-props';
 import { WidgetEmptyState } from '../states';
@@ -20,6 +20,7 @@ function rangeOf(min: number, max: number): GaugeRange {
 }
 
 export function GaugePrimitive({ props }: PrimitiveComponentProps): ReactNode {
+  const gradientId = `gauge-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const value = asNumeric(props.value);
   if (value === undefined) {
     return <WidgetEmptyState message="Gauge has no value" />;
@@ -37,10 +38,16 @@ export function GaugePrimitive({ props }: PrimitiveComponentProps): ReactNode {
           role="img"
           aria-label={label ?? 'Gauge'}
         >
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" style={{ stopColor: 'var(--live)', stopOpacity: 0.55 }} />
+              <stop offset="100%" style={{ stopColor: 'var(--live)', stopOpacity: 1 }} />
+            </linearGradient>
+          </defs>
           <path
             d={ARC_PATH}
             fill="none"
-            stroke="var(--color-muted, #e5e7eb)"
+            stroke="var(--muted)"
             strokeWidth="9"
             strokeLinecap="round"
           />
@@ -48,7 +55,7 @@ export function GaugePrimitive({ props }: PrimitiveComponentProps): ReactNode {
             <path
               d={ARC_PATH}
               fill="none"
-              stroke="var(--color-primary, #6366f1)"
+              stroke={`url(#${gradientId})`}
               strokeWidth="9"
               strokeLinecap="round"
               strokeDasharray={`${(ratio * ARC_LENGTH).toFixed(2)} ${ARC_LENGTH.toFixed(2)}`}

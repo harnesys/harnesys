@@ -14,7 +14,7 @@ export function WidgetLoadingState(): ReactNode {
 
 export function WidgetEmptyState({ message }: { message: string }): ReactNode {
   return (
-    <div className="flex h-full w-full items-center justify-center rounded-lg border border-dashed p-3 text-muted-foreground text-sm">
+    <div className="flex h-full w-full items-center justify-center rounded-xl border border-foreground/10 border-dashed bg-foreground/[0.02] p-3 text-muted-foreground text-sm">
       {message}
     </div>
   );

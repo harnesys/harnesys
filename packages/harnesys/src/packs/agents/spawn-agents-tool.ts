@@ -111,12 +111,12 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
                   maxSteps: {
                     type: 'number',
                     description:
-                      'Graph nodes executed (start node included); the last allowed step is the toolless closing report, so 3 buys one tool turn.',
+                      'Graph nodes executed (start node included); the last allowed step is the toolless closing report, so 3 buys one tool turn. This caps loop turns, not spend: 60 steps paired with a low maxTokens still dies early.',
                   },
                   maxTokens: {
                     type: 'number',
                     description:
-                      'Total tokens across every model call (prompt + completion). Each call resends the system prompt, tool schemas and history, and cached prompt tokens still count; a tool-heavy child can spend tens of thousands of tokens per call, so size the cap by expected calls × per-call context, not output text size.',
+                      'Total tokens across every model call (prompt + completion). Each call resends the system prompt, tool schemas and history, and cached prompt tokens still count: a tool-heavy child spends ~10-15k tokens on its first call and 30-70k per later call once tool outputs enter history. 60 steps with 320k is only ~5.3k/step and cannot finish; size by expected calls × 20-50k (or omit maxTokens and cap with maxSteps/deadlineMs).',
                   },
                   deadlineMs: { type: 'number' },
                   policy: {

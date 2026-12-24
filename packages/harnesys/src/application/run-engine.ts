@@ -131,6 +131,15 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
             if (item.blocked !== undefined) {
               handle.blocked = item.blocked;
             }
+            if (item.budget !== undefined) {
+              handle.budget = item.budget;
+            }
+            if (item.quota !== undefined) {
+              handle.quota = item.quota;
+            }
+            if (item.usage !== undefined) {
+              handle.usage = item.usage;
+            }
             if (item.effects !== undefined) {
               handle.effects = item.effects;
             }

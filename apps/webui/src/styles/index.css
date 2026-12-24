@@ -9,3 +9,4 @@
 @import "./syntax.css";
 @import "./base.css";
 @import "./titlebar.css";
+@import "../features/dashboards/ui/dashboard-glass.css";

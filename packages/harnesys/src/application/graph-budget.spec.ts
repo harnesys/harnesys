@@ -6,6 +6,7 @@ import type { ModelsPort } from '../ports/models.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { compileOrThrow } from './compile.ts';
 import { type GraphOpts, startGraph } from './graph.ts';
+import { parseSpawnBudget } from './graph-spawn.ts';
 import { createBackgroundSpawnRegistry } from './run-engine.ts';
 
 const MODELS: ModelsPort = {
@@ -279,5 +280,17 @@ describe('spawn budget', () => {
     }
     expect(thrown).toBeInstanceOf(Error);
     expect((thrown as { code?: string }).code).toBe('spawn_budget_required');
+  });
+
+  test('a spawn budget limit must be a positive integer', () => {
+    expect(parseSpawnBudget({ maxSteps: 0 })).toEqual({
+      error: 'budget.maxSteps must be a positive integer',
+    });
+    expect(parseSpawnBudget({ maxTokens: 1.5 })).toEqual({
+      error: 'budget.maxTokens must be a positive integer',
+    });
+    expect(parseSpawnBudget({ maxSteps: 10, maxTokens: 320000 })).toEqual({
+      budget: { maxSteps: 10, maxTokens: 320000 },
+    });
   });
 });

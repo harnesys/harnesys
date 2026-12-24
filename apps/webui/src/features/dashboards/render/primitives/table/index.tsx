@@ -137,11 +137,13 @@ function sortedEntries(
 }
 
 /** One cell rendered per its column format: text, number, date, badge or link. */
+const CELL_CLASS = 'whitespace-nowrap px-2.5 py-2';
+
 function TableCell({ value, format }: { value: unknown; format: TableColumnFormat }): ReactNode {
   if (format === 'number') {
     const numeric = asNumeric(value);
     return (
-      <td className="whitespace-nowrap px-2 py-1.5 tabular-nums">
+      <td className={`${CELL_CLASS} tabular-nums`}>
         {numeric === undefined ? cellText(value) : NUMBER_FORMAT.format(numeric)}
       </td>
     );
@@ -149,7 +151,7 @@ function TableCell({ value, format }: { value: unknown; format: TableColumnForma
   if (format === 'date') {
     const date = asDate(value);
     return (
-      <td className="whitespace-nowrap px-2 py-1.5">
+      <td className={`${CELL_CLASS} text-muted-foreground`}>
         {date === null ? cellText(value) : DATE_FORMAT.format(date)}
       </td>
     );
@@ -157,9 +159,11 @@ function TableCell({ value, format }: { value: unknown; format: TableColumnForma
   if (format === 'badge') {
     const text = cellText(value);
     return (
-      <td className="px-2 py-1.5">
+      <td className={CELL_CLASS}>
         {text === '' ? null : (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-xs">{text}</span>
+          <span className="inline-flex items-center rounded-full bg-foreground/[0.06] px-2 py-0.5 font-medium text-[11px] text-foreground/80">
+            {text}
+          </span>
         )}
       </td>
     );
@@ -167,23 +171,23 @@ function TableCell({ value, format }: { value: unknown; format: TableColumnForma
   if (format === 'link') {
     const href = asLinkHref(value);
     if (href === null) {
-      return <td className="px-2 py-1.5">{cellText(value)}</td>;
+      return <td className={CELL_CLASS}>{cellText(value)}</td>;
     }
     const external = !href.startsWith('/');
     return (
-      <td className="px-2 py-1.5">
+      <td className={CELL_CLASS}>
         <a
           href={href}
           target={external ? '_blank' : undefined}
           rel={external ? 'noreferrer' : undefined}
-          className="text-primary underline-offset-2 hover:underline"
+          className="text-live underline-offset-2 hover:underline"
         >
           {cellText(value) || href}
         </a>
       </td>
     );
   }
-  return <td className="px-2 py-1.5">{cellText(value)}</td>;
+  return <td className={CELL_CLASS}>{cellText(value)}</td>;
 }
 
 function sortMarkFor(sort: SortState | null, key: string): string {
@@ -228,13 +232,13 @@ export function TablePrimitive({ props, emit }: PrimitiveComponentProps): ReactN
   return (
     <div className="h-full min-h-0 w-full overflow-auto">
       <table className="w-full text-left text-sm">
-        <thead className="sticky top-0 bg-background">
+        <thead className="sticky top-0 z-10 bg-background/75 backdrop-blur-xl">
           <tr>
             {columns.map((column, index) => (
               <th
                 key={`${column.key}-${index}`}
                 scope="col"
-                className="border-b px-2 py-1.5 font-medium text-muted-foreground text-xs"
+                className="border-border/40 border-b px-2.5 py-2 font-medium text-[10px] text-muted-foreground/80 uppercase tracking-[0.12em]"
               >
                 {sortable ? (
                   <button
@@ -255,7 +259,10 @@ export function TablePrimitive({ props, emit }: PrimitiveComponentProps): ReactN
         <tbody>
           {visible.length === 0 ? (
             <tr>
-              <td colSpan={columns.length} className="px-2 py-4 text-center text-muted-foreground">
+              <td
+                colSpan={columns.length}
+                className="px-2.5 py-4 text-center text-muted-foreground"
+              >
                 No rows
               </td>
             </tr>
@@ -263,7 +270,7 @@ export function TablePrimitive({ props, emit }: PrimitiveComponentProps): ReactN
             visible.map((entry) => (
               <tr
                 key={entry.index}
-                className="border-border/50 border-b last:border-0 hover:bg-muted/40"
+                className="border-border/20 border-b transition-colors last:border-0 hover:bg-foreground/[0.04]"
                 onClick={() => emit('rowClick', { row: entry.row, index: entry.index })}
               >
                 {columns.map((column, index) => (

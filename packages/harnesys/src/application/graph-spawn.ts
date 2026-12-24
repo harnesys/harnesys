@@ -125,6 +125,9 @@ export interface BackgroundSpawnHandle {
   output?: unknown;
   error?: SpawnCallError;
   blocked?: DeniedToolEntry[];
+  budget?: SpawnBudgetHit;
+  quota?: AgentBudget;
+  usage?: SpawnUsage;
   effects?: SpawnEffectsJournal;
   caps?: string[];
   toolUse?: SpawnToolUse;
@@ -158,8 +161,12 @@ export interface BackgroundReportInput {
   output?: unknown;
   error?: SpawnCallError;
   blocked?: DeniedToolEntry[];
+  budget?: SpawnBudgetHit;
+  quota?: AgentBudget;
+  usage?: SpawnUsage;
   effects?: SpawnEffectsJournal;
   caps?: string[];
+  toolUse?: SpawnToolUse;
 }
 export interface ChildFailureEventInput {
   spawnId: string;
@@ -198,8 +205,8 @@ export function parseSpawnBudget(raw: unknown): {
     if (v === undefined) {
       continue;
     }
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
-      return { error: `budget.${key} must be a non-negative number` };
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 1 || !Number.isInteger(v)) {
+      return { error: `budget.${key} must be a positive integer` };
     }
     (out as Record<string, unknown>)[key] = v;
     any = true;
@@ -1334,8 +1341,12 @@ function startBackgroundTarget(
         ...(handle.output !== undefined ? { output: handle.output } : {}),
         ...(handle.error !== undefined ? { error: handle.error } : {}),
         ...(handle.blocked !== undefined ? { blocked: handle.blocked } : {}),
+        ...(handle.budget !== undefined ? { budget: handle.budget } : {}),
+        ...(handle.quota !== undefined ? { quota: handle.quota } : {}),
+        ...(handle.usage !== undefined ? { usage: handle.usage } : {}),
         ...(handle.effects !== undefined ? { effects: handle.effects } : {}),
         ...(handle.caps !== undefined ? { caps: handle.caps } : {}),
+        ...(handle.toolUse !== undefined ? { toolUse: handle.toolUse } : {}),
       });
     })
     .catch(release);

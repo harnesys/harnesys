@@ -1,0 +1,107 @@
+/* Dashboard canvas: ambient glows plus a faint dot grid give the translucent
+   widget cards something to blur, echoing the workflow graph canvas. */
+.dashboard-board {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(
+      55% 45% at 8% 0%,
+      color-mix(in oklab, var(--live) 11%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      45% 40% at 95% 8%,
+      color-mix(in oklab, var(--status-info) 10%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      50% 45% at 55% 105%,
+      color-mix(in oklab, var(--status-violet) 8%, transparent),
+      transparent 72%
+    );
+}
+
+.dashboard-board::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(
+    color-mix(in oklab, var(--foreground) 9%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 22px 22px;
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.75), transparent 78%);
+  -webkit-mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.75), transparent 78%);
+}
+
+.dashboard-board > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Frosted card chrome for dashboard widgets: translucent fill, luminous top
+   sheen, hairline edge and a soft drop shadow instead of flat borders. */
+.dashboard-glass {
+  isolation: isolate;
+  border-radius: 1.1rem;
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  background:
+    radial-gradient(
+      120% 90% at 8% 0%,
+      color-mix(in oklab, var(--foreground) 7%, transparent),
+      transparent 46%
+    ),
+    linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--card) 86%, transparent),
+      color-mix(in oklab, var(--card) 64%, transparent)
+    );
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 1px 1px color-mix(in oklab, #000 20%, transparent),
+    0 24px 48px -32px color-mix(in oklab, #000 70%, transparent);
+  backdrop-filter: blur(24px) saturate(135%);
+  -webkit-backdrop-filter: blur(24px) saturate(135%);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+html:not(.dark) .dashboard-glass {
+  border-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+  background:
+    radial-gradient(120% 90% at 8% 0%, color-mix(in oklab, #fff 60%, transparent), transparent 55%),
+    linear-gradient(
+      165deg,
+      color-mix(in oklab, var(--card) 92%, transparent),
+      color-mix(in oklab, var(--card) 78%, transparent)
+    );
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.75),
+    0 1px 2px color-mix(in oklab, #000 8%, transparent),
+    0 20px 40px -28px color-mix(in oklab, #000 22%, transparent);
+}
+
+.dashboard-glass:hover {
+  border-color: color-mix(in oklab, var(--foreground) 15%, transparent);
+}
+
+.dashboard-glass[data-draft="true"] {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--live) 38%, transparent);
+}
+
+.dashboard-glass[data-selected="true"] {
+  border-color: color-mix(in oklab, var(--live) 40%, transparent);
+}
+
+.dashboard-glass[data-highlighted="true"] {
+  border-color: color-mix(in oklab, var(--live) 65%, transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--live) 45%, transparent),
+    0 0 36px -10px color-mix(in oklab, var(--live) 45%, transparent),
+    0 24px 48px -32px color-mix(in oklab, #000 70%, transparent);
+}
