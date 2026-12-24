@@ -240,21 +240,21 @@ function AvatarModeRow({
         >
           <ToggleGroupItem
             value="initials"
-            className="flex-1 text-[11px] sm:flex-none"
+            className="flex-1 sm:flex-none"
             data-testid="agent-avatar-mode-initials"
           >
             Initials
           </ToggleGroupItem>
           <ToggleGroupItem
             value="emoji"
-            className="flex-1 text-[11px] sm:flex-none"
+            className="flex-1 sm:flex-none"
             data-testid="agent-avatar-mode-emoji"
           >
             Mascot
           </ToggleGroupItem>
           <ToggleGroupItem
             value="image"
-            className="flex-1 text-[11px] sm:flex-none"
+            className="flex-1 sm:flex-none"
             data-testid="agent-avatar-mode-image"
           >
             Image

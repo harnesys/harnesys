@@ -278,7 +278,7 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
         }}
       >
         {SCOPES.map((item) => (
-          <ToggleGroupItem key={item.value} value={item.value} className="text-[11px]">
+          <ToggleGroupItem key={item.value} value={item.value}>
             {item.label}
           </ToggleGroupItem>
         ))}

@@ -130,7 +130,7 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
           }}
           placeholder="Search presets"
           aria-label="Search presets"
-          className="h-7 w-full sm:w-60"
+          className="h-8 w-full sm:w-60"
         />
         <ToggleGroup
           aria-label="Origin filter"

@@ -13,6 +13,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/s
 import { Input } from '@/shared/ui/input';
 import { MarkdownEditor } from '@/shared/ui/markdown-editor';
 import { toast } from '@/shared/ui/toast';
+import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 
 export interface PromptEditorData {
   orgId: string;
@@ -163,25 +164,24 @@ function PromptEditorDialog({
           </Field>
           <Field data-invalid={showErrors && agentsError ? true : undefined}>
             <FieldLabel>Scope</FieldLabel>
-            <fieldset
+            <ToggleGroup
+              variant="segment"
               aria-label="Prompt scope"
-              className="m-0 inline-flex w-fit min-w-0 rounded-lg border border-border bg-muted/40 p-0.5"
+              value={[scopeKind]}
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next === 'org' || next === 'agents') {
+                  setScopeKind(next);
+                }
+              }}
             >
-              <ScopeButton
-                active={scopeKind === 'org'}
-                testId="prompt-editor-scope-org"
-                onClick={() => setScopeKind('org')}
-              >
+              <ToggleGroupItem value="org" data-testid="prompt-editor-scope-org">
                 Entire organization
-              </ScopeButton>
-              <ScopeButton
-                active={scopeKind === 'agents'}
-                testId="prompt-editor-scope-agents"
-                onClick={() => setScopeKind('agents')}
-              >
+              </ToggleGroupItem>
+              <ToggleGroupItem value="agents" data-testid="prompt-editor-scope-agents">
                 Selected agents
-              </ScopeButton>
-            </fieldset>
+              </ToggleGroupItem>
+            </ToggleGroup>
             {scopeKind === 'agents' ? (
               <div className="rounded-lg border border-border">
                 {orgAgents.length === 0 ? (
@@ -238,34 +238,6 @@ function PromptEditorDialog({
         </Button>
       </DialogFooter>
     </form>
-  );
-}
-
-function ScopeButton({
-  active,
-  testId,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  testId: string;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      data-testid={testId}
-      onClick={onClick}
-      className={
-        active
-          ? 'rounded-md bg-background px-2.5 py-1 font-medium text-foreground text-xs shadow-sm'
-          : 'rounded-md px-2.5 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground'
-      }
-    >
-      {children}
-    </button>
   );
 }
 

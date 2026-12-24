@@ -66,7 +66,7 @@ export function AgentNodeTabs({
       className="min-h-0 flex-1 gap-0"
     >
       <div className="flex shrink-0 items-center px-2.5 pt-2">
-        <TabsList aria-label="Agent node sections" className="h-7 w-full">
+        <TabsList aria-label="Agent node sections" className="w-full">
           {AGENT_TABS.map((entry) => (
             <Tooltip key={entry.value}>
               <TooltipTrigger

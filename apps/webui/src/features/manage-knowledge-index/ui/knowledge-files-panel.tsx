@@ -51,7 +51,7 @@ export function KnowledgeFilesPanel({
           }}
         >
           {FILE_FILTERS.map((item) => (
-            <ToggleGroupItem key={item} value={item} className="min-w-[64px] px-2 text-xs">
+            <ToggleGroupItem key={item} value={item}>
               {FILTER_LABELS[item]}
               <span className="ml-1 text-muted-foreground tabular-nums">{counts?.[item] ?? 0}</span>
             </ToggleGroupItem>
