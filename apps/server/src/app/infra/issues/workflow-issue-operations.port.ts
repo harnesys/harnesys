@@ -22,6 +22,7 @@ import type {
   WorkflowIssueUpdateOutput,
   WorkflowIssueWaitInput,
   WorkflowIssueWaitOutput,
+  WorkflowIssueWaitPollResult,
 } from '@harnesys/contracts';
 
 @Injectable()
@@ -62,6 +63,11 @@ export abstract class WorkflowIssueOperationsPort implements WorkflowIssueOperat
     context: WorkflowIssueOpContext,
     input: WorkflowIssueWaitInput,
   ): Promise<WorkflowIssueWaitOutput>;
+  abstract pollWait(
+    context: WorkflowIssueOpContext,
+    input: WorkflowIssueWaitInput,
+    deadlineMs: number | null,
+  ): Promise<WorkflowIssueWaitPollResult>;
   abstract notify(
     context: WorkflowIssueOpContext,
     input: WorkflowIssueNotifyInput,

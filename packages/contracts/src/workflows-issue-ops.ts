@@ -149,6 +149,10 @@ export const WorkflowIssueWaitOutputSchema = z.object({
 });
 export type WorkflowIssueWaitOutput = z.infer<typeof WorkflowIssueWaitOutputSchema>;
 
+export type WorkflowIssueWaitPollResult =
+  | { status: 'pending' }
+  | { status: 'ready'; output: WorkflowIssueWaitOutput };
+
 export const WorkflowIssueNotifyInputSchema = z.object({
   issueId: z.string().uuid().optional(),
   title: z.string().trim().min(1).max(200),
@@ -200,6 +204,11 @@ export interface WorkflowIssueOperations {
     context: WorkflowIssueOpContext,
     input: WorkflowIssueWaitInput,
   ): Promise<WorkflowIssueWaitOutput>;
+  pollWait(
+    context: WorkflowIssueOpContext,
+    input: WorkflowIssueWaitInput,
+    deadlineMs: number | null,
+  ): Promise<WorkflowIssueWaitPollResult>;
   notify(
     context: WorkflowIssueOpContext,
     input: WorkflowIssueNotifyInput,

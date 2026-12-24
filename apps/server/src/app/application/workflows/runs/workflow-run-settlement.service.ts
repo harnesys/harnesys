@@ -69,6 +69,13 @@ export class WorkflowRunSettlementService {
       settledAt: now,
     };
     const updated = await this.applySettlement(input, run, patch, now);
+    if (updated === undefined) {
+      const current = await this.runs.find(input.orgId, input.runId);
+      if (current === undefined) {
+        throw new WorkflowRunNotFoundException(input.runId);
+      }
+      return current;
+    }
     await this.recordSettledEvents(input, updated, error);
     this.events.emitRun(updated, 'settled');
     await this.notifySettledHook(input, updated, now);
@@ -83,15 +90,18 @@ export class WorkflowRunSettlementService {
     run: WorkflowRunRecord,
     patch: WorkflowRunPatch,
     now: string,
-  ): Promise<WorkflowRunRecord> {
+  ): Promise<WorkflowRunRecord | undefined> {
     const updated = await this.updateRun(input, run, patch, now);
     if (updated !== undefined) {
       return updated;
     }
     if (input.lease !== undefined) {
       const current = await this.runs.find(input.orgId, input.runId);
-      if (current !== undefined && current.status === 'paused') {
-        return current;
+      if (
+        current !== undefined &&
+        (current.status === 'paused' || isTerminalWorkflowRunStatus(current.status))
+      ) {
+        return undefined;
       }
     }
     throw new WorkflowRunNotFoundException(run.id);

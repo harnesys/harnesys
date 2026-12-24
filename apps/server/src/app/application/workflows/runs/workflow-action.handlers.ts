@@ -18,7 +18,11 @@ import type {
   WorkflowIssueWaitInput,
   WorkflowRunErrorCode,
 } from '@harnesys/contracts';
-import { WORKFLOW_ISSUE_OP_INPUT_SCHEMAS, WorkflowRunErrorCodeSchema } from '@harnesys/contracts';
+import {
+  WORKFLOW_ISSUE_OP_INPUT_SCHEMAS,
+  WorkflowRunErrorCodeSchema,
+  workflowIssueWaitIdsOf,
+} from '@harnesys/contracts';
 import { renderTemplate, renderTemplatesDeep } from 'harnesys';
 import {
   WorkflowNotificationService,
@@ -72,6 +76,9 @@ export async function executeIssueOpAttempt(
     initiator: ctx.session.run.initiator,
   };
   try {
+    if (node.operation === 'wait') {
+      return await executeIssueOpWaitAttempt(ctx, deps, opContext, input as WorkflowIssueWaitInput);
+    }
     const output = await callIssueOp(deps.issueOperations, node.operation, opContext, input);
     return { kind: 'ok', output };
   } catch (error) {
@@ -87,6 +94,37 @@ export async function executeIssueOpAttempt(
       failureKind: 'failed',
     };
   }
+}
+
+async function executeIssueOpWaitAttempt(
+  ctx: AttemptContext,
+  deps: ActionHandlerDeps,
+  opContext: WorkflowIssueOpContext,
+  input: WorkflowIssueWaitInput,
+): Promise<AttemptOutcome> {
+  const startedMs = Date.parse(ctx.attempt.startedAt);
+  const deadlineMs =
+    input.timeoutMs === undefined || !Number.isFinite(startedMs)
+      ? null
+      : startedMs + Math.max(1, input.timeoutMs);
+  await ctx.session.assertActiveRun();
+  const polled = await deps.issueOperations.pollWait(opContext, input, deadlineMs);
+  if (polled.status === 'ready') {
+    return { kind: 'ok', output: polled.output };
+  }
+  if (ctx.step.status !== 'waiting') {
+    await ctx.patchStep({ status: 'waiting' });
+    await ctx.record('step.waiting', {
+      pathKey: ctx.pathKey,
+      nodeId: ctx.node.id,
+      kind: 'issue',
+      issueIds: workflowIssueWaitIdsOf(input),
+      until: input.until,
+      mode: input.mode,
+    });
+  }
+  await ctx.updateRun({ status: 'waiting', waitingReason: `issue:${ctx.pathKey}` });
+  return { kind: 'pending', stepStatus: 'waiting' };
 }
 
 type IssueOpMethod = keyof WorkflowIssueOperations;

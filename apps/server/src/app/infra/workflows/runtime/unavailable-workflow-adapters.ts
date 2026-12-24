@@ -88,6 +88,9 @@ export class UnavailableWorkflowIssueOperations implements WorkflowIssueOperatio
   async wait(): Promise<never> {
     return unavailable('workflow issue operations');
   }
+  async pollWait(): Promise<never> {
+    return unavailable('workflow issue operations');
+  }
   async notify(): Promise<never> {
     return unavailable('workflow issue operations');
   }

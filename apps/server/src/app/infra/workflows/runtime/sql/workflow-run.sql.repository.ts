@@ -31,7 +31,8 @@ async function withRunNames(
 }
 
 const RECOVERABLE_STATUSES = ['queued', 'running', 'waiting', 'waiting_capacity'];
-const NON_CLAIMABLE_STATUSES = ['paused', 'completed', 'failed', 'cancelled', 'timeout'];
+const TERMINAL_STATUSES = ['completed', 'failed', 'cancelled', 'timeout'];
+const NON_CLAIMABLE_STATUSES = ['paused', ...TERMINAL_STATUSES];
 
 @Injectable()
 export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
@@ -272,6 +273,7 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
           .where('id', '=', input.runId)
           .where('lease_owner', '=', input.owner)
           .where('lease_epoch', '=', input.epoch)
+          .where('status', 'not in', TERMINAL_STATUSES)
           .returning('id')
           .executeTakeFirst();
         return row !== undefined;
@@ -317,7 +319,7 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
           .where('lease_owner', '=', input.owner)
           .where('lease_epoch', '=', input.epoch)
           .executeTakeFirst();
-        if (existing === undefined || existing.status === 'paused') {
+        if (existing === undefined || NON_CLAIMABLE_STATUSES.includes(existing.status)) {
           return undefined;
         }
         const values = runPatchValues(input.patch);
@@ -331,6 +333,7 @@ export class WorkflowRunSqlRepository extends WorkflowRunRepositoryPort {
           .where('id', '=', input.runId)
           .where('lease_owner', '=', input.owner)
           .where('lease_epoch', '=', input.epoch)
+          .where('status', 'not in', NON_CLAIMABLE_STATUSES)
           .returningAll()
           .executeTakeFirst();
         return row === undefined

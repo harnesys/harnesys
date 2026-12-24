@@ -1,9 +1,13 @@
-import type {
-  RuleNotificationTarget,
-  WorkflowIssueOpContext,
-  WorkflowIssueWaitMode,
-  WorkflowIssueWaitOutcome,
-  WorkflowNotifyTarget,
+import {
+  type IssuePublic,
+  type RuleNotificationTarget,
+  type WorkflowIssueOpContext,
+  type WorkflowIssueWaitInput,
+  type WorkflowIssueWaitMode,
+  type WorkflowIssueWaitOutcome,
+  type WorkflowIssueWaitPollResult,
+  type WorkflowNotifyTarget,
+  workflowIssueWaitIdsOf,
 } from '@harnesys/contracts';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
 import type { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
@@ -139,4 +143,40 @@ export function waitOutcomeOf(
 
 export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export async function pollIssueWait(input: {
+  context: WorkflowIssueOpContext;
+  input: WorkflowIssueWaitInput;
+  deadlineMs: number | null;
+  issues: IssueRepositoryPort;
+  boards: IssueBoardRepositoryPort;
+  one: (orgId: string, row: IssueRecord) => Promise<IssuePublic>;
+}): Promise<WorkflowIssueWaitPollResult> {
+  const issueIds = workflowIssueWaitIdsOf(input.input);
+  const issues = await Promise.all(
+    issueIds.map((issueId) =>
+      loadWaitEntry({
+        issues: input.issues,
+        boards: input.boards,
+        orgId: input.context.orgId,
+        issueId,
+        until: input.input.until,
+      }),
+    ),
+  );
+  const settledRows = issues.filter((entry) => entry.settled);
+  const settled =
+    input.input.mode === 'any' ? settledRows.length > 0 : settledRows.length === issues.length;
+  if (settled || (input.deadlineMs !== null && Date.now() >= input.deadlineMs)) {
+    return {
+      status: 'ready',
+      output: {
+        settled,
+        reason: waitOutcomeOf(settled, input.input.mode),
+        issues: await Promise.all(issues.map((entry) => input.one(input.context.orgId, entry.row))),
+      },
+    };
+  }
+  return { status: 'pending' };
 }

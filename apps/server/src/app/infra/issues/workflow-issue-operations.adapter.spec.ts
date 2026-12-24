@@ -231,6 +231,28 @@ describe('WorkflowIssueOperationsAdapter', () => {
     expect(timeout.reason).toBe('timeout');
   });
 
+  test('pollWait returns pending until closed or deadline without blocking', async () => {
+    const open = issue('issue-open');
+    const issues = new Map([[open.id, open]]);
+    const a = adapter({ issues });
+    const input = {
+      issueId: open.id,
+      mode: 'all' as const,
+      until: 'closed' as const,
+      timeoutMs: 100,
+    };
+    expect(await a.pollWait(CONTEXT, input, Date.now() + 10_000)).toEqual({ status: 'pending' });
+    expect(await a.pollWait(CONTEXT, input, Date.now() - 1)).toMatchObject({
+      status: 'ready',
+      output: { settled: false, reason: 'timeout' },
+    });
+    issues.set(open.id, issue('issue-open', { closedAt: NOW, statusKey: 'done' }));
+    expect(await a.pollWait(CONTEXT, input, null)).toMatchObject({
+      status: 'ready',
+      output: { settled: true, reason: 'all-settled' },
+    });
+  });
+
   test('notify resolves actor, org-role and initiator targets with a stable dedupe key', async () => {
     const notified: Array<{
       title: string;

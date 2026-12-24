@@ -71,7 +71,6 @@ export class WorkflowGraphRunner {
     }
     return { kind: 'ok', output: lastOutput };
   }
-
   private async advanceNode(
     input: RunGraphInput,
     compiled: CompiledWorkflowNode,
@@ -186,6 +185,7 @@ export class WorkflowGraphRunner {
     expressionContext: WorkflowExpressionContext,
     lastOutput: unknown,
   ): Promise<unknown> {
+    await session.assertActiveRun();
     const pathKey = nodePathKey(scopePrefix, node);
     const existing = session.getStep(pathKey);
     if (existing !== undefined && existing.status === 'ok') {

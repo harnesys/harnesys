@@ -281,6 +281,13 @@ export function fakeIssueOperations(): WorkflowIssueOperations & {
     attach: record('attach'),
     assign: record('assign'),
     wait: record('wait'),
+    pollWait: async (context: unknown, input: unknown, deadlineMs: number | null) => {
+      calls.push({ operation: 'pollWait', input: { context, input, deadlineMs } });
+      return {
+        status: 'ready' as const,
+        output: { settled: true, reason: 'all-settled' as const, issues: [] },
+      };
+    },
     notify: record('notify'),
   };
 }

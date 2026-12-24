@@ -23,8 +23,8 @@ import type {
   WorkflowIssueUpdateOutput,
   WorkflowIssueWaitInput,
   WorkflowIssueWaitOutput,
+  WorkflowIssueWaitPollResult,
 } from '@harnesys/contracts';
-import { workflowIssueWaitIdsOf } from '@harnesys/contracts';
 import { AddIssueCommentUseCase } from '../../application/issues/add-issue-comment.use-case.ts';
 import { AddIssueSourceAttachmentUseCase } from '../../application/issues/add-issue-source-attachment.use-case.ts';
 import { AssignIssueUseCase } from '../../application/issues/assign-issue.use-case.ts';
@@ -46,11 +46,10 @@ import {
   actingRequest,
   delay,
   idempotencyClientKey,
-  loadWaitEntry,
+  pollIssueWait,
   resolveActingActor,
   resolveNotifyTargets,
   WAIT_POLL_MS,
-  waitOutcomeOf,
 } from './workflow-issue-operations.helpers.ts';
 import { WorkflowIssueOperationsPort } from './workflow-issue-operations.port.ts';
 
@@ -229,34 +228,29 @@ export class WorkflowIssueOperationsAdapter extends WorkflowIssueOperationsPort 
   ): Promise<WorkflowIssueWaitOutput> {
     const deadline =
       input.timeoutMs === undefined ? null : Date.now() + Math.max(1, input.timeoutMs);
-    const issueIds = workflowIssueWaitIdsOf(input);
     while (true) {
-      const issues = await Promise.all(
-        issueIds.map((issueId) =>
-          loadWaitEntry({
-            issues: this.issues,
-            boards: this.boards,
-            orgId: context.orgId,
-            issueId,
-            until: input.until,
-          }),
-        ),
-      );
-      const settledRows = issues.filter((entry) => entry.settled);
-      const settled =
-        input.mode === 'any' ? settledRows.length > 0 : settledRows.length === issues.length;
-      if (settled || (deadline !== null && Date.now() >= deadline)) {
-        return {
-          settled,
-          reason: waitOutcomeOf(settled, input.mode),
-          issues: await Promise.all(
-            issues.map((entry) => this.publics.one(context.orgId, entry.row)),
-          ),
-        };
+      const polled = await this.pollWait(context, input, deadline);
+      if (polled.status === 'ready') {
+        return polled.output;
       }
       const remaining = deadline === null ? WAIT_POLL_MS : Math.max(1, deadline - Date.now());
       await delay(Math.min(WAIT_POLL_MS, remaining));
     }
+  }
+
+  async pollWait(
+    context: WorkflowIssueOpContext,
+    input: WorkflowIssueWaitInput,
+    deadlineMs: number | null,
+  ): Promise<WorkflowIssueWaitPollResult> {
+    return await pollIssueWait({
+      context,
+      input,
+      deadlineMs,
+      issues: this.issues,
+      boards: this.boards,
+      one: (orgId, row) => this.publics.one(orgId, row),
+    });
   }
 
   async notify(

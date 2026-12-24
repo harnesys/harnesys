@@ -14,21 +14,17 @@ import type {
   WorkflowStepPatch,
   WorkflowStepRecord,
 } from '../../../domain/workflow/run/workflow-run.ts';
+import { isTerminalRun } from '../../../domain/workflow/run/workflow-run.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowRuntimeSettings } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowEventLogService } from './workflow-event-log.service.ts';
 import { toExpressionContextValue } from './workflow-execution.context.ts';
+import { requireActiveLease, WorkflowLeaseLostError } from './workflow-execution.lease.ts';
 import { ancestorPrefixes, isVisible } from './workflow-execution.scope.ts';
 
 export { findCompiledGraphNode, graphPrefixOf } from './workflow-execution.scope.ts';
-
-export class WorkflowLeaseLostError extends Error {
-  constructor(runId: string) {
-    super(`workflow run lease lost: ${runId}`);
-    this.name = 'WorkflowLeaseLostError';
-  }
-}
+export { WorkflowLeaseLostError };
 
 export class WorkflowExecutionSession {
   private readonly stepCache = new Map<string, WorkflowStepRecord>();
@@ -216,8 +212,19 @@ export class WorkflowExecutionSession {
     });
   }
 
+  async assertActiveRun(): Promise<void> {
+    this.run = await requireActiveLease({
+      runs: this.runs,
+      run: this.run,
+      lease: this.lease,
+    });
+  }
+
   async ensureRunStarted(): Promise<'started' | 'updated' | undefined> {
     return await this.enqueue(async () => {
+      if (isTerminalRun(this.run)) {
+        throw new WorkflowLeaseLostError(this.run.id);
+      }
       if (this.run.startedAt === null) {
         const nowIso = this.nowIso();
         await this.applyRunUpdate({ status: 'running', startedAt: nowIso, waitingReason: null });

@@ -79,6 +79,9 @@ export interface WorkflowStepLifecycleDeps {
 }
 
 function isNonReconcilableEffect(node: WorkflowNode): boolean {
+  if (node.type === 'issueOp' && node.operation === 'wait') {
+    return false;
+  }
   return !RECONCILABLE_EFFECT_TYPES.has(node.type) && isWorkflowEffectNode(node);
 }
 
@@ -240,6 +243,7 @@ export class WorkflowStepLifecycle {
       expressionContext,
       hasErrorEdge: state.hasErrorEdge,
     });
+    await session.assertActiveRun();
     await ctx.patchStep({ inputHash: state.storedHash, input: state.effectiveInput });
     const outcome = await input.execute(ctx);
     if (outcome.kind === 'pending') {

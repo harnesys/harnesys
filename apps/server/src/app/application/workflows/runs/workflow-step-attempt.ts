@@ -58,6 +58,7 @@ async function startNewAttemptUnlocked(
     hasErrorEdge,
   } = input;
   const nowIso = session.nowIso();
+  await session.assertActiveRun();
   await ensureRunStarted(session);
   let step = await ensureQueuedStep(input, existing);
   await incrementUsage(session, node.type);

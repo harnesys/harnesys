@@ -175,6 +175,7 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
     if (
       record === undefined ||
       record.orgId !== input.orgId ||
+      isTerminalRun(record) ||
       record.leaseOwner !== input.owner ||
       record.leaseEpoch !== input.epoch
     ) {
@@ -207,6 +208,7 @@ export class MemoryWorkflowRunRepository extends WorkflowRunRepositoryPort {
       record === undefined ||
       record.orgId !== input.orgId ||
       record.status === 'paused' ||
+      isTerminalRun(record) ||
       record.leaseOwner !== input.owner ||
       record.leaseEpoch !== input.epoch
     ) {

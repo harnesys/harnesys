@@ -136,6 +136,48 @@ describe('workflow SQL repositories on SQLite', () => {
     });
   });
 
+  test('terminal runs reject leased updates and lease renewals', async () => {
+    const run = await store.runs.insert(makeRun());
+    const claimed = await store.runs.claimLease({
+      orgId: store.orgId,
+      runId: run.id,
+      owner: 'worker-a',
+      now: NOW,
+      expiresAt: '2026-01-02T03:05:05.000Z',
+    });
+    expect(claimed).toEqual({ claimed: true, leaseEpoch: 1 });
+    await store.runs.update(store.orgId, run.id, {
+      status: 'cancelled',
+      outcome: 'cancelled',
+      stopReason: 'user-cancel',
+      settledAt: NOW,
+    });
+    expect(
+      await store.runs.renewLease({
+        orgId: store.orgId,
+        runId: run.id,
+        owner: 'worker-a',
+        epoch: 1,
+        expiresAt: '2026-01-02T03:06:00.000Z',
+      }),
+    ).toBe(false);
+    expect(
+      await store.runs.updateLeased({
+        orgId: store.orgId,
+        runId: run.id,
+        owner: 'worker-a',
+        epoch: 1,
+        patch: { status: 'completed', outcome: 'completed', settledAt: NOW },
+        now: NOW,
+      }),
+    ).toBeUndefined();
+    expect(await store.runs.find(store.orgId, run.id)).toMatchObject({
+      status: 'cancelled',
+      outcome: 'cancelled',
+      stopReason: 'user-cancel',
+    });
+  });
+
   test('archived runs persist archivedAt and are hidden unless includeArchived', async () => {
     const active = await store.runs.insert(makeRun());
     const archived = await store.runs.insert(

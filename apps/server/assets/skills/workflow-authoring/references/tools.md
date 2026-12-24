@@ -206,7 +206,9 @@ agents_list (agent ids) ─┘                                       │
   waiting timer/human/subflow run) is frozen — the ticker/recovery does not advance or settle it and
   its `waitingReason` is preserved. `resume`: emit `run.resumed` and continue the run (queued with
   the preserved reason; the first tick restores the wait or finishes an expired timer);
-  `stop`/`cancel`: cascade-cancel steps/scripts/agent runs; `soft-stop`: stop after current steps;
+  `stop`/`cancel`: cascade-cancel steps/scripts/agent runs, including pending `wait`, `human` and
+  `issueOp wait` steps; cancelled is terminal and the run cannot resume or settle again;
+  `soft-stop`: stop after current steps;
   `retry`: new attempt for failed/indeterminate/cancelled work of the run (optional `stepPathKey`
   narrows; `input` replaces the input; pass `idempotencyKey` for effectful/indeterminate work —
   effects are never auto-retried).

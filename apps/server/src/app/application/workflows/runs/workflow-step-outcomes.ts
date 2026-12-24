@@ -29,6 +29,7 @@ export class WorkflowStepOutcomeWriter {
   constructor(private readonly deps: WorkflowStepOutcomeDeps) {}
 
   async finishAttempt(ctx: AttemptContext, outcome: AttemptOutcome): Promise<LeafStepResult> {
+    await ctx.session.assertActiveRun();
     const durationMs = Math.max(0, ctx.nowMs() - Date.parse(ctx.attempt.startedAt));
     if (outcome.kind === 'ok') {
       const budgetFailure = await agentBudgetExhaustedOutcome(ctx, outcome);
