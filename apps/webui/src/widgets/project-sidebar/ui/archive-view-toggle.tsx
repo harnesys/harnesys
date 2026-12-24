@@ -1,7 +1,12 @@
 import { ArchiveIcon, ListIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
+import { SEGMENTED_ACTIVE_CLASS, SEGMENTED_TRACK_CLASS } from '@/shared/ui/tabs';
 import { useArchiveView } from '../model/archive-view.store';
+
+const TRACK_CLASS = `inline-flex shrink-0 cursor-pointer items-center ${SEGMENTED_TRACK_CLASS} p-[3px] text-muted-foreground text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring`;
+
+const ACTIVE_SEGMENT_CLASS = SEGMENTED_ACTIVE_CLASS;
 
 export function ArchiveViewToggle({
   className,
@@ -29,8 +34,8 @@ export function ArchiveViewToggle({
       data-view={view}
       onClick={toggle}
       className={cn(
-        'inline-flex shrink-0 cursor-pointer items-center rounded-lg bg-muted p-[2px] text-muted-foreground text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-        stacked ? 'w-full flex-col gap-0.5' : 'h-7 w-full gap-0.5',
+        TRACK_CLASS,
+        stacked ? 'w-full flex-col gap-0.5' : 'h-8 w-full gap-0.5',
         'group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-[2px]',
         iconOnly && 'size-8 w-auto justify-center',
         className,
@@ -40,7 +45,7 @@ export function ArchiveViewToggle({
         <span
           className={cn(
             'inline-flex size-full items-center justify-center rounded-md',
-            archived && 'bg-background text-foreground shadow-sm dark:bg-input',
+            archived && ACTIVE_SEGMENT_CLASS,
           )}
         >
           {archived ? (
@@ -65,7 +70,12 @@ export function ArchiveViewToggle({
             className="group-data-[collapsible=icon]:hidden"
             stacked={stacked}
           />
-          <span className="hidden size-full items-center justify-center rounded-md group-data-[collapsible=icon]:inline-flex group-data-[collapsible=icon]:bg-background group-data-[collapsible=icon]:text-foreground group-data-[collapsible=icon]:shadow-sm dark:group-data-[collapsible=icon]:bg-input">
+          <span
+            className={cn(
+              'hidden size-full items-center justify-center rounded-md group-data-[collapsible=icon]:inline-flex',
+              ACTIVE_SEGMENT_CLASS,
+            )}
+          >
             {archived ? (
               <ArchiveIcon className="size-4 shrink-0" aria-hidden />
             ) : (
@@ -94,11 +104,11 @@ function ToggleLabel({
   return (
     <span
       className={cn(
-        'inline-flex min-w-0 items-center justify-center rounded-md px-2 text-sm transition-colors',
+        'inline-flex min-w-0 items-center justify-center rounded-md border border-transparent px-2 text-sm transition-all',
         stacked ? 'w-full gap-1 px-1 py-0.5 text-xs' : 'h-full flex-1 gap-1.5',
         active
-          ? 'bg-background font-medium text-foreground shadow-sm dark:bg-input dark:text-foreground'
-          : 'text-muted-foreground hover:text-foreground',
+          ? ACTIVE_SEGMENT_CLASS
+          : 'text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground',
         className,
       )}
     >

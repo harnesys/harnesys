@@ -16,6 +16,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { RowListSkeleton } from '@/shared/ui/settings-kit';
+import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 import { type FileEntry, statusColor, statusLabel } from '../model/source-control';
 
 interface SourceControlChangeListProps {
@@ -152,7 +153,7 @@ function FileRow({
     <li
       className={cn(
         'group/row relative flex min-h-7 min-w-0 items-center gap-1.5 pr-1.5 pl-2 transition-colors hover:bg-sidebar-accent/40',
-        active && 'bg-sidebar-accent/55',
+        active && SIDEBAR_SELECTED_ROW,
       )}
     >
       <Checkbox

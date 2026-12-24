@@ -27,7 +27,7 @@ export interface SlotGridProps {
   label?: (entry: GridEntry) => string;
 }
 
-const GRID_LINE = 'color-mix(in oklab, var(--border) 80%, transparent)';
+const GRID_LINE = 'color-mix(in oklab, var(--foreground) 9%, transparent)';
 
 export function SlotGrid({
   entries,

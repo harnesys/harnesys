@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { providersQuery } from '@/shared/api/providers';
-import { Button } from '@/shared/ui/button';
 import { FieldError } from '@/shared/ui/field';
 import { Textarea } from '@/shared/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import {
   decisionModelLabel,
   decisionModelOptions,
@@ -155,31 +155,24 @@ function DecisionStateField({
       htmlFor={mode === 'text' ? 'wf-node-decision-state-text' : 'wf-node-decision-state-json'}
       description="Text or a JSON object to evaluate. {{ ... }} templates are rendered by the runtime."
     >
-      <fieldset
-        className="m-0 flex min-w-0 items-center gap-1 border-0 p-0"
+      <ToggleGroup
+        variant="segment"
         aria-label="State format"
+        value={[mode]}
+        onValueChange={(value) => {
+          const next = value[0];
+          if (next === 'text' || next === 'json') {
+            switchMode(next);
+          }
+        }}
       >
-        <Button
-          type="button"
-          size="xs"
-          variant={mode === 'text' ? 'secondary' : 'ghost'}
-          aria-pressed={mode === 'text'}
-          data-testid="wf-node-decision-state-mode-text"
-          onClick={() => switchMode('text')}
-        >
+        <ToggleGroupItem value="text" data-testid="wf-node-decision-state-mode-text">
           Text
-        </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant={mode === 'json' ? 'secondary' : 'ghost'}
-          aria-pressed={mode === 'json'}
-          data-testid="wf-node-decision-state-mode-json"
-          onClick={() => switchMode('json')}
-        >
+        </ToggleGroupItem>
+        <ToggleGroupItem value="json" data-testid="wf-node-decision-state-mode-json">
           JSON
-        </Button>
-      </fieldset>
+        </ToggleGroupItem>
+      </ToggleGroup>
       {mode === 'text' ? (
         <Textarea
           id="wf-node-decision-state-text"

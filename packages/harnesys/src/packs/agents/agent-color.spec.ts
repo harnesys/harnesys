@@ -9,7 +9,9 @@ describe('parseAgentColor', () => {
 
   test('rejects a name outside the palette with the allowed list', () => {
     const out = parseAgentColor('crimson');
-    expect(out.error).toContain('red, orange, yellow, green, blue, purple, magenta, cyan, pink');
+    expect(out.error).toContain(
+      'red, orange, yellow, green, blue, purple, magenta, cyan, pink, azure',
+    );
   });
 
   test('rejects hex: agents pick from the interface palette only', () => {

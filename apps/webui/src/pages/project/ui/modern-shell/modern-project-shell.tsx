@@ -3,6 +3,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject
 import { useDeskStore } from '@/features/desk';
 import { EvalOverlays } from '@/features/eval-bench';
 import { useOrgStore } from '@/features/switch-org/org-context';
+import { orgBackgroundPalette } from '@/shared/lib/org-background';
 import { orgColorHex } from '@/shared/lib/org-color';
 import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
 import { Button } from '@/shared/ui/button';
@@ -47,6 +48,8 @@ export function ModernProjectShell({
   const { open: sidebarOpen, openMobile, isMobile } = useSidebar();
   const { orgs } = useOrgStore();
   const org = orgId ? orgs.find((entry) => entry.orgId === orgId) : null;
+  const orgColor = orgColorHex(orgId ?? '', org?.color ?? null);
+  const palette = orgBackgroundPalette(orgColor);
   const sidebarExpanded = isMobile ? openMobile : sidebarOpen;
   useMacTitlebarMode('modern');
   return (
@@ -60,7 +63,11 @@ export function ModernProjectShell({
       style={
         {
           '--modern-sidebar-w': `${sidebarWidth}px`,
-          '--modern-org-color': orgColorHex(orgId ?? '', org?.color ?? null),
+          '--modern-org-color': orgColor,
+          '--modern-glow-primary': palette.primary,
+          '--modern-glow-secondary': palette.secondary,
+          '--modern-glow-accent': palette.accent,
+          '--modern-glow-neutral': palette.neutral,
         } as CSSProperties
       }
     >

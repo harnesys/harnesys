@@ -85,7 +85,7 @@ export function UnitSheet({
         className="min-h-0 flex-1 gap-0"
       >
         <div className="border-b px-5">
-          <TabsList variant="line" className="h-9 w-full justify-start gap-4">
+          <TabsList variant="line" className="w-full justify-start gap-4">
             <TabsTrigger value="overview" className="flex-none px-0">
               Overview
             </TabsTrigger>

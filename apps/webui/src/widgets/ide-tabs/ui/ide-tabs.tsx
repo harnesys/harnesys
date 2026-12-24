@@ -275,41 +275,50 @@ function IdeTabView({
               takeIdeDrag();
             }}
             className={cn(
-              'group/tab relative flex max-w-44 shrink-0 animate-tab-enter items-center rounded-md py-0.5 pr-1.5 pl-2 text-[0.74rem] transition-colors duration-150 sm:max-w-52',
+              'group/tab relative flex max-w-48 shrink-0 animate-tab-enter items-center rounded-md py-0.5 pr-3 pl-2 text-[0.74rem] transition-colors duration-150 sm:max-w-56',
               selected
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
               isHover && 'ring-1 ring-ring',
             )}
           >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none invisible flex min-w-0 select-none items-center gap-1.5 whitespace-nowrap"
+            >
+              <span className="size-[18px] shrink-0" />
+              {tab.kind === 'file' && tab.dirty ? <span className="size-1.5 shrink-0" /> : null}
+              <span className="leading-3">{label}</span>
+            </span>
             <button
               type="button"
-              className="relative flex min-w-0 flex-1 items-center gap-1.5 truncate"
+              className="absolute inset-0 flex min-w-0 items-center gap-1.5 truncate pr-3 pl-2 transition-[padding] duration-150 group-hover/tab:pr-5 has-[+button:focus-visible]:pr-5 max-md:pr-5"
               title={label}
               onClick={onSelect}
             >
-              <TabIcon tab={tab} />
+              <span
+                data-tab-icon=""
+                className="flex size-[18px] shrink-0 items-center justify-center"
+              >
+                <TabIcon tab={tab} />
+              </span>
               {tab.kind === 'file' && tab.dirty ? (
                 <span className="size-1.5 shrink-0 rounded-full bg-live" title="Unsaved" />
               ) : null}
               <span className="min-w-0 flex-1 truncate leading-3">{label}</span>
             </button>
-            <span className="grid shrink-0 grid-cols-[0fr] transition-[grid-template-columns] group-hover/tab:grid-cols-[1fr] has-[:focus-visible]:grid-cols-[1fr] max-md:grid-cols-[1fr]">
-              <span className="overflow-hidden">
-                <button
-                  type="button"
-                  data-testid={`ide-close-${tab.id}`}
-                  className="flex size-5 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-background/30 hover:text-foreground focus-visible:opacity-100 group-hover/tab:opacity-100 max-md:opacity-100"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onClose();
-                  }}
-                  aria-label="Close tab"
-                >
-                  <XIcon className="size-3" />
-                </button>
-              </span>
-            </span>
+            <button
+              type="button"
+              data-testid={`ide-close-${tab.id}`}
+              className="pointer-events-none absolute top-1/2 right-1 flex size-5 shrink-0 -translate-y-1/2 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-background/30 hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 max-md:pointer-events-auto max-md:opacity-100"
+              onClick={(e) => {
+                e.stopPropagation();
+                onClose();
+              }}
+              aria-label="Close tab"
+            >
+              <XIcon className="size-3" />
+            </button>
           </div>
         }
       />

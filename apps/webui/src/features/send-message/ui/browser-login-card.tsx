@@ -149,15 +149,9 @@ export function BrowserLoginCard({
             }
           }}
         >
-          <ToggleGroupItem value="code" className="text-[11px]">
-            Verification code
-          </ToggleGroupItem>
-          <ToggleGroupItem value="manual" className="text-[11px]">
-            Username & password
-          </ToggleGroupItem>
-          <ToggleGroupItem value="import" className="text-[11px]">
-            Import session
-          </ToggleGroupItem>
+          <ToggleGroupItem value="code">Verification code</ToggleGroupItem>
+          <ToggleGroupItem value="manual">Username & password</ToggleGroupItem>
+          <ToggleGroupItem value="import">Import session</ToggleGroupItem>
         </ToggleGroup>
         {mode === 'code' ? (
           <Input

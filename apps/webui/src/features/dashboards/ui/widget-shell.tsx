@@ -107,12 +107,7 @@ export function WidgetShell({
           editMode ? 'cursor-grab touch-none select-none active:cursor-grabbing' : 'cursor-default',
         )}
       >
-        <GripVerticalIcon
-          className={cn(
-            'size-3 shrink-0 text-muted-foreground',
-            editMode ? 'opacity-100' : 'opacity-0',
-          )}
-        />
+        {editMode ? <GripVerticalIcon className="size-3 shrink-0 text-muted-foreground" /> : null}
         <span className="flex min-w-0 flex-1 items-center gap-1.5">
           {WidgetIcon ? (
             <span

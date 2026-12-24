@@ -14,8 +14,13 @@
   --modern-island-bg: color-mix(in oklab, var(--card) 80%, transparent);
   --modern-sidebar-bg: color-mix(in oklab, var(--sidebar) 80%, transparent);
   --modern-panel-border: var(--border);
-  /* Overridden inline from the active organization's avatar color. */
+  /* Overridden inline from the active organization's avatar color, along with
+     the soft multi-hue backdrop palette derived from it. */
   --modern-org-color: #d4783a;
+  --modern-glow-primary: var(--modern-org-color);
+  --modern-glow-secondary: #bd5f7f;
+  --modern-glow-accent: #3e8990;
+  --modern-glow-neutral: #948b81;
   /* Active tab picks up a subtle tint of the org color so it reads as selected
      without the flat gray pill clashing with the shell palette. */
   --modern-tab-active-bg: color-mix(in oklab, var(--modern-org-color) 18%, var(--muted));
@@ -24,10 +29,8 @@
     var(--modern-org-color) 30%,
     var(--modern-panel-border)
   );
-  --modern-glow-strong: color-mix(in oklab, var(--modern-org-color) 12%, transparent);
-  --modern-glow-mid: color-mix(in oklab, var(--modern-org-color) 7%, transparent);
-  --modern-glow-soft: color-mix(in oklab, var(--modern-org-color) 4.5%, transparent);
-  --modern-island-glow: color-mix(in oklab, var(--modern-org-color) 4%, transparent);
+  --modern-glow-soft: color-mix(in oklab, var(--modern-glow-secondary) 5%, transparent);
+  --modern-island-glow: color-mix(in oklab, var(--modern-glow-primary) 4%, transparent);
 
   position: relative;
   display: flex;
@@ -37,10 +40,39 @@
   min-height: 0;
   overflow: hidden;
   background:
-    radial-gradient(1100px 620px at 8% -14%, var(--modern-glow-strong), transparent 62%),
-    radial-gradient(900px 560px at 92% -18%, var(--modern-glow-mid), transparent 66%),
-    radial-gradient(760px 580px at 0% 106%, var(--modern-glow-mid), transparent 65%),
-    radial-gradient(900px 620px at 50% 115%, var(--modern-glow-soft), transparent 70%),
+    /* Top glows stay stronger than the bottom one: org icon on the left, a
+       muted complementary wash beside it, and an analogous cool tone right. */
+    radial-gradient(
+      1200px 680px at 4% -16%,
+      color-mix(in oklab, var(--modern-glow-primary) 18%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      760px 500px at 32% -18%,
+      color-mix(in oklab, var(--modern-glow-accent) 15%, transparent),
+      transparent 68%
+    ),
+    radial-gradient(
+      960px 580px at 90% -14%,
+      color-mix(in oklab, var(--modern-glow-secondary) 14%, transparent),
+      transparent 64%
+    ),
+    /* Bottom glows sit under the user avatar and stay quieter than the top. */
+    radial-gradient(
+      820px 600px at 2% 108%,
+      color-mix(in oklab, var(--modern-glow-secondary) 9%, transparent),
+      transparent 66%
+    ),
+    radial-gradient(
+      900px 620px at 52% 116%,
+      color-mix(in oklab, var(--modern-glow-accent) 6%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      680px 520px at 94% 106%,
+      color-mix(in oklab, var(--modern-glow-neutral) 8%, transparent),
+      transparent 68%
+    ),
     var(--modern-shell-bg);
   color: var(--foreground);
 }

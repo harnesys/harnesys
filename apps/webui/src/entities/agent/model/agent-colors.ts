@@ -8,6 +8,7 @@ export const AGENT_COLOR_TINT_CLASSES: Record<string, string> = {
   magenta: 'bg-fuchsia-500/12 text-fuchsia-600 dark:text-fuchsia-400',
   cyan: 'bg-cyan-500/12 text-cyan-600 dark:text-cyan-400',
   pink: 'bg-pink-500/12 text-pink-600 dark:text-pink-400',
+  azure: 'bg-sky-400/12 text-sky-600 dark:text-sky-400',
 };
 const NEUTRAL_TINT_CLASS = 'bg-[color-mix(in_oklab,var(--live)_10%,transparent)]';
 export function agentColorTintClass(color: string | null): string {

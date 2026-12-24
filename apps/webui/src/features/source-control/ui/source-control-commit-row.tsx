@@ -1,6 +1,7 @@
 import type { GitCommitSummary } from '@harnesys/studio-shared';
 import { GitMergeIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
+import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 import { authorInitials, isHeadRef, refLabel, relativeTime } from '../model/source-control';
 import type { GraphRow } from '../model/source-control-graph';
 import { CommitGraph } from './source-control-graph';
@@ -26,7 +27,7 @@ export function CommitRow({
       onClick={onSelect}
       className={cn(
         'flex h-14 w-full items-center gap-2 rounded-md px-2 text-left transition-colors',
-        active ? 'bg-sidebar-accent text-sidebar-accent-foreground' : 'hover:bg-muted/60',
+        active ? `text-sidebar-accent-foreground ${SIDEBAR_SELECTED_ROW}` : 'hover:bg-muted/60',
       )}
     >
       {graphRow ? <CommitGraph row={graphRow} lanes={lanes} /> : null}

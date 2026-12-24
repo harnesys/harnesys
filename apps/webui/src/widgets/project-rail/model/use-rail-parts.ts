@@ -54,6 +54,7 @@ export function useRailParts(
     projectIds,
     activeThreadId,
     activeBoardId: focus.kind === 'board' ? focus.boardId : null,
+    activeDashboardId: focus.kind === 'dashboard' ? focus.dashboardId : null,
     activeTerminalSessionId: focus.kind === 'terminal' ? focus.sessionId : null,
     activeWorkflowId:
       focus.kind === 'workflow' || focus.kind === 'workflow-run' ? focus.workflowId : null,

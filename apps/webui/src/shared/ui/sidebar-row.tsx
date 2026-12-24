@@ -7,7 +7,8 @@ export const SIDEBAR_ROW_HEIGHT = 28;
 export const SIDEBAR_FILE_ROW_HEIGHT = 24;
 export const SIDEBAR_ROW_INDENT = 16;
 
-export const SIDEBAR_SELECTED_ROW = 'bg-sidebar-accent text-sidebar-accent-foreground';
+export const SIDEBAR_SELECTED_ROW =
+  'rounded-lg bg-foreground/[0.05] text-sidebar-accent-foreground shadow-[inset_0_1px_0_rgba(255,255,255,0.02),0_2px_8px_-4px_rgba(0,0,0,0.25)]';
 
 interface SidebarRowProps extends Omit<ComponentProps<'button'>, 'className' | 'children'> {
   leading?: ReactNode;

@@ -16,6 +16,7 @@ import {
 } from '@/features/workflows/common';
 import { cn } from '@/shared/lib/utils';
 import { ErrorNotice } from '@/shared/ui/error-notice';
+import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { resolveRunActiveNode } from '../model/run-active-node';
 import { computeAmendmentLocks } from '../model/run-amendments';
 import { enterDrillAtNode, pathAfterExitingDrill, selectItemIndex } from '../model/run-drill';
@@ -230,36 +231,24 @@ export function RunPageWorkspace({
                 Enter to open container · Esc to go up
               </span>
             ) : null}
-            <div className="inline-flex items-center gap-0.5 rounded-md border p-0.5">
-              <button
-                type="button"
-                className={cn(
-                  'rounded px-2 py-0.5 text-[11px] transition-colors',
-                  centerView === 'graph'
-                    ? 'bg-muted font-medium text-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-                aria-pressed={centerView === 'graph'}
-                data-testid="run-view-graph"
-                onClick={() => setCenterView('graph')}
-              >
+            <ToggleGroup
+              variant="segment"
+              aria-label="Run view"
+              value={[centerView]}
+              onValueChange={(value) => {
+                const next = value[0];
+                if (next === 'graph' || next === 'timeline') {
+                  setCenterView(next);
+                }
+              }}
+            >
+              <ToggleGroupItem value="graph" data-testid="run-view-graph">
                 Graph
-              </button>
-              <button
-                type="button"
-                className={cn(
-                  'rounded px-2 py-0.5 text-[11px] transition-colors',
-                  centerView === 'timeline'
-                    ? 'bg-muted font-medium text-foreground'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-                aria-pressed={centerView === 'timeline'}
-                data-testid="run-view-timeline"
-                onClick={() => setCenterView('timeline')}
-              >
+              </ToggleGroupItem>
+              <ToggleGroupItem value="timeline" data-testid="run-view-timeline">
                 Timeline
-              </button>
-            </div>
+              </ToggleGroupItem>
+            </ToggleGroup>
           </div>
         </div>
         <div className="flex min-h-0 min-w-0 flex-1">

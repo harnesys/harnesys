@@ -24,7 +24,13 @@ import { SidebarEmpty } from './sidebar-empty';
 import { SidebarMenu } from './sidebar-menu';
 import { SidebarSkeleton } from './sidebar-skeleton';
 
-export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }) {
+export function DashboardsSection({
+  activeDashboardId,
+  onSelectDone,
+}: {
+  activeDashboardId: string | null;
+  onSelectDone: () => void;
+}) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   const archiveView = useArchiveView((state) => state.view);
@@ -113,7 +119,7 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
             icon={dashboard.icon}
             color={dashboard.color}
             widgetCount={dashboard.widgetCount}
-            selected={false}
+            selected={activeDashboardId === dashboard.id}
             archived={archivedView}
             onSelect={() => {
               void navigate(studioPath.dashboard(orgId, dashboard.id));

@@ -121,7 +121,8 @@ export function SidebarCardRow({
   return (
     <div
       className={cn(
-        'group/sidebar-card relative rounded-md transition-colors hover:bg-sidebar-accent/70',
+        'group/sidebar-card relative rounded-md transition-colors',
+        !selected && 'hover:bg-sidebar-accent/70',
         selected && SIDEBAR_SELECTED_ROW,
         archived && 'opacity-60 focus-within:opacity-100 hover:opacity-100',
         className,

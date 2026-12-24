@@ -13,11 +13,9 @@ const toggleVariants = cva(
           'rounded-md border-0 bg-transparent font-medium',
           'text-muted-foreground shadow-none',
           'hover:bg-transparent hover:text-foreground',
-          'aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm',
-          'data-[state=on]:bg-background data-[state=on]:text-foreground data-[state=on]:shadow-sm',
+          'aria-pressed:bg-foreground/[0.05] aria-pressed:font-medium aria-pressed:text-foreground aria-pressed:shadow-[inset_0_1px_0_rgba(255,255,255,0.02),0_2px_8px_-4px_rgba(0,0,0,0.25)]',
+          'data-[state=on]:bg-foreground/[0.05] data-[state=on]:font-medium data-[state=on]:text-foreground data-[state=on]:shadow-[inset_0_1px_0_rgba(255,255,255,0.02),0_2px_8px_-4px_rgba(0,0,0,0.25)]',
           'dark:hover:text-foreground',
-          'dark:aria-pressed:bg-input dark:aria-pressed:text-foreground',
-          'dark:data-[state=on]:bg-input dark:data-[state=on]:text-foreground',
         ),
       },
       size: {

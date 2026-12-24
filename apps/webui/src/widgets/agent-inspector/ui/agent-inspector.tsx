@@ -102,7 +102,7 @@ export function AgentInspector({ width }: { width?: number }) {
               }
             }}
           >
-            <TabsList aria-label="Inspector tabs" className="h-7 w-full">
+            <TabsList aria-label="Inspector tabs" className="w-full">
               {tabs.map((tab) => (
                 <Tooltip key={tab.value}>
                   <TooltipTrigger

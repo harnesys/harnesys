@@ -9,7 +9,8 @@ export type EntityColorName =
   | 'purple'
   | 'magenta'
   | 'cyan'
-  | 'pink';
+  | 'pink'
+  | 'azure';
 
 export const EntityColorSchema = z.enum([
   'red',
@@ -21,6 +22,7 @@ export const EntityColorSchema = z.enum([
   'magenta',
   'cyan',
   'pink',
+  'azure',
 ]);
 
 export const ENTITY_COLOR_NAMES: readonly EntityColorName[] = [
@@ -33,6 +35,7 @@ export const ENTITY_COLOR_NAMES: readonly EntityColorName[] = [
   'magenta',
   'cyan',
   'pink',
+  'azure',
 ];
 
 export const ENTITY_COLOR_HEX: Record<EntityColorName, string> = {
@@ -45,6 +48,7 @@ export const ENTITY_COLOR_HEX: Record<EntityColorName, string> = {
   magenta: '#d946ef',
   cyan: '#06b6d4',
   pink: '#ec4899',
+  azure: '#38bdf8',
 };
 
 export const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;

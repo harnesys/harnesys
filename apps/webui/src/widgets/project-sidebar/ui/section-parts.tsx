@@ -34,6 +34,7 @@ export interface SectionPartsContext {
   projectIds: string[];
   activeThreadId: string | null;
   activeBoardId: string | null;
+  activeDashboardId: string | null;
   activeTerminalSessionId: string | null;
   activeWorkflowId?: string | null;
   deskPending: boolean;
@@ -85,7 +86,12 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         icon: <Icon />,
         title: 'Dashboards',
         actions: <DashboardsSectionActions />,
-        content: <DashboardsSection onSelectDone={onSelectDone} />,
+        content: (
+          <DashboardsSection
+            activeDashboardId={ctx.activeDashboardId}
+            onSelectDone={onSelectDone}
+          />
+        ),
       };
     case 'evals':
       return {

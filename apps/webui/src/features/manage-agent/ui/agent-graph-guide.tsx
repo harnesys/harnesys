@@ -13,15 +13,9 @@ export function AgentGraphGuide() {
     <div className="flex min-h-0 flex-col gap-3" data-testid="graph-guide">
       <Tabs defaultValue="basics" className="gap-2">
         <TabsList variant="line" className="w-full">
-          <TabsTrigger value="basics" className="text-[11px]">
-            Basics
-          </TabsTrigger>
-          <TabsTrigger value="expressions" className="text-[11px]">
-            Expressions
-          </TabsTrigger>
-          <TabsTrigger value="nodes" className="text-[11px]">
-            Nodes
-          </TabsTrigger>
+          <TabsTrigger value="basics">Basics</TabsTrigger>
+          <TabsTrigger value="expressions">Expressions</TabsTrigger>
+          <TabsTrigger value="nodes">Nodes</TabsTrigger>
         </TabsList>
         <TabsContent value="basics">
           <Sections sections={GUIDE_SECTIONS} />

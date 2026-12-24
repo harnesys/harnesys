@@ -165,17 +165,23 @@ export function BoardCanvas({
     ) : null;
 
   return (
-    <div ref={measureRef} className="dashboard-board flex min-h-0 flex-1 flex-col">
+    <div ref={measureRef} className="relative flex min-h-0 flex-1 flex-col">
+      {editMode && !stacked ? (
+        <div className="pointer-events-none absolute bottom-3 left-1/2 z-30 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-full border border-border/60 bg-popover/85 px-3 py-1 text-[11px] text-muted-foreground shadow-lg backdrop-blur-md">
+          Drag a widget header to move · drag the edges to resize · select a widget to edit its
+          parts
+        </div>
+      ) : null}
       {emptyState}
       {dashboard.widgets.length > 0 && !stacked ? (
         <SlotGrid
-          className="z-10 min-h-0 flex-1 p-4"
+          className="min-h-0 flex-1 p-4"
           entries={layout}
           referenceWidth={referenceWidth}
           editable={editMode}
           selectedId={editMode && selectedItemId === null ? selectedWidgetId : null}
           hoverEnabled={selectedItemId === null}
-          handlesOnHover={false}
+          handlesOnHover={selectedItemId === null}
           dragHandleSelector=".dashboard-widget-drag-handle"
           variant="plain"
           onBackgroundClick={editMode ? clearSelection : undefined}

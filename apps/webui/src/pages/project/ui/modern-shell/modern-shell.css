@@ -102,7 +102,7 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 
 /* Agent avatars inside tabs scale up with the taller tab pills. Keep the tiny
    unsaved-file dot (also a titled span) at its original size. */
-.modern-shell .modern-tabbar [role="tab"][data-tab-id] button > span[title]:not(.bg-live) {
+.modern-shell .modern-tabbar [role="tab"][data-tab-id] [data-tab-icon] span[title]:not(.bg-live) {
   width: 18px;
   height: 18px;
   font-size: 8.5px;

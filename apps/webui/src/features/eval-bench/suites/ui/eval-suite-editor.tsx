@@ -1,7 +1,7 @@
 import type { EvalSuiteVersion, EvalSuiteView } from '@harnesys/contracts';
-import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import {
   ConflictBanner,
   EditorErrorList,
@@ -129,40 +129,32 @@ export function EvalSuiteEditor({
         onDelete={confirmDelete}
       />
 
-      <div
-        role="tablist"
-        aria-label="Suite editor sections"
-        className="flex shrink-0 flex-wrap items-center gap-1 border-b pb-2"
+      <Tabs
+        value={activeTab}
+        onValueChange={(value) => {
+          if (typeof value === 'string') {
+            setActiveTab(value as typeof activeTab);
+            scrollRef.current?.scrollTo({ top: 0 });
+          }
+        }}
+        className="shrink-0 gap-0"
       >
-        {tabs.map((tab) => {
-          const count = errorCounts[tab.id] ?? 0;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab.id}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/50',
-                activeTab === tab.id
-                  ? 'bg-muted font-medium text-foreground'
-                  : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground',
-              )}
-              onClick={() => {
-                setActiveTab(tab.id);
-                scrollRef.current?.scrollTo({ top: 0 });
-              }}
-            >
-              {tab.label}
-              {count > 0 ? (
-                <Badge variant="outline" className="border-destructive/40 text-destructive">
-                  {count}
-                </Badge>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
+        <TabsList aria-label="Suite editor sections" className="max-w-full self-start">
+          {tabs.map((tab) => {
+            const count = errorCounts[tab.id] ?? 0;
+            return (
+              <TabsTrigger key={tab.id} value={tab.id} className="gap-1.5">
+                {tab.label}
+                {count > 0 ? (
+                  <Badge variant="outline" className="border-destructive/40 text-destructive">
+                    {count}
+                  </Badge>
+                ) : null}
+              </TabsTrigger>
+            );
+          })}
+        </TabsList>
+      </Tabs>
 
       <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto pr-1">
         <div className="flex flex-col gap-4 pb-1">

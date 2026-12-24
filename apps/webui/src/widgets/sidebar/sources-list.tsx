@@ -2,7 +2,9 @@ import { useQuery } from '@tanstack/react-query';
 import { HardDriveIcon } from 'lucide-react';
 import { useParams } from 'react-router';
 import { listSourcesQuery, type Source } from '@/shared/api/sources';
+import { cn } from '@/shared/lib/utils';
 import { FolderTypeIcon } from '@/shared/ui/icons';
+import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 
 interface SourcesListProps {
   onSelect?: (source: Source) => void;
@@ -32,11 +34,12 @@ export function SourcesList({ onSelect, selectedSourceId }: SourcesListProps) {
             key={source.id}
             type="button"
             data-testid={`source-item-${source.id}`}
-            className={
+            className={cn(
+              'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sm',
               selected
-                ? 'flex items-center gap-2 rounded-md bg-sidebar-accent px-2.5 py-1.5 text-left text-sidebar-accent-foreground text-sm'
-                : 'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-sidebar-foreground text-sm hover:bg-sidebar-accent'
-            }
+                ? `text-sidebar-accent-foreground ${SIDEBAR_SELECTED_ROW}`
+                : 'text-sidebar-foreground hover:bg-sidebar-accent',
+            )}
             onClick={() => onSelect?.(source)}
           >
             {source.isDefault ? (

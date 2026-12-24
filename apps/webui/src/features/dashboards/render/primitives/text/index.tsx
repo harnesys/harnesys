@@ -19,7 +19,9 @@ export function TextPrimitive({ props }: PrimitiveComponentProps): ReactNode {
     <div className="h-full min-h-0 w-full overflow-auto p-1">
       <div className="flex min-h-full flex-col justify-center gap-0.5">
         {label === '' ? null : (
-          <div className="truncate text-[10px] text-muted-foreground uppercase">{label}</div>
+          <div className="truncate font-medium text-[10px] text-muted-foreground/80 uppercase tracking-[0.12em]">
+            {label}
+          </div>
         )}
         {text === '' ? (
           <div className="text-muted-foreground text-sm italic">No text</div>

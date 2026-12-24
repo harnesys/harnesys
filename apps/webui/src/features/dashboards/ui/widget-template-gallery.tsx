@@ -41,7 +41,7 @@ export function WidgetTemplateGallery({
               <button
                 key={template.id}
                 type="button"
-                className="flex h-full flex-col gap-1 rounded-lg border bg-card px-3 py-2 text-left transition-colors hover:border-primary/60 hover:bg-muted/40"
+                className="flex h-full flex-col gap-1 rounded-xl border border-border/60 bg-card/60 px-3 py-2 text-left transition-colors hover:border-live/50 hover:bg-card/85"
                 onClick={() => onPick(template)}
                 data-testid={`widget-template-${template.id}`}
               >

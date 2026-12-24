@@ -39,7 +39,7 @@ function ToggleGroup({
       style={{ '--gap': spacing } as React.CSSProperties}
       className={cn(
         'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-vertical:flex-col data-vertical:items-stretch',
-        'data-[variant=segment]:h-7 data-[variant=segment]:max-w-fit data-[variant=segment]:gap-0 data-[variant=segment]:rounded-lg data-[variant=segment]:bg-muted data-[variant=segment]:p-[2px]',
+        'data-[variant=segment]:h-8 data-[variant=segment]:max-w-fit data-[variant=segment]:gap-0 data-[variant=segment]:rounded-lg data-[variant=segment]:border data-[variant=segment]:border-border/60 data-[variant=segment]:bg-foreground/[0.035] data-[variant=segment]:p-[3px] data-[variant=segment]:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] data-[variant=segment]:backdrop-blur-xl',
         className,
       )}
       {...props}
@@ -73,7 +73,7 @@ function ToggleGroupItem({
           variant: context.variant || variant,
           size: context.size || size,
         }),
-        isSegment && 'h-full min-w-16 rounded-md px-2 text-sm',
+        isSegment && 'h-full min-w-16 rounded-md px-2.5 text-sm',
         className,
       )}
       {...props}

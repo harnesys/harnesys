@@ -26,6 +26,7 @@ export const ENTITY_COLOR_CLASSES: Record<string, string> = {
   magenta: 'bg-fuchsia-500',
   cyan: 'bg-cyan-500',
   pink: 'bg-pink-500',
+  azure: 'bg-sky-400',
 };
 export const ENTITY_COLOR_TILE_CLASSES: Record<string, string> = {
   red: 'bg-red-500/15',
@@ -37,6 +38,7 @@ export const ENTITY_COLOR_TILE_CLASSES: Record<string, string> = {
   magenta: 'bg-fuchsia-500/15',
   cyan: 'bg-cyan-500/15',
   pink: 'bg-pink-500/15',
+  azure: 'bg-sky-400/15',
 };
 export const ENTITY_COLOR_RING_CLASSES: Record<string, string> = {
   red: 'ring-red-500/60',
@@ -48,6 +50,7 @@ export const ENTITY_COLOR_RING_CLASSES: Record<string, string> = {
   magenta: 'ring-fuchsia-500/60',
   cyan: 'ring-cyan-500/60',
   pink: 'ring-pink-500/60',
+  azure: 'ring-sky-400/60',
 };
 export const ENTITY_COLOR_TINT_CLASSES: Record<string, string> = {
   red: 'bg-red-500/15 text-red-600 dark:text-red-400',
@@ -59,6 +62,7 @@ export const ENTITY_COLOR_TINT_CLASSES: Record<string, string> = {
   magenta: 'bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-400',
   cyan: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-400',
   pink: 'bg-pink-500/15 text-pink-600 dark:text-pink-400',
+  azure: 'bg-sky-400/15 text-sky-600 dark:text-sky-400',
 };
 const NEUTRAL_COLOR_CLASS = 'bg-muted-foreground/40';
 const NEUTRAL_TINT_CLASS = 'bg-muted-foreground/10 text-muted-foreground';

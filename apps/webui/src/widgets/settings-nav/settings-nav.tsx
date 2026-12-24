@@ -1,5 +1,6 @@
 import type { SettingsNavGroup } from '@/shared/config/settings-nav';
 import { cn } from '@/shared/lib/utils';
+import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
 
 export function SettingsNav({
   groups,
@@ -57,7 +58,7 @@ export function SettingsNav({
                   vertical && 'w-full',
                   tabs && 'shrink-0 whitespace-nowrap md:shrink',
                   selected
-                    ? 'bg-sidebar-accent font-medium text-sidebar-accent-foreground'
+                    ? `${SIDEBAR_SELECTED_ROW} font-medium`
                     : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground',
                 )}
                 onClick={() => onSelect(item.id)}

@@ -168,21 +168,17 @@ export function WorkflowsSection({
           Failed to load runs
         </p>
       ) : null}
-      {definitions.length === 0 ? (
-        treeList
-      ) : (
-        <SidebarGroup
-          testId="workflows-definitions-section"
-          expanded={workflowsExpanded}
-          onToggle={toggleWorkflowsExpanded}
-          icon={<WorkflowIcon />}
-          label="Workflows"
-          count={definitions.length}
-          toggleTestId="workflows-definitions-toggle"
-        >
-          {treeList}
-        </SidebarGroup>
-      )}
+      <SidebarGroup
+        testId="workflows-definitions-section"
+        expanded={workflowsExpanded}
+        onToggle={toggleWorkflowsExpanded}
+        icon={<WorkflowIcon />}
+        label="Workflows"
+        count={definitions.length > 0 ? definitions.length : undefined}
+        toggleTestId="workflows-definitions-toggle"
+      >
+        {treeList}
+      </SidebarGroup>
       <WorkflowThreadsSection activeThreadId={activeThreadId} onSelectDone={onSelectDone} />
     </SidebarCategory>
   );

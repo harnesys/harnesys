@@ -53,14 +53,16 @@ function chromeClass(
     if (chosen) {
       return 'border border-solid border-live';
     }
-    return hovered ? 'border border-dashed border-live/60' : 'border border-transparent';
+    return hovered
+      ? 'border border-dashed border-live/70 bg-live/[0.04]'
+      : 'border border-dashed border-live/25';
   }
   if (chosen) {
     return '';
   }
   return hovered
-    ? 'outline outline-1 outline-offset-2 outline-live/50'
-    : 'outline outline-1 outline-offset-2 outline-transparent';
+    ? 'outline outline-1 outline-offset-2 outline-live/60'
+    : 'outline outline-1 outline-dashed outline-offset-2 outline-live/25';
 }
 
 function zIndexClass(active: boolean, selected: boolean): number {
@@ -99,7 +101,7 @@ export function SlotGridItem({
     // biome-ignore lint/a11y/noStaticElementInteractions: edit-mode selection target wrapped around nested controls
     <div
       className={cn(
-        'absolute rounded-xl',
+        'absolute rounded-[var(--dashboard-widget-radius)]',
         editable && variant === 'card' && 'touch-none select-none',
         editable && variant === 'plain' && 'select-none',
         chromeClass(editable, selected, active, hovered, variant),
@@ -145,7 +147,10 @@ export function SlotGridItem({
       }
     >
       <div
-        className={cn('relative h-full w-full', variant === 'card' && 'overflow-hidden rounded-xl')}
+        className={cn(
+          'relative h-full w-full',
+          variant === 'card' && 'overflow-hidden rounded-[var(--dashboard-widget-radius)]',
+        )}
       >
         {children}
       </div>
@@ -157,7 +162,7 @@ export function SlotGridItem({
 
 function ItemLabel({ label }: { label: string }): ReactNode {
   return (
-    <div className="pointer-events-none absolute top-1 right-1 z-20 flex max-w-[70%] items-center gap-1 rounded border border-live/40 bg-background/95 px-1 py-0.5 text-[10px] text-muted-foreground shadow-sm">
+    <div className="pointer-events-none absolute top-1 right-1 z-20 flex max-w-[70%] items-center gap-1 rounded-full border border-live/30 bg-background/70 px-1.5 py-0.5 text-[10px] text-muted-foreground shadow-sm backdrop-blur-md">
       <GripVerticalIcon className="size-3 shrink-0 text-live" />
       <span className="truncate">{label}</span>
     </div>
