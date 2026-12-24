@@ -228,4 +228,40 @@ describe('InboxService', () => {
       }),
     ).rejects.toThrow(/user session/);
   });
+
+  test('derives a memory_promotion inbox item per agent with pending promotions', async () => {
+    const { harness, promotions, service } = await setup();
+    harness.agents.items.push({
+      id: 'agent-memo',
+      orgId: ORG,
+      name: 'Memo Probe',
+    } as (typeof harness.agents.items)[number]);
+    promotions.summaries.push({
+      agentName: 'Memo Probe',
+      count: 3,
+      latestCreatedAt: '2026-12-03T00:00:07.000Z',
+    });
+    const unread = await service.list({
+      principal: principal('alice', ['desk.read', 'desk.write']),
+      orgId: ORG,
+      query: { status: 'unread', limit: 50, kind: 'memory_promotion' },
+    });
+    expect(unread.items).toHaveLength(1);
+    expect(unread.items[0]).toMatchObject({
+      id: 'memory_promotion:agent-memo',
+      kind: 'memory_promotion',
+      sourceKind: 'agent',
+      sourceId: 'agent-memo',
+      title: 'Memo Probe has 3 memory notes to promote',
+      createdAt: '2026-12-03T00:00:07.000Z',
+    });
+    expect(unread.unread).toBe(1);
+    expect(unread.notificationUnread).toBe(0);
+    const history = await service.list({
+      principal: principal('alice', ['desk.read', 'desk.write']),
+      orgId: ORG,
+      query: { status: 'history', limit: 50, kind: 'memory_promotion' },
+    });
+    expect(history.items).toEqual([]);
+  });
 });

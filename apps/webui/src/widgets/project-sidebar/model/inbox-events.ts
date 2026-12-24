@@ -9,6 +9,7 @@ export type InboxSort = 'newest' | 'oldest';
 export const INBOX_EVENT_SECTION_ORDER: readonly InboxEventSectionKey[] = [
   'error',
   'approval',
+  'memory_promotion',
   'waiting',
   'workflow',
   'escalation',
@@ -22,6 +23,7 @@ export const INBOX_EVENT_SECTION_ORDER: readonly InboxEventSectionKey[] = [
 export const INBOX_EVENT_SECTION_LABELS: Record<InboxEventSectionKey, string> = {
   error: 'Errors',
   approval: 'Approvals',
+  memory_promotion: 'Memory promotions',
   waiting: 'Waiting threads',
   workflow: 'Workflows',
   escalation: 'Escalations',
@@ -69,6 +71,9 @@ export function inboxRowActions(input: {
   archived: boolean;
   unread: boolean;
 }): InboxRowActions {
+  if (input.kind === 'memory_promotion') {
+    return { archive: false, markRead: false, delete: false };
+  }
   return {
     archive: true,
     markRead: !input.archived && input.unread,

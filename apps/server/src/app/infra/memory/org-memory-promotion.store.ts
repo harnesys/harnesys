@@ -5,6 +5,7 @@ import type {
   PromotionDecision,
   PromotionFactRow,
   PromotionPendingInput,
+  PromotionPendingSummary,
 } from '../../domain/agent/agent-memory.port.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
 
@@ -78,6 +79,35 @@ export async function pendingPromotions(
     factId: row.fact_id,
     text: row.text,
     createdAt: row.created_at,
+  }));
+}
+
+export async function pendingPromotionSummary(
+  executor: OrgExecutor,
+  orgId: string,
+): Promise<PromotionPendingSummary[]> {
+  const rows = await executor
+    .selectFrom('memory_promotions')
+    .innerJoin('memory_facts', (join) =>
+      join
+        .onRef('memory_facts.id', '=', 'memory_promotions.fact_id')
+        .onRef('memory_facts.org_id', '=', 'memory_promotions.org_id')
+        .onRef('memory_facts.agent_name', '=', 'memory_promotions.agent_name'),
+    )
+    .select([
+      'memory_promotions.agent_name',
+      (eb) => eb.fn.countAll<number>().as('count'),
+      (eb) => eb.fn.max('memory_promotions.created_at').as('latest_created_at'),
+    ])
+    .where('memory_promotions.org_id', '=', orgId)
+    .where('memory_promotions.status', '=', 'pending')
+    .where('memory_facts.archived_at', 'is', null)
+    .groupBy('memory_promotions.agent_name')
+    .execute();
+  return rows.map((row) => ({
+    agentName: row.agent_name,
+    count: Number(row.count),
+    latestCreatedAt: row.latest_created_at ?? '',
   }));
 }
 

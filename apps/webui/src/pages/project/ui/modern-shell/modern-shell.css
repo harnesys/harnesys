@@ -11,7 +11,7 @@
   width: 100%;
   height: 44px;
   min-width: 0;
-  padding-right: 8px;
+  padding-right: var(--modern-gutter);
   background: transparent;
 }
 
@@ -59,14 +59,6 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 
 .modern-shell .modern-sidebar-toggle {
   flex-shrink: 0;
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
-}
-
-.modern-shell .modern-sidebar-toggle:hover,
-.modern-shell .modern-inspector-toggle:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--muted) 50%, transparent);
-  color: var(--foreground);
 }
 
 .modern-shell .modern-tabbar {
@@ -75,10 +67,10 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   align-items: center;
   min-width: 0;
   height: 40px;
-  margin-left: 8px;
+  margin-right: var(--modern-tabbar-right-offset, 0px);
 }
 
-.modern-shell .modern-tabbar > [role="tablist"] {
+.modern-shell .modern-tabbar [role="tablist"] {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
@@ -92,7 +84,6 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 
 .modern-shell .modern-tabbar [data-testid="ide-group-menu"] {
   margin-left: 6px;
-  color: var(--muted-foreground);
 }
 
 /* Modern header tabs match the 28px icon buttons. */
@@ -109,8 +100,13 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 }
 
 /* Clear active states: the selected tab is tinted by the org color with a
-   subtle inner ring so it stands out from hover without looking flat gray. */
-.modern-shell .modern-tabbar [role="tab"][data-selected="true"] {
+   subtle inner ring so it stands out from hover without looking flat gray.
+   Only the active split group gets the tinted pill; other groups' selected
+   tabs stay muted. */
+.modern-shell
+  .modern-tabbar
+  [role="tablist"][data-group-active="true"]
+  [role="tab"][data-selected="true"] {
   background: var(--modern-tab-active-bg);
   box-shadow: inset 0 0 0 1px var(--modern-tab-active-border);
 }
@@ -119,11 +115,20 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   background: var(--sidebar-accent);
 }
 
+.modern-shell .modern-topbar-actions {
+  position: absolute;
+  top: 50%;
+  right: var(--modern-gutter);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transform: translateY(-50%);
+}
+
+.modern-shell .modern-preview-toggle,
 .modern-shell .modern-inspector-toggle {
   flex-shrink: 0;
-  margin-left: 6px;
-  border-radius: var(--radius-md);
-  color: var(--muted-foreground);
 }
 
 .modern-shell .modern-inspector-toggle[aria-pressed="true"] {

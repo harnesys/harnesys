@@ -5,6 +5,7 @@ import type {
   PromotionCandidate,
   PromotionDecision,
   PromotionFactRow,
+  PromotionPendingSummary,
 } from '../../domain/agent/agent-memory.port.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -14,6 +15,7 @@ import {
   deletePendingPromotionByFact,
   insertPromotionPending,
   type OrgExecutor,
+  pendingPromotionSummary,
   pendingPromotions,
   promotionCandidates,
 } from '../memory/org-memory-promotion.store.ts';
@@ -35,6 +37,11 @@ export class AgentPromotionAdapter extends AgentPromotionStorePort {
   async pending(orgId: string, agentName: string): Promise<PromotionFactRow[]> {
     const session = await this.provider.openOrg(orgId);
     return pendingPromotions(this.readerOf(orgId, session), orgId, agentName);
+  }
+
+  async pendingSummary(orgId: string): Promise<PromotionPendingSummary[]> {
+    const session = await this.provider.openOrg(orgId);
+    return pendingPromotionSummary(kyselyExecutorFor(orgId, session), orgId);
   }
 
   async deletePendingByFact(orgId: string, agentName: string, factId: string): Promise<void> {

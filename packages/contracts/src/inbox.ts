@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { NotificationFieldSchema, NotificationKindSchema } from './notifications.ts';
 
-export const InboxItemKindSchema = NotificationKindSchema;
+export const InboxItemKindSchema = z.enum([...NotificationKindSchema.options, 'memory_promotion']);
 export type InboxItemKind = z.infer<typeof InboxItemKindSchema>;
 
 export const InboxItemSchema = z.object({

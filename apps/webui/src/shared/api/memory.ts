@@ -282,6 +282,7 @@ export function memoryPromotionsQuery(orgId: string, agentId: string) {
     queryKey: agentMemoryPromotionsQueryKey(orgId, agentId),
     queryFn: () => listMemoryPromotions(orgId, agentId),
     staleTime: 10000,
+    refetchInterval: 20000,
     enabled: Boolean(orgId && agentId),
   });
 }

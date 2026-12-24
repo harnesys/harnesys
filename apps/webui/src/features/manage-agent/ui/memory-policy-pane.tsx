@@ -8,7 +8,7 @@ import {
 } from './memory-policy-extra-sections';
 import { MemoryReadingSection, MemoryRelevanceSection } from './memory-policy-reading-sections';
 import { MemoryConsolidationSection, MemoryReflectSection } from './memory-policy-sections';
-import { MemoryPromotionsSection } from './memory-promotions-section';
+import { MemoryTriageSection } from './memory-triage-section';
 
 export function AgentMemoryPolicyPane({
   value,
@@ -52,7 +52,7 @@ export function AgentMemoryPolicyPane({
         <MemoryRemindersSection policy={policy} patch={patch} />
         <MemoryReflectSection policy={policy} patch={patch} />
         <MemoryPromoteSection policy={policy} patch={patch} />
-        <MemoryPromotionsSection orgId={orgId} agentId={agentId} />
+        <MemoryTriageSection orgId={orgId} agentId={agentId} />
       </div>
     </Pane>
   );

@@ -31,10 +31,14 @@ export function IdeGroupTabs({
   groupId,
   leading = false,
   trailing = false,
+  showPreview = true,
+  showGroupMenu = true,
 }: {
   groupId: string;
   leading?: boolean;
   trailing?: boolean;
+  showPreview?: boolean;
+  showGroupMenu?: boolean;
 }) {
   const group = useIdeGroup(groupId);
   const ws = useIdeTabs();
@@ -75,6 +79,8 @@ export function IdeGroupTabs({
     return null;
   }
   const activeId = group.activeId;
+  const activeGroupId = ws.activeGroupId ?? ws.groups[0]?.id ?? null;
+  const groupActive = activeGroupId === groupId;
   const hasActiveTab = ws.tabs.some((t) => t.id === ws.activeId);
   const tabProjectId =
     tabs.find((tab) => tab.id === activeId)?.projectId ?? tabs[0]?.projectId ?? null;
@@ -83,6 +89,7 @@ export function IdeGroupTabs({
     <div
       role="tablist"
       className="flex h-10 shrink-0 items-center gap-1 pr-1 pl-2 sm:pr-2 sm:pl-3"
+      data-group-active={groupActive ? 'true' : 'false'}
       data-testid={`ide-group-tabs-${groupId}`}
       onDragOver={(e) => {
         if (!ideDrag()) {
@@ -111,6 +118,7 @@ export function IdeGroupTabs({
               tab={tab}
               groupId={groupId}
               isActive={tab.id === activeId}
+              isGroupActive={groupActive}
               scrollRef={activeRef}
               isHover={hoverId === tab.id}
               onDragOverTab={handleDragOverTab}
@@ -129,43 +137,35 @@ export function IdeGroupTabs({
           ))}
         </div>
       </div>
-      <DropdownMenu>
-        <DropdownMenuTrigger
-          data-testid="ide-group-menu"
-          title="Editor group options"
-          aria-label="Editor group options"
-          className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      {showGroupMenu ? (
+        <IdeGroupMenu
+          groupId={groupId}
+          targetTabId={activeId}
+          onCloseTab={closeTab}
+          onCloseGroup={handleCloseGroup}
+          onCloseAll={handleCloseAll}
+        />
+      ) : null}
+      {showPreview ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          data-testid="open-preview"
+          title="Open preview"
+          aria-label="Open preview"
+          disabled={!previewProjectId}
+          className="shrink-0 text-muted-foreground"
+          onClick={() => {
+            if (!previewProjectId) {
+              return;
+            }
+            useIdeStore.getState().openPreview(previewProjectId);
+            openDesk();
+          }}
         >
-          <EllipsisIcon className="size-4" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44">
-          <GroupMenuItems
-            groupId={groupId}
-            targetTabId={activeId}
-            onCloseTab={closeTab}
-            onCloseGroup={handleCloseGroup}
-            onCloseAll={handleCloseAll}
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-testid="open-preview"
-        title="Open preview"
-        aria-label="Open preview"
-        disabled={!previewProjectId}
-        className="shrink-0 text-muted-foreground"
-        onClick={() => {
-          if (!previewProjectId) {
-            return;
-          }
-          useIdeStore.getState().openPreview(previewProjectId);
-          openDesk();
-        }}
-      >
-        <GlobeIcon />
-      </Button>
+          <GlobeIcon />
+        </Button>
+      ) : null}
       {trailing ? (
         <Button
           variant="ghost"
@@ -219,10 +219,54 @@ export function IdeGroupTabs({
     reorderTab(drag.tabId, targetId, moveAfter);
   }
 }
+export function IdeGroupMenu({
+  groupId,
+  targetTabId,
+  onCloseTab,
+  onCloseGroup,
+  onCloseAll,
+}: {
+  groupId: string;
+  targetTabId: string | null;
+  onCloseTab: (tabId: string) => void;
+  onCloseGroup: () => void;
+  onCloseAll: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            data-testid="ide-group-menu"
+            title="Editor group options"
+            aria-label="Editor group options"
+            className="shrink-0 text-muted-foreground"
+          >
+            <EllipsisIcon />
+          </Button>
+        }
+      />
+      <DropdownMenuContent align="end" className="w-44">
+        <GroupMenuItems
+          groupId={groupId}
+          targetTabId={targetTabId}
+          onCloseTab={onCloseTab}
+          onCloseGroup={onCloseGroup}
+          onCloseAll={onCloseAll}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function IdeTabView({
   tab,
   groupId,
   isActive,
+  isGroupActive,
   scrollRef,
   isHover,
   onDragOverTab,
@@ -233,6 +277,7 @@ function IdeTabView({
   tab: IdeTab;
   groupId: string;
   isActive: boolean;
+  isGroupActive: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
   isHover: boolean;
   onDragOverTab: (tabId: string, cursorAfter: boolean) => void;
@@ -242,6 +287,9 @@ function IdeTabView({
 }) {
   const selected = isActive;
   const label = useTabLabel(tab);
+  const selectedClass = isGroupActive
+    ? 'bg-muted text-foreground'
+    : 'bg-muted/35 text-muted-foreground hover:bg-muted/55 hover:text-foreground';
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -277,7 +325,7 @@ function IdeTabView({
             className={cn(
               'group/tab relative flex max-w-48 shrink-0 animate-tab-enter items-center rounded-md py-0.5 pr-3 pl-2 text-[0.74rem] transition-colors duration-150 sm:max-w-56',
               selected
-                ? 'bg-muted text-foreground'
+                ? selectedClass
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
               isHover && 'ring-1 ring-ring',
             )}

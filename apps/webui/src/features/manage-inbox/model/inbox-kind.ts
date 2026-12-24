@@ -2,6 +2,7 @@ import type { InboxItemKind } from '@harnesys/contracts';
 import {
   AtSignIcon,
   BotIcon,
+  BrainIcon,
   Building2Icon,
   InboxIcon,
   InfoIcon,
@@ -20,6 +21,7 @@ const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   agent: 'Agent',
   approval: 'Approval',
   workflow: 'Workflow',
+  memory_promotion: 'Memory promotion',
 };
 
 export function inboxKindLabel(kind: InboxItemKind): string {
@@ -35,6 +37,7 @@ export const INBOX_KIND_ICONS: Record<InboxItemKind, typeof InboxIcon> = {
   agent: BotIcon,
   approval: ShieldCheckIcon,
   workflow: WorkflowIcon,
+  memory_promotion: BrainIcon,
 };
 
 export interface InboxTone {
@@ -89,5 +92,11 @@ export const INBOX_KIND_TONES: Record<InboxItemKind, InboxTone> = {
     icon: 'bg-status-violet/20 text-status-violet',
     chip: 'bg-status-violet/15',
     label: 'text-status-violet',
+  },
+  memory_promotion: {
+    strip: 'border-l-status-warn',
+    icon: 'bg-status-warn/20 text-status-warn',
+    chip: 'bg-status-warn/15',
+    label: 'text-status-warn',
   },
 };

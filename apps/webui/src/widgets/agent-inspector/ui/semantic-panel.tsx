@@ -62,7 +62,13 @@ function indexHintOf(state: MemoryIndexState, row: MemoryRecord, model: string |
     : 'Not indexed for semantic retrieval — reindex to make it searchable';
 }
 
-export function SemanticPanel({ agent }: { agent: Agent }) {
+export function SemanticPanel({
+  agent,
+  pendingPromotionFactIds,
+}: {
+  agent: Agent;
+  pendingPromotionFactIds?: ReadonlySet<string>;
+}) {
   const { orgId, focus } = useStudioLocation();
   const projectId = studioFocusProjectId(focus);
   const thread = useSelectedThread();
@@ -216,6 +222,7 @@ export function SemanticPanel({ agent }: { agent: Agent }) {
               busy={busy}
               testId={`semantic-${row.id}`}
               indexState={indexState}
+              pendingPromotion={pendingPromotionFactIds?.has(row.id) ?? false}
               indexHint={indexHintOf(indexState, row, embedModel)}
               indexing={indexing}
               onEdit={() => {

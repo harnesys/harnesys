@@ -1,12 +1,16 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type {
   InboxItem,
+  InboxItemKind,
   InboxListQuery,
   InboxListResponse,
   InboxStatus,
 } from '@harnesys/contracts';
 import { ActorNotFound } from '../../domain/actor/actor.error.ts';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
+import type { PromotionPendingSummary } from '../../domain/agent/agent-memory.port.ts';
+import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
+import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { ApprovalListFilter, ApprovalRecord } from '../../domain/approval/approval.ts';
 import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import type { ApprovalEligibilitySnapshot } from '../../domain/approval/approval-eligibility.ts';
@@ -28,6 +32,7 @@ import { encodeCreatedAtCursor } from '../cursor.ts';
 import { countPendingEligibleApprovals } from './notification-unread.service.ts';
 
 const APPROVAL_ID_PREFIX = 'approval:';
+const MEMORY_PROMOTION_ID_PREFIX = 'memory_promotion:';
 
 export interface InboxListInput {
   principal: Principal;
@@ -53,15 +58,19 @@ export class InboxService {
     private readonly approvals: EligibleApprovalsReader,
     private readonly authority: ApprovalAuthorityPort,
     private readonly actors: ActorDirectory,
+    private readonly agents: AgentRegistryPort,
+    private readonly promotions: AgentPromotionStorePort,
   ) {}
 
   async list(input: InboxListInput): Promise<InboxListResponse> {
     const actor = await this.actorOf(input.principal, input.orgId);
     const limit = Math.min(input.query.limit, NOTIFICATION_INBOX_MAX_LIMIT);
     const archived = input.query.archived === 'true';
-    const notificationKind = input.query.kind === 'approval' ? null : input.query.kind;
+    const kind = input.query.kind;
+    const notificationKind = notificationKindOf(kind);
     const includeNotifications = notificationKind !== null;
-    const includeApprovals = input.query.kind === undefined || input.query.kind === 'approval';
+    const includeApprovals = kind === undefined || kind === 'approval';
+    const includePromotions = promotionItemsIncluded(input.query, archived);
     const notifications = includeNotifications
       ? await this.notifications.listForActor(input.orgId, actor.id, {
           limit: limit + 1,
@@ -84,7 +93,13 @@ export class InboxService {
             snapshot: approvalSnapshot,
             ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
           });
-    const merged = [...notifications.map(toInboxItem), ...approvals.map(toApprovalInboxItem)].sort(
+    const allPromotionItems = await this.promotionItemsIf(includePromotions, input.orgId);
+    const promotionItems = filterAfterCursor(allPromotionItems, input.cursor);
+    const merged = [
+      ...notifications.map(toInboxItem),
+      ...approvals.map(toApprovalInboxItem),
+      ...promotionItems,
+    ].sort(
       (left, right) =>
         right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
     );
@@ -107,7 +122,7 @@ export class InboxService {
       notificationKind,
       notificationUnread,
     );
-    const unread = filteredNotificationUnread + approvalUnread;
+    const unread = filteredNotificationUnread + approvalUnread + allPromotionItems.length;
     return {
       items: page,
       unread,
@@ -154,6 +169,26 @@ export class InboxService {
     if (record === null) {
       throw new NotificationNotFound(id);
     }
+  }
+
+  private async promotionItemsIf(enabled: boolean, orgId: string): Promise<InboxItem[]> {
+    if (!enabled) {
+      return [];
+    }
+    return await this.promotionItems(orgId);
+  }
+
+  private async promotionItems(orgId: string): Promise<InboxItem[]> {
+    const summaries = await this.promotions.pendingSummary(orgId);
+    if (summaries.length === 0) {
+      return [];
+    }
+    const agents = await this.agents.list(orgId);
+    const agentByName = new Map(agents.map((agent) => [agent.name, agent]));
+    return summaries.flatMap((summary) => {
+      const agent = agentByName.get(summary.agentName);
+      return agent === undefined ? [] : [toPromotionInboxItem(agent.id, agent.name, summary)];
+    });
   }
 
   private async filteredNotificationUnread(
@@ -239,7 +274,67 @@ function toApprovalInboxItem(row: ApprovalRecord): InboxItem {
   };
 }
 
+function notificationKindOf(kind: InboxItemKind | undefined): NotificationKind | null | undefined {
+  if (kind === undefined) {
+    return undefined;
+  }
+  if (kind === 'approval' || kind === 'memory_promotion') {
+    return null;
+  }
+  return kind;
+}
+
+function promotionItemsIncluded(query: InboxListQuery, archived: boolean): boolean {
+  if (archived || query.status === 'history') {
+    return false;
+  }
+  return query.kind === undefined || query.kind === 'memory_promotion';
+}
+
+function filterAfterCursor(
+  items: InboxItem[],
+  cursor: NotificationCursor | undefined,
+): InboxItem[] {
+  if (cursor === undefined) {
+    return items;
+  }
+  return items.filter(
+    (item) =>
+      item.createdAt < cursor.createdAt ||
+      (item.createdAt === cursor.createdAt && stripItemPrefix(item.id) < cursor.id),
+  );
+}
+
+function toPromotionInboxItem(
+  agentId: string,
+  agentName: string,
+  summary: PromotionPendingSummary,
+): InboxItem {
+  const notes = summary.count === 1 ? 'note' : 'notes';
+  return {
+    id: `${MEMORY_PROMOTION_ID_PREFIX}${agentId}`,
+    kind: 'memory_promotion',
+    title: `${agentName} has ${summary.count} memory ${notes} to promote`,
+    text: `Choose which notes to add to ${agentName}'s agent memory.`,
+    fields: [
+      { label: 'Agent', value: agentName },
+      { label: 'Pending notes', value: String(summary.count) },
+    ],
+    sourceKind: 'agent',
+    sourceId: agentId,
+    actorId: null,
+    readAt: null,
+    deliveredAt: null,
+    createdAt: summary.latestCreatedAt,
+    archivedAt: null,
+    readOnly: false,
+  };
+}
+
 function stripItemPrefix(id: string): string {
+  if (id.startsWith(MEMORY_PROMOTION_ID_PREFIX)) {
+    return id.slice(MEMORY_PROMOTION_ID_PREFIX.length);
+  }
   if (id.startsWith(APPROVAL_ID_PREFIX)) {
     return id.slice(APPROVAL_ID_PREFIX.length);
   }

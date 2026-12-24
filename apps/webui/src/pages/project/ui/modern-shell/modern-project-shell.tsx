@@ -51,6 +51,7 @@ export function ModernProjectShell({
   const orgColor = orgColorHex(orgId ?? '', org?.color ?? null);
   const palette = orgBackgroundPalette(orgColor);
   const sidebarExpanded = isMobile ? openMobile : sidebarOpen;
+  const desktopInspector = Boolean(inspector) && !isMobile;
   useMacTitlebarMode('modern');
   return (
     <div
@@ -63,6 +64,10 @@ export function ModernProjectShell({
       style={
         {
           '--modern-sidebar-w': `${sidebarWidth}px`,
+          '--modern-tabbar-right-offset': desktopInspector
+            ? `calc(${inspectorWidth}px + var(--modern-gutter))`
+            : '0px',
+          '--modern-tabbar-actions-pad': desktopInspector ? '0px' : '102px',
           '--modern-org-color': orgColor,
           '--modern-glow-primary': palette.primary,
           '--modern-glow-secondary': palette.secondary,

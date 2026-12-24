@@ -18,6 +18,7 @@ import {
   InboxDetailShell,
   InboxDetailStatus,
 } from './inbox-detail-shell';
+import { MemoryPromotionHost } from './memory-promotion-host';
 import { WorkflowHumanTaskHost } from './workflow-human-task-host';
 
 function openLabelOf(item: InboxItem): string {
@@ -53,9 +54,10 @@ export function InboxItemDetail({
   const [read, setRead] = useState(item.readAt !== null);
   const Icon = INBOX_KIND_ICONS[item.kind];
   const tone = INBOX_KIND_TONES[item.kind];
-  const unread = item.kind !== 'approval' && !item.readOnly && !read;
+  const isMemoryPromotion = item.kind === 'memory_promotion';
+  const unread = item.kind !== 'approval' && !isMemoryPromotion && !item.readOnly && !read;
   const canOpen = inboxItemHasSubject(item);
-  const deletable = item.kind !== 'approval';
+  const deletable = item.kind !== 'approval' && !isMemoryPromotion;
   const open = () => {
     if (item.sourceKind === 'approval' && item.sourceId !== null) {
       onOpenApproval(item.sourceId);
@@ -140,7 +142,10 @@ export function InboxItemDetail({
       />
       <div className="mt-5 flex flex-col gap-5">
         <WorkflowHumanTaskHost orgId={orgId} item={item} />
-        {item.text.trim() ? (
+        {isMemoryPromotion ? (
+          <MemoryPromotionHost orgId={orgId} item={item} onClose={onClose} />
+        ) : null}
+        {!isMemoryPromotion && item.text.trim() ? (
           <div className="max-h-64 overflow-auto pr-1">
             <Markdown
               text={item.text}
@@ -148,7 +153,7 @@ export function InboxItemDetail({
             />
           </div>
         ) : null}
-        {item.fields.length > 0 ? (
+        {!isMemoryPromotion && item.fields.length > 0 ? (
           <div data-testid="inbox-event-fields">
             <InboxDetailFields fields={item.fields} />
           </div>

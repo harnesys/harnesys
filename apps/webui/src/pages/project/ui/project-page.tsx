@@ -1,10 +1,4 @@
-import {
-  type CSSProperties,
-  lazy,
-  type MouseEvent as ReactMouseEvent,
-  Suspense,
-  useEffect,
-} from 'react';
+import { type CSSProperties, lazy, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { Navigate, useParams } from 'react-router';
 import { useDeskStore } from '@/features/desk';
 import {
@@ -179,13 +173,6 @@ function ProjectShell({
     : null;
   const inspectorOpen = useDeskStore((state) => state.inspectorOpen);
   const { width: inspectorWidth, dragging, shellRef, onResizeStart } = useInspectorWidth();
-  const threadTabId =
-    activeTab?.kind === 'thread' || activeTab?.kind === 'spawn' ? activeTab.id : null;
-  useEffect(() => {
-    if (threadTabId) {
-      useDeskStore.getState().setInspectorOpen(false);
-    }
-  }, [threadTabId]);
   useIdeSync();
   const bareProject = Boolean(params.projectId && focus.kind === 'none');
   const showInspector = !bareProject && inspectorOpen && activeTabSupportsInspector(activeTab);

@@ -16,6 +16,7 @@ import { NotificationStorePort } from '../../domain/notifications/notification-s
 import { ApprovalAuthorityService } from '../approvals/approval-authority.service.ts';
 import { EligibleApprovalsReader } from '../approvals/eligible-approvals.reader.ts';
 import { InboxService } from './inbox.service.ts';
+import { InboxPromotions } from './inbox-promotions.fixture.ts';
 import {
   type NotificationTargetHarness,
   notificationTargetHarness,
@@ -297,6 +298,7 @@ export interface InboxHarness {
   harness: NotificationTargetHarness;
   store: InboxStore;
   approvals: InboxApprovals;
+  promotions: InboxPromotions;
   service: InboxService;
   alice: string;
   bob: string;
@@ -317,13 +319,16 @@ export async function setup(): Promise<InboxHarness> {
   );
   const store = new InboxStore();
   const approvals = new InboxApprovals();
+  const promotions = new InboxPromotions();
   const service = new InboxService(
     store,
     new EligibleApprovalsReader(approvals),
     authority,
     harness.directory,
+    harness.agents,
+    promotions,
   );
-  return { harness, store, approvals, service, alice, bob, carol };
+  return { harness, store, approvals, promotions, service, alice, bob, carol };
 }
 
 export function principal(userId: string, capabilities: string[]): UserPrincipal {

@@ -16,6 +16,7 @@ interface MemoryRowProps {
   indexState?: MemoryIndexState;
   indexHint?: string;
   indexing?: boolean;
+  pendingPromotion?: boolean;
   onEdit: () => void;
   onDelete: () => void;
   onReindex?: () => void;
@@ -45,6 +46,7 @@ export function MemoryRow({
   indexState,
   indexHint,
   indexing,
+  pendingPromotion,
   onEdit,
   onDelete,
   onReindex,
@@ -52,7 +54,11 @@ export function MemoryRow({
   const timeZone = useOrgTimeZone();
   return (
     <div
-      className="group/row flex flex-col gap-1 rounded-md px-1.5 py-1.5 transition-colors hover:bg-muted/50"
+      className={
+        pendingPromotion
+          ? 'group/row flex flex-col gap-1 rounded-md border border-amber-500/20 bg-amber-500/[0.04] px-1.5 py-1.5 transition-colors hover:bg-muted/50'
+          : 'group/row flex flex-col gap-1 rounded-md px-1.5 py-1.5 transition-colors hover:bg-muted/50'
+      }
       data-testid={testId}
     >
       <div className="flex min-w-0 items-center gap-1.5">
@@ -62,6 +68,14 @@ export function MemoryRow({
         <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground/85">
           {title}
         </span>
+        {pendingPromotion ? (
+          <span
+            className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] text-amber-400/90 uppercase tracking-wide"
+            title="Not in agent memory yet — awaiting promotion approval"
+          >
+            pending
+          </span>
+        ) : null}
         {indexState || indexing ? (
           <span
             className="flex w-4 shrink-0 items-center justify-center"

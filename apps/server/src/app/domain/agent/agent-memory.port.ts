@@ -71,6 +71,12 @@ export interface PromotionPendingInput {
   createdAt: string;
 }
 
+export interface PromotionPendingSummary {
+  agentName: string;
+  count: number;
+  latestCreatedAt: string;
+}
+
 export interface PromotionCandidate {
   id: string;
   text: string;
@@ -85,6 +91,7 @@ export interface PromotionApplyInput {
 
 export abstract class AgentPromotionStorePort {
   abstract pending(orgId: string, agentName: string): Promise<PromotionFactRow[]>;
+  abstract pendingSummary(orgId: string): Promise<PromotionPendingSummary[]>;
   abstract deletePendingByFact(orgId: string, agentName: string, factId: string): Promise<void>;
   abstract appendInstructionBlock(
     orgId: string,

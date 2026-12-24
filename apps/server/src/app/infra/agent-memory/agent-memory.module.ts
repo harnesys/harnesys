@@ -75,7 +75,11 @@ import { MemoryEventsAdapter } from './memory-events.adapter.ts';
       useFactory: (adapter: MemoryStatsAdapter) => adapter,
       inject: [MemoryStatsAdapter],
     },
-    { provide: MemoryCrawlerPort, useClass: MemoryCrawler },
+    {
+      provide: MemoryCrawlerPort,
+      useFactory: (crawler: MemoryCrawler) => crawler,
+      inject: [MemoryCrawler],
+    },
   ],
   exports: [
     AgentPinStorePort,

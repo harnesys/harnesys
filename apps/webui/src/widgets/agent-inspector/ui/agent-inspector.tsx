@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import {
   ArrowLeftRightIcon,
   BrainIcon,
@@ -17,6 +18,8 @@ import {
   useThreadWaiting,
 } from '@/features/desk';
 import { ThreadSettingsPanel } from '@/features/manage-thread-members';
+import { memoryPromotionsQuery } from '@/shared/api';
+import { studioFocusProjectId, useStudioLocation } from '@/shared/config/location';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/shared/ui/tooltip';
@@ -40,8 +43,51 @@ const THREAD_SETTINGS_TAB: { value: InspectorTab; label: string; icon: LucideIco
   icon: Settings2Icon,
 };
 
+function MemoryTabBadge({ count }: { count: number }) {
+  return (
+    <span
+      className="pointer-events-none absolute top-1 right-1 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-amber-500 px-1 font-mono font-semibold text-[9px] text-black tabular-nums leading-none"
+      aria-hidden="true"
+      data-testid="inspector-memory-badge"
+    >
+      {count > 99 ? '99+' : count}
+    </span>
+  );
+}
+
+function tabAriaLabel(
+  tab: { value: InspectorTab; label: string },
+  pendingPromotions: number,
+): string {
+  if (tab.value === 'memory' && pendingPromotions > 0) {
+    return `${tab.label} (${pendingPromotions} pending)`;
+  }
+  return tab.label;
+}
+
+function tabTooltip(
+  tab: { value: InspectorTab; label: string },
+  pendingPromotions: number,
+): string {
+  if (tab.value === 'memory' && pendingPromotions > 0) {
+    return `${tab.label} · ${pendingPromotions} pending`;
+  }
+  return tab.label;
+}
+
+function usePendingPromotions(agent: ReturnType<typeof useSelectedAgent>): number {
+  const { focus } = useStudioLocation();
+  const scopeId = studioFocusProjectId(focus) ?? agent?.orgId ?? '';
+  const promotions = useQuery({
+    ...memoryPromotionsQuery(scopeId, agent?.id ?? ''),
+    enabled: Boolean(scopeId && agent),
+  });
+  return promotions.data?.length ?? 0;
+}
+
 export function AgentInspector({ width }: { width?: number }) {
   const agent = useSelectedAgent();
+  const pendingPromotions = usePendingPromotions(agent);
   const inspectorTab = useDeskStore((state) => state.inspectorTab);
   const thread = useSelectedThread();
   const events = useThreadEvents(thread?.id ?? null);
@@ -109,15 +155,20 @@ export function AgentInspector({ width }: { width?: number }) {
                     render={
                       <TabsTrigger
                         value={tab.value}
-                        aria-label={tab.label}
+                        aria-label={tabAriaLabel(tab, pendingPromotions)}
                         className="min-w-0 flex-1 px-1"
                         data-testid={`inspector-tab-${tab.value}`}
                       />
                     }
                   >
                     <tab.icon className="size-4" />
+                    {tab.value === 'memory' && pendingPromotions > 0 ? (
+                      <MemoryTabBadge count={pendingPromotions} />
+                    ) : null}
                   </TooltipTrigger>
-                  <TooltipContent side="bottom">{tab.label}</TooltipContent>
+                  <TooltipContent side="bottom">
+                    {tabTooltip(tab, pendingPromotions)}
+                  </TooltipContent>
                 </Tooltip>
               ))}
             </TabsList>

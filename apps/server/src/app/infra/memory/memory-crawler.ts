@@ -11,6 +11,7 @@ import {
 } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { MemoryCrawlerPort } from '../../domain/agent/memory-crawler.port.ts';
+import { MemoryPassAlreadyRunningException } from '../../domain/agent/memory-pass.error.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -85,12 +86,10 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
 
   onModuleInit(): void {
     this.firstTimer = setTimeout(() => {
-      this.pass = this.runPass();
+      this.startPass();
     }, MEMORY_CRAWL_FIRST_DELAY_MS);
     this.intervalTimer = setInterval(() => {
-      if (!this.pass) {
-        this.pass = this.runPass();
-      }
+      this.startPass();
     }, MEMORY_CRAWL_INTERVAL_MS);
   }
 
@@ -104,20 +103,26 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     await this.pass;
   }
 
-  private async runPass(): Promise<void> {
-    try {
-      for (const entry of this.orgs.list()) {
-        if (entry.role === 'relay') {
-          continue;
-        }
-        try {
-          await this.crawlOrg(entry.orgId);
-        } catch (err) {
-          this.log.warn({ orgId: entry.orgId, err: errorMessage(err) }, 'memory crawl org failed');
-        }
-      }
-    } finally {
+  private startPass(): void {
+    if (this.pass) {
+      return;
+    }
+    const pass = this.runPass().finally(() => {
       this.pass = undefined;
+    });
+    this.pass = pass;
+  }
+
+  private async runPass(): Promise<void> {
+    for (const entry of this.orgs.list()) {
+      if (entry.role !== 'relay') {
+        continue;
+      }
+      try {
+        await this.crawlOrg(entry.orgId);
+      } catch (err) {
+        this.log.warn({ orgId: entry.orgId, err: errorMessage(err) }, 'memory crawl org failed');
+      }
     }
   }
 
@@ -127,8 +132,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     onPassStart?: (total: number) => void,
   ): Promise<MemoryPassResult> {
     if (this.pass) {
-      await this.pass;
-      return await this.lastPassResultOf(orgId);
+      throw new MemoryPassAlreadyRunningException(orgId);
     }
     this.log.info({ orgId, triggered: 'manual' }, 'memory crawl pass started');
     const run = this.crawlOrgPass(orgId, onAgentDone, onPassStart).then((result) => {
@@ -139,22 +143,15 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       () => undefined,
       () => undefined,
     );
-    return run.finally(() => {
+    try {
+      return await run;
+    } finally {
       this.pass = undefined;
-    });
+    }
   }
 
   async crawledAgentIds(orgId: string): Promise<string[]> {
     return (await this.crawlAgentsOf(orgId)).map((agent) => agent.id);
-  }
-
-  private async lastPassResultOf(orgId: string): Promise<MemoryPassResult> {
-    const info = await this.settings.crawlInfo(orgId);
-    return {
-      at: info?.lastCrawlAt ?? new Date().toISOString(),
-      summary: info?.lastCrawlSummary ?? '',
-      agents: [],
-    };
   }
 
   private async crawlOrg(orgId: string): Promise<void> {
