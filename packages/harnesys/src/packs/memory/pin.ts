@@ -1,4 +1,5 @@
 import { DEFAULT_MEMORY_POLICY } from '@harnesys/contracts';
+import { contextNoteProvider } from '../../application/llm-notes.ts';
 import { DEFAULT_PIN_MAX_ITEMS } from '../../constants.ts';
 import { definePack } from '../../domain/pack.ts';
 import type { PinPort } from '../../ports/memory.ts';
@@ -36,7 +37,7 @@ export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unk
     instructions:
       'Use pins only for durable workspace rules that should remain visible across future runs. Do not store secrets or temporary task details.',
     notes: [
-      async () => {
+      contextNoteProvider('memory_pin', async () => {
         if (ctx.policy?.read === false) {
           return [];
         }
@@ -47,7 +48,7 @@ export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unk
           budgetTokens,
         );
         return text === '' ? [] : [{ tag: 'memory-pin', text }];
-      },
+      }),
     ],
   }),
 });

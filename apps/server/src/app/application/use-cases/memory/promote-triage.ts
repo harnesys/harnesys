@@ -27,7 +27,7 @@ export interface PromoteVerdict {
 const TRIAGE_BATCH_SIZE = Math.floor(DECISIONS_MAX_QUESTIONS_PER_REQUEST / 2);
 const INSTRUCTION_REASON = 'instruction-like content — not promoted';
 
-export const NO_DECISION_MODEL_REASON = 'no decision model — all candidates promoted';
+export const NO_DECISION_MODEL_REASON = 'no decision model — candidates not promoted';
 
 export async function findDecisionModelCoords(input: {
   orgId: string;

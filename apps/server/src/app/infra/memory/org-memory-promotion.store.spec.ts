@@ -25,6 +25,7 @@ import {
   deletePendingPromotionByFact,
   insertPromotionPending,
   pendingPromotions,
+  promotionCandidates,
 } from './org-memory-promotion.store.ts';
 
 const ORG_ID = 'org-1';
@@ -253,5 +254,34 @@ describe('memory promotions', () => {
       .where('org_id', '=', ORG_ID)
       .executeTakeFirstOrThrow();
     expect(appended.instructions).toBe(`Base instructions.\n\n${first}\n\n${second}`);
+  });
+
+  test('promotionCandidates honours the policy limit', async () => {
+    for (let index = 0; index < 3; index += 1) {
+      await session.kysely
+        .insertInto('memory_facts')
+        .values({
+          id: `cand-${String(index)}`,
+          org_id: ORG_ID,
+          agent_name: AGENT_NAME,
+          scope: 'long',
+          text: `candidate ${String(index)}`,
+          key: null,
+          thread_id: null,
+          source: 'agent',
+          created_at: STAMP,
+          updated_at: STAMP,
+          importance: 9,
+          last_accessed_at: null,
+          superseded_by: null,
+          archived_at: null,
+          embedding: null,
+          embedding_model: null,
+          embed_error: null,
+        })
+        .execute();
+    }
+    expect(await promotionCandidates(session.kysely, ORG_ID, AGENT_NAME, 8, 2)).toHaveLength(2);
+    expect(await promotionCandidates(session.kysely, ORG_ID, AGENT_NAME, 8)).toHaveLength(3);
   });
 });

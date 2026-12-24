@@ -3,6 +3,7 @@ import {
   AgentPinStorePort,
   AgentPromotionStorePort,
   AgentSemanticStorePort,
+  MemoryRetrievalStorePort,
   MemoryStatsStorePort,
   MemoryTraceStorePort,
   OrgMemorySettingsPort,
@@ -17,6 +18,7 @@ import { SecretModule } from '../secret/secret.module.ts';
 import {
   AgentMemoryAdapter,
   AgentSemanticAdapter,
+  MemoryRetrievalAdapter,
   MemoryStatsAdapter,
   MemoryTraceAdapter,
   OrgMemorySettingsAdapter,
@@ -33,6 +35,7 @@ import { MemoryEventsAdapter } from './memory-events.adapter.ts';
     AgentPromotionAdapter,
     OrgMemorySettingsAdapter,
     MemoryTraceAdapter,
+    MemoryRetrievalAdapter,
     MemoryStatsAdapter,
     MemoryCrawler,
     MemoryEventsAdapter,
@@ -63,6 +66,11 @@ import { MemoryEventsAdapter } from './memory-events.adapter.ts';
       inject: [MemoryTraceAdapter],
     },
     {
+      provide: MemoryRetrievalStorePort,
+      useFactory: (adapter: MemoryRetrievalAdapter) => adapter,
+      inject: [MemoryRetrievalAdapter],
+    },
+    {
       provide: MemoryStatsStorePort,
       useFactory: (adapter: MemoryStatsAdapter) => adapter,
       inject: [MemoryStatsAdapter],
@@ -75,6 +83,7 @@ import { MemoryEventsAdapter } from './memory-events.adapter.ts';
     AgentPromotionStorePort,
     OrgMemorySettingsPort,
     MemoryTraceStorePort,
+    MemoryRetrievalStorePort,
     MemoryStatsStorePort,
     MemoryCrawler,
     MemoryCrawlerPort,

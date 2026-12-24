@@ -1,6 +1,8 @@
+import { createHash } from 'node:crypto';
 import type { MemoryScopeId } from 'harnesys';
 import { formatFactIndexLine } from 'harnesys';
 import { sql } from 'kysely';
+import { recordMemoryRetrievals } from '../../memory/org-memory-retrieval.store.ts';
 import type { OrgExecutor } from '../../org-sqlite/org-executor.ts';
 import type { MemoryFactRow } from './org-semantic.facts.ts';
 
@@ -24,6 +26,11 @@ export interface FactIndexProjection {
   budgetTokens: number;
   clipChars: number;
   nowMs?: number;
+  touchAccess?: boolean;
+  retrievalLog?: boolean;
+  runId?: string;
+  query?: string;
+  scores?: ReadonlyMap<string, { score?: number; similarity?: number }>;
 }
 
 export async function projectFactIndex(
@@ -34,6 +41,7 @@ export async function projectFactIndex(
   const { rows, budgetTokens, clipChars } = input;
   const now = new Date(input.nowMs ?? Date.now()).toISOString();
   const lines: string[] = [];
+  const shownIds = new Set<string>();
   let spent = 0;
   for (const row of rows) {
     const line = formatFactIndexLine(
@@ -52,7 +60,30 @@ export async function projectFactIndex(
     }
     spent += cost;
     lines.push(line);
-    await touchFact(executor, row.id, scopeId.orgId, now);
+    shownIds.add(row.id);
+    if (input.touchAccess === true) {
+      await touchFact(executor, row.id, scopeId.orgId, now);
+    }
+  }
+  if (input.retrievalLog === true) {
+    const queryHash = createHash('sha1')
+      .update(input.query ?? '')
+      .digest('hex');
+    await recordMemoryRetrievals(executor, {
+      orgId: scopeId.orgId,
+      agentName: scopeId.agentName,
+      threadId: scopeId.threadId ?? null,
+      runId: input.runId ?? null,
+      kind: 'project',
+      queryHash,
+      entries: rows.map((row, index) => ({
+        factId: row.id,
+        score: input.scores?.get(row.id)?.score ?? null,
+        similarity: input.scores?.get(row.id)?.similarity ?? null,
+        rank: index + 1,
+        shown: shownIds.has(row.id),
+      })),
+    });
   }
   if (lines.length > 0 && lines.length < input.candidates) {
     lines.push(

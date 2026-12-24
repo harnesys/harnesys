@@ -82,6 +82,7 @@ import type {
   MemoryPinsTable,
   MemoryPromotionsTable,
   MemoryReflectsTable,
+  MemoryRetrievalsTable,
   MemoryTracesTable,
   OrgMemorySettingsTable,
 } from './org-db.memory.ts';
@@ -258,6 +259,7 @@ export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, Notif
   memory_reflects: MemoryReflectsTable;
   memory_promotions: MemoryPromotionsTable;
   memory_traces: MemoryTracesTable;
+  memory_retrievals: MemoryRetrievalsTable;
   org_memory_settings: OrgMemorySettingsTable;
   org_settings: OrgSettingsTable;
   signals: SignalsTable;
@@ -345,5 +347,4 @@ export interface OrgDB extends AddonTables, ModelUsageTables, GuardTables, Notif
   knowledge_settings: KnowledgeSettingsTable;
   knowledge_vectors: KnowledgeVectorsTable;
 }
-export interface OrgDB extends EvalTables {}
-export interface OrgDB extends WorkflowTables {}
+export interface OrgDB extends EvalTables, WorkflowTables {}

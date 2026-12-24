@@ -1,13 +1,13 @@
 import { Pane } from '@/shared/ui/capability-rows';
 import { MemorySemanticIndexSection } from './memory-index-section';
 import {
-  MemoryConsolidationSection,
   MemoryPromoteSection,
-  MemoryReadingSection,
-  MemoryReflectSection,
-  MemoryRelevanceSection,
   MemoryRemindersSection,
-} from './memory-policy-sections';
+  MemoryRetrievalSection,
+  MemoryWritingSection,
+} from './memory-policy-extra-sections';
+import { MemoryReadingSection, MemoryRelevanceSection } from './memory-policy-reading-sections';
+import { MemoryConsolidationSection, MemoryReflectSection } from './memory-policy-sections';
 import { MemoryPromotionsSection } from './memory-promotions-section';
 
 export function AgentMemoryPolicyPane({
@@ -46,6 +46,8 @@ export function AgentMemoryPolicyPane({
         <MemorySemanticIndexSection orgId={orgId} agentId={agentId} />
         <MemoryReadingSection policy={policy} patch={patch} disabled={gated} />
         <MemoryRelevanceSection policy={policy} patch={patch} disabled={gated} />
+        <MemoryWritingSection policy={policy} patch={patch} />
+        <MemoryRetrievalSection policy={policy} patch={patch} />
         <MemoryConsolidationSection policy={policy} patch={patch} />
         <MemoryRemindersSection policy={policy} patch={patch} />
         <MemoryReflectSection policy={policy} patch={patch} />

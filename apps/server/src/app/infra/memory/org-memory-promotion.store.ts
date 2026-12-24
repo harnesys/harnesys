@@ -86,6 +86,7 @@ export async function promotionCandidates(
   orgId: string,
   agentName: string,
   threshold: number,
+  limit = MEMORY_PROMOTE_CANDIDATES_LIMIT,
 ): Promise<PromotionCandidate[]> {
   const rows = await executor
     .selectFrom('memory_facts as fact')
@@ -105,7 +106,7 @@ export async function promotionCandidates(
     .where('promotion.id', 'is', null)
     .orderBy('fact.updated_at', 'desc')
     .orderBy('fact.id', 'asc')
-    .limit(MEMORY_PROMOTE_CANDIDATES_LIMIT)
+    .limit(limit)
     .execute();
   return rows.map((row) => ({ id: row.id, text: row.text, importance: row.importance }));
 }

@@ -5,6 +5,7 @@ export interface MemoryCandidate {
   scope: SemanticScope;
   key?: string;
   importance: number;
+  confidence?: number;
 }
 
 export type ConsolidationAction = 'add' | 'update' | 'noop' | 'supersede';
@@ -15,6 +16,33 @@ export interface ConsolidationDecision {
   text?: string;
   importance?: number;
   existingId?: string;
+  confidence?: number;
+}
+
+export function filterCandidatesByConfidence(
+  candidates: MemoryCandidate[],
+  minConfidence: number,
+): MemoryCandidate[] {
+  if (minConfidence <= 0) {
+    return candidates;
+  }
+  return candidates.filter(
+    (candidate) => candidate.confidence === undefined || candidate.confidence >= minConfidence,
+  );
+}
+
+export function applyConfidenceThreshold(
+  decisions: ConsolidationDecision[],
+  minConfidence: number,
+): ConsolidationDecision[] {
+  if (minConfidence <= 0) {
+    return decisions;
+  }
+  return decisions.map((decision) =>
+    decision.confidence !== undefined && decision.confidence < minConfidence
+      ? { index: decision.index, action: 'noop' }
+      : decision,
+  );
 }
 
 export function parseConsolidationVerdict(
@@ -83,6 +111,9 @@ function shapedDecisionOf(
     decision.importance = Math.min(10, Math.max(0, Math.round(row.importance)));
   } else if (action === 'add') {
     decision.importance = 5;
+  }
+  if (typeof row.confidence === 'number' && Number.isFinite(row.confidence)) {
+    decision.confidence = Math.min(1, Math.max(0, row.confidence));
   }
   if (action === 'update' || action === 'supersede') {
     if (decision.text === undefined || typeof row.existingId !== 'string') {

@@ -73,6 +73,22 @@ export interface MemoryTracesTable {
   created_at: string;
 }
 
+export interface MemoryRetrievalsTable {
+  id: string;
+  org_id: string;
+  agent_name: string;
+  thread_id: string | null;
+  run_id: string | null;
+  kind: string;
+  query_hash: string;
+  fact_id: string;
+  score: number | null;
+  similarity: number | null;
+  rank: number;
+  shown: number;
+  created_at: string;
+}
+
 export interface OrgMemorySettingsTable {
   org_id: string;
   embed_model_id: string | null;

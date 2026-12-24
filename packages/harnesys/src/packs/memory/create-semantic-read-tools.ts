@@ -1,16 +1,28 @@
+import { DEFAULT_MEMORY_POLICY, type MemoryPolicy } from '@harnesys/contracts';
 import type { MemoryScopeId, SemanticMemoryPort } from '../../ports/memory.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { decorate, refOf, targetOf } from './semantic-tool-helpers.ts';
 import type { MemoryGetInput, MemoryListInput, MemorySearchInput } from './semantic-tool-inputs.ts';
 import { memorySummaryOf } from './summary.ts';
 
+const EMPTY_SEARCH_HINT = 'no relevant memories; try different words';
+
 export interface SemanticReadToolsParams {
   port: SemanticMemoryPort;
   resolveScope: () => MemoryScopeId;
+  policy?: MemoryPolicy;
+}
+
+function policyNumber(value: unknown, fallback: number): number {
+  return typeof value === 'number' ? value : fallback;
+}
+
+function policyFlag(value: unknown, fallback: boolean): boolean {
+  return typeof value === 'boolean' ? value : fallback;
 }
 
 export function createSemanticReadTools(params: SemanticReadToolsParams): ToolDefinition[] {
-  const { port, resolveScope } = params;
+  const { port, resolveScope, policy } = params;
   return [
     tool('memory_list', {
       group: 'memory',
@@ -52,25 +64,71 @@ export function createSemanticReadTools(params: SemanticReadToolsParams): ToolDe
         type: 'object',
         properties: {
           query: { type: 'string', description: 'Search query' },
-          k: { type: 'integer', minimum: 1, maximum: 50, description: 'Max results, default 10' },
+          k: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 50,
+            description: 'Max results, default from agent policy (10)',
+          },
+          minScore: {
+            type: 'number',
+            minimum: 0,
+            maximum: 1,
+            description: 'Minimum cosine similarity, overrides agent policy',
+          },
           scope: { type: 'string', enum: ['session', 'long'], description: 'Filter by scope' },
         },
         required: ['query'],
         additionalProperties: false,
       },
       sideEffect: 'read',
-      async execute(input) {
+      async execute(input, ctx) {
         const parsed = input as MemorySearchInput;
         const query = parsed.query?.trim() ?? '';
         if (query === '') {
           throw new Error('query is empty');
         }
+        const defaultK = policyNumber(policy?.searchDefaultK, DEFAULT_MEMORY_POLICY.searchDefaultK);
+        const minScore =
+          parsed.minScore ??
+          policyNumber(policy?.searchMinScore, DEFAULT_MEMORY_POLICY.searchMinScore);
+        const topRatio = policyNumber(policy?.searchTopRatio, DEFAULT_MEMORY_POLICY.searchTopRatio);
+        const touchAccess = policyFlag(
+          policy?.accessTouchOnSearch,
+          DEFAULT_MEMORY_POLICY.accessTouchOnSearch,
+        );
+        const retrievalLog = policyFlag(policy?.retrievalLog, DEFAULT_MEMORY_POLICY.retrievalLog);
         const records = await port.search(resolveScope(), {
           query,
-          topK: parsed.k ?? 10,
+          topK: parsed.k ?? defaultK,
+          minScore,
+          topRatio,
+          touchAccess,
+          retrievalLog,
+          ...(ctx?.runId === undefined ? {} : { runId: ctx.runId }),
+          decayHalfLifeDays: policyNumber(
+            policy?.decayHalfLifeDays,
+            DEFAULT_MEMORY_POLICY.decayHalfLifeDays,
+          ),
+          lexicalWeight: policyNumber(
+            policy?.searchLexicalWeight,
+            DEFAULT_MEMORY_POLICY.searchLexicalWeight,
+          ),
+          relevanceWeight: policyNumber(
+            policy?.searchRelevanceWeight,
+            DEFAULT_MEMORY_POLICY.searchRelevanceWeight,
+          ),
           ...(parsed.scope === undefined ? {} : { scope: parsed.scope }),
         });
-        return { query, count: records.length, results: records.map(memorySummaryOf) };
+        const results = records.map(memorySummaryOf);
+        const emptyHint = policyFlag(
+          policy?.searchEmptyHint,
+          DEFAULT_MEMORY_POLICY.searchEmptyHint,
+        );
+        if (results.length === 0 && emptyHint) {
+          return { query, count: 0, results, hint: EMPTY_SEARCH_HINT };
+        }
+        return { query, count: results.length, results };
       },
     }),
     tool('memory_get', {
@@ -87,10 +145,19 @@ export function createSemanticReadTools(params: SemanticReadToolsParams): ToolDe
         additionalProperties: false,
       },
       sideEffect: 'read',
-      async execute(input) {
+      async execute(input, ctx) {
         const parsed = input as MemoryGetInput;
         const target = targetOf(parsed);
-        const record = await port.get(resolveScope(), target);
+        const touchAccess = policyFlag(
+          policy?.accessTouchOnGet,
+          DEFAULT_MEMORY_POLICY.accessTouchOnGet,
+        );
+        const retrievalLog = policyFlag(policy?.retrievalLog, DEFAULT_MEMORY_POLICY.retrievalLog);
+        const record = await port.get(resolveScope(), target, {
+          touchAccess,
+          retrievalLog,
+          ...(ctx?.runId === undefined ? {} : { runId: ctx.runId }),
+        });
         if (record === null) {
           throw new Error(`memory fact not found: ${refOf(parsed)}`);
         }

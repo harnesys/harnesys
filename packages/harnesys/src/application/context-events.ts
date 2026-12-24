@@ -49,6 +49,7 @@ const SUPERSEDES_LABEL: Record<ContextEventKind, string> = {
   deferred_tools: 'Supersedes earlier deferred tools context.',
   team: 'Supersedes earlier team context.',
   memory_semantic: 'Supersedes earlier memory context.',
+  memory_pin: 'Supersedes earlier pinned rules context.',
 };
 
 export function hashContext(text: string): string {
@@ -99,6 +100,7 @@ const CLEARED_TEXT: Record<ContextEventKind, string> = {
     'memory-semantic',
     'No semantic memory facts are currently projected.',
   ),
+  memory_pin: clearedContextNote('memory-pin', 'No pinned rules are currently projected.'),
 };
 
 export function diffContextSnapshots(

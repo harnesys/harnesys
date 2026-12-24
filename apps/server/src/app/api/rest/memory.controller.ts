@@ -11,11 +11,13 @@ import {
   Query,
 } from '@harnesys/brix';
 import type {
+  ListMemoryRetrievalsQuery,
   ListMemoryTracesQuery,
   ListSemanticQuery,
   MemoryOverviewAgentRow,
   MemoryPassProgress,
   MemoryRecord,
+  MemoryRetrievalRow,
   MemoryTraceRow,
   PinRecord,
   UpdateSemanticBody,
@@ -23,6 +25,7 @@ import type {
   UpsertSemanticBody,
 } from '@harnesys/contracts';
 import {
+  ListMemoryRetrievalsQuerySchema,
   ListMemoryTracesQuerySchema,
   ListSemanticQuerySchema,
   MEMORY_PASS_PROGRESS_EVENT,
@@ -46,6 +49,7 @@ import {
   GetMemoryStatusUseCase,
   type MemoryEmbeddingsStatus,
 } from '../../application/memory/get-memory-status.use-case.ts';
+import { ListMemoryRetrievalsUseCase } from '../../application/memory/list-memory-retrievals.use-case.ts';
 import { ListMemoryTracesUseCase } from '../../application/memory/list-memory-traces.use-case.ts';
 import { ListPinsUseCase } from '../../application/memory/list-pins.use-case.ts';
 import { ListPromotionsUseCase } from '../../application/memory/list-promotions.use-case.ts';
@@ -75,6 +79,7 @@ export class MemoryController {
     private readonly approvePromotion: ApprovePromotionUseCase,
     private readonly rejectPromotion: RejectPromotionUseCase,
     private readonly listTraces: ListMemoryTracesUseCase,
+    private readonly listRetrievals: ListMemoryRetrievalsUseCase,
     private readonly reindexSemantic: ReindexSemanticUseCase,
     private readonly reindex: ReindexMemoryUseCase,
   ) {}
@@ -190,6 +195,20 @@ export class MemoryController {
     @Query(ListMemoryTracesQuerySchema) query: ListMemoryTracesQuery,
   ): Promise<MemoryTraceRow[]> {
     return this.listTraces.execute({ orgId, agentId, limit: query.limit });
+  }
+
+  @Get('memory/retrievals')
+  retrievals(
+    @Param('orgId') orgId: string,
+    @Param('agentId') agentId: string,
+    @Query(ListMemoryRetrievalsQuerySchema) query: ListMemoryRetrievalsQuery,
+  ): Promise<MemoryRetrievalRow[]> {
+    return this.listRetrievals.execute({
+      orgId,
+      agentId,
+      limit: query.limit,
+      since: query.since,
+    });
   }
 
   @Post('memory/promotions/:promotionId/approve')

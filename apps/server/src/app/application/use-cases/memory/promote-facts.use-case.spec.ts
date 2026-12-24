@@ -93,18 +93,44 @@ describe('PromoteFactsUseCase', () => {
     harness.dispose();
   });
 
-  test('triage failure applies fallback verdicts and records traces', async () => {
+  test('triage failure fails closed and records fallback traces', async () => {
     await seedFact(session, 'fact-1');
     await seedFact(session, 'fact-2');
 
     await useCase.execute(ORG_ID, agent);
 
     const pending = await pendingPromotions(session.kysely, ORG_ID, AGENT_NAME);
-    expect(pending.map((row) => row.factId).sort()).toEqual(['fact-1', 'fact-2']);
+    expect(pending).toEqual([]);
     const traces = await listMemoryTraces(session.kysely, ORG_ID, AGENT_NAME, 10);
     expect(traces).toHaveLength(2);
     expect(traces.every((row) => row.verdict === 'fallback')).toBe(true);
     expect(traces.every((row) => row.reason === 'triage unavailable')).toBe(true);
     expect(traces.every((row) => row.model === 'test / decision')).toBe(true);
+  });
+
+  test('promoteOnMissingModel opts into legacy promote-all fallback', async () => {
+    await seedFact(session, 'fact-1');
+    await useCase.execute(ORG_ID, {
+      ...agent,
+      config: {
+        memoryPolicyJson: { promote: true, promoteThreshold: 8, promoteOnMissingModel: true },
+      },
+    });
+    const pending = await pendingPromotions(session.kysely, ORG_ID, AGENT_NAME);
+    expect(pending.map((row) => row.factId)).toEqual(['fact-1']);
+  });
+
+  test('missing decision model fails closed by default', async () => {
+    await seedFact(session, 'fact-1');
+    const noModel = new PromoteFactsUseCase({
+      promotions: new AgentPromotionAdapter(sessionProvider(harness.sessions), harness.store),
+      logger: NOOP_LOGGER,
+      triageRubric: 'Only durable conventions qualify.',
+      record: async () => {},
+    });
+    await noModel.execute(ORG_ID, agent);
+    expect(await pendingPromotions(session.kysely, ORG_ID, AGENT_NAME)).toEqual([]);
+    const traces = await listMemoryTraces(session.kysely, ORG_ID, AGENT_NAME, 10);
+    expect(traces.map((row) => row.verdict)).toEqual(['fallback']);
   });
 });

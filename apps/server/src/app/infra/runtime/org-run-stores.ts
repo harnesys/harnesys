@@ -1,10 +1,7 @@
-import { DEFAULT_PROMOTE_TRIAGE_RUBRIC } from '@harnesys/contracts';
 import type { RunEventStore, RunLifecycleStore, RunRecord, SessionEvent } from 'harnesys';
 import { CONSOLE_LOGGER, primaryModelRefOfGraph } from 'harnesys';
 import { agentGraphOfConfig } from '../../application/agents/agent-graph.ts';
 import { ConsolidateThreadUseCase } from '../../application/use-cases/memory/consolidate-thread.use-case.ts';
-import { PromoteFactsUseCase } from '../../application/use-cases/memory/promote-facts.use-case.ts';
-import { ReflectThreadUseCase } from '../../application/use-cases/memory/reflect-thread.use-case.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { observeCancelledRun } from '../../domain/approval/cancelled-run-approvals.ts';
 import type { ParkFileRuntime } from '../../domain/approval/park-observer.ts';
@@ -12,8 +9,6 @@ import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapter.ts';
-import { AgentPromotionAdapter } from '../agent-memory/agent-promotion.adapter.ts';
-import { OrgMemorySettingsStore } from '../memory/org-memory-settings.store.ts';
 import { pinnedEmbeddingRefOf } from '../memory/pinned-embedding-ref.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { recordModelCall } from '../usage/record-model-call.ts';
@@ -21,7 +16,6 @@ import { createApprovalReconcile } from './approval-reconcile.ts';
 import { handleAgentMentions } from './group-mentions.ts';
 import { observeRunTerminal } from './observe-run-terminal.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
-import { OrgEpisodicPort } from './packs/org-episodic.port.ts';
 import { PendingCheckpointStore } from './pending-checkpoint.store.ts';
 import { createCompactionCursorPreparer } from './prepare-compaction-cursors.ts';
 import { cachedTargetOf, type TargetCache } from './prepare-org-target.ts';
@@ -277,7 +271,6 @@ async function buildConsolidationUseCase(
   modelsPort: ReturnType<typeof createOrgModelsPort>,
   runEvents: RunEventStore,
 ): Promise<ConsolidateThreadUseCase> {
-  const settings = new OrgMemorySettingsStore(deps.persistence);
   const embeddings = new StudioEmbeddings({
     providers: deps.providers,
     models: deps.models,
@@ -293,7 +286,6 @@ async function buildConsolidationUseCase(
   const agentModelCoords = modelCoordsOf(deps);
   const gate = deps.modelGateFactory?.forOrg(deps.orgId);
   const memory = new AgentMemoryPassAdapter(deps.persistence, deps.transactions, embeddings);
-  const promotions = new AgentPromotionAdapter(deps.persistence, deps.transactions);
   const consolidateModelCoords = async (modelId: string) => deps.catalog.coordsOf(modelId);
   return new ConsolidateThreadUseCase({
     memory,
@@ -304,27 +296,6 @@ async function buildConsolidationUseCase(
     ...(gate ? { gate } : {}),
     agentModelCoords,
     consolidateModelCoords,
-    reflect: new ReflectThreadUseCase({
-      memory,
-      models: modelsPort,
-      events: runEvents,
-      logger: CONSOLE_LOGGER,
-      ...(gate ? { gate } : {}),
-      episodic: new OrgEpisodicPort(deps.persistence),
-      agentModelCoords,
-      consolidateModelCoords,
-    }),
-    promote: new PromoteFactsUseCase({
-      promotions,
-      logger: CONSOLE_LOGGER,
-      record: (entry) =>
-        recordModelCall({ provider: deps.persistence, logger: deps.logger }, deps.orgId, entry),
-      triageRubric: (await settings.triageRubric(deps.orgId)) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
-      models: modelsPort,
-      ...(gate ? { gate } : {}),
-      decisionCoords: async () =>
-        deps.catalog.decisionCoords(await settings.decisionModelId(deps.orgId)),
-    }),
   });
 }
 function enqueueConsolidation(

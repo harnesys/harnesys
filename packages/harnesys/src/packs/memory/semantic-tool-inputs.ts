@@ -5,6 +5,7 @@ export interface MemoryWriteEntry {
   text: string;
   key?: string;
   supersedes?: string[];
+  importance?: number;
 }
 
 export interface MemoryWriteInput {
@@ -12,6 +13,7 @@ export interface MemoryWriteInput {
   text?: string;
   key?: string;
   supersedes?: string[];
+  importance?: number;
   facts?: MemoryWriteEntry[];
 }
 
@@ -31,6 +33,7 @@ export interface MemoryListInput {
 export interface MemorySearchInput {
   query?: string;
   k?: number;
+  minScore?: number;
   scope?: SemanticScope;
 }
 
@@ -45,6 +48,7 @@ export interface MemoryUpdateEntry {
   key?: string;
   scope?: SemanticScope;
   text: string;
+  importance?: number;
 }
 
 export interface MemoryUpdateInput {
@@ -52,6 +56,7 @@ export interface MemoryUpdateInput {
   key?: string;
   scope?: SemanticScope;
   text?: string;
+  importance?: number;
   updates?: MemoryUpdateEntry[];
 }
 

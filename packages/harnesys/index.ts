@@ -1117,6 +1117,7 @@ export type {
   McpServerOverview,
 } from './src/ports/mcp-manage.ts';
 export type {
+  DuplicateCandidate,
   EpisodicHit,
   EpisodicIndexInput,
   EpisodicPort,
@@ -1133,10 +1134,12 @@ export type {
   MemoryRecordSource,
   MemoryScopeId,
   MemorySummary,
+  NearDuplicateQuery,
   PinPort,
   PinRecord,
   PinSource,
   PinUpsertInput,
+  SemanticGetOptions,
   SemanticListQuery,
   SemanticMemoryPort,
   SemanticMergeInput,

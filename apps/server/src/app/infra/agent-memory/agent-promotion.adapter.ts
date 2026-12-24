@@ -72,9 +72,16 @@ export class AgentPromotionAdapter extends AgentPromotionStorePort {
     orgId: string,
     agentName: string,
     threshold: number,
+    limit?: number,
   ): Promise<PromotionCandidate[]> {
     const session = await this.provider.openOrg(orgId);
-    return promotionCandidates(kyselyExecutorFor(orgId, session), orgId, agentName, threshold);
+    return promotionCandidates(
+      kyselyExecutorFor(orgId, session),
+      orgId,
+      agentName,
+      threshold,
+      limit,
+    );
   }
 
   applyPromotions(input: PromotionApplyInput): Promise<void> {

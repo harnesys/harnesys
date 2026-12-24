@@ -863,6 +863,23 @@ CREATE TABLE IF NOT EXISTS memory_facts (
 );
 CREATE INDEX IF NOT EXISTS memory_facts_lookup_idx
   ON memory_facts(org_id, agent_name, scope, key);
+CREATE TABLE IF NOT EXISTS memory_retrievals (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL,
+  agent_name TEXT NOT NULL,
+  thread_id TEXT,
+  run_id TEXT,
+  kind TEXT NOT NULL CHECK (kind IN ('project', 'search', 'get')),
+  query_hash TEXT NOT NULL,
+  fact_id TEXT NOT NULL,
+  score REAL,
+  similarity REAL,
+  rank INTEGER NOT NULL,
+  shown INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS memory_retrievals_org_agent_created_idx
+  ON memory_retrievals(org_id, agent_name, created_at);
 `;
 
 export const CREATE_MEMORY_CONSOLIDATIONS_SQL = `

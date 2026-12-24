@@ -141,7 +141,7 @@ describe('memory pack notes', () => {
       scope: SCOPE,
     });
     const pinProjection = lastNote(pin);
-    expect(pinProjection.contextKind).toBeUndefined();
+    expect(pinProjection.contextKind).toBe('memory_pin');
     expect(await pinProjection(NOTE_CTX)).toEqual([{ tag: 'memory-pin', text: 'alpha rule' }]);
     expect(pinCalls).toEqual([[1500]]);
 
@@ -229,5 +229,34 @@ describe('memory pack notes', () => {
     expect(await projection(ctx)).toEqual([{ tag: 'memory-semantic', text: 'matched fact' }]);
     expect(await projection(ctx)).toEqual([{ tag: 'memory-semantic', text: 'matched fact' }]);
     expect(queryCalls).toHaveLength(1);
+  });
+
+  test('projection cache key includes the user text by default', async () => {
+    const windowCalls: { scopes?: string[] }[] = [];
+    const queryCalls: { query: string; topK: number; halfLifeDays: number }[] = [];
+    const semantic = semanticMemoryCapability.create({
+      ports: { semantic: semanticQueryPortFake('matched fact', windowCalls, queryCalls) },
+      spec: { autoProjectSession: true, autoProjectLong: true },
+      scope: SCOPE,
+    });
+    const projection = lastNote(semantic);
+    const first = { ...NOTE_CTX, userText: 'first user message long enough to query memory' };
+    const second = { ...NOTE_CTX, userText: 'second user message long enough to query memory' };
+    await projection(first);
+    await projection(second);
+    await projection(second);
+    expect(queryCalls).toHaveLength(2);
+
+    const offCalls: { query: string; topK: number; halfLifeDays: number }[] = [];
+    const perRun = semanticMemoryCapability.create({
+      ports: { semantic: semanticQueryPortFake('matched fact', [], offCalls) },
+      spec: { autoProjectSession: true, autoProjectLong: true },
+      scope: SCOPE,
+      policy: { ...DEFAULT_POLICY, projectPerMessage: false },
+    });
+    const perRunProjection = lastNote(perRun);
+    await perRunProjection(first);
+    await perRunProjection(second);
+    expect(offCalls).toHaveLength(1);
   });
 });

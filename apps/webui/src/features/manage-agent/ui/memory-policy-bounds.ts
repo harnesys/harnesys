@@ -11,6 +11,22 @@ const POLICY_NUMBER_BOUNDS = {
   decayHalfLifeDays: { min: 1, max: 3650 },
   promoteThreshold: { min: 0, max: 10 },
   promoteConfidence: { min: 0, max: 1 },
+  projectMinScore: { min: 0, max: 1 },
+  projectTopRatio: { min: 0, max: 1 },
+  searchMinScore: { min: 0, max: 1 },
+  searchTopRatio: { min: 0, max: 1 },
+  searchDefaultK: { min: 1, max: 50 },
+  writeDedupeThreshold: { min: 0, max: 1 },
+  consolidateMinConfidence: { min: 0, max: 1 },
+  extractMaxEvents: { min: 1, max: 5000 },
+  extractMaxInputChars: { min: 0, max: 2_000_000 },
+  reconcileFactsLimit: { min: 1, max: 1000 },
+  reflectFactsLimit: { min: 1, max: 1000 },
+  reflectEpisodicLimit: { min: 1, max: 1000 },
+  promoteCandidatesLimit: { min: 1, max: 1000 },
+  retrievalLogDays: { min: 1, max: 365 },
+  searchLexicalWeight: { min: 0, max: 100 },
+  searchRelevanceWeight: { min: 0, max: 100 },
 } as const;
 
 export type PolicyNumberKey = keyof typeof POLICY_NUMBER_BOUNDS;

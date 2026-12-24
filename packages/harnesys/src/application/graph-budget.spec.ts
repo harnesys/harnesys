@@ -282,15 +282,21 @@ describe('spawn budget', () => {
     expect((thrown as { code?: string }).code).toBe('spawn_budget_required');
   });
 
-  test('a spawn budget limit must be a positive integer', () => {
+  test('a spawn budget accepts maxSteps only', () => {
     expect(parseSpawnBudget({ maxSteps: 0 })).toEqual({
       error: 'budget.maxSteps must be a positive integer',
     });
-    expect(parseSpawnBudget({ maxTokens: 1.5 })).toEqual({
-      error: 'budget.maxTokens must be a positive integer',
+    expect(parseSpawnBudget({})).toEqual({
+      error: 'budget.maxSteps is required: cap children by maxSteps only',
     });
     expect(parseSpawnBudget({ maxSteps: 10, maxTokens: 320000 })).toEqual({
-      budget: { maxSteps: 10, maxTokens: 320000 },
+      error: 'budget.maxTokens is not allowed for spawns: cap children by maxSteps only',
+    });
+    expect(parseSpawnBudget({ maxSteps: 10, deadlineMs: 60000 })).toEqual({
+      error: 'budget.deadlineMs is not allowed for spawns: cap children by maxSteps only',
+    });
+    expect(parseSpawnBudget({ maxSteps: 10 })).toEqual({
+      budget: { maxSteps: 10 },
     });
   });
 });

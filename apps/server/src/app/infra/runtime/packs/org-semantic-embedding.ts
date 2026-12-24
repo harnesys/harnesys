@@ -19,6 +19,101 @@ export interface EmbeddingWriteResult {
 export interface MemorySearchSelection {
   query: string;
   topK: number;
+  minScore?: number;
+  topRatio?: number;
+  decayHalfLifeDays?: number;
+  lexicalWeight?: number;
+  relevanceWeight?: number;
+}
+
+export interface ScoredMemoryRow {
+  row: MemoryFactRow;
+  score: number;
+  similarity?: number;
+}
+
+function passesThreshold(
+  similarity: number,
+  minScore: number,
+  topRatio: number,
+  maxSimilarity: number,
+): boolean {
+  if (minScore > 0 && similarity < minScore) {
+    return false;
+  }
+  if (topRatio > 0 && similarity < topRatio * maxSimilarity) {
+    return false;
+  }
+  return true;
+}
+
+function maxSimilarityOf(entries: Array<{ similarity: number }>): number {
+  let max = -Infinity;
+  for (const entry of entries) {
+    if (entry.similarity > max) {
+      max = entry.similarity;
+    }
+  }
+  return max;
+}
+
+interface VectorEntry {
+  row: MemoryFactRow;
+  similarity: number;
+}
+
+function splitByVector(
+  rows: MemoryFactRow[],
+  model: string | undefined,
+  queryVec: number[] | undefined,
+): { vectorScored: VectorEntry[]; hot: MemoryFactRow[] } {
+  const vectorScored: VectorEntry[] = [];
+  const hot: MemoryFactRow[] = [];
+  for (const row of rows) {
+    const matches = model !== undefined && row.embedding_model === model;
+    const vec = matches ? decodeEmbedding(row.embedding) : undefined;
+    if (queryVec !== undefined && vec !== undefined) {
+      vectorScored.push({ row, similarity: cosineSimilarity(queryVec, vec) });
+    } else {
+      hot.push(row);
+    }
+  }
+  return { vectorScored, hot };
+}
+
+function filterByThresholds(
+  entries: VectorEntry[],
+  minScore: number,
+  topRatio: number,
+): VectorEntry[] {
+  const maxSimilarity = maxSimilarityOf(entries);
+  return entries.filter((entry) =>
+    passesThreshold(entry.similarity, minScore, topRatio, maxSimilarity),
+  );
+}
+
+function rankHot(
+  hot: MemoryFactRow[],
+  terms: string[],
+  nowMs: number,
+  halfLifeDays: number,
+): ScoredMemoryRow[] {
+  return hot
+    .map((row) => ({
+      row,
+      score:
+        relevanceScore(
+          {
+            importance: row.importance,
+            updatedAt: row.updated_at,
+            accessCount: row.access_count,
+          },
+          nowMs,
+          halfLifeDays,
+        ) *
+        (1 + lexicalScore(terms, row.text, row.key)),
+    }))
+    .sort((a, b) => b.score - a.score || idOrder(a.row.id, b.row.id));
 }
 
 export async function selectForQuery(
@@ -26,46 +121,30 @@ export async function selectForQuery(
   input: SemanticProjectQueryInput,
   nowMs: number,
   embeddings: EmbeddingsPort | undefined,
-): Promise<MemoryFactRow[]> {
+): Promise<ScoredMemoryRow[]> {
   const model = await embedModel(embeddings);
   const queryVec = model === undefined ? undefined : await embedQuery(embeddings, input.query);
   const terms = queryTerms(input.query);
-  const vectorScored: Array<{ row: MemoryFactRow; score: number }> = [];
-  const hot: MemoryFactRow[] = [];
-  for (const row of rows) {
-    const matches = model !== undefined && row.embedding_model === model;
-    const vec = matches ? decodeEmbedding(row.embedding) : undefined;
-    if (queryVec !== undefined && vec !== undefined) {
-      vectorScored.push({ row, score: cosineSimilarity(queryVec, vec) });
-    } else {
-      hot.push(row);
-    }
+  const minScore = input.minScore ?? 0;
+  const topRatio = input.topRatio ?? 0;
+  const { vectorScored, hot } = splitByVector(rows, model, queryVec);
+  const filtered = filterByThresholds(vectorScored, minScore, topRatio);
+  filtered.sort((a, b) => b.similarity - a.similarity || idOrder(a.row.id, b.row.id));
+  const selected: ScoredMemoryRow[] = filtered.slice(0, input.topK).map((entry) => ({
+    row: entry.row,
+    score: entry.similarity,
+    similarity: entry.similarity,
+  }));
+  const backfillHot = input.backfillHot ?? true;
+  const hotAllowed = backfillHot && minScore === 0 && topRatio === 0;
+  if (!hotAllowed || selected.length >= input.topK) {
+    return selected;
   }
-  vectorScored.sort((a, b) => b.score - a.score || idOrder(a.row.id, b.row.id));
-  const selected = vectorScored.slice(0, input.topK).map((entry) => entry.row);
-  if (selected.length < input.topK) {
-    const hotRanked = hot
-      .map((row) => ({
-        row,
-        score:
-          relevanceScore(
-            {
-              importance: row.importance,
-              updatedAt: row.updated_at,
-              accessCount: row.access_count,
-            },
-            nowMs,
-            input.halfLifeDays,
-          ) *
-          (1 + lexicalScore(terms, row.text, row.key)),
-      }))
-      .sort((a, b) => b.score - a.score || idOrder(a.row.id, b.row.id));
-    for (const entry of hotRanked) {
-      if (selected.length >= input.topK) {
-        break;
-      }
-      selected.push(entry.row);
+  for (const entry of rankHot(hot, terms, nowMs, input.halfLifeDays)) {
+    if (selected.length >= input.topK) {
+      break;
     }
+    selected.push({ row: entry.row, score: entry.score });
   }
   return selected;
 }
@@ -75,15 +154,18 @@ export async function searchForQuery(
   input: MemorySearchSelection,
   nowMs: number,
   embeddings: EmbeddingsPort | undefined,
-): Promise<MemoryFactRow[]> {
+): Promise<ScoredMemoryRow[]> {
   const model = await embedModel(embeddings);
   const queryVec = model === undefined ? undefined : await embedQuery(embeddings, input.query);
   const terms = queryTerms(input.query);
-  const scored = rows.map((row) => {
+  const minScore = input.minScore ?? 0;
+  const topRatio = input.topRatio ?? 0;
+  const scored: Array<ScoredMemoryRow & { similarity?: number }> = rows.map((row) => {
     const matches = model !== undefined && row.embedding_model === model;
     const vec = matches ? decodeEmbedding(row.embedding) : undefined;
-    const vector =
-      queryVec !== undefined && vec !== undefined ? cosineSimilarity(queryVec, vec) : 0;
+    const similarity =
+      queryVec !== undefined && vec !== undefined ? cosineSimilarity(queryVec, vec) : undefined;
+    const vector = similarity ?? 0;
     const lexical = lexicalScore(terms, row.text, row.key);
     const relevance = relevanceScore(
       {
@@ -92,12 +174,28 @@ export async function searchForQuery(
         accessCount: row.access_count,
       },
       nowMs,
-      DEFAULT_MEMORY_POLICY.decayHalfLifeDays,
+      input.decayHalfLifeDays ?? DEFAULT_MEMORY_POLICY.decayHalfLifeDays,
     );
-    return { row, score: vector + lexical * 1.5 + Math.log1p(relevance) * 0.01 };
+    const lexicalWeight = input.lexicalWeight ?? DEFAULT_MEMORY_POLICY.searchLexicalWeight;
+    const relevanceWeight = input.relevanceWeight ?? DEFAULT_MEMORY_POLICY.searchRelevanceWeight;
+    return {
+      row,
+      score: vector + lexical * lexicalWeight + Math.log1p(relevance) * relevanceWeight,
+      ...(similarity === undefined ? {} : { similarity }),
+    };
   });
-  scored.sort((a, b) => b.score - a.score || idOrder(a.row.id, b.row.id));
-  return scored.slice(0, input.topK).map((entry) => entry.row);
+  const withSimilarity = scored.flatMap((entry) =>
+    entry.similarity === undefined ? [] : [{ similarity: entry.similarity }],
+  );
+  const maxSimilarity = maxSimilarityOf(withSimilarity);
+  const filtered = scored.filter((entry) => {
+    if (entry.similarity === undefined) {
+      return minScore === 0 && topRatio === 0;
+    }
+    return passesThreshold(entry.similarity, minScore, topRatio, maxSimilarity);
+  });
+  filtered.sort((a, b) => b.score - a.score || idOrder(a.row.id, b.row.id));
+  return filtered.slice(0, input.topK);
 }
 
 export type PreparedEmbedding =

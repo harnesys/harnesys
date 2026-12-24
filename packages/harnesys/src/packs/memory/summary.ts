@@ -17,6 +17,10 @@ export function firstLineOf(text: string, clipChars = FIRST_LINE_CHARS): string 
   return trimmed.length > clipChars ? `${trimmed.slice(0, clipChars)}…` : trimmed;
 }
 
+function roundScore(value: number): number {
+  return Math.round(value * 10_000) / 10_000;
+}
+
 export function memorySummaryOf(record: MemoryRecord): MemorySummary {
   const base = {
     id: record.id,
@@ -37,5 +41,7 @@ export function memorySummaryOf(record: MemoryRecord): MemorySummary {
     ...(record.supersededBy === null || record.supersededBy === undefined
       ? {}
       : { supersededBy: record.supersededBy }),
+    ...(record.score === undefined ? {} : { score: roundScore(record.score) }),
+    ...(record.similarity === undefined ? {} : { similarity: roundScore(record.similarity) }),
   };
 }

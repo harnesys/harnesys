@@ -40,6 +40,29 @@ export interface MemoryRecord {
   embeddingModel?: string | null;
   embeddingError?: string | null;
   embeddingState?: MemoryEmbeddingState;
+  importance?: number;
+  score?: number;
+  similarity?: number;
+}
+export interface DuplicateCandidate {
+  id: string;
+  key?: string;
+  similarity: number;
+  firstLine: string;
+}
+export interface NearDuplicateQuery {
+  text: string;
+  scope: SemanticScope;
+  threadId?: string;
+  threshold: number;
+  excludeKey?: string;
+  excludeIds?: string[];
+  limit?: number;
+}
+export interface SemanticGetOptions {
+  touchAccess?: boolean;
+  retrievalLog?: boolean;
+  runId?: string;
 }
 export interface MemorySummary {
   id: string;
@@ -53,6 +76,8 @@ export interface MemorySummary {
   firstLine: string;
   archivedAt?: string;
   supersededBy?: string;
+  score?: number;
+  similarity?: number;
 }
 export interface SemanticListQuery {
   scope?: SemanticScope;
@@ -63,6 +88,14 @@ export interface SemanticSearchInput {
   query: string;
   topK: number;
   scope?: SemanticScope;
+  minScore?: number;
+  topRatio?: number;
+  touchAccess?: boolean;
+  decayHalfLifeDays?: number;
+  lexicalWeight?: number;
+  relevanceWeight?: number;
+  retrievalLog?: boolean;
+  runId?: string;
 }
 export interface SemanticTarget {
   id?: string;
@@ -74,6 +107,9 @@ export interface SemanticProjectInput {
   limit: number;
   budgetTokens: number;
   clipChars?: number;
+  touchAccess?: boolean;
+  retrievalLog?: boolean;
+  runId?: string;
 }
 export interface SemanticProjectQueryInput {
   query: string;
@@ -82,6 +118,12 @@ export interface SemanticProjectQueryInput {
   budgetTokens: number;
   clipChars: number;
   halfLifeDays: number;
+  minScore?: number;
+  topRatio?: number;
+  backfillHot?: boolean;
+  touchAccess?: boolean;
+  retrievalLog?: boolean;
+  runId?: string;
 }
 export interface SemanticUpsertInput {
   scope: SemanticScope;
@@ -90,9 +132,11 @@ export interface SemanticUpsertInput {
   threadId?: string;
   source: MemoryRecordSource;
   supersedes?: string[];
+  importance?: number;
 }
 export interface SemanticUpdateInput extends SemanticTarget {
   text: string;
+  importance?: number;
 }
 export interface SemanticRemoveInput extends SemanticTarget {
   purge?: boolean;
@@ -110,7 +154,15 @@ export interface SemanticMergeResult {
 export interface SemanticMemoryPort {
   list(scopeId: MemoryScopeId, query: SemanticListQuery): Promise<MemoryRecord[]>;
   search(scopeId: MemoryScopeId, input: SemanticSearchInput): Promise<MemoryRecord[]>;
-  get(scopeId: MemoryScopeId, target: SemanticTarget): Promise<MemoryRecord | null>;
+  get(
+    scopeId: MemoryScopeId,
+    target: SemanticTarget,
+    options?: SemanticGetOptions,
+  ): Promise<MemoryRecord | null>;
+  findNearDuplicates?(
+    scopeId: MemoryScopeId,
+    input: NearDuplicateQuery,
+  ): Promise<DuplicateCandidate[]>;
   upsert(scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord>;
   update(scopeId: MemoryScopeId, input: SemanticUpdateInput): Promise<MemoryRecord>;
   remove(scopeId: MemoryScopeId, input: SemanticRemoveInput): Promise<boolean>;

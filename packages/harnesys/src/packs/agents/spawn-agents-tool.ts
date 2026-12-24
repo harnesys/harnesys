@@ -48,7 +48,7 @@ export const SPAWN_TOOL_DESCRIPTION =
   'Never wait, sleep or poll for a child — the settle report wakes you; after it settles, agents_status with spawnId + output:true returns the full output if the report was truncated. ' +
   'A child gets only what its own agent row grants (its tools, core services, mcpServers); your tools are never inherited, and host run-context tools attach only to spawns from a main-thread run. ' +
   'Children cannot ask the user: a permission ask becomes an approval card in the owning thread (deny skips the call); without a live owner run it settles failed with error.code delegated_ask and blocked. ' +
-  'Every call requires agentId (exact id, unique prefix 8+ chars, or name), budget (explicit caps; nothing inherited or split) and workspace ({kind:"source"|"worktree"|"folder", path, subpath?} on this run host; inherited/thread locations rejected). ' +
+  'Every call requires agentId (exact id, unique prefix 8+ chars, or name), budget (maxSteps only; nothing inherited or split) and workspace ({kind:"source"|"worktree"|"folder", path, subpath?} on this run host; inherited/thread locations rejected). ' +
   'One bad call never blocks its siblings; it fails alone with its error code. Prefer agents_list before creating; delegation is unavailable in placed/fleet runs. ' +
   'Workspace paths, permissions, sourcePaths/sourceLevels and settle anatomy: load the agent-creator skill.';
 export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
@@ -106,25 +106,20 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               budget: {
                 type: 'object',
                 description:
-                  'Required child quota, at least one limit; replaces any child-definition budget. On exhaustion the child gets one toolless closing-report step (budget.closingStep true; output may be null if it died first — see agent-creator §4).',
+                  'Required child quota, capped by maxSteps only; overrides the child-definition maxSteps while any user-configured definition limits still apply. On exhaustion the child gets one toolless closing-report step (budget.closingStep true; output may be null if it died first — see agent-creator §4).',
                 properties: {
                   maxSteps: {
                     type: 'number',
                     description:
-                      'Graph nodes executed (start node included); the last allowed step is the toolless closing report, so 3 buys one tool turn. This caps loop turns, not spend: 60 steps paired with a low maxTokens still dies early.',
+                      'Graph nodes executed (start node included); the last allowed step is the toolless closing report, so 3 buys one tool turn. This is the only limit an agent may set on a spawned child.',
                   },
-                  maxTokens: {
-                    type: 'number',
-                    description:
-                      'Total tokens across every model call (prompt + completion). Each call resends the system prompt, tool schemas and history, and cached prompt tokens still count: a tool-heavy child spends ~10-15k tokens on its first call and 30-70k per later call once tool outputs enter history. 60 steps with 320k is only ~5.3k/step and cannot finish; size by expected calls × 20-50k (or omit maxTokens and cap with maxSteps/deadlineMs).',
-                  },
-                  deadlineMs: { type: 'number' },
                   policy: {
                     type: 'string',
                     enum: ['ask', 'error'],
                     description: 'Accepted and ignored for sandboxed children.',
                   },
                 },
+                required: ['maxSteps'],
                 additionalProperties: false,
               },
               permissions: {

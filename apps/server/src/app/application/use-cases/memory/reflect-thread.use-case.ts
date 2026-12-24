@@ -1,10 +1,9 @@
-import { parseMemoryPolicy } from '@harnesys/contracts';
+import { DEFAULT_MEMORY_POLICY, parseMemoryPolicy } from '@harnesys/contracts';
 import {
   type CallModelResult,
   type EpisodicHit,
   type EpisodicPort,
   type Logger,
-  MEMORY_REFLECT_EPISODIC_LIMIT,
   MEMORY_REFLECT_RUBRIC,
   type ModelGatePorts,
   type ModelsPort,
@@ -25,7 +24,11 @@ import {
   resolveCoords,
   usageOf,
 } from './consolidate-thread-model.ts';
-import { type MemoryCandidate, parseConsolidationVerdict } from './consolidation-decisions.ts';
+import {
+  applyConfidenceThreshold,
+  type MemoryCandidate,
+  parseConsolidationVerdict,
+} from './consolidation-decisions.ts';
 
 const HOUR_MS = 3_600_000;
 
@@ -119,7 +122,11 @@ export class ReflectThreadUseCase {
     if (policy?.reflect !== true) {
       return;
     }
-    const snapshot = await this.deps.memory.snapshotReflection(orgId, agent.name);
+    const snapshot = await this.deps.memory.snapshotReflection(
+      orgId,
+      agent.name,
+      policy.reflectFactsLimit ?? DEFAULT_MEMORY_POLICY.reflectFactsLimit,
+    );
     if (!reflectDue(snapshot.lastReflectedAt, nowMs, policy.reflectInterval ?? 24)) {
       return;
     }
@@ -128,7 +135,11 @@ export class ReflectThreadUseCase {
       return;
     }
     const longRows = snapshot.longFacts;
-    const episodic = await this.episodicHitsOf(orgId, agent.id);
+    const episodic = await this.episodicHitsOf(
+      orgId,
+      agent.id,
+      policy.reflectEpisodicLimit ?? DEFAULT_MEMORY_POLICY.reflectEpisodicLimit,
+    );
     const resolved = await resolveCoords(
       agent,
       policy.consolidateModelId,
@@ -154,7 +165,10 @@ export class ReflectThreadUseCase {
       return;
     }
     const candidates = sessionRows.map(sessionCandidateOf);
-    const decisions = parseConsolidationVerdict(result.text ?? '', candidates);
+    const decisions = applyConfidenceThreshold(
+      parseConsolidationVerdict(result.text ?? '', candidates),
+      policy.consolidateMinConfidence ?? DEFAULT_MEMORY_POLICY.consolidateMinConfidence,
+    );
     const plan = planFactDecisions({
       context: longRows,
       candidates,
@@ -170,6 +184,10 @@ export class ReflectThreadUseCase {
       ...(snapshot.lastReflectedAt === undefined
         ? {}
         : { expectedLastReflectedAt: snapshot.lastReflectedAt }),
+      dedupe: {
+        mode: policy.writeDedupeMode ?? DEFAULT_MEMORY_POLICY.writeDedupeMode,
+        threshold: policy.writeDedupeThreshold ?? DEFAULT_MEMORY_POLICY.writeDedupeThreshold,
+      },
       ...(origin === undefined
         ? {}
         : {
@@ -201,16 +219,15 @@ export class ReflectThreadUseCase {
     });
   }
 
-  private async episodicHitsOf(orgId: string, agentId: string): Promise<EpisodicHit[]> {
+  private async episodicHitsOf(
+    orgId: string,
+    agentId: string,
+    limit: number,
+  ): Promise<EpisodicHit[]> {
     if (this.deps.episodic === undefined) {
       return [];
     }
-    return this.deps.episodic.search({
-      orgId,
-      query: '',
-      agentId,
-      limit: MEMORY_REFLECT_EPISODIC_LIMIT,
-    });
+    return this.deps.episodic.search({ orgId, query: '', agentId, limit });
   }
 }
 

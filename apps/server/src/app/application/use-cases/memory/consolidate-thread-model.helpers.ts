@@ -44,7 +44,31 @@ function candidateOf(entry: unknown): MemoryCandidate | undefined {
       typeof row.importance === 'number'
         ? Math.min(10, Math.max(0, Math.round(row.importance)))
         : 5,
+    ...(typeof row.confidence === 'number' && Number.isFinite(row.confidence)
+      ? { confidence: Math.min(1, Math.max(0, row.confidence)) }
+      : {}),
   };
+}
+
+export function windowOfEvents(
+  pending: SessionEvent[],
+  maxEvents: number,
+  maxInputChars: number,
+): SessionEvent[] {
+  const consumed: SessionEvent[] = [];
+  let chars = 0;
+  for (const event of pending) {
+    if (consumed.length >= maxEvents) {
+      break;
+    }
+    const cost = JSON.stringify(compactEvents([event])).length;
+    if (maxInputChars > 0 && consumed.length > 0 && chars + cost > maxInputChars) {
+      break;
+    }
+    consumed.push(event);
+    chars += cost;
+  }
+  return consumed;
 }
 
 export function compactEvents(pending: SessionEvent[]): Array<Record<string, unknown>> {

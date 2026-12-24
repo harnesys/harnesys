@@ -118,6 +118,7 @@ import {
 import { ensureKnowledgeSchema } from './org-sql-knowledge.ts';
 import { ensureKnowledgeFts } from './org-sql-knowledge-schema.ts';
 import {
+  CREATE_MEMORY_RETRIEVALS_SQL,
   CREATE_MEMORY_TRACES_SQL,
   migrateAgentMemoryArchiveColumn,
   migrateAgentMemoryConsolidationColumns,
@@ -283,6 +284,7 @@ export function ensureOrgSchema(
   exec(CREATE_MEMORY_REFLECTS_SQL);
   exec(CREATE_MEMORY_PROMOTIONS_SQL);
   exec(CREATE_MEMORY_TRACES_SQL);
+  exec(CREATE_MEMORY_RETRIEVALS_SQL);
   if (all) {
     migrateAgentMemoryConsolidationColumns(exec, all);
     migrateAgentMemoryEmbeddingColumns(exec, all);

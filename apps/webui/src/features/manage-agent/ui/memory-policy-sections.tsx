@@ -8,7 +8,7 @@ import { ModelSelect } from './model-select';
 
 export type PolicyPatch = (partial: Record<string, unknown>) => void;
 
-interface PolicySectionProps {
+export interface PolicySectionProps {
   policy: Record<string, unknown>;
   patch: PolicyPatch;
   disabled?: boolean;
@@ -16,92 +16,6 @@ interface PolicySectionProps {
 
 export const MEMORY_EMBEDDINGS_HINT =
   'Add a model with Kind = Embedding in Models to enable memory retrieval.';
-
-export function MemoryReadingSection({ policy, patch, disabled }: PolicySectionProps) {
-  return (
-    <PolicySection title="Reading" hint={disabled ? MEMORY_EMBEDDINGS_HINT : undefined}>
-      <SwitchRow
-        id="agent-memory-read"
-        label="Project memory into window"
-        description="Inject relevant memories into the context window before each run."
-        checked={policyBool(policy, 'read', true)}
-        disabled={disabled}
-        onCheckedChange={(next) => patch({ read: next })}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <PolicyNumber
-          id="agent-memory-project-limit"
-          name="projectLimit"
-          label="Project limit"
-          description="Max memories projected per run. Default 20."
-          value={policyNumber(policy, 'projectLimit')}
-          fallback={DEFAULT_MEMORY_POLICY.projectLimit}
-          disabled={disabled}
-          onCommit={(next) => patch({ projectLimit: next ?? undefined })}
-        />
-        <PolicyNumber
-          id="agent-memory-project-budget"
-          name="projectBudgetTokens"
-          label="Project budget (tokens)"
-          description="Token budget for projected memories. Default 800."
-          value={policyNumber(policy, 'projectBudgetTokens')}
-          fallback={DEFAULT_MEMORY_POLICY.projectBudgetTokens}
-          disabled={disabled}
-          onCommit={(next) => patch({ projectBudgetTokens: next ?? undefined })}
-        />
-        <PolicyNumber
-          id="agent-memory-pin-budget"
-          name="pinBudgetTokens"
-          label="Pin budget (tokens)"
-          description="Token budget reserved for pins. Default 1500."
-          value={policyNumber(policy, 'pinBudgetTokens')}
-          fallback={DEFAULT_MEMORY_POLICY.pinBudgetTokens}
-          disabled={disabled}
-          onCommit={(next) => patch({ pinBudgetTokens: next ?? undefined })}
-        />
-        <PolicyNumber
-          id="agent-memory-fact-clip"
-          name="factClipChars"
-          label="Fact clip (chars)"
-          description="Clip length for fact text in the window. Default 200."
-          value={policyNumber(policy, 'factClipChars')}
-          fallback={DEFAULT_MEMORY_POLICY.factClipChars}
-          disabled={disabled}
-          onCommit={(next) => patch({ factClipChars: next ?? undefined })}
-        />
-      </div>
-    </PolicySection>
-  );
-}
-
-export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectionProps) {
-  return (
-    <PolicySection title="Relevance" hint={disabled ? MEMORY_EMBEDDINGS_HINT : undefined}>
-      <div className="grid grid-cols-2 gap-2">
-        <PolicyNumber
-          id="agent-memory-relevance-top-k"
-          name="relevanceTopK"
-          label="Top K"
-          description="Max memories fetched per query. Default 8."
-          value={policyNumber(policy, 'relevanceTopK')}
-          fallback={DEFAULT_MEMORY_POLICY.relevanceTopK}
-          disabled={disabled}
-          onCommit={(next) => patch({ relevanceTopK: next ?? undefined })}
-        />
-        <PolicyNumber
-          id="agent-memory-relevance-min-chars"
-          name="relevanceMinChars"
-          label="Min query chars"
-          description="Min query length to trigger retrieval. Default 24."
-          value={policyNumber(policy, 'relevanceMinChars')}
-          fallback={DEFAULT_MEMORY_POLICY.relevanceMinChars}
-          disabled={disabled}
-          onCommit={(next) => patch({ relevanceMinChars: next ?? undefined })}
-        />
-      </div>
-    </PolicySection>
-  );
-}
 
 export function MemoryConsolidationSection({ policy, patch }: PolicySectionProps) {
   return (
@@ -126,38 +40,43 @@ export function MemoryConsolidationSection({ policy, patch }: PolicySectionProps
           Model for fact extraction and reconcile. Empty inherits the agent model.
         </FieldDescription>
       </Field>
-    </PolicySection>
-  );
-}
-
-export function MemoryRemindersSection({ policy, patch }: PolicySectionProps) {
-  return (
-    <PolicySection title="Reminders">
-      <SwitchRow
-        id="agent-memory-enforce"
-        label="Enforce memory steps"
-        description="Nudge the agent when it skips required memory steps in a run."
-        checked={policyBool(policy, 'enforce', false)}
-        onCheckedChange={(next) => patch({ enforce: next })}
-      />
       <div className="grid grid-cols-2 gap-2">
         <PolicyNumber
-          id="agent-memory-min-steps"
-          name="minSteps"
-          label="Min steps"
-          description="Runs between enforcement nudges. Default 3."
-          value={policyNumber(policy, 'minSteps')}
-          fallback={DEFAULT_MEMORY_POLICY.minSteps}
-          onCommit={(next) => patch({ minSteps: next ?? undefined })}
+          id="agent-memory-consolidate-min-confidence"
+          name="consolidateMinConfidence"
+          label="Min confidence"
+          description="Drop extraction/reconcile/reflect decisions below this confidence. 0 disables it."
+          value={policyNumber(policy, 'consolidateMinConfidence')}
+          fallback={DEFAULT_MEMORY_POLICY.consolidateMinConfidence}
+          step={0.05}
+          onCommit={(next) => patch({ consolidateMinConfidence: next ?? undefined })}
         />
         <PolicyNumber
-          id="agent-memory-max-nudges"
-          name="maxNudges"
-          label="Max nudges"
-          description="Max nudges per thread. Default 1."
-          value={policyNumber(policy, 'maxNudges')}
-          fallback={DEFAULT_MEMORY_POLICY.maxNudges}
-          onCommit={(next) => patch({ maxNudges: next ?? undefined })}
+          id="agent-memory-extract-max-events"
+          name="extractMaxEvents"
+          label="Max events per extraction"
+          description="Conversation events sent to extraction per pass. Default 200."
+          value={policyNumber(policy, 'extractMaxEvents')}
+          fallback={DEFAULT_MEMORY_POLICY.extractMaxEvents}
+          onCommit={(next) => patch({ extractMaxEvents: next ?? undefined })}
+        />
+        <PolicyNumber
+          id="agent-memory-extract-max-input-chars"
+          name="extractMaxInputChars"
+          label="Max extraction input chars"
+          description="Character cap on extraction event text. 0 = no limit."
+          value={policyNumber(policy, 'extractMaxInputChars')}
+          fallback={DEFAULT_MEMORY_POLICY.extractMaxInputChars}
+          onCommit={(next) => patch({ extractMaxInputChars: next ?? undefined })}
+        />
+        <PolicyNumber
+          id="agent-memory-reconcile-facts-limit"
+          name="reconcileFactsLimit"
+          label="Reconcile facts limit"
+          description="Existing facts sent to reconcile. Default 100."
+          value={policyNumber(policy, 'reconcileFactsLimit')}
+          fallback={DEFAULT_MEMORY_POLICY.reconcileFactsLimit}
+          onCommit={(next) => patch({ reconcileFactsLimit: next ?? undefined })}
         />
       </div>
     </PolicySection>
@@ -183,39 +102,26 @@ export function MemoryReflectSection({ policy, patch }: PolicySectionProps) {
         fallback={DEFAULT_MEMORY_POLICY.reflectInterval}
         onCommit={(next) => patch({ reflectInterval: next ?? undefined })}
       />
-    </PolicySection>
-  );
-}
-
-export function MemoryPromoteSection({ policy, patch }: PolicySectionProps) {
-  return (
-    <PolicySection title="Promote">
-      <SwitchRow
-        id="agent-memory-promote"
-        label="Promote important facts"
-        description="Collect high-importance facts for approval into agent instructions."
-        checked={policyBool(policy, 'promote', false)}
-        onCheckedChange={(next) => patch({ promote: next })}
-      />
-      <PolicyNumber
-        id="agent-memory-promote-threshold"
-        name="promoteThreshold"
-        label="Promote threshold"
-        description="Importance at which long facts become promotion candidates. Default 8."
-        value={policyNumber(policy, 'promoteThreshold')}
-        fallback={DEFAULT_MEMORY_POLICY.promoteThreshold}
-        onCommit={(next) => patch({ promoteThreshold: next ?? undefined })}
-      />
-      <PolicyNumber
-        id="agent-memory-promote-confidence"
-        name="promoteConfidence"
-        label="Promotion confidence"
-        description="Minimum P(yes) for a candidate fact to enter the promotion queue. Default 0.5."
-        value={policyNumber(policy, 'promoteConfidence')}
-        fallback={DEFAULT_MEMORY_POLICY.promoteConfidence}
-        step={0.05}
-        onCommit={(next) => patch({ promoteConfidence: next ?? undefined })}
-      />
+      <div className="grid grid-cols-2 gap-2">
+        <PolicyNumber
+          id="agent-memory-reflect-facts-limit"
+          name="reflectFactsLimit"
+          label="Reflect facts limit"
+          description="Session and long facts loaded per reflect pass. Default 100."
+          value={policyNumber(policy, 'reflectFactsLimit')}
+          fallback={DEFAULT_MEMORY_POLICY.reflectFactsLimit}
+          onCommit={(next) => patch({ reflectFactsLimit: next ?? undefined })}
+        />
+        <PolicyNumber
+          id="agent-memory-reflect-episodic-limit"
+          name="reflectEpisodicLimit"
+          label="Reflect episodic limit"
+          description="Episodic hits loaded per reflect pass. Default 50."
+          value={policyNumber(policy, 'reflectEpisodicLimit')}
+          fallback={DEFAULT_MEMORY_POLICY.reflectEpisodicLimit}
+          onCommit={(next) => patch({ reflectEpisodicLimit: next ?? undefined })}
+        />
+      </div>
     </PolicySection>
   );
 }
@@ -240,7 +146,7 @@ export function PolicySection({
   );
 }
 
-function SwitchRow({
+export function SwitchRow({
   id,
   label,
   description,
@@ -279,7 +185,7 @@ function SwitchRow({
   );
 }
 
-function PolicyNumber({
+export function PolicyNumber({
   id,
   name,
   label,
@@ -327,12 +233,16 @@ function PolicyNumber({
   );
 }
 
-function policyBool(policy: Record<string, unknown>, name: string, fallback: boolean): boolean {
+export function policyBool(
+  policy: Record<string, unknown>,
+  name: string,
+  fallback: boolean,
+): boolean {
   const raw = policy[name];
   return typeof raw === 'boolean' ? raw : fallback;
 }
 
-function policyNumber(policy: Record<string, unknown>, name: string): number | null {
+export function policyNumber(policy: Record<string, unknown>, name: string): number | null {
   const raw = policy[name];
   return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
 }

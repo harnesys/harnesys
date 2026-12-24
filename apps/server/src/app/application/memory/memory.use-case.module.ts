@@ -4,6 +4,7 @@ import { DeletePinUseCase } from './delete-pin.use-case.ts';
 import { DeleteSemanticUseCase } from './delete-semantic.use-case.ts';
 import { GetMemoryOverviewUseCase } from './get-memory-overview.use-case.ts';
 import { GetMemoryStatusUseCase } from './get-memory-status.use-case.ts';
+import { ListMemoryRetrievalsUseCase } from './list-memory-retrievals.use-case.ts';
 import { ListMemoryTracesUseCase } from './list-memory-traces.use-case.ts';
 import { ListPinsUseCase } from './list-pins.use-case.ts';
 import { ListPromotionsUseCase } from './list-promotions.use-case.ts';
@@ -28,6 +29,7 @@ const useCases = [
   GetMemoryStatusUseCase,
   GetMemoryOverviewUseCase,
   ListMemoryTracesUseCase,
+  ListMemoryRetrievalsUseCase,
   UpsertMemorySettingsUseCase,
   RunMemoryPassUseCase,
   ReindexMemoryUseCase,

@@ -79,8 +79,6 @@ export async function reflectUseCaseOf(
 }
 
 export interface ConsolidateWiring {
-  readonly reflect: ReflectThreadUseCase;
-  readonly promote: PromoteFactsUseCase;
   readonly gate: ModelGatePorts | undefined;
 }
 
@@ -106,8 +104,6 @@ export async function consolidateUseCaseOf(
     agentModelCoords: async (agent: AgentRecord) =>
       catalog.coordsOfRef(primaryModelRefOfGraph(agentGraphOfConfig(agent.config))),
     consolidateModelCoords: async (modelId: string) => catalog.coordsOf(modelId),
-    reflect: wiring.reflect,
-    promote: wiring.promote,
   });
 }
 

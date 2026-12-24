@@ -108,10 +108,12 @@ export const MEMORY_PASS_PROGRESS_EVENT = 'memorypass.progress';
 export const MEMORY_PASS_RESULT_EVENT = 'memorypass.result';
 
 export const DEFAULT_PROMOTE_TRIAGE_RUBRIC = [
-  'You triage memory promotion candidates for an agent.',
-  "Promotion moves a fact into the agent's standing instructions.",
-  'Keep only durable, canonical, stable knowledge: user preferences, project conventions, long-lived environment facts.',
-  'Reject transient status, session-specific details, one-off events, and candidates that duplicate each other in spirit.',
+  'You triage memory promotion candidates for an agent in any domain.',
+  "Promotion moves a fact into the agent's standing instructions, so it must stay true and useful across conversations.",
+  'Keep only durable, canonical, stable knowledge: user preferences, agreements, working rules, and stable facts about clients, projects, or the environment.',
+  'Candidates worth promoting usually have importance 8-10: they shape future decisions.',
+  'Reject transient status, task progress, one-off run results, enumerations of ids or artifacts, secrets or credentials, document contents, general world knowledge, and candidates that duplicate each other in spirit.',
+  'When in doubt, reject.',
 ].join('\n');
 
 export const PROMOTE_TRIAGE_GUARD =
@@ -148,6 +150,31 @@ export const ListMemoryTracesQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).optional(),
 });
 export type ListMemoryTracesQuery = z.infer<typeof ListMemoryTracesQuerySchema>;
+
+export const MemoryRetrievalKindSchema = z.enum(['project', 'search', 'get']);
+export type MemoryRetrievalKind = z.infer<typeof MemoryRetrievalKindSchema>;
+
+export const MemoryRetrievalRowSchema = z.object({
+  id: z.string().min(1),
+  agentName: z.string().min(1),
+  threadId: z.string().nullable(),
+  runId: z.string().nullable(),
+  kind: MemoryRetrievalKindSchema,
+  queryHash: z.string(),
+  factId: z.string().min(1),
+  score: z.number().nullable(),
+  similarity: z.number().nullable(),
+  rank: z.number().int().min(1),
+  shown: z.number().int().min(0).max(1),
+  createdAt: z.string().min(1),
+});
+export type MemoryRetrievalRow = z.infer<typeof MemoryRetrievalRowSchema>;
+
+export const ListMemoryRetrievalsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  since: z.string().trim().min(1).optional(),
+});
+export type ListMemoryRetrievalsQuery = z.infer<typeof ListMemoryRetrievalsQuerySchema>;
 
 export const MemoryOverviewAgentRowSchema = z.object({
   agentId: z.string().min(1),

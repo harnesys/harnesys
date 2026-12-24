@@ -1,6 +1,10 @@
+import { DEFAULT_MEMORY_POLICY } from '@harnesys/contracts';
 import type {
+  DuplicateCandidate,
   MemoryRecord,
   MemoryScopeId,
+  NearDuplicateQuery,
+  SemanticGetOptions,
   SemanticListQuery,
   SemanticMemoryPort,
   SemanticMergeInput,
@@ -29,13 +33,10 @@ import {
   visibilityOf,
   writeFactRow,
 } from './org-semantic.facts.ts';
-import {
-  applyEmbedding,
-  prepareEmbedding,
-  searchForQuery,
-  selectForQuery,
-} from './org-semantic-embedding.ts';
-import { projectFactIndex, touchFact } from './org-semantic-project.ts';
+import { applyEmbedding, prepareEmbedding, selectForQuery } from './org-semantic-embedding.ts';
+import { removeFact } from './org-semantic-mutations.ts';
+import { projectFactIndex } from './org-semantic-project.ts';
+import { findNearDuplicatesIn, getFactRecord, searchFacts } from './org-semantic-queries.ts';
 import { toMemoryRecord } from './org-semantic-rows.ts';
 
 const SCAN_LIMIT = 1000;
@@ -58,44 +59,22 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   async search(scopeId: MemoryScopeId, input: SemanticSearchInput): Promise<MemoryRecord[]> {
-    return await orgTransactions().runInTransaction(
-      scopeId.orgId,
-      async () => {
-        const session = await this.provider.openOrg(scopeId.orgId);
-        const executor = writeExecutorFor(scopeId.orgId);
-        const query = this.visibleQuery(scopeId, session, false);
-        const rows = await (input.scope === undefined
-          ? query
-          : query.where('scope', '=', input.scope)
-        )
-          .orderBy('updated_at', 'desc')
-          .orderBy('id', 'asc')
-          .limit(SCAN_LIMIT)
-          .execute();
-        if (rows.length === 0) {
-          return [];
-        }
-        const nowMs = Date.now();
-        const selected = await searchForQuery(
-          rows,
-          { query: input.query, topK: input.topK },
-          nowMs,
-          this.embeddings,
-        );
-        const now = new Date(nowMs).toISOString();
-        for (const row of selected) {
-          await touchFact(executor, row.id, scopeId.orgId, now);
-        }
-        return selected.map(toMemoryRecord);
-      },
-      'fact search',
-    );
+    return await searchFacts(this.provider, this.embeddings, scopeId, input);
   }
 
-  async get(scopeId: MemoryScopeId, target: SemanticTarget): Promise<MemoryRecord | null> {
-    const session = await this.provider.openOrg(scopeId.orgId);
-    const row = await targetRowOf(this.readerOf(scopeId.orgId, session), scopeId, target);
-    return row === null ? null : toMemoryRecord(row);
+  async get(
+    scopeId: MemoryScopeId,
+    target: SemanticTarget,
+    options: SemanticGetOptions = {},
+  ): Promise<MemoryRecord | null> {
+    return await getFactRecord(this.provider, scopeId, target, options);
+  }
+
+  async findNearDuplicates(
+    scopeId: MemoryScopeId,
+    input: NearDuplicateQuery,
+  ): Promise<DuplicateCandidate[]> {
+    return await findNearDuplicatesIn(this.provider, this.embeddings, scopeId, input);
   }
 
   async upsert(scopeId: MemoryScopeId, input: SemanticUpsertInput): Promise<MemoryRecord> {
@@ -132,9 +111,14 @@ export class OrgSemanticPort implements SemanticMemoryPort {
           );
         }
         const updatedAt = new Date().toISOString();
+        const importance = input.importance ?? row.importance;
         await executor
           .updateTable('memory_facts')
-          .set({ text: input.text, updated_at: updatedAt })
+          .set({
+            text: input.text,
+            importance,
+            updated_at: updatedAt,
+          })
           .where('id', '=', row.id)
           .where('org_id', '=', scopeId.orgId)
           .execute();
@@ -142,6 +126,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
         return {
           ...toMemoryRecord(row),
           text: input.text,
+          importance,
           updatedAt,
           ...embedding,
           embeddingState: memoryEmbeddingState(embedding),
@@ -152,40 +137,7 @@ export class OrgSemanticPort implements SemanticMemoryPort {
   }
 
   async remove(scopeId: MemoryScopeId, input: SemanticRemoveInput): Promise<boolean> {
-    return await orgTransactions().runInTransaction(
-      scopeId.orgId,
-      async () => {
-        const session = await this.provider.openOrg(scopeId.orgId);
-        const executor = writeExecutorFor(scopeId.orgId);
-        const row = await targetRowOf(this.readerOf(scopeId.orgId, session), scopeId, input, {
-          includeArchived: true,
-        });
-        if (row === null) {
-          return false;
-        }
-        if (input.purge === true) {
-          await executor
-            .deleteFrom('memory_facts')
-            .where('id', '=', row.id)
-            .where('org_id', '=', scopeId.orgId)
-            .where('agent_name', '=', scopeId.agentName)
-            .execute();
-          return true;
-        }
-        if (row.archived_at !== null) {
-          return false;
-        }
-        await executor
-          .updateTable('memory_facts')
-          .set({ archived_at: new Date().toISOString() })
-          .where('id', '=', row.id)
-          .where('org_id', '=', scopeId.orgId)
-          .where('agent_name', '=', scopeId.agentName)
-          .execute();
-        return true;
-      },
-      'fact archive',
-    );
+    return await removeFact(this.provider, scopeId, input);
   }
 
   async merge(scopeId: MemoryScopeId, input: SemanticMergeInput): Promise<SemanticMergeResult> {
@@ -247,7 +199,10 @@ export class OrgSemanticPort implements SemanticMemoryPort {
           rows,
           candidates,
           budgetTokens: input.budgetTokens,
-          clipChars: input.clipChars ?? 160,
+          clipChars: input.clipChars ?? DEFAULT_MEMORY_POLICY.factClipChars,
+          touchAccess: input.touchAccess === true,
+          retrievalLog: input.retrievalLog === true,
+          ...(input.runId === undefined ? {} : { runId: input.runId }),
         });
       },
       'fact project window',
@@ -272,12 +227,26 @@ export class OrgSemanticPort implements SemanticMemoryPort {
         const nowMs = Date.now();
         const selected = await selectForQuery(rows, input, nowMs, this.embeddings);
         const candidates = await this.countVisibleFacts(scopeId, session, input.scopes);
+        const scores = new Map(
+          selected.map((entry) => [
+            entry.row.id,
+            {
+              score: entry.score,
+              ...(entry.similarity === undefined ? {} : { similarity: entry.similarity }),
+            },
+          ]),
+        );
         return await projectFactIndex(executor, scopeId, {
-          rows: selected,
+          rows: selected.map((entry) => entry.row),
           candidates,
           budgetTokens: input.budgetTokens,
           clipChars: input.clipChars,
           nowMs,
+          touchAccess: input.touchAccess === true,
+          retrievalLog: input.retrievalLog === true,
+          query: input.query,
+          scores,
+          ...(input.runId === undefined ? {} : { runId: input.runId }),
         });
       },
       'fact project query',

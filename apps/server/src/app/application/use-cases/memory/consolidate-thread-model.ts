@@ -105,14 +105,15 @@ function planDecision(
   }
   const write = writeBaseOf(input, decision, candidate);
   const existing = existingFactOf(input, decision);
-  if (decision.action === 'update' && existing !== null) {
-    return { kind: 'updated', write: { ...write, action: 'update', factId: existing.id } };
+  if (decision.action === 'update') {
+    return existing === null
+      ? { kind: 'skipped' }
+      : { kind: 'updated', write: { ...write, action: 'update', factId: existing.id } };
   }
-  if (decision.action === 'supersede' && existing !== null) {
-    return {
-      kind: 'superseded',
-      write: { ...write, action: 'supersede', supersedes: existing.id },
-    };
+  if (decision.action === 'supersede') {
+    return existing === null
+      ? { kind: 'skipped' }
+      : { kind: 'superseded', write: { ...write, action: 'supersede', supersedes: existing.id } };
   }
   return { kind: 'added', write: { ...write, action: 'add' } };
 }

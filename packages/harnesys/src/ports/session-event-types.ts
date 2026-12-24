@@ -4,6 +4,7 @@ export const CONTEXT_EVENT_KINDS = [
   'deferred_tools',
   'team',
   'memory_semantic',
+  'memory_pin',
 ] as const;
 
 export type ContextEventKind = (typeof CONTEXT_EVENT_KINDS)[number];

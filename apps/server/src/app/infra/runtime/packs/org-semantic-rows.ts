@@ -3,6 +3,8 @@ import { memoryEmbeddingState } from 'harnesys';
 import type { Selectable } from 'kysely';
 import type { MemoryFactsTable } from '../../persistence/schema/org-db.ts';
 
+export const FACT_SCAN_LIMIT = 1000;
+
 export function idOrder(a: string, b: string): number {
   if (a < b) {
     return -1;
@@ -26,6 +28,7 @@ export function toMemoryRecord(row: Selectable<MemoryFactsTable>): MemoryRecord 
     threadId: row.thread_id ?? undefined,
     accessCount: row.access_count,
     lastAccessedAt: row.last_accessed_at,
+    importance: row.importance,
     archivedAt: row.archived_at,
     supersededBy: row.superseded_by,
     embeddingModel,

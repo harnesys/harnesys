@@ -229,6 +229,8 @@ export {
 } from './file-access.ts';
 export {
   DEFAULT_PROMOTE_TRIAGE_RUBRIC,
+  type ListMemoryRetrievalsQuery,
+  ListMemoryRetrievalsQuerySchema,
   type ListMemoryTracesQuery,
   ListMemoryTracesQuerySchema,
   type ListSemanticQuery,
@@ -250,6 +252,10 @@ export {
   MemoryRecordSchema,
   type MemoryRecordSource,
   MemoryRecordSourceSchema,
+  type MemoryRetrievalKind,
+  MemoryRetrievalKindSchema,
+  type MemoryRetrievalRow,
+  MemoryRetrievalRowSchema,
   type MemorySettingsBody,
   MemorySettingsBodySchema,
   type MemoryStatusQuery,

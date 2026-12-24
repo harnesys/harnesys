@@ -121,10 +121,35 @@ const ORG_MEMORY_ARCHIVE_MIGRATION: PostgresMigration = {
   statements: [`ALTER TABLE memory_facts ADD COLUMN IF NOT EXISTS archived_at text`],
 };
 
+const ORG_MEMORY_RETRIEVALS_MIGRATION: PostgresMigration = {
+  version: '0066_memory_retrievals',
+  statements: [
+    `CREATE TABLE IF NOT EXISTS memory_retrievals (
+  id text NOT NULL,
+  org_id text NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  agent_name text NOT NULL,
+  thread_id text,
+  run_id text,
+  kind text NOT NULL CHECK (kind IN ('project', 'search', 'get')),
+  query_hash text NOT NULL,
+  fact_id text NOT NULL,
+  score double precision,
+  similarity double precision,
+  rank integer NOT NULL,
+  shown integer NOT NULL,
+  created_at text NOT NULL,
+  PRIMARY KEY (org_id, id)
+)`,
+    `CREATE INDEX IF NOT EXISTS memory_retrievals_org_agent_created_idx
+  ON memory_retrievals(org_id, agent_name, created_at)`,
+  ],
+};
+
 export const ORG_MEMORY_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MEMORY_CORE_MIGRATION,
   ORG_MEMORY_REFLECTION_MIGRATION,
   ORG_MEMORY_PROMOTIONS_MIGRATION,
   ORG_MEMORY_SETTINGS_MIGRATION,
   ORG_MEMORY_ARCHIVE_MIGRATION,
+  ORG_MEMORY_RETRIEVALS_MIGRATION,
 ];

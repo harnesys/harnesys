@@ -37,13 +37,16 @@ import {
   promoteUseCaseOf,
   reflectUseCaseOf,
 } from './memory-crawl-use-cases.ts';
-import { backfillMissingEmbeddings, purgeExpiredArchivedFacts } from './memory-maintenance.ts';
+import {
+  backfillMissingEmbeddings,
+  purgeExpiredArchivedFacts,
+  purgeOrgExpiredRetrievals,
+} from './memory-maintenance.ts';
 import { findConsolidationCursor } from './org-memory-consolidation.store.ts';
 import { findReflectedAt } from './org-memory-reflect.store.ts';
 import { OrgMemorySettingsStore } from './org-memory-settings.store.ts';
 
 const MEMORY_CRAWL_FIRST_DELAY_MS = 60_000;
-
 @Injectable()
 export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
@@ -52,7 +55,6 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
   private firstTimer: ReturnType<typeof setTimeout> | null = null;
   private intervalTimer: ReturnType<typeof setInterval> | null = null;
   private pass: Promise<void> | undefined;
-
   constructor(
     private readonly orgs: OrgMachineStore,
     private readonly provider: PersistenceProvider,
@@ -180,11 +182,7 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
       this.useCases,
       orgId,
       session,
-      {
-        reflect,
-        promote,
-        gate,
-      },
+      { gate },
       catalog,
     );
     const totals = { agents: 0, threads: 0, facts: 0, reflections: 0, promotions: 0 };
@@ -196,6 +194,13 @@ export class MemoryCrawler extends MemoryCrawlerPort implements ModuleInitHook, 
     } catch (err) {
       this.log.warn({ orgId, err: errorMessage(err) }, 'memory archived purge failed');
     }
+    await purgeOrgExpiredRetrievals({
+      transactions: this.useCases.transactions,
+      agents: this.agents,
+      orgId,
+      nowMs,
+      log: this.log,
+    });
     const agents = await this.crawlAgentsOf(orgId);
     onPassStart?.(agents.length);
     const rows: MemoryPassAgentRow[] = [];

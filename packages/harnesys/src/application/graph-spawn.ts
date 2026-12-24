@@ -198,23 +198,26 @@ export function parseSpawnBudget(raw: unknown): {
     return { error: 'budget must be an object' };
   }
   const rec = raw as Record<string, unknown>;
-  const out: AgentBudget = {};
-  let any = false;
-  for (const key of ['maxSteps', 'maxTokens', 'deadlineMs'] as const) {
-    const v = rec[key];
-    if (v === undefined) {
-      continue;
+  for (const key of ['maxTokens', 'deadlineMs'] as const) {
+    if (rec[key] !== undefined) {
+      return {
+        error: `budget.${key} is not allowed for spawns: cap children by maxSteps only`,
+      };
     }
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 1 || !Number.isInteger(v)) {
-      return { error: `budget.${key} must be a positive integer` };
-    }
-    (out as Record<string, unknown>)[key] = v;
-    any = true;
   }
-  if (!any) {
-    return { error: 'budget must set at least one limit' };
+  const maxSteps = rec.maxSteps;
+  if (maxSteps === undefined) {
+    return { error: 'budget.maxSteps is required: cap children by maxSteps only' };
   }
-  return { budget: out };
+  if (
+    typeof maxSteps !== 'number' ||
+    !Number.isFinite(maxSteps) ||
+    maxSteps < 1 ||
+    !Number.isInteger(maxSteps)
+  ) {
+    return { error: 'budget.maxSteps must be a positive integer' };
+  }
+  return { budget: { maxSteps } };
 }
 export function parseSpawnPermissions(raw: unknown): {
   permissions?: PermissionMap;
@@ -369,7 +372,7 @@ function parseCalls(raw: unknown): SpawnCall[] {
     if (parsed.budget === undefined) {
       throw codedRunError(
         'spawn_budget_required',
-        `calls[${idx}].budget is required: children run in a sandbox, do not prompt for budget, and their budgets are set per call (maxSteps/maxTokens/deadlineMs), independent of the parent's own budget — an uncapped child could outlive the delegation. Set explicit caps for this child.`,
+        `calls[${idx}].budget is required: children run in a sandbox, do not prompt for budget, and are capped per call by maxSteps only, independent of the parent's own budget — an uncapped child could outlive the delegation. Set maxSteps for this child.`,
       );
     }
     const parsedPermissions = parseSpawnPermissions(rec.permissions);
@@ -1283,7 +1286,7 @@ export function prepareSpawn(
     new Set(attempted),
   );
   for (const target of targets) {
-    target.quota = target.call.budget;
+    target.quota = { ...(target.def.budget ?? {}), ...(target.call.budget ?? {}) };
   }
   return { targets, denied };
 }

@@ -1,4 +1,4 @@
-import { MEMORY_ARCHIVE_RETENTION_DAYS } from '@harnesys/contracts';
+import { MEMORY_ARCHIVE_RETENTION_DAYS, type MemoryPolicy } from '@harnesys/contracts';
 import type { MemoryScopeId, SemanticMemoryPort } from '../../ports/memory.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
@@ -8,8 +8,9 @@ import {
   requireText,
   targetOf,
   updateBatch,
-  upsertInput,
+  validateImportance,
   writeBatch,
+  writeSingle,
 } from './semantic-tool-helpers.ts';
 import type {
   MemoryDeleteInput,
@@ -21,10 +22,11 @@ import type {
 export interface SemanticWriteToolsParams {
   port: SemanticMemoryPort;
   resolveScope: () => MemoryScopeId;
+  policy?: MemoryPolicy;
 }
 
 export function createSemanticWriteTools(params: SemanticWriteToolsParams): ToolDefinition[] {
-  const { port, resolveScope } = params;
+  const { port, resolveScope, policy } = params;
   return [
     tool('memory_write', {
       group: 'memory',
@@ -46,6 +48,12 @@ export function createSemanticWriteTools(params: SemanticWriteToolsParams): Tool
           },
           text: { type: 'string', description: 'Fact text' },
           key: { type: 'string', description: 'Optional upsert key within scope' },
+          importance: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 10,
+            description: 'Fact importance 0..10, default 5',
+          },
           supersedes: {
             type: 'array',
             items: { type: 'string' },
@@ -60,9 +68,11 @@ export function createSemanticWriteTools(params: SemanticWriteToolsParams): Tool
                 scope: { type: 'string', enum: ['session', 'long'] },
                 text: { type: 'string' },
                 key: { type: 'string' },
+                importance: { type: 'integer', minimum: 0, maximum: 10 },
                 supersedes: { type: 'array', items: { type: 'string' } },
               },
               required: ['scope', 'text'],
+              additionalProperties: false,
             },
           },
         },
@@ -73,29 +83,18 @@ export function createSemanticWriteTools(params: SemanticWriteToolsParams): Tool
         const parsed = input as MemoryWriteInput;
         const scopeId = resolveScope();
         if (parsed.facts !== undefined) {
-          if (
+          const mixed =
             parsed.scope !== undefined ||
             parsed.text !== undefined ||
-            parsed.supersedes !== undefined
-          ) {
+            parsed.key !== undefined ||
+            parsed.importance !== undefined ||
+            parsed.supersedes !== undefined;
+          if (mixed) {
             throw new Error('Provide either scope/text/supersedes or facts, not both');
           }
-          return writeBatch(port, scopeId, parsed.facts);
+          return writeBatch(port, scopeId, parsed.facts, policy);
         }
-        if (parsed.scope === undefined || parsed.text === undefined) {
-          throw new Error('Provide scope and text, or a facts array');
-        }
-        requireText(parsed.text);
-        const record = await port.upsert(
-          scopeId,
-          upsertInput(scopeId, {
-            scope: parsed.scope,
-            text: parsed.text,
-            ...(parsed.key === undefined ? {} : { key: parsed.key }),
-            ...(parsed.supersedes === undefined ? {} : { supersedes: parsed.supersedes }),
-          }),
-        );
-        return decorate(record);
+        return writeSingle(port, scopeId, parsed, policy);
       },
     }),
     tool('memory_update', {
@@ -110,6 +109,12 @@ export function createSemanticWriteTools(params: SemanticWriteToolsParams): Tool
           key: { type: 'string', description: 'Memory record key' },
           scope: { type: 'string', enum: ['session', 'long'], description: 'Scope for key lookup' },
           text: { type: 'string', description: 'Updated fact text' },
+          importance: {
+            type: 'integer',
+            minimum: 0,
+            maximum: 10,
+            description: 'Updated fact importance 0..10',
+          },
           updates: {
             type: 'array',
             description: 'Batch of updates to apply in one call',
@@ -120,8 +125,10 @@ export function createSemanticWriteTools(params: SemanticWriteToolsParams): Tool
                 key: { type: 'string' },
                 scope: { type: 'string', enum: ['session', 'long'] },
                 text: { type: 'string' },
+                importance: { type: 'integer', minimum: 0, maximum: 10 },
               },
               required: ['text'],
+              additionalProperties: false,
             },
           },
         },
@@ -132,7 +139,12 @@ export function createSemanticWriteTools(params: SemanticWriteToolsParams): Tool
         const parsed = input as MemoryUpdateInput;
         const scopeId = resolveScope();
         if (parsed.updates !== undefined) {
-          if (parsed.id !== undefined || parsed.key !== undefined || parsed.text !== undefined) {
+          if (
+            parsed.id !== undefined ||
+            parsed.key !== undefined ||
+            parsed.text !== undefined ||
+            parsed.importance !== undefined
+          ) {
             throw new Error('Provide either id/key/text or updates, not both');
           }
           return updateBatch(port, scopeId, parsed.updates);
@@ -142,7 +154,14 @@ export function createSemanticWriteTools(params: SemanticWriteToolsParams): Tool
         }
         const target = targetOf(parsed);
         requireText(parsed.text);
-        return decorate(await port.update(scopeId, { ...target, text: parsed.text }));
+        const importance = validateImportance(parsed.importance);
+        return decorate(
+          await port.update(scopeId, {
+            ...target,
+            text: parsed.text,
+            ...(importance === undefined ? {} : { importance }),
+          }),
+        );
       },
     }),
     tool('memory_merge', {

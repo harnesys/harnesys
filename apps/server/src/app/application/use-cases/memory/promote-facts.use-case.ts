@@ -47,14 +47,19 @@ export class PromoteFactsUseCase {
       orgId,
       agent.name,
       policy.promoteThreshold ?? 8,
+      policy.promoteCandidatesLimit,
     );
     if (facts.length === 0) {
       return;
     }
     const outcome = await this.triageOf(orgId, agent, facts, threshold);
     const now = new Date().toISOString();
+    const allowFallback = policy.promoteOnMissingModel === true;
     const promoted = outcome.verdicts
-      .filter((verdict) => verdict.verdict !== 'dropped')
+      .filter(
+        (verdict) =>
+          verdict.verdict === 'promoted' || (allowFallback && verdict.verdict === 'fallback'),
+      )
       .map((verdict) => verdict.id);
     await this.deps.promotions.applyPromotions({
       orgId,
@@ -89,6 +94,11 @@ export class PromoteFactsUseCase {
   ): Promise<TriageOutcome> {
     const coords = await this.deps.decisionCoords?.();
     if (coords === undefined || this.deps.models === undefined) {
+      this.deps.logger.warn('memory promotion triage skipped: no decision model', {
+        orgId,
+        agentName: agent.name,
+        reason: NO_DECISION_MODEL_REASON,
+      });
       return {
         verdicts: fallbackVerdictsOf(facts),
         model: null,
@@ -139,7 +149,7 @@ export class PromoteFactsUseCase {
   }
 
   private warnTriageFallback(orgId: string, agentName: string, reason: string): void {
-    this.deps.logger.warn('memory promotion triage fallback: promoting all candidates', {
+    this.deps.logger.warn('memory promotion triage failed: recording fallback verdicts', {
       orgId,
       agentName,
       reason,

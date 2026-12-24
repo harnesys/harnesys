@@ -1,4 +1,5 @@
-import { DEFAULT_MEMORY_POLICY } from '@harnesys/contracts';
+import { createHash } from 'node:crypto';
+import { DEFAULT_MEMORY_POLICY, type MemoryPolicy } from '@harnesys/contracts';
 import {
   contextNoteProvider,
   type LlmNote,
@@ -63,6 +64,12 @@ async function semanticProjectionNote(ctx: SemanticCtx, noteCtx: LlmNoteContext)
       ),
       clipChars: numberOr(policy?.factClipChars, DEFAULT_MEMORY_POLICY.factClipChars),
       halfLifeDays: policy?.decayHalfLifeDays ?? DEFAULT_MEMORY_POLICY.decayHalfLifeDays,
+      minScore: numberOr(policy?.projectMinScore, DEFAULT_MEMORY_POLICY.projectMinScore),
+      topRatio: numberOr(policy?.projectTopRatio, DEFAULT_MEMORY_POLICY.projectTopRatio),
+      backfillHot: flagOf(policy?.projectBackfillHot, DEFAULT_MEMORY_POLICY.projectBackfillHot),
+      touchAccess: flagOf(policy?.accessTouchOnProject, DEFAULT_MEMORY_POLICY.accessTouchOnProject),
+      retrievalLog: flagOf(policy?.retrievalLog, DEFAULT_MEMORY_POLICY.retrievalLog),
+      runId: noteCtx.runId,
     });
   }
   const text = await ctx.ports.semantic.projectForWindow?.(scopeId, {
@@ -70,15 +77,29 @@ async function semanticProjectionNote(ctx: SemanticCtx, noteCtx: LlmNoteContext)
     limit: numberOr(policy?.projectLimit, DEFAULT_MEMORY_POLICY.projectLimit),
     budgetTokens: numberOr(policy?.projectBudgetTokens, DEFAULT_MEMORY_POLICY.projectBudgetTokens),
     clipChars: numberOr(policy?.factClipChars, DEFAULT_MEMORY_POLICY.factClipChars),
+    touchAccess: flagOf(policy?.accessTouchOnProject, DEFAULT_MEMORY_POLICY.accessTouchOnProject),
+    retrievalLog: flagOf(policy?.retrievalLog, DEFAULT_MEMORY_POLICY.retrievalLog),
+    runId: noteCtx.runId,
   });
   return text ?? '';
 }
+function projectionCacheKey(policy: MemoryPolicy | undefined, noteCtx: LlmNoteContext): string {
+  const perMessage = flagOf(policy?.projectPerMessage, DEFAULT_MEMORY_POLICY.projectPerMessage);
+  if (!perMessage) {
+    return `${noteCtx.sessionId}:${noteCtx.runId}`;
+  }
+  const digest = createHash('sha1')
+    .update(noteCtx.userText ?? '')
+    .digest('hex');
+  return `${noteCtx.sessionId}:${noteCtx.runId}:${digest}`;
+}
+
 function cachedProjection(
   ctx: SemanticCtx,
   cache: Map<string, string>,
   noteCtx: LlmNoteContext,
 ): Promise<string> {
-  const key = `${noteCtx.sessionId}:${noteCtx.runId}`;
+  const key = projectionCacheKey(ctx.policy, noteCtx);
   const hit = cache.get(key);
   if (hit !== undefined) {
     return Promise.resolve(hit);
@@ -131,6 +152,7 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
       tools: createSemanticTools({
         port: ctx.ports.semantic,
         resolveScope: memoryScopeOf(() => ctx.scope),
+        policy: ctx.policy,
       }),
       instructions:
         'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state. ' +

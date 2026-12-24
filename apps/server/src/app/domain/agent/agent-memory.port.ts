@@ -1,4 +1,4 @@
-import type { MemoryTraceRow } from '@harnesys/contracts';
+import type { MemoryRetrievalRow, MemoryTraceRow } from '@harnesys/contracts';
 import type {
   MemoryRecord,
   MemoryRecordSource,
@@ -102,6 +102,7 @@ export abstract class AgentPromotionStorePort {
     orgId: string,
     agentName: string,
     threshold: number,
+    limit?: number,
   ): Promise<PromotionCandidate[]>;
   abstract applyPromotions(input: PromotionApplyInput): Promise<void>;
 }
@@ -141,6 +142,7 @@ export interface MemoryFactWriteInput {
 export interface MemoryFactUpdateWrite extends MemoryFactWriteInput {
   action: 'update';
   factId: string;
+  supersedes?: string;
 }
 
 export interface MemoryFactInsertWrite extends MemoryFactWriteInput {
@@ -149,6 +151,13 @@ export interface MemoryFactInsertWrite extends MemoryFactWriteInput {
 }
 
 export type MemoryFactWrite = MemoryFactUpdateWrite | MemoryFactInsertWrite;
+
+export type MemoryDedupeMode = 'off' | 'warn' | 'require-supersede';
+
+export interface MemoryWriteDedupe {
+  mode: MemoryDedupeMode;
+  threshold: number;
+}
 
 export interface ConsolidationApplyInput {
   orgId: string;
@@ -160,6 +169,7 @@ export interface ConsolidationApplyInput {
     lastSeq: number;
     updatedAt: string;
   };
+  dedupe?: MemoryWriteDedupe;
   afterCommit?: (wrote: AppliedMemoryFact[]) => void;
 }
 
@@ -169,6 +179,7 @@ export interface ReflectionApplyInput {
   facts: MemoryFactWrite[];
   reflectedAt: string;
   expectedLastReflectedAt?: string;
+  dedupe?: MemoryWriteDedupe;
   afterCommit?: (wrote: AppliedMemoryFact[]) => void;
 }
 
@@ -184,12 +195,17 @@ export abstract class AgentMemoryConsolidationPort {
     orgId: string,
     agentName: string,
     threadId: string,
+    factLimit?: number,
   ): Promise<ConsolidationSnapshot>;
   abstract apply(input: ConsolidationApplyInput): Promise<AppliedMemoryFact[]>;
 }
 
 export abstract class AgentMemoryReflectionPort {
-  abstract snapshotReflection(orgId: string, agentName: string): Promise<ReflectionSnapshot>;
+  abstract snapshotReflection(
+    orgId: string,
+    agentName: string,
+    factLimit?: number,
+  ): Promise<ReflectionSnapshot>;
   abstract applyReflection(input: ReflectionApplyInput): Promise<AppliedMemoryFact[]>;
 }
 
@@ -216,6 +232,14 @@ export abstract class OrgMemorySettingsPort {
 
 export abstract class MemoryTraceStorePort {
   abstract list(orgId: string, agentName: string, limit: number): Promise<MemoryTraceRow[]>;
+}
+
+export abstract class MemoryRetrievalStorePort {
+  abstract list(
+    orgId: string,
+    agentName: string,
+    query: { limit?: number; since?: string },
+  ): Promise<MemoryRetrievalRow[]>;
 }
 
 export interface MemoryAgentStats {

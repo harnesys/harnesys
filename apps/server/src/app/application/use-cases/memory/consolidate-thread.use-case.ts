@@ -1,7 +1,6 @@
-import { parseMemoryPolicy } from '@harnesys/contracts';
+import { DEFAULT_MEMORY_POLICY, parseMemoryPolicy } from '@harnesys/contracts';
 import {
   type Logger,
-  MEMORY_EXTRACTION_MAX_EVENTS,
   type ModelBinding,
   type ModelGatePorts,
   type ModelsPort,
@@ -16,7 +15,7 @@ import type {
 } from '../../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { packsFromConfig } from '../../../infra/runtime/agent-definition.mapper.ts';
-import { parseExtractionFacts } from './consolidate-thread-model.helpers.ts';
+import { parseExtractionFacts, windowOfEvents } from './consolidate-thread-model.helpers.ts';
 import {
   type AgentModelCoords,
   type AgentModelCoordsResolver,
@@ -34,13 +33,13 @@ import {
   usageOf,
 } from './consolidate-thread-model.ts';
 import {
+  applyConfidenceThreshold,
   type ConsolidationDecision,
+  filterCandidatesByConfidence,
   type MemoryCandidate,
   parseConsolidationVerdict,
   pendingEventsOf,
 } from './consolidation-decisions.ts';
-import { PromoteFactsUseCase } from './promote-facts.use-case.ts';
-import { ReflectThreadUseCase } from './reflect-thread.use-case.ts';
 
 export interface ConsolidateThreadDeps {
   memory: AgentMemoryConsolidationPort;
@@ -51,8 +50,6 @@ export interface ConsolidateThreadDeps {
   agentModelCoords?: AgentModelCoordsResolver;
   consolidateModelCoords?: ConsolidateModelCoordsResolver;
   gate?: ModelGatePorts;
-  reflect?: ReflectThreadUseCase;
-  promote?: PromoteFactsUseCase;
 }
 
 interface ApplyInput {
@@ -65,6 +62,8 @@ interface ApplyInput {
   decisions: ConsolidationDecision[];
   cursor: { lastRunId: string; lastSeq: number };
   usage: ModelUsage;
+  dedupeMode: 'off' | 'warn' | 'require-supersede';
+  dedupeThreshold: number;
 }
 
 export class ConsolidateThreadUseCase {
@@ -92,12 +91,21 @@ export class ConsolidateThreadUseCase {
     if (policy?.consolidate !== true) {
       return;
     }
-    const prepared = await this.pendingOf(orgId, agent, threadId);
+    const prepared = await this.pendingOf(
+      orgId,
+      agent,
+      threadId,
+      policy?.reconcileFactsLimit ?? DEFAULT_MEMORY_POLICY.reconcileFactsLimit,
+    );
     const pending = prepared.pending;
     if (pending.length === 0) {
       return;
     }
-    const window = windowOf(pending);
+    const window = windowOf(
+      pending,
+      policy?.extractMaxEvents ?? DEFAULT_MEMORY_POLICY.extractMaxEvents,
+      policy?.extractMaxInputChars ?? DEFAULT_MEMORY_POLICY.extractMaxInputChars,
+    );
     if (window.consumed.length < pending.length) {
       this.deps.logger.warn('consolidation backlog', {
         orgId,
@@ -106,41 +114,24 @@ export class ConsolidateThreadUseCase {
         consolidation_backlog: { total: pending.length, consumed: window.consumed.length },
       });
     }
-    const resolved = await resolveCoords(
+    const extracted = await this.extractOf({
+      orgId,
+      threadId,
+      runId,
       agent,
-      policy?.consolidateModelId,
-      this.deps.agentModelCoords,
-      this.deps.consolidateModelCoords,
-    );
-    if (resolved === null) {
-      this.deps.logger.warn('memory consolidation skipped: no model', { orgId, threadId, runId });
+      policy,
+      events: window.consumed,
+    });
+    if (extracted === undefined) {
       return;
     }
-    if (resolved.overrideFailed) {
-      this.deps.logger.warn('consolidation model override unresolvable, using agent model', {
-        orgId,
-        threadId,
-        runId,
-        consolidateModelId: policy?.consolidateModelId,
-      });
-    }
-    const coords = resolved.coords;
-    const binding = await this.deps.models.get(coords.provider, coords.model);
-    const extraction = await completeOnce(
-      binding,
-      extractionPrompt(window.consumed),
-      this.deps.gate,
+    const { binding, coords, extraction } = extracted;
+    const minConfidence =
+      policy?.consolidateMinConfidence ?? DEFAULT_MEMORY_POLICY.consolidateMinConfidence;
+    const candidates = filterCandidatesByConfidence(
+      parseExtractionFacts(extraction.text ?? ''),
+      minConfidence,
     );
-    if (extraction === undefined || extraction.finishReason !== 'stop') {
-      this.deps.logger.warn('memory extraction failed', {
-        orgId,
-        threadId,
-        runId,
-        finishReason: extraction?.finishReason,
-      });
-      return;
-    }
-    const candidates = parseExtractionFacts(extraction.text ?? '');
     const usage = usageOf(coords, extraction);
     const decisions = await this.decideOf({
       binding,
@@ -152,12 +143,13 @@ export class ConsolidateThreadUseCase {
       candidates,
       context: prepared.context,
       usage,
+      minConfidence,
     });
     if (decisions === undefined) {
       return;
     }
     const last = window.consumed[window.consumed.length - 1];
-    const counts = await this.apply({
+    await this.apply({
       orgId,
       agent,
       threadId,
@@ -167,40 +159,61 @@ export class ConsolidateThreadUseCase {
       decisions,
       cursor: { lastRunId: last?.runId ?? '', lastSeq: last?.seq ?? 0 },
       usage,
+      dedupeMode: policy?.writeDedupeMode ?? DEFAULT_MEMORY_POLICY.writeDedupeMode,
+      dedupeThreshold: policy?.writeDedupeThreshold ?? DEFAULT_MEMORY_POLICY.writeDedupeThreshold,
     });
-    await this.chainMemoryPasses({ orgId, agent, threadId, runId, counts });
   }
 
-  private async chainMemoryPasses(input: {
+  private async extractOf(input: {
     orgId: string;
-    agent: AgentRecord;
     threadId: string;
     runId: string;
-    counts: AppliedCounts;
-  }): Promise<void> {
-    if (input.counts.added + input.counts.updated === 0) {
-      return;
-    }
-    try {
-      await this.deps.reflect?.execute(input.orgId, input.agent, Date.now(), {
+    agent: AgentRecord;
+    policy: ReturnType<typeof parseMemoryPolicy>;
+    events: SessionEvent[];
+  }): Promise<
+    | {
+        binding: ModelBinding;
+        coords: AgentModelCoords;
+        extraction: NonNullable<Awaited<ReturnType<typeof completeOnce>>>;
+      }
+    | undefined
+  > {
+    const resolved = await resolveCoords(
+      input.agent,
+      input.policy?.consolidateModelId,
+      this.deps.agentModelCoords,
+      this.deps.consolidateModelCoords,
+    );
+    if (resolved === null) {
+      this.deps.logger.warn('memory consolidation skipped: no model', {
+        orgId: input.orgId,
         threadId: input.threadId,
         runId: input.runId,
       });
-    } catch (err) {
-      this.warnPassFailed(input.orgId, 'reflect', err);
+      return undefined;
     }
-    try {
-      await this.deps.promote?.execute(input.orgId, input.agent);
-    } catch (err) {
-      this.warnPassFailed(input.orgId, 'promote', err);
+    if (resolved.overrideFailed) {
+      this.deps.logger.warn('consolidation model override unresolvable, using agent model', {
+        orgId: input.orgId,
+        threadId: input.threadId,
+        runId: input.runId,
+        consolidateModelId: input.policy?.consolidateModelId,
+      });
     }
-  }
-
-  private warnPassFailed(orgId: string, pass: string, err: unknown): void {
-    this.deps.logger.warn(`memory ${pass} failed`, {
-      orgId,
-      err: err instanceof Error ? err.message : String(err),
-    });
+    const coords = resolved.coords;
+    const binding = await this.deps.models.get(coords.provider, coords.model);
+    const extraction = await completeOnce(binding, extractionPrompt(input.events), this.deps.gate);
+    if (extraction === undefined || extraction.finishReason !== 'stop') {
+      this.deps.logger.warn('memory extraction failed', {
+        orgId: input.orgId,
+        threadId: input.threadId,
+        runId: input.runId,
+        finishReason: extraction?.finishReason,
+      });
+      return undefined;
+    }
+    return { binding, coords, extraction };
   }
 
   private async agentOf(orgId: string, threadId: string): Promise<AgentRecord | undefined> {
@@ -222,8 +235,9 @@ export class ConsolidateThreadUseCase {
     orgId: string,
     agent: AgentRecord,
     threadId: string,
+    factLimit: number,
   ): Promise<{ pending: SessionEvent[]; context: FactContextRow[] }> {
-    const snapshot = await this.deps.memory.snapshot(orgId, agent.name, threadId);
+    const snapshot = await this.deps.memory.snapshot(orgId, agent.name, threadId, factLimit);
     const threadEvents = await this.deps.events.listByThread(threadId);
     return {
       pending: pendingEventsOf(threadEvents, snapshot.cursor),
@@ -245,6 +259,7 @@ export class ConsolidateThreadUseCase {
     candidates: MemoryCandidate[];
     context: FactContextRow[];
     usage: ModelUsage;
+    minConfidence: number;
   }): Promise<ConsolidationDecision[] | undefined> {
     if (input.candidates.length === 0) {
       return [];
@@ -266,7 +281,10 @@ export class ConsolidateThreadUseCase {
     const reconcileUsage = usageOf(input.coords, reconcile);
     input.usage.promptTokens += reconcileUsage.promptTokens;
     input.usage.generatedTokens += reconcileUsage.generatedTokens;
-    return parseConsolidationVerdict(reconcile.text ?? '', input.candidates);
+    return applyConfidenceThreshold(
+      parseConsolidationVerdict(reconcile.text ?? '', input.candidates),
+      input.minConfidence,
+    );
   }
 
   private async apply(input: ApplyInput): Promise<AppliedCounts> {
@@ -284,6 +302,7 @@ export class ConsolidateThreadUseCase {
       threadId: input.threadId,
       facts: plan.writes,
       cursor: { ...input.cursor, updatedAt: new Date().toISOString() },
+      dedupe: { mode: input.dedupeMode, threshold: input.dedupeThreshold },
       afterCommit: (applied) => this.emitEvents(input, plan, applied),
     });
     return appliedCountsOf(plan, wrote);
@@ -303,11 +322,10 @@ export class ConsolidateThreadUseCase {
   }
 }
 
-function windowOf(pending: SessionEvent[]): { consumed: SessionEvent[] } {
-  return {
-    consumed:
-      pending.length <= MEMORY_EXTRACTION_MAX_EVENTS
-        ? pending
-        : pending.slice(0, MEMORY_EXTRACTION_MAX_EVENTS),
-  };
+function windowOf(
+  pending: SessionEvent[],
+  maxEvents: number,
+  maxInputChars: number,
+): { consumed: SessionEvent[] } {
+  return { consumed: windowOfEvents(pending, maxEvents, maxInputChars) };
 }

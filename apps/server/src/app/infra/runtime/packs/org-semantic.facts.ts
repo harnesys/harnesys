@@ -89,12 +89,14 @@ export async function writeFactRow(
     const existing = await findKeyedRow(executor, scopeId, input.scope, input.key, input.threadId);
     if (existing !== null) {
       const threadId = input.threadId ?? existing.thread_id;
+      const importance = input.importance ?? existing.importance;
       await executor
         .updateTable('memory_facts')
         .set({
           text: input.text,
           source: input.source,
           thread_id: threadId,
+          importance,
           updated_at: now,
           archived_at: null,
           superseded_by: null,
@@ -108,6 +110,7 @@ export async function writeFactRow(
         text: input.text,
         source: input.source,
         threadId: threadId ?? undefined,
+        importance,
         updatedAt: now,
         archivedAt: null,
         supersededBy: null,
@@ -130,6 +133,7 @@ export async function writeFactRow(
       source: input.source,
       created_at: now,
       updated_at: now,
+      importance: input.importance ?? 5,
       last_accessed_at: null,
       superseded_by: null,
       archived_at: null,
@@ -148,6 +152,7 @@ export async function writeFactRow(
     updatedAt: now,
     source: input.source,
     threadId: input.threadId,
+    importance: input.importance ?? 5,
     archivedAt: null,
     supersededBy: null,
     ...embedding,

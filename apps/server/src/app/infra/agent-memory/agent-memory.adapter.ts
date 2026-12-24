@@ -1,5 +1,5 @@
 import { EntityNotFoundException, Injectable, Logger } from '@harnesys/brix';
-import type { MemoryTraceRow } from '@harnesys/contracts';
+import type { MemoryRetrievalRow, MemoryTraceRow } from '@harnesys/contracts';
 import type {
   MemoryRecord,
   MemoryScopeId,
@@ -20,6 +20,7 @@ import {
   AgentPinStorePort,
   AgentSemanticStorePort,
   type MemoryCrawlInfo,
+  MemoryRetrievalStorePort,
   MemoryStatsStorePort,
   MemoryTraceStorePort,
   OrgMemorySettingsPort,
@@ -28,6 +29,7 @@ import { StudioEmbeddings } from '../../domain/knowledge/embeddings.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import { listMemoryRetrievals } from '../memory/org-memory-retrieval.store.ts';
 import { OrgMemorySettingsStore } from '../memory/org-memory-settings.store.ts';
 import { memoryAgentStats } from '../memory/org-memory-stats.store.ts';
 import { listMemoryTraces } from '../memory/org-memory-trace.store.ts';
@@ -226,6 +228,22 @@ export class MemoryTraceAdapter extends MemoryTraceStorePort {
   async list(orgId: string, agentName: string, limit: number): Promise<MemoryTraceRow[]> {
     const session = await this.provider.openOrg(orgId);
     return listMemoryTraces(kyselyExecutorFor(orgId, session), orgId, agentName, limit);
+  }
+}
+
+@Injectable()
+export class MemoryRetrievalAdapter extends MemoryRetrievalStorePort {
+  constructor(private readonly provider: PersistenceProvider) {
+    super();
+  }
+
+  async list(
+    orgId: string,
+    agentName: string,
+    query: { limit?: number; since?: string },
+  ): Promise<MemoryRetrievalRow[]> {
+    const session = await this.provider.openOrg(orgId);
+    return listMemoryRetrievals(kyselyExecutorFor(orgId, session), orgId, agentName, query);
   }
 }
 

@@ -208,9 +208,9 @@ export function AgentBudgetFields({
           <Field className="gap-1.5">
             <FieldLabel>Children budget</FieldLabel>
             <FieldDescription className={HINT_CLASS}>
-              Subagents are capped per spawn call: agents_spawn requires an explicit budget
-              (maxSteps / maxTokens / deadlineMs) for every child. Child budgets are independent of
-              this agent&apos;s budget.
+              Subagents are capped per spawn call by maxSteps only: agents_spawn rejects token and
+              deadline limits. Token and deadline limits configured on a child agent still apply to
+              its spawned runs; child budgets are independent of this agent&apos;s budget.
             </FieldDescription>
           </Field>
         </FieldGroup>

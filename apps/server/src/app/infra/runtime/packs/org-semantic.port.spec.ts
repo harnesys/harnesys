@@ -215,7 +215,7 @@ describe('OrgSemanticPort', () => {
     }
   });
 
-  test('projectForWindow touches access counters', async () => {
+  test('projectForWindow touches access counters only when touchAccess is true', async () => {
     const { port, provider, close } = setup();
     try {
       await seedFacts(provider, SCOPE.orgId, SCOPE.agentName, [
@@ -234,6 +234,9 @@ describe('OrgSemanticPort', () => {
         },
       ]);
       await port.projectForWindow(SCOPE, WINDOW_INPUT);
+      const projected = await port.list(SCOPE, { includeArchived: true });
+      expect(projected.every((row) => row.accessCount === 0)).toBe(true);
+      await port.projectForWindow(SCOPE, { ...WINDOW_INPUT, touchAccess: true });
       const listed = await port.list(SCOPE, { includeArchived: true });
       const byText = new Map(listed.map((row) => [row.text, row]));
       expect(byText.get('alpha beta')?.accessCount).toBe(1);

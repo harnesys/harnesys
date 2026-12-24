@@ -1,5 +1,5 @@
 import { Injectable } from '@harnesys/brix';
-import { MEMORY_RECONCILE_FACTS_LIMIT } from 'harnesys';
+import { MEMORY_RECONCILE_FACTS_LIMIT, MEMORY_REFLECT_FACTS_LIMIT } from 'harnesys';
 import type {
   AppliedMemoryFact,
   ConsolidationApplyInput,
@@ -31,6 +31,7 @@ import {
   type MemoryFactVector,
   writeFact,
 } from './agent-memory-fact-write.ts';
+import { type PassDedupeOptions, resolvePassFact } from './agent-memory-pass-dedupe.ts';
 
 @Injectable()
 export class AgentMemoryPassAdapter
@@ -67,6 +68,7 @@ export class AgentMemoryPassAdapter
     orgId: string,
     agentName: string,
     threadId: string,
+    factLimit = MEMORY_RECONCILE_FACTS_LIMIT,
   ): Promise<ConsolidationSnapshot> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readerOf(orgId, session);
@@ -80,7 +82,7 @@ export class AgentMemoryPassAdapter
       .where('superseded_by', 'is', null)
       .where('archived_at', 'is', null)
       .orderBy('updated_at', 'desc')
-      .limit(MEMORY_RECONCILE_FACTS_LIMIT)
+      .limit(factLimit)
       .execute();
     return {
       ...(cursor === undefined
@@ -95,14 +97,18 @@ export class AgentMemoryPassAdapter
     };
   }
 
-  async snapshotReflection(orgId: string, agentName: string): Promise<ReflectionSnapshot> {
+  async snapshotReflection(
+    orgId: string,
+    agentName: string,
+    factLimit = MEMORY_REFLECT_FACTS_LIMIT,
+  ): Promise<ReflectionSnapshot> {
     const session = await this.provider.openOrg(orgId);
     const executor = this.readerOf(orgId, session);
     const lastReflectedAt = await findReflectedAt(executor, orgId, agentName);
     return {
       ...(lastReflectedAt === undefined ? {} : { lastReflectedAt }),
-      sessionFacts: await factRowsOf(executor, orgId, agentName, 'session'),
-      longFacts: await factRowsOf(executor, orgId, agentName, 'long'),
+      sessionFacts: await factRowsOf(executor, orgId, agentName, 'session', factLimit),
+      longFacts: await factRowsOf(executor, orgId, agentName, 'long', factLimit),
     };
   }
 
@@ -122,10 +128,7 @@ export class AgentMemoryPassAdapter
       if (consolidationAlreadyApplied(cursor, cursorOf(input))) {
         return [];
       }
-      const wrote: AppliedMemoryFact[] = [];
-      for (const [index, fact] of input.facts.entries()) {
-        wrote.push(await writeFact(executor, input.orgId, input.agentName, fact, vectors[index]));
-      }
+      const wrote = await this.writeFactsOf(executor, input, vectors);
       await saveConsolidationCursor(executor, cursorOf(input));
       const afterCommit = input.afterCommit;
       if (afterCommit !== undefined) {
@@ -150,16 +153,45 @@ export class AgentMemoryPassAdapter
       if (!claimed) {
         return [];
       }
-      const wrote: AppliedMemoryFact[] = [];
-      for (const [index, fact] of input.facts.entries()) {
-        wrote.push(await writeFact(executor, input.orgId, input.agentName, fact, vectors[index]));
-      }
+      const wrote = await this.writeFactsOf(executor, input, vectors);
       const afterCommit = input.afterCommit;
       if (afterCommit !== undefined) {
         this.transactions.afterCommit(input.orgId, () => afterCommit(wrote));
       }
       return wrote;
     });
+  }
+
+  private async writeFactsOf(
+    executor: OrgExecutor,
+    input: {
+      orgId: string;
+      agentName: string;
+      threadId?: string;
+      facts: MemoryFactWrite[];
+      dedupe?: PassDedupeOptions;
+    },
+    vectors: Array<MemoryFactVector | undefined>,
+  ): Promise<AppliedMemoryFact[]> {
+    const wrote: AppliedMemoryFact[] = [];
+    for (const [index, fact] of input.facts.entries()) {
+      const vector = vectors[index];
+      const effective = await resolvePassFact(
+        executor,
+        {
+          orgId: input.orgId,
+          agentName: input.agentName,
+          ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+        },
+        fact,
+        vector === undefined || 'error' in vector
+          ? vector
+          : { vector: vector.vector, model: vector.model },
+        input.dedupe,
+      );
+      wrote.push(await writeFact(executor, input.orgId, input.agentName, effective, vector));
+    }
+    return wrote;
   }
 
   private async vectorsOf(facts: MemoryFactWrite[]): Promise<Array<MemoryFactVector | undefined>> {

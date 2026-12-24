@@ -71,39 +71,48 @@ export const DEFAULT_PIN_MAX_ITEMS = 32;
 export const DEFAULT_KNOWLEDGE_TOP_K = 5;
 export const DEFAULT_SEMANTIC_AUTO_PROJECT_SESSION = false;
 export const DEFAULT_SEMANTIC_AUTO_PROJECT_LONG = true;
-export const MEMORY_EXTRACTION_RUBRIC = `Extract durable facts from the conversation. Rules:
-- Extract facts, never raw conversation text; each fact is a self-contained statement.
-- For each fact provide: text, scope ('session' for thread-local, 'long' for durable), optional key (stable slug when the fact updates a known topic), importance 0-10.
-- Respond strictly as JSON: {"facts":[{"text":"...","scope":"session|long","key":"...","importance":0}]}
-- Never include secrets, credentials, tokens, or transient runtime state.
-- If nothing qualifies, respond {"facts":[]}.`;
+export const MEMORY_EXTRACTION_RUBRIC = `Extract only durable facts from the conversation. Apply all filters to each candidate: skip it unless you can answer yes to all:
+- Will this still be true in a month?
+- Will it be useful in another conversation or thread?
+- Is it impossible to retrieve in one step from a tool, a file, the corpus, or the conversation history? (if yes it is retrievable in one step, do not save it)
+- Is it more than a one-off detail of the current run (temporary ids, counters, statuses, "checked this time")? (if no, do not save it)
+- Is it a fact rather than a rule or instruction? (rules and standing directives belong in pins, not facts)
+- Is it absent from memory? Check existing facts and memory_search before adding; a duplicate should be an UPDATE or SUPERSEDE, never an ADD.
+Forbidden content (never extract): task state and statuses, results of a specific run, enumerations of ids or artifacts, references to current files, secrets/tokens/passwords, document contents (the corpus covers them), general world knowledge.
+Form: one fact per record; each text is a self-contained statement that needs no thread context; key is a short stable slug from the agent's own domain (for example <topic>-<detail>), reuse the same key when refining a known topic.
+Importance scale (0-10): 8-10 = stable rule, preference, or convention that influences decisions; 5-7 = useful fact with a medium lifetime; 1-4 = contextual detail.
+If in doubt, do not extract. Respond strictly as JSON: {"facts":[{"text":"...","scope":"session|long","key":"...","importance":5,"confidence":0.0}]} where confidence is optional 0..1. If nothing qualifies, respond {"facts":[]}.`;
 export const MEMORY_RECONCILE_RUBRIC = `Reconcile candidate facts against existing facts. For each candidate decide one action:
-- ADD: the candidate is new information.
-- UPDATE: the candidate refines an existing fact; provide "existingId" (the id of that fact), the merged text and importance.
-- NOOP: the candidate adds nothing.
-- SUPERSEDE: the candidate replaces an existing fact; provide "existingId" (the id of that fact), the new text and importance. Old facts are never deleted, they are superseded.
+- ADD: the candidate is new information that passes every filter (still true in a month, useful in another thread, not retrievable in one step, not a one-off run detail, not a rule or instruction, not already in memory).
+- UPDATE: the candidate refines an existing fact; provide "existingId" (the id of that fact), the merged text, importance and optional confidence 0..1.
+- NOOP: the candidate adds nothing, is transient, is a rule that belongs in pins, or is already covered.
+- SUPERSEDE: the candidate replaces an existing fact; provide "existingId" (the id of that fact), the new text, importance and optional confidence 0..1. Old facts are never deleted, they are superseded.
 - Existing facts are listed with their "id". UPDATE and SUPERSEDE decisions without a valid "existingId" are ignored.
+- Forbidden content: task state and statuses, specific run results, enumerations of ids or artifacts, references to current files, secrets/tokens/passwords, document contents, general world knowledge. If in doubt, choose NOOP.
+- Form: one fact per record, self-contained text, short stable domain slug key; when refining a known topic reuse its key.
+- Importance scale (0-10): 8-10 stable rule/preference/convention influencing decisions; 5-7 useful medium-lived fact; 1-4 contextual detail.
 - Newer information wins over older information.
-- Respond strictly as JSON: {"decisions":[{"index":0,"action":"ADD","text":"...","importance":5},{"index":1,"action":"UPDATE","existingId":"...","text":"...","importance":5}]}
-- index is the candidate's position. Omit text/importance unless the action needs them.`;
+- Respond strictly as JSON: {"decisions":[{"index":0,"action":"ADD","text":"...","importance":5,"confidence":0.0},{"index":1,"action":"UPDATE","existingId":"...","text":"...","importance":5,"confidence":0.0}]}
+- index is the candidate's position. Omit text/importance/confidence unless the action needs them.`;
 export const MEMORY_RECONCILE_FACTS_LIMIT = 100;
-export const MEMORY_REFLECT_RUBRIC = `Synthesize durable long-term facts from session facts. Rules:
-- Generalize stable, reusable knowledge into long-term facts; drop transient chatter and thread-local detail.
-- For each session fact decide one action:
-- ADD: the knowledge is durable and not covered yet; provide the generalized "text" and "importance".
-- UPDATE: it refines an existing long-term fact; provide "existingId" (the id of that fact), the merged text and importance.
-- SUPERSEDE: it replaces an existing long-term fact; provide "existingId", the new text and importance.
-- NOOP: the session fact is chatter, thread-local, or already covered.
+export const MEMORY_REFLECT_RUBRIC = `Synthesize durable long-term facts from session facts. Apply all filters: still true in a month, useful in another conversation or thread, not retrievable in one step from a tool/file/corpus/history, not a one-off detail of the current run, a fact rather than a rule or instruction (rules belong in pins), and not already in long-term memory.
+For each session fact decide one action:
+- ADD: the knowledge is durable, passes the filters, and is not covered yet; provide the generalized "text", "importance" and optional confidence 0..1.
+- UPDATE: it refines an existing long-term fact; provide "existingId" (the id of that fact), the merged text, importance and optional confidence 0..1.
+- SUPERSEDE: it replaces an existing long-term fact; provide "existingId", the new text, importance and optional confidence 0..1.
+- NOOP: the session fact is chatter, thread-local, transient, a rule, or already covered.
 - Existing long-term facts are listed with their "id". UPDATE and SUPERSEDE decisions without a valid "existingId" are ignored.
-- Never include secrets, credentials, tokens, or transient runtime state.
-- Respond strictly as JSON: {"decisions":[{"index":0,"action":"ADD","text":"...","importance":5},{"index":1,"action":"NOOP"}]}
-- index is the session fact's position. Omit text/importance unless the action needs them.`;
+- Forbidden content: task state and statuses, specific run results, enumerations of ids or artifacts, references to current files, secrets/tokens/passwords, document contents, general world knowledge. If in doubt, choose NOOP.
+- Form: one fact per record, self-contained text, short stable domain slug key; reuse the same key when refining a known topic.
+- Importance scale (0-10): 8-10 stable rule/preference/convention influencing decisions; 5-7 useful medium-lived fact; 1-4 contextual detail.
+- Respond strictly as JSON: {"decisions":[{"index":0,"action":"ADD","text":"...","importance":5,"confidence":0.0},{"index":1,"action":"NOOP"}]}
+- index is the session fact's position. Omit text/importance/confidence unless the action needs them.`;
 export const MEMORY_REFLECT_FACTS_LIMIT = 100;
 export const MEMORY_REFLECT_EPISODIC_LIMIT = 50;
 export const MEMORY_PROMOTE_CANDIDATES_LIMIT = 30;
 export const DECISIONS_MAX_QUESTIONS_PER_REQUEST = 16;
 export const MEMORY_REMIND_DEFAULT =
-  'Consider saving any meaningful information from this conversation with the memory_write tool: choose scope session or long and a short stable key. If nothing is worth saving, continue.';
+  'Save only what passes the memory filter (still true in a month / useful in another thread / not retrievable in one step): use memory_write with scope session or long and a short stable key. Check memory_search for duplicates first; rules belong in pins. If nothing qualifies, continue.';
 export const MEMORY_EXTRACTION_MAX_EVENTS = 200;
 export const RUN_STOP_CANCEL_REASON = 'run cancelled';
 export const EVENT_TYPES = {

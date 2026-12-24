@@ -67,7 +67,7 @@ function spawnBudgetError(raw: unknown, idx: number): string | null {
   if (parsed.budget !== undefined) {
     return null;
   }
-  return `calls[${idx}].budget is required (maxSteps/maxTokens/deadlineMs, at least one): children never inherit and never divide the parent's budget, so every child run must be capped explicitly — an uncapped child could outlive the delegation`;
+  return `calls[${idx}].budget is required (maxSteps): children never inherit and never divide the parent's budget, so every child run must be capped explicitly by step count — an uncapped child could outlive the delegation`;
 }
 
 function spawnWorkspaceShapeError(raw: unknown, idx: number): string | null {

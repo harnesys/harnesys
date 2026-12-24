@@ -241,6 +241,40 @@ describe('prepareSpawn', () => {
     );
   });
 
+  test('rejects token and deadline limits in a spawn budget', () => {
+    const { parent } = wiredOpts();
+    const spawn = (budget: Record<string, number>) =>
+      prepareSpawn(node(), parent, {
+        ...SLOTS,
+        state: { spawns: [{ agentId: CHILD.id, input: 'task', budget }] },
+      });
+    expect(() => spawn({ maxSteps: 10, maxTokens: 200000 })).toThrow(/budget\.maxTokens/);
+    expect(() => spawn({ maxSteps: 10, deadlineMs: 60000 })).toThrow(/budget\.deadlineMs/);
+    expect(() => spawn({ maxTokens: 200000 })).toThrow(/budget\.maxTokens/);
+  });
+
+  test('keeps user-configured definition limits while overriding maxSteps per call', () => {
+    const limited: AgentDefinition = {
+      ...CHILD,
+      budget: { maxSteps: 60, maxTokens: 500000, policy: 'error' },
+    };
+    const { parent } = wiredOpts({
+      agents: {
+        resolve: (id) => (id === limited.id ? limited : undefined),
+        list: () => [{ id: limited.id, name: limited.id }],
+      },
+    });
+    const prepared = prepareSpawn(node(), parent, {
+      ...SLOTS,
+      state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 12 } }] },
+    });
+    expect(prepared.targets[0]?.quota).toEqual({
+      maxSteps: 12,
+      maxTokens: 500000,
+      policy: 'error',
+    });
+  });
+
   test('denies a placed run without background report wiring', () => {
     const state = fakeState(() => snapshot('completed'));
     const parent: GraphOpts = {
@@ -586,9 +620,7 @@ describe('executeSpawn child result collection', () => {
     };
   }
 
-  const budgetedCall = [
-    { agentId: CHILD.id, input: 'task', budget: { maxSteps: 6, maxTokens: 2000 } },
-  ];
+  const budgetedCall = [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 6 } }];
 
   test('salvages a composed report from a budget-exceeded child', async () => {
     const report = { role: 'assistant', content: 'closing report' };
@@ -607,7 +639,7 @@ describe('executeSpawn child result collection', () => {
       closingStep: true,
     });
     expect(reports[0]?.usage).toEqual({ steps: 7, tokens: 1200 });
-    expect(reports[0]?.quota).toEqual({ maxSteps: 6, maxTokens: 2000 });
+    expect(reports[0]?.quota).toEqual({ maxSteps: 6 });
   });
 
   test('keeps the budget failure visible when the child composed no report', async () => {

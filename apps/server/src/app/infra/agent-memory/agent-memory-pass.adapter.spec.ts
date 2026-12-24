@@ -184,6 +184,50 @@ describe('AgentMemoryPassAdapter.apply', () => {
   });
 });
 
+describe('AgentMemoryPassAdapter pipeline dedupe', () => {
+  let pass: PassHarness;
+
+  beforeEach(async () => {
+    pass = await createPassHarness();
+  });
+
+  afterEach(() => {
+    pass.harness.dispose();
+  });
+
+  test('a near-duplicate insert becomes an update when dedupe is enabled', async () => {
+    await pass.adapter.apply({
+      orgId: PASS_ORG_ID,
+      agentName: PASS_AGENT_NAME,
+      threadId: PASS_THREAD_ID,
+      facts: [{ action: 'add', text: 'alpha fact', scope: 'long', source: 'agent' }],
+      cursor: { lastRunId: 'run-1', lastSeq: 1, updatedAt: PASS_STAMP },
+      dedupe: { mode: 'off', threshold: 0.9 },
+    });
+    const before = await passFacts(pass.session);
+    expect(before).toHaveLength(1);
+    await pass.adapter.apply({
+      orgId: PASS_ORG_ID,
+      agentName: PASS_AGENT_NAME,
+      threadId: PASS_THREAD_ID,
+      facts: [{ action: 'add', text: 'alpha fact refined', scope: 'long', source: 'agent' }],
+      cursor: { lastRunId: 'run-2', lastSeq: 2, updatedAt: PASS_STAMP },
+      dedupe: { mode: 'warn', threshold: 0.9 },
+    });
+    const after = await passFacts(pass.session);
+    expect(after).toHaveLength(1);
+    expect(after[0]?.id).toBe(before[0]?.id);
+    expect(after[0]?.text).toBe('alpha fact refined');
+  });
+
+  test('snapshotReflection honours the reflectFactsLimit', async () => {
+    await seedPassFact(pass.session, 'session-1', { scope: 'session' });
+    await seedPassFact(pass.session, 'session-2', { scope: 'session' });
+    const snapshot = await pass.adapter.snapshotReflection(PASS_ORG_ID, PASS_AGENT_NAME, 1);
+    expect(snapshot.sessionFacts).toHaveLength(1);
+  });
+});
+
 describe('AgentMemoryPassAdapter.applyReflection', () => {
   let pass: PassHarness;
 

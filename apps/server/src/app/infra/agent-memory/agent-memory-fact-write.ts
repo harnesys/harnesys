@@ -20,6 +20,7 @@ export async function factRowsOf(
   orgId: string,
   agentName: string,
   scope: SemanticScope,
+  limit = MEMORY_REFLECT_FACTS_LIMIT,
 ): Promise<MemoryFactSnapshot[]> {
   const rows = await executor
     .selectFrom('memory_facts')
@@ -31,7 +32,7 @@ export async function factRowsOf(
     .where('archived_at', 'is', null)
     .orderBy('updated_at', 'desc')
     .orderBy('id', 'asc')
-    .limit(MEMORY_REFLECT_FACTS_LIMIT)
+    .limit(limit)
     .execute();
   return rows.map((row) => ({
     id: row.id,
@@ -79,6 +80,15 @@ async function updateFact(
     .execute();
   await setFactImportance(executor, { orgId, agentName }, fact.factId, fact.importance);
   await writeVector(executor, { orgId, agentName }, fact.factId, vector);
+  if (fact.supersedes !== undefined) {
+    await executor
+      .updateTable('memory_facts')
+      .set({ superseded_by: fact.factId })
+      .where('id', '=', fact.supersedes)
+      .where('org_id', '=', orgId)
+      .where('agent_name', '=', agentName)
+      .execute();
+  }
   return { factId: fact.factId, action: 'updated', text: fact.text };
 }
 
