@@ -3,9 +3,17 @@ import { addColumns, tableHasColumns } from './org-migrations.columns.ts';
 
 export const MEMORY_PROMOTED_MIGRATION_VERSION = '0095_memory_facts_promoted';
 export const MEMORY_PROMOTED_BACKFILL_VERSION = '0096_memory_promoted_backfill';
+export const MEMORY_TRIAGE_RUBRIC_RESET_VERSION = '0097_memory_triage_rubric_reset';
 
 export function applyMemoryPromotedMigration(sqlite: Database): void {
   addColumns(sqlite, 'memory_facts', [{ name: 'promoted_at', ddl: 'TEXT' }]);
+}
+
+export function applyMemoryTriageRubricReset(sqlite: Database): void {
+  if (!tableHasColumns(sqlite, 'org_memory_settings', ['triage_rubric'])) {
+    return;
+  }
+  sqlite.run('UPDATE org_memory_settings SET triage_rubric = NULL');
 }
 
 const MEMORY_PROMOTION_COLUMNS = [

@@ -108,12 +108,18 @@ export const MEMORY_PASS_PROGRESS_EVENT = 'memorypass.progress';
 export const MEMORY_PASS_RESULT_EVENT = 'memorypass.result';
 
 export const DEFAULT_PROMOTE_TRIAGE_RUBRIC = [
-  'You triage memory promotion candidates for an agent in any domain.',
-  "Promotion moves a candidate into the agent's standing instructions, so it must stay true and useful across conversations.",
-  'Promote only instructions the agent must follow: rules, preferences, conventions, and agreements.',
-  'Candidates worth promoting usually have importance 8-10: they shape future decisions.',
-  'Reject facts about project state, artifacts, events, or general world knowledge, as well as transient status, task progress, one-off run results, enumerations of ids or artifacts, secrets or credentials, document contents, and candidates that duplicate each other in spirit.',
+  "Promotion moves a fact into the agent's standing instructions, so it must stay true and useful across conversations and shape future decisions.",
+  'Promote a candidate only if ALL of these hold:',
+  '- It will still be true in a month.',
+  '- It is useful in another conversation or thread.',
+  '- It cannot be retrieved in one step from a tool, a file, the corpus, or the conversation history.',
+  '- It is not a one-off detail of the current run (temporary ids, counters, statuses, "checked this time").',
+  '- It is not already covered by another standing instruction or another candidate.',
+  'Keep only durable, canonical, stable knowledge: user preferences, agreements, working rules, and stable facts about clients, projects, or the environment.',
+  'Candidates worth promoting usually have importance 8-10.',
+  'Reject transient status, task progress, one-off run results, enumerations of ids or artifacts, secrets or credentials, document contents, general world knowledge, and candidates that duplicate each other in spirit.',
   'When in doubt, reject.',
+  'Promote only instructions the agent must follow (rules, preferences, conventions, agreements); reject facts about project state, artifacts, events or general world knowledge',
 ].join('\n');
 
 export const PROMOTE_TRIAGE_GUARD =

@@ -76,6 +76,7 @@ import {
 import {
   applyMemoryPromotedBackfill,
   applyMemoryPromotedMigration,
+  applyMemoryTriageRubricReset,
   MEMORY_PROMOTED_BACKFILL_VERSION,
   MEMORY_PROMOTED_MIGRATION_VERSION,
 } from './org-migrations.memory-promoted.ts';
@@ -341,6 +342,7 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   },
   { version: MEMORY_PROMOTED_MIGRATION_VERSION, run: applyMemoryPromotedMigration },
   { version: MEMORY_PROMOTED_BACKFILL_VERSION, run: applyMemoryPromotedBackfill },
+  { version: '0097_memory_triage_rubric_reset', run: applyMemoryTriageRubricReset },
 ];
 
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(

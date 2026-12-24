@@ -62,12 +62,13 @@ describe('0092_workflow_steps_pending_idempotency', () => {
     expect(WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION_VERSION).toBe(
       '0092_workflow_steps_pending_idempotency',
     );
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.slice(-5)).toEqual([
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.slice(-6)).toEqual([
       '0092_workflow_steps_pending_idempotency',
       '0093_sidebar_archive',
       '0094_prompts',
       '0095_memory_facts_promoted',
       '0096_memory_promoted_backfill',
+      '0097_memory_triage_rubric_reset',
     ]);
   });
 

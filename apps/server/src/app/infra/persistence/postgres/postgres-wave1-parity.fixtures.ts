@@ -45,6 +45,7 @@ export const WAVE1_VERSIONS = [
   '0094_prompts',
   '0095_memory_facts_promoted',
   '0096_memory_promoted_backfill',
+  '0097_memory_triage_rubric_reset',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {

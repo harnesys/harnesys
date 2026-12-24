@@ -164,6 +164,11 @@ const ORG_MEMORY_PROMOTED_BACKFILL_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_MEMORY_TRIAGE_RUBRIC_RESET_MIGRATION: PostgresMigration = {
+  version: '0097_memory_triage_rubric_reset',
+  statements: [`UPDATE org_memory_settings SET triage_rubric = NULL`],
+};
+
 export const ORG_MEMORY_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MEMORY_CORE_MIGRATION,
   ORG_MEMORY_REFLECTION_MIGRATION,
@@ -173,4 +178,5 @@ export const ORG_MEMORY_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_MEMORY_RETRIEVALS_MIGRATION,
   ORG_MEMORY_PROMOTED_MIGRATION,
   ORG_MEMORY_PROMOTED_BACKFILL_MIGRATION,
+  ORG_MEMORY_TRIAGE_RUBRIC_RESET_MIGRATION,
 ];
