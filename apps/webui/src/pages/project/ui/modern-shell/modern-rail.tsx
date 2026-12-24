@@ -62,16 +62,12 @@ export function ModernRail({
   const panelOpen = isMobile
     ? openMobile && activeId !== null && activeParts !== null
     : open && activeId !== null && activeParts !== null;
-  let mobileNavSpacing = '';
-  if (isMobile) {
-    mobileNavSpacing = labeled ? 'gap-2 px-1 py-0.5' : 'gap-3 px-0.5 py-0.5';
-  }
   const nav = (
     <nav
       aria-label="Sections"
       className={cn(
-        'no-scrollbar flex min-h-0 flex-1 flex-col items-center overflow-y-auto',
-        mobileNavSpacing,
+        'modern-rail-nav flex shrink-0 flex-col items-center',
+        labeled ? 'gap-2' : 'gap-3',
       )}
     >
       {visible.map((id) => {
@@ -94,6 +90,12 @@ export function ModernRail({
       })}
     </nav>
   );
+  const railContent = (
+    <div className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-3 overflow-y-auto py-1">
+      {nav}
+      <RailFooter assistant labeled={labeled} />
+    </div>
+  );
 
   if (isMobile) {
     return (
@@ -108,8 +110,11 @@ export function ModernRail({
               <SheetTitle>Navigation</SheetTitle>
               <SheetDescription>Switch between workspace sections.</SheetDescription>
             </SheetHeader>
-            <div className="flex h-12 shrink-0 items-center gap-2 border-sidebar-border/60 border-b px-3">
-              <OrgHeader topbar className="min-w-0 flex-1 pr-1" />
+            <div
+              className="flex h-12 shrink-0 items-center gap-2 border-sidebar-border/60 border-b pr-3"
+              style={{ paddingLeft: labeled ? 20 : 10 }}
+            >
+              <OrgHeader topbar className="min-w-0 flex-1" />
               <button
                 type="button"
                 title="Close navigation"
@@ -124,12 +129,11 @@ export function ModernRail({
               <aside
                 className={cn(
                   'flex h-full shrink-0 flex-col border-sidebar-border/60 border-r bg-transparent',
-                  labeled ? 'w-20' : 'w-11',
+                  labeled ? 'w-[68px]' : 'w-12',
                 )}
                 data-testid="project-rail-bar"
               >
-                {nav}
-                <RailFooter assistant labeled={labeled} />
+                {railContent}
               </aside>
               {panelOpen && activeId && activeParts ? (
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -151,8 +155,7 @@ export function ModernRail({
       data-panel-open={panelOpen ? 'true' : 'false'}
     >
       <aside className="modern-rail" data-testid="project-rail-bar">
-        {nav}
-        <RailFooter assistant labeled={labeled} />
+        {railContent}
       </aside>
       {panelOpen && activeId && activeParts ? (
         <>

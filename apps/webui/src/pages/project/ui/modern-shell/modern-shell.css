@@ -191,42 +191,9 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   background: transparent;
 }
 
-.modern-shell .modern-rail-nav {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 0;
-  padding: 2px 0;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.modern-shell .modern-rail-nav::-webkit-scrollbar {
-  display: none;
-}
-
-.modern-shell[data-sidebar-layout="labeled"] .modern-rail-nav {
-  gap: 8px;
-}
-
-/* Labeled rail buttons use a 56px width (icon + label), centered in the
-   68px column with 6px breathing room on each side. */
-.modern-shell[data-sidebar-layout="labeled"] .modern-rail-nav > div {
-  width: 56px;
-}
-
-.modern-shell .modern-rail [data-testid="rail-footer"] {
-  gap: 4px;
-  padding: 8px 0 6px;
-}
-
-.modern-shell .modern-rail [data-testid="assistant-chat-toggle"] {
-  margin-bottom: 4px;
-  border-radius: var(--radius-md);
-}
+/* Section and footer buttons share the same rail rhythm on desktop and mobile.
+   The scroll column groups all rail buttons instead of pinning the footer to
+   the bottom with a large empty gap. */
 
 .modern-shell .modern-rail [data-testid="assistant-chat-toggle"]:hover {
   background: var(--sidebar-accent);

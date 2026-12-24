@@ -43,7 +43,7 @@ export function RailNavButton({
         .join(', ')
     : '';
   return (
-    <div className={cn('relative shrink-0', labeled && 'w-full')}>
+    <div className={cn('relative shrink-0', labeled && 'w-full max-w-14')}>
       <Tooltip>
         <TooltipTrigger
           render={
