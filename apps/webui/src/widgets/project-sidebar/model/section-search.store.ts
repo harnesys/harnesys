@@ -4,17 +4,19 @@ import { SIDEBAR_SECTION_SEARCH_STORAGE_KEY } from '@/shared/config/constants';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import type { SidebarSectionId } from '../ui/sections-meta';
 
-export type SidebarSearchSection = Exclude<SidebarSectionId, 'threads' | 'automations'>;
+export type SidebarSearchSection = SidebarSectionId;
 
 type SearchQueries = Record<SidebarSearchSection, string>;
 
 const DEFAULT_QUERIES: SearchQueries = {
   inbox: '',
+  threads: '',
   issues: '',
   projects: '',
   dashboards: '',
   evals: '',
   workflows: '',
+  automations: '',
   git: '',
   terminal: '',
 };
@@ -28,11 +30,13 @@ interface SectionSearchState {
 
 const DEFAULT_OPEN: Record<SidebarSearchSection, boolean> = {
   inbox: false,
+  threads: false,
   issues: false,
   projects: false,
   dashboards: false,
   evals: false,
   workflows: false,
+  automations: false,
   git: false,
   terminal: false,
 };

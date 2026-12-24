@@ -38,6 +38,7 @@ import { matchesArchiveView, useArchiveView } from '../model/archive-view.store'
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { TerminalRow } from './terminal-row';
 
@@ -310,7 +311,7 @@ export function TerminalSection({
     }
   }
   return (
-    <div className="flex flex-col gap-0.5 pb-1 group-data-[collapsible=icon]:hidden">
+    <SidebarCategory testId="terminal-section">
       <SectionSearch
         section="terminal"
         value={query}
@@ -367,6 +368,6 @@ export function TerminalSection({
           }
         />
       ))}
-    </div>
+    </SidebarCategory>
   );
 }

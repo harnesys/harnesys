@@ -36,7 +36,10 @@ export {
 } from './model/desk-store-sync';
 export { loadEarlier } from './model/load-earlier';
 export { scheduleMarkAllThreadsRead } from './model/mark-all-threads-read';
-export { scheduleMarkThreadRead } from './model/mark-thread-read';
+export {
+  cachedThreadUnread,
+  scheduleMarkThreadRead,
+} from './model/mark-thread-read';
 export { resetOrgState } from './model/org-reset';
 export { ensureThreadCached, refreshThread } from './model/refresh-thread';
 export { syncThreadFiles } from './model/thread-files-sync';

@@ -76,7 +76,9 @@ export function WorkflowsTreeList({
     );
   }
   if (error) {
-    return <SidebarEmpty title="Failed to load workflows" testId="workflows-error" />;
+    return (
+      <SidebarEmpty icon={WorkflowIcon} title="Failed to load workflows" testId="workflows-error" />
+    );
   }
   if (total === 0) {
     return archivedView ? (

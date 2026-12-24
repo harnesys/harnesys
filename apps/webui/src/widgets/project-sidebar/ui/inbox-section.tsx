@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FilterIcon, InboxIcon } from 'lucide-react';
+import { InboxIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
@@ -19,7 +19,6 @@ import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import {
   buildInboxEntries,
@@ -39,8 +38,11 @@ import { InboxFilterOptions } from './inbox-filter-menu';
 import { InboxThreadRow } from './inbox-thread-row';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarGroup } from './sidebar-group';
+import { SidebarNoMatches } from './sidebar-no-matches';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 export function InboxSectionActions() {
   return (
@@ -141,13 +143,7 @@ export function InboxSection({
   const searchActive = isSearchableQuery(query);
   let content: ReactNode;
   if (loadingOnly) {
-    content = (
-      <div className="flex flex-col gap-1 px-1" data-testid="inbox-loading">
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-        <Skeleton className="h-10 w-full" />
-      </div>
-    );
+    content = <SidebarSkeleton rows={3} testId="inbox-loading" />;
   } else if (entries.length === 0) {
     let emptyContent: ReactNode;
     if (archivedView) {
@@ -184,43 +180,30 @@ export function InboxSection({
       searchActive && hiddenKinds.length === 0 ? (
         <SectionSearchEmpty onClear={() => setQuery('inbox', '')} testId="inbox-search-empty" />
       ) : (
-        <div className="flex flex-col gap-0.5">
-          <SidebarEmpty
-            title="Nothing matches"
-            hint="Adjust the inbox filters or search."
-            icon={FilterIcon}
-            testId="inbox-no-match"
-          />
-          <button
-            type="button"
-            className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
-            data-testid="inbox-filter-reset-inline"
-            onClick={clearFilters}
-          >
-            Reset filters
-          </button>
-        </div>
+        <SidebarNoMatches
+          hint="Adjust the inbox filters or search."
+          onReset={clearFilters}
+          testId="inbox-no-match"
+          resetTestId="inbox-filter-reset-inline"
+        />
       );
   } else {
     content = groups.map((group) => {
       const collapsed = collapsedKinds.includes(group.section);
       const Icon = inboxSectionIcon(group.section);
       return (
-        <div
+        <SidebarGroup
           key={group.section}
-          className="flex min-w-0 flex-col gap-0.5"
-          data-testid={`inbox-group-${group.section}`}
+          testId={`inbox-group-${group.section}`}
+          expanded={!collapsed}
+          onToggle={() => toggleCollapsedKind(group.section)}
+          icon={<Icon />}
+          label={INBOX_EVENT_SECTION_LABELS[group.section]}
+          count={group.entries.length}
+          toggleTestId={`inbox-group-toggle-${group.section}`}
         >
-          <SidebarGroupHeader
-            expanded={!collapsed}
-            onToggle={() => toggleCollapsedKind(group.section)}
-            icon={<Icon />}
-            label={INBOX_EVENT_SECTION_LABELS[group.section]}
-            count={group.entries.length}
-            toggleTestId={`inbox-group-toggle-${group.section}`}
-          />
-          {collapsed ? null : group.entries.map((entry) => renderEntry(entry))}
-        </div>
+          {group.entries.map((entry) => renderEntry(entry))}
+        </SidebarGroup>
       );
     });
   }
@@ -269,7 +252,7 @@ export function InboxSection({
   }
 
   return (
-    <div className="flex flex-col gap-2 pb-1" data-testid="inbox-section">
+    <SidebarCategory testId="inbox-section">
       <SectionSearch
         section="inbox"
         value={query}
@@ -301,7 +284,7 @@ export function InboxSection({
         </Button>
       ) : null}
       <span className="sr-only" data-inbox-event-count={entries.length} />
-    </div>
+    </SidebarCategory>
   );
 }
 

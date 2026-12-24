@@ -22,10 +22,8 @@ import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { setEntityRefDrag } from '@/shared/lib/entity-ref-drag';
-import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useIssueBoardsFold } from '../model/issue-boards-fold.store';
 import { RowActivityTrailing } from '../model/row-status';
@@ -35,8 +33,10 @@ import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarGroup } from './sidebar-group';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 function isBoardArchived(board: IssueBoardRecord): boolean {
   return (
@@ -125,25 +125,32 @@ export function IssuesSection({
       onToggleArchive={() => void toggleBoardArchive(board)}
     />
   );
-  let boardsEmpty: ReactNode = null;
-  if (listedBoards.length === 0) {
-    if (boardsLoading) {
-      boardsEmpty = <BoardsEmptyState loading onCreate={startCreation} />;
-    } else if (archivedView) {
-      boardsEmpty = (
-        <SidebarEmpty
-          title="No archived boards"
-          hint="Archived boards are kept here."
-          icon={SquareKanbanIcon}
-          testId="issue-board-archived-empty"
-        />
-      );
-    } else {
-      boardsEmpty = <BoardsEmptyState loading={false} onCreate={startCreation} />;
-    }
+  let boardsContent: ReactNode;
+  if (boardsLoading && listedBoards.length === 0) {
+    boardsContent = <BoardsEmptyState loading onCreate={startCreation} />;
+  } else if (listedBoards.length === 0) {
+    boardsContent = archivedView ? (
+      <SidebarEmpty
+        title="No archived boards"
+        hint="Archived boards are kept here."
+        icon={SquareKanbanIcon}
+        testId="issue-board-archived-empty"
+      />
+    ) : (
+      <BoardsEmptyState loading={false} onCreate={startCreation} />
+    );
+  } else if (visibleBoards.length === 0) {
+    boardsContent = (
+      <SectionSearchEmpty
+        onClear={() => setQuery('issues', '')}
+        testId="issues-boards-search-empty"
+      />
+    );
+  } else {
+    boardsContent = visibleBoards.map(renderBoard);
   }
   return (
-    <div className="flex flex-col gap-2 pb-1">
+    <SidebarCategory testId="issues-section">
       <SectionSearch
         section="issues"
         value={query}
@@ -151,30 +158,21 @@ export function IssuesSection({
         label="Search issues"
         testId="issues-search"
       />
-      <div className="flex min-w-0 flex-col gap-0.5" data-testid="issues-boards-section">
-        <SidebarGroupHeader
+      {listedBoards.length === 0 ? (
+        boardsContent
+      ) : (
+        <SidebarGroup
+          testId="issues-boards-section"
           expanded={boardsExpanded}
           onToggle={toggleBoardsExpanded}
           icon={<SquareKanbanIcon />}
           label="Boards"
-          count={listedBoards.length > 0 ? listedBoards.length : undefined}
+          count={listedBoards.length}
           toggleTestId="issues-boards-toggle"
-        />
-        {boardsExpanded ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-0.5">
-              {visibleBoards.map(renderBoard)}
-              {boardsEmpty}
-              {isSearchableQuery(query) && listedBoards.length > 0 && visibleBoards.length === 0 ? (
-                <SectionSearchEmpty
-                  onClear={() => setQuery('issues', '')}
-                  testId="issues-boards-search-empty"
-                />
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-      </div>
+        >
+          {boardsContent}
+        </SidebarGroup>
+      )}
       <IssueThreadsSection
         boards={threadBoards}
         activeBoardId={activeBoardId}
@@ -182,7 +180,7 @@ export function IssuesSection({
         onSelectDone={onSelectDone}
       />
       <span className="sr-only" data-issue-count={issueCount} />
-    </div>
+    </SidebarCategory>
   );
 }
 
@@ -298,12 +296,7 @@ function IssueBoardRow({
 
 function BoardsEmptyState({ loading, onCreate }: { loading: boolean; onCreate: () => void }) {
   if (loading) {
-    return (
-      <div className="flex flex-col gap-1 px-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
+    return <SidebarSkeleton rows={2} testId="issue-boards-loading" />;
   }
   return (
     <SidebarEmpty

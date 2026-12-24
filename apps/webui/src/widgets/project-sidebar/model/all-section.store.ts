@@ -18,9 +18,6 @@ import {
 export interface AllSectionState {
   unitScopes: string[];
   views: AllView[];
-  query: string;
-  searchOpen: boolean;
-  toggleSearchOpen: () => void;
   kindOrder: AllThreadKind[];
   hiddenKinds: AllThreadKind[];
   collapsedKinds: AllThreadKind[];
@@ -32,7 +29,6 @@ export interface AllSectionState {
   flatSort: AllFlatSort;
   toggleUnitScope: (scope: string) => void;
   toggleView: (view: AllView) => void;
-  setQuery: (query: string) => void;
   toggleKindHidden: (kind: AllThreadKind) => void;
   toggleKindCollapsed: (kind: AllThreadKind) => void;
   toggleArchivedKindCollapsed: (kind: AllThreadKind) => void;
@@ -49,7 +45,6 @@ export interface AllSectionState {
 const FILTER_DEFAULTS = {
   unitScopes: [ALL_SCOPE_ORG],
   views: ['all'] as AllView[],
-  query: '',
 };
 
 const SECTION_DEFAULTS = {
@@ -74,6 +69,7 @@ function normalizeDisplayModes(
     evals: normalizeDisplayMode('evals', stored?.evals ?? legacyMode),
     issues: normalizeDisplayMode('issues', stored?.issues ?? legacyMode),
     runs: normalizeDisplayMode('runs', stored?.runs ?? legacyMode),
+    workflows: normalizeDisplayMode('workflows', stored?.workflows ?? legacyMode),
   };
 }
 
@@ -92,13 +88,6 @@ export const useAllSection = create<AllSectionState>()(
     (set) => ({
       ...FILTER_DEFAULTS,
       ...SECTION_DEFAULTS,
-      searchOpen: false,
-      toggleSearchOpen: () =>
-        set((state) =>
-          state.searchOpen || state.query.length > 0
-            ? { searchOpen: false, query: '' }
-            : { searchOpen: true },
-        ),
       toggleUnitScope: (scope) =>
         set((state) => {
           if (scope === ALL_SCOPE_ORG) {
@@ -121,7 +110,6 @@ export const useAllSection = create<AllSectionState>()(
             : [...current, view];
           return { views: next.length > 0 ? next : ['all'] };
         }),
-      setQuery: (query) => set({ query }),
       toggleKindHidden: (kind) =>
         set((state) => ({
           hiddenKinds: state.hiddenKinds.includes(kind)
@@ -190,7 +178,6 @@ export const useAllSection = create<AllSectionState>()(
       partialize: (state) => ({
         unitScopes: state.unitScopes,
         views: state.views,
-        query: state.query,
         kindOrder: state.kindOrder,
         hiddenKinds: state.hiddenKinds,
         collapsedKinds: state.collapsedKinds,

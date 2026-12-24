@@ -8,16 +8,16 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { AllFlatSortOptions } from './all-flat-sort-menu';
 import { useStartChat } from './all-section';
-import { ThreadsSearchMenuItem } from './all-section-toolbar';
 import { AllConfigureOptions } from './all-sections-menu';
 import { SectionMenu } from './section-menu';
+import { SectionSearchToggle } from './section-search';
 import { ThreadsMarkAllReadItem } from './threads-actions-menu';
 
 export function ThreadsSectionActions() {
   const startChat = useStartChat();
   return (
     <SectionMenu label="Threads actions" contentClassName="w-56" testId="threads-section-menu">
-      <ThreadsSearchMenuItem />
+      <SectionSearchToggle section="threads" />
       <DropdownMenuItem
         data-testid="all-create-chat"
         onClick={() => {

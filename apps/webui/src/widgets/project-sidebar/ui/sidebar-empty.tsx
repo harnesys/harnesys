@@ -4,7 +4,7 @@ import { cn } from '@/shared/lib/utils';
 type SidebarEmptyProps = Omit<React.ComponentProps<'button'>, 'title'> & {
   title: string;
   hint?: string;
-  icon?: LucideIcon;
+  icon: LucideIcon;
   actionLabel?: string;
   interactive?: boolean;
   onAction?: () => void;

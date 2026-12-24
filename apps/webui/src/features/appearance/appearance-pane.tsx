@@ -40,8 +40,6 @@ export function AppearancePane() {
     setAccent,
     modalBackdropBlur,
     setModalBackdropBlur,
-    shellUi,
-    setShellUi,
   } = useTheme();
 
   return (
@@ -146,14 +144,6 @@ export function AppearancePane() {
             ))}
           </ToggleGroup>
         </SettingsField>
-        <SettingsToggle
-          label="New UI"
-          description="Global header with org selector and tabs, rounded panel islands, and the subtle dark surface palette. Turn off to return to the classic layout."
-          checked={shellUi === 'modern'}
-          onCheckedChange={(checked) => setShellUi(checked ? 'modern' : 'classic')}
-          id="new-ui-shell"
-          testId="new-ui-toggle"
-        />
         <SettingsToggle
           label="Blur modal backgrounds"
           description="Frosted glass effect behind dialogs and sheets. Turn off to save GPU on slower machines."

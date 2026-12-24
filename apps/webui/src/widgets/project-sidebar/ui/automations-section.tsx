@@ -15,18 +15,21 @@ import {
 } from '@/shared/api/automations';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
-import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 import { IconRef } from '@/shared/ui/icon';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { automationKindKey, useAutomationsFilter } from '../model/automations-filter.store';
+import { useSectionSearchStore } from '../model/section-search.store';
 import { AutomationRow } from './automation-row';
 import { AutomationsFilterOptions } from './automations-filter-menu';
 import { SectionMenu } from './section-menu';
-import { SectionSearchInput, SectionSearchMenuItem } from './section-search';
+import { SectionSearch, SectionSearchToggle } from './section-search';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarGroup } from './sidebar-group';
+import { SidebarNoMatches } from './sidebar-no-matches';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 export function AutomationsSectionActions({
   agents,
@@ -42,7 +45,7 @@ export function AutomationsSectionActions({
       contentClassName="w-56"
       testId="automations-section-menu"
     >
-      <AutomationsSearchToggle />
+      <SectionSearchToggle section="automations" />
       <DropdownMenuItem
         data-testid="automations-create"
         onClick={() => {
@@ -55,20 +58,6 @@ export function AutomationsSectionActions({
       <DropdownMenuSeparator />
       <AutomationsFilterOptions />
     </SectionMenu>
-  );
-}
-
-function AutomationsSearchToggle() {
-  const query = useAutomationsFilter((state) => state.query);
-  const searchOpen = useAutomationsFilter((state) => state.searchOpen);
-  const toggleSearchOpen = useAutomationsFilter((state) => state.toggleSearchOpen);
-  return (
-    <SectionSearchMenuItem
-      open={searchOpen || isSearchableQuery(query)}
-      hasQuery={query.length > 0}
-      onToggle={toggleSearchOpen}
-      section="automations"
-    />
   );
 }
 
@@ -85,9 +74,9 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   const hiddenKinds = useAutomationsFilter((state) => state.hiddenKinds);
   const collapsedKinds = useAutomationsFilter((state) => state.collapsedKinds);
   const onlyActive = useAutomationsFilter((state) => state.onlyActive);
-  const query = useAutomationsFilter((state) => state.query);
-  const searchOpen = useAutomationsFilter((state) => state.searchOpen);
-  const setQuery = useAutomationsFilter((state) => state.setQuery);
+  const query = useSectionSearchStore((state) => state.queries.automations);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
+  const setSectionQuery = (value: string) => setQuery('automations', value);
   const toggleCollapsedKind = useAutomationsFilter((state) => state.toggleCollapsedKind);
   const reset = useAutomationsFilter((state) => state.reset);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +115,7 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   const groups = automationKindGroups(visibleActive, kindByKey);
   const clearFilters = () => {
     reset();
-    setQuery('');
+    setSectionQuery('');
   };
 
   const restore = async (item: ClientAutomation) => {
@@ -208,15 +197,14 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
     );
   }
   return (
-    <div className="flex flex-col gap-2 pb-1 group-data-[collapsible=icon]:items-center">
-      {searchOpen || isSearchableQuery(query) ? (
-        <SectionSearchInput
-          value={query}
-          onValueChange={setQuery}
-          label="Search automations"
-          testId="automations-search"
-        />
-      ) : null}
+    <SidebarCategory testId="automations-section">
+      <SectionSearch
+        section="automations"
+        value={query}
+        onValueChange={setSectionQuery}
+        label="Search automations"
+        testId="automations-search"
+      />
       {error ? (
         <p className="px-2 pb-1 text-[11px] text-destructive" data-testid="automations-error">
           {error}
@@ -235,47 +223,39 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
         groups.map((group) => {
           const collapsed = collapsedKinds.includes(group.key);
           return (
-            <div
+            <SidebarGroup
               key={group.key}
-              className="flex min-w-0 flex-col gap-0.5"
-              data-testid={`automations-group-${group.key}`}
+              testId={`automations-group-${group.key}`}
+              expanded={!collapsed}
+              onToggle={() => toggleCollapsedKind(group.key)}
+              icon={
+                <IconRef
+                  icon={group.icon}
+                  className={cn(!group.color && 'text-muted-foreground')}
+                />
+              }
+              label={group.label}
+              count={group.rows.length}
+              toggleTestId={`automations-group-toggle-${group.key}`}
             >
-              <SidebarGroupHeader
-                expanded={!collapsed}
-                onToggle={() => toggleCollapsedKind(group.key)}
-                icon={
-                  <IconRef
-                    icon={group.icon}
-                    className={cn(!group.color && 'text-muted-foreground')}
-                  />
-                }
-                label={group.label}
-                count={group.rows.length}
-                toggleTestId={`automations-group-toggle-${group.key}`}
-              />
-              {collapsed ? null : group.rows.map((item) => renderAutomation(item))}
-            </div>
+              {group.rows.map((item) => renderAutomation(item))}
+            </SidebarGroup>
           );
         })
       )}
       {noMatches ? (
-        <p className="px-3 py-2 text-[11px] text-muted-foreground">
-          {searchActive ? 'No automations match the search.' : 'No automations match the filters.'}
-          <button
-            type="button"
-            className="ml-1 text-sidebar-foreground underline-offset-2 hover:underline"
-            onClick={clearFilters}
-            data-testid="automations-filter-reset-inline"
-          >
-            Reset
-          </button>
-        </p>
+        <SidebarNoMatches
+          hint={
+            searchActive ? 'No automations match the search.' : 'No automations match the filters.'
+          }
+          onReset={clearFilters}
+          testId="automations-no-match"
+          resetTestId="automations-filter-reset-inline"
+        />
       ) : null}
-      {loadingArchived ? (
-        <p className="px-3 py-2 text-[11px] text-muted-foreground">Loading archived automations…</p>
-      ) : null}
+      {loadingArchived ? <SidebarSkeleton rows={2} testId="automations-loading" /> : null}
       {emptyContent}
-    </div>
+    </SidebarCategory>
   );
 }
 

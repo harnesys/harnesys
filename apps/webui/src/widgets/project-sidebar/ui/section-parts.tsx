@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
 import { AllSection } from './all-section';
@@ -9,11 +10,21 @@ import { GitSection } from './git-section';
 import { InboxSection, InboxSectionActions, InboxSectionBadge } from './inbox-section';
 import { IssuesSection, IssuesSectionActions } from './issues-section';
 import { ProjectsActions, ProjectsTitle, ProjectsTrees } from './projects-section';
-import type { SectionParts } from './section-rail';
 import { SECTION_META, type SidebarSectionId } from './sections-meta';
 import { TerminalSection, TerminalSectionActions } from './terminal-section';
 import { ThreadsSectionActions } from './threads-section-actions';
 import { WorkflowsSection, WorkflowsSectionActions } from './workflows-section';
+
+export interface SectionParts {
+  icon: ReactNode;
+  title: ReactNode;
+  badge?: ReactNode;
+  actions?: ReactNode;
+  horizontalScroll?: boolean;
+  fill?: boolean;
+  actionsAlwaysVisible?: boolean;
+  content: ReactNode;
+}
 
 export interface SectionPartsContext {
   agents: Agent[];

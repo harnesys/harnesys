@@ -77,6 +77,24 @@ describe('workflow threads in sidebar views', () => {
     expect(view.archivedTotal).toBe(0);
   });
 
+  test('allThreadsView folds workflow threads by agent in agent display mode', () => {
+    const view = allThreadsView(
+      viewInput([thread({ agentId: 'agent-1' }), thread({ id: 'thread-2', agentId: 'agent-1' })], {
+        displayModes: { ...DEFAULT_DISPLAY_MODES, workflows: 'agent' },
+      }),
+    );
+    const workflows = view.kindGroups.find((group) => group.kind === 'workflows');
+    expect(workflows?.agentGroups).toEqual([
+      {
+        agentId: 'agent-1',
+        threads: expect.arrayContaining([
+          expect.objectContaining({ id: 'thread-1' }),
+          expect.objectContaining({ id: 'thread-2' }),
+        ]),
+      },
+    ]);
+  });
+
   test('allThreadsView in archived mode shows only archived threads', () => {
     const active = thread({ id: 'chat-1', kind: 'chat', title: 'Visible chat' });
     const archived = thread({

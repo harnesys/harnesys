@@ -9,7 +9,6 @@ import { type Thread, toClientThread, useThreadStore } from '@/entities/thread';
 import { DESK_QUERY_KEY, deskThreadsQuery, useWaitingThreads } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { useAllSection } from '../model/all-section.store';
 import { groupThreadsByEval } from '../model/all-threads-view';
 import { useArchiveView } from '../model/archive-view.store';
@@ -27,7 +26,8 @@ import { EvalFoldCard } from './eval-fold-card';
 import { KindDisplayMenu } from './kind-display-menu';
 import { SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarGroup } from './sidebar-group';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 interface EvalThreadsSectionProps {
   benches: readonly EvalBenchSummary[];
@@ -130,12 +130,7 @@ export function EvalThreadsSection({
     (threadsFetching && threads.length === 0) ||
     (archivedView && archivedThreadsQuery.isPending && expanded);
   if (loadingThreads) {
-    listContent = (
-      <div className="flex flex-col gap-1 px-1" data-testid="eval-threads-loading">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
+    listContent = <SidebarSkeleton rows={2} testId="eval-threads-loading" />;
   } else if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
     listContent = (
       <SectionSearchEmpty
@@ -146,6 +141,7 @@ export function EvalThreadsSection({
   } else if (threads.length === 0) {
     listContent = (
       <SidebarEmpty
+        icon={MessageSquareIcon}
         title={archivedView ? 'No archived experiment threads' : 'No experiment threads'}
         hint={
           archivedView
@@ -176,23 +172,23 @@ export function EvalThreadsSection({
       );
     });
   }
+  if (threads.length === 0 && !loadingThreads && !searchActive) {
+    return null;
+  }
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-testid="eval-threads-section">
-      <SidebarGroupHeader
-        expanded={expanded}
-        onToggle={toggleExpanded}
-        icon={<MessageSquareIcon />}
-        label="Experiment threads"
-        count={shownThreads.length > 0 ? shownThreads.length : undefined}
-        unread={hasUnread && !expanded}
-        toggleTestId="eval-threads-toggle"
-        actions={<KindDisplayMenu kind="evals" testId="eval-threads-display" />}
-      />
-      {expanded ? (
-        <div className="flex flex-col gap-2" data-testid="eval-threads-list">
-          <div className="flex flex-col gap-0.5">{listContent}</div>
-        </div>
-      ) : null}
-    </div>
+    <SidebarGroup
+      testId="eval-threads-section"
+      bodyTestId="eval-threads-list"
+      expanded={expanded}
+      onToggle={toggleExpanded}
+      icon={<MessageSquareIcon />}
+      label="Experiment threads"
+      count={shownThreads.length > 0 ? shownThreads.length : undefined}
+      unread={hasUnread && !expanded}
+      toggleTestId="eval-threads-toggle"
+      actions={<KindDisplayMenu kind="evals" testId="eval-threads-display" />}
+    >
+      {listContent}
+    </SidebarGroup>
   );
 }

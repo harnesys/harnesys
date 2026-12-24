@@ -1,6 +1,7 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { hydrateSourceTreeCache } from '@/shared/api/source-tree-cache';
+import { setActiveQueryClient } from '@/shared/lib/query-client';
 import { toast } from '@/shared/ui/toast';
 export function QueryProvider({ children }: { children: ReactNode }) {
   const [queryClient] = useState(() => {
@@ -17,6 +18,7 @@ export function QueryProvider({ children }: { children: ReactNode }) {
         },
       }),
     });
+    setActiveQueryClient(client);
     hydrateSourceTreeCache(client);
     return client;
   });

@@ -14,7 +14,6 @@ import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { toast } from '@/shared/ui/toast';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
@@ -22,7 +21,9 @@ import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }) {
   const orgId = useOrgId() ?? '';
@@ -69,14 +70,15 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
   };
   let content: ReactNode;
   if (listQuery.isError) {
-    content = <SidebarEmpty title="Failed to load dashboards" testId="dashboards-error" />;
-  } else if (listQuery.isPending) {
     content = (
-      <div className="flex flex-col gap-1 px-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
+      <SidebarEmpty
+        icon={LayoutDashboardIcon}
+        title="Failed to load dashboards"
+        testId="dashboards-error"
+      />
     );
+  } else if (listQuery.isPending) {
+    content = <SidebarSkeleton rows={2} />;
   } else if (dashboards.length === 0) {
     content = archivedView ? (
       <SidebarEmpty
@@ -126,7 +128,7 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
     );
   }
   return (
-    <div className="flex flex-col gap-0.5 pb-1">
+    <SidebarCategory testId="dashboards-section">
       <SectionSearch
         section="dashboards"
         value={query}
@@ -135,7 +137,7 @@ export function DashboardsSection({ onSelectDone }: { onSelectDone: () => void }
         testId="dashboards-search"
       />
       {content}
-    </div>
+    </SidebarCategory>
   );
 }
 

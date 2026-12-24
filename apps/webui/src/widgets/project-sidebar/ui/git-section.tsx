@@ -1,15 +1,13 @@
-import { ChevronRightIcon, GitBranchIcon } from 'lucide-react';
+import { GitBranchIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { type GitProjectChanges, useGitChanges, useGitPanelStore } from '@/features/source-control';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
-import { cn } from '@/shared/lib/utils';
-import { FolderTypeIcon } from '@/shared/ui/icons';
-import { SidebarRow, SidebarRowTitle } from '@/shared/ui/sidebar-row';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { GitSectionMenu } from './git-menu';
 import { GitProjectPanel } from './git-project-panel';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
+import { SidebarGroup } from './sidebar-group';
 
 function filterEntry(entry: GitProjectChanges, query: string): GitProjectChanges | null {
   if (!isSearchableQuery(query)) {
@@ -34,7 +32,7 @@ export function GitSection() {
   const visibleChanges = changes
     .map((entry) => filterEntry(entry, query))
     .filter((entry): entry is GitProjectChanges => entry !== null);
-  const showFolders = changes.length > 1;
+  const showSections = changes.length > 1;
   useEffect(() => {
     if (!focusRequest) {
       return;
@@ -60,7 +58,7 @@ export function GitSection() {
     });
   };
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-0.5 group-data-[collapsible=icon]:hidden">
+    <div className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-0.5">
       <div className="shrink-0">
         <SectionSearch
           section="git"
@@ -82,24 +80,24 @@ export function GitSection() {
           {isSearchableQuery(query) && visibleChanges.length === 0 ? (
             <SectionSearchEmpty onClear={() => setQuery('git', '')} testId="git-search-empty" />
           ) : null}
-          {showFolders
+          {showSections
             ? visibleChanges.map((entry) => {
                 const open = expanded.has(entry.project.id);
                 return (
-                  <div
+                  <SidebarGroup
                     key={entry.project.id}
-                    data-testid={`git-project-${entry.project.id}`}
-                    className={cn('flex min-w-0 flex-col', open && 'min-h-0 flex-1')}
+                    testId={`git-project-${entry.project.id}`}
+                    fill={open}
+                    expanded={open}
+                    onToggle={() => toggleExpanded(entry.project.id)}
+                    icon={<GitBranchIcon />}
+                    label={entry.project.name}
+                    meta={<GitRepoMeta entry={entry} />}
+                    actions={<GitSectionMenu projectId={entry.project.id} />}
+                    toggleTestId={`git-project-toggle-${entry.project.id}`}
                   >
-                    <div className="shrink-0">
-                      <GitProjectFolderRow
-                        entry={entry}
-                        open={open}
-                        onToggle={() => toggleExpanded(entry.project.id)}
-                      />
-                    </div>
-                    {open ? <GitProjectPanel entry={entry} /> : null}
-                  </div>
+                    <GitProjectPanel entry={entry} />
+                  </SidebarGroup>
                 );
               })
             : visibleChanges.map((entry) => (
@@ -117,57 +115,24 @@ export function GitSection() {
   );
 }
 
-function GitProjectFolderRow({
-  entry,
-  open,
-  onToggle,
-}: {
-  entry: GitProjectChanges;
-  open: boolean;
-  onToggle: () => void;
-}) {
+function GitRepoMeta({ entry }: { entry: GitProjectChanges }) {
   const branchLabel = entry.branch ?? entry.head?.slice(0, 7) ?? 'HEAD';
   const dirty = entry.files.length > 0 ? entry.files.length : null;
-  const ahead = entry.ahead;
-  const behind = entry.behind;
   return (
-    <SidebarRow
-      testId={`git-project-folder-${entry.project.id}`}
-      trailing={
-        <>
-          {branchLabel ? (
-            <span className="shrink-0 rounded-sm bg-sidebar-accent px-1 font-mono font-normal text-[10px] text-muted-foreground leading-4">
-              {branchLabel}
-            </span>
-          ) : null}
-          {dirty !== null ? (
-            <span className="shrink-0 font-normal text-[10px] text-status-warn">• {dirty}</span>
-          ) : null}
-          {ahead || behind ? (
-            <span className="shrink-0 font-normal text-[10px]">
-              ↑{ahead} ↓{behind}
-            </span>
-          ) : null}
-        </>
-      }
-      actions={<GitSectionMenu projectId={entry.project.id} />}
-      aria-expanded={open}
-      onClick={onToggle}
-    >
-      <span className="flex min-w-0 items-center gap-1.5">
-        <span className="flex size-4 shrink-0 items-center justify-center">
-          <ChevronRightIcon
-            className={cn(
-              'size-3.5 text-sidebar-foreground/50 transition-transform',
-              open && 'rotate-90',
-            )}
-          />
+    <>
+      {branchLabel ? (
+        <span className="shrink-0 rounded-sm bg-sidebar-accent px-1 font-mono font-normal text-[10px] text-muted-foreground leading-4">
+          {branchLabel}
         </span>
-        <span className="flex size-[18px] shrink-0 items-center justify-center">
-          <FolderTypeIcon open={open} />
+      ) : null}
+      {dirty !== null ? (
+        <span className="shrink-0 font-normal text-[10px] text-status-warn">• {dirty}</span>
+      ) : null}
+      {entry.ahead || entry.behind ? (
+        <span className="shrink-0 font-mono font-normal text-[10px] text-muted-foreground">
+          ↑{entry.ahead} ↓{entry.behind}
         </span>
-        <SidebarRowTitle>{entry.project.name}</SidebarRowTitle>
-      </span>
-    </SidebarRow>
+      ) : null}
+    </>
   );
 }

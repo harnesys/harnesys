@@ -19,14 +19,6 @@ export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiTheme = (typeof UI_THEMES)[number];
 export const DEFAULT_UI_THEME: UiTheme = 'dark';
 
-export const UI_SHELLS = ['classic', 'modern'] as const;
-export type UiShell = (typeof UI_SHELLS)[number];
-export const DEFAULT_UI_SHELL: UiShell = 'modern';
-export const UI_SHELL_LABELS: Record<UiShell, string> = {
-  classic: 'Classic',
-  modern: 'New UI',
-};
-
 export const UI_SIDEBAR_LAYOUTS = ['compact', 'labeled'] as const;
 export type UiSidebarLayout = (typeof UI_SIDEBAR_LAYOUTS)[number];
 export const DEFAULT_UI_SIDEBAR_LAYOUT: UiSidebarLayout = 'compact';
@@ -85,7 +77,6 @@ export interface AppearanceSettings {
   sidebarLayout: UiSidebarLayout;
   background: UiBackground;
   modalBackdropBlur: boolean;
-  shellUi: UiShell;
 }
 
 export const DEFAULT_APPEARANCE: AppearanceSettings = {
@@ -95,7 +86,6 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   sidebarLayout: DEFAULT_UI_SIDEBAR_LAYOUT,
   background: DEFAULT_UI_BACKGROUND,
   modalBackdropBlur: true,
-  shellUi: DEFAULT_UI_SHELL,
 };
 
 export function isUiScale(value: string | null | undefined): value is UiScale {
@@ -108,10 +98,6 @@ export function isUiAccent(value: string | null | undefined): value is UiAccent 
 
 export function isUiTheme(value: string | null | undefined): value is UiTheme {
   return value !== null && value !== undefined && (UI_THEMES as readonly string[]).includes(value);
-}
-
-export function isUiShell(value: string | null | undefined): value is UiShell {
-  return value !== null && value !== undefined && (UI_SHELLS as readonly string[]).includes(value);
 }
 
 export function isUiSidebarLayout(value: string | null | undefined): value is UiSidebarLayout {
@@ -164,7 +150,6 @@ export function loadAppearance(): AppearanceSettings {
       typeof record.modalBackdropBlur === 'boolean'
         ? record.modalBackdropBlur
         : DEFAULT_APPEARANCE.modalBackdropBlur;
-    const shellUi = typeof record.shellUi === 'string' ? record.shellUi : null;
     return {
       theme: isUiTheme(theme) ? theme : DEFAULT_UI_THEME,
       scale: isUiScale(scale) ? scale : DEFAULT_UI_SCALE,
@@ -172,7 +157,6 @@ export function loadAppearance(): AppearanceSettings {
       sidebarLayout: resolveSidebarLayout(sidebarLayout),
       background: resolveBackground(background),
       modalBackdropBlur,
-      shellUi: isUiShell(shellUi) ? shellUi : DEFAULT_UI_SHELL,
     };
   } catch {
     return { ...DEFAULT_APPEARANCE };

@@ -212,8 +212,8 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   gap: 4px;
 }
 
-/* Labeled rail buttons use the classic 56px width (icon + label), centered in
-   the 68px column with 6px breathing room on each side. */
+/* Labeled rail buttons use a 56px width (icon + label), centered in the
+   68px column with 6px breathing room on each side. */
 .modern-shell[data-sidebar-layout="labeled"] .modern-rail-nav > div {
   width: 56px;
 }
@@ -245,8 +245,8 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   color: var(--sidebar-foreground);
 }
 
-/* RailSectionPanel keeps its own chrome for the classic rail; strip it here so
-   the panel is just the content of the sidebar island. */
+/* Strip RailSectionPanel's own chrome so the panel is just the content of the
+   sidebar island. */
 .modern-shell .modern-sidebar-island > section {
   display: flex;
   flex: 1 1 auto;
@@ -297,4 +297,34 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 
 .modern-shell [data-testid="inspector-split-resize"]::before {
   display: none;
+}
+
+/* ---------- Mobile ---------- */
+
+@media (max-width: 767px) {
+  .modern-shell {
+    --modern-gutter: 0px;
+  }
+
+  .modern-shell .modern-topbar {
+    padding-left: 4px;
+  }
+
+  .modern-shell .modern-topbar-left {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: none;
+    padding-left: 6px;
+  }
+
+  .modern-shell .modern-body {
+    padding: 0;
+  }
+
+  .modern-shell .modern-island {
+    border-right: 0;
+    border-bottom: 0;
+    border-left: 0;
+    border-radius: 0;
+  }
 }

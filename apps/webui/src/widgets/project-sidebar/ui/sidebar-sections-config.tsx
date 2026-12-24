@@ -4,6 +4,7 @@ import { useStudioNavigation } from '@/shared/config/navigation';
 import type { WindowSettingsCategory } from '@/shared/config/settings-nav';
 import { QUICK_SETTINGS_GROUPS } from '@/shared/config/settings-nav';
 import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,7 +14,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
-import { SidebarMenuButton, useSidebar } from '@/shared/ui/sidebar';
+import { useSidebar } from '@/shared/ui/sidebar';
 
 export function SidebarSectionsConfig({ className }: { className?: string }) {
   const { openSettings } = useStudioNavigation();
@@ -27,8 +28,11 @@ export function SidebarSectionsConfig({ className }: { className?: string }) {
       <DropdownMenuTrigger
         className="text-muted-foreground"
         render={
-          <SidebarMenuButton
-            tooltip="Settings"
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            title="Settings"
             aria-label="Open settings menu"
             data-tour="settings-menu"
             data-testid="nav-sections"

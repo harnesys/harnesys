@@ -1,5 +1,6 @@
 import { GalleryVertical } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,7 +9,6 @@ import {
   DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
-import { SidebarMenuButton } from '@/shared/ui/sidebar';
 import { useAccordionStore } from '../model/accordion.store';
 import { hasHiddenSignal, useSectionSignals } from '../model/section-signals';
 import { SECTION_META, type SidebarSectionId } from './sections-meta';
@@ -26,8 +26,11 @@ export function SidebarSectionsVisibility({ className }: { className?: string })
       <DropdownMenuTrigger
         className="text-muted-foreground"
         render={
-          <SidebarMenuButton
-            tooltip="Sections visibility"
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            title="Sections visibility"
             aria-label="Toggle sections visibility"
             data-testid="nav-sections-visibility"
             className={cn('w-auto', className)}

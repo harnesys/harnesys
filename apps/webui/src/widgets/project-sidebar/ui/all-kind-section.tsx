@@ -17,7 +17,7 @@ import { EvalFoldCard } from './eval-fold-card';
 import { IssueFoldCard } from './issue-fold-card';
 import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { KindDisplayMenu } from './kind-display-menu';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarGroup } from './sidebar-group';
 
 export function AllKindSection({
   group,
@@ -128,31 +128,31 @@ export function AllKindSection({
     });
   }
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-testid={`all-kind-${group.kind}`}>
-      <SidebarGroupHeader
-        expanded={!collapsed}
-        onToggle={onToggle}
-        icon={<Icon />}
-        label={ALL_KIND_LABELS[group.kind]}
-        count={group.threads.length}
-        unread={hasUnread && collapsed}
-        toggleTestId={`all-kind-toggle-${group.kind}`}
-        actions={
-          <>
-            {group.kind === 'issues' ? (
-              <IssueThreadsFilterMenu
-                allowCurrentBoard={false}
-                boards={boards}
-                testId="issues-kind-filter"
-              />
-            ) : null}
-            {isFoldableThreadKind(group.kind) ? (
-              <KindDisplayMenu kind={group.kind} scope={scope} />
-            ) : null}
-          </>
-        }
-      />
+    <SidebarGroup
+      testId={`all-kind-${group.kind}`}
+      expanded={!collapsed}
+      onToggle={onToggle}
+      icon={<Icon />}
+      label={ALL_KIND_LABELS[group.kind]}
+      count={group.threads.length}
+      unread={hasUnread && collapsed}
+      toggleTestId={`all-kind-toggle-${group.kind}`}
+      actions={
+        <>
+          {group.kind === 'issues' ? (
+            <IssueThreadsFilterMenu
+              allowCurrentBoard={false}
+              boards={boards}
+              testId="issues-kind-filter"
+            />
+          ) : null}
+          {isFoldableThreadKind(group.kind) ? (
+            <KindDisplayMenu kind={group.kind} scope={scope} />
+          ) : null}
+        </>
+      }
+    >
       {content}
-    </div>
+    </SidebarGroup>
   );
 }

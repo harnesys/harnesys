@@ -1,5 +1,8 @@
+import { XIcon } from 'lucide-react';
 import { type MouseEvent as ReactMouseEvent, useState } from 'react';
+import { cn } from '@/shared/lib/utils';
 import { Resizer } from '@/shared/ui/resizer';
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
 import { useSidebar } from '@/shared/ui/sidebar';
 import {
   isRailSectionId,
@@ -30,12 +33,12 @@ export function ModernRail({
   labeled: boolean;
   onResizeStart: (event: ReactMouseEvent) => void;
 }) {
-  const partsFor = useRailParts();
+  const { open, setOpen, isMobile, openMobile, setOpenMobile } = useSidebar();
+  const partsFor = useRailParts(isMobile ? () => setOpenMobile(false) : undefined);
   const order = useAccordionStore((state) => state.order);
   const hidden = useAccordionStore((state) => state.hidden);
   const { draggingId, dropHintFor, headerProps } = useSectionDnd();
   const [selected, setSelected] = useState<SidebarSectionId | null>(loadRailSection);
-  const { open, setOpen } = useSidebar();
 
   const visible: SidebarSectionId[] = [];
   for (const id of order) {
@@ -48,51 +51,107 @@ export function ModernRail({
   const select = (id: SidebarSectionId) => {
     setSelected(id);
     saveRailSection(id);
-    setOpen(true);
+    if (isMobile) {
+      setOpenMobile(true);
+    } else {
+      setOpen(true);
+    }
   };
   const activeParts: SectionParts | null = activeId ? partsFor(activeId) : null;
-  const panelOpen = open && activeId !== null && activeParts !== null;
+  const panelOpen = isMobile
+    ? openMobile && activeId !== null && activeParts !== null
+    : open && activeId !== null && activeParts !== null;
+  let mobileNavSpacing = '';
+  if (isMobile) {
+    mobileNavSpacing = labeled ? 'gap-1 px-1 pb-2' : 'gap-2 px-0.5 pb-2';
+  }
+  const nav = (
+    <nav
+      aria-label="Sections"
+      className={cn(
+        'no-scrollbar flex min-h-0 flex-1 flex-col items-center overflow-y-auto',
+        mobileNavSpacing,
+      )}
+    >
+      {visible.map((id) => {
+        const parts = partsFor(id);
+        const reorderable = visible.length > 1;
+        return (
+          <RailNavButton
+            key={id}
+            id={id}
+            icon={parts.icon}
+            signal={signals[id]}
+            active={id === activeId}
+            labeled={labeled}
+            onSelect={() => select(id)}
+            dragProps={reorderable ? headerProps(id) : undefined}
+            dragging={draggingId === id}
+            dropHint={reorderable ? dropHintFor(id) : null}
+          />
+        );
+      })}
+    </nav>
+  );
+
+  if (isMobile) {
+    return (
+      <div data-testid="project-sidebar" data-mobile="true">
+        <Sheet open={openMobile} onOpenChange={setOpenMobile}>
+          <SheetContent
+            side="left"
+            showCloseButton={false}
+            className="w-[min(380px,94vw)]! max-w-none! flex-row! gap-0 bg-sidebar p-0 text-sidebar-foreground"
+          >
+            <SheetHeader className="sr-only">
+              <SheetTitle>Navigation</SheetTitle>
+              <SheetDescription>Switch between workspace sections.</SheetDescription>
+            </SheetHeader>
+            <aside
+              className={cn(
+                'flex shrink-0 flex-col border-sidebar-border border-r bg-sidebar',
+                labeled ? 'w-20' : 'w-11',
+              )}
+              data-testid="project-rail-bar"
+            >
+              <div className="flex h-11 shrink-0 items-center justify-center">
+                <button
+                  type="button"
+                  title="Close navigation"
+                  aria-label="Close navigation"
+                  onClick={() => setOpenMobile(false)}
+                  className="inline-flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                >
+                  <XIcon className="size-4" />
+                </button>
+              </div>
+              {nav}
+              <RailFooter assistant labeled={labeled} />
+            </aside>
+            {panelOpen && activeId && activeParts ? (
+              <RailSectionPanel id={activeId} parts={activeParts} signal={signals[activeId]} />
+            ) : null}
+          </SheetContent>
+        </Sheet>
+      </div>
+    );
+  }
 
   return (
     <div
       className="modern-rail-wrap"
       data-tour="sidebar"
-      data-testid="project-rail"
+      data-testid="project-sidebar"
       data-panel-open={panelOpen ? 'true' : 'false'}
     >
       <aside className="modern-rail" data-testid="project-rail-bar">
-        <nav aria-label="Sections" className="modern-rail-nav">
-          {visible.map((id) => {
-            const parts = partsFor(id);
-            const reorderable = visible.length > 1;
-            return (
-              <RailNavButton
-                key={id}
-                id={id}
-                icon={parts.icon}
-                signal={signals[id]}
-                active={id === activeId}
-                labeled={labeled}
-                onSelect={() => select(id)}
-                dragProps={reorderable ? headerProps(id) : undefined}
-                dragging={draggingId === id}
-                dropHint={reorderable ? dropHintFor(id) : null}
-              />
-            );
-          })}
-        </nav>
+        {nav}
         <RailFooter assistant labeled={labeled} />
       </aside>
       {panelOpen && activeId && activeParts ? (
         <>
           <div className="modern-island modern-sidebar-island" style={{ width }}>
-            <RailSectionPanel
-              id={activeId}
-              parts={activeParts}
-              signal={signals[activeId]}
-              width={width}
-              fill
-            />
+            <RailSectionPanel id={activeId} parts={activeParts} signal={signals[activeId]} />
           </div>
           <Resizer
             label="Resize sidebar"

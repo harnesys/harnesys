@@ -36,7 +36,8 @@ import {
 } from '../model/workflows-section-view';
 import { SectionMenu } from './section-menu';
 import { SectionSearch, SectionSearchToggle } from './section-search';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarCategory } from './sidebar-category';
+import { SidebarGroup } from './sidebar-group';
 import { WorkflowThreadsSection } from './workflow-threads-section';
 import { WorkflowsTreeList } from './workflows-tree-list';
 
@@ -142,8 +143,26 @@ export function WorkflowsSection({
     void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id));
     onSelectDone();
   };
+  const treeList = (
+    <WorkflowsTreeList
+      loading={definitionsQuery.isPending}
+      error={definitionsQuery.isError}
+      total={definitions.length}
+      definitions={definitions}
+      runs={allRuns}
+      query={query}
+      activeWorkflowId={activeWorkflowId}
+      archivedView={archivedView}
+      includeArchived={includeArchivedWorkflows}
+      onClear={() => setQuery('workflows', '')}
+      onOpen={openDefinition}
+      onOpenRun={openRun}
+      onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
+      onToggleArchiveRun={(run) => void toggleRunArchive(run)}
+    />
+  );
   return (
-    <div className="flex flex-col gap-2 pb-1" data-testid="workflows-section">
+    <SidebarCategory testId="workflows-section">
       <SectionSearch
         section="workflows"
         value={query}
@@ -156,40 +175,23 @@ export function WorkflowsSection({
           Failed to load runs
         </p>
       ) : null}
-      <div className="flex min-w-0 flex-col gap-0.5" data-testid="workflows-definitions-section">
-        <SidebarGroupHeader
+      {definitions.length === 0 ? (
+        treeList
+      ) : (
+        <SidebarGroup
+          testId="workflows-definitions-section"
           expanded={workflowsExpanded}
           onToggle={toggleWorkflowsExpanded}
           icon={<WorkflowIcon />}
           label="Workflows"
-          count={definitions.length > 0 ? definitions.length : undefined}
+          count={definitions.length}
           toggleTestId="workflows-definitions-toggle"
-        />
-        {workflowsExpanded ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-0.5">
-              <WorkflowsTreeList
-                loading={definitionsQuery.isPending}
-                error={definitionsQuery.isError}
-                total={definitions.length}
-                definitions={definitions}
-                runs={allRuns}
-                query={query}
-                activeWorkflowId={activeWorkflowId}
-                archivedView={archivedView}
-                includeArchived={includeArchivedWorkflows}
-                onClear={() => setQuery('workflows', '')}
-                onOpen={openDefinition}
-                onOpenRun={openRun}
-                onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
-                onToggleArchiveRun={(run) => void toggleRunArchive(run)}
-              />
-            </div>
-          </div>
-        ) : null}
-      </div>
+        >
+          {treeList}
+        </SidebarGroup>
+      )}
       <WorkflowThreadsSection activeThreadId={activeThreadId} onSelectDone={onSelectDone} />
-    </div>
+    </SidebarCategory>
   );
 }
 

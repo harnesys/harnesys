@@ -10,6 +10,7 @@ export function SidebarGroupHeader({
   label,
   count,
   unread = false,
+  meta,
   toggleTestId,
   actions,
 }: {
@@ -19,6 +20,7 @@ export function SidebarGroupHeader({
   label: ReactNode;
   count?: number;
   unread?: boolean;
+  meta?: ReactNode;
   toggleTestId?: string;
   actions?: ReactNode;
 }) {
@@ -47,6 +49,7 @@ export function SidebarGroupHeader({
         {typeof count === 'number' ? (
           <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70">{count}</span>
         ) : null}
+        {meta ? <span className="ml-auto flex shrink-0 items-center gap-1">{meta}</span> : null}
       </button>
       {actions ? <span className="flex shrink-0 items-center gap-0.5">{actions}</span> : null}
     </div>

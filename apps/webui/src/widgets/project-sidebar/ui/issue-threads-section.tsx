@@ -1,6 +1,6 @@
 import type { IssueBoardRecord } from '@harnesys/studio-shared';
 import { useIsFetching, useQuery } from '@tanstack/react-query';
-import { FilterIcon, MessageSquareIcon } from 'lucide-react';
+import { MessageSquareIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
@@ -16,7 +16,6 @@ import {
 } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { useAllSection } from '../model/all-section.store';
 import { groupThreadsByAgent, groupThreadsByIssue } from '../model/all-threads-view';
 import { useArchiveView } from '../model/archive-view.store';
@@ -38,7 +37,9 @@ import { IssueThreadsFilterMenu } from './issue-threads-filter-menu';
 import { KindDisplayMenu } from './kind-display-menu';
 import { SectionSearchEmpty } from './section-search';
 import { SidebarEmpty } from './sidebar-empty';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarGroup } from './sidebar-group';
+import { SidebarNoMatches } from './sidebar-no-matches';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 interface IssueThreadsSectionProps {
   boards: readonly IssueBoardRecord[];
@@ -164,12 +165,7 @@ export function IssueThreadsSection({
     (threadsFetching && threads.length === 0) ||
     (archivedView && archivedThreadsQuery.isPending && expanded);
   if (loadingThreads) {
-    listContent = (
-      <div className="flex flex-col gap-1 px-1" data-testid="issue-threads-loading">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
+    listContent = <SidebarSkeleton rows={2} testId="issue-threads-loading" />;
   } else if (searchActive && threads.length > 0 && matchingThreads.length === 0) {
     listContent = (
       <SectionSearchEmpty
@@ -194,22 +190,13 @@ export function IssueThreadsSection({
     );
   } else if (shownThreads.length === 0) {
     listContent = (
-      <div className="flex flex-col gap-0.5">
-        <SidebarEmpty
-          icon={FilterIcon}
-          title="Nothing matches"
-          hint="Adjust the board scope or thread filter."
-          testId="issue-threads-no-match"
-        />
-        <button
-          type="button"
-          className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
-          data-testid="issue-threads-reset"
-          onClick={reset}
-        >
-          Reset
-        </button>
-      </div>
+      <SidebarNoMatches
+        hint="Adjust the board scope or thread filter."
+        onReset={reset}
+        testId="issue-threads-no-match"
+        resetTestId="issue-threads-reset"
+        resetLabel="Reset"
+      />
     );
   } else if (displayMode === 'flat') {
     listContent = shownThreads.map((thread) => renderRow(thread, { showAgentName: true }));
@@ -258,53 +245,53 @@ export function IssueThreadsSection({
       );
     });
   }
+  if (threads.length === 0 && !loadingThreads && !searchActive && !threadsFetching) {
+    return null;
+  }
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-testid="issue-threads-section">
-      <SidebarGroupHeader
-        expanded={expanded}
-        onToggle={toggleExpanded}
-        icon={<MessageSquareIcon />}
-        label="Issue threads"
-        count={shownThreads.length > 0 ? shownThreads.length : undefined}
-        unread={hasUnread && !expanded}
-        toggleTestId="issue-threads-toggle"
-        actions={
-          <>
-            <IssueThreadsFilterMenu
-              allowCurrentBoard
-              boards={boards}
-              loading={threadsFetching}
-              testId="issue-threads-filter"
-            />
-            <KindDisplayMenu kind="issues" testId="issue-threads-display" />
-          </>
-        }
-      />
-      {expanded ? (
-        <div className="flex flex-col gap-2" data-testid="issue-threads-list">
-          <div className="flex flex-col gap-0.5">{listContent}</div>
-          {!archivedView && hiddenFinished > 0 ? (
-            <button
-              type="button"
-              className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
-              data-testid="issue-threads-show-finished-hidden"
-              onClick={toggleShowFinished}
-            >
-              {hiddenFinished} finished hidden
-            </button>
-          ) : null}
-          {!archivedView && showFinished && finishedShown > 0 ? (
-            <button
-              type="button"
-              className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
-              data-testid="issue-threads-hide-finished"
-              onClick={toggleShowFinished}
-            >
-              Hide finished
-            </button>
-          ) : null}
-        </div>
+    <SidebarGroup
+      testId="issue-threads-section"
+      bodyTestId="issue-threads-list"
+      expanded={expanded}
+      onToggle={toggleExpanded}
+      icon={<MessageSquareIcon />}
+      label="Issue threads"
+      count={shownThreads.length > 0 ? shownThreads.length : undefined}
+      unread={hasUnread && !expanded}
+      toggleTestId="issue-threads-toggle"
+      actions={
+        <>
+          <IssueThreadsFilterMenu
+            allowCurrentBoard
+            boards={boards}
+            loading={threadsFetching}
+            testId="issue-threads-filter"
+          />
+          <KindDisplayMenu kind="issues" testId="issue-threads-display" />
+        </>
+      }
+    >
+      {listContent}
+      {!archivedView && hiddenFinished > 0 ? (
+        <button
+          type="button"
+          className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
+          data-testid="issue-threads-show-finished-hidden"
+          onClick={toggleShowFinished}
+        >
+          {hiddenFinished} finished hidden
+        </button>
       ) : null}
-    </div>
+      {!archivedView && showFinished && finishedShown > 0 ? (
+        <button
+          type="button"
+          className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
+          data-testid="issue-threads-hide-finished"
+          onClick={toggleShowFinished}
+        >
+          Hide finished
+        </button>
+      ) : null}
+    </SidebarGroup>
   );
 }

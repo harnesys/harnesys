@@ -1,3 +1,5 @@
+import { useShallow } from 'zustand/react/shallow';
+import { useIssueStore } from '@/entities/issue';
 import { useProjects } from '@/entities/project';
 import {
   SIDEBAR_DESK_SLICES,
@@ -17,13 +19,30 @@ import {
 
 const noop = () => undefined;
 
-export function useRailParts(): (id: SidebarSectionId) => SectionParts {
+export function useRailParts(
+  onSelectDone: () => void = noop,
+): (id: SidebarSectionId) => SectionParts {
   const { orgId, focus } = useStudioLocation();
   const projectQuery = useProjects();
   const projectIds = (projectQuery.data ?? []).map((project) => project.id);
   const agentScopeIds = orgId ? [...projectIds, orgId] : projectIds;
-  const inboxThreads = useWaitingThreads(agentScopeIds);
-  const errorThreads = useErroredThreads(agentScopeIds);
+  const archivedIssueIds = new Set(
+    useIssueStore(
+      useShallow((state) =>
+        state.items.filter((issue) => issue.archivedAt !== null).map((issue) => issue.id),
+      ),
+    ),
+  );
+  const inboxThreads = useWaitingThreads(agentScopeIds).filter(
+    (thread) =>
+      (thread.archivedAt ?? null) === null &&
+      (!thread.issueId || !archivedIssueIds.has(thread.issueId)),
+  );
+  const errorThreads = useErroredThreads(agentScopeIds).filter(
+    (thread) =>
+      (thread.archivedAt ?? null) === null &&
+      (!thread.issueId || !archivedIssueIds.has(thread.issueId)),
+  );
   const agents = useAgentsInProjects(agentScopeIds);
   const deskPending = !useDeskReady(orgId, SIDEBAR_DESK_SLICES);
   const ideTabs = useIdeTabs();
@@ -39,7 +58,7 @@ export function useRailParts(): (id: SidebarSectionId) => SectionParts {
     activeWorkflowId:
       focus.kind === 'workflow' || focus.kind === 'workflow-run' ? focus.workflowId : null,
     deskPending,
-    onSelectDone: noop,
+    onSelectDone,
   };
   return (id) => sectionParts(id, context);
 }

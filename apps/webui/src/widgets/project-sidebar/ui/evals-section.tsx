@@ -7,11 +7,9 @@ import {
   FlaskConicalIcon,
   LayersIcon,
   ListChecksIcon,
-  MoreHorizontalIcon,
   PlusIcon,
-  SearchIcon,
 } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { benchStatusLabel } from '@/features/eval-bench/model/eval-format';
 import {
@@ -22,102 +20,57 @@ import {
 } from '@/shared/api/eval-bench';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
-import { Skeleton } from '@/shared/ui/skeleton';
+import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
 import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { useEvalsFilter } from '../model/evals-filter.store';
 import { RowActivityTrailing } from '../model/row-status';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { EvalThreadsSection } from './eval-threads-section';
-import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SectionMenu } from './section-menu';
+import { SectionSearch, SectionSearchEmpty, SectionSearchToggle } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
-import { SidebarGroupHeader } from './sidebar-group-header';
+import { SidebarGroup } from './sidebar-group';
+import { SidebarSkeleton } from './sidebar-skeleton';
 
 export function EvalsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   return (
-    <MenuWithSearch orgId={orgId} onNew={() => orgId && void navigate(studioPath.evalNew(orgId))} />
-  );
-}
-
-function MenuWithSearch({ orgId, onNew }: { orgId: string; onNew: () => void }) {
-  const [open, setOpen] = useState(false);
-  const query = useSectionSearchStore((state) => state.queries.evals);
-  const toggleSearch = useSectionSearchStore((state) => state.toggleOpen);
-  if (!orgId) {
-    return null;
-  }
-  return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            title="Experiments actions"
-            aria-label="Experiments actions"
-            data-testid="evals-section-menu"
-          />
-        }
+    <SectionMenu label="Experiments actions" contentClassName="w-48" testId="evals-section-menu">
+      <SectionSearchToggle section="evals" />
+      <DropdownMenuItem
+        data-testid="evals-menu-create"
+        onClick={() => orgId && void navigate(studioPath.evalNew(orgId))}
       >
-        <MoreHorizontalIcon className="size-3.5 text-sidebar-foreground/60" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuItem
-          data-testid="evals-menu-search"
-          onClick={() => {
-            setOpen(false);
-            if (!query) {
-              toggleSearch('evals');
-            }
-          }}
-        >
-          <SearchIcon className="size-3" />
-          Search experiments
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="evals-menu-create"
-          onClick={() => {
-            setOpen(false);
-            onNew();
-          }}
-        >
-          <PlusIcon className="size-3" />
-          New experiment
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="evals-menu-presets"
-          render={<Link to={studioPath.evalPresets(orgId)} />}
-        >
-          <ListChecksIcon className="size-3" />
-          Presets
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="evals-menu-suites"
-          render={<Link to={studioPath.evalSuites(orgId)} />}
-        >
-          <LayersIcon className="size-3" />
-          Suites
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          data-testid="evals-menu-scorecards"
-          render={<Link to={studioPath.evalScorecards(orgId)} />}
-        >
-          <AwardIcon className="size-3" />
-          Scorecards
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <PlusIcon className="size-3" />
+        New experiment
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        data-testid="evals-menu-presets"
+        render={<Link to={studioPath.evalPresets(orgId)} />}
+      >
+        <ListChecksIcon className="size-3" />
+        Presets
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        data-testid="evals-menu-suites"
+        render={<Link to={studioPath.evalSuites(orgId)} />}
+      >
+        <LayersIcon className="size-3" />
+        Suites
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        data-testid="evals-menu-scorecards"
+        render={<Link to={studioPath.evalScorecards(orgId)} />}
+      >
+        <AwardIcon className="size-3" />
+        Scorecards
+      </DropdownMenuItem>
+    </SectionMenu>
   );
 }
 
@@ -251,14 +204,15 @@ export function EvalsSection({
 
   let content: ReactNode;
   if (benchesQuery.isError) {
-    content = <SidebarEmpty title="Failed to load experiments" testId="evals-error" />;
-  } else if (benchesQuery.isPending) {
     content = (
-      <div className="flex flex-col gap-1 px-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
+      <SidebarEmpty
+        icon={FlaskConicalIcon}
+        title="Failed to load experiments"
+        testId="evals-error"
+      />
     );
+  } else if (benchesQuery.isPending) {
+    content = <SidebarSkeleton rows={2} testId="evals-loading" />;
   } else if (listedItems.length === 0) {
     content = archivedView ? (
       <SidebarEmpty
@@ -286,7 +240,7 @@ export function EvalsSection({
   }
 
   return (
-    <div className="flex flex-col gap-2 pb-1">
+    <SidebarCategory testId="evals-section">
       <SectionSearch
         section="evals"
         value={query}
@@ -294,26 +248,26 @@ export function EvalsSection({
         label="Search experiments"
         testId="evals-search"
       />
-      <div className="flex min-w-0 flex-col gap-0.5" data-testid="evals-benches-section">
-        <SidebarGroupHeader
+      {listedItems.length === 0 ? (
+        content
+      ) : (
+        <SidebarGroup
+          testId="evals-benches-section"
           expanded={benchesExpanded}
           onToggle={toggleBenchesExpanded}
           icon={<FlaskConicalIcon />}
           label="Experiments"
-          count={listedItems.length > 0 ? listedItems.length : undefined}
+          count={listedItems.length}
           toggleTestId="evals-benches-toggle"
-        />
-        {benchesExpanded ? (
-          <div className="flex flex-col gap-2">
-            <div className="flex flex-col gap-0.5">{content}</div>
-          </div>
-        ) : null}
-      </div>
+        >
+          {content}
+        </SidebarGroup>
+      )}
       <EvalThreadsSection
         benches={items}
         activeThreadId={activeThreadId}
         onSelectDone={onSelectDone}
       />
-    </div>
+    </SidebarCategory>
   );
 }

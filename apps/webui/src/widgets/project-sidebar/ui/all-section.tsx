@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { FilterIcon, MessageSquareIcon } from 'lucide-react';
+import { MessageSquareIcon } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
@@ -32,6 +32,7 @@ import { threadDepartments, useActorDepartments } from '../model/department-look
 import { createIssueThreadFilter } from '../model/issue-thread-filter';
 import { useIssueThreadsFilter } from '../model/issue-threads-filter.store';
 import { type RowActivity, threadActivity } from '../model/row-status';
+import { useSectionSearchStore } from '../model/section-search.store';
 import { useOpenThread } from '../model/thread-actions';
 import { useIssueThreadQueryOptions } from '../model/thread-load-scope';
 import { isThreadActive } from '../model/thread-order';
@@ -39,7 +40,9 @@ import { AllKindSection } from './all-kind-section';
 import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
 import { ConversationRow, type ConversationRowOptions } from './conversations-row';
+import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
+import { SidebarNoMatches } from './sidebar-no-matches';
 
 interface AllSectionProps {
   activeThreadId: string | null;
@@ -78,7 +81,8 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
   const unitScopes = useAllSection((state) => state.unitScopes);
   const views = useAllSection((state) => state.views);
-  const query = useAllSection((state) => state.query);
+  const query = useSectionSearchStore((state) => state.queries.threads);
+  const setQuery = useSectionSearchStore((state) => state.setQuery);
   const kindOrder = useAllSection((state) => state.kindOrder);
   const hiddenKinds = useAllSection((state) => state.hiddenKinds);
   const collapsedKinds = useAllSection((state) => state.collapsedKinds);
@@ -252,6 +256,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const resetAll = () => {
     resetFilters();
     resetSections();
+    setQuery('threads', '');
   };
   let content: ReactNode;
   if (loading) {
@@ -280,21 +285,13 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     );
   } else if (view.total + view.archivedTotal === 0) {
     content = (
-      <div className="flex flex-col gap-0.5 px-1">
-        <SidebarEmpty
-          title="Nothing matches"
+      <div className="px-1">
+        <SidebarNoMatches
           hint="Adjust the unit, section, state, or search filters."
-          icon={FilterIcon}
+          onReset={resetAll}
           testId="all-no-match"
+          resetTestId="all-reset"
         />
-        <button
-          type="button"
-          className="rounded-md px-1.5 py-0.5 text-left text-[11px] text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-foreground"
-          data-testid="all-reset"
-          onClick={resetAll}
-        >
-          Reset filters
-        </button>
       </div>
     );
   } else if (archivedView) {
@@ -303,10 +300,10 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     content = view.kindGroups.map((group) => renderKind(group));
   }
   return (
-    <div className="flex flex-col gap-2 pb-1" data-testid="all-section">
+    <SidebarCategory testId="all-section">
       <AllSectionToolbar />
       {content}
-    </div>
+    </SidebarCategory>
   );
 }
 

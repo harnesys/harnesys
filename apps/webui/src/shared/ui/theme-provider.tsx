@@ -16,7 +16,6 @@ import {
   type UiAccent,
   type UiBackground,
   type UiScale,
-  type UiShell,
   type UiSidebarLayout,
   type UiTheme,
 } from '@/shared/lib/appearance';
@@ -38,8 +37,6 @@ interface ThemeProviderState {
   setBackground: (background: UiBackground) => void;
   modalBackdropBlur: boolean;
   setModalBackdropBlur: (enabled: boolean) => void;
-  shellUi: UiShell;
-  setShellUi: (shell: UiShell) => void;
 }
 
 const COLOR_SCHEME_QUERY = '(prefers-color-scheme: dark)';
@@ -132,8 +129,6 @@ export function ThemeProvider({
     (modalBackdropBlur: boolean) => patch({ modalBackdropBlur }),
     [patch],
   );
-  const setShellUi = useCallback((shellUi: UiShell) => patch({ shellUi }), [patch]);
-
   const applyTheme = useCallback(
     (nextTheme: UiTheme) => {
       const root = document.documentElement;
@@ -220,8 +215,6 @@ export function ThemeProvider({
       setBackground,
       modalBackdropBlur: settings.modalBackdropBlur,
       setModalBackdropBlur,
-      shellUi: settings.shellUi,
-      setShellUi,
     }),
     [
       settings.theme,
@@ -230,14 +223,12 @@ export function ThemeProvider({
       settings.sidebarLayout,
       settings.background,
       settings.modalBackdropBlur,
-      settings.shellUi,
       setTheme,
       setScale,
       setAccent,
       setSidebarLayout,
       setBackground,
       setModalBackdropBlur,
-      setShellUi,
     ],
   );
 

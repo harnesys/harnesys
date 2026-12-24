@@ -40,7 +40,7 @@ export type AllView = 'all' | 'active' | 'inactive';
 
 export type ThreadsDisplayMode = 'flat' | 'agent' | 'issue' | 'eval';
 
-export type FoldableThreadKind = 'agents' | 'evals' | 'issues' | 'runs';
+export type FoldableThreadKind = 'agents' | 'evals' | 'issues' | 'runs' | 'workflows';
 
 export interface DisplayOption {
   id: ThreadsDisplayMode;
@@ -67,6 +67,7 @@ export const DISPLAY_OPTIONS_BY_KIND: Record<FoldableThreadKind, readonly Displa
   evals: EVAL_DISPLAY_OPTIONS,
   issues: ISSUE_DISPLAY_OPTIONS,
   runs: AGENT_DISPLAY_OPTIONS,
+  workflows: AGENT_DISPLAY_OPTIONS,
 };
 
 export const DEFAULT_DISPLAY_MODES: Record<FoldableThreadKind, ThreadsDisplayMode> = {
@@ -74,12 +75,19 @@ export const DEFAULT_DISPLAY_MODES: Record<FoldableThreadKind, ThreadsDisplayMod
   evals: 'eval',
   issues: 'issue',
   runs: 'agent',
+  workflows: 'flat',
 };
 
 export type DisplayModes = Record<FoldableThreadKind, ThreadsDisplayMode>;
 
 export function isFoldableThreadKind(kind: AllThreadKind): kind is FoldableThreadKind {
-  return kind === 'agents' || kind === 'evals' || kind === 'issues' || kind === 'runs';
+  return (
+    kind === 'agents' ||
+    kind === 'evals' ||
+    kind === 'issues' ||
+    kind === 'runs' ||
+    kind === 'workflows'
+  );
 }
 
 export function displayModeForKind(
@@ -242,7 +250,7 @@ function buildKindGroups(
 }
 
 function agentThreads(kind: AllThreadKind): boolean {
-  return kind === 'agents' || kind === 'issues' || kind === 'runs';
+  return kind === 'agents' || kind === 'issues' || kind === 'runs' || kind === 'workflows';
 }
 
 function agentFolded(mode: ThreadsDisplayMode, kind: AllThreadKind): boolean {

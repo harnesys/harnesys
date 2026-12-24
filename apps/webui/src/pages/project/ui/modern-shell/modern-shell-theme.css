@@ -1,6 +1,5 @@
-/* New UI shell: global header, tab bar in the header, and rounded panel islands
-   separated by 6px gutters. All rules are scoped to .modern-shell so the classic
-   shell stays untouched. */
+/* Workspace shell: global header, tab bar in the header, and rounded panel
+   islands separated by 6px gutters. */
 
 .modern-shell {
   --modern-gutter: 6px;
