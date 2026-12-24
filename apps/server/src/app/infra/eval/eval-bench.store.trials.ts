@@ -12,6 +12,7 @@ import type {
 } from '../../domain/eval/eval-bench.ts';
 import { assertExperimentPlanCaps } from '../../domain/eval/eval-lab-policy.ts';
 import { assertCanRetryTrial, latestRunOfTrial } from '../../domain/eval/eval-policy.ts';
+import { evalCasePromptText } from '../../domain/eval/eval-suite.ts';
 import { type OrgExecutor, readExecutorFor, writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { evalVerdictNeedsReset, resetEvalVerdict } from './eval-bench.store.bench.ts';
 import {
@@ -195,7 +196,7 @@ async function planTrialRun(
     benchId: context.benchId,
     participantId,
     attempt,
-    prompt: caseItem.prompt,
+    prompt: evalCasePromptText(caseItem),
     createdAt: context.now,
     trialId: trial.id,
     caseId: trial.caseId,

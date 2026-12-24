@@ -79,6 +79,11 @@ export function SuiteCriterionEditor({
               runs command
             </Badge>
           ) : null}
+          {criterion.kind.startsWith('memory_') && criterion.afterTurn.trim().length > 0 ? (
+            <Badge variant="outline" className="text-muted-foreground">
+              after turn {criterion.afterTurn}
+            </Badge>
+          ) : null}
         </button>
         <Button
           type="button"

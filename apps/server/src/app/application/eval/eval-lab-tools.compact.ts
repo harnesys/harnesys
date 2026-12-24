@@ -35,6 +35,8 @@ export const EVAL_LAB_TOOL_MAX_EXPERIMENTS = 20;
 export const EVAL_LAB_TOOL_MAX_DELTAS = 20;
 export const EVAL_LAB_TOOL_MAX_NOTES = 10;
 export const EVAL_LAB_TOOL_MAX_SCORES = 20;
+export const EVAL_LAB_TOOL_MAX_TOOL_CALLS = 40;
+export const EVAL_LAB_TOOL_MAX_MEMORY_NOTES = 20;
 
 export function evalLabDeepLink(orgId: string, benchId: string): string {
   return `/o/${orgId}/evals/${benchId}`;

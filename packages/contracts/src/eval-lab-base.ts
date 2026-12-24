@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { SemanticScopeSchema } from './memory.ts';
 import { WorkspaceRefSchema } from './workspace-ref.ts';
 
 export const EVAL_DEFAULT_CASE_ID = '__default__';
 export const EVAL_OVERALL_SCORE_KEY = '__overall__';
 export const EVAL_MAX_VARIANT_NAME_CHARS = 120;
 export const EVAL_MAX_VARIANT_INSTRUCTIONS_CHARS = 20_000;
+export const EVAL_MAX_PROMPT_CHARS = 20_000;
 export const EVAL_MAX_PATCH_JSON_CHARS = 64_000;
 export const EVAL_MAX_REPEATS = 5;
 export const EVAL_MAX_CASES_PER_SUITE = 25;
@@ -27,6 +29,9 @@ export const EVAL_MAX_TRACE_EVENTS = 200;
 export const EVAL_TRACE_DEFAULT_EVENTS = 100;
 export const EVAL_MAX_DIAGNOSIS_PATCH_CHARS = 16_000;
 export const EVAL_JUDGE_DEFAULT_MIN_SCORE = 0.5;
+export const EVAL_MAX_CASE_TURNS = 20;
+export const EVAL_MAX_MEMORY_KEY_CHARS = 200;
+export const EVAL_MAX_MEMORY_TEXT_CHARS = 4_000;
 
 export const EvalLabIdSchema = z.string().uuid();
 export type EvalVariantId = z.infer<typeof EvalLabIdSchema>;
@@ -167,9 +172,26 @@ const criterionBase = {
   id: EvalCriterionKeySchema,
   weight: z.number().positive().optional(),
   required: z.boolean().optional(),
+  afterTurn: z.number().int().positive().optional(),
 };
 const criterion = <Shape extends z.ZodRawShape>(shape: Shape) =>
   z.object({ ...criterionBase, ...shape }).strict();
+export const EvalMemoryIsolationSchema = z.enum(['shared', 'ephemeral']);
+export type EvalMemoryIsolation = z.infer<typeof EvalMemoryIsolationSchema>;
+export const EvalMemoryKeySchema = z.string().trim().min(1).max(EVAL_MAX_MEMORY_KEY_CHARS);
+const memorySelectorShape = {
+  key: EvalMemoryKeySchema.optional(),
+  textContains: z.string().min(1).max(EVAL_MAX_MEMORY_TEXT_CHARS).optional(),
+  scope: SemanticScopeSchema.optional(),
+};
+const requireMemorySelector = (
+  selector: { key?: string; textContains?: string },
+  ctx: z.RefinementCtx,
+) => {
+  if (selector.key === undefined && selector.textContains === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['key'], message: 'memory_selector_required' });
+  }
+};
 export const EvalCriterionSchema = z.discriminatedUnion('kind', [
   criterion({ kind: z.literal('text_non_empty') }),
   criterion({
@@ -211,6 +233,22 @@ export const EvalCriterionSchema = z.discriminatedUnion('kind', [
     kind: z.literal('judge'),
     rubric: z.string().min(1).max(EVAL_MAX_JUDGE_RATIONALE_CHARS),
     minScore: z.number().min(0).max(1).optional(),
+  }),
+  criterion({
+    kind: z.literal('memory_has'),
+    ...memorySelectorShape,
+    atLeast: z.number().int().positive().optional(),
+  }).superRefine((item, ctx) => requireMemorySelector(item, ctx)),
+  criterion({
+    kind: z.literal('memory_absent'),
+    ...memorySelectorShape,
+  }).superRefine((item, ctx) => requireMemorySelector(item, ctx)),
+  criterion({
+    kind: z.literal('memory_count'),
+    scope: SemanticScopeSchema.optional(),
+    key: EvalMemoryKeySchema.optional(),
+    op: z.enum(['eq', 'gte', 'lte']),
+    value: z.number().int().nonnegative(),
   }),
 ]);
 export type EvalCriterion = z.infer<typeof EvalCriterionSchema>;

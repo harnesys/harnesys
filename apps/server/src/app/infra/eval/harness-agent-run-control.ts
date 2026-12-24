@@ -190,6 +190,9 @@ export function cancelReasonText(reason: EvalCancelReason): string {
   if (reason === 'shutdown') {
     return 'server shutdown';
   }
+  if (reason === 'budget') {
+    return 'eval case budget exceeded';
+  }
   return 'run cancelled by user';
 }
 

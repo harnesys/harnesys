@@ -5,4 +5,5 @@ export * from './eval-lab-core.ts';
 export * from './eval-lab-experiments.ts';
 export * from './eval-lab-http.ts';
 export * from './eval-lab-scorecards.ts';
+export * from './eval-lab-trace.ts';
 export * from './eval-lab-variants.ts';

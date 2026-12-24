@@ -6,6 +6,7 @@ import { Textarea } from '@/shared/ui/textarea';
 import type { EditableSuiteDraft } from '../model/suite-draft-types';
 import { FieldLabel } from './suite-field-label';
 import { SuiteListField } from './suite-list-field';
+import { MEMORY_ISOLATION_HINT, MemoryIsolationSelect } from './suite-memory-isolation-field';
 
 const REPEAT_OPTIONS = Array.from({ length: EVAL_MAX_REPEATS }, (_, index) => {
   const value = String(index + 1);
@@ -23,6 +24,7 @@ export function SuiteBasicsEditor({
   const descriptionId = useId();
   const tagsId = useId();
   const repeatsId = useId();
+  const memoryId = useId();
   return (
     <div className="flex flex-col gap-4" data-testid="suite-basics-editor">
       <div className="grid gap-3 md:grid-cols-[1fr_auto]">
@@ -90,6 +92,18 @@ export function SuiteBasicsEditor({
           Press Enter or comma to add a tag. Tags help filter suites in the library.
         </span>
       </div>
+      <label htmlFor={memoryId} className="flex max-w-sm flex-col gap-1.5 text-sm">
+        <FieldLabel>Memory isolation</FieldLabel>
+        <MemoryIsolationSelect
+          id={memoryId}
+          value={draft.memory}
+          allowInherit={false}
+          onChange={(memory) => onChange({ ...draft, memory })}
+        />
+        <span className="text-muted-foreground text-xs">
+          {MEMORY_ISOLATION_HINT} Cases can override this default.
+        </span>
+      </label>
     </div>
   );
 }

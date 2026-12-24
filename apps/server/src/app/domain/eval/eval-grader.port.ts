@@ -5,6 +5,7 @@ import type {
   EvalRunStatus,
   EvalScoreDraft,
   EvalScoringConfig,
+  SemanticScope,
 } from '@harnesys/contracts';
 import type { EvalArtifactSummary } from './eval-artifact.port.ts';
 
@@ -24,6 +25,23 @@ export interface EvalToolTimelineEntry {
   error: string | null;
 }
 
+export interface EvalMemoryFact {
+  key?: string;
+  text: string;
+  scope: SemanticScope;
+}
+
+export interface EvalMemoryTurnSnapshot {
+  afterTurn: number;
+  facts: readonly EvalMemoryFact[];
+}
+
+export interface EvalMemorySnapshot {
+  capturedAt: string;
+  facts: readonly EvalMemoryFact[];
+  turnSnapshots?: readonly EvalMemoryTurnSnapshot[];
+}
+
 export interface EvalGradeContext {
   orgId: string;
   benchId: string;
@@ -35,11 +53,14 @@ export interface EvalGradeContext {
   run: EvalGradeRunState;
   artifacts: EvalArtifactSummary;
   workspaceDir: string | null;
+  memorySnapshot?: EvalMemorySnapshot | null;
 }
 
 export interface EvalGradeRequest extends EvalGradeContext {
   scoring: EvalScoringConfig;
   timeline: readonly EvalToolTimelineEntry[];
+  /** Sanitized non-memory agent-visible context blocks for judge grounding. */
+  agentContext?: readonly string[];
 }
 
 export abstract class EvalGraderPort {

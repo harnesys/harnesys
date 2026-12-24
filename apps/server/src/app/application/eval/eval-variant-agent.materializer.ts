@@ -8,6 +8,7 @@ import { assertEvalVariantSnapshotValid } from '../../domain/eval/eval-lab-polic
 import { assertVariantSnapshotHash } from '../../domain/eval/eval-variant.ts';
 import { departAgentActor } from '../actors/agent-actor-sync.ts';
 import { EvalThreadLifecycleService } from './eval-thread-lifecycle.service.ts';
+import { loadSourceAgent } from './eval-variant.helpers.ts';
 
 export interface MaterializeEvalVariantAgentInput {
   orgId: string;
@@ -21,6 +22,12 @@ export interface MaterializeEvalVariantAgentInput {
 export interface MaterializedEvalVariantAgent {
   agentId: string;
   agent: AgentRecord;
+}
+
+export interface MaterializeEvalEphemeralAgentInput {
+  orgId: string;
+  sourceAgentId: string;
+  trialId: string;
 }
 
 @Injectable()
@@ -70,6 +77,40 @@ export class EvalVariantAgentMaterializer {
         },
       },
       hooks: structuredClone(snapshot.hooks),
+      createdAt: now,
+      updatedAt: now,
+    };
+    const persisted = await this.agents.insert(agent);
+    this.overlay.register(input.orgId, persisted);
+    return { agentId, agent: persisted };
+  }
+
+  /**
+   * Copies a living source agent into a per-run ephemeral agent. The copy gets
+   * a unique name so memory scoped by agent name starts empty, while keeping
+   * the source's config, instructions, model and tools.
+   */
+  async materializeEphemeralAgent(
+    input: MaterializeEvalEphemeralAgentInput,
+  ): Promise<MaterializedEvalVariantAgent> {
+    const source = await loadSourceAgent(this.agents, input.orgId, input.sourceAgentId);
+    const now = new Date().toISOString();
+    const agentId = crypto.randomUUID();
+    const agent: AgentRecord = {
+      ...structuredClone(source),
+      id: agentId,
+      orgId: input.orgId,
+      name: ephemeralAgentName(source.name, source.id, agentId),
+      departmentId: null,
+      ownerActorId: null,
+      config: {
+        ...structuredClone(source.config),
+        __evalLab: {
+          ephemeral: true,
+          sourceAgentId: source.id,
+          trialId: input.trialId,
+        },
+      },
       createdAt: now,
       updatedAt: now,
     };

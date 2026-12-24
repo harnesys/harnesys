@@ -114,6 +114,7 @@ export async function getTrialTraceOp(
       trialId,
       fromSeq: 0,
       limit: maxEvents,
+      omitReasoningDeltas: true,
     }),
     ctx.getReportUseCase.execute({ orgId: scope.orgId, benchId }),
   ]);

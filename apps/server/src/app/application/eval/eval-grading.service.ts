@@ -28,7 +28,10 @@ import {
   artifactPatchOf,
   collectedManifestFromArtifacts,
   initialManifestForWorkspace,
+  isGradeableEvalRun,
   isJudgeUnavailableError,
+  loadEvalRunAgentContext,
+  loadEvalRunMemorySnapshot,
   loadEvalRunTimeline,
 } from './eval-grading.helpers.ts';
 import { resolveBenchCase, toEvalScoreView } from './eval-score.helpers.ts';
@@ -108,6 +111,7 @@ export class EvalGradingService implements EvalGraderPort {
         run: request.run,
         artifacts: request.artifacts,
         workspaceDir: request.workspaceDir,
+        memorySnapshot: request.memorySnapshot ?? null,
       };
       drafts.push(...(await this.checker.check(context)));
     }
@@ -125,6 +129,7 @@ export class EvalGradingService implements EvalGraderPort {
           finalText: request.run.finalText,
           artifactPatch: artifactPatchOf(request.artifacts.collected),
           timeline: request.timeline,
+          ...(request.agentContext === undefined ? {} : { agentContext: request.agentContext }),
         });
         if (judged.length === 0) {
           drafts.push(...judgeCriteria.map(pendingJudgeDraft));
@@ -166,7 +171,7 @@ export class EvalGradingService implements EvalGraderPort {
     if (hasAutoGradeScores(existing, run.id)) {
       return skippedResult(input, run.id, 'auto_scores_exist');
     }
-    if (run.status !== 'completed') {
+    if (!isGradeableEvalRun(run)) {
       return skippedResult(input, run.id, 'run_not_completed');
     }
     const resolvedCase = resolveBenchCase(aggregate.bench, trial.caseId);
@@ -182,6 +187,18 @@ export class EvalGradingService implements EvalGraderPort {
     }
     const artifacts = await this.resolveArtifacts(input, run.id, resolvedCase.workspace);
     const timeline = await loadEvalRunTimeline(this.repository, input.orgId, input.benchId, run.id);
+    const memorySnapshot = await loadEvalRunMemorySnapshot(
+      this.repository,
+      input.orgId,
+      input.benchId,
+      run.id,
+    );
+    const agentContext = await loadEvalRunAgentContext(
+      this.repository,
+      input.orgId,
+      input.benchId,
+      run.id,
+    );
     const request: EvalGradeRequest = {
       orgId: input.orgId,
       benchId: input.benchId,
@@ -199,7 +216,9 @@ export class EvalGradingService implements EvalGraderPort {
       },
       artifacts,
       workspaceDir: input.workspaceDir ?? null,
+      memorySnapshot,
       timeline,
+      agentContext,
     };
     const results = await this.grade(request);
     const drafts: EvalScoreDraft[] = [];

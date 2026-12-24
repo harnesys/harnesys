@@ -1,4 +1,9 @@
-import type { EvalCase, EvalCriterion, EvalSuiteDefinition } from '@harnesys/contracts';
+import {
+  type EvalCase,
+  type EvalCriterion,
+  type EvalSuiteDefinition,
+  resolveEvalCaseTurns,
+} from '@harnesys/contracts';
 import {
   AlertTriangleIcon,
   BotIcon,
@@ -50,6 +55,29 @@ function limitsSummary(criterion: Extract<EvalCriterion, { kind: 'limits' }>): s
   return `limits: ${parts.join(', ') || 'none set'}`;
 }
 
+function memorySelectorSummary(criterion: {
+  key?: string;
+  textContains?: string;
+  scope?: string;
+}): string {
+  const parts: string[] = [];
+  if (criterion.scope) {
+    parts.push(criterion.scope);
+  }
+  if (criterion.key) {
+    parts.push(`key ${criterion.key}`);
+  }
+  if (criterion.textContains) {
+    const text = criterion.textContains;
+    parts.push(`text "${text.slice(0, 60)}${text.length > 60 ? '…' : ''}"`);
+  }
+  return parts.join(' · ') || 'any memory';
+}
+
+function afterTurnSummary(afterTurn: number | undefined): string {
+  return afterTurn === undefined ? '' : ` after turn ${afterTurn}`;
+}
+
 export function criterionSummary(criterion: EvalCriterion): string {
   switch (criterion.kind) {
     case 'text_non_empty':
@@ -76,6 +104,12 @@ export function criterionSummary(criterion: EvalCriterion): string {
       return limitsSummary(criterion);
     case 'judge':
       return `judge: ${criterion.rubric.slice(0, 80)}${criterion.rubric.length > 80 ? '…' : ''}`;
+    case 'memory_has':
+      return `memory has ${memorySelectorSummary(criterion)}${criterion.atLeast === undefined ? '' : ` (at least ${criterion.atLeast})`}${afterTurnSummary(criterion.afterTurn)}`;
+    case 'memory_absent':
+      return `memory lacks ${memorySelectorSummary(criterion)}${afterTurnSummary(criterion.afterTurn)}`;
+    case 'memory_count':
+      return `memory count ${criterion.scope ? `${criterion.scope} ` : ''}${criterion.key ? `key ${criterion.key} ` : ''}${criterion.op} ${criterion.value}${afterTurnSummary(criterion.afterTurn)}`;
     default:
       return 'criterion';
   }
@@ -284,6 +318,11 @@ export function EvalLabSuitePreview({
           {definition.tags.length > 0 ? (
             <RequirementGroup asTags icon={TagIcon} label="Tags" values={definition.tags} />
           ) : null}
+          {definition.memory ? (
+            <Badge variant="outline" className="text-muted-foreground">
+              memory: {definition.memory}
+            </Badge>
+          ) : null}
         </div>
         {hasRequirements ? (
           <div className="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -334,10 +373,33 @@ export function EvalLabSuitePreview({
                     ) : null}
                     {workspaceLabel(item)}
                   </span>
+                  {item.memory ? (
+                    <span className="text-[11px] text-muted-foreground/70">
+                      memory: {item.memory}
+                    </span>
+                  ) : null}
                 </div>
-                <p className="line-clamp-3 whitespace-pre-wrap text-foreground/75 text-xs leading-relaxed">
-                  {item.prompt}
-                </p>
+                {item.turns !== undefined ? (
+                  <ol className="flex flex-col gap-1">
+                    {resolveEvalCaseTurns(item).map((turn, turnIndex) => (
+                      <li
+                        key={`${turnIndex}-${turn.text.slice(0, 16)}`}
+                        className="flex gap-2 text-xs leading-relaxed"
+                      >
+                        <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70 uppercase">
+                          turn {turnIndex + 1} · {turn.role}
+                        </span>
+                        <span className="line-clamp-3 whitespace-pre-wrap text-foreground/75">
+                          {turn.text}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <p className="line-clamp-3 whitespace-pre-wrap text-foreground/75 text-xs leading-relaxed">
+                    {resolveEvalCaseTurns(item)[0]?.text ?? ''}
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-1.5">
                   {item.criteria.length === 0 ? (
                     <span className="text-muted-foreground text-xs">No checks</span>

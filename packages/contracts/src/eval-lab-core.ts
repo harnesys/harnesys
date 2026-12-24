@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { EVAL_MAX_PROMPT_CHARS } from './eval-bench.ts';
 import {
+  EVAL_MAX_CASE_TURNS,
   EVAL_MAX_CASES_PER_SUITE,
   EVAL_MAX_CRITERIA_PER_CASE,
   EVAL_MAX_JUDGE_RATIONALE_CHARS,
+  EVAL_MAX_PROMPT_CHARS,
   EvalCaseIdSchema,
   EvalCaseLimitsSchema,
   EvalCaseWorkspaceSchema,
@@ -13,6 +14,7 @@ import {
   EvalJsonValueSchema,
   EvalLabIdSchema,
   EvalLabTimestampSchema,
+  EvalMemoryIsolationSchema,
   EvalPresetKeySchema,
   EvalRepeatCountSchema,
   EvalScoringConfigSchema,
@@ -20,33 +22,73 @@ import {
   EvalTagsSchema,
 } from './eval-lab-base.ts';
 
+interface EvalCaseShapeForValidation {
+  prompt?: string;
+  turns?: readonly { role: string; text: string }[];
+  criteria: readonly { id: string }[];
+}
+
+function addCaseShapeIssues(item: EvalCaseShapeForValidation, ctx: z.RefinementCtx): void {
+  if ((item.prompt === undefined) === (item.turns === undefined)) {
+    ctx.addIssue({ code: 'custom', path: ['prompt'], message: 'prompt_or_turns_required' });
+  }
+  if (item.turns !== undefined) {
+    const totalChars = item.turns.reduce((total, turn) => total + turn.text.length, 0);
+    if (totalChars > EVAL_MAX_PROMPT_CHARS) {
+      ctx.addIssue({ code: 'custom', path: ['turns'], message: 'turns_too_long' });
+    }
+    if (!item.turns.some((turn) => turn.role === 'user')) {
+      ctx.addIssue({ code: 'custom', path: ['turns'], message: 'user_turn_required' });
+    }
+  }
+  const ids = new Set<string>();
+  item.criteria.forEach((entry, index) => {
+    if (ids.has(entry.id)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['criteria', index, 'id'],
+        message: 'duplicate_criterion_id',
+      });
+    }
+    ids.add(entry.id);
+  });
+}
+
+export const EvalTurnRoleSchema = z.literal('user');
+export type EvalTurnRole = z.infer<typeof EvalTurnRoleSchema>;
+export const EvalTurnSchema = z
+  .object({
+    role: EvalTurnRoleSchema,
+    text: z.string().min(1).max(EVAL_MAX_PROMPT_CHARS),
+  })
+  .strict();
+export type EvalTurn = z.infer<typeof EvalTurnSchema>;
+export const EvalTurnsSchema = z.array(EvalTurnSchema).min(1).max(EVAL_MAX_CASE_TURNS);
+
 export const EvalCaseSchema = z.lazy(() =>
   z
     .object({
       id: EvalCaseIdSchema,
       title: z.string().trim().min(1).max(200),
-      prompt: z.string().min(1).max(EVAL_MAX_PROMPT_CHARS),
+      prompt: z.string().min(1).max(EVAL_MAX_PROMPT_CHARS).optional(),
+      turns: EvalTurnsSchema.optional(),
       workspace: EvalCaseWorkspaceSchema,
       limits: EvalCaseLimitsSchema.optional(),
+      memory: EvalMemoryIsolationSchema.optional(),
       criteria: z.array(EvalCriterionSchema).max(EVAL_MAX_CRITERIA_PER_CASE),
       tags: EvalTagsSchema,
     })
     .strict()
-    .superRefine((item, ctx) => {
-      const ids = new Set<string>();
-      for (const [index, entry] of item.criteria.entries()) {
-        if (ids.has(entry.id)) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['criteria', index, 'id'],
-            message: 'duplicate_criterion_id',
-          });
-        }
-        ids.add(entry.id);
-      }
-    }),
+    .superRefine(addCaseShapeIssues),
 );
 export type EvalCase = z.infer<typeof EvalCaseSchema>;
+
+export function resolveEvalCaseTurns(item: Pick<EvalCase, 'prompt' | 'turns'>): EvalTurn[] {
+  if (item.turns !== undefined) {
+    return item.turns;
+  }
+  return item.prompt === undefined ? [] : [{ role: 'user', text: item.prompt }];
+}
 
 export const EvalSuiteRequirementsSchema = z
   .object({
@@ -66,6 +108,7 @@ export const EvalSuiteDefinitionSchema = z
     defaultRepeats: EvalRepeatCountSchema,
     scoring: EvalScoringConfigSchema,
     requirements: EvalSuiteRequirementsSchema,
+    memory: EvalMemoryIsolationSchema.optional(),
     cases: z.array(EvalCaseSchema).min(1).max(EVAL_MAX_CASES_PER_SUITE),
   })
   .strict()

@@ -1,9 +1,13 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
-import { EVAL_DEFAULT_CASE_ID, type EvalCaseWorkspace } from '@harnesys/contracts';
+import {
+  EVAL_DEFAULT_CASE_ID,
+  type EvalCaseWorkspace,
+  resolveEvalCaseTurns,
+} from '@harnesys/contracts';
 import type { EvalArtifactManifest } from '../../domain/eval/eval-artifact.port.ts';
 import { EvalArtifactCollectorPort } from '../../domain/eval/eval-artifact.port.ts';
 import { EvalArtifactRepositoryPort } from '../../domain/eval/eval-artifact-repository.port.ts';
-import type { EvalTerminalRunStatus } from '../../domain/eval/eval-events.ts';
+import type { EvalRunError, EvalTerminalRunStatus } from '../../domain/eval/eval-events.ts';
 import { EvalRepositoryPort } from '../../domain/eval/eval-repository.port.ts';
 import {
   resolveEffectiveSuiteCases,
@@ -13,6 +17,7 @@ import {
   type EvalWorkspaceHandle,
   EvalWorkspacePort,
 } from '../../domain/eval/eval-workspace.port.ts';
+import { isGradeableEvalRun } from './eval-grading.helpers.ts';
 import { EvalGradingService } from './eval-grading.service.ts';
 import type { EvalExperimentRunStartRequest } from './eval-snapshot.ts';
 
@@ -21,6 +26,7 @@ export interface FinishEvalRunLifecycleInput {
   runId: string;
   status: EvalTerminalRunStatus;
   finalText: string | null;
+  error?: EvalRunError | null;
 }
 
 interface EvalRunLifecycleContext {
@@ -98,7 +104,14 @@ export class EvalTrialLifecycleService {
       } catch (error) {
         this.warn(context.orgId, input.runId, error, 'eval trial artifact collection failed');
       }
-      if (input.status === 'completed' && context.trialId !== null) {
+      if (
+        isGradeableEvalRun({
+          status: input.status,
+          finalText: input.finalText,
+          error: input.error ?? null,
+        }) &&
+        context.trialId !== null
+      ) {
         try {
           await this.grading.gradeTrial({
             orgId: context.orgId,
@@ -148,11 +161,13 @@ export class EvalTrialLifecycleService {
       this.warn(request.orgId, request.runId, error, 'eval workspace prepare failed');
       return { ...request, caseId };
     }
+    const limits = caseDefinition?.limits ?? request.limits;
+    const turns = caseDefinition === null ? request.turns : resolveEvalCaseTurns(caseDefinition);
     const deadlineMs =
       aggregate.bench.deadlineAt === null ? null : Date.parse(aggregate.bench.deadlineAt);
     const remainingMs =
       deadlineMs !== null && Number.isFinite(deadlineMs) ? deadlineMs - Date.now() : null;
-    const timeoutMs = resolveEvalCaseTimeoutMs(caseDefinition?.limits, remainingMs);
+    const timeoutMs = resolveEvalCaseTimeoutMs(limits, remainingMs);
     this.contexts.set(key, {
       orgId: request.orgId,
       benchId: request.benchId,
@@ -168,6 +183,8 @@ export class EvalTrialLifecycleService {
       caseId,
       workspaceDir: handle.cwd,
       timeoutMs,
+      ...(turns === undefined ? {} : { turns }),
+      ...(limits === undefined ? {} : { limits }),
     };
   }
 

@@ -1,4 +1,4 @@
-import { EVAL_DEFAULT_CASE_ID } from '@harnesys/contracts';
+import { EVAL_DEFAULT_CASE_ID, resolveEvalCaseTurns } from '@harnesys/contracts';
 import type {
   CancelEvalQueuedRunsFilter,
   DispatchedEvalRun,
@@ -102,6 +102,7 @@ async function dispatchQueuedRunWithin(
     runId: candidate.id,
     trialId: candidate.trialId,
     prompt: candidate.prompt,
+    turns: pinnedCase?.turns ?? resolveEvalCaseTurns({ prompt: candidate.prompt }),
     caseId: candidate.caseId,
     repeatIndex: candidate.repeatIndex,
     workspace: pinnedCase?.workspace ?? { kind: 'none' },

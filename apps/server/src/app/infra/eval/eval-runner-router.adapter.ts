@@ -16,6 +16,7 @@ import type {
 import { EvalRunnerPort } from '../../domain/eval/eval-runner.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
+import { wrapMaterializedAgentHandle } from './eval-materialized-agent-handle.ts';
 import {
   type ExternalCliDriver,
   type ExternalCliHandle,
@@ -94,12 +95,45 @@ export class EvalRunnerRouter extends EvalRunnerPort {
 
   async start(request: EvalRunnerStartRequest): Promise<EvalRunnerHandle> {
     if (request.target.kind === 'agent') {
+      if (request.memory === 'ephemeral') {
+        return await this.startEphemeralAgent(request, request.target.agentId);
+      }
       return await this.agentRunner.start(request);
     }
+    // Variant targets already materialize a fresh ephemeral agent per run;
+    // external runners keep their own isolated pane and do not use living-agent
+    // memory, so the ephemeral policy is already satisfied / a no-op for them.
     if (request.target.kind === 'variant') {
       return await this.startVariant(request, request.target.variantId);
     }
     return await this.startExternal(request, request.target.runnerId);
+  }
+
+  private async startEphemeralAgent(
+    request: EvalRunnerStartRequest,
+    sourceAgentId: string,
+  ): Promise<EvalRunnerHandle> {
+    const trialId = request.trialId ?? request.runId;
+    const materialized = await this.materializer.materializeEphemeralAgent({
+      orgId: request.orgId,
+      sourceAgentId,
+      trialId,
+    });
+    const agentRequest: EvalRunnerStartRequest = {
+      ...request,
+      target: { kind: 'agent', agentId: materialized.agentId },
+      trialId,
+    };
+    let handle: EvalRunnerHandle;
+    try {
+      handle = await this.agentRunner.start(agentRequest);
+    } catch (error) {
+      await this.cleanupVariantAgent(request.orgId, materialized.agentId);
+      throw error;
+    }
+    return wrapMaterializedAgentHandle(request.orgId, materialized.agentId, handle, (orgId, id) =>
+      this.cleanupVariantAgent(orgId, id),
+    );
   }
 
   private async startVariant(
@@ -133,45 +167,9 @@ export class EvalRunnerRouter extends EvalRunnerPort {
       await this.cleanupVariantAgent(request.orgId, materialized.agentId);
       throw error;
     }
-    return this.wrapVariantHandle(request.orgId, materialized.agentId, handle);
-  }
-
-  private wrapVariantHandle(
-    orgId: string,
-    agentId: string,
-    handle: EvalRunnerHandle,
-  ): EvalRunnerHandle {
-    let cleaned: Promise<void> | null = null;
-    const cleanup = (): Promise<void> => {
-      if (cleaned === null) {
-        cleaned = this.cleanupVariantAgent(orgId, agentId);
-      }
-      return cleaned;
-    };
-    return {
-      events: this.wrapVariantEvents(handle, cleanup),
-      linkage: handle.linkage,
-      cancel: async (reason: EvalCancelReason): Promise<void> => {
-        try {
-          await handle.cancel(reason);
-        } finally {
-          await cleanup();
-        }
-      },
-    };
-  }
-
-  private async *wrapVariantEvents(
-    handle: EvalRunnerHandle,
-    cleanup: () => Promise<void>,
-  ): AsyncGenerator<EvalStreamEvent> {
-    try {
-      for await (const event of handle.events) {
-        yield event;
-      }
-    } finally {
-      await cleanup();
-    }
+    return wrapMaterializedAgentHandle(request.orgId, materialized.agentId, handle, (orgId, id) =>
+      this.cleanupVariantAgent(orgId, id),
+    );
   }
 
   private async cleanupVariantAgent(orgId: string, agentId: string): Promise<void> {

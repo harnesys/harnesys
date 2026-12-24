@@ -12,17 +12,34 @@ export type EditableCriterionKind =
   | 'file_changed'
   | 'command'
   | 'limits'
-  | 'judge';
+  | 'judge'
+  | 'memory_has'
+  | 'memory_absent'
+  | 'memory_count';
 
 export type EditableWorkspaceKind = 'none' | 'fixture' | 'workspaceRef';
 
 export type EditablePassRule = 'all_required' | 'weighted_threshold';
+
+export type EditablePromptMode = 'single' | 'turns';
+
+export type EditableMemoryIsolation = '' | 'shared' | 'ephemeral';
+
+export type EditableMemoryScope = '' | 'session' | 'long';
+
+export type EditableMemoryCountOp = 'eq' | 'gte' | 'lte';
 
 export interface EditableFixtureFile {
   key: string;
   path: string;
   content: string;
   executable: boolean;
+}
+
+export interface EditableTurn {
+  key: string;
+  role: 'user';
+  text: string;
 }
 
 export interface EditableCaseLimits {
@@ -37,6 +54,7 @@ export interface EditableCriterion {
   kind: EditableCriterionKind;
   weight: string;
   required: boolean;
+  afterTurn: string;
   value: string;
   caseSensitive: boolean;
   trim: boolean;
@@ -54,13 +72,22 @@ export interface EditableCriterion {
   maxCostUsd: string;
   rubric: string;
   minScore: string;
+  memoryKey: string;
+  memoryTextContains: string;
+  memoryScope: EditableMemoryScope;
+  memoryAtLeast: string;
+  memoryOp: EditableMemoryCountOp;
+  memoryCountValue: string;
 }
 
 export interface EditableCase {
   key: string;
   id: string;
   title: string;
+  promptMode: EditablePromptMode;
   prompt: string;
+  turns: EditableTurn[];
+  memory: EditableMemoryIsolation;
   workspaceKind: EditableWorkspaceKind;
   fixtureFiles: EditableFixtureFile[];
   workspaceRefJson: string;
@@ -89,6 +116,7 @@ export interface EditableSuiteDraft {
   description: string;
   tags: string;
   defaultRepeats: string;
+  memory: EditableMemoryIsolation;
   scoring: EditableScoring;
   requirements: EditableRequirements;
   cases: EditableCase[];

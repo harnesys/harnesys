@@ -13,6 +13,12 @@ export interface EvalJudgeInput {
   finalText: string | null;
   artifactPatch: string | null;
   timeline: readonly EvalToolTimelineEntry[];
+  /**
+   * Sanitized, non-secret blocks of agent-visible context that the tested agent saw
+   * during the run (for example team/profile/system context). Must exclude memory facts.
+   * Judge references them as context:1, context:2, ...
+   */
+  agentContext?: readonly string[];
 }
 
 export abstract class EvalJudgePort {

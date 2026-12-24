@@ -137,7 +137,7 @@ export const EVAL_LAB_TOOL_DESCRIPTIONS = [
   {
     name: 'eval_get_trial_trace',
     description:
-      'Inspect one Lab trial: compact scores per criterion with rationale, failure diagnosis taxonomy and hints, finalText (bounded) and a bounded normalized event timeline (maxEvents 20-100). No raw transcripts or tool inputs/outputs.',
+      'Inspect one Lab trial: compact scores per criterion with rationale, failure diagnosis taxonomy and hints, finalText (bounded), a bounded normalized event timeline without reasoning tokens (maxEvents 20-100), compact toolCalls (name, sanitized args, result/ok/error) and injected memoryNotes (memory-semantic/memory-pin facts per snapshot). No raw transcripts; args/results are sanitized and bounded.',
   },
   {
     name: 'eval_grade_trial',

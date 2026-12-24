@@ -22,6 +22,7 @@ import {
   EvalTrialScoreSummarySchema,
   EvalTrialViewSchema,
 } from './eval-lab-experiments.ts';
+import { EvalTrialMemoryNoteSchema, EvalTrialToolCallSchema } from './eval-lab-trace.ts';
 import {
   EvalExperimentBudgetSchema,
   EvalExperimentOptionsSchema,
@@ -287,6 +288,8 @@ export const EvalTrialTraceSchema = z.lazy(() =>
       scores: EvalTrialScoreSummarySchema,
       diagnosis: EvalTrialDiagnosisSchema,
       events: z.array(EvalEventFrameSchema),
+      toolCalls: z.array(EvalTrialToolCallSchema).default([]),
+      memoryNotes: z.array(EvalTrialMemoryNoteSchema).default([]),
       artifacts: z.array(EvalTrialArtifactViewSchema),
       pagination: EvalTrialTracePageSchema,
     })

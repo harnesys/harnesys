@@ -1,9 +1,14 @@
-import { EVAL_MAX_JUDGE_RATIONALE_CHARS } from '@harnesys/contracts';
+import {
+  EVAL_MAX_JUDGE_RATIONALE_CHARS,
+  EVAL_MAX_MEMORY_KEY_CHARS,
+  EVAL_MAX_MEMORY_TEXT_CHARS,
+} from '@harnesys/contracts';
 import { useId } from 'react';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Input } from '@/shared/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { Textarea } from '@/shared/ui/textarea';
-import type { EditableCriterion } from '../model/suite-draft-types';
+import type { EditableCriterion, EditableMemoryScope } from '../model/suite-draft-types';
 import { CommandCriterionFields } from './suite-command-criterion-fields';
 
 function FieldLabel({ children }: { children: string }) {
@@ -272,6 +277,157 @@ function JudgeCriterionFields({
   );
 }
 
+const MEMORY_SCOPE_OPTIONS: Array<{ value: EditableMemoryScope; label: string }> = [
+  { value: '', label: 'Any scope' },
+  { value: 'session', label: 'Session' },
+  { value: 'long', label: 'Long-term' },
+];
+
+const MEMORY_COUNT_OP_OPTIONS: Array<{ value: 'eq' | 'gte' | 'lte'; label: string }> = [
+  { value: 'eq', label: 'Equals (=)' },
+  { value: 'gte', label: 'At least (≥)' },
+  { value: 'lte', label: 'At most (≤)' },
+];
+
+function MemoryCriterionFields({
+  criterion,
+  onPatch,
+}: {
+  criterion: EditableCriterion;
+  onPatch: (patch: Partial<EditableCriterion>) => void;
+}) {
+  const baseId = useId();
+  const isCount = criterion.kind === 'memory_count';
+  const isHas = criterion.kind === 'memory_has';
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-muted-foreground text-xs">
+        {isCount
+          ? 'Counts stored memories matching the optional scope and key, then compares the count.'
+          : 'Matches stored memories by key, text substring, or both. Provide at least one selector.'}
+      </p>
+      <div className="grid gap-3 md:grid-cols-2">
+        {!isCount ? (
+          <label htmlFor={`${baseId}-text`} className="flex flex-col gap-1.5 text-sm">
+            <FieldLabel>Text contains</FieldLabel>
+            <Input
+              id={`${baseId}-text`}
+              value={criterion.memoryTextContains}
+              onChange={(event) => onPatch({ memoryTextContains: event.target.value })}
+              placeholder="Substring in memory text"
+              maxLength={EVAL_MAX_MEMORY_TEXT_CHARS}
+            />
+          </label>
+        ) : null}
+        <label htmlFor={`${baseId}-key`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>{isCount ? 'Memory key (optional)' : 'Memory key'}</FieldLabel>
+          <Input
+            id={`${baseId}-key`}
+            value={criterion.memoryKey}
+            onChange={(event) => onPatch({ memoryKey: event.target.value })}
+            placeholder="project-convention"
+            className="font-mono text-xs"
+            maxLength={EVAL_MAX_MEMORY_KEY_CHARS}
+          />
+        </label>
+        <label htmlFor={`${baseId}-scope`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>Scope</FieldLabel>
+          <Select
+            items={MEMORY_SCOPE_OPTIONS}
+            value={criterion.memoryScope}
+            onValueChange={(value) => {
+              if (value === '' || value === 'session' || value === 'long') {
+                onPatch({ memoryScope: value });
+              }
+            }}
+          >
+            <SelectTrigger id={`${baseId}-scope`} className="w-full" aria-label="Memory scope">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent align="start">
+              {MEMORY_SCOPE_OPTIONS.map((option) => (
+                <SelectItem key={option.value || 'any'} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </label>
+        {isHas ? (
+          <label htmlFor={`${baseId}-at-least`} className="flex flex-col gap-1.5 text-sm">
+            <FieldLabel>At least (optional)</FieldLabel>
+            <Input
+              id={`${baseId}-at-least`}
+              type="number"
+              min={1}
+              value={criterion.memoryAtLeast}
+              onChange={(event) => onPatch({ memoryAtLeast: event.target.value })}
+              placeholder="1"
+            />
+          </label>
+        ) : null}
+        {isCount ? (
+          <>
+            <label htmlFor={`${baseId}-op`} className="flex flex-col gap-1.5 text-sm">
+              <FieldLabel>Comparison</FieldLabel>
+              <Select
+                items={MEMORY_COUNT_OP_OPTIONS}
+                value={criterion.memoryOp}
+                onValueChange={(value) => {
+                  if (value === 'eq' || value === 'gte' || value === 'lte') {
+                    onPatch({ memoryOp: value });
+                  }
+                }}
+              >
+                <SelectTrigger
+                  id={`${baseId}-op`}
+                  className="w-full"
+                  aria-label="Memory count comparison"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  {MEMORY_COUNT_OP_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </label>
+            <label htmlFor={`${baseId}-count`} className="flex flex-col gap-1.5 text-sm">
+              <FieldLabel>Count value</FieldLabel>
+              <Input
+                id={`${baseId}-count`}
+                type="number"
+                min={0}
+                value={criterion.memoryCountValue}
+                onChange={(event) => onPatch({ memoryCountValue: event.target.value })}
+                placeholder="1"
+              />
+            </label>
+          </>
+        ) : null}
+        <label htmlFor={`${baseId}-after-turn`} className="flex flex-col gap-1.5 text-sm">
+          <FieldLabel>After turn (optional)</FieldLabel>
+          <Input
+            id={`${baseId}-after-turn`}
+            type="number"
+            min={1}
+            value={criterion.afterTurn}
+            onChange={(event) => onPatch({ afterTurn: event.target.value })}
+            placeholder="Final turn"
+          />
+          <span className="text-muted-foreground text-xs">
+            Evaluate this memory check after a specific 1-based user turn. Leave empty for the final
+            turn.
+          </span>
+        </label>
+      </div>
+    </div>
+  );
+}
+
 export function CriterionSpecificFields({
   criterion,
   onPatch,
@@ -320,6 +476,13 @@ export function CriterionSpecificFields({
   }
   if (criterion.kind === 'limits') {
     return <LimitsCriterionFields criterion={criterion} onPatch={onPatch} />;
+  }
+  if (
+    criterion.kind === 'memory_has' ||
+    criterion.kind === 'memory_absent' ||
+    criterion.kind === 'memory_count'
+  ) {
+    return <MemoryCriterionFields criterion={criterion} onPatch={onPatch} />;
   }
   return <JudgeCriterionFields criterion={criterion} onPatch={onPatch} />;
 }

@@ -11,6 +11,7 @@ import type {
   EvalParticipantTarget,
   EvalPinnedSuite,
   EvalRun,
+  EvalTurn,
   EvalVerdictOutcome,
 } from '@harnesys/contracts';
 
@@ -114,7 +115,8 @@ export interface EvalTrialRecord {
 
 export interface EvalExperimentPlanCase {
   id: string;
-  prompt: string;
+  prompt?: string;
+  turns?: EvalTurn[];
 }
 
 export interface CreateEvalExperimentPlanInput {
@@ -138,6 +140,7 @@ export interface DispatchedEvalRun {
   runId: string;
   trialId: string;
   prompt: string;
+  turns: EvalTurn[];
   caseId: string;
   repeatIndex: number;
   workspace: EvalCaseWorkspace;

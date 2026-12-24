@@ -26,6 +26,12 @@ export interface AgentRunStreamArgs {
   linkage: LinkageChannel;
   streamRunEvents: StreamRunEventsUseCase;
   executor: LocalExecutorPort;
+  /**
+   * Shared set of thread run ids already consumed by this trial. Multi-turn
+   * trials reuse one thread, so later turns must not rediscover earlier turns'
+   * top-level user runs.
+   */
+  seenRunIds?: Set<string>;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -207,8 +213,10 @@ async function resolveNextRun(args: AgentRunStreamArgs, state: StreamState): Pro
 export async function* streamAgentRunEvents(
   args: AgentRunStreamArgs,
 ): AsyncGenerator<EvalStreamEvent> {
+  const seen = args.seenRunIds ?? new Set<string>();
+  seen.add(args.initialRunId);
   const state: StreamState = {
-    seen: new Set<string>([args.initialRunId]),
+    seen,
     queue: [args.initialRunId],
     lastCompleted: null,
   };

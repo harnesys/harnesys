@@ -1,6 +1,6 @@
 import type { EditableCase, EditableCriterion, EditableSuiteDraft } from './suite-draft-types';
 
-const STORAGE_VERSION = 1;
+const STORAGE_VERSION = 2;
 
 interface StoredDraftEnvelope {
   version: number;
@@ -32,6 +32,7 @@ function isCriterion(value: unknown): value is EditableCriterion {
     Array.isArray(value.argv) &&
     isStringRecord(value, [
       'weight',
+      'afterTurn',
       'value',
       'path',
       'sha256',
@@ -46,10 +47,25 @@ function isCriterion(value: unknown): value is EditableCriterion {
       'maxCostUsd',
       'rubric',
       'minScore',
+      'memoryKey',
+      'memoryTextContains',
+      'memoryScope',
+      'memoryAtLeast',
+      'memoryOp',
+      'memoryCountValue',
     ]) &&
     typeof value.required === 'boolean' &&
     typeof value.caseSensitive === 'boolean' &&
     typeof value.trim === 'boolean'
+  );
+}
+
+function isEditableTurn(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.key === 'string' &&
+    value.role === 'user' &&
+    typeof value.text === 'string'
   );
 }
 
@@ -61,14 +77,21 @@ function isEditableCase(value: unknown): value is EditableCase {
     typeof value.key !== 'string' ||
     typeof value.id !== 'string' ||
     typeof value.title !== 'string' ||
+    (value.promptMode !== 'single' && value.promptMode !== 'turns') ||
     typeof value.prompt !== 'string' ||
+    typeof value.memory !== 'string' ||
     typeof value.tags !== 'string' ||
     typeof value.workspaceKind !== 'string' ||
     typeof value.workspaceRefJson !== 'string'
   ) {
     return false;
   }
-  if (!Array.isArray(value.fixtureFiles) || !Array.isArray(value.criteria)) {
+  if (
+    !Array.isArray(value.fixtureFiles) ||
+    !Array.isArray(value.criteria) ||
+    !Array.isArray(value.turns) ||
+    !value.turns.every(isEditableTurn)
+  ) {
     return false;
   }
   if (!isStringRecord(value.limits, ['maxWallTimeMs', 'maxSteps', 'maxCostUsd'])) {
@@ -94,7 +117,8 @@ function isEditableDraft(value: unknown): value is EditableSuiteDraft {
     typeof value.name !== 'string' ||
     typeof value.description !== 'string' ||
     typeof value.tags !== 'string' ||
-    typeof value.defaultRepeats !== 'string'
+    typeof value.defaultRepeats !== 'string' ||
+    typeof value.memory !== 'string'
   ) {
     return false;
   }

@@ -1,11 +1,22 @@
 import { createHash } from 'node:crypto';
-import type { EvalCaseWorkspace, EvalEventFrame, EvalTrialArtifact } from '@harnesys/contracts';
+import type {
+  EvalCaseWorkspace,
+  EvalEventFrame,
+  EvalStreamEvent,
+  EvalTrialArtifact,
+} from '@harnesys/contracts';
 import type {
   EvalArtifactManifest,
   EvalArtifactManifestFile,
   EvalArtifactManifestRow,
 } from '../../domain/eval/eval-artifact.port.ts';
-import type { EvalToolTimelineEntry } from '../../domain/eval/eval-grader.port.ts';
+import type { EvalRunError } from '../../domain/eval/eval-events.ts';
+import type {
+  EvalMemoryFact,
+  EvalMemorySnapshot,
+  EvalMemoryTurnSnapshot,
+  EvalToolTimelineEntry,
+} from '../../domain/eval/eval-grader.port.ts';
 import {
   EVAL_MAX_JUDGE_PATCH_CHARS,
   EVAL_MAX_JUDGE_TIMELINE_ENTRIES,
@@ -129,6 +140,45 @@ function advanceTimelineCursor(page: readonly EvalEventFrame[], cursor: number):
   return next;
 }
 
+const MEMORY_CONTEXT_KINDS = new Set(['memory_semantic', 'memory_pin']);
+
+/** Agent-visible non-memory context blocks (profile, team, system notes), latest per kind. */
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: event-page scan mirrors the timeline loader
+export async function loadEvalRunAgentContext(
+  repository: EvalRepositoryPort,
+  orgId: string,
+  benchId: string,
+  runId: string,
+): Promise<string[]> {
+  const byKind = new Map<string, string>();
+  let cursor = 0;
+  for (;;) {
+    const page = await repository.listEventsAfter(orgId, benchId, cursor, EVAL_EVENT_REPLAY_PAGE);
+    if (page.length === 0) {
+      break;
+    }
+    for (const frame of page) {
+      if (frame.seq <= cursor || frame.runId !== runId) {
+        continue;
+      }
+      const event = frame.event;
+      if (
+        event.type === 'context' &&
+        !MEMORY_CONTEXT_KINDS.has(event.kind) &&
+        event.text.trim().length > 0
+      ) {
+        byKind.set(event.kind, event.text);
+      }
+    }
+    const nextCursor = advanceTimelineCursor(page, cursor);
+    if (nextCursor === cursor || page.length < EVAL_EVENT_REPLAY_PAGE) {
+      break;
+    }
+    cursor = nextCursor;
+  }
+  return [...byKind.values()];
+}
+
 export async function loadEvalRunTimeline(
   repository: EvalRepositoryPort,
   orgId: string,
@@ -158,6 +208,113 @@ export async function loadEvalRunTimeline(
     cursor = nextCursor;
   }
   return timeline;
+}
+
+export function projectEvalMemorySnapshot(
+  frames: readonly EvalEventFrame[],
+  runId: string,
+): EvalMemorySnapshot | null {
+  const runFrames = frames.filter((frame) => frame.runId === runId);
+  if (
+    runFrames.some(
+      (frame) => frame.event.type === 'run.notice' && frame.event.code === 'memory_snapshot_failed',
+    )
+  ) {
+    return null;
+  }
+  const snapshots = runFrames
+    .filter((frame) => frame.event.type === 'memory.snapshot')
+    .sort((left, right) => left.seq - right.seq);
+  if (snapshots.length === 0) {
+    return null;
+  }
+  const turns = new Map<number, EvalMemoryTurnSnapshot>();
+  let finalEvent: Extract<EvalStreamEvent, { type: 'memory.snapshot' }> | null = null;
+  let lastEvent: Extract<EvalStreamEvent, { type: 'memory.snapshot' }> | null = null;
+  for (const frame of snapshots) {
+    const event = frame.event;
+    if (event.type !== 'memory.snapshot') {
+      continue;
+    }
+    lastEvent = event;
+    const facts = event.facts.map((fact) => ({
+      text: fact.text,
+      scope: fact.scope,
+      ...(fact.key === undefined ? {} : { key: fact.key }),
+    })) satisfies EvalMemoryFact[];
+    if (event.afterTurn === undefined) {
+      finalEvent = event;
+      continue;
+    }
+    turns.set(event.afterTurn, { afterTurn: event.afterTurn, facts });
+  }
+  const chosen = finalEvent ?? lastEvent;
+  if (chosen === null) {
+    return null;
+  }
+  const finalFacts =
+    finalEvent === null
+      ? (turns.get(Math.max(...turns.keys()))?.facts ?? [])
+      : finalEvent.facts.map((fact) => ({
+          text: fact.text,
+          scope: fact.scope,
+          ...(fact.key === undefined ? {} : { key: fact.key }),
+        }));
+  const turnSnapshots = [...turns.values()].sort((left, right) => left.afterTurn - right.afterTurn);
+  return {
+    capturedAt: chosen.capturedAt,
+    facts: finalFacts,
+    ...(turnSnapshots.length === 0 ? {} : { turnSnapshots }),
+  };
+}
+
+export async function loadEvalRunMemorySnapshot(
+  repository: EvalRepositoryPort,
+  orgId: string,
+  benchId: string,
+  runId: string,
+): Promise<EvalMemorySnapshot | null> {
+  const events: EvalEventFrame[] = [];
+  let cursor = 0;
+  for (;;) {
+    const page = await repository.listEventsAfter(orgId, benchId, cursor, EVAL_EVENT_REPLAY_PAGE);
+    if (page.length === 0) {
+      break;
+    }
+    let nextCursor = cursor;
+    for (const frame of page) {
+      if (frame.seq <= cursor) {
+        continue;
+      }
+      nextCursor = Math.max(nextCursor, frame.seq);
+      events.push(frame);
+    }
+    if (nextCursor === cursor || page.length < EVAL_EVENT_REPLAY_PAGE) {
+      break;
+    }
+    cursor = nextCursor;
+  }
+  return projectEvalMemorySnapshot(events, runId);
+}
+
+export function isBudgetExceededRunState(state: {
+  status: string;
+  finalText: string | null;
+  error: Pick<EvalRunError, 'code'> | null | undefined;
+}): boolean {
+  return (
+    (state.status === 'cancelled' || state.status === 'failed') &&
+    state.error?.code === 'budget_exceeded' &&
+    state.finalText !== null
+  );
+}
+
+export function isGradeableEvalRun(state: {
+  status: string;
+  finalText: string | null;
+  error: Pick<EvalRunError, 'code'> | null | undefined;
+}): boolean {
+  return state.status === 'completed' || isBudgetExceededRunState(state);
 }
 
 export function errorReason(error: unknown): string | null {

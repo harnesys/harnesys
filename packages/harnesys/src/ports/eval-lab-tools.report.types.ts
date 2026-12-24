@@ -2,6 +2,7 @@ import type {
   EvalLabOutcomeCounts,
   EvalLabToolBenchStatus,
   EvalLabToolIsolation,
+  EvalLabToolJsonValue,
 } from './eval-lab-tools.base.types.ts';
 
 export interface EvalLabCompareVariantsInput {
@@ -73,8 +74,38 @@ export interface EvalLabToolTraceEvent {
   repeatIndex?: number;
   toolName?: string;
   ok?: boolean;
+  args?: EvalLabToolJsonValue | null;
+  result?: EvalLabToolJsonValue | null;
+  error?: string;
   text?: string;
   code?: string;
+}
+
+export interface EvalLabToolTraceToolCall {
+  toolCallId: string;
+  name: string;
+  startedSeq: number;
+  completedSeq: number | null;
+  at: string;
+  args: EvalLabToolJsonValue | null;
+  ok: boolean | null;
+  result: EvalLabToolJsonValue | null;
+  error: string | null;
+  caseId?: string;
+  repeatIndex?: number;
+}
+
+export interface EvalLabToolTraceMemoryNote {
+  seq: number;
+  at: string;
+  kind: string;
+  tag: string | null;
+  facts: string[];
+  text: string;
+  hash: string;
+  supersedes: boolean;
+  caseId?: string;
+  repeatIndex?: number;
 }
 
 export interface EvalLabToolTraceHint {
@@ -102,6 +133,8 @@ export interface EvalLabGetTrialTraceResult {
     hints: EvalLabToolTraceHint[];
   };
   events: EvalLabToolTraceEvent[];
+  toolCalls: EvalLabToolTraceToolCall[];
+  memoryNotes: EvalLabToolTraceMemoryNote[];
 }
 
 export interface EvalLabCancelExperimentInput {

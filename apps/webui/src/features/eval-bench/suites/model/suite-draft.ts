@@ -1,13 +1,17 @@
 import {
+  EVAL_MAX_CASE_TURNS,
   EVAL_MAX_CASES_PER_SUITE,
   EVAL_MAX_CRITERIA_PER_CASE,
+  EVAL_MAX_PROMPT_CHARS,
   EVAL_MAX_REPEATS,
   EVAL_MAX_TITLE_CHARS,
   type EvalCase,
   type EvalCriterion,
+  type EvalMemoryIsolation,
   type EvalScoringConfig,
   type EvalSuiteDefinition,
   EvalSuiteDefinitionSchema,
+  type EvalTurn,
 } from '@harnesys/contracts';
 import { parseListField } from '../../model/list-field';
 import { buildEditableCriterion } from './suite-draft-criteria';
@@ -18,7 +22,12 @@ import {
   parseOptionalInt,
   parseOptionalNumber,
 } from './suite-draft-fields';
-import type { EditableCase, EditableCriterion, EditableSuiteDraft } from './suite-draft-types';
+import type {
+  EditableCase,
+  EditableCriterion,
+  EditableMemoryIsolation,
+  EditableSuiteDraft,
+} from './suite-draft-types';
 
 export interface SuiteBuildResult {
   definition: EvalSuiteDefinition | null;
@@ -54,6 +63,44 @@ function buildCriteria(
   return built;
 }
 
+function buildMemoryIsolation(
+  raw: EditableMemoryIsolation,
+  label: string,
+  errors: string[],
+): EvalMemoryIsolation | undefined {
+  if (raw === '') {
+    return undefined;
+  }
+  if (raw === 'shared' || raw === 'ephemeral') {
+    return raw;
+  }
+  errors.push(`${label}: memory isolation must be shared or ephemeral`);
+  return undefined;
+}
+
+function buildTurns(caseDraft: EditableCase, label: string, errors: string[]): EvalTurn[] | null {
+  if (caseDraft.turns.length === 0) {
+    errors.push(`${label}: at least one user turn is required`);
+    return null;
+  }
+  if (caseDraft.turns.length > EVAL_MAX_CASE_TURNS) {
+    errors.push(`${label}: at most ${EVAL_MAX_CASE_TURNS} turns are allowed`);
+  }
+  let totalChars = 0;
+  const turns: EvalTurn[] = [];
+  caseDraft.turns.forEach((turn, turnIndex) => {
+    if (turn.text.trim().length === 0) {
+      errors.push(`${label}: turn ${turnIndex + 1} text is required`);
+    }
+    totalChars += turn.text.length;
+    turns.push({ role: turn.role, text: turn.text });
+  });
+  if (totalChars > EVAL_MAX_PROMPT_CHARS) {
+    errors.push(`${label}: total turn text must be at most ${EVAL_MAX_PROMPT_CHARS} characters`);
+  }
+  return turns;
+}
+
 function buildEditableCase(
   caseDraft: EditableCase,
   index: number,
@@ -73,24 +120,34 @@ function buildEditableCase(
   if (title.length === 0) {
     errors.push(`${label}: title is required`);
   }
-  if (caseDraft.prompt.trim().length === 0) {
+  const useTurns = caseDraft.promptMode === 'turns';
+  const turns = useTurns ? buildTurns(caseDraft, label, errors) : null;
+  if (!useTurns && caseDraft.prompt.trim().length === 0) {
     errors.push(`${label}: prompt is required`);
   }
   const workspace = buildWorkspace(caseDraft, label, errors);
   const criteria = buildCriteria(caseDraft.criteria, label, errors);
   const limits = buildLimits(caseDraft, label, errors);
+  const memory = buildMemoryIsolation(caseDraft.memory, label, errors);
   if (errors.length > 0 || !workspace || id.length === 0 || title.length === 0) {
     return null;
   }
-  return {
+  const common = {
     id,
     title,
-    prompt: caseDraft.prompt,
     workspace,
     ...(limits ? { limits } : {}),
+    ...(memory ? { memory } : {}),
     criteria,
     tags: parseListField(caseDraft.tags),
   };
+  if (useTurns) {
+    if (!turns) {
+      return null;
+    }
+    return { ...common, turns };
+  }
+  return { ...common, prompt: caseDraft.prompt };
 }
 
 function buildScoring(draft: EditableSuiteDraft, errors: string[]): EvalScoringConfig {
@@ -146,6 +203,7 @@ export function buildSuiteDefinition(draft: EditableSuiteDraft): SuiteBuildResul
   }
   const scoring = buildScoring(draft, errors);
   const requirements = buildRequirements(draft, errors);
+  const memory = buildMemoryIsolation(draft.memory, 'Suite', errors);
   if (draft.cases.length === 0) {
     errors.push('Add at least one case');
   }
@@ -173,6 +231,7 @@ export function buildSuiteDefinition(draft: EditableSuiteDraft): SuiteBuildResul
     defaultRepeats: repeats,
     scoring,
     requirements,
+    ...(memory ? { memory } : {}),
     cases,
   };
   const parsed = EvalSuiteDefinitionSchema.safeParse(candidate);

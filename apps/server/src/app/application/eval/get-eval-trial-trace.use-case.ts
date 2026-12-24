@@ -2,6 +2,8 @@ import { Injectable } from '@harnesys/brix';
 import {
   EVAL_MAX_TRACE_EVENTS,
   EVAL_TRACE_DEFAULT_EVENTS,
+  EVAL_TRACE_MAX_MEMORY_NOTES,
+  EVAL_TRACE_MAX_TOOL_CALLS,
   type EvalEventFrame,
   type EvalTrialTrace,
   type EvalTrialView,
@@ -13,6 +15,7 @@ import { EVAL_EVENT_REPLAY_PAGE, latestRunOfTrial } from '../../domain/eval/eval
 import { EvalRepositoryPort } from '../../domain/eval/eval-repository.port.ts';
 import { EvalScoreRepositoryPort } from '../../domain/eval/eval-score-repository.port.ts';
 import { resolveEffectiveTrialScore } from '../../domain/eval/eval-scoring.ts';
+import { projectEvalTrace } from '../../domain/eval/eval-trace-projection.ts';
 import { toEvalTrialArtifactView } from './eval-read-events.helpers.ts';
 import { defaultEvalScoringConfig, resolveBenchCase } from './eval-score.helpers.ts';
 import { loadEvalAggregate, requireEvalParticipant, toEvalRunView } from './eval-snapshot.ts';
@@ -23,6 +26,7 @@ export interface GetEvalTrialTraceRequest {
   trialId: string;
   fromSeq?: number;
   limit?: number;
+  omitReasoningDeltas?: boolean;
 }
 
 function normalizeTraceQuery(request: GetEvalTrialTraceRequest): {
@@ -137,15 +141,22 @@ export class GetEvalTrialTraceUseCase {
       latestRun: latestRun === null ? null : toEvalRunView(latestRun),
       runCount: runs.length,
     };
-    const remaining = allEvents.filter((frame) => frame.seq > query.fromSeq);
+    const visibleEvents =
+      request.omitReasoningDeltas === true
+        ? allEvents.filter((frame) => frame.event.type !== 'reasoning.delta')
+        : allEvents;
+    const remaining = visibleEvents.filter((frame) => frame.seq > query.fromSeq);
     const pageEvents = remaining.slice(0, query.limit);
     const hasMore = remaining.length > query.limit;
+    const projection = projectEvalTrace(allEvents);
     return {
       trial: trialView,
       run: latestRun === null ? null : toEvalRunView(latestRun),
       scores: scoreSummary,
       diagnosis,
       events: pageEvents,
+      toolCalls: projection.toolCalls.slice(0, EVAL_TRACE_MAX_TOOL_CALLS),
+      memoryNotes: projection.memoryNotes.slice(0, EVAL_TRACE_MAX_MEMORY_NOTES),
       artifacts: trialArtifacts.map(toEvalTrialArtifactView),
       pagination: {
         fromSeq: query.fromSeq,

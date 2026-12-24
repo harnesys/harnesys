@@ -6,6 +6,12 @@ import {
   EvalCriterionSchema,
   EvalJsonSchemaSchema,
 } from '@harnesys/contracts';
+import {
+  type CriterionBase,
+  parseOptionalInt,
+  parseOptionalNumber,
+} from './suite-draft-criterion-input';
+import { buildMemoryCriterion } from './suite-draft-memory-criteria';
 import type { EditableCriterion } from './suite-draft-types';
 
 export interface CriterionBuildResult {
@@ -13,60 +19,7 @@ export interface CriterionBuildResult {
   errors: string[];
 }
 
-function parseOptionalNumber(
-  raw: string,
-  label: string,
-  options: { min: number; exclusiveMin?: boolean; max?: number },
-  errors: string[],
-): number | undefined {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return undefined;
-  }
-  const value = Number(trimmed);
-  const minOk = options.exclusiveMin ? value > options.min : value >= options.min;
-  const maxOk = options.max === undefined || value <= options.max;
-  if (!Number.isFinite(value) || !minOk || !maxOk) {
-    const lower = options.exclusiveMin ? `greater than ${options.min}` : `at least ${options.min}`;
-    const range = options.max === undefined ? lower : `${lower} and at most ${options.max}`;
-    errors.push(`${label} must be ${range}`);
-    return undefined;
-  }
-  return value;
-}
-
-function parseOptionalInt(
-  raw: string,
-  label: string,
-  options: { min: number; max?: number },
-  errors: string[],
-): number | undefined {
-  const trimmed = raw.trim();
-  if (trimmed.length === 0) {
-    return undefined;
-  }
-  if (!/^\d+$/.test(trimmed)) {
-    errors.push(`${label} must be a whole number`);
-    return undefined;
-  }
-  const value = Number(trimmed);
-  const maxOk = options.max === undefined || value <= options.max;
-  if (value < options.min || !maxOk) {
-    const range =
-      options.max === undefined
-        ? `at least ${options.min}`
-        : `between ${options.min} and ${options.max}`;
-    errors.push(`${label} must be ${range}`);
-    return undefined;
-  }
-  return value;
-}
-
-function baseOf(
-  draft: EditableCriterion,
-  label: string,
-  errors: string[],
-): { id: string; weight?: number; required: boolean } | null {
+function baseOf(draft: EditableCriterion, label: string, errors: string[]): CriterionBase | null {
   const id = draft.id.trim();
   if (id.length === 0) {
     errors.push(`${label}: criterion id is required`);
@@ -78,16 +31,18 @@ function baseOf(
     { min: 0, exclusiveMin: true },
     errors,
   );
+  const afterTurn = parseOptionalInt(draft.afterTurn, `${label}: afterTurn`, { min: 1 }, errors);
   return {
     id,
     required: draft.required,
     ...(weight === undefined ? {} : { weight }),
+    ...(afterTurn === undefined ? {} : { afterTurn }),
   };
 }
 
 function buildTextCriterion(
   kind: 'text_contains' | 'text_not_contains',
-  base: { id: string; weight?: number; required: boolean },
+  base: CriterionBase,
   draft: EditableCriterion,
   label: string,
   errors: string[],
@@ -106,7 +61,7 @@ function buildTextCriterion(
 
 function buildFileCriterion(
   draft: EditableCriterion,
-  base: { id: string; weight?: number; required: boolean },
+  base: CriterionBase,
   label: string,
   errors: string[],
 ): EvalCriterion | null {
@@ -150,7 +105,7 @@ function buildFileCriterion(
 
 function buildCommandCriterion(
   draft: EditableCriterion,
-  base: { id: string; weight?: number; required: boolean },
+  base: CriterionBase,
   label: string,
   errors: string[],
 ): EvalCriterion | null {
@@ -186,7 +141,7 @@ function buildCommandCriterion(
 
 function buildLimitsCriterion(
   draft: EditableCriterion,
-  base: { id: string; weight?: number; required: boolean },
+  base: CriterionBase,
   label: string,
   errors: string[],
 ): EvalCriterion | null {
@@ -238,7 +193,7 @@ function buildLimitsCriterion(
 
 function buildJsonCriterion(
   draft: EditableCriterion,
-  base: { id: string; weight?: number; required: boolean },
+  base: CriterionBase,
   label: string,
   errors: string[],
 ): EvalCriterion | null {
@@ -261,7 +216,7 @@ function buildJsonCriterion(
 
 function buildJudgeCriterion(
   draft: EditableCriterion,
-  base: { id: string; weight?: number; required: boolean },
+  base: CriterionBase,
   label: string,
   errors: string[],
 ): EvalCriterion | null {
@@ -325,6 +280,12 @@ export function buildEditableCriterion(
     criterion = buildCommandCriterion(draft, base, label, errors);
   } else if (draft.kind === 'limits') {
     criterion = buildLimitsCriterion(draft, base, label, errors);
+  } else if (
+    draft.kind === 'memory_has' ||
+    draft.kind === 'memory_absent' ||
+    draft.kind === 'memory_count'
+  ) {
+    criterion = buildMemoryCriterion(draft.kind, base, draft, label, errors);
   } else {
     criterion = buildJudgeCriterion(draft, base, label, errors);
   }

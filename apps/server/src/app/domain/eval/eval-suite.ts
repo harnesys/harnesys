@@ -22,7 +22,9 @@ import {
   EvalSuiteDefinitionSchema,
   EvalSuiteIdSchema,
   type EvalSuiteRequirements,
+  type EvalTurn,
   FORBIDDEN_RECORD_KEYS,
+  resolveEvalCaseTurns,
   type WorkspaceRef,
 } from '@harnesys/contracts';
 import { evalContentHash } from './eval-hash.ts';
@@ -300,6 +302,19 @@ export function resolveEffectiveSuiteCases(
     throw new EvalLabValidation('default_case_invalid', { issues: parsed.error.issues });
   }
   return [{ ...parsed.data, id: EVAL_DEFAULT_CASE_ID }];
+}
+
+/**
+ * Display/storage text for a case's conversation. Single-prompt cases keep
+ * their exact prompt; multi-turn cases are joined with blank lines so stored
+ * run prompts and judge inputs keep every turn.
+ */
+export function promptTextOfEvalTurns(turns: readonly EvalTurn[]): string {
+  return turns.map((turn) => turn.text).join('\n\n');
+}
+
+export function evalCasePromptText(item: Pick<EvalCase, 'prompt' | 'turns'>): string {
+  return promptTextOfEvalTurns(resolveEvalCaseTurns(item));
 }
 
 export function resolveEffectiveRepeatCount(

@@ -54,7 +54,11 @@ export class RunEvalParticipantUseCase {
     }
     if (latest === null) {
       const cases = resolveEffectiveSuiteCases(aggregate.bench.suite, aggregate.bench.prompt).map(
-        (item) => ({ id: item.id, prompt: item.prompt }),
+        (item) => ({
+          id: item.id,
+          ...(item.prompt === undefined ? {} : { prompt: item.prompt }),
+          ...(item.turns === undefined ? {} : { turns: item.turns }),
+        }),
       );
       const repeatCount = resolveEffectiveRepeatCount(
         aggregate.bench.suite,

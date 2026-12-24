@@ -1,4 +1,4 @@
-import type { EvalTerminalRunStatus } from '../../domain/eval/eval-events.ts';
+import type { EvalRunError, EvalTerminalRunStatus } from '../../domain/eval/eval-events.ts';
 import type { CoordinatorWarn, RunRuntime } from './eval-run-coordinator.helpers.ts';
 import type { EvalTrialLifecycleService } from './eval-trial-lifecycle.service.ts';
 
@@ -15,7 +15,7 @@ export async function prepareRuntimeLifecycle(
   if (!runtime.settled) {
     return true;
   }
-  await finishRuntimeLifecycle(lifecycle, runtime, 'failed', null, warn);
+  await finishRuntimeLifecycle(lifecycle, runtime, 'failed', null, null, warn);
   return false;
 }
 
@@ -24,6 +24,7 @@ export async function finishRuntimeLifecycle(
   runtime: RunRuntime,
   status: EvalTerminalRunStatus,
   finalText: string | null,
+  error: EvalRunError | null,
   warn: CoordinatorWarn,
 ): Promise<void> {
   try {
@@ -32,6 +33,7 @@ export async function finishRuntimeLifecycle(
       runId: runtime.request.runId,
       status,
       finalText,
+      error,
     });
   } catch (error) {
     warn(runtime, error, 'eval trial lifecycle finalization failed');

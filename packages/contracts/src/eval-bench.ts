@@ -1,7 +1,10 @@
 import { z } from 'zod';
 import { EvalExternalRunnerInfoSchema, EvalParticipantTargetSchema } from './eval-external.ts';
 import { EvalExperimentReportSchema } from './eval-lab-analysis.ts';
-import { EvalRepeatCountSchema } from './eval-lab-base.ts';
+import { EVAL_MAX_PROMPT_CHARS, EvalRepeatCountSchema } from './eval-lab-base.ts';
+
+export { EVAL_MAX_PROMPT_CHARS } from './eval-lab-base.ts';
+
 import { EvalPinnedSuiteSchema } from './eval-lab-core.ts';
 import {
   EvalExperimentBudgetSchema,
@@ -9,15 +12,16 @@ import {
   EvalExperimentOriginSchema,
   EvalExperimentViewSchema,
 } from './eval-lab-variants.ts';
+import { EvalStreamMemorySnapshotSchema } from './eval-memory.ts';
+import { EvalCostBasisSchema, EvalRunErrorSchema, EvalRunStatsSchema } from './eval-run-stats.ts';
+
+export * from './eval-run-stats.ts';
 
 const EvalTimestampSchema = z.string().min(1);
 const EvalDefaultOrigin = { kind: 'user' as const, agentId: null, threadId: null, runId: null };
 const EvalNullableTimestampSchema = EvalTimestampSchema.nullable();
 export const EVAL_MAX_TITLE_CHARS = 120;
-export const EVAL_MAX_PROMPT_CHARS = 20_000;
 export const EVAL_MAX_NOTES_CHARS = 10_000;
-export const EvalCostBasisSchema = z.enum(['actual', 'notional', 'unavailable']);
-export type EvalCostBasis = z.infer<typeof EvalCostBasisSchema>;
 export const EvalBenchStatusSchema = z.enum(['draft', 'running', 'completed']);
 export type EvalBenchStatus = z.infer<typeof EvalBenchStatusSchema>;
 export const EvalRunStatusSchema = z.enum([
@@ -40,25 +44,6 @@ export type EvalTerminalRunStatus = z.infer<typeof EvalTerminalRunStatusSchema>;
 export * from './eval-external.ts';
 export const EvalVerdictOutcomeSchema = z.enum(['pending', 'winner', 'tie', 'inconclusive']);
 export type EvalVerdictOutcome = z.infer<typeof EvalVerdictOutcomeSchema>;
-export const EvalRunErrorSchema = z.object({ code: z.string().min(1), message: z.string() });
-export type EvalRunError = z.infer<typeof EvalRunErrorSchema>;
-export const EvalRunStatsSchema = z.object({
-  wallTimeMs: z.number().nullable(),
-  steps: z.number(),
-  toolCalls: z.number(),
-  toolErrors: z.number(),
-  inputTokens: z.number().nullable(),
-  outputTokens: z.number().nullable(),
-  cacheReadTokens: z.number().nullable(),
-  cacheWriteTokens: z.number().nullable(),
-  reasoningTokens: z.number().nullable(),
-  costUsd: z.number().nullable(),
-  costBasis: EvalCostBasisSchema,
-});
-// Shared token convention across runners: inputTokens is the inclusive prompt total
-// (uncached + cache read + cache write); outputTokens is the total including reasoning.
-// cacheReadTokens, cacheWriteTokens and reasoningTokens are non-overlapping breakdowns.
-export type EvalRunStats = z.infer<typeof EvalRunStatsSchema>;
 export const EvalStreamEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('run.started') }),
   z.object({ type: z.literal('text.delta'), text: z.string() }),
@@ -88,6 +73,14 @@ export const EvalStreamEventSchema = z.discriminatedUnion('type', [
     costBasis: EvalCostBasisSchema,
   }),
   z.object({ type: z.literal('run.notice'), code: z.string().min(1), message: z.string() }),
+  z.object({
+    type: z.literal('context'),
+    kind: z.string().min(1),
+    text: z.string(),
+    hash: z.string().min(1),
+    supersedes: z.boolean().optional(),
+  }),
+  EvalStreamMemorySnapshotSchema,
   z.object({ type: z.literal('run.completed'), finalText: z.string() }),
   z.object({ type: z.literal('run.failed'), code: z.string().min(1), message: z.string() }),
   z.object({ type: z.literal('run.cancelled'), reason: z.string() }),

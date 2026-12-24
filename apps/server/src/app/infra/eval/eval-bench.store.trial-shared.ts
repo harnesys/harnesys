@@ -1,4 +1,9 @@
-import { EVAL_DEFAULT_CASE_ID } from '@harnesys/contracts';
+import {
+  EVAL_DEFAULT_CASE_ID,
+  type EvalCase,
+  type EvalTurn,
+  resolveEvalCaseTurns,
+} from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import { EvalInvalidState, EvalValidation } from '../../domain/eval/eval.error.ts';
 import type {
@@ -9,6 +14,7 @@ import type {
   EvalRun,
   EvalTrialRecord,
 } from '../../domain/eval/eval-bench.ts';
+import { promptTextOfEvalTurns } from '../../domain/eval/eval-suite.ts';
 import type { OrgExecutor } from '../org-sqlite/org-executor.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { EvalTrialsTable } from '../persistence/schema/org-db.eval-lab.ts';
@@ -22,8 +28,25 @@ export type TrialRow = Selectable<EvalTrialsTable>;
 export interface PinnedCase {
   id: string;
   prompt: string;
+  turns: EvalTurn[];
   workspace: EvalCaseWorkspace;
   limits: EvalCaseLimits | null;
+}
+
+function pinnedCaseOf(
+  id: string,
+  item: Pick<EvalCase, 'prompt' | 'turns'>,
+  workspace: EvalCaseWorkspace,
+  limits: EvalCaseLimits | null,
+): PinnedCase {
+  const turns = resolveEvalCaseTurns(item);
+  return {
+    id,
+    prompt: promptTextOfEvalTurns(turns),
+    turns,
+    workspace,
+    limits,
+  };
 }
 
 export function trialRowToRecord(row: TrialRow): EvalTrialRecord {
@@ -56,21 +79,11 @@ export async function loadTrialRows(
 
 export function casesOfBench(bench: EvalBench): PinnedCase[] {
   if (bench.suite === null) {
-    return [
-      {
-        id: EVAL_DEFAULT_CASE_ID,
-        prompt: bench.prompt,
-        workspace: { kind: 'none' },
-        limits: null,
-      },
-    ];
+    return [pinnedCaseOf(EVAL_DEFAULT_CASE_ID, { prompt: bench.prompt }, { kind: 'none' }, null)];
   }
-  return bench.suite.definition.cases.map((item) => ({
-    id: item.id,
-    prompt: item.prompt,
-    workspace: item.workspace,
-    limits: item.limits ?? null,
-  }));
+  return bench.suite.definition.cases.map((item) =>
+    pinnedCaseOf(item.id, item, item.workspace, item.limits ?? null),
+  );
 }
 
 export function findCaseOfBench(bench: EvalBench, caseId: string): PinnedCase | null {

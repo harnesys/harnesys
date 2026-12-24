@@ -19,6 +19,7 @@ export * from './eula.ts';
 export * from './eval-bench.ts';
 export * from './eval-bench-change.ts';
 export * from './eval-lab.ts';
+export * from './eval-memory.ts';
 export * from './events-catalog.ts';
 export * from './hosts.ts';
 export * from './hosts-http.ts';

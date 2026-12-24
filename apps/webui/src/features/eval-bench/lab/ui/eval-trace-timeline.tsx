@@ -52,11 +52,17 @@ function eventTitle(frame: EvalEventFrame): string {
   if (event.type === 'run.notice') {
     return `Notice ${event.code}: ${event.message}`;
   }
+  if (event.type === 'context') {
+    return `Context ${event.kind}${event.supersedes ? ' (supersedes)' : ''}: ${previewValue(event.text)}`;
+  }
   if (event.type === 'run.completed') {
     return `Run completed: ${previewValue(event.finalText)}`;
   }
   if (event.type === 'run.failed') {
     return `Run failed ${event.code}: ${event.message}`;
+  }
+  if (event.type === 'memory.snapshot') {
+    return `Memory snapshot: ${event.facts.length} fact(s)${event.afterTurn === undefined ? '' : ` after turn ${event.afterTurn}`}`;
   }
   if (event.type === 'run.cancelled') {
     return `Run cancelled: ${event.reason}`;
@@ -77,6 +83,12 @@ function eventDetail(frame: EvalEventFrame): string {
   }
   if (event.type === 'run.completed') {
     return previewValue(event.finalText, 1200);
+  }
+  if (event.type === 'context') {
+    return previewValue(event.text, 800);
+  }
+  if (event.type === 'memory.snapshot') {
+    return previewValue(event.facts, 800);
   }
   return '';
 }

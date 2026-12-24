@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { EvalPresetKeySchema, EvalSuiteDefinitionSchema } from '@harnesys/contracts';
 import { WORKFLOWS_EVAL_PRESET_DEFINITION } from './builtin-preset-workflows.ts';
-import { assertEvalSuiteDefinitionValid } from './eval-suite.ts';
+import { assertEvalSuiteDefinitionValid, evalCasePromptText } from './eval-suite.ts';
 
 const EXPECTED_TOOLS = [
   'workflow_list',
@@ -42,7 +42,7 @@ describe('builtin workflows eval preset', () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const item of parsed.cases) {
       expect(item.workspace).toEqual({ kind: 'none' });
-      expect(item.prompt.length).toBeGreaterThan(30);
+      expect(evalCasePromptText(item).length).toBeGreaterThan(30);
       expect(item.criteria.length).toBeGreaterThan(0);
       expect(item.criteria.some((criterion) => criterion.kind === 'text_non_empty')).toBe(true);
       expect(item.criteria.some((criterion) => criterion.kind === 'limits')).toBe(true);

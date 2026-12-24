@@ -118,7 +118,7 @@ export function SuiteCasesEditor({
             Cases ({cases.length}/{EVAL_MAX_CASES_PER_SUITE})
           </span>
           <span className="text-muted-foreground text-xs">
-            Cases run in this order. Open a case to edit its prompt, workspace and checks.
+            Cases run in this order. Open a case to edit its prompt or turns, workspace and checks.
           </span>
         </div>
         <Button

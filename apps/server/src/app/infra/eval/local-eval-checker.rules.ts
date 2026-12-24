@@ -9,24 +9,31 @@ import {
   sha256Hex,
 } from './eval-workspace-files.ts';
 import { validateEvalJsonSchema } from './local-eval-json-schema.ts';
+import { evaluateMemoryCriterion } from './local-eval-memory-criteria.ts';
 
 export const EVAL_CHECKER_GRADER_ID = 'local-checker';
 export const EVAL_CHECKER_VERSION = 'checker-v1';
 
 export function checkerResultOf(
   criterion: EvalCriterion,
-  passed: boolean,
+  passed: boolean | null,
   rationale: string,
   evidence: EvalJsonValue,
 ): EvalGraderResult {
+  let score: number | null = null;
+  let confidence: number | null = null;
+  if (passed !== null) {
+    score = passed ? 1 : 0;
+    confidence = 1;
+  }
   return {
     criterionKey: criterion.id,
     graderKind: 'checker',
     graderId: EVAL_CHECKER_GRADER_ID,
     graderVersion: EVAL_CHECKER_VERSION,
     passed,
-    score: passed ? 1 : 0,
-    confidence: 1,
+    score,
+    confidence,
     rationale: rationale.slice(0, 4000),
     evidence,
     provenance: { kind: 'checker', criterionKind: criterion.kind },
@@ -303,6 +310,14 @@ export async function evaluateDeclarativeCriterion(
   }
   if (criterion.kind === 'limits') {
     return limitsResult(context, criterion);
+  }
+  if (
+    criterion.kind === 'memory_has' ||
+    criterion.kind === 'memory_absent' ||
+    criterion.kind === 'memory_count'
+  ) {
+    const outcome = evaluateMemoryCriterion(criterion, context.memorySnapshot);
+    return checkerResultOf(criterion, outcome.passed, outcome.rationale, outcome.evidence);
   }
   return checkerResultOf(criterion, false, 'unsupported_criterion', { kind: criterion.kind });
 }

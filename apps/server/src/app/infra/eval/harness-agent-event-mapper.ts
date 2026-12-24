@@ -27,6 +27,16 @@ export class AgentSessionEventMapper {
         return [{ type: 'reasoning.delta', text: event.text }];
       case 'tool':
         return this.mapTool(event);
+      case 'context':
+        return [
+          {
+            type: 'context',
+            kind: event.kind,
+            text: event.text,
+            hash: event.hash,
+            ...(event.supersedes === true ? { supersedes: true } : {}),
+          },
+        ];
       case 'model.usage':
         return this.mapUsage(event);
       case 'ask':
@@ -41,14 +51,23 @@ export class AgentSessionEventMapper {
       case 'done':
         return [{ type: 'run.completed', finalText: event.text ?? this.accumulatedText }];
       case 'run.failed':
-      case 'error':
-        return [
-          {
-            type: 'run.failed',
-            code: nonEmptyCode(event.code, 'agent_failed'),
-            message: sanitizeCliErrorText(event.message),
-          },
-        ];
+      case 'error': {
+        const events: EvalStreamEvent[] = [];
+        const failedText = event.type === 'run.failed' ? event.text : undefined;
+        if (
+          failedText !== undefined &&
+          failedText.length > 0 &&
+          !this.accumulatedText.includes(failedText)
+        ) {
+          events.push(...this.textDeltaEvent(failedText));
+        }
+        events.push({
+          type: 'run.failed',
+          code: nonEmptyCode(event.code, 'agent_failed'),
+          message: sanitizeCliErrorText(event.message),
+        });
+        return events;
+      }
       case 'run.cancelled':
         return [{ type: 'run.cancelled', reason: event.reason }];
       case 'model.retry':

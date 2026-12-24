@@ -4,7 +4,9 @@ import type {
   EditableCriterion,
   EditableCriterionKind,
   EditableFixtureFile,
+  EditableMemoryIsolation,
   EditableSuiteDraft,
+  EditableTurn,
 } from './suite-draft-types';
 
 export const CRITERION_KIND_OPTIONS: Array<{ value: EditableCriterionKind; label: string }> = [
@@ -20,6 +22,9 @@ export const CRITERION_KIND_OPTIONS: Array<{ value: EditableCriterionKind; label
   { value: 'command', label: 'Command succeeds' },
   { value: 'limits', label: 'Resource limits met' },
   { value: 'judge', label: 'Judge rubric' },
+  { value: 'memory_has', label: 'Memory has entry' },
+  { value: 'memory_absent', label: 'Memory lacks entry' },
+  { value: 'memory_count', label: 'Memory count' },
 ];
 
 export function criterionKindLabel(kind: EditableCriterionKind): string {
@@ -45,6 +50,7 @@ export function newEditableCriterion(
     kind,
     weight: '',
     required: true,
+    afterTurn: '',
     value: '',
     caseSensitive: false,
     trim: true,
@@ -62,6 +68,12 @@ export function newEditableCriterion(
     maxCostUsd: '',
     rubric: '',
     minScore: '',
+    memoryKey: '',
+    memoryTextContains: '',
+    memoryScope: '',
+    memoryAtLeast: '',
+    memoryOp: 'gte',
+    memoryCountValue: kind === 'memory_count' ? '1' : '',
   };
 }
 
@@ -77,11 +89,17 @@ export function withCriterionKind(
     id: criterion.id,
     weight: criterion.weight,
     required: criterion.required,
+    afterTurn:
+      criterion.kind.startsWith('memory_') && kind.startsWith('memory_') ? criterion.afterTurn : '',
   };
 }
 
 export function newFixtureFile(): EditableFixtureFile {
   return { key: crypto.randomUUID(), path: '', content: '', executable: false };
+}
+
+export function newEditableTurn(text = ''): EditableTurn {
+  return { key: crypto.randomUUID(), role: 'user', text };
 }
 
 export function duplicateEditableCriterion(
@@ -110,6 +128,7 @@ export function duplicateEditableCase(
     ...caseDraft,
     key: crypto.randomUUID(),
     id: nextUniqueId(`${caseDraft.id.slice(0, 52)}_copy`, existingIds),
+    turns: caseDraft.turns.map((turn) => ({ ...turn, key: crypto.randomUUID() })),
     fixtureFiles: caseDraft.fixtureFiles.map((file) => ({ ...file, key: crypto.randomUUID() })),
     limits: { ...caseDraft.limits },
     criteria,
@@ -124,7 +143,10 @@ export function newEditableCase(index: number, existingIds: readonly string[] = 
     key: crypto.randomUUID(),
     id,
     title: '',
+    promptMode: 'single',
     prompt: '',
+    turns: [],
+    memory: '',
     workspaceKind: 'none',
     fixtureFiles: [],
     workspaceRefJson: '{\n  "kind": "folder",\n  "path": ""\n}',
@@ -140,6 +162,7 @@ export function emptySuiteDraft(): EditableSuiteDraft {
     description: '',
     tags: '',
     defaultRepeats: '1',
+    memory: '',
     scoring: {
       passRule: 'all_required',
       passThreshold: '',
@@ -154,6 +177,10 @@ export function emptySuiteDraft(): EditableSuiteDraft {
 
 function optionalText(value: number | undefined): string {
   return value === undefined ? '' : String(value);
+}
+
+function memoryIsolationDraft(value: string | undefined): EditableMemoryIsolation {
+  return value === 'shared' || value === 'ephemeral' ? value : '';
 }
 
 function applyLimitsDraft(
@@ -208,6 +235,23 @@ function applyCriterionDetails(editable: EditableCriterion, criterion: EvalCrite
       editable.rubric = criterion.rubric;
       editable.minScore = optionalText(criterion.minScore);
       return;
+    case 'memory_has':
+      editable.memoryKey = criterion.key ?? '';
+      editable.memoryTextContains = criterion.textContains ?? '';
+      editable.memoryScope = criterion.scope ?? '';
+      editable.memoryAtLeast = optionalText(criterion.atLeast);
+      return;
+    case 'memory_absent':
+      editable.memoryKey = criterion.key ?? '';
+      editable.memoryTextContains = criterion.textContains ?? '';
+      editable.memoryScope = criterion.scope ?? '';
+      return;
+    case 'memory_count':
+      editable.memoryKey = criterion.key ?? '';
+      editable.memoryScope = criterion.scope ?? '';
+      editable.memoryOp = criterion.op;
+      editable.memoryCountValue = String(criterion.value);
+      return;
     default:
       return;
   }
@@ -223,6 +267,7 @@ function criterionToEditable(
     id: criterion.id,
     weight: optionalText(criterion.weight),
     required: criterion.required ?? true,
+    afterTurn: optionalText(criterion.afterTurn),
   };
   applyCriterionDetails(editable, criterion);
   return editable;
@@ -249,7 +294,17 @@ export function draftFromDefinition(definition: EvalSuiteDefinition): EditableSu
       key: crypto.randomUUID(),
       id: item.id,
       title: item.title,
-      prompt: item.prompt,
+      promptMode: item.turns !== undefined ? ('turns' as const) : ('single' as const),
+      prompt: item.turns !== undefined ? '' : (item.prompt ?? ''),
+      turns:
+        item.turns !== undefined
+          ? item.turns.map((turn) => ({
+              key: crypto.randomUUID(),
+              role: turn.role,
+              text: turn.text,
+            }))
+          : [],
+      memory: memoryIsolationDraft(item.memory),
       workspaceKind: item.workspace.kind,
       fixtureFiles: workspace,
       workspaceRefJson:
@@ -271,6 +326,7 @@ export function draftFromDefinition(definition: EvalSuiteDefinition): EditableSu
     description: definition.description,
     tags: definition.tags.join(', '),
     defaultRepeats: String(definition.defaultRepeats),
+    memory: memoryIsolationDraft(definition.memory),
     scoring: {
       passRule: definition.scoring.passRule,
       passThreshold:

@@ -1,8 +1,10 @@
-import type {
-  EvalBenchSnapshot,
-  EvalExperimentView,
-  EvalIsolationKind,
-  EvalRunView,
+import {
+  EVAL_DEFAULT_CASE_ID,
+  type EvalBenchSnapshot,
+  type EvalExperimentView,
+  type EvalIsolationKind,
+  type EvalRunView,
+  resolveEvalCaseTurns,
 } from '@harnesys/contracts';
 import {
   EvalBenchNotFound,
@@ -16,8 +18,14 @@ import type {
   EvalParticipant,
   EvalRun,
 } from '../../domain/eval/eval-bench.ts';
+import { resolveEffectiveEvalMemoryPolicy } from '../../domain/eval/eval-memory-isolation.ts';
 import type { EvalRepositoryPort } from '../../domain/eval/eval-repository.port.ts';
 import type { EvalRunnerStartRequest } from '../../domain/eval/eval-runner.port.ts';
+import {
+  promptTextOfEvalTurns,
+  resolveEffectiveSuiteCases,
+  resolveEvalCaseTimeoutMs,
+} from '../../domain/eval/eval-suite.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
 
 export async function loadEvalAggregate(
@@ -75,6 +83,33 @@ export interface RunStartRequestOverrides {
   repeatIndex?: number;
 }
 
+function caseRequestDataOf(
+  aggregate: EvalBenchAggregate,
+  run: EvalRun,
+  caseId: string | undefined,
+): Pick<EvalExperimentRunStartRequest, 'prompt' | 'turns' | 'timeoutMs' | 'limits' | 'memory'> {
+  const cases = resolveEffectiveSuiteCases(aggregate.bench.suite, aggregate.bench.prompt);
+  const pinnedCase = cases.find((item) => item.id === (caseId ?? EVAL_DEFAULT_CASE_ID)) ?? null;
+  const turns =
+    pinnedCase === null
+      ? resolveEvalCaseTurns({ prompt: run.prompt })
+      : resolveEvalCaseTurns(pinnedCase);
+  const prompt = turns.length > 0 ? promptTextOfEvalTurns(turns) : run.prompt;
+  const limits = pinnedCase?.limits ?? undefined;
+  const memory = resolveEffectiveEvalMemoryPolicy(aggregate.bench.suite, pinnedCase);
+  const deadlineMs =
+    aggregate.bench.deadlineAt === null ? null : Date.parse(aggregate.bench.deadlineAt);
+  const remainingMs =
+    deadlineMs !== null && Number.isFinite(deadlineMs) ? deadlineMs - Date.now() : null;
+  return {
+    prompt,
+    turns,
+    timeoutMs: resolveEvalCaseTimeoutMs(limits, remainingMs),
+    memory,
+    ...(limits === undefined ? {} : { limits }),
+  };
+}
+
 export function runStartRequestOf(
   aggregate: EvalBenchAggregate,
   runId: string,
@@ -93,13 +128,14 @@ export function runStartRequestOf(
   const caseId = overrides?.caseId ?? run.caseId ?? undefined;
   const repeatIndex = overrides?.repeatIndex ?? run.repeatIndex ?? 1;
   const external = participant.target.kind === 'external' ? participant.target : null;
+  const caseData = caseRequestDataOf(aggregate, run, caseId);
   return {
     orgId: run.orgId,
     benchId: run.benchId,
     participantId: participant.id,
     runId: run.id,
     attempt: run.attempt,
-    prompt: run.prompt,
+    ...caseData,
     principal,
     target: participant.target,
     label: participant.label,

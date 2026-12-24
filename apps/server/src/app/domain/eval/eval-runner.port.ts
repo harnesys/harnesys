@@ -1,7 +1,10 @@
 import type {
+  EvalCaseLimits,
   EvalExternalRunnerInfo,
+  EvalMemoryIsolation,
   EvalParticipantTarget,
   EvalRunnerModelInfo,
+  EvalTurn,
   EvalVariantSnapshot,
 } from '@harnesys/contracts';
 import type { UserPrincipal } from '../identity/principal.ts';
@@ -39,6 +42,18 @@ export interface EvalRunnerStartRequest {
   runId: string;
   attempt: number;
   prompt: string;
+  /**
+   * Ordered conversation turns for the case. Legacy single-prompt callers may
+   * omit this; runners then treat `prompt` as one user turn.
+   */
+  turns?: EvalTurn[];
+  /** Case-level execution limits carried from the pinned suite case. */
+  limits?: EvalCaseLimits;
+  /**
+   * Effective memory isolation carried from the pinned suite case (case
+   * overrides suite; omitted means shared).
+   */
+  memory?: EvalMemoryIsolation;
   principal: UserPrincipal;
   target: EvalParticipantTarget;
   label: string;

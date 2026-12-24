@@ -6,13 +6,16 @@ import {
   type EvalScore,
   type EvalScoreView,
   type EvalScoringConfig,
+  type EvalTurn,
+  resolveEvalCaseTurns,
 } from '@harnesys/contracts';
 import type { EvalBench } from '../../domain/eval/eval-bench.ts';
-import { resolveEffectiveSuiteCases } from '../../domain/eval/eval-suite.ts';
+import { promptTextOfEvalTurns, resolveEffectiveSuiteCases } from '../../domain/eval/eval-suite.ts';
 
 export interface ResolvedBenchCase {
   caseId: string;
   prompt: string;
+  turns: EvalTurn[];
   workspace: EvalCaseWorkspace;
   criteria: EvalCriterion[];
   scoring: EvalScoringConfig;
@@ -49,9 +52,11 @@ export function resolveBenchCase(bench: EvalBench, caseId: string): ResolvedBenc
   if (found === undefined) {
     return null;
   }
+  const turns = resolveEvalCaseTurns(found);
   return {
     caseId: found.id,
-    prompt: found.prompt,
+    prompt: promptTextOfEvalTurns(turns),
+    turns,
     workspace: found.workspace,
     criteria: [...found.criteria],
     scoring: bench.suite?.definition.scoring ?? defaultEvalScoringConfig(),

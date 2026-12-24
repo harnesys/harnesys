@@ -5,7 +5,10 @@ import { CreateThreadUseCase } from '../../application/threads/create-thread.use
 import { userRunStart } from '../../application/threads/run-attribution.ts';
 import { SendThreadRunUseCase } from '../../application/threads/send-thread-run.use-case.ts';
 import { StreamRunEventsUseCase } from '../../application/threads/stream-run-events.use-case.ts';
+import { AgentSemanticStorePort } from '../../domain/agent/agent-memory.port.ts';
+import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { EvalStreamEvent } from '../../domain/eval/eval-events.ts';
+import type { EvalMemoryFact } from '../../domain/eval/eval-grader.port.ts';
 import { EVAL_MAX_TITLE_CHARS } from '../../domain/eval/eval-policy.ts';
 import type {
   EvalRunnerHandle,
@@ -15,7 +18,6 @@ import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadNotFoundException } from '../../domain/thread/thread.error.ts';
 import {
   type AcceptedResult,
-  type AgentPrepResult,
   AgentRunControl,
   cancelReasonText,
   createLinkageChannel,
@@ -27,6 +29,12 @@ import {
   type ThreadPrepResult,
 } from './harness-agent-run-control.ts';
 import { streamAgentRunEvents } from './harness-agent-run-stream.ts';
+import {
+  type AgentThreadPreparedResult,
+  type AgentTurnHooks,
+  type AgentTurnStartResult,
+  runAgentTurns,
+} from './harness-agent-run-turns.ts';
 
 function evalThreadTitle(request: EvalRunnerStartRequest): string {
   const base = request.benchTitle.trim() || 'Bench';
@@ -48,6 +56,8 @@ export class HarnessAgentRunner {
     private readonly streamRunEvents: StreamRunEventsUseCase,
     private readonly cancelRun: CancelRunUseCase,
     private readonly executor: LocalExecutorPort,
+    private readonly agents: AgentRegistryPort,
+    private readonly semantic: AgentSemanticStorePort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('eval-agent-runner');
@@ -79,27 +89,28 @@ export class HarnessAgentRunner {
     linkage: LinkageChannel,
   ): AsyncGenerator<EvalStreamEvent> {
     tracker.started = true;
+    const hooks: AgentTurnHooks = {
+      prepareThread: (item, target, channel) => this.prepareThread(item, target, channel),
+      startTurn: (item, target, channel, threadId, agentId, text) =>
+        this.startTurn(item, target, channel, threadId, agentId, text),
+      streamEvents: (item, target, threadId, initialRunId, channel, seenRunIds) =>
+        this.streamMappedEvents(item, target, threadId, initialRunId, channel, seenRunIds),
+      captureMemory: (item, agentId, threadId, turn) =>
+        this.captureMemorySnapshot(item, agentId, threadId, turn),
+    };
     try {
-      const prepared = await this.prepareRun(request, control, linkage);
-      if (prepared.kind === 'failed') {
-        yield prepared.event;
-        return;
-      }
-      if (prepared.kind === 'stopped') {
-        return;
-      }
-      yield* this.streamMappedEvents(request, control, prepared.threadId, prepared.runId, linkage);
+      yield* runAgentTurns(hooks, request, control, linkage);
     } finally {
       control.markFinished();
       linkage.close();
     }
   }
 
-  private async prepareRun(
+  private async prepareThread(
     request: EvalRunnerStartRequest,
     control: AgentRunControl,
     linkage: LinkageChannel,
-  ): Promise<AgentPrepResult> {
+  ): Promise<AgentThreadPreparedResult> {
     if (!hasAgentAccess(request)) {
       return failedResult('agent_failed', 'desk.write required');
     }
@@ -111,7 +122,7 @@ export class HarnessAgentRunner {
     }
     const agentId = request.target.agentId;
     const thread = await this.createEvalThread(request, agentId);
-    if (thread.kind === 'failed') {
+    if (thread.kind !== 'ready') {
       return thread;
     }
     control.setThreadId(thread.threadId);
@@ -119,7 +130,18 @@ export class HarnessAgentRunner {
     if (control.intent !== null) {
       return { kind: 'stopped' };
     }
-    const sent = await this.sendEvalRun(request, thread.threadId, agentId);
+    return { kind: 'ready', threadId: thread.threadId, agentId };
+  }
+
+  private async startTurn(
+    request: EvalRunnerStartRequest,
+    control: AgentRunControl,
+    linkage: LinkageChannel,
+    threadId: string,
+    agentId: string,
+    text: string,
+  ): Promise<AgentTurnStartResult> {
+    const sent = await this.sendEvalRun(request, threadId, agentId, text);
     if (sent.kind === 'failed') {
       return sent;
     }
@@ -127,7 +149,7 @@ export class HarnessAgentRunner {
       request,
       control,
       linkage,
-      thread.threadId,
+      threadId,
       sent.response,
     );
     if (accepted.kind !== 'ready') {
@@ -137,7 +159,7 @@ export class HarnessAgentRunner {
       await control.flushCancel();
       return { kind: 'stopped' };
     }
-    return { kind: 'ready', threadId: thread.threadId, runId: accepted.runId };
+    return accepted;
   }
 
   private async createEvalThread(
@@ -168,6 +190,7 @@ export class HarnessAgentRunner {
     request: EvalRunnerStartRequest,
     threadId: string,
     agentId: string,
+    text: string,
   ): Promise<SentRunResult> {
     try {
       const workspaceRef: WorkspaceRef | undefined =
@@ -178,7 +201,7 @@ export class HarnessAgentRunner {
         orgId: request.orgId,
         threadId,
         body: {
-          text: request.prompt,
+          text,
           agentId,
           ...(workspaceRef === undefined ? {} : { workspaceRef }),
         },
@@ -218,7 +241,7 @@ export class HarnessAgentRunner {
         `thread run is waiting for placement${suffix}`,
       );
     }
-    control.setRunId(response.runId);
+    control.beginRun(response.runId);
     return { kind: 'ready', runId: response.runId };
   }
 
@@ -228,6 +251,7 @@ export class HarnessAgentRunner {
     threadId: string,
     initialRunId: string,
     linkage: LinkageChannel,
+    seenRunIds: Set<string>,
   ): AsyncGenerator<EvalStreamEvent> {
     yield* streamAgentRunEvents({
       request,
@@ -235,9 +259,62 @@ export class HarnessAgentRunner {
       threadId,
       initialRunId,
       linkage,
+      seenRunIds,
       streamRunEvents: this.streamRunEvents,
       executor: this.executor,
     });
+  }
+
+  private async captureMemorySnapshot(
+    request: EvalRunnerStartRequest,
+    agentId: string,
+    threadId: string,
+    turn: { afterTurn: number; final: boolean },
+  ): Promise<readonly EvalStreamEvent[]> {
+    try {
+      const agent = await this.agents.findById(request.orgId, agentId);
+      if (agent === undefined) {
+        throw new Error(`agent_not_found: ${agentId}`);
+      }
+      const records = await this.semantic.list(
+        {
+          orgId: request.orgId,
+          agentName: agent.name,
+          ...(threadId.length === 0 ? {} : { threadId }),
+        },
+        {},
+      );
+      const facts: EvalMemoryFact[] = records
+        .filter((record) => record.scope === 'long' || record.scope === 'session')
+        .map((record) => ({
+          text: record.text,
+          scope: record.scope,
+          ...(record.key === undefined || record.key.length === 0 ? {} : { key: record.key }),
+        }));
+      const capturedAt = new Date().toISOString();
+      const snapshot = {
+        type: 'memory.snapshot' as const,
+        capturedAt,
+        facts,
+      };
+      const events: EvalStreamEvent[] = [{ ...snapshot, afterTurn: turn.afterTurn }];
+      if (turn.final) {
+        events.push(snapshot);
+      }
+      return events;
+    } catch (error) {
+      this.logger.warn(
+        { orgId: request.orgId, agentId, error: messageOf(error) },
+        'eval memory snapshot failed',
+      );
+      return [
+        {
+          type: 'run.notice',
+          code: 'memory_snapshot_failed',
+          message: `memory snapshot failed: ${messageOf(error)}`,
+        },
+      ];
+    }
   }
 
   private async cancelQueuedRun(

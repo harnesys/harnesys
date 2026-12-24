@@ -31,7 +31,8 @@ export class StartEvalBenchUseCase {
     assertCanStartBench(bench, participants);
     const cases = resolveEffectiveSuiteCases(bench.suite, bench.prompt).map((item) => ({
       id: item.id,
-      prompt: item.prompt,
+      ...(item.prompt === undefined ? {} : { prompt: item.prompt }),
+      ...(item.turns === undefined ? {} : { turns: item.turns }),
     }));
     const repeatCount = resolveEffectiveRepeatCount(bench.suite, bench.repeatCount);
     assertExperimentPlanCaps({

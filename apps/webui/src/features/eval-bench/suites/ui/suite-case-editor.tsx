@@ -1,4 +1,8 @@
-import { EVAL_MAX_CRITERIA_PER_CASE, type EvalSuiteSourceKind } from '@harnesys/contracts';
+import {
+  EVAL_MAX_CRITERIA_PER_CASE,
+  EVAL_MAX_PROMPT_CHARS,
+  type EvalSuiteSourceKind,
+} from '@harnesys/contracts';
 import {
   ArrowDownIcon,
   ArrowUpIcon,
@@ -18,6 +22,7 @@ import {
   CRITERION_KIND_OPTIONS,
   duplicateEditableCriterion,
   newEditableCriterion,
+  newEditableTurn,
 } from '../model/suite-draft-factories';
 import type {
   EditableCase,
@@ -27,6 +32,8 @@ import type {
 import { SuiteCaseDetails } from './suite-case-details';
 import { SuiteCriterionEditor } from './suite-criterion-editor';
 import { FieldLabel } from './suite-field-label';
+import { MEMORY_ISOLATION_HINT, MemoryIsolationSelect } from './suite-memory-isolation-field';
+import { SuiteTurnsEditor } from './suite-turns-editor';
 import { SuiteWorkspaceEditor } from './suite-workspace-editor';
 
 function workspaceBadge(caseDraft: EditableCase): string {
@@ -98,6 +105,21 @@ export function SuiteCaseEditor({
   };
 
   const hasCommands = caseDraft.criteria.some((criterion) => criterion.kind === 'command');
+
+  const switchToSingle = () => {
+    const seed = caseDraft.turns.find((turn) => turn.text.trim().length > 0)?.text ?? '';
+    patch({
+      promptMode: 'single',
+      ...(caseDraft.prompt.trim().length === 0 && seed.length > 0 ? { prompt: seed } : {}),
+    });
+  };
+
+  const switchToTurns = () => {
+    patch({
+      promptMode: 'turns',
+      ...(caseDraft.turns.length === 0 ? { turns: [newEditableTurn(caseDraft.prompt)] } : {}),
+    });
+  };
 
   return (
     <section className="rounded-xl border bg-card/40" data-testid={`suite-case-editor-${index}`}>
@@ -203,18 +225,63 @@ export function SuiteCaseEditor({
             />
           </div>
           <div className="flex flex-col gap-1.5 text-sm">
-            <label htmlFor={`${baseId}-prompt`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <FieldLabel>Prompt</FieldLabel>
-            </label>
-            <Textarea
-              id={`${baseId}-prompt`}
-              value={caseDraft.prompt}
-              onChange={(event) => patch({ prompt: event.target.value })}
-              className="max-h-64 min-h-28"
-              placeholder="Prompt sent to every variant for this case"
-            />
+              <div className="flex items-center gap-0.5 rounded-lg border p-0.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={caseDraft.promptMode === 'single' ? 'secondary' : 'ghost'}
+                  aria-pressed={caseDraft.promptMode === 'single'}
+                  onClick={switchToSingle}
+                >
+                  Single prompt
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={caseDraft.promptMode === 'turns' ? 'secondary' : 'ghost'}
+                  aria-pressed={caseDraft.promptMode === 'turns'}
+                  onClick={switchToTurns}
+                >
+                  Multi-turn
+                </Button>
+              </div>
+            </div>
+            {caseDraft.promptMode === 'single' ? (
+              <>
+                <label htmlFor={`${baseId}-prompt`} className="sr-only">
+                  Prompt
+                </label>
+                <Textarea
+                  id={`${baseId}-prompt`}
+                  value={caseDraft.prompt}
+                  onChange={(event) => patch({ prompt: event.target.value })}
+                  className="max-h-64 min-h-28"
+                  maxLength={EVAL_MAX_PROMPT_CHARS}
+                  placeholder="Prompt sent to every variant for this case"
+                />
+              </>
+            ) : (
+              <SuiteTurnsEditor turns={caseDraft.turns} onChange={(turns) => patch({ turns })} />
+            )}
             <span className="text-muted-foreground text-xs">
               Be specific about the expected answer or workspace changes.
+            </span>
+          </div>
+
+          <div className="flex max-w-sm flex-col gap-1.5 text-sm">
+            <label htmlFor={`${baseId}-memory`}>
+              <FieldLabel>Memory isolation</FieldLabel>
+            </label>
+            <MemoryIsolationSelect
+              id={`${baseId}-memory`}
+              value={caseDraft.memory}
+              allowInherit
+              onChange={(memory) => patch({ memory })}
+            />
+            <span className="text-muted-foreground text-xs">
+              {MEMORY_ISOLATION_HINT} Overrides the suite default for this case.
             </span>
           </div>
 

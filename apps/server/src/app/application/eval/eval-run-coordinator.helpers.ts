@@ -6,13 +6,13 @@ import type {
   EvalStreamEvent,
   EvalTerminalRunStatus,
 } from '../../domain/eval/eval-events.ts';
-import { EVAL_RUN_TIMEOUT_MS } from '../../domain/eval/eval-policy.ts';
 import type {
   EvalCancelReason,
   EvalRunLink,
   EvalRunnerHandle,
 } from '../../domain/eval/eval-runner.port.ts';
 import { EvalRunStatsAccumulator, emptyEvalRunStats } from '../../domain/eval/eval-stats.ts';
+import { resolveEvalCaseTimeoutMs } from '../../domain/eval/eval-suite.ts';
 import type { EvalExperimentRunStartRequest } from './eval-snapshot.ts';
 
 export interface RunIntent {
@@ -42,6 +42,7 @@ export interface SettlePlan {
 
 export interface RunnerEventSink {
   appendEvent(runtime: RunRuntime, event: EvalStreamEvent): Promise<void>;
+  enforceLimits(runtime: RunRuntime): Promise<void>;
   settleFromTerminal(runtime: RunRuntime, event: EvalStreamEvent): Promise<void>;
   settleIntent(runtime: RunRuntime): Promise<void>;
   settleFailure(runtime: RunRuntime, code: string, message: string): Promise<void>;
@@ -151,14 +152,7 @@ export function terminalPlan(event: EvalStreamEvent): SettlePlan | null {
         error: { code: event.code, message: event.message },
       };
     case 'run.cancelled':
-      return {
-        event,
-        status: 'cancelled',
-        error: {
-          code: 'cancelled_by_user',
-          message: event.reason.length > 0 ? event.reason : 'Run cancelled',
-        },
-      };
+      return { event, status: 'cancelled', error: cancelledErrorOf(event.reason) };
     case 'run.timedOut':
       return {
         event,
@@ -171,6 +165,13 @@ export function terminalPlan(event: EvalStreamEvent): SettlePlan | null {
     default:
       return null;
   }
+}
+
+function cancelledErrorOf(reason: string): EvalRunError {
+  if (reason === 'budget_exceeded') {
+    return { code: 'budget_exceeded', message: 'Experiment budget exceeded' };
+  }
+  return { code: 'cancelled_by_user', message: reason.length > 0 ? reason : 'Run cancelled' };
 }
 
 export function failurePlan(code: string, message: string): SettlePlan {
@@ -279,7 +280,10 @@ export function scheduleEvalTimeout(
   onTimeout: (runtime: RunRuntime, reason: EvalCancelReason) => void,
 ): void {
   const startedMs = runtime.startedAt === null ? Date.now() : Date.parse(runtime.startedAt);
-  const timeoutMs = runtime.request.timeoutMs ?? EVAL_RUN_TIMEOUT_MS;
+  const timeoutMs = resolveEvalCaseTimeoutMs(
+    runtime.request.limits,
+    runtime.request.timeoutMs ?? null,
+  );
   const delay = Math.max(0, startedMs + timeoutMs - Date.now());
   runtime.timeoutTimer = setTimeout(() => {
     runtime.timeoutTimer = null;
@@ -294,6 +298,7 @@ async function handleRunnerEvent(
 ): Promise<boolean> {
   if (!isTerminalEvalStreamEvent(event)) {
     await sink.appendEvent(runtime, event);
+    await sink.enforceLimits(runtime);
     return true;
   }
   if (runtime.intent === null) {

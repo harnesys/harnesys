@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: coordinator owns run lifecycle serialization
 import { Injectable, Logger, type ModuleDestroyHook } from '@harnesys/brix';
 import type { EvalRun } from '../../domain/eval/eval-bench.ts';
 import { EvalEventHubPort } from '../../domain/eval/eval-event-hub.port.ts';
@@ -30,6 +31,8 @@ import {
   finishRuntimeLifecycle,
   prepareRuntimeLifecycle,
 } from './eval-run-coordinator-lifecycle.ts';
+import { enforceRuntimeCaseLimits } from './eval-run-coordinator-limits.ts';
+import { serializeRuntime } from './eval-run-coordinator-serialize.ts';
 import { appendEvalRunEvent } from './eval-run-event-append.ts';
 import type { EvalRunSettledEvent } from './eval-run-settled.ts';
 import { notifyEvalRunSettled } from './eval-run-settled.ts';
@@ -97,7 +100,9 @@ export class EvalRunCoordinator implements ModuleDestroyHook {
     }
     scheduleEvalTimeout(runtime, (target, reason) => this.recordIntent(target, reason));
     try {
-      await this.serialize(runtime, () => this.appendEvent(runtime, { type: 'run.started' }));
+      await serializeRuntime(runtime, () =>
+        appendEvalRunEvent(this.repository, this.hub, runtime, { type: 'run.started' }, this.warn),
+      );
     } catch (error) {
       this.warn(runtime, error, 'eval run start event append failed');
     }
@@ -189,7 +194,17 @@ export class EvalRunCoordinator implements ModuleDestroyHook {
 
   private consume(runtime: RunRuntime, handle: EvalRunnerHandle): Promise<void> {
     return consumeRunnerEvents(runtime, handle, {
-      appendEvent: (target, event) => this.serialize(target, () => this.appendEvent(target, event)),
+      appendEvent: (target, event) =>
+        serializeRuntime(target, () =>
+          appendEvalRunEvent(this.repository, this.hub, target, event, this.warn),
+        ),
+      enforceLimits: async (target) => {
+        enforceRuntimeCaseLimits(
+          target,
+          (runtime, reason) => this.recordIntent(runtime, reason),
+          this.warn,
+        );
+      },
       settleFromTerminal: (target, event) => this.settleFromTerminal(target, event),
       settleIntent: (target) => this.settleIntent(target),
       settleFailure: (target, code, message) => this.settleFailure(target, code, message),
@@ -240,14 +255,15 @@ export class EvalRunCoordinator implements ModuleDestroyHook {
     runtime.settled = true;
     clearRuntimeTimers(runtime);
     const status = plan.status;
-    return this.serialize(runtime, async () => {
+    return serializeRuntime(runtime, async () => {
       let finalText: string | null = null;
       try {
         if (runtime.accumulator !== null) {
           await appendTerminalEventWithRetry(
             runtime,
             plan.event,
-            (target, event) => this.appendEvent(target, event),
+            (target, event) =>
+              appendEvalRunEvent(this.repository, this.hub, target, event, this.warn),
             this.warn,
           );
         }
@@ -261,7 +277,14 @@ export class EvalRunCoordinator implements ModuleDestroyHook {
           this.warn,
         );
       } finally {
-        await finishRuntimeLifecycle(this.lifecycle, runtime, status, finalText, this.warn);
+        await finishRuntimeLifecycle(
+          this.lifecycle,
+          runtime,
+          status,
+          finalText,
+          plan.error,
+          this.warn,
+        );
         this.runs.delete(runKey(runtime.request.orgId, runtime.request.runId));
         runtime.handle = null;
         runtime.resolveDone();
@@ -312,19 +335,6 @@ export class EvalRunCoordinator implements ModuleDestroyHook {
       void this.settleIntent(runtime);
     }, EVAL_CANCEL_GRACE_MS);
     void cancelRunnerHandle(runtime, handle, intent.reason, this.warn);
-  }
-
-  private appendEvent(runtime: RunRuntime, event: EvalStreamEvent): Promise<void> {
-    return appendEvalRunEvent(this.repository, this.hub, runtime, event, this.warn);
-  }
-
-  private serialize(runtime: RunRuntime, task: () => Promise<void>): Promise<void> {
-    const next = runtime.chain.then(task, task);
-    runtime.chain = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    return next;
   }
 
   private releaseRuntime(runtime: RunRuntime): void {

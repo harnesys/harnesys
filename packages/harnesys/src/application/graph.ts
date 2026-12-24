@@ -486,6 +486,49 @@ function normalizeInputAttachments(input: unknown): {
     ...(mentionedActorIds && mentionedActorIds.length > 0 ? { mentionedActorIds } : {}),
   };
 }
+function messageContentText(content: unknown): string | undefined {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (!Array.isArray(content)) {
+    return undefined;
+  }
+  const parts: string[] = [];
+  for (const raw of content) {
+    if (typeof raw === 'string') {
+      if (raw) {
+        parts.push(raw);
+      }
+      continue;
+    }
+    if (!raw || typeof raw !== 'object') {
+      continue;
+    }
+    const part = raw as { type?: unknown; text?: unknown };
+    if ((part.type === 'text' || part.type === undefined) && typeof part.text === 'string') {
+      parts.push(part.text);
+    }
+  }
+  return parts.length > 0 ? parts.join('\n') : undefined;
+}
+function latestUserMessageText(messages: unknown): string | undefined {
+  if (!Array.isArray(messages)) {
+    return undefined;
+  }
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const raw = messages[i];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      continue;
+    }
+    const message = raw as Record<string, unknown>;
+    if (message.role !== 'user' || message.kind === 'context') {
+      continue;
+    }
+    const text = messageContentText(message.content);
+    return typeof text === 'string' && text.trim().length > 0 ? text : undefined;
+  }
+  return undefined;
+}
 export interface GraphOpts {
   agent: AgentDefinition;
   steerMessages?: () => Promise<SteerMessage[]>;
@@ -920,7 +963,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       steps,
       state: st,
       permissions: opts.permissions,
-      userText: typeof input === 'string' ? input : undefined,
+      userText: typeof input === 'string' ? input : latestUserMessageText(st.messages),
     };
   }
   async function collectContextNotes(noteCtx: LlmNoteContext): Promise<ContextNoteSnapshot[]> {
