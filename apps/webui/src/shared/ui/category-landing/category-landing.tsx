@@ -58,7 +58,7 @@ export function CategoryLandingDescription({
   );
 }
 export function CategoryLandingActions({ children }: { children: ReactNode }) {
-  return <div className="grid gap-2 sm:grid-cols-2">{children}</div>;
+  return <div className="grid gap-0.5 sm:grid-cols-2">{children}</div>;
 }
 export function CategoryLandingSectionLabel({
   children,
@@ -81,44 +81,27 @@ export function CategoryLandingSectionLabel({
     </p>
   );
 }
+const LANDING_ROW_CLASS =
+  'group flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/15';
+const LANDING_ROW_ICON_CLASS =
+  'flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/70 text-muted-foreground transition-colors [&_svg]:size-3.5 group-hover:bg-[color-mix(in_oklab,var(--live)_14%,transparent)] group-hover:text-live';
 interface ActionCardProps {
   icon: ReactNode;
   title: string;
   description: string;
-  meta?: string;
   onClick: () => void;
 }
-export function CategoryLandingActionCard({
-  icon,
-  title,
-  description,
-  meta,
-  onClick,
-}: ActionCardProps) {
+export function CategoryLandingActionCard({ icon, title, description, onClick }: ActionCardProps) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        'group flex w-full items-start gap-3 rounded-xl border border-border/70 bg-background/65 px-3 py-3 text-left',
-        'shadow-[inset_0_1px_0_color-mix(in_oklab,white_6%,transparent)] backdrop-blur-[2px]',
-        'transition-colors hover:border-live/35 hover:bg-[color-mix(in_oklab,var(--live)_6%,var(--background))]',
-        'focus-visible:border-live/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/20',
-      )}
-    >
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border/60 bg-muted text-muted-foreground transition-colors group-hover:border-live/20 group-hover:bg-[color-mix(in_oklab,var(--live)_14%,transparent)] group-hover:text-live">
-        <span className="[&_svg]:size-4">{icon}</span>
-      </span>
+    <button type="button" onClick={onClick} className={LANDING_ROW_CLASS}>
+      <span className={LANDING_ROW_ICON_CLASS}>{icon}</span>
       <span className="min-w-0 flex-1">
-        <span className="block font-medium text-sm leading-4">{title}</span>
-        <span className="mt-0.5 block text-[11px] text-muted-foreground leading-snug">
+        <span className="block truncate text-sm leading-4 transition-colors group-hover:text-live">
+          {title}
+        </span>
+        <span className="block truncate text-[11px] text-muted-foreground leading-4">
           {description}
         </span>
-        {meta ? (
-          <span className="mt-1.5 inline-flex rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground/80 tracking-wide">
-            {meta}
-          </span>
-        ) : null}
       </span>
     </button>
   );
@@ -136,16 +119,12 @@ interface ListItemProps {
 export function CategoryLandingListItem({ icon, title, subtitle, status, onClick }: ListItemProps) {
   return (
     <li>
-      <button
-        type="button"
-        onClick={onClick}
-        className="flex w-full items-center gap-2.5 rounded-lg border border-transparent px-2 py-2 text-left transition-colors hover:border-border/70 hover:bg-background/60 focus-visible:border-live/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-live/15"
-      >
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted/70 text-muted-foreground [&_svg]:size-3.5">
-          {icon}
-        </span>
+      <button type="button" onClick={onClick} className={LANDING_ROW_CLASS}>
+        <span className={LANDING_ROW_ICON_CLASS}>{icon}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-sm leading-4">{title}</span>
+          <span className="block truncate text-sm leading-4 transition-colors group-hover:text-live">
+            {title}
+          </span>
           <span className="block truncate font-mono text-[11px] text-muted-foreground leading-4">
             {subtitle}
           </span>
