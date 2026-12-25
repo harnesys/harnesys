@@ -67,7 +67,7 @@ export function ModernRail({
       aria-label="Sections"
       className={cn(
         'modern-rail-nav flex shrink-0 flex-col items-center',
-        labeled ? 'gap-2' : 'gap-2',
+        labeled ? 'gap-1.5' : 'gap-1.5',
       )}
     >
       {visible.map((id) => {
