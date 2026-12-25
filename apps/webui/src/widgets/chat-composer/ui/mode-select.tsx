@@ -24,7 +24,7 @@ export function ModeSelect({
     <DropdownMenu>
       <DropdownMenuTrigger
         disabled={disabled}
-        className="flex h-7 min-w-0 max-w-40 flex-1 items-center gap-1.5 overflow-hidden rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:opacity-50 sm:max-w-52"
+        className="flex h-7 w-fit min-w-0 max-w-40 items-center gap-1.5 overflow-hidden rounded-md px-1.5 text-sm outline-none hover:bg-muted disabled:opacity-50 sm:max-w-52"
         data-testid="mode-select"
       >
         <ShieldIcon className="size-3.5 shrink-0" />

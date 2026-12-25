@@ -128,6 +128,7 @@ export function ThreadPanel({
   const continuity = useMemo(() => runContinuityStates(runs), [runs]);
   const renderWindow = useRenderWindow(threadId, runs);
   const panelRef = useRef<HTMLDivElement>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
   useMessageJump(threadId, active, runs, renderWindow, panelRef);
   const deepLink = useDeepLinkTarget(runs, renderWindow, active);
   const undoableRunKey = undoableRunKeyOf(streaming, compacting, runs);
@@ -172,7 +173,7 @@ export function ThreadPanel({
         scrollEdgeThreshold={24}
       >
         <MessageScroller>
-          <MessageScrollerViewport onScroll={onScrollEarlier}>
+          <MessageScrollerViewport ref={viewportRef} onScroll={onScrollEarlier}>
             <MessageScrollerContent className="text-(length:--chat-font-size) mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-8 opacity-80">
               <LoadEarlierButton renderWindow={renderWindow} />
               {parentThreadId ? (
@@ -243,7 +244,7 @@ export function ThreadPanel({
           </MessageScrollerViewport>
           {active ? <LiveEdgeControls threadId={threadId} /> : null}
           {active ? <ScrollToEndSync threadId={threadId} /> : null}
-          {active ? <HitlRestick hitlKey={hitlKey} /> : null}
+          {active ? <HitlRestick hitlKey={hitlKey} viewportRef={viewportRef} /> : null}
           {active && streaming && runs.length > 0 ? (
             <LiveStatusBar run={runs[runs.length - 1]} streaming />
           ) : null}
