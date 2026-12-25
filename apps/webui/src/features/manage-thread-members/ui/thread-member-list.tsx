@@ -78,14 +78,13 @@ function ParticipantRow({
       {onRemove ? (
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="icon-xs"
-          className="text-muted-foreground hover:text-destructive"
           aria-label={`Remove ${participant.displayName}`}
           title={`Remove ${participant.displayName}`}
           onClick={onRemove}
         >
-          <Trash2Icon className="size-3" />
+          <Trash2Icon />
         </Button>
       ) : null}
     </li>

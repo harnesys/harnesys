@@ -1,3 +1,4 @@
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import type { DeleteHostMode } from '@/shared/api/hosts';
 import type { DialogComponentProps } from '@/shared/services/overlay';
@@ -80,6 +81,7 @@ function RemoveHostDialog({
           onClick={() => onResolve?.(mode)}
           data-testid="hosts-remove-confirm"
         >
+          <Trash2Icon />
           Remove
         </Button>
       </DialogFooter>

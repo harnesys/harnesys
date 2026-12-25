@@ -138,7 +138,7 @@ export function ProviderModelRow({
       </Button>
       {row.saved ? (
         <Button
-          variant="ghost"
+          variant="destructive"
           size="icon-xs"
           aria-label={`Detach ${row.name}`}
           data-testid={`detach-${row.name}`}

@@ -220,6 +220,7 @@ export function EvalSuiteSummaryList({
               disabled={deleteSuite.isPending}
               onClick={confirmDelete}
             >
+              <Trash2Icon />
               {deleteSuite.isPending ? 'Deleting…' : 'Delete suite'}
             </AlertDialogAction>
           </AlertDialogFooter>

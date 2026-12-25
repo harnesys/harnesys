@@ -295,6 +295,7 @@ function PromptPickerRow({
             data-testid={`prompt-picker-delete-confirm-${prompt.id}`}
             onClick={() => onConfirmDelete(prompt)}
           >
+            <Trash2Icon />
             {deleting ? 'Deleting…' : 'Delete'}
           </Button>
           <Button
@@ -325,7 +326,7 @@ function PromptPickerRow({
           {prompt.canDelete ? (
             <Button
               type="button"
-              variant="ghost"
+              variant="destructive"
               size="icon-xs"
               aria-label={`Delete ${prompt.name}`}
               data-testid={`prompt-picker-delete-${prompt.id}`}

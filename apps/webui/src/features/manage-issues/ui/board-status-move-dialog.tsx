@@ -1,4 +1,5 @@
 import type { BoardStatus } from '@harnesys/contracts';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
@@ -52,6 +53,7 @@ export function BoardStatusMoveDialog({
           data-testid="board-status-move-confirm"
           onClick={() => onMove(target)}
         >
+          <Trash2Icon />
           Move & delete
         </Button>
       </div>

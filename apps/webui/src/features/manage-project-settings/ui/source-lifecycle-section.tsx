@@ -1,3 +1,4 @@
+import { Trash2Icon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import type { Project } from '@/entities/project';
 import { openDetachSourceDialog } from '@/features/detach-source';
@@ -52,6 +53,7 @@ export function LifecycleSection({
           }}
           data-testid="source-detach"
         >
+          <Trash2Icon />
           Detach
         </Button>
       </DangerZone>

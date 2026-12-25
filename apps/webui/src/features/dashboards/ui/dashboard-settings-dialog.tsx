@@ -1,4 +1,5 @@
 import type { UpdateDashboardBody } from '@harnesys/contracts';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import {
   useCreateDashboard,
@@ -152,13 +153,15 @@ export function DashboardSettingsDialog({
         {!creating ? (
           <Button
             type="button"
-            variant="ghost"
-            className="mr-auto text-destructive hover:text-destructive"
+            variant="destructive"
+            size="sm"
+            className="mr-auto"
             data-testid="dashboard-settings-delete"
             onClick={() => {
               void deleteDashboard();
             }}
           >
+            <Trash2Icon />
             Delete dashboard
           </Button>
         ) : null}

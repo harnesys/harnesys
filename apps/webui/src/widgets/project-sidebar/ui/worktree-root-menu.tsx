@@ -6,7 +6,7 @@ import {
   PlusIcon,
   RefreshCwIcon,
   ScanSearchIcon,
-  TrashIcon,
+  Trash2Icon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { openBranchSwitcherDialog, openNewBranchDialog } from '@/features/git-branch';
@@ -129,7 +129,7 @@ export function WorktreeRootMenuItems({
             onDone?.();
           }}
         >
-          <TrashIcon className="size-3.5" />
+          <Trash2Icon className="size-3.5" />
           Confirm delete
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setConfirming(false)}>Cancel</DropdownMenuItem>
@@ -187,7 +187,7 @@ export function WorktreeRootMenuItems({
             closeOnClick={false}
             onClick={() => setConfirming(true)}
           >
-            <TrashIcon className="size-3.5" />
+            <Trash2Icon className="size-3.5" />
             Delete worktree...
           </DropdownMenuItem>
         </>

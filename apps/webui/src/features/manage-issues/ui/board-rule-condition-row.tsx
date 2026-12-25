@@ -1,6 +1,6 @@
 import type { AssigneeKind, IssueType, RuleCondition } from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
-import { TrashIcon } from 'lucide-react';
+import { Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import {
@@ -181,13 +181,13 @@ export function ConditionRow({
       ) : null}
       <Button
         type="button"
-        variant="ghost"
+        variant="destructive"
         size="icon-sm"
         aria-label="Remove condition"
-        className="shrink-0 text-muted-foreground hover:text-destructive"
+        className="shrink-0"
         onClick={onRemove}
       >
-        <TrashIcon className="size-3.5" />
+        <Trash2Icon />
       </Button>
     </div>
   );

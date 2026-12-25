@@ -1,6 +1,6 @@
 import type { JsonValue } from '@harnesys/contracts';
 import { JsonValueSchema } from '@harnesys/contracts';
-import { PlusIcon, TrashIcon } from 'lucide-react';
+import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
 import { Input } from '@/shared/ui/input';
@@ -79,12 +79,12 @@ export function StateEditor({
             aria-label="State value"
           />
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label="Remove state key"
             onClick={() => onChange(Object.fromEntries(entries.filter((_, i) => i !== index)))}
           >
-            <TrashIcon />
+            <Trash2Icon />
           </Button>
         </div>
       ))}

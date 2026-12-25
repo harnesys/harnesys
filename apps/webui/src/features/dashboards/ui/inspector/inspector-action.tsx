@@ -1,5 +1,5 @@
 import type { Action, ActionList, WidgetSource } from '@harnesys/contracts';
-import { PlusIcon, TrashIcon } from 'lucide-react';
+import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
@@ -129,12 +129,12 @@ export function ActionListEditor({
             />
           </div>
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label="Remove action"
             onClick={() => replace(index, undefined)}
           >
-            <TrashIcon />
+            <Trash2Icon />
           </Button>
         </div>
       ))}

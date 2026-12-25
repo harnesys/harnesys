@@ -181,7 +181,7 @@ function RegistryRow({
             Refresh
           </Button>
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label={`Remove ${item.name}`}
             disabled={busy}

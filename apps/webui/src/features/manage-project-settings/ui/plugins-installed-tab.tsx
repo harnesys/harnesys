@@ -181,7 +181,7 @@ export function PluginsInstalledTab({ projectId }: { projectId: string }) {
                         <RefreshCwIcon />
                       </Button>
                       <Button
-                        variant="ghost"
+                        variant="destructive"
                         size="icon-xs"
                         aria-label={`Remove ${plugin.name}`}
                         disabled={busy}

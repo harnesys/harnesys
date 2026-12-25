@@ -198,7 +198,7 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                           </Button>
                           <Button
                             type="button"
-                            variant="ghost"
+                            variant="destructive"
                             size="icon-xs"
                             aria-label={`Delete ${preset.name}`}
                             disabled={preset.builtin}

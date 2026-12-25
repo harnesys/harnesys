@@ -121,7 +121,7 @@ export function MemoryRow({
             <PencilIcon />
           </Button>
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label={`Delete ${title}`}
             disabled={busy}

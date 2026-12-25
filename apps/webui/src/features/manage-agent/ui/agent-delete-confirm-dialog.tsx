@@ -1,3 +1,4 @@
+import { Trash2Icon } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -38,6 +39,7 @@ export function AgentDeleteConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel onClick={() => onSettle(false)}>Cancel</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={() => onSettle(true)}>
+            <Trash2Icon />
             Delete agent
           </AlertDialogAction>
         </AlertDialogFooter>

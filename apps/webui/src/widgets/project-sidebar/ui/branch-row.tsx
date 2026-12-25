@@ -1,4 +1,4 @@
-import { GitBranchIcon, TrashIcon } from 'lucide-react';
+import { GitBranchIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import {
   DropdownMenuItem,
@@ -74,7 +74,7 @@ function DeleteBranchItems({
             setConfirming(false);
           }}
         >
-          <TrashIcon className="size-3" />
+          <Trash2Icon className="size-3" />
           Confirm delete &apos;{name}&apos;
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => setConfirming(false)}>Cancel</DropdownMenuItem>
@@ -87,7 +87,7 @@ function DeleteBranchItems({
       closeOnClick={false}
       onClick={() => setConfirming(true)}
     >
-      <TrashIcon className="size-3" />
+      <Trash2Icon className="size-3" />
       Delete &apos;{name}&apos;...
     </DropdownMenuItem>
   );

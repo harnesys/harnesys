@@ -10,7 +10,7 @@ import {
   LoaderCircleIcon,
   PlayIcon,
   ShieldAlertIcon,
-  TrashIcon,
+  Trash2Icon,
 } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -66,8 +66,8 @@ export function SourceCard({
         >
           {testing ? <LoaderCircleIcon className="animate-spin" /> : <PlayIcon />}
         </Button>
-        <Button variant="ghost" size="icon-xs" aria-label="Remove source" onClick={onRemove}>
-          <TrashIcon />
+        <Button variant="destructive" size="icon-xs" aria-label="Remove source" onClick={onRemove}>
+          <Trash2Icon />
         </Button>
       </div>
       {source.kind === 'orgApi' ? (

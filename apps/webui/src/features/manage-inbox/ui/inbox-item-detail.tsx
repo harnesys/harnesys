@@ -80,9 +80,8 @@ export function InboxItemDetail({
         {deletable ? (
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
-            className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
             disabled={remove.isPending}
             onClick={() => {
               remove.mutate(item.id, {
@@ -91,7 +90,7 @@ export function InboxItemDetail({
             }}
             data-testid={`inbox-detail-delete-${item.id}`}
           >
-            <Trash2Icon data-icon="inline-start" />
+            <Trash2Icon />
             Delete
           </Button>
         ) : null}

@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveRestoreIcon, PauseIcon, PlayIcon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon, PauseIcon, PlayIcon, Trash2Icon } from 'lucide-react';
 import type { ClientAutomation } from '@/entities/automation';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
@@ -48,11 +48,12 @@ export function AddonTriggerFooter({
           )}
           <Button
             type="button"
-            variant="ghost"
-            className="text-destructive hover:text-destructive"
+            variant="destructive"
+            size="sm"
             onClick={onRemove}
             disabled={!installed}
           >
+            <Trash2Icon />
             Delete
           </Button>
         </div>

@@ -1,4 +1,4 @@
-import { EllipsisIcon } from 'lucide-react';
+import { EllipsisIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import {
@@ -70,6 +70,7 @@ export function BoardSettingsFooter({
                 data-testid="board-delete-menu"
                 onClick={onDelete}
               >
+                <Trash2Icon />
                 Delete
               </DropdownMenuItem>
             </>
@@ -78,11 +79,13 @@ export function BoardSettingsFooter({
       </DropdownMenu>
       {creating ? null : (
         <Button
-          variant="ghost"
-          className="mr-auto text-destructive hover:text-destructive max-sm:hidden"
+          variant="destructive"
+          size="sm"
+          className="mr-auto max-sm:hidden"
           data-testid="board-delete"
           onClick={onDelete}
         >
+          <Trash2Icon />
           Delete
         </Button>
       )}

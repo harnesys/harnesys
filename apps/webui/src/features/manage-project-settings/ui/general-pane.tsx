@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { FolderSearchIcon } from 'lucide-react';
+import { FolderSearchIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { type Project, useProjects, useUpdateProject } from '@/entities/project';
 import { openDetachSourceDialog } from '@/features/detach-source';
@@ -259,7 +259,7 @@ function GeneralSection({
             {project.isDefault === true ? null : (
               <Button
                 type="button"
-                variant="ghost"
+                variant="destructive"
                 size="sm"
                 onClick={() => {
                   void openDetachSourceDialog(detachTarget, orgId).then((detached) => {
@@ -269,6 +269,7 @@ function GeneralSection({
                   });
                 }}
               >
+                <Trash2Icon />
                 Detach
               </Button>
             )}

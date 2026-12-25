@@ -1,3 +1,4 @@
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { dialog } from '@/shared/services/overlay';
@@ -64,6 +65,7 @@ function UninstallHostDialog({
           onClick={() => onResolve?.({ removeData, deleteConnection: false })}
           data-testid="hosts-uninstall-confirm"
         >
+          <Trash2Icon />
           Uninstall worker
         </Button>
       </DialogFooter>

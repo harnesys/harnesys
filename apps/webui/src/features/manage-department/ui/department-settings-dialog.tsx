@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { ActorPicker, type ActorPickerEntry, actorPickerGroups } from '@/entities/actor';
 import type { Department } from '@/entities/department';
@@ -174,12 +175,14 @@ function DepartmentSettingsDialog({
       <DialogFooter>
         <Button
           type="button"
-          variant="ghost"
-          className="mr-auto text-destructive hover:text-destructive"
+          variant="destructive"
+          size="sm"
+          className="mr-auto"
           disabled={busy || hasChildren}
           data-testid={`department-settings-delete-${department.id}`}
           onClick={() => void submit(remove)}
         >
+          <Trash2Icon />
           Delete
         </Button>
         <Button type="button" variant="outline" onClick={() => onResolve?.(null)}>

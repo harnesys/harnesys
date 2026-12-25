@@ -1,4 +1,4 @@
-import { EllipsisIcon, FlaskConicalIcon } from 'lucide-react';
+import { EllipsisIcon, FlaskConicalIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
 import {
@@ -61,6 +61,7 @@ export function AgentConfigFooter({
                 data-testid="agent-delete-menu"
                 onClick={onDelete}
               >
+                <Trash2Icon />
                 Delete
               </DropdownMenuItem>
             ) : null}
@@ -70,11 +71,13 @@ export function AgentConfigFooter({
       {canDelete ? (
         <Button
           type="button"
-          variant="ghost"
-          className="mr-auto text-destructive hover:text-destructive max-sm:hidden"
+          variant="destructive"
+          size="sm"
+          className="mr-auto max-sm:hidden"
           data-testid="agent-delete"
           onClick={onDelete}
         >
+          <Trash2Icon />
           Delete
         </Button>
       ) : null}

@@ -198,7 +198,7 @@ export function SuiteCaseEditor({
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             title={total <= 1 ? 'A suite needs at least one case' : 'Remove case'}
             aria-label={`Remove case ${index + 1}`}

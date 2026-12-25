@@ -1,5 +1,5 @@
 import type { JsonValue } from '@harnesys/contracts';
-import { ArrowDownIcon, ArrowUpIcon, PlusIcon, TrashIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import type { PropFieldSpec } from '../../model/prop-fields';
@@ -104,12 +104,12 @@ export function ListField({ spec, value, onChange }: ListFieldProps): React.Reac
                   onMove={(to) => commitRows(move(rows, index, to))}
                 />
                 <Button
-                  variant="ghost"
+                  variant="destructive"
                   size="icon-xs"
                   aria-label="Remove entry"
                   onClick={() => commitRows(rows.filter((_, rowIndex) => rowIndex !== index))}
                 >
-                  <TrashIcon />
+                  <Trash2Icon />
                 </Button>
               </div>
               {fields.map((field) => (
@@ -165,12 +165,12 @@ export function ListField({ spec, value, onChange }: ListFieldProps): React.Reac
                 onMove={(to) => commitScalars(move(scalars, index, to))}
               />
               <Button
-                variant="ghost"
+                variant="destructive"
                 size="icon-xs"
                 aria-label="Remove entry"
                 onClick={() => commitScalars(scalars.filter((_, itemIndex) => itemIndex !== index))}
               >
-                <TrashIcon />
+                <Trash2Icon />
               </Button>
             </div>
           ))}

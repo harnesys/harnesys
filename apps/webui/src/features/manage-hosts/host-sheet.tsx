@@ -1,4 +1,5 @@
 import type { HostView } from '@harnesys/contracts';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
@@ -186,19 +187,21 @@ function HostSheetFooter({
           onClick={() => handlers.onRemove(host)}
           data-testid="host-sheet-remove"
         >
+          <Trash2Icon />
           Remove host
         </Button>
       ) : null}
       {!isSelf && host.connection ? (
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="sm"
-          className="ml-auto text-destructive hover:text-destructive"
+          className="ml-auto"
           disabled={busy}
           onClick={() => handlers.onUninstallWorker(host)}
           data-testid="fleet-tab-uninstall"
         >
+          <Trash2Icon />
           Uninstall worker
         </Button>
       ) : null}

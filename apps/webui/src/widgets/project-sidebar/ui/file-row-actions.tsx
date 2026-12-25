@@ -15,7 +15,7 @@ import {
   SearchIcon,
   ShieldCheckIcon,
   SquareTerminalIcon,
-  TrashIcon,
+  Trash2Icon,
   Undo2Icon,
 } from 'lucide-react';
 import { openFindInFilesDialog, openReplaceInFilesDialog } from '@/features/find-in-files';
@@ -260,7 +260,7 @@ export function FileRowMenuItems({
       </DropdownMenuGroup>
       <DropdownMenuSeparator />
       <DropdownMenuItem variant="destructive" onClick={() => onDelete(fullPath)}>
-        <TrashIcon className="size-3.5" />
+        <Trash2Icon className="size-3.5" />
         Delete
       </DropdownMenuItem>
     </>

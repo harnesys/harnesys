@@ -7,7 +7,7 @@ import {
   MoreHorizontalIcon,
   PlusIcon,
   RefreshCwIcon,
-  TrashIcon,
+  Trash2Icon,
   UploadIcon,
 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -212,7 +212,7 @@ export function WidgetShell({
                   });
               }}
             >
-              <TrashIcon /> Remove
+              <Trash2Icon /> Remove
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

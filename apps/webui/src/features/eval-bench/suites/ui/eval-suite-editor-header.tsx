@@ -186,6 +186,7 @@ export function EvalSuiteEditorHeader({
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={confirmDelete}>
+              <Trash2Icon />
               Delete suite
             </AlertDialogAction>
           </AlertDialogFooter>

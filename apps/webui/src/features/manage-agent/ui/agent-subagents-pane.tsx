@@ -182,6 +182,7 @@ export function AgentSubagentsPane({
           <AlertDialogFooter>
             <AlertDialogCancel onClick={() => settleDelete(false)}>Cancel</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={() => settleDelete(true)}>
+              <Trash2Icon />
               Delete subagent
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -247,13 +248,13 @@ function SubagentRow({
         <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="icon-xs"
           aria-label={`Remove ${agent.name}`}
           className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
           onClick={onRemove}
         >
-          <Trash2Icon className="size-3.5" />
+          <Trash2Icon />
         </Button>
       </div>
     </div>

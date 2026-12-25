@@ -157,9 +157,8 @@ export function EscalationStepEditor({
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="icon-sm"
-          className="text-destructive hover:text-destructive"
           disabled={!canRemove}
           aria-label="Remove step"
           onClick={onRemove}

@@ -1,4 +1,4 @@
-import { XIcon } from 'lucide-react';
+import { Trash2Icon } from 'lucide-react';
 import { shortcutLabel } from '@/shared/config/shortcuts';
 import { Button } from '@/shared/ui/button';
 import { Kbd } from '@/shared/ui/kbd';
@@ -22,13 +22,8 @@ export function DrawerFooter({
 }) {
   return (
     <SheetFooter className="mt-auto shrink-0 flex-row flex-wrap items-center justify-between gap-2 border-t px-4 py-3 md:px-5">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="gap-1.5 text-muted-foreground text-xs hover:bg-destructive/10 hover:text-destructive"
-        onClick={onDelete}
-      >
-        <XIcon className="size-4" />
+      <Button variant="destructive" size="sm" onClick={onDelete}>
+        <Trash2Icon />
         Delete Issue
       </Button>
       <div className="flex items-center gap-2">

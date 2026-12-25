@@ -153,7 +153,7 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
                 actions={
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="destructive"
                     size="icon-xs"
                     aria-label={`Remove ${title}`}
                     onClick={() => removeMode(index)}

@@ -1,5 +1,5 @@
 import type { JsonValue } from '@harnesys/contracts';
-import { PlusIcon, TrashIcon } from 'lucide-react';
+import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useId } from 'react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -84,7 +84,7 @@ export function RecordField({ spec, value, options, onChange }: RecordFieldProps
             aria-label={`${spec.label} value`}
           />
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label="Remove entry"
             onClick={() =>
@@ -94,7 +94,7 @@ export function RecordField({ spec, value, options, onChange }: RecordFieldProps
               )
             }
           >
-            <TrashIcon />
+            <Trash2Icon />
           </Button>
         </div>
       ))}

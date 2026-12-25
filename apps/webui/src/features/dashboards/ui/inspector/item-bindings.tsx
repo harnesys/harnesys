@@ -1,5 +1,5 @@
 import type { Expr, WidgetItem } from '@harnesys/contracts';
-import { LinkIcon, PlusIcon, TrashIcon } from 'lucide-react';
+import { LinkIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import type { PropFieldSpec } from '../../model/prop-fields';
 import { ExprField } from './expr-field';
@@ -52,12 +52,12 @@ export function ItemBindingsEditor({
               <LinkIcon className="size-3" /> {field.label}
             </span>
             <Button
-              variant="ghost"
+              variant="destructive"
               size="icon-xs"
               aria-label={`Unbind ${field.label}`}
               onClick={() => onChange(setBinding(item.bindings, field.key, undefined))}
             >
-              <TrashIcon />
+              <Trash2Icon />
             </Button>
           </div>
           <ExprField

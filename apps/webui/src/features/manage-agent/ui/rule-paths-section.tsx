@@ -1,6 +1,6 @@
 import type { PermissionRuleEffect } from '@harnesys/contracts';
 import { fileRulePatternIssue } from '@harnesys/contracts';
-import { BanIcon, CheckIcon, GlobeIcon, LaptopIcon, PlusIcon, XIcon } from 'lucide-react';
+import { BanIcon, CheckIcon, GlobeIcon, LaptopIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import type { PermissionRulePublic } from '@/entities/permission-rule/api/permission-rule';
 import { Button } from '@/shared/ui/button';
 import { Row, RowChip, RowHeader, RowList, RowSection } from '@/shared/ui/capability-rows';
@@ -67,13 +67,12 @@ export function RulePathsSection({ rules, nodeNames, onAdd, onRevoke }: RulePath
                     summary={shellRuleSummary(rule)}
                     actions={
                       <Button
-                        variant="ghost"
+                        variant="destructive"
                         size="icon-xs"
                         aria-label={`Delete rule ${rule.pattern}`}
-                        className="text-muted-foreground hover:text-foreground"
                         onClick={() => onRevoke(rule.id)}
                       >
-                        <XIcon />
+                        <Trash2Icon />
                       </Button>
                     }
                     alwaysShowActions
@@ -183,17 +182,16 @@ function RuleTableRow({
         </div>
         <div className="col-start-4 row-start-1 flex justify-center sm:col-start-5">
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label={`Delete rules for ${group.pattern}`}
-            className="text-muted-foreground hover:text-foreground"
             onClick={() => {
               for (const entry of group.actions) {
                 onRevoke(entry.id);
               }
             }}
           >
-            <XIcon />
+            <Trash2Icon />
           </Button>
         </div>
       </div>

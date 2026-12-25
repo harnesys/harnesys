@@ -71,10 +71,9 @@ export function PlanInspector() {
             title="Show plan above the composer"
           />
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label="Delete plan"
-            className="text-muted-foreground"
             onClick={handleDelete}
           >
             <Trash2Icon />

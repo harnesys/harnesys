@@ -1,4 +1,4 @@
-import { ChevronRightIcon, GitBranchIcon, Loader2Icon, TrashIcon } from 'lucide-react';
+import { ChevronRightIcon, GitBranchIcon, Loader2Icon, Trash2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -117,7 +117,7 @@ export function BranchSwitcherRowItem({
           {!current && confirmingDelete ? (
             <>
               <ActionItem variant="destructive" disabled={deletePending} onClick={onConfirmDelete}>
-                <TrashIcon className="size-3 shrink-0" />
+                <Trash2Icon className="size-3 shrink-0" />
                 Confirm delete &apos;{branch}&apos;
               </ActionItem>
               <ActionItem onClick={onCancelDelete}>Cancel</ActionItem>
@@ -125,7 +125,7 @@ export function BranchSwitcherRowItem({
           ) : null}
           {!current && !confirmingDelete ? (
             <ActionItem variant="destructive" onClick={onRequestDelete}>
-              <TrashIcon className="size-3 shrink-0" />
+              <Trash2Icon className="size-3 shrink-0" />
               Delete &apos;{branch}&apos;...
             </ActionItem>
           ) : null}

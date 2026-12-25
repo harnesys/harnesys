@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { deskTerminalsKey } from '@/features/desk';
 import { detachOrgAddonSource } from '@/shared/api/addon-sources';
@@ -181,6 +182,7 @@ export function DetachSourceDialog({
             mutation.mutate();
           }}
         >
+          <Trash2Icon />
           {mutation.isPending ? 'Detaching...' : 'Detach'}
         </Button>
       </DialogFooter>

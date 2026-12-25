@@ -1,6 +1,6 @@
 import type { PresetDetail } from '@harnesys/contracts';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowRightIcon, CopyIcon, DownloadIcon, PencilIcon, TrashIcon, XIcon } from 'lucide-react';
+import { ArrowRightIcon, CopyIcon, DownloadIcon, PencilIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { createAgentFromPresetFlow } from '@/features/manage-agent/model/agent-create-flow';
 import { deletePreset, exportPresetDownload, savePreset } from '@/shared/api';
@@ -210,11 +210,11 @@ export function PresetDetailPanel({ detail, orgId, onClose, onDone }: PresetDeta
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="destructive"
               className="h-7"
               onClick={() => void handleDelete()}
             >
-              <TrashIcon data-icon="inline-start" />
+              <Trash2Icon />
               Delete
             </Button>
           </>

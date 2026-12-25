@@ -1,3 +1,4 @@
+import { Trash2Icon } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { AlertComponentProps } from '@/shared/services/overlay';
 import { AlertDialogAction, AlertDialogCancel, AlertDialogFooter } from '@/shared/ui/alert-dialog';
@@ -78,6 +79,7 @@ export function DeleteThreadAlert({
           variant="destructive"
           onClick={() => onResolve?.({ deleteIssue, deleteAutomations })}
         >
+          <Trash2Icon />
           Delete thread
         </AlertDialogAction>
       </AlertDialogFooter>

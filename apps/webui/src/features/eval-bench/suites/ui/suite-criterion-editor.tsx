@@ -97,7 +97,7 @@ export function SuiteCriterionEditor({
         </Button>
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="icon-xs"
           title={`Remove check ${index + 1}`}
           aria-label={`Remove check ${criterionKindLabel(criterion.kind)}`}

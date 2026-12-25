@@ -1,5 +1,5 @@
 import type { WidgetSource } from '@harnesys/contracts';
-import { PlusIcon, TrashIcon } from 'lucide-react';
+import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 
@@ -78,12 +78,12 @@ function KvEditor({
             className="h-6 flex-1 font-mono text-[11px]"
           />
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label="Remove row"
             onClick={() => onChange(Object.fromEntries(entries.filter((_, i) => i !== index)))}
           >
-            <TrashIcon />
+            <Trash2Icon />
           </Button>
         </div>
       ))}

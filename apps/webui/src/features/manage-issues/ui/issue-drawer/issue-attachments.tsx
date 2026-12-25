@@ -1,5 +1,5 @@
 import type { IssueAttachmentRecord } from '@harnesys/studio-shared';
-import { FilePlus2Icon, PaperclipIcon, TrashIcon, UploadIcon } from 'lucide-react';
+import { FilePlus2Icon, PaperclipIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOpenFile } from '@/features/ide';
 import { loadIssueAttachment } from '@/shared/api';
@@ -237,7 +237,7 @@ function AttachmentCard({
           });
         }}
       >
-        <TrashIcon className="size-3" />
+        <Trash2Icon />
         <span className="sr-only">Delete attachment</span>
       </Button>
     </Attachment>

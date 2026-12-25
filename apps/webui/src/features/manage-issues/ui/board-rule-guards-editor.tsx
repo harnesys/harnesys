@@ -7,7 +7,7 @@ import type {
   RuleGuard,
 } from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
-import { PlusIcon, TrashIcon } from 'lucide-react';
+import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
@@ -105,14 +105,13 @@ function GuardRow({
         </Select>
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="icon-sm"
           aria-label="Remove guard"
           title="Remove guard"
-          className="text-muted-foreground hover:text-destructive"
           onClick={onRemove}
         >
-          <TrashIcon className="size-3.5" />
+          <Trash2Icon />
         </Button>
       </div>
       {labelId === null ? null : (

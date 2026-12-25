@@ -1,5 +1,5 @@
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
-import { ChevronDownIcon, PencilIcon, PlusIcon, TrashIcon } from 'lucide-react';
+import { ChevronDownIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useIssueLabelStore } from '@/entities/issue';
 import { cn } from '@/shared/lib/utils';
@@ -285,14 +285,16 @@ function PickerRow({
         </button>
       ) : null}
       {onDelete ? (
-        <button
+        <Button
           type="button"
+          variant="destructive"
+          size="icon-xs"
           aria-label={`Delete ${title}`}
           onClick={onDelete}
-          className="rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/row:opacity-100"
+          className="opacity-0 transition-opacity group-hover/row:opacity-100"
         >
-          <TrashIcon className="size-3" />
-        </button>
+          <Trash2Icon />
+        </Button>
       ) : null}
     </div>
   );

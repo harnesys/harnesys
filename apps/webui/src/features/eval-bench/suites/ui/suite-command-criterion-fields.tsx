@@ -45,7 +45,7 @@ function CriterionArgvEditor({
           />
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="icon-sm"
             title="Remove argument"
             aria-label="Remove argument"

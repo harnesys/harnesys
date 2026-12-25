@@ -95,7 +95,7 @@ export function SuiteTurnsEditor({
                 </Button>
                 <Button
                   type="button"
-                  variant="ghost"
+                  variant="destructive"
                   size="icon-xs"
                   title={turns.length <= 1 ? 'At least one turn is required' : 'Remove turn'}
                   aria-label={`Remove turn ${index + 1}`}

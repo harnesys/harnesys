@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { DialogComponentProps } from '@/shared/services/overlay';
@@ -83,6 +84,7 @@ export function ImpactConfirmDialog<TImpact>({
             disabled={confirm.isPending}
             onClick={() => confirm.mutate(false)}
           >
+            <Trash2Icon />
             Remove anyway
           </Button>
         </DialogFooter>
@@ -146,6 +148,7 @@ export function ImpactConfirmDialog<TImpact>({
           data-testid={`${data.testId}-confirm`}
           onClick={() => confirm.mutate(hasConsequences)}
         >
+          <Trash2Icon />
           {confirm.isPending ? data.pendingLabel : data.confirmLabel}
         </Button>
       </DialogFooter>

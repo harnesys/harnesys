@@ -5,7 +5,7 @@ import type {
   IssueRecord,
 } from '@harnesys/studio-shared';
 import { ISSUE_DEPENDENCY_TYPES } from '@harnesys/studio-shared';
-import { LinkIcon, PlusIcon, TrashIcon } from 'lucide-react';
+import { LinkIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useIssueStore } from '@/entities/issue';
 import { Button } from '@/shared/ui/button';
@@ -142,14 +142,14 @@ function DependencyRow({
       </button>
       <Button
         type="button"
-        variant="ghost"
+        variant="destructive"
         size="icon-xs"
-        className="text-muted-foreground hover:text-destructive"
+        aria-label="Remove dependency"
         onClick={() => {
           void onRemove().then((ok) => ok && onChanged());
         }}
       >
-        <TrashIcon className="size-3" />
+        <Trash2Icon />
       </Button>
     </div>
   );

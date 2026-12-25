@@ -95,7 +95,7 @@ export function HookRow({
           />
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label={`Remove ${title}`}
             onClick={onRemove}

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useThreadWorktreeStore } from '@/entities/thread';
 import { useSelectedThread } from '@/features/desk';
@@ -323,11 +324,12 @@ function WorktreeRow({
           <Button
             type="button"
             size="sm"
-            variant="ghost"
+            variant="destructive"
             disabled={!canDelete || deleting}
             title={canDelete ? 'Delete worktree' : 'Blocked until clean and idle'}
             onClick={onDelete}
           >
+            <Trash2Icon />
             Delete
           </Button>
         </div>

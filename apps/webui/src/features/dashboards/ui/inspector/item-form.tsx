@@ -5,7 +5,7 @@ import type {
   WidgetItem,
 } from '@harnesys/contracts';
 import { PrimitiveIdSchema } from '@harnesys/contracts';
-import { ChevronDownIcon, GripVerticalIcon, TrashIcon } from 'lucide-react';
+import { ChevronDownIcon, GripVerticalIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { bindingPathOptions } from '@/features/dashboards/model/binding-paths';
 import { propFieldSpecs } from '@/features/dashboards/model/prop-fields';
@@ -104,8 +104,8 @@ export function ItemForm({
             className={open ? 'rotate-180 transition-transform' : 'transition-transform'}
           />
         </Button>
-        <Button variant="ghost" size="icon-xs" aria-label="Remove primitive" onClick={onRemove}>
-          <TrashIcon />
+        <Button variant="destructive" size="icon-xs" aria-label="Remove primitive" onClick={onRemove}>
+          <Trash2Icon />
         </Button>
       </div>
       {open ? (

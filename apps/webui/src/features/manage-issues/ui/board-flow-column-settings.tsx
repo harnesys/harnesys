@@ -1,5 +1,5 @@
 import type { BoardFlowNode, BoardStatus, StatusCategory } from '@harnesys/contracts';
-import { ArrowLeftIcon, ArrowRightIcon, TrashIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowRightIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { Button } from '@/shared/ui/button';
@@ -297,9 +297,9 @@ export function ColumnSettings({
         <div className="flex items-center justify-between gap-2 border-t pt-2">
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
-            className="h-7 gap-1 px-1.5 text-[10px] text-muted-foreground hover:text-destructive"
+            className="h-7 gap-1 px-1.5 text-[10px]"
             disabled={status === undefined || ordered.length <= 1 || removing}
             title={
               ordered.length <= 1
@@ -311,7 +311,7 @@ export function ColumnSettings({
               void remove();
             }}
           >
-            <TrashIcon aria-hidden="true" className="size-3" />
+            <Trash2Icon aria-hidden="true" />
             {removing ? 'Deleting…' : 'Delete column'}
           </Button>
           <span className="text-[10px] text-muted-foreground">

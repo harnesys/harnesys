@@ -13,7 +13,7 @@ import {
   CopyIcon,
   EllipsisIcon,
   Loader2Icon,
-  TrashIcon,
+  Trash2Icon,
 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import type { Agent } from '@/entities/agent';
@@ -175,7 +175,7 @@ export function RuleRow({
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={onRemove}>
-              <TrashIcon />
+              <Trash2Icon />
               Delete rule
             </DropdownMenuItem>
           </DropdownMenuContent>

@@ -195,7 +195,7 @@ function McpServerActions({
             <PencilIcon />
           </Button>
           <Button
-            variant="ghost"
+            variant="destructive"
             size="icon-xs"
             aria-label={`Delete ${server.serverId}`}
             disabled={editBusy}

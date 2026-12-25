@@ -5,6 +5,7 @@ import type {
   AppView,
 } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate } from 'react-router';
 import {
@@ -308,7 +309,14 @@ function ConfirmDeleteDialog({
           <Button type="button" variant="outline" size="sm" onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="button" size="sm" disabled={busy} onClick={onConfirm}>
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            <Trash2Icon />
             Delete
           </Button>
         </DialogFooter>

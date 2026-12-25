@@ -143,7 +143,7 @@ export function SuiteFixtureFilesEditor({
             </div>
             <Button
               type="button"
-              variant="ghost"
+              variant="destructive"
               size="icon-xs"
               title="Remove fixture file"
               aria-label={`Remove fixture file ${index + 1}`}

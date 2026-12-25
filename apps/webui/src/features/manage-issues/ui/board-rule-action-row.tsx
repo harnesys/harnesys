@@ -7,7 +7,7 @@ import type {
   RuleTriggerType,
 } from '@harnesys/contracts';
 import type { IssueLabelRecord } from '@harnesys/studio-shared';
-import { TrashIcon } from 'lucide-react';
+import { Trash2Icon } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
 import type { Department } from '@/entities/department';
 import { cn } from '@/shared/lib/utils';
@@ -111,13 +111,13 @@ export function ActionRow({
         </Select>
         <Button
           type="button"
-          variant="ghost"
+          variant="destructive"
           size="icon-sm"
           aria-label="Remove action"
-          className="ml-auto shrink-0 text-muted-foreground hover:text-destructive"
+          className="ml-auto shrink-0"
           onClick={onRemove}
         >
-          <TrashIcon className="size-3.5" />
+          <Trash2Icon />
         </Button>
       </div>
       <div className="flex min-w-0 flex-wrap items-start gap-2">
