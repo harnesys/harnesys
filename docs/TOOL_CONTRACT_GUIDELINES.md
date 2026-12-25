@@ -75,7 +75,7 @@ Policies live in the stored `permissions` map (`config.permissionsJson`, mode
 and `tool:<toolName>:<action>` (action override for tools with a flat `properties.action`
 schema). Legacy operation keys (`fs.read`, `fs.write`, `process`, `network`, `mcp`,
 `agents`, `mcp_manage`) are removed as user policies: validation rejects them, shipped
-presets and builtin mode presets contain only tool keys, and operation metadata stays
+presets and mode presets contain only tool keys, and operation metadata stays
 technical (sandbox, file/shell rules and catalog-derived defaults). `validatePermissions` /
 `validateToolPolicyMap` enforce the namespace and allow|ask|deny gates;
 `intersectPermissions`, change-set validation and grant resolution preserve both key shapes.

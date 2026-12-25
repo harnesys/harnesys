@@ -1,9 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { ModePresetPublic, UpdateModePresetBody } from '@harnesys/contracts';
-import {
-  ModePresetConflictException,
-  ModePresetNotFoundException,
-} from '../../domain/mode-presets/mode-preset.error.ts';
+import { ModePresetNotFoundException } from '../../domain/mode-presets/mode-preset.error.ts';
 import type { ModePresetPatch } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { toModePresetPublic } from './mode-preset.helpers.ts';
@@ -24,21 +21,6 @@ export class UpdateModePresetUseCase {
       throw new ModePresetNotFoundException(request.id);
     }
     const body = request.body;
-    const hasContentEdits =
-      body.name !== undefined ||
-      body.description !== undefined ||
-      body.instructions !== undefined ||
-      body.skills !== undefined ||
-      body.tools !== undefined ||
-      body.packs !== undefined ||
-      body.disabledTools !== undefined ||
-      body.exposure !== undefined ||
-      body.permissions !== undefined;
-    if (current.builtin && hasContentEdits) {
-      throw new ModePresetConflictException(
-        'builtin mode preset: only installedByDefault can change',
-      );
-    }
     const patch: ModePresetPatch = { updatedAt: new Date().toISOString() };
     if (body.name !== undefined) {
       patch.name = body.name;

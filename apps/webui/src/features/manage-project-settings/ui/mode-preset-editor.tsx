@@ -87,7 +87,6 @@ export function ModePresetEditor({
   onSave,
   onCancel,
 }: ModePresetEditorProps) {
-  const contentLocked = preset?.builtin === true;
   const idLocked = preset !== null;
   const [state, setState] = useState<ModePresetFormState>(() =>
     preset ? presetToForm(preset) : { ...BLANK_MODE_PRESET_FORM },
@@ -157,7 +156,6 @@ export function ModePresetEditor({
             <Input
               id="mode-preset-name"
               value={state.name}
-              disabled={contentLocked}
               onChange={(event) => patch({ name: event.target.value })}
             />
           </Field>
@@ -167,7 +165,7 @@ export function ModePresetEditor({
               id="mode-preset-id"
               className="font-mono text-xs"
               value={state.id}
-              disabled={idLocked || contentLocked}
+              disabled={idLocked}
               onChange={(event) => patch({ id: event.target.value })}
             />
           </Field>
@@ -179,7 +177,6 @@ export function ModePresetEditor({
           <Input
             id="mode-preset-description"
             value={state.description}
-            disabled={contentLocked}
             onChange={(event) => patch({ description: event.target.value })}
           />
           {descriptionOver ? (
@@ -194,7 +191,6 @@ export function ModePresetEditor({
             id="mode-preset-instructions"
             className="field-sizing-fixed h-24 resize-none text-xs leading-relaxed"
             value={state.instructions}
-            disabled={contentLocked}
             onChange={(event) => patch({ instructions: event.target.value })}
           />
           {instructionsOver ? (
@@ -208,7 +204,6 @@ export function ModePresetEditor({
           selected={state.skills}
           outside={(name) => !skillNames.includes(name)}
           outsideLabel="outside catalog"
-          disabled={contentLocked}
           onToggle={toggleSkill}
         />
         <section className="flex flex-col gap-1">
@@ -221,7 +216,6 @@ export function ModePresetEditor({
                 type="button"
                 variant="ghost"
                 size="xs"
-                disabled={contentLocked}
                 onClick={() => patch({ tools: null })}
               >
                 Use all agent tools
@@ -241,23 +235,16 @@ export function ModePresetEditor({
               selected={selectedTools}
               ariaPrefix="Mode preset tools"
               outsideLabel="outside catalog"
-              disabled={contentLocked}
               onToggle={toggleTool}
             />
           )}
           <ToolActionPolicyList
             tools={policyTools}
             permissions={state.permissions}
-            disabled={contentLocked}
             testIdPrefix="preset"
             onChange={(next) => patch({ permissions: next })}
           />
         </section>
-        {contentLocked ? (
-          <p className="text-[11px] text-muted-foreground">
-            Built-in preset: content is read-only. Only the default-install switch can change.
-          </p>
-        ) : null}
       </FieldGroup>
       <div className="flex items-center justify-end gap-2">
         <Button variant="outline" size="sm" onClick={onCancel}>

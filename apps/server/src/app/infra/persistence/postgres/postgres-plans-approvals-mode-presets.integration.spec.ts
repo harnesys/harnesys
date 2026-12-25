@@ -169,15 +169,27 @@ describePostgres('plans, approvals and mode presets on Postgres', () => {
     expect((await approvals.get(orgB, rowB.id))?.status).toBe('pending');
   });
 
-  test('mode presets seed, resolve and keep org scopes apart', async () => {
+  test('mode presets purge legacy builtins and keep org scopes apart', async () => {
     const orgA = orgId('preset-a');
     const orgB = orgId('preset-b');
     const registry = new ModePresetRegistryAdapter(provider);
-    const seededA = await registry.list(orgA);
-    expect(seededA.length).toBeGreaterThanOrEqual(5);
-    expect(seededA.every((item) => item.builtin)).toBe(true);
-    expect(await registry.findById(orgA, 'plan')).toBeDefined();
     const now = new Date().toISOString();
+    await registry.insert({
+      orgId: orgA,
+      id: 'plan',
+      name: 'Plan',
+      description: '',
+      instructions: '',
+      skills: [],
+      packs: {},
+      permissions: {},
+      builtin: true,
+      installedByDefault: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    expect(await registry.list(orgA)).toEqual([]);
+    expect(await registry.findById(orgA, 'plan')).toBeUndefined();
     const custom = await registry.insert({
       orgId: orgA,
       id: 'custom',

@@ -93,13 +93,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
 
   const update = useMutation({
     mutationFn: (input: { preset: ModePresetPublic; draft: ModePresetDraft }) =>
-      updateOrgModePreset(
-        orgId,
-        input.preset.id,
-        input.preset.builtin
-          ? { installedByDefault: input.draft.installedByDefault }
-          : contentPatch(input.draft),
-      ),
+      updateOrgModePreset(orgId, input.preset.id, contentPatch(input.draft)),
     onSuccess: async (updated) => {
       await refreshCache();
       toast.add({ title: 'Mode preset saved', description: updated.id });
@@ -170,7 +164,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
         (presets.length === 0 && !draft ? (
           <SettingsEmpty
             title="No mode presets"
-            description="Presets install as agent modes; built-in ones seed the catalog."
+            description="Create presets to reuse instructions and tool policies across agents."
           />
         ) : (
           <RowList>
@@ -190,7 +184,6 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                   title={preset.name}
                   icon={<CircleDotIcon />}
                   mono={false}
-                  meta={preset.builtin ? 'built-in' : undefined}
                   chips={
                     preset.installedByDefault ? <RowChip tone="accent">default</RowChip> : null
                   }
@@ -215,7 +208,6 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                               preset: {
                                 ...preset,
                                 id: `${preset.id}-copy`,
-                                builtin: false,
                               },
                             })
                           }
@@ -228,7 +220,6 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                           variant="ghost"
                           size="icon-xs"
                           aria-label={`Delete ${preset.name}`}
-                          disabled={preset.builtin}
                           onClick={() => confirmRemove(preset)}
                           data-testid={`mode-preset-remove-${preset.id}`}
                         >

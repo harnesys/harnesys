@@ -31,35 +31,48 @@ describe('ModePresetRegistryAdapter', () => {
     orgId = crypto.randomUUID();
   });
 
-  test('list seeds builtins when empty', async () => {
+  test('list drops legacy builtin rows and keeps user presets', async () => {
     const registry = new ModePresetRegistryAdapter(provider);
+    const now = new Date().toISOString();
+    const base = {
+      orgId,
+      description: '',
+      instructions: '',
+      skills: [],
+      packs: {},
+      permissions: {},
+      installedByDefault: false,
+      createdAt: now,
+      updatedAt: now,
+    };
+    await registry.insert({ ...base, id: 'ask', name: 'Ask before changes', builtin: true });
+    await registry.insert({ ...base, id: 'custom', name: 'Custom', builtin: false });
     const items = await registry.list(orgId);
-    expect(items.length).toBeGreaterThanOrEqual(5);
-    expect(items.every((item) => item.builtin)).toBe(true);
-    expect(items.some((item) => item.id === 'ask')).toBe(true);
-    expect(items.some((item) => item.id === 'plan')).toBe(true);
+    expect(items.map((item) => item.id)).toEqual(['custom']);
+    expect(items.every((item) => !item.builtin)).toBe(true);
   });
 
-  test('ensureSeeded is idempotent', async () => {
+  test('ensureSeeded removes legacy builtins and is idempotent', async () => {
     const registry = new ModePresetRegistryAdapter(provider);
-    await registry.ensureSeeded(orgId);
-    const first = await registry.list(orgId);
-    await registry.ensureSeeded(orgId);
-    const second = await registry.list(orgId);
-    expect(second.map((item) => item.id).sort()).toEqual(first.map((item) => item.id).sort());
-  });
-
-  test('ensureSeeded refreshes builtin content written by an older release', async () => {
-    const registry = new ModePresetRegistryAdapter(provider);
-    await registry.ensureSeeded(orgId);
-    await registry.update(orgId, 'ask', {
-      name: 'Stale builtin',
-      permissions: { 'fs.write': 'ask' } as never,
-      updatedAt: new Date().toISOString(),
+    const now = new Date().toISOString();
+    await registry.insert({
+      orgId,
+      id: 'plan',
+      name: 'Plan',
+      description: '',
+      instructions: '',
+      skills: [],
+      packs: {},
+      permissions: {},
+      builtin: true,
+      installedByDefault: true,
+      createdAt: now,
+      updatedAt: now,
     });
-    const refreshed = await registry.findById(orgId, 'ask');
-    expect(refreshed?.name).toBe('Ask before changes');
-    expect(refreshed?.permissions).toEqual({});
+    await registry.ensureSeeded(orgId);
+    expect(await registry.findById(orgId, 'plan')).toBeUndefined();
+    await registry.ensureSeeded(orgId);
+    expect(await registry.list(orgId)).toEqual([]);
   });
 
   test('drops legacy operation permission keys from stored rows', async () => {

@@ -92,7 +92,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'mode_presets',
         description:
-          'Manage org mode presets by action: create (id and name required; exact tool names, not packs, with optional per-tool exposure overrides; exposureDefault is agent-local only), update by id (only passed fields change; tools null keeps every agent tool, tools [] removes all project tools, exposure replaces overrides; built-in presets only accept installedByDefault), delete by id (built-in presets cannot be deleted). Installing a preset into an agent is a separate change; agents that already installed it keep their copy. Writes immediately and is recorded in the org audit.',
+          'Manage org mode presets by action: create (id and name required; exact tool names, not packs, with optional per-tool exposure overrides; exposureDefault is agent-local only), update by id (only passed fields change; tools null keeps every agent tool, tools [] removes all project tools, exposure replaces overrides), delete by id. Installing a preset into an agent is a separate change; agents that already installed it keep their copy. Writes immediately and is recorded in the org audit.',
       },
       {
         name: 'agents_run',

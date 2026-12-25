@@ -79,13 +79,7 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
   });
   const update = useMutation({
     mutationFn: (input: { preset: ModePresetRecord; draft: ModePresetDraft }) =>
-      updateModePreset(
-        projectId,
-        input.preset.id,
-        input.preset.builtin
-          ? { installedByDefault: input.draft.installedByDefault }
-          : contentPatch(input.draft),
-      ),
+      updateModePreset(projectId, input.preset.id, contentPatch(input.draft)),
     onSuccess: async (updated) => {
       await refreshCache();
       toast.add({ title: 'Mode preset saved', description: updated.id });
@@ -149,7 +143,7 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
         (presets.length === 0 && !draft ? (
           <SettingsEmpty
             title="No mode presets"
-            description="Presets install as agent modes; built-in ones seed the catalog."
+            description="Create presets to reuse instructions and tool policies across agents."
           />
         ) : (
           <RowList>
@@ -167,7 +161,6 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                     title={preset.name}
                     icon={<CircleDotIcon />}
                     mono={false}
-                    meta={preset.builtin ? 'built-in' : undefined}
                     chips={
                       preset.installedByDefault ? <RowChip tone="accent">default</RowChip> : null
                     }
@@ -192,7 +185,6 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                                 preset: {
                                   ...preset,
                                   id: `${preset.id}-copy`,
-                                  builtin: false,
                                 },
                               })
                             }
@@ -205,7 +197,6 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                             variant="destructive"
                             size="icon-xs"
                             aria-label={`Delete ${preset.name}`}
-                            disabled={preset.builtin}
                             onClick={() => confirmRemove(preset)}
                             data-testid={`mode-preset-remove-${preset.id}`}
                           >

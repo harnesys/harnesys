@@ -19,7 +19,7 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ModePresetsTable, OrgDB } from '../persistence/schema/org-db.ts';
-import { seedBuiltinModePresets } from './mode-preset-seed.ts';
+import { purgeLegacyBuiltinModePresets } from './mode-preset-seed.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ModePresetRow = Selectable<ModePresetsTable>;
@@ -129,10 +129,9 @@ export class ModePresetRegistryAdapter extends ModePresetRegistryPort {
       orgId,
       async () => {
         await this.provider.openOrg(orgId);
-        await seedBuiltinModePresets({
+        await purgeLegacyBuiltinModePresets({
           orgId,
           executor: writeExecutorFor(orgId),
-          now: new Date().toISOString(),
         });
       },
       'mode preset seed',
