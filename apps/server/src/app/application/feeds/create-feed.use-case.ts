@@ -6,6 +6,7 @@ import { matchesFeedRule, normalizeFeedRule } from '../../domain/feeds/feed-rule
 import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { toFeedDto } from './feed.mapper.ts';
 import { canEditFeed, summaryForFeed } from './feed-access.ts';
+import { withFeedAudience } from './feed-notifications.ts';
 
 const BACKFILL_ENTRY_LIMIT = 2000;
 
@@ -56,22 +57,23 @@ export class CreateFeedUseCase {
       )
       .map((entry) => entry.id);
     await this.store.replaceFeedItems(request.orgId, record.id, matchedIds);
-    this.notifier.changed({
-      orgId: request.orgId,
-      reason: 'feed-created',
-      feedId: record.id,
-      entryId: null,
-    });
     const summary = await summaryForFeed(this.store, request.orgId, record.id, request.actorId);
     const editable = canEditFeed(record, request.actorId, {
       canWrite: request.canWrite,
       canManageShared: request.canManageShared,
     });
-    return toFeedDto(record, {
+    const feed = toFeedDto(record, {
       canEdit: editable,
       canDelete: editable,
       unreadCount: summary.unreadCount,
       lastEntryAt: summary.lastEntryAt,
     });
+    this.notifier.changed({
+      orgId: request.orgId,
+      reason: 'feed-created',
+      feed,
+      ...withFeedAudience(record),
+    });
+    return feed;
   }
 }

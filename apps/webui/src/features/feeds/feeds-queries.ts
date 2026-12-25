@@ -24,6 +24,17 @@ import {
   updateFeed,
   uploadFeedAttachment,
 } from '@/shared/api/feeds';
+import { type CurrentUserView, currentUserQueryKey } from '@/shared/api/sessions';
+import {
+  applyFeedAttachmentAdded,
+  applyFeedAttachmentRemoved,
+  applyFeedChangedFrame,
+  applyFeedCreated,
+  applyFeedDeleted,
+  applyFeedEntryCreated,
+  applyFeedReadState,
+  applyFeedUpdated,
+} from './model/feed-sse-cache';
 
 export function feedsQuery(orgId: string) {
   return queryOptions({
@@ -50,37 +61,12 @@ export function feedEntriesQuery(orgId: string, feedId: string) {
   });
 }
 
-export function useFeedsInvalidator(orgId: string) {
-  const queryClient = useQueryClient();
-  return {
-    invalidateList: () => {
-      void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
-    },
-    invalidateEntries: (feedId: string) => {
-      void queryClient.invalidateQueries({ queryKey: feedEntriesQueryKey(orgId, feedId) });
-    },
-    invalidateAllEntries: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ['feeds', 'entries', orgId],
-      });
-    },
-  };
-}
-
 export function useCreateFeed(orgId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateFeedBody) => createFeed(orgId, body),
     onSuccess: (feed) => {
-      queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) => {
-        if (!prev) {
-          return prev;
-        }
-        return prev.some((item) => item.id === feed.id)
-          ? prev.map((item) => (item.id === feed.id ? feed : item))
-          : [...prev, feed];
-      });
-      void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
+      applyFeedCreated(queryClient, orgId, feed);
     },
   });
 }
@@ -90,11 +76,15 @@ export function useUpdateFeed(orgId: string, feedId: string) {
   return useMutation({
     mutationFn: (body: UpdateFeedBody) => updateFeed(orgId, feedId, body),
     onSuccess: (feed) => {
-      queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) =>
-        prev?.map((item) => (item.id === feed.id ? feed : item)),
-      );
-      void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
-      void queryClient.invalidateQueries({ queryKey: feedEntriesQueryKey(orgId, feedId) });
+      const previous = queryClient
+        .getQueryData<Feed[]>(feedsQueryKey(orgId))
+        ?.find((item) => item.id === feed.id);
+      const rulesChanged =
+        previous !== undefined && JSON.stringify(previous.rules) !== JSON.stringify(feed.rules);
+      applyFeedUpdated(queryClient, orgId, feed, {
+        preserveUnread: false,
+        rulesChanged,
+      });
     },
   });
 }
@@ -104,11 +94,7 @@ export function useDeleteFeed(orgId: string) {
   return useMutation({
     mutationFn: (feedId: string) => deleteFeed(orgId, feedId),
     onSuccess: (_data, feedId) => {
-      queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) =>
-        prev ? prev.filter((item) => item.id !== feedId) : prev,
-      );
-      void queryClient.removeQueries({ queryKey: feedEntriesQueryKey(orgId, feedId) });
-      void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
+      applyFeedDeleted(queryClient, orgId, feedId);
     },
   });
 }
@@ -117,9 +103,8 @@ export function useCreateFeedEntry(orgId: string, feedId: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateFeedEntryBody) => createFeedEntry(orgId, feedId, body),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: feedEntriesQueryKey(orgId, feedId) });
-      void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
+    onSuccess: (entry) => {
+      applyFeedEntryCreated(queryClient, orgId, feedId, entry);
     },
   });
 }
@@ -129,8 +114,8 @@ export function useUploadFeedAttachment(orgId: string, feedId: string) {
   return useMutation({
     mutationFn: (input: { entryId: string; file: File }) =>
       uploadFeedAttachment(orgId, input.entryId, input.file),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: feedEntriesQueryKey(orgId, feedId) });
+    onSuccess: (attachment, input) => {
+      applyFeedAttachmentAdded(queryClient, orgId, feedId, input.entryId, attachment);
     },
   });
 }
@@ -140,8 +125,8 @@ export function useDeleteFeedAttachment(orgId: string, feedId: string) {
   return useMutation({
     mutationFn: (input: { entryId: string; attachmentId: string }) =>
       deleteFeedAttachment(orgId, input.entryId, input.attachmentId),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: feedEntriesQueryKey(orgId, feedId) });
+    onSuccess: (_data, input) => {
+      applyFeedAttachmentRemoved(queryClient, orgId, feedId, input.entryId, input.attachmentId);
     },
   });
 }
@@ -151,18 +136,15 @@ export function useMarkFeedRead(orgId: string, feedId: string) {
   return useMutation({
     mutationFn: (entryId?: string) => markFeedRead(orgId, feedId, entryId),
     onSuccess: (result) => {
-      queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) =>
-        prev?.map((item) =>
-          item.id === feedId ? { ...item, unreadCount: result.unreadCount } : item,
-        ),
-      );
+      applyFeedReadState(queryClient, orgId, feedId, result.unreadCount);
     },
   });
 }
 
 /**
  * Keep feed lists and entry timelines live via the `feeds-changed` SSE topic.
- * Multiple mounted subscribers share the single event stream.
+ * Frames carry the changed feed/entry payload, so cache updates happen in
+ * place without refetching over HTTP. Mounted once for the active org.
  */
 export function useFeedsWatch(orgId: string | undefined): void {
   const queryClient = useQueryClient();
@@ -170,57 +152,14 @@ export function useFeedsWatch(orgId: string | undefined): void {
     if (!orgId) {
       return;
     }
-    const invalidateList = () => {
-      void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
-    };
-    const invalidateAllEntries = () => {
-      void queryClient.invalidateQueries({ queryKey: ['feeds', 'entries', orgId] });
-    };
-    return watchFeedsChanged(
-      orgId,
-      (frame) => {
-        const invalidateEntryFeed = () => {
-          if (frame.feedId) {
-            void queryClient.invalidateQueries({
-              queryKey: feedEntriesQueryKey(orgId, frame.feedId),
-            });
-          } else {
-            invalidateAllEntries();
-          }
-        };
-        switch (frame.reason) {
-          case 'feed-created':
-            invalidateList();
-            invalidateAllEntries();
-            break;
-          case 'feed-updated':
-            invalidateList();
-            invalidateAllEntries();
-            break;
-          case 'feed-deleted':
-            if (frame.feedId) {
-              queryClient.removeQueries({ queryKey: feedEntriesQueryKey(orgId, frame.feedId) });
-            }
-            invalidateList();
-            invalidateAllEntries();
-            break;
-          case 'entry-created':
-            invalidateEntryFeed();
-            invalidateList();
-            break;
-          case 'read-state-changed':
-            invalidateList();
-            break;
-        }
-      },
-      {
-        onOpen: () => {
-          // Catch up on events missed while the SSE connection was closed.
-          invalidateList();
-          invalidateAllEntries();
-        },
-      },
-    );
+    return watchFeedsChanged(orgId, (frame) => {
+      const capabilities = queryClient.getQueryData<CurrentUserView>(
+        currentUserQueryKey(),
+      )?.capabilities;
+      applyFeedChangedFrame(queryClient, orgId, frame, {
+        ...(capabilities === undefined ? {} : { capabilities }),
+      });
+    });
   }, [orgId, queryClient]);
 }
 

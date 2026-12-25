@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@harnesys/brix';
 import { FeedNotifierPort } from '../../domain/feeds/feed-notifier.port.ts';
 import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { assertFeedEditable, requireFeed } from './feed-access.ts';
+import { withFeedAudience } from './feed-notifications.ts';
 
 export interface DeleteFeedRequest {
   orgId: string;
@@ -32,7 +33,7 @@ export class DeleteFeedUseCase {
       orgId: request.orgId,
       reason: 'feed-deleted',
       feedId: request.feedId,
-      entryId: null,
+      ...withFeedAudience(feed),
     });
   }
 }

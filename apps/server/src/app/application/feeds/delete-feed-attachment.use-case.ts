@@ -1,7 +1,9 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@harnesys/brix';
 import { FeedAttachmentStoragePort } from '../../domain/feeds/feed-attachment-storage.port.ts';
+import { FeedNotifierPort } from '../../domain/feeds/feed-notifier.port.ts';
 import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { assertEntryModifiable, assertEntryVisible } from './feed-access.ts';
+import { notifyEntryChange } from './feed-notifications.ts';
 
 export interface DeleteFeedAttachmentRequest {
   orgId: string;
@@ -17,6 +19,7 @@ export class DeleteFeedAttachmentUseCase {
   constructor(
     private readonly store: FeedStorePort,
     private readonly storage: FeedAttachmentStoragePort,
+    private readonly notifier: FeedNotifierPort,
   ) {}
 
   async execute(request: DeleteFeedAttachmentRequest): Promise<void> {
@@ -46,5 +49,13 @@ export class DeleteFeedAttachmentUseCase {
       throw new NotFoundException(`feed attachment not found: ${request.attachmentId}`);
     }
     await this.storage.removeOne(request.orgId, request.entryId, request.attachmentId);
+    const updatedEntry = await this.store.findEntry(request.orgId, request.entryId);
+    if (updatedEntry !== undefined) {
+      const feedIds = await this.store.listEntryFeedIds(request.orgId, request.entryId);
+      const feeds = (await this.store.listAllFeeds(request.orgId)).filter((feed) =>
+        feedIds.includes(feed.id),
+      );
+      notifyEntryChange(this.notifier, request.orgId, 'entry-updated', updatedEntry, feeds);
+    }
   }
 }

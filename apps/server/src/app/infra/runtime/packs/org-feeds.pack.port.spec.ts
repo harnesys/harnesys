@@ -118,9 +118,20 @@ describe('OrgFeedsPackPort', () => {
       facets: { agentId: 'agent-1', tags: ['ops'] },
       refs: { threadId: 'thread-1' },
     });
-    expect(notifier.events).toEqual([
-      { orgId: ORG, reason: 'entry-created', feedId: orgFeedId, entryId: result.entryId },
-      { orgId: ORG, reason: 'entry-created', feedId: personalFeedId, entryId: result.entryId },
+    expect(notifier.events).toMatchObject([
+      {
+        orgId: ORG,
+        reason: 'entry-created',
+        feedId: orgFeedId,
+        entry: { id: result.entryId, eventType: 'agent.post' },
+      },
+      {
+        orgId: ORG,
+        reason: 'entry-created',
+        feedId: personalFeedId,
+        audienceActorIds: [AGENT_ACTOR.id],
+        entry: { id: result.entryId, eventType: 'agent.post' },
+      },
     ]);
   });
 

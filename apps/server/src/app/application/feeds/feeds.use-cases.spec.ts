@@ -41,9 +41,7 @@ describe('feed use cases', () => {
     expect(feed.lastEntryAt).toBe('2026-01-01T00:00:02.000Z');
     const entries = await store.listFeedEntries(ORG, feed.id, { limit: 10 });
     expect(entries.map((entry) => entry.eventType)).toEqual(['issue.commented', 'issue.created']);
-    expect(notifier.events).toEqual([
-      { orgId: ORG, reason: 'feed-created', feedId: feed.id, entryId: null },
-    ]);
+    expect(notifier.events).toEqual([{ orgId: ORG, reason: 'feed-created', feed }]);
   });
 
   test('publish matches feed rules unless explicit target feed ids are supplied', async () => {
@@ -172,7 +170,7 @@ describe('feed use cases', () => {
     const entries = await store.listFeedEntries(ORG, feed.id, { limit: 10 });
     expect(entries.map((entry) => entry.eventType)).toEqual(['workflow.run_settled']);
     expect(notifier.events).toEqual([
-      { orgId: ORG, reason: 'feed-updated', feedId: feed.id, entryId: null },
+      { orgId: ORG, reason: 'feed-updated', feed: updated, rulesChanged: true },
     ]);
   });
 });

@@ -289,14 +289,44 @@ export const FeedChangedReasonSchema = z.enum([
   'feed-updated',
   'feed-deleted',
   'entry-created',
+  'entry-updated',
   'read-state-changed',
 ]);
 export type FeedChangedReason = z.infer<typeof FeedChangedReasonSchema>;
 
-export const EventsWatchFeedsFrameSchema = z.object({
+const FeedChangedBaseSchema = z.object({
   orgId: z.string().min(1),
-  reason: FeedChangedReasonSchema,
-  feedId: z.string().nullable().default(null),
-  entryId: z.string().nullable().default(null),
 });
+
+export const EventsWatchFeedsFrameSchema = z.discriminatedUnion('reason', [
+  FeedChangedBaseSchema.extend({
+    reason: z.literal('feed-created'),
+    feed: FeedSchema,
+  }),
+  FeedChangedBaseSchema.extend({
+    reason: z.literal('feed-updated'),
+    feed: FeedSchema,
+    rulesChanged: z.boolean().default(false),
+  }),
+  FeedChangedBaseSchema.extend({
+    reason: z.literal('feed-deleted'),
+    feedId: z.string().min(1),
+  }),
+  FeedChangedBaseSchema.extend({
+    reason: z.literal('entry-created'),
+    feedId: z.string().min(1),
+    entry: FeedEntrySchema,
+  }),
+  FeedChangedBaseSchema.extend({
+    reason: z.literal('entry-updated'),
+    feedId: z.string().min(1),
+    entry: FeedEntrySchema,
+  }),
+  FeedChangedBaseSchema.extend({
+    reason: z.literal('read-state-changed'),
+    feedId: z.string().min(1),
+    entryId: z.string().min(1).nullable().default(null),
+    unreadCount: z.number().int().nonnegative(),
+  }),
+]);
 export type EventsWatchFeedsFrame = z.infer<typeof EventsWatchFeedsFrameSchema>;

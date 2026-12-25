@@ -48,6 +48,8 @@ export class MarkFeedReadUseCase {
       reason: 'read-state-changed',
       feedId: request.feedId,
       entryId: request.entryId ?? null,
+      unreadCount: summary.unreadCount,
+      audienceActorIds: [request.actorId],
     });
     return { unreadCount: summary.unreadCount };
   }

@@ -7,10 +7,12 @@ import {
 } from '@harnesys/brix';
 import { FEED_ATTACHMENT_MAX_BYTES, type FeedAttachment } from '@harnesys/contracts';
 import { FeedAttachmentStoragePort } from '../../domain/feeds/feed-attachment-storage.port.ts';
+import { FeedNotifierPort } from '../../domain/feeds/feed-notifier.port.ts';
 import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { sanitizeFileName } from '../../domain/thread/attachment.ts';
 import { toFeedAttachmentDto } from './feed.mapper.ts';
 import { assertEntryModifiable, assertEntryVisible } from './feed-access.ts';
+import { notifyEntryChange } from './feed-notifications.ts';
 
 export interface UploadFeedAttachmentRequest {
   orgId: string;
@@ -28,6 +30,7 @@ export class UploadFeedAttachmentUseCase {
   constructor(
     private readonly store: FeedStorePort,
     private readonly storage: FeedAttachmentStoragePort,
+    private readonly notifier: FeedNotifierPort,
   ) {}
 
   async execute(request: UploadFeedAttachmentRequest): Promise<FeedAttachment> {
@@ -63,6 +66,14 @@ export class UploadFeedAttachmentUseCase {
       path,
       createdAt: new Date().toISOString(),
     });
+    const updatedEntry = await this.store.findEntry(request.orgId, entry.id);
+    if (updatedEntry !== undefined) {
+      const feedIds = await this.store.listEntryFeedIds(request.orgId, entry.id);
+      const feeds = (await this.store.listAllFeeds(request.orgId)).filter((feed) =>
+        feedIds.includes(feed.id),
+      );
+      notifyEntryChange(this.notifier, request.orgId, 'entry-updated', updatedEntry, feeds);
+    }
     return toFeedAttachmentDto(record);
   }
 }

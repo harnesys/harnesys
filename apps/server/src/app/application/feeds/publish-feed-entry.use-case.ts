@@ -8,11 +8,12 @@ import type {
   FeedSeverity,
 } from '@harnesys/contracts';
 import { FeedEntryFacetsSchema, FeedEntryRefsSchema } from '@harnesys/contracts';
-import type { FeedEntryRecord } from '../../domain/feeds/feed.ts';
+import type { FeedEntryRecord, FeedRecord } from '../../domain/feeds/feed.ts';
 import { feedEventDescriptor } from '../../domain/feeds/feed-event-catalog.ts';
 import { FeedNotifierPort } from '../../domain/feeds/feed-notifier.port.ts';
 import { matchesFeedRule } from '../../domain/feeds/feed-rules.ts';
 import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
+import { notifyEntryChange } from './feed-notifications.ts';
 
 export interface PublishFeedEntryRequest {
   orgId: string;
@@ -55,7 +56,8 @@ export class PublishFeedEntryUseCase {
     const severity = request.severity ?? descriptor.severity;
     const refs = FeedEntryRefsSchema.parse(request.refs ?? {});
     const facets = buildFacets(descriptor.type, descriptor.category, severity, request, refs);
-    const feedIds = await this.resolveFeedIds(request, facets);
+    const targetFeeds = await this.resolveFeeds(request, facets);
+    const feedIds = targetFeeds.map((feed) => feed.id);
     const targeted = request.targetFeedIds !== undefined ? feedIds : [];
     const now = new Date().toISOString();
     const entry: FeedEntryRecord = {
@@ -80,14 +82,14 @@ export class PublishFeedEntryUseCase {
     };
     const result = await this.store.appendEntry({ entry, feedIds });
     if (result.created && result.deliveredFeedIds.length > 0) {
-      for (const feedId of result.deliveredFeedIds) {
-        this.notifier.changed({
-          orgId: request.orgId,
-          reason: 'entry-created',
-          feedId,
-          entryId: result.entry.id,
-        });
-      }
+      const delivered = new Set(result.deliveredFeedIds);
+      notifyEntryChange(
+        this.notifier,
+        request.orgId,
+        'entry-created',
+        result.entry,
+        targetFeeds.filter((feed) => delivered.has(feed.id)),
+      );
     }
     return {
       entryId: result.entry.id,
@@ -96,16 +98,16 @@ export class PublishFeedEntryUseCase {
     };
   }
 
-  private async resolveFeedIds(
+  private async resolveFeeds(
     request: PublishFeedEntryRequest,
     facets: FeedEntryFacets,
-  ): Promise<string[]> {
+  ): Promise<FeedRecord[]> {
     const feeds = await this.store.listAllFeeds(request.orgId);
     if (request.targetFeedIds !== undefined) {
       const targets = new Set(request.targetFeedIds);
-      return feeds.filter((feed) => targets.has(feed.id)).map((feed) => feed.id);
+      return feeds.filter((feed) => targets.has(feed.id));
     }
-    return feeds.filter((feed) => matchesFeedRule(feed.rules, facets)).map((feed) => feed.id);
+    return feeds.filter((feed) => matchesFeedRule(feed.rules, facets));
   }
 }
 
