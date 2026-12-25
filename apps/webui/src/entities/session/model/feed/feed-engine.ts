@@ -16,6 +16,7 @@ import {
   spawnSnapshot,
 } from './feed-spawns';
 import type { FeedDecision, SpawnSeenAt, ThreadFeed } from './feed-types';
+import { hiddenWorkflowStartedEventIds } from './workflow-run-events';
 
 interface ThreadFold {
   placementCursor: PlacementCursor;
@@ -23,6 +24,7 @@ interface ThreadFold {
   maps: ReturnType<typeof createMapFold>;
   runs: ReturnType<typeof createRunFold>;
   nextIndex: number;
+  hiddenStarted: Set<string>;
 }
 
 const folds = new Map<string, ThreadFold>();
@@ -44,6 +46,7 @@ function createFold(placementCursor: PlacementCursor): ThreadFold {
     maps: createMapFold(),
     runs: createRunFold(placementCursor),
     nextIndex: 0,
+    hiddenStarted: new Set<string>(),
   };
 }
 
@@ -56,6 +59,9 @@ function processEvent(
   const index = fold.nextIndex;
   if (advance) {
     fold.nextIndex += 1;
+  }
+  if (ev.clientEventId !== undefined && fold.hiddenStarted.has(ev.clientEventId)) {
+    return;
   }
   spawnSettleFromReport(fold.spawns, ev, seenAt);
   const runId = ev.runId ?? '';
@@ -80,16 +86,34 @@ function snapshot(fold: ThreadFold): ThreadFeed {
   };
 }
 
-function rebuild(fold: ThreadFold, events: SessionEvent[], seenAt: SpawnSeenAt): ThreadFeed {
+function rebuild(
+  fold: ThreadFold,
+  events: SessionEvent[],
+  seenAt: SpawnSeenAt,
+  hiddenStarted: Set<string>,
+): ThreadFeed {
   fold.placementCursor.lastSelectedNodeId = null;
   fold.spawns = createSpawnFold();
   fold.maps = createMapFold();
   fold.runs = createRunFold(fold.placementCursor);
   fold.nextIndex = 0;
+  fold.hiddenStarted = hiddenStarted;
   for (const ev of events) {
     processEvent(fold, ev, seenAt, true);
   }
   return snapshot(fold);
+}
+
+function sameSet(left: Set<string>, right: Set<string>): boolean {
+  if (left.size !== right.size) {
+    return false;
+  }
+  for (const value of left) {
+    if (!right.has(value)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 export function feedUpdate(
@@ -99,14 +123,15 @@ export function feedUpdate(
   decisions: FeedDecision[] | null,
   prunedBefore = 0,
 ): ThreadFeed {
+  const hiddenStarted = hiddenWorkflowStartedEventIds(events);
   let fold = folds.get(threadId);
   if (!fold) {
     fold = createFold(createPlacementCursor());
     folds.set(threadId, fold);
-    return rebuild(fold, events, seenAt);
+    return rebuild(fold, events, seenAt, hiddenStarted);
   }
-  if (!decisions) {
-    return rebuild(fold, events, seenAt);
+  if (!decisions || !sameSet(fold.hiddenStarted, hiddenStarted)) {
+    return rebuild(fold, events, seenAt, hiddenStarted);
   }
   if (prunedBefore > 0) {
     fold.nextIndex = Math.max(0, fold.nextIndex - prunedBefore);
