@@ -20,6 +20,7 @@ import { useAgentPins, useAgentSemantic } from './memory-pane-queries';
 import { MemoryRow } from './memory-row';
 import { PromotionsPanel } from './promotions-panel';
 import { Section, SectionEmpty } from './section';
+import { TriagePanel } from './triage-panel';
 
 export function MemoryPane({ agent }: { agent: Agent }) {
   const { orgId, focus } = useStudioLocation();
@@ -173,6 +174,7 @@ export function MemoryPane({ agent }: { agent: Agent }) {
         </ToggleGroup>
         {content}
       </Section>
+      <TriagePanel agent={agent} streaming={streaming} />
     </>
   );
 }

@@ -32,7 +32,7 @@ export function MemoryTriageRubricSection({ orgId }: { orgId: string }) {
   return (
     <SettingsSection
       label="Promotion triage"
-      description="The rubric is sent verbatim with every candidate to the decision model. The exact assembled prompt behind each verdict is visible in an agent's Memory settings → Last triage."
+      description="The rubric is sent verbatim with every candidate to the decision model. The exact assembled prompt behind each verdict is visible in the agent's thread inspector → Memory → Triage."
       testId="org-memory-triage"
     >
       {status.isPending || !triage ? null : (

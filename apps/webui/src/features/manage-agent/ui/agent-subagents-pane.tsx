@@ -1,6 +1,6 @@
 import type { AgentCatalogItem } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRightIcon, PlusIcon, PuzzleIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
+import { PlusIcon, PuzzleIcon, SparklesIcon, Trash2Icon } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import type { Agent } from '@/entities/agent';
@@ -18,13 +18,15 @@ import {
   AlertDialogTitle,
 } from '@/shared/ui/alert-dialog';
 import { Button } from '@/shared/ui/button';
-import { Pane, Row, RowChip, RowList, RowSection } from '@/shared/ui/capability-rows';
+import { Pane, RowChip, RowSection } from '@/shared/ui/capability-rows';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
+import { EntityCard, EntityCardAction, EntityCardGrid } from '@/shared/ui/entity-card';
+import { EntityMark } from '@/shared/ui/entity-tile';
 import { toast } from '@/shared/ui/toast';
 import { createAgentFromPreset } from '../model/create-agent-from-preset';
 import { deleteAgent } from '../model/delete-agent';
@@ -135,9 +137,9 @@ export function AgentSubagentsPane({
         ) : null}
         {delegates.length > 0 ? (
           <RowSection label="Direct" count={delegates.length}>
-            <RowList>
+            <EntityCardGrid className="gap-2 p-0.5">
               {delegates.map((delegate) => (
-                <SubagentRow
+                <SubagentCard
                   key={delegate.id}
                   agent={delegate}
                   onOpen={() => onConfigure(delegate)}
@@ -151,16 +153,16 @@ export function AgentSubagentsPane({
                   }}
                 />
               ))}
-            </RowList>
+            </EntityCardGrid>
           </RowSection>
         ) : null}
         {pluginSections.map((section) => (
           <RowSection key={section.plugin} label={section.plugin} count={section.agents.length}>
-            <RowList>
+            <EntityCardGrid className="gap-2 p-0.5">
               {section.agents.map((agent) => (
-                <PluginAgentRow key={agent.source.file} name={agentFileName(agent.source.file)} />
+                <PluginAgentCard key={agent.source.file} name={agentFileName(agent.source.file)} />
               ))}
-            </RowList>
+            </EntityCardGrid>
           </RowSection>
         ))}
       </Pane>
@@ -195,19 +197,21 @@ function agentFileName(file: string): string {
   const base = file.slice(file.lastIndexOf('/') + 1);
   return base.replace(/\.md$/, '') || file;
 }
-function PluginAgentRow({ name }: { name: string }) {
+function PluginAgentCard({ name }: { name: string }) {
   return (
-    <Row
+    <EntityCard
       testId={`draft-plugin-agent-${name}`}
-      icon={<PuzzleIcon />}
+      compact
+      icon={<EntityMark size="sm" icon={<PuzzleIcon className="size-3.5" />} />}
       title={name}
-      mono={false}
-      chips={<RowChip>plugin</RowChip>}
-      summary="Provided by the plugin; configured in the plugin itself."
+      subtitle="Plugin agent"
+      description="Provided by the plugin; configured in the plugin itself."
+      meta={<RowChip>plugin</RowChip>}
     />
   );
 }
-function SubagentRow({
+
+function SubagentCard({
   agent,
   onOpen,
   onRemove,
@@ -216,47 +220,41 @@ function SubagentRow({
   onOpen: () => void;
   onRemove: () => void;
 }) {
+  const instructions = agent.instructions.trim();
   return (
-    <div
-      className="group/row -mx-2 rounded-md px-2 transition-colors hover:bg-muted/40"
-      data-testid={`draft-subagent-${agent.id}`}
-    >
-      <div className="flex items-center gap-2 px-2 py-2">
-        <button
-          type="button"
-          className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-          onClick={onOpen}
-          title={`Configure ${agent.name}`}
-        >
-          <AgentRecordAvatar agent={agent} />
-          <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
-              <span className="max-w-full truncate font-medium text-sm leading-5">
-                {agent.name}
-              </span>
-              {agent.role ? (
-                <span className="max-w-full truncate font-mono text-[10px] text-muted-foreground uppercase tracking-wide sm:shrink-0">
-                  {agent.role}
-                </span>
-              ) : null}
-            </span>
-            <span className="block truncate text-muted-foreground text-xs leading-4">
-              {agent.instructions.trim() || 'No instructions yet.'}
-            </span>
+    <EntityCard
+      testId={`draft-subagent-${agent.id}`}
+      compact
+      icon={<AgentRecordAvatar agent={agent} size="lg" className="size-7 text-[10px]" />}
+      title={agent.name}
+      subtitle={
+        agent.role ? (
+          <span className="font-mono uppercase tracking-wide" title={agent.role}>
+            {agent.role}
           </span>
-        </button>
-        <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/60" />
-        <Button
-          type="button"
-          variant="destructive"
-          size="icon-xs"
-          aria-label={`Remove ${agent.name}`}
-          className="opacity-0 transition-opacity group-focus-within/row:opacity-100 group-hover/row:opacity-100"
-          onClick={onRemove}
-        >
-          <Trash2Icon />
-        </Button>
-      </div>
-    </div>
+        ) : (
+          'Subagent'
+        )
+      }
+      description={instructions || 'No instructions yet.'}
+      onOpen={onOpen}
+      action={
+        <span className="inline-flex shrink-0 items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Remove ${agent.name}`}
+            className="text-muted-foreground hover:text-destructive"
+            onClick={onRemove}
+          >
+            <Trash2Icon />
+          </Button>
+          <EntityCardAction compact onClick={onOpen}>
+            Configure
+          </EntityCardAction>
+        </span>
+      }
+    />
   );
 }

@@ -44,6 +44,7 @@ export function EntityCard({
   onOpen,
   children,
   className,
+  compact = false,
   testId,
 }: {
   icon?: ReactNode;
@@ -57,6 +58,7 @@ export function EntityCard({
   onOpen?: () => void;
   children?: ReactNode;
   className?: string;
+  compact?: boolean;
   testId?: string;
 }) {
   const body = (
@@ -74,7 +76,14 @@ export function EntityCard({
         </div>
       </div>
       {description ? (
-        <p className="line-clamp-2 text-[13px] text-muted-foreground leading-5">{description}</p>
+        <p
+          className={cn(
+            'line-clamp-2 text-muted-foreground',
+            compact ? 'text-xs leading-4' : 'text-[13px] leading-5',
+          )}
+        >
+          {description}
+        </p>
       ) : null}
       {meta ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground text-xs [&_svg]:size-3.5">
@@ -88,7 +97,7 @@ export function EntityCard({
     <Card
       size="sm"
       className={cn(
-        'gap-0 py-0 transition-colors',
+        'min-w-0 gap-0 py-0 transition-colors',
         onOpen && 'hover:ring-foreground/20',
         className,
       )}
@@ -97,16 +106,26 @@ export function EntityCard({
       {onOpen ? (
         <button
           type="button"
-          className="flex min-w-0 flex-1 flex-col gap-3 p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset"
+          className={cn(
+            'flex min-w-0 flex-1 flex-col text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-inset',
+            compact ? 'gap-2 p-3' : 'gap-3 p-4',
+          )}
           onClick={onOpen}
         >
           {body}
         </button>
       ) : (
-        <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">{body}</div>
+        <div className={cn('flex min-w-0 flex-1 flex-col', compact ? 'gap-2 p-3' : 'gap-3 p-4')}>
+          {body}
+        </div>
       )}
       {footerStart || action ? (
-        <div className="flex min-w-0 items-center gap-2 border-t px-3 py-2 text-xs">
+        <div
+          className={cn(
+            'flex min-w-0 items-center gap-2 border-t text-xs',
+            compact ? 'px-2 py-1' : 'px-3 py-2',
+          )}
+        >
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{footerStart}</span>
           {action}
         </div>
@@ -119,22 +138,24 @@ export function EntityCardAction({
   children,
   onClick,
   disabled,
+  compact = false,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   return (
     <Button
       type="button"
       variant="ghost"
-      size="sm"
+      size={compact ? 'xs' : 'sm'}
       className="shrink-0 text-muted-foreground hover:text-foreground"
       disabled={disabled}
       onClick={onClick}
     >
       {children}
-      <ChevronRightIcon className="size-3.5" />
+      <ChevronRightIcon className={compact ? 'size-3' : 'size-3.5'} />
     </Button>
   );
 }
@@ -174,5 +195,7 @@ export function EntityCardGrid({
   children: ReactNode;
   className?: string;
 }) {
-  return <div className={cn('grid gap-3 md:grid-cols-2', className)}>{children}</div>;
+  return (
+    <div className={cn('grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2', className)}>{children}</div>
+  );
 }
