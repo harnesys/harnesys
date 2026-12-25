@@ -23,6 +23,7 @@ import {
   type WorkflowDataVariable,
 } from './validate-expressions.ts';
 import {
+  isForbiddenWorkflowToolName,
   validateHttpIntegrationFields,
   validateToolIntegrationFields,
 } from './validate-integration.ts';
@@ -38,6 +39,9 @@ function validateSchemasAtNode(
 ): void {
   const fields: Array<[string, unknown]> = [];
   if (node.type === 'agent' && node.outputSchema !== undefined) {
+    fields.push(['outputSchema', node.outputSchema]);
+  }
+  if (node.type === 'llm' && node.outputSchema !== undefined) {
     fields.push(['outputSchema', node.outputSchema]);
   }
   if (node.type === 'script' || node.type === 'transform') {
@@ -188,6 +192,25 @@ function validateNodeFields(
     case 'agent':
       validateTemplateField(node.prompt, base, [...nodePath, 'prompt'], 'prompt');
       break;
+    case 'llm': {
+      validateTemplateField(node.prompt, base, [...nodePath, 'prompt'], 'prompt');
+      if (node.tools !== undefined) {
+        for (const [index, tool] of node.tools.entries()) {
+          if (!isForbiddenWorkflowToolName(tool)) {
+            continue;
+          }
+          addValidationIssue(ctx.issues, {
+            path: [...nodePath, 'tools', index],
+            code: 'tool_not_allowed',
+            message: `llm "${node.id}" cannot call "${tool}" from a workflow step`,
+            nodeId: node.id,
+            action:
+              'Workflow steps cannot use workflow-control or interactive tools; remove it from tools.',
+          });
+        }
+      }
+      break;
+    }
     case 'decision': {
       if (typeof node.state === 'string') {
         validateTemplateField(node.state, base, [...nodePath, 'state'], 'state');

@@ -8,6 +8,7 @@ import {
   WorkflowNodeTypeSchema,
   WorkflowPathKeySchema,
 } from './workflows-common.ts';
+import { WorkflowStepLlmTraceSchema } from './workflows-llm-events.ts';
 import { WorkflowSpecSchema } from './workflows-spec.ts';
 import {
   WorkflowAttemptStatusSchema,
@@ -91,6 +92,7 @@ export const WorkflowAttemptSchema = z.object({
   startedAt: z.string().min(1),
   settledAt: z.string().min(1).nullable(),
   durationMs: z.number().int().nonnegative().nullable().optional(),
+  llmTrace: WorkflowStepLlmTraceSchema.optional(),
 });
 export type WorkflowAttempt = z.infer<typeof WorkflowAttemptSchema>;
 
@@ -108,6 +110,7 @@ export const WorkflowStepSchema = z.object({
   artifactRefs: z.array(z.string().uuid()).default([]),
   attempts: z.array(WorkflowAttemptSchema).optional(),
   error: WorkflowRunErrorSchema.nullable().optional(),
+  llmTrace: WorkflowStepLlmTraceSchema.optional(),
   startedAt: z.string().min(1).nullable(),
   settledAt: z.string().min(1).nullable(),
 });
@@ -150,6 +153,10 @@ export const WORKFLOW_EVENT_TYPES = [
   'attempt.succeeded',
   'attempt.failed',
   'attempt.retrying',
+  'llm.call.started',
+  'llm.call.completed',
+  'llm.tool_call.started',
+  'llm.tool_call.completed',
   'human.requested',
   'human.responded',
   'human.expired',

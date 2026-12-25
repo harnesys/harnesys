@@ -1,4 +1,5 @@
 import type { HttpNode, ToolNode, WorkflowValidationIssue } from '@harnesys/contracts';
+import { isForbiddenWorkflowToolName } from '@harnesys/contracts';
 import { addValidationIssue, type IssuePath, isRecord } from './validation-utils.ts';
 
 const SENSITIVE_HEADER_NAMES = new Set([
@@ -21,31 +22,7 @@ const SECRET_VAULT_REF =
   /\$\{secret:[A-Za-z][A-Za-z0-9_-]{0,63}\}|^secret:[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const TEMPLATE_VALUE = /\{\{[\s\S]*?\}\}/;
 
-export const WORKFLOW_FORBIDDEN_TOOL_NAMES: ReadonlySet<string> = new Set([
-  'ask_user',
-  'map',
-  'wait',
-  'workflow_list',
-  'workflow_get',
-  'workflow_create',
-  'workflow_update',
-  'workflow_validate',
-  'workflow_publish',
-  'workflow_archive',
-  'workflow_run',
-  'workflow_status',
-  'workflow_events',
-  'workflow_control',
-  'workflow_step_retry',
-  'workflow_templates_list',
-  'workflow_template_instantiate',
-  'workflow_export',
-  'workflow_import',
-]);
-
-export function isForbiddenWorkflowToolName(name: string): boolean {
-  return WORKFLOW_FORBIDDEN_TOOL_NAMES.has(name) || name.startsWith('workflow_');
-}
+export { isForbiddenWorkflowToolName, WORKFLOW_FORBIDDEN_TOOL_NAMES } from '@harnesys/contracts';
 
 function isSecretKey(key: string): boolean {
   return SECRET_KEY_PATTERN.test(key.trim());

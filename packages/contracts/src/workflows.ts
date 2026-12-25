@@ -6,6 +6,7 @@ export * from './workflows-graph.ts';
 export * from './workflows-human.ts';
 export * from './workflows-issue-ops.ts';
 export * from './workflows-json-schema.ts';
+export * from './workflows-llm-events.ts';
 export * from './workflows-preflight.ts';
 export * from './workflows-run-api.ts';
 export * from './workflows-runs.ts';

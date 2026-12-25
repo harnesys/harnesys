@@ -32,6 +32,8 @@ export interface EstimateState {
   agentCalls: Multiplicity;
   /** Decision-model calls counted as ordinary steps, not agent calls. */
   decisionCalls: Multiplicity;
+  /** One-shot LLM calls counted as ordinary steps, not agent calls. */
+  llmCalls: Multiplicity;
   drySteps: WorkflowDryRunStep[];
   agents: Map<string, { nodeIds: Set<string>; calls: Multiplicity }>;
   scripts: Map<string, WorkflowPreflightScript>;
@@ -159,6 +161,17 @@ export function estimateGraph(
         stat.nodeIds.add(node.id);
         stat.calls = addMultiplicity(stat.calls, own);
         state.agents.set(node.agentId, stat);
+      }
+      if (node.type === 'llm') {
+        state.llmCalls = addMultiplicity(state.llmCalls, own);
+        if (node.model === undefined) {
+          state.warnings.push({
+            code: WORKFLOW_PREFLIGHT_WARNING_CODES.llmModelDefault,
+            severity: 'warning',
+            nodeId: node.id,
+            message: `llm "${node.id}" does not set model; the project default model will be used`,
+          });
+        }
       }
       if (node.type === 'decision') {
         state.decisionCalls = addMultiplicity(state.decisionCalls, own);

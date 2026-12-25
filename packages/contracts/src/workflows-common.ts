@@ -32,6 +32,10 @@ export const WORKFLOW_DECISION_MAX_INSTRUCTIONS_LENGTH = 4000;
 export const WORKFLOW_DECISION_MAX_CRITERION_LENGTH = 2000;
 export const WORKFLOW_DECISION_MAX_STATE_TEXT_LENGTH = 100_000;
 export const WORKFLOW_DECISION_MAX_IMAGE_LENGTH = 2_000_000;
+/** Hard limit of tool-call rounds per llm node call. */
+export const WORKFLOW_LLM_MAX_TOOL_STEPS = 50;
+/** Default number of tool-call rounds before an llm node stops calling tools. */
+export const WORKFLOW_LLM_DEFAULT_TOOL_STEPS = 8;
 export const WORKFLOW_DEFAULT_BACKOFF_MS = 0;
 export const WORKFLOW_DEFAULT_BACKOFF_MULTIPLIER = 1;
 export const WORKFLOW_MAX_BACKOFF_MS = 3_600_000;
@@ -87,10 +91,37 @@ export type WorkflowPathKey = z.infer<typeof WorkflowPathKeySchema>;
 export const WorkflowIdempotencyKeySchema = z.string().trim().min(1).max(200);
 export type WorkflowIdempotencyKey = z.infer<typeof WorkflowIdempotencyKeySchema>;
 
+export const WORKFLOW_FORBIDDEN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  'ask_user',
+  'map',
+  'wait',
+  'workflow_list',
+  'workflow_get',
+  'workflow_create',
+  'workflow_update',
+  'workflow_validate',
+  'workflow_publish',
+  'workflow_archive',
+  'workflow_run',
+  'workflow_status',
+  'workflow_events',
+  'workflow_control',
+  'workflow_step_retry',
+  'workflow_templates_list',
+  'workflow_template_instantiate',
+  'workflow_export',
+  'workflow_import',
+]);
+
+export function isForbiddenWorkflowToolName(name: string): boolean {
+  return WORKFLOW_FORBIDDEN_TOOL_NAMES.has(name) || name.startsWith('workflow_');
+}
+
 export const WORKFLOW_NODE_TYPES = [
   'start',
   'end',
   'agent',
+  'llm',
   'decision',
   'script',
   'transform',

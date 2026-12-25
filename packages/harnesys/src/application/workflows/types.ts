@@ -31,6 +31,7 @@ export const WORKFLOW_PREFLIGHT_WARNING_CODES = {
   agentCallsExceedLimit: 'agent_calls_exceed_limit',
   costEstimateUnknown: 'cost_estimate_unknown',
   decisionModelDefault: 'decision_model_default',
+  llmModelDefault: 'llm_model_default',
   invalidInputs: 'invalid_inputs',
 } as const;
 export type WorkflowPreflightWarningCode =
@@ -42,7 +43,15 @@ export const WORKFLOW_RETRY_DEFAULT_ON = [
   'invalid-output',
 ] as const;
 
-export const EFFECT_NODE_TYPES = ['agent', 'script', 'http', 'tool', 'issueOp', 'notify'] as const;
+export const EFFECT_NODE_TYPES = [
+  'agent',
+  'llm',
+  'script',
+  'http',
+  'tool',
+  'issueOp',
+  'notify',
+] as const;
 export type WorkflowEffectNodeType = (typeof EFFECT_NODE_TYPES)[number];
 
 export interface WorkflowStepContextValue {

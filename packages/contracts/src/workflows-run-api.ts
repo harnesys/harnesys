@@ -8,6 +8,12 @@ import {
 import { WorkflowDefinitionSchema, WorkflowVersionSchema } from './workflows-definitions.ts';
 import { WorkflowHumanTaskSchema } from './workflows-human.ts';
 import {
+  WorkflowAgentLlmCallSchema,
+  WorkflowAgentToolCallSchema,
+  WorkflowLlmCallSchema,
+  WorkflowLlmToolCallSchema,
+} from './workflows-llm-events.ts';
+import {
   WorkflowAmendmentPatchOpSchema,
   WorkflowAmendmentSchema,
   WorkflowArtifactSchema,
@@ -206,35 +212,6 @@ export const WorkflowAgentExecutionAgentSchema = z.object({
 });
 export type WorkflowAgentExecutionAgent = z.infer<typeof WorkflowAgentExecutionAgentSchema>;
 
-export const WorkflowAgentLlmCallSchema = z.object({
-  index: z.number().int().nonnegative(),
-  model: z.string().nullable().default(null),
-  promptTokens: z.number().int().nonnegative().default(0),
-  outputTokens: z.number().int().nonnegative().default(0),
-  cacheReadTokens: z.number().int().nonnegative().default(0),
-  cacheWriteTokens: z.number().int().nonnegative().default(0),
-  reasoningTokens: z.number().int().nonnegative().default(0),
-  durationMs: z.number().nullable().default(null),
-  costUsd: z.number().nullable().default(null),
-  finishReason: z.string().nullable().default(null),
-  text: z.string().nullable().default(null),
-  startedAt: z.string().nullable().default(null),
-});
-export type WorkflowAgentLlmCall = z.infer<typeof WorkflowAgentLlmCallSchema>;
-
-export const WorkflowAgentToolCallSchema = z.object({
-  toolCallId: z.string(),
-  name: z.string(),
-  status: z.enum(['requested', 'running', 'completed', 'failed', 'skipped']),
-  input: z.unknown().optional(),
-  output: z.unknown().optional(),
-  error: z.string().nullable().default(null),
-  sideEffect: z.string().nullable().default(null),
-  durationMs: z.number().nullable().default(null),
-  at: z.string().nullable().default(null),
-});
-export type WorkflowAgentToolCall = z.infer<typeof WorkflowAgentToolCallSchema>;
-
 export const GetWorkflowAgentStepExecutionResponseSchema = z.object({
   runId: z.string().uuid(),
   pathKey: z.string(),
@@ -260,6 +237,30 @@ export const GetWorkflowAgentStepExecutionResponseSchema = z.object({
 });
 export type GetWorkflowAgentStepExecutionResponse = z.infer<
   typeof GetWorkflowAgentStepExecutionResponseSchema
+>;
+
+export const GetWorkflowLlmStepExecutionResponseSchema = z.object({
+  runId: z.string().uuid(),
+  pathKey: z.string(),
+  attempt: z.number().int().positive(),
+  nodeId: z.string(),
+  status: z.string().nullable().default(null),
+  prompt: z.string().nullable().default(null),
+  finalText: z.string().nullable().default(null),
+  model: WorkflowAgentExecutionModelSchema.nullable().default(null),
+  usage: z.object({
+    modelCalls: z.number().int().nonnegative().default(0),
+    inputTokens: z.number().int().nonnegative().default(0),
+    outputTokens: z.number().int().nonnegative().default(0),
+    cacheReadTokens: z.number().int().nonnegative().default(0),
+    cacheWriteTokens: z.number().int().nonnegative().default(0),
+    costUsd: z.number().default(0),
+  }),
+  llmCalls: z.array(WorkflowLlmCallSchema).default([]),
+  toolCalls: z.array(WorkflowLlmToolCallSchema).default([]),
+});
+export type GetWorkflowLlmStepExecutionResponse = z.infer<
+  typeof GetWorkflowLlmStepExecutionResponseSchema
 >;
 
 export const WorkflowRunEventsQuerySchema = z.object({

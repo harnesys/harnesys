@@ -87,6 +87,7 @@ export function buildWorkflowDryRun(
     steps: { min: 0, max: 0 },
     agentCalls: { min: 0, max: 0 },
     decisionCalls: { min: 0, max: 0 },
+    llmCalls: { min: 0, max: 0 },
     drySteps: [],
     agents: new Map(),
     scripts: new Map(),
@@ -105,7 +106,14 @@ export function buildWorkflowDryRun(
     });
   }
   let costUsd: WorkflowEstimate = { kind: 'exact', value: 0 };
-  if (state.decisionCalls.max > 0) {
+  if (state.llmCalls.max > 0) {
+    costUsd = { kind: 'unknown' };
+    state.warnings.push({
+      code: WORKFLOW_PREFLIGHT_WARNING_CODES.costEstimateUnknown,
+      severity: 'warning',
+      message: 'cost estimate is unknown because llm model token usage is not statically known',
+    });
+  } else if (state.decisionCalls.max > 0) {
     costUsd = { kind: 'unknown' };
     state.warnings.push({
       code: WORKFLOW_PREFLIGHT_WARNING_CODES.costEstimateUnknown,
@@ -140,6 +148,7 @@ export function buildWorkflowDryRun(
     options?.requireConfirmation ??
     (state.agentCalls.max > 0 ||
       state.decisionCalls.max > 0 ||
+      state.llmCalls.max > 0 ||
       scripts.length > 0 ||
       state.steps.max > (options?.confirmationStepThreshold ?? 50));
   const preflight: WorkflowPreflightResponse = {

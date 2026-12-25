@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { NotificationOrgRoleSchema } from './actor.ts';
+import { AgentGenerationSettingsSchema } from './agent-model.ts';
 import { TRIGGER_SCRIPT_ENV_KEY, TriggerScriptShellSchema } from './trigger-scripts.ts';
 import {
+  WORKFLOW_LLM_MAX_TOOL_STEPS,
   WORKFLOW_MAX_BRANCH_CASES,
   WORKFLOW_MAX_LOOP_ITERATIONS,
   WORKFLOW_WAIT_MAX_MS,
@@ -64,6 +66,23 @@ export const AgentNodeSchema = z
   })
   .strict();
 export type AgentNode = z.infer<typeof AgentNodeSchema>;
+
+export const LlmNodeSchema = z
+  .object({
+    ...WorkflowNodeBaseShape,
+    type: z.literal('llm'),
+    prompt: WorkflowPromptTemplateSchema,
+    /** Explicit model as "provider/model". Omitted uses the project default chat model. */
+    model: z.string().trim().min(1).max(400).optional(),
+    effort: z.string().trim().min(1).max(64).optional(),
+    generation: AgentGenerationSettingsSchema.optional(),
+    tools: z.array(z.string().trim().min(1).max(200)).max(200).optional(),
+    outputSchema: WorkflowJsonSchemaSchema.optional(),
+    /** Maximum model calls when tools are selected; the final call must answer without tools. */
+    maxToolSteps: z.number().int().min(1).max(WORKFLOW_LLM_MAX_TOOL_STEPS).optional(),
+  })
+  .strict();
+export type LlmNode = z.infer<typeof LlmNodeSchema>;
 export const ScriptNodeSchema = z
   .object({
     ...WorkflowNodeBaseShape,

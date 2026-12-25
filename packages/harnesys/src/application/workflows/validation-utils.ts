@@ -67,7 +67,7 @@ export function schemaInvalidActionFor(path: readonly (string | number)[], messa
     typeof path[path.length - 2] === 'number' &&
     path[path.length - 3] === 'nodes'
   ) {
-    return 'Set node.type to one of: start, end, agent, decision, script, transform, http, tool, branch, parallel, foreach, loop, subflow, human, wait, issueOp, notify, note, fail.';
+    return 'Set node.type to one of: start, end, agent, llm, decision, script, transform, http, tool, branch, parallel, foreach, loop, subflow, human, wait, issueOp, notify, note, fail.';
   }
   if (path.includes('auth')) {
     return 'Use a Vault secret reference like {"auth":"secret:API_TOKEN"} (or "${secret:API_TOKEN}"); literal secrets are not allowed in workflow specs.';

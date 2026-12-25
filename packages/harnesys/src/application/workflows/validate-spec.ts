@@ -192,6 +192,7 @@ const NODE_KEYS: Record<string, string[]> = {
     'permissions',
     'stallMs',
   ],
+  llm: ['prompt', 'model', 'effort', 'generation', 'tools', 'outputSchema', 'maxToolSteps'],
   decision: ['state', 'images', 'model', 'questions'],
   script: [
     'command',
@@ -609,6 +610,7 @@ export function validateNodeOutput(
   let schema: WorkflowJsonSchema | undefined;
   if (
     node.type === 'agent' ||
+    node.type === 'llm' ||
     node.type === 'script' ||
     node.type === 'transform' ||
     node.type === 'http' ||

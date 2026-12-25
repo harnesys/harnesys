@@ -180,6 +180,7 @@ export function collectWorkflowCapabilities(spec: WorkflowSpec): WorkflowCapabil
   const capabilities: WorkflowCapabilities = {
     agents: [],
     tools: [],
+    usesTools: false,
     usesScripts: false,
     usesIssueOps: false,
     usesNotify: false,
@@ -199,6 +200,22 @@ export function collectWorkflowCapabilities(spec: WorkflowSpec): WorkflowCapabil
             toolSet.add(tool);
             tools.push(tool);
           }
+        }
+      }
+      if (node.type === 'llm' && (node.tools?.length ?? 0) > 0) {
+        capabilities.usesTools = true;
+        for (const tool of node.tools ?? []) {
+          if (!toolSet.has(tool)) {
+            toolSet.add(tool);
+            tools.push(tool);
+          }
+        }
+      }
+      if (node.type === 'tool') {
+        capabilities.usesTools = true;
+        if (!toolSet.has(node.name)) {
+          toolSet.add(node.name);
+          tools.push(node.name);
         }
       }
       if (node.type === 'script') {
