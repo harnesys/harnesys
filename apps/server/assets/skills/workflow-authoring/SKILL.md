@@ -34,8 +34,9 @@ only when the task needs it:
 1. **Choose the surface.** Use a workflow when work fans out, loops until a check passes, waits on
    people/timers, returns typed data, or must be versioned/reusable. Use an issue board when cards
    and columns are the source of truth; use a single agent/delegation for one bounded request.
-   Inside a workflow, use a `decision` node for cheap calibrated classification/judgment gates and
-   an `agent` step when you need generated text, reasoning, tools or effects.
+   Inside a workflow, use a `decision` node for cheap calibrated classification/judgment gates,
+   an `llm` node for one-shot generation/translation/formatting with optional tools and structured
+   output, and an `agent` step when you need a full agent run with instructions, skills or effects.
 2. **Inspect first.** `workflow_list` (existing definitions), `workflow_get { workflowId }`
    (activeVersion/draft/inputSchema; large specs auto-project — use `summary:true` for the node
    overview or `nodeIds:[...]` to read selected nodes; edit with `workflow_update specPatch`),
@@ -151,7 +152,9 @@ only when the task needs it:
    (`type: "object"`, `properties`, `required`, `additionalProperties: false`) and the agent prompt
    must say "Return ONLY JSON".
 7. Use `transform` for deterministic logic (no I/O), `decision` for classification/scoring (not an
-   agent: no `agentId`/tools), and `human` for human input (never `ask_user` inside an agent).
+   agent: no `agentId`/tools), `llm` for a direct chat-model call (prompt + model + optional
+   tools/outputSchema, no agent/thread), and `human` for human input (never `ask_user` inside an
+   agent).
    Effects (`agent`/`script`/`http`/`tool`/`issueOp`/`notify`) are not auto-retried when outcome is
    indeterminate.
 8. After `workflow_publish`, call `workflow_run`. On `confirmation_required`, show the user the plan

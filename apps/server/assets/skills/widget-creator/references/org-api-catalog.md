@@ -669,7 +669,7 @@ Token and cost report grouped by day or agent, with per-member totals.
 
 Invalidated by: nothing
 Query:
-- `groupBy` — "day" | "hour" | "minute" | "agent" | "model" | "thread" | "issue" | "run" | "purpose" | "kind" (optional)
+- `groupBy` — "day" | "hour" | "minute" | "agent" | "model" | "thread" | "issue" | "workflow" | "run" | "purpose" | "kind" (optional)
 - `from` — string (optional)
 - `to` — string (optional)
 - `agents` — string (optional)
@@ -754,7 +754,7 @@ Query:
 | `range.from` | string |
 | `range.to` | string |
 | `range.timezone` | string |
-| `range.groupBy` | "day" \| "hour" \| "minute" \| "agent" \| "model" \| "thread" \| "issue" \| "run" \| "purpose" \| "kind" |
+| `range.groupBy` | "day" \| "hour" \| "minute" \| "agent" \| "model" \| "thread" \| "issue" \| "workflow" \| "run" \| "purpose" \| "kind" |
 
 ## usage-runs — Usage runs
 
@@ -776,6 +776,8 @@ Query:
 | `rows` | array of object |
 | `rows[].runId` | string |
 | `rows[].threadId` | string \| null |
+| `rows[].workflowId` | string \| null |
+| `rows[].workflowName` | string \| null |
 | `rows[].agentId` | string \| null |
 | `rows[].model` | string |
 | `rows[].modelId` | string \| null |
@@ -885,9 +887,9 @@ Query:
 | `items[].parentStepPath` | string \| null |
 | `items[].idempotencyKey` | string \| null |
 | `items[].stopReason` | "user-stop" \| "user-cancel" \| "deadline" \| "budget-exhausted" \| "step-error" \| "subflow-error" \| "parent-cancelled" \| "capacity-timeout" \| "issue-inactive" \| "policy-denied" \| "amendment-conflict" \| null |
-| `items[].errorCode` | "workspace_unavailable" \| "cwd_not_found" \| "cwd_outside_workspace" \| "agent_failed" \| "agent_not_found" \| "agent_stalled" \| "agent_invalid_output" \| "permission_denied" \| "schema_repair_exhausted" \| "script_failed" \| "script_timeout" \| "vault_secret_missing" \| "transform_failed" \| "transform_timeout" \| "expression_compile_failed" \| "expression_evaluation_failed" \| "step_not_executed" \| "decision_failed" \| "decision_timeout" \| "branch_no_match" \| "subflow_failed" \| "subflow_depth_exceeded" \| "human_timeout" \| "wait_timeout" \| "issue_op_failed" \| "notify_failed" \| "http_failed" \| "http_timeout" \| "http_invalid_output" \| "tool_failed" \| "tool_timeout" \| "tool_invalid_output" \| "indeterminate" \| "foreach_items_not_array" \| "duplicate_item_key" \| "limit_max_items" \| "limit_max_agent_calls" \| "limit_max_concurrent_agents" \| "budget_max_cost" \| "budget_max_tokens" \| "budget_max_steps" \| "deadline_exceeded" \| "capacity_unavailable" \| "cancelled" \| "workflow_not_found" \| "version_not_published" \| "policy_denied" \| "internal_error" \| string \| null |
+| `items[].errorCode` | "workspace_unavailable" \| "cwd_not_found" \| "cwd_outside_workspace" \| "agent_failed" \| "agent_not_found" \| "agent_stalled" \| "agent_invalid_output" \| "permission_denied" \| "schema_repair_exhausted" \| "script_failed" \| "script_timeout" \| "vault_secret_missing" \| "transform_failed" \| "transform_timeout" \| "expression_compile_failed" \| "expression_evaluation_failed" \| "step_not_executed" \| "decision_failed" \| "decision_timeout" \| "llm_failed" \| "llm_timeout" \| "llm_invalid_output" \| "llm_truncated" \| "branch_no_match" \| "subflow_failed" \| "subflow_depth_exceeded" \| "human_timeout" \| "wait_timeout" \| "issue_op_failed" \| "notify_failed" \| "http_failed" \| "http_timeout" \| "http_invalid_output" \| "tool_failed" \| "tool_timeout" \| "tool_invalid_output" \| "indeterminate" \| "foreach_items_not_array" \| "duplicate_item_key" \| "limit_max_items" \| "limit_max_agent_calls" \| "limit_max_concurrent_agents" \| "budget_max_cost" \| "budget_max_tokens" \| "budget_max_steps" \| "deadline_exceeded" \| "capacity_unavailable" \| "cancelled" \| "workflow_not_found" \| "version_not_published" \| "policy_denied" \| "internal_error" \| string \| null |
 | `items[].error` | object \| null |
-| `items[].error.code` | "workspace_unavailable" \| "cwd_not_found" \| "cwd_outside_workspace" \| "agent_failed" \| "agent_not_found" \| "agent_stalled" \| "agent_invalid_output" \| "permission_denied" \| "schema_repair_exhausted" \| "script_failed" \| "script_timeout" \| "vault_secret_missing" \| "transform_failed" \| "transform_timeout" \| "expression_compile_failed" \| "expression_evaluation_failed" \| "step_not_executed" \| "decision_failed" \| "decision_timeout" \| "branch_no_match" \| "subflow_failed" \| "subflow_depth_exceeded" \| "human_timeout" \| "wait_timeout" \| "issue_op_failed" \| "notify_failed" \| "http_failed" \| "http_timeout" \| "http_invalid_output" \| "tool_failed" \| "tool_timeout" \| "tool_invalid_output" \| "indeterminate" \| "foreach_items_not_array" \| "duplicate_item_key" \| "limit_max_items" \| "limit_max_agent_calls" \| "limit_max_concurrent_agents" \| "budget_max_cost" \| "budget_max_tokens" \| "budget_max_steps" \| "deadline_exceeded" \| "capacity_unavailable" \| "cancelled" \| "workflow_not_found" \| "version_not_published" \| "policy_denied" \| "internal_error" \| string |
+| `items[].error.code` | "workspace_unavailable" \| "cwd_not_found" \| "cwd_outside_workspace" \| "agent_failed" \| "agent_not_found" \| "agent_stalled" \| "agent_invalid_output" \| "permission_denied" \| "schema_repair_exhausted" \| "script_failed" \| "script_timeout" \| "vault_secret_missing" \| "transform_failed" \| "transform_timeout" \| "expression_compile_failed" \| "expression_evaluation_failed" \| "step_not_executed" \| "decision_failed" \| "decision_timeout" \| "llm_failed" \| "llm_timeout" \| "llm_invalid_output" \| "llm_truncated" \| "branch_no_match" \| "subflow_failed" \| "subflow_depth_exceeded" \| "human_timeout" \| "wait_timeout" \| "issue_op_failed" \| "notify_failed" \| "http_failed" \| "http_timeout" \| "http_invalid_output" \| "tool_failed" \| "tool_timeout" \| "tool_invalid_output" \| "indeterminate" \| "foreach_items_not_array" \| "duplicate_item_key" \| "limit_max_items" \| "limit_max_agent_calls" \| "limit_max_concurrent_agents" \| "budget_max_cost" \| "budget_max_tokens" \| "budget_max_steps" \| "deadline_exceeded" \| "capacity_unavailable" \| "cancelled" \| "workflow_not_found" \| "version_not_published" \| "policy_denied" \| "internal_error" \| string |
 | `items[].error.message` | string |
 | `items[].error.nodeId` | string |
 | `items[].error.pathKey` | string |

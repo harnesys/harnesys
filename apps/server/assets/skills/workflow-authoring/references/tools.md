@@ -161,10 +161,14 @@ agents_list (agent ids) ─┘                                       │
   steps and humanTasks have not changed within the cooldown return `poll_loop_denied`; do not poll
   it to wait for completion — a thread-started run posts a settle report that wakes the caller.
 - Returns `{ run, steps, failedSteps, humanTasks, amendments, artifacts }` (projected/paginated
-  when requested). Steps are ordered chronologically by `startedAt`; `failedSteps` lists every
+  when requested). For llm steps the full model/tool call timeline is in `workflow_events`
+  (`llm.call.*`/`llm.tool_call.*` events keyed by pathKey and attempt). Steps are ordered chronologically by `startedAt`; `failedSteps` lists every
   failed/indeterminate step (including failures routed through an `error` edge) with its error; a
   container whose error is attributed to a failed child step is not duplicated. Container steps
-  (`parallel`/`foreach`/`loop`) also carry an aggregate `attempts[]`.
+  (`parallel`/`foreach`/`loop`) also carry an aggregate `attempts[]`. `llm` steps and their
+  attempts carry `llmTrace: { modelCallCount, toolCallCount, llmCalls[], toolCalls[] }` with each
+  model call (model, status, finishReason, tokens, cost, duration, text/reasoning/error) and each
+  tool call (toolCallId, name, status, callIndex, input, output, error, durationMs).
   - `run`: `status` (`queued|running|waiting|waiting_capacity|paused|completed|failed|cancelled|
     timeout`), `outcome` (`completed|failed|cancelled|timeout`), `outputs`, `verdict`, `usage
     {usd,tokens,steps,agentCalls,cacheReadTokens,cacheWriteTokens}` (`steps` counts executed
@@ -191,8 +195,11 @@ agents_list (agent ids) ─┘                                       │
 - Not a wait API: repeated reads with the same `runId`/`fromSeq` and unchanged `latestSeq` return
   `poll_loop_denied`; do not poll the journal.
 - Returns `{ runId, events, latestSeq, nextFromSeq }`; events are `{ id, runId, seq, type, payload,
-  createdAt }` with `type` from `WORKFLOW_EVENT_TYPES` (`run.*`, `step.*`, `attempt.*`, `human.*`,
-  `artifact.created`, `amendment.created`). Page with `nextFromSeq` until `nextFromSeq` is null.
+  createdAt }` with `type` from `WORKFLOW_EVENT_TYPES` (`run.*`, `step.*`, `attempt.*`, `llm.call.*`,
+  `llm.tool_call.*`, `human.*`, `artifact.created`, `amendment.created`). llm trace events carry
+  pathKey, nodeId, attempt, callIndex, model, status, finishReason, text/reasoning/error, usage and
+  toolCallCount (model calls) or toolCallId, name, input, output, error, status and durationMs
+  (tool calls). Page with `nextFromSeq` until `nextFromSeq` is null.
 - Errors: `workflow_run_not_found`, `poll_loop_denied`.
 
 ### `workflow_control`

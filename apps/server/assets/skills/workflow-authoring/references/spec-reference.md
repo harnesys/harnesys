@@ -44,8 +44,8 @@ not change execution hashes.
   (`foreach` `done`/`empty`/`error`, `loop` `done`/`exhausted`/`error`, `parallel` `done`/`error`).
 - Limits: 1000 nodes per graph, 4096 nodes total across nested graphs, graph nesting 16, subflow
   depth 8, phases 50, branch cases 32, parallel branches 64, foreach `maxItems` ≤4096, loop
-  `maxIterations` ≤1000, `maxAgentCalls` 1000, decision questions 1..16, images ≤16 (exactly 1
-  with a `box` question), choice options/score levels 1..50.
+  `maxIterations` ≤1000, `maxAgentCalls` 1000, llm `maxToolSteps` 1..50, decision questions
+  1..16, images ≤16 (exactly 1 with a `box` question), choice options/score levels 1..50.
 
 ## Node base fields (all nodes except where noted)
 
@@ -125,6 +125,60 @@ arrived later, while a child observed terminal after the deadline becomes a time
 comes from recorded child `model.usage` events (including model calls finished before or during
 cancellation); if no model call finished before cancellation, usage stays 0 and no child usage row
 is created, which is expected.
+
+### `llm`
+Direct chat-model step without an agent or hidden thread. Handles `out`/`error`; leaf step like
+any other (base `retry?`, `timeoutMs?`, `onError?`, `label?`, `phase?` apply). It is an effect
+node because selected tools can have side effects.
+Fields:
+- `prompt` (required): template, 1..100k chars, rendered as the user message for the model call.
+- `model?`: explicit `"<provider>/<model>"` string. Omit it to use the project default model from
+  Project Settings → Models; preflight warns `llm_model_default` and marks `costUsd` unknown.
+- `effort?`, `generation?`: same tuning shape as an agent `llm:generate` node — `effort` (one of
+  the model's supported levels) and `generation` (`temperature`, `topP`, `frequencyPenalty`,
+  `presencePenalty`, `seed`, `maxTokens`, `contextWindowTokens`, ...). Blank knobs use provider
+  defaults; unsupported knobs are ignored by the model adapter.
+- `tools?`: up to 200 organization tool names. Selected tools are offered to the model and called
+  through the workflow tool executor with the initiator's permissions. Workflow-control and
+  interactive tools (`workflow_*`, `ask_user`, `map`, `wait`) are rejected by validation
+  (`tool_not_allowed`); missing catalog tools fail the step (`llm_failed`, code `tool_not_found`).
+- `outputSchema?`: JSON Schema draft 2020-12. With it, the step output is the validated structured
+  object (`llm_invalid_output` on mismatch); without it, the output is the final text string.
+- `maxToolSteps?`: 1..50 model calls when tools are selected (default 8). The final call must
+  answer without calling more tools or the step fails with `llm_failed`.
+
+Minimal llm node (translation into a structured format):
+```json
+{
+  "id": "translate",
+  "type": "llm",
+  "prompt": "Translate the text into English, German and Spanish, adapting tone to a product release note.\n\n{{ inputs.text }}",
+  "model": "openai/gpt-4.1-mini",
+  "generation": { "temperature": 0.2 },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "en": { "type": "string" },
+      "de": { "type": "string" },
+      "es": { "type": "string" }
+    },
+    "required": ["en", "de", "es"],
+    "additionalProperties": false
+  }
+}
+```
+Failures: `llm_failed`, `llm_timeout`, `llm_invalid_output`, `llm_truncated` (model output hit
+`generation.maxTokens` or the model's output limit, including reasoning tokens; increase
+`maxTokens`), and `permission_denied` when a tool call is denied. Every model call emits
+`llm.call.started`/`llm.call.completed` and every selected-tool call emits
+`llm.tool_call.started`/`llm.tool_call.completed` workflow events (pathKey, nodeId, attempt,
+callIndex, model, status, usage, finishReason, text/reasoning/error, tool input/output/status,
+durationMs); read them through `workflow_events`, from `workflow_status` step/attempt `llmTrace`
+({ modelCallCount, toolCallCount, llmCalls, toolCalls }), or inspect the step in the run
+timeline UI. Preflight checks the model provider/model/kind (`llm_model_unavailable`,
+`llm_model_not_chat`), counts an llm step as one step (not an `agentCalls`), and marks `costUsd`
+unknown (`cost_estimate_unknown`). Model calls are recorded with usage kind `chat` and purpose
+`workflow.llm`; token usage and cost land on the step attempt and run totals.
 
 ### `decision` (System One)
 Cheap calibrated judgment step. It is **not** an agent: no `agentId`, `prompt`, `tools` or
