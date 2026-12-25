@@ -130,15 +130,38 @@ async function createPolicy(deps: CreateOrgAdminToolsParams, raw: unknown): Prom
   return await deps.admin.escalationPolicyCreate(deps.resolveScope(), parsed.data);
 }
 
+const IMMUTABLE_POLICY_UPDATE_FIELDS = ['event', 'departmentId', 'boardId'] as const;
+
+function immutablePolicyUpdateError(raw: unknown): string | null {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    return null;
+  }
+  const record = raw as Record<string, unknown>;
+  const present = IMMUTABLE_POLICY_UPDATE_FIELDS.filter((field) => record[field] !== undefined);
+  if (present.length === 0) {
+    return null;
+  }
+  return `${present.join(', ')} cannot be changed by org_escalation_policy action "update": event and scope are immutable; delete the policy and recreate it with the new event or scope`;
+}
+
 async function updatePolicy(deps: CreateOrgAdminToolsParams, raw: unknown): Promise<unknown> {
+  const immutable = immutablePolicyUpdateError(raw);
+  if (immutable !== null) {
+    return { error: immutable };
+  }
+  const record =
+    raw !== null && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  const { action: _action, ...body } = record;
   const parsed = UpdateEscalationPolicyBodySchema.extend({
     policyId: z.string().uuid(),
-  }).safeParse(raw ?? {});
+  }).safeParse(body);
   if (!parsed.success) {
     return { error: issuesOf(parsed.error) };
   }
-  const { policyId, ...body } = parsed.data;
-  return await deps.admin.escalationPolicyUpdate(deps.resolveScope(), policyId, body);
+  const { policyId, ...update } = parsed.data;
+  return await deps.admin.escalationPolicyUpdate(deps.resolveScope(), policyId, update);
 }
 
 async function deletePolicy(deps: CreateOrgAdminToolsParams, raw: unknown): Promise<unknown> {
@@ -223,12 +246,14 @@ export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolD
           },
           departmentId: {
             type: ['string', 'null'],
-            description: 'create: Unit id; omit or null = org policy.',
+            description:
+              'create only: Unit id; omit or null = org policy; rejected on update because scope is immutable.',
           },
           event: {
             type: 'string',
             enum: ESCALATION_EVENTS,
-            description: 'create: One event per policy and scope.',
+            description:
+              'create only: One event per policy and scope; rejected on update because event is immutable.',
           },
           statuses: {
             type: 'array',

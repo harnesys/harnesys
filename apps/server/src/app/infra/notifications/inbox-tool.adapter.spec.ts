@@ -52,7 +52,7 @@ class InboxStore extends NotificationStorePort {
     filter?: NotificationListFilter,
   ): Promise<NotificationRecord[]> {
     return this.rows
-      .filter((row) => row.recipientActorId === actorId)
+      .filter((row) => row.recipientActorId === actorId || row.recipientActorId === null)
       .filter((row) => (filter?.unread === true ? row.readAt === null : true))
       .filter((row) =>
         filter?.archived === true ? row.archivedAt !== null : row.archivedAt === null,
@@ -62,8 +62,12 @@ class InboxStore extends NotificationStorePort {
   async markRead(): Promise<NotificationRecord | null> {
     return null;
   }
-  async markReadForActor(_orgId: string, id: string): Promise<NotificationRecord | null> {
-    const row = this.rows.find((entry) => entry.id === id);
+  async markReadForActor(
+    _orgId: string,
+    id: string,
+    actorId: string,
+  ): Promise<NotificationRecord | null> {
+    const row = this.rows.find((entry) => entry.id === id && entry.recipientActorId === actorId);
     if (row === undefined) {
       return null;
     }
@@ -176,6 +180,23 @@ describe('InboxToolAdapter', () => {
     const result = await adapter.acknowledge(scope, ['notification:notification-1']);
     expect(result).toEqual({ acknowledged: 1 });
     expect(store.read).toEqual(['notification-1']);
+  });
+
+  test('marks shared org notices and skips them when acknowledged', async () => {
+    const { store, adapter, scope } = await setup();
+    store.seed({ id: 'notice-1', title: 'Org notice', recipientActorId: null });
+    const listed = await adapter.list(scope, { limit: 10 });
+    expect(listed.items.find((item) => item.id === 'notification:notification-1')?.shared).toBe(
+      false,
+    );
+    expect(listed.items.find((item) => item.id === 'notification:notice-1')?.shared).toBe(true);
+    const shared = await adapter.acknowledge(scope, ['notification:notice-1']);
+    expect(shared).toEqual({ acknowledged: 0, skipped: 1 });
+    const mixed = await adapter.acknowledge(scope, [
+      'notification:notification-1',
+      'notification:notice-1',
+    ]);
+    expect(mixed).toEqual({ acknowledged: 1, skipped: 1 });
   });
 
   test('summary uses the one count query result', async () => {

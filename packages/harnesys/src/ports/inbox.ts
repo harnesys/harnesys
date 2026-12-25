@@ -12,6 +12,8 @@ export interface InboxToolItem {
   createdAt: string;
   readAt: string | null;
   deliveredAt: string | null;
+  /** True for org notices shared across all actors; only personal items are acknowledged. */
+  shared: boolean;
 }
 
 export interface InboxToolListInput {
@@ -26,6 +28,8 @@ export interface InboxToolListResult {
 
 export interface InboxToolAcknowledgeResult {
   acknowledged: number;
+  /** Ids that could not be marked read (shared org notices or ids not owned by the actor). */
+  skipped?: number;
 }
 
 export interface InboxToolSummary {

@@ -181,6 +181,18 @@ describe('org_escalation_policy action tool', () => {
     await tool.execute({ action: 'update', policyId, statuses: ['review'] }, CTX);
     expect(calls[1]).toEqual({ policyId, body: { statuses: ['review'] } });
     expect(accepted).not.toHaveProperty('error');
+    const changedEvent = (await tool.execute(
+      { action: 'update', policyId, event: 'issue.stalled' },
+      CTX,
+    )) as { error?: string };
+    expect(changedEvent.error).toContain('event cannot be changed');
+    expect(changedEvent.error).toContain('delete the policy and recreate');
+    const changedScope = (await tool.execute(
+      { action: 'update', policyId, departmentId: crypto.randomUUID() },
+      CTX,
+    )) as { error?: string };
+    expect(changedScope.error).toContain('departmentId cannot be changed');
+    expect(calls).toHaveLength(2);
   });
 
   test('action update rejects a missing policyId', async () => {

@@ -71,7 +71,8 @@ export class InboxToolAdapter extends InboxToolPort {
       }
     }
     await this.notifications.markDeliveredForActor(scope.orgId, actorId, rawIds);
-    return { acknowledged };
+    const skipped = rawIds.length - acknowledged;
+    return { acknowledged, ...(skipped > 0 ? { skipped } : {}) };
   }
 
   override async summary(scope: CapabilityScope): Promise<InboxToolSummary> {
@@ -135,6 +136,7 @@ function toItem(row: NotificationRecord, labels: Map<string, InboxSourceLabel>):
     createdAt: row.createdAt,
     readAt: row.readAt,
     deliveredAt: row.deliveredAt,
+    shared: row.recipientActorId === null,
   };
 }
 

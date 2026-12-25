@@ -114,7 +114,14 @@ export function duckduckgoSearch(): SearchProvider {
           if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
           }
-          return { results: parseDuckduckgoHtml(await response.text()) };
+          const body = await response.text();
+          const challenged = response.status === 202 || /anomaly\.js|challenge-form/.test(body);
+          if (challenged) {
+            throw new Error(
+              `DuckDuckGo returned an anti-bot challenge (HTTP ${response.status}); switch the web search provider to searxng in org browser settings, or use browser/fetch for a known URL`,
+            );
+          }
+          return { results: parseDuckduckgoHtml(body) };
         } catch (error) {
           throw describeFailure('duckduckgo', error);
         }

@@ -112,12 +112,14 @@ export const CreateEscalationPolicyBodySchema = z.object({
 });
 export type CreateEscalationPolicyBody = z.infer<typeof CreateEscalationPolicyBodySchema>;
 
-export const UpdateEscalationPolicyBodySchema = z.object({
-  name: z.string().trim().min(1).optional(),
-  statuses: EscalationPolicyStatusesSchema.optional(),
-  enabled: z.boolean().optional(),
-  steps: z.array(EscalationStepInputSchema).min(1).max(10).optional(),
-});
+export const UpdateEscalationPolicyBodySchema = z
+  .object({
+    name: z.string().trim().min(1).optional(),
+    statuses: EscalationPolicyStatusesSchema.optional(),
+    enabled: z.boolean().optional(),
+    steps: z.array(EscalationStepInputSchema).min(1).max(10).optional(),
+  })
+  .strict();
 export type UpdateEscalationPolicyBody = z.infer<typeof UpdateEscalationPolicyBodySchema>;
 
 export const ListEscalationPoliciesResponseSchema = z.object({

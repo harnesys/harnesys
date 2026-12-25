@@ -61,6 +61,6 @@ export const coreCapability = definePack<CoreCapabilityPorts, Record<string, unk
       'An incoming message in this thread (a subscription fire, a human reply, a background report) preempts a delayMs pause, but ending the turn is still cheaper than parking. ' +
       'To learn when something happens elsewhere — an issue settling, a webhook, a schedule, a failed run — end the turn and let an automation event subscription (automation_create with config.events, targeted at this thread) or a background report wake you in a new run. ' +
       'Use ask_user only when a real user decision or missing information blocks progress. ' +
-      'Use my_inbox at the start of a run to read assignments and mentions; action=list marks items delivered, action=acknowledge marks the ids you handled as read.',
+      'Use my_inbox at the start of a run to read assignments and mentions; action=list marks items delivered, action=acknowledge marks personal ids as read; shared org notices carry shared=true and are skipped.',
   }),
 });

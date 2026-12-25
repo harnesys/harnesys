@@ -78,7 +78,7 @@ export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
   return tool('web_search', {
     group: 'web_search',
     description:
-      'Search the web for current information (facts missing or outdated in the knowledge base). Every entry echoes the `provider` that served it (duckduckgo|searxng); searxng responses also carry engines_used / unresponsive_engines / infoboxes when available.',
+      'Search the web for current information (facts missing or outdated in the knowledge base). Every entry echoes the `provider` that served it (duckduckgo|searxng); searxng responses also carry engines_used / unresponsive_engines / infoboxes when available. Refinement parameters are accepted only by the searxng provider; passing them with duckduckgo is an error.',
     operations: ['network'],
     sideEffect: 'read',
     input: {
@@ -128,6 +128,12 @@ export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
       const limit =
         input.max_results === undefined ? defaultMaxResults : clampMaxResults(input.max_results);
       const options = toSearchOptions(input);
+      const unsupported = providerName === 'duckduckgo' ? searxngOnlyOptionsOf(options) : [];
+      if (unsupported.length > 0) {
+        return {
+          error: `${unsupported.join(', ')} require the searxng web search provider; current provider is duckduckgo — drop these parameters or set the provider to searxng in org browser settings`,
+        };
+      }
       const entries = await Promise.all(
         resolved.queries.map((query) => searchOne(provider, providerName, query, options, limit)),
       );
@@ -151,6 +157,25 @@ export function resolveQueries(input: WebSearchInput): { queries: string[] } | {
     return { error: `up to ${BATCH_LIMIT} queries per call` };
   }
   return { queries: unique };
+}
+function searxngOnlyOptionsOf(options: SearchOptions): string[] {
+  const names: string[] = [];
+  if (options.language !== undefined) {
+    names.push('language');
+  }
+  if (options.timeRange !== undefined) {
+    names.push('time_range');
+  }
+  if (options.categories !== undefined) {
+    names.push('categories');
+  }
+  if (options.pageno !== undefined) {
+    names.push('pageno');
+  }
+  if (options.engines !== undefined) {
+    names.push('engines');
+  }
+  return names;
 }
 function toSearchOptions(input: WebSearchInput): SearchOptions {
   const language = input.language?.trim().toLowerCase();

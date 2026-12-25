@@ -84,8 +84,15 @@ export function assertParentAssignment(
     return;
   }
   const byId = new Map(departments.map((department) => [department.id, department]));
+  const parent = byId.get(parentId);
+  if (parent === undefined) {
+    throw new DepartmentValidationException(
+      `Unknown parent unit: ${parentId}; call org_directory to list units and retry with an existing id, or omit parentId to place the unit at the root`,
+      { departmentId, parentId },
+    );
+  }
   const visited = new Set<string>();
-  let current = byId.get(parentId) ?? null;
+  let current: DepartmentRecord | null = parent;
   let depth = 1;
   while (current !== null) {
     if (current.id === departmentId) {

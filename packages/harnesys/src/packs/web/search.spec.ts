@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { resolveQueries } from './search.ts';
+import { resolveQueries, webSearchTool } from './search.ts';
 import {
   buildSearxngParams,
   describeFailure,
+  duckduckgoSearch,
   isConnectivityFailure,
   parseSearxngResponse,
 } from './search-providers.ts';
@@ -127,5 +128,35 @@ describe('describeFailure', () => {
     expect(describeFailure('duckduckgo', new Error('HTTP 500')).message).toBe(
       'duckduckgo: HTTP 500. Stop retrying and tell the user that web search is temporarily unavailable.',
     );
+  });
+});
+
+describe('duckduckgo challenge detection', () => {
+  test('recognizes the HTTP 202 anomaly page instead of returning zero results', async () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = Object.assign(
+      async () =>
+        new Response('<form id="challenge-form" action="//duckduckgo.com/anomaly.js"></form>', {
+          status: 202,
+        }),
+      original,
+    );
+    try {
+      await expect(duckduckgoSearch().search('query', {})).rejects.toThrow(/anti-bot challenge/);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+});
+
+describe('web_search provider refinements', () => {
+  test('rejects SearXNG-only refinements on DuckDuckGo before searching', async () => {
+    const tool = webSearchTool({ provider: 'duckduckgo' });
+    const result = (await tool.execute(
+      { query: 'x', time_range: 'week', language: 'pl', pageno: 2 },
+      {} as never,
+    )) as { error?: string };
+    expect(result.error).toContain('language, time_range, pageno');
+    expect(result.error).toContain('searxng');
   });
 });

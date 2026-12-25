@@ -55,6 +55,31 @@ describe('department use cases', () => {
     expect(created.members).toEqual([expect.objectContaining({ role: 'lead', isPrimary: false })]);
   });
 
+  test('refuses an unknown parent on create and update', async () => {
+    const env = build();
+    await expect(
+      env.create.execute({
+        principal: principal(['desk.read', 'member.manage']),
+        orgId: ORG_ID,
+        body: { name: 'Platform', parentId: '00000000-0000-4000-8000-000000000000' },
+      }),
+    ).rejects.toThrow('Unknown parent unit');
+    const engineering = await env.create.execute({
+      principal: principal(['desk.read', 'member.manage']),
+      orgId: ORG_ID,
+      body: { name: 'Engineering' },
+    });
+    await expect(
+      env.update.execute({
+        principal: principal(['desk.read', 'member.manage']),
+        orgId: ORG_ID,
+        departmentId: engineering.id,
+        body: { parentId: '00000000-0000-4000-8000-000000000000' },
+      }),
+    ).rejects.toThrow('Unknown parent unit');
+    expect((await env.departments.findById(ORG_ID, engineering.id))?.parentId).toBeNull();
+  });
+
   test('updates the lead through the membership service', async () => {
     const env = build();
     const first = await seedActor(env.actors, 'user', 'user-1', 'Anna');

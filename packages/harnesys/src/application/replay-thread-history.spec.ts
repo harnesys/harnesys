@@ -120,6 +120,8 @@ test('orphans of a capability-approval park carry the awaiting-decision wording'
   expect(tool.role).toBe('tool');
   expect(tool.content).toContain('"awaiting_owner_decision"');
   expect(tool.content).not.toContain('never executed');
+  expect(tool.content).not.toContain('nothing is applied yet');
+  expect(tool.content).toContain('may already have applied');
 });
 
 test('compaction anchor resets sources alongside messages', () => {
