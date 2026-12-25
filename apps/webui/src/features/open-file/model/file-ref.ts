@@ -25,11 +25,20 @@ export interface IssueAttachmentFileRef {
   mediaType: string;
   projectId?: string;
 }
+export interface FeedAttachmentFileRef {
+  source: 'feed-attachment';
+  orgId: string;
+  entryId: string;
+  attachmentId: string;
+  name: string;
+  mediaType: string;
+}
 export type FileRef =
   | ProjectFileRef
   | ThreadDirFileRef
   | ThreadAttachmentFileRef
-  | IssueAttachmentFileRef;
+  | IssueAttachmentFileRef
+  | FeedAttachmentFileRef;
 
 export function fileRefPath(ref: FileRef): string {
   return ref.source === 'project' || ref.source === 'thread' ? ref.path : ref.name;
@@ -46,7 +55,10 @@ export function fileRefKey(ref: FileRef): string {
   if (ref.source === 'thread-attachment') {
     return `thread-att:${ref.threadId}:${ref.attachmentId}`;
   }
-  return `issue-att:${ref.issueId}:${ref.attachmentId}`;
+  if (ref.source === 'issue-attachment') {
+    return `issue-att:${ref.issueId}:${ref.attachmentId}`;
+  }
+  return `feed-att:${ref.orgId}:${ref.entryId}:${ref.attachmentId}`;
 }
 
 export function fileRefProjectId(ref: FileRef, fallback: string): string {
@@ -55,6 +67,9 @@ export function fileRefProjectId(ref: FileRef, fallback: string): string {
   }
   if (ref.source === 'issue-attachment') {
     return ref.projectId ?? fallback;
+  }
+  if (ref.source === 'feed-attachment') {
+    return ref.orgId;
   }
   return fallback;
 }

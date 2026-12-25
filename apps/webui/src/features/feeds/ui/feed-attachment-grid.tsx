@@ -1,7 +1,10 @@
 import type { FeedAttachment } from '@harnesys/contracts';
+import { openFile } from '@/features/ide';
+import type { FeedAttachmentFileRef } from '@/features/open-file';
 import { useAuthedBlobUrl } from '@/shared/api/blob-url';
 import { loadFeedAttachment } from '@/shared/api/feeds';
-import { AttachmentTile } from '@/shared/ui/attachment-tile';
+import { isTextLike } from '@/shared/lib/file-meta';
+import { AttachmentTile, useBlobTextPreview } from '@/shared/ui/attachment-tile';
 
 export function FeedAttachmentGrid({
   orgId,
@@ -44,11 +47,21 @@ function FeedAttachmentItem({
   caption?: string;
 }) {
   const isImage = attachment.kind === 'image';
+  const textLike = !isImage && isTextLike(attachment.name, attachment.mediaType);
+  const load = (signal: AbortSignal) => loadFeedAttachment(orgId, entryId, attachment.id, signal);
   const { url, error } = useAuthedBlobUrl(
-    isImage ? (signal) => loadFeedAttachment(orgId, entryId, attachment.id, signal) : null,
+    isImage || textLike ? load : null,
     `${orgId}:${entryId}:${attachment.id}`,
   );
-  const load = (signal: AbortSignal) => loadFeedAttachment(orgId, entryId, attachment.id, signal);
+  const preview = useBlobTextPreview(textLike ? url : null);
+  const target: FeedAttachmentFileRef = {
+    source: 'feed-attachment',
+    orgId,
+    entryId,
+    attachmentId: attachment.id,
+    name: attachment.name,
+    mediaType: attachment.mediaType,
+  };
   return (
     <div className="flex max-w-40 flex-col gap-1">
       <AttachmentTile
@@ -56,7 +69,10 @@ function FeedAttachmentItem({
         mediaType={attachment.mediaType}
         bytes={attachment.sizeBytes}
         thumb={isImage ? url : null}
+        preview={textLike ? preview : null}
+        href={url ?? undefined}
         load={load}
+        onOpen={() => openFile(target)}
         failed={isImage && Boolean(error)}
       />
       {caption ? (

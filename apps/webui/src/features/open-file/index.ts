@@ -19,6 +19,7 @@ export {
   openFileKind,
 } from './model/file-kind';
 export {
+  type FeedAttachmentFileRef,
   type FileRef,
   fileRefKey,
   fileRefPath,

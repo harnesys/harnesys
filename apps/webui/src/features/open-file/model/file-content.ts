@@ -9,6 +9,7 @@ import {
   writeThreadFileContent,
 } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
+import { loadFeedAttachment } from '@/shared/api/feeds';
 import {
   loadProjectFileBlob,
   readProjectFileText,
@@ -80,6 +81,14 @@ export function textContentBackend(ref: FileRef): TextContentBackend | null {
       },
     };
   }
+  if (ref.source === 'feed-attachment') {
+    return {
+      key: fileRefKey(ref),
+      queryKey: ['feed-attachment-text', ref.orgId, ref.entryId, ref.attachmentId],
+      read: async () =>
+        readBlobText(await loadFeedAttachment(ref.orgId, ref.entryId, ref.attachmentId)),
+    };
+  }
   return null;
 }
 
@@ -110,6 +119,12 @@ export function blobContentBackend(ref: FileRef): BlobContentBackend {
       load: () => loadThreadAttachment(ref.threadId, ref.attachmentId),
     };
   }
+  if (ref.source === 'feed-attachment') {
+    return {
+      key: fileRefKey(ref),
+      load: () => loadFeedAttachment(ref.orgId, ref.entryId, ref.attachmentId),
+    };
+  }
   const orgId = getActiveOrgId();
   if (!orgId) {
     throw new Error('active org required');
@@ -121,7 +136,11 @@ export function blobContentBackend(ref: FileRef): BlobContentBackend {
 }
 
 export function fileRefKind(ref: FileRef): OpenFileKind {
-  if (ref.source === 'thread-attachment' || ref.source === 'issue-attachment') {
+  if (
+    ref.source === 'thread-attachment' ||
+    ref.source === 'issue-attachment' ||
+    ref.source === 'feed-attachment'
+  ) {
     return kindFromMediaType(ref.mediaType, ref.name);
   }
   return openFileKind(fileRefPath(ref));

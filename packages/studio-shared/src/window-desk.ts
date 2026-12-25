@@ -39,13 +39,15 @@ export type IdeTabKind =
   | 'preview'
   | 'git-history';
 export interface PersistedFileRef {
-  source: 'project' | 'thread' | 'thread-attachment' | 'issue-attachment';
+  source: 'project' | 'thread' | 'thread-attachment' | 'issue-attachment' | 'feed-attachment';
   projectId?: string;
   path?: string;
   worktreeId?: string;
   worktreeBranch?: string;
   threadId?: string;
   issueId?: string;
+  orgId?: string;
+  entryId?: string;
   attachmentId?: string;
   name?: string;
   mediaType?: string;

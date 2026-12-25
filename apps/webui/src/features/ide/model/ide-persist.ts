@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: workspace persistence and target migration stay together here
 import type {
   PersistedFileRef,
   PersistedIdeTab,
@@ -227,6 +228,21 @@ function validStoredTarget(target: PersistedFileRef | undefined): FileRef | null
       name: target.name ?? target.path ?? target.attachmentId,
       mediaType: target.mediaType ?? '',
       ...(target.projectId ? { projectId: target.projectId } : {}),
+    };
+  }
+  if (
+    target.source === 'feed-attachment' &&
+    target.orgId &&
+    target.entryId &&
+    target.attachmentId
+  ) {
+    return {
+      source: 'feed-attachment',
+      orgId: target.orgId,
+      entryId: target.entryId,
+      attachmentId: target.attachmentId,
+      name: target.name ?? target.path ?? target.attachmentId,
+      mediaType: target.mediaType ?? '',
     };
   }
   return null;
