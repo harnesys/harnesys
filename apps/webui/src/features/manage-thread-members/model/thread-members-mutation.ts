@@ -10,14 +10,16 @@ export function applyThreadSummary(summary: ThreadSummary): void {
   store.upsert(current ? { ...current, ...next } : next);
 }
 
-export async function mutateThread(run: () => Promise<ThreadSummary>): Promise<void> {
+export async function mutateThread(run: () => Promise<ThreadSummary>): Promise<boolean> {
   try {
     applyThreadSummary(await run());
+    return true;
   } catch (error) {
     toast.add({
       title: 'Could not update thread',
       description: error instanceof Error ? error.message : 'Request failed',
     });
+    return false;
   }
 }
 

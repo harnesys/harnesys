@@ -242,6 +242,7 @@ export function TextEditor({
     onHoverLeave,
     onContextMenu: editorMenus.onContextMenu,
     onCommandPalette: editorMenus.onCommandPalette,
+    onSave: save,
   });
   useLayoutEffect(() => {
     if (!active) {

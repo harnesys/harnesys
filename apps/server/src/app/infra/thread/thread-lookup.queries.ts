@@ -42,6 +42,7 @@ export function findLatestChatWithAgentRow(
     .selectAll('threads')
     .where('threads.org_id', '=', orgId)
     .where('threads.kind', '=', 'chat')
+    .where('threads.archived_at', 'is', null)
     .where('agentActor.kind', '=', 'agent')
     .where('agentActor.ref_id', '=', agentId)
     .where('userMember.actor_id', '=', userActorId)

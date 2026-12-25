@@ -19,7 +19,7 @@ export function RailFooter({
 }) {
   return (
     <div
-      className="mt-auto flex shrink-0 flex-col items-center gap-2 p-0"
+      className="mt-auto flex shrink-0 flex-col items-center gap-2 p-0 pb-2"
       data-testid="rail-footer"
     >
       {assistant ? (

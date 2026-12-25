@@ -289,6 +289,11 @@ describe('ThreadRepositoryAdapter', () => {
     }
     expect((await repo.findLatestChatWithAgent(ORG_1, 'user-1', AGENT_A))?.id).toBe('chat-new');
     expect((await repo.listByOrg(ORG_1)).filter((row) => row.kind === 'chat')).toHaveLength(2);
+    const archivedAt = '2026-01-04T00:00:00.000Z';
+    await repo.patch(ORG_1, 'chat-new', { archivedAt });
+    expect((await repo.findLatestChatWithAgent(ORG_1, 'user-1', AGENT_A))?.id).toBe('chat-old');
+    await repo.patch(ORG_1, 'chat-old', { archivedAt });
+    expect(await repo.findLatestChatWithAgent(ORG_1, 'user-1', AGENT_A)).toBeUndefined();
   });
 
   test('findByIssueAndAgent joins membership without filtering thread kind', async () => {

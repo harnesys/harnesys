@@ -33,6 +33,7 @@ interface UseMonacoEditorBindingArgs {
   onHoverLeave: (immediate?: boolean) => void;
   onContextMenu: (trigger: EditorContextMenuTrigger) => void;
   onCommandPalette: (trigger: EditorCommandPaletteTrigger) => void;
+  onSave: () => void;
 }
 
 export function useMonacoEditorBinding(args: UseMonacoEditorBindingArgs) {
@@ -101,6 +102,9 @@ export function useMonacoEditorBinding(args: UseMonacoEditorBindingArgs) {
       hoverPeekDispose();
       editorMenuDispose();
     };
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+      inputRef.current.onSave();
+    });
     editorInstance.updateOptions({});
     defineAppThemes(monaco);
     void ensureMonacoLanguageFeatures(monaco);
