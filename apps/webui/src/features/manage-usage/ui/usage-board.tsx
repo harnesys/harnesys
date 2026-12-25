@@ -15,7 +15,7 @@ export function UsageBoard({ orgId }: { orgId: string }) {
   const head = (
     <SettingsPageHead
       title="Usage"
-      description="Cost, tokens, calls, and runs for this organization in the selected range."
+      description="Cost, tokens, calls, and runs for this organization in the selected range, including workflows."
     />
   );
   const toolbar = (
@@ -73,7 +73,7 @@ export function UsageBoard({ orgId }: { orgId: string }) {
         {toolbar}
         <SettingsEmpty
           title="No usage in this range"
-          description="Run agents or widen the range to see cost and tokens."
+          description="Run agents, workflows or widen the range to see cost and tokens."
           testId="usage-empty"
         />
       </div>

@@ -1,7 +1,7 @@
 import { startOfDayInTimeZone, startOfDayIsoInTimeZone } from '@/shared/lib/time-zone';
 
 export type UsageTimeGroup = 'day' | 'hour' | 'minute';
-export type UsageBreakdown = 'agent' | 'model' | 'member' | 'thread' | 'issue';
+export type UsageBreakdown = 'agent' | 'model' | 'member' | 'thread' | 'issue' | 'workflow';
 
 export const USAGE_GROUP_OPTIONS: { value: UsageTimeGroup; label: string }[] = [
   { value: 'day', label: 'Day' },
@@ -15,6 +15,7 @@ export const USAGE_BREAKDOWN_OPTIONS: { value: UsageBreakdown; label: string }[]
   { value: 'member', label: 'Members' },
   { value: 'thread', label: 'Threads' },
   { value: 'issue', label: 'Issues' },
+  { value: 'workflow', label: 'Workflows' },
 ];
 
 export const USAGE_RANGE_PRESETS = [1, 7, 30, 90] as const;

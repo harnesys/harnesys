@@ -1,4 +1,4 @@
-export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent' | 'model' | 'thread';
+export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent' | 'model' | 'thread' | 'workflow';
 
 export interface UsageGroupRow {
   key: string | null;
@@ -78,6 +78,8 @@ export type UsagePricingSource = 'provider' | 'manual' | 'catalog' | 'none' | 'm
 export interface UsageRunRow {
   runId: string;
   threadId: string | null;
+  workflowId: string | null;
+  workflowName: string | null;
   agentId: string | null;
   model: string;
   modelId: string | null;

@@ -1,6 +1,6 @@
 import type { Kysely, Transaction } from 'kysely';
 import { sql } from 'kysely';
-import type { UsageRunsReport } from '../../../domain/usage/usage-port.ts';
+import type { UsageRunRow, UsageRunsReport } from '../../../domain/usage/usage-port.ts';
 import { runOutcomeOf, tokenBreakdownOf } from '../../../domain/usage/usage-port.ts';
 import type { OrgDB } from '../schema/org-db.ts';
 import { pricingSourceOf } from './usage-report.helpers.ts';
@@ -18,170 +18,205 @@ export interface RunsReportQuery {
   models?: string[];
 }
 
-export async function selectRunsReport({
-  executor,
-  orgId,
-  from,
-  to,
-  limit,
-  offset,
-  agents,
-  models,
-}: RunsReportQuery): Promise<UsageRunsReport> {
-  const executions = executor
-    .selectFrom('issue_executions')
-    .select([
-      'org_id',
-      'run_id',
-      sql<string | null>`max(requested_status)`.as('requested_status'),
-      sql<string | null>`max(outcome)`.as('outcome'),
-      sql<string | null>`max(stop_reason)`.as('stop_reason'),
-    ])
-    .where('run_id', 'is not', null)
-    .groupBy(['org_id', 'run_id']);
-  const joined = executor
-    .selectFrom('usage')
-    .leftJoin('runs', (join) =>
-      join.onRef('runs.run_id', '=', 'usage.run_id').on('runs.org_id', '=', orgId),
+interface UsageRunQueryRow {
+  run_id: string;
+  thread_id: string | null;
+  workflow_id: string | null;
+  workflow_name: string | null;
+  agent_id: string | null;
+  model: string;
+  model_id: string | null;
+  purpose: string | null;
+  duration_ms: number | string | null;
+  pricing_source: string;
+  input_tokens_total: number | string | null;
+  output_tokens_total: number | string | null;
+  cache_read_tokens_total: number | string | null;
+  cache_write_tokens_total: number | string | null;
+  reasoning_tokens_total: number | string | null;
+  cost_usd_total: number | string | null;
+  calls: number | string | null;
+  status: string | null;
+  status_key: string | null;
+  node_id: string | null;
+  outcome: string | null;
+  stop_reason: string | null;
+  last_ts: string;
+}
+
+interface UsageRunsTotalsRow {
+  input_tokens_total: number | string | null;
+  output_tokens_total: number | string | null;
+  cache_read_tokens_total: number | string | null;
+  cache_write_tokens_total: number | string | null;
+  reasoning_tokens_total: number | string | null;
+  cost_usd_total: number | string | null;
+  calls_total: number | string | null;
+  runs_total: number | string | null;
+  rows_total: number | string | null;
+}
+
+function runsFilters(agents: string[] | undefined, models: string[] | undefined) {
+  return sql`${
+    agents && agents.length > 0
+      ? sql`AND usage.agent_id IN (${sql.join(
+          agents.map((id) => sql`${id}`),
+          sql`, `,
+        )})`
+      : sql``
+  } ${
+    models && models.length > 0
+      ? sql`AND usage.model IN (${sql.join(
+          models.map((model) => sql`${model}`),
+          sql`, `,
+        )})`
+      : sql``
+  }`;
+}
+
+function resolvedUsageCte(input: RunsReportQuery) {
+  return sql`
+    WITH resolved AS (
+      SELECT
+        usage.*,
+        coalesce(direct_run.id, agent_run.id) AS workflow_run_id
+      FROM usage
+      LEFT JOIN workflow_runs AS direct_run
+        ON direct_run.org_id = usage.org_id AND direct_run.id = usage.run_id
+      LEFT JOIN workflow_step_attempts AS wf_attempt
+        ON wf_attempt.org_id = usage.org_id
+       AND (
+         wf_attempt.child_run_id = usage.run_id
+         OR (usage.thread_id IS NOT NULL AND wf_attempt.child_thread_id = usage.thread_id)
+       )
+      LEFT JOIN workflow_steps AS wf_step
+        ON wf_step.org_id = usage.org_id AND wf_step.id = wf_attempt.step_id
+      LEFT JOIN workflow_runs AS agent_run
+        ON agent_run.org_id = usage.org_id AND agent_run.id = wf_step.run_id
+      WHERE usage.org_id = ${input.orgId}
+        AND usage.ts >= ${input.from}
+        AND usage.ts <= ${input.to}
+        AND usage.run_id IS NOT NULL
+        ${runsFilters(input.agents, input.models)}
     )
-    .leftJoin(executions.as('executions'), (join) =>
-      join
-        .onRef('executions.run_id', '=', 'usage.run_id')
-        .onRef('executions.org_id', '=', 'usage.org_id'),
-    )
-    .where('usage.org_id', '=', orgId)
-    .where('usage.ts', '>=', from)
-    .where('usage.ts', '<=', to)
-    .where('usage.run_id', 'is not', null);
-  const filtered = (() => {
-    let next = joined;
-    if (agents && agents.length > 0) {
-      next = next.where('usage.agent_id', 'in', agents);
-    }
-    if (models && models.length > 0) {
-      next = next.where('usage.model', 'in', models);
-    }
-    return next;
-  })();
-  const rows = await filtered
-    .select([
-      sql<string>`usage.run_id`.as('run_id'),
-      sql<string>`usage.model`.as('model'),
-      sql<string | null>`max(coalesce(usage.thread_id, runs.thread_id))`.as('thread_id'),
-      sql<string | null>`max(usage.agent_id)`.as('agent_id'),
-      sql<string | null>`max(usage.model_id)`.as('model_id'),
-      sql<string>`case when min(usage.purpose) = max(usage.purpose) then min(usage.purpose) else 'mixed' end`.as(
-        'purpose',
-      ),
-      sql<number | string | null>`sum(coalesce(usage.duration_ms, 0))`.as('duration_ms'),
-      sql<string>`case when min(usage.pricing_source) = max(usage.pricing_source) then min(usage.pricing_source) else 'mixed' end`.as(
-        'pricing_source',
-      ),
-      sql<number | string | null>`sum(usage.input_tokens)`.as('input_tokens_total'),
-      sql<number | string | null>`sum(usage.output_tokens)`.as('output_tokens_total'),
-      sql<number | string | null>`sum(coalesce(usage.cache_read_tokens, 0))`.as(
-        'cache_read_tokens_total',
-      ),
-      sql<number | string | null>`sum(coalesce(usage.cache_write_tokens, 0))`.as(
-        'cache_write_tokens_total',
-      ),
-      sql<number | string | null>`sum(coalesce(usage.reasoning_tokens, 0))`.as(
-        'reasoning_tokens_total',
-      ),
-      sql<number | string | null>`sum(usage.cost_usd)`.as('cost_usd_total'),
-      sql<number | string | null>`count(*)`.as('calls'),
-      sql<string | null>`max(runs.status)`.as('status'),
-      sql<string | null>`max(executions.requested_status)`.as('status_key'),
-      sql<string | null>`max(runs.on_node_id)`.as('node_id'),
-      sql<string | null>`max(executions.outcome)`.as('outcome'),
-      sql<string | null>`coalesce(max(executions.stop_reason), max(runs.stop_reason))`.as(
-        'stop_reason',
-      ),
-      sql<string>`max(usage.ts)`.as('last_ts'),
-    ])
-    .groupBy(['usage.run_id', 'usage.model'])
-    .orderBy(sql`max(usage.ts) desc`)
-    .orderBy('usage.run_id', 'desc')
-    .orderBy('usage.model', 'desc')
-    .limit(limit)
-    .offset(offset)
-    .execute();
-  const totalsBase = executor
-    .selectFrom('usage')
-    .where('usage.org_id', '=', orgId)
-    .where('usage.ts', '>=', from)
-    .where('usage.ts', '<=', to)
-    .where('usage.run_id', 'is not', null);
-  const totalsFiltered = (() => {
-    let next = totalsBase;
-    if (agents && agents.length > 0) {
-      next = next.where('usage.agent_id', 'in', agents);
-    }
-    if (models && models.length > 0) {
-      next = next.where('usage.model', 'in', models);
-    }
-    return next;
-  })();
-  const totals = await totalsFiltered
-    .select([
-      sql<number | string | null>`sum(usage.input_tokens)`.as('input_tokens_total'),
-      sql<number | string | null>`sum(usage.output_tokens)`.as('output_tokens_total'),
-      sql<number | string | null>`sum(coalesce(usage.cache_read_tokens, 0))`.as(
-        'cache_read_tokens_total',
-      ),
-      sql<number | string | null>`sum(coalesce(usage.cache_write_tokens, 0))`.as(
-        'cache_write_tokens_total',
-      ),
-      sql<number | string | null>`sum(coalesce(usage.reasoning_tokens, 0))`.as(
-        'reasoning_tokens_total',
-      ),
-      sql<number | string | null>`sum(usage.cost_usd)`.as('cost_usd_total'),
-      sql<number | string | null>`count(*)`.as('calls_total'),
-      sql<number | string | null>`count(distinct usage.run_id)`.as('runs_total'),
-      sql<number | string | null>`count(distinct usage.run_id || '|~|' || usage.model)`.as(
-        'rows_total',
-      ),
-    ])
-    .executeTakeFirst();
+  `;
+}
+
+export async function selectRunsReport(input: RunsReportQuery): Promise<UsageRunsReport> {
+  const rows = await sql<UsageRunQueryRow>`
+    ${resolvedUsageCte(input)}
+    SELECT
+      coalesce(r.workflow_run_id, r.run_id) AS run_id,
+      max(
+        case when r.workflow_run_id is null
+          then coalesce(r.thread_id, runs.thread_id)
+          else null
+        end
+      ) AS thread_id,
+      max(wf_run.definition_id) AS workflow_id,
+      max(wf_def.name) AS workflow_name,
+      max(r.agent_id) AS agent_id,
+      r.model AS model,
+      max(r.model_id) AS model_id,
+      case when min(r.purpose) = max(r.purpose) then min(r.purpose) else 'mixed' end AS purpose,
+      sum(coalesce(r.duration_ms, 0)) AS duration_ms,
+      case when min(r.pricing_source) = max(r.pricing_source) then min(r.pricing_source) else 'mixed' end AS pricing_source,
+      sum(r.input_tokens) AS input_tokens_total,
+      sum(r.output_tokens) AS output_tokens_total,
+      sum(coalesce(r.cache_read_tokens, 0)) AS cache_read_tokens_total,
+      sum(coalesce(r.cache_write_tokens, 0)) AS cache_write_tokens_total,
+      sum(coalesce(r.reasoning_tokens, 0)) AS reasoning_tokens_total,
+      sum(r.cost_usd) AS cost_usd_total,
+      count(*) AS calls,
+      coalesce(max(wf_run.status), max(runs.status)) AS status,
+      max(executions.requested_status) AS status_key,
+      max(case when r.workflow_run_id is null then runs.on_node_id else null end) AS node_id,
+      max(coalesce(wf_run.outcome, executions.outcome)) AS outcome,
+      coalesce(max(wf_run.stop_reason), max(executions.stop_reason), max(runs.stop_reason)) AS stop_reason,
+      max(r.ts) AS last_ts
+    FROM resolved AS r
+    LEFT JOIN runs
+      ON runs.org_id = ${input.orgId} AND runs.run_id = r.run_id
+    LEFT JOIN (
+      SELECT org_id, run_id,
+        max(requested_status) AS requested_status,
+        max(outcome) AS outcome,
+        max(stop_reason) AS stop_reason
+      FROM issue_executions
+      WHERE run_id IS NOT NULL
+      GROUP BY org_id, run_id
+    ) AS executions
+      ON executions.org_id = ${input.orgId} AND executions.run_id = r.run_id
+    LEFT JOIN workflow_runs AS wf_run
+      ON wf_run.org_id = ${input.orgId} AND wf_run.id = r.workflow_run_id
+    LEFT JOIN workflow_definitions AS wf_def
+      ON wf_def.org_id = ${input.orgId} AND wf_def.id = wf_run.definition_id
+    GROUP BY coalesce(r.workflow_run_id, r.run_id), r.model
+    ORDER BY max(r.ts) DESC, coalesce(r.workflow_run_id, r.run_id) DESC, r.model DESC
+    LIMIT ${input.limit}
+    OFFSET ${input.offset}
+  `.execute(input.executor);
+  const totals = await sql<UsageRunsTotalsRow>`
+    ${resolvedUsageCte(input)}
+    SELECT
+      sum(r.input_tokens) AS input_tokens_total,
+      sum(r.output_tokens) AS output_tokens_total,
+      sum(coalesce(r.cache_read_tokens, 0)) AS cache_read_tokens_total,
+      sum(coalesce(r.cache_write_tokens, 0)) AS cache_write_tokens_total,
+      sum(coalesce(r.reasoning_tokens, 0)) AS reasoning_tokens_total,
+      sum(r.cost_usd) AS cost_usd_total,
+      count(*) AS calls_total,
+      count(distinct coalesce(r.workflow_run_id, r.run_id)) AS runs_total,
+      count(distinct coalesce(r.workflow_run_id, r.run_id) || '|~|' || r.model) AS rows_total
+    FROM resolved AS r
+  `.execute(input.executor);
+  const total = totals.rows[0];
   const totalsBreakdown = tokenBreakdownOf({
-    inputTokens: Number(totals?.input_tokens_total ?? 0),
-    outputTokens: Number(totals?.output_tokens_total ?? 0),
-    cacheReadTokens: Number(totals?.cache_read_tokens_total ?? 0),
-    cacheWriteTokens: Number(totals?.cache_write_tokens_total ?? 0),
-    reasoningTokens: Number(totals?.reasoning_tokens_total ?? 0),
+    inputTokens: Number(total?.input_tokens_total ?? 0),
+    outputTokens: Number(total?.output_tokens_total ?? 0),
+    cacheReadTokens: Number(total?.cache_read_tokens_total ?? 0),
+    cacheWriteTokens: Number(total?.cache_write_tokens_total ?? 0),
+    reasoningTokens: Number(total?.reasoning_tokens_total ?? 0),
   });
   return {
-    rows: rows.map((row) => ({
-      runId: row.run_id,
-      threadId: row.thread_id,
-      agentId: row.agent_id,
-      model: row.model,
-      modelId: row.model_id,
-      purpose: row.purpose,
-      durationMs: Number(row.duration_ms ?? 0),
-      ...tokenBreakdownOf({
-        inputTokens: Number(row.input_tokens_total ?? 0),
-        outputTokens: Number(row.output_tokens_total ?? 0),
-        cacheReadTokens: Number(row.cache_read_tokens_total ?? 0),
-        cacheWriteTokens: Number(row.cache_write_tokens_total ?? 0),
-        reasoningTokens: Number(row.reasoning_tokens_total ?? 0),
-      }),
-      costUsd: Number(row.cost_usd_total ?? 0),
-      pricingSource: pricingSourceOf(row.pricing_source),
-      calls: Number(row.calls ?? 0),
-      status: row.status ?? null,
-      statusKey: row.status_key ?? null,
-      nodeId: row.node_id ?? null,
-      outcome: runOutcomeOf(row.status ?? null, row.outcome ?? null),
-      stopReason: row.stop_reason ?? null,
-      ts: row.last_ts,
-    })),
+    rows: rows.rows.map(usageRunRowOf),
     totals: {
       ...totalsBreakdown,
-      costUsd: Number(totals?.cost_usd_total ?? 0),
-      calls: Number(totals?.calls_total ?? 0),
-      runs: Number(totals?.runs_total ?? 0),
+      costUsd: Number(total?.cost_usd_total ?? 0),
+      calls: Number(total?.calls_total ?? 0),
+      runs: Number(total?.runs_total ?? 0),
     },
-    rowsTotal: Number(totals?.rows_total ?? 0),
+    rowsTotal: Number(total?.rows_total ?? 0),
+  };
+}
+
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: flat row mapping with nullish defaults
+function usageRunRowOf(row: UsageRunQueryRow): UsageRunRow {
+  return {
+    runId: row.run_id,
+    threadId: row.thread_id,
+    workflowId: row.workflow_id ?? null,
+    workflowName: row.workflow_name ?? null,
+    agentId: row.agent_id,
+    model: row.model,
+    modelId: row.model_id,
+    purpose: row.purpose,
+    durationMs: Number(row.duration_ms ?? 0),
+    ...tokenBreakdownOf({
+      inputTokens: Number(row.input_tokens_total ?? 0),
+      outputTokens: Number(row.output_tokens_total ?? 0),
+      cacheReadTokens: Number(row.cache_read_tokens_total ?? 0),
+      cacheWriteTokens: Number(row.cache_write_tokens_total ?? 0),
+      reasoningTokens: Number(row.reasoning_tokens_total ?? 0),
+    }),
+    costUsd: Number(row.cost_usd_total ?? 0),
+    pricingSource: pricingSourceOf(row.pricing_source),
+    calls: Number(row.calls ?? 0),
+    status: row.status ?? null,
+    statusKey: row.status_key ?? null,
+    nodeId: row.node_id ?? null,
+    outcome: runOutcomeOf(row.status ?? null, row.outcome ?? null),
+    stopReason: row.stop_reason ?? null,
+    ts: row.last_ts,
   };
 }

@@ -140,6 +140,13 @@ function breakdownContent(input: {
           in totals.
         </p>
       ) : null}
+      {input.breakdown === 'workflow' ? (
+        <p className="border-t px-3 py-2 text-muted-foreground text-xs">
+          Includes workflow llm/decision calls and agent steps run by workflows; unattributed usage
+          stays in totals. Open a workflow or use the Runs table below to see each model, purpose
+          and call cost.
+        </p>
+      ) : null}
     </>
   );
 }
@@ -164,6 +171,9 @@ function descriptionOf(breakdown: UsageBreakdownKind): string {
   }
   if (breakdown === 'thread') {
     return 'Cost and tokens per thread. Open a thread to inspect its runs.';
+  }
+  if (breakdown === 'workflow') {
+    return 'Cost and tokens per workflow, including llm/decision steps and agent steps run inside workflows. Open a workflow or a run to inspect what spent the money.';
   }
   return 'Cost and tokens per board issue, most expensive first.';
 }

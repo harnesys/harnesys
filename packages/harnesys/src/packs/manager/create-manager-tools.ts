@@ -27,7 +27,7 @@ interface ManagerIssueExportToolInput {
   limit?: number;
   offset?: number;
 }
-const USAGE_GROUP_BYS: ManagerUsageGroupBy[] = ['day', 'agent', 'issue', 'run'];
+const USAGE_GROUP_BYS: ManagerUsageGroupBy[] = ['day', 'agent', 'issue', 'run', 'workflow'];
 export function createManagerTools(deps: CreateManagerToolsParams): ToolDefinition[] {
   const base: ToolDefinition[] = [
     tool('manager_pulse', {
@@ -43,7 +43,7 @@ export function createManagerTools(deps: CreateManagerToolsParams): ToolDefiniti
     tool('usage_report', {
       group: 'manager',
       description:
-        'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window, or grouped per issue (groupBy issue: key = issueId, name = issue title) or per run (groupBy run: key = runId, each row also carries statusKey, nodeId, outcome and stopReason of that run). Rows carry input/output tokens, cost in USD and run count; by agent they also carry name (a deleted agent reads "(deleted agent <id-prefix>)") and level. unpriced counts usage rows with no price match: costUsd 0 together with unpriced > 0 means "not priced", not "free". zeroPriced counts usage rows matched to a confirmed zero rate: costUsd 0 with unpriced 0 and zeroPriced > 0 means every row was priced and genuinely free (local, free-tier or subscription). Paginated: rows are capped to limit (default 100, max 500) starting at offset (default 0). For compatibility the metadata fields count, total, offset, limit and nextOffset are included only when limit/offset were supplied or rows were truncated; nextOffset appears when more rows remain.',
+        'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window, or grouped per issue (groupBy issue: key = issueId, name = issue title) per run (groupBy run: key = runId, each row also carries statusKey, nodeId, outcome and stopReason of that run), or per workflow (groupBy workflow: key = workflow definition id, name = workflow name; includes workflow llm/decision steps and agent steps run inside workflows). Rows carry input/output tokens, cost in USD and run count; by agent they also carry name (a deleted agent reads "(deleted agent <id-prefix>)") and level. unpriced counts usage rows with no price match: costUsd 0 together with unpriced > 0 means "not priced", not "free". zeroPriced counts usage rows matched to a confirmed zero rate: costUsd 0 with unpriced 0 and zeroPriced > 0 means every row was priced and genuinely free (local, free-tier or subscription). Paginated: rows are capped to limit (default 100, max 500) starting at offset (default 0). For compatibility the metadata fields count, total, offset, limit and nextOffset are included only when limit/offset were supplied or rows were truncated; nextOffset appears when more rows remain.',
       input: {
         type: 'object',
         properties: {

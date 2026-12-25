@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatCount, formatTokenCount } from '@/entities/session';
 import type { UsageGroupRow, UsageTotals } from '@/entities/usage';
@@ -16,7 +17,7 @@ const BUDGET_BADGE_CLASS: Record<BudgetLevel, string> = {
 
 export interface UsageTableProps {
   orgId: string;
-  breakdown: 'agent' | 'model' | 'thread';
+  breakdown: 'agent' | 'model' | 'thread' | 'workflow';
   rows: UsageGroupRow[];
   totals: UsageTotals;
   agentBudgets: Record<string, AgentBudgetInfo>;
@@ -123,7 +124,7 @@ function UsageRow({
   withBudget,
 }: {
   orgId: string;
-  breakdown: 'agent' | 'model' | 'thread';
+  breakdown: 'agent' | 'model' | 'thread' | 'workflow';
   row: UsageGroupRow;
   totalCost: number;
   agentName: string | null;
@@ -134,20 +135,25 @@ function UsageRow({
   const share = totalCost > 0 ? Math.min(100, (row.costUsd / totalCost) * 100) : 0;
   const status = budget ? budgetStatus(todayCost, budget.budgetUsdDaily) : null;
   const label = labelFor(row, breakdown, agentName);
+  let labelNode: ReactNode = <span className="truncate">{label}</span>;
+  if (row.key !== null && breakdown === 'thread') {
+    labelNode = (
+      <Link className="truncate hover:underline" to={studioPath.thread(orgId, orgId, row.key)}>
+        {label}
+      </Link>
+    );
+  } else if (row.key !== null && breakdown === 'workflow') {
+    labelNode = (
+      <Link className="truncate hover:underline" to={studioPath.workflow(orgId, row.key)}>
+        {label}
+      </Link>
+    );
+  }
   return (
     <tr className="border-b last:border-b-0" data-testid="usage-row">
       <td className="px-3 py-2">
         <span className="flex items-center gap-2">
-          {breakdown === 'thread' && row.key !== null ? (
-            <Link
-              className="truncate hover:underline"
-              to={studioPath.thread(orgId, orgId, row.key)}
-            >
-              {label}
-            </Link>
-          ) : (
-            <span className="truncate">{label}</span>
-          )}
+          {labelNode}
           {row.unpriced > 0 && (
             <Badge variant="outline" title={`${row.unpriced} calls without a price`}>
               unpriced
@@ -194,19 +200,22 @@ function UsageRow({
   );
 }
 
-function labelOf(breakdown: 'agent' | 'model' | 'thread'): string {
+function labelOf(breakdown: 'agent' | 'model' | 'thread' | 'workflow'): string {
   if (breakdown === 'agent') {
     return 'Agent';
   }
   if (breakdown === 'model') {
     return 'Model';
   }
+  if (breakdown === 'workflow') {
+    return 'Workflow';
+  }
   return 'Thread';
 }
 
 function labelFor(
   row: UsageGroupRow,
-  breakdown: 'agent' | 'model' | 'thread',
+  breakdown: 'agent' | 'model' | 'thread' | 'workflow',
   agentName: string | null,
 ): string {
   if (row.key === null) {
@@ -217,6 +226,9 @@ function labelFor(
   }
   if (breakdown === 'model') {
     return row.key || 'Unknown model';
+  }
+  if (breakdown === 'workflow') {
+    return row.label ?? `${row.key.slice(0, 8)}...`;
   }
   return row.label ?? `${row.key.slice(0, 8)}...`;
 }

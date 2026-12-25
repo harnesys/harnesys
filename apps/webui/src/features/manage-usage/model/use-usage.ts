@@ -59,7 +59,11 @@ export function useUsageBoard(orgId: string) {
         ...range,
       }),
     enabled:
-      Boolean(orgId) && (breakdown === 'agent' || breakdown === 'model' || breakdown === 'thread'),
+      Boolean(orgId) &&
+      (breakdown === 'agent' ||
+        breakdown === 'model' ||
+        breakdown === 'thread' ||
+        breakdown === 'workflow'),
   });
   const agentsQuery = useQuery({
     queryKey: ['usage', orgId, 'agents'],
@@ -152,12 +156,15 @@ export function useUsageBoard(orgId: string) {
   };
 }
 
-function breakdownGroupOf(breakdown: UsageBreakdown): 'agent' | 'model' | 'thread' {
+function breakdownGroupOf(breakdown: UsageBreakdown): 'agent' | 'model' | 'thread' | 'workflow' {
   if (breakdown === 'model') {
     return 'model';
   }
   if (breakdown === 'thread') {
     return 'thread';
+  }
+  if (breakdown === 'workflow') {
+    return 'workflow';
   }
   return 'agent';
 }

@@ -23,7 +23,7 @@ export const managerCapability = definePack<ManagerCapabilityPorts, Record<strin
       {
         name: 'usage_report',
         description:
-          'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window, or grouped per issue (groupBy issue) or per run (groupBy run: statusKey, nodeId, outcome, stopReason). Rows carry input/output tokens, cost in USD and run count.',
+          'Token and cost usage aggregated by day or by agent (groupBy day|agent) over an optional from/to window, grouped per issue (groupBy issue), per run (groupBy run: statusKey, nodeId, outcome, stopReason), or per workflow (groupBy workflow: key = workflow definition id, name = workflow name). Rows carry input/output tokens, cost in USD and run count.',
       },
       {
         name: 'issue_export',

@@ -4,7 +4,7 @@ import type { CapabilityScope } from '../domain/pack.ts';
 
 export type { IssueExportQuery, IssueExportResponse } from '@harnesys/contracts';
 
-export type ManagerUsageGroupBy = 'day' | 'agent' | 'issue' | 'run';
+export type ManagerUsageGroupBy = 'day' | 'agent' | 'issue' | 'run' | 'workflow';
 export interface ManagerUsageQuery {
   from?: string;
   to?: string;

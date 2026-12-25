@@ -11,7 +11,11 @@ import { byMemberOf } from '../../domain/usage/usage-port.ts';
 import type { OrgExecutor } from '../org-sqlite/org-executor.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { keyExpressionOf } from '../persistence/usage/usage-report.helpers.ts';
-import { selectUsageIssueGroupRows, selectUsageRunGroupRows } from './usage-groups.report.ts';
+import {
+  selectUsageIssueGroupRows,
+  selectUsageRunGroupRows,
+  selectUsageWorkflowGroupRows,
+} from './usage-groups.report.ts';
 import {
   selectMemberAggregate,
   selectUsageReportRows,
@@ -36,7 +40,7 @@ export async function buildUsageReport(deps: UsageReportDeps): Promise<UsageRepo
   const timezone = deps.request.timezone ?? 'UTC';
   const agents = deps.request.agents;
   const models = deps.request.models;
-  if (groupBy === 'issue' || groupBy === 'run') {
+  if (groupBy === 'issue' || groupBy === 'run' || groupBy === 'workflow') {
     return await buildGroupedUsageReport(deps, {
       groupBy,
       from,
@@ -99,7 +103,7 @@ export async function buildUsageReport(deps: UsageReportDeps): Promise<UsageRepo
 async function buildGroupedUsageReport(
   deps: UsageReportDeps,
   range: {
-    groupBy: 'issue' | 'run';
+    groupBy: 'issue' | 'run' | 'workflow';
     from: string;
     to: string;
     timezone: string;
@@ -115,10 +119,14 @@ async function buildGroupedUsageReport(
     ...(range.agents === undefined ? {} : { agents: range.agents }),
     ...(range.models === undefined ? {} : { models: range.models }),
   };
-  const rows =
-    range.groupBy === 'issue'
-      ? await selectUsageIssueGroupRows(query)
-      : await selectUsageRunGroupRows(query);
+  let rows: UsageGroupRow[];
+  if (range.groupBy === 'issue') {
+    rows = await selectUsageIssueGroupRows(query);
+  } else if (range.groupBy === 'workflow') {
+    rows = await selectUsageWorkflowGroupRows(query);
+  } else {
+    rows = await selectUsageRunGroupRows(query);
+  }
   const totals = await selectUsageTotals(query);
   const memberRows = await selectMemberAggregate(query);
   const byMember = byMemberOf(memberRows, await memberNames(deps));

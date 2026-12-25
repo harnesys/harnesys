@@ -173,7 +173,93 @@ export async function selectUsageIssueGroupRows({
   }));
 }
 
-function usageFilters(
+interface UsageWorkflowGroupQueryRow {
+  workflow_id: string;
+  workflow_name: string;
+  input_tokens: number | string | null;
+  output_tokens: number | string | null;
+  cache_read_tokens: number | string | null;
+  cache_write_tokens: number | string | null;
+  reasoning_tokens: number | string | null;
+  cost_usd: number | string | null;
+  unpriced: number | string | null;
+  zero_priced: number | string | null;
+  calls: number | string | null;
+  runs: number | string | null;
+}
+
+export async function selectUsageWorkflowGroupRows({
+  orgId,
+  executor,
+  from,
+  to,
+  agents,
+  models,
+}: UsageGroupsQuery): Promise<UsageGroupRow[]> {
+  const rows = await sql<UsageWorkflowGroupQueryRow>`
+    WITH resolved AS (
+      SELECT
+        usage.*,
+        coalesce(direct_run.id, agent_run.id) AS workflow_run_id
+      FROM usage
+      LEFT JOIN workflow_runs AS direct_run
+        ON direct_run.org_id = usage.org_id AND direct_run.id = usage.run_id
+      LEFT JOIN workflow_step_attempts AS wf_attempt
+        ON wf_attempt.org_id = usage.org_id
+       AND (
+         wf_attempt.child_run_id = usage.run_id
+         OR (usage.thread_id IS NOT NULL AND wf_attempt.child_thread_id = usage.thread_id)
+       )
+      LEFT JOIN workflow_steps AS wf_step
+        ON wf_step.org_id = usage.org_id AND wf_step.id = wf_attempt.step_id
+      LEFT JOIN workflow_runs AS agent_run
+        ON agent_run.org_id = usage.org_id AND agent_run.id = wf_step.run_id
+      WHERE usage.org_id = ${orgId}
+        AND usage.ts >= ${from}
+        AND usage.ts <= ${to}
+        ${usageFilters(agents, models)}
+    )
+    SELECT
+      wf_def.id AS workflow_id,
+      wf_def.name AS workflow_name,
+      sum(r.input_tokens) AS input_tokens,
+      sum(r.output_tokens) AS output_tokens,
+      sum(coalesce(r.cache_read_tokens, 0)) AS cache_read_tokens,
+      sum(coalesce(r.cache_write_tokens, 0)) AS cache_write_tokens,
+      sum(coalesce(r.reasoning_tokens, 0)) AS reasoning_tokens,
+      sum(r.cost_usd) AS cost_usd,
+      sum(case when r.pricing_source = 'none' and r.status <> 'error' then 1 else 0 end) AS unpriced,
+      sum(case when r.cost_usd = 0 and r.pricing_source != 'none' then 1 else 0 end) AS zero_priced,
+      count(*) AS calls,
+      count(DISTINCT r.workflow_run_id) AS runs
+    FROM resolved AS r
+    INNER JOIN workflow_runs AS wf_run
+      ON wf_run.org_id = ${orgId} AND wf_run.id = r.workflow_run_id
+    INNER JOIN workflow_definitions AS wf_def
+      ON wf_def.org_id = ${orgId} AND wf_def.id = wf_run.definition_id
+    WHERE r.workflow_run_id IS NOT NULL
+    GROUP BY wf_def.id, wf_def.name
+    ORDER BY sum(r.cost_usd) DESC
+  `.execute(executor);
+  return rows.rows.map((row) => ({
+    key: row.workflow_id,
+    label: row.workflow_name,
+    ...tokenBreakdownOf({
+      inputTokens: Number(row.input_tokens ?? 0),
+      outputTokens: Number(row.output_tokens ?? 0),
+      cacheReadTokens: Number(row.cache_read_tokens ?? 0),
+      cacheWriteTokens: Number(row.cache_write_tokens ?? 0),
+      reasoningTokens: Number(row.reasoning_tokens ?? 0),
+    }),
+    costUsd: Number(row.cost_usd ?? 0),
+    unpriced: Number(row.unpriced ?? 0),
+    zeroPriced: Number(row.zero_priced ?? 0),
+    calls: Number(row.calls ?? 0),
+    runs: Number(row.runs ?? 0),
+  }));
+}
+
+export function usageFilters(
   agents: string[] | undefined,
   models: string[] | undefined,
 ): RawBuilder<unknown> {

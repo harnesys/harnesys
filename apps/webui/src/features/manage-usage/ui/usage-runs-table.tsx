@@ -40,10 +40,12 @@ export function UsageRunsTable({
           <thead>
             <tr className="border-b bg-muted/50 text-left text-muted-foreground text-xs">
               <th className="px-3 py-2 font-medium">Run</th>
+              <th className="px-3 py-2 font-medium">Workflow</th>
               <th className="px-3 py-2 font-medium">Thread</th>
               <th className="px-3 py-2 font-medium">Agent</th>
               <th className="px-3 py-2 font-medium">Model</th>
               <th className="px-3 py-2 font-medium">Purpose</th>
+              <th className="px-3 py-2 font-medium">Status</th>
               <th className="px-3 py-2 text-right font-medium">Tokens</th>
               <th className="px-3 py-2 text-right font-medium">Calls</th>
               <th className="px-3 py-2 text-right font-medium">Cost</th>
@@ -64,7 +66,7 @@ export function UsageRunsTable({
           </tbody>
           <tfoot>
             <tr className="border-t bg-muted/50 font-medium">
-              <td className="px-3 py-2" colSpan={5}>
+              <td className="px-3 py-2" colSpan={7}>
                 Totals (whole range)
               </td>
               <td className="px-3 py-2 text-right font-mono text-xs">
@@ -111,19 +113,38 @@ function RunRow({
   return (
     <tr className="border-b last:border-b-0" data-testid="usage-run-row">
       <td className="px-3 py-2">
-        <button
-          type="button"
-          className="font-mono text-xs hover:underline"
-          title={row.runId}
-          onClick={() => {
-            void navigator.clipboard
-              .writeText(row.runId)
-              .then(() => toast.add({ title: 'Run id copied', description: row.runId }))
-              .catch(() => toast.add({ title: 'Could not copy run id' }));
-          }}
-        >
-          {row.runId.slice(0, 8)}
-        </button>
+        {row.workflowId === null ? (
+          <button
+            type="button"
+            className="font-mono text-xs hover:underline"
+            title={row.runId}
+            onClick={() => {
+              void navigator.clipboard
+                .writeText(row.runId)
+                .then(() => toast.add({ title: 'Run id copied', description: row.runId }))
+                .catch(() => toast.add({ title: 'Could not copy run id' }));
+            }}
+          >
+            {row.runId.slice(0, 8)}
+          </button>
+        ) : (
+          <Link
+            className="font-mono text-xs hover:underline"
+            title={row.runId}
+            to={studioPath.workflowRun(orgId, row.workflowId, row.runId)}
+          >
+            {row.runId.slice(0, 8)}
+          </Link>
+        )}
+      </td>
+      <td className="px-3 py-2 text-xs">
+        {row.workflowId === null ? (
+          '—'
+        ) : (
+          <Link className="hover:underline" to={studioPath.workflow(orgId, row.workflowId)}>
+            {row.workflowName ?? row.workflowId.slice(0, 8)}
+          </Link>
+        )}
       </td>
       <td className="px-3 py-2 text-xs">
         {row.threadId === null ? (
@@ -137,6 +158,9 @@ function RunRow({
       <td className="px-3 py-2 text-xs">{agentLabel(row, agentNames)}</td>
       <td className="px-3 py-2 font-mono text-xs">{row.model || '—'}</td>
       <td className="px-3 py-2 text-xs">{row.purpose ?? '—'}</td>
+      <td className="px-3 py-2 text-xs">
+        <Badge variant="outline">{row.outcome ?? row.status ?? '—'}</Badge>
+      </td>
       <td className="px-3 py-2 text-right font-mono text-xs">
         {formatTokenCount(row.totalTokens)}
       </td>

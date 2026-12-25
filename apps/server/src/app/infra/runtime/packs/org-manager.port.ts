@@ -143,7 +143,9 @@ export class OrgManagerPort extends ManagerObservationPort {
             level: agentNames.get(row.key)?.level,
           }
         : {}),
-      ...(query.groupBy === 'issue' && row.label !== null ? { name: row.label } : {}),
+      ...((query.groupBy === 'issue' || query.groupBy === 'workflow') && row.label !== null
+        ? { name: row.label }
+        : {}),
       ...(query.groupBy === 'run'
         ? {
             statusKey: row.statusKey ?? null,
