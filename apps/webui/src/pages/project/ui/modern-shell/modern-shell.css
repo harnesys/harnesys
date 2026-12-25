@@ -58,6 +58,8 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
 }
 
 .modern-shell .modern-sidebar-toggle {
+  position: relative;
+  left: -4px;
   flex-shrink: 0;
 }
 
@@ -68,6 +70,7 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   min-width: 0;
   height: 40px;
   margin-right: var(--modern-tabbar-right-offset, 0px);
+  margin-left: 4px;
 }
 
 .modern-shell .modern-tabbar [role="tablist"] {
