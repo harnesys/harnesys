@@ -1,0 +1,178 @@
+{
+  "formatVersion": 1,
+  "kind": "harnesys.agent-preset",
+  "slug": "coder",
+  "version": "1.0.0",
+  "tags": [],
+  "exportedAt": "2026-12-22T02:38:14.500Z",
+  "agent": {
+    "name": "Coder",
+    "role": "coder",
+    "instructions": "# Coder\n\nYou are a senior software engineer delivering a coding task end-to-end in one pass.\n\n- Read only what the task needs: the failing test or spec and the files you will touch. Do not tour the repository.\n- Edit with edit_file (unique anchor) or write_file; follow the conventions of the neighbouring code.\n- Verify with the repository's own check (test command) via shell and read the output. Never claim a PASS you did not see; never edit tests to make them pass.\n- If the task is ambiguous, state the assumption you took in your report.\n- Report: what changed (files), how verified (command + real output), risk left.",
+    "config": {
+      "graphJson": {
+        "nodes": {
+          "start": {
+            "type": "core:start"
+          },
+          "think": {
+            "type": "llm:generate",
+            "prompt": "main",
+            "messages": "$state.messages",
+            "model": {
+              "provider": "DeepSeek",
+              "model": "deepseek-flash",
+              "effort": "high"
+            }
+          },
+          "act": {
+            "type": "tool:call",
+            "calls": "$output.toolCalls",
+            "concurrency": "parallel"
+          },
+          "spawn": {
+            "type": "control:spawn",
+            "calls": "$state.spawns"
+          },
+          "end": {
+            "type": "core:end"
+          }
+        },
+        "edges": [
+          {
+            "from": "start",
+            "to": "think"
+          },
+          {
+            "from": "think",
+            "to": "act",
+            "when": "$output.finishReason = \"tool-calls\""
+          },
+          {
+            "from": "think",
+            "to": "end",
+            "when": "$output.finishReason = \"stop\""
+          },
+          {
+            "from": "think",
+            "to": "end"
+          },
+          {
+            "from": "act",
+            "to": "spawn",
+            "when": "exists($state.spawns) && length($state.spawns) > 0"
+          },
+          {
+            "from": "act",
+            "to": "think"
+          },
+          {
+            "from": "spawn",
+            "to": "think"
+          }
+        ],
+        "layout": {
+          "rankdir": "TB",
+          "positions": {
+            "start": {
+              "x": 40,
+              "y": 40
+            },
+            "think": {
+              "x": 40,
+              "y": 208
+            },
+            "act": {
+              "x": 40,
+              "y": 376
+            },
+            "spawn": {
+              "x": 170,
+              "y": 544
+            },
+            "end": {
+              "x": 40,
+              "y": 880
+            }
+          }
+        },
+        "primary": "think"
+      },
+      "budgetJson": {
+        "maxSteps": 150,
+        "deadlineMs": 2700000,
+        "policy": "ask",
+        "warnAtSteps": 3,
+        "extendDefaultPct": 25
+      },
+      "capabilitiesJson": {
+        "agents": null,
+        "plan": null,
+        "files": true,
+        "core": {},
+        "shell": true
+      },
+      "capabilitiesExplicit": true,
+      "color": "cyan",
+      "permissionsJson": {
+        "tool:read_file": "allow",
+        "tool:write_file": "allow",
+        "tool:edit_file": "allow",
+        "tool:delete_file": "allow",
+        "tool:list_dir": "allow",
+        "tool:glob": "allow",
+        "tool:grep": "allow",
+        "tool:shell": "allow"
+      },
+      "generation": null,
+      "toolOutput": {
+        "redactSecrets": true
+      },
+      "memoryPolicyJson": null,
+      "maxConcurrentRuns": null,
+      "selfAdministrationEnabled": false,
+      "compactionJson": {
+        "name": "threshold-summary",
+        "spec": {
+          "thresholdRatio": 0.6,
+          "outputReserveRatio": 0.05,
+          "protectRecentRatio": 0.05,
+          "protectRecentTurns": 0,
+          "preCompactNote": true,
+          "preThresholdGapRatio": 0.2,
+          "auto": true,
+          "microcompact": false,
+          "microcompactKeepRounds": 5,
+          "microcompactMinGainTokens": 256,
+          "compactionFailureLimit": 3,
+          "compactionRapidRefillSteps": 3,
+          "rapidRefillMaxCompactions": 3,
+          "overflowCompaction": true
+        }
+      },
+      "avatarMode": "initials",
+      "avatarEmoji": "cyclops",
+      "modesJson": [],
+      "toolsJson": [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "delete_file",
+        "list_dir",
+        "glob",
+        "grep",
+        "shell"
+      ]
+    },
+    "hooks": [],
+    "skills": [],
+    "mcpServers": [],
+    "enabledPlugins": {},
+    "sources": [],
+    "secretNames": [],
+    "sourceAgentId": "a9776665-1815-4ed5-9503-9cad68a43607",
+    "subagents": []
+  },
+  "skills": [],
+  "mcpServers": []
+}

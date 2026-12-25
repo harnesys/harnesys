@@ -28,7 +28,7 @@ Only **user / non-built-in** dependencies are packed into the archive. Built-in 
 
 System presets live as unpacked folders in `apps/server/assets/presets/agents/<slug>/` using the same layout (`preset.json` + optional `skills/`). Exported presets can be unzipped directly into that directory; on boot `systemPresetsSeed` (`apps/server/src/app/infra/presets/system-presets-seed.ts`) upserts them into the machine-level `presets` table with origin `system` and id `harnesys/<slug>`. System rows whose folder disappeared are deleted; user presets are never touched.
 
-No system agent presets ship by default. To bundle one, add a preset folder under `apps/server/assets/presets/agents/`; no separate registration step is needed.
+System presets ship as folders under `apps/server/assets/presets/agents/` (for example `harnesys/genie` and `harnesys/jarvis`, the adaptive-routing chief-of-staff variant). Add more by adding a preset folder; no separate registration step is needed.
 
 ## User presets and UI
 
