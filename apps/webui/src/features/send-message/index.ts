@@ -16,4 +16,5 @@ export { onRevealMessageRequest, onScrollToEndRequest } from './model/scroll-req
 export { sendMessage } from './model/send-message';
 export { dispatchThreadEvents, maybeMarkUnread } from './model/thread-events';
 export { useRunPhase } from './model/use-run-phase';
+export { delegatedApprovalsOf } from './ui/delegated-approval-cards';
 export { HitlPrompt } from './ui/hitl-prompt';
