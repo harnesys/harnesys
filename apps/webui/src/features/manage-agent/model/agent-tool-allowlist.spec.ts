@@ -144,6 +144,62 @@ describe('agent tool allowlist', () => {
     ).toBe('ready');
   });
 
+  test('parses tool actions from the catalog schema and action metadata', () => {
+    const catalog: PackCatalogEntry[] = [
+      {
+        name: 'shell',
+        version: '1.0.0',
+        description: '',
+        hasSettings: false,
+        tools: [
+          {
+            name: 'terminal',
+            description: 'terminal',
+            inputSchema: {
+              type: 'object',
+              properties: { action: { type: 'string', enum: ['read', 'spawn'] } },
+            },
+            actions: [
+              { name: 'read', operations: ['process'] },
+              { name: 'spawn', operations: ['process'] },
+            ],
+          },
+          {
+            name: 'loose_action',
+            description: 'loose',
+            inputSchema: {
+              type: 'object',
+              properties: { action: { type: 'string', enum: ['list'] } },
+            },
+          },
+          {
+            name: 'automation_action',
+            description: 'dynamic action',
+            inputSchema: {
+              type: 'object',
+              properties: {
+                action: { type: 'string', minLength: 1 },
+                instanceId: { type: 'string' },
+              },
+              required: ['instanceId', 'action'],
+            },
+          },
+        ],
+        skills: [],
+      },
+    ];
+    const groups = buildToolAllowlist({ catalog, capabilities: {}, tools: undefined });
+    const tools = groups[0]?.tools ?? [];
+    expect(tools.find((tool) => tool.name === 'terminal')?.actions).toEqual([
+      { name: 'read', operations: ['process'] },
+      { name: 'spawn', operations: ['process'] },
+    ]);
+    expect(tools.find((tool) => tool.name === 'terminal')?.dynamicActions).toBe(false);
+    expect(tools.find((tool) => tool.name === 'loose_action')?.actions).toEqual([{ name: 'list' }]);
+    expect(tools.find((tool) => tool.name === 'automation_action')?.actions).toEqual([]);
+    expect(tools.find((tool) => tool.name === 'automation_action')?.dynamicActions).toBe(true);
+  });
+
   test('core follows the authoritative pack map instead of forced-on UI state', () => {
     const catalog = [pack('core', ['ask_user'])];
     const legacy = buildToolAllowlist({

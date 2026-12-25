@@ -3,9 +3,9 @@ import { PackageIcon, PuzzleIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import type { PackLabel } from '@/entities/tool-catalog';
+import { cn } from '@/shared/lib/utils';
 import { Row, RowChip, RowItem, RowList, RowSection } from '@/shared/ui/capability-rows';
 import { Switch } from '@/shared/ui/switch';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import type { SourceCardSection, SourceCardTool } from '../model/draft-overrides';
 export interface AgentSourceCardProps {
   kind: 'pack' | 'plugin';
@@ -159,29 +159,25 @@ function SourceToolRow({
         </p>
         {tool.overridden ? <RowChip tone="accent">override</RowChip> : null}
         {onExposure ? (
-          <ToggleGroup
-            className="ml-auto shrink-0"
-            variant="segment"
-            value={[tool.exposure]}
-            onValueChange={(value) => {
-              const next = value[0];
-              if (isExposure(next)) {
-                onExposure(tool.name, next);
-              }
-            }}
+          <button
+            type="button"
+            aria-pressed={tool.exposure === 'deferred'}
+            aria-label={`Deferred tool ${tool.name}`}
+            disabled={!editable || tool.disabled}
+            className={cn(
+              'ml-auto flex shrink-0 cursor-pointer items-center gap-1 rounded px-1 font-mono text-[9px] leading-4 tracking-wide transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+              tool.exposure === 'deferred'
+                ? 'bg-status-info/15 text-status-info'
+                : 'bg-muted text-muted-foreground hover:bg-muted/70',
+            )}
+            onClick={() =>
+              onExposure(tool.name, tool.exposure === 'deferred' ? 'direct' : 'deferred')
+            }
           >
-            <ToggleGroupItem value="direct" disabled={!editable || tool.disabled}>
-              Direct
-            </ToggleGroupItem>
-            <ToggleGroupItem value="deferred" disabled={!editable || tool.disabled}>
-              Deferred
-            </ToggleGroupItem>
-          </ToggleGroup>
+            {tool.exposure === 'deferred' ? 'Deferred On' : 'Deferred Off'}
+          </button>
         ) : null}
       </div>
     </div>
   );
-}
-function isExposure(value: string): value is ToolExposure {
-  return value === 'direct' || value === 'deferred';
 }

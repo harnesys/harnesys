@@ -94,6 +94,20 @@ describe('context and tool output knobs', () => {
     expect(toAgentDraft(parsed).maxConcurrentRuns).toBe(3);
   });
 
+  test('per-action permission keys round-trip through the agent fields', () => {
+    const fields = agentFieldsFrom({
+      name: 'Coder',
+      role: 'Operator',
+      instructions: '',
+      permissions: { process: 'ask', 'tool:terminal:read': 'allow' },
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(toAgentDraft(parsed).permissions).toEqual({
+      process: 'ask',
+      'tool:terminal:read': 'allow',
+    });
+  });
+
   test('avatar mode and live emoji choice round-trip through the draft', () => {
     const fields = agentFieldsFrom({
       name: 'Coder',

@@ -104,7 +104,12 @@ export function ItemForm({
             className={open ? 'rotate-180 transition-transform' : 'transition-transform'}
           />
         </Button>
-        <Button variant="destructive" size="icon-xs" aria-label="Remove primitive" onClick={onRemove}>
+        <Button
+          variant="destructive"
+          size="icon-xs"
+          aria-label="Remove primitive"
+          onClick={onRemove}
+        >
           <Trash2Icon />
         </Button>
       </div>

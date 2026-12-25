@@ -63,6 +63,10 @@ export function AgentConfigCategoryPanes({
   onOpenSubagent,
 }: AgentConfigCategoryPanesProps) {
   const permissions = useWatch({ control: form.control, name: 'permissions' });
+  const selfAdministrationEnabled = useWatch({
+    control: form.control,
+    name: 'selfAdministrationEnabled',
+  });
   const memoryStatus = useQuery(memoryStatusQuery(orgId));
   return (
     <div
@@ -130,8 +134,16 @@ export function AgentConfigCategoryPanes({
           mcpServers={capabilities.mcpServers ?? []}
           skills={capabilities.skills ?? []}
           processGate={permissions?.process ?? 'ask'}
+          permissions={permissions}
           onCapabilitiesChange={(nextCapabilities) => {
             onCapabilitiesPatch({ capabilities: nextCapabilities });
+          }}
+          onPermissionsChange={(next) => {
+            form.setValue('permissions', next, { shouldDirty: true });
+          }}
+          selfAdministrationEnabled={selfAdministrationEnabled === true}
+          onSelfAdministrationEnabledChange={(next) => {
+            form.setValue('selfAdministrationEnabled', next, { shouldDirty: true });
           }}
           onToolsChange={(tools) => {
             onCapabilitiesPatch({ tools });

@@ -206,6 +206,8 @@ function looseToolRow(input: {
     source: input.source,
     overrideDisabled: false,
     exposure: 'direct',
+    actions: [],
+    dynamicActions: false,
   };
 }
 

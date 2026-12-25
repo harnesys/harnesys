@@ -40,18 +40,29 @@ export function PackSettingsFields({
   packName,
   config,
   processGate,
+  selfAdministrationEnabled,
+  onSelfAdministrationEnabledChange,
   onChange,
 }: {
   packName: string;
   config: PackConfig;
   processGate: PermissionGate;
+  selfAdministrationEnabled?: boolean;
+  onSelfAdministrationEnabledChange?: (next: boolean) => void;
   onChange: (next: PackConfig) => void;
 }) {
   if (packName === 'files') {
     return <FilesSettings config={config} onChange={onChange} />;
   }
   if (packName === 'agents') {
-    return <AgentsSettings config={config} onChange={onChange} />;
+    return (
+      <AgentsSettings
+        config={config}
+        selfAdministrationEnabled={selfAdministrationEnabled === true}
+        onSelfAdministrationEnabledChange={onSelfAdministrationEnabledChange ?? (() => {})}
+        onChange={onChange}
+      />
+    );
   }
   if (packName === 'shell') {
     return <ShellSettings config={config} onChange={onChange} />;
@@ -76,9 +87,13 @@ export function PackSettingsFields({
 }
 function AgentsSettings({
   config,
+  selfAdministrationEnabled,
+  onSelfAdministrationEnabledChange,
   onChange,
 }: {
   config: PackConfig;
+  selfAdministrationEnabled: boolean;
+  onSelfAdministrationEnabledChange: (next: boolean) => void;
   onChange: (next: PackConfig) => void;
 }) {
   const spec = config.spec ?? {};
@@ -104,8 +119,24 @@ function AgentsSettings({
           <FieldLabel htmlFor="pack-agents-own-delegates">Own delegates only</FieldLabel>
         </div>
         <FieldDescription className="text-[11px] leading-snug">
-          Limits `agents_update` to delegates created by this agent; `agents_delete` is always
-          limited to own delegates. Off lets the agent patch any agent in the org.
+          Limits `agents_manage` action `update` to delegates created by this agent; its `delete`
+          action is always limited to own delegates. Off lets the agent patch any agent in the org.
+        </FieldDescription>
+      </Field>
+      <Field>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="pack-agents-self-administration"
+            size="sm"
+            checked={selfAdministrationEnabled}
+            onCheckedChange={(next) => onSelfAdministrationEnabledChange(next === true)}
+            aria-label="Self-administration"
+          />
+          <FieldLabel htmlFor="pack-agents-self-administration">Self-administration</FieldLabel>
+        </div>
+        <FieldDescription className="text-[11px] leading-snug">
+          Allow this agent to change its own capabilities through agent_change_set. Off by default.
+          Changes to another agent always need that agent&apos;s owner approval.
         </FieldDescription>
       </Field>
     </FieldGroup>

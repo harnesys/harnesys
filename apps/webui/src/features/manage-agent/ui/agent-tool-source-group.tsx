@@ -1,10 +1,14 @@
 import type { PackCatalogEntry } from '@harnesys/contracts';
-import type { PermissionGate, ToolExposure } from 'harnesys';
-import { PackageIcon, PlugIcon, WrenchIcon } from 'lucide-react';
+import type { PermissionGate, PermissionMap, ToolExposure } from 'harnesys';
+import { PackageIcon, PlugIcon, WrenchIcon, ZapIcon } from 'lucide-react';
 import { useState } from 'react';
+import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import { Row, RowChip, RowSection } from '@/shared/ui/capability-rows';
+import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
+import { toolActionPolicyRows } from '../model/agent-tool-actions';
 import type {
   ToolAllowlistGroupKind,
   ToolAllowlistPack,
@@ -32,8 +36,12 @@ export function ToolSourceGroup({
   packTitle,
   searchActive,
   editable,
+  permissions,
+  selfAdministrationEnabled,
+  onSelfAdministrationEnabledChange,
   packControls,
   onToggle,
+  onActionPolicyChange,
 }: {
   group: ToolAllowlistPack;
   tools: ToolAllowlistRow[];
@@ -41,8 +49,12 @@ export function ToolSourceGroup({
   packTitle: string | undefined;
   searchActive: boolean;
   editable: boolean;
+  permissions: PermissionMap | null | undefined;
+  selfAdministrationEnabled: boolean;
+  onSelfAdministrationEnabledChange: (next: boolean) => void;
   packControls: PackControls;
   onToggle: (tool: ToolAllowlistRow, on: boolean) => void;
+  onActionPolicyChange: (toolName: string, action: string, gate: PermissionGate) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const open = searchActive || expanded;
@@ -98,6 +110,8 @@ export function ToolSourceGroup({
             packName={group.name}
             config={{ spec: overrideOfAssignment(packControls.capabilities[group.name]).spec }}
             processGate={packControls.processGate}
+            selfAdministrationEnabled={selfAdministrationEnabled}
+            onSelfAdministrationEnabledChange={onSelfAdministrationEnabledChange}
             onChange={(next) =>
               packControls.onCapabilitiesChange({
                 ...packControls.capabilities,
@@ -117,12 +131,14 @@ export function ToolSourceGroup({
             tool={tool}
             group={group}
             editable={editable}
+            permissions={permissions}
             onToggle={onToggle}
             onExposure={(exposure) =>
               packControls.onCapabilitiesChange(
                 setToolExposure(packControls.capabilities, group.name, tool.name, exposure),
               )
             }
+            onActionPolicyChange={(action, gate) => onActionPolicyChange(tool.name, action, gate)}
           />
         ))}
       </RowSection>
@@ -134,17 +150,38 @@ function ToolRow({
   tool,
   group,
   editable,
+  permissions,
   onToggle,
   onExposure,
+  onActionPolicyChange,
 }: {
   tool: ToolAllowlistRow;
   group: ToolAllowlistPack;
   editable: boolean;
+  permissions: PermissionMap | null | undefined;
   onToggle: (tool: ToolAllowlistRow, on: boolean) => void;
   onExposure: (exposure: ToolExposure) => void;
+  onActionPolicyChange: (action: string, gate: PermissionGate) => void;
 }) {
   const exposureEditable =
     group.kind === 'pack' && group.granted && !group.misconfigured && editable;
+  const actionsEditable =
+    editable && group.granted && !group.misconfigured && (!tool.locked || tool.exempt);
+  const [draftAction, setDraftAction] = useState('');
+  const actionRows = toolActionPolicyRows({
+    toolName: tool.name,
+    actions: tool.actions,
+    permissions,
+    dynamic: tool.dynamicActions,
+  });
+  const addAction = () => {
+    const name = draftAction.trim();
+    if (!actionsEditable || name === '') {
+      return;
+    }
+    onActionPolicyChange(name, 'ask');
+    setDraftAction('');
+  };
   return (
     <div className="rounded-md px-1 py-1" data-testid={`tool-allowlist-tool-${tool.name}`}>
       <div className="flex min-w-0 items-center gap-2">
@@ -157,33 +194,127 @@ function ToolRow({
         />
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           <p className="min-w-0 truncate font-mono text-[12px] leading-snug">{tool.name}</p>
-          {tool.deferred ? <RowChip tone="info">deferred</RowChip> : null}
           {tool.exempt ? <RowChip tone="accent">core</RowChip> : null}
           {tool.requested && !tool.checked ? <RowChip tone="warn">requested</RowChip> : null}
           {tool.locked && !tool.exempt && !tool.requested ? (
             <RowChip tone="danger">locked</RowChip>
           ) : null}
           {exposureEditable && !tool.locked ? (
-            <ToggleGroup
-              className="ml-auto shrink-0"
-              variant="segment"
-              value={[tool.exposure]}
-              onValueChange={(value) => {
-                const next = value[0];
-                if (next === 'direct' || next === 'deferred') {
-                  onExposure(next);
-                }
-              }}
+            <button
+              type="button"
+              aria-pressed={tool.exposure === 'deferred'}
+              aria-label={`Deferred tool ${tool.name}`}
+              className={cn(
+                'ml-auto flex shrink-0 cursor-pointer items-center gap-1 rounded px-1 font-mono text-[9px] leading-4 tracking-wide transition-colors',
+                tool.exposure === 'deferred'
+                  ? 'bg-status-info/15 text-status-info'
+                  : 'bg-muted text-muted-foreground hover:bg-muted/70',
+              )}
+              onClick={() => onExposure(tool.exposure === 'deferred' ? 'direct' : 'deferred')}
             >
-              <ToggleGroupItem value="direct">Direct</ToggleGroupItem>
-              <ToggleGroupItem value="deferred">Deferred</ToggleGroupItem>
-            </ToggleGroup>
+              {tool.exposure === 'deferred' ? 'Deferred On' : 'Deferred Off'}
+            </button>
+          ) : null}
+          {!exposureEditable ? (
+            <span
+              className={cn(
+                'ml-auto flex shrink-0 items-center gap-1 rounded px-1 font-mono text-[9px] leading-4 tracking-wide',
+                tool.deferred
+                  ? 'bg-status-info/15 text-status-info'
+                  : 'bg-muted text-muted-foreground',
+              )}
+            >
+              {tool.deferred ? 'Deferred On' : 'Deferred Off'}
+            </span>
           ) : null}
         </div>
       </div>
       <p className="line-clamp-2 pl-8 text-[11px] text-muted-foreground leading-snug">
         {tool.reason ?? tool.description}
       </p>
+      {actionRows.length > 0 || tool.dynamicActions ? (
+        <div className="mt-1 flex flex-col gap-0.5 pl-8" data-testid={`tool-actions-${tool.name}`}>
+          <p className="font-medium text-[10px] text-muted-foreground uppercase tracking-wide">
+            Actions
+          </p>
+          {actionRows.length === 0 && tool.dynamicActions ? (
+            <p className="text-[11px] text-muted-foreground leading-snug">
+              No explicit action policies. Add an action name to gate it.
+            </p>
+          ) : null}
+          {actionRows.map((action) => (
+            <div
+              key={action.name}
+              className="flex min-w-0 flex-wrap items-center gap-2"
+              data-testid={`tool-action-${tool.name}-${action.name}`}
+              data-policy={action.derived ? 'derived' : 'explicit'}
+            >
+              <span className="flex min-w-0 flex-1 items-center">
+                <span
+                  className="inline-flex min-w-0 items-center gap-1 rounded-md border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] leading-4"
+                  title={action.policyKey}
+                >
+                  <ZapIcon aria-hidden="true" className="size-3 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 truncate">{action.name}</span>
+                </span>
+              </span>
+              {action.derived ? <RowChip tone="neutral">default</RowChip> : null}
+              <ToggleGroup
+                className="ml-auto shrink-0"
+                variant="segment"
+                size="sm"
+                value={[action.effective]}
+                disabled={!actionsEditable}
+                onValueChange={(value) => {
+                  const next = value[0];
+                  if (next === 'allow' || next === 'ask' || next === 'deny') {
+                    onActionPolicyChange(action.name, next);
+                  }
+                }}
+              >
+                {(['allow', 'ask', 'deny'] as const).map((gate) => (
+                  <ToggleGroupItem
+                    key={gate}
+                    value={gate}
+                    disabled={!actionsEditable}
+                    data-testid={`tool-action-${tool.name}-${action.name}-${gate}`}
+                  >
+                    {gate[0].toUpperCase() + gate.slice(1)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            </div>
+          ))}
+          {tool.dynamicActions ? (
+            <form
+              className="flex flex-wrap items-center gap-1.5 pt-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                addAction();
+              }}
+            >
+              <Input
+                className="h-7 max-w-[180px] font-mono text-[11px]"
+                placeholder="Action name"
+                aria-label={`Action name for ${tool.name}`}
+                value={draftAction}
+                disabled={!actionsEditable}
+                onChange={(event) => setDraftAction(event.target.value)}
+                data-testid={`tool-action-add-input-${tool.name}`}
+              />
+              <Button
+                type="submit"
+                size="xs"
+                variant="outline"
+                disabled={!actionsEditable || draftAction.trim() === ''}
+                data-testid={`tool-action-add-button-${tool.name}`}
+              >
+                Add
+              </Button>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

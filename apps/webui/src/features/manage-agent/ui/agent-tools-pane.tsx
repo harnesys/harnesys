@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PermissionGate } from 'harnesys';
+import type { PermissionGate, PermissionMap } from 'harnesys';
 import { SearchIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
@@ -18,6 +18,7 @@ import {
 import { Button } from '@/shared/ui/button';
 import { RowList } from '@/shared/ui/capability-rows';
 import { Input } from '@/shared/ui/input';
+import { setToolActionPolicy } from '../model/agent-tool-actions';
 import {
   buildToolAllowlist,
   isToolAllowlistMode,
@@ -37,8 +38,12 @@ export function AgentToolsPane({
   isDelegate,
   capabilities,
   processGate,
+  permissions,
   tools,
   onCapabilitiesChange,
+  onPermissionsChange,
+  selfAdministrationEnabled,
+  onSelfAdministrationEnabledChange,
   onChange,
 }: {
   orgId: string;
@@ -46,8 +51,12 @@ export function AgentToolsPane({
   isDelegate: boolean;
   capabilities: PackAssignmentMap;
   processGate: PermissionGate;
+  permissions: PermissionMap | null | undefined;
   tools: AgentToolsDraft;
   onCapabilitiesChange: (next: PackAssignmentMap) => void;
+  onPermissionsChange: (next: PermissionMap) => void;
+  selfAdministrationEnabled: boolean;
+  onSelfAdministrationEnabledChange: (next: boolean) => void;
   onChange: (next: AgentToolsDraft) => void;
 }) {
   const [search, setSearch] = useState('');
@@ -233,6 +242,9 @@ export function AgentToolsPane({
               packTitle={labels.get(entry.group.name)?.title}
               searchActive={query !== ''}
               editable={!viewUnavailable}
+              permissions={permissions}
+              selfAdministrationEnabled={selfAdministrationEnabled}
+              onSelfAdministrationEnabledChange={onSelfAdministrationEnabledChange}
               packControls={{
                 capabilities,
                 saved: saved ?? {},
@@ -240,6 +252,9 @@ export function AgentToolsPane({
                 onCapabilitiesChange,
               }}
               onToggle={(tool, on) => toggleTool(tool, entry.group.name, on)}
+              onActionPolicyChange={(toolName, action, gate) =>
+                onPermissionsChange(setToolActionPolicy(permissions, toolName, action, gate))
+              }
             />
           ))}
           {visibleGroups.length === 0 && groups.length > 0 ? (

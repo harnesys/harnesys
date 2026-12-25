@@ -87,4 +87,22 @@ describe('agent config payload capabilities', () => {
     expect(config.avatarEmoji).toBe('sleepy');
     expect(config.avatar).toBe('data:image/webp;base64,AAA');
   });
+
+  test('per-action permission keys are stored in permissionsJson', () => {
+    const config = mergeAgentConfigFromDraft(
+      {},
+      draft({
+        permissions: {
+          process: 'ask',
+          'tool:terminal:read': 'allow',
+          'tool:terminal:spawn': 'deny',
+        },
+      }),
+    );
+    expect(config.permissionsJson).toEqual({
+      process: 'ask',
+      'tool:terminal:read': 'allow',
+      'tool:terminal:spawn': 'deny',
+    });
+  });
 });

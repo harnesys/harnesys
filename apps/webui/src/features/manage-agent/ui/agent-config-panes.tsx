@@ -5,16 +5,8 @@ import { ActorPicker, actorPickerGroups } from '@/entities/actor';
 import type { Agent } from '@/entities/agent';
 import { useDepartmentStore } from '@/entities/department';
 import { orgActorsQuery } from '@/shared/api';
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from '@/shared/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
-import { Switch } from '@/shared/ui/switch';
 import { Textarea } from '@/shared/ui/textarea';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { AgentAvatarPreviewField, AgentAvatarSettings } from './agent-avatar-fields';
@@ -197,26 +189,6 @@ export function AgentLimitsPane({ form }: { form: AgentFieldsForm }) {
   return (
     <FieldGroup className="gap-3">
       <AgentBudgetFields control={form.control} idPrefix="agent" />
-      <Controller
-        control={form.control}
-        name="selfAdministrationEnabled"
-        render={({ field }) => (
-          <Field orientation="horizontal" className="rounded-lg border p-3">
-            <FieldContent>
-              <FieldLabel htmlFor="agent-self-administration">Self-administration</FieldLabel>
-              <FieldDescription>
-                Allow this agent to change its own capabilities through agent_change_set. Off by
-                default. Changes to another agent always need that agent's owner approval.
-              </FieldDescription>
-            </FieldContent>
-            <Switch
-              id="agent-self-administration"
-              checked={field.value}
-              onCheckedChange={field.onChange}
-            />
-          </Field>
-        )}
-      />
     </FieldGroup>
   );
 }

@@ -309,13 +309,7 @@ function ConfirmDeleteDialog({
           <Button type="button" variant="outline" size="sm" onClick={onCancel}>
             Cancel
           </Button>
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={busy}
-            onClick={onConfirm}
-          >
+          <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={onConfirm}>
             <Trash2Icon />
             Delete
           </Button>

@@ -32,7 +32,7 @@ export function AgentPermissionsPane({ value, onChange, isDelegate }: AgentPermi
     <Pane
       testId="agent-permissions-pane"
       label="Tool permissions"
-      description="Whether available actions run right away. Run modes may restrict them further."
+      description="Whether available actions run right away. Run modes may restrict them further. Per-action Allow/Ask/Deny controls for action tools live in Capabilities → Tools."
     >
       {isDelegate ? (
         <p className="px-1 pb-2 text-muted-foreground text-xs">

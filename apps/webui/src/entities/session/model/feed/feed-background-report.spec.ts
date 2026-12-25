@@ -19,7 +19,7 @@ function backgroundReport(
     text: [
       `<event kind="background" source="python" code="${spawnId}" status="finished" at="${REPORT_AT}">`,
       '<body>result</body>',
-      '<instructions>Use `agents_status` for the full output.</instructions>',
+      '<instructions>Use `agents_run` action `status` for the full output.</instructions>',
       '</event>',
     ].join('\n'),
     origin: 'background-agent',

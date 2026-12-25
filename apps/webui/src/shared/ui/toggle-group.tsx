@@ -29,22 +29,27 @@ function ToggleGroup({
     spacing?: number;
     orientation?: 'horizontal' | 'vertical';
   }) {
+  const segmentSize = size === 'sm' ? 'sm' : 'md';
+  const resolvedSize = variant === 'segment' ? segmentSize : size;
   return (
     <ToggleGroupPrimitive
       data-slot="toggle-group"
       data-variant={variant}
-      data-size={size}
+      data-size={resolvedSize}
       data-spacing={spacing}
       data-orientation={orientation}
       style={{ '--gap': spacing } as React.CSSProperties}
       className={cn(
         'group/toggle-group flex w-fit flex-row items-center gap-[--spacing(var(--gap))] rounded-lg data-vertical:flex-col data-vertical:items-stretch',
-        'data-[variant=segment]:h-8 data-[variant=segment]:max-w-fit data-[variant=segment]:gap-0 data-[variant=segment]:rounded-lg data-[variant=segment]:border data-[variant=segment]:border-border/60 data-[variant=segment]:bg-foreground/[0.035] data-[variant=segment]:p-[3px] data-[variant=segment]:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] data-[variant=segment]:backdrop-blur-xl',
+        'data-[variant=segment]:max-w-fit data-[variant=segment]:gap-0 data-[variant=segment]:rounded-lg data-[variant=segment]:border data-[variant=segment]:border-border/60 data-[variant=segment]:bg-foreground/[0.035] data-[variant=segment]:shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] data-[variant=segment]:backdrop-blur-xl',
+        segmentSize === 'sm'
+          ? 'data-[variant=segment]:h-7 data-[variant=segment]:p-[2px]'
+          : 'data-[variant=segment]:h-8 data-[variant=segment]:p-[3px]',
         className,
       )}
       {...props}
     >
-      <ToggleGroupContext.Provider value={{ variant, size, spacing, orientation }}>
+      <ToggleGroupContext.Provider value={{ variant, size: resolvedSize, spacing, orientation }}>
         {children}
       </ToggleGroupContext.Provider>
     </ToggleGroupPrimitive>
@@ -73,7 +78,6 @@ function ToggleGroupItem({
           variant: context.variant || variant,
           size: context.size || size,
         }),
-        isSegment && 'h-full min-w-16 rounded-md px-2.5 text-sm',
         className,
       )}
       {...props}

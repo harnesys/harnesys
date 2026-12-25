@@ -45,6 +45,20 @@ function quietWsProxyDisconnects(): Plugin {
   };
 }
 
+function markdownAsText(): Plugin {
+  return {
+    name: 'markdown-as-text',
+    enforce: 'pre',
+    transform(code, id) {
+      const file = id.split('?')[0] ?? id;
+      if (!file.endsWith('.md')) {
+        return null;
+      }
+      return { code: `export default ${JSON.stringify(code)};`, map: null };
+    },
+  };
+}
+
 function stampServiceWorker(): Plugin {
   return {
     name: 'stamp-service-worker',
@@ -82,6 +96,7 @@ export default defineConfig(({ mode }) => {
       react(),
       babel({ presets: [reactCompilerPreset()] }),
       tailwindcss(),
+      markdownAsText(),
       quietWsProxyDisconnects(),
       stampServiceWorker(),
     ],

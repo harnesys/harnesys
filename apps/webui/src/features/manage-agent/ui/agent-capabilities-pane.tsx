@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PermissionGate } from 'harnesys';
+import type { PermissionGate, PermissionMap } from 'harnesys';
 import { useState } from 'react';
 import { projectMcpConfigQuery } from '@/shared/api';
 import { orgAgentCapabilitiesQuery, orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
@@ -39,7 +39,11 @@ export function AgentCapabilitiesPane({
   mcpServers,
   skills,
   processGate,
+  permissions,
   onCapabilitiesChange,
+  onPermissionsChange,
+  selfAdministrationEnabled,
+  onSelfAdministrationEnabledChange,
   onToolsChange,
   onPluginsChange,
   onMcpChange,
@@ -54,7 +58,11 @@ export function AgentCapabilitiesPane({
   mcpServers: string[];
   skills: string[];
   processGate: PermissionGate;
+  permissions: PermissionMap | null | undefined;
   onCapabilitiesChange: (next: PackAssignmentMap) => void;
+  onPermissionsChange: (next: PermissionMap) => void;
+  selfAdministrationEnabled: boolean;
+  onSelfAdministrationEnabledChange: (next: boolean) => void;
   onToolsChange: (next: AgentToolsDraft) => void;
   onPluginsChange: (next: Record<string, boolean>) => void;
   onMcpChange: (next: string[]) => void;
@@ -100,8 +108,12 @@ export function AgentCapabilitiesPane({
             isDelegate={isDelegate}
             capabilities={capabilities}
             processGate={processGate}
+            permissions={permissions}
             tools={tools}
             onCapabilitiesChange={onCapabilitiesChange}
+            onPermissionsChange={onPermissionsChange}
+            selfAdministrationEnabled={selfAdministrationEnabled}
+            onSelfAdministrationEnabledChange={onSelfAdministrationEnabledChange}
             onChange={onToolsChange}
           />
         ) : null}
