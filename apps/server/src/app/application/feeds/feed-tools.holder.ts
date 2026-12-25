@@ -1,0 +1,19 @@
+import type { ActorDirectory } from '../actors/actor-directory.ts';
+import type { ListFeedsUseCase } from './list-feeds.use-case.ts';
+import type { PublishFeedEntryUseCase } from './publish-feed-entry.use-case.ts';
+
+export interface OrgFeedsToolDeps {
+  listFeeds: Pick<ListFeedsUseCase, 'execute'>;
+  publishEntry: Pick<PublishFeedEntryUseCase, 'execute'>;
+  actors: Pick<ActorDirectory, 'ensureAgentActor'>;
+}
+
+let current: OrgFeedsToolDeps | undefined;
+
+export function setFeedsToolsDeps(deps: OrgFeedsToolDeps): void {
+  current = deps;
+}
+
+export function feedsToolsDeps(): OrgFeedsToolDeps | undefined {
+  return current;
+}

@@ -9,6 +9,7 @@ import type {
   WorkflowsPackPort,
 } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
+import type { OrgFeedsToolDeps } from '../../../application/feeds/feed-tools.holder.ts';
 import { memoryAgent } from '../../../application/threads/agent.fakes.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
 import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
@@ -92,6 +93,7 @@ function fullDeps(): WireOrgPacksDeps {
     knowledge: { search: new FakeKnowledgeSearch(), store: new FakeKnowledgeStore(), sources },
     sources,
     dashboards: {} as OrgDashboardsDeps,
+    feeds: {} as OrgFeedsToolDeps,
     writes: { kind: 'unavailable', reason: 'test snapshot' },
   };
 }

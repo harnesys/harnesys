@@ -27,6 +27,9 @@ export function pathForIdeTab(orgId: string, projectId: string, tab: IdeTab): st
   if (tab.kind === 'dashboard' && tab.dashboardId) {
     return studioPath.dashboard(orgId, tab.dashboardId);
   }
+  if (tab.kind === 'feed' && tab.feedId) {
+    return studioPath.feed(orgId, tab.feedId);
+  }
   if (tab.kind === 'eval' && tab.benchId) {
     return studioPath.eval(orgId, tab.benchId);
   }

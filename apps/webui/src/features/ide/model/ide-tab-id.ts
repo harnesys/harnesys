@@ -4,6 +4,10 @@ export function tabIdFor(kind: IdeTabKind, projectId: string, key: string): stri
   return `${kind}:${projectId}:${key}`;
 }
 
+export function ideTabId(kind: IdeTabKind, projectId: string, key: string): string {
+  return tabIdFor(kind, projectId, key);
+}
+
 export function normalizeIdeFilePath(path: string): string {
   return path.replace(/^\/+/, '');
 }

@@ -2,6 +2,7 @@ import {
   automationsCapability,
   dashboardsCapability,
   directoryCapability,
+  feedsCapability,
   managerCapability,
   mcpCapability,
   orgAdminCapability,
@@ -11,6 +12,7 @@ import {
   workflowsCapability,
 } from 'harnesys';
 import { OrgDashboardsPackPort } from './org-dashboards.pack.port.ts';
+import { OrgFeedsPackPort } from './org-feeds.pack.port.ts';
 import { OrgManagerPort } from './org-manager.port.ts';
 import type { WireOrgPackContext } from './org-pack-registrations.ts';
 import { OrgSkillsPackPort } from './org-skills.pack.port.ts';
@@ -75,6 +77,17 @@ export function dashboardsRegistration(ctx: WireOrgPackContext) {
   }
   return registerPack(dashboardsCapability, {
     ports: { dashboards: new OrgDashboardsPackPort(deps) },
+    resolveScope: ctx.liveScope,
+  });
+}
+
+export function feedsRegistration(ctx: WireOrgPackContext) {
+  const deps = ctx.deps.feeds;
+  if (!deps) {
+    return undefined;
+  }
+  return registerPack(feedsCapability, {
+    ports: { feeds: new OrgFeedsPackPort(deps) },
     resolveScope: ctx.liveScope,
   });
 }

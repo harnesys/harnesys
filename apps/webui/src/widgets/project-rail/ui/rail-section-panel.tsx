@@ -18,7 +18,7 @@ export function RailSectionPanel({
   signal?: SectionSignal;
 }) {
   const label = SECTION_META[id].label;
-  const showArchiveFooter = id !== 'git' && id !== 'projects';
+  const showArchiveFooter = id !== 'git' && id !== 'projects' && id !== 'feeds';
   return (
     <section
       aria-label={label}

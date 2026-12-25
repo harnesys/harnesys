@@ -31,8 +31,6 @@ import {
 } from './ide-persist';
 import { type PreviewTabOptions, previewTabFromOptions } from './ide-preview-tab';
 import { normalizeIdeFilePath, tabIdFor } from './ide-tab-id';
-
-export { firstGroupOfLayout, type IdeSplitNode, lastGroupOfLayout } from './ide-tree';
 export type IdeTabKind =
   | 'thread'
   | 'file'
@@ -41,6 +39,7 @@ export type IdeTabKind =
   | 'terminal'
   | 'board'
   | 'dashboard'
+  | 'feed'
   | 'eval'
   | 'workflows'
   | 'workflow'
@@ -57,6 +56,7 @@ export interface IdeTab {
   terminalSessionId?: string;
   boardId?: string;
   dashboardId?: string;
+  feedId?: string;
   benchId?: string;
   workflowId?: string;
   workflowRunId?: string;
@@ -95,6 +95,7 @@ type IdeStore = IdeState & {
   openDiff: (projectId: string, path: string) => void;
   openBoard: (projectId: string, boardId: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
+  openFeed: (projectId: string, feedId: string) => void;
   openEval: (projectId: string, benchId: string) => void;
   openWorkflows: (projectId: string) => void;
   openWorkflow: (projectId: string, workflowId: string, options?: { runId?: string }) => void;
@@ -180,6 +181,12 @@ export const useIdeStore = create<IdeStore>((set) => ({
     set((state) => {
       const id = tabIdFor('dashboard', projectId, dashboardId);
       const tab: IdeTab = { id, kind: 'dashboard', projectId, dashboardId };
+      return withWs(state, upsertTabState(state.workspace, tab));
+    }),
+  openFeed: (projectId, feedId) =>
+    set((state) => {
+      const id = tabIdFor('feed', projectId, feedId);
+      const tab: IdeTab = { id, kind: 'feed', projectId, feedId };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   openEval: (projectId, benchId) =>
@@ -339,7 +346,4 @@ export function useIdeTabs(): IdeWorkspaceState {
 }
 export function useIdeGroup(groupId: string): IdeGroup | null {
   return useIdeStore((state) => state.workspace.groups.find((g) => g.id === groupId) ?? null);
-}
-export function ideTabId(kind: IdeTabKind, projectId: string, key: string): string {
-  return tabIdFor(kind, projectId, key);
 }

@@ -8,6 +8,7 @@ import {
   HistoryIcon,
   LayoutDashboardIcon,
   MessageSquareIcon,
+  RssIcon,
   SquareTerminalIcon,
   WorkflowIcon,
 } from 'lucide-react';
@@ -16,13 +17,15 @@ import { useIssueBoardStore } from '@/entities/issue';
 import { useThreadStore } from '@/entities/thread';
 import { dashboardsListQuery } from '@/features/dashboards/dashboards-queries';
 import { useOrgTerminals } from '@/features/desk';
+import { feedsQuery } from '@/features/feeds/feeds-queries';
+import { resolveFeedIcon } from '@/features/feeds/model/feed-icons';
 import { type IdeTab, isValidPreviewPort } from '@/features/ide';
 import { resolveBoardIcon } from '@/features/manage-issues';
 import { useRunPhase } from '@/features/send-message';
 import { evalBenchesQuery } from '@/shared/api/eval-bench';
 import { workflowQuery, workflowRunsQuery } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
-import { entityColorTintClass } from '@/shared/lib/entity-colors';
+import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
 import { FileTypeIcon } from '@/shared/ui/icons';
 
@@ -48,6 +51,9 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
   }
   if (tab.kind === 'dashboard') {
     return <LayoutDashboardIcon className="size-3.5 shrink-0 opacity-70" />;
+  }
+  if (tab.kind === 'feed') {
+    return <FeedTabIcon feedId={tab.feedId ?? ''} />;
   }
   if (tab.kind === 'eval') {
     return <FlaskConicalIcon className="size-3.5 shrink-0 opacity-70" />;
@@ -87,6 +93,27 @@ function BoardTabIcon({ boardId }: { boardId: string }) {
         'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
         entityColorTintClass(board?.color ?? null),
       )}
+    >
+      <Icon className="size-3" />
+    </span>
+  );
+}
+function FeedTabIcon({ feedId }: { feedId: string }) {
+  const orgId = useOrgId() ?? '';
+  const enabled = feedId.length > 0 && orgId.length > 0;
+  const list = useQuery({ ...feedsQuery(orgId), enabled, staleTime: 30_000 });
+  const feed = list.data?.find((item) => item.id === feedId);
+  if (!feed) {
+    return <RssIcon className="size-3.5 shrink-0 opacity-70" />;
+  }
+  const Icon = resolveFeedIcon(feed.icon);
+  return (
+    <span
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
+        entityColorTintClass(feed.color),
+      )}
+      style={entityColorTintStyle(feed.color)}
     >
       <Icon className="size-3" />
     </span>
@@ -162,6 +189,7 @@ export function useTabLabel(tab: IdeTab): string {
     tab.kind === 'board' && tab.boardId ? (state.boardById(tab.boardId)?.name ?? null) : null,
   );
   const dashboardName = useDashboardTabName(tab);
+  const feedName = useFeedTabName(tab);
   const evalName = useEvalTabName(tab);
   const workflowName = useWorkflowTabName(tab);
   const agent = useAgentStore((state) =>
@@ -189,6 +217,9 @@ export function useTabLabel(tab: IdeTab): string {
   }
   if (tab.kind === 'dashboard' && tab.dashboardId) {
     return dashboardName ?? 'Dashboard';
+  }
+  if (tab.kind === 'feed' && tab.feedId) {
+    return feedName ?? 'Feed';
   }
   if (tab.kind === 'eval' && tab.benchId) {
     return evalName ?? 'Eval';
@@ -239,6 +270,16 @@ function useDashboardTabName(tab: IdeTab): string | null {
     return null;
   }
   return list.data?.find((item) => item.id === tab.dashboardId)?.name ?? null;
+}
+
+function useFeedTabName(tab: IdeTab): string | null {
+  const orgId = useOrgId() ?? '';
+  const enabled = tab.kind === 'feed' && orgId !== '';
+  const list = useQuery({ ...feedsQuery(orgId), enabled, staleTime: 30_000 });
+  if (tab.kind !== 'feed' || !tab.feedId) {
+    return null;
+  }
+  return list.data?.find((item) => item.id === tab.feedId)?.name ?? null;
 }
 
 function useEvalTabName(tab: IdeTab): string | null {

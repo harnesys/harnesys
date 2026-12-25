@@ -4,6 +4,7 @@ import type {
   EventsWatchAutomationsFrame,
   EventsWatchDeskFrame,
   EventsWatchEvalFrame,
+  EventsWatchFeedsFrame,
   EventsWatchFleetFrame,
   EventsWatchIndexStateFrame,
   EventsWatchMaterializationFrame,
@@ -133,6 +134,16 @@ export function watchEvalsChanged(
   options?: WatchOptions,
 ): () => void {
   return watchOrgJson<EventsWatchEvalFrame>('evals.changed', orgId, onChange, options);
+}
+
+export const FEEDS_CHANGED_TOPIC = 'feeds-changed';
+
+export function watchFeedsChanged(
+  orgId: string,
+  onChange: (frame: EventsWatchFeedsFrame) => void,
+  options?: WatchOptions,
+): () => void {
+  return watchOrgJson<EventsWatchFeedsFrame>(FEEDS_CHANGED_TOPIC, orgId, onChange, options);
 }
 
 export function watchTerminalEvents(

@@ -17,6 +17,7 @@ export {
 export {
   watchApprovalEvents,
   watchDeskEvents,
+  watchFeedsChanged,
   watchFleetChanged,
   watchHostJobChanged,
   watchHostsChanged,
@@ -27,6 +28,7 @@ export {
   watchSourceChanges,
   watchThreadErrors,
 } from './events';
+export * from './feeds';
 export {
   createExecutionProfile,
   deleteExecutionProfile,

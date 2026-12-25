@@ -1,5 +1,6 @@
 import type { HostEngineEntry, PackRegistration, RunEventStore } from 'harnesys';
 import { dashboardsToolsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
+import { feedsToolsDeps } from '../../../application/feeds/feed-tools.holder.ts';
 import type { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import { isHostWired } from '../../../domain/runtime/org-pack-list.ts';
 import type { OrgRuntimeDeps } from '../org-runtime.types.ts';
@@ -14,13 +15,21 @@ function threadWorkspaceInput(deps: OrgRuntimeDeps): Pick<WireOrgPacksDeps, 'thr
   return deps.threadWorkspace === undefined ? {} : { threadWorkspace: deps.threadWorkspace };
 }
 
+function holderPackInputs(): Partial<WireOrgPacksDeps> {
+  const dashboards = dashboardsToolsDeps();
+  const feeds = feedsToolsDeps();
+  return {
+    ...(dashboards === undefined ? {} : { dashboards }),
+    ...(feeds === undefined ? {} : { feeds }),
+  };
+}
+
 export function orgPackInputs(
   deps: OrgRuntimeDeps,
   engineSnapshot?: HostEngineEntry[],
   events?: RunEventStore,
   pendingReports?: PendingThreadReports,
 ): WireOrgPacksDeps {
-  const dashboards = dashboardsToolsDeps();
   const sessions = deps.terminalSessions;
   const reportJobExit = terminalExitReportOf({
     orgId: deps.orgId,
@@ -35,7 +44,7 @@ export function orgPackInputs(
   });
   return {
     orgId: deps.orgId,
-    ...(dashboards === undefined ? {} : { dashboards }),
+    ...holderPackInputs(),
     ...(engineSnapshot !== undefined ? { engineSnapshot } : {}),
     layout: deps.layout,
     persistence: deps.persistence,

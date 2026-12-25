@@ -129,6 +129,7 @@ export type {
 } from './src/event-prompt.ts';
 export { parseThreadEventText, THREAD_EVENT_KINDS, threadEventText } from './src/event-prompt.ts';
 export * from './src/events-watch.ts';
+export * from './src/feeds.ts';
 export type {
   GitBranch,
   GitCheckoutRequest,

@@ -10,6 +10,8 @@ export type { DecisionCapabilityPorts } from './decision/index.ts';
 export { decisionCapability } from './decision/index.ts';
 export type { DirectoryCapabilityPorts } from './directory/index.ts';
 export { directoryCapability } from './directory/index.ts';
+export type { FeedsPackPorts } from './feeds/index.ts';
+export { feedsCapability } from './feeds/index.ts';
 export type { ImageCapabilityPorts } from './image/index.ts';
 export { imageCapability } from './image/index.ts';
 export type { IssuesCapabilityPorts } from './issues/index.ts';

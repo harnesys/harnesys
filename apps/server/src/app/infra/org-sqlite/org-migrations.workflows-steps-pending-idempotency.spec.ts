@@ -69,6 +69,7 @@ describe('0092_workflow_steps_pending_idempotency', () => {
       '0095_memory_facts_promoted',
       '0096_memory_promoted_backfill',
       '0097_memory_triage_rubric_reset',
+      '0098_feeds',
     ]);
   });
 

@@ -211,6 +211,7 @@ describePostgres('PostgresPersistenceProvider against Postgres', () => {
       '0095_memory_facts_promoted',
       '0096_memory_promoted_backfill',
       '0097_memory_triage_rubric_reset',
+      '0098_feeds',
     ]);
 
     const secondProvider = providerAt(DATABASE_URL);

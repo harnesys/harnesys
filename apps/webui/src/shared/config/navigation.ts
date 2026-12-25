@@ -29,6 +29,9 @@ export function useStudioNavigation() {
     openBoard(boardId: string) {
       void navigate(studioPath.board(orgId, boardId));
     },
+    openFeed(feedId: string) {
+      void navigate(studioPath.feed(orgId, feedId));
+    },
     openEval(benchId: string) {
       void navigate(studioPath.eval(orgId, benchId));
     },

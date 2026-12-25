@@ -1,15 +1,11 @@
 export type { OpenAttachmentInput } from './model/ide.store';
 export {
-  firstGroupOfLayout,
   type IdeGroup,
-  type IdeSplitNode,
   type IdeSplitOrientation,
   type IdeSplitSide,
   type IdeTab,
   type IdeTabKind,
   type IdeWorkspaceState,
-  ideTabId,
-  lastGroupOfLayout,
   useIdeGroup,
   useIdeStore,
   useIdeTabs,
@@ -17,6 +13,12 @@ export {
 export { fileTabFromTarget, fileTabId } from './model/ide-file-tab';
 export { workspaceFromPersisted } from './model/ide-persist';
 export { afterProjectRemoved, useIdeSync } from './model/ide-sync';
+export { ideTabId } from './model/ide-tab-id';
+export {
+  firstGroupOfLayout,
+  type IdeSplitNode,
+  lastGroupOfLayout,
+} from './model/ide-tree';
 export { useFileLinkComponents } from './model/markdown-file-link';
 export {
   openFile,

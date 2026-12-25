@@ -40,6 +40,7 @@ import {
   EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION_VERSION,
 } from './org-migrations.eval-participant-runner-options.ts';
 import * as sc from './org-migrations.eval-scorecards.ts';
+import { applyFeedsMigration, FEEDS_MIGRATION_VERSION } from './org-migrations.feeds.ts';
 import {
   applyGraphModelsMigration,
   GRAPH_MODELS_MIGRATION_VERSION,
@@ -156,7 +157,6 @@ import {
   WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION_VERSION,
 } from './org-migrations.workflows-steps-pending-idempotency.ts';
 import { applyActorsMigration } from './org-sql-actors.ts';
-
 export const ACTORS_MIGRATION_VERSION = '0042_actors';
 export interface OrgMigrationContext {
   orgId: string;
@@ -343,8 +343,8 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   { version: MEMORY_PROMOTED_MIGRATION_VERSION, run: applyMemoryPromotedMigration },
   { version: MEMORY_PROMOTED_BACKFILL_VERSION, run: applyMemoryPromotedBackfill },
   { version: '0097_memory_triage_rubric_reset', run: applyMemoryTriageRubricReset },
+  { version: FEEDS_MIGRATION_VERSION, run: applyFeedsMigration },
 ];
-
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
   (migration) => migration.version,
 );

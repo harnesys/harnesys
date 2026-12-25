@@ -21,6 +21,7 @@ export * from './eval-bench-change.ts';
 export * from './eval-lab.ts';
 export * from './eval-memory.ts';
 export * from './events-catalog.ts';
+export * from './feeds.ts';
 export * from './hosts.ts';
 export * from './hosts-http.ts';
 export * from './identity-links.ts';

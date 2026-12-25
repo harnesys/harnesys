@@ -223,6 +223,7 @@ describe('0043_structure migration', () => {
         { version: '0095_memory_facts_promoted' },
         { version: '0096_memory_promoted_backfill' },
         { version: '0097_memory_triage_rubric_reset' },
+        { version: '0098_feeds' },
       ]);
     } finally {
       sqlite.close();

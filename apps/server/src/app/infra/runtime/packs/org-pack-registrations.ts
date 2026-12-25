@@ -31,6 +31,7 @@ import {
   automationsRegistration,
   dashboardsRegistration,
   directoryRegistration,
+  feedsRegistration,
   managerRegistration,
   mcpRegistration,
   orgAdminRegistration,
@@ -104,6 +105,8 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
       return managerRegistration(ctx);
     case 'dashboards':
       return dashboardsRegistration(ctx);
+    case 'feeds':
+      return feedsRegistration(ctx);
     case 'knowledge-memory':
       return knowledgeRegistration(ctx);
     case 'skills':

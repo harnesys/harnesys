@@ -9,6 +9,7 @@ import {
   useOrgTerminals,
   useWaitingThreads,
 } from '@/features/desk';
+import { feedsQuery } from '@/features/feeds/feeds-queries';
 import { useInboxUnread } from '@/features/manage-inbox';
 import { gitDirtyFileCount, useGitChanges } from '@/features/source-control';
 import { evalBenchesQuery } from '@/shared/api/eval-bench';
@@ -26,6 +27,10 @@ export interface SectionSignal {
 export type SectionSignals = Partial<Record<SidebarSectionId, SectionSignal>>;
 
 const NO_SIGNAL: SectionSignal = { live: false, attention: 0, critical: false };
+
+function totalFeedUnread(feeds: readonly { unreadCount: number }[] | undefined): number {
+  return (feeds ?? []).reduce((total, feed) => total + feed.unreadCount, 0);
+}
 
 function hasSignal(signal: SectionSignal | undefined): boolean {
   return Boolean(signal && (signal.live || signal.attention > 0));
@@ -61,6 +66,10 @@ export function useSectionSignals(enabledSections?: readonly SidebarSectionId[])
       ...workflowRunsQuery(orgId ?? ''),
       enabled: Boolean(orgId) && isEnabled('workflows'),
     }).data ?? [];
+  const feeds = useQuery({
+    ...feedsQuery(orgId ?? ''),
+    enabled: Boolean(orgId) && isEnabled('feeds'),
+  }).data;
 
   const running = new Set(runningIds);
   const isLive = (thread: Thread) =>
@@ -128,6 +137,12 @@ export function useSectionSignals(enabledSections?: readonly SidebarSectionId[])
     },
     threads: summarize(threads),
     issues: summarize(threads.filter((thread) => thread.issueId != null)),
+    feeds: {
+      live: false,
+      attention: totalFeedUnread(feeds),
+      critical: false,
+      unit: 'unread',
+    },
     automations: {
       live: automationSignal.live,
       attention: automationSignal.attention + failedAutomations,

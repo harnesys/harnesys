@@ -22,6 +22,7 @@ import type { AgentChangeRevertService } from '../../../application/agents/agent
 import type { ListAgentChangesUseCase } from '../../../application/agents/list-agent-changes.use-case.ts';
 import type { ApprovalRequester } from '../../../application/approvals/approval-request.service.ts';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
+import type { OrgFeedsToolDeps } from '../../../application/feeds/feed-tools.holder.ts';
 import type { AddThreadAgentUseCase } from '../../../application/threads/add-thread-agent.use-case.ts';
 import type { RemoveThreadAgentUseCase } from '../../../application/threads/remove-thread-agent.use-case.ts';
 import type { ThreadAuthoringDeps } from '../../../application/threads/thread-authoring.executor.ts';
@@ -142,6 +143,7 @@ export interface WireOrgPacksDeps {
   engineSnapshot?: HostEngineEntry[];
   packRegistry?: PackRegistryPort;
   dashboards?: OrgDashboardsDeps;
+  feeds?: OrgFeedsToolDeps;
   browserLogin?: BrowserLoginRuntimeDeps;
   modelGateFactory?: ModelGateFactoryPort;
   reportJobExit?: (record: ProcessJobRecord) => void;

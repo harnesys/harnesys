@@ -178,6 +178,7 @@ export const routes: RouteObject[] = [
               { path: 'thread/:threadId', element: null },
               { path: 'board/:boardId', element: null },
               { path: 'dashboard/:dashboardId', element: null },
+              { path: 'feed/:feedId', element: null },
               { path: 'workflows', element: null },
               { path: 'workflows/:workflowId', element: null },
               { path: 'workflows/:workflowId/runs/:runId', element: null },

@@ -1,6 +1,7 @@
 import {
   AddonPermissionViewSchema,
   AssigneeKindSchema,
+  FeedChangedReasonSchema,
   IssuePrioritySchema,
   IssueVerdictSchema,
 } from '@harnesys/contracts';
@@ -106,6 +107,13 @@ export const addonConsentRequiredPayload = z.object({
 export const dashboardsChangedPayload = z.object({
   dashboardId: z.string(),
   reason: z.string(),
+});
+
+export const feedsChangedPayload = z.object({
+  orgId: z.string(),
+  reason: FeedChangedReasonSchema,
+  feedId: z.string().nullable().default(null),
+  entryId: z.string().nullable().default(null),
 });
 
 export const issueChangedIssuePayload = z.object({

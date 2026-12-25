@@ -20,6 +20,7 @@ import {
   addonUpdateAvailablePayload,
   approvalEventPayload,
   dashboardsChangedPayload,
+  feedsChangedPayload,
   issueChangedPayload,
   issueDeletedPayload,
   issueExecutionSettledPayload,
@@ -136,6 +137,13 @@ export const HOST_EVENT_CATALOG: readonly HostEventDefinition[] = [
     title: 'Dashboard changed',
     version: 1,
     payload: dashboardsChangedPayload,
+    dedup: { byOccurrence: true },
+  },
+  {
+    name: 'platform:feeds:changed',
+    title: 'Feeds changed',
+    version: 1,
+    payload: feedsChangedPayload,
     dedup: { byOccurrence: true },
   },
   {

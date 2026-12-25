@@ -33,6 +33,7 @@ export type IdeTabKind =
   | 'terminal'
   | 'board'
   | 'dashboard'
+  | 'feed'
   | 'attachment'
   | 'thread-file'
   | 'preview'
@@ -62,6 +63,7 @@ export interface PersistedIdeTab {
   terminalSessionId?: string;
   boardId?: string;
   dashboardId?: string;
+  feedId?: string;
   issueId?: string;
   attachmentId?: string;
   mediaType?: string;

@@ -13,6 +13,7 @@ export type StudioFocusKind =
   | 'terminal'
   | 'board'
   | 'dashboard'
+  | 'feed'
   | 'eval'
   | 'evals'
   | 'eval-new'
@@ -32,6 +33,7 @@ export type StudioFocus =
   | { kind: 'terminal'; projectId: string; sessionId: string }
   | { kind: 'board'; projectId: string; boardId: string }
   | { kind: 'dashboard'; projectId: string; dashboardId: string }
+  | { kind: 'feed'; projectId: string; feedId: string }
   | { kind: 'eval'; projectId: string; benchId: string }
   | { kind: 'evals'; projectId: string }
   | { kind: 'eval-new'; projectId: string }
@@ -91,6 +93,7 @@ export const studioPath = {
   gitHistory: (orgId: string, projectId: string) => `/o/${orgId}/${projectId}/git-history`,
   board: (orgId: string, boardId: string) => `/o/${orgId}/board/${boardId}`,
   dashboard: (orgId: string, dashboardId: string) => `/o/${orgId}/dashboard/${dashboardId}`,
+  feed: (orgId: string, feedId: string) => `/o/${orgId}/feed/${feedId}`,
   workflows: (orgId: string) => `/o/${orgId}/workflows`,
   workflow: (orgId: string, workflowId: string) =>
     `/o/${orgId}/workflows/${encodeURIComponent(workflowId)}`,

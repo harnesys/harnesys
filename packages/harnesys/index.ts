@@ -760,6 +760,17 @@ export type { DecisionCapabilityPorts } from './src/packs/decision/index.ts';
 export { decisionCapability } from './src/packs/decision/index.ts';
 export type { DirectoryCapabilityPorts } from './src/packs/directory/index.ts';
 export { directoryCapability } from './src/packs/directory/index.ts';
+export type { FeedsPackPorts } from './src/packs/feeds/index.ts';
+export { feedsCapability } from './src/packs/feeds/index.ts';
+export type {
+  FeedsPackFeed,
+  FeedsPackListInput,
+  FeedsPackListResult,
+  FeedsPackPort,
+  FeedsPackPostInput,
+  FeedsPackPostResult,
+  FeedsPackSeverity,
+} from './src/packs/feeds/port.ts';
 export { imageCapability } from './src/packs/image/index.ts';
 export { projectBoardFlow } from './src/packs/issues/board-flow.ts';
 export type { IssuesCapabilityPorts } from './src/packs/issues/index.ts';

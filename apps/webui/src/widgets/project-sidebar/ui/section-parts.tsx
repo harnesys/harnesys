@@ -5,6 +5,7 @@ import { AllSection } from './all-section';
 import { AutomationsSection, AutomationsSectionActions } from './automations-section';
 import { DashboardsSection, DashboardsSectionActions } from './dashboards-section';
 import { EvalsSection, EvalsSectionActions } from './evals-section';
+import { FeedsSection, FeedsSectionActions } from './feeds-section';
 import { GitSectionActions, GitTitle } from './git-menu';
 import { GitSection } from './git-section';
 import { InboxSection, InboxSectionActions, InboxSectionBadge } from './inbox-section';
@@ -35,6 +36,7 @@ export interface SectionPartsContext {
   activeThreadId: string | null;
   activeBoardId: string | null;
   activeDashboardId: string | null;
+  activeFeedId: string | null;
   activeTerminalSessionId: string | null;
   activeWorkflowId?: string | null;
   deskPending: boolean;
@@ -72,6 +74,13 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
             loading={ctx.deskPending}
           />
         ),
+      };
+    case 'feeds':
+      return {
+        icon: <Icon />,
+        title: 'Feeds',
+        actions: <FeedsSectionActions />,
+        content: <FeedsSection activeFeedId={ctx.activeFeedId} onSelectDone={onSelectDone} />,
       };
     case 'projects':
       return {

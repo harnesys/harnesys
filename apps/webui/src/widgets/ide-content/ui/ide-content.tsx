@@ -26,6 +26,11 @@ const DashboardSurface = lazy(() =>
     default: module.DashboardSurface,
   })),
 );
+const FeedSurface = lazy(() =>
+  import('@/features/feeds/ui/feed-surface').then((module) => ({
+    default: module.FeedSurface,
+  })),
+);
 const TerminalView = lazy(() =>
   import('@/widgets/terminal-pane').then((module) => ({ default: module.TerminalView })),
 );
@@ -323,6 +328,13 @@ export function IdeTabContent({
     return (
       <Suspense fallback={<SurfaceFallback />}>
         <DashboardSurface orgId={dashboardOrgId} dashboardId={tab.dashboardId} />
+      </Suspense>
+    );
+  }
+  if (tab.kind === 'feed' && tab.feedId) {
+    return (
+      <Suspense fallback={<SurfaceFallback />}>
+        <FeedSurface orgId={orgId ?? tab.projectId} feedId={tab.feedId} />
       </Suspense>
     );
   }

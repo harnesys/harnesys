@@ -16,6 +16,7 @@ import {
   type SessionEvent,
 } from 'harnesys';
 import { dashboardsToolsDeps } from '../../application/dashboards/dashboard-tools.holder.ts';
+import { feedsToolsDeps } from '../../application/feeds/feed-tools.holder.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
@@ -121,6 +122,7 @@ export function placedWireDeps(
   catalog: ModelCatalog,
 ): WireOrgPacksDeps {
   const dashboards = dashboardsToolsDeps();
+  const feeds = feedsToolsDeps();
   const materializations = new SourceMaterializationAdapter(deps.persistence);
   const worktrees = new RepositoryWorktreeAdapter(deps.persistence);
   const nodes = new NodeRepositoryAdapter(deps.layout, deps.persistence);
@@ -190,6 +192,7 @@ export function placedWireDeps(
       ? {}
       : { sourcesPack: { ...sourcesPack, paths: agentPaths, hostNames } }),
     ...(dashboards === undefined ? {} : { dashboards }),
+    ...(feeds === undefined ? {} : { feeds }),
     writes: { kind: 'unavailable', reason: PLACED_AGENT_WRITES_UNAVAILABLE_REASON },
     ...(deps.threads ? { threads: deps.threads } : {}),
     ...(deps.orgSettings ? { orgSettings: deps.orgSettings } : {}),

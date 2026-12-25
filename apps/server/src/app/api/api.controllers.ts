@@ -44,6 +44,7 @@ import { EvalSuiteController } from './rest/eval-suite.controller.ts';
 import { EvalVariantController } from './rest/eval-variant.controller.ts';
 import { EventsCatalogController } from './rest/events-catalog.controller.ts';
 import { EventsWatchController } from './rest/events-watch.controller.ts';
+import { FeedsController } from './rest/feeds.controller.ts';
 import { FileRulesController } from './rest/file-rules.controller.ts';
 import { FleetController } from './rest/fleet.controller.ts';
 import { FleetNodesController } from './rest/fleet-nodes.controller.ts';
@@ -245,6 +246,7 @@ export const API_CONTROLLERS = [
   ModelTranscriptionController,
   ModelVoicesController,
   DashboardsController,
+  FeedsController,
   NotificationsController,
   NotificationChannelsController,
   NotificationSettingsController,

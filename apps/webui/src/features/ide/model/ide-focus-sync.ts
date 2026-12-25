@@ -27,6 +27,7 @@ export function syncIdeFocus({ focus, projectId, org, navigate }: FocusSyncArgs)
     terminal: syncTerminalFocus,
     board: syncBoardFocus,
     dashboard: syncDashboardFocus,
+    feed: syncFeedFocus,
     eval: syncEvalFocus,
     workflows: syncWorkflowsFocus,
     workflow: syncWorkflowFocus,
@@ -116,6 +117,14 @@ function syncDashboardFocus({ focus, projectId }: FocusSyncArgs): void {
   const ide = useIdeStore.getState();
   ide.openDashboard(projectId, focus.dashboardId);
   ide.setActive(tabIdFor('dashboard', projectId, focus.dashboardId));
+}
+function syncFeedFocus({ focus, projectId }: FocusSyncArgs): void {
+  if (focus.kind !== 'feed') {
+    return;
+  }
+  const ide = useIdeStore.getState();
+  ide.openFeed(projectId, focus.feedId);
+  ide.setActive(tabIdFor('feed', projectId, focus.feedId));
 }
 function syncEvalFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'eval') {

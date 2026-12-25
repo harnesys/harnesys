@@ -6,6 +6,7 @@ import {
   LayoutDashboardIcon,
   type LucideIcon,
   MessagesSquareIcon,
+  RssIcon,
   SquareKanbanIcon,
   SquareTerminalIcon,
   WorkflowIcon,
@@ -15,6 +16,7 @@ export type SidebarSectionId =
   | 'inbox'
   | 'threads'
   | 'issues'
+  | 'feeds'
   | 'projects'
   | 'dashboards'
   | 'evals'
@@ -32,6 +34,7 @@ export const SECTION_META: Record<
   inbox: { label: 'Inbox', icon: InboxIcon },
   threads: { label: 'Threads', icon: MessagesSquareIcon },
   issues: { label: 'Issues', icon: SquareKanbanIcon },
+  feeds: { label: 'Feeds', icon: RssIcon },
   projects: { label: 'Sources', icon: FolderIcon },
   dashboards: { label: 'Dashboards', icon: LayoutDashboardIcon },
   evals: { label: 'Experiments', icon: FlaskConicalIcon },
