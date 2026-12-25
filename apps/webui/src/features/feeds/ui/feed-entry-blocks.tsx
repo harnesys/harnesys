@@ -1,6 +1,10 @@
 import type { FeedBlock, FeedEntry } from '@harnesys/contracts';
+import hljs from 'highlight.js/lib/common';
 import {
+  CheckIcon,
   CheckSquare2Icon,
+  ChevronDownIcon,
+  CopyIcon,
   ExternalLinkIcon,
   GitBranchIcon,
   LinkIcon,
@@ -9,14 +13,90 @@ import {
   SquareKanbanIcon,
   WorkflowIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
 import { cn } from '@/shared/lib/utils';
 import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
 import { Markdown } from '@/shared/ui/markdown';
 import { FEED_TONE_BADGE_CLASS } from '../model/feed-tones';
 import { FeedAttachmentGrid } from './feed-attachment-grid';
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
+function highlightCode(text: string, language: string | undefined): string {
+  if (language !== undefined && hljs.getLanguage(language) !== undefined) {
+    return hljs.highlight(text, { language, ignoreIllegals: true }).value;
+  }
+  const detected = hljs.highlightAuto(text);
+  return detected.value.length > 0 ? detected.value : escapeHtml(text);
+}
+
+function FeedCodeBlock({ code, language }: { code: string; language?: string }) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const normalizedLanguage = language?.trim().toLowerCase() || undefined;
+  const html = useMemo(() => highlightCode(code, normalizedLanguage), [code, normalizedLanguage]);
+  const lineCount = code.split('\n').length;
+  const label = normalizedLanguage ?? 'code';
+  const onCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {}
+  };
+  return (
+    <div className="feed-code overflow-hidden rounded-lg border border-border bg-muted/30">
+      <div className="flex items-center gap-1 border-border/70 border-b py-1 pr-1.5 pl-1">
+        <button
+          type="button"
+          onClick={() => setCollapsed((value) => !value)}
+          aria-expanded={!collapsed}
+          className="flex min-w-0 flex-1 items-center gap-1.5 rounded px-1.5 py-0.5 text-left font-mono text-[10px] text-muted-foreground uppercase tracking-wide transition-colors hover:bg-muted/60 hover:text-foreground"
+        >
+          <ChevronDownIcon
+            className={cn('size-3 shrink-0 transition-transform', collapsed && '-rotate-90')}
+            aria-hidden
+          />
+          <span className="truncate">{label}</span>
+          <span className="shrink-0 font-sans text-[10px] text-muted-foreground/70 normal-case tracking-normal">
+            {lineCount} {lineCount === 1 ? 'line' : 'lines'}
+          </span>
+        </button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="h-6 w-6 shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={onCopy}
+          title={copied ? 'Copied' : 'Copy code'}
+          aria-label="Copy code"
+        >
+          {copied ? (
+            <CheckIcon className="size-3 text-status-ok" />
+          ) : (
+            <CopyIcon className="size-3" />
+          )}
+        </Button>
+      </div>
+      {collapsed ? null : (
+        <pre className="max-h-96 overflow-auto p-2.5">
+          <code
+            className="hljs font-mono text-[12px] leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        </pre>
+      )}
+    </div>
+  );
+}
 
 function isSafeHref(href: string | undefined): href is string {
   if (!href) {
@@ -143,18 +223,7 @@ export function FeedBlockView({
         </SafeHrefLink>
       );
     case 'code':
-      return (
-        <div className="overflow-hidden rounded-lg border border-border bg-muted/30">
-          {block.language ? (
-            <div className="border-border/70 border-b px-2.5 py-1 font-mono text-[10px] text-muted-foreground uppercase tracking-wide">
-              {block.language}
-            </div>
-          ) : null}
-          <pre className="overflow-x-auto p-2.5">
-            <code className="font-mono text-[12px] leading-relaxed">{block.code}</code>
-          </pre>
-        </div>
-      );
+      return <FeedCodeBlock code={block.code} language={block.language} />;
     case 'checklist':
       return (
         <ul className="space-y-1">
@@ -171,9 +240,7 @@ export function FeedBlockView({
                   aria-hidden
                 />
               )}
-              <span className={cn(item.done && 'text-muted-foreground line-through')}>
-                {item.text}
-              </span>
+              <span className="min-w-0 break-words text-foreground/90">{item.text}</span>
             </li>
           ))}
         </ul>

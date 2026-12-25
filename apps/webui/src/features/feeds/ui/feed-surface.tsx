@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CheckCheckIcon, CogIcon, GlobeIcon, RefreshCwIcon, RssIcon } from 'lucide-react';
+import { CheckCheckIcon, CogIcon, GlobeIcon, PlusIcon, RefreshCwIcon, RssIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
 import { studioPath } from '@/shared/config/routes';
@@ -14,7 +14,7 @@ import { toast } from '@/shared/ui/toast';
 import { feedEntriesQuery, feedsQuery, useMarkFeedRead } from '../feeds-queries';
 import { feedErrorMessage } from '../model/feed-errors';
 import { resolveFeedIcon } from '../model/feed-icons';
-import { FeedComposer } from './feed-composer';
+import { openFeedPostDialog } from './feed-composer';
 import { openFeedSettingsDialog } from './feed-settings-dialog';
 import { FeedTimeline } from './feed-timeline';
 
@@ -126,6 +126,15 @@ export function FeedSurface({ orgId, feedId }: { orgId: string; feedId: string }
         actions={
           <>
             <Button
+              size="sm"
+              className="gap-1.5"
+              onClick={() => void openFeedPostDialog({ orgId, feedId, feedName: feed.name })}
+              data-testid="feed-new-post"
+            >
+              <PlusIcon className="size-3.5" />
+              New Post
+            </Button>
+            <Button
               variant="outline"
               size="sm"
               className="gap-1.5"
@@ -166,7 +175,6 @@ export function FeedSurface({ orgId, feedId }: { orgId: string; feedId: string }
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 sm:px-4">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-          <FeedComposer orgId={orgId} feedId={feedId} />
           <FeedTimeline
             key={feedId}
             orgId={orgId}

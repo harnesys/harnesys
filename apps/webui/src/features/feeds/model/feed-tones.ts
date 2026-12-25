@@ -9,13 +9,6 @@ export const FEED_SEVERITY_BADGE_CLASS: Record<FeedSeverity, string> = {
   error: 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300',
 };
 
-export const FEED_SEVERITY_ACCENT_CLASS: Record<FeedSeverity, string> = {
-  info: 'border-l-sky-500',
-  success: 'border-l-emerald-500',
-  warning: 'border-l-amber-500',
-  error: 'border-l-red-500',
-};
-
 export const FEED_SEVERITY_ICON_TINT_CLASS: Record<FeedSeverity, string> = {
   info: 'bg-sky-500/15 text-sky-600 dark:text-sky-400',
   success: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',

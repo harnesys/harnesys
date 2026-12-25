@@ -130,8 +130,13 @@ export function FeedTimeline({
       <div className="flex flex-col gap-4" data-testid="feed-entries">
         {groups.map((group) => (
           <section key={group.key} className="flex flex-col gap-2">
-            <div className="sticky top-0 z-10 -mx-1 bg-background/85 px-1 py-1 font-medium text-[11px] text-muted-foreground uppercase tracking-wide backdrop-blur-sm">
-              {group.label}
+            <div
+              className="flex items-center gap-2 py-1 font-medium text-[11px] text-muted-foreground leading-none"
+              data-testid="feed-day-divider"
+            >
+              <span className="h-px flex-1 bg-border" />
+              <span>{group.label}</span>
+              <span className="h-px flex-1 bg-border" />
             </div>
             <div className="flex flex-col gap-2.5">
               {group.entries.map((entry) => (

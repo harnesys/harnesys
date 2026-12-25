@@ -1,5 +1,6 @@
 .markdown pre code,
-.tool-code pre code {
+.tool-code pre code,
+.feed-code pre code {
   font-feature-settings: normal;
   letter-spacing: 0;
 }
@@ -8,7 +9,9 @@
 .markdown .hljs-comment,
 .markdown .hljs-quote,
 .tool-code .hljs-comment,
-.tool-code .hljs-quote {
+.feed-code .hljs-comment,
+.tool-code .hljs-quote,
+.feed-code .hljs-quote {
   color: #7a7e85;
   font-style: italic;
 }
@@ -19,17 +22,24 @@
 .markdown .hljs-link,
 .markdown .hljs-bullet,
 .tool-code .hljs-keyword,
+.feed-code .hljs-keyword,
 .tool-code .hljs-selector-tag,
+.feed-code .hljs-selector-tag,
 .tool-code .hljs-section,
+.feed-code .hljs-section,
 .tool-code .hljs-link,
-.tool-code .hljs-bullet {
+.feed-code .hljs-link,
+.tool-code .hljs-bullet,
+.feed-code .hljs-bullet {
   color: #cf8e6d;
 }
 
 .markdown .hljs-string,
 .markdown .hljs-regexp,
 .tool-code .hljs-string,
-.tool-code .hljs-regexp {
+.feed-code .hljs-string,
+.tool-code .hljs-regexp,
+.feed-code .hljs-regexp {
   color: #6aab73;
 }
 
@@ -37,15 +47,20 @@
 .markdown .hljs-built_in,
 .markdown .hljs-builtin-name,
 .tool-code .hljs-type,
+.feed-code .hljs-type,
 .tool-code .hljs-built_in,
-.tool-code .hljs-builtin-name {
+.feed-code .hljs-built_in,
+.tool-code .hljs-builtin-name,
+.feed-code .hljs-builtin-name {
   color: #56b6c2;
 }
 
 .markdown .hljs-title,
 .markdown .hljs-name,
 .tool-code .hljs-title,
-.tool-code .hljs-name {
+.feed-code .hljs-title,
+.tool-code .hljs-name,
+.feed-code .hljs-name {
   color: #57a5e5;
 }
 
@@ -53,8 +68,11 @@
 .markdown .hljs-attribute,
 .markdown .hljs-property,
 .tool-code .hljs-attr,
+.feed-code .hljs-attr,
 .tool-code .hljs-attribute,
-.tool-code .hljs-property {
+.feed-code .hljs-attribute,
+.tool-code .hljs-property,
+.feed-code .hljs-property {
   color: #b78ac7;
 }
 
@@ -62,8 +80,11 @@
 .markdown .hljs-symbol,
 .markdown .hljs-literal,
 .tool-code .hljs-number,
+.feed-code .hljs-number,
 .tool-code .hljs-symbol,
-.tool-code .hljs-literal {
+.feed-code .hljs-symbol,
+.tool-code .hljs-literal,
+.feed-code .hljs-literal {
   color: #6897bb;
 }
 
@@ -72,9 +93,13 @@
 .markdown .hljs-params,
 .markdown .hljs-subst,
 .tool-code .hljs-variable,
+.feed-code .hljs-variable,
 .tool-code .hljs-template-variable,
+.feed-code .hljs-template-variable,
 .tool-code .hljs-params,
-.tool-code .hljs-subst {
+.feed-code .hljs-params,
+.tool-code .hljs-subst,
+.feed-code .hljs-subst {
   color: #bcbec4;
 }
 
@@ -82,27 +107,34 @@
 .markdown .hljs-formula,
 .markdown .hljs-punctuation,
 .tool-code .hljs-meta,
+.feed-code .hljs-meta,
 .tool-code .hljs-formula,
-.tool-code .hljs-punctuation {
+.feed-code .hljs-formula,
+.tool-code .hljs-punctuation,
+.feed-code .hljs-punctuation {
   color: #8c8f99;
 }
 
 .markdown .hljs-addition,
-.tool-code .hljs-addition {
+.tool-code .hljs-addition,
+.feed-code .hljs-addition {
   color: #6aab73;
 }
 
 .markdown .hljs-deletion,
-.tool-code .hljs-deletion {
+.tool-code .hljs-deletion,
+.feed-code .hljs-deletion {
   color: #e06c75;
 }
 
 .markdown .hljs-emphasis,
-.tool-code .hljs-emphasis {
+.tool-code .hljs-emphasis,
+.feed-code .hljs-emphasis {
   font-style: italic;
 }
 
 .markdown .hljs-strong,
-.tool-code .hljs-strong {
+.tool-code .hljs-strong,
+.feed-code .hljs-strong {
   font-weight: 500;
 }

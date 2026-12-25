@@ -4,7 +4,6 @@ import { cn } from '@/shared/lib/utils';
 import { Markdown } from '@/shared/ui/markdown';
 import { FEED_SEVERITY_LABELS } from '../model/feed-rules-helpers';
 import {
-  FEED_SEVERITY_ACCENT_CLASS,
   FEED_SEVERITY_BADGE_CLASS,
   FEED_SEVERITY_ICON_TINT_CLASS,
   feedCategoryIcon,
@@ -43,10 +42,7 @@ export function FeedEntryCard({ entry, orgId }: { entry: FeedEntry; orgId: strin
     <article
       data-testid={`feed-entry-${entry.id}`}
       data-severity={entry.severity}
-      className={cn(
-        'overflow-hidden rounded-xl border border-border border-l-4 bg-card text-card-foreground shadow-xs',
-        FEED_SEVERITY_ACCENT_CLASS[entry.severity],
-      )}
+      className="dashboard-glass overflow-hidden text-card-foreground"
     >
       <div className="flex items-start gap-2.5 px-3 pt-3 sm:px-4">
         <span
