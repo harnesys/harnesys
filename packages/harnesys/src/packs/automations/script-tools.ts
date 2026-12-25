@@ -24,11 +24,6 @@ const SCRIPT_SCHEMA: JsonSchema = {
   required: ['command'],
 };
 
-interface RunsInput {
-  instanceId: string;
-  limit?: number;
-}
-
 interface TestInput {
   instanceId: string;
   script: Record<string, unknown>;
@@ -37,29 +32,6 @@ interface TestInput {
 
 export function createScriptTools(deps: ScriptToolsDeps): ToolDefinition[] {
   return [
-    tool('automation_script_runs', {
-      group: 'automations',
-      description:
-        'Recent pre/post script runs of an instance: stage, status (running while a detached scripts-only job is alive, then the final HookRunStatus), exit code, duration, cwd, gate verdict, summary and output tails (flushed while a job runs). Use it to debug why a gate suppressed a fire or how a detached job ended.',
-      input: {
-        type: 'object',
-        properties: {
-          instanceId: { type: 'string', minLength: 1 },
-          limit: { type: 'integer', minimum: 1, maximum: 100 },
-        },
-        required: ['instanceId'],
-        additionalProperties: false,
-      },
-      execute: (raw) =>
-        runGuard(async () => {
-          const input = raw as RunsInput;
-          return await deps.automations.scriptRuns(
-            deps.resolveScope().orgId,
-            input.instanceId,
-            input.limit ?? 20,
-          );
-        }),
-    }),
     tool('automation_script_test', {
       group: 'automations',
       description:

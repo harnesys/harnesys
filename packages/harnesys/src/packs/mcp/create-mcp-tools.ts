@@ -145,7 +145,7 @@ async function applyConnect(
         toolNames: health.tools.map((entry) => entry.name),
         note:
           'Stored at ORG level (all agents can be granted it); this run does not get the tools. ' +
-          'To use them yourself: agents_update { agentId: <your id>, mcpServers: [.., "' +
+          'To use them yourself: agent_change_set { agentId: <your id>, changes: { mcpServers: [.., "' +
           serverId +
           '"] }, ' +
           'then in your next message load_tools(["' +
@@ -242,7 +242,7 @@ const MCP_DESCRIPTION =
   'action "connect": install (or replace) a server at ORG level, verified with a live probe; pass command (+args/env) ' +
   'for stdio or url (+type sse|http, headers) for remote; a broken entry is rejected and nothing is stored; ' +
   'returns { serverId, connected, toolCount, toolNames, note? } or { serverId, connected: false, error }. ' +
-  'Org install alone gives you nothing: grant it to an agent (yourself included) via agents_update mcpServers, ' +
+  'Org install alone gives you nothing: grant it to an agent (yourself included) via agent_change_set changes.mcpServers, ' +
   'then load_tools in your next message. Discover servers with your regular web search (e.g. "modelcontextprotocol servers"). ' +
   'action "check": fresh health probe with vault placeholders resolved; returns { connected, toolCount, toolNames } ' +
   '(no per-tool descriptions) or { connected: false, error } where the error is the underlying cause ' +

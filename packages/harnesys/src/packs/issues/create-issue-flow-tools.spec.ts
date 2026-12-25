@@ -259,7 +259,7 @@ describe('board_flow_get', () => {
       { boardId: BOARD },
     );
     expect(result).toEqual({
-      error: `board ${BOARD} is archived; restore it with board_archive (archived=false) before reading its flow`,
+      error: `board ${BOARD} is archived; restore it with board action "archive" (archived=false) before reading its flow`,
     });
   });
 

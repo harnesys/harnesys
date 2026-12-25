@@ -43,11 +43,11 @@ export const BUDGET_TUNING_TEXT =
 
 export function budgetJsonSchema(input: {
   policyEnum: readonly string[];
-  description: string;
+  description?: string;
 }): Record<string, unknown> {
   return {
     type: 'object',
-    description: input.description,
+    ...(input.description ? { description: input.description } : {}),
     properties: {
       ...LIMITS,
       policy: { type: 'string', enum: [...input.policyEnum] },

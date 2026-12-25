@@ -1,175 +1,176 @@
 import { describe, expect, test } from 'bun:test';
-import type { CapabilityScope } from '../../domain/pack.ts';
-import type { EvalLabToolsPort } from '../../ports/eval-lab-tools.ts';
 import { createEvalLabTools } from './create-eval-lab-tools.ts';
 import { EVAL_LAB_TOOL_DESCRIPTIONS } from './eval-lab-tool-descriptions.ts';
+import {
+  ctx,
+  fakePort,
+  type RecordedCall,
+  scope,
+  toolMap,
+} from './eval-lab-tools.test-fixtures.ts';
 
-const scope: CapabilityScope = {
-  orgId: 'org-1',
-  agentId: 'agent-9',
-  sourceIds: [],
-  threadId: 'thread-1',
-};
-const ctx = { cwd: '/tmp', paths: { allow: [] }, agentId: 'agent-9' };
-
-interface RecordedCall {
-  method: string;
-  args: unknown[];
-}
-
-function fakePort(
-  options: { calls?: RecordedCall[]; result?: (method: string, args: unknown[]) => unknown } = {},
-): EvalLabToolsPort {
-  const calls = options.calls ?? [];
-  return new Proxy(
-    {},
-    {
-      get: (_target, property) => {
-        if (typeof property !== 'string') {
-          return undefined;
-        }
-        return async (...args: unknown[]) => {
-          calls.push({ method: property, args });
-          if (options.result !== undefined) {
-            return options.result(property, args);
-          }
-          return { ok: true, method: property };
-        };
-      },
-    },
-  ) as EvalLabToolsPort;
-}
-
-function toolMap(port: EvalLabToolsPort) {
-  return new Map(createEvalLabTools(port, () => scope).map((tool) => [tool.name, tool]));
-}
+const RESOURCE_TOOLS: Array<{
+  name: string;
+  actions: readonly string[];
+  reads: readonly string[];
+}> = [
+  { name: 'eval_preset', actions: ['list', 'get', 'fork'], reads: ['list', 'get'] },
+  {
+    name: 'eval_suite',
+    actions: ['list', 'get', 'create', 'create_version', 'import', 'export'],
+    reads: ['list', 'get', 'export'],
+  },
+  {
+    name: 'eval_variant',
+    actions: ['list', 'get', 'diff', 'create', 'promote', 'compare'],
+    reads: ['list', 'get', 'diff', 'compare'],
+  },
+  {
+    name: 'eval_experiment',
+    actions: [
+      'create',
+      'start',
+      'rerun',
+      'run_participant',
+      'cancel',
+      'cancel_participant',
+      'get',
+      'list',
+      'wait',
+    ],
+    reads: ['get', 'list', 'wait'],
+  },
+  { name: 'eval_participant', actions: ['add', 'update', 'remove'], reads: [] },
+  {
+    name: 'eval_trial',
+    actions: ['retry', 'trace', 'grade', 'set_verdict'],
+    reads: ['trace'],
+  },
+  { name: 'eval_runner', actions: ['list', 'models'], reads: ['list', 'models'] },
+];
 
 describe('eval lab tools', () => {
-  test('registers every described tool in the manager group', () => {
+  test('registers the seven resource tools in the manager group', () => {
     const tools = createEvalLabTools(fakePort(), () => scope);
     expect(tools.map((tool) => tool.name).sort()).toEqual(
       EVAL_LAB_TOOL_DESCRIPTIONS.map((entry) => entry.name).sort(),
+    );
+    expect(tools.map((tool) => tool.name).sort()).toEqual(
+      RESOURCE_TOOLS.map((entry) => entry.name).sort(),
     );
     expect(new Set(tools.map((tool) => tool.name)).size).toBe(tools.length);
     for (const tool of tools) {
       expect(tool.group).toBe('manager');
       expect(tool.description.trim().length).toBeGreaterThan(0);
       expect(tool.input.type).toBe('object');
+      expect(tool.input.required).toContain('action');
     }
   });
 
-  test('eval_create_experiment forwards variants and mixed participants', async () => {
-    const calls: RecordedCall[] = [];
-    const byName = toolMap(fakePort({ calls }));
-    const result = await byName.get('eval_create_experiment')?.execute(
-      {
-        title: 'Coder parity',
-        suite: { presetKey: 'code-fix' },
-        variants: [
-          {
-            label: 'coder-prompt',
-            sourceAgentId: '11111111-1111-4111-8111-111111111111',
-            patch: { instructions: 'Be concise' },
-          },
-        ],
-        participants: [
-          {
-            label: 'opencode-sonnet',
-            target: {
-              kind: 'external',
-              runnerId: 'opencode',
-              model: 'anthropic/claude-sonnet-4',
-              variant: 'high',
-            },
-          },
-        ],
-        repeatCount: 2,
-        start: false,
-      },
-      ctx,
-    );
-    expect(result).toEqual({ ok: true, method: 'createExperiment' });
-    expect(calls).toEqual([
-      {
-        method: 'createExperiment',
-        args: [
-          scope,
-          {
-            title: 'Coder parity',
-            suite: { presetKey: 'code-fix' },
-            variants: [
-              {
-                label: 'coder-prompt',
-                sourceAgentId: '11111111-1111-4111-8111-111111111111',
-                patch: { instructions: 'Be concise' },
-              },
-            ],
-            participants: [
-              {
-                label: 'opencode-sonnet',
-                target: {
-                  kind: 'external',
-                  runnerId: 'opencode',
-                  model: 'anthropic/claude-sonnet-4',
-                  variant: 'high',
-                },
-              },
-            ],
-            repeatCount: 2,
-            start: false,
-          },
-        ],
-      },
-    ]);
+  test('flat schemas expose action enums for every resource', () => {
+    const byName = toolMap(fakePort());
+    for (const resource of RESOURCE_TOOLS) {
+      const tool = byName.get(resource.name);
+      expect(tool).toBeDefined();
+      const actionSchema = (tool?.input.properties as Record<string, { enum?: string[] }>)?.action;
+      expect(actionSchema?.enum).toEqual([...resource.actions]);
+      expect(tool?.operations).toBeUndefined();
+      expect(tool?.sideEffect).toBeUndefined();
+      expect(tool?.operationsFor).toBeUndefined();
+      expect(tool?.sideEffectFor).toBeUndefined();
+    }
   });
 
-  test('eval_create_experiment rejects missing variants and participants', async () => {
+  test('unknown actions return an error naming all valid actions and call no port method', async () => {
+    for (const resource of RESOURCE_TOOLS) {
+      const calls: RecordedCall[] = [];
+      const tool = toolMap(fakePort({ calls })).get(resource.name);
+      const result = (await tool?.execute({ action: 'bogus' }, ctx)) as { error?: string };
+      expect(result.error).toContain('unknown action: "bogus"');
+      expect(result.error).toContain(resource.actions.join(', '));
+      expect(calls).toEqual([]);
+    }
+  });
+
+  test('eval_experiment create rejects missing variants and participants', async () => {
     const calls: RecordedCall[] = [];
     const byName = toolMap(fakePort({ calls }));
     const missing = await byName
-      .get('eval_create_experiment')
-      ?.execute({ title: 'Empty', suite: { presetKey: 'code-fix' } }, ctx);
+      .get('eval_experiment')
+      ?.execute({ action: 'create', title: 'Empty', suite: { presetKey: 'code-fix' } }, ctx);
     expect(missing).toEqual({
       error:
-        'title, suite and at least one variant or participant are required for eval_create_experiment',
+        'title, suite and at least one variant or participant are required for eval_experiment action "create"',
     });
     expect(calls).toEqual([]);
   });
 
-  test('participant tools require both ids and forward parsed input', async () => {
+  test('participant and experiment actions require their ids', async () => {
     const calls: RecordedCall[] = [];
     const byName = toolMap(fakePort({ calls }));
-    const missing = await byName.get('eval_run_participant')?.execute({ benchId: 'bench-1' }, ctx);
+    const missing = await byName
+      .get('eval_experiment')
+      ?.execute({ action: 'run_participant', benchId: 'bench-1' }, ctx);
     expect(missing).toEqual({
-      error: 'benchId and participantId are required for eval_run_participant',
+      error: 'benchId and participantId are required for eval_experiment action "run_participant"',
     });
-    const run = await byName
-      .get('eval_run_participant')
-      ?.execute({ benchId: 'bench-1', participantId: 'p-1' }, ctx);
-    expect(run).toEqual({ ok: true, method: 'runParticipant' });
-    expect(calls).toEqual([
-      { method: 'runParticipant', args: [scope, { benchId: 'bench-1', participantId: 'p-1' }] },
-    ]);
+    const missingAdd = await byName
+      .get('eval_participant')
+      ?.execute({ action: 'add', benchId: 'bench-1' }, ctx);
+    expect(missingAdd).toEqual({
+      error: 'benchId and target are required for eval_participant action "add"',
+    });
+    const badKind = await byName.get('eval_participant')?.execute(
+      {
+        action: 'add',
+        benchId: 'bench-1',
+        target: { kind: 'existing', agentId: 'agent-1' },
+      },
+      ctx,
+    );
+    expect(badKind).toEqual({
+      error:
+        'target.kind "existing" is not valid for eval_participant action "add"; use one of: agent, variant, external.',
+    });
+    expect(calls).toEqual([]);
   });
 
-  test('eval_promote_variant is approval-gated and requires confirm', async () => {
+  test('eval_variant promote is approval-gated and requires confirm', async () => {
     const calls: RecordedCall[] = [];
     const byName = toolMap(fakePort({ calls }));
-    const promote = byName.get('eval_promote_variant');
+    const variant = byName.get('eval_variant');
     expect(
-      promote?.gate?.(
-        { variantId: 'v-1', target: { kind: 'existing', agentId: 'a-1' }, confirm: true },
+      variant?.gate?.(
+        {
+          action: 'promote',
+          variantId: 'v-1',
+          target: { kind: 'existing', agentId: 'a-1' },
+          confirm: true,
+        },
         { cwd: '/tmp' },
       ),
     ).toEqual({ decision: 'ask' });
-    const unconfirmed = await promote?.execute(
-      { variantId: 'v-1', target: { kind: 'existing', agentId: 'a-1' }, confirm: false },
+    expect(variant?.gate?.({ action: 'get', variantId: 'v-1' }, { cwd: '/tmp' })).toBeUndefined();
+    const unconfirmed = await variant?.execute(
+      {
+        action: 'promote',
+        variantId: 'v-1',
+        target: { kind: 'existing', agentId: 'a-1' },
+        confirm: false,
+      },
       ctx,
     );
-    expect(unconfirmed).toEqual({ error: 'confirm must be true for eval_promote_variant' });
+    expect(unconfirmed).toEqual({
+      error: 'confirm must be true for eval_variant action "promote"',
+    });
     expect(calls).toEqual([]);
-    const promoted = await promote?.execute(
-      { variantId: 'v-1', target: { kind: 'existing', agentId: 'a-1' }, confirm: true },
+    const promoted = await variant?.execute(
+      {
+        action: 'promote',
+        variantId: 'v-1',
+        target: { kind: 'existing', agentId: 'a-1' },
+        confirm: true,
+      },
       ctx,
     );
     expect(promoted).toEqual({ ok: true, method: 'promoteVariant' });
@@ -196,8 +197,10 @@ describe('eval lab tools', () => {
         },
       }),
     );
-    const runners = await byName.get('eval_list_runners')?.execute({}, ctx);
-    const detail = await byName.get('eval_get_experiment')?.execute({ benchId: 'bench-1' }, ctx);
+    const runners = await byName.get('eval_runner')?.execute({ action: 'list' }, ctx);
+    const detail = await byName
+      .get('eval_experiment')
+      ?.execute({ action: 'get', benchId: 'bench-1' }, ctx);
     expect(runners).toEqual({ error: 'runner unavailable' });
     expect(detail).toEqual({ error: 'runner unavailable' });
   });

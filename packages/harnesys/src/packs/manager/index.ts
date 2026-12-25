@@ -11,7 +11,7 @@ export const managerCapability = definePack<ManagerCapabilityPorts, Record<strin
   name: 'manager',
   version: '1.0.0',
   description:
-    'Manager observation and Eval Lab: manager_pulse / usage_report / issue_export plus eval_* suites, variants, experiments, comparison and promotion',
+    'Manager observation and Eval Lab: manager_pulse / usage_report / issue_export plus eval_preset / eval_suite / eval_variant / eval_experiment / eval_participant / eval_trial / eval_runner',
   icon: 'manager',
   meta: {
     tools: [

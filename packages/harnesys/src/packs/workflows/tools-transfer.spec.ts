@@ -5,7 +5,9 @@ import type {
   WorkflowExportDocument,
   WorkflowSpec,
 } from '@harnesys/contracts';
+import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
+import { workflowsCapability } from './index.ts';
 import {
   AGENT_ID,
   ctx,
@@ -20,17 +22,75 @@ import {
 } from './tools-test-fixtures.ts';
 
 describe('template and transfer tools', () => {
-  test('workflow_templates_list forwards query filters with a paginated envelope', async () => {
+  test('exposes one flat workflow_template tool with an action enum and no old names', () => {
     const port = new FakePort();
-    const out = await toolOf(port, 'workflow_templates_list').execute(
-      { query: 'audit', tag: 'audit' },
+    const tool = toolOf(port, 'workflow_template');
+    const schema = tool.input as {
+      properties?: Record<string, { enum?: string[] }>;
+      required?: string[];
+    };
+    expect(schema).not.toHaveProperty('oneOf');
+    expect(schema.properties?.action?.enum).toEqual(['list', 'instantiate']);
+    expect(schema.required).toEqual(['action']);
+    for (const field of [
+      'query',
+      'tag',
+      'sort',
+      'limit',
+      'offset',
+      'detail',
+      'templateId',
+      'name',
+      'slug',
+      'description',
+      'tags',
+      'specOverride',
+    ]) {
+      expect(schema.properties).toHaveProperty(field);
+    }
+    const metaNames = workflowsCapability.meta.tools.map((entry) => entry.name);
+    expect(metaNames).toContain('workflow_template');
+    for (const suffix of ['templates_list', 'template_instantiate']) {
+      expect(metaNames).not.toContain(`workflow_${suffix}`);
+    }
+    expect(validateToolInput(tool.input, { action: 'list' }).ok).toBe(true);
+    expect(
+      validateToolInput(tool.input, {
+        action: 'instantiate',
+        templateId: 'audit-and-verify',
+        name: 'Mine',
+      }).ok,
+    ).toBe(true);
+    expect(validateToolInput(tool.input, { action: 'bogus' }).ok).toBe(false);
+    expect(validateToolInput(tool.input, {}).ok).toBe(false);
+    expect(tool.sideEffect).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'list' })).toBe('read');
+    expect(tool.sideEffectFor?.({ action: 'instantiate' })).toBe('write');
+  });
+
+  test('workflow_template rejects an unknown action with the valid action list', async () => {
+    const port = new FakePort();
+    const result = (await toolOf(port, 'workflow_template').execute({ action: 'create' }, ctx)) as {
+      error: string;
+      code?: string;
+    };
+    expect(result.error).toContain('unknown action: "create"');
+    expect(result.error).toContain('list, instantiate');
+    expect(result.code).toBe('workflow_input_invalid');
+    expect(port.calls).toHaveLength(0);
+  });
+
+  test('workflow_template action list forwards query filters with a paginated envelope', async () => {
+    const port = new FakePort();
+    const out = await toolOf(port, 'workflow_template').execute(
+      { action: 'list', query: 'audit', tag: 'audit' },
       ctx,
     );
     expect(out).toEqual({ items: [], count: 0, total: 0, offset: 0, limit: 50 });
     expect(lastCall(port, 'listTemplates')).toEqual([SCOPE, { query: 'audit', tag: 'audit' }]);
   });
 
-  test('workflow_templates_list returns summaries by default and full templates with detail:true', async () => {
+  test('workflow_template action list returns summaries by default and full templates with detail:true', async () => {
     const port = new FakePort();
     port.templateItems = [
       {
@@ -43,9 +103,9 @@ describe('template and transfer tools', () => {
         updatedAt: '2026-01-02T00:00:00.000Z',
       },
     ];
-    const tool = toolOf(port, 'workflow_templates_list');
+    const tool = toolOf(port, 'workflow_template');
 
-    const summary = (await tool.execute({}, ctx)) as {
+    const summary = (await tool.execute({ action: 'list' }, ctx)) as {
       items: Array<Record<string, unknown>>;
       count: number;
       total: number;
@@ -68,14 +128,14 @@ describe('template and transfer tools', () => {
     expect(row.updatedAt).toBe('2026-01-02T00:00:00.000Z');
     expect(JSON.stringify(summary)).not.toContain('"spec"');
 
-    const detailed = (await tool.execute({ detail: true }, ctx)) as {
+    const detailed = (await tool.execute({ action: 'list', detail: true }, ctx)) as {
       items: Array<Record<string, unknown>>;
     };
     expect(detailed.items).toHaveLength(1);
     expect(detailed.items[0]?.spec).toBeDefined();
   });
 
-  test('workflow_templates_list sorts, paginates and rejects invalid args', async () => {
+  test('workflow_template action list sorts, paginates and rejects invalid args', async () => {
     const port = new FakePort();
     const template = (
       id: string,
@@ -103,9 +163,9 @@ describe('template and transfer tools', () => {
       template('bundled:a', 'alpha', '2026-01-03T00:00:00.000Z'),
       template('bundled:b', 'Bravo', '2026-01-02T00:00:00.000Z'),
     ];
-    const tool = toolOf(port, 'workflow_templates_list');
+    const tool = toolOf(port, 'workflow_template');
 
-    const firstPage = (await tool.execute({ limit: 2 }, ctx)) as {
+    const firstPage = (await tool.execute({ action: 'list', limit: 2 }, ctx)) as {
       items: Array<{ id: string; name: string }>;
       count: number;
       total: number;
@@ -120,7 +180,7 @@ describe('template and transfer tools', () => {
     expect(firstPage.limit).toBe(2);
     expect(firstPage.nextOffset).toBe(2);
 
-    const secondPage = (await tool.execute({ limit: 2, offset: 2 }, ctx)) as {
+    const secondPage = (await tool.execute({ action: 'list', limit: 2, offset: 2 }, ctx)) as {
       items: Array<{ name: string }>;
       count: number;
       total: number;
@@ -131,7 +191,7 @@ describe('template and transfer tools', () => {
     expect(secondPage.total).toBe(3);
     expect(secondPage.nextOffset).toBeUndefined();
 
-    const updatedDesc = (await tool.execute({ sort: 'updated_desc' }, ctx)) as {
+    const updatedDesc = (await tool.execute({ action: 'list', sort: 'updated_desc' }, ctx)) as {
       items: Array<{ id: string }>;
     };
     expect(updatedDesc.items.map((item) => item.id)).toEqual([
@@ -140,26 +200,29 @@ describe('template and transfer tools', () => {
       'bundled:c',
     ]);
 
-    const nameDesc = (await tool.execute({ sort: 'name_desc' }, ctx)) as {
+    const nameDesc = (await tool.execute({ action: 'list', sort: 'name_desc' }, ctx)) as {
       items: Array<{ name: string }>;
     };
     expect(nameDesc.items.map((item) => item.name)).toEqual(['Charlie', 'Bravo', 'alpha']);
 
     const beforeInvalid = port.calls.length;
-    const badLimit = (await tool.execute({ limit: 201 }, ctx)) as { code: string };
+    const badLimit = (await tool.execute({ action: 'list', limit: 201 }, ctx)) as { code: string };
     expect(badLimit.code).toBe('workflow_input_invalid');
-    const badSort = (await tool.execute({ sort: 'updated_newest' }, ctx)) as { code: string };
+    const badSort = (await tool.execute({ action: 'list', sort: 'updated_newest' }, ctx)) as {
+      code: string;
+    };
     expect(badSort.code).toBe('workflow_input_invalid');
-    const badOffset = (await tool.execute({ offset: -1 }, ctx)) as { code: string };
+    const badOffset = (await tool.execute({ action: 'list', offset: -1 }, ctx)) as { code: string };
     expect(badOffset.code).toBe('workflow_input_invalid');
     expect(port.calls.length).toBe(beforeInvalid);
   });
 
-  test('workflow_template_instantiate validates specOverride with prefixed paths', async () => {
+  test('workflow_template action instantiate validates specOverride with prefixed paths', async () => {
     const port = new FakePort();
-    const tool = toolOf(port, 'workflow_template_instantiate');
+    const tool = toolOf(port, 'workflow_template');
     const broken = (await tool.execute(
       {
+        action: 'instantiate',
         templateId: 'audit-and-verify',
         specOverride: { meta: { name: 'Bad' }, graph: { nodes: [], edges: [] } },
       },
@@ -169,11 +232,18 @@ describe('template and transfer tools', () => {
     expect(broken.issues.every((issue) => issue.path[0] === 'specOverride')).toBe(true);
     expect(port.calls.filter((call) => call.method === 'instantiateTemplate')).toHaveLength(0);
 
-    const missingId = (await tool.execute({ templateId: '' }, ctx)) as { code: string };
+    const missingId = (await tool.execute({ action: 'instantiate', templateId: '' }, ctx)) as {
+      code: string;
+    };
     expect(missingId.code).toBe('workflow_input_invalid');
 
     await tool.execute(
-      { templateId: 'audit-and-verify', name: 'Mine', specOverride: validSpec() },
+      {
+        action: 'instantiate',
+        templateId: 'audit-and-verify',
+        name: 'Mine',
+        specOverride: validSpec(),
+      },
       ctx,
     );
     const [scope, templateId, body] = lastCall(port, 'instantiateTemplate') as [
@@ -187,21 +257,26 @@ describe('template and transfer tools', () => {
     expect(body.specOverride?.meta.name).toBe('Audit');
   });
 
-  test('workflow_export returns the document directly', async () => {
+  test('workflow_def action export returns the document directly', async () => {
     const port = new FakePort();
-    const out = await toolOf(port, 'workflow_export').execute(
-      { workflowId: WORKFLOW_ID, versionId: VERSION_ID },
+    const out = await toolOf(port, 'workflow_def').execute(
+      { action: 'export', workflowId: WORKFLOW_ID, versionId: VERSION_ID },
       ctx,
     );
     expect((out as WorkflowExportDocument).format).toBe('harnesys.workflow');
     expect(lastCall(port, 'exportWorkflow')).toEqual([SCOPE, WORKFLOW_ID, VERSION_ID]);
   });
 
-  test('workflow_import parses the document and validates embedded specs', async () => {
+  test('workflow_def action import parses the document and validates embedded specs', async () => {
     const port = new FakePort();
-    const tool = toolOf(port, 'workflow_import');
+    const tool = toolOf(port, 'workflow_def');
     const ok = (await tool.execute(
-      { document: exportDocument(), agentMapping: { [AGENT_ID]: AGENT_ID }, overwrite: true },
+      {
+        action: 'import',
+        document: exportDocument(),
+        agentMapping: { [AGENT_ID]: AGENT_ID },
+        overwrite: true,
+      },
       ctx,
     )) as { definition: unknown };
     expect(ok.definition).toBeDefined();
@@ -227,7 +302,10 @@ describe('template and transfer tools', () => {
       },
     };
     const before = port.calls.length;
-    const broken = (await tool.execute({ document: exportDocument(cyclicSpec) }, ctx)) as {
+    const broken = (await tool.execute(
+      { action: 'import', document: exportDocument(cyclicSpec) },
+      ctx,
+    )) as {
       code: string;
       issues: Array<{ code: string; path: unknown[] }>;
     };
@@ -237,7 +315,10 @@ describe('template and transfer tools', () => {
     expect(cycle?.path.slice(0, 4)).toEqual(['document', 'versions', 0, 'spec']);
     expect(port.calls.length).toBe(before);
 
-    const badDocument = (await tool.execute({ document: { format: 'nope' } }, ctx)) as {
+    const badDocument = (await tool.execute(
+      { action: 'import', document: { format: 'nope' } },
+      ctx,
+    )) as {
       code: string;
     };
     expect(badDocument.code).toBe('workflow_input_invalid');

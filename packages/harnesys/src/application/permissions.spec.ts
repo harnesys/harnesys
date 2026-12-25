@@ -1,6 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_PERMISSIONS } from '../constants.ts';
-import { checkPermission, childPermissions } from './permissions.ts';
+import {
+  checkPermission,
+  childPermissions,
+  intersectPermissions,
+  resolvePermissionCheck,
+  resolvePermissions,
+  toolActionPolicyOf,
+} from './permissions.ts';
 
 describe('childPermissions', () => {
   test('a grant cannot lift the default ask gate', () => {
@@ -91,5 +98,78 @@ describe('childPermissions', () => {
     expect(
       childPermissions({ grant: { 'fs.read': 'allow' }, parent: { 'fs.read': 'deny' } })['fs.read'],
     ).toBe('deny');
+  });
+});
+
+describe('per-action permission policies', () => {
+  test('resolvePermissions keeps explicit action keys from any map layer', () => {
+    const out = resolvePermissions(
+      ['process'],
+      { process: 'ask', 'tool:terminal:read': 'allow' },
+      { 'tool:terminal:spawn': 'deny' },
+      { 'tool:terminal:read': 'deny' },
+    );
+    expect(out).toEqual({
+      process: 'ask',
+      'tool:terminal:read': 'allow',
+      'tool:terminal:spawn': 'deny',
+    });
+  });
+
+  test('intersectPermissions keeps agent action policies that a mode does not name', () => {
+    const out = intersectPermissions(
+      { process: 'allow', 'tool:terminal:read': 'allow', 'tool:terminal:spawn': 'deny' },
+      { process: 'deny' },
+    );
+    expect(out.process).toBe('deny');
+    expect(out['tool:terminal:read']).toBe('allow');
+    expect(out['tool:terminal:spawn']).toBe('deny');
+  });
+
+  test('toolActionPolicyOf resolves dynamic action keys without declared actions', () => {
+    const permissions = {
+      'tool:automation_action:status': 'ask' as const,
+      'tool:automation_action:rotate_secret': 'deny' as const,
+    };
+    expect(toolActionPolicyOf(permissions, 'automation_action', 'rotate_secret')).toEqual({
+      key: 'tool:automation_action:rotate_secret',
+      gate: 'deny',
+    });
+    expect(toolActionPolicyOf(permissions, 'automation_action', 'status')).toEqual({
+      key: 'tool:automation_action:status',
+      gate: 'ask',
+    });
+    expect(toolActionPolicyOf(permissions, 'automation_action', 'test')).toBeUndefined();
+  });
+
+  test('resolvePermissionCheck applies deny, ask and allow per action without bypassing hard denies', () => {
+    expect(
+      resolvePermissionCheck({
+        permissions: { 'tool:probe:read': 'deny' },
+        operations: ['process'],
+        actionPolicy: { key: 'tool:probe:read', gate: 'deny' },
+      }),
+    ).toEqual({ allowed: false, gate: 'deny', operation: 'tool:probe:read' });
+    expect(
+      resolvePermissionCheck({
+        permissions: { 'tool:probe:read': 'ask' },
+        operations: ['process'],
+        actionPolicy: { key: 'tool:probe:read', gate: 'ask' },
+      }),
+    ).toEqual({ allowed: false, gate: 'ask', operation: 'tool:probe:read' });
+    expect(
+      resolvePermissionCheck({
+        permissions: { process: 'ask', 'tool:probe:read': 'allow' },
+        operations: ['process'],
+        actionPolicy: { key: 'tool:probe:read', gate: 'allow' },
+      }),
+    ).toEqual({ allowed: true, gate: 'allow' });
+    expect(
+      resolvePermissionCheck({
+        permissions: { process: 'deny', 'tool:probe:read': 'allow' },
+        operations: ['process'],
+        actionPolicy: { key: 'tool:probe:read', gate: 'allow' },
+      }),
+    ).toEqual({ allowed: false, gate: 'deny', operation: 'process' });
   });
 });

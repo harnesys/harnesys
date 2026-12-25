@@ -55,11 +55,5 @@ export const HOOKS_INPUT = {
 export const HOOKS_CREATE_INPUT = {
   ...HOOKS_INPUT,
   description:
-    "Lifecycle hooks that run on the created agent's runs (agents_update replaces them in full; validated server-side; see the hooks reference in the agent-creator skill)",
-};
-
-export const HOOKS_SUBAGENT_CREATE_INPUT = {
-  ...HOOKS_INPUT,
-  description:
-    "Lifecycle hooks that run on the delegate's runs; a delegate is one-shot, so its events fire per spawn (agents_update replaces them in full; validated server-side; see the hooks reference in the agent-creator skill)",
+    'Lifecycle hooks that run on the created agent\'s runs; action "subagent" is a one-shot delegate, so its events fire per spawn (agents_manage action "update" replaces them in full; validated server-side; see the hooks reference in the agent-creator skill)',
 };

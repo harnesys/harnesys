@@ -2,6 +2,7 @@ import { isSandboxDeniedStateCall } from '../constants.ts';
 import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { pollObservationsOf } from '../domain/poll-guard.ts';
+import { toolActionOf } from '../domain/tool-actions.ts';
 import { toolOperationsFor } from '../ports/tools.ts';
 import { presentCallOutput, presentCallResult, serializeToolOutput } from './clip-tool-output.ts';
 import { unsupportedControlIntentText } from './graph-agent-controls.ts';
@@ -12,7 +13,7 @@ import {
   hookUpdateInputOf,
   hookUpdateOutputOf,
 } from './hooks/emit-hook.ts';
-import { checkPermission } from './permissions.ts';
+import { resolvePermissionCheck, toolActionPolicyOf } from './permissions.ts';
 import { redactSecrets } from './redact-secrets.ts';
 import {
   clearCheckpoint,
@@ -162,10 +163,16 @@ export async function runSingleToolCall(
   const gateAllowedByRule = callGate?.decision === 'allow';
   const approvals: string[] = [];
   const operations = toolOperationsFor(def, call.args);
-  if (operations && operations.length > 0 && ctx.permissions) {
-    const permCheck = checkPermission(ctx.permissions, operations);
-    const bypassAsk = gateAllowedByRule && permCheck.gate === 'ask';
-    if (!bypassAsk && !permCheck.allowed) {
+  const action = toolActionOf(def.input, call.args);
+  const actionPolicy = toolActionPolicyOf(ctx.permissions, call.name, action);
+  if (ctx.permissions && ((operations && operations.length > 0) || actionPolicy !== undefined)) {
+    const permCheck = resolvePermissionCheck({
+      permissions: ctx.permissions,
+      ...(operations === undefined ? {} : { operations }),
+      ...(actionPolicy === undefined ? {} : { actionPolicy }),
+      gateAllowedByRule,
+    });
+    if (!permCheck.allowed) {
       if (permCheck.gate === 'deny') {
         const content = `permission denied: ${permCheck.operation}`;
         await emitHook(ctx.hooks, 'PermissionDenied', {

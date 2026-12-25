@@ -3,7 +3,9 @@ import { WidgetSourceTestBodySchema } from '@harnesys/contracts';
 import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
+import { toolSideEffectFor } from '../../ports/tools.ts';
 import { createWidgetTools } from './create-widget-tools.ts';
+import { dashboardsCapability } from './index.ts';
 import type { DashboardsPackPort } from './port.ts';
 
 const ctx = {} as ToolContext;
@@ -12,13 +14,13 @@ function scope(): CapabilityScope {
   return { orgId: 'acme', agentId: 'agent-1', sourceIds: [], threadId: 'thread-1' };
 }
 
-function named(name: string): ToolDefinition {
+function widgetFor(port: DashboardsPackPort = {} as DashboardsPackPort): ToolDefinition {
   const def = createWidgetTools({
-    dashboards: {} as DashboardsPackPort,
+    dashboards: port,
     resolveScope: scope,
-  }).find((item) => item.name === name);
+  }).find((item) => item.name === 'dashboard_widget');
   if (def === undefined) {
-    throw new Error(`${name} tool missing`);
+    throw new Error('dashboard_widget tool missing');
   }
   return def;
 }
@@ -62,40 +64,9 @@ function validDoc(): Record<string, unknown> {
   };
 }
 
-describe('dashboard_widgets_validate tool input', () => {
-  test('the doc property is loose so a union-broken doc reaches checkWidgetDoc, not Ajv', async () => {
-    const validate = named('dashboard_widgets_validate');
-    const docSchema = (
-      (validate.input as { properties: Record<string, unknown> }).properties as Record<
-        string,
-        unknown
-      >
-    ).doc as Record<string, unknown>;
-    expect(Object.keys(docSchema).sort()).toEqual(['description', 'type']);
-    expect(validateToolInput(validate.input, { doc: unionBrokenDoc() }).ok).toBe(true);
-  });
-
-  test('validate answers flat { path, message } issues instead of an arm dump', async () => {
-    const out = (await named('dashboard_widgets_validate').execute(
-      { doc: unionBrokenDoc() },
-      ctx,
-    )) as { ok: boolean; issues: { path: string; message: string }[] };
-    expect(out.ok).toBe(false);
-    expect(out.issues.length).toBeGreaterThan(0);
-    for (const issue of out.issues) {
-      expect(typeof issue.path).toBe('string');
-      expect(typeof issue.message).toBe('string');
-    }
-  });
-
-  test('validate accepts the doc the write path would store', async () => {
-    const out = (await named('dashboard_widgets_validate').execute({ doc: validDoc() }, ctx)) as {
-      ok: boolean;
-      issues: unknown[];
-    };
-    expect(out).toEqual({ ok: true, issues: [] });
-  });
-});
+function methodlessOrgApiSource(): Record<string, unknown> {
+  return { kind: 'orgApi', id: 'approvals', path: '/orgs/acme/approvals' };
+}
 
 function recordingWidgets(): {
   widget: ToolDefinition;
@@ -110,56 +81,127 @@ function recordingWidgets(): {
     updateWidget: async (...args: unknown[]) => {
       calls.push({ kind: 'update', args });
     },
+    deleteWidget: async (...args: unknown[]) => {
+      calls.push({ kind: 'delete', args });
+    },
+    updateLayout: async (...args: unknown[]) => {
+      calls.push({ kind: 'move', args });
+    },
+    testSource: async (...args: unknown[]) => {
+      calls.push({ kind: 'test', args });
+      return { ok: true, json: { validated: 'path+catalog' } };
+    },
   } as DashboardsPackPort;
-  const widget = createWidgetTools({ dashboards: port, resolveScope: scope }).find(
-    (item) => item.name === 'dashboard_widget',
-  );
-  if (widget === undefined) {
-    throw new Error('dashboard_widget tool missing');
-  }
-  return { widget, calls };
+  return { widget: widgetFor(port), calls };
 }
 
-describe('dashboard_widget create/update tool', () => {
-  test('is one flat schema with an action enum and no oneOf', () => {
+describe('dashboard_widget schema', () => {
+  test('is one flat schema with all six actions and no oneOf', async () => {
     const { widget } = recordingWidgets();
     const input = widget.input as {
       oneOf?: unknown;
+      anyOf?: unknown;
+      allOf?: unknown;
       properties: Record<string, unknown>;
       required?: string[];
     };
     expect(input.oneOf).toBeUndefined();
-    expect((input.properties.action as { enum: string[] }).enum).toEqual(['create', 'update']);
-    expect(input.required).toEqual(['action', 'dashboardId']);
-    expect(validateToolInput(widget.input, { action: 'create', dashboardId: 'd1' }).ok).toBe(true);
+    expect(input.anyOf).toBeUndefined();
+    expect(input.allOf).toBeUndefined();
+    expect((input.properties.action as { enum: string[] }).enum).toEqual([
+      'create',
+      'update',
+      'validate',
+      'delete',
+      'move',
+      'test',
+    ]);
+    expect(input.required).toEqual(['action']);
+    const rect = { x: 0, y: 0, w: 96, h: 32 };
+    for (const args of [
+      { action: 'create', dashboardId: 'd1', rect, doc: validDoc() },
+      { action: 'update', dashboardId: 'd1', widgetId: 'w1' },
+      { action: 'validate', doc: unionBrokenDoc() },
+      { action: 'delete', dashboardId: 'd1', widgetId: 'w1' },
+      { action: 'move', dashboardId: 'd1', items: [{ widgetId: 'w1', rect }] },
+      { action: 'test', source: methodlessOrgApiSource() },
+    ]) {
+      expect(validateToolInput(widget.input, args).ok).toBe(true);
+    }
+    expect(validateToolInput(widget.input, { action: 'bogus' }).ok).toBe(false);
+    expect(validateToolInput(widget.input, { action: 'update', extra: true }).ok).toBe(false);
     expect(
-      validateToolInput(widget.input, { action: 'update', dashboardId: 'd1', widgetId: 'w1' }).ok,
-    ).toBe(true);
-    const invalid = validateToolInput(widget.input, { action: 'delete', dashboardId: 'd1' });
-    expect(invalid.ok).toBe(false);
-    expect(invalid.errors).toContain('create');
-    expect(invalid.errors).toContain('update');
+      validateToolInput(widget.input, { action: 'move', dashboardId: 'd1', items: [] }).ok,
+    ).toBe(false);
+    await expect(widget.execute({ action: 'bogus' }, ctx)).rejects.toThrow(
+      'unknown dashboard_widget action: "bogus"; valid actions: create, update, validate, delete, move, test',
+    );
   });
 
-  test('action create keeps strict doc pre-validation and stores a draft', async () => {
+  test('side effects map per action', () => {
+    const { widget } = recordingWidgets();
+    expect(widget.operations).toBeUndefined();
+    expect(widget.operationsFor).toBeUndefined();
+    expect(widget.sideEffect).toBe('write');
+    expect(toolSideEffectFor(widget, { action: 'validate' })).toBe('pure');
+    for (const action of ['create', 'update', 'delete', 'move']) {
+      expect(toolSideEffectFor(widget, { action })).toBe('write');
+    }
+    expect(toolSideEffectFor(widget, { action: 'test' })).toBe('read');
+    expect(toolSideEffectFor(widget, { action: 'bogus' })).toBe('read');
+  });
+});
+
+describe('dashboard_widget validate action', () => {
+  test('the doc property is loose so a union-broken doc reaches checkWidgetDoc, not Ajv', () => {
+    const { widget } = recordingWidgets();
+    const docSchema = (
+      (widget.input as { properties: Record<string, unknown> }).properties as Record<
+        string,
+        unknown
+      >
+    ).doc as Record<string, unknown>;
+    expect(Object.keys(docSchema).sort()).toEqual(['description', 'type']);
+    expect(validateToolInput(widget.input, { action: 'validate', doc: unionBrokenDoc() }).ok).toBe(
+      true,
+    );
+  });
+
+  test('validate answers flat { path, message } issues instead of an arm dump', async () => {
+    const { widget, calls } = recordingWidgets();
+    const out = (await widget.execute({ action: 'validate', doc: unionBrokenDoc() }, ctx)) as {
+      ok: boolean;
+      issues: { path: string; message: string }[];
+    };
+    expect(out.issues.length).toBeGreaterThan(0);
+    for (const issue of out.issues) {
+      expect(typeof issue.path).toBe('string');
+      expect(typeof issue.message).toBe('string');
+    }
+    expect(calls).toEqual([]);
+  });
+
+  test('validate accepts the doc the write path would store and requires doc', async () => {
+    const { widget } = recordingWidgets();
+    const out = (await widget.execute({ action: 'validate', doc: validDoc() }, ctx)) as {
+      ok: boolean;
+      issues: unknown[];
+    };
+    expect(out).toEqual({ ok: true, issues: [] });
+    await expect(widget.execute({ action: 'validate' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "validate" requires doc',
+    );
+  });
+});
+
+describe('dashboard_widget create and update actions', () => {
+  test('create validates the doc strictly and stores a draft', async () => {
     const { widget, calls } = recordingWidgets();
     const rect = { x: 0, y: 0, w: 96, h: 32 };
-    expect(
-      validateToolInput(widget.input, {
-        action: 'create',
-        dashboardId: 'd1',
-        rect,
-        doc: unionBrokenDoc(),
-      }).ok,
-    ).toBe(false);
-    expect(
-      validateToolInput(widget.input, {
-        action: 'create',
-        dashboardId: 'd1',
-        rect,
-        doc: validDoc(),
-      }).ok,
-    ).toBe(true);
+    await expect(
+      widget.execute({ action: 'create', dashboardId: 'd1', rect, doc: unionBrokenDoc() }, ctx),
+    ).rejects.toThrow('dashboard_widget action "create" doc is invalid');
+    expect(calls).toEqual([]);
     const out = await widget.execute(
       { action: 'create', dashboardId: 'd1', rect, doc: validDoc() },
       ctx,
@@ -170,7 +212,7 @@ describe('dashboard_widget create/update tool', () => {
     ]);
   });
 
-  test('action update forwards rect and/or doc and returns ok', async () => {
+  test('update forwards rect and/or doc, rejects an invalid doc and returns ok', async () => {
     const { widget, calls } = recordingWidgets();
     const rect = { x: 8, y: 16, w: 128, h: 64 };
     const out = await widget.execute(
@@ -183,13 +225,12 @@ describe('dashboard_widget create/update tool', () => {
     ]);
     await widget.execute({ action: 'update', dashboardId: 'd1', widgetId: 'w1' }, ctx);
     expect(calls[1]).toEqual({ kind: 'update', args: ['acme', 'd1', 'w1', {}] });
-  });
-
-  test('unknown action answers with the valid actions', async () => {
-    const { widget } = recordingWidgets();
-    await expect(widget.execute({ action: 'delete', dashboardId: 'd1' }, ctx)).rejects.toThrow(
-      'unknown dashboard_widget action: "delete"; valid actions: create, update',
-    );
+    await expect(
+      widget.execute(
+        { action: 'update', dashboardId: 'd1', widgetId: 'w1', doc: unionBrokenDoc() },
+        ctx,
+      ),
+    ).rejects.toThrow('dashboard_widget action "update" doc is invalid');
   });
 
   test('missing per-action fields and create widgetId are rejected with next steps', async () => {
@@ -209,58 +250,100 @@ describe('dashboard_widget create/update tool', () => {
         ctx,
       ),
     ).rejects.toThrow('does not accept widgetId');
+    await expect(widget.execute({ action: 'create' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "create" requires dashboardId',
+    );
     await expect(widget.execute({ action: 'update', dashboardId: 'd1' }, ctx)).rejects.toThrow(
       'dashboard_widget action "update" requires widgetId',
     );
-  });
-
-  test('the old split create/update names are gone from the pack', () => {
-    const names = createWidgetTools({
-      dashboards: {} as DashboardsPackPort,
-      resolveScope: scope,
-    }).map((item) => item.name);
-    expect(names).toContain('dashboard_widget');
-    expect(names).not.toContain('dashboard_widgets_create');
-    expect(names).not.toContain('dashboard_widgets_update');
-    expect(names).toContain('dashboard_widgets_validate');
-    expect(names).toContain('dashboard_widgets_delete');
-    expect(names).toContain('dashboard_widgets_move');
-    expect(names).toContain('dashboard_widgets_test');
+    await expect(widget.execute({ action: 'update', widgetId: 'w1' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "update" requires dashboardId',
+    );
   });
 });
 
-function methodlessOrgApiSource(): Record<string, unknown> {
-  return { kind: 'orgApi', id: 'approvals', path: '/orgs/acme/approvals' };
-}
-
-describe('dashboard_widgets_test source contract seam', () => {
-  test('the tool input accepts a method-less orgApi source without pre-rejection', () => {
-    const testTool = named('dashboard_widgets_test');
-    expect(validateToolInput(testTool.input, { source: methodlessOrgApiSource() }).ok).toBe(true);
+describe('dashboard_widget delete and move actions', () => {
+  test('delete forwards dashboardId and widgetId and returns ok', async () => {
+    const { widget, calls } = recordingWidgets();
+    const out = await widget.execute({ action: 'delete', dashboardId: 'd1', widgetId: 'w1' }, ctx);
+    expect(out).toEqual({ ok: true, widgetId: 'w1' });
+    expect(calls).toEqual([{ kind: 'delete', args: ['acme', 'd1', 'w1'] }]);
+    await expect(widget.execute({ action: 'delete', dashboardId: 'd1' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "delete" requires widgetId',
+    );
+    await expect(widget.execute({ action: 'delete', widgetId: 'w1' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "delete" requires dashboardId',
+    );
   });
 
-  test('a method-less orgApi source is forwarded untouched and the entry schema tests it as GET', async () => {
+  test('move forwards the rect batch in one updateLayout call and returns moved count', async () => {
+    const { widget, calls } = recordingWidgets();
+    const items = [
+      { widgetId: 'w1', rect: { x: 0, y: 0, w: 96, h: 32 } },
+      { widgetId: 'w2', rect: { x: 96, y: 0, w: 96, h: 32 } },
+    ];
+    const out = await widget.execute({ action: 'move', dashboardId: 'd1', items }, ctx);
+    expect(out).toEqual({ ok: true, moved: 2 });
+    expect(calls).toEqual([{ kind: 'move', args: ['acme', 'd1', { items }] }]);
+    await expect(widget.execute({ action: 'move', dashboardId: 'd1' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "move" requires items',
+    );
+    await expect(widget.execute({ action: 'move', items }, ctx)).rejects.toThrow(
+      'dashboard_widget action "move" requires dashboardId',
+    );
+  });
+});
+
+describe('dashboard_widget test action source contract seam', () => {
+  test('a method-less orgApi source passes input validation, is forwarded untouched and tests as GET', async () => {
     const forwarded: unknown[] = [];
-    const def = createWidgetTools({
-      dashboards: {
-        testSource: async (_orgId: string, source: unknown) => {
-          forwarded.push(source);
-          return { ok: true };
-        },
-      } as DashboardsPackPort,
-      resolveScope: scope,
-    }).find((item) => item.name === 'dashboard_widgets_test');
-    if (def === undefined) {
-      throw new Error('dashboard_widgets_test tool missing');
-    }
-    await def.execute({ source: methodlessOrgApiSource() }, ctx);
-    expect(forwarded.length).toBe(1);
-    expect(forwarded[0]).toEqual(methodlessOrgApiSource());
+    const widget = widgetFor({
+      testSource: async (_orgId: string, source: unknown) => {
+        forwarded.push(source);
+        return { ok: true };
+      },
+    } as DashboardsPackPort);
+    expect(
+      validateToolInput(widget.input, { action: 'test', source: methodlessOrgApiSource() }).ok,
+    ).toBe(true);
+    await widget.execute({ action: 'test', source: methodlessOrgApiSource() }, ctx);
+    expect(forwarded).toEqual([methodlessOrgApiSource()]);
     const withoutMethod = WidgetSourceTestBodySchema.parse({ source: forwarded[0] });
     const withGet = WidgetSourceTestBodySchema.parse({
       source: { ...methodlessOrgApiSource(), method: 'GET' },
     });
     expect(withoutMethod.source.method).toBe('GET');
     expect(withoutMethod).toEqual(withGet);
+    await expect(widget.execute({ action: 'test' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "test" requires source',
+    );
+  });
+});
+
+describe('dashboards pack widget tool surface', () => {
+  test('the old split widget tool names are gone from the created tools and pack meta', () => {
+    const names = createWidgetTools({
+      dashboards: {} as DashboardsPackPort,
+      resolveScope: scope,
+    }).map((item) => item.name);
+    expect(names).toEqual(['dashboard_widget']);
+    for (const old of [
+      'dashboard_widgets_create',
+      'dashboard_widgets_update',
+      'dashboard_widgets_validate',
+      'dashboard_widgets_delete',
+      'dashboard_widgets_move',
+      'dashboard_widgets_test',
+    ]) {
+      expect(names).not.toContain(old);
+      expect(dashboardsCapability.meta.tools.map((item) => item.name)).not.toContain(old);
+      expect(dashboardsCapability.description).not.toContain(old);
+    }
+    expect(dashboardsCapability.meta.tools.map((item) => item.name)).toEqual([
+      'dashboard',
+      'dashboard_catalog_get',
+      'dashboard_template',
+      'dashboard_widget',
+    ]);
   });
 });

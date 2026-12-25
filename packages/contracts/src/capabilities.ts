@@ -1,10 +1,17 @@
 import { z } from 'zod';
 
+export const PackCatalogToolActionSchema = z.object({
+  name: z.string().min(1),
+  operations: z.array(z.string()).optional(),
+});
+export type PackCatalogToolAction = z.infer<typeof PackCatalogToolActionSchema>;
+
 export const PackCatalogToolSchema = z.object({
   name: z.string().min(1),
   description: z.string(),
   inputSchema: z.record(z.string(), z.unknown()).optional(),
   outputSchema: z.record(z.string(), z.unknown()).optional(),
+  actions: z.array(PackCatalogToolActionSchema).optional(),
 });
 export type PackCatalogTool = z.infer<typeof PackCatalogToolSchema>;
 

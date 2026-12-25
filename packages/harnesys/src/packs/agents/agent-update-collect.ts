@@ -48,7 +48,8 @@ const CHANGE_SET_FIELDS: Record<string, string> = {
   defaultModeId: 'modeId',
   mcpServers: 'mcpServers',
   enabledPlugins: 'enabledPlugins',
-  sharedSourceIds: 'sharedSourceIds',
+  sharedSourcePaths: 'sharedSourcePaths',
+  sharedSourceIds: 'sharedSourcePaths',
   sourceLevels: 'sourceLevels',
   secretNames: 'secretNames',
 };
@@ -60,10 +61,10 @@ function capabilityFieldError(key: string): string {
 
 function ownerActionFieldError(key: string): string | null {
   if (key === 'parentId') {
-    return '"parentId" is not changed through agents_update; reparenting is an owner action in the project UI (agent_change_set covers capability changes only)';
+    return '"parentId" is not changed through agents_manage action "update"; reparenting is an owner action in the project UI (agent_change_set covers capability changes only)';
   }
   if (key === 'budgetUsdDaily') {
-    return '"budgetUsdDaily" is not changed through agents_update; agent_change_set changes the run budget (changes.budget), and the daily USD cap is an owner setting in the project UI';
+    return '"budgetUsdDaily" is not changed through agents_manage action "update"; agent_change_set changes the run budget (changes.budget), and the daily USD cap is an owner setting in the project UI';
   }
   return null;
 }
@@ -113,7 +114,10 @@ function collectPermissions(
     input.permissions === null ||
     Array.isArray(input.permissions)
   ) {
-    return { error: 'permissions must be an object mapping operation to allow|ask|deny' };
+    return {
+      error:
+        'permissions must be an object mapping operation or tool:<toolName>:<action> to allow|ask|deny',
+    };
   }
   patch.permissions = input.permissions as PermissionMap;
   return null;

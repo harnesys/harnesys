@@ -70,11 +70,14 @@ function installPublished(
   }
 }
 
-describe('workflow_validate subflow link checks', () => {
+describe('workflow_def action validate subflow link checks', () => {
   test('flags workflows that are unknown or have no published version', async () => {
     const port = new FakePort();
-    const tool = toolOf(port, 'workflow_validate');
-    const unpublished = (await tool.execute({ spec: subflowParentSpec(WORKFLOW_ID) }, ctx)) as {
+    const tool = toolOf(port, 'workflow_def');
+    const unpublished = (await tool.execute(
+      { action: 'validate', spec: subflowParentSpec(WORKFLOW_ID) },
+      ctx,
+    )) as {
       valid: boolean;
       issues: Array<{ code: string; nodeId?: string; action?: string }>;
     };
@@ -86,8 +89,8 @@ describe('workflow_validate subflow link checks', () => {
 
     const missingPort = new FakePort();
     missingPort.failWorkflowLookup = true;
-    const missing = (await toolOf(missingPort, 'workflow_validate').execute(
-      { spec: subflowParentSpec(crypto.randomUUID()) },
+    const missing = (await toolOf(missingPort, 'workflow_def').execute(
+      { action: 'validate', spec: subflowParentSpec(crypto.randomUUID()) },
       ctx,
     )) as { valid: boolean; issues: Array<{ code: string; message: string }> };
     expect(missing.valid).toBe(false);
@@ -102,8 +105,8 @@ describe('workflow_validate subflow link checks', () => {
       { id: aId, spec: specWithCalls([bId]) },
       { id: bId, spec: specWithCalls([aId]) },
     ]);
-    const cyclic = (await toolOf(port, 'workflow_validate').execute(
-      { spec: subflowParentSpec(aId) },
+    const cyclic = (await toolOf(port, 'workflow_def').execute(
+      { action: 'validate', spec: subflowParentSpec(aId) },
       ctx,
     )) as {
       valid: boolean;
@@ -129,8 +132,8 @@ describe('workflow_validate subflow link checks', () => {
       { id: cId, spec: specWithCalls([dId]) },
       { id: dId, spec: specWithCalls([]) },
     ]);
-    const valid = (await toolOf(validPort, 'workflow_validate').execute(
-      { spec: subflowParentSpec(cId) },
+    const valid = (await toolOf(validPort, 'workflow_def').execute(
+      { action: 'validate', spec: subflowParentSpec(cId) },
       ctx,
     )) as { valid: boolean; issues: unknown[] };
     expect(valid).toEqual({ valid: true, issues: [] });
@@ -144,10 +147,13 @@ describe('workflow_validate subflow link checks', () => {
       { id: aId, spec: specWithCalls([]) },
       { id: bId, spec: specWithCalls([aId]) },
     ]);
-    const tool = toolOf(port, 'workflow_validate');
+    const tool = toolOf(port, 'workflow_def');
     const candidateA = subflowParentSpec(bId);
 
-    const withContext = (await tool.execute({ spec: candidateA, workflowId: aId }, ctx)) as {
+    const withContext = (await tool.execute(
+      { action: 'validate', spec: candidateA, workflowId: aId },
+      ctx,
+    )) as {
       valid: boolean;
       issues: Array<{ code: string; nodeId?: string; path?: unknown[]; action?: string }>;
     };
@@ -159,14 +165,14 @@ describe('workflow_validate subflow link checks', () => {
     });
     expect(cycle?.action).toBeTruthy();
 
-    const withoutContext = (await tool.execute({ spec: candidateA }, ctx)) as {
+    const withoutContext = (await tool.execute({ action: 'validate', spec: candidateA }, ctx)) as {
       valid: boolean;
       issues: unknown[];
     };
     expect(withoutContext).toEqual({ valid: true, issues: [] });
 
     const selfReference = (await tool.execute(
-      { spec: subflowParentSpec(aId), workflowId: aId },
+      { action: 'validate', spec: subflowParentSpec(aId), workflowId: aId },
       ctx,
     )) as { valid: boolean; issues: unknown[] };
     expect(selfReference).toEqual({ valid: true, issues: [] });
@@ -178,8 +184,8 @@ describe('workflow_validate subflow link checks', () => {
       { id: cId, spec: specWithCalls([dId]) },
       { id: dId, spec: specWithCalls([]) },
     ]);
-    const valid = (await toolOf(validPort, 'workflow_validate').execute(
-      { spec: subflowParentSpec(cId), workflowId: aId },
+    const valid = (await toolOf(validPort, 'workflow_def').execute(
+      { action: 'validate', spec: subflowParentSpec(cId), workflowId: aId },
       ctx,
     )) as { valid: boolean; issues: unknown[] };
     expect(valid).toEqual({ valid: true, issues: [] });

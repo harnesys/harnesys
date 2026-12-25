@@ -132,26 +132,28 @@ function toolMap(port: ThreadsPort) {
 }
 
 describe('threads pack tools', () => {
-  test('registers the full threads family', () => {
+  test('registers focused thread tools instead of one god tool', () => {
     const tools = createThreadTools({ threads: new FakeThreads(), resolveScope: () => scope });
     expect(tools.map((tool) => tool.name)).toEqual([
-      'threads_list',
       'threads_history',
       'threads_search',
-      'threads_tail',
       'threads_wake',
-      'threads_inbox',
       'threads_member',
-      'threads_create',
-      'threads_update',
-      'threads_delete',
+      'threads',
+      'threads_manage',
     ]);
+    const byName = toolMap(new FakeThreads());
+    expect(byName.get('threads')?.input.properties?.action).toMatchObject({
+      enum: ['list', 'tail', 'inbox'],
+    });
+    expect(byName.get('threads_manage')?.input.properties?.action).toMatchObject({
+      enum: ['create', 'update', 'delete'],
+    });
   });
-
   test('forwards the live scope and parsed input', async () => {
     const port = new FakeThreads();
     const byName = toolMap(port);
-    const listed = await byName.get('threads_list')?.execute({}, ctx);
+    const listed = await byName.get('threads')?.execute({ action: 'list' }, ctx);
     expect(listed).toMatchObject({
       threads: [
         {
@@ -170,28 +172,24 @@ describe('threads pack tools', () => {
     });
     await byName.get('threads_history')?.execute({ beforeSeq: 4, limit: 2 }, ctx);
     await byName.get('threads_search')?.execute({ query: 'deploy', scope: 'org' }, ctx);
-    await byName.get('threads_tail')?.execute({ threadId: 'thread-2' }, ctx);
+    await byName.get('threads')?.execute({ action: 'tail', threadId: 'thread-2' }, ctx);
     expect(port.calls.map((call) => call.method)).toEqual(['list', 'history', 'search', 'tail']);
     expect(port.calls.every((call) => call.scope === scope)).toBe(true);
     expect(port.tailCalls).toEqual([{ threadId: 'thread-2', limit: 20 }]);
   });
-
-  test('threads_tail and threads_inbox default to this chat without threadId', async () => {
+  test('threads tail and inbox default to this chat without threadId', async () => {
     const port = new FakeThreads();
-    const byName = toolMap(port);
-    const tail = byName.get('threads_tail');
-    const inbox = byName.get('threads_inbox');
-    if (!tail || !inbox) {
-      throw new Error('thread tools missing');
+    const read = toolMap(port).get('threads');
+    if (!read) {
+      throw new Error('threads tool missing');
     }
-    expect(validateToolInput(tail.input, {}).ok).toBe(true);
-    expect(validateToolInput(inbox.input, {}).ok).toBe(true);
-    await tail.execute({}, ctx);
-    await inbox.execute({}, ctx);
+    expect(validateToolInput(read.input, { action: 'tail' }).ok).toBe(true);
+    expect(validateToolInput(read.input, { action: 'inbox' }).ok).toBe(true);
+    await read.execute({ action: 'tail' }, ctx);
+    await read.execute({ action: 'inbox' }, ctx);
     expect(port.tailCalls).toEqual([{ limit: 20 }]);
     expect(port.queueCalls).toEqual([{ limit: 20 }]);
   });
-
   test('threads_wake forwards threadId, text and dedupKey', async () => {
     const port = new FakeThreads();
     const result = await toolMap(port)
@@ -202,7 +200,6 @@ describe('threads pack tools', () => {
     ]);
     expect(result).toEqual({ status: 'delivered', runId: 'run-9' });
   });
-
   test('threads_wake input schema bounds', () => {
     const wake = toolMap(new FakeThreads()).get('threads_wake');
     if (!wake) {
@@ -217,7 +214,6 @@ describe('threads pack tools', () => {
       validateToolInput(wake.input, { threadId: 't', text: 'hi', dedupKey: 'k'.repeat(129) }).ok,
     ).toBe(false);
   });
-
   test('threads_wake maps port failures to { error }', async () => {
     const port = new FakeThreads();
     port.wakeFailure = new Error('threads_wake is not available in group threads: thread-2');
@@ -226,8 +222,7 @@ describe('threads pack tools', () => {
       ?.execute({ threadId: 'thread-2', text: 'hi' }, ctx);
     expect(result).toEqual({ error: 'threads_wake is not available in group threads: thread-2' });
   });
-
-  test('threads_inbox forwards the limit and defaults to 20', async () => {
+  test('threads inbox forwards the limit and defaults to 20', async () => {
     const port = new FakeThreads();
     port.queueItems = [
       {
@@ -239,30 +234,34 @@ describe('threads pack tools', () => {
         queuedAt: '2026-01-01T00:00:00.000Z',
       },
     ];
-    const byName = toolMap(port);
-    const listed = await byName.get('threads_inbox')?.execute({ threadId: 'thread-2' }, ctx);
+    const read = toolMap(port).get('threads');
+    const listed = await read?.execute({ action: 'inbox', threadId: 'thread-2' }, ctx);
     expect(port.queueCalls).toEqual([{ threadId: 'thread-2', limit: 20 }]);
     expect(listed).toMatchObject([{ itemId: 'item-1' }]);
-    await byName.get('threads_inbox')?.execute({ threadId: 'thread-2', limit: 5 }, ctx);
+    await read?.execute({ action: 'inbox', threadId: 'thread-2', limit: 5 }, ctx);
     expect(port.queueCalls[1]).toEqual({ threadId: 'thread-2', limit: 5 });
   });
-
-  test('threads_create, threads_update and threads_delete forward their input', async () => {
+  test('threads_manage create, update and delete forward their input', async () => {
     const port = new FakeThreads();
-    const byName = toolMap(port);
-    const created = await byName
-      .get('threads_create')
-      ?.execute({ title: 'sync', kind: 'group', agentIds: ['agent-1', 'agent-2'] }, ctx);
+    const manage = toolMap(port).get('threads_manage');
+    const created = await manage?.execute(
+      { action: 'create', title: 'sync', kind: 'group', agentIds: ['agent-1', 'agent-2'] },
+      ctx,
+    );
     expect(created).toMatchObject({ id: 'thread-9' });
     expect(port.createCalls).toEqual([
       { title: 'sync', kind: 'group', agentIds: ['agent-1', 'agent-2'] },
     ]);
-    await byName
-      .get('threads_update')
-      ?.execute(
-        { threadId: 'thread-9', title: 'renamed', issueId: null, policy: { mentionGating: false } },
-        ctx,
-      );
+    await manage?.execute(
+      {
+        action: 'update',
+        threadId: 'thread-9',
+        title: 'renamed',
+        issueId: null,
+        policy: { mentionGating: false },
+      },
+      ctx,
+    );
     expect(port.updateCalls).toEqual([
       {
         threadId: 'thread-9',
@@ -273,10 +272,9 @@ describe('threads pack tools', () => {
         },
       },
     ]);
-    await byName.get('threads_delete')?.execute({ threadId: 'thread-9' }, ctx);
+    await manage?.execute({ action: 'delete', threadId: 'thread-9' }, ctx);
     expect(port.removeCalls).toEqual(['thread-9']);
   });
-
   test('wake and inbox degrade on hosts without the port members', async () => {
     const bare: ThreadsPort = {
       list: () => Promise.resolve([]),
@@ -288,12 +286,13 @@ describe('threads pack tools', () => {
     expect(
       await byName.get('threads_wake')?.execute({ threadId: 'thread-2', text: 'hi' }, ctx),
     ).toEqual({ error: 'threads_wake is unavailable: thread wake is not wired on this host' });
-    expect(await byName.get('threads_inbox')?.execute({ threadId: 'thread-2' }, ctx)).toEqual({
-      error: 'threads_inbox is unavailable: thread queue is not wired on this host',
+    expect(
+      await byName.get('threads')?.execute({ action: 'inbox', threadId: 'thread-2' }, ctx),
+    ).toMatchObject({
+      error: 'threads action "inbox" is unavailable: thread queue is not wired on this host',
     });
   });
-
-  test('threads_list paginates and preserves currentThreadId when the current thread is off-page', async () => {
+  test('threads list paginates and preserves currentThreadId when the current thread is off-page', async () => {
     const port = new FakeThreads();
     const base = port.listRows[0] as ThreadSummary;
     port.listRows = [
@@ -301,26 +300,28 @@ describe('threads pack tools', () => {
       { ...base, id: 'thread-2', title: 'second' },
       { ...base, id: 'thread-3', title: 'third' },
     ];
-    const list = toolMap(port).get('threads_list');
-    const page = (await list?.execute({ limit: 1, offset: 1 }, ctx)) as ThreadsListOut;
+    const read = toolMap(port).get('threads');
+    const page = (await read?.execute(
+      { action: 'list', limit: 1, offset: 1 },
+      ctx,
+    )) as ThreadsListOut;
     expect(page.threads.map((row) => row.id)).toEqual(['thread-2']);
     expect(page.threads[0]?.current).toBe(false);
     expect(page).toMatchObject({ count: 1, total: 3, offset: 1, limit: 1, nextOffset: 2 });
     expect(page.currentThreadId).toBe('thread-1');
     expect(page.currentThreadInPage).toBe(false);
-    const first = (await list?.execute({ limit: 1 }, ctx)) as ThreadsListOut;
+    const first = (await read?.execute({ action: 'list', limit: 1 }, ctx)) as ThreadsListOut;
     expect(first.threads[0]?.current).toBe(true);
     expect(first.currentThreadId).toBe('thread-1');
     expect(first.currentThreadInPage).toBeUndefined();
-    const defaults = (await list?.execute({}, ctx)) as ThreadsListOut;
+    const defaults = (await read?.execute({ action: 'list' }, ctx)) as ThreadsListOut;
     expect(defaults).toMatchObject({ count: 3, total: 3, offset: 0, limit: 50 });
     expect(defaults.nextOffset).toBeUndefined();
   });
-
-  test('threads_list compact omits members and returns memberCount', async () => {
+  test('threads list compact omits members and returns memberCount', async () => {
     const out = (await toolMap(new FakeThreads())
-      .get('threads_list')
-      ?.execute({ compact: true }, ctx)) as ThreadsListOut;
+      .get('threads')
+      ?.execute({ action: 'list', compact: true }, ctx)) as ThreadsListOut;
     expect(out.threads[0]).toEqual({
       id: 'thread-1',
       title: 'current',
@@ -332,16 +333,18 @@ describe('threads pack tools', () => {
     });
   });
 
-  test('threads_list schema accepts pagination/compact and rejects unknown or invalid params', () => {
-    const list = toolMap(new FakeThreads()).get('threads_list');
+  test('threads list schema accepts pagination/compact and rejects unknown or invalid params', () => {
+    const list = toolMap(new FakeThreads()).get('threads');
     if (!list) {
-      throw new Error('threads_list missing');
+      throw new Error('threads missing');
     }
-    expect(validateToolInput(list.input, { compact: true, limit: 10, offset: 0 }).ok).toBe(true);
-    expect(validateToolInput(list.input, { unknown: true }).ok).toBe(false);
-    expect(validateToolInput(list.input, { compact: 'yes' }).ok).toBe(false);
-    expect(validateToolInput(list.input, { limit: 0 }).ok).toBe(false);
-    expect(validateToolInput(list.input, { limit: 201 }).ok).toBe(false);
-    expect(validateToolInput(list.input, { offset: -1 }).ok).toBe(false);
+    expect(
+      validateToolInput(list.input, { action: 'list', compact: true, limit: 10, offset: 0 }).ok,
+    ).toBe(true);
+    expect(validateToolInput(list.input, { action: 'list', unknown: true }).ok).toBe(false);
+    expect(validateToolInput(list.input, { action: 'list', compact: 'yes' }).ok).toBe(false);
+    expect(validateToolInput(list.input, { action: 'list', limit: 0 }).ok).toBe(false);
+    expect(validateToolInput(list.input, { action: 'list', limit: 201 }).ok).toBe(false);
+    expect(validateToolInput(list.input, { action: 'list', offset: -1 }).ok).toBe(false);
   });
 });

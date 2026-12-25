@@ -699,6 +699,16 @@ export type { SkillDocument, SkillOriginTag, SkillSummary } from './src/domain/s
 export type { CommitKind, Cursor, CursorPhase, Event, Snapshot } from './src/domain/snapshot.ts';
 export { RUNTIME_VERSION } from './src/domain/snapshot.ts';
 export {
+  isToolActionPermissionKey,
+  parseToolActionPermissionKey,
+  TOOL_ACTION_FIELD,
+  TOOL_ACTION_PERMISSION_PREFIX,
+  toolActionNames,
+  toolActionOf,
+  toolActionPermissionKey,
+  toolActionSchemaIsDynamic,
+} from './src/domain/tool-actions.ts';
+export {
   CC_TOOL_ALIASES,
   canonicalToolNames,
   mcpToolPrefix,
@@ -793,8 +803,6 @@ export type {
   ResolvedSshTarget,
   SshTargetResolver,
 } from './src/packs/shell/terminal-targets.ts';
-export type { SignalsCapabilityPorts } from './src/packs/signals/index.ts';
-export { signalsCapability } from './src/packs/signals/index.ts';
 export { skillsCapability } from './src/packs/skills/index.ts';
 export type { SourcesCapabilityPorts } from './src/packs/sources/index.ts';
 export { sourcesCapability } from './src/packs/sources/index.ts';

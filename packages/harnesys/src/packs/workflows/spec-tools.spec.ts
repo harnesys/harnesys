@@ -17,8 +17,8 @@ import {
   workflowVersion,
 } from './tools-test-fixtures.ts';
 
-describe('workflow_get projection and workflow_update specPatch', () => {
-  test('workflow_get projects large specs via summary/nodeIds or auto-projection', async () => {
+describe('workflow_def get projection and update specPatch', () => {
+  test('workflow_def action get projects large specs via summary/nodeIds or auto-projection', async () => {
     const port = new FakePort();
     const spec = validSpec();
     const definition = workflowDefinition({
@@ -29,9 +29,12 @@ describe('workflow_get projection and workflow_update specPatch', () => {
       port.calls.push({ method: 'getWorkflow', args: [SCOPE, WORKFLOW_ID] });
       return { definition } as never;
     };
-    const tool = toolOf(port, 'workflow_get');
+    const tool = toolOf(port, 'workflow_def');
 
-    const summary = (await tool.execute({ workflowId: WORKFLOW_ID, summary: true }, ctx)) as {
+    const summary = (await tool.execute(
+      { action: 'get', workflowId: WORKFLOW_ID, summary: true },
+      ctx,
+    )) as {
       definition: { draft?: { spec?: unknown } };
       specSummary: { nodeCount: number; nodes: Array<{ id: string }> };
     };
@@ -39,7 +42,10 @@ describe('workflow_get projection and workflow_update specPatch', () => {
     expect(summary.specSummary.nodeCount).toBe(3);
     expect(summary.specSummary.nodes.map((node) => node.id)).toEqual(['start', 'work', 'done']);
 
-    const projected = (await tool.execute({ workflowId: WORKFLOW_ID, nodeIds: ['work'] }, ctx)) as {
+    const projected = (await tool.execute(
+      { action: 'get', workflowId: WORKFLOW_ID, nodeIds: ['work'] },
+      ctx,
+    )) as {
       definition: {
         draft?: { spec: { graph: { nodes: Array<{ id: string }>; edges: unknown[] } } };
       };
@@ -54,7 +60,7 @@ describe('workflow_get projection and workflow_update specPatch', () => {
     });
 
     const combined = (await tool.execute(
-      { workflowId: WORKFLOW_ID, summary: true, nodeIds: ['work'] },
+      { action: 'get', workflowId: WORKFLOW_ID, summary: true, nodeIds: ['work'] },
       ctx,
     )) as { code: string };
     expect(combined.code).toBe('workflow_input_invalid');
@@ -73,7 +79,7 @@ describe('workflow_get projection and workflow_update specPatch', () => {
           activeVersion: workflowVersion({ spec: bigSpec }),
         }),
       }) as never;
-    const auto = (await tool.execute({ workflowId: WORKFLOW_ID }, ctx)) as {
+    const auto = (await tool.execute({ action: 'get', workflowId: WORKFLOW_ID }, ctx)) as {
       autoProjected: boolean;
       originalChars: number;
       specSummary: { nodeCount: number };
@@ -87,7 +93,7 @@ describe('workflow_get projection and workflow_update specPatch', () => {
     expect(auto.definition.draft?.spec).toBeUndefined();
   });
 
-  test('workflow_update applies specPatch to the current draft before validation', async () => {
+  test('workflow_def action update applies specPatch to the current draft before validation', async () => {
     const port = new FakePort();
     const draftSpec = validSpec();
     draftSpec.meta.description = 'old';
@@ -98,9 +104,10 @@ describe('workflow_get projection and workflow_update specPatch', () => {
           activeVersion: workflowVersion({ spec: draftSpec }),
         }),
       }) as never;
-    const tool = toolOf(port, 'workflow_update');
+    const tool = toolOf(port, 'workflow_def');
     const updated = (await tool.execute(
       {
+        action: 'update',
         workflowId: WORKFLOW_ID,
         specPatch: [{ op: 'replace', path: '/meta/description', value: 'new description' }],
       },
@@ -115,6 +122,7 @@ describe('workflow_get projection and workflow_update specPatch', () => {
     expect(draftSpec.meta.description).toBe('old');
     const added = (await tool.execute(
       {
+        action: 'update',
         workflowId: WORKFLOW_ID,
         specPatch: [{ op: 'replace', path: '/meta/icon', value: 'audit' }],
       },
@@ -124,6 +132,7 @@ describe('workflow_get projection and workflow_update specPatch', () => {
 
     const both = (await tool.execute(
       {
+        action: 'update',
         workflowId: WORKFLOW_ID,
         spec: validSpec(),
         specPatch: [{ op: 'replace', path: '/meta/description', value: 'x' }],
@@ -135,6 +144,7 @@ describe('workflow_get projection and workflow_update specPatch', () => {
     const before = port.calls.filter((call) => call.method === 'updateWorkflow').length;
     const badPatch = (await tool.execute(
       {
+        action: 'update',
         workflowId: WORKFLOW_ID,
         specPatch: [{ op: 'replace', path: '/graph/nodes/999/prompt', value: 'x' }],
       },
@@ -146,6 +156,7 @@ describe('workflow_get projection and workflow_update specPatch', () => {
 
     const invalidAfterPatch = (await tool.execute(
       {
+        action: 'update',
         workflowId: WORKFLOW_ID,
         specPatch: [{ op: 'replace', path: '/meta/name', value: '' }],
       },
@@ -154,11 +165,15 @@ describe('workflow_get projection and workflow_update specPatch', () => {
     expect(invalidAfterPatch.code).toBe('workflow_validation_failed');
   });
 
-  test('workflow_status include accepts failedSteps projection', () => {
+  test('workflow_run_admin status include accepts failedSteps projection', () => {
     const tools = toolsOf(new FakePort());
-    const status = tools.find((entry) => entry.name === 'workflow_status');
-    expect(validateToolInput(status?.input, { runId: RUN_ID, include: ['failedSteps'] }).ok).toBe(
-      true,
-    );
+    const admin = tools.find((entry) => entry.name === 'workflow_run_admin');
+    expect(
+      validateToolInput(admin?.input, {
+        action: 'status',
+        runId: RUN_ID,
+        include: ['failedSteps'],
+      }).ok,
+    ).toBe(true);
   });
 });

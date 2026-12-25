@@ -1,4 +1,5 @@
 export { isDriver } from './src/adapters/models/binding.ts';
+export { DEFAULT_PERMISSIONS } from './src/constants.ts';
 export type {
   AgentContextSettings,
   AgentGenerationSettings,
@@ -91,6 +92,16 @@ export type { PlanItemStatus, PlanStatus, SubagentRole } from './src/domain/plan
 export { PLAN_ITEM_STATUSES, PLAN_STATUSES, SUBAGENT_ROLES } from './src/domain/plan.ts';
 export type { PermissionMode } from './src/domain/schedule.ts';
 export { PERMISSION_MODES } from './src/domain/schedule.ts';
+export {
+  isToolActionPermissionKey,
+  parseToolActionPermissionKey,
+  TOOL_ACTION_FIELD,
+  TOOL_ACTION_PERMISSION_PREFIX,
+  toolActionNames,
+  toolActionOf,
+  toolActionPermissionKey,
+  toolActionSchemaIsDynamic,
+} from './src/domain/tool-actions.ts';
 export {
   DEFAULT_TOOL_OUTPUT_HEAD_CHARS,
   DEFAULT_TOOL_OUTPUT_MAX_CHARS,

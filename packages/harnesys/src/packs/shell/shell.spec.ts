@@ -70,6 +70,12 @@ describe('self-sufficient shell job control', () => {
     };
     expect(killed.ok).toBe(true);
     expect(killed.status).toBe('killed');
+    const killedAgain = (await owner.execute({ job_id: started.jobId, action: 'kill' }, ctx())) as {
+      ok: boolean;
+      status: string;
+    };
+    expect(killedAgain.ok).toBe(false);
+    expect(killedAgain.status).toBe('killed');
   });
 
   test('large blocking output is a clipped preview that names the full output file', async () => {
@@ -119,6 +125,14 @@ describe('self-sufficient shell job control', () => {
     await expect(definition.execute({ action: 'kill' }, ctx())).rejects.toThrow(
       'action requires job_id',
     );
+    await expect(
+      definition.execute({ job_id: 'x', action: 'paused' as never }, ctx()),
+    ).rejects.toThrow('unknown shell job action: paused; valid actions: kill, write');
+    const badTarget = (await definition.execute(
+      { command: 'true', target: { kind: 'ssh' } as never },
+      ctx(),
+    )) as { jobId: string; error?: string };
+    expect(badTarget).toEqual({ jobId: '', error: 'ssh target requires host' });
     const started = (await definition.execute(
       { command: 'read line; echo got:$line', open_in_terminal: true, run_in_background: true },
       ctx(),
@@ -129,6 +143,12 @@ describe('self-sufficient shell job control', () => {
       ctx(),
     )) as { ok: boolean };
     expect(wrote.ok).toBe(true);
+    const noData = (await definition.execute(
+      { job_id: started.jobId ?? '', action: 'write' },
+      ctx(),
+    )) as { ok: boolean; error?: string };
+    expect(noData.ok).toBe(false);
+    expect(noData.error).toBe('action "write" requires data');
     registry.kill(started.jobId ?? '');
   });
 

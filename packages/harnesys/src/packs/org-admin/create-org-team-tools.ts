@@ -1,32 +1,25 @@
-import { TeamBootstrapToolBodySchema } from '@harnesys/contracts';
-import { z } from 'zod';
-import type { JsonSchema } from '../../domain/json-schema.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type CreateOrgAdminToolsParams, ORG_ADMIN_GROUP, ROOT_TRUST, runGuard } from './shared.ts';
 import {
-  type CreateOrgAdminToolsParams,
-  issuesOf,
-  ORG_ADMIN_GROUP,
-  ROOT_TRUST,
-  runGuard,
-} from './shared.ts';
-
-const INPUT_SCHEMA = z.toJSONSchema(TeamBootstrapToolBodySchema, { io: 'input' }) as JsonSchema;
+  COMPACT_TEAM_BOOTSTRAP_INPUT_SCHEMA,
+  parseTeamBootstrapInput,
+} from './team-bootstrap-input.ts';
 
 export function createOrgTeamTools(deps: CreateOrgAdminToolsParams): ToolDefinition[] {
   return [
     tool('org_team_bootstrap', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Bootstrap a whole org team in one idempotent call: up to 20 units and 20 agents, one board, up to 10 unit-scoped escalation policies. Units are created parent-first. Agents take a presetId or explicit name/role/instructions. Board rule assign_role and assign_agent roleKey values reference agent keys from this call. Policies are unit-scoped only; org policies are refused (create those separately). Same idempotencyKey (8-128 characters) = replay of the stored result, no duplicate writes. Duplicate or unknown unit, agent or policy keys, unknown parents, owners, sources or presets are refused before any write; one transaction, so a failure leaves nothing behind. It does not send approvals, invitations or credentials, and does not install integrations. Returns units, agents with actorId, board, policies, warnings, teamName, mode applied|replayed.`,
+      description: `${ROOT_TRUST} Bootstrap an org team in one idempotent transaction: up to 20 units, 20 agents, one board (2-20 statuses, 50 rules) and 10 escalation policies (unit-scoped only; org policies refused). Units are created parent-first. Agents take presetId or name/role/instructions; rule assign_role/assign_agent roleKeys reference agent keys. Same idempotencyKey (8-128 characters) replays the stored result without duplicate writes; duplicate/unknown keys, parents, owners, sources or presets fail before any write, leaving nothing behind. It does not send approvals, invitations or credentials or install integrations. Returns units, agents with actorId, board, policies, warnings, teamName, mode applied|replayed. Shapes and recipe: load_skill org-admin (references/team-bootstrap.md).`,
       operations: ['write'],
       sideEffect: 'write',
-      input: INPUT_SCHEMA,
+      input: COMPACT_TEAM_BOOTSTRAP_INPUT_SCHEMA,
       execute: async (raw) =>
         runGuard(async () => {
-          const parsed = TeamBootstrapToolBodySchema.safeParse(raw ?? {});
-          if (!parsed.success) {
-            return { error: issuesOf(parsed.error) };
+          const parsed = parseTeamBootstrapInput(raw);
+          if (!parsed.ok) {
+            return { error: parsed.error };
           }
-          return await deps.admin.teamBootstrap(deps.resolveScope(), parsed.data);
+          return await deps.admin.teamBootstrap(deps.resolveScope(), parsed.body);
         }),
     }),
   ];

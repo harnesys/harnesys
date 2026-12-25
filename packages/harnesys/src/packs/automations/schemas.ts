@@ -12,14 +12,14 @@ export interface AutomationToolsDeps {
 }
 
 export const TARGET_AGENT_RULE =
-  'The result delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation_fires/threads_tail calls to verify the fire, and warning appears whenever a fire does not run you in this chat — read them. A foreign or deleted wake thread is a setup gap, not a lost fire: retarget it to an existing thread or notify.';
+  'The result delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation_logs action "fires"/threads action "tail" calls to verify the fire, and warning appears whenever a fire does not run you in this chat — read them. A foreign or deleted wake thread is a setup gap, not a lost fire: retarget it to an existing thread or notify.';
 
 export const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',
   description:
     'Pre/post scripts with an optional gate (pre, post, agent?: always|conditional|never, escalate). script = { command, args?, shell?: bash|zsh|sh|powershell, timeoutS?: 1..600 before an agent run and for post (default 30), 1..3600 for a scripts-only job, env? }. Gate (pre.gate, escalate.gate) is one arm: ' +
     GATE_ARMS_SHAPE +
-    '. pre runs before the fire limits and can suppress the run (exit 2, unmatched gate, or failed command under skip-run). post runs after a terminal run status. agent=never: pre is the whole job, no agent run (post still runs on the script result); agent=conditional: agent run only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). A non-always pre script runs detached: the fire returns outcome script-running at once and automation_script_runs shows the running row plus the final status/output. acknowledged is set to true automatically.',
+    '. pre runs before the fire limits and can suppress the run (exit 2, unmatched gate, or failed command under skip-run). post runs after a terminal run status. agent=never: pre is the whole job, no agent run (post still runs on the script result); agent=conditional: agent run only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). A non-always pre script runs detached: the fire returns outcome script-running at once and automation_logs action "script_runs" shows the running row plus the final status/output. acknowledged is set to true automatically.',
   properties: {
     acknowledged: { type: 'boolean' },
     pre: {
@@ -139,13 +139,13 @@ const CREATE_INPUT_PROPERTIES: Record<string, JsonSchema> = {
   config: {
     type: 'object',
     description:
-      'Kind config validated against its configFields (automation_kind_list); for a platform subscription { events, filters? } with names from automation_events',
+      'Kind config validated against its configFields (automation_kind_list); for a platform subscription { events, filters? } with names from automation_logs action "events"',
   },
   instructions: { type: 'string' },
   threadId: {
     type: 'string',
     description:
-      'Wakes this thread; required for targetKind "existing" (threads_list shows ids) and rejected by current/new/script/notify',
+      'Wakes this thread; required for targetKind "existing" (threads action "list" shows ids) and rejected by current/new/script/notify',
   },
   agentId: {
     type: 'string',
@@ -162,7 +162,7 @@ const CREATE_INPUT_PROPERTIES: Record<string, JsonSchema> = {
   once: {
     type: 'boolean',
     description:
-      'One-shot: after the first accepted fire the instance archives itself (enabled=false, archivedAt set) instead of firing again; suppressed fires (dedup, limits, disabled) do not consume it. Restore it with automation_unarchive and set once=false to make it recurring.',
+      'One-shot: after the first accepted fire the instance archives itself (enabled=false, archivedAt set) instead of firing again; suppressed fires (dedup, limits, disabled) do not consume it. Restore it with automation_lifecycle action "unarchive" and set once=false to make it recurring.',
   },
   clientKey: {
     type: 'string',

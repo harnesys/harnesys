@@ -32,8 +32,6 @@ export type { OrgAdminCapabilityPorts } from './org-admin/index.ts';
 export { orgAdminCapability } from './org-admin/index.ts';
 export type { PlanCapabilityPorts } from './plan/index.ts';
 export { planCapability } from './plan/index.ts';
-export type { SignalsCapabilityPorts } from './signals/index.ts';
-export { signalsCapability } from './signals/index.ts';
 export type { SourcesCapabilityPorts } from './sources/index.ts';
 export { sourcesCapability } from './sources/index.ts';
 export type { ThreadsCapabilityPorts } from './threads/index.ts';

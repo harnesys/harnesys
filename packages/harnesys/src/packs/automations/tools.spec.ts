@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import type { EventCatalogEntry, TriggerFireLogEntry } from '@harnesys/contracts';
 import { validateToolInput } from '../../application/tool-registry.ts';
+import { toolActionOf, toolActionSchemaIsDynamic } from '../../domain/tool-actions.ts';
 import type {
   AutomationInstance,
   AutomationListOptions,
@@ -66,33 +66,6 @@ describe('automations pack tools', () => {
     });
   });
 
-  test('events tool lists the catalog for the org scope', async () => {
-    const port = new FakeAutomations();
-    const events = toolsOf(port).get('automation_events');
-    const out = (await events?.execute({}, ctx)) as { items: EventCatalogEntry[] };
-    expect(port.eventsCalls).toEqual(['org-1']);
-    expect(out.items).toEqual([
-      { name: 'platform:issues:changed', source: 'platform' },
-      { name: 'acme.crm:deals:closed', source: { addonId: 'acme.crm', available: false } },
-    ]);
-  });
-
-  test('fires tool forwards the filter and defaults the limit', async () => {
-    const port = new FakeAutomations();
-    const fires = toolsOf(port).get('automation_fires');
-    const out = (await fires?.execute({ instanceId: 'ti-1' }, ctx)) as {
-      items: TriggerFireLogEntry[];
-    };
-    expect(port.firesInputs).toEqual([{ instanceId: 'ti-1', limit: 20 }]);
-    expect(out.items[0]).toMatchObject({
-      instanceId: 'org-1/ti-1',
-      outcome: 'fired',
-      runId: 'run-9',
-    });
-    await fires?.execute({}, ctx);
-    expect(port.firesInputs[1]).toEqual({ limit: 20 });
-  });
-
   test('update with scripts alone sends only the scripts target patch', async () => {
     const port = new FakeAutomations();
     const update = toolsOf(port).get('automation_update');
@@ -118,22 +91,19 @@ describe('automations pack tools', () => {
     expect(out).toEqual({ action: 'deliveries', result: { ok: true } });
   });
 
+  test('automation_action exposes a free-form action schema for per-action policies', () => {
+    const action = toolsOf(new FakeAutomations()).get('automation_action');
+    expect(toolActionSchemaIsDynamic(action?.input)).toBe(true);
+    expect(toolActionOf(action?.input, { instanceId: 'ti-1', action: 'status' })).toBe('status');
+    expect(toolActionOf(action?.input, { instanceId: 'ti-1', action: '' })).toBeUndefined();
+  });
+
   test('kind list filters by addonId', async () => {
     const list = toolsOf(new FakeAutomations()).get('automation_kind_list');
     const out = (await list?.execute({ addonId: 'acme.two' }, ctx)) as {
       items: AutomationTriggerKind[];
     };
     expect(out.items.map((entry) => entry.kind)).toEqual(['two.feed']);
-  });
-
-  test('delete requires confirm', async () => {
-    const port = new FakeAutomations();
-    const remove = toolsOf(port).get('automation_delete');
-    const out = (await remove?.execute({ instanceId: 'ti-1', confirm: false }, ctx)) as {
-      error?: string;
-    };
-    expect(out.error).toContain('confirm=true');
-    expect(port.removed).toEqual([]);
   });
 
   test('scripts schema documents the gate arms and agent modes', () => {

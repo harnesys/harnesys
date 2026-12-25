@@ -64,8 +64,8 @@ function forbiddenToolFailure(
       return {
         error:
           `tool "${tool}" is forbidden for subagents (nesting ban): the entire agents pack/group ` +
-          '(agents_*, modes_*, mode_presets_*, tools_catalog, agent_change_*) is unavailable to delegates; ' +
-          'the parent manages the roster and reads the child toolUse via agents_list/agents_status',
+          '(agents_*, modes, modes_list, mode_presets, tools_catalog, agent_change_*) is unavailable to delegates; ' +
+          'the parent manages the roster and reads the child toolUse via agents_list/agents_run action "status"',
       };
     }
   }

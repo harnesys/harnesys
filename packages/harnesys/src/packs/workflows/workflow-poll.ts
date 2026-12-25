@@ -5,8 +5,7 @@ import {
 } from '@harnesys/contracts';
 import { withPollObservations } from '../../domain/poll-guard.ts';
 
-export const WORKFLOW_STATUS_TOOL = 'workflow_status';
-export const WORKFLOW_EVENTS_TOOL = 'workflow_events';
+export const WORKFLOW_RUN_ADMIN_TOOL = 'workflow_run_admin';
 
 interface WorkflowPollState {
   run: {
@@ -60,7 +59,7 @@ function workflowStateOf(result: WorkflowPollState): string {
 }
 
 export function workflowStatusPollMessage(runId: string, status: WorkflowRunStatus): string {
-  return `poll_loop_denied: workflow run ${runId} is still ${status} and no observable state changed since the last check. Do not poll workflow_status — continue independent work or end your turn; the workflow settle report wakes you when the run finishes.`;
+  return `poll_loop_denied: workflow run ${runId} is still ${status} and no observable state changed since the last check. Do not poll workflow_run_admin action "status" — continue independent work or end your turn; the workflow settle report wakes you when the run finishes.`;
 }
 
 export function withWorkflowStatusPoll<T extends object>(
@@ -93,7 +92,7 @@ function eventsStateOf(result: WorkflowEventsPollResult): string {
 }
 
 export function workflowEventsPollMessage(runId: string, fromSeq: number): string {
-  return `poll_loop_denied: workflow_events for run ${runId} from seq ${fromSeq} returned the same journal page as the previous check. Do not poll workflow_events — read workflow_status for the current snapshot, continue independent work, or end your turn; the workflow settle report wakes you when the run finishes.`;
+  return `poll_loop_denied: workflow_run_admin action "events" for run ${runId} from seq ${fromSeq} returned the same journal page as the previous check. Do not poll workflow_run_admin action "events" — read workflow_run_admin action "status" for the current snapshot, continue independent work, or end your turn; the workflow settle report wakes you when the run finishes.`;
 }
 
 export function withWorkflowEventsPoll<T extends WorkflowEventsPollResult>(

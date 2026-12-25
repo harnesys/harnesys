@@ -34,32 +34,11 @@ export const VERSION_ID = '33333333-3333-4333-8333-333333333333';
 export const RUN_ID = '44444444-4444-4444-8444-444444444444';
 
 export const EXPECTED_TOOLS = [
-  'workflow_list',
-  'workflow_get',
-  'workflow_create',
-  'workflow_update',
-  'workflow_validate',
-  'workflow_publish',
-  'workflow_archive',
+  'workflow_def',
   'workflow_run',
-  'workflow_status',
-  'workflow_events',
-  'workflow_control',
-  'workflow_step_retry',
-  'workflow_templates_list',
-  'workflow_template_instantiate',
-  'workflow_export',
-  'workflow_import',
+  'workflow_run_admin',
+  'workflow_template',
 ];
-
-export const READ_TOOLS = new Set([
-  'workflow_list',
-  'workflow_get',
-  'workflow_status',
-  'workflow_events',
-  'workflow_templates_list',
-  'workflow_export',
-]);
 
 export function validSpec(): WorkflowSpec {
   return {

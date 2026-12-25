@@ -171,7 +171,7 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
       {
         name: 'shell',
         description:
-          'Run a shell command locally, over SSH or in a container; stream full output to a plain-text log, auto-background on timeout, and stop or feed stdin of background jobs by id.',
+          'Run a shell command locally, over SSH or in a container; stream full output to a plain-text log, auto-background on timeout, and stop or feed stdin of background jobs by id. Details: harnesys-system skill, references/shell.md.',
       },
       {
         name: 'shell_check',

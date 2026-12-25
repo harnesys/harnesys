@@ -533,13 +533,13 @@ describe('boundaries tool reasons', () => {
 
   test('a mode cannot hide modes_list, and its refusal names the binding layer', () => {
     const modeSet = resolveCapabilitySet(defWith({ agents: true, core: true }), {
-      ...universe({ id: 'scoped', tools: ['modes_switch'], disabledTools: ['modes_list'] }),
-      registrations: [packOf('agents', ['modes_list', 'modes_switch', 'modes_create'])],
+      ...universe({ id: 'scoped', tools: ['modes'], disabledTools: ['modes_list'] }),
+      registrations: [packOf('agents', ['modes_list', 'modes', 'workspace_switch'])],
       modeSource: 'thread',
     });
     expect(modeSet.registry.has('modes_list')).toBe(true);
-    expect(modeSet.registry.has('modes_switch')).toBe(true);
-    expect(modeSet.registry.has('modes_create')).toBe(false);
+    expect(modeSet.registry.has('modes')).toBe(true);
+    expect(modeSet.registry.has('workspace_switch')).toBe(false);
     expect(modeSet.boundaries.toolReasons?.has('modes_list')).toBe(false);
     expect(modeSet.boundaries.modeSource).toBe('thread');
 
@@ -549,21 +549,21 @@ describe('boundaries tool reasons', () => {
     const listing = load.execute({ exposure: 'none' }, {} as ToolContext) as {
       tools: Array<{ name: string; reason?: string }>;
     };
-    const hidden = listing.tools.find((row) => row.name === 'modes_create');
+    const hidden = listing.tools.find((row) => row.name === 'workspace_switch');
     expect(hidden?.reason).toContain('this thread binds the mode');
-    expect(hidden?.reason).toContain('modes_switch');
+    expect(hidden?.reason).toContain('modes action "switch"');
   });
 
   test('an agent-level allowlist still hides modes_list', () => {
     const allowlistSet = resolveCapabilitySet(
-      { ...defWith({ agents: true, core: true }), tools: ['modes_switch'] },
+      { ...defWith({ agents: true, core: true }), tools: ['modes'] },
       {
         ...universe(undefined),
-        registrations: [packOf('agents', ['modes_list', 'modes_switch'])],
+        registrations: [packOf('agents', ['modes_list', 'modes'])],
       },
     );
     expect(allowlistSet.registry.has('modes_list')).toBe(false);
-    expect(allowlistSet.registry.has('modes_switch')).toBe(true);
+    expect(allowlistSet.registry.has('modes')).toBe(true);
     expect(allowlistSet.boundaries.toolReasons?.get('modes_list')).toBe('agent tools allowlist');
   });
 });

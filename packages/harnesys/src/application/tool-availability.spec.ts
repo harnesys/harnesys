@@ -12,9 +12,9 @@ import {
 } from './tool-availability.ts';
 
 const MODE_TEXT =
-  'excluded by mode "scoped": switch this thread with modes_switch (owner approval) or change your stored default with agent_change_set — the new toolset applies from the next run';
+  'excluded by mode "scoped": switch this thread with modes action "switch" (owner approval) or change your stored default with agent_change_set — the new toolset applies from the next run';
 const MODE_THREAD_TEXT =
-  'excluded by mode "scoped": this thread binds the mode; switch it with modes_switch (owner approval) — the new toolset applies from the next run';
+  'excluded by mode "scoped": this thread binds the mode; switch it with modes action "switch" (owner approval) — the new toolset applies from the next run';
 const MODE_DEFAULT_TEXT =
   'excluded by mode "scoped": it is your stored default; change it with agent_change_set — the new toolset applies from the next run';
 const MODE_RUN_TEXT =
@@ -64,7 +64,7 @@ describe('toolUnavailableReason', () => {
       MODE_TEXT,
     );
     expect(toolUnavailableReason('send', 'owner-disabled', 'mode:build')).toBe(
-      'excluded by mode "build": switch this thread with modes_switch (owner approval) or change your stored default with agent_change_set — the new toolset applies from the next run',
+      'excluded by mode "build": switch this thread with modes action "switch" (owner approval) or change your stored default with agent_change_set — the new toolset applies from the next run',
     );
   });
 

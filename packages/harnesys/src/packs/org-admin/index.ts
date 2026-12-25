@@ -12,34 +12,23 @@ export interface OrgAdminCapabilityPorts {
 }
 
 const TOOLS = [
-  ['org_unit_create', 'Create a unit with optional parent and lead.'],
-  ['org_unit_update', 'Patch a unit name, kind, description, parent or lead.'],
-  ['org_unit_delete', 'Delete a leaf unit; requires confirm=true.'],
-  ['org_unit_member_add', 'Add an actor to a unit with role and primary flag.'],
-  ['org_unit_member_update', 'Change a unit member role or primary flag.'],
-  ['org_unit_member_remove', 'Remove one unit membership; lead removal runs deputy promotion.'],
-  ['org_unit_chain', 'Read the accountable or any reporting chain from a unit.'],
-  ['org_actor_primary_unit_set', 'Set or clear an actor primary unit.'],
-  ['org_member_list', 'List people with capabilities and derived role.'],
-  ['org_member_update', 'Replace a person role preset or capability set.'],
   [
-    'org_member_remove',
-    'Remove a person from the org; requires confirm=true, acknowledge=true on impact.',
+    'org_unit',
+    'Manage org units, memberships and primary units by action (create/update/delete/chain/member_add/member_update/member_remove/actor_primary_unit_set); delete requires confirm=true.',
+  ],
+  [
+    'org_member',
+    'Manage org people by action (list/update/remove); remove requires confirm=true and acknowledge=true on impact.',
   ],
   ['org_agent_owner_set', 'Set or clear an agent accountable owner.'],
   ['org_board_unit_set', 'Set or clear a board owning unit.'],
-  ['org_escalation_policy_list', 'List org and unit escalation policies.'],
-  ['org_escalation_policy_create', 'Create one escalation policy for an event and scope.'],
-  ['org_escalation_policy_update', 'Edit a policy name, enabled flag or steps.'],
-  ['org_escalation_policy_delete', 'Delete a policy; requires confirm=true.'],
   [
-    'org_escalation_policy_preview',
-    'Resolve policy step targets with status and reasons; optional issueId resolves subject-dependent steps.',
+    'org_escalation_policy',
+    'Manage org and unit escalation policies by action (list/create/update/delete/preview) and read the escalation audit trail (events); delete requires confirm=true.',
   ],
-  ['org_escalation_events', 'Read the escalation audit trail for one subject.'],
   [
     'org_team_bootstrap',
-    'Bootstrap units, agents, one board and unit-scoped escalation policies in one idempotent transaction.',
+    'Bootstrap units, agents, one board and unit-scoped escalation policies in one idempotent transaction; shapes in the org-admin skill team-bootstrap reference.',
   ],
 ] as const;
 

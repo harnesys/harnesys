@@ -122,10 +122,10 @@ describe('mode changes that need approval', () => {
       }),
     };
     const found = createAgentModeTools({ agents, resolveScope: () => scope }).find(
-      (tool) => tool.name === 'modes_update',
+      (tool) => tool.name === 'modes',
     );
     if (found === undefined) {
-      throw new Error('modes_update is not registered');
+      throw new Error('modes is not registered');
     }
     return found;
   }
@@ -134,7 +134,12 @@ describe('mode changes that need approval', () => {
     let thrown: unknown;
     try {
       await updateTool().execute(
-        { id: 'genie-issue', tools: ['issue_list', 'agents_spawn'], reason: 'delegate' },
+        {
+          action: 'update',
+          id: 'genie-issue',
+          tools: ['issue_list', 'agents_spawn'],
+          reason: 'delegate',
+        },
         ctx,
       );
     } catch (error) {
@@ -145,7 +150,48 @@ describe('mode changes that need approval', () => {
   });
 });
 
-describe('modes_switch', () => {
+describe('modes', () => {
+  test('rejects an unknown action with the valid action list', async () => {
+    const tool = createAgentModeTools({
+      agents: {
+        list: async () => [],
+        get: async () => null,
+        create: async () => {
+          throw new Error('not used');
+        },
+      },
+      resolveScope: () => scope,
+    }).find((candidate) => candidate.name === 'modes');
+    if (tool === undefined) {
+      throw new Error('modes is not registered');
+    }
+    const result = (await tool.execute({ action: 'bogus' }, ctx)) as { error?: string };
+    expect(result.error).toContain('unknown action: "bogus"');
+    expect(result.error).toContain('valid actions: create, update, delete, switch');
+  });
+
+  test('reports write side effect and no operations for every action', () => {
+    const tool = createAgentModeTools({
+      agents: {
+        list: async () => [],
+        get: async () => null,
+        create: async () => {
+          throw new Error('not used');
+        },
+      },
+      resolveScope: () => scope,
+    }).find((candidate) => candidate.name === 'modes');
+    if (tool === undefined) {
+      throw new Error('modes is not registered');
+    }
+    for (const action of ['create', 'update', 'delete', 'switch']) {
+      expect(tool.sideEffectFor?.({ action })).toBe('write');
+      expect(tool.operationsFor?.({ action })).toEqual([]);
+    }
+  });
+});
+
+describe('modes action switch', () => {
   const emptyDelta = {
     added: [],
     removed: [],
@@ -187,15 +233,19 @@ describe('modes_switch', () => {
       },
     };
     const found = createAgentModeTools({ agents, resolveScope: () => scope }).find(
-      (tool) => tool.name === 'modes_switch',
+      (tool) => tool.name === 'modes',
     );
     if (found === undefined) {
-      throw new Error('modes_switch is not registered');
+      throw new Error('modes is not registered');
     }
     let thrown: unknown;
     try {
       await found.execute(
-        { modeId: 'genie-ops', reason: 'need the issue tools of the wider mode' },
+        {
+          action: 'switch',
+          modeId: 'genie-ops',
+          reason: 'need the issue tools of the wider mode',
+        },
         { runId: 'run-1', threadId: 'thread-1' } as ToolContext,
       );
     } catch (error) {

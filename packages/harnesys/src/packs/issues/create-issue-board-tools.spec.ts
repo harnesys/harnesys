@@ -171,6 +171,21 @@ describe('board_rule_save preview', () => {
     expect(result.preview).toEqual(preview);
   });
 
+  test('preview rejects an invalid rule with a named field before calling the port', async () => {
+    const captured = { saved: [] as unknown[], previews: [] as unknown[] };
+    const result = (await execute(rulePortFake(captured), {
+      boardId: 'board-1',
+      issueId: 'issue-1',
+      preview: true,
+      trigger: { type: 'run_settled' },
+      actions: [{ type: 'set_status', statusKey: 'doing' }],
+    })) as { error: string };
+    expect(result.error).toContain('trigger.outcomes');
+    expect(result.error).toContain('settled outcomes');
+    expect(captured.saved).toHaveLength(0);
+    expect(captured.previews).toHaveLength(0);
+  });
+
   test('the description names the no-write preview and the preview parameter carries its fields', () => {
     const tools = createIssueRuleTools({ issues: {} as never, resolveScope: () => scope });
     const tool = toolOf(tools, 'board_rule_save');
@@ -214,19 +229,17 @@ describe('board status cap override schema', () => {
 describe('board run cap schema', () => {
   const metaTools = () => createIssueMetaTools({ issues: {} as never, resolveScope: () => scope });
 
-  test('board_create and board_update accept a positive-integer board-default cap', () => {
-    for (const name of ['board_create', 'board_update'] as const) {
-      const field = (
-        toolOf(metaTools(), name).input as {
-          properties: {
-            maxRunsPerStatus?: { type: string; minimum: number; description: string };
-          };
-        }
-      ).properties.maxRunsPerStatus;
-      expect(field?.type).toBe('integer');
-      expect(field?.minimum).toBe(1);
-      expect(field?.description).toContain('run cap');
-    }
+  test('board action tool accepts a positive-integer board-default cap', () => {
+    const field = (
+      toolOf(metaTools(), 'board').input as {
+        properties: {
+          maxRunsPerStatus?: { type: string; minimum: number; description: string };
+        };
+      }
+    ).properties.maxRunsPerStatus;
+    expect(field?.type).toBe('integer');
+    expect(field?.minimum).toBe(1);
+    expect(field?.description).toContain('run cap');
   });
 
   test('issue_board_list documents the server-computed cap surface and takes no cap input', () => {
@@ -259,13 +272,11 @@ describe('board concurrency limit schema', () => {
     ).properties.maxConcurrentRuns;
   }
 
-  test('board_create and board_update expose a nullable concurrency limit', () => {
-    for (const name of ['board_create', 'board_update'] as const) {
-      const field = concurrencyField(name, metaTools());
-      expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
-      expect(field?.oneOf).toContainEqual({ type: 'null' });
-      expect(field?.description).toContain('capacity');
-    }
+  test('board action tool exposes a nullable concurrency limit', () => {
+    const field = concurrencyField('board', metaTools());
+    expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
+    expect(field?.oneOf).toContainEqual({ type: 'null' });
+    expect(field?.description).toContain('capacity');
   });
 
   test('board_status exposes a nullable column concurrency limit', () => {

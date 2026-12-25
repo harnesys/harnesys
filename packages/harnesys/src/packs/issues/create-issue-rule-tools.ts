@@ -11,14 +11,11 @@ import {
   WORKFLOW_SETTLED_OUTCOMES,
 } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import type {
-  BoardRuleInput,
-  IssueBoardRecord,
-  IssueTrackerPort,
-} from '../../ports/issue-tracker.ts';
+import type { IssueBoardRecord, IssueTrackerPort } from '../../ports/issue-tracker.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { projectBoardFlow } from './board-flow.ts';
 import { BOARD_RULE_GUARDS_SCHEMA } from './board-rule-guards-schema.ts';
+import { type BoardRuleSaveInput, mergeRuleInput } from './board-rule-input-validation.ts';
 import { BOARD_RULE_SCRIPT_ACTION_PROPERTIES } from './board-rule-script-schema.ts';
 import { ISSUE_TYPES } from './create-issue-tools.ts';
 import { runGuard } from './run-guard.ts';
@@ -26,13 +23,6 @@ import { runGuard } from './run-guard.ts';
 export interface CreateIssueRuleToolsParams {
   issues: IssueTrackerPort;
   resolveScope: () => CapabilityScope;
-}
-
-interface BoardRuleSaveInput extends Partial<BoardRuleInput> {
-  boardId: string;
-  ruleId?: string;
-  preview?: boolean;
-  issueId?: string;
 }
 
 interface BoardRuleDeleteInput {
@@ -47,38 +37,11 @@ interface BoardFlowSummary {
 }
 
 const FLOW_DESCRIPTION =
-  "flow is the board's settle graph after the change: { mode, warnings }. In flow mode the pipeline is ready only when warnings is empty; each warning names the column or rule at fault and the fix. Manual boards carry no graph warnings but still report script warnings (script-dead-ref, script-duplicate-step, script-missing-branch). Workflows add workflow-dead-ref, workflow-duplicate-step and workflow-missing-branch for run_workflow/workflow_settled constructs. Read flow.warnings after every change; board_flow_get returns the same audit with nodes, edges, scripts and workflows.";
+  "flow is the board's settle graph after the change: { mode, warnings }; in flow mode the pipeline is ready only when warnings is empty, each warning names the column/rule and fix. Manual boards still report script-dead-ref, script-duplicate-step and script-missing-branch; workflows add workflow-dead-ref, workflow-duplicate-step and workflow-missing-branch. board_flow_get returns the same audit with nodes, edges, scripts and workflows; read flow.warnings after every change.";
 
 function flowSummary(board: IssueBoardRecord): BoardFlowSummary {
   const { mode, warnings } = projectBoardFlow(board);
   return { mode, warnings };
-}
-
-function mergeRuleInput(
-  input: BoardRuleSaveInput,
-  board: IssueBoardRecord | undefined,
-): BoardRuleInput {
-  const existing = input.ruleId ? board?.rules.find((rule) => rule.id === input.ruleId) : undefined;
-  if (input.ruleId !== undefined && existing === undefined) {
-    throw new Error(`unknown rule on this board: ${input.ruleId}`);
-  }
-  const trigger = input.trigger ?? existing?.trigger;
-  const actions = input.actions ?? existing?.actions;
-  if (trigger === undefined || actions === undefined) {
-    throw new Error('board_rule_save requires trigger and actions when creating a rule');
-  }
-  if (trigger.type === 'status_entered' && !trigger.statusKey) {
-    throw new Error('trigger.statusKey is required when trigger.type is status_entered');
-  }
-  return {
-    trigger,
-    name: input.name ?? existing?.name,
-    conditions: input.conditions ?? existing?.conditions ?? [],
-    guards: input.guards ?? existing?.guards ?? [],
-    actions,
-    position: input.position ?? existing?.position ?? board?.rules.length ?? 0,
-    enabled: input.enabled ?? existing?.enabled ?? true,
-  };
 }
 
 export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefinition[] {
@@ -86,37 +49,22 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
     tool('board_rule_save', {
       group: 'issues',
       description:
-        'Create or update a board automation rule (trigger → ANDed conditions → actions). Without ruleId a new rule is appended last (trigger and actions required); with ruleId the existing rule is updated and omitted fields keep their values. Triggers: status_entered, issue_created, run_settled, script_settled, workflow_settled. Actions: assign, redispatch, set_status, add_label, remove_label, unassign, notify, wake_agent (deprecated), stop, run_script, run_workflow. Field requirements, verdicts/noVerdict mutual exclusion and script/workflow step semantics are on the trigger and action schema fields. preview=true with issueId evaluates the payload with the real fire engine and writes nothing (projection fields on the preview parameter). A save returns { board, flow }, where ' +
-        FLOW_DESCRIPTION +
-        ' Rule semantics, edge patterns, script/workflow branches, preview details and warning fixes: load the issue-ops skill.',
+        'Create or update a board automation rule (trigger → ANDed conditions → actions; guards, scripts, workflows). Omit ruleId to append (trigger and actions required); with ruleId omitted fields keep values. Field contract, verdict filters, run_script/script_settled/run_workflow/workflow_settled semantics, preview fields and warning fixes: issue-ops skill references/board-rule-save.md. preview=true with issueId evaluates the payload with the real fire engine and writes nothing. A save returns { board, flow }, where ' +
+        FLOW_DESCRIPTION,
       input: {
         type: 'object',
         properties: {
-          boardId: { type: 'string', description: 'Board id from issue_board_list.' },
-          ruleId: {
-            type: 'string',
-            description:
-              'Pass to update an existing rule of this board; omit to create a new rule.',
-          },
-          name: {
-            type: 'string',
-            description:
-              'Optional human-readable rule title shown in the board rules list instead of the generated summary.',
-          },
+          boardId: { type: 'string' },
+          ruleId: { type: 'string' },
+          name: { type: 'string' },
           trigger: {
             type: 'object',
             properties: {
               type: { type: 'string', enum: [...RULE_TRIGGER_TYPES] },
-              step: {
-                type: 'string',
-                pattern: '^[a-z0-9][a-z0-9_-]{0,48}$',
-                description:
-                  'Required for script_settled (matching a run_script action step) and workflow_settled (matching a run_workflow action step): the lowercase slug of the action step that settled.',
-              },
+              step: { type: 'string', description: 'Action step slug.' },
               statusKey: {
                 type: 'string',
-                description:
-                  'Required for status_entered; optional for run_settled: the run source column; optional for script_settled and workflow_settled: the column where the card waits for the script or workflow (pinned rules fire only while the card still sits there; omit for a global legacy rule).',
+                description: 'status_entered required; else optional column pin.',
               },
               outcomes: {
                 type: 'array',
@@ -132,51 +80,32 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                   ),
                 },
                 description:
-                  'Required for run_settled (completed, failed, budget-exhausted, cancelled), script_settled (completed, failed, timeout, cancelled) and workflow_settled (completed, failed, timeout, cancelled): settled outcomes to react to (cancelled matches only when listed).',
+                  '*_settled required; run_settled uses completed/failed/budget-exhausted/cancelled, script/workflow use completed/failed/timeout/cancelled; cancelled only when listed.',
               },
               verdicts: {
                 type: 'array',
                 minItems: 1,
-                maxItems: 20,
-                uniqueItems: true,
-                items: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,38}$' },
-                description:
-                  'run_settled, script_settled and workflow_settled: fire only when the settled run issue_verdict token, script verdict or workflow verdict is listed; a settle without one never matches. Excludes noVerdict.',
+                items: { type: 'string' },
+                description: '*_settled: listed verdict only; excludes noVerdict.',
               },
-              noVerdict: {
-                type: 'boolean',
-                description:
-                  'run_settled, script_settled and workflow_settled: fire only when the settled run or script recorded no verdict, or the settled workflow recorded none. Excludes verdicts.',
-              },
+              noVerdict: { type: 'boolean' },
             },
             required: ['type'],
           },
           conditions: {
             type: 'array',
             description:
-              'Conditions are ANDed; use attempts conditions to bound repair loops. Each condition type uses labelId, priority (1..4), issueType, scope/op/value (attempts) or value (has_open_blockers boolean, assignee_kind user|agent|none, attempts counter).',
+              'ANDed; labelId (has_label/has_not_label), priority 1..4, issueType, value (blockers/assignee_kind/attempts); attempts scope status|assignee|rule, op gte|eq|lt.',
             items: {
               type: 'object',
               properties: {
                 type: { type: 'string', enum: [...RULE_CONDITION_TYPES] },
                 labelId: { type: 'string' },
-                priority: { type: 'integer', minimum: 1, maximum: 4 },
+                priority: { type: 'integer' },
                 issueType: { type: 'string', enum: ISSUE_TYPES },
-                scope: {
-                  type: 'string',
-                  enum: [...RuleAttemptsScopeSchema.options],
-                  description:
-                    'attempts only: status = terminal runs in the current status, assignee = runs under the current assignee, rule = runs attributed to this rule.',
-                },
-                op: {
-                  type: 'string',
-                  enum: [...RuleAttemptsOpSchema.options],
-                  description: 'attempts only: compare the counter with value.',
-                },
-                value: {
-                  description:
-                    'has_open_blockers: boolean; assignee_kind: user|agent|none; attempts: counter value.',
-                },
+                scope: { type: 'string', enum: [...RuleAttemptsScopeSchema.options] },
+                op: { type: 'string', enum: [...RuleAttemptsOpSchema.options] },
+                value: {},
               },
               required: ['type'],
             },
@@ -191,26 +120,19 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 type: { type: 'string', enum: [...RULE_ACTION_TYPES] },
                 target: {
                   type: 'object',
-                  description:
-                    'Required for assign. actor target uses an actor id from org_directory (not agentId; includeDelegates:true lists helper agents).',
+                  description: 'assign: actorId from org_directory (not agentId).',
                   properties: {
                     kind: {
                       type: 'string',
                       enum: ['actor', 'department-lead', 'assignee-department-lead'],
                     },
-                    actorId: {
-                      type: 'string',
-                      description:
-                        'Actor id from org_directory for kind=actor (people and agents share one id space).',
-                    },
+                    actorId: { type: 'string' },
                     departmentId: { type: 'string' },
                   },
                   required: ['kind'],
                 },
                 targets: {
                   type: 'array',
-                  description:
-                    'Required for notify. Extra field: actor → actorId; department-lead|department-members → departmentId; org-role → role; assignee/assignee-department-lead/author need none.',
                   minItems: 1,
                   items: {
                     type: 'object',
@@ -236,16 +158,12 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
                 },
                 agentId: {
                   type: 'string',
-                  description:
-                    'Required for wake_agent; optional for redispatch (defaults to the current assignee).',
+                  description: 'wake_agent required; redispatch optional.',
                 },
                 executionProfileId: { type: 'string' },
-                statusKey: { type: 'string', description: 'Required for set_status.' },
-                labelId: {
-                  type: 'string',
-                  description: 'Required for add_label and remove_label.',
-                },
-                text: { type: 'string', description: 'Required for notify.' },
+                statusKey: { type: 'string' },
+                labelId: { type: 'string' },
+                text: { type: 'string' },
                 ...BOARD_RULE_SCRIPT_ACTION_PROPERTIES,
               },
               required: ['type'],
@@ -256,13 +174,9 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
           preview: {
             type: 'boolean',
             description:
-              'Preview only: run the rule against issueId with the real fire engine and return the projection without saving anything. Projection carries matchedRuleIds, skippedRules, finalStatusKey, assignee, labels/unassign, notifications, dispatch fire|waiting|blocked|none, and scripts/workflows when present; an active script or workflow gate reports blocked, and an unsaved rule uses the stable preview-only ruleId 00000000-0000-4000-8000-000000000000 in matchedRuleIds/scripts[].ruleId while top-level ruleId stays null. Requires issueId.',
+              'Requires issueId; writes nothing. Returns matchedRuleIds, skippedRules, finalStatusKey, assignee, labels/unassign, notifications, stopped, dispatch (fire|waiting|blocked|none), scripts/workflows; active gate=blocked; unsaved id 00000000-0000-4000-8000-000000000000.',
           },
-          issueId: {
-            type: 'string',
-            description:
-              'Required with preview=true: the card the rule payload is evaluated against. Ignored without preview.',
-          },
+          issueId: { type: 'string' },
         },
         required: ['boardId'],
       },

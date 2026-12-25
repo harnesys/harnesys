@@ -5,7 +5,7 @@ import {
   UpdateEscalationPolicyBodySchema,
 } from '@harnesys/contracts';
 import { z } from 'zod';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   type CreateOrgAdminToolsParams,
   issuesOf,
@@ -15,6 +15,60 @@ import {
 } from './shared.ts';
 
 const ESCALATION_EVENTS = EscalationEventKindSchema.options;
+
+export const ORG_ESCALATION_POLICY_ACTIONS = [
+  'list',
+  'create',
+  'update',
+  'delete',
+  'preview',
+  'events',
+] as const;
+export type OrgEscalationPolicyAction = (typeof ORG_ESCALATION_POLICY_ACTIONS)[number];
+
+function actionOf(input: unknown): unknown {
+  return (input as { action?: unknown } | undefined)?.action;
+}
+
+function hasAction(value: unknown): value is OrgEscalationPolicyAction {
+  return (
+    typeof value === 'string' &&
+    (ORG_ESCALATION_POLICY_ACTIONS as readonly unknown[]).includes(value)
+  );
+}
+
+function isReadAction(action: unknown): boolean {
+  return action === 'list' || action === 'preview' || action === 'events';
+}
+
+function isWriteAction(action: unknown): boolean {
+  return action === 'create' || action === 'update' || action === 'delete';
+}
+
+function operationsForAction(action: unknown): string[] {
+  if (isReadAction(action)) {
+    return ['read'];
+  }
+  if (isWriteAction(action)) {
+    return ['write'];
+  }
+  return [];
+}
+
+function sideEffectForAction(action: unknown): SideEffect {
+  if (action === 'delete') {
+    return 'destructive';
+  }
+  if (action === 'create' || action === 'update') {
+    return 'write';
+  }
+  return 'read';
+}
+
+function invalidActionError(action: unknown): string {
+  const shown = JSON.stringify(action) ?? String(action);
+  return `unknown action: ${shown}; valid actions: ${ORG_ESCALATION_POLICY_ACTIONS.join(', ')}. Use action "list" to read org and unit escalation policies, "create" to add one policy for one event and scope, "update" to edit a policy name/enabled/statuses/steps, "delete" to remove one policy (confirm=true), "preview" to resolve step targets against the current directory, or "events" to read the escalation audit trail for one subject.`;
+}
 
 const STEP_SCHEMA = {
   type: 'object',
@@ -68,177 +122,156 @@ const policyPreviewSchema = policyIdSchema.extend({ issueId: z.string().uuid().o
 
 const policyDeleteSchema = policyIdSchema.extend({ confirm: z.boolean() });
 
+async function createPolicy(deps: CreateOrgAdminToolsParams, raw: unknown): Promise<unknown> {
+  const parsed = CreateEscalationPolicyBodySchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    return { error: issuesOf(parsed.error) };
+  }
+  return await deps.admin.escalationPolicyCreate(deps.resolveScope(), parsed.data);
+}
+
+async function updatePolicy(deps: CreateOrgAdminToolsParams, raw: unknown): Promise<unknown> {
+  const parsed = UpdateEscalationPolicyBodySchema.extend({
+    policyId: z.string().uuid(),
+  }).safeParse(raw ?? {});
+  if (!parsed.success) {
+    return { error: issuesOf(parsed.error) };
+  }
+  const { policyId, ...body } = parsed.data;
+  return await deps.admin.escalationPolicyUpdate(deps.resolveScope(), policyId, body);
+}
+
+async function deletePolicy(deps: CreateOrgAdminToolsParams, raw: unknown): Promise<unknown> {
+  const parsed = policyDeleteSchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    return { error: issuesOf(parsed.error) };
+  }
+  await deps.admin.escalationPolicyDelete(deps.resolveScope(), parsed.data);
+  return { ok: true, policyId: parsed.data.policyId };
+}
+
+async function previewPolicy(deps: CreateOrgAdminToolsParams, raw: unknown): Promise<unknown> {
+  const parsed = policyPreviewSchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    return { error: issuesOf(parsed.error) };
+  }
+  return await deps.admin.escalationPolicyPreview(
+    deps.resolveScope(),
+    parsed.data.policyId,
+    parsed.data.issueId,
+  );
+}
+
+async function listEvents(deps: CreateOrgAdminToolsParams, raw: unknown): Promise<unknown> {
+  const parsed = ListEscalationEventsQuerySchema.safeParse(raw ?? {});
+  if (!parsed.success) {
+    return { error: issuesOf(parsed.error) };
+  }
+  return await deps.admin.escalationEvents(deps.resolveScope(), parsed.data);
+}
+
+async function executeEscalationPolicy(
+  deps: CreateOrgAdminToolsParams,
+  raw: unknown,
+): Promise<unknown> {
+  const action = actionOf(raw);
+  if (!hasAction(action)) {
+    throw new Error(invalidActionError(action));
+  }
+  switch (action) {
+    case 'list':
+      return await deps.admin.escalationPolicyList(deps.resolveScope());
+    case 'create':
+      return await createPolicy(deps, raw);
+    case 'update':
+      return await updatePolicy(deps, raw);
+    case 'delete':
+      return await deletePolicy(deps, raw);
+    case 'preview':
+      return await previewPolicy(deps, raw);
+    case 'events':
+      return await listEvents(deps, raw);
+  }
+}
+
 export function createOrgEscalationTools(deps: CreateOrgAdminToolsParams): ToolDefinition[] {
   return [
-    tool('org_escalation_policy_list', {
+    tool('org_escalation_policy', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} List org-level and unit-level escalation policies with id, name, event, departmentId, enabled, effectiveFrom and every step. Reading also claims the one-time seed marker and creates any missing default org policies, so the first read can add defaults. Read the owning unit and chain before changing a unit policy.`,
-      operations: ['read'],
-      sideEffect: 'read',
-      input: { type: 'object', properties: {} },
-      execute: async () =>
-        runGuard(async () => await deps.admin.escalationPolicyList(deps.resolveScope())),
-    }),
-    tool('org_escalation_policy_create', {
-      group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Create one policy for one event in one scope: the org or exactly one unit. A second policy for the same event and scope is refused: edit the existing one. Targets resolve at fire time. effectiveFrom = now, so existing subjects are never backfilled. departmentId and event are immutable. statuses is only for issue.status_aged: the non-empty set of board status keys this watchdog covers.`,
-      operations: ['write'],
-      sideEffect: 'write',
+      description: `${ROOT_TRUST} Manage org-level and unit-level escalation policies and read their audit trail by action. action "list": list policies with id, name, event, departmentId, enabled, effectiveFrom and every step; reading also claims the one-time seed marker and creates any missing default org policies, so the first read can add defaults, and you should read the owning unit and chain before changing a unit policy. action "create": create one policy for one event in one scope — the org or exactly one unit; a second policy for the same event and scope is refused (edit the existing one), targets resolve at fire time, effectiveFrom = now so existing subjects are never backfilled, departmentId and event are immutable, and statuses is only for issue.status_aged: the non-empty set of board status keys this watchdog covers. action "update": edit name, enabled, statuses and/or the full steps array (1-10); departmentId and event are immutable (delete and recreate to change them), statuses is only for issue.status_aged (non-empty, duplicate-free status keys; rejected for other events; policies in the same scope must not overlap), any step edit or enabled=true resets effectiveFrom to now (in-flight subjects restart at their next anchor, old subjects are never backfilled), enabled=false pauses without deleting; verify resolved targets with org_escalation_policy action "preview". action "delete": destructive — delete one policy and its escalation history claims; requires confirm=true; a deleted default is not recreated so the org loses that fallback until a new policy is created (prefer enabled=false if the owner may want the fallback later). action "preview": read-only — resolve every step target against the current directory and return { step, targets, status, reason } per step plus the subject when issueId is passed; status resolved|unresolved|subject-required, assignee, assignee-department-lead, subject-lead and lead-chain without a unit need a real issue; unresolved targets carry a reason, never hidden; use before enabling a policy or after changing owners, units or members. action "events": escalation audit trail of one subject — newest claims with policy, step position, anchor, state claimed|done|skipped|failed, target actor, action, detail and last error; what actually fired (for what a policy would resolve now use action "preview").`,
+      operations: ['read', 'write'],
+      operationsFor: (input) => operationsForAction(actionOf(input)),
+      sideEffect: 'destructive',
+      sideEffectFor: (input) => sideEffectForAction(actionOf(input)),
       input: {
         type: 'object',
         properties: {
-          name: { type: 'string', description: 'Policy name.' },
+          action: {
+            type: 'string',
+            enum: [...ORG_ESCALATION_POLICY_ACTIONS],
+            description:
+              'list = read policies (also seeds defaults); create = add one policy for one event and scope; update = edit a policy; delete = remove a policy (destructive, requires confirm=true); preview = resolve step targets; events = read the escalation audit trail for one subject.',
+          },
+          policyId: {
+            type: 'string',
+            description:
+              'update/delete/preview: Policy id from org_escalation_policy action "list".',
+          },
+          name: {
+            type: 'string',
+            description: 'create/update: Policy name.',
+          },
           departmentId: {
-            oneOf: [{ type: 'string' }, { type: 'null' }],
-            description: 'Unit id; omit or null = org policy.',
+            type: ['string', 'null'],
+            description: 'create: Unit id; omit or null = org policy.',
           },
           event: {
             type: 'string',
             enum: ESCALATION_EVENTS,
-            description: 'One event per policy and scope.',
+            description: 'create: One event per policy and scope.',
           },
           statuses: {
             type: 'array',
             items: { type: 'string' },
             description:
-              'issue.status_aged only: non-empty, duplicate-free status keys this watchdog covers (e.g. ["blocked","review"]). Rejected for every other event. issue.status_aged policies in the same scope must not overlap on a status key; the nearer scope (unit before org) wins.',
+              'create/update (issue.status_aged only): non-empty, duplicate-free status keys this watchdog covers (e.g. ["blocked","review"]). Rejected for every other event. issue.status_aged policies in the same scope must not overlap on a status key; the nearer scope (unit before org) wins. On update it replaces the covered set.',
           },
-          enabled: { type: 'boolean', description: 'Default true.' },
+          enabled: {
+            type: 'boolean',
+            description: 'create/update: Default true on create; false pauses without deleting.',
+          },
           steps: {
             type: 'array',
             items: STEP_SCHEMA,
-            description: 'Ordered, 1-10.',
-          },
-        },
-        required: ['name', 'event', 'steps'],
-      },
-      execute: async (raw) =>
-        runGuard(async () => {
-          const parsed = CreateEscalationPolicyBodySchema.safeParse(raw ?? {});
-          if (!parsed.success) {
-            return { error: issuesOf(parsed.error) };
-          }
-          return await deps.admin.escalationPolicyCreate(deps.resolveScope(), parsed.data);
-        }),
-    }),
-    tool('org_escalation_policy_update', {
-      group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Edit a policy: name, enabled, statuses and/or the full steps array. departmentId and event are immutable; delete and recreate to change them. statuses is only for issue.status_aged policies (non-empty, duplicate-free status keys the watchdog covers; rejected for other events; policies in the same scope must not overlap). Any step edit or enabled=true resets effectiveFrom to now: in-flight subjects restart at their next anchor, old subjects are never backfilled. enabled=false pauses without deleting. Verify resolved targets with org_escalation_policy_preview.`,
-      operations: ['write'],
-      sideEffect: 'write',
-      input: {
-        type: 'object',
-        properties: {
-          policyId: { type: 'string', description: 'Policy id from org_escalation_policy_list.' },
-          name: { type: 'string' },
-          statuses: {
-            type: 'array',
-            items: { type: 'string' },
             description:
-              'issue.status_aged only: replaces the covered status set (non-empty, duplicate-free). Rejected for other events. Policies in the same scope must not overlap on a status key; the nearer scope (unit before org) wins.',
+              'create/update: Ordered steps, 1-10 on create; update is a full replacement.',
           },
-          enabled: { type: 'boolean' },
-          steps: {
-            type: 'array',
-            items: STEP_SCHEMA,
-            description: 'Full replacement, 1-10.',
-          },
-        },
-        required: ['policyId'],
-      },
-      execute: async (raw) =>
-        runGuard(async () => {
-          const parsed = UpdateEscalationPolicyBodySchema.extend({
-            policyId: z.string().uuid(),
-          }).safeParse(raw ?? {});
-          if (!parsed.success) {
-            return { error: issuesOf(parsed.error) };
-          }
-          const { policyId, ...body } = parsed.data;
-          return await deps.admin.escalationPolicyUpdate(deps.resolveScope(), policyId, body);
-        }),
-    }),
-    tool('org_escalation_policy_delete', {
-      group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Destructive: delete one policy and its escalation history claims. Requires confirm=true. A deleted default is not recreated: the org loses that fallback until a new policy is created. Prefer enabled=false if the owner may want the fallback later.`,
-      operations: ['write'],
-      sideEffect: 'destructive',
-      input: {
-        type: 'object',
-        properties: {
-          policyId: { type: 'string', description: 'Policy id from org_escalation_policy_list.' },
           confirm: {
             type: 'boolean',
-            description: 'Must be true; the server refuses false or omitted.',
+            description: 'delete: Must be true; the server refuses false or omitted.',
           },
-        },
-        required: ['policyId', 'confirm'],
-      },
-      execute: async (raw) =>
-        runGuard(async () => {
-          const parsed = policyDeleteSchema.safeParse(raw ?? {});
-          if (!parsed.success) {
-            return { error: issuesOf(parsed.error) };
-          }
-          await deps.admin.escalationPolicyDelete(deps.resolveScope(), parsed.data);
-          return { ok: true, policyId: parsed.data.policyId };
-        }),
-    }),
-    tool('org_escalation_policy_preview', {
-      group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Read-only: resolves every step target against the current directory; returns { step, targets, status, reason } per step, plus the subject when issueId is passed. status resolved|unresolved|subject-required; assignee, assignee-department-lead, subject-lead and lead-chain without a unit need a real issue. Unresolved targets carry a reason, never hidden. Use before enabling a policy or after changing owners, units or members.`,
-      operations: ['read'],
-      sideEffect: 'read',
-      input: {
-        type: 'object',
-        properties: {
-          policyId: { type: 'string', description: 'Policy id from org_escalation_policy_list.' },
           issueId: {
             type: 'string',
             description:
-              "Omit: static targets, showing which need a subject. Pass: resolves them against that issue's board, assignee and owning unit. Rejected for approval.pending policies.",
+              "preview: Omit: static targets, showing which need a subject. Pass: resolves them against that issue's board, assignee and owning unit. Rejected for approval.pending policies.",
           },
-        },
-        required: ['policyId'],
-      },
-      execute: async (raw) =>
-        runGuard(async () => {
-          const parsed = policyPreviewSchema.safeParse(raw ?? {});
-          if (!parsed.success) {
-            return { error: issuesOf(parsed.error) };
-          }
-          return await deps.admin.escalationPolicyPreview(
-            deps.resolveScope(),
-            parsed.data.policyId,
-            parsed.data.issueId,
-          );
-        }),
-    }),
-    tool('org_escalation_events', {
-      group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Escalation audit trail of one subject: newest claims with policy, step position, anchor, state claimed|done|skipped|failed, target actor, action, detail and last error. What actually fired; for what a policy would resolve now use org_escalation_policy_preview.`,
-      operations: ['read'],
-      sideEffect: 'read',
-      input: {
-        type: 'object',
-        properties: {
-          subjectKind: { type: 'string', enum: ['issue', 'approval'] },
-          subjectId: { type: 'string', description: 'Issue id or approval id.' },
+          subjectKind: {
+            type: 'string',
+            enum: ['issue', 'approval'],
+            description: 'events: Subject kind.',
+          },
+          subjectId: {
+            type: 'string',
+            description: 'events: Issue id or approval id.',
+          },
           limit: {
             type: 'integer',
-            description: 'Newest claims to return, 1-200 (default 100).',
+            description: 'events: Newest claims to return, 1-200 (default 100).',
           },
         },
-        required: ['subjectKind', 'subjectId'],
+        required: ['action'],
       },
-      execute: async (raw) =>
-        runGuard(async () => {
-          const parsed = ListEscalationEventsQuerySchema.safeParse(raw ?? {});
-          if (!parsed.success) {
-            return { error: issuesOf(parsed.error) };
-          }
-          return await deps.admin.escalationEvents(deps.resolveScope(), parsed.data);
-        }),
+      execute: async (raw) => runGuard(() => executeEscalationPolicy(deps, raw)),
     }),
   ];
 }

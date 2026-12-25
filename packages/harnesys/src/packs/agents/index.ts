@@ -16,11 +16,11 @@ export interface AgentsPackSpec {
   ownDelegatesOnly?: boolean;
 }
 
-const UPDATE_META_DESCRIPTION =
-  'Patch name/role/instructions, the graph default-node model, status, model and permissions of an agent (scope: whole org by default, own delegates only when the owner set ownDelegatesOnly). Host runtime only: placed/fleet runs return an actionable error instead of writing. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames) are managed through agent_change_set and are rejected here with a pointer; self changes need self-administration enabled in your own settings and another agent needs its owner approval, and the change-set records the expansion gate and diff. parentId and budgetUsdDaily are owner-only here: change them in the project UI. permissions replaces the stored op → allow|ask|deny map and always asks the user for approval; passing it inside config fails. graph/modes and their *Json keys are owner-only config escapes and are rejected here. Ownership is not changed here; use org_agent_owner_set with an active person actorId. Returns { agentId }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.';
+const MANAGE_META_DESCRIPTION =
+  'Manage an existing agent by action. action "update": patch name/role/instructions, the graph default-node model, status, model and permissions of an agent (scope: whole org by default, own delegates only when the owner set ownDelegatesOnly). Host runtime only: placed/fleet runs return an actionable error instead of writing. Capability fields (tools, budget, skills, defaultModeId, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames) are managed through agent_change_set and are rejected here with a pointer; self changes need self-administration enabled in your own settings and another agent needs its owner approval, and the change-set records the expansion gate and diff. parentId and budgetUsdDaily are owner-only here: change them in the project UI. permissions replaces the stored permission map (operations and tool:<toolName>:<action> per-action keys → allow|ask|deny) and always asks the user for approval; passing it inside config fails. graph/modes and their *Json keys are owner-only config escapes and are rejected here. Ownership is not changed here; use org_agent_owner_set with an active person actorId. Returns { agentId }. action "delete": remove your own delegate that is not running anywhere; project UI manages top-level agents. Refuses an agent with an active run (stop it in its thread first). Returns { removed, name }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.';
 
 const TOOLS_CATALOG_META_DESCRIPTION =
-  'The exact tool names to pass as tools on agents_create / agents_create_subagent, or through agent_change_set changes.tools when changing an existing agent (self changes need self-administration enabled in your own settings). scope "deployment" (default) is the platform view of what this deployment wires up plus the core service tools; scope "agent" is one agent\'s configured default-mode grants snapshot from the same source as agents_get (agentId defaults to you) — rows { name, exposure, state, source, gate, group? } plus verification, not your current run: the run\'s loadable set comes from load_tools. Default { tools: [names] }; detail: true returns rows. Filters: query, exposure (direct|deferred|none|all), state, source, group. Paginated: { count, total, offset, nextOffset?, note? }; limit default 100, max 500. An unknown name on create or agent_change_set fails with the nearest matches. Prefer 2-5 names per agent — unused tools cost tokens every step.';
+  'The exact tool names to pass as tools on agents_create (action agent or subagent), or through agent_change_set changes.tools when changing an existing agent (self changes need self-administration enabled in your own settings). scope "deployment" (default) is the platform view of what this deployment wires up plus the core service tools; scope "agent" is one agent\'s configured default-mode grants snapshot from the same source as agents_get (agentId defaults to you) — rows { name, exposure, state, source, gate, group? } plus verification, not your current run: the run\'s loadable set comes from load_tools. Default { tools: [names] }; detail: true returns rows. Filters: query, exposure (direct|deferred|none|all), state, source, group. Paginated: { count, total, offset, nextOffset?, note? }; limit default 100, max 500. An unknown name on create or agent_change_set fails with the nearest matches. Prefer 2-5 names per agent — unused tools cost tokens every step.';
 
 const CHANGE_META_TOOLS: PackToolMeta[] = [
   {
@@ -31,7 +31,7 @@ const CHANGE_META_TOOLS: PackToolMeta[] = [
   {
     name: 'agent_change_set',
     description:
-      'Request a capability change on an agent as one recorded change-set: tools, exposure, budget, skills, permissions, modeId, modes, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames. modes replaces agent-local modes {id, name, description?, instructions?, skills?, tools?, permissions?, exposure?, exposureDefault?} (null clears); removing the default local mode needs modeId: null or another mode. Source grants use absolute source roots resolved on the run host; capabilityDelta and diff render paths. Self changes require self-administration enabled in your own settings; another agent is always allowed and needs its owner approval. A self change that only narrows capability is written to the stored config at once, and an exact undo of your own most recent self-applied change likewise without approval; anything else that expands, or any change to another agent, becomes a pending owner approval with the full diff. Nothing affects the current run: applied changes take effect from the next run, approved ones from the next run after approval. reason is required (1..1000 chars). Returns {changeId, status, effectiveFrom: next-run|after-approval, note, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after.',
+      "Request a capability change on an agent as one recorded change-set. changes takes at least one of tools, exposure, budget, skills, permissions, modeId, modes, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames; fields replace stored values (null clears tools/budget/modes). Self changes need self-administration enabled in your settings; another agent needs its owner's approval. A self narrowing or exact undo of your latest self-applied change applies at once; any expansion or cross-agent change becomes one pending owner approval with the full diff. Applied changes take effect from the next run; a pending approval parks the run and the owner's decision starts a new run with the outcome and updated capabilities. A generic agents ask gate is skipped, but a deny permission still blocks. sharedSourcePaths are absolute source roots on this run host; sourceLevels is keyed by those paths; capabilityDelta and diff render paths. reason is required (1..1000 chars). Returns {changeId, status, effectiveFrom: next-run|after-approval, note, capabilityDelta, diff, approvalId?, expiresAt?}. Read agents_get before and after; field, mode and budget details live in the agent-creator skill.",
   },
   {
     name: 'agent_change_revert',
@@ -41,7 +41,7 @@ const CHANGE_META_TOOLS: PackToolMeta[] = [
 ];
 
 const PACK_DESCRIPTION =
-  'Agent catalog: agents_list / agents_get / agents_create / agents_create_subagent / agents_spawn / agents_handoff / agents_update / agent_change_set / agent_change_revert / agents_delete / modes_list / modes_create / modes_update / modes_delete / modes_switch / mode_presets_create / mode_presets_update / mode_presets_delete / workspace_switch. Self changes need self-administration enabled in your own settings; changes to another agent or a thread move need owner approval.';
+  'Agent catalog: agents_list / agents_get / agents_create / agents_spawn / agents_handoff / agents_manage / agent_change_set / agent_change_revert / modes_list / modes / mode_presets / workspace_switch. Self changes need self-administration enabled in your own settings; changes to another agent or a thread move need owner approval.';
 
 const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
   name: 'agents',
@@ -54,7 +54,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       ownDelegatesOnly: {
         type: 'boolean',
         description:
-          'Limit agents_update to delegates created by the calling agent (delete is always own-delegates-only).',
+          'Limit agents_manage action "update" to delegates created by the calling agent (delete is always own-delegates-only).',
       },
     },
     additionalProperties: false,
@@ -73,12 +73,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'agents_create',
         description:
-          'Create an agent in this project. Host runtime only: placed/fleet runs return an actionable error instead of writing. tools is REQUIRED: exact tool names from tools_catalog, prefer 2-5; the host resolves every name to what grants it and enables core for top-level agents. Returns { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, unverifiedTools?, model? (graph default node) {provider, model, effort?}, budget?, permissions? }. The agent inherits the caller owner; check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. Unknown tools fail with nearest matches. tools: [] means no project tools (core services stay exempt). Before creating, load_skill("agent-creator") for graphs, budget, and HITL. Omit graph to let the host build a default ReAct graph; when budget is omitted the host stores { maxSteps: 50, policy: "ask" }. budget.policy is ask|error; budget also accepts warnAtSteps/closeOnExhaustion/extendDefaultPct and rejects unknown fields. Call agents_list first to reuse an existing agent when possible.',
-      },
-      {
-        name: 'agents_create_subagent',
-        description:
-          'Create a one-shot delegate under the calling agent. Host runtime only: placed/fleet runs return an actionable error instead of writing. tools is REQUIRED: exact tool names from tools_catalog, prefer 2-5; names are resolved by the same rules as agents_create, and core is not auto-added for delegates. modeId copies an agent-local mode or org preset into the delegate and sets it as the default mode. Returns { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, unverifiedTools?, model? (graph default node) {provider, model, effort?}, budget?, permissions? }. The delegate inherits the caller owner; check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. Pass model {provider, model, effort?} to seed missing graph nodes; omit it to use the project default. The delegate is a spawn target, cannot ask the user, and cannot use the agents pack/group (nesting ban): agents_*, modes_*, mode_presets_*, tools_catalog and agent_change_* are unavailable to delegates; use agents_create for a standalone project agent.',
+          'Create an agent by action. action "agent" makes a standalone top-level agent in this project (sidebar-visible, own threads, core auto-added); action "subagent" makes a one-shot delegate under the calling agent for agents_spawn (core not auto-added; nesting ban: agents_*, modes, modes_list, mode_presets, tools_catalog and agent_change_* are unavailable to delegates). Host runtime only: placed/fleet runs return an actionable error instead of writing. tools is REQUIRED: exact tool names from tools_catalog, prefer 2-5; the host resolves every name to what grants it and unknown tools fail with nearest matches. Returns { id, name, role, instructions, parentId, ownerActorId, owner?, ownerWarning, tools, unverifiedTools?, model? (graph default node) {provider, model, effort?}, budget?, permissions? }. The agent inherits the caller owner; check ownerWarning and fix a missing or unusable owner with org_agent_owner_set. Before creating, load_skill("agent-creator") for graphs, budget, and HITL. Omit graph to let the host build a default ReAct graph; when budget is omitted the host stores { maxSteps: 50, policy: "ask" } (action "subagent" forces policy "error"; budget.policy is ask|error for action "agent" and "error" only for action "subagent"). budget also accepts warnAtSteps/closeOnExhaustion/extendDefaultPct and rejects unknown fields. modeId applies to action "subagent" and copies an agent-local mode from you or an org preset into the delegate as its default mode. mcpServers applies to action "agent" only. Subagent permissions are pre-approved here and intersected with yours. tools: [] means no project tools (core services stay exempt). Call agents_list first to reuse an existing agent when possible.',
       },
       {
         name: 'agents_spawn',
@@ -90,53 +85,19 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
           'List org mode presets and the local modes of one agent (agentId defaults to you): instructions, skills, exposure overrides/default, permissions, and the exact tools allowlist. active: { modeId, source } is the mode your current run gets and the layer that binds it (thread | agent-default | none; omitted when the host cannot read the thread binding). Read this before mode writes.',
       },
       {
-        name: 'modes_create',
+        name: 'modes',
         description:
-          'Create a local execution mode on an agent from exact tool names (not packs). Optional exposure maps exact tool names to direct|deferred and exposureDefault sets the mode default exposure. A self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval.',
+          'Manage local execution modes of an agent by action: create (id, name and reason required; exact tool names, not packs; optional exposure/exposureDefault), update by id (only passed fields change, omitted exposure/exposureDefault are preserved; tools null inherits every agent tool, tools [] removes all project tools, permissions/exposure/exposureDefault null clear them), delete by id (a default pointing at it falls back to the built-in default), or switch (move this thread to another local mode of the calling agent with modeId and reason; always a pending owner approval: the run parks, and the decision starts a new run in the new mode). Create/update/delete: a self narrowing is written to the stored config at once and takes effect from the next run; another agent or an expansion becomes a pending owner approval. Returns the change-set result.',
       },
       {
-        name: 'modes_update',
+        name: 'mode_presets',
         description:
-          'Update a local execution mode by id; only passed fields change, omitted exposure/exposureDefault are preserved. tools null inherits every agent tool, tools [] removes all project tools, permissions null clears gates, exposure null clears overrides, exposureDefault null clears the default exposure. Another agent becomes a pending owner approval.',
+          'Manage org mode presets by action: create (id and name required; exact tool names, not packs, with optional per-tool exposure overrides; exposureDefault is agent-local only), update by id (only passed fields change; tools null keeps every agent tool, tools [] removes all project tools, exposure replaces overrides; built-in presets only accept installedByDefault), delete by id (built-in presets cannot be deleted). Installing a preset into an agent is a separate change; agents that already installed it keep their copy. Writes immediately and is recorded in the org audit.',
       },
       {
-        name: 'modes_delete',
+        name: 'agents_run',
         description:
-          'Delete a local execution mode from an agent; a default pointing at it falls back to the built-in default. Another agent becomes a pending owner approval.',
-      },
-      {
-        name: 'modes_switch',
-        description:
-          'Switch this thread to another local mode of the calling agent for future runs. Always a pending owner approval: the run parks, and the decision starts a new run in the new mode.',
-      },
-      {
-        name: 'mode_presets_create',
-        description:
-          'Create an org mode preset from exact tool names (not packs) with optional per-tool exposure overrides (exposureDefault is agent-local only), recorded in the org audit; installing it into an agent is a separate change.',
-      },
-      {
-        name: 'mode_presets_update',
-        description:
-          'Update an org mode preset by id (including exposure overrides), recorded in the org audit; built-in presets only accept installedByDefault.',
-      },
-      {
-        name: 'mode_presets_delete',
-        description:
-          'Delete an org mode preset by id, recorded in the org audit; built-in presets cannot be deleted.',
-      },
-      {
-        name: 'agents_status',
-        description:
-          'One-shot diagnostic snapshot of background subagents: no spawnId = board (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output once settled; not a wait API, repeated polls of an unchanged running target return poll_loop_denied.',
-      },
-      {
-        name: 'agents_send',
-        description:
-          'Steer a running background subagent with a text message applied at its next safe point.',
-      },
-      {
-        name: 'agents_stop',
-        description: 'Stop a running background subagent.',
+          'Background subagent run control by action: "status" (read) is a one-shot diagnostic snapshot — no spawnId = board (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output once settled; not a wait API, repeated polls of an unchanged running target return poll_loop_denied; "send" (write) steers a running child with text applied at its next safe point; "stop" (write) stops a running child.',
       },
       {
         name: 'agents_handoff',
@@ -144,13 +105,8 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
           'Pass this thread to another agent (current speaker changes, origin stays). The graph then runs control:handoff. agentId from agents_list or agents_create. This is not the tool name control:handoff. Top-level agents only; delegates must be run via agents_spawn.',
       },
       {
-        name: 'agents_update',
-        description: UPDATE_META_DESCRIPTION,
-      },
-      {
-        name: 'agents_delete',
-        description:
-          'Remove your own delegate that is not running anywhere; project UI manages top-level agents. Host runtime only: placed/fleet runs return an actionable error instead of writing. Refuses an agent with an active run (stop it in its thread first). Returns { removed, name }. agentId accepts an exact id, a unique id prefix (8+ chars), or a name.',
+        name: 'agents_manage',
+        description: MANAGE_META_DESCRIPTION,
       },
       {
         name: 'workspace_switch',

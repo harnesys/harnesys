@@ -40,8 +40,7 @@ describe('local mode exposure settings', () => {
   };
 
   function toolsWithModes(modes: AgentModeDefinition[]): {
-    create: ToolDefinition;
-    update: ToolDefinition;
+    modes: ToolDefinition;
     seen: unknown[];
   } {
     const seen: unknown[] = [];
@@ -57,21 +56,20 @@ describe('local mode exposure settings', () => {
         return applied;
       },
     };
-    const byName = new Map(
-      createAgentModeTools({ agents, resolveScope: () => scope }).map((t) => [t.name, t]),
+    const tool = createAgentModeTools({ agents, resolveScope: () => scope }).find(
+      (candidate) => candidate.name === 'modes',
     );
-    const create = byName.get('modes_create');
-    const update = byName.get('modes_update');
-    if (create === undefined || update === undefined) {
-      throw new Error('mode tools missing');
+    if (tool === undefined) {
+      throw new Error('modes tool missing');
     }
-    return { create, update, seen };
+    return { modes: tool, seen };
   }
 
-  test('modes_create accepts and forwards exposure and exposureDefault', async () => {
-    const { create, seen } = toolsWithModes([]);
+  test('modes action create accepts and forwards exposure and exposureDefault', async () => {
+    const { modes: modesTool, seen } = toolsWithModes([]);
     expect(
-      validateToolInput(create.input, {
+      validateToolInput(modesTool.input, {
+        action: 'create',
         id: 'focused',
         name: 'Focused',
         reason: 'narrow',
@@ -79,8 +77,9 @@ describe('local mode exposure settings', () => {
         exposureDefault: 'deferred',
       }).ok,
     ).toBe(true);
-    await create.execute(
+    await modesTool.execute(
       {
+        action: 'create',
         id: 'focused',
         name: 'Focused',
         reason: 'narrow',
@@ -107,7 +106,7 @@ describe('local mode exposure settings', () => {
     ]);
   });
 
-  test('modes_update preserves exposure fields on unrelated edits and can clear them', async () => {
+  test('modes action update preserves exposure fields on unrelated edits and can clear them', async () => {
     const existing = [
       {
         id: 'focused',
@@ -117,10 +116,13 @@ describe('local mode exposure settings', () => {
         exposureDefault: 'deferred' as const,
       },
     ];
-    const { update, seen } = toolsWithModes(existing);
-    await update.execute({ id: 'focused', instructions: 'new', reason: 'edit' }, ctx);
-    await update.execute(
-      { id: 'focused', exposure: null, exposureDefault: null, reason: 'reset' },
+    const { modes: modesTool, seen } = toolsWithModes(existing);
+    await modesTool.execute(
+      { action: 'update', id: 'focused', instructions: 'new', reason: 'edit' },
+      ctx,
+    );
+    await modesTool.execute(
+      { action: 'update', id: 'focused', exposure: null, exposureDefault: null, reason: 'reset' },
       ctx,
     );
     expect(seen).toEqual([
@@ -172,13 +174,14 @@ describe('local mode exposure settings', () => {
       },
     };
     const presetCreate = createModePresetTools({ agents, resolveScope: () => scope }).find(
-      (t) => t.name === 'mode_presets_create',
+      (t) => t.name === 'mode_presets',
     );
     if (presetCreate === undefined) {
-      throw new Error('mode_presets_create missing');
+      throw new Error('mode_presets missing');
     }
     expect(
       validateToolInput(presetCreate.input, {
+        action: 'create',
         id: 'preset',
         name: 'Preset',
         exposure: { read_file: 'direct' },
@@ -186,13 +189,14 @@ describe('local mode exposure settings', () => {
     ).toBe(true);
     expect(
       validateToolInput(presetCreate.input, {
+        action: 'create',
         id: 'preset',
         name: 'Preset',
         exposureDefault: 'deferred',
       }).ok,
     ).toBe(false);
     await presetCreate.execute(
-      { id: 'preset', name: 'Preset', exposure: { read_file: 'direct' } },
+      { action: 'create', id: 'preset', name: 'Preset', exposure: { read_file: 'direct' } },
       ctx,
     );
     expect(created).toEqual([

@@ -22,7 +22,7 @@ export interface ResolvedSshTarget {
 }
 export type SshTargetResolver = (name: string) => Promise<ResolvedSshTarget | undefined>;
 const SSH_HOST_DESCRIPTION =
-  'SSH destination: a registered Harnesys host name (preferred; reuses the saved connection, credentials and shared ControlMaster) or a raw hostname/IP for an ad-hoc connection. A name that matches a registered host exactly is resolved as that host.';
+  'Registered Harnesys host name (reuses saved connection/ControlMaster) or raw hostname/IP.';
 export const TOOL_TARGET_SCHEMA: JsonSchema = {
   type: 'object',
   properties: {
@@ -30,23 +30,20 @@ export const TOOL_TARGET_SCHEMA: JsonSchema = {
       type: 'string',
       enum: [...TOOL_TARGET_KINDS],
       description:
-        'host = run on the local machine; ssh = run on a remote host (requires host; local cwd and PATH are not transferred); container = run inside a Docker container with the run cwd (requires containerId)',
+        'host = local; ssh = remote (host required; local cwd/PATH not forwarded); container = Docker (containerId required).',
     },
     host: { type: 'string', description: SSH_HOST_DESCRIPTION },
     user: {
       type: 'string',
-      description:
-        'SSH username for an ad-hoc host; ignored when host matches a registered Harnesys host (the saved connection wins).',
+      description: 'Ignored for a registered host.',
     },
     port: {
       type: 'integer',
-      description:
-        'SSH port for an ad-hoc host; ignored when host matches a registered Harnesys host (the saved connection wins).',
+      description: 'Ignored for a registered host.',
     },
     containerId: {
       type: 'string',
-      description:
-        'Container id or name for a container target (required when kind is "container").',
+      description: 'Container id or name (for kind "container").',
     },
   },
   required: ['kind'],

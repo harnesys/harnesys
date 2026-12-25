@@ -82,7 +82,7 @@ export function createDashboardTools(deps: DashboardToolsDeps): ToolDefinition[]
     tool('dashboard', {
       group: 'dashboards',
       description:
-        'Read and manage dashboards of this org by action. action "list" lists dashboards with id, name and widget counts; action "get" (dashboardId) returns full detail: widgets with pixel rects, docs (sources, transform, config) and draft/active status; action "create" (name 1..120 chars) creates an empty dashboard and returns { id }; action "update" (dashboardId, name) renames it and returns { ok, dashboardId }; action "delete" (dashboardId) removes the dashboard and all its widgets (destructive and irreversible; confirm with the user first), returning { ok, dashboardId }. Use dashboard_widget_* to edit widgets. `list` and `get` are reads; create, update and delete are writes.',
+        'Read and manage dashboards of this org by action. action "list" lists dashboards with id, name and widget counts; action "get" (dashboardId) returns full detail: widgets with pixel rects, docs (sources, transform, config) and draft/active status; action "create" (name 1..120 chars) creates an empty dashboard and returns { id }; action "update" (dashboardId, name) renames it and returns { ok, dashboardId }; action "delete" (dashboardId) removes the dashboard and all its widgets (destructive and irreversible; confirm with the user first), returning { ok, dashboardId }. Use dashboard_widget to edit widgets. `list` and `get` are reads; create, update and delete are writes.',
       operations: ['read', 'write'],
       operationsFor: (input) =>
         isReadAction((input as DashboardToolInput | undefined)?.action) ? ['read'] : ['write'],

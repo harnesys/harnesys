@@ -218,14 +218,14 @@ describe('createLoadToolsTool', () => {
   test('query, source and group filters narrow the listing', () => {
     const registry = new Map<string, ToolDefinition>([
       [
-        'board_create',
-        defWith('board_create', {
+        'board',
+        defWith('board', {
           source: 'pack:issues',
           group: 'board',
           description: 'Create a board card',
         }),
       ],
-      ['board_update', defWith('board_update', { source: 'pack:issues', group: 'board' })],
+      ['board_status', defWith('board_status', { source: 'pack:issues', group: 'board' })],
       [
         'notify_send',
         defWith('notify_send', {
@@ -236,10 +236,10 @@ describe('createLoadToolsTool', () => {
       ],
     ]);
     const load = createLoadToolsTool(registry);
-    expect(namesOf(list(load, { query: 'BOARD' }).tools)).toEqual(['board_create', 'board_update']);
+    expect(namesOf(list(load, { query: 'BOARD' }).tools)).toEqual(['board', 'board_status']);
     expect(namesOf(list(load, { query: 'notifications to' }).tools)).toEqual(['notify_send']);
     expect(namesOf(list(load, { source: 'mcp:slack' }).tools)).toEqual(['notify_send']);
-    expect(namesOf(list(load, { group: 'board' }).tools)).toEqual(['board_create', 'board_update']);
+    expect(namesOf(list(load, { group: 'board' }).tools)).toEqual(['board', 'board_status']);
     expect(list(load, { group: 'board' }).tools.every((row) => row.group === 'board')).toBe(true);
     const empty = list(load, { state: 'available' });
     expect(empty.total).toBe(0);

@@ -8,7 +8,7 @@ import { workflowsCapability } from './index.ts';
 import { FakePort, SCOPE } from './tools-test-fixtures.ts';
 
 describe('workflows pack capability resolution', () => {
-  test('grants template tools with the workflows pack and hides them in workflow steps', () => {
+  test('grants the template tool with the workflows pack and hides it in workflow steps', () => {
     const registration = registerPack(workflowsCapability, {
       ports: { workflows: new FakePort() },
       resolveScope: () => SCOPE,
@@ -39,13 +39,11 @@ describe('workflows pack capability resolution', () => {
       }),
     };
     const granted = resolveCapabilitySet(def, universe);
-    expect(granted.registry.has('workflow_templates_list')).toBe(true);
-    expect(granted.registry.has('workflow_template_instantiate')).toBe(true);
+    expect(granted.registry.has('workflow_template')).toBe(true);
     const step = resolveCapabilitySet(def, {
       ...universe,
       toolPolicy: WORKFLOW_STEP_TOOL_POLICY,
     });
-    expect(step.registry.has('workflow_templates_list')).toBe(false);
-    expect(step.registry.has('workflow_template_instantiate')).toBe(false);
+    expect(step.registry.has('workflow_template')).toBe(false);
   });
 });

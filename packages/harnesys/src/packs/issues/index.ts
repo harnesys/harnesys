@@ -15,7 +15,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status / board_archive / board_rule_save / board_rule_delete / board_flow_get / board_watchdog_set / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_verdict / issue_dependency / issue_attachment_add / label',
+    'Issue boards: issue_board_list / source_list / board (action create/update/archive/delete/unit_set) / board_status / board_rule_save / board_rule_delete / board_flow_get / board_watchdog_set / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_verdict / issue_dependency / issue_attachment_add / label',
   icon: 'issues',
   meta: {
     tools: [
@@ -30,19 +30,9 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
           'List sources an issue can bind to (git or folder) with name, absolute source path on this run host, kind, default branch and the default source flag. Pass path as sourcePath to issue_create/issue_update.',
       },
       {
-        name: 'board_create',
+        name: 'board',
         description:
-          'Create an issue board from a template (name, template, optional description/color/icon and board-default run cap maxRunsPerStatus).',
-      },
-      {
-        name: 'board_update',
-        description:
-          'Edit board fields (name/description/color/icon, board-default run cap maxRunsPerStatus). Manage columns with board_status (action add/update/remove/reorder), the owning unit with board_unit_set and column rules with board_rule_save / board_rule_delete.',
-      },
-      {
-        name: 'board_unit_set',
-        description:
-          'Set or clear the board owning unit used as the escalation start (departmentId, null clears).',
+          'Create and manage an issue board by action: create (template dev/simple/crm/blank, name, optional description/color/icon, board-default run cap maxRunsPerStatus and concurrency limit maxConcurrentRuns), update (name/description/color/icon, board-default run cap and concurrency limit), archive (hide without deleting, archived=false restores), delete (board and its issues, irreversible, requires confirm=true), unit_set (set or clear the board owning unit departmentId used as escalation start). Columns go through board_status, rules through board_rule_save / board_rule_delete.',
       },
       {
         name: 'board_status',
@@ -50,14 +40,9 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
           'Manage a board column by action: add (permanent key, label, category, order, color, entry flag, per-column run-cap and concurrency limits), update (label/category/order/color/entry flag/limits, key immutable), remove (delete an empty column, requires confirm=true) or reorder (column order from a full list of status keys). Only started columns fire agents on entry.',
       },
       {
-        name: 'board_archive',
-        description:
-          'Archive a board (hide it without deleting) or restore it with archived=false; its issues, columns and rules are unchanged.',
-      },
-      {
         name: 'board_rule_save',
         description:
-          'Create or update a board automation rule (trigger -> conditions -> actions; conditions: has_label, has_not_label, has_priority, has_type, has_open_blockers, assignee_kind, attempts). Omit ruleId to append a new rule; pass ruleId to update. A run_settled trigger may name the source column (statusKey) and filter on the run verdict (verdicts) or on the absence of one (noVerdict: true, mutually exclusive with verdicts), so one column can branch on approved versus rejected versus no result after settle. A script_settled trigger matches a run_script action step by step and outcomes (completed, failed, timeout, cancelled), with optional statusKey and the same verdicts/noVerdict filter; run_script runs a command in the card workspace (stdin gets the board-script JSON document with card context, not the script command; stdout is one JSON object with a declared verdict), phase gate suppresses the next dispatch until settled while effect is a detached side effect, and comment controls the card comment; a running/unhandled gate blocks dispatch with blockedReason, moving out cancels an active gate, archiving cancels active scripts, and preview reports waiting for a gate script or blocked for an active gate (an unsaved preview rule uses a stable preview-only ruleId).',
+          'Create or update a board automation rule (trigger -> conditions -> actions; guards, run_script and run_workflow steps). Omit ruleId to append a new rule (trigger and actions required); pass ruleId to update. Triggers filter by statusKey, outcomes, verdicts or noVerdict (verdicts and noVerdict are mutually exclusive); script_settled/workflow_settled branch on a step result. preview=true with issueId evaluates the payload with the real fire engine and writes nothing. Save returns { board, flow }; read flow.warnings after every change. Field requirements, verdicts, script/workflow semantics, preview fields and warning fixes: load the issue-ops skill (references/board-rule-save.md).',
       },
       {
         name: 'board_rule_delete',
@@ -74,13 +59,9 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
           'Create or update the board watchdog: a board-scope status_aged escalation policy (watched status set + notify/assign/set_status steps) for one board.',
       },
       {
-        name: 'board_delete',
-        description: 'Delete a board and all its issues. Requires confirm=true.',
-      },
-      {
         name: 'issue_create',
         description:
-          'Create issues on a board (created in the board entry status unless statusKey is given); accepts an issues batch. Assign with assigneeActorId (canonical) or the deprecated assigneeAgentId agent alias. Board rules for the entered status fire on creation; open blockers suppress agent firing and the result carries fireSuppressed. startDate is the planned start (ISO 8601 date-time with an offset or Z; a YYYY-MM-DD value means all-day in the organization timezone) the roadmap draws the bar from, dueDate the deadline; both are optional. startDate is not used by rules or escalation — only dueDate is. Optional sourcePath/branch bind the run workspace.',
+          'Create an issue (entry status unless statusKey) or an issues batch; assigneeActorId is canonical, assigneeAgentId deprecated; open blockers suppress firing (fireSuppressed). sourcePath binds the run location, clientKey is retry-safe per board, compact returns summaries. Batch returns { created, duplicates, issues, failed, warning? }; top-level fields are entry defaults. Fields, dependencies, worktrees and validation: issue-ops references/issue-create.md.',
       },
       {
         name: 'issue_move',

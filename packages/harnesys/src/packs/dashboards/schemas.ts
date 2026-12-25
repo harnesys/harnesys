@@ -29,6 +29,12 @@ export const RECT_SCHEMA = packSchema(
   'Pixel box on the 8 px grid: x, y, w, h in CSS pixels.',
 );
 
+export const MOVE_ITEM_RECT_SCHEMA = packSchema(
+  WidgetRectSchema,
+  'widget-move-item-rect',
+  'Pixel box on the 8 px grid: x, y, w, h in CSS pixels.',
+);
+
 export const SOURCE_SCHEMA = packSchema(
   WidgetSourceSchema,
   'widget-source',

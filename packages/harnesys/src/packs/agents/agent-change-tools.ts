@@ -181,30 +181,22 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
       operations: ['agents'],
       sideEffect: 'write',
       description:
-        "Request a capability change on an agent as one recorded change-set: tools, exposure, budget, skills, permissions, modeId, modes, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels or secretNames. Use agents_update for name/role/instructions/model/status/hooks and agent_change_revert to undo an applied change. Self changes require self-administration enabled in your settings; changing another agent is always allowed and becomes a pending approval for its owner. A self change that only narrows capability, or an exact undo of your most recent self-applied change, is written to stored config at once; anything else that expands capability, or targets another agent, becomes a pending owner approval with the full diff. Applied changes take effect from the next run. A change needing owner approval parks this run: the call returns no result, your turn ends there, and the owner's decision starts a new run carrying the outcome and updated capabilities — finish work that must happen in this run first; do not poll for the decision or try to continue in the parked run. The generic agents ask gate is skipped (the change-set gate and approval are the control), but a deny permission still blocks. List and object change fields replace the stored value (null clears tools, budget or modes); sharedSourcePaths are absolute source roots resolved on this run host and sourceLevels is keyed by those paths (path errors are on the schema fields); capabilityDelta.sourcesAdded/sourceLevelsUpgraded and the returned diff render paths. reason is required (1..1000 chars). Returns { changeId, status: applied, effectiveFrom: next-run, note, capabilityDelta, diff }; when approval is required the run parks instead of returning. Read agents_get before and after. Load the agent-creator skill and its references for modes, budgets and approval details.",
+        'Request a capability change on an agent as one recorded change-set. changes takes at least one of tools, exposure, budget, skills, permissions, modeId, modes, mcpServers, enabledPlugins, sharedSourcePaths, sourceLevels, secretNames; fields replace stored values (null clears tools/budget/modes). Use agents_manage action "update" for other fields and agent_change_revert to undo. Self changes need self-administration enabled in your settings; another agent needs its owner\'s approval. A self narrowing or exact undo of your latest self-applied change applies at once; any expansion or cross-agent change becomes one pending owner approval with the full diff. Applied changes take effect from the next run. A pending approval parks this run (no result; the owner\'s decision starts a new run with the outcome and updated capabilities) — finish current-run work first, never poll or continue in the parked run. The agents ask gate is skipped (the change-set gate and approval control it), but a deny permission still blocks. sharedSourcePaths are absolute source roots on this run host; sourceLevels is keyed by those paths; capabilityDelta.sourcesAdded/sourceLevelsUpgraded and diff render paths. reason is required (1..1000 chars). Returns { changeId, status: applied, effectiveFrom: next-run, note, capabilityDelta, diff }; a pending approval parks instead. Read agents_get before/after; agent-creator skill has field, mode and budget details.',
       input: {
         type: 'object',
         properties: {
           agentId: {
             type: 'string',
-            description:
-              'Agent id from agents_list/agents_get, unique id prefix (8+ chars), or name; use your own id/name for self changes',
+            description: 'Agent id, 8+ id prefix or name; your own for self changes',
           },
           changes: {
             type: 'object',
             description:
-              'At least one capability field; provided fields replace the stored value (null clears tools, budget or modes); omitted fields stay unchanged',
+              'At least one field; replaces stored values, null clears tools/budget/modes. Details: agent-creator skill §12',
             properties: {
-              tools: {
-                type: ['array', 'null'],
-                items: { type: 'string' },
-                description:
-                  'Replacement allowlist of exact tool names from tools_catalog; null removes the allowlist',
-              },
+              tools: { type: ['array', 'null'], items: { type: 'string' } },
               exposure: {
                 type: 'object',
-                description:
-                  'Exposure policy: default direct|deferred, plus per-tool direct/deferred overrides for this agent',
                 properties: {
                   default: { type: 'string', enum: ['direct', 'deferred'] },
                   direct: { type: 'array', items: { type: 'string' } },
@@ -213,62 +205,26 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
                 additionalProperties: false,
               },
               budget: {
-                ...budgetJsonSchema({
-                  policyEnum: ['ask', 'error'],
-                  description:
-                    'Replacement run budget; at least one limit or policy. null removes the stored budget.',
-                }),
+                ...budgetJsonSchema({ policyEnum: ['ask', 'error'] }),
                 type: ['object', 'null'],
               },
-              skills: {
-                type: 'array',
-                items: { type: 'string' },
-                description: 'Replacement list of org skill names granted to the agent',
-              },
+              skills: { type: 'array', items: { type: 'string' } },
               permissions: {
                 type: 'object',
-                description: 'Replacement op → allow|ask|deny permission map',
+                description:
+                  'Replacement permission map: operation keys (fs.read, fs.write, process, network, mcp, agents) and per-action keys tool:<toolName>:<action> → allow|ask|deny',
                 additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
               },
-              modeId: {
-                type: ['string', 'null'],
-                description:
-                  'Agent-local mode id or org preset id to bind as the default mode; null clears it',
-              },
-              modes: {
-                type: ['array', 'null'],
-                maxItems: 20,
-                items: modeJsonSchema(),
-                description:
-                  'Replacement list of agent-local modes (null clears them); each mode needs id and name plus optional description, instructions, skills, tools, permissions, exposure, exposureDefault. Removing the current default local mode requires modeId: null or another mode.',
-              },
-              mcpServers: {
-                type: 'array',
-                items: { type: 'string' },
-                description: 'Replacement list of MCP server ids granted to the agent',
-              },
-              enabledPlugins: {
-                type: 'object',
-                additionalProperties: { type: 'boolean' },
-                description: 'Replacement map of plugin id to enabled boolean',
-              },
-              sharedSourcePaths: {
-                type: 'array',
-                items: { type: 'string', minLength: 1 },
-                description:
-                  'Replacement source grants by absolute source root on this run host; a worktree path is SOURCE_PATH_IS_WORKTREE, an unknown or unreadable path is SOURCE_PATH_NOT_FOUND',
-              },
+              modeId: { type: ['string', 'null'] },
+              modes: { type: ['array', 'null'], maxItems: 20, items: modeJsonSchema() },
+              mcpServers: { type: 'array', items: { type: 'string' } },
+              enabledPlugins: { type: 'object', additionalProperties: { type: 'boolean' } },
+              sharedSourcePaths: { type: 'array', items: { type: 'string', minLength: 1 } },
               sourceLevels: {
                 type: 'object',
                 additionalProperties: { type: 'string', enum: ['read', 'edit'] },
-                description:
-                  'Per-source read|edit levels keyed by the same absolute source roots as sharedSourcePaths',
               },
-              secretNames: {
-                type: 'array',
-                items: { type: 'string' },
-                description: 'Replacement list of secret names the agent may use',
-              },
+              secretNames: { type: 'array', items: { type: 'string' } },
             },
             additionalProperties: false,
           },
@@ -276,7 +232,7 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
             type: 'string',
             minLength: 1,
             maxLength: 1000,
-            description: 'Why this change is needed (1..1000 chars); shown on the approval card',
+            description: 'Why (1..1000 chars), shown on the approval card',
           },
         },
         required: ['agentId', 'changes', 'reason'],

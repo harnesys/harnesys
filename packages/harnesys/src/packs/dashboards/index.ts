@@ -13,7 +13,7 @@ export const dashboardsCapability = definePack<DashboardsPackPorts, Record<strin
   name: 'dashboards',
   version: '1.0.0',
   description:
-    'Dashboards: dashboard / dashboard_catalog_get / dashboard_template / dashboard_widgets_validate / dashboard_widget / dashboard_widgets_delete / dashboard_widgets_move / dashboard_widgets_test',
+    'Dashboards: dashboard / dashboard_catalog_get / dashboard_template / dashboard_widget',
   icon: 'layout-dashboard',
   meta: {
     tools: [
@@ -33,26 +33,9 @@ export const dashboardsCapability = definePack<DashboardsPackPorts, Record<strin
           'Starter widget templates by action: list (id, title, suggested rect, counts) or get (full WidgetDoc with org id substituted).',
       },
       {
-        name: 'dashboard_widgets_validate',
-        description:
-          'Dry-run a WidgetDoc without writing: structured { ok, issues: [{ path, message }] }.',
-      },
-      {
         name: 'dashboard_widget',
         description:
-          'Create (action=create: rect + WidgetDoc, lands as draft) or update (action=update: rect and/or doc; a doc change to an agent-created widget returns to draft).',
-      },
-      {
-        name: 'dashboard_widgets_delete',
-        description: 'Delete a widget from a dashboard; returns { ok, widgetId }.',
-      },
-      {
-        name: 'dashboard_widgets_move',
-        description: 'Batch-move widgets on the 8 px pixel grid (items of widgetId + rect).',
-      },
-      {
-        name: 'dashboard_widgets_test',
-        description: 'Dry-run a source definition: validates url/headers/vault secrets.',
+          'Dashboard widgets by action: create (rect + doc, lands as draft), update (rect and/or doc), validate (dry-run a WidgetDoc: { ok, issues }), delete (removes a widget), move (batch-move on the 8 px grid), test (dry-run a source definition: validates url/headers/vault secrets).',
       },
     ],
     skills: ['dashboards-widget-authoring'],

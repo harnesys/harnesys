@@ -57,7 +57,7 @@ export interface WorkflowsPackPort {
   listWorkflows(scope: CapabilityScope, query: ListWorkflowsQuery): Promise<ListWorkflowsResponse>;
   /** SR-DEF: read one definition including activeVersion/draft metadata. */
   getWorkflow(scope: CapabilityScope, workflowId: string): Promise<GetWorkflowResponse>;
-  /** SR-DEF: read one immutable version (optional versionId on workflow_get). */
+  /** SR-DEF: read one immutable version (optional versionId on workflow_def action "get"). */
   getWorkflowVersion(
     scope: CapabilityScope,
     workflowId: string,

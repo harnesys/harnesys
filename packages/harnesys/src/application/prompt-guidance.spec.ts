@@ -38,10 +38,10 @@ describe('resolvePromptGuidance', () => {
   test('several tools sharing one id produce a single section', () => {
     const registry = new Map<string, ToolDefinition>([
       ['agents_spawn', def('agents_spawn', ['delegation'])],
-      ['agents_status', def('agents_status', ['delegation'])],
+      ['agents_run', def('agents_run', ['delegation'])],
       ['shell', def('shell', ['delegation'])],
     ]);
-    const entries = resolvePromptGuidance(['shell', 'agents_status', 'agents_spawn'], registry);
+    const entries = resolvePromptGuidance(['shell', 'agents_run', 'agents_spawn'], registry);
     expect(entries.map((entry) => entry.id)).toEqual(['delegation']);
   });
 

@@ -1,6 +1,15 @@
 import type { ToolCallGate } from '../../ports/tools.ts';
 
-export function permissionsAskGate(raw: unknown): ToolCallGate | undefined {
-  const value = (raw ?? {}) as { permissions?: unknown };
-  return value.permissions === undefined ? undefined : { decision: 'ask' };
+export function agentCreatePermissionsGate(raw: unknown): ToolCallGate | undefined {
+  const value = (raw ?? {}) as { action?: unknown; permissions?: unknown };
+  return value.action === 'agent' && value.permissions !== undefined
+    ? { decision: 'ask' }
+    : undefined;
+}
+
+export function agentManagePermissionsGate(raw: unknown): ToolCallGate | undefined {
+  const value = (raw ?? {}) as { action?: unknown; permissions?: unknown };
+  return value.action === 'update' && value.permissions !== undefined
+    ? { decision: 'ask' }
+    : undefined;
 }

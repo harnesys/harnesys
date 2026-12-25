@@ -1,10 +1,25 @@
 import { formatAgentTargets, resolveAgentTarget } from '../../application/agent-target-resolve.ts';
 import type { AgentCatalogSummary } from '../../ports/agents-catalog.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import { AGENT_ID_INPUT, agentUpdateTool } from './create-agent-update-tool.ts';
+import { agentManagePermissionsGate } from './agent-permissions.ts';
+import {
+  AGENT_ID_INPUT,
+  agentUpdateDescription,
+  applyAgentUpdate,
+  hasManageAction,
+  invalidManageActionError,
+  MANAGE_ACTIONS,
+  UPDATE_INPUT_PROPERTIES,
+} from './create-agent-update-tool.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
+
+const DELETE_DESCRIPTION =
+  'action "delete": remove your own delegate that is not running anywhere; project UI manages top-level agents. ' +
+  'Refuses an agent with an active run (stop it in its thread first). ' +
+  'agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets and agents you do not own fail here with an error. ' +
+  'Returns { removed, name }.';
 
 function notYourDelegate(
   name: string,
@@ -57,6 +72,15 @@ function resolveOwnedDelegate(
   return { row };
 }
 
+function deleteUnexpectedFieldsError(input: Record<string, unknown>): string | null {
+  const unexpected = Object.keys(input).filter((key) => key !== 'action' && key !== 'agentId');
+  if (unexpected.length === 0) {
+    return null;
+  }
+  const fields = unexpected.map((key) => `"${key}"`).join(', ');
+  return `agents_manage action "delete" does not accept ${fields}; pass only agentId, or use action "update" to patch those fields.`;
+}
+
 async function applyDelete(
   deps: CreateAgentsToolsParams,
   raw: unknown,
@@ -74,7 +98,7 @@ async function applyDelete(
 > {
   const removeFn = deps.agents.remove;
   if (!removeFn) {
-    return { error: 'agents_delete is not available in this host' };
+    return { error: 'agents_manage action "delete" is not available in this host' };
   }
   const input = (raw ?? {}) as {
     agentId?: unknown;
@@ -95,31 +119,56 @@ async function applyDelete(
   return { removed: target.row.id, name: target.row.name };
 }
 
+function manageDescription(deps: CreateAgentsToolsParams): string {
+  return (
+    'Manage an existing agent by action. Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
+    `action "update": ${agentUpdateDescription(deps)} ` +
+    DELETE_DESCRIPTION
+  );
+}
+
 export function createAgentLifecycleTools(deps: CreateAgentsToolsParams): ToolDefinition[] {
-  const lifecycle: ToolDefinition[] = [];
-  if (deps.agents.patch) {
-    lifecycle.push(agentUpdateTool(deps));
+  if (deps.agents !== undefined && !deps.agents.patch && !deps.agents.remove) {
+    return [];
   }
-  if (deps.agents.remove) {
-    lifecycle.push(
-      tool('agents_delete', {
-        group: 'agents',
-        operations: ['agents'],
-        sideEffect: 'write',
-        description:
-          'Remove your own delegate that is not running anywhere; project UI manages top-level agents. ' +
-          'Host runtime only: placed/fleet runs return an actionable error instead of writing. ' +
-          'Refuses an agent with an active run (stop it in its thread first). ' +
-          'agentId accepts an exact id, a unique id prefix (8+ chars), or a name — unknown/ambiguous targets and agents you do not own fail here with an error. ' +
-          'Returns { removed, name }.',
-        input: {
-          type: 'object',
-          properties: { ...AGENT_ID_INPUT },
-          required: ['agentId'],
+  return [
+    tool('agents_manage', {
+      group: 'agents',
+      operations: ['agents'],
+      sideEffect: 'write',
+      description: manageDescription(deps),
+      input: {
+        type: 'object',
+        properties: {
+          action: {
+            type: 'string',
+            enum: [...MANAGE_ACTIONS],
+            description:
+              'update patches an existing agent (name/role/instructions/model/status/hooks/config/permissions); delete removes your own delegate.',
+          },
+          ...AGENT_ID_INPUT,
+          ...UPDATE_INPUT_PROPERTIES,
         },
-        execute: (raw, ctx) => runGuard(() => applyDelete(deps, raw, ctx)),
-      }),
-    );
-  }
-  return lifecycle;
+        required: ['action', 'agentId'],
+      },
+      gate: agentManagePermissionsGate,
+      execute: (raw, ctx) =>
+        runGuard(async () => {
+          const input = (raw ?? {}) as Record<string, unknown>;
+          const action = input.action;
+          if (!hasManageAction(action)) {
+            return { error: invalidManageActionError(action) };
+          }
+          if (action === 'update') {
+            const { action: _action, ...rest } = input;
+            return await applyAgentUpdate(deps, rest, ctx);
+          }
+          const unexpected = deleteUnexpectedFieldsError(input);
+          if (unexpected !== null) {
+            return { error: unexpected };
+          }
+          return await applyDelete(deps, input, ctx);
+        }),
+    }),
+  ];
 }

@@ -41,14 +41,14 @@ function notifyDeliveryOf(instance: AutomationInstance): AutomationDelivery {
   return {
     kind: 'notify',
     ...(instance.channel === null ? {} : { channel: instance.channel }),
-    note: 'A notification target runs no agent; automation_fires journals each delivery with its outcome.',
+    note: 'A notification target runs no agent; automation_logs action "fires" journals each delivery with its outcome.',
   };
 }
 
 function scriptDeliveryOf(): AutomationDelivery {
   return {
     kind: 'script',
-    note: 'A script target runs without an agent; automation_fires journals each run and automation_script_runs shows its output.',
+    note: 'A script target runs without an agent; automation_logs action "fires" journals each run and action "script_runs" shows its output.',
   };
 }
 
@@ -59,7 +59,7 @@ function workflowDeliveryOf(instance: AutomationInstance): AutomationDelivery {
     kind: 'workflow',
     ...(workflowId === null ? {} : { workflowId }),
     ...(workflowVersion === null ? {} : { workflowVersion }),
-    note: 'A workflow target starts a workflow run without an agent in this chat; automation_fires journals each fire with the workflow runId.',
+    note: 'A workflow target starts a workflow run without an agent in this chat; automation_logs action "fires" journals each fire with the workflow runId.',
   };
 }
 
@@ -97,15 +97,15 @@ function threadDeliveryOf(
 }
 
 export interface AutomationReadback {
-  fires: { tool: 'automation_fires'; instanceId: string };
-  thread?: { tool: 'threads_tail'; threadId: string };
+  fires: { tool: 'automation_logs'; action: 'fires'; instanceId: string };
+  thread?: { tool: 'threads action "tail"'; threadId: string };
 }
 
 export function readbackOf(instance: AutomationInstance): AutomationReadback {
   const threadId = idOf(instance.target, 'threadId');
   return {
-    fires: { tool: 'automation_fires', instanceId: instance.instanceId },
-    ...(threadId === null ? {} : { thread: { tool: 'threads_tail', threadId } }),
+    fires: { tool: 'automation_logs', action: 'fires', instanceId: instance.instanceId },
+    ...(threadId === null ? {} : { thread: { tool: 'threads action "tail"', threadId } }),
   };
 }
 
@@ -118,10 +118,10 @@ function deliveryWarning(
 ): string {
   const destination = `thread ${threadId ?? 'none'}`;
   if (!runsThisAgent && !runsInThisThread) {
-    return `Fires run agent ${agentId ?? 'none'} in ${destination}, not you in this chat (thread ${scope.threadId}); this conversation sees nothing. Only the target agent is woken there — read automation_fires or threads_tail ${threadId ?? ''} for outcomes. To wake yourself here, use targetKind "current".`;
+    return `Fires run agent ${agentId ?? 'none'} in ${destination}, not you in this chat (thread ${scope.threadId}); this conversation sees nothing. Only the target agent is woken there — read automation_logs action "fires" or threads action "tail" ${threadId ?? ''} for outcomes. To wake yourself here, use targetKind "current".`;
   }
   if (!runsThisAgent) {
-    return `Fires run agent ${agentId ?? 'none'}, not you, so this chat sees nothing. Only the target agent is woken on each fire — read automation_fires for outcomes. To run yourself here, use targetKind "current".`;
+    return `Fires run agent ${agentId ?? 'none'}, not you, so this chat sees nothing. Only the target agent is woken on each fire — read automation_logs action "fires" for outcomes. To run yourself here, use targetKind "current".`;
   }
-  return `Fires run you but land in ${destination}, not this chat (thread ${scope.threadId}); this conversation sees nothing. Read automation_fires or threads_tail ${threadId ?? ''} for outcomes. To land fires here, use targetKind "current".`;
+  return `Fires run you but land in ${destination}, not this chat (thread ${scope.threadId}); this conversation sees nothing. Read automation_logs action "fires" or threads action "tail" ${threadId ?? ''} for outcomes. To land fires here, use targetKind "current".`;
 }

@@ -93,7 +93,7 @@ function autoProjectView(
     ...summaryView(definition, fetchedVersion, baseSpec),
     autoProjected: true,
     originalChars: serializedChars,
-    hint: `Full specs were auto-projected because the response was ${serializedChars} chars (tool output clips above ${INLINE_CLIP_CHARS}). Call workflow_get with nodeIds:[...] to read selected nodes, or summary:true for only the overview; edit large specs with workflow_update specPatch instead of resending the whole spec.`,
+    hint: `Full specs were auto-projected because the response was ${serializedChars} chars (tool output clips above ${INLINE_CLIP_CHARS}). Call workflow_def action "get" with nodeIds:[...] to read selected nodes, or summary:true for only the overview; edit large specs with workflow_def action "update" specPatch instead of resending the whole spec.`,
   };
 }
 
@@ -112,7 +112,7 @@ export async function executeWorkflowGet(deps: WorkflowToolsDeps, raw: unknown):
   const scope = deps.resolveScope();
   const input = (raw ?? {}) as GetWorkflowInput;
   if (input.summary === true && input.nodeIds !== undefined) {
-    return invalidWorkflowInput('workflow_get', [
+    return invalidWorkflowInput('workflow_def', [
       { path: ['summary'], message: 'summary and nodeIds cannot be combined', code: 'custom' },
     ]);
   }
@@ -155,7 +155,7 @@ async function patchedSpecOf(
   if (baseSpec === undefined) {
     return {
       ok: false,
-      result: invalidWorkflowInput('workflow_update', [
+      result: invalidWorkflowInput('workflow_def', [
         {
           path: ['specPatch'],
           message: 'workflow has no draft or active spec to patch; pass a full spec instead',
@@ -170,7 +170,7 @@ async function patchedSpecOf(
     if (error instanceof SpecPatchError) {
       return {
         ok: false,
-        result: invalidWorkflowInput('workflow_update', [
+        result: invalidWorkflowInput('workflow_def', [
           { path: ['specPatch', error.index], message: error.message, code: 'invalid_patch' },
         ]),
       };
@@ -196,10 +196,10 @@ export async function executeWorkflowUpdate(
   const { workflowId, specPatch, ...body } = input;
   const id = z.object({ workflowId: z.string().uuid() }).safeParse({ workflowId });
   if (!id.success) {
-    return invalidWorkflowInput('workflow_update', id.error.issues);
+    return invalidWorkflowInput('workflow_def', id.error.issues);
   }
   if (specPatch !== undefined && body.spec !== undefined) {
-    return invalidWorkflowInput('workflow_update', [
+    return invalidWorkflowInput('workflow_def', [
       {
         path: ['specPatch'],
         message: 'provide either spec or specPatch, not both',
@@ -225,7 +225,7 @@ export async function executeWorkflowUpdate(
   }
   const parsed = UpdateWorkflowBodySchema.safeParse(body);
   if (!parsed.success) {
-    return invalidWorkflowInput('workflow_update', parsed.error.issues);
+    return invalidWorkflowInput('workflow_def', parsed.error.issues);
   }
   return await deps.port.updateWorkflow(scope, id.data.workflowId, parsed.data);
 }

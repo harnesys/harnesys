@@ -51,7 +51,7 @@ export function threadTargetFor(
   }
   if (input.threadId === undefined) {
     throw new Error(
-      'targetKind "existing" needs threadId (threads_list shows the ids); use "new" for a dedicated thread',
+      'targetKind "existing" needs threadId (threads action "list" shows the ids); use "new" for a dedicated thread',
     );
   }
   return withTargetFields(

@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'bun:test';
-import type { DepartmentPublic, EscalationPolicyPublic } from '@harnesys/contracts';
 import { resolveCapabilitySet } from '../../application/capability-set.ts';
 import type { AgentDefinition } from '../../domain/agent-definition.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
@@ -8,26 +7,12 @@ import type { OrgAdminPort } from '../../ports/org-admin.ts';
 import { orgAdminCapability } from './index.ts';
 
 const NAMES = [
-  'org_actor_primary_unit_set',
   'org_agent_owner_set',
   'org_board_unit_set',
-  'org_escalation_events',
-  'org_escalation_policy_create',
-  'org_escalation_policy_delete',
-  'org_escalation_policy_list',
-  'org_escalation_policy_preview',
-  'org_escalation_policy_update',
-  'org_member_list',
-  'org_member_remove',
-  'org_member_update',
+  'org_escalation_policy',
+  'org_member',
   'org_team_bootstrap',
-  'org_unit_chain',
-  'org_unit_create',
-  'org_unit_delete',
-  'org_unit_member_add',
-  'org_unit_member_remove',
-  'org_unit_member_update',
-  'org_unit_update',
+  'org_unit',
 ];
 
 const CTX = { cwd: '/', paths: { allow: [] } };
@@ -94,7 +79,7 @@ function agentWith(packs: Record<string, boolean>): AgentDefinition {
 }
 
 describe('org-admin pack', () => {
-  test('exposes all 20 administration tools and matching metadata', () => {
+  test('exposes all administration tools and matching metadata', () => {
     const tools = createTools(fakeAdmin({}));
     expect(tools.map((entry) => entry.name).sort()).toEqual(NAMES);
     expect(orgAdminCapability.meta.tools.map((entry) => entry.name).sort()).toEqual(NAMES);
@@ -106,26 +91,40 @@ describe('org-admin pack', () => {
     const tools = createTools(admin);
     const destructive = tools.filter((entry) => entry.sideEffect === 'destructive');
     expect(destructive.map((entry) => entry.name).sort()).toEqual([
-      'org_escalation_policy_delete',
-      'org_member_remove',
-      'org_unit_delete',
+      'org_escalation_policy',
+      'org_member',
+      'org_unit',
     ]);
-    const memberRemove = tools.find((entry) => entry.name === 'org_unit_member_remove');
-    expect(memberRemove?.sideEffect).toBe('write');
-    expect(memberRemove?.description).toContain('no confirm is required');
+    const unit = tools.find((entry) => entry.name === 'org_unit');
+    expect(unit?.sideEffectFor?.({ action: 'member_remove' })).toBe('write');
+    expect(unit?.description).toContain('no confirm is required');
     for (const entry of tools) {
       expect(entry.description).toContain('Root-level config.');
     }
     const built = orgAdminCapability.create({ ports: { admin }, spec: {}, scope: SCOPE });
     expect(built.instructions).toContain('Root-level trust');
-    for (const name of ['org_unit_delete', 'org_member_remove', 'org_escalation_policy_delete']) {
-      const tool = tools.find((entry) => entry.name === name);
-      expect(tool?.input.required).toContain('confirm');
-      expect(tool?.description).toContain('confirm=true');
-    }
+    const member = tools.find((entry) => entry.name === 'org_member');
+    expect(member?.input.required).toEqual(['action']);
+    expect(member?.input.properties?.confirm).toBeDefined();
+    expect(member?.input.properties?.acknowledge).toBeDefined();
+    expect(member?.description).toContain('confirm=true');
+    expect(member?.description).toContain('acknowledge=true');
+    expect(member?.sideEffectFor?.({ action: 'list' })).toBe('read');
+    expect(member?.sideEffectFor?.({ action: 'update' })).toBe('write');
+    expect(member?.sideEffectFor?.({ action: 'remove' })).toBe('destructive');
+    expect(member?.operationsFor?.({ action: 'list' })).toEqual(['read']);
+    expect(member?.operationsFor?.({ action: 'update' })).toEqual(['write']);
+    expect(member?.operationsFor?.({ action: 'remove' })).toEqual(['write']);
+    expect(unit?.input.properties?.confirm).toBeDefined();
+    expect(unit?.description).toContain('confirm=true');
+    expect(unit?.sideEffectFor?.({ action: 'delete' })).toBe('destructive');
+    const escalation = tools.find((entry) => entry.name === 'org_escalation_policy');
+    expect(escalation?.input.properties?.confirm).toBeDefined();
+    expect(escalation?.description).toContain('confirm=true');
+    expect(escalation?.sideEffectFor?.({ action: 'delete' })).toBe('destructive');
   });
 
-  test('org_member_update passes exactly one role or capability set', async () => {
+  test('org_member action update passes exactly one role or capability set', async () => {
     const calls: unknown[] = [];
     const tools = createTools(
       fakeAdmin({
@@ -140,14 +139,14 @@ describe('org-admin pack', () => {
         },
       }),
     );
-    const update = tools.find((entry) => entry.name === 'org_member_update');
+    const update = tools.find((entry) => entry.name === 'org_member');
     if (update === undefined) {
-      throw new Error('org_member_update missing');
+      throw new Error('org_member missing');
     }
-    await update.execute({ userId: 'user-1', role: 'operator' }, CTX);
-    await update.execute({ userId: 'user-1', capabilities: ['org.read'] }, CTX);
+    await update.execute({ action: 'update', userId: 'user-1', role: 'operator' }, CTX);
+    await update.execute({ action: 'update', userId: 'user-1', capabilities: ['org.read'] }, CTX);
     const invalid = await update.execute(
-      { userId: 'user-1', role: 'owner', capabilities: [] },
+      { action: 'update', userId: 'user-1', role: 'owner', capabilities: [] },
       CTX,
     );
     expect(calls).toEqual([
@@ -157,95 +156,6 @@ describe('org-admin pack', () => {
     expect(invalid).toEqual({
       error: 'provide exactly one of role or capabilities',
     });
-  });
-
-  test('escalation create parses the contract body and defaults enabled', async () => {
-    const calls: unknown[] = [];
-    const tools = createTools(
-      fakeAdmin({
-        escalationPolicyCreate: async (_scope, body) => {
-          calls.push(body);
-          return {} as EscalationPolicyPublic;
-        },
-        escalationPolicyUpdate: async (_scope, policyId, body) => {
-          calls.push({ policyId, body });
-          return {} as EscalationPolicyPublic;
-        },
-      }),
-    );
-    const create = tools.find((entry) => entry.name === 'org_escalation_policy_create');
-    const update = tools.find((entry) => entry.name === 'org_escalation_policy_update');
-    if (create === undefined || update === undefined) {
-      throw new Error('escalation tools missing');
-    }
-    expect(update.input.properties?.statuses).toBeDefined();
-    const rejected = await create.execute(
-      { name: 'Broken', event: 'not-an-event', steps: [] },
-      CTX,
-    );
-    expect(rejected).toHaveProperty('error');
-    const accepted = await create.execute(
-      {
-        name: 'Aged',
-        event: 'issue.status_aged',
-        statuses: ['blocked'],
-        steps: [{ afterMinutes: 0, target: { kind: 'subject-lead' }, action: { kind: 'notify' } }],
-      },
-      CTX,
-    );
-    expect(calls[0]).toEqual({
-      name: 'Aged',
-      event: 'issue.status_aged',
-      statuses: ['blocked'],
-      enabled: true,
-      steps: [{ afterMinutes: 0, target: { kind: 'subject-lead' }, action: { kind: 'notify' } }],
-    });
-    const policyId = crypto.randomUUID();
-    await update.execute({ policyId, statuses: ['review'] }, CTX);
-    expect(calls[1]).toEqual({ policyId, body: { statuses: ['review'] } });
-    expect(accepted).not.toHaveProperty('error');
-  });
-
-  test('escalation events applies the default limit', async () => {
-    const queries: unknown[] = [];
-    const tools = createTools(
-      fakeAdmin({
-        escalationEvents: async (_scope, query) => {
-          queries.push(query);
-          return [];
-        },
-      }),
-    );
-    const events = tools.find((entry) => entry.name === 'org_escalation_events');
-    if (events === undefined) {
-      throw new Error('org_escalation_events missing');
-    }
-    await events.execute({ subjectKind: 'issue', subjectId: 'issue-1' }, CTX);
-    expect(queries).toEqual([{ subjectKind: 'issue', subjectId: 'issue-1', limit: 100 }]);
-  });
-
-  test('escalation preview passes an optional issueId through to the port', async () => {
-    const calls: Array<{ scopes: CapabilityScope; policyId: string; issueId?: string }> = [];
-    const tools = createTools(
-      fakeAdmin({
-        escalationPolicyPreview: async (scope, policyId, issueId) => {
-          calls.push({ scopes: scope, policyId, ...(issueId === undefined ? {} : { issueId }) });
-          return { policy: {} as never, subject: null, steps: [] };
-        },
-      }),
-    );
-    const preview = tools.find((entry) => entry.name === 'org_escalation_policy_preview');
-    if (preview === undefined) {
-      throw new Error('org_escalation_policy_preview missing');
-    }
-    const policyId = '6f1e3a0e-1c1e-4d1e-9a4e-1e0f0a0b0c0d';
-    const issueId = '7a2f4b1f-2d2f-4e2f-8b5f-2f1a1b1c1d1e';
-    await preview.execute({ policyId }, CTX);
-    await preview.execute({ policyId, issueId }, CTX);
-    expect(calls).toEqual([
-      { scopes: SCOPE, policyId },
-      { scopes: SCOPE, policyId, issueId },
-    ]);
   });
 
   test('grants org-admin tools only when the pack is assigned', () => {
@@ -272,29 +182,6 @@ describe('org-admin pack', () => {
     }
   });
 
-  test('unit delete passes confirm through to the server adapter', async () => {
-    const calls: unknown[] = [];
-    const tools = createTools(
-      fakeAdmin({
-        unitDelete: async (_scope, input) => {
-          calls.push(input);
-        },
-      }),
-    );
-    const remove = tools.find((entry) => entry.name === 'org_unit_delete');
-    if (remove === undefined) {
-      throw new Error('org_unit_delete missing');
-    }
-    const result = await remove.execute(
-      { departmentId: '6f1e3a0e-1c1e-4d1e-9a4e-1e0f0a0b0c0d', confirm: true },
-      CTX,
-    );
-    expect(result).toHaveProperty('ok', true);
-    expect(calls).toEqual([
-      { departmentId: '6f1e3a0e-1c1e-4d1e-9a4e-1e0f0a0b0c0d', confirm: true },
-    ]);
-  });
-
   test('member list forwards the live scope and returns rows', async () => {
     const scopes: CapabilityScope[] = [];
     const tools = createTools(
@@ -315,29 +202,12 @@ describe('org-admin pack', () => {
         },
       }),
     );
-    const list = tools.find((entry) => entry.name === 'org_member_list');
+    const list = tools.find((entry) => entry.name === 'org_member');
     if (list === undefined) {
-      throw new Error('org_member_list missing');
+      throw new Error('org_member missing');
     }
-    const rows = await list.execute({}, CTX);
+    const rows = await list.execute({ action: 'list' }, CTX);
     expect(scopes).toEqual([SCOPE]);
     expect(rows).toHaveLength(1);
-  });
-
-  test('unit create returns the created unit', async () => {
-    const unit = { id: 'unit-1', name: 'Platform' } as DepartmentPublic;
-    const tools = createTools(
-      fakeAdmin({
-        unitCreate: async (_scope, body) => {
-          expect(body.name).toBe('Platform');
-          return unit;
-        },
-      }),
-    );
-    const create = tools.find((entry) => entry.name === 'org_unit_create');
-    if (create === undefined) {
-      throw new Error('org_unit_create missing');
-    }
-    expect(await create.execute({ name: 'Platform' }, CTX)).toBe(unit);
   });
 });

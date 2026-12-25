@@ -54,40 +54,66 @@ test('registry routes start and kill through backend for container target', () =
   expect(registry.kill(record.id)).toBe(false);
 });
 
-test('shell description interpolates the configured timeout default and conditional reporting', () => {
+test('shell description and schema stay compact while interpolating the configured contract', () => {
   const def = shell(
     { timeout: 45000 },
     { jobs: createProcessJobRegistry(), reportJobExit: () => {} },
   );
   expect(def.description).toContain('default 45000 ms');
   expect(def.description).toContain('max 600000');
-  expect(def.description).toContain('report their exit, with an output tail');
+  expect(def.description).toContain('Background jobs report exit with an output tail');
   expect(def.description).toContain('organization Toolchain Shell');
-  expect(def.description).toContain('Stopping a job with action kill does not send an exit report');
-  expect(def.description).toContain('check $0 and its version');
-  expect(def.description).toContain('on Windows');
+  expect(def.description).toContain('action kill sends no exit report');
+  expect(def.description).toContain('check $0/version');
+  expect(def.description).toContain('Windows uses PowerShell');
   expect(def.description).not.toContain('macOS');
   expect(def.description).toContain('job_id');
   expect(def.description).toContain('Limit output inside commands');
   expect(def.description).toContain('outputFile');
   expect(def.description).toContain('fresh non-interactive shell');
   expect(def.description).toContain('no set -e by default');
-  expect(def.description).toContain("only the shell's own built-in aliases remain");
-  expect(def.description).toContain('becomes the last command');
-  expect(def.description).toContain('relative ordering between the two streams is not guaranteed');
-  expect(def.description).toContain('sharing one tool-output budget');
+  expect(def.description).toContain('becomes exitCode');
+  expect(def.description).toContain('share one tool-output budget');
   expect(def.description).toContain('Provide exactly one of command or job_id + action');
-  expect(def.description).toContain('serialized tool result');
+  expect(def.description).toContain('serialized result');
   expect(def.description).toContain('Output streams as plain text');
+  expect(def.description).toContain('references/shell.md');
+  expect(def.description.length).toBeLessThanOrEqual(2400);
   for (const forbidden of ['terminal_', 'read_file', 'grep', 'glob']) {
     expect(def.description).not.toContain(forbidden);
   }
-  const timeout = def.input.properties?.timeout_ms?.description as string;
+  const schema = def.input;
+  const properties = schema.properties ?? {};
+  expect(JSON.stringify(schema).length).toBeLessThanOrEqual(2100);
+  expect(Object.keys(properties)).toEqual([
+    'command',
+    'job_id',
+    'action',
+    'data',
+    'timeout_ms',
+    'run_in_background',
+    'open_in_terminal',
+    'target',
+  ]);
+  expect((properties.action as { enum?: string[] }).enum).toEqual(['kill', 'write']);
+  expect(properties.timeout_ms?.minimum).toBe(1);
+  const timeout = properties.timeout_ms?.description as string;
   expect(timeout).toContain('default 45000');
-  expect(def.input.properties?.open_in_terminal?.description).toContain('login rc files');
-  expect(def.input.properties?.job_id?.description).toContain('organization');
+  expect(timeout).toContain('moves to a background job');
+  expect(properties.open_in_terminal?.description).toContain('login rc files');
+  expect(properties.job_id?.description).toContain('organization');
+  expect(properties.run_in_background?.description).toContain('timeout_ms does not apply');
+  const target = properties.target as {
+    required?: string[];
+    properties?: Record<string, { enum?: string[] }>;
+  };
+  expect(target.required).toEqual(['kind']);
+  expect(target.properties?.kind?.enum).toEqual(['host', 'container', 'ssh']);
+  expect(properties.target?.description).toContain('kind "host"');
   const bare = shell();
-  expect(bare.description).not.toContain('reports its exit');
+  expect(bare.description).not.toContain('report exit');
+  expect(bare.description).toContain('on timeout it is killed');
+  expect(bare.description).not.toContain('background {jobId');
 });
 
 test('shell pack rejects open_in_terminal in container mode', async () => {

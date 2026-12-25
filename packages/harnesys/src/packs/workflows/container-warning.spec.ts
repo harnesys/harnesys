@@ -9,11 +9,12 @@ const BODY = {
   edges: [{ id: 'inner_edge', from: 'inner_start', fromHandle: 'out', to: 'inner_end' }],
 };
 
-describe('workflow_validate container handle warnings', () => {
+describe('workflow_def action validate container handle warnings', () => {
   test('returns warnings with valid true and action text', async () => {
-    const tool = toolOf(new FakePort(), 'workflow_validate');
+    const tool = toolOf(new FakePort(), 'workflow_def');
     const result = (await tool.execute(
       {
+        action: 'validate',
         spec: {
           meta: { name: 'Container warning' },
           graph: {

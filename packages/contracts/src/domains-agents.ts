@@ -141,6 +141,8 @@ export {
   type PackCatalogEntry,
   PackCatalogEntrySchema,
   type PackCatalogTool,
+  type PackCatalogToolAction,
+  PackCatalogToolActionSchema,
   PackCatalogToolSchema,
 } from './capabilities.ts';
 export {

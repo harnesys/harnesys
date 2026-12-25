@@ -51,74 +51,34 @@ export interface IssueUpdateToolInput extends Partial<IssueUpdateEntry> {
 }
 
 export const issueCreateProperties = {
-  boardId: {
-    type: 'string',
-    description:
-      'Board id from issue_board_list (must exist; board_create); in an issues batch also the default for entries without their own boardId',
-  },
-  title: { type: 'string' },
+  boardId: { type: 'string', description: 'Board id (issue_board_list).' },
+  title: { type: 'string', description: 'Non-empty title; required.' },
   description: { type: 'string' },
-  statusKey: {
-    type: 'string',
-    description: 'Board status key (see issue_board_list statuses)',
-  },
+  statusKey: { type: 'string', description: 'Status key (issue_board_list).' },
   priority: { type: 'integer', minimum: 1, maximum: 4 },
   type: { type: 'string', enum: ISSUE_TYPES },
   labels: {
     type: 'array',
     items: { type: 'string' },
-    description:
-      'Label ids or exact existing titles (label action "list"); unknown labels fail — create them first with label action "create"',
+    description: 'Label ids or exact titles (label action list).',
   },
-  assigneeActorId: {
-    type: 'string',
-    description: 'Canonical actor id from org_directory; people and agents share actors.',
-  },
-  assigneeAgentId: {
-    type: 'string',
-    description: 'Deprecated alias for an agent assignee; mapped to the agent actor.',
-  },
-  parentIssueId: {
-    type: 'string',
-    description: 'Parent issue id; any issue may be a parent (no depth limit).',
-  },
-  startDate: {
-    type: 'string',
-    description:
-      'Planned start: ISO 8601 date-time with an offset or Z (e.g. 2026-03-03T14:30:00+03:00); seconds accepted, minutes typical. A YYYY-MM-DD value means all-day and starts at local midnight in the organization timezone. The roadmap draws the bar from startDate to dueDate. Omit for an unscheduled issue.',
-  },
-  dueDate: {
-    type: 'string',
-    description:
-      'Deadline: ISO 8601 date-time with an offset or Z (e.g. 2026-03-03T17:00:00+03:00). A YYYY-MM-DD value means all-day and ends at local 23:59:59.999 in the organization timezone. Drives escalation at that exact instant.',
-  },
-  sourcePath: {
-    type: 'string',
-    description:
-      'Absolute source root from source_list the issue runs in; omitted = the organization default source (isDefault entry). Every agent the issue is handed to runs in this same location, so set it for every card that belongs in a connected repository. A worktree path is rejected; pass branch for worktree semantics',
-  },
-  workspaceSubpath: {
-    type: 'string',
-    description:
-      'Optional subfolder inside the issue source the run works in (relative, no ".."); created on the first run, shared by every agent',
-  },
-  branch: {
-    type: 'string',
-    description: 'Git branch for the run; the source must be a git source',
-  },
-  worktreeOnStatus: {
-    type: 'string',
-    description:
-      'Board status key: entering it auto-creates a worktree for the branch (needs sourcePath + branch)',
-  },
+  assigneeActorId: { type: 'string', description: 'Actor id (org_directory).' },
+  assigneeAgentId: { type: 'string', description: 'Deprecated agent alias.' },
+  parentIssueId: { type: 'string' },
+  startDate: { type: 'string', description: 'ISO 8601 or YYYY-MM-DD all-day.' },
+  dueDate: { type: 'string', description: 'ISO 8601 or YYYY-MM-DD deadline.' },
+  sourcePath: { type: 'string', description: 'Absolute source root (source_list).' },
+  workspaceSubpath: { type: 'string', description: 'Relative subfolder in source.' },
+  branch: { type: 'string', description: 'Git branch (git source).' },
+  worktreeOnStatus: { type: 'string', description: 'Status key that creates a worktree.' },
   clientKey: {
     type: 'string',
     maxLength: 128,
-    description:
-      'Retry-safe idempotency key, unique per board: a repeat create with the same clientKey returns the existing card with created:false and fires nothing — no rules, no dispatch, no comments, no events. Use for scheduled/retried creates',
+    description: 'Unique per board; retry-safe.',
   },
   dependencies: {
     type: 'array',
+    description: 'Blockers added at creation.',
     items: {
       type: 'object',
       properties: {
@@ -129,6 +89,17 @@ export const issueCreateProperties = {
     },
   },
 };
+
+function withoutDescriptions<T extends Record<string, Record<string, unknown>>>(properties: T) {
+  return Object.fromEntries(
+    Object.entries(properties).map(([key, value]) => {
+      const { description: _description, ...rest } = value;
+      return [key, rest];
+    }),
+  ) as { [K in keyof T]: Omit<T[K], 'description'> };
+}
+
+export const issueCreateEntryProperties = withoutDescriptions(issueCreateProperties);
 
 export const issueUpdateProperties = {
   boardId: { type: 'string' },

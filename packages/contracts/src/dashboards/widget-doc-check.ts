@@ -17,7 +17,7 @@ const PARAMS_EXTERNAL_ONLY = 'params are external-only: orgApi sources cannot us
 /**
  * A document either survives every check or carries the findings that stopped
  * it. One implementation serves the server guard and the agent dry-run tool, so
- * `dashboard_widgets_validate` cannot report a doc the create path rejects.
+ * `dashboard_widget` action "validate" cannot report a doc the create path rejects.
  */
 export type WidgetDocCheck =
   | { ok: true; doc: WidgetDoc; issues: readonly [] }

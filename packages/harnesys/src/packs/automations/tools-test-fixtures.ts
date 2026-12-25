@@ -34,8 +34,10 @@ export class FakeAutomations extends AutomationAdminPort {
   readonly removed: string[] = [];
   readonly archived: string[] = [];
   readonly restored: string[] = [];
+  readonly enabledCalls: Array<{ instanceId: string; enabled: boolean }> = [];
   readonly firesInputs: AutomationFiresInput[] = [];
   readonly eventsCalls: string[] = [];
+  readonly scriptRunsInputs: Array<{ orgId: string; instanceId: string; limit: number }> = [];
   readonly actions: Array<{ instanceId: string; action: string; input?: Record<string, unknown> }> =
     [];
 
@@ -73,7 +75,9 @@ export class FakeAutomations extends AutomationAdminPort {
     });
   }
 
-  override async setEnabled(): Promise<void> {}
+  override async setEnabled(_orgId: string, instanceId: string, enabled: boolean): Promise<void> {
+    this.enabledCalls.push({ instanceId, enabled });
+  }
 
   override async archive(_orgId: string, instanceId: string): Promise<void> {
     this.archived.push(instanceId);
@@ -97,7 +101,12 @@ export class FakeAutomations extends AutomationAdminPort {
     return { ok: true };
   }
 
-  override async scriptRuns(): Promise<TriggerScriptRunList> {
+  override async scriptRuns(
+    orgId: string,
+    instanceId: string,
+    limit: number,
+  ): Promise<TriggerScriptRunList> {
+    this.scriptRunsInputs.push({ orgId, instanceId, limit });
     return { items: [] };
   }
 

@@ -8,8 +8,8 @@ before writing a widget doc, and \`{ "name": "widget-creator", "file": "referenc
 for a single reference.
 
 Flow: read the dashboard with \`dashboard\`, read \`dashboard_catalog_get\`, compose or take a
-template with \`dashboard_template\` (action list, then get), run \`dashboard_widgets_validate\`, then
-\`dashboard_widget\` with \`action: "create"\` (or \`action: "update"\` with
+template with \`dashboard_template\` (action list, then get), run \`dashboard_widget\` with
+\`action: "validate"\`, then \`dashboard_widget\` with \`action: "create"\` (or \`action: "update"\` with
 \`widgetId\`). Every widget lands as a **draft**; a human approves
 it in the dashboard UI.`;
 

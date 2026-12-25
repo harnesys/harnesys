@@ -1,8 +1,9 @@
 import type { WidgetRect } from '@harnesys/contracts';
+import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import type { DashboardsPackPort } from './port.ts';
-import { DOC_SCHEMA, RECT_SCHEMA, SOURCE_SCHEMA } from './schemas.ts';
+import { DOC_SCHEMA, MOVE_ITEM_RECT_SCHEMA, RECT_SCHEMA, SOURCE_SCHEMA } from './schemas.ts';
 import { validateWidgetDoc } from './validate-doc.ts';
 
 export interface WidgetToolsDeps {
@@ -10,41 +11,82 @@ export interface WidgetToolsDeps {
   resolveScope: () => CapabilityScope;
 }
 
-interface DashboardIdInput {
-  dashboardId: string;
-}
-
-interface WidgetIdInput extends DashboardIdInput {
+interface LayoutMoveItem {
   widgetId: string;
+  rect: WidgetRect;
 }
 
-const WIDGET_ACTIONS = ['create', 'update'] as const;
-type WidgetAction = (typeof WIDGET_ACTIONS)[number];
+const WIDGET_ACTIONS = ['create', 'update', 'validate', 'delete', 'move', 'test'] as const;
+export type WidgetAction = (typeof WIDGET_ACTIONS)[number];
 
-interface WidgetToolInput extends DashboardIdInput {
+const WIDGET_WRITE_ACTIONS: readonly WidgetAction[] = ['create', 'update', 'delete', 'move'];
+
+interface WidgetToolInput {
   action: WidgetAction;
+  dashboardId?: string;
   widgetId?: string;
   rect?: WidgetRect;
   doc?: Record<string, unknown>;
+  items?: LayoutMoveItem[];
+  source?: unknown;
 }
 
-interface LayoutMoveInput extends DashboardIdInput {
-  items: { widgetId: string; rect: WidgetRect }[];
+function isWidgetAction(value: unknown): value is WidgetAction {
+  return typeof value === 'string' && (WIDGET_ACTIONS as readonly string[]).includes(value);
 }
 
-interface WidgetValidateInput {
-  doc: Record<string, unknown>;
+function isWriteAction(action: unknown): boolean {
+  return isWidgetAction(action) && WIDGET_WRITE_ACTIONS.includes(action);
+}
+
+function sideEffectForAction(action: unknown): SideEffect {
+  if (action === 'validate') {
+    return 'pure';
+  }
+  if (isWriteAction(action)) {
+    return 'write';
+  }
+  return 'read';
 }
 
 function parseWidgetToolInput(raw: unknown): WidgetToolInput {
   const input = (raw ?? {}) as Partial<WidgetToolInput> & { action?: unknown };
   const action = input.action;
-  if (typeof action !== 'string' || !(WIDGET_ACTIONS as readonly string[]).includes(action)) {
+  if (!isWidgetAction(action)) {
     throw new Error(
       `unknown dashboard_widget action: ${JSON.stringify(action)}; valid actions: ${WIDGET_ACTIONS.join(', ')}`,
     );
   }
-  return { ...input, action: action as WidgetAction, dashboardId: input.dashboardId as string };
+  return { ...input, action };
+}
+
+function requireDashboardId(action: WidgetAction, input: WidgetToolInput): string {
+  if (typeof input.dashboardId !== 'string' || input.dashboardId.length === 0) {
+    throw new Error(
+      `dashboard_widget action "${action}" requires dashboardId (from dashboard action "list"); call dashboard with action "list" to find a dashboard, then retry.`,
+    );
+  }
+  return input.dashboardId;
+}
+
+function requireWidgetId(action: 'update' | 'delete', input: WidgetToolInput): string {
+  if (typeof input.widgetId !== 'string' || input.widgetId.length === 0) {
+    throw new Error(
+      action === 'update'
+        ? 'dashboard_widget action "update" requires widgetId; read widget ids with dashboard action "get", or use action "create" to add a new widget'
+        : 'dashboard_widget action "delete" requires widgetId; read widget ids with dashboard action "get"',
+    );
+  }
+  return input.widgetId;
+}
+
+function assertValidWidgetDoc(action: 'create' | 'update', doc: Record<string, unknown>): void {
+  const validation = validateToolInput(DOC_SCHEMA, doc);
+  if (!validation.ok) {
+    throw new Error(
+      `dashboard_widget action "${action}" doc is invalid: ${validation.errors ?? 'schema validation failed'}; run dashboard_widget action "validate" with the doc to get flat { path, message } issues, fix them and retry`,
+    );
+  }
 }
 
 function createInputOf(input: WidgetToolInput): {
@@ -54,7 +96,7 @@ function createInputOf(input: WidgetToolInput): {
   const missing = (['rect', 'doc'] as const).filter((key) => input[key] === undefined);
   if (missing.length > 0) {
     throw new Error(
-      `dashboard_widget action "create" requires ${missing.join(' and ')} (missing: ${missing.join(', ')}); pass dashboardId, rect and doc, or validate the doc first with dashboard_widgets_validate`,
+      `dashboard_widget action "create" requires ${missing.join(' and ')} (missing: ${missing.join(', ')}); pass dashboardId, rect and doc, or validate the doc first with dashboard_widget action "validate"`,
     );
   }
   if (input.widgetId !== undefined) {
@@ -65,15 +107,50 @@ function createInputOf(input: WidgetToolInput): {
   return { rect: input.rect as WidgetRect, doc: input.doc as Record<string, unknown> };
 }
 
+function moveItemsOf(input: WidgetToolInput): LayoutMoveItem[] {
+  if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 100) {
+    throw new Error(
+      'dashboard_widget action "move" requires items: a non-empty array (1..100) of { widgetId, rect } (read widget ids with dashboard action "get")',
+    );
+  }
+  return input.items;
+}
+
+function validateDocOf(input: WidgetToolInput): Record<string, unknown> {
+  const doc = input.doc;
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) {
+    throw new Error(
+      'dashboard_widget action "validate" requires doc (a WidgetDoc object; compose one with the widget-creator skill and pass it as doc)',
+    );
+  }
+  return doc;
+}
+
+function sourceOf(input: WidgetToolInput): unknown {
+  if (input.source === undefined || input.source === null) {
+    throw new Error(
+      'dashboard_widget action "test" requires source (a widget source definition: orgApi or external; see dashboard_catalog_get for orgApi paths)',
+    );
+  }
+  return input.source;
+}
+
 export function createWidgetTools(deps: WidgetToolsDeps): ToolDefinition[] {
   return [
     tool('dashboard_widget', {
       group: 'dashboards',
       description:
-        'Create or update a widget on a dashboard. action "create" takes { action, dashboardId, rect, doc } and creates the widget as DRAFT (status draft) for human approval in the dashboard UI. action "update" takes { action, dashboardId, widgetId, rect?, doc? } and changes its rect and/or doc (title, items, sources, transform, state, derived); a doc change to an agent-created widget sends it back to draft for human approval, while rect-only edits and human-authored widgets keep their current status. ' +
-        'Load the widget-creator skill (load_skill widget-creator) before composing one, and run dashboard_widgets_validate on the doc first. ' +
+        'Read, author and manage dashboard widgets by action. action "create" takes { action, dashboardId, rect, doc } and creates the widget as DRAFT (status draft) for human approval in the dashboard UI. action "update" takes { action, dashboardId, widgetId, rect?, doc? } and changes its rect and/or doc (title, items, sources, transform, state, derived); a doc change to an agent-created widget sends it back to draft for human approval, while rect-only edits and human-authored widgets keep their current status. ' +
+        'action "validate" takes { action, doc } and dry-runs a WidgetDoc without writing anything, returning { ok, issues: [{ path, message }] } with dot paths inside the doc; it runs the exact check create and update run (contract schema, props against the primitive descriptor, event names, binding roots, derived cycles, source param placement and callApi/source orgs), so a doc that passes here is accepted by the write path. ' +
+        'action "delete" takes { action, dashboardId, widgetId } and removes the widget, returning { ok, widgetId }; use action "update" to edit it instead of removing it. ' +
+        'action "move" takes { action, dashboardId, items } where items is a list of { widgetId, rect } with x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, all multiples of 8, and applies all rects in one call, returning { ok, moved }. ' +
+        'action "test" takes { action, source } and dry-runs a widget source definition without persisting it. External sources: validates the url, headers and vault secret resolution and returns the fetched payload. orgApi sources: the server cannot fetch them (the dashboard client runs them with the viewer session), so this statically checks the path against the org guard and the served catalog — ok:true returns { validated, catalogId }; compare paths with dashboard_catalog_get. On an orgApi source `method` may be omitted: the test applies the contract default GET, exactly like create. Use before embedding the source into a widget doc. ' +
+        'Load the widget-creator skill (load_skill widget-creator) before composing one, run dashboard_widget action "validate" on the doc first, and validate external sources first with dashboard_widget action "test". ' +
         'Sources: orgApi with a path starting /orgs/<orgId>, or external with url/headers/secretRefs where header values reference vault entries as {{vault:name}} — never inline secrets; optional transform JS. Item `props` hold static data, `bindings` carry data in, `on` carries events out. The canvas is a free pixel grid with an 8 px step. ' +
-        'IMPORTANT: created widgets land as DRAFT (status draft) and need human approval in the dashboard UI before activation; tell the user to review and approve. Validate external sources first with dashboard_widgets_test.',
+        'IMPORTANT: created widgets land as DRAFT (status draft) and need human approval in the dashboard UI before activation; tell the user to review and approve.',
+      sideEffect: 'write',
+      sideEffectFor: (input) =>
+        sideEffectForAction((input as { action?: unknown } | undefined)?.action),
       input: {
         type: 'object',
         properties: {
@@ -81,139 +158,90 @@ export function createWidgetTools(deps: WidgetToolsDeps): ToolDefinition[] {
             type: 'string',
             enum: [...WIDGET_ACTIONS],
             description:
-              'create adds a new widget (requires dashboardId, rect and doc); update edits an existing widget (requires dashboardId and widgetId, plus rect and/or doc).',
+              'create adds a new widget (requires dashboardId, rect and doc); update edits an existing widget (requires dashboardId and widgetId, plus rect and/or doc); validate dry-runs a WidgetDoc (requires doc); delete removes a widget (requires dashboardId and widgetId); move batch-moves widgets (requires dashboardId and items); test dry-runs a source definition (requires source).',
           },
-          dashboardId: { type: 'string' },
+          dashboardId: {
+            type: 'string',
+            description:
+              'Dashboard id from dashboard action "list". Required for create, update, delete and move.',
+          },
           widgetId: {
             type: 'string',
             description:
-              'Existing widget id from dashboard action "get"; required for action "update".',
+              'Existing widget id from dashboard action "get"; required for action "update" and "delete".',
           },
           rect: RECT_SCHEMA,
-          doc: DOC_SCHEMA,
-        },
-        required: ['action', 'dashboardId'],
-        additionalProperties: false,
-      },
-      sideEffect: 'write',
-      execute: async (raw) => {
-        const scope = deps.resolveScope();
-        const input = parseWidgetToolInput(raw);
-        if (input.action === 'create') {
-          const { rect, doc } = createInputOf(input);
-          return await deps.dashboards.createWidget(scope.orgId, input.dashboardId, {
-            rect,
-            doc: doc as never,
-            draft: true,
-          });
-        }
-        if (input.widgetId === undefined) {
-          throw new Error(
-            'dashboard_widget action "update" requires widgetId; read widget ids with dashboard action "get", or use action "create" to add a new widget',
-          );
-        }
-        await deps.dashboards.updateWidget(scope.orgId, input.dashboardId, input.widgetId, {
-          ...(input.rect !== undefined ? { rect: input.rect } : {}),
-          ...(input.doc !== undefined ? { doc: input.doc as never } : {}),
-        });
-        return { ok: true, widgetId: input.widgetId };
-      },
-    }),
-    tool('dashboard_widgets_delete', {
-      group: 'dashboards',
-      description:
-        'Delete a widget from a dashboard; use dashboard_widget action "update" to edit it instead of removing it. Returns { ok, widgetId }.',
-      input: {
-        type: 'object',
-        properties: {
-          dashboardId: { type: 'string' },
-          widgetId: { type: 'string' },
-        },
-        required: ['dashboardId', 'widgetId'],
-        additionalProperties: false,
-      },
-      sideEffect: 'write',
-      execute: async (raw) => {
-        const scope = deps.resolveScope();
-        const input = raw as WidgetIdInput;
-        await deps.dashboards.deleteWidget(scope.orgId, input.dashboardId, input.widgetId);
-        return { ok: true, widgetId: input.widgetId };
-      },
-    }),
-    tool('dashboard_widgets_move', {
-      group: 'dashboards',
-      description:
-        'Batch-move widgets on the pixel grid: items is a list of { widgetId, rect } with x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, all multiples of 8. Applies all rects in one call.',
-      input: {
-        type: 'object',
-        properties: {
-          dashboardId: { type: 'string' },
+          doc: {
+            type: 'object',
+            description:
+              'WidgetDoc. For create and update it is validated against the full contract schema; for validate any shape is accepted and the tool runs the check itself, returning every violation as a flat { path, message } issue.',
+          },
           items: {
             type: 'array',
             minItems: 1,
             maxItems: 100,
+            description:
+              'Move items: a list of { widgetId, rect } with x ≥ 0, y ≥ 0, w ≥ 8, h ≥ 8, all multiples of 8. Required for action "move".',
             items: {
               type: 'object',
               properties: {
                 widgetId: { type: 'string' },
-                rect: RECT_SCHEMA,
+                rect: MOVE_ITEM_RECT_SCHEMA,
               },
               required: ['widgetId', 'rect'],
               additionalProperties: false,
             },
           },
-        },
-        required: ['dashboardId', 'items'],
-        additionalProperties: false,
-      },
-      sideEffect: 'write',
-      execute: async (raw) => {
-        const scope = deps.resolveScope();
-        const input = raw as LayoutMoveInput;
-        await deps.dashboards.updateLayout(scope.orgId, input.dashboardId, { items: input.items });
-        return { ok: true, moved: input.items.length };
-      },
-    }),
-    tool('dashboard_widgets_test', {
-      group: 'dashboards',
-      description:
-        'Dry-run a widget source definition without persisting it. External sources: validates the url, headers and vault secret resolution and returns the fetched payload. orgApi sources: the server cannot fetch them (the dashboard client runs them with the viewer session), so this statically checks the path against the org guard and the served catalog — ok:true returns { validated, catalogId }; compare paths with dashboard_catalog_get. On an orgApi source `method` may be omitted: the test applies the contract default GET, exactly like create. Use before embedding the source into a widget doc.',
-      input: {
-        type: 'object',
-        properties: {
           source: SOURCE_SCHEMA,
         },
-        required: ['source'],
+        required: ['action'],
         additionalProperties: false,
       },
-      sideEffect: 'read',
       execute: async (raw) => {
+        const input = parseWidgetToolInput(raw);
         const scope = deps.resolveScope();
-        const { source } = raw as { source: unknown };
-        return await deps.dashboards.testSource(scope.orgId, source);
-      },
-    }),
-    tool('dashboard_widgets_validate', {
-      group: 'dashboards',
-      description:
-        'Dry-run a WidgetDoc without writing anything and get structured issues: { ok, issues: [{ path, message }] } with dot paths inside the doc. It runs the exact check create and update run - contract schema, props against the primitive descriptor, event names, binding roots, derived cycles, source param placement and callApi/source orgs - so a doc that passes here is accepted by the write path.',
-      input: {
-        type: 'object',
-        properties: {
-          doc: {
-            type: 'object',
-            description:
-              'Candidate WidgetDoc, any shape. It is not pre-validated against the full contract schema: the tool runs the check itself and every violation comes back as a flat { path, message } issue.',
-          },
-        },
-        required: ['doc'],
-        additionalProperties: false,
-      },
-      sideEffect: 'pure',
-      execute: (raw) => {
-        const scope = deps.resolveScope();
-        const { doc } = raw as WidgetValidateInput;
-        return validateWidgetDoc(scope.orgId, doc);
+        switch (input.action) {
+          case 'create': {
+            const dashboardId = requireDashboardId(input.action, input);
+            const { rect, doc } = createInputOf(input);
+            assertValidWidgetDoc('create', doc);
+            return await deps.dashboards.createWidget(scope.orgId, dashboardId, {
+              rect,
+              doc: doc as never,
+              draft: true,
+            });
+          }
+          case 'update': {
+            const dashboardId = requireDashboardId(input.action, input);
+            const widgetId = requireWidgetId('update', input);
+            if (input.doc !== undefined) {
+              assertValidWidgetDoc('update', input.doc);
+            }
+            await deps.dashboards.updateWidget(scope.orgId, dashboardId, widgetId, {
+              ...(input.rect !== undefined ? { rect: input.rect } : {}),
+              ...(input.doc !== undefined ? { doc: input.doc as never } : {}),
+            });
+            return { ok: true, widgetId };
+          }
+          case 'delete': {
+            const dashboardId = requireDashboardId(input.action, input);
+            const widgetId = requireWidgetId('delete', input);
+            await deps.dashboards.deleteWidget(scope.orgId, dashboardId, widgetId);
+            return { ok: true, widgetId };
+          }
+          case 'move': {
+            const dashboardId = requireDashboardId(input.action, input);
+            const items = moveItemsOf(input);
+            await deps.dashboards.updateLayout(scope.orgId, dashboardId, { items });
+            return { ok: true, moved: items.length };
+          }
+          case 'test': {
+            return await deps.dashboards.testSource(scope.orgId, sourceOf(input));
+          }
+          case 'validate': {
+            return validateWidgetDoc(scope.orgId, validateDocOf(input));
+          }
+        }
       },
     }),
   ];

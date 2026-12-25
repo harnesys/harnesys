@@ -73,7 +73,7 @@ export async function applyMcpList(
     ...(next === undefined ? {} : { nextOffset: next }),
     note:
       'managed=true entries come from the org mcp config and can be edited with mcp action connect/toggle/remove. ' +
-      'Grant servers to an agent via agents_update mcpServers. ' +
+      'Grant servers to an agent via agent_change_set changes.mcpServers. ' +
       'connected reflects the live client connection established at connectedAt (epoch ms); ' +
       'it is live-session data, not re-probed per call, so a server that died or lost credentials after that still shows connected:true. ' +
       'lastCheck is the persisted outcome of the last health probe { at: epoch ms, connected, error? } — ' +

@@ -186,13 +186,13 @@ function modeUnavailableText(cause: string, source: ModeBindingSource | undefine
 function modeRouteText(source: ModeBindingSource | undefined): string {
   switch (source) {
     case 'thread':
-      return 'this thread binds the mode; switch it with modes_switch (owner approval)';
+      return 'this thread binds the mode; switch it with modes action "switch" (owner approval)';
     case 'agent-default':
       return 'it is your stored default; change it with agent_change_set';
     case 'run':
       return 'this run was started with it; change the mode on the automation or request that starts the next run';
     case undefined:
-      return 'switch this thread with modes_switch (owner approval) or change your stored default with agent_change_set';
+      return 'switch this thread with modes action "switch" (owner approval) or change your stored default with agent_change_set';
   }
 }
 

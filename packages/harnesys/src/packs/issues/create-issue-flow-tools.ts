@@ -91,7 +91,7 @@ export function createIssueFlowTools(deps: CreateIssueFlowToolsParams): ToolDefi
           }
           if (board.status === 'archived' || board.archivedAt !== null) {
             throw new Error(
-              `board ${input.boardId} is archived; restore it with board_archive (archived=false) before reading its flow`,
+              `board ${input.boardId} is archived; restore it with board action "archive" (archived=false) before reading its flow`,
             );
           }
           const flow = projectBoardFlow(board);

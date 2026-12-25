@@ -25,12 +25,12 @@ function isJsonSchemaPath(path: readonly (string | number)[]): boolean {
 
 export function schemaInvalidActionFor(path: readonly (string | number)[], message = ''): string {
   if (message.includes('JSON string')) {
-    return 'Pass spec as a JSON object, not a JSON string: workflow_validate arguments are { "spec": { "schemaVersion": 1, "meta": { "name": "..." }, "graph": { "nodes": [...], "edges": [...] } } } — do not quote or escape the object.';
+    return 'Pass spec as a JSON object, not a JSON string: workflow_def action "validate" arguments are { "spec": { "schemaVersion": 1, "meta": { "name": "..." }, "graph": { "nodes": [...], "edges": [...] } } } — do not quote or escape the object.';
   }
   const joined = path.map(String).join('.');
   const last = path[path.length - 1];
   if (path.length === 0) {
-    return `Pass a WorkflowSpec object: workflow_validate arguments are { "spec": ${MINIMAL_VALID_SPEC} }. meta.name and graph are required; schemaVersion, inputs, outputs and phases have defaults.`;
+    return `Pass a WorkflowSpec object: workflow_def action "validate" arguments are { "spec": ${MINIMAL_VALID_SPEC} }. meta.name and graph are required; schemaVersion, inputs, outputs and phases have defaults.`;
   }
   if (joined === 'schemaVersion') {
     return 'Set schemaVersion to 1 (or omit it; it defaults to 1).';
@@ -96,7 +96,7 @@ export function schemaInvalidActionFor(path: readonly (string | number)[], messa
     };
     return (
       needs[field] ??
-      `Fix node field "${field}" at ${joined}; each node type has its own required fields. See workflow-authoring references/spec-reference.md and query workflow_get for a published example.`
+      `Fix node field "${field}" at ${joined}; each node type has its own required fields. See workflow-authoring references/spec-reference.md and query workflow_def action "get" for a published example.`
     );
   }
   if (joined.startsWith('graph.edges.')) {

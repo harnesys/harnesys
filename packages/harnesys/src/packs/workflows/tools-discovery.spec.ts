@@ -10,7 +10,7 @@ import {
 } from './tools-test-fixtures.ts';
 
 describe('workflow discovery tools', () => {
-  test('workflow_list returns summary rows by default and full definitions with detail:true', async () => {
+  test('workflow_def action list returns summary rows by default and full definitions with detail:true', async () => {
     const port = new FakePort();
     const version = workflowVersion();
     port.workflowItems = [
@@ -24,9 +24,9 @@ describe('workflow discovery tools', () => {
         draft: version,
       }),
     ];
-    const tool = toolOf(port, 'workflow_list');
+    const tool = toolOf(port, 'workflow_def');
 
-    const summary = (await tool.execute({}, ctx)) as {
+    const summary = (await tool.execute({ action: 'list' }, ctx)) as {
       items: Array<Record<string, unknown>>;
       count: number;
       total: number;
@@ -55,7 +55,7 @@ describe('workflow discovery tools', () => {
     expect(row.updatedAt).toBe('2026-01-01T00:00:00.000Z');
     expect(JSON.stringify(summary)).not.toContain('"spec"');
 
-    const detailed = (await tool.execute({ detail: true }, ctx)) as {
+    const detailed = (await tool.execute({ action: 'list', detail: true }, ctx)) as {
       items: Array<Record<string, unknown>>;
     };
     expect(detailed.items).toHaveLength(1);
@@ -64,7 +64,7 @@ describe('workflow discovery tools', () => {
     expect(JSON.stringify(detailed)).toContain('"spec"');
   });
 
-  test('workflow_list sorts, paginates with total/nextOffset, and rejects invalid args', async () => {
+  test('workflow_def action list sorts, paginates with total/nextOffset, and rejects invalid args', async () => {
     const port = new FakePort();
     const base = {
       slug: 'audit',
@@ -96,9 +96,12 @@ describe('workflow discovery tools', () => {
         updatedAt: '2026-01-01T00:00:00.000Z',
       }),
     ];
-    const tool = toolOf(port, 'workflow_list');
+    const tool = toolOf(port, 'workflow_def');
 
-    const firstPage = (await tool.execute({ sort: 'name_asc', limit: 2, offset: 0 }, ctx)) as {
+    const firstPage = (await tool.execute(
+      { action: 'list', sort: 'name_asc', limit: 2, offset: 0 },
+      ctx,
+    )) as {
       items: Array<{ id: string; name: string }>;
       count: number;
       total: number;
@@ -113,7 +116,10 @@ describe('workflow discovery tools', () => {
     expect(firstPage.limit).toBe(2);
     expect(firstPage.nextOffset).toBe(2);
 
-    const secondPage = (await tool.execute({ sort: 'name_asc', limit: 2, offset: 2 }, ctx)) as {
+    const secondPage = (await tool.execute(
+      { action: 'list', sort: 'name_asc', limit: 2, offset: 2 },
+      ctx,
+    )) as {
       items: Array<{ id: string; name: string }>;
       count: number;
       total: number;
@@ -124,7 +130,7 @@ describe('workflow discovery tools', () => {
     expect(secondPage.total).toBe(3);
     expect(secondPage.nextOffset).toBeUndefined();
 
-    const updatedDefault = (await tool.execute({}, ctx)) as {
+    const updatedDefault = (await tool.execute({ action: 'list' }, ctx)) as {
       items: Array<{ id: string }>;
     };
     expect(updatedDefault.items.map((item) => item.id)).toEqual([
@@ -134,19 +140,21 @@ describe('workflow discovery tools', () => {
       '22222222-2222-4222-8222-222222222223',
     ]);
 
-    const createdDesc = (await tool.execute({ sort: 'created_desc' }, ctx)) as {
+    const createdDesc = (await tool.execute({ action: 'list', sort: 'created_desc' }, ctx)) as {
       items: Array<{ name: string }>;
     };
     expect(createdDesc.items.map((item) => item.name)).toEqual(['Charlie', 'alpha', 'Bravo']);
 
     const beforeInvalid = port.calls.length;
-    const badLimit = (await tool.execute({ limit: 0 }, ctx)) as { code: string };
+    const badLimit = (await tool.execute({ action: 'list', limit: 0 }, ctx)) as { code: string };
     expect(badLimit.code).toBe('workflow_input_invalid');
-    const badMax = (await tool.execute({ limit: 201 }, ctx)) as { code: string };
+    const badMax = (await tool.execute({ action: 'list', limit: 201 }, ctx)) as { code: string };
     expect(badMax.code).toBe('workflow_input_invalid');
-    const badSort = (await tool.execute({ sort: 'bogus' }, ctx)) as { code: string };
+    const badSort = (await tool.execute({ action: 'list', sort: 'bogus' }, ctx)) as {
+      code: string;
+    };
     expect(badSort.code).toBe('workflow_input_invalid');
-    const badOffset = (await tool.execute({ offset: -1 }, ctx)) as { code: string };
+    const badOffset = (await tool.execute({ action: 'list', offset: -1 }, ctx)) as { code: string };
     expect(badOffset.code).toBe('workflow_input_invalid');
     expect(port.calls.length).toBe(beforeInvalid);
   });

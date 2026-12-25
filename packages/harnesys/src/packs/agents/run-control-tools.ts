@@ -1,27 +1,53 @@
-import { AGENTS_SEND_TOOL, AGENTS_STATUS_TOOL, AGENTS_STOP_TOOL } from '../../constants.ts';
+import { AGENTS_RUN_TOOL } from '../../constants.ts';
 import { type PollObservation, withPollObservations } from '../../domain/poll-guard.ts';
-import type { BackgroundToolStatus, RunToolControl, ToolContext } from '../../ports/tools.ts';
+import type {
+  BackgroundToolStatus,
+  RunToolControl,
+  SideEffect,
+  ToolContext,
+} from '../../ports/tools.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
+
+export const AGENTS_RUN_ACTIONS = ['status', 'send', 'stop'] as const;
+export type AgentsRunAction = (typeof AGENTS_RUN_ACTIONS)[number];
+
+interface AgentsRunInput {
+  action?: unknown;
+  spawnId?: unknown;
+  output?: unknown;
+  text?: unknown;
+}
 
 const RUN_CONTROL_MISSING = 'run control is unavailable in this context';
 const RUN_ID_MISSING = 'run context is unavailable';
 
-function runControlOf(ctx: ToolContext): RunToolControl | null {
-  return ctx.runControl ?? null;
+function hasRunAction(value: unknown): value is AgentsRunAction {
+  return typeof value === 'string' && (AGENTS_RUN_ACTIONS as readonly unknown[]).includes(value);
 }
 
-function threadIdOf(ctx: ToolContext): string | null {
-  return typeof ctx.threadId === 'string' && ctx.threadId ? ctx.threadId : null;
+function sideEffectForRunAction(action: unknown): SideEffect {
+  if (action === 'stop') {
+    return 'destructive';
+  }
+  return action === 'send' ? 'write' : 'read';
 }
 
-function requireRunControl(
-  ctx: ToolContext,
-): { control: RunToolControl; threadId: string } | { error: string } {
-  const control = runControlOf(ctx);
+function invalidRunActionError(action: unknown): string {
+  const shown = JSON.stringify(action) ?? String(action);
+  return `unknown action: ${shown}; valid actions: ${AGENTS_RUN_ACTIONS.join(', ')}. Use action "status" for the background subagent board or one child detail (with spawnId, output: true for its settled final output), "send" with spawnId and text to steer a running child, or "stop" with spawnId to stop a running child.`;
+}
+
+interface RunControlGuard {
+  control: RunToolControl;
+  threadId: string;
+}
+
+function requireRunControl(ctx: ToolContext): RunControlGuard | { error: string } {
+  const control = ctx.runControl ?? null;
   if (!control) {
     return { error: RUN_CONTROL_MISSING };
   }
-  const threadId = threadIdOf(ctx);
+  const threadId = typeof ctx.threadId === 'string' && ctx.threadId ? ctx.threadId : null;
   if (!threadId) {
     return { error: RUN_ID_MISSING };
   }
@@ -194,118 +220,121 @@ function statusResult(
   return observations.length > 0 ? withPollObservations(detail, observations) : detail;
 }
 
-function agentsStatusTool(): ToolDefinition {
-  return tool(AGENTS_STATUS_TOOL, {
+async function executeStatusAction(
+  guard: RunControlGuard,
+  raw: unknown,
+): Promise<Record<string, unknown>> {
+  const request = parseStatusRequest(raw);
+  if ('error' in request) {
+    return request;
+  }
+  return statusResult(await guard.control.status(guard.threadId), request);
+}
+
+function validSpawnId(input: AgentsRunInput): string | { error: string } {
+  if (typeof input.spawnId !== 'string' || !input.spawnId) {
+    return { error: 'spawnId must be a non-empty string' };
+  }
+  return input.spawnId;
+}
+
+async function executeSendAction(
+  ctx: ToolContext,
+  guard: RunControlGuard,
+  input: AgentsRunInput,
+): Promise<unknown> {
+  const spawnId = validSpawnId(input);
+  if (typeof spawnId !== 'string') {
+    return spawnId;
+  }
+  if (typeof input.text !== 'string' || !input.text.trim()) {
+    return { error: 'text must be a non-empty string' };
+  }
+  if (!ctx.threadId) {
+    return { error: RUN_ID_MISSING };
+  }
+  const result = await guard.control.send(ctx.threadId, spawnId, input.text);
+  if (result.ok === true) {
+    ctx.pollGuard?.reset(AGENTS_RUN_TOOL);
+  }
+  return result;
+}
+
+async function executeStopAction(
+  ctx: ToolContext,
+  guard: RunControlGuard,
+  input: AgentsRunInput,
+): Promise<unknown> {
+  const spawnId = validSpawnId(input);
+  if (typeof spawnId !== 'string') {
+    return spawnId;
+  }
+  const result = await guard.control.stop(guard.threadId, spawnId);
+  if (result.ok === true) {
+    ctx.pollGuard?.reset(AGENTS_RUN_TOOL);
+  }
+  return result;
+}
+
+function agentsRunTool(): ToolDefinition {
+  return tool(AGENTS_RUN_TOOL, {
     group: 'agents',
-    sideEffect: 'read',
+    sideEffect: 'destructive',
+    sideEffectFor: (input) => sideEffectForRunAction((input as AgentsRunInput | undefined)?.action),
     guidance: ['delegation'],
     description:
-      'One-shot diagnostic snapshot of background subagents in this thread; not a wait API and polling is rate-limited. Completion is push-based — each settled child auto-reports into this thread as a steering message that wakes a new run. ' +
+      'Control background subagents in this thread by action (action "status" = read; "send" and "stop" = write). ' +
+      'action "status": one-shot diagnostic snapshot of background subagents in this thread; not a wait API and polling is rate-limited. Completion is push-based — each settled child auto-reports into this thread as a steering message that wakes a new run. ' +
       'Without spawnId: board counts {running, done, failed} plus one row per child {spawnId, name, status, idleSec?, last?, errorCode?}; never outputs or full tails. ' +
       'With spawnId: one child detail — status, activity tail, error, blocked tool calls, write-effects journal; output: true adds its full final output once settled. Running calls never return output. ' +
       'Use it for a snapshot when the user asks what a child is doing, to diagnose a stalled child, or after settle to collect full output; repeated calls for the same unchanged target within the cooldown return poll_loop_denied instead of data. Do not call it to wait for a child. ' +
-      'An unknown spawnId replies with the known ids. A stalled child (check idleSec/last in the snapshot): agents_send to nudge, agents_stop to kill, agents_spawn to rerun a dead one with a summary brief.',
+      'An unknown spawnId replies with the known ids. A stalled child (check idleSec/last in the snapshot): action "send" to nudge, action "stop" to kill, agents_spawn to rerun a dead one with a summary brief. ' +
+      'action "send": send a steering message to a running background subagent (requires spawnId and text). It is applied at the child\x27s next safe point (before its next model step) — it never interrupts a tool call or model call in progress. A done/failed or settled agent cannot receive messages (rerun it via agents_spawn instead); a settled or unknown spawnId replies with the known children and their statuses. The child will report when it settles; do not poll agents_run action "status" for the effect. ' +
+      'action "stop": stop a running background subagent (requires spawnId; a user-level Stop of the parent run aborts its running children too; a stopped child cannot be revived). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed with a settle report. Do not poll agents_run action "status" for it; agents_spawn can rerun the remaining work with a summary brief once it settles. A settled or unknown spawnId replies with the known children and their statuses.',
     input: {
       type: 'object',
       properties: {
+        action: {
+          type: 'string',
+          enum: [...AGENTS_RUN_ACTIONS],
+          description:
+            'status = read the background subagent board or one child detail (read); send = steer a running child with text (write); stop = stop a running child (write).',
+        },
         spawnId: {
           type: 'string',
-          description: 'Drill into one child (from agents_spawn or the board); omit for the board.',
+          description:
+            'status: drill into one child (from agents_spawn or the board), omit for the board. send/stop: spawn id of the running background agent.',
         },
         output: {
           type: 'boolean',
-          description: 'With spawnId only; the board never returns outputs.',
+          description: 'status with spawnId only; the board never returns outputs.',
         },
+        text: { type: 'string', description: 'send: steering text for the child.' },
       },
+      required: ['action'],
       additionalProperties: false,
     },
     execute: async (raw, ctx) => {
+      const input = (raw ?? {}) as AgentsRunInput;
+      const action = input.action;
+      if (!hasRunAction(action)) {
+        return { error: invalidRunActionError(action) };
+      }
       const guard = requireRunControl(ctx);
       if ('error' in guard) {
         return { error: guard.error };
       }
-      const request = parseStatusRequest(raw);
-      if ('error' in request) {
-        return request;
+      if (action === 'status') {
+        return await executeStatusAction(guard, raw);
       }
-      return statusResult(await guard.control.status(guard.threadId), request);
-    },
-  });
-}
-
-function agentsSendTool(): ToolDefinition {
-  return tool(AGENTS_SEND_TOOL, {
-    group: 'agents',
-    sideEffect: 'write',
-    guidance: ['delegation'],
-    description:
-      "Send a steering message to a running background subagent. It is applied at the child's next safe point (before its next model step) — it never interrupts a tool call or model call in progress. A done/failed or settled agent cannot receive messages (rerun it via agents_spawn instead); a settled or unknown spawnId replies with the known children and their statuses. The child will report when it settles; do not poll agents_status for the effect.",
-    input: {
-      type: 'object',
-      properties: {
-        spawnId: { type: 'string', description: 'Spawn id of the running background agent.' },
-        text: { type: 'string', description: 'Steering text for the child.' },
-      },
-      required: ['spawnId', 'text'],
-      additionalProperties: false,
-    },
-    execute: async (raw, ctx) => {
-      const guard = requireRunControl(ctx);
-      if ('error' in guard) {
-        return { error: guard.error };
+      if (action === 'send') {
+        return await executeSendAction(ctx, guard, input);
       }
-      const rec = (raw ?? {}) as { spawnId?: unknown; text?: unknown };
-      if (typeof rec.spawnId !== 'string' || !rec.spawnId) {
-        return { error: 'spawnId must be a non-empty string' };
-      }
-      if (typeof rec.text !== 'string' || !rec.text.trim()) {
-        return { error: 'text must be a non-empty string' };
-      }
-      if (!ctx.threadId) {
-        return { error: RUN_ID_MISSING };
-      }
-      const result = await guard.control.send(ctx.threadId, rec.spawnId, rec.text);
-      if (result.ok === true) {
-        ctx.pollGuard?.reset(AGENTS_STATUS_TOOL);
-      }
-      return result;
-    },
-  });
-}
-
-function agentsStopTool(): ToolDefinition {
-  return tool(AGENTS_STOP_TOOL, {
-    group: 'agents',
-    sideEffect: 'destructive',
-    guidance: ['delegation'],
-    description:
-      'Stop a running background subagent (a user-level Stop of the parent run aborts its running children too; a stopped child cannot be revived). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed with a settle report. Do not poll agents_status for it; agents_spawn can rerun the remaining work with a summary brief once it settles. A settled or unknown spawnId replies with the known children and their statuses.',
-    input: {
-      type: 'object',
-      properties: {
-        spawnId: { type: 'string', description: 'Spawn id of the running background agent.' },
-      },
-      required: ['spawnId'],
-      additionalProperties: false,
-    },
-    execute: async (raw, ctx) => {
-      const guard = requireRunControl(ctx);
-      if ('error' in guard) {
-        return { error: guard.error };
-      }
-      const rec = (raw ?? {}) as { spawnId?: unknown };
-      if (typeof rec.spawnId !== 'string' || !rec.spawnId) {
-        return { error: 'spawnId must be a non-empty string' };
-      }
-      const result = await guard.control.stop(guard.threadId, rec.spawnId);
-      if (result.ok === true) {
-        ctx.pollGuard?.reset(AGENTS_STATUS_TOOL);
-      }
-      return result;
+      return await executeStopAction(ctx, guard, input);
     },
   });
 }
 
 export function createAgentsRunControlTools(): ToolDefinition[] {
-  return [agentsStatusTool(), agentsSendTool(), agentsStopTool()];
+  return [agentsRunTool()];
 }

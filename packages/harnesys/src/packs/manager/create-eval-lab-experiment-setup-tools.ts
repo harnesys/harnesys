@@ -1,20 +1,148 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type {
   EvalLabAddParticipantInput,
-  EvalLabCreateExperimentInput,
-  EvalLabRemoveParticipantInput,
+  EvalLabToolParticipantTarget,
   EvalLabToolsPort,
   EvalLabUpdateParticipantInput,
 } from '../../ports/eval-lab-tools.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   descriptionOf,
-  experimentRequestOf,
-  PARTICIPANT_TARGET_SCHEMA,
+  EVAL_TARGET_KINDS,
+  EVAL_TARGET_SCHEMA,
+  hasAction,
+  invalidActionError,
+  invalidTargetKindError,
   requireField,
   requireTwoFields,
 } from './create-eval-lab-tool-shared.ts';
 import { runToolGuard } from './manager-tool-guard.ts';
+
+export const EVAL_PARTICIPANT_ACTIONS = ['add', 'update', 'remove'] as const;
+export type EvalParticipantAction = (typeof EVAL_PARTICIPANT_ACTIONS)[number];
+
+interface EvalParticipantToolInput {
+  action?: unknown;
+  benchId?: string;
+  participantId?: string;
+  target?: unknown;
+  label?: string;
+}
+
+async function executeParticipantAdd(
+  evalLab: EvalLabToolsPort,
+  scope: CapabilityScope,
+  input: EvalParticipantToolInput,
+): Promise<unknown> {
+  const benchId = requireField(
+    input as Record<string, unknown>,
+    'benchId',
+    'eval_participant action "add"',
+  );
+  if (typeof benchId !== 'string') {
+    return benchId;
+  }
+  if (input.target === undefined) {
+    return {
+      error: 'benchId and target are required for eval_participant action "add"',
+    };
+  }
+  const kindError = invalidTargetKindError(
+    'eval_participant action "add"',
+    input.target,
+    EVAL_TARGET_KINDS.participant,
+  );
+  if (kindError !== null) {
+    return kindError;
+  }
+  const addInput = input as Partial<EvalLabAddParticipantInput>;
+  return await evalLab.addParticipant(scope, {
+    benchId,
+    target: addInput.target as EvalLabToolParticipantTarget,
+    ...(addInput.label === undefined ? {} : { label: addInput.label }),
+  });
+}
+
+async function executeParticipantUpdate(
+  evalLab: EvalLabToolsPort,
+  scope: CapabilityScope,
+  input: EvalParticipantToolInput,
+): Promise<unknown> {
+  const ids = requireTwoFields(
+    input as Record<string, unknown>,
+    'benchId',
+    'participantId',
+    'eval_participant action "update"',
+  );
+  if ('error' in ids) {
+    return ids;
+  }
+  if (input.target === undefined) {
+    return {
+      error: 'benchId, participantId and target are required for eval_participant action "update"',
+    };
+  }
+  const kindError = invalidTargetKindError(
+    'eval_participant action "update"',
+    input.target,
+    EVAL_TARGET_KINDS.participant,
+  );
+  if (kindError !== null) {
+    return kindError;
+  }
+  const updateInput = input as Partial<EvalLabUpdateParticipantInput>;
+  return await evalLab.updateParticipant(scope, {
+    benchId: ids.first,
+    participantId: ids.second,
+    target: updateInput.target as EvalLabToolParticipantTarget,
+    ...(updateInput.label === undefined ? {} : { label: updateInput.label }),
+  });
+}
+
+async function executeParticipantRemove(
+  evalLab: EvalLabToolsPort,
+  scope: CapabilityScope,
+  input: EvalParticipantToolInput,
+): Promise<unknown> {
+  const ids = requireTwoFields(
+    input as Record<string, unknown>,
+    'benchId',
+    'participantId',
+    'eval_participant action "remove"',
+  );
+  if ('error' in ids) {
+    return ids;
+  }
+  return await evalLab.removeParticipant(scope, {
+    benchId: ids.first,
+    participantId: ids.second,
+  });
+}
+
+async function executeParticipant(
+  evalLab: EvalLabToolsPort,
+  scope: CapabilityScope,
+  raw: unknown,
+): Promise<unknown> {
+  const input = (raw ?? {}) as EvalParticipantToolInput;
+  const action = input.action;
+  if (!hasAction(EVAL_PARTICIPANT_ACTIONS, action)) {
+    throw new Error(
+      invalidActionError(
+        EVAL_PARTICIPANT_ACTIONS,
+        action,
+        'Use action "add" with benchId and target, "update" with benchId/participantId/target, or "remove" with benchId and participantId.',
+      ),
+    );
+  }
+  if (action === 'add') {
+    return await executeParticipantAdd(evalLab, scope, input);
+  }
+  if (action === 'update') {
+    return await executeParticipantUpdate(evalLab, scope, input);
+  }
+  return await executeParticipantRemove(evalLab, scope, input);
+}
 
 export function createEvalLabExperimentSetupTools(
   evalLab: EvalLabToolsPort,
@@ -22,156 +150,32 @@ export function createEvalLabExperimentSetupTools(
 ): ToolDefinition[] {
   const scope = resolveScope;
   return [
-    tool('eval_create_experiment', {
+    tool('eval_participant', {
       group: 'manager',
-      description: descriptionOf('eval_create_experiment'),
+      description: descriptionOf('eval_participant'),
       input: {
         type: 'object',
         properties: {
-          title: { type: 'string' },
-          suite: { type: 'object' },
-          variants: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                label: { type: 'string' },
-                variantId: { type: 'string' },
-                sourceAgentId: { type: 'string' },
-                patch: { type: 'object' },
-              },
-            },
+          action: {
+            type: 'string',
+            enum: [...EVAL_PARTICIPANT_ACTIONS],
+            description:
+              'add = add a column to a draft experiment (needs benchId and target); update = change a column before runs exist (needs benchId, participantId and target); remove = drop a column with no runs (needs benchId and participantId).',
           },
-          participants: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: {
-                label: { type: 'string' },
-                target: PARTICIPANT_TARGET_SCHEMA,
-              },
-              required: ['target'],
-            },
+          benchId: {
+            type: 'string',
+            description: 'Experiment id from eval_experiment action "list".',
           },
-          repeatCount: { type: 'number' },
-          options: { type: 'object' },
-          budget: { type: 'object' },
-          iterationOfBenchId: { type: 'string' },
-          start: { type: 'boolean' },
+          participantId: {
+            type: 'string',
+            description: 'update/remove: participant id from the experiment participants.',
+          },
+          target: EVAL_TARGET_SCHEMA,
+          label: { type: 'string', description: 'add/update: optional column label.' },
         },
-        required: ['title', 'suite'],
+        required: ['action'],
       },
-      execute: (raw) =>
-        runToolGuard(async () => {
-          const request = experimentRequestOf(raw as Partial<EvalLabCreateExperimentInput>);
-          if (request === null) {
-            return {
-              error:
-                'title, suite and at least one variant or participant are required for eval_create_experiment',
-            };
-          }
-          return await evalLab.createExperiment(scope(), request);
-        }),
-    }),
-    tool('eval_add_participant', {
-      group: 'manager',
-      description: descriptionOf('eval_add_participant'),
-      input: {
-        type: 'object',
-        properties: {
-          benchId: { type: 'string' },
-          target: PARTICIPANT_TARGET_SCHEMA,
-          label: { type: 'string' },
-        },
-        required: ['benchId', 'target'],
-      },
-      execute: (raw) =>
-        runToolGuard(async () => {
-          const input = raw as Partial<EvalLabAddParticipantInput>;
-          const benchId = requireField(
-            input as Record<string, unknown>,
-            'benchId',
-            'eval_add_participant',
-          );
-          if (typeof benchId !== 'string') {
-            return benchId;
-          }
-          if (input.target === undefined) {
-            return { error: 'benchId and target are required for eval_add_participant' };
-          }
-          return await evalLab.addParticipant(scope(), {
-            benchId,
-            target: input.target,
-            ...(input.label === undefined ? {} : { label: input.label }),
-          });
-        }),
-    }),
-    tool('eval_update_participant', {
-      group: 'manager',
-      description: descriptionOf('eval_update_participant'),
-      input: {
-        type: 'object',
-        properties: {
-          benchId: { type: 'string' },
-          participantId: { type: 'string' },
-          target: PARTICIPANT_TARGET_SCHEMA,
-          label: { type: 'string' },
-        },
-        required: ['benchId', 'participantId', 'target'],
-      },
-      execute: (raw) =>
-        runToolGuard(async () => {
-          const input = raw as Partial<EvalLabUpdateParticipantInput>;
-          const ids = requireTwoFields(
-            input as Record<string, unknown>,
-            'benchId',
-            'participantId',
-            'eval_update_participant',
-          );
-          if ('error' in ids) {
-            return ids;
-          }
-          if (input.target === undefined) {
-            return {
-              error: 'benchId, participantId and target are required for eval_update_participant',
-            };
-          }
-          return await evalLab.updateParticipant(scope(), {
-            benchId: ids.first,
-            participantId: ids.second,
-            target: input.target,
-            ...(input.label === undefined ? {} : { label: input.label }),
-          });
-        }),
-    }),
-    tool('eval_remove_participant', {
-      group: 'manager',
-      description: descriptionOf('eval_remove_participant'),
-      input: {
-        type: 'object',
-        properties: {
-          benchId: { type: 'string' },
-          participantId: { type: 'string' },
-        },
-        required: ['benchId', 'participantId'],
-      },
-      execute: (raw) =>
-        runToolGuard(async () => {
-          const input = raw as Partial<EvalLabRemoveParticipantInput>;
-          const ids = requireTwoFields(
-            input as Record<string, unknown>,
-            'benchId',
-            'participantId',
-            'eval_remove_participant',
-          );
-          if ('error' in ids) {
-            return ids;
-          }
-          return await evalLab.removeParticipant(scope(), {
-            benchId: ids.first,
-            participantId: ids.second,
-          });
-        }),
+      execute: (raw) => runToolGuard(async () => await executeParticipant(evalLab, scope(), raw)),
     }),
   ];
 }

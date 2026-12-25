@@ -133,7 +133,7 @@ describe('board_rule_save script contract compatibility', () => {
       {
         type: 'run_script',
         step: 'lint',
-        script: { command: 'bun', args: ['run', 'lint'], timeoutS: 120 },
+        script: { command: 'bun', args: ['run', 'lint'], shell: 'bash', timeoutS: 120 },
         verdicts: ['pass', 'reject'],
         phase: 'gate',
         comment: 'on_failure',
@@ -200,8 +200,10 @@ describe('board_rule_save script contract compatibility', () => {
       {
         type: 'run_script',
         step: 'lint',
-        script: { command: 'bun', args: ['run', 'lint'] },
+        script: { command: 'bun', args: ['run', 'lint'], shell: 'bash', timeoutS: 30 },
         verdicts: ['pass', 'reject'],
+        phase: 'gate',
+        comment: 'always',
       },
     ]);
   });

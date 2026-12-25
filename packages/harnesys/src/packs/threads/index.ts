@@ -10,59 +10,39 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
   name: 'threads',
   version: '1.0.0',
   description:
-    'Thread tools: threads_list / threads_history / threads_search / threads_tail / threads_wake / threads_inbox / threads_create / threads_update / threads_delete / threads_member',
+    'Thread tools: threads (list, tail, inbox), threads_history, threads_search, threads_wake, threads_manage (create, update, delete) and threads_member (add, remove).',
   icon: 'threads',
   meta: {
     tools: [
       {
-        name: 'threads_list',
+        name: 'threads',
         description:
-          "List active threads in this project (archived threads are omitted). Use threads_tail to read a thread's event journal (runs, failures, comments). current=true is THIS chat.",
+          'Inspect threads by action: list active threads, tail a run journal, or read a thread inbox.',
       },
       {
         name: 'threads_history',
         description:
-          'Read older conversational messages of a thread before the current window. Defaults to this thread; pass threadId to read another thread in this project. People messages and final answers are returned in thread order; pass beforeSeq to page further back. Use threads_search to find a specific phrase.',
+          'Read older conversational messages of this thread or another thread before the current window, paged with beforeSeq.',
       },
       {
         name: 'threads_search',
         description:
-          'Keyword search over thread transcripts. scope=thread (default) searches this thread; scope=org searches every thread in the project, optionally narrowed by threadId. Returns matching snippets with threadId and threadSeq, newest first; pass them to threads_history to read the surrounding messages.',
-      },
-      {
-        name: 'threads_tail',
-        description:
-          'Last events of a thread (run journal: runId, kind, timestamp, preview). threadId comes from threads_list rows or manager_pulse failedThreads; omit it for this chat. load missing tools via load_tools. limit 1..100, default 20.',
+          'Keyword search over thread transcripts, scoped to this thread or the whole project.',
       },
       {
         name: 'threads_wake',
         description:
-          'Wake the agent of a thread with a message: idle → a new run starts, active run → delivered when it finishes, parked wait → delivered after the wait resolves. dedupKey makes the enqueue permanently idempotent per thread; group threads are rejected.',
+          'Enqueue a message for a thread agent (idle starts a run, busy queues it); group threads are rejected.',
       },
       {
-        name: 'threads_inbox',
+        name: 'threads_manage',
         description:
-          'List the undelivered inbox items of a thread (FIFO): text, origin, targetRunId (items with one steer that run). Omit threadId for this chat; limit 1..100, default 20.',
-      },
-      {
-        name: 'threads_create',
-        description:
-          'Create a thread you own: chat holds exactly one agent (you), group runs two or more agentIds, issueId binds it to an issue. Returns the thread summary.',
-      },
-      {
-        name: 'threads_update',
-        description:
-          'Update a thread you are a member of: title, icon/color, policy, issueId (bind or unbind). Returns the thread summary.',
-      },
-      {
-        name: 'threads_delete',
-        description:
-          'Delete a thread you own permanently, with its run history, attachments and plan.',
+          'Manage threads by administrative action: create, update and delete (destructive).',
       },
       {
         name: 'threads_member',
         description:
-          'Add or remove an agent in a group thread you are a member of by action (add|remove). People membership stays owner-managed; personal threads hold one agent; the last agent cannot be removed.',
+          'Add or remove an agent in a group thread you are a member of by action (add|remove).',
       },
     ],
     skills: [],

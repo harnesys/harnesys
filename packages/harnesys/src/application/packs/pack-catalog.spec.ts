@@ -80,6 +80,94 @@ describe('pack catalog', () => {
       outputSchema,
     });
   });
+
+  test('catalog projects flat action enums with per-action operations', () => {
+    const inputSchema = {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['read', 'write', 'delete'] },
+      },
+      required: ['action'],
+    };
+    const registration: PackRegistration = registerPack(
+      definePack({
+        name: 'action_pack',
+        version: '1.0.0',
+        description: 'action tool',
+        meta: {
+          tools: [{ name: 'act', description: 'act' }],
+          skills: [],
+          hasSettings: false,
+        },
+        create: () => ({
+          tools: [
+            {
+              name: 'act',
+              description: 'act',
+              input: inputSchema,
+              operations: ['fs.write'],
+              operationsFor: (input) => {
+                const action = (input as { action?: unknown } | undefined)?.action;
+                if (action === 'read') {
+                  return ['fs.read'];
+                }
+                if (action === 'delete') {
+                  return ['fs.write', 'network'];
+                }
+                return ['fs.write'];
+              },
+              execute: () => ({ ok: true }),
+            },
+          ],
+        }),
+      }),
+    );
+    const entry = packCatalog([registration])[0];
+    expect(entry?.tools[0]?.actions).toEqual([
+      { name: 'read', operations: ['fs.read'] },
+      { name: 'write', operations: ['fs.write'] },
+      { name: 'delete', operations: ['fs.write', 'network'] },
+    ]);
+  });
+
+  test('catalog keeps free-form action input schema without static action metadata', () => {
+    const inputSchema = {
+      type: 'object',
+      properties: {
+        instanceId: { type: 'string', minLength: 1 },
+        action: { type: 'string', minLength: 1 },
+      },
+      required: ['instanceId', 'action'],
+    };
+    const registration: PackRegistration = registerPack(
+      definePack({
+        name: 'dynamic_action_pack',
+        version: '1.0.0',
+        description: 'dynamic action tool',
+        meta: {
+          tools: [{ name: 'automation_action', description: 'action' }],
+          skills: [],
+          hasSettings: false,
+        },
+        create: () => ({
+          tools: [
+            {
+              name: 'automation_action',
+              description: 'action',
+              input: inputSchema,
+              execute: () => ({ ok: true }),
+            },
+          ],
+        }),
+      }),
+    );
+    const entry = packCatalog([registration])[0];
+    expect(entry?.tools[0]).toMatchObject({
+      name: 'automation_action',
+      inputSchema,
+    });
+    expect(entry?.tools[0]?.actions).toBeUndefined();
+  });
 });
 
 function fsRegistry(names: string[]): SkillRegistry {

@@ -11,6 +11,7 @@ import {
   type IssueCreateToolInput,
   type IssueUpdateEntry,
   type IssueUpdateToolInput,
+  issueCreateEntryProperties,
   issueCreateProperties,
   issueUpdateProperties,
 } from './create-issue-workspace-schema.ts';
@@ -44,6 +45,22 @@ function definedEntries<T extends object>(value: T): Partial<T> {
 function batchDefaultsOf(input: IssueCreateToolInput): Partial<IssueCreateInput> {
   const { issues, compact, title, ...rest } = input;
   return definedEntries(rest);
+}
+function validateCreateEntry(entry: IssueCreateInput, label: string): void {
+  if (typeof entry.title !== 'string' || entry.title.trim() === '') {
+    throw new Error(`${label}: title must be a non-empty string (issue_create title is required)`);
+  }
+  if (entry.assigneeActorId !== undefined && entry.assigneeAgentId !== undefined) {
+    throw new Error(`${label}: provide either assigneeActorId or assigneeAgentId, not both`);
+  }
+  if (
+    entry.worktreeOnStatus !== undefined &&
+    (entry.sourcePath === undefined || entry.branch === undefined)
+  ) {
+    throw new Error(
+      `${label}: worktreeOnStatus requires sourcePath and branch; pass both on the issue or as batch defaults`,
+    );
+  }
 }
 function issueUpdatePatch(input: IssueUpdateEntry | IssueUpdateToolInput): IssueUpdateInput {
   return {
@@ -89,6 +106,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       clientKey: entry.clientKey,
     });
   const createOne = async (scope: CapabilityScope, entry: IssueCreateInput, compact: boolean) => {
+    validateCreateEntry(entry, 'issue_create');
     const sources =
       entry.sourcePath === undefined ? await deps.issues.listSources(scope) : undefined;
     const created = await createEntry(scope, entry);
@@ -109,15 +127,19 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
       ? await deps.issues.listSources(scope)
       : undefined;
     const defaults = batchDefaultsOf(input);
+    let index = 0;
     const outcome = await runBatch(
       input.issues ?? [],
       'issues',
       (entry) => {
+        const position = index;
+        index += 1;
         const merged = { ...defaults, ...definedEntries(entry) } as IssueCreateInput;
         const boardId = merged.boardId;
         if (boardId === undefined) {
           throw new Error('entry needs boardId, or pass a top-level boardId as the batch default');
         }
+        validateCreateEntry({ ...merged, boardId }, `issues[${position}]`);
         return createEntry(scope, { ...merged, boardId });
       },
       (entry, error) => ({ title: entry.title, error }),
@@ -139,21 +161,22 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
   return [
     tool('issue_create', {
       group: 'issues',
-      description: `Create an issue on a board (boardId from issue_board_list); assign with assigneeActorId. Creating in a work column with an agent assignee fires that agent; a person never starts a run; open blockers suppress the firing (the issue is still created and assigned; fireSuppressed names the blockers). dependencies adds blockers at creation. clientKey makes a create retry-safe, unique per board: a repeat with the same clientKey returns the existing card with created:false and fires nothing — no rules, no dispatch, no comments, no events; a fresh create answers created:true. The location belongs to the issue, not the agent: every run on it, by any agent it is handed to, uses the same source. sourcePath is the absolute source root from source_list; a worktree path is rejected. With a branch, its worktree is used if it exists, else a checkout on that branch, else the worktree is created automatically and the run waits until it is ready (Create now still pre-creates it). One issue or an issues batch ({ created, duplicates, issues, failed, warning? }): duplicates counts entries whose clientKey already existed (each returns the existing card, never fires anything); two identical clientKeys in one batch create once and the second is a duplicate; top-level fields (boardId, sourcePath, branch, worktreeOnStatus, statusKey, priority, type, labels, assignee, parentIssueId, dates, dependencies) are defaults for batch entries that omit them; compact returns short summaries. A card without a sourcePath returns a warning when connected repositories exist: its runs start in the organization default source, so set sourcePath (issue_update) when the work belongs in a repository.`,
+      description: `Create an issue on a board (boardId from issue_board_list), or an issues batch. Assign with assigneeActorId; creating in a started column with an agent fires it (a person never starts a run; open blockers suppress firing and the result carries fireSuppressed). dependencies adds blockers at creation. sourcePath is an absolute source root from source_list (worktree paths rejected; omitted = org default source, warning names connected repos). clientKey is a per-board retry-safe key: a repeat returns the existing card with created:false and fires nothing. Single returns the issue; batch returns { created, duplicates, issues, failed, warning? } and applies top-level fields as entry defaults. compact=true returns { id, title, statusKey, created:false?, fireSuppressed?, warning? } summaries. Fields, dependencies, worktrees and validation: issue-ops references/issue-create.md.`,
       input: {
         type: 'object',
         properties: {
           ...issueCreateProperties,
           compact: {
             type: 'boolean',
-            description:
-              'Compact summaries { id, title, statusKey, created:false?, fireSuppressed?, warning? } instead of full issues (single and batch items); top level',
+            description: 'Compact summaries instead of full issues.',
           },
           issues: {
             type: 'array',
+            description:
+              'Batch entries (same fields; title required; top-level fields are defaults).',
             items: {
               type: 'object',
-              properties: issueCreateProperties,
+              properties: issueCreateEntryProperties,
               required: ['title'],
             },
           },

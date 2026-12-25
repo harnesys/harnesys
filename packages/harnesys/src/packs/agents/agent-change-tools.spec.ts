@@ -192,8 +192,18 @@ describe('agent_change_set', () => {
       capabilityDelta: DELTA,
       diff: DIFF,
     });
-    const result = (await tool.execute(CALL_INPUT, ctx)) as { status: string };
+    const result = (await tool.execute(CALL_INPUT, ctx)) as {
+      status: string;
+      effectiveFrom: string;
+      note: string;
+      capabilityDelta: unknown;
+      diff: unknown;
+    };
     expect(result.status).toBe('applied');
+    expect(result.effectiveFrom).toBe('next-run');
+    expect(result.note).toBe('applied');
+    expect(result.capabilityDelta).toEqual(DELTA);
+    expect(result.diff).toEqual(DIFF);
   });
 
   test('schema accepts changes.modes with exposure and exposureDefault', () => {
@@ -277,6 +287,216 @@ describe('agent_change_set', () => {
     ];
     await tool.execute({ agentId: 'self', changes: { modes }, reason: 'add mode' }, ctx);
     expect((captured as { changes: { modes: unknown } }).changes.modes).toEqual(modes);
+  });
+
+  test('schema accepts the full compact capability payload and rejects unknown fields', () => {
+    const tool = changeTool({
+      changeId: 'change-5',
+      status: 'applied',
+      effectiveFrom: 'next-run',
+      note: 'applied',
+      capabilityDelta: DELTA,
+      diff: DIFF,
+    });
+    const valid = {
+      agentId: 'self',
+      reason: 'full capability update',
+      changes: {
+        tools: ['read_file', 'write_file'],
+        exposure: { default: 'deferred', direct: ['read_file'], deferred: ['write_file'] },
+        budget: {
+          maxSteps: 20,
+          maxTokens: 4000,
+          deadlineMs: 60000,
+          policy: 'ask',
+          warnAtSteps: 2,
+          closeOnExhaustion: true,
+          extendDefaultPct: 25,
+        },
+        skills: ['repo'],
+        permissions: { 'fs.write': 'ask', 'tool:shell:write': 'deny' },
+        modeId: 'focused',
+        modes: [{ id: 'focused', name: 'Focused', tools: ['read_file'] }],
+        mcpServers: ['docs'],
+        enabledPlugins: { 'addon:demo': true },
+        sharedSourcePaths: ['/repo'],
+        sourceLevels: { '/repo': 'edit' },
+        secretNames: ['DEPLOY_TOKEN'],
+      },
+    };
+    expect(validateToolInput(tool.input, valid).ok).toBe(true);
+    expect(
+      validateToolInput(tool.input, {
+        ...valid,
+        changes: { tools: null, budget: null, modeId: null, modes: null },
+      }).ok,
+    ).toBe(true);
+    expect(
+      validateToolInput(tool.input, {
+        ...valid,
+        changes: { ...valid.changes, unknownField: true },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateToolInput(tool.input, {
+        ...valid,
+        changes: { budget: { maxSteps: 10, unexpected: 1 } },
+      }).ok,
+    ).toBe(false);
+  });
+
+  test('returns explicit errors for invalid changes and reason without calling the service', async () => {
+    let calls = 0;
+    const tool = toolOf(
+      createAgentChangeTools({
+        agents: {
+          list: async () => [],
+          get: async () => null,
+          create: async () => {
+            throw new Error('not used');
+          },
+          changeSet: async () => {
+            calls += 1;
+            throw new Error('not used');
+          },
+        },
+        resolveScope: () => ({
+          orgId: 'org-1',
+          agentId: 'self',
+          hostId: 'host-1',
+          sourceIds: [],
+          threadId: 'thread-1',
+        }),
+      }),
+      'agent_change_set',
+    );
+    const empty = (await tool.execute({ agentId: 'self', changes: {}, reason: 'empty' }, ctx)) as {
+      error: string;
+    };
+    expect(empty.error).toContain('changes requires at least one change');
+    const legacySource = (await tool.execute(
+      { agentId: 'self', changes: { sharedSourceIds: ['src-1'] }, reason: 'legacy' },
+      ctx,
+    )) as { error: string };
+    expect(legacySource.error).toContain('pass sharedSourcePaths');
+    const relativePath = (await tool.execute(
+      { agentId: 'self', changes: { sharedSourcePaths: ['relative/path'] }, reason: 'relative' },
+      ctx,
+    )) as { error: string };
+    expect(relativePath.error).toContain('absolute source roots');
+    const relativeLevel = (await tool.execute(
+      { agentId: 'self', changes: { sourceLevels: { relative: 'read' } }, reason: 'relative' },
+      ctx,
+    )) as { error: string };
+    expect(relativeLevel.error).toContain('read|edit keyed by an absolute source path');
+    const badReason = (await tool.execute(
+      { agentId: 'self', changes: { tools: ['read_file'] }, reason: '   ' },
+      ctx,
+    )) as { error: string };
+    expect(badReason.error).toContain('reason is required and must be 1..1000 chars');
+    expect(calls).toBe(0);
+  });
+
+  test('resolves sharedSourcePaths and sourceLevels and renders paths in diff and capabilityDelta', async () => {
+    let captured: unknown;
+    const tool = toolOf(
+      createAgentChangeTools({
+        agents: {
+          list: async () => [],
+          get: async () => null,
+          create: async () => {
+            throw new Error('not used');
+          },
+          resolveSourcePaths: async (_scope, paths) =>
+            paths.map((path) => ({ path, sourceId: path === '/repo' ? 'src-1' : 'src-2' })),
+          sourcePathsByIds: async (_scope, ids) =>
+            Object.fromEntries(ids.map((id) => [id, id === 'src-1' ? '/repo' : '/docs'])),
+          changeSet: async (_scope, input) => {
+            captured = input;
+            return {
+              changeId: 'change-6',
+              status: 'applied',
+              effectiveFrom: 'next-run',
+              note: 'applied',
+              capabilityDelta: {
+                ...DELTA,
+                sourcesAdded: ['src-1'],
+                sourceLevelsUpgraded: ['src-1'],
+              },
+              diff: {
+                sharedSourceIds: { before: [], after: ['src-1'] },
+                sourceLevels: { before: {}, after: { 'src-1': 'edit' } },
+              },
+            };
+          },
+        },
+        resolveScope: () => ({
+          orgId: 'org-1',
+          agentId: 'self',
+          hostId: 'host-1',
+          sourceIds: ['src-1', 'src-2'],
+          threadId: 'thread-1',
+        }),
+      }),
+      'agent_change_set',
+    );
+    const result = (await tool.execute(
+      {
+        agentId: 'self',
+        changes: {
+          sharedSourcePaths: ['/repo'],
+          sourceLevels: { '/repo': 'edit' },
+          secretNames: ['DEPLOY_TOKEN'],
+        },
+        reason: 'grant repo editing',
+      },
+      ctx,
+    )) as {
+      capabilityDelta: { sourcesAdded: string[]; sourceLevelsUpgraded: string[] };
+      diff: Record<string, { before: unknown; after: unknown }>;
+    };
+    expect(captured).toMatchObject({
+      agentId: 'self',
+      reason: 'grant repo editing',
+      changes: {
+        sharedSourceIds: ['src-1'],
+        sourceLevels: { 'src-1': 'edit' },
+        secretNames: ['DEPLOY_TOKEN'],
+      },
+    });
+    expect(result.capabilityDelta.sourcesAdded).toEqual(['/repo']);
+    expect(result.capabilityDelta.sourceLevelsUpgraded).toEqual(['/repo']);
+    expect(result.diff.sharedSourcePaths).toEqual({ before: [], after: ['/repo'] });
+    expect(result.diff.sourceLevels).toEqual({ before: {}, after: { '/repo': 'edit' } });
+  });
+
+  test('surfaces self-administration disabled without parking', async () => {
+    const tool = toolOf(
+      createAgentChangeTools({
+        agents: {
+          list: async () => [],
+          get: async () => null,
+          create: async () => {
+            throw new Error('not used');
+          },
+          changeSet: async () => {
+            throw new Error(
+              'self-administration is disabled for this agent; enable it in the agent settings to change its own capabilities through agent_change_set',
+            );
+          },
+        },
+        resolveScope: () => ({
+          orgId: 'org-1',
+          agentId: 'self',
+          hostId: 'host-1',
+          sourceIds: [],
+          threadId: 'thread-1',
+        }),
+      }),
+      'agent_change_set',
+    );
+    const result = (await tool.execute(CALL_INPUT, ctx)) as { error: string };
+    expect(result.error).toContain('self-administration is disabled');
   });
 });
 

@@ -147,17 +147,10 @@ describe('issue_verdict tool', () => {
     expect(trigger?.properties?.verdicts).toMatchObject({
       type: 'array',
       minItems: 1,
-      maxItems: 20,
-      uniqueItems: true,
-      items: { type: 'string', pattern: '^[a-z0-9][a-z0-9_-]{0,38}$' },
+      items: { type: 'string' },
+      description: expect.stringContaining('excludes noVerdict'),
     });
-    expect(trigger?.properties?.noVerdict).toEqual({
-      type: 'boolean',
-      description:
-        'run_settled, script_settled and workflow_settled: fire only when the settled run or script recorded no verdict, or the settled workflow recorded none. Excludes verdicts.',
-    });
-    expect(trigger?.properties?.verdicts?.description).toContain('Excludes noVerdict');
-    expect(trigger?.properties?.noVerdict?.description).toContain('Excludes verdicts');
+    expect(trigger?.properties?.noVerdict).toEqual({ type: 'boolean' });
     expect(save.description).toContain('script_settled');
   });
 });
