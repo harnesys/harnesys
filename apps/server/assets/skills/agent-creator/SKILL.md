@@ -68,7 +68,7 @@ Every tool takes a policy key `tool:<toolName>` in the same `permissions` map; t
 
 ## 8. Instructions that work
 
-A delegate sees only its `instructions` and the spawn input. Include role and single bounded job, the think/act loop contract (no tool calls ends the run), tool etiquette (read before write, report denials, never retry blindly), parsable output format and budget awareness. Preset format lives in `apps/server/assets/presets/agents/<slug>/preset.json` (`harnesys.agent-preset`, example `genie/preset.json`). Details: `references/tools-and-definition.md` §8.
+A delegate sees only its `instructions` and the spawn input. Include role and single bounded job, the think/act loop contract (no tool calls ends the run), tool etiquette (read before write, report denials, never retry blindly), parsable output format and budget awareness. Preset format lives in `apps/server/assets/presets/agents/<slug>/preset.json` (`harnesys.agent-preset`). Details: `references/tools-and-definition.md` §8.
 
 ## 9. Failure playbook
 

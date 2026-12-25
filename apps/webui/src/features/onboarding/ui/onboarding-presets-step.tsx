@@ -14,8 +14,6 @@ import { toast } from '@/shared/ui/toast';
 import {
   ONBOARDING_BACK,
   PRESETS_CREATE,
-  PRESETS_DEFAULT_BADGE,
-  PRESETS_DEFAULT_PRESET_ID,
   PRESETS_SKIP,
   PRESETS_STEP_BODY,
   PRESETS_STEP_TITLE,
@@ -40,15 +38,13 @@ export function OnboardingPresetsStep({
       return list.filter((item): item is AgentPresetDetail => item.kind === 'agent');
     },
   });
-  const details = sortDefaultFirst(detailsQuery.data ?? []);
+  const details = [...(detailsQuery.data ?? [])].sort((left, right) =>
+    left.name.localeCompare(right.name),
+  );
 
-  const isDefault = (id: string) => id === PRESETS_DEFAULT_PRESET_ID;
-  const isPicked = (id: string) => isDefault(id) || pickedIds.includes(id);
+  const isPicked = (id: string) => pickedIds.includes(id);
 
   const pick = (id: string) => {
-    if (isDefault(id)) {
-      return;
-    }
     setPickedIds((prev) =>
       prev.includes(id) ? prev.filter((entry) => entry !== id) : [...prev, id],
     );
@@ -66,9 +62,8 @@ export function OnboardingPresetsStep({
       <AgentPresetCard
         key={item.id}
         detail={item}
-        isDefault={isDefault(item.id)}
         isPicked={isPicked(item.id)}
-        onPick={isDefault(item.id) ? undefined : () => pick(item.id)}
+        onPick={() => pick(item.id)}
       />
     ));
   }
@@ -120,7 +115,7 @@ export function OnboardingPresetsStep({
         <Button
           type="button"
           className="flex-1"
-          disabled={busy || details.length === 0}
+          disabled={busy || pickedIds.length === 0}
           data-testid="onboarding-presets-create"
           onClick={() => {
             void create();
@@ -135,14 +130,12 @@ export function OnboardingPresetsStep({
 
 function AgentPresetCard({
   detail,
-  isDefault,
   isPicked,
   onPick,
 }: {
   detail: AgentPresetDetail;
-  isDefault: boolean;
   isPicked: boolean;
-  onPick?: () => void;
+  onPick: () => void;
 }) {
   const color = agentColorTintClass(presetAgentColor(detail.body));
   const capabilities = presetCapabilityNames(detail.body);
@@ -151,13 +144,10 @@ function AgentPresetCard({
     <button
       type="button"
       aria-pressed={isPicked}
-      disabled={isDefault}
       data-testid={`onboarding-agent-tile-${detail.id}`}
-      className={`flex w-full shrink-0 items-start gap-3 rounded-xl border bg-popover p-3 text-left outline-none transition-all ${
-        isDefault
-          ? 'border-border'
-          : 'hover:border-foreground/20 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50'
-      } ${isPicked ? 'border-foreground/40 bg-accent/50 ring-2 ring-live' : 'border-border'}`}
+      className={`flex w-full shrink-0 items-start gap-3 rounded-xl border bg-popover p-3 text-left outline-none transition-all hover:border-foreground/20 hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring/50 ${
+        isPicked ? 'border-foreground/40 bg-accent/50 ring-2 ring-live' : 'border-border'
+      }`}
       onClick={onPick}
     >
       <span
@@ -169,7 +159,6 @@ function AgentPresetCard({
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-2 font-medium text-sm">
           <span className="truncate">{detail.name}</span>
-          {isDefault ? <DefaultBadge /> : null}
         </span>
         <span className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground">
           {detail.role}
@@ -190,23 +179,4 @@ function AgentPresetCard({
       </span>
     </button>
   );
-}
-
-function DefaultBadge() {
-  return (
-    <span className="shrink-0 rounded-full bg-foreground/10 px-2 py-0 font-medium text-[10px] text-foreground">
-      {PRESETS_DEFAULT_BADGE}
-    </span>
-  );
-}
-
-function sortDefaultFirst(details: AgentPresetDetail[]): AgentPresetDetail[] {
-  return [...details].sort((left, right) => {
-    const leftDefault = left.id === PRESETS_DEFAULT_PRESET_ID ? 0 : 1;
-    const rightDefault = right.id === PRESETS_DEFAULT_PRESET_ID ? 0 : 1;
-    if (leftDefault !== rightDefault) {
-      return leftDefault - rightDefault;
-    }
-    return left.name.localeCompare(right.name);
-  });
 }

@@ -96,47 +96,9 @@ describe('readBundledPresets', () => {
     }
   });
 
-  test('ships the Genie, Jarvis and Coder system presets in the new portable format', () => {
+  test('ships no bundled system agent presets by default', () => {
     delete process.env[BUNDLED_ASSETS_ENV];
-    const records = readBundledPresets(noopLogger());
-    expect(records.map((record) => record.id)).toEqual([
-      'harnesys/coder',
-      'harnesys/genie',
-      'harnesys/jarvis',
-    ]);
-    const genie = records.find((record) => record.id === 'harnesys/genie');
-    expect(genie?.body).toMatchObject({
-      agent: {
-        name: 'Genie',
-        role: 'chief-of-staff',
-      },
-      skills: [],
-      mcpServers: [],
-    });
-    if (genie?.body === undefined || !('agent' in genie.body)) {
-      throw new Error('expected an agent preset');
-    }
-    expect(genie.body.agent.subagents).toHaveLength(12);
-    expect(genie.body.agent.skills).toContain('harnesys-system');
-    const jarvis = records.find((record) => record.id === 'harnesys/jarvis');
-    if (jarvis?.body === undefined || !('agent' in jarvis.body)) {
-      throw new Error('expected the Jarvis preset');
-    }
-    expect(jarvis.body.agent.name).toBe('Jarvis');
-    expect(jarvis.body.agent.subagents).toHaveLength(12);
-    const graph = jarvis.body.agent.config.graphJson as {
-      nodes: Record<string, { type: string; model?: unknown; onError?: unknown }>;
-    };
-    expect(graph.nodes.route).toMatchObject({
-      type: 'control:route',
-      model: 'org-decision',
-      onError: 'default',
-    });
-    const llmNodes = Object.values(graph.nodes).filter((node) => node.type === 'llm:generate');
-    expect(new Set(llmNodes.map((node) => JSON.stringify(node.model))).size).toBeGreaterThan(1);
-    for (const record of records) {
-      expectPresetHasNoHandoffAndOnlyToolPolicies(record.body);
-    }
+    expect(readBundledPresets(noopLogger())).toEqual([]);
   });
 
   test('reads a preset directory with packaged custom skills and skips invalid ones', () => {
@@ -209,50 +171,6 @@ describe('readBundledPresets', () => {
     expect(records[0]?.body).toEqual(agentBody);
   });
 });
-
-function expectPresetHasNoHandoffAndOnlyToolPolicies(body: unknown): void {
-  const agentBody = body as {
-    agent?: { config?: { graphJson?: { nodes?: Record<string, { type?: string }> } } };
-  };
-  expect(
-    Object.values(agentBody.agent?.config?.graphJson?.nodes ?? {}).some(
-      (node) => node.type === 'control:handoff',
-    ),
-  ).toBe(false);
-  const permissionMaps = collectPermissionMaps(body);
-  expect(permissionMaps.length).toBeGreaterThan(0);
-  for (const map of permissionMaps) {
-    expect(Object.keys(map).length).toBeGreaterThan(0);
-    for (const key of Object.keys(map)) {
-      expect(key).toMatch(/^tool:[^:]+(?::.+)?$/);
-    }
-  }
-}
-
-function collectPermissionMaps(value: unknown, out: Array<Record<string, string>> = []) {
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      collectPermissionMaps(item, out);
-    }
-    return out;
-  }
-  if (typeof value !== 'object' || value === null) {
-    return out;
-  }
-  for (const [key, entry] of Object.entries(value)) {
-    if (
-      (key === 'permissionsJson' || key === 'permissions') &&
-      typeof entry === 'object' &&
-      entry !== null &&
-      !Array.isArray(entry)
-    ) {
-      out.push(entry as Record<string, string>);
-      continue;
-    }
-    collectPermissionMaps(entry, out);
-  }
-  return out;
-}
 
 function writePresetDirectory(root: string, name: string, manifest: Record<string, unknown>): void {
   const dir = join(root, name);
