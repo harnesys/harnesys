@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable, ValidationException } from '@harnesys/brix';
+import { Inject, Injectable, ValidationException } from '@harnesys/brix';
 import type {
   FeedActorKind,
   FeedBlock,
@@ -9,6 +9,7 @@ import type {
 } from '@harnesys/contracts';
 import { FeedEntryFacetsSchema, FeedEntryRefsSchema } from '@harnesys/contracts';
 import type { FeedEntryRecord, FeedRecord } from '../../domain/feeds/feed.ts';
+import { FeedDeliveryPort } from '../../domain/feeds/feed-delivery.port.ts';
 import { feedEventDescriptor } from '../../domain/feeds/feed-event-catalog.ts';
 import { FeedNotifierPort } from '../../domain/feeds/feed-notifier.port.ts';
 import { matchesFeedRule } from '../../domain/feeds/feed-rules.ts';
@@ -46,6 +47,7 @@ export class PublishFeedEntryUseCase {
   constructor(
     private readonly store: FeedStorePort,
     private readonly notifier: FeedNotifierPort,
+    @Inject(FeedDeliveryPort) private readonly delivery?: FeedDeliveryPort,
   ) {}
 
   async execute(request: PublishFeedEntryRequest): Promise<PublishFeedEntryResult> {
@@ -81,15 +83,25 @@ export class PublishFeedEntryUseCase {
       attachments: [],
     };
     const result = await this.store.appendEntry({ entry, feedIds });
-    if (result.created && result.deliveredFeedIds.length > 0) {
+    if (result.created) {
       const delivered = new Set(result.deliveredFeedIds);
-      notifyEntryChange(
-        this.notifier,
-        request.orgId,
-        'entry-created',
-        result.entry,
-        targetFeeds.filter((feed) => delivered.has(feed.id)),
-      );
+      const deliveredFeeds = targetFeeds.filter((feed) => delivered.has(feed.id));
+      if (deliveredFeeds.length > 0) {
+        notifyEntryChange(
+          this.notifier,
+          request.orgId,
+          'entry-created',
+          result.entry,
+          deliveredFeeds,
+        );
+      }
+      if (this.delivery !== undefined) {
+        await this.delivery.entryPublished({
+          orgId: request.orgId,
+          entry: result.entry,
+          feeds: deliveredFeeds,
+        });
+      }
     }
     return {
       entryId: result.entry.id,

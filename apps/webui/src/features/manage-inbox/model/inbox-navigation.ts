@@ -50,7 +50,8 @@ export function inboxItemHasSubject(
     item.sourceKind === 'issue' ||
     item.sourceKind === 'thread' ||
     item.sourceKind === 'approval' ||
-    item.sourceKind === 'workflow_run'
+    item.sourceKind === 'workflow_run' ||
+    item.sourceKind === 'feed'
   );
 }
 

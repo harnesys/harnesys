@@ -44,6 +44,7 @@ export function buildPushDeliveryPayload(source: PushPayloadSource): PushDeliver
   let title = truncateChars(rawTitle, PUSH_TITLE_MAX_CHARS);
   let body = truncateChars(snapshot.text.trim(), PUSH_BODY_MAX_CHARS);
   let sourceId = snapshot.sourceId;
+  const url = notificationUrl(snapshot);
   const tag = `${PUSH_TAG_PREFIX}${snapshot.notificationId}`;
   const payloadOf = (
     currentTitle: string,
@@ -59,7 +60,7 @@ export function buildPushDeliveryPayload(source: PushPayloadSource): PushDeliver
       kind: snapshot.kind,
       sourceKind: snapshot.sourceKind,
       sourceId: currentSourceId,
-      url: `/o/${snapshot.orgId}/`,
+      url,
       unread: source.unread,
     },
   });
@@ -142,6 +143,16 @@ function fitSourceId(
     }
   }
   return chars.slice(0, low).join('');
+}
+
+function notificationUrl(snapshot: NotificationDeliverySnapshot): string {
+  if (snapshot.sourceKind === 'feed') {
+    const href = snapshot.fields.find((field) => field.href?.startsWith('/'))?.href;
+    if (href !== undefined) {
+      return href;
+    }
+  }
+  return `/o/${snapshot.orgId}/`;
 }
 
 function truncateChars(value: string, maxChars: number): string {

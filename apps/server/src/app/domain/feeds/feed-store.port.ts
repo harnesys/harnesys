@@ -47,6 +47,10 @@ export abstract class FeedStorePort {
 
   abstract appendEntry(input: FeedEntryAppendInput): Promise<FeedEntryAppendResult>;
   abstract findEntry(orgId: string, entryId: string): Promise<FeedEntryRecord | undefined>;
+  abstract findEntryByDedupeKey(
+    orgId: string,
+    dedupeKey: string,
+  ): Promise<FeedEntryRecord | undefined>;
   abstract listEntryFeedIds(orgId: string, entryId: string): Promise<string[]>;
   abstract listFeedEntries(
     orgId: string,

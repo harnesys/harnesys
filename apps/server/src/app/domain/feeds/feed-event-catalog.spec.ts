@@ -41,6 +41,7 @@ describe('feed event catalog', () => {
       'eval.bench_deleted': { category: 'evals', severity: 'warning' },
       'system.host_status_changed': { category: 'health', severity: 'info' },
       'system.node_status_changed': { category: 'health', severity: 'info' },
+      'digest.daily': { category: 'digests', severity: 'info' },
     };
     for (const [type, expectedDescriptor] of Object.entries(expected)) {
       const descriptor = feedEventDescriptor(type);
@@ -50,7 +51,7 @@ describe('feed event catalog', () => {
       expect(feedEventCategory(descriptor?.category ?? '')).toBeDefined();
     }
     const templateIds = new Set(FEED_TEMPLATES.map((template) => template.id));
-    for (const id of ['approvals', 'eval-lab', 'system-health']) {
+    for (const id of ['approvals', 'eval-lab', 'system-health', 'daily-digest']) {
       expect(templateIds.has(id), id).toBe(true);
     }
   });

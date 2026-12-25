@@ -1,4 +1,4 @@
-import { NOTIFICATION_PUSH_CHANNEL } from '@harnesys/contracts';
+import { NOTIFICATION_PUSH_CHANNEL, type NotificationRecord } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
@@ -42,12 +42,20 @@ export function useNotificationsSync(orgId: string | null): void {
         void showDesktopNotification({
           title: frame.notification.title,
           body: frame.notification.text,
-          url:
-            frame.notification.sourceKind === 'workflow_run'
-              ? (workflowRunSubjectHref(orgId, frame.notification) ?? `/o/${orgId}/`)
-              : `/o/${orgId}/`,
+          url: notificationUrl(orgId, frame.notification),
         });
       }
     });
   }, [orgId, queryClient, navigate, enabledKindsKey]);
+}
+
+function notificationUrl(orgId: string, notification: NotificationRecord): string {
+  if (notification.sourceKind === 'workflow_run') {
+    const href = workflowRunSubjectHref(orgId, notification);
+    if (href !== null) {
+      return href;
+    }
+  }
+  const href = notification.fields.find((field) => field.href?.startsWith('/'))?.href;
+  return href ?? `/o/${orgId}/`;
 }

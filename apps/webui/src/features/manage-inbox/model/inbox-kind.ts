@@ -6,6 +6,7 @@ import {
   Building2Icon,
   InboxIcon,
   InfoIcon,
+  RssIcon,
   ShieldCheckIcon,
   TriangleAlertIcon,
   UserPlusIcon,
@@ -21,6 +22,7 @@ const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   agent: 'Agent',
   approval: 'Approval',
   workflow: 'Workflow',
+  feed: 'Feed',
   memory_promotion: 'Memory promotion',
 };
 
@@ -37,6 +39,7 @@ export const INBOX_KIND_ICONS: Record<InboxItemKind, typeof InboxIcon> = {
   agent: BotIcon,
   approval: ShieldCheckIcon,
   workflow: WorkflowIcon,
+  feed: RssIcon,
   memory_promotion: BrainIcon,
 };
 
@@ -92,6 +95,12 @@ export const INBOX_KIND_TONES: Record<InboxItemKind, InboxTone> = {
     icon: 'bg-status-violet/20 text-status-violet',
     chip: 'bg-status-violet/15',
     label: 'text-status-violet',
+  },
+  feed: {
+    strip: 'border-l-status-info',
+    icon: 'bg-status-info/20 text-status-info',
+    chip: 'bg-status-info/15',
+    label: 'text-status-info',
   },
   memory_promotion: {
     strip: 'border-l-status-warn',

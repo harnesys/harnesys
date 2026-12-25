@@ -92,6 +92,25 @@ export class FeedStoreEntries {
     return toEntryRecord(row, attachmentsFor(attachments, row.id));
   }
 
+  async findEntryByDedupeKey(
+    orgId: string,
+    dedupeKey: string,
+  ): Promise<FeedEntryRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const reader = this.reader(orgId, session);
+    const row = await reader
+      .selectFrom('feed_entries')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('dedupe_key', '=', dedupeKey)
+      .executeTakeFirst();
+    if (row === undefined) {
+      return undefined;
+    }
+    const attachments = await this.loadAttachments(reader, orgId, [row.id]);
+    return toEntryRecord(row, attachmentsFor(attachments, row.id));
+  }
+
   async listEntryFeedIds(orgId: string, entryId: string): Promise<string[]> {
     const session = await this.provider.openOrg(orgId);
     const rows = await this.reader(orgId, session)

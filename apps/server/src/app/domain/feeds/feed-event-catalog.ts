@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: event catalog is a data table
 import type {
   FeedEventCategory,
   FeedEventDescriptor,
@@ -47,6 +48,11 @@ export const FEED_EVENT_CATEGORIES: readonly FeedEventCategory[] = [
     id: 'health',
     title: 'System health',
     description: 'Host connection and fleet node availability changes.',
+  },
+  {
+    id: 'digests',
+    title: 'Daily digest',
+    description: 'Scheduled summaries of open work and recent activity.',
   },
 ];
 
@@ -219,6 +225,14 @@ export const FEED_EVENT_CATALOG: readonly FeedEventDescriptor[] = [
     category: 'health',
     severity: 'info',
   },
+  {
+    type: 'digest.daily',
+    title: 'Daily digest',
+    description:
+      'Summarizes open issues, pending approvals, failed and completed work from the last 24h.',
+    category: 'digests',
+    severity: 'info',
+  },
 ];
 
 const DESCRIPTOR_BY_TYPE = new Map(FEED_EVENT_CATALOG.map((entry) => [entry.type, entry]));
@@ -338,5 +352,12 @@ export const FEED_TEMPLATES: readonly FeedTemplate[] = [
     description: 'Host and fleet node connectivity changes.',
     icon: 'activity',
     rules: rule({ include: { categories: ['health'] } }),
+  },
+  {
+    id: 'daily-digest',
+    title: 'Daily digest',
+    description: 'Scheduled daily summaries of open work, failures, completions and approvals.',
+    icon: 'newspaper',
+    rules: rule({ include: { eventTypes: ['digest.daily'] } }),
   },
 ];

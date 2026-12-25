@@ -212,6 +212,9 @@ function notificationOpen(notification: NotificationRecord, nav: RunToastNav): (
   if (notification.sourceKind === 'workflow_run') {
     return () => nav.openWorkflowRun(notification);
   }
+  if (notification.sourceKind === 'feed') {
+    return () => nav.openNotification(notification);
+  }
   return () => nav.openNotification(notification);
 }
 

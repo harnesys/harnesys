@@ -1,5 +1,12 @@
 import type { FeedSeverity, FeedTone } from '@harnesys/contracts';
-import { ActivityIcon, BotIcon, FileTextIcon, SquareKanbanIcon, WorkflowIcon } from 'lucide-react';
+import {
+  ActivityIcon,
+  BotIcon,
+  FileTextIcon,
+  NewspaperIcon,
+  SquareKanbanIcon,
+  WorkflowIcon,
+} from 'lucide-react';
 import type { IconComponent } from '@/shared/ui/icon';
 
 export const FEED_SEVERITY_BADGE_CLASS: Record<FeedSeverity, string> = {
@@ -29,6 +36,7 @@ const CATEGORY_ICON: Record<string, IconComponent> = {
   workflows: WorkflowIcon,
   agents: BotIcon,
   posts: FileTextIcon,
+  digests: NewspaperIcon,
 };
 
 export function feedCategoryIcon(category: string): IconComponent {

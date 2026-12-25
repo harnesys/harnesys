@@ -22,6 +22,8 @@ export const ORG = 'org-1';
 export const ALICE = 'actor-alice';
 export const BOB = 'actor-bob';
 
+type MaybeEntry = FeedEntryRecord | undefined;
+
 export class MemoryFeedStore extends FeedStorePort {
   readonly feeds = new Map<string, FeedRecord>();
   readonly entries = new Map<string, FeedEntryRecord>();
@@ -193,6 +195,13 @@ export class MemoryFeedStore extends FeedStorePort {
     return entry === undefined ? undefined : this.withAttachments(entry);
   }
 
+  override async findEntryByDedupeKey(orgId: string, dedupeKey: string): Promise<MaybeEntry> {
+    const entry = [...this.entries.values()].find(
+      (candidate) => candidate.orgId === orgId && candidate.dedupeKey === dedupeKey,
+    );
+    return entry === undefined ? undefined : this.withAttachments(entry);
+  }
+
   override async listEntryFeedIds(orgId: string, entryId: string): Promise<string[]> {
     return this.items
       .filter((item) => item.orgId === orgId && item.entryId === entryId)
@@ -326,12 +335,10 @@ export class MemoryFeedStore extends FeedStorePort {
   }
 
   private withAttachments(entry: FeedEntryRecord): FeedEntryRecord {
-    return {
-      ...entry,
-      attachments: [...this.attachments.values()].filter(
-        (attachment) => attachment.orgId === entry.orgId && attachment.entryId === entry.id,
-      ),
-    };
+    const attachments = [...this.attachments.values()].filter(
+      (a) => a.orgId === entry.orgId && a.entryId === entry.id,
+    );
+    return { ...entry, attachments };
   }
 }
 

@@ -47,6 +47,11 @@ export const NOTIFICATION_KIND_OPTIONS: readonly NotificationKindOption[] = [
     label: 'Workflows',
     description: 'A workflow needs input, pauses, fails, or finishes.',
   },
+  {
+    kind: 'feed',
+    label: 'Feeds',
+    description: 'New entries in feeds you subscribe to, including the daily digest.',
+  },
 ];
 
 export function toggleNotificationKind(

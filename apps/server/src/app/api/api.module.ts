@@ -69,6 +69,7 @@ import { EulaInfraModule } from '../infra/eula/eula.module.ts';
 import { EvalInfraModule } from '../infra/eval/eval.module.ts';
 import { EventsWatchModule } from '../infra/events-watch/events-watch.module.ts';
 import { ExecutionProfileModule } from '../infra/execution-profile/execution-profile.module.ts';
+import { FeedDigestInfraModule } from '../infra/feeds/feed-digest.module.ts';
 import { FeedsInfraModule } from '../infra/feeds/feeds.module.ts';
 import { FleetHubModule } from '../infra/fleet-hub/fleet-hub.module.ts';
 import { FleetWorkerModule } from '../infra/fleet-hub/fleet-worker.module.ts';
@@ -208,6 +209,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     PersistenceModule,
     DashboardsInfraModule,
     FeedsInfraModule,
+    FeedDigestInfraModule,
     AddonWiringModule,
     ArchiveRetentionModule,
     NotificationsInfraModule,

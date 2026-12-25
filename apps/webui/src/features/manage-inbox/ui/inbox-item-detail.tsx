@@ -34,6 +34,9 @@ function openLabelOf(item: InboxItem): string {
   if (item.sourceKind === 'workflow_run') {
     return 'Open run';
   }
+  if (item.sourceKind === 'feed') {
+    return 'Open feed';
+  }
   return 'Open';
 }
 

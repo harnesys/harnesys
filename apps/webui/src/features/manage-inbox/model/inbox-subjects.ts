@@ -101,5 +101,10 @@ export function openInboxItemSubject(
   }
   if (item.sourceKind === 'workflow_run') {
     openWorkflowRunSubject(orgId, item, navigate);
+    return;
+  }
+  if (item.sourceKind === 'feed') {
+    const href = item.fields.find((field) => field.href?.startsWith('/'))?.href;
+    navigate(href ?? studioPath.desk(orgId));
   }
 }

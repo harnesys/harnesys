@@ -99,6 +99,13 @@ export class FeedStoreAdapter extends FeedStorePort {
     return this.entries.findEntry(orgId, entryId);
   }
 
+  override findEntryByDedupeKey(
+    orgId: string,
+    dedupeKey: string,
+  ): Promise<FeedEntryRecord | undefined> {
+    return this.entries.findEntryByDedupeKey(orgId, dedupeKey);
+  }
+
   override listEntryFeedIds(orgId: string, entryId: string): Promise<string[]> {
     return this.entries.listEntryFeedIds(orgId, entryId);
   }

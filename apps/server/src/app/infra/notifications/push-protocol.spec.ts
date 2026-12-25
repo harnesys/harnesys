@@ -106,6 +106,22 @@ describe('push payload golden', () => {
     expect(isWithinProviderPayloadLimit(payload)).toBe(true);
   });
 
+  test('uses the first relative field link as the push URL for feed notifications', () => {
+    const payload = buildPushDeliveryPayload({
+      snapshot: snapshotOf({
+        kind: 'feed',
+        sourceKind: 'feed',
+        sourceId: 'entry-1',
+        fields: [
+          { label: 'Feed', value: 'Reports', href: '/o/org-1/feed/feed-1' },
+          { label: 'Other', value: 'x', href: 'https://example.com' },
+        ],
+      }),
+      unread: 3,
+    });
+    expect(payload.data.url).toBe('/o/org-1/feed/feed-1');
+  });
+
   test('trims oversized unicode snapshots to the UTF-8 JSON budget', () => {
     const payload = buildPushDeliveryPayload({
       snapshot: snapshotOf({

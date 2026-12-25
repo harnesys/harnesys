@@ -66,6 +66,9 @@ describe('inbox navigation helpers', () => {
     expect(inboxItemHasSubject({ kind: 'system', sourceKind: 'system', sourceId: 'x' })).toBe(
       false,
     );
+    expect(inboxItemHasSubject({ kind: 'feed', sourceKind: 'feed', sourceId: 'entry-1' })).toBe(
+      true,
+    );
   });
 });
 

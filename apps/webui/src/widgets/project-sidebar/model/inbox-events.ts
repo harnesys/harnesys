@@ -9,6 +9,7 @@ export type InboxSort = 'newest' | 'oldest';
 export const INBOX_EVENT_SECTION_ORDER: readonly InboxEventSectionKey[] = [
   'error',
   'approval',
+  'feed',
   'memory_promotion',
   'waiting',
   'workflow',
@@ -23,6 +24,7 @@ export const INBOX_EVENT_SECTION_ORDER: readonly InboxEventSectionKey[] = [
 export const INBOX_EVENT_SECTION_LABELS: Record<InboxEventSectionKey, string> = {
   error: 'Errors',
   approval: 'Approvals',
+  feed: 'Feeds',
   memory_promotion: 'Memory promotions',
   waiting: 'Waiting threads',
   workflow: 'Workflows',
