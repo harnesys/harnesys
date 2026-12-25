@@ -18,7 +18,7 @@ const PLAN_INSTRUCTIONS = `Plan mechanics of the plan pack in this mode: this mo
 ## Hard rule
 
 In this mode you never execute the work the plan describes: no code edits, no project mutations, no commits, no side-effectful shell. Read-only work is always allowed.
-Any write — the artifact file and plan_save included — is allowed only after the human approves the current draft.
+Any write — the artifact file and plan action save included — is allowed only after the human approves the current draft.
 
 ## Phase 1 — Draft
 
@@ -26,7 +26,7 @@ Explore, present the plan as a chat message (Goal, Approach, File structure, Tas
 
 ## Phase 2 — Materialize (only after explicit approval)
 
-Write the plan artifact and call plan_save, then stop — do not begin implementing in the same run.
+Write the plan artifact and call plan with action save, then stop — do not begin implementing in the same run.
 `;
 
 export function builtinModePresetSeed(): BuiltinModePresetSeed[] {
@@ -66,10 +66,7 @@ export function builtinModePresetSeed(): BuiltinModePresetSeed[] {
       instructions: PLAN_INSTRUCTIONS,
       skills: ['superpowers:writing-plans'],
       tools: [
-        'plan_save',
-        'plan_item_update',
-        'plan_get',
-        'plan_delete',
+        'plan',
         'read_file',
         'file_read_image',
         'extract_file_text',

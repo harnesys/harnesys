@@ -132,7 +132,7 @@ explicit action lifts it once.
 ## Run cap and attempts
 
 - The `attempts` condition reads terminal-run counters from the execution journal, never `fireTrail`, and never counts in-flight runs. `scope: status` counts runs whose requested status is the card's current status (cancelled counts); `assignee` the same runs under the current assignee; `rule` the terminal runs attributed to that rule.
-- Every column has a run cap: the board default `maxRunsPerStatus` (default 10) or a per-column override (`board_status_add` / `board_status_update`, `null` falls back to the board default). When the cap is reached, automatic dispatch is suppressed: the status does not change, `blockedReason` reads `run cap reached: <n> runs in <status>` and a `suppressed` entry lands in `fireTrail`.
+- Every column has a run cap: the board default `maxRunsPerStatus` (default 10) or a per-column override (`board_status` with action `add` / `update`, `null` falls back to the board default). When the cap is reached, automatic dispatch is suppressed: the status does not change, `blockedReason` reads `run cap reached: <n> runs in <status>` and a `suppressed` entry lands in `fireTrail`.
 - An explicit action lifts the cap once: `issue_redispatch`, `issue_assign` with an explicit actor, a rule `redispatch` action, or a move to another status. An automatic rule `assign` never bypasses the cap.
 
 The `dev` template (the starter board) marks `todo` as `started`, so a rule on Todo starts an agent on entry. `simple` and `blank` use different keys; read `issue_board_list` before wiring rules.

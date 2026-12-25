@@ -15,7 +15,7 @@ Load a reference with `load_skill` `{ "name": "workspace-ops", "file": "referenc
 | File | Contents | Load when |
 |---|---|---|
 | `references/agents-and-tools.md` | Agent fields and tool-grant rules (`agents_create`/`agents_create_subagent`, `tools_catalog`, `load_tools` causes), Eval Lab optimization loop | Creating or reviewing an agent, granting or troubleshooting tool access, or tuning an agent with eval experiments |
-| `references/schedules-and-memory.md` | `memory_*`, `pin_set`, `knowledge_*`, `threads_search`; `automation_*` instances, targets, scripts, event subscriptions and `wait` semantics | Writing or verifying memory/pins/knowledge, or creating, editing, enabling, archiving or debugging schedules, scripts and event subscriptions |
+| `references/schedules-and-memory.md` | `memory_read`, `memory_write`, `pin`, `knowledge_*`, `threads_search`; `automation_*` instances, targets, scripts, event subscriptions and `wait` semantics | Writing or verifying memory/pins/knowledge, or creating, editing, enabling, archiving or debugging schedules, scripts and event subscriptions |
 | `references/delegation.md` | `agents_spawn` rules, `agents_handoff`, `threads_wake`/`threads_inbox`, state accumulation and plan tracking | Delegating work, handing off ownership, waking another thread, or tracking multi-step execution |
 
 ## Project layout
@@ -28,8 +28,8 @@ Skills are composed at run time from five registries — system, host, org, plug
 
 ```bash
 agents_list            # { agents, subagents }: top-level agents plus this agent's own delegates; scope:"org" | "subagents" | "all" narrows
-plan_get
-pin_list / memory_list / knowledge_search "topic" / threads_search "query" scope=org
+plan { action: "get" }
+pin action=list / memory_read action=list / knowledge_search "topic" / threads_search "query" scope=org
 list_dir <path> ; load_skill <name>   # skill bodies come from the registry, not a guessed path
 ```
 
@@ -39,14 +39,14 @@ Cite the exact output or file path in your brief.
 
 - Before creating anything, check what exists (`agents_list`). Creating a new top-level agent needs a reason: a missing handoff target with a durable role. One-shot research goes to spawned delegates, never to a new top-level agent.
 - Required fields: `name`, `role`, `instructions`, `tools`. `tools` is exact names from `tools_catalog`, 2-5 per role, never group names; a name nothing grants fails with nearest matches, names outside the catalog land in `unverifiedTools`.
-- `skills` must exist in the registry (a missing name silently never loads); `mcpServers` are org server IDs (`mcp_list`), not config paths; omit `graph` and `budget` to get the default ReAct loop with `{ maxSteps: 50, policy: "ask" }` (`policy: "error"` for subagents); custom cyclic graphs need `maxSteps` or `deadlineMs`.
+- `skills` must exist in the registry (a missing name silently never loads); `mcpServers` are org server IDs (`mcp` action `list`), not config paths; omit `graph` and `budget` to get the default ReAct loop with `{ maxSteps: 50, policy: "ask" }` (`policy: "error"` for subagents); custom cyclic graphs need `maxSteps` or `deadlineMs`.
 - The `tools` array is the whole grant and `agents_update` cannot add tools later — use `agent_change_set` or the project UI. `tools: []` is valid (core stays when `core` is on); disallowed lists, mode lists, permission denies and the sandbox win over the allowlist.
 - For a missing tool call `tools_catalog`; `load_tools` returns withheld names under `unavailable` with `unavailableReasons` (`runtime-unavailable`, `permission-denied`/`not-granted`, `deferred`) — none are retryable, never substitute another tool.
 - Eval Lab loop (baseline, external runners, suite, variants, run/wait, diagnose, verdict, promote only with owner confirmation): `references/agents-and-tools.md`.
 
 ## Memory, schedules and delegation essentials
 
-- Memory: `memory_write` with `scope: session|long`; batch facts with `facts: [...]`; `supersedes` / `memory_merge` replace old facts; `memory_search`/`memory_get` read them; injected memory is only an index, not full text. `pin_set` holds persistent rules for all agents (max 32, batch with `pins`); `knowledge_search`/`knowledge_read` read indexed roots; `threads_search` reads past transcripts.
+- Memory: `memory_write` action `write` with `scope: session|long`; batch facts with `facts: [...]`; `supersedes` or `memory_write` action `merge` replace old facts; `memory_read` action `search`/`get` reads them; injected memory is only an index, not full text. `pin` action `set` holds persistent rules for all agents (max 32, batch with `pins`); `knowledge_search`/`knowledge_read` read indexed roots; `threads_search` reads past transcripts.
 - Automations: `automation_kind_list` gives each kind's `configFields`; `automation_create` uses `targetKind` `current`/`new`/`existing`/`notify` (instances on one thread must share the same workspace or none); `once: true` is one-shot; prefer `automation_archive` over delete when audit matters; `automation_delete` needs `confirm=true`.
 - Scripts: pre/post scripts with a gate (`exit 2`/unmatched gate/`skip-run` suppress; post runs `always|success|failure`); debug with `automation_script_runs` and `automation_script_test`.
 - Event subscriptions: read the catalog with `automation_events`, then `automation_create` without `addonId`/`kind` and `config { events, filters? }`; check `automation_fires` (7-day journal) and read the event `payload` schema before writing a filter.
@@ -66,9 +66,9 @@ Cite the exact output or file path in your brief.
 
 1. `agents_list` - agents exist with the intended `tools`, skills and graph
 2. Automations screen (or the installed automation tools) - correct cron, target thread/agent and instructions
-3. `plan_get` - plan state if the plan tools are in use
-4. `pin_list` / `memory_list` / `knowledge_search` / `threads_search` - memory state
-5. Skills page / `list_skills` and `mcp_list` - registry state; `read_file` / `shell` - file-level check of the actual workspace files
+3. `plan` with action `get` - plan state if the plan tool is in use
+4. `pin` action=list / `memory_read` action=list / `knowledge_search` / `threads_search` - memory state
+5. Skills page / `skills` with `action: "list"` and `mcp` with `action: "list"` - registry state; `read_file` / `shell` - file-level check of the actual workspace files
 
 ## Anti-patterns
 

@@ -55,7 +55,7 @@ Example: a fixed pipeline (no loop, so no budget required, though you should sti
     "start": { "type": "core:start" },
     "plan":  { "type": "llm:generate", "prompt": "main" },
     "save":  { "type": "tool:call", "name": "memory_write",
-               "args": { "text": "$output.text", "scope": "long", "key": "digest" } },
+               "args": { "action": "write", "text": "$output.text", "scope": "long", "key": "digest" } },
     "end":   { "type": "core:end", "output": "$output.text" }
   },
   "edges": [

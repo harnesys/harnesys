@@ -113,7 +113,7 @@ describe('CreateIssueUseCase label resolution', () => {
     });
 
     expect(useCase.execute({ orgId: ORG_ID, body: labelBody(['nope']) })).rejects.toThrow(
-      'unknown label: nope (no label with this id or title; create it first with label_create)',
+      'unknown label: nope (no label with this id or title; create it first with label action "create")',
     );
   });
 });

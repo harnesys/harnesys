@@ -6,7 +6,7 @@ when_to_use: "For issue board workflows: reading the dispatch cycle, recording a
 
 # Issue Board Operations
 
-Reference for issue boards and board automation rules. All the work below runs through the `board_*`, `issue_*` and `label_*` tools documented in [Tools and batch calls](references/tools.md).
+Reference for issue boards and board automation rules. All the work below runs through the `board_*`, `issue_*` and `label` tools documented in [Tools and batch calls](references/tools.md).
 
 ## How to use this skill
 
@@ -18,7 +18,7 @@ This file is the router: keep the high-value rules below in mind and load a refe
 | `references/dispatch-lifecycle.md` | Assignee fields, dispatch cycle rules table, reconciler, run lifecycle and capacity queue, run cap and attempts, why a card is standing, nudge outcomes, move preview, escalation, watchdog/status SLA, worktree binding | Dispatching or troubleshooting a run, reading `issue_get.dispatch`/`reason`/`next`, nudging or redispatching a card, or configuring escalation/watchdogs |
 | `references/board-rules-verdicts.md` | Board edges and the edge model, verdicts vs outcomes, script steps, workflow steps, business-workflow-to-board-flow translation | Declaring or fixing `run_settled`/`script_settled`/`workflow_settled` rules, recording `issue_verdict`, or mapping a business process to columns |
 | `references/recipes.md` | Recipes: build a flow (warning table, compact flows), dev loop, setting up automation, blocked-SLA, awaiting a dispatched run and its deprecated legacy wait signal | Building a board flow end to end, wiring stage automation or a status SLA, or awaiting a dispatched run |
-| `references/tools.md` | The issue/board tool reference (`board_*`, `issue_*`, `label_*`), batch call shapes and `board_rule_save` defaults | Choosing an issue tool, batching mutations, or checking a tool's fields and result shape |
+| `references/tools.md` | The issue/board tool reference (`board_*`, `issue_*`, `label`), batch call shapes and `board_rule_save` defaults | Choosing an issue tool, batching mutations, or checking a tool's fields and result shape |
 | `references/unattended-pipeline.md` | Unattended pipelines from a business process: model rules, stage kinds, corrected patterns, acceptance checklist, misfits and translation worksheet | Turning an unattended business process into stages, gates, failure roads and timers |
 
 ## Executor handoff
@@ -64,7 +64,7 @@ A flow board is ready when each check passes, in this order. Every step names th
 condition that closes it.
 
 1. **Columns exist and are categorized.** `issue_board_list` reads the keys, categories and the
-   entry flag; `board_status_add` / `board_status_update` create and fix columns. Pass: every column
+   entry flag; `board_status` with action `add` / `update` creates and fixes columns. Pass: every column
    the route needs exists, only columns where an agent works are `started`, `backlog`/`finished`/
    `cancelled` columns hold or close cards, and exactly one column is `isEntry`.
 2. **One settle edge per source column and outcome.** `board_rule_save` with a `run_settled`
@@ -122,7 +122,7 @@ For the unattended case, where a business process becomes stages, gates, failure
 | Duplicate `assign` rules on one column | First by `position` wins, later assigns are reported as `assignment-taken` — the winning `ruleId` is recorded on the fireTrail entry and in `ruleTrace` |
 | Expecting `position` to be fixed at creation | Order is evaluated at fire time: re-saving a rule with a new `position` changes the winner immediately |
 | Re-entering the same status to refire | Engine blocks repeats within one cascade |
-| Editing rules or columns with `board_update` | It edits board fields only; columns go through `board_status_*`, rules through `board_rule_save` |
+| Editing rules or columns with `board_update` | It edits board fields only; columns go through `board_status` (`action` add/update/remove/reorder), rules through `board_rule_save` |
 | One call per issue for a round of moves/comments/updates | Use the batch field (`moves`, `comments`, `updates`, …): one call, per-entry `failed` still reported |
 | Nudging again after `thread-busy` | The nudge already retries automatically at `retryAt`; another nudge adds nothing |
 | Moving the card when `issue_get.next.onSettle` names a target for the outcome | A non-null `targetStatusKey` is the column the platform moves the card to on settle; do not call `issue_move` for it. `null` means an assign-only retry that keeps the card in place |

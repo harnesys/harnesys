@@ -68,7 +68,7 @@ export const issueCreateProperties = {
     type: 'array',
     items: { type: 'string' },
     description:
-      'Label ids or exact existing titles (label_list); unknown labels fail — label_create first',
+      'Label ids or exact existing titles (label action "list"); unknown labels fail — create them first with label action "create"',
   },
   assigneeActorId: {
     type: 'string',
@@ -140,7 +140,7 @@ export const issueUpdateProperties = {
     type: 'array',
     items: { type: 'string' },
     description:
-      'Label ids or exact existing titles (label_list); unknown labels fail — label_create first',
+      'Label ids or exact existing titles (label action "list"); unknown labels fail — create them first with label action "create"',
   },
   assigneeActorId: {
     type: 'string',

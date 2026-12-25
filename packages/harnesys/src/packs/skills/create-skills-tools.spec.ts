@@ -57,40 +57,92 @@ function fakePorts(overrides?: Partial<SkillsPackPorts>): SkillsPackPorts & {
 
 const ctx = { cwd: '/tmp', paths: { allow: [] }, agentId: 'agent-9' };
 
+function skillsTool(ports: SkillsPackPorts = fakePorts()) {
+  const tool = createSkillsTools(ports).find((t) => t.name === 'skills');
+  if (tool === undefined) {
+    throw new Error('skills tool missing');
+  }
+  return tool;
+}
+
 describe('skills pack tools', () => {
-  test('registers five tools with descriptions', () => {
+  test('registers one merged skills tool with a flat action schema', () => {
     const tools = createSkillsTools(fakePorts());
-    expect(tools.map((t) => t.name)).toEqual([
-      'create_skill',
-      'list_skills',
-      'delete_skill',
-      'install_skill',
-      'search_skills',
+    expect(tools.map((t) => t.name)).toEqual(['skills']);
+    const [definition] = tools;
+    expect(definition?.description.trim().length).toBeGreaterThan(0);
+    const properties = (definition?.input.properties ?? {}) as Record<string, unknown>;
+    expect(Object.keys(properties).sort()).toEqual(
+      [
+        'action',
+        'all',
+        'description',
+        'instructions',
+        'limit',
+        'name',
+        'offset',
+        'query',
+        'ref',
+        'skill',
+        'source',
+        'tier',
+        'whenToUse',
+      ].sort(),
+    );
+    expect((properties.action as { enum?: string[] }).enum).toEqual([
+      'create',
+      'list',
+      'delete',
+      'install',
+      'search',
     ]);
-    for (const t of tools) {
-      expect(t.description.trim().length).toBeGreaterThan(0);
-    }
+    expect(definition?.input.required).toEqual(['action']);
+    expect(validateToolInput(definition?.input, { action: 'list', tier: 'source' }).ok).toBe(true);
+    expect(validateToolInput(definition?.input, { action: 'list', tier: 'bogus' }).ok).toBe(false);
+    expect(validateToolInput(definition?.input, { action: 'bogus' }).ok).toBe(false);
+    expect(validateToolInput(definition?.input, { action: 'list', bogus: true }).ok).toBe(false);
   });
 
-  test('operations arrays are exact', () => {
-    const byName = new Map(createSkillsTools(fakePorts()).map((t) => [t.name, t]));
-    expect(byName.get('create_skill')?.operations).toEqual(['fs.write']);
-    expect(byName.get('list_skills')?.operations).toBeUndefined();
-    expect(byName.get('delete_skill')?.operations).toEqual(['fs.write']);
-    expect(byName.get('install_skill')?.operations).toEqual(['network', 'fs.write']);
-    expect(byName.get('search_skills')?.operations).toEqual(['network']);
+  test('operations and sideEffect are resolved per action', () => {
+    const tool = skillsTool();
+    expect(tool.operations).toEqual(['network', 'fs.write']);
+    expect(tool.sideEffect).toBe('write');
+    expect(tool.operationsFor?.({ action: 'create' })).toEqual(['fs.write']);
+    expect(tool.operationsFor?.({ action: 'delete' })).toEqual(['fs.write']);
+    expect(tool.operationsFor?.({ action: 'install' })).toEqual(['network', 'fs.write']);
+    expect(tool.operationsFor?.({ action: 'search' })).toEqual(['network']);
+    expect(tool.operationsFor?.({ action: 'list' })).toEqual([]);
+    expect(tool.sideEffectFor?.({ action: 'create' })).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'delete' })).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'install' })).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'list' })).toBe('read');
+    expect(tool.sideEffectFor?.({ action: 'search' })).toBe('read');
+  });
+
+  test('unknown action returns an actionable error with valid actions', async () => {
+    const result = (await skillsTool().execute({ action: 'bogus' }, ctx)) as { error: string };
+    expect(result.error).toContain('unknown action');
+    expect(result.error).toContain('bogus');
+    expect(result.error).toContain('create, list, delete, install, search');
   });
 
   test('orgId and actor pass through from scope and ctx', async () => {
     const ports = fakePorts();
-    const byName = new Map(createSkillsTools(ports).map((t) => [t.name, t]));
-    await byName
-      .get('create_skill')
-      ?.execute({ name: 'a', description: 'd', whenToUse: 'When testing', instructions: 'i' }, ctx);
-    await byName.get('list_skills')?.execute({}, ctx);
-    await byName.get('delete_skill')?.execute({ name: 'a' }, ctx);
-    await byName.get('install_skill')?.execute({ source: 'owner/repo' }, ctx);
-    await byName.get('search_skills')?.execute({ query: 'pdf' }, ctx);
+    const tool = skillsTool(ports);
+    await tool.execute(
+      {
+        action: 'create',
+        name: 'a',
+        description: 'd',
+        whenToUse: 'When testing',
+        instructions: 'i',
+      },
+      ctx,
+    );
+    await tool.execute({ action: 'list' }, ctx);
+    await tool.execute({ action: 'delete', name: 'a' }, ctx);
+    await tool.execute({ action: 'install', source: 'owner/repo' }, ctx);
+    await tool.execute({ action: 'search', query: 'pdf' }, ctx);
     expect(ports.calls).toEqual([
       { orgId: 'org-1', actor: 'agent:agent-9' },
       { orgId: 'org-1' },
@@ -100,9 +152,8 @@ describe('skills pack tools', () => {
     ]);
   });
 
-  test('list_skills returns compact entries without bodies', async () => {
-    const byName = new Map(createSkillsTools(fakePorts()).map((t) => [t.name, t]));
-    const result = (await byName.get('list_skills')?.execute({}, ctx)) as {
+  test('action list returns compact entries without bodies', async () => {
+    const result = (await skillsTool().execute({ action: 'list' }, ctx)) as {
       skills: Record<string, unknown>[];
     };
     expect(result.skills).toEqual([
@@ -121,9 +172,9 @@ describe('skills pack tools', () => {
     ]);
   });
 
-  test('list_skills adds pagination metadata and filters by query', async () => {
-    const byName = new Map(createSkillsTools(fakePorts()).map((t) => [t.name, t]));
-    const all = (await byName.get('list_skills')?.execute({}, ctx)) as {
+  test('action list adds pagination metadata and filters by query', async () => {
+    const tool = skillsTool();
+    const all = (await tool.execute({ action: 'list' }, ctx)) as {
       skills: Array<{ name: string }>;
       count: number;
       total: number;
@@ -135,7 +186,7 @@ describe('skills pack tools', () => {
     expect(all).toMatchObject({ count: 3, total: 3, offset: 0, limit: 100 });
     expect(all).not.toHaveProperty('nextOffset');
 
-    const filtered = (await byName.get('list_skills')?.execute({ query: 'acme' }, ctx)) as {
+    const filtered = (await tool.execute({ action: 'list', query: 'acme' }, ctx)) as {
       skills: Array<{ name: string }>;
       count: number;
       total: number;
@@ -143,7 +194,7 @@ describe('skills pack tools', () => {
     expect(filtered.skills.map((skill) => skill.name)).toEqual(['repo-skill']);
     expect(filtered).toMatchObject({ count: 1, total: 1 });
 
-    const page = (await byName.get('list_skills')?.execute({ limit: 1, offset: 1 }, ctx)) as {
+    const page = (await tool.execute({ action: 'list', limit: 1, offset: 1 }, ctx)) as {
       skills: Array<{ name: string }>;
       count: number;
       total: number;
@@ -154,7 +205,7 @@ describe('skills pack tools', () => {
     expect(page.skills.map((skill) => skill.name)).toEqual(['automations']);
     expect(page).toMatchObject({ count: 1, total: 3, offset: 1, limit: 1, nextOffset: 2 });
 
-    const last = (await byName.get('list_skills')?.execute({ limit: 1, offset: 2 }, ctx)) as {
+    const last = (await tool.execute({ action: 'list', limit: 1, offset: 2 }, ctx)) as {
       skills: Array<{ name: string }>;
       nextOffset?: number;
     };
@@ -162,67 +213,55 @@ describe('skills pack tools', () => {
     expect(last).not.toHaveProperty('nextOffset');
   });
 
-  test('list_skills filters by tier and composes with query', async () => {
-    const byName = new Map(createSkillsTools(fakePorts()).map((t) => [t.name, t]));
-    const list = byName.get('list_skills');
-    if (list === undefined) {
-      throw new Error('list_skills missing');
-    }
-    const org = (await list.execute({ tier: 'org' }, ctx)) as {
+  test('action list filters by tier and composes with query', async () => {
+    const list = skillsTool();
+    const org = (await list.execute({ action: 'list', tier: 'org' }, ctx)) as {
       skills: Array<{ name: string }>;
       total: number;
     };
     expect(org.skills.map((skill) => skill.name)).toEqual(['my-skill']);
     expect(org.total).toBe(1);
-    const system = (await list.execute({ tier: 'system' }, ctx)) as {
+    const system = (await list.execute({ action: 'list', tier: 'system' }, ctx)) as {
       skills: Array<{ name: string }>;
       total: number;
     };
     expect(system.skills.map((skill) => skill.name)).toEqual(['automations']);
     expect(system.total).toBe(1);
-    const source = (await list.execute({ tier: 'source', query: 'acme' }, ctx)) as {
+    const source = (await list.execute({ action: 'list', tier: 'source', query: 'acme' }, ctx)) as {
       skills: Array<{ name: string }>;
       total: number;
     };
     expect(source.skills.map((skill) => skill.name)).toEqual(['repo-skill']);
     expect(source.total).toBe(1);
-    const noMatch = (await list.execute({ tier: 'plugin' }, ctx)) as {
+    const noMatch = (await list.execute({ action: 'list', tier: 'plugin' }, ctx)) as {
       skills: unknown[];
       total: number;
     };
     expect(noMatch.skills).toEqual([]);
     expect(noMatch.total).toBe(0);
-    expect(await list.execute({ tier: 'bogus' }, ctx)).toEqual({
+    expect(await list.execute({ action: 'list', tier: 'bogus' }, ctx)).toEqual({
       error: 'tier must be one of: org, system, host, source, plugin',
     });
-    expect(validateToolInput(list.input, { tier: 'source' }).ok).toBe(true);
-    expect(validateToolInput(list.input, { tier: 'bogus' }).ok).toBe(false);
   });
 
-  test('delete_skill refusal passes the use-case error through', async () => {
+  test('action delete refusal passes the use-case error through', async () => {
     const ports = fakePorts({
       deleteSkill: () =>
         Promise.reject(new Error('skill is managed outside the organization: system')),
     });
-    const byName = new Map(createSkillsTools(ports).map((t) => [t.name, t]));
-    const result = await byName.get('delete_skill')?.execute({ name: 'automations' }, ctx);
+    const result = await skillsTool(ports).execute({ action: 'delete', name: 'automations' }, ctx);
     expect(result).toEqual({ error: 'skill is managed outside the organization: system' });
   });
 
-  test('delete_skill returns the deleted name', async () => {
-    const byName = new Map(createSkillsTools(fakePorts()).map((t) => [t.name, t]));
-    const result = await byName.get('delete_skill')?.execute({ name: 'my-skill' }, ctx);
+  test('action delete returns the deleted name', async () => {
+    const result = await skillsTool().execute({ action: 'delete', name: 'my-skill' }, ctx);
     expect(result).toEqual({ deleted: 'my-skill' });
   });
 
-  test('search_skills truncates to ten by default and counts the rest', async () => {
+  test('action search truncates to ten by default and counts the rest', async () => {
     const results = Array.from({ length: 12 }, (_, i) => ({ name: `s${i}` }));
-    const byName = new Map(
-      createSkillsTools(fakePorts({ searchSkills: () => Promise.resolve({ results }) })).map(
-        (t) => [t.name, t],
-      ),
-    );
-    const out = (await byName.get('search_skills')?.execute({ query: 'pdf' }, ctx)) as {
+    const tool = skillsTool(fakePorts({ searchSkills: () => Promise.resolve({ results }) }));
+    const out = (await tool.execute({ action: 'search', query: 'pdf' }, ctx)) as {
       results: unknown[];
       more?: number;
     };
@@ -230,16 +269,14 @@ describe('skills pack tools', () => {
     expect(out.more).toBe(2);
   });
 
-  test('search_skills honours limit and keeps degraded and hint', async () => {
+  test('action search honours limit and keeps degraded and hint', async () => {
     const results = Array.from({ length: 4 }, (_, i) => ({ name: `s${i}` }));
-    const byName = new Map(
-      createSkillsTools(
-        fakePorts({
-          searchSkills: () => Promise.resolve({ results, degraded: true, hint: 'slow' }),
-        }),
-      ).map((t) => [t.name, t]),
+    const tool = skillsTool(
+      fakePorts({
+        searchSkills: () => Promise.resolve({ results, degraded: true, hint: 'slow' }),
+      }),
     );
-    const out = (await byName.get('search_skills')?.execute({ query: 'pdf', limit: 3 }, ctx)) as {
+    const out = (await tool.execute({ action: 'search', query: 'pdf', limit: 3 }, ctx)) as {
       results: unknown[];
       more?: number;
       degraded?: boolean;
@@ -251,26 +288,58 @@ describe('skills pack tools', () => {
     expect(out.hint).toBe('slow');
   });
 
+  test('action create keeps lint errors and whenToUse validation', async () => {
+    const tool = skillsTool();
+    expect(
+      await tool.execute({ action: 'create', name: 'a', description: 'd', instructions: 'i' }, ctx),
+    ).toEqual({ error: 'whenToUse is required and must explain when the skill should be used' });
+    const lint = (await tool.execute(
+      {
+        action: 'create',
+        name: 'a',
+        description: 'd',
+        whenToUse: 'When testing',
+        instructions: '',
+      },
+      ctx,
+    )) as { error: string };
+    expect(lint.error).toBe('skill lint failed: instructions body is empty');
+    const missing = (await tool.execute({ action: 'create' }, ctx)) as { error: string };
+    expect(missing.error).toContain('name');
+  });
+
   test('errors become { error: message } results', async () => {
     const ports = fakePorts({
       searchSkills: () => Promise.reject(new Error('registry unavailable')),
     });
-    const byName = new Map(createSkillsTools(ports).map((t) => [t.name, t]));
-    const result = await byName.get('search_skills')?.execute({ query: 'pdf' }, ctx);
+    const result = await skillsTool(ports).execute({ action: 'search', query: 'pdf' }, ctx);
     expect(result).toEqual({ error: 'registry unavailable' });
   });
 
   test('missing org scope yields error without calling ports', async () => {
     const ports = fakePorts({ resolveOrgId: () => undefined });
-    const byName = new Map(createSkillsTools(ports).map((t) => [t.name, t]));
-    const result = await byName
-      .get('create_skill')
-      ?.execute({ name: 'a', description: 'd', whenToUse: 'When testing', instructions: 'i' }, ctx);
-    expect(result).toEqual({ error: 'organization scope is not available' });
-    const listResult = await byName.get('list_skills')?.execute({}, ctx);
-    expect(listResult).toEqual({ error: 'organization scope is not available' });
-    const deleteResult = await byName.get('delete_skill')?.execute({ name: 'a' }, ctx);
-    expect(deleteResult).toEqual({ error: 'organization scope is not available' });
+    const tool = skillsTool(ports);
+    expect(
+      await tool.execute(
+        {
+          action: 'create',
+          name: 'a',
+          description: 'd',
+          whenToUse: 'When testing',
+          instructions: 'i',
+        },
+        ctx,
+      ),
+    ).toEqual({ error: 'organization scope is not available' });
+    expect(await tool.execute({ action: 'list' }, ctx)).toEqual({
+      error: 'organization scope is not available',
+    });
+    expect(await tool.execute({ action: 'delete', name: 'a' }, ctx)).toEqual({
+      error: 'organization scope is not available',
+    });
+    expect(await tool.execute({ action: 'install', source: 'owner/repo' }, ctx)).toEqual({
+      error: 'organization scope is not available',
+    });
     expect(ports.calls.filter((c) => c.orgId !== undefined)).toEqual([]);
   });
 });

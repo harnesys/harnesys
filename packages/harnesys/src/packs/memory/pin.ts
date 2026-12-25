@@ -11,7 +11,7 @@ export interface PinMemoryPorts {
 export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unknown>>({
   name: 'pin-memory',
   version: '1.0.0',
-  description: 'Pinned rules visible to the agent: pin_set / pin_list / pin_remove',
+  description: 'Pinned rules visible to the agent: pin with action set / remove / list',
   icon: 'memory-pin',
   specSchema: {
     type: 'object',
@@ -23,11 +23,10 @@ export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unk
   meta: {
     tools: [
       {
-        name: 'pin_set',
-        description: 'Upsert pins that stay visible in the agent window, single or pins batch',
+        name: 'pin',
+        description:
+          'Manage pins that stay visible in the agent window by action: set upserts pins (single or pins batch), remove deletes by key (single or keys batch), list lists pins for this agent scope',
       },
-      { name: 'pin_remove', description: 'Remove pins by key, single or keys batch' },
-      { name: 'pin_list', description: 'List all pins for this agent scope' },
     ],
     skills: [],
     hasSettings: true,

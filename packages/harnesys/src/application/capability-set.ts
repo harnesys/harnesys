@@ -520,6 +520,9 @@ function applyDeniedOps(asm: Assembly, universe: CapabilityUniverse): void {
     return;
   }
   for (const [name, entry] of asm.registry) {
+    if (entry.def.operationsFor !== undefined) {
+      continue;
+    }
     const denied = (entry.def.operations ?? []).find((op) => permissions[op] === 'deny');
     if (denied === undefined) {
       continue;
@@ -917,6 +920,7 @@ function filteredDiscover(
     }
     if (
       permissions !== undefined &&
+      found.operationsFor === undefined &&
       (found.operations ?? []).some((op) => permissions[op] === 'deny')
     ) {
       return undefined;

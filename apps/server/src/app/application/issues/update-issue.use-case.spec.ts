@@ -261,7 +261,7 @@ describe('UpdateIssueUseCase label resolution', () => {
         body: updateBody({ labels: ['nope'] }),
       }),
     ).rejects.toThrow(
-      'unknown label: nope (no label with this id or title; create it first with label_create)',
+      'unknown label: nope (no label with this id or title; create it first with label action "create")',
     );
   });
 });

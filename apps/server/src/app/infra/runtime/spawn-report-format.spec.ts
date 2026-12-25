@@ -18,11 +18,11 @@ describe('backgroundReportTextOf budget failures', () => {
         output: { role: 'assistant', content: 'closing report body' },
         toolUse: {
           total: 18,
-          used: ['load_skill', 'dashboards_create'],
-          unused: ['dashboards_list'],
+          used: ['load_skill', 'dashboard'],
+          unused: ['dashboard_template'],
         },
         effects: {
-          entries: [{ tool: 'dashboards_create', ok: true, note: '{"id":"d-1"}' }],
+          entries: [{ tool: 'dashboard', ok: true, note: '{"id":"d-1"}' }],
           omitted: 0,
         },
       }),
@@ -36,8 +36,8 @@ describe('backgroundReportTextOf budget failures', () => {
     );
     expect(event?.body).toContain('Usage: 19 steps, 409634 tokens');
     expect(event?.body).toContain('Closing report:\nclosing report body');
-    expect(event?.body).toContain('Tools used (2/18): load_skill, dashboards_create');
-    expect(event?.body).toContain('Unused tools: dashboards_list');
+    expect(event?.body).toContain('Tools used (2/18): load_skill, dashboard');
+    expect(event?.body).toContain('Unused tools: dashboard_template');
     expect(event?.body).toContain('Write effects performed (1):');
   });
 

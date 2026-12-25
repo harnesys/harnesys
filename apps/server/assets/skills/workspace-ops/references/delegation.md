@@ -9,7 +9,7 @@ Decision rule: research (read-only, parallel) goes to `agents_spawn` delegates; 
 Spawn (delegation):
 
 - Resolve the target from `agents_list` first; `agentId` must be an exact id, unique prefix (8+ chars), or name. Ambiguous or unknown fails.
-- Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/`map`, and no `plan_*`/`pin_*` writes. The full allow/deny list is in `agent-creator` §5 and the `harnesys-system` runtime reference.
+- Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/`map`, and no `plan` write actions (`save`/`item_update`/`delete`) or `pin_*` writes. The full allow/deny list is in `agent-creator` §5 and the `harnesys-system` runtime reference.
 - Delegates inherit your effective shared sources and their levels; the child's own record can only clip them. `sourceIds`/`sourceLevels` narrow further — an id outside your sources or a level above yours fails. `workspace` moves the child run root (not just cwd): `inherit` (default), `thread`, `source`/`worktree` with an optional `subpath`, or an absolute existing `folder`. The final path must exist, be a directory, and be readable by you; a `folder` must also be outside protected roots. The child can never exceed your file access; a container-isolated parent accepts only paths inside its mounted primary/thread directory.
 - Children cannot answer asks: cap each spawn by `maxSteps` only and keep `agents` pack/group tools out of their definitions (agents_*, modes_*, mode_presets_*, tools_catalog, agent_change_*; nesting ban).
 - Spawns always run in background: the call returns started handles immediately; a settling child's report enters this thread as a steering message and wakes a new run — end the turn after spawning (or continue independent work); never call `wait`, sleep or poll for a child. Full child output comes from `agents_status` (`spawnId`, `output: true`).
@@ -29,4 +29,4 @@ State accumulation:
 - `control:assign` with `patch: { key: Expr | literal }`; expressions read slots (`$input`, `$state`, `$output`, `$resume`).
 - For concurrent writes to the same slot set `state.reducers` (`replace` vs `merge`) to avoid race conditions.
 
-Track execution with the plan tools: each step names an owner and exit criteria; update statuses with one batched `plan_item_update` (`items` array) after each round. Re-spawn children with sharper questions rather than repeating the same prompt.
+Track execution with the plan tool: each step names an owner and exit criteria; update statuses with one batched `plan` action `item_update` (`items` array) after each round. Re-spawn children with sharper questions rather than repeating the same prompt.

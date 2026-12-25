@@ -155,7 +155,7 @@ describe('OrgMcpManagePort', () => {
     const state = deps([]);
     const manage = port(state, () => Promise.resolve(okProbe('x')));
     await expect(manage.upsert(scope, 'x', { command: 'x', enabled: false })).rejects.toThrow(
-      'mcp_connect stores enabled servers',
+      'mcp action "connect" stores enabled servers',
     );
     expect(state.upserts).toHaveLength(0);
   });

@@ -125,19 +125,21 @@ function toolsOf(port: FakeWritePort, policy?: MemoryPolicy): ToolDefinition[] {
   return createSemanticTools({ port, resolveScope: () => SCOPE, policy });
 }
 
-describe('memory_write key discipline and importance', () => {
+describe('memory_write write action key discipline and importance', () => {
   test('requireLongKey rejects long writes without a non-empty key', async () => {
     const port = new FakeWritePort();
     const write = pick(toolsOf(port, { requireLongKey: true }), 'memory_write');
-    await expect(write.execute({ scope: 'long', text: 'no key' }, CTX)).rejects.toThrow('key');
     await expect(
-      write.execute({ scope: 'long', text: 'blank key', key: '   ' }, CTX),
+      write.execute({ action: 'write', scope: 'long', text: 'no key' }, CTX),
     ).rejects.toThrow('key');
     await expect(
-      write.execute({ scope: 'session', text: 'session ok' }, CTX),
+      write.execute({ action: 'write', scope: 'long', text: 'blank key', key: '   ' }, CTX),
+    ).rejects.toThrow('key');
+    await expect(
+      write.execute({ action: 'write', scope: 'session', text: 'session ok' }, CTX),
     ).resolves.toBeDefined();
     await expect(
-      write.execute({ scope: 'long', text: 'long ok', key: ' topic-slug ' }, CTX),
+      write.execute({ action: 'write', scope: 'long', text: 'long ok', key: ' topic-slug ' }, CTX),
     ).resolves.toBeDefined();
     expect(port.upsertCalls[1]?.key).toBe('topic-slug');
   });
@@ -147,26 +149,27 @@ describe('memory_write key discipline and importance', () => {
     const tools = toolsOf(port);
     const write = pick(tools, 'memory_write');
     const saved = (await write.execute(
-      { scope: 'long', text: 'important', importance: 8 },
+      { action: 'write', scope: 'long', text: 'important', importance: 8 },
       CTX,
     )) as MemoryRecord;
     expect(saved.importance).toBe(8);
     expect(port.upsertCalls[0]?.importance).toBe(8);
     await expect(
-      write.execute({ scope: 'long', text: 'bad', importance: 11 }, CTX),
+      write.execute({ action: 'write', scope: 'long', text: 'bad', importance: 11 }, CTX),
     ).rejects.toThrow('importance');
     await expect(
-      write.execute({ scope: 'long', text: 'bad', importance: 1.5 }, CTX),
+      write.execute({ action: 'write', scope: 'long', text: 'bad', importance: 1.5 }, CTX),
     ).rejects.toThrow('importance');
 
-    const update = pick(tools, 'memory_update');
+    const update = pick(tools, 'memory_write');
     const updated = (await update.execute(
-      { id: saved.id, text: 'important', importance: 3 },
+      { action: 'update', id: saved.id, text: 'important', importance: 3 },
       CTX,
     )) as MemoryRecord;
     expect(updated.importance).toBe(3);
     const batch = (await write.execute(
       {
+        action: 'write',
         facts: [
           { scope: 'long', text: 'ok', importance: 6 },
           { scope: 'long', text: 'bad', importance: 99 },
@@ -179,7 +182,7 @@ describe('memory_write key discipline and importance', () => {
   });
 });
 
-describe('memory_write near-duplicate control', () => {
+describe('memory_write write action near-duplicate control', () => {
   const duplicate: DuplicateCandidate = {
     id: 'fact-1',
     key: 'deploy',
@@ -191,7 +194,10 @@ describe('memory_write near-duplicate control', () => {
     const port = new FakeWritePort();
     port.duplicates = [duplicate];
     const write = pick(toolsOf(port, { writeDedupeMode: 'warn' }), 'memory_write');
-    const result = (await write.execute({ scope: 'long', text: 'deploy uses k8s' }, CTX)) as {
+    const result = (await write.execute(
+      { action: 'write', scope: 'long', text: 'deploy uses k8s' },
+      CTX,
+    )) as {
       id: string;
       duplicates?: DuplicateCandidate[];
     };
@@ -206,9 +212,9 @@ describe('memory_write near-duplicate control', () => {
     const port = new FakeWritePort();
     port.duplicates = [duplicate];
     const write = pick(toolsOf(port, { writeDedupeMode: 'require-supersede' }), 'memory_write');
-    await expect(write.execute({ scope: 'long', text: 'deploy uses k8s' }, CTX)).rejects.toThrow(
-      /fact-1.*supersedes.*memory_update/,
-    );
+    await expect(
+      write.execute({ action: 'write', scope: 'long', text: 'deploy uses k8s' }, CTX),
+    ).rejects.toThrow(/fact-1.*supersedes.*memory_write action "update"/);
     expect(port.records.size).toBe(0);
     expect(port.upsertCalls).toHaveLength(0);
   });
@@ -219,12 +225,18 @@ describe('memory_write near-duplicate control', () => {
     await port.upsert(SCOPE, { scope: 'long', text: 'old', key: 'deploy', source: 'agent' });
     const write = pick(toolsOf(port, { writeDedupeMode: 'require-supersede' }), 'memory_write');
     await expect(
-      write.execute({ scope: 'long', text: 'deploy uses k8s', key: 'deploy' }, CTX),
+      write.execute(
+        { action: 'write', scope: 'long', text: 'deploy uses k8s', key: 'deploy' },
+        CTX,
+      ),
     ).resolves.toBeDefined();
     expect(port.duplicateCalls[0]?.excludeKey).toBe('deploy');
     port.duplicates = [{ ...duplicate, key: 'other' }];
     await expect(
-      write.execute({ scope: 'long', text: 'deploy uses k8s', supersedes: ['fact-1'] }, CTX),
+      write.execute(
+        { action: 'write', scope: 'long', text: 'deploy uses k8s', supersedes: ['fact-1'] },
+        CTX,
+      ),
     ).resolves.toBeDefined();
     expect(port.duplicateCalls[1]?.excludeIds).toEqual(['fact-1']);
   });
@@ -233,7 +245,10 @@ describe('memory_write near-duplicate control', () => {
     const port = new FakeWritePort();
     port.duplicates = [duplicate];
     const off = pick(toolsOf(port, { writeDedupeMode: 'off' }), 'memory_write');
-    const offResult = (await off.execute({ scope: 'long', text: 'deploy uses k8s' }, CTX)) as {
+    const offResult = (await off.execute(
+      { action: 'write', scope: 'long', text: 'deploy uses k8s' },
+      CTX,
+    )) as {
       duplicates?: DuplicateCandidate[];
     };
     expect(offResult).not.toHaveProperty('duplicates');
@@ -243,6 +258,7 @@ describe('memory_write near-duplicate control', () => {
     port.duplicateWhenContains = 'duplicate';
     const batch = (await strict.execute(
       {
+        action: 'write',
         facts: [
           { scope: 'long', text: 'duplicate one' },
           { scope: 'long', text: 'unique one' },

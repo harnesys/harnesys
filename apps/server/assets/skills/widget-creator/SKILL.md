@@ -1,7 +1,7 @@
 ---
 name: widget-creator
 description: Author dashboard widgets as JSON - the WidgetDoc contract, Org API catalog, expressions, events and actions, external sources with vault secrets, and ready-made recipes. Use when asked to build, change, or debug a dashboard widget.
-when_to_use: "Before calling dashboard_widgets_create / dashboard_widgets_update, when a widget shows no data or the wrong data, when wiring a source, an event or an external API into a card, or when the server rejects a widget doc with a validation issue."
+when_to_use: "Before calling dashboard_widget (action create / update), when a widget shows no data or the wrong data, when wiring a source, an event or an external API into a card, or when the server rejects a widget doc with a validation issue."
 ---
 
 # Widget Creator
@@ -28,11 +28,11 @@ Start with `references/workflow.md` - it is the path from an empty dashboard to 
 
 ## Ground rules
 
-- **Draft, then approval.** `dashboard_widgets_create` always stores the widget as `status: "draft"`, and a doc change to an agent-created widget sends it back to draft. Only a human activates it in the dashboard UI. Say so when you hand the widget back; never claim the widget is live.
-- **Validate before create.** Run `dashboard_widgets_validate` on the doc and fix every issue it returns before calling `dashboard_widgets_create`: the tool runs the same guard as create/update, so a clean result means the doc will be accepted. A rejected create answers with `details` including `issues: [{ path, message }]`; fix those fields instead of rewriting the whole doc.
+- **Draft, then approval.** `dashboard_widget` with `action: "create"` always stores the widget as `status: "draft"`, and a doc change to an agent-created widget sends it back to draft. Only a human activates it in the dashboard UI. Say so when you hand the widget back; never claim the widget is live.
+- **Validate before create.** Run `dashboard_widgets_validate` on the doc and fix every issue it returns before calling `dashboard_widget` with `action: "create"`: the tool runs the same guard as create/update, so a clean result means the doc will be accepted. A rejected create answers with `details` including `issues: [{ path, message }]`; fix those fields instead of rewriting the whole doc.
 - **Vault only, never inline secrets.** Header values reference secrets as `{{vault:name}}` and the names are listed in `secretRefs`. A literal API key, token or password in a doc is a defect even if it works.
 - **Org paths stay in your org.** Every `orgApi` source path and every `callApi` path starts with `/orgs/<your orgId>`; the guard rejects traversal, encoded separators and foreign orgs.
 - **`confirm` stays on for mutations.** Non-GET `callApi` actions ask the viewer before running. Only drop it with `confirm: false` when the user asked for a one-click action.
 - **No invented fields.** Every key in this skill exists in `packages/contracts/src/dashboards/`. If you need a key that is not documented, the widget cannot express it yet - say that instead of guessing.
-- **Delete only on request.** `dashboards_delete` and `dashboard_widgets_delete` are destructive and cannot be undone; call them only when the user explicitly asked to remove that dashboard or widget, and name what will disappear first.
+- **Delete only on request.** `dashboard` with `action: "delete"` and `dashboard_widgets_delete` are destructive and cannot be undone; call them only when the user explicitly asked to remove that dashboard or widget, and name what will disappear first.
 - **Read the catalog before binding.** Response paths come from `dashboard_catalog_get`; a binding to a guessed field shows an empty card, not an error.

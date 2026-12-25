@@ -77,9 +77,9 @@ export const MEMORY_EXTRACTION_RUBRIC = `Extract only durable facts from the con
 - Is it impossible to retrieve in one step from a tool, a file, the corpus, or the conversation history? (if yes it is retrievable in one step, do not save it)
 - Is it more than a one-off detail of the current run (temporary ids, counters, statuses, "checked this time")? (if no, do not save it)
 - Is it a fact rather than a rule or instruction? (rules and standing directives belong in pins, not facts)
-- Is it absent from memory? Check existing facts and memory_search before adding; a duplicate should be an UPDATE or SUPERSEDE, never an ADD.
+- Is it absent from memory? Check existing facts with memory_read action "search" before adding; a duplicate should be an UPDATE or SUPERSEDE, never an ADD.
 Forbidden content (never extract): task state and statuses, results of a specific run, enumerations of ids or artifacts, references to current files, secrets/tokens/passwords, document contents (the corpus covers them), general world knowledge, complaints, bug reports, QA findings, descriptions of defects or of what was broken, outdated claims about how tools or features behave.
-Form: one fact per record; each text is a self-contained statement that needs no thread context; key is a short stable slug from the agent's own domain (for example <topic>-<detail>); if the fact is about the same topic as an existing fact, use memory_update with the existing key, and create a new key only for a new topic. Tool metadata (author, displayName, ids, tool ids) is not a fact.
+Form: one fact per record; each text is a self-contained statement that needs no thread context; key is a short stable slug from the agent's own domain (for example <topic>-<detail>); if the fact is about the same topic as an existing fact, use memory_write action "update" with the existing key, and create a new key only for a new topic. Tool metadata (author, displayName, ids, tool ids) is not a fact.
 Importance scale (0-10): 8-10 = stable rule, preference, or convention that influences decisions; 5-7 = useful fact with a medium lifetime; 1-4 = contextual detail.
 If in doubt, do not extract. Respond strictly as JSON: {"facts":[{"text":"...","scope":"session|long","key":"...","importance":5,"confidence":0.0}]} where confidence is optional 0..1. If nothing qualifies, respond {"facts":[]}.`;
 export const MEMORY_RECONCILE_RUBRIC = `Reconcile candidate facts against existing facts. For each candidate decide one action:
@@ -112,7 +112,7 @@ export const MEMORY_REFLECT_EPISODIC_LIMIT = 50;
 export const MEMORY_PROMOTE_CANDIDATES_LIMIT = 30;
 export const DECISIONS_MAX_QUESTIONS_PER_REQUEST = 16;
 export const MEMORY_REMIND_DEFAULT =
-  'Save only what passes the memory filter (still true in a month / useful in another thread / not retrievable in one step): use memory_write with scope session or long and a short stable key. Check memory_search for duplicates first; rules belong in pins. If nothing qualifies, continue.';
+  'Save only what passes the memory filter (still true in a month / useful in another thread / not retrievable in one step): use memory_write action "write" with scope session or long and a short stable key. Check memory_read action "search" for duplicates first; rules belong in pins. If nothing qualifies, continue.';
 export const MEMORY_EXTRACTION_MAX_EVENTS = 200;
 export const RUN_STOP_CANCEL_REASON = 'run cancelled';
 export const EVENT_TYPES = {
@@ -246,13 +246,11 @@ export const NODE_CHECKPOINT_KEY = '$nodeCheckpoint_';
 export const DENIED_TOOLS_KEY = '$deniedTools';
 export const RUN_OP_GRANTS_KEY = 'runOpGrants';
 export const SANDBOX_DENY_PREFIX = 'denied in subagent context: ';
-export const SANDBOX_DENIED_STATE_TOOLS: readonly string[] = [
-  'plan_save',
-  'plan_item_update',
-  'plan_delete',
-  'pin_set',
-  'pin_remove',
-];
+export {
+  isSandboxDeniedStateCall,
+  SANDBOX_DENIED_STATE_TOOL_ACTIONS,
+  SANDBOX_DENIED_STATE_TOOLS,
+} from './domain/sandbox-denied.ts';
 export const CHAT_GENERATION_PARAMETERS = [
   'temperature',
   'top_p',

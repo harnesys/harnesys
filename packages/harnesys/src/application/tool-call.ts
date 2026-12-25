@@ -11,7 +11,7 @@ import type { PathsConfig } from '../ports/paths.ts';
 import type { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { RunToolControl, ToolDefinition } from '../ports/tools.ts';
-import { MUTATING_SIDE_EFFECTS } from '../ports/tools.ts';
+import { MUTATING_SIDE_EFFECTS, toolSideEffectFor } from '../ports/tools.ts';
 import { presentCallResult } from './clip-tool-output.ts';
 import { evalExpr } from './expr-eval.ts';
 import { stateKeyOf } from './graph-helpers.ts';
@@ -222,11 +222,12 @@ export async function executeToolCall(
     toolMessages[idx] = done.message;
     recordCompleted(ctx.state, ctx.nodeId, idx, done.result);
   }
-  const isMutation = (name: string): boolean => {
-    const sideEffect = ctx.toolRegistry.get(name)?.sideEffect;
+  const isMutation = (call: { name: string; args?: unknown }): boolean => {
+    const def = ctx.toolRegistry.get(call.name);
+    const sideEffect = def === undefined ? undefined : toolSideEffectFor(def, call.args ?? {});
     return sideEffect !== undefined && MUTATING_SIDE_EFFECTS.includes(sideEffect);
   };
-  const hasMutation = calls.some((call) => isMutation(call.name));
+  const hasMutation = calls.some((call) => isMutation(call));
   // A step that touches state runs its calls in the exact order the model emitted them:
   // an agent or file created at index 0 is visible to the call at index 1. A pure-read step
   // cannot change shared state, so it fans out at full width. This removes the data race

@@ -1,6 +1,6 @@
 # Recipes
 
-Complete `WidgetDoc` documents for the widgets from the dashboards plan, restricted to what the engine supports today. `:orgId` stands for your own org id: substitute it before calling `dashboard_widgets_create`.
+Complete `WidgetDoc` documents for the widgets from the dashboards plan, restricted to what the engine supports today. `:orgId` stands for your own org id: substitute it before calling `dashboard_widget` with `action: "create"`.
 
 Response fields used in bindings come from `references/org-api-catalog.md`. Sizes are starting points; the grid readjusts to the items you declare.
 

@@ -97,7 +97,9 @@ export class OrgMcpManagePort implements McpManagePort {
     entry: McpServerEntry,
   ): Promise<McpHealthReport> {
     if (entry.enabled === false) {
-      throw new Error('mcp_connect stores enabled servers; use mcp_toggle to disable one');
+      throw new Error(
+        'mcp action "connect" stores enabled servers; use mcp action "toggle" to disable one',
+      );
     }
     const health = await this.probeOf(serverId, entry);
     if (!health.connected) {

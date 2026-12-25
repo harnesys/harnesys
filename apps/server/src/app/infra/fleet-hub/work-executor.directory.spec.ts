@@ -175,7 +175,7 @@ const NOTE_CONTEXT: LlmNoteContext = {
 };
 
 describe('placed runtime directory wiring', () => {
-  test('grants org_directory/org_unit_get only when the directory pack is granted', () => {
+  test('grants org_directory only when the directory pack is granted', () => {
     const deps = depsOf(directoryPort());
     const catalog = new ModelCatalog(ORG, deps.providers, deps.models);
     expect(
@@ -188,9 +188,7 @@ describe('placed runtime directory wiring', () => {
         (registration) => registration.pack.name,
       ),
     ).not.toContain('directory');
-    expect(toolsFor(deps, { directory: true })).toEqual(
-      expect.arrayContaining(['org_directory', 'org_unit_get']),
-    );
+    expect(toolsFor(deps, { directory: true })).toContain('org_directory');
     expect(toolsFor(deps, { core: true })).not.toContain('org_directory');
     expect(toolsFor(depsOf(), { directory: true })).not.toContain('org_directory');
   });

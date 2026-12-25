@@ -2,7 +2,7 @@ import { PlusIcon } from 'lucide-react';
 import { useAllSection } from '../model/all-section.store';
 import { ALL_FLAT_SORT_OPTIONS } from '../model/all-threads-view';
 import { useStartChat } from './all-section';
-import { AllConfigureOptions } from './all-sections-menu';
+import { AllSectionsOptions, AllUnitOptions, AllViewOptions } from './all-sections-menu';
 import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
 import { useThreadsMarkAllReadItem } from './threads-actions-menu';
 
@@ -39,11 +39,27 @@ export function ThreadsSectionActions() {
       items: [
         {
           kind: 'submenu',
-          id: 'configure-view',
-          label: 'Configure view',
-          testId: 'all-configure',
+          id: 'configure-unit',
+          label: 'Unit',
+          testId: 'all-configure-unit',
           contentClassName: 'w-64 p-2',
-          children: <AllConfigureOptions />,
+          children: <AllUnitOptions />,
+        },
+        {
+          kind: 'submenu',
+          id: 'configure-options',
+          label: 'View',
+          testId: 'all-configure-view',
+          contentClassName: 'w-64 p-2',
+          children: <AllViewOptions />,
+        },
+        {
+          kind: 'submenu',
+          id: 'configure-sections',
+          label: 'Sections',
+          testId: 'all-configure-sections',
+          contentClassName: 'w-64 p-2',
+          children: <AllSectionsOptions />,
         },
       ],
     },

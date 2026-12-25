@@ -117,7 +117,7 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
   name: 'semantic-memory',
   version: '1.0.0',
   description:
-    'Curated semantic memory: memory_write / memory_search / memory_get / memory_list / memory_update / memory_merge / memory_delete',
+    'Curated semantic memory: memory_read (search / get / list) and memory_write (write / update / merge / delete)',
   icon: 'memory-semantic',
   specSchema: {
     type: 'object',
@@ -130,18 +130,15 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
   meta: {
     tools: [
       {
-        name: 'memory_write',
-        description: 'Write curated semantic memory facts (session or long), single or facts batch',
+        name: 'memory_read',
+        description:
+          'Read curated semantic memory facts by action: search returns compact matching rows, get reads one fact in full, list lists facts full or compact',
       },
       {
-        name: 'memory_search',
-        description: 'Search curated semantic memory and return compact matching rows',
+        name: 'memory_write',
+        description:
+          'Curate semantic memory facts by action: write stores facts (single or facts batch), update edits texts, merge combines facts into one, delete archives or purges',
       },
-      { name: 'memory_get', description: 'Read one curated semantic memory fact in full' },
-      { name: 'memory_list', description: 'List curated semantic memory facts, full or compact' },
-      { name: 'memory_update', description: 'Update semantic memory fact texts by id or key' },
-      { name: 'memory_merge', description: 'Merge several semantic memory facts into one' },
-      { name: 'memory_delete', description: 'Archive or purge semantic memory facts by id or key' },
     ],
     skills: [],
     hasSettings: true,
@@ -156,10 +153,10 @@ export const semanticMemoryCapability = definePack<SemanticMemoryPorts, Record<s
       }),
       instructions:
         'Store stable facts and preferences that will improve future work. Keep one fact per memory and avoid secrets or temporary task state. ' +
-        'When several facts accumulate at once, store them in one memory_write call with the facts batch instead of repeated calls. ' +
+        'When several facts accumulate at once, store them in one memory_write call with action "write" and the facts batch instead of repeated calls. ' +
         'Threads and runs are ephemeral: they get deleted or compacted over time. A long-scope fact must be self-contained — readable with no context from this conversation. ' +
         'Thread- or run-bound state belongs in session scope or the plan, never in long. ' +
-        'The injected memory is an index (key, first line, age, access count), not full text: call memory_get with a key or id to read a fact, and memory_search to find facts by topic.',
+        'The injected memory is an index (key, first line, age, access count), not full text: call memory_read with action "get" and a key or id to read a fact, and action "search" to find facts by topic.',
       notes: [
         contextNoteProvider('memory_semantic', async (noteCtx: LlmNoteContext) => {
           const text = await cachedProjection(ctx, cache, noteCtx);

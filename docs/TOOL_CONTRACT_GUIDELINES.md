@@ -20,7 +20,7 @@ must embed, in the message text, in this order:
 
 Exemplars to copy, do not rewrite:
 
-- unknown label: `unknown label: X (no label with this id or title; create it first with label_create)`
+- unknown label: `unknown label: X (no label with this id or title; create it first with label action "create")`
   (`apps/server/src/app/application/issues/resolve-issue-labels.ts`)
 - unknown status: `unknown statusKey: X (board statuses: ...; see issue_board_list)`
   (`apps/server/src/app/domain/issue/board.error.ts`, `UnknownBoardStatusException`)

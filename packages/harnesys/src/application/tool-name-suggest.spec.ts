@@ -3,10 +3,8 @@ import { nearestToolNames } from './tool-name-suggest.ts';
 
 describe('nearestToolNames', () => {
   test('a pluralized tool name suggests the real one', () => {
-    const registry = ['dashboard_templates_list', 'dashboards_get', 'read_file', 'write_file'];
-    expect(nearestToolNames('dashboards_templates_list', registry)).toContain(
-      'dashboard_templates_list',
-    );
+    const registry = ['dashboard_template', 'dashboard', 'read_file', 'write_file'];
+    expect(nearestToolNames('dashboard_templates', registry)).toContain('dashboard_template');
   });
 
   test('a distant name gets no suggestion', () => {

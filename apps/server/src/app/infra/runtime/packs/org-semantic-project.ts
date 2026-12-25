@@ -87,7 +87,7 @@ export async function projectFactIndex(
   }
   if (lines.length > 0 && lines.length < input.candidates) {
     lines.push(
-      `[memory index: ${lines.length} of ${input.candidates} facts shown; call memory_get for full text]`,
+      `[memory index: ${lines.length} of ${input.candidates} facts shown; call memory_read action "get" for full text]`,
     );
   }
   return lines.join('\n');

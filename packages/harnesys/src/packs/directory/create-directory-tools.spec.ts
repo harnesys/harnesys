@@ -44,15 +44,11 @@ function toolOf(directory: DirectoryPort, name: string) {
 }
 
 describe('directory pack tools', () => {
-  test('declares all read-only tools in the catalog meta', () => {
-    expect(directoryCapability.meta.tools.map((entry) => entry.name)).toEqual([
-      'org_directory',
-      'org_unit_get',
-      'org_chart',
-    ]);
+  test('declares one read-only merged tool in the catalog meta', () => {
+    expect(directoryCapability.meta.tools.map((entry) => entry.name)).toEqual(['org_directory']);
   });
 
-  test('org_directory forwards the supported filters', async () => {
+  test('org_directory defaults to action directory and forwards the supported filters', async () => {
     let received: DirectoryListQuery | undefined;
     const directory = {
       list: async (_scope: CapabilityScope, query: DirectoryListQuery) => {
@@ -80,7 +76,26 @@ describe('directory pack tools', () => {
     });
   });
 
-  test('org_unit_get returns an actionable error for an unknown unit', async () => {
+  test('org_directory action directory accepts an explicit action', async () => {
+    let received: DirectoryListQuery | undefined;
+    const directory = {
+      list: async (_scope: CapabilityScope, query: DirectoryListQuery) => {
+        received = query;
+        return EMPTY;
+      },
+      getUnit: async (): Promise<DirectoryUnitDetail> => {
+        throw new Error('unused');
+      },
+      teamCard: async () => null,
+      chart: async () => EMPTY_CHART,
+    };
+    const tool = toolOf(directory, 'org_directory');
+    const result = await tool.execute({ action: 'directory', kind: 'agent' }, CONTEXT);
+    expect(result).toEqual(EMPTY);
+    expect(received).toEqual({ kind: 'agent' });
+  });
+
+  test('org_directory action unit returns an actionable error for an unknown unit', async () => {
     const directory = {
       list: async () => EMPTY,
       getUnit: async (
@@ -94,15 +109,30 @@ describe('directory pack tools', () => {
       teamCard: async () => null,
       chart: async () => EMPTY_CHART,
     };
-    const tool = toolOf(directory, 'org_unit_get');
-    const result = (await tool.execute({ departmentId: 'missing' }, CONTEXT)) as {
+    const tool = toolOf(directory, 'org_directory');
+    const result = (await tool.execute({ action: 'unit', departmentId: 'missing' }, CONTEXT)) as {
       error: string;
     };
     expect(result.error).toContain('org_directory');
     expect(result.error).toContain('departmentId');
   });
 
-  test('org_chart forwards departmentId and includeDelegates', async () => {
+  test('org_directory action unit requires departmentId', async () => {
+    const directory = {
+      list: async () => EMPTY,
+      getUnit: async (): Promise<DirectoryUnitDetail> => {
+        throw new Error('unused');
+      },
+      teamCard: async () => null,
+      chart: async () => EMPTY_CHART,
+    };
+    const tool = toolOf(directory, 'org_directory');
+    const result = (await tool.execute({ action: 'unit' }, CONTEXT)) as { error: string };
+    expect(result.error).toContain('departmentId');
+    expect(result.error).toContain('directory');
+  });
+
+  test('org_directory action chart forwards departmentId and includeDelegates', async () => {
     let received: DirectoryChartQuery | undefined;
     const directory = {
       list: async () => EMPTY,
@@ -115,13 +145,29 @@ describe('directory pack tools', () => {
         return EMPTY_CHART;
       },
     };
-    const tool = toolOf(directory, 'org_chart');
+    const tool = toolOf(directory, 'org_directory');
     expect(tool.sideEffect).toBe('read');
     const result = await tool.execute(
-      { departmentId: 'u-platform', includeDelegates: true },
+      { action: 'chart', departmentId: 'u-platform', includeDelegates: true },
       CONTEXT,
     );
     expect(result).toEqual(EMPTY_CHART);
     expect(received).toEqual({ departmentId: 'u-platform', includeDelegates: true });
+  });
+
+  test('org_directory rejects an unknown action with the valid action list', async () => {
+    const directory = {
+      list: async () => EMPTY,
+      getUnit: async (): Promise<DirectoryUnitDetail> => {
+        throw new Error('unused');
+      },
+      teamCard: async () => null,
+      chart: async () => EMPTY_CHART,
+    };
+    const tool = toolOf(directory, 'org_directory');
+    const result = (await tool.execute({ action: 'tree' }, CONTEXT)) as { error: string };
+    expect(result.error).toContain('unknown action');
+    expect(result.error).toContain('tree');
+    expect(result.error).toContain('directory, unit, chart');
   });
 });

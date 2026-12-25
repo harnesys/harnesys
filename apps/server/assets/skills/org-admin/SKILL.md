@@ -13,7 +13,7 @@ Host prerequisite: the master agent must run on the host/main runtime; the fleet
 Required grants for the master agent (each a tool group in its `tools` allowlist):
 
 - `org-admin` — these `org_*` tools.
-- `directory` — `org_directory` and `org_unit_get` for actor and unit ids, statuses and warnings.
+- `directory` — `org_directory` (`action`: `directory`, `unit` or `chart`) for actor and unit ids, statuses and warnings.
 - `issues` — `issue_board_list`, `issue_get` and the rule tools when the task names a board or an escalation subject.
 - `agents` — `agents_list` when the task names an agent that is not already in the directory output (`scope: "org"` for top-level agents only, `scope: "all"` to include subagents of other agents).
 - `automations` — only when the owner asks for a notification subscription around a configuration change.
@@ -43,7 +43,7 @@ Load a reference with `load_skill` `{ "name": "org-admin", "file": "references/<
 
 ## Tools
 
-All ids come from `org_directory`, `org_unit_get`, `org_member_list`, `issue_board_list` or the parent record's read-back.
+All ids come from `org_directory` (`action:"directory"` or `action:"unit"`), `org_member_list`, `issue_board_list` or the parent record's read-back.
 
 | Surface | Tools | Reference |
 |---|---|---|
@@ -55,7 +55,7 @@ Errors are actionable and name the fix: unknown unit, departed/inactive actor, s
 
 ## Before any write
 
-1. Resolve every actor, unit, agent and board id from a read (`org_directory`, `org_unit_get`, `org_member_list`, `issue_board_list`) — never invent ids or use display names as ids.
+1. Resolve every actor, unit, agent and board id from a read (`org_directory` with `action:"directory"` or `action:"unit"`, `org_member_list`, `issue_board_list`) — never invent ids or use display names as ids.
 2. Read the current state and chain (`org_unit_chain` in `accountable` and `any` modes when a lead, primary unit or board unit is involved).
 3. For escalation policies, run `org_escalation_policy_preview` and report every step's `resolved`/`unresolved`/`subject-required` status before enabling.
 4. Make the single write, then read it back and run the Verification checklist below.
@@ -91,7 +91,7 @@ Run each check after a change and report `PASS`, `FAIL` or `BLOCKED` (with the r
 
 | Check | PASS marker | FAIL marker |
 |---|---|---|
-| Unit create | `org_unit_get` returns the unit with the intended `parentId`, `kind` and lead | unit missing, wrong parent, duplicate name accepted |
+| Unit create | `org_directory` (`action:"unit"`) returns the unit with the intended `parentId`, `kind` and lead | unit missing, wrong parent, duplicate name accepted |
 | Unit tree safety | cycle/depth attempt is refused and names the offending parent | cycle accepted or unit detached silently |
 | Lead/deputy | exactly one lead; deputy listed; chain `resolved` is the expected person | two leads, no deputy fallback, or agent lead in `accountable` result |
 | Primary unit | exactly one `isPrimary` membership for the actor; directory/team card shows the new unit | two primaries, stale primary, or membership role changed unexpectedly |

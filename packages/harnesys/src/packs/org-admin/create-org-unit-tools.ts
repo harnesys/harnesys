@@ -54,7 +54,7 @@ export function createOrgUnitTools(deps: CreateOrgAdminToolsParams): ToolDefinit
   return [
     tool('org_unit_create', {
       group: ORG_ADMIN_GROUP,
-      description: `${ROOT_TRUST} Create a unit at the org root or under parentId. leadActorId makes that actor lead in the same call, demoting any existing lead. Returns the unit with lead and members. Refused with the fix: cycle, depth >20, duplicate name, unknown parent, departed/inactive lead. Read the parent first (org_directory or org_unit_get) unless you just created it.`,
+      description: `${ROOT_TRUST} Create a unit at the org root or under parentId. leadActorId makes that actor lead in the same call, demoting any existing lead. Returns the unit with lead and members. Refused with the fix: cycle, depth >20, duplicate name, unknown parent, departed/inactive lead. Read the parent first (org_directory with action "unit") unless you just created it.`,
       operations: ['write'],
       sideEffect: 'write',
       input: {

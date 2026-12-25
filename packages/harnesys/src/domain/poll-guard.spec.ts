@@ -35,11 +35,11 @@ describe('PollGuard', () => {
 
   test('reset clears one target or all targets of a tool', () => {
     const guard = createPollGuard({ now: () => 0 });
-    expect(guard.check('terminal_read', [{ ...OBS, target: 'job-1' }]).allow).toBe(true);
-    guard.reset('terminal_read', 'job-1');
-    expect(guard.check('terminal_read', [{ ...OBS, target: 'job-1' }]).allow).toBe(true);
-    guard.reset('terminal_read');
-    expect(guard.check('terminal_read', [{ ...OBS, target: 'job-1' }]).allow).toBe(true);
+    expect(guard.check('terminal', [{ ...OBS, target: 'job-1' }]).allow).toBe(true);
+    guard.reset('terminal', 'job-1');
+    expect(guard.check('terminal', [{ ...OBS, target: 'job-1' }]).allow).toBe(true);
+    guard.reset('terminal');
+    expect(guard.check('terminal', [{ ...OBS, target: 'job-1' }]).allow).toBe(true);
   });
 
   test('observations are non-enumerable metadata', () => {

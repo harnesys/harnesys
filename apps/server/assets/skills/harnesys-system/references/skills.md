@@ -6,7 +6,7 @@ A skill is a directory with a `SKILL.md`: YAML frontmatter plus a Markdown body 
 
 - `name` — non-empty string.
 - `description` — non-empty string.
-- `when_to_use` (or `whenToUse`) — optional for legacy installed skills; required when creating a skill through the UI or `create_skill`, and linted for concrete triggers.
+- `when_to_use` (or `whenToUse`) — optional for legacy installed skills; required when creating a skill through the UI or `skills` with `action: "create"`, and linted for concrete triggers.
 - A non-empty Markdown body.
 
 A `SKILL.md` that fails parsing is skipped from discovery. The system prompt contains no skill catalog — only a static discovery hint plus the `skills_list` and `load_skill` tools. `skills_list` returns compact rows (`name`, `id`, `origin`, `description`, `whenToUse`) with keyset pagination (`after`); `load_skill` returns the full body, metadata and supporting-file list on demand.
@@ -19,7 +19,7 @@ At run time the skill registry is composed in this order (`composeSkills` in `ap
 
 1. **System** — `~/.harnesys/skills/`, seeded from `apps/server/assets/skills/` at every boot.
 2. **Host** — `~/.agents/skills/`, shared with other agent tools; read-only in the app.
-3. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `create_skill`.
+3. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `skills` with `action: "create"`.
 4. **Plugins** — skill components contributed by installed plugins, exposed as `plugin:skill` names.
 5. **Sources** — skill directories discovered in connected repositories: `skills/`, `skills/.curated`, `skills/.experimental`, `skills/.system`, `.agents/skills`, `.claude/skills`. Gated by the org setting `skillsSourceAutoLoad` (default `true`); with it off, source skills still appear on the Skills page but are not part of the run registry.
 
@@ -65,8 +65,8 @@ An org skill lives at `~/.harnesys/orgs/<orgId>/skills/<name>/SKILL.md` (plus `r
 - `description` and required `when_to_use`: what it does and concrete triggers — these fields drive discovery matching in `skills_list`; lint warns on vague or missing triggers.
 - Body: imperative instructions, checklists, exact tool names. Keep references one level deep.
 - Guidance placement: a tool description states only that tool's contract (inputs, outputs, errors). Pack-wide workflow rules, decision tables and recipes belong in the owning skill (for example `issue-ops`, `automations`, `agent-creator`), referenced from the tool description and from a short static pack guidance line in the system prompt. Static pack guidance is injected into the system prompt (pack `instructions`); tail notes (`notes`) carry only dynamic per-step state. Keep tool descriptions within ~600 tokens and move the rest to the skill.
-- Create through the Skills page (name, description, when-to-use, instructions) or the `create_skill` tool.
-- Install from git through the `install_skill` tool or the page's install dialog (discover → install → update); the sidecar drives the "Update" action.
+- Create through the Skills page (name, description, when-to-use, instructions) or the `skills` tool with `action: "create"`.
+- Install from git through the `skills` tool with `action: "install"` or the page's install dialog (discover → install → update); the sidecar drives the "Update" action.
 - The Skills page reload button (`POST /orgs/:orgId/skills/reload`) re-scans roots without a server restart.
 
 ## Porting foreign skills

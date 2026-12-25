@@ -30,7 +30,7 @@ export function withTerminalListPoll<T extends object>(
   }
   return withPollObservations(result, [
     {
-      target: 'terminal_list',
+      target: 'terminal:list',
       state: records
         .map((record) => `${record.id}:${record.status}`)
         .sort()

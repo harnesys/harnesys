@@ -43,8 +43,8 @@ describe('workflow runtime llm trace observability', () => {
         attempt: request.attempt,
         callIndex: 0,
         toolCallId: 'tc-1',
-        name: 'memory_search',
-        input: { query: 'hello' },
+        name: 'memory_read',
+        input: { action: 'search', query: 'hello' },
         startedAt: '2026-01-01T00:00:00.100Z',
       };
       await request.onTrace?.({ type: 'llm.tool_call.started', payload: toolBase });
@@ -140,10 +140,10 @@ describe('workflow runtime llm trace observability', () => {
     expect(execution.toolCalls).toHaveLength(1);
     expect(execution.toolCalls[0]).toMatchObject({
       toolCallId: 'tc-1',
-      name: 'memory_search',
+      name: 'memory_read',
       status: 'completed',
       callIndex: 0,
-      input: { query: 'hello' },
+      input: { action: 'search', query: 'hello' },
       output: { hits: ['yes'] },
       durationMs: 35,
     });
@@ -156,7 +156,7 @@ describe('workflow runtime llm trace observability', () => {
     expect(step?.llmTrace?.llmCalls.map((call) => call.index)).toEqual([0, 1]);
     expect(step?.llmTrace?.toolCalls[0]).toMatchObject({
       toolCallId: 'tc-1',
-      name: 'memory_search',
+      name: 'memory_read',
       status: 'completed',
       callIndex: 0,
     });

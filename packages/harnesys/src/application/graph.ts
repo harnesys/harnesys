@@ -41,6 +41,7 @@ import type { RuntimePromptInfo } from '../ports/runtime-prompt.ts';
 import type { RuntimeState } from '../ports/runtime-state.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { RunToolControl, ToolDefinition } from '../ports/tools.ts';
+import { toolSideEffectFor } from '../ports/tools.ts';
 import {
   type BudgetLeft,
   type BudgetOver,
@@ -2248,26 +2249,6 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             recordToolResult(loopGuard, r.name);
             batchSucceeded = true;
           }
-          if (toolDef?.group === 'memory' && toolDef.sideEffect === 'write') {
-            memoryWrites += 1;
-          }
-        }
-        const meta: Record<string, unknown> = {
-          toolCallId: r.id,
-          name: r.name,
-          output: outputStr,
-        };
-        if (toolDef?.sideEffect !== undefined) {
-          meta.sideEffect = toolDef.sideEffect;
-        }
-        if (r.pollDenied !== undefined) {
-          meta.pollDenied = true;
-          meta.pollTarget = r.pollDenied.target;
-          meta.pollRepeats = r.pollDenied.repeats;
-        }
-        const presented = presentedToolMessage(st.messages, r.id);
-        if (presented !== undefined) {
-          meta.message = presented;
         }
         const callInput = (() => {
           if ('name' in tn && typeof tn.name === 'string') {
@@ -2278,6 +2259,30 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           }
           return undefined;
         })();
+        const meta: Record<string, unknown> = {
+          toolCallId: r.id,
+          name: r.name,
+          output: outputStr,
+        };
+        const sideEffect =
+          toolDef === undefined
+            ? undefined
+            : toolSideEffectFor(toolDef, callInput ?? r.input ?? {});
+        if (sideEffect !== undefined) {
+          meta.sideEffect = sideEffect;
+        }
+        if (!r.skipped && !r.cancelled && toolDef?.group === 'memory' && sideEffect === 'write') {
+          memoryWrites += 1;
+        }
+        if (r.pollDenied !== undefined) {
+          meta.pollDenied = true;
+          meta.pollTarget = r.pollDenied.target;
+          meta.pollRepeats = r.pollDenied.repeats;
+        }
+        const presented = presentedToolMessage(st.messages, r.id);
+        if (presented !== undefined) {
+          meta.message = presented;
+        }
         if (callInput !== undefined) {
           meta.input = callInput;
         }

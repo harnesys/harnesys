@@ -1,80 +1,25 @@
 import { MIN_PREFIX_LEN } from '../../constants.ts';
-import type { JsonSchema } from '../../domain/json-schema.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
-import { PLAN_ITEM_STATUSES, type PlanItemStatus, type SubagentRole } from '../../domain/plan.ts';
+import { PLAN_ITEM_STATUSES, type PlanItemStatus } from '../../domain/plan.ts';
 import type { PlanItem, PlanItemUpdateInput, PlanPort, PlanSnapshot } from '../../ports/plan.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runBatch } from '../issues/batch.ts';
+import {
+  hasAction,
+  invalidActionError,
+  itemUpdateEntries,
+  PLAN_INPUT_SCHEMA,
+  type PlanItemUpdateEntry,
+  type PlanToolInput,
+  planBodyInput,
+  planSideEffect,
+} from './plan-input.ts';
+
+export { PLAN_ACTIONS } from './plan-input.ts';
 export interface CreatePlanToolsParams {
   plan: PlanPort;
   resolveScope: () => CapabilityScope;
 }
-interface PlanBodyItem {
-  title: string;
-  description: string;
-  subagentRole?: SubagentRole;
-}
-interface PlanItemUpdateEntry {
-  itemId: string;
-  status: PlanItemStatus;
-  resultNote?: string;
-}
-interface PlanItemUpdateToolInput extends Partial<PlanItemUpdateEntry> {
-  items?: PlanItemUpdateEntry[];
-}
-interface PlanBodyInput {
-  overview: string;
-  items: PlanBodyItem[];
-}
-const PLAN_ITEM_UPDATE_PROPERTIES = {
-  itemId: {
-    type: 'string',
-    description:
-      'Plan item id, unique id prefix (8+ chars), or order number from plan_get; bare — no id: prefix, quotes or trailing punctuation.',
-  },
-  status: {
-    type: 'string',
-    enum: [...PLAN_ITEM_STATUSES],
-    description: 'New status of the plan item',
-  },
-  resultNote: {
-    type: 'string',
-    description:
-      'Brief note on what was accomplished or why it failed; omitted keeps the previous note.',
-  },
-};
-const PLAN_BODY_INPUT = {
-  type: 'object',
-  properties: {
-    overview: {
-      type: 'string',
-      description: 'Architecture overview and main goal of this plan',
-    },
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          title: { type: 'string', description: 'Concise actionable title of the task' },
-          description: {
-            type: 'string',
-            description:
-              'Detailed technical requirements, files to touch, and verification criteria',
-          },
-          subagentRole: {
-            type: 'string',
-            enum: ['explore', 'coder', 'verifier', 'general'],
-            description: 'Optional recommended subagent role',
-          },
-        },
-        required: ['title', 'description'],
-      },
-      minItems: 1,
-      description: 'Ordered tasks to accomplish the objective',
-    },
-  },
-  required: ['overview', 'items'],
-} as JsonSchema;
 async function runGuard<T>(fn: () => Promise<T>): Promise<
   | T
   | {
@@ -111,7 +56,7 @@ function resolvePlanItemId(
   const query = normalizePlanItemQuery(rawQuery);
   if (!query) {
     return {
-      error: `Plan item id is required. Valid ids: ${validPlanIds(items)}. Use id, unique id prefix, or order from plan_get.`,
+      error: `Plan item id is required. Valid ids: ${validPlanIds(items)}. Use id, unique id prefix, or order from plan with action "get".`,
     };
   }
   const exact = items.find((i) => i.id.toLowerCase() === query.toLowerCase());
@@ -137,10 +82,14 @@ function resolvePlanItemId(
     }
   }
   return {
-    error: `Plan item "${query}" not found. Valid ids: ${validPlanIds(items)}. Use id, unique id prefix, or order from plan_get.`,
+    error: `Plan item "${query}" not found. Valid ids: ${validPlanIds(items)}. Use id, unique id prefix, or order from plan with action "get".`,
   };
 }
-function resolvePlanItemUpdate(items: PlanItem[], entry: PlanItemUpdateEntry): PlanItemUpdateInput {
+function resolvePlanItemUpdate(items: PlanItem[], rawEntry: unknown): PlanItemUpdateInput {
+  const entry =
+    typeof rawEntry === 'object' && rawEntry !== null && !Array.isArray(rawEntry)
+      ? (rawEntry as Partial<PlanItemUpdateEntry>)
+      : {};
   if (!(PLAN_ITEM_STATUSES as readonly string[]).includes(String(entry.status))) {
     throw new Error(
       `Unknown plan item status "${String(entry.status)}". Valid statuses: ${PLAN_ITEM_STATUSES.join(', ')}.`,
@@ -152,160 +101,162 @@ function resolvePlanItemUpdate(items: PlanItem[], entry: PlanItemUpdateEntry): P
   }
   return {
     itemId: resolved.id,
-    status: entry.status,
+    status: entry.status as PlanItemStatus,
     ...(entry.resultNote !== undefined ? { resultNote: entry.resultNote } : {}),
   };
 }
+async function loadPlan(
+  deps: CreatePlanToolsParams,
+  scope: CapabilityScope,
+): Promise<PlanSnapshot> {
+  const plan = await deps.plan.get(scope);
+  if (!plan) {
+    throw new Error('No active plan found for this thread. Call plan with action "get" to verify.');
+  }
+  return plan;
+}
+async function updateOne(deps: CreatePlanToolsParams, scope: CapabilityScope, entry: unknown) {
+  const plan = await loadPlan(deps, scope);
+  const update = resolvePlanItemUpdate(plan.items, entry);
+  const result = await deps.plan.updateItems(scope, { planId: plan.id, updates: [update] });
+  const item = result.items.find((i) => i.id === update.itemId);
+  return {
+    ok: true,
+    itemId: item?.id ?? update.itemId,
+    status: item?.status ?? update.status,
+    planStatus: result.status,
+  };
+}
+async function updateMany(
+  deps: CreatePlanToolsParams,
+  scope: CapabilityScope,
+  entries: readonly unknown[],
+) {
+  const plan = await loadPlan(deps, scope);
+  const outcome = await runBatch(
+    entries,
+    'items',
+    async (entry) => resolvePlanItemUpdate(plan.items, entry),
+    (entry, error) => ({
+      itemId:
+        typeof entry === 'object' && entry !== null
+          ? (entry as { itemId?: unknown }).itemId
+          : undefined,
+      error,
+    }),
+  );
+  if (outcome.items.length === 0) {
+    return { ok: false, updated: 0, failed: outcome.failed, planStatus: plan.status };
+  }
+  const result = await deps.plan.updateItems(scope, { planId: plan.id, updates: outcome.items });
+  return {
+    ok: true,
+    updated: outcome.done,
+    failed: outcome.failed,
+    planStatus: result.status,
+  };
+}
+async function executeSave(
+  deps: CreatePlanToolsParams,
+  scope: CapabilityScope,
+  input: PlanToolInput,
+) {
+  const plan = await deps.plan.save(scope, planBodyInput(input));
+  return {
+    ok: true,
+    planId: plan.id,
+    totalItems: plan.items.length,
+    status: plan.status,
+    items: plan.items.map((item) => ({
+      id: item.id,
+      order: item.order,
+      title: item.title,
+    })),
+    message: `Plan with ${plan.items.length} tasks saved to database and rendered in Inspector.`,
+  };
+}
+async function executeGet(deps: CreatePlanToolsParams, scope: CapabilityScope) {
+  const plan = await deps.plan.get(scope);
+  if (!plan) {
+    return { active: false, plan: null };
+  }
+  return {
+    active: true,
+    planId: plan.id,
+    status: plan.status,
+    overview: plan.overview,
+    items: plan.items.map((item) => ({
+      id: item.id,
+      order: item.order,
+      title: item.title,
+      description: item.description,
+      status: item.status,
+      subagentRole: item.subagentRole,
+      resultNote: item.resultNote,
+    })),
+  };
+}
+async function executeDelete(deps: CreatePlanToolsParams, scope: CapabilityScope) {
+  const result = await deps.plan.delete(scope);
+  return {
+    ok: true,
+    deleted: result.deleted,
+    message: result.deleted ? 'Plan deleted.' : 'No active plan found for this thread.',
+  };
+}
+async function executeItemUpdate(
+  deps: CreatePlanToolsParams,
+  scope: CapabilityScope,
+  input: PlanToolInput,
+) {
+  if (input.items !== undefined) {
+    if (input.itemId !== undefined || input.status !== undefined) {
+      throw new Error('Provide either itemId/status or items, not both');
+    }
+    return updateMany(deps, scope, itemUpdateEntries(input.items));
+  }
+  if (input.itemId === undefined || input.status === undefined) {
+    throw new Error('Provide itemId and status, or an items array');
+  }
+  return updateOne(deps, scope, {
+    itemId: input.itemId,
+    status: input.status,
+    resultNote: input.resultNote,
+  });
+}
+async function executeAction(deps: CreatePlanToolsParams, input: PlanToolInput): Promise<unknown> {
+  const action = input.action;
+  if (!hasAction(action)) {
+    throw new Error(invalidActionError(action));
+  }
+  const scope = deps.resolveScope();
+  if (action === 'save') {
+    return executeSave(deps, scope, input);
+  }
+  if (action === 'get') {
+    return executeGet(deps, scope);
+  }
+  if (action === 'delete') {
+    return executeDelete(deps, scope);
+  }
+  return executeItemUpdate(deps, scope, input);
+}
 export function createPlanTools(deps: CreatePlanToolsParams): ToolDefinition[] {
-  const loadPlan = async (scope: CapabilityScope): Promise<PlanSnapshot> => {
-    const plan = await deps.plan.get(scope);
-    if (!plan) {
-      throw new Error('No active plan found for this thread. Call plan_get to verify.');
-    }
-    return plan;
-  };
-  const updateOne = async (scope: CapabilityScope, entry: PlanItemUpdateEntry) => {
-    const plan = await loadPlan(scope);
-    const update = resolvePlanItemUpdate(plan.items, entry);
-    const result = await deps.plan.updateItems(scope, { planId: plan.id, updates: [update] });
-    const item = result.items.find((i) => i.id === update.itemId);
-    return {
-      ok: true,
-      itemId: item?.id ?? update.itemId,
-      status: item?.status ?? update.status,
-      planStatus: result.status,
-    };
-  };
-  const updateMany = async (scope: CapabilityScope, entries: PlanItemUpdateEntry[]) => {
-    const plan = await loadPlan(scope);
-    const outcome = await runBatch(
-      entries,
-      'items',
-      async (entry) => resolvePlanItemUpdate(plan.items, entry),
-      (entry, error) => ({ itemId: entry.itemId, error }),
-    );
-    if (outcome.items.length === 0) {
-      return { ok: false, updated: 0, failed: outcome.failed, planStatus: plan.status };
-    }
-    const result = await deps.plan.updateItems(scope, { planId: plan.id, updates: outcome.items });
-    return {
-      ok: true,
-      updated: outcome.done,
-      failed: outcome.failed,
-      planStatus: result.status,
-    };
-  };
   return [
-    tool('plan_save', {
+    tool('plan', {
       group: 'plan',
       description:
-        "Create or overwrite this thread's execution plan (one plan per thread; saving again replaces it). Write the plan before multi-step work, then track progress with plan_item_update. Call plan_save alone and wait for its result before plan_item_update: parallel calls in one batch read a stale plan. Plan status derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.",
-      input: PLAN_BODY_INPUT,
+        'Manage this thread\'s execution plan by action. action "save": create or overwrite the plan (one plan per thread; saving again replaces it) with overview and ordered items; write the plan before multi-step work. action "item_update": update task statuses — one itemId/status/resultNote or an items batch applied in a single plan write; prefer one batched call over one call per item. itemId accepts the id, a unique id prefix (8+ chars), or the order number from action "get"; pass the bare id without id: prefix, quotes or trailing punctuation. Call action "save" alone and wait for its result before action "item_update": parallel calls in one batch read a stale plan. action "get": read the current plan and item statuses. action "delete": delete the plan and clear it from the Inspector; use when the goal is abandoned, and prefer action "save" as the replan path when the goal continues with changes. Plan status derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
+      input: PLAN_INPUT_SCHEMA,
+      sideEffect: 'write',
+      sideEffectFor: planSideEffect,
       execute: async (raw) =>
         runGuard(async () => {
-          const scope = deps.resolveScope();
-          const input = raw as PlanBodyInput;
-          const plan = await deps.plan.save(scope, {
-            overview: input.overview,
-            items: input.items,
-          });
-          return {
-            ok: true,
-            planId: plan.id,
-            totalItems: plan.items.length,
-            status: plan.status,
-            items: plan.items.map((item) => ({
-              id: item.id,
-              order: item.order,
-              title: item.title,
-            })),
-            message: `Plan with ${plan.items.length} tasks saved to database and rendered in Inspector.`,
-          };
-        }),
-    }),
-    tool('plan_item_update', {
-      group: 'plan',
-      description:
-        'Update task statuses in the thread plan: one itemId/status or an items batch applied in a single plan write; prefer one batched call over one call per item. Update the status as you progress. The returned planStatus derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
-      input: {
-        type: 'object',
-        properties: {
-          ...PLAN_ITEM_UPDATE_PROPERTIES,
-          items: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: PLAN_ITEM_UPDATE_PROPERTIES,
-              required: ['itemId', 'status'],
-            },
-            description:
-              'Batch form: {itemId, status, resultNote} entries applied in order and written once. Reports {updated, failed, planStatus}; a failed entry keeps its old status.',
-          },
-        },
-      },
-      execute: async (raw) =>
-        runGuard(async () => {
-          const scope = deps.resolveScope();
-          const input = raw as PlanItemUpdateToolInput;
-          if (input.items !== undefined) {
-            if (input.itemId !== undefined || input.status !== undefined) {
-              throw new Error('Provide either itemId/status or items, not both');
-            }
-            return updateMany(scope, input.items);
-          }
-          if (input.itemId === undefined || input.status === undefined) {
-            throw new Error('Provide itemId and status, or an items array');
-          }
-          return updateOne(scope, {
-            itemId: input.itemId,
-            status: input.status,
-            resultNote: input.resultNote,
-          });
-        }),
-    }),
-    tool('plan_delete', {
-      group: 'plan',
-      description:
-        "Delete this thread's execution plan and clear it from the Inspector. Use when the goal is abandoned; when the goal continues with changes, prefer plan_save as the replan path.",
-      input: { type: 'object' },
-      execute: async () =>
-        runGuard(async () => {
-          const scope = deps.resolveScope();
-          const result = await deps.plan.delete(scope);
-          return {
-            ok: true,
-            deleted: result.deleted,
-            message: result.deleted ? 'Plan deleted.' : 'No active plan found for this thread.',
-          };
-        }),
-    }),
-    tool('plan_get', {
-      group: 'plan',
-      description:
-        'Get the current execution plan and task statuses for this thread. Plan status derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
-      input: { type: 'object' },
-      execute: async () =>
-        runGuard(async () => {
-          const scope = deps.resolveScope();
-          const plan = await deps.plan.get(scope);
-          if (!plan) {
-            return { active: false, plan: null };
-          }
-          return {
-            active: true,
-            planId: plan.id,
-            status: plan.status,
-            overview: plan.overview,
-            items: plan.items.map((item) => ({
-              id: item.id,
-              order: item.order,
-              title: item.title,
-              description: item.description,
-              status: item.status,
-              subagentRole: item.subagentRole,
-              resultNote: item.resultNote,
-            })),
-          };
+          const input: PlanToolInput =
+            typeof raw === 'object' && raw !== null && !Array.isArray(raw)
+              ? (raw as PlanToolInput)
+              : {};
+          return executeAction(deps, input);
         }),
     }),
   ];

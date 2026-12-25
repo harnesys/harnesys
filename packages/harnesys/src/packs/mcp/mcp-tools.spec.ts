@@ -8,7 +8,8 @@ import type {
   McpServerOverview,
 } from '../../ports/mcp-manage.ts';
 import type { ToolContext } from '../../ports/tools.ts';
-import { createMcpTools } from './create-mcp-tools.ts';
+import { toolSideEffectFor } from '../../ports/tools.ts';
+import { createMcpTools, MCP_ACTIONS } from './create-mcp-tools.ts';
 
 const ctx = {} as ToolContext;
 
@@ -38,44 +39,64 @@ function port(
   };
 }
 
-function toolsOf(port: McpManagePort) {
+function mcpTool(port: McpManagePort) {
   const tools = createMcpTools({
     mcp: port,
     resolveScope: scope,
   });
-  const named = (name: string) => {
-    const def = tools.find((t) => t.name === name);
-    if (!def) {
-      throw new Error(`${name} tool missing`);
-    }
-    return def;
-  };
-  return {
-    list: named('mcp_list'),
-    connect: named('mcp_connect'),
-    check: named('mcp_check'),
-    toggle: named('mcp_toggle'),
-    remove: named('mcp_remove'),
-  };
+  const def = tools.find((t) => t.name === 'mcp');
+  if (!def) {
+    throw new Error('mcp tool missing');
+  }
+  return { tools, tool: def };
 }
 
 describe('mcp pack tools', () => {
-  test('tools declare mcp_manage operation, not mcp (never filtered by mcpServers)', () => {
-    const { list } = toolsOf(port({ serverId: 'x', connected: false, tools: [] }, { upserts: [] }));
-    expect(list.operations).toEqual(['mcp_manage']);
-    expect(list.operations?.includes('mcp')).toBe(false);
+  test('exposes one merged mcp tool with action enum and no old tool names', () => {
+    const { tools, tool } = mcpTool(
+      port({ serverId: 'x', connected: false, tools: [] }, { upserts: [] }),
+    );
+    expect(tools.map((t) => t.name)).toEqual(['mcp']);
+    const actionSchema = (tool.input as { properties: Record<string, { enum?: string[] }> })
+      .properties.action;
+    expect(actionSchema?.enum).toEqual([...MCP_ACTIONS]);
+    expect((tool.input as { required?: string[] }).required).toEqual(['action']);
+  });
+
+  test('declares mcp_manage operation and action-aware side effects, not mcp (never filtered by mcpServers)', () => {
+    const { tool } = mcpTool(port({ serverId: 'x', connected: false, tools: [] }, { upserts: [] }));
+    expect(tool.operations).toEqual(['mcp_manage']);
+    expect(tool.operations?.includes('mcp')).toBe(false);
+    expect(tool.sideEffect).toBe('write');
+    expect(tool.gate).toBeUndefined();
+    expect(toolSideEffectFor(tool, { action: 'list' })).toBe('read');
+    expect(toolSideEffectFor(tool, { action: 'check' })).toBe('read');
+    expect(toolSideEffectFor(tool, { action: 'connect' })).toBe('write');
+    expect(toolSideEffectFor(tool, { action: 'toggle' })).toBe('write');
+    expect(toolSideEffectFor(tool, { action: 'remove' })).toBe('write');
+  });
+
+  test('unknown or missing action returns a clear error listing valid actions', async () => {
+    const { tool } = mcpTool(port({ serverId: 'x', connected: true, tools: [] }, { upserts: [] }));
+    const unknown = (await tool.execute({ action: 'bogus' }, ctx)) as { error: string };
+    expect(unknown.error).toContain('unknown action: "bogus"');
+    expect(unknown.error).toContain('valid actions: list, connect, check, toggle, remove');
+    const missing = (await tool.execute({}, ctx)) as { error: string };
+    expect(missing.error).toContain('unknown action: undefined');
+    expect(missing.error).toContain('valid actions: list, connect, check, toggle, remove');
   });
 
   test('connect maps stdio fields and reports discovered tools', async () => {
     const calls: { upserts: UpsertCall[] } = { upserts: [] };
-    const { connect } = toolsOf(
+    const { tool } = mcpTool(
       port(
         { serverId: 'github', connected: true, tools: [{ name: 'gh__search', description: 's' }] },
         calls,
       ),
     );
-    const out = (await connect.execute(
+    const out = (await tool.execute(
       {
+        action: 'connect',
         serverId: 'github',
         command: 'npx',
         args: ['-y', '@modelcontextprotocol/server-github'],
@@ -94,18 +115,23 @@ describe('mcp pack tools', () => {
 
   test('connect maps url fields and sse type', async () => {
     const calls: { upserts: UpsertCall[] } = { upserts: [] };
-    const { connect } = toolsOf(port({ serverId: 'docs', connected: true, tools: [] }, calls));
-    await connect.execute({ serverId: 'docs', url: 'https://x/sse', type: 'sse' }, ctx);
+    const { tool } = mcpTool(port({ serverId: 'docs', connected: true, tools: [] }, calls));
+    await tool.execute(
+      { action: 'connect', serverId: 'docs', url: 'https://x/sse', type: 'sse' },
+      ctx,
+    );
     expect(calls.upserts[0]?.entry).toEqual({ url: 'https://x/sse', type: 'sse' });
   });
 
   test('connect rejects missing transport and bad serverId without upsert', async () => {
     const calls: { upserts: UpsertCall[] } = { upserts: [] };
-    const { connect } = toolsOf(port({ serverId: 'x', connected: true, tools: [] }, calls));
-    expect(await connect.execute({ serverId: 'x' }, ctx)).toEqual({
+    const { tool } = mcpTool(port({ serverId: 'x', connected: true, tools: [] }, calls));
+    expect(await tool.execute({ action: 'connect', serverId: 'x' }, ctx)).toEqual({
       error: 'either command (stdio) or url (http/sse) is required',
     });
-    expect(await connect.execute({ serverId: 'bad id!', command: 'x' }, ctx)).toEqual({
+    expect(
+      await tool.execute({ action: 'connect', serverId: 'bad id!', command: 'x' }, ctx),
+    ).toEqual({
       error: 'serverId must match [a-zA-Z0-9][a-zA-Z0-9_-]*',
     });
     expect(calls.upserts).toEqual([]);
@@ -113,17 +139,25 @@ describe('mcp pack tools', () => {
 
   test('toggle validates enabled boolean; remove and check pass serverId through', async () => {
     const health: McpHealthReport = { serverId: 's1', connected: true, tools: [] };
-    const { toggle, remove, check } = toolsOf(port(health, { upserts: [] }));
-    expect(await toggle.execute({ serverId: 's1', enabled: 'yes' }, ctx)).toEqual({
+    const { tool } = mcpTool(port(health, { upserts: [] }));
+    expect(await tool.execute({ action: 'toggle', serverId: 's1', enabled: 'yes' }, ctx)).toEqual({
       error: 'enabled must be a boolean',
     });
-    expect(await toggle.execute({ serverId: 's1', enabled: false }, ctx)).toMatchObject({
+    expect(
+      await tool.execute({ action: 'toggle', serverId: 's1', enabled: false }, ctx),
+    ).toMatchObject({
       connected: true,
       enabled: false,
     });
-    expect(await remove.execute({ serverId: 's1' }, ctx)).toEqual({ removed: 's1' });
-    expect(await check.execute({ serverId: 's1' }, ctx)).toMatchObject({ connected: true });
-    expect(await check.execute({}, ctx)).toEqual({ error: 'serverId must be a non-empty string' });
+    expect(await tool.execute({ action: 'remove', serverId: 's1' }, ctx)).toEqual({
+      removed: 's1',
+    });
+    expect(await tool.execute({ action: 'check', serverId: 's1' }, ctx)).toMatchObject({
+      connected: true,
+    });
+    expect(await tool.execute({ action: 'check' }, ctx)).toEqual({
+      error: 'serverId must be a non-empty string',
+    });
   });
 
   test('list reports lastCheck from the persisted probe outcome and the note explains it', async () => {
@@ -141,10 +175,10 @@ describe('mcp pack tools', () => {
         error: 'vault key "secret:BRIGHTDATA_TOKEN" not found for server brightdata',
       },
     };
-    const { list } = toolsOf(
+    const { tool } = mcpTool(
       port({ serverId: 'brightdata', connected: false, tools: [] }, { upserts: [] }, [overview]),
     );
-    const out = (await list.execute({}, ctx)) as Record<string, unknown>;
+    const out = (await tool.execute({ action: 'list' }, ctx)) as Record<string, unknown>;
     const servers = out.servers as Array<{ lastCheck?: { at: number; error?: string } }>;
     expect(servers[0]?.lastCheck?.at).toBe(1732759200000);
     expect(servers[0]?.lastCheck?.error).toContain('secret:BRIGHTDATA_TOKEN');
@@ -175,11 +209,11 @@ describe('mcp pack tools', () => {
         ],
       },
     ];
-    const { list } = toolsOf(
+    const { tool } = mcpTool(
       port({ serverId: 'x', connected: true, tools: [] }, { upserts: [] }, overviews),
     );
 
-    const all = (await list.execute({}, ctx)) as {
+    const all = (await tool.execute({ action: 'list' }, ctx)) as {
       servers: Array<Record<string, unknown>>;
       note: string;
       count: number;
@@ -194,14 +228,14 @@ describe('mcp pack tools', () => {
     expect(all).not.toHaveProperty('nextOffset');
     expect(typeof all.note).toBe('string');
 
-    const filtered = (await list.execute({ query: 'STDIO' }, ctx)) as {
+    const filtered = (await tool.execute({ action: 'list', query: 'STDIO' }, ctx)) as {
       servers: Array<Record<string, unknown>>;
       total: number;
     };
     expect(filtered.servers.map((server) => server.serverId)).toEqual(['beta']);
     expect(filtered.total).toBe(1);
 
-    const page = (await list.execute({ limit: 1, offset: 1 }, ctx)) as {
+    const page = (await tool.execute({ action: 'list', limit: 1, offset: 1 }, ctx)) as {
       servers: Array<Record<string, unknown>>;
       count: number;
       total: number;
@@ -213,7 +247,7 @@ describe('mcp pack tools', () => {
     expect(page).toMatchObject({ count: 1, total: 2, offset: 1, limit: 1 });
     expect(page).not.toHaveProperty('nextOffset');
 
-    const compact = (await list.execute({ compact: true }, ctx)) as {
+    const compact = (await tool.execute({ action: 'list', compact: true }, ctx)) as {
       servers: Array<Record<string, unknown>>;
     };
     for (const server of compact.servers) {
@@ -223,22 +257,27 @@ describe('mcp pack tools', () => {
       expect(server).toHaveProperty('transport');
     }
 
-    const noTools = (await list.execute({ includeTools: false }, ctx)) as {
+    const noTools = (await tool.execute({ action: 'list', includeTools: false }, ctx)) as {
       servers: Array<Record<string, unknown>>;
     };
     for (const server of noTools.servers) {
       expect(server).not.toHaveProperty('tools');
       expect(server).toHaveProperty('toolCount');
     }
-    const compactWithTools = (await list.execute({ compact: true, includeTools: true }, ctx)) as {
+    const compactWithTools = (await tool.execute(
+      { action: 'list', compact: true, includeTools: true },
+      ctx,
+    )) as {
       servers: Array<Record<string, unknown>>;
     };
     for (const server of compactWithTools.servers) {
       expect(server).toHaveProperty('tools');
     }
-    expect(validateToolInput(list.input, { includeTools: false }).ok).toBe(true);
-    expect(validateToolInput(list.input, { includeTools: 'no' }).ok).toBe(false);
-    expect(validateToolInput(list.input, { bogus: true }).ok).toBe(false);
+    expect(validateToolInput(tool.input, { action: 'list', includeTools: false }).ok).toBe(true);
+    expect(validateToolInput(tool.input, { action: 'list', includeTools: 'no' }).ok).toBe(false);
+    expect(validateToolInput(tool.input, { action: 'list', bogus: true }).ok).toBe(false);
+    expect(validateToolInput(tool.input, { action: 'bogus' }).ok).toBe(false);
+    expect(validateToolInput(tool.input, {}).ok).toBe(false);
   });
 
   test('check is compact by default and full on verbose', async () => {
@@ -250,16 +289,19 @@ describe('mcp pack tools', () => {
         { name: 'a__two', description: 'long description '.repeat(10) },
       ],
     };
-    const { check } = toolsOf(port(health, { upserts: [] }));
-    const compact = (await check.execute({ serverId: 's1' }, ctx)) as Record<string, unknown>;
-    expect(compact.toolCount).toBe(2);
-    expect(compact.toolNames).toEqual(['a__one', 'a__two']);
-    expect(compact.tools).toBeUndefined();
-    const verbose = (await check.execute({ serverId: 's1', verbose: true }, ctx)) as Record<
+    const { tool } = mcpTool(port(health, { upserts: [] }));
+    const compact = (await tool.execute({ action: 'check', serverId: 's1' }, ctx)) as Record<
       string,
       unknown
     >;
-    expect((verbose.tools as Array<{ name: string }>).map((tool) => tool.name)).toEqual([
+    expect(compact.toolCount).toBe(2);
+    expect(compact.toolNames).toEqual(['a__one', 'a__two']);
+    expect(compact.tools).toBeUndefined();
+    const verbose = (await tool.execute(
+      { action: 'check', serverId: 's1', verbose: true },
+      ctx,
+    )) as Record<string, unknown>;
+    expect((verbose.tools as Array<{ name: string }>).map((entry) => entry.name)).toEqual([
       'a__one',
       'a__two',
     ]);

@@ -26,8 +26,9 @@ References load with `load_skill` `{ "name": "automations", "file":
    fire on a busy thread is queued and delivered later.
 3. `automation_create` with `targetKind`, `addonId`, `kind`, `label`, `config`, optional
    `instructions`, `workspace` and `scripts`.
-   For several triggers use `automation_create_many` (1-20 items, each created
-   independently). Pass a `clientKey` per item when the call may be retried: the
+   For several triggers pass `items` to the same `automation_create` (1-20 create
+   objects, each created independently; do not mix `items` with top-level fields).
+   Pass a `clientKey` per item when the call may be retried: the
    host returns the stored instance (`deduplicated: true`) instead of a duplicate,
    including the dedicated thread it already created.
 4. `automation_get` — confirm what the host stored (config defaults are filled in).
@@ -43,8 +44,8 @@ and create a platform subscription — see Event subscriptions below.
 `targetKind` picks the destination: `current` wakes this chat and you; `new` creates a dedicated
 chat thread titled with the label and wakes `agentId` there (defaults to you); `existing` wakes the
 `threadId` you pass, where `agentId` (defaults to you) must already be a member — personal threads
-hold exactly one agent, and a group thread must include the agent (`threads_member_add` adds it
-when you are a member); `script` runs scripts only with no agent or thread and requires `workspace`
+hold exactly one agent, and a group thread must include the agent (`threads_member` with
+`action: "add"` adds it when you are a member); `script` runs scripts only with no agent or thread and requires `workspace`
 plus `scripts` with a pre job script; `notify` sends `channel`+`recipient` with no agent run.
 
 The result's `delivery` names thread and agent, `createdThread` reports a thread made by
@@ -143,10 +144,10 @@ for the platform `subscription` config (`events`/`filters`).
 
 - `current` — this chat and you; omit `threadId`/`agentId`.
 - `new` — the host creates a dedicated chat thread titled with the label and wakes `agentId` there (defaults to you). This is the agent-side twin of the WebUI form's **New dedicated thread**, so no owner click is needed.
-- `existing` — wakes the `threadId` you pass; `agentId` (defaults to you) must already be a member of that thread. In a group thread you are a member of, `threads_member_add` adds the agent first; `threads_create { kind: "group", agentIds }` makes a new one.
+- `existing` — wakes the `threadId` you pass; `agentId` (defaults to you) must already be a member of that thread. In a group thread you are a member of, `threads_member` with `action: "add"` adds the agent first; `threads_create { kind: "group", agentIds }` makes a new one.
 - `notify` — `channel` + `recipient`, a notification with no agent run.
 
-Personal threads (`chat`, `issue`) hold exactly one agent, so a trigger there can only run that agent; a group thread must include the agent (`threads_member_add` when you are a member; the owner still manages people). `modeId` optionally pins an agent mode preset (`modes_list`). The create result carries `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? }`, `readback { fires: { tool, instanceId }, thread?: { tool, threadId } }` and, for `targetKind: "new"`, `createdThread { threadId, agentId, title }` — read them back so you can state exactly what you created and for whom. Thread kinds and membership: `harnesys-system` skill, "Threads and agents".
+Personal threads (`chat`, `issue`) hold exactly one agent, so a trigger there can only run that agent; a group thread must include the agent (`threads_member` with `action: "add"` when you are a member; the owner still manages people). `modeId` optionally pins an agent mode preset (`modes_list`). The create result carries `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? }`, `readback { fires: { tool, instanceId }, thread?: { tool, threadId } }` and, for `targetKind: "new"`, `createdThread { threadId, agentId, title }` — read them back so you can state exactly what you created and for whom. Thread kinds and membership: `harnesys-system` skill, "Threads and agents".
 
 `automation_update` takes the same `targetKind` to replace the target wholesale
 (`new` creates a fresh dedicated thread; `notify` switches to `channel` + `recipient`

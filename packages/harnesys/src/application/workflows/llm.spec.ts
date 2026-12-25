@@ -69,8 +69,8 @@ describe('llm node validation, estimate and failure policy', () => {
   });
 
   test('compile capabilities include llm tools and usesTools', () => {
-    const plan = compileWorkflow(llmSpec({ tools: ['memory_search'] }));
-    expect(plan.capabilities.tools).toEqual(['memory_search']);
+    const plan = compileWorkflow(llmSpec({ tools: ['memory_read'] }));
+    expect(plan.capabilities.tools).toEqual(['memory_read']);
     expect(plan.capabilities.usesTools).toBe(true);
     const withoutTools = compileWorkflow(llmSpec());
     expect(withoutTools.capabilities.tools).toEqual([]);

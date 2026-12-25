@@ -126,7 +126,7 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
     tool('knowledge_search', {
       group: 'memory',
       description:
-        'Search the knowledge corpus of the sources shared with this run; omit sourcePath to search the first indexed shared source. sourcePath is the absolute source root from source_list/sources_list (a worktree path is rejected; use grep/glob for worktree files). An empty result means "indexed, no matches" — a missing or unindexed source returns an actionable error (KNOWLEDGE_NOT_CONFIGURED / KNOWLEDGE_SOURCE_NOT_SHARED / KNOWLEDGE_SOURCE_NOT_INDEXED) whose message lists the user-facing setup steps: relay them instead of retrying.',
+        'Search the knowledge corpus of the sources shared with this run; omit sourcePath to search the first indexed shared source. sourcePath is the absolute source root from source_list or sources action "list" (a worktree path is rejected; use grep/glob for worktree files). An empty result means "indexed, no matches" — a missing or unindexed source returns an actionable error (KNOWLEDGE_NOT_CONFIGURED / KNOWLEDGE_SOURCE_NOT_SHARED / KNOWLEDGE_SOURCE_NOT_INDEXED) whose message lists the user-facing setup steps: relay them instead of retrying.',
       input: {
         type: 'object',
         properties: {
@@ -158,7 +158,7 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
     tool('knowledge_read', {
       group: 'memory',
       description:
-        'Read a knowledge document by id from search hits; the owning source must be shared with this run. sourcePath is the absolute source root from source_list/sources_list. Missing setup answers with the same actionable errors as knowledge_search. By default returns the whole document; pass offset and/or maxChars (max 100000) to read a slice: the response then includes totalChars, offset and nextOffset when more text remains.',
+        'Read a knowledge document by id from search hits; the owning source must be shared with this run. sourcePath is the absolute source root from source_list or sources action "list". Missing setup answers with the same actionable errors as knowledge_search. By default returns the whole document; pass offset and/or maxChars (max 100000) to read a slice: the response then includes totalChars, offset and nextOffset when more text remains.',
       input: {
         type: 'object',
         properties: {

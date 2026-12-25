@@ -154,8 +154,8 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
         count={lspQuery.isPending ? undefined : servers.length}
         description={
           readyCount > 0
-            ? `${readyCount} of ${servers.length} language servers and linters are ready. Editor diagnostics and navigation, and agent lsp_* tools, run through them.`
-            : 'Editor diagnostics and navigation, and agent lsp_* tools, run through the language servers and linters configured here.'
+            ? `${readyCount} of ${servers.length} language servers and linters are ready. Editor diagnostics and navigation, and the agent lsp tool, run through them.`
+            : 'Editor diagnostics and navigation, and the agent lsp tool, run through the language servers and linters configured here.'
         }
       />
 

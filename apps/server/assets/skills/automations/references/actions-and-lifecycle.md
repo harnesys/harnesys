@@ -2,7 +2,9 @@
 
 ## Instances
 
-- **Create** — `automation_create`; `automation_kind_list` first. Defaults:
+- **Create** — `automation_create`; `automation_kind_list` first. Accepts one input
+  at top level or `items: [...]` (1-20 inputs created independently; a rejected item
+  returns `ok: false` and does not roll back the others). Defaults:
   `enabled: true`, `once: false`, calling thread and agent.
 - **Pause/resume** — `automation_set_enabled`. Paused keeps config, target and
   scripts, clears the next run and fires nothing; resume re-arms from now.

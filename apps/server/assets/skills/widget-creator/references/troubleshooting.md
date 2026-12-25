@@ -75,7 +75,7 @@ Every message below is thrown by the widget doc check (`packages/contracts/src/d
 
 ## Hand-off
 
-- `404` on `dashboard_widgets_create`: the dashboard id is wrong; call `dashboards_list` first.
+- `404` on `dashboard_widget` with `action: "create"`: the dashboard id is wrong; call `dashboard` with `action: "list"` first.
 - The widget is invisible after create: it is a **draft**. Ask the user to open the dashboard and activate it; agents cannot activate widgets.
 - Empty card with no error: the binding path does not match the payload. Check `references/org-api-catalog.md` (or `dashboard_widgets_test` for an external API) and bind an existing path.
 - Error only in the card, the widget is fine: read `status.<sourceId>.error` with a `text` item while debugging, then remove it.

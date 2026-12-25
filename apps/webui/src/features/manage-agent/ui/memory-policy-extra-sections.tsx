@@ -33,7 +33,7 @@ export function MemoryWritingSection({ policy, patch }: PolicySectionProps) {
           </SelectContent>
         </Select>
         <FieldDescription className="text-[11px] leading-snug">
-          How near-duplicate facts are handled on memory_write. Default warn.
+          How near-duplicate facts are handled on memory_write action 'write'. Default warn.
         </FieldDescription>
       </Field>
       <PolicyNumber
@@ -49,7 +49,7 @@ export function MemoryWritingSection({ policy, patch }: PolicySectionProps) {
       <SwitchRow
         id="agent-memory-require-long-key"
         label="Require key for long memory"
-        description="Reject memory_write to long scope without a non-empty key."
+        description="Reject memory_write action 'write' to long scope without a non-empty key."
         checked={policyBool(policy, 'requireLongKey', DEFAULT_MEMORY_POLICY.requireLongKey)}
         onCheckedChange={(next) => patch({ requireLongKey: next })}
       />

@@ -10,29 +10,14 @@ export const sourcesCapability = definePack<SourcesCapabilityPorts, Record<strin
   name: 'sources',
   version: '1.0.0',
   description:
-    'Connect and configure project sources: sources_list / sources_attach / sources_attach_git / sources_update',
+    'Connect and configure project sources: sources with action list / attach / attach_git / update',
   icon: 'sources',
   meta: {
     tools: [
       {
-        name: 'sources_list',
+        name: 'sources',
         description:
-          'List sources (connected folders and repositories) of this project: name, absolute path, kind, host, connection, isDefault, vcs and default branch. Pass the path to sources_update, issue_create/issue_update, knowledge tools and attach_file.',
-      },
-      {
-        name: 'sources_attach',
-        description:
-          'Connect an existing folder on the host as a source of this project so it appears in the Sources list. absolutePath must be an existing directory on the machine (create it first with the shell tools). Optional name defaults to the folder name; optional host selects a fleet node or SSH connection. Requires approval before the folder is connected.',
-      },
-      {
-        name: 'sources_attach_git',
-        description:
-          'Clone a git repository as a source of this project. url is required; destinationPath, name, host, branch and credRef are optional. Requires approval before the clone starts.',
-      },
-      {
-        name: 'sources_update',
-        description:
-          'Configure a connected source: rename it and/or change its visibility. path is the absolute source root from sources_list. Omit a field to leave it unchanged.',
+          'List and configure project sources by action: list (name, absolute path, kind, host, connection, isDefault, vcs, default branch), attach (existing folder by absolutePath), attach_git (clone by url with optional branch and credRef), update (rename or change visibility by path). attach and attach_git ask for user approval.',
       },
     ],
     skills: [],

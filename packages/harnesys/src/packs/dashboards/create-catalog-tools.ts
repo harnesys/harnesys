@@ -5,7 +5,6 @@ import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   materializeTemplate,
   WIDGET_TEMPLATES,
-  type WidgetTemplateSummary,
   widgetTemplateById,
   widgetTemplateSummaries,
 } from './templates.ts';
@@ -35,7 +34,15 @@ interface CatalogGetInput {
 }
 
 interface TemplateGetInput {
-  id: string;
+  action: 'list' | 'get';
+  id?: string;
+}
+
+export const TEMPLATE_ACTIONS = ['list', 'get'] as const;
+export type TemplateAction = (typeof TEMPLATE_ACTIONS)[number];
+
+function isTemplateAction(value: unknown): value is TemplateAction {
+  return typeof value === 'string' && (TEMPLATE_ACTIONS as readonly unknown[]).includes(value);
 }
 
 function catalogEntries(id: string | undefined): DashboardCatalogEntryDto[] {
@@ -169,33 +176,48 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
         };
       },
     }),
-    tool('dashboard_templates_list', {
+    tool('dashboard_template', {
       group: 'dashboards',
       description:
-        'Starter widget templates with id, title, description, suggested rect and item/source counts. Call dashboard_templates_get to read the full WidgetDoc of one.',
-      input: {
-        type: 'object',
-        properties: {},
-        additionalProperties: false,
-      },
-      sideEffect: 'pure',
-      execute: (): { items: WidgetTemplateSummary[] } => ({ items: widgetTemplateSummaries() }),
-    }),
-    tool('dashboard_templates_get', {
-      group: 'dashboards',
-      description:
-        'Full WidgetDoc of one starter template, with `:orgId` already replaced by your org id so it can be passed to dashboard_widgets_create. Adjust the rect and the doc, then create it; every widget lands as a draft for human approval.',
+        'Starter widget templates by action. action "list" returns templates with id, title, description, suggested rect and item/source counts; action "get" (id) returns the full WidgetDoc of one template with `:orgId` already replaced by your org id so it can be passed to dashboard_widget with action "create". Adjust the rect and the doc, then create it; every widget lands as a draft for human approval. Both actions are reads.',
+      operations: ['read'],
+      sideEffect: 'read',
       input: {
         type: 'object',
         properties: {
-          id: { type: 'string', description: 'Template id from dashboard_templates_list.' },
+          action: {
+            type: 'string',
+            enum: [...TEMPLATE_ACTIONS],
+            description:
+              'list = all starter templates (read); get = one template WidgetDoc (read, needs id).',
+          },
+          id: {
+            type: 'string',
+            description: 'Template id from dashboard_template action "list". Required for get.',
+          },
         },
-        required: ['id'],
+        required: ['action'],
         additionalProperties: false,
       },
-      sideEffect: 'pure',
       execute: (raw) => {
-        const { id } = raw as TemplateGetInput;
+        const input = (raw ?? {}) as Partial<TemplateGetInput>;
+        const action = input.action;
+        if (!isTemplateAction(action)) {
+          const valid = TEMPLATE_ACTIONS.join(', ');
+          return {
+            error: `unknown action: ${JSON.stringify(action)}; valid actions: ${valid}. Use action "list" to list starter templates, or "get" with id to read one template WidgetDoc.`,
+          };
+        }
+        if (action === 'list') {
+          return { items: widgetTemplateSummaries() };
+        }
+        const id = input.id;
+        if (typeof id !== 'string' || id.length === 0) {
+          return {
+            error:
+              'action "get" requires id (from dashboard_template action "list"); call dashboard_template with action "list" to find a template id, then retry.',
+          };
+        }
         const template = widgetTemplateById(id);
         if (template === undefined) {
           const known = WIDGET_TEMPLATES.map((entry) => entry.id).join(', ');

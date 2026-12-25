@@ -275,4 +275,4 @@ function describeRuleInputIssues(issues: z.core.$ZodIssue[]): string {
 }
 
 const LABEL_ID_HINT =
-  '; labelId must be a label id from label_list (or a label created with label_create), exact label titles work in issue_update but rules take ids';
+  '; labelId must be a label id from label action "list" (or created with label action "create"), exact label titles work in issue_update but rules take ids';

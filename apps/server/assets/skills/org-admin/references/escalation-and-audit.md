@@ -2,7 +2,7 @@
 
 Reference for `org-admin` escalation policy tools, schema, defaults and audit history. Load when creating/editing/disabling/deleting/previewing an escalation policy or status SLA, or when reading `org_escalation_events`.
 
-All ids come from `org_directory`, `org_unit_get`, `org_member_list`, `issue_board_list` or the parent record's read-back.
+All ids come from `org_directory` (`action:"directory"` or `action:"unit"`), `org_member_list`, `issue_board_list` or the parent record's read-back.
 
 | Tool | Inputs (required first) | Read-back, confirmation and errors |
 |---|---|---|

@@ -28,11 +28,11 @@ describe('terminal poll observations', () => {
   test('new output changes the observation state so the poll guard allows it', () => {
     const guard = createPollGuard({ now: () => 1000 });
     const first = withTerminalReadPoll({ sessionId: 'job-1', status: 'running', nextSince: 5 });
-    expect(guard.check('terminal_read', pollObservationsOf(first) ?? []).allow).toBe(true);
+    expect(guard.check('terminal', pollObservationsOf(first) ?? []).allow).toBe(true);
     const repeat = withTerminalReadPoll({ sessionId: 'job-1', status: 'running', nextSince: 5 });
-    expect(guard.check('terminal_read', pollObservationsOf(repeat) ?? []).allow).toBe(false);
+    expect(guard.check('terminal', pollObservationsOf(repeat) ?? []).allow).toBe(false);
     const fresh = withTerminalReadPoll({ sessionId: 'job-1', status: 'running', nextSince: 12 });
-    expect(guard.check('terminal_read', pollObservationsOf(fresh) ?? []).allow).toBe(true);
+    expect(guard.check('terminal', pollObservationsOf(fresh) ?? []).allow).toBe(true);
   });
 
   test('listings carry a state signature only while a job is running', () => {
@@ -40,6 +40,7 @@ describe('terminal poll observations', () => {
       record('job-1', 'running'),
       record('job-2', 'exited'),
     ]);
+    expect(pollObservationsOf(running)?.[0]?.target).toBe('terminal:list');
     expect(pollObservationsOf(running)?.[0]?.state).toBe('job-1:running|job-2:exited');
     const settled = withTerminalListPoll({ sessions: [] }, [record('job-2', 'exited')]);
     expect(pollObservationsOf(settled)).toBeUndefined();

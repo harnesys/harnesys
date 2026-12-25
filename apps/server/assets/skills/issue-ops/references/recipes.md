@@ -6,15 +6,15 @@ Goal: a card travels the board without an agent remembering to move it. Do the s
 is not optional.
 
 1. **Read the board, then add missing columns.** `issue_board_list` returns every column key, category,
-   `isEntry` and every rule. Add a column with `board_status_add`:
+   `isEntry` and every rule. Add a column with `board_status` (action `add`):
 
    ```json
-   { "boardId": "<boardId>", "key": "in_review", "label": "In Review", "category": "started" }
+   { "action": "add", "boardId": "<boardId>", "key": "in_review", "label": "In Review", "category": "started" }
    ```
 
    A column where an agent works is `category: "started"`. `backlog` only holds cards, `finished` and
    `cancelled` close them. One column is `isEntry: true` (the creation column); setting it clears the
-   previous one. `board_status_update` changes a column without renaming its key.
+   previous one. `board_status` with action `update` changes a column without renaming its key.
 
 2. **Give every started column its executor.** One `status_entered` rule with an `assign` action per
    column that has an executor; resolve `actorId` with `org_directory`:
@@ -84,8 +84,8 @@ is not optional.
    |---|---|---|
    | `dead-ref` | The edge's source column (`fromStatusKey`) or target column (`toStatusKey`) no longer exists on the board, so the engine skips the rule at fire time. | Re-save the rule with existing keys (`board_rule_save` with `ruleId`: `trigger.statusKey` for the source, the `set_status` action for the target), or delete it (`board_rule_delete({ boardId, ruleId, confirm: true })`). |
    | `global-edge` | An enabled edge has no source column (`fromStatusKey: null`), so it applies in every column where the card stayed. Message: `settle rule <ruleId> has no source column (global): it applies to a card in any column — pin it with statusKey to make the transition column-specific`. | Re-save that rule with `trigger.statusKey` = its source column: `board_rule_save({ boardId, ruleId, trigger: { type: "run_settled", statusKey: "<source>", outcomes: [...] } })`. Actions and conditions are kept. |
-   | `dead-end` | A started column has an executor but no enabled settle edge of its own and no enabled global edge. Message: `started column <key> assigns an executor but declares no settle edge; when its run finishes the card stays there — add a run_settled rule with set_status or an assign-only retry rule`. | Add the edge for its outcome (`board_rule_save`, step 3), or make the column `backlog`/`finished` if no run should leave it (`board_status_update`). A person-owned exit is an edge into a `backlog` column assigned to that person: it removes the warning and no run starts there. A `started` column whose exit is a human move keeps the warning. |
-   | `missing-executor` | A started column has no enabled `status_entered` assign rule, so a card moved there starts no run. Reported instead of the `dead-end`/`missing-outcome` checks for that column. Message: `started column <key> has no assign rule; a card moved here will not start a run — add a status_entered assign rule`. | Save the executor rule from step 2 for that column, or make the column `backlog` with `board_status_update`. |
+   | `dead-end` | A started column has an executor but no enabled settle edge of its own and no enabled global edge. Message: `started column <key> assigns an executor but declares no settle edge; when its run finishes the card stays there — add a run_settled rule with set_status or an assign-only retry rule`. | Add the edge for its outcome (`board_rule_save`, step 3), or make the column `backlog`/`finished` if no run should leave it (`board_status` with action `update`). A person-owned exit is an edge into a `backlog` column assigned to that person: it removes the warning and no run starts there. A `started` column whose exit is a human move keeps the warning. |
+   | `missing-executor` | A started column has no enabled `status_entered` assign rule, so a card moved there starts no run. Reported instead of the `dead-end`/`missing-outcome` checks for that column. Message: `started column <key> has no assign rule; a card moved here will not start a run — add a status_entered assign rule`. | Save the executor rule from step 2 for that column, or make the column `backlog` with `board_status` (action `update`). |
    | `missing-outcome` | The column has an executor and at least one enabled settle edge, but no edge lists some of the four outcomes (`completed`, `failed`, `budget-exhausted`, `cancelled`). Message names the missing outcomes. | Add one rule per missing outcome (`board_rule_save`, step 3), or an edge into a `backlog` column assigned to the person who handles it. An enabled global edge covers every column. A verdict-filtered edge covers an outcome only for runs that recorded one of its verdicts, so the audit can be clear while a verdict-less run strands. A `noVerdict` branch covers it only for runs that recorded no verdict, so a run that recorded one can still strand; pair it with an unfiltered or a verdict branch when both must move. |
    | `ambiguous-edge` | One enabled rule declares several `set_status` targets, or two enabled non-retry edges map one source column and outcome to different targets — a global edge and a pinned edge on the same outcome count, because a run in the pinned column matches both. Two edges whose `verdicts` lists are disjoint never overlap, a `noVerdict` branch overlaps only an unfiltered edge or another no-verdict branch, and two edges with complementary `attempts` on the same scope (`lt N` against `gte N`, or an `eq` outside the other bound) never match together. The multi-target message ends `keep one set_status per rule`; the competing-targets message ends `keep one target per source, outcome and verdict branch, use disjoint verdicts and at most one no-verdict branch`. Every other condition does not clear it. | Keep one `set_status` per rule and one target per source and outcome: narrow one edge's `outcomes` (`board_rule_save` with that `ruleId`) or delete the extra rule (`board_rule_delete({ boardId, ruleId, confirm: true })`). |
    | `conflicting-assign` | Two or more enabled unconditional `status_entered` assign rules in one column; only the first by `position` decides the executor. Message: `column <key> has <n> unconditional status_entered assign rules; only the first by position decides the executor — remove the extra rules or add conditions`. | Delete the extra rules (`board_rule_delete({ boardId, ruleId, confirm: true })`) or add a condition that separates them (`has_label`, `has_priority`, `attempts`). |
@@ -160,7 +160,7 @@ reviewer that comments blocking findings and ends produces `completed` with verd
 
 ## Recipe: setting up automation
 
-1. `label_create` for the stage labels (`dev`, `qa`, `review`).
+1. `label` with action `create` for the stage labels (`dev`, `qa`, `review`).
 2. `board_rule_save` per column executor: `status_entered` trigger + condition + `assign`.
 3. `board_rule_save` per board edge: `run_settled` trigger with `statusKey` (source column),
    `outcomes`, optional `verdicts`, and a `set_status` action (see Board edges).

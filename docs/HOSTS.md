@@ -15,7 +15,7 @@ The relay needs the OpenSSH client: `ssh` for masters, terminals and SFTP, `ssh-
 
 ## Addressing a registered host
 
-The shell pack exposes `target:{kind:'ssh', host:'<name>'}` on `shell` and `terminal_spawn`, the same target on `port_forward`, and a `host` field on `remote_copy`. The name is matched exactly, case-sensitively, after trimming whitespace. A match wins over `user` and `port` values in the tool call: the saved connection supplies host, port and username. Agents discover the names with `hosts_list`, which also reports the last-known connection state and whether the host is a fleet node; an empty result is a real empty inventory, not a configuration error.
+The shell pack exposes `target:{kind:'ssh', host:'<name>'}` on `shell` and `terminal` (action `spawn`), the same target on `port_forward`, and a `host` field on `remote_copy`. The name is matched exactly, case-sensitively, after trimming whitespace. A match wins over `user` and `port` values in the tool call: the saved connection supplies host, port and username. Agents discover the names with `hosts_list`, which also reports the last-known connection state and whether the host is a fleet node; an empty result is a real empty inventory, not a configuration error.
 
 When the name does not match a registered connection, the value is treated as a raw hostname or IP and follows the legacy ad-hoc path. That path starts its own `ssh -S` master under `$HARNESYS_HOME/run/ssh` with `BatchMode=yes` and `StrictHostKeyChecking=accept-new`.
 

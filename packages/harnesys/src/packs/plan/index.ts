@@ -32,34 +32,22 @@ function activePlanText(
   },
 ): string {
   return `Plan overview: "${escapeXml(plan.overview)}"
-Tasks (use id, unique id prefix, or order from this list for plan_item_update):
+Tasks (use id, unique id prefix, or order from this list for plan action "item_update"):
 ${planItemsBlock(plan.items)}
 Next task: id:${nextItem.id} "${escapeXml(nextItem.title)}" — ${escapeXml(nextItem.description)}
-For each task: mark in_progress, implement, verify, then mark completed (or failed) with resultNote. Group status changes of one round into a single plan_item_update call with the items array instead of one call per task. Do not invent ids — use one from the list above; if unsure call plan_get.`;
+For each task: mark in_progress, implement, verify, then mark completed (or failed) with resultNote. Group status changes of one round into a single plan call with action "item_update" and the items array instead of one call per task. Do not invent ids — use one from the list above; if unsure call plan with action "get".`;
 }
 export const planCapability = definePack<PlanCapabilityPorts, Record<string, unknown>>({
   name: 'plan',
   version: '1.0.0',
-  description: 'Thread execution plans: plan_save / plan_item_update / plan_get / plan_delete',
+  description: 'Thread execution plans: plan with action save / get / delete / item_update',
   icon: 'plan',
   meta: {
     tools: [
       {
-        name: 'plan_save',
-        description: 'Create or overwrite the execution plan for this thread.',
-      },
-      {
-        name: 'plan_item_update',
+        name: 'plan',
         description:
-          'Update status of task items in the thread plan: one itemId/status or an items batch.',
-      },
-      {
-        name: 'plan_get',
-        description: 'Get current execution plan and tasks status for this thread.',
-      },
-      {
-        name: 'plan_delete',
-        description: 'Delete the execution plan for this thread.',
+          'Manage the execution plan for this thread by action: save (create or overwrite with overview and ordered items), get (read plan and item statuses), delete (remove the plan), item_update (update task statuses one by one or as an items batch).',
       },
     ],
     skills: [],

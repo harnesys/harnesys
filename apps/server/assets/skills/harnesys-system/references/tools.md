@@ -62,16 +62,12 @@ Thread shell, terminals, SSH. Gate: `process` on every tool.
 |---|---|
 | `shell` | Run a shell command with cwd set to the run directory, or control a background job with `job_id` + `action` (`kill` or `write` with `data`). Unix-like commands use SHELL from the run environment (Organization Toolchain Shell, e.g. bash or zsh; fallback bash from PATH; check `$0`/version), no login rc files/user aliases or functions (only shell built-ins remain); Windows uses PowerShell. `open_in_terminal` uses a PTY login shell shared in the sidebar (not for containers); PTY output is merged into stdout and includes terminal echo of input and CRLF line endings. SSH targets run `/bin/sh -c` in the remote default directory (local cwd/PATH are not forwarded); container targets run `/bin/sh -c` with the run cwd. Every job streams full plain-text output to `outputFile` (64 MiB cap; stdout/stderr relative ordering is not guaranteed); inline stdout/stderr are previews sharing one agent output budget (total across both streams) with a marker naming `outputFile` (read more with normal shell commands such as `tail` or `sed`). Blocking timeouts move the job to the background and return `jobId` + `outputFile`; `run_in_background` returns immediately with the same. Pipe runs keep stdout/stderr separate, PTY runs merge into stdout. Self-sufficient: no other tool is needed to read, stop or feed a job. |
 | `shell_check` | Check how a shell command would be gated for this agent without running it: parsed segments, nested payloads, argv suffixes, verdict (`allow`/`deny`/`ask`), matched pattern and reason, using the agent's configured shell rules. `deny` blocks; `allow` passes shell rules without extra process approval; `ask` falls through to the process permission gate. |
-| `terminal_spawn` | Start a terminal session (PTY default or pipes, host/ssh/container; `sticky` reuses a running name) and return `{ sessionId, name?, mode, status, outputFile?, reused?, error? }`; kept across calls and shared in the sidebar; agent sessions report exit when reporting is wired. |
-| `terminal_write` | Write raw data to a session or job stdin and return `{ sessionId, ok, status?, error? }`; in a PTY `0x03` = Ctrl+C, `0x04` = EOF. |
-| `terminal_read` | Read org session/job output (non-destructive) and return `{ sessionId, status, exitCode, output, since, nextSince, truncated, matched?, error? }`; output is budget-clipped with a marker naming the log file and continuation offset; `until` regex blocks max 30 s; new output resets the poll guard, unchanged repeats return `poll_loop_denied`. |
-| `terminal_kill` | Kill a session or background job by org-scoped name or id and return `{ sessionId, status, ok }`; kills a user-opened shell too. |
-| `terminal_list` | List org sessions and background jobs as `{ sessions: [{ sessionId, name?, title, status, mode, origin, target, createdAt }] }`, including user-opened ones; repeated unchanged listings while a job runs return `poll_loop_denied`. |
+| `terminal` | Manage a terminal session or background job by `action` (`session` is the org-scoped name or id, also accepted as `sessionId`/`jobId`). `spawn`: start a session (PTY default or pipes, host/ssh/container; `sticky` reuses a running name) and return `{ sessionId, name?, mode, status, outputFile?, reused?, error? }`; kept across calls and shared in the sidebar; agent sessions report exit when reporting is wired. `write`: send raw stdin (`data`) and return `{ sessionId, ok, status?, error? }`; in a PTY `0x03` = Ctrl+C, `0x04` = EOF. `read`: non-destructive org session/job output as `{ sessionId, status, exitCode, output, since, nextSince, truncated, matched?, error? }`; output is budget-clipped with a marker naming the log file and continuation offset; `until` regex blocks max 30 s; new output resets the poll guard, unchanged repeats return `poll_loop_denied`. `kill`: stop a session or background job and return `{ sessionId, status, ok }`; kills a user-opened shell too. `list`: org sessions and background jobs as `{ sessions: [{ sessionId, name?, title, status, mode, origin, target, createdAt }] }`, including user-opened ones; repeated unchanged listings while a job runs return `poll_loop_denied`. `read`/`list` are reads, the others are writes. |
 | `hosts_list` | Registered SSH hosts: exact connection name, address, user, last-known state, fleet-node flag. |
 | `port_forward` | Open an SSH port forward as a background job with a startup probe and exit reporting. |
 | `remote_copy` | Copy files over SSH through a tar pipe (push/pull) with a startup probe and exit reporting. |
 
-A remote target names a registered Harnesys host by its exact connection name (`hosts_list` returns those names). On an SSH target only the command runs remotely in the remote default directory — file tools keep operating on the run host, and local cwd/PATH/SHELL are not forwarded. `shell` has no path gate: file-access rules apply to the file tools, not to commands, but core conduct still forbids using the shell to reach a path those tools would refuse. Deny patterns (`blocklist`) and the shell floor match every argv suffix of each operator-split segment, so wrappers such as `sudo`, `env FOO=1`, `command`, `xargs` or a flag form `--flag=value` cannot hide a denied payload; `sh -c`, `bash -lc`, `eval`, `$()` and backticks are extracted before matching, and a dynamic command with no deny verdict falls through to the process permission gate. Shell rules are available at agent and organization scope; local `shell` and `terminal_*` runs get the organization's effective Toolchain PATH and shell on host runs. Each `shell` call is a fresh non-interactive shell in the run cwd (`cd`/exports do not persist, no login rc or user aliases/functions); `exitCode` is the line's exit status (the last command run) with no `set -e` by default — use `&&` or start with `set -e` so a failed step stops the chain (`;` continues, and a trailing `; echo $?` becomes the last command and therefore `exitCode`); provide either `command` or `job_id` + `action` (`kill`/`write`), not both. Shell results: blocking `{ exitCode, stdout, stderr, durationMs, truncated?, outputFile? }`, background `{ jobId, mode, status, title, outputFile }`, timeout handoff `{ kind: "handoff", jobId, mode, status: "running", outputFile, hint }`, kill `{ jobId, status, ok, error? }`, write `{ jobId, ok, status, error? }`. Inline stdout/stderr share one tool-output budget (default 30 000 chars total of serialized tool result, head+tail kept); when clipped, the marker and result name the full plain-text log under the thread's `tool-outputs/` directory (64 MiB cap). Background jobs and timeout handoffs always include `outputFile`; completed background jobs (not agent-initiated kills) send an exit report naming that file and including a short output tail. `kill` on an already finished job returns `ok:false` with its status. Shell commands are not path-restricted by file-access rules, so stay within allowed workspace paths and never use the shell to bypass a file-tool denial.
+A remote target names a registered Harnesys host by its exact connection name (`hosts_list` returns those names). On an SSH target only the command runs remotely in the remote default directory — file tools keep operating on the run host, and local cwd/PATH/SHELL are not forwarded. `shell` has no path gate: file-access rules apply to the file tools, not to commands, but core conduct still forbids using the shell to reach a path those tools would refuse. Deny patterns (`blocklist`) and the shell floor match every argv suffix of each operator-split segment, so wrappers such as `sudo`, `env FOO=1`, `command`, `xargs` or a flag form `--flag=value` cannot hide a denied payload; `sh -c`, `bash -lc`, `eval`, `$()` and backticks are extracted before matching, and a dynamic command with no deny verdict falls through to the process permission gate. Shell rules are available at agent and organization scope; local `shell` and `terminal` runs get the organization's effective Toolchain PATH and shell on host runs. Each `shell` call is a fresh non-interactive shell in the run cwd (`cd`/exports do not persist, no login rc or user aliases/functions); `exitCode` is the line's exit status (the last command run) with no `set -e` by default — use `&&` or start with `set -e` so a failed step stops the chain (`;` continues, and a trailing `; echo $?` becomes the last command and therefore `exitCode`); provide either `command` or `job_id` + `action` (`kill`/`write`), not both. Shell results: blocking `{ exitCode, stdout, stderr, durationMs, truncated?, outputFile? }`, background `{ jobId, mode, status, title, outputFile }`, timeout handoff `{ kind: "handoff", jobId, mode, status: "running", outputFile, hint }`, kill `{ jobId, status, ok, error? }`, write `{ jobId, ok, status, error? }`. Inline stdout/stderr share one tool-output budget (default 30 000 chars total of serialized tool result, head+tail kept); when clipped, the marker and result name the full plain-text log under the thread's `tool-outputs/` directory (64 MiB cap). Background jobs and timeout handoffs always include `outputFile`; completed background jobs (not agent-initiated kills) send an exit report naming that file and including a short output tail. `kill` on an already finished job returns `ok:false` with its status. Shell commands are not path-restricted by file-access rules, so stay within allowed workspace paths and never use the shell to bypass a file-tool denial.
 
 ## Image
 
@@ -105,10 +101,7 @@ Language server. Gate: `fs.read`.
 
 | Tool | Does |
 |---|---|
-| `lsp_diagnostics` | Diagnostics for a file. |
-| `lsp_definition` | Go to definition. |
-| `lsp_references` | Find references. |
-| `lsp_hover` | Hover / type info. |
+| `lsp` | Language server query by action: `diagnostics` (errors/warnings for a file), `definition` (go to definition), `references` (find references), `hover` (hover / type info). `line` and `character` are 0-based and required for `definition`, `references` and `hover`. |
 
 The language server is rooted at the run root: files outside it are rejected — for a file in another project or a shared source, run its own checker from its directory instead.
 
@@ -153,8 +146,7 @@ Trigger management and event subscriptions. No permission gate. Manages trigger 
 | `automation_kind_list` | List installed trigger kinds with `configFields`, `connection`, `limits` and `actions`, plus `org { timezone }` for cron kinds; optional `addonId` filter. `compact: true` returns only `{ addonId, addonTitle, kind, title, description? }` (keep default false when you need `configFields` for `automation_create`); paginated with `limit` 1..200 (default 50), `offset` (default 0) and `{ items, org, count, total, offset, limit, nextOffset? }`. |
 | `automation_list` | List live instances with addonId, kind, label, enabled, once, archivedAt, config and target; `archived: true` lists the archive instead. `compact: true` returns `{ instanceId, addonId, kind, label, enabled, once, archivedAt, targetKind?, delivery }` (omits instructions/config/target/actions/timestamps); paginated with `limit` 1..200 (default 50), `offset` (default 0) and `{ items, count, total, offset, limit, nextOffset? }`. |
 | `automation_get` | Read one instance including the full target and pre/post scripts, plus `readback` for verification. |
-| `automation_create` | Create an instance for any kind; omit `addonId`/`kind` to create a platform event subscription instead (`config { events, filters? }`). `targetKind` picks the destination: `current` (this chat and you), `new` (a dedicated thread for `agentId`), `existing` (`threadId` whose members include `agentId`), `notify` (`channel`+`recipient`). `once: true` archives the instance after its first accepted fire. `clientKey` makes it retry-safe; the result carries `delivery`, `readback` and `createdThread`. |
-| `automation_create_many` | Create 1-20 instances in one call; each item uses the `automation_create` input and fails independently. |
+| `automation_create` | Create an instance for any kind; omit `addonId`/`kind` to create a platform event subscription instead (`config { events, filters? }`). Pass one input at top level (`label`, `targetKind`, optional `addonId`, `kind`, `config`, `instructions`, `workspace`, `scripts`), or `items: [...]` (1-20 inputs, mutually exclusive with top-level fields) to create several independently: each batch item returns the single result or `{ ok: false, label, error }` and the batch returns `{ created, deduplicated, items }`. `targetKind` picks the destination: `current` (this chat and you), `new` (a dedicated thread for `agentId`), `existing` (`threadId` whose members include `agentId`), `notify` (`channel`+`recipient`). `once: true` archives the instance after its first accepted fire. `clientKey` makes it retry-safe; the single result carries `delivery`, `readback` and `createdThread`. |
 | `automation_update` | Patch label/config/instructions/enabled or target fields; `scripts` alone updates only scripts. `targetKind` replaces the whole target (`new` creates a dedicated thread, `notify` takes `channel`+`recipient`). |
 | `automation_action` | Invoke a kind-declared action (`status`, `test`, `deliveries`, `rotate_secret`, ...) with input validated against the action `inputSchema`. |
 | `automation_set_enabled` | Pause or resume an instance. |
@@ -205,11 +197,7 @@ MCP server management. Gate: `mcp_manage`.
 
 | Tool | Does |
 |---|---|
-| `mcp_list` | List MCP servers with config, cached connection status and `lastCheck`; response `{ servers, note, count, total, offset, limit, nextOffset? }`. Filters: `query` (substring over serverId/transport); `includeTools` boolean controls per-server `{ name, description }` tools arrays (default true unless `compact: true`; explicit value wins over `compact: true`, false keeps `toolCount`); paginated with `limit` 1..200 (default 100) and `offset` (default 0). |
-| `mcp_connect` | Register or replace a server, probe it, return its tools. |
-| `mcp_check` | Health-check a server with a fresh probe. |
-| `mcp_toggle` | Enable or disable a server. |
-| `mcp_remove` | Remove a server entry. |
+| `mcp` | Manage org MCP servers by action. `action: "list"` — list servers with config, cached connection status and `lastCheck`; response `{ servers, note, count, total, offset, limit, nextOffset? }`; filters: `query` (substring over serverId/transport); `includeTools` boolean controls per-server `{ name, description }` tools arrays (default true unless `compact: true`; explicit value wins over `compact: true`, false keeps `toolCount`); paginated with `limit` 1..200 (default 100) and `offset` (default 0). `action: "connect"` — register or replace a server, probe it, return its tools. `action: "check"` — health-check a server with a fresh probe (`verbose: true` includes full tool descriptions). `action: "toggle"` — enable or disable a server (`enabled` required). `action: "remove"` — remove a server entry. Actions list/check are read; connect/toggle/remove write. |
 
 ## Plan
 
@@ -217,10 +205,7 @@ This thread's execution plan. No permission gate. Adds the `active-plan` tail no
 
 | Tool | Does |
 |---|---|
-| `plan_save` | Create or overwrite the thread plan (overview + ordered items). |
-| `plan_item_update` | Update item statuses by id, unique prefix or order, with an optional `resultNote`; supports an `items` batch. |
-| `plan_delete` | Delete the thread plan and clear it from the inspector. |
-| `plan_get` | Read the current plan and item statuses. |
+| `plan` | Manage the thread plan by `action`: `save` create or overwrite (overview + ordered `items`); `item_update` update item statuses by id, unique prefix or order with an optional `resultNote` (one `itemId`/`status` pair or an `items` batch); `get` read the current plan and item statuses; `delete` delete the thread plan and clear it from the inspector. |
 
 ## Threads
 
@@ -237,8 +222,7 @@ Thread discovery, transcripts and wakes. Gate: `read` on the history/list/read p
 | `threads_create` | Create a thread you own: `chat` holds one agent (you), `group` needs two or more `agentIds`, `issueId` binds it to an issue. |
 | `threads_update` | Update a thread you are a member of: `title`, `icon`/`color`, `policy`, `issueId` (bind or unbind). |
 | `threads_delete` | Delete a thread you own permanently, with its run history, attachments and plan. |
-| `threads_member_add` | Add an agent to a group thread you are a member of (people stay owner-managed; personal threads hold one agent). |
-| `threads_member_remove` | Remove an agent from a group thread you are a member of; the last agent cannot be removed. |
+| `threads_member` | Add or remove an agent in a group thread you are a member of by `action` (`add`\|`remove`); people stay owner-managed, personal threads hold one agent, and the last agent cannot be removed. |
 
 The wake goes through the same queue trigger fires use: a message never interrupts a tool call or model step in progress. `references/runtime.md` covers the delivery states.
 
@@ -253,10 +237,7 @@ Boards, issues, dispatch. No permission gate. Injects short pack guidance into t
 | `board_create` | Create a board from a template (`dev`, `simple`, `crm`, `blank`); optional board-default run cap `maxRunsPerStatus` (default 10). |
 | `board_update` | Edit name/description/color/icon and the board-default run cap `maxRunsPerStatus`. |
 | `board_unit_set` | Set or clear the board owning unit (`departmentId`, `null` clears) used as the escalation start; resolve the unit id via `org_directory`. |
-| `board_status_add` | Add a column: permanent `key`, `label`, `category` (`backlog`/`started`/`finished`/`cancelled`), optional `order`/`color`/`isEntry`/`maxRunsPerStatus` run-cap override (`null` = board default). |
-| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`/`maxRunsPerStatus` override (`null` = board default); the key is immutable. |
-| `board_status_remove` | Delete an empty column; requires `confirm=true`. |
-| `board_status_reorder` | Set the column order from the full list of status keys. |
+| `board_status` | Manage a board column by `action`: `add` a column (permanent `key`, `label`, `category` `backlog`/`started`/`finished`/`cancelled`, optional `order`/`color`/`isEntry`/`maxRunsPerStatus` run-cap override/`maxConcurrentRuns` concurrency limit); `update` a column's fields (`null` = board default, key immutable); `remove` an empty column (`confirm=true`); `reorder` from the full list of status keys. |
 | `board_archive` | Archive the board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules are unchanged. |
 | `board_rule_save` | Create or update a rule (trigger → conditions → actions). Triggers: `status_entered` (statusKey), `issue_created`, `run_settled` with required `outcomes` (`completed`/`failed`/`budget-exhausted`/`cancelled`; cancelled matches only when listed), optional `statusKey` (source column; a pinned rule fires only while the card still sits there) and optional `verdicts` (lowercase tokens; the run must have recorded one of them, outcomes and verdicts are ANDed, and a run without a verdict never matches a verdict-filtered rule), or `script_settled` with required `step` (matching a `run_script` action step) and `outcomes` (`completed`/`failed`/`timeout`/`cancelled`), optional `statusKey` (the column where the card waits for the script) and the same optional `verdicts`/`noVerdict` filter; a `run_settled` rule with `statusKey` + a `set_status` action is a declared board edge. Conditions include `attempts` (`scope` status/assignee/rule + `op` gte/eq/lt + `value`, counting terminal runs from the execution journal). Actions include `assign` (also on `run_settled`), `redispatch` (starts a run for the current or given agent and lifts the per-status run cap once) and `run_script` (`{ step, script: { command, args?, shell?, timeoutS?, env? }, verdicts?, phase?, comment? }`: runs in the card workspace with the board-script JSON document on stdin (card context, not the script command or args) and one JSON object on stdout whose verdict matches the verdicts declared on the action; exit 0 = completed, non-zero = failed, timeout = timeout; `phase` defaults to `gate`, which suppresses the next dispatch until settled, while `effect` is a detached side effect; `comment` is `always`/`on_failure`/`never` (`on_failure` posts unless `completed`); with declared verdicts invalid/missing JSON stdout settles failed; declare verdicts and explicit reject/error/timeout branches, pin `script_settled` statusKey to the waiting column and bound repair loops with `attempts`). `preview=true` with `issueId` evaluates the payload through the real fire engine and writes nothing; a `run_settled` payload with `verdicts` is projected once per outcome × verdict, so branches that cannot co-occur in one run may both appear, while `matchedRuleIds` for the previewed rule is exact. Preview `dispatch` reports `waiting` for a resolved gate script (even without assignee), `blocked` when an active gate already blocks the card's current column (even if the payload also has a gate script), ignores the old column's gate when previewing a move elsewhere, and `none` when no agent would be assigned. An unsaved preview rule uses the stable preview-only id `00000000-0000-4000-8000-000000000000` in `matchedRuleIds`/`scripts[].ruleId` (top-level `ruleId` stays null). A save without `preview` returns `{ board, flow: { mode, warnings } }`: `flow` is the board's settle graph after the change and `mode` is `flow` or `manual`. In `flow` mode the pipeline is ready only when `warnings` is empty; each warning names the column or rule at fault and the fix. `manual` declares no transition and carries no graph warnings, but still reports script-dead-ref, script-duplicate-step and script-missing-branch. Read `flow.warnings` after every save. |
 | `board_rule_delete` | Delete a rule; requires `confirm=true`. Returns `{ deleted: true, board, flow: { mode, warnings } }`: the rule is gone and `flow` is the same settle-graph audit a save returns, so read `flow.warnings` here too. |
@@ -277,11 +258,9 @@ Boards, issues, dispatch. No permission gate. Injects short pack guidance into t
 | `issue_comment` | Add a comment as this agent. |
 | `issue_dependency` | Add or remove a `blocks`/`relates`/`duplicate` dependency. |
 | `issue_attachment_add` | Attach a file: `sourceRoot` (absolute source root) + `filePath` (relative) for a live source pointer, or omit `sourceRoot` to snapshot `filePath` from the run root. |
-| `label_list` | List dispatch labels. |
-| `label_create` | Create a dispatch label. |
-| `label_delete` | Delete a label; requires `confirm=true`. |
+| `label` | Manage dispatch labels by `action`: `list` labels, `create` a label (one title/color or a `labels` batch), `delete` a label or `labelIds` batch (irreversible, requires `confirm=true`). |
 
-Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_archive` `issueIds`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label_create` `labels`, `label_delete` `labelIds`.
+Bulk writes take a batch field instead of repeated single calls: `issue_create` `issues`, `issue_move` `moves`, `issue_update` `updates`, `issue_archive` `issueIds`, `issue_comment` `comments`, `issue_dependency` `links`, `issue_nudge` `issueIds`, `issue_attachment_add` `attachments`, `label` (action `create`) `labels`, `label` (action `delete`) `labelIds`.
 
 ## Directory
 
@@ -289,9 +268,7 @@ Organization structure and people. Opt-in, read-only. Owner/UI writes require `m
 
 | Tool | Does |
 |---|---|
-| `org_directory` | Read people, agents and units. `query` matches display name, handle or unit name; `kind` filters people/agents; `departmentId` limits to a subtree. Actor rows carry `id` (assignment/escalation target), `agentId` (`agents_spawn`/`agents_update` target), `units`, `status`, `openAssignments`. |
-| `org_unit_get` | Read one unit by `departmentId`: unit fields, `lead`, `members`, `parentChain`. |
-| `org_chart` | Read the unit tree: roots without `departmentId`, or that unit's subtree with it. |
+| `org_directory` | Read people, agents and units by `action` (default `directory`). `directory`: list people, agents and units; `query` matches display name, handle or unit name; `kind` filters people/agents; `departmentId` limits to a subtree; actor rows carry `id` (assignment/escalation target), `agentId` (`agents_spawn`/`agents_update` target), `units`, `status`, `openAssignments`. `unit`: read one unit by `departmentId` — unit fields, `lead`, `members`, `parentChain`. `chart`: read the unit tree — roots without `departmentId`, or that unit's subtree with it. |
 
 Actor rows carry two ids: `id` for assignment/escalation/notifications, `agentId` for `agents_spawn`, `agents_update`, `org_agent_owner_set`. Use the matching id for the job.
 
@@ -384,17 +361,11 @@ Dashboards and widgets. Destructive calls are marked in their descriptions. Ship
 
 | Tool | Does |
 |---|---|
-| `dashboards_create` | Create an empty dashboard; returns the id. |
-| `dashboards_list` | List org dashboards with widget counts. |
-| `dashboards_get` | Dashboard detail: widgets, rects, docs, draft/active status. |
-| `dashboards_update` | Rename a dashboard. |
-| `dashboards_delete` | Delete a dashboard and all widgets (destructive). |
+| `dashboard` | Dashboards by `action`: `list` (id, name, widget counts; read), `get` (`dashboardId`; full detail with widgets, rects, docs, draft/active status; read), `create` (`name`; returns the id; write), `update` (`dashboardId`, `name`; rename; write), `delete` (`dashboardId`; deletes the dashboard and all widgets; destructive write). |
 | `dashboard_catalog_get` | Org API catalog for widget sources: method, path template, query and response JSON Schema. Pass `id` for one entry; `compact: true` omits the heavy `querySchema`/`responseSchema` fields; `fields[]` projects selected top-level fields (`id`, `label`, `description`, `method`, `path`, `querySchema`, `responseSchema`, `invalidatedBy`; compact applies before fields). Paginated: `limit` 1..200 (default 100), `offset` (default 0); returns `{ items, count, total, offset, limit, nextOffset? }`. |
-| `dashboard_templates_list` | Starter widget templates with id, title, suggested rect and counts. |
-| `dashboard_templates_get` | Full WidgetDoc of one template with the org id substituted. |
+| `dashboard_template` | Starter widget templates by `action`: `list` returns templates with id, title, suggested rect and counts; `get` (`id`) returns the full WidgetDoc of one template with the org id substituted. |
 | `dashboard_widgets_validate` | Dry-run a WidgetDoc: `{ ok, issues: [{ path, message }] }`. |
-| `dashboard_widgets_create` | Create a widget (rect + doc); always lands as a draft for human approval. |
-| `dashboard_widgets_update` | Update rect and/or doc; a doc change to an agent-created widget returns it to draft. |
+| `dashboard_widget` | `action: "create"` creates a widget (rect + doc), always landing as a draft for human approval; `action: "update"` edits rect and/or doc of an existing `widgetId`, and a doc change to an agent-created widget returns it to draft. |
 | `dashboard_widgets_delete` | Delete a widget. |
 | `dashboard_widgets_move` | Batch-move widgets on the 8 px grid. |
 | `dashboard_widgets_test` | Dry-run a source definition: validates url, headers, vault secrets. |
@@ -407,21 +378,14 @@ Pin-memory (pinned rules):
 
 | Tool | Does |
 |---|---|
-| `pin_set` | Upsert a pin that stays visible in the agent window: one key/text or a `pins` batch. |
-| `pin_list` | List pins for this agent scope. Without params returns the raw array; with any of `query` (key/text substring), `limit` 1..200 (default 100) or `offset` (default 0) returns a key-sorted `{ items, count, total, offset, limit, nextOffset? }` envelope. |
-| `pin_remove` | Remove pins: one key or a `keys` batch; reports removed/not_found. |
+| `pin` | Manage pins by action: `set` upserts one `key`/`text` or a `pins` batch; `list` returns the raw pin array without params, or a key-sorted `{ items, count, total, offset, limit, nextOffset? }` envelope with any of `query` (key/text substring), `limit` 1..200 (default 100) or `offset` (default 0); `remove` removes one `key` or a `keys` batch and reports removed/not_found. `set` and `remove` are writes; `list` is a read. |
 
 Semantic-memory (curated facts):
 
 | Tool | Does |
 |---|---|
-| `memory_write` | Write curated facts (session or long): one scope/text or a `facts` batch; optional `supersedes` ids replace old facts in the same write. |
-| `memory_search` | Search curated facts by query; returns compact rows (id, key, size, age, access count, embedding state, first line). |
-| `memory_get` | Read one fact in full by id or key; pass `scope` when a key exists in both scopes. |
-| `memory_list` | List curated facts; `compact: true` returns curation rows without full texts, `includeArchived` shows archived and superseded. |
-| `memory_update` | Update fact texts by id or key: one update or an `updates` batch. |
-| `memory_merge` | Merge several facts into one keyed fact and supersede their ids in one call. |
-| `memory_delete` | Archive facts by id or key: one target or `ids`/`keys` batch; archived facts are purged after 7 days, `purge: true` deletes permanently. Reports deleted/not_found. |
+| `memory_read` | Read curated facts by action: `search` by `query` (optional `k`, `minScore`, `scope`) returns compact rows (id, key, size, updatedAt, access count, embedding state, first line); `get` reads one fact in full by `id` or `key` (pass `scope` when a key exists in both scopes); `list` lists facts (`compact: true` returns curation rows without full texts, `includeArchived` shows archived and superseded). |
+| `memory_write` | Curate facts (session or long) by action: `write` stores one `scope`/`text` or a `facts` batch; `update` edits fact texts by `id`/`key` or an `updates` batch; `merge` combines `ids` into one keyed `key`/`text` fact and supersedes them; `delete` archives by `id`/`key` or an `ids`/`keys` batch (archived facts are purged after 7 days, `purge: true` deletes permanently) and reports deleted/not_found. |
 
 Knowledge-memory (indexed corpus). The tools are exposed only when the run has at least one shared knowledge source:
 
@@ -432,25 +396,18 @@ Knowledge-memory (indexed corpus). The tools are exposed only when the run has a
 
 ## Skills
 
-Org skill management. Gates: `fs.write` for create/install/delete, `network` for install and search.
+Org skill management by action. Gates: `list` is read-only; `search` needs `network` (read); `create` and `delete` need `fs.write` (write); `install` needs `network` and `fs.write` (write).
 
 | Tool | Does |
 |---|---|
-| `create_skill` | Create an org skill from a description and Markdown instructions. |
-| `list_skills` | List skills visible to the org across all tiers: name, origin, `installedFrom`, `updateAvailable`; no bodies. Optional `tier` (`org|system|host|source|plugin`), `query` (name/origin substring), `limit` 1..200 (default 100), `offset` (default 0); response `{ skills, count, total, offset, limit, nextOffset? }`. |
-| `delete_skill` | Delete an org-owned skill; other tiers are refused and the error names the tier. |
-| `install_skill` | Install skills into the org from a git repository. |
-| `search_skills` | Search the skills.sh registry. |
+| `skills` | `action: create\|list\|delete\|install\|search` with a flat schema. `create` takes `name`, `description`, required `whenToUse` and `instructions`. `list` returns compact rows across tiers (`tier` `org\|system\|host\|source\|plugin`, `query`, `limit` 1..200 default 100, `offset` default 0) as `{ skills, count, total, offset, limit, nextOffset? }`; `installedFrom` and `updateAvailable` included, no bodies. `delete` takes `name` and refuses non-org tiers with the tier named. `install` takes `source` (git URL or `owner/repo`), optional `ref`, `skill` or `all`. `search` takes `query` and optional `limit` (default 10, max 50) and searches skills.sh. |
 
 ## Sources
 
-Project source management. Gates: `read` for `sources_list`, `write` for `sources_attach`, `sources_attach_git` and `sources_update`; attaching always asks the user.
+Project source management by action. `list` is read-only; `attach`, `attach_git` and `update` are writes. Attaching (`attach`, `attach_git`) always asks the user (its per-call gate presents the folder path for approval).
 
 | Tool | Does |
 |---|---|
-| `sources_list` | List the project's sources (connected folders and repositories): name, absolute path (or the reason it is unavailable on this host), kind, host/connection names, whether it is the default source, vcs, visibility, default branch. Never returns ids. |
-| `sources_attach` | Connect an existing directory on this host as a project source (`absolutePath` must already exist); optional `host` and `name`. |
-| `sources_attach_git` | Clone a Git repository as a project source: `url`, optional `destinationPath`, `name`, `host`, `branch`, `credRef`. Omitted destination defaults to `sources/<folder-name>` on the chosen host. |
-| `sources_update` | Reconfigure a connected source: `path` (absolute source root) plus at least one of `name` / `uiVisibility`. |
+| `sources` | `action: list\|attach\|attach_git\|update` with a flat schema. `list` returns the project's sources (connected folders and repositories): name, absolute path (or null with `pathUnavailable` when unavailable on this host), kind (`git`/`folder`), host/connection names, whether it is the default source, visibility, vcs, default branch; never returns ids. `attach` connects an existing directory on this host as a project source (`absolutePath` must already exist); optional `name` (defaults to the folder name), `host` (fleet node or SSH connection name; omit for this machine) and `uiVisibility` (`org` default or `host`). `attach_git` clones a Git repository: `url` required, optional `destinationPath` (omitted defaults to `sources/<folder-name>` on the chosen host), `name`, `host` (fleet node name; SSH hosts are not supported for git), `branch`, `credRef` and `uiVisibility`. `update` reconfigures a connected source: `path` (absolute source root) plus at least one of `name` / `uiVisibility`. |
 
 Use it when the task is the source list itself. Do not confuse it with the issues group's `source_list`, which only picks the source an issue runs in. Attaching a source does not grant any agent access to it — sharing is the agent's `sharedSourcePaths`, patched via `agent_change_set` (or the agent editor).

@@ -95,23 +95,137 @@ describe('dashboard_widgets_validate tool input', () => {
     };
     expect(out).toEqual({ ok: true, issues: [] });
   });
+});
 
-  test('create keeps strict pre-validation of the full doc', () => {
-    const create = named('dashboard_widgets_create');
+function recordingWidgets(): {
+  widget: ToolDefinition;
+  calls: { kind: string; args: unknown[] }[];
+} {
+  const calls: { kind: string; args: unknown[] }[] = [];
+  const port = {
+    createWidget: async (...args: unknown[]) => {
+      calls.push({ kind: 'create', args });
+      return { widgetId: 'w1' };
+    },
+    updateWidget: async (...args: unknown[]) => {
+      calls.push({ kind: 'update', args });
+    },
+  } as DashboardsPackPort;
+  const widget = createWidgetTools({ dashboards: port, resolveScope: scope }).find(
+    (item) => item.name === 'dashboard_widget',
+  );
+  if (widget === undefined) {
+    throw new Error('dashboard_widget tool missing');
+  }
+  return { widget, calls };
+}
+
+describe('dashboard_widget create/update tool', () => {
+  test('is one flat schema with an action enum and no oneOf', () => {
+    const { widget } = recordingWidgets();
+    const input = widget.input as {
+      oneOf?: unknown;
+      properties: Record<string, unknown>;
+      required?: string[];
+    };
+    expect(input.oneOf).toBeUndefined();
+    expect((input.properties.action as { enum: string[] }).enum).toEqual(['create', 'update']);
+    expect(input.required).toEqual(['action', 'dashboardId']);
+    expect(validateToolInput(widget.input, { action: 'create', dashboardId: 'd1' }).ok).toBe(true);
     expect(
-      validateToolInput(create.input, {
+      validateToolInput(widget.input, { action: 'update', dashboardId: 'd1', widgetId: 'w1' }).ok,
+    ).toBe(true);
+    const invalid = validateToolInput(widget.input, { action: 'delete', dashboardId: 'd1' });
+    expect(invalid.ok).toBe(false);
+    expect(invalid.errors).toContain('create');
+    expect(invalid.errors).toContain('update');
+  });
+
+  test('action create keeps strict doc pre-validation and stores a draft', async () => {
+    const { widget, calls } = recordingWidgets();
+    const rect = { x: 0, y: 0, w: 96, h: 32 };
+    expect(
+      validateToolInput(widget.input, {
+        action: 'create',
         dashboardId: 'd1',
-        rect: { x: 0, y: 0, w: 96, h: 32 },
+        rect,
         doc: unionBrokenDoc(),
       }).ok,
     ).toBe(false);
     expect(
-      validateToolInput(create.input, {
+      validateToolInput(widget.input, {
+        action: 'create',
         dashboardId: 'd1',
-        rect: { x: 0, y: 0, w: 96, h: 32 },
+        rect,
         doc: validDoc(),
       }).ok,
     ).toBe(true);
+    const out = await widget.execute(
+      { action: 'create', dashboardId: 'd1', rect, doc: validDoc() },
+      ctx,
+    );
+    expect(out).toEqual({ widgetId: 'w1' });
+    expect(calls).toEqual([
+      { kind: 'create', args: ['acme', 'd1', { rect, doc: validDoc(), draft: true }] },
+    ]);
+  });
+
+  test('action update forwards rect and/or doc and returns ok', async () => {
+    const { widget, calls } = recordingWidgets();
+    const rect = { x: 8, y: 16, w: 128, h: 64 };
+    const out = await widget.execute(
+      { action: 'update', dashboardId: 'd1', widgetId: 'w1', rect, doc: validDoc() },
+      ctx,
+    );
+    expect(out).toEqual({ ok: true, widgetId: 'w1' });
+    expect(calls).toEqual([
+      { kind: 'update', args: ['acme', 'd1', 'w1', { rect, doc: validDoc() }] },
+    ]);
+    await widget.execute({ action: 'update', dashboardId: 'd1', widgetId: 'w1' }, ctx);
+    expect(calls[1]).toEqual({ kind: 'update', args: ['acme', 'd1', 'w1', {}] });
+  });
+
+  test('unknown action answers with the valid actions', async () => {
+    const { widget } = recordingWidgets();
+    await expect(widget.execute({ action: 'delete', dashboardId: 'd1' }, ctx)).rejects.toThrow(
+      'unknown dashboard_widget action: "delete"; valid actions: create, update',
+    );
+  });
+
+  test('missing per-action fields and create widgetId are rejected with next steps', async () => {
+    const { widget } = recordingWidgets();
+    await expect(widget.execute({ action: 'create', dashboardId: 'd1' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "create" requires rect and doc',
+    );
+    await expect(
+      widget.execute(
+        {
+          action: 'create',
+          dashboardId: 'd1',
+          widgetId: 'w1',
+          rect: { x: 0, y: 0, w: 96, h: 32 },
+          doc: validDoc(),
+        },
+        ctx,
+      ),
+    ).rejects.toThrow('does not accept widgetId');
+    await expect(widget.execute({ action: 'update', dashboardId: 'd1' }, ctx)).rejects.toThrow(
+      'dashboard_widget action "update" requires widgetId',
+    );
+  });
+
+  test('the old split create/update names are gone from the pack', () => {
+    const names = createWidgetTools({
+      dashboards: {} as DashboardsPackPort,
+      resolveScope: scope,
+    }).map((item) => item.name);
+    expect(names).toContain('dashboard_widget');
+    expect(names).not.toContain('dashboard_widgets_create');
+    expect(names).not.toContain('dashboard_widgets_update');
+    expect(names).toContain('dashboard_widgets_validate');
+    expect(names).toContain('dashboard_widgets_delete');
+    expect(names).toContain('dashboard_widgets_move');
+    expect(names).toContain('dashboard_widgets_test');
   });
 });
 

@@ -25,7 +25,7 @@ After the prompt, the host appends short XML-tagged notes before each model call
 | `budget` | Steps/tokens/time left, the policy (`ask` = the run pauses and can be extended; `error` = hard cap) and what to do (finish, wrap up, last step). |
 | `loop` | Identical-call streak warning; one more identical call can stop the run. |
 | `tools` | Deferred-tool summary: count of deferred tools not yet loaded, a per-source breakdown, and how to list/filter/load them with `load_tools`. It never enumerates names — the catalog lives behind the tool. |
-| `active-plan` | Current plan, item ids and the next pending task (from the plan tools). |
+| `active-plan` | Current plan, item ids and the next pending task (from the plan tool). |
 | `memory-pin` | Projected pinned rules, when pin memory is on and has data. |
 | `capabilities` | Tools withheld or unavailable in this run, with the reason. |
 | `hooks` | Context injected by agent hooks (e.g. session start). |
@@ -176,7 +176,7 @@ recipe: the `automations` skill.
 A spawned delegate is a one-shot worker with no interactive user. In one list:
 
 - **Can**: call the tools in its own `tools` allowlist, load its granted `skills`, use its own `mcpServers`, read and write inside the run root according to its gate map, and return a final text report. It inherits the parent's effective shared sources and levels; `sourceIds`/`sourceLevels` may only narrow them, and `workspace` changes the run root within the parent's readable access.
-- **Cannot**: `ask_user` directly or start its own interactive approval; a permission `ask` pauses the child and posts an approval card in the owning thread (approve resumes it, deny makes the call skip; no live owner run settles it with `delegated_ask`); `wait`, `map` and other interactive tools; shared-state writes (`plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`); the entire `agents` pack/group (nesting ban) — `agents_*`, `modes_*`, `mode_presets_*`, `tools_catalog` and `agent_change_*`, including `control:spawn` and `control:interrupt`; and file reads outside the run root without a pre-existing allow rule (a path ask goes through the owning thread; edits outside allowed roots are denied outright). `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
+- **Cannot**: `ask_user` directly or start its own interactive approval; a permission `ask` pauses the child and posts an approval card in the owning thread (approve resumes it, deny makes the call skip; no live owner run settles it with `delegated_ask`); `wait`, `map` and other interactive tools; shared-state writes (`plan` actions `save`/`item_update`/`delete`, `pin` actions `set`/`remove`); the entire `agents` pack/group (nesting ban) — `agents_*`, `modes_*`, `mode_presets_*`, `tools_catalog` and `agent_change_*`, including `control:spawn` and `control:interrupt`; and file reads outside the run root without a pre-existing allow rule (a path ask goes through the owning thread; edits outside allowed roots are denied outright). `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
 - A child's final message arrives in the parent thread as a settle report on the next parent run; it cannot ask questions back. The report carries `error`, `blocked`, `caps`, `effects`, `toolUse`, `budget` (`kind`, `limit`, `used`, whether a closing report was composed), `usage` (`steps`, `tokens`) and the closing report when present — read them, not only `output`. `agents_status` additionally returns `quota`.
 
 ## Errors you will see
@@ -191,4 +191,4 @@ Five causes, in rough order of frequency:
 2. The operation gate is `deny` in the effective permission map (agent definition, mode preset, or per-call grant).
 3. The gate is `ask` and the run is a sandboxed subagent — the answer is `denied in subagent context`, since there is no interactive user. (`map` workers are text-only and cannot call tools at all.)
 4. The gate is `ask`, the owner declined, or a `PermissionRequest` hook blocked it.
-5. The tool writes shared state (`plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`) from a child, which is always refused.
+5. The tool writes shared state (`plan` actions `save`/`item_update`/`delete`, `pin` actions `set`/`remove`) from a child, which is always refused.

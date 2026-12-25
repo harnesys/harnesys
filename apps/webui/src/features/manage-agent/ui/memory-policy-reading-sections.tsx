@@ -144,7 +144,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
           id="agent-memory-search-min-score"
           name="searchMinScore"
           label="Search min score"
-          description="Minimum cosine similarity for memory_search. 0 disables the threshold."
+          description="Minimum cosine similarity for memory_read action 'search'. 0 disables the threshold."
           value={policyNumber(policy, 'searchMinScore')}
           fallback={DEFAULT_MEMORY_POLICY.searchMinScore}
           step={0.05}
@@ -166,7 +166,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
           id="agent-memory-search-default-k"
           name="searchDefaultK"
           label="Search default K"
-          description="Max results for memory_search when k is omitted. Default 10."
+          description="Max results for memory_read action 'search' when k is omitted. Default 10."
           value={policyNumber(policy, 'searchDefaultK')}
           fallback={DEFAULT_MEMORY_POLICY.searchDefaultK}
           disabled={disabled}
@@ -176,7 +176,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
           id="agent-memory-search-lexical-weight"
           name="searchLexicalWeight"
           label="Search lexical weight"
-          description="Weight of lexical match in memory_search ranking. Default 1.5."
+          description="Weight of lexical match in memory_read action 'search' ranking. Default 1.5."
           value={policyNumber(policy, 'searchLexicalWeight')}
           fallback={DEFAULT_MEMORY_POLICY.searchLexicalWeight}
           step={0.05}
@@ -187,7 +187,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
           id="agent-memory-search-relevance-weight"
           name="searchRelevanceWeight"
           label="Search relevance weight"
-          description="Weight of importance, age and access in memory_search ranking. Default 0.01."
+          description="Weight of importance, age and access in memory_read action 'search' ranking. Default 0.01."
           value={policyNumber(policy, 'searchRelevanceWeight')}
           fallback={DEFAULT_MEMORY_POLICY.searchRelevanceWeight}
           step={0.005}
@@ -198,7 +198,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
       <SwitchRow
         id="agent-memory-search-empty-hint"
         label="Empty search hint"
-        description="Add a short hint when memory_search finds nothing."
+        description="Add a short hint when memory_read action 'search' finds nothing."
         checked={policyBool(policy, 'searchEmptyHint', DEFAULT_MEMORY_POLICY.searchEmptyHint)}
         disabled={disabled}
         onCheckedChange={(next) => patch({ searchEmptyHint: next })}
@@ -206,7 +206,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
       <SwitchRow
         id="agent-memory-touch-on-search"
         label="Count search hits as accessed"
-        description="Increment access count for memories returned by memory_search."
+        description="Increment access count for memories returned by memory_read action 'search'."
         checked={policyBool(
           policy,
           'accessTouchOnSearch',
@@ -218,7 +218,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
       <SwitchRow
         id="agent-memory-touch-on-get"
         label="Count reads as accessed"
-        description="Increment access count when memory_get reads a fact."
+        description="Increment access count when memory_read action 'get' reads a fact."
         checked={policyBool(policy, 'accessTouchOnGet', DEFAULT_MEMORY_POLICY.accessTouchOnGet)}
         disabled={disabled}
         onCheckedChange={(next) => patch({ accessTouchOnGet: next })}

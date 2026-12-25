@@ -122,60 +122,85 @@ export const NOTIFY_FIELD_SCHEMAS = {
   recipient: RECIPIENT_FIELD_SCHEMA,
 };
 
+const CREATE_INPUT_PROPERTIES: Record<string, JsonSchema> = {
+  addonId: {
+    type: 'string',
+    minLength: 1,
+    description:
+      'Add-on providing the kind (automation_kind_list); omit together with kind for a platform event subscription',
+  },
+  kind: {
+    type: 'string',
+    minLength: 1,
+    description: 'Trigger kind of the add-on (automation_kind_list)',
+  },
+  label: { type: 'string', minLength: 1 },
+  targetKind: TARGET_KIND_SCHEMA,
+  config: {
+    type: 'object',
+    description:
+      'Kind config validated against its configFields (automation_kind_list); for a platform subscription { events, filters? } with names from automation_events',
+  },
+  instructions: { type: 'string' },
+  threadId: {
+    type: 'string',
+    description:
+      'Wakes this thread; required for targetKind "existing" (threads_list shows ids) and rejected by current/new/script/notify',
+  },
+  agentId: {
+    type: 'string',
+    description:
+      'Agent that runs fires; defaults to you. This is the agent id from agents_list, not the actorId that issue/board tools take. With "new" the host creates its dedicated thread; with "existing" it must already be a member of threadId; rejected by current/script/notify',
+  },
+  modeId: {
+    type: 'string',
+    description: 'Optional agent mode preset id (modes_list); pins the mode every fire runs with',
+  },
+  workspace: WORKSPACE_SCHEMA,
+  scripts: SCRIPTS_SCHEMA,
+  enabled: { type: 'boolean' },
+  once: {
+    type: 'boolean',
+    description:
+      'One-shot: after the first accepted fire the instance archives itself (enabled=false, archivedAt set) instead of firing again; suppressed fires (dedup, limits, disabled) do not consume it. Restore it with automation_unarchive and set once=false to make it recurring.',
+  },
+  clientKey: {
+    type: 'string',
+    minLength: 1,
+    maxLength: 128,
+    description:
+      'Retry-safe idempotency key: repeating the create with the same key returns the stored instance (deduplicated: true) instead of a second one, including its dedicated thread',
+  },
+  ...NOTIFY_FIELD_SCHEMAS,
+  ...WORKFLOW_FIELD_SCHEMAS,
+};
+
 export const CREATE_INPUT_SCHEMA: JsonSchema = {
   type: 'object',
-  properties: {
-    addonId: {
-      type: 'string',
-      minLength: 1,
-      description:
-        'Add-on providing the kind (automation_kind_list); omit together with kind for a platform event subscription',
-    },
-    kind: {
-      type: 'string',
-      minLength: 1,
-      description: 'Trigger kind of the add-on (automation_kind_list)',
-    },
-    label: { type: 'string', minLength: 1 },
-    targetKind: TARGET_KIND_SCHEMA,
-    config: {
-      type: 'object',
-      description:
-        'Kind config validated against its configFields (automation_kind_list); for a platform subscription { events, filters? } with names from automation_events',
-    },
-    instructions: { type: 'string' },
-    threadId: {
-      type: 'string',
-      description:
-        'Wakes this thread; required for targetKind "existing" (threads_list shows ids) and rejected by current/new/script/notify',
-    },
-    agentId: {
-      type: 'string',
-      description:
-        'Agent that runs fires; defaults to you. This is the agent id from agents_list, not the actorId that issue/board tools take. With "new" the host creates its dedicated thread; with "existing" it must already be a member of threadId; rejected by current/script/notify',
-    },
-    modeId: {
-      type: 'string',
-      description: 'Optional agent mode preset id (modes_list); pins the mode every fire runs with',
-    },
-    workspace: WORKSPACE_SCHEMA,
-    scripts: SCRIPTS_SCHEMA,
-    enabled: { type: 'boolean' },
-    once: {
-      type: 'boolean',
-      description:
-        'One-shot: after the first accepted fire the instance archives itself (enabled=false, archivedAt set) instead of firing again; suppressed fires (dedup, limits, disabled) do not consume it. Restore it with automation_unarchive and set once=false to make it recurring.',
-    },
-    clientKey: {
-      type: 'string',
-      minLength: 1,
-      maxLength: 128,
-      description:
-        'Retry-safe idempotency key: repeating the create with the same key returns the stored instance (deduplicated: true) instead of a second one, including its dedicated thread',
-    },
-    ...NOTIFY_FIELD_SCHEMAS,
-    ...WORKFLOW_FIELD_SCHEMAS,
-  },
+  properties: CREATE_INPUT_PROPERTIES,
   required: ['label', 'targetKind'],
+  additionalProperties: false,
+};
+
+export const CREATE_TOOL_INPUT_SCHEMA: JsonSchema = {
+  type: 'object',
+  description:
+    'Pass either one create input at top level (label and targetKind required), or items: [...] for a batch. Do not mix items with top-level create fields.',
+  properties: {
+    ...CREATE_INPUT_PROPERTIES,
+    items: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 20,
+      description:
+        'Batch mode: 1-20 create inputs. Each item is an object with the same fields as the single top-level create input (label and targetKind required; unknown fields rejected). Mutually exclusive with top-level create fields. Items are created independently: a rejected item returns ok:false and does not roll back the others; returns { created, deduplicated, items }. Give every item a clientKey when the batch may be retried.',
+      items: {
+        type: 'object',
+        description:
+          'One automation_create input with the same fields as the top-level create input (required: label, targetKind).',
+      },
+    },
+  },
+  minProperties: 1,
   additionalProperties: false,
 };

@@ -140,10 +140,18 @@ export interface ToolDefinition {
   description: string;
   group?: string;
   operations?: string[];
+  /**
+   * Per-call operation override for action-merged tools. Static `operations` stays the union of
+   * every operation the tool can request so permission maps and catalogs see the full surface;
+   * when present, permission checks use this resolver and the tool is not hidden statically.
+   */
+  operationsFor?: (input: unknown) => string[] | undefined;
   input: JsonSchema;
   outputSchema?: JsonSchema;
   execute: ToolExecute;
   sideEffect?: SideEffect;
+  /** Per-call side-effect override for action-merged tools; static `sideEffect` is the maximum. */
+  sideEffectFor?: (input: unknown) => SideEffect;
   interactive?: boolean;
   exposure?: ToolExposure;
   source?: string;
@@ -151,6 +159,12 @@ export interface ToolDefinition {
   gate?: ToolGate;
   /** Prompt guidance sections injected only while this tool is visible in the model call. */
   guidance?: readonly PromptGuidanceId[];
+}
+export function toolOperationsFor(def: ToolDefinition, input: unknown): string[] | undefined {
+  return def.operationsFor?.(input) ?? def.operations;
+}
+export function toolSideEffectFor(def: ToolDefinition, input: unknown): SideEffect | undefined {
+  return def.sideEffectFor?.(input) ?? def.sideEffect;
 }
 export interface ToolCatalogEntry {
   name: string;
@@ -184,10 +198,12 @@ export function tool(
     description: string;
     group?: string;
     operations?: string[];
+    operationsFor?: (input: unknown) => string[] | undefined;
     input: JsonSchema;
     outputSchema?: JsonSchema;
     execute: ToolExecute;
     sideEffect?: SideEffect;
+    sideEffectFor?: (input: unknown) => SideEffect;
     interactive?: boolean;
     exposure?: ToolExposure;
     revealsTools?: boolean;
@@ -206,10 +222,12 @@ export function tool(
     description: spec.description,
     group: spec.group,
     operations: spec.operations,
+    ...(spec.operationsFor === undefined ? {} : { operationsFor: spec.operationsFor }),
     input: strictRootObject(spec.input),
     ...(spec.outputSchema === undefined ? {} : { outputSchema: spec.outputSchema }),
     execute: spec.execute,
     sideEffect: spec.sideEffect,
+    ...(spec.sideEffectFor === undefined ? {} : { sideEffectFor: spec.sideEffectFor }),
     interactive: spec.interactive,
     exposure: spec.exposure,
     revealsTools: spec.revealsTools,

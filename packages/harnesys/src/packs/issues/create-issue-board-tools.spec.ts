@@ -195,21 +195,19 @@ describe('board status cap override schema', () => {
   const statusTools = () =>
     createBoardStatusTools({ issues: {} as never, resolveScope: () => scope });
 
-  test('board_status_add and board_status_update accept a nullable maxRunsPerStatus override', () => {
-    for (const name of ['board_status_add', 'board_status_update'] as const) {
-      const field = (
-        toolOf(statusTools(), name).input as {
-          properties: {
-            maxRunsPerStatus?: {
-              oneOf: Array<{ type: string; minimum?: number }>;
-            };
+  test('board_status accepts a nullable maxRunsPerStatus override', () => {
+    const field = (
+      toolOf(statusTools(), 'board_status').input as {
+        properties: {
+          maxRunsPerStatus?: {
+            oneOf: Array<{ type: string; minimum?: number }>;
           };
-        }
-      ).properties.maxRunsPerStatus;
-      expect(field).toBeDefined();
-      expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
-      expect(field?.oneOf).toContainEqual({ type: 'null' });
-    }
+        };
+      }
+    ).properties.maxRunsPerStatus;
+    expect(field).toBeDefined();
+    expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
+    expect(field?.oneOf).toContainEqual({ type: 'null' });
   });
 });
 
@@ -270,12 +268,10 @@ describe('board concurrency limit schema', () => {
     }
   });
 
-  test('board_status_add and board_status_update expose a nullable column concurrency limit', () => {
-    for (const name of ['board_status_add', 'board_status_update'] as const) {
-      const field = concurrencyField(name, statusTools());
-      expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
-      expect(field?.oneOf).toContainEqual({ type: 'null' });
-      expect(field?.description).toContain('capacity');
-    }
+  test('board_status exposes a nullable column concurrency limit', () => {
+    const field = concurrencyField('board_status', statusTools());
+    expect(field?.oneOf).toContainEqual({ type: 'integer', minimum: 1 });
+    expect(field?.oneOf).toContainEqual({ type: 'null' });
+    expect(field?.description).toContain('capacity');
   });
 });

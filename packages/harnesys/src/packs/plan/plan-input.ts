@@ -1,0 +1,166 @@
+import type { JsonSchema } from '../../domain/json-schema.ts';
+import {
+  PLAN_ITEM_STATUSES,
+  type PlanItemStatus,
+  SUBAGENT_ROLES,
+  type SubagentRole,
+} from '../../domain/plan.ts';
+export const PLAN_ACTIONS = ['save', 'get', 'delete', 'item_update'] as const;
+export type PlanAction = (typeof PLAN_ACTIONS)[number];
+export interface PlanBodyItem {
+  title: string;
+  description: string;
+  subagentRole?: SubagentRole;
+}
+export interface PlanItemUpdateEntry {
+  itemId: string;
+  status: PlanItemStatus;
+  resultNote?: string;
+}
+export interface PlanToolInput {
+  action?: unknown;
+  overview?: unknown;
+  items?: unknown;
+  itemId?: unknown;
+  status?: unknown;
+  resultNote?: unknown;
+}
+export interface PlanBodyInput {
+  overview: string;
+  items: PlanBodyItem[];
+}
+const PLAN_ITEM_UPDATE_PROPERTIES = {
+  itemId: {
+    type: 'string',
+    description:
+      'Plan item id, unique id prefix (8+ chars), or order number from plan with action "get"; bare — no id: prefix, quotes or trailing punctuation.',
+  },
+  status: {
+    type: 'string',
+    enum: [...PLAN_ITEM_STATUSES],
+    description: 'New status of the plan item',
+  },
+  resultNote: {
+    type: 'string',
+    description:
+      'Brief note on what was accomplished or why it failed; omitted keeps the previous note.',
+  },
+};
+const PLAN_ITEM_PROPERTIES = {
+  title: { type: 'string', description: 'save: concise actionable title of the task' },
+  description: {
+    type: 'string',
+    description: 'save: detailed technical requirements, files to touch, and verification criteria',
+  },
+  subagentRole: {
+    type: 'string',
+    enum: [...SUBAGENT_ROLES],
+    description: 'save: optional recommended subagent role',
+  },
+  ...PLAN_ITEM_UPDATE_PROPERTIES,
+};
+export const PLAN_INPUT_SCHEMA = {
+  type: 'object',
+  properties: {
+    action: {
+      type: 'string',
+      enum: [...PLAN_ACTIONS],
+      description:
+        'save = create or overwrite the plan (needs overview and items); get = read the current plan and item statuses; delete = delete the plan; item_update = update item statuses (needs itemId/status or items batch).',
+    },
+    overview: {
+      type: 'string',
+      description: 'save only. Architecture overview and main goal of this plan.',
+    },
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: PLAN_ITEM_PROPERTIES,
+      },
+      description:
+        'save: ordered tasks [{title, description, subagentRole?}] (at least one). item_update: batch form [{itemId, status, resultNote?}] applied in order and written once; reports {updated, failed, planStatus}, and a failed entry keeps its old status.',
+    },
+    itemId: {
+      ...PLAN_ITEM_UPDATE_PROPERTIES.itemId,
+      description: `item_update single form. ${PLAN_ITEM_UPDATE_PROPERTIES.itemId.description}`,
+    },
+    status: {
+      ...PLAN_ITEM_UPDATE_PROPERTIES.status,
+      description: 'item_update single form. New status of the plan item.',
+    },
+    resultNote: {
+      ...PLAN_ITEM_UPDATE_PROPERTIES.resultNote,
+      description: `item_update. ${PLAN_ITEM_UPDATE_PROPERTIES.resultNote.description}`,
+    },
+  },
+  required: ['action'],
+} as JsonSchema;
+export function actionOf(raw: unknown): unknown {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return undefined;
+  }
+  return (raw as { action?: unknown }).action;
+}
+export function hasAction(value: unknown): value is PlanAction {
+  return typeof value === 'string' && (PLAN_ACTIONS as readonly unknown[]).includes(value);
+}
+export function invalidActionError(action: unknown): string {
+  const shown = JSON.stringify(action) ?? String(action);
+  return `unknown action: ${shown}; valid actions: ${PLAN_ACTIONS.join(', ')}. Use action "save" with overview and items to write the plan, "get" to read it, "delete" to remove it, or "item_update" with itemId/status or an items batch to update task statuses.`;
+}
+export function planSideEffect(input: unknown): 'read' | 'write' {
+  return actionOf(input) === 'get' ? 'read' : 'write';
+}
+function planBodyItem(raw: unknown, index: number): PlanBodyItem {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    throw new Error(
+      `plan action "save" items[${index}] must be an object with title and description`,
+    );
+  }
+  const entry = raw as Record<string, unknown>;
+  if (typeof entry.title !== 'string' || typeof entry.description !== 'string') {
+    throw new Error(
+      `plan action "save" items[${index}] requires title and description (strings); call plan with action "save" and the ordered task list.`,
+    );
+  }
+  if (
+    entry.subagentRole !== undefined &&
+    !(SUBAGENT_ROLES as readonly unknown[]).includes(entry.subagentRole)
+  ) {
+    throw new Error(
+      `Unknown subagentRole ${JSON.stringify(entry.subagentRole)} at items[${index}]. Valid roles: ${SUBAGENT_ROLES.join(', ')}.`,
+    );
+  }
+  return {
+    title: entry.title,
+    description: entry.description,
+    ...(entry.subagentRole !== undefined
+      ? { subagentRole: entry.subagentRole as SubagentRole }
+      : {}),
+  };
+}
+export function planBodyInput(input: PlanToolInput): PlanBodyInput {
+  if (typeof input.overview !== 'string') {
+    throw new Error(
+      'plan action "save" requires overview (string); call plan with action "save" and overview + items.',
+    );
+  }
+  if (!Array.isArray(input.items) || input.items.length === 0) {
+    throw new Error(
+      'plan action "save" requires items (a non-empty array of {title, description, subagentRole?}); call plan with action "save" and overview + items.',
+    );
+  }
+  return {
+    overview: input.overview,
+    items: input.items.map((item, index) => planBodyItem(item, index)),
+  };
+}
+export function itemUpdateEntries(items: unknown): readonly unknown[] {
+  if (!Array.isArray(items)) {
+    throw new Error(
+      'plan action "item_update" requires items to be an array of {itemId, status, resultNote?} entries',
+    );
+  }
+  return items;
+}

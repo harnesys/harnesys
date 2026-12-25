@@ -29,7 +29,7 @@ describe('eval trace projection', () => {
       frame(1, {
         type: 'tool.started',
         toolCallId: 'call-1',
-        name: 'memory_search',
+        name: 'memory_read',
         input: { query: 'deploy rules', k: 3 },
       }),
       frame(2, {
@@ -39,7 +39,7 @@ describe('eval trace projection', () => {
       frame(3, {
         type: 'tool.completed',
         toolCallId: 'call-1',
-        name: 'memory_search',
+        name: 'memory_read',
         ok: true,
         output: { matches: [{ key: 'deploy', text: 'use staging first' }] },
       }),
@@ -47,7 +47,7 @@ describe('eval trace projection', () => {
         type: 'tool.started',
         toolCallId: 'call-2',
         name: 'memory_write',
-        input: { scope: 'long', text: 'secret '.repeat(300) },
+        input: { action: 'write', scope: 'long', text: 'secret '.repeat(300) },
       }),
       frame(5, {
         type: 'tool.completed',
@@ -60,7 +60,7 @@ describe('eval trace projection', () => {
     expect(projection.toolCalls).toHaveLength(2);
     expect(projection.toolCalls[0]).toEqual({
       toolCallId: 'call-1',
-      name: 'memory_search',
+      name: 'memory_read',
       startedSeq: 1,
       completedSeq: 3,
       at: '2026-12-24T10:00:01.000Z',

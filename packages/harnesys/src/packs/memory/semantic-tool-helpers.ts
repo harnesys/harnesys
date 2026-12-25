@@ -133,7 +133,7 @@ export function duplicateErrorOf(duplicates: DuplicateCandidate[]): Error {
     .join('; ');
   const ids = duplicates.map((candidate) => candidate.id).join(', ');
   return new Error(
-    `near-duplicate memory found: ${candidates}. Call memory_write with supersedes: [${ids}], or use memory_update / memory_merge.`,
+    `near-duplicate memory found: ${candidates}. Call memory_write action "write" with supersedes: [${ids}], or use memory_write action "update" / action "merge".`,
   );
 }
 

@@ -16,10 +16,11 @@ type ToolCaptionKind = 'terminal' | 'file' | 'search' | 'globe' | 'pencil' | 'qu
 
 const CAPTION_SPECS: Record<string, CaptionSpec> = {
   shell: { kind: 'terminal', title: 'Shell', fields: ['command'] },
-  terminal_spawn: { kind: 'terminal', title: 'Spawn Terminal', fields: ['name', 'command'] },
-  terminal_read: { kind: 'terminal', title: 'Read Terminal', fields: ['session'] },
-  terminal_write: { kind: 'terminal', title: 'Write Terminal', fields: ['session'] },
-  terminal_kill: { kind: 'terminal', title: 'Kill Terminal', fields: ['session'] },
+  terminal: {
+    kind: 'terminal',
+    title: 'Terminal',
+    fields: ['action', 'session', 'name', 'command'],
+  },
   port_forward: { kind: 'terminal', title: 'Port Forward', fields: ['mode', 'spec'] },
   remote_copy: { kind: 'terminal', title: 'Remote Copy', fields: ['direction', 'local_path'] },
   read_file: { kind: 'file', title: 'Read File', fields: ['path'], transform: 'basename' },
@@ -39,54 +40,60 @@ const CAPTION_SPECS: Record<string, CaptionSpec> = {
   threads_history: { kind: 'search', title: 'Thread History', fields: ['threadId', 'beforeSeq'] },
   threads_search: { kind: 'search', title: 'Thread Search', fields: ['query'] },
   threads_tail: { kind: 'search', title: 'Thread Journal', fields: ['threadId'] },
-  plan_save: { kind: 'pencil', title: 'Plan', fields: ['overview'] },
-  plan_item_update: {
+  plan: {
     kind: 'pencil',
-    title: 'Plan Item',
-    fields: ['itemId', 'status'],
+    title: 'Plan',
+    fields: ['overview', 'itemId', 'status'],
     batch: { field: 'items', unit: 'item' },
   },
-  plan_get: { kind: 'search', title: 'Plan' },
+  memory_read: { kind: 'search', title: 'Memory Read', fields: ['query', 'key', 'id'] },
   memory_write: {
+    kind: 'pencil',
+    title: 'Memory Write',
+    fields: ['text', 'id', 'key'],
+    batch: { field: 'facts', unit: 'fact' },
+  },
+  'memory_read:search': { kind: 'search', title: 'Memory Search', fields: ['query'] },
+  'memory_read:get': { kind: 'search', title: 'Memory Read', fields: ['key', 'id'] },
+  'memory_read:list': { kind: 'search', title: 'Memory List' },
+  'memory_write:write': {
     kind: 'pencil',
     title: 'Memory Write',
     fields: ['text'],
     batch: { field: 'facts', unit: 'fact' },
   },
-  memory_list: { kind: 'search', title: 'Memory List' },
-  memory_search: { kind: 'search', title: 'Memory Search', fields: ['query'] },
-  memory_get: { kind: 'search', title: 'Memory Read', fields: ['key', 'id'] },
-  memory_update: {
+  'memory_write:update': {
     kind: 'pencil',
     title: 'Memory Update',
     fields: ['id', 'key'],
     batch: { field: 'updates', unit: 'update' },
   },
-  memory_merge: {
+  'memory_write:merge': {
     kind: 'pencil',
     title: 'Memory Merge',
     fields: ['key'],
     batch: { field: 'ids', unit: 'id' },
   },
-  memory_delete: {
+  'memory_write:delete': {
     kind: 'pencil',
     title: 'Memory Delete',
     fields: ['id', 'key'],
     batch: { field: 'ids', unit: 'id' },
   },
-  pin_set: {
+  pin: { kind: 'pencil', title: 'Pin', fields: ['key'], batch: { field: 'pins', unit: 'pin' } },
+  'pin:set': {
     kind: 'pencil',
     title: 'Pin Set',
     fields: ['key'],
     batch: { field: 'pins', unit: 'pin' },
   },
-  pin_remove: {
+  'pin:remove': {
     kind: 'pencil',
     title: 'Pin Remove',
     fields: ['key'],
     batch: { field: 'keys', unit: 'key' },
   },
-  pin_list: { kind: 'search', title: 'Pin List' },
+  'pin:list': { kind: 'search', title: 'Pin List' },
 };
 
 export function toolCaption(
@@ -103,11 +110,26 @@ export function toolCaption(
   if (name === 'map') {
     return mapCaption(inputStr, outputStr);
   }
-  const spec = CAPTION_SPECS[name];
+  const action = actionOf(inputStr);
+  const spec =
+    (action === undefined ? undefined : CAPTION_SPECS[`${name}:${action}`]) ?? CAPTION_SPECS[name];
   if (!spec) {
     return { kind: 'file', title: humanizeToolName(name), hint: firstLine(inputStr, outputStr) };
   }
   return { kind: spec.kind, title: spec.title, hint: captionHint(spec, inputStr, outputStr) };
+}
+
+function actionOf(inputStr: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(inputStr);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return undefined;
+    }
+    const action = (parsed as Record<string, unknown>).action;
+    return typeof action === 'string' ? action : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function mapCaption(inputStr: string, outputStr: string): ToolCaption {

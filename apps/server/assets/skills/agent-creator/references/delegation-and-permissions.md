@@ -21,7 +21,7 @@ A child run is sandboxed. What it can do: use its own `tools` allowlist, its `sk
 
 - `ask_user` and interactive approvals: a child cannot ask you directly. A permission `ask` pauses it and posts an approval card in the owning thread; a decision resumes it, and deny makes that call skip.
 - `wait`, `map`, and other interactive tools; a child cannot park itself or fan out.
-- Shared-state writes: `plan_save`, `plan_item_update`, `plan_delete`, `pin_set`, `pin_remove`.
+- Shared-state writes: `plan` actions `save`, `item_update`, `delete`; `pin` actions `set`, `remove`.
 - The entire `agents` pack/group (nesting ban): `agents_*`, `modes_*`, `mode_presets_*`, `tools_catalog`, `agent_change_*`; a child never spawns or manages modes/agents. The parent reads the roster and the child's `toolUse` through `agents_list` / `agents_status`.
 - `control:spawn` / `control:interrupt` in its graph, and `agents_handoff`.
 - File reads outside the run root without a pre-existing allow rule ask through the owning thread; edits outside allowed roots are denied outright.
@@ -57,7 +57,7 @@ Consequences:
 | Error | Cause | Fix |
 |---|---|---|
 | `delegated_ask` | A permission ask had no live approval channel | Grant `permissions` in the spawn call or retry from a locally executed run |
-| `denied in subagent context: X writes state shared...` | Child called a parent-only tool | Parent runs `plan_save` / `pin_set` / etc. itself; child returns data |
+| `denied in subagent context: X writes state shared...` | Child called a parent-only tool | Parent runs `plan` (action `save`/`item_update`/`delete`) / `pin` action `set` / etc. itself; child returns data |
 | `tool "X" is forbidden for subagents (nesting ban)` | A delegate lists any tool from the `agents` pack/group | Drop it; delegates never spawn, manage agents/modes or read the agent catalog |
 | `tools is required: list the exact tool names...` | Create call omitted `tools` | Call `tools_catalog`, then pass 2-5 exact names |
 | `unknown tool "X": it is not provided by any wired tool source...` | Typo or a tool not deployed | Call `tools_catalog` for exact names; use the nearest match it suggests |

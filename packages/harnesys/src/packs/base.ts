@@ -179,29 +179,9 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
           'Preview how a shell command will be gated for this agent without running it: parsed segments, nested payloads, matched pattern and reason.',
       },
       {
-        name: 'terminal_spawn',
+        name: 'terminal',
         description:
-          'Start a named terminal session (PTY or pipes, host/ssh/container) kept across calls and shared in the user sidebar.',
-      },
-      {
-        name: 'terminal_write',
-        description:
-          'Write raw data to a terminal session or job stdin; 0x03 = Ctrl+C, 0x04 = EOF.',
-      },
-      {
-        name: 'terminal_read',
-        description:
-          'Read output of a terminal session or job in this org (non-destructive, since/until paging; new output resets the poll guard).',
-      },
-      {
-        name: 'terminal_kill',
-        description:
-          'Kill a terminal session or background job; also the user shell if user-opened.',
-      },
-      {
-        name: 'terminal_list',
-        description:
-          'List sessions and background jobs of this org, including user-opened ones; repeated unchanged listings are rate-limited.',
+          'Manage terminal sessions and background jobs by action: spawn (PTY or pipes, host/ssh/container, sticky reuse), write stdin (0x03 = Ctrl+C, 0x04 = EOF), read output (non-destructive, since/until paging, poll-guarded), kill (also the user shell if user-opened), list org sessions and user-opened jobs.',
       },
       {
         name: 'hosts_list',

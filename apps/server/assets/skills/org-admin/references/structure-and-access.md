@@ -2,11 +2,11 @@
 
 Reference for `org-admin` structure, reporting, ownership, board-unit and member-access tools. Load when creating/updating/deleting units, appointing leads or deputies, moving primary units, setting agent owners or board owning units, or changing member roles/offboarding.
 
-All ids come from `org_directory`, `org_unit_get`, `org_member_list`, `issue_board_list` or the parent record's read-back.
+All ids come from `org_directory` (`action:"directory"` or `action:"unit"`), `org_member_list`, `issue_board_list` or the parent record's read-back.
 
 | Tool | Inputs (required first) | Read-back, confirmation and errors |
 |---|---|---|
-| `org_unit_create` | `name`; optional `kind`, `description`, `parentId`, `leadActorId` | Returns the created unit. `leadActorId` also creates the lead membership. A duplicate name or a cycle/depth violation is refused; re-read with `org_unit_get`. |
+| `org_unit_create` | `name`; optional `kind`, `description`, `parentId`, `leadActorId` | Returns the created unit. `leadActorId` also creates the lead membership. A duplicate name or a cycle/depth violation is refused; re-read with `org_directory` (`action:"unit"`). |
 | `org_unit_update` | `departmentId`; optional `name`, `kind`, `description`, `parentId`, `leadActorId` | Returns the updated unit. `leadActorId: null` clears the lead; a new lead demotes the previous one. A cycle or depth error names the rejected parent. |
 | `org_unit_delete` | `departmentId`, `confirm=true` | Destructive and irreversible. Refused while the unit has children; a leaf delete also removes its memberships and unit-scoped escalation policies and clears board owning units. Read the unit and its chain before confirming. |
 | `org_unit_member_add` | `departmentId`, `actorId`; optional `role` (`lead`/`deputy`/`member`, default `member`), `isPrimary` | Returns the unit. A new lead demotes the existing lead; `isPrimary` clears the actor's previous primary unit. Departed/inactive actors are refused. |

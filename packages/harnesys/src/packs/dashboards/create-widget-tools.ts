@@ -18,12 +18,12 @@ interface WidgetIdInput extends DashboardIdInput {
   widgetId: string;
 }
 
-interface WidgetCreateInput extends DashboardIdInput {
-  rect: WidgetRect;
-  doc: Record<string, unknown>;
-}
+const WIDGET_ACTIONS = ['create', 'update'] as const;
+type WidgetAction = (typeof WIDGET_ACTIONS)[number];
 
-interface WidgetUpdateInput extends WidgetIdInput {
+interface WidgetToolInput extends DashboardIdInput {
+  action: WidgetAction;
+  widgetId?: string;
   rect?: WidgetRect;
   doc?: Record<string, unknown>;
 }
@@ -36,54 +36,82 @@ interface WidgetValidateInput {
   doc: Record<string, unknown>;
 }
 
+function parseWidgetToolInput(raw: unknown): WidgetToolInput {
+  const input = (raw ?? {}) as Partial<WidgetToolInput> & { action?: unknown };
+  const action = input.action;
+  if (typeof action !== 'string' || !(WIDGET_ACTIONS as readonly string[]).includes(action)) {
+    throw new Error(
+      `unknown dashboard_widget action: ${JSON.stringify(action)}; valid actions: ${WIDGET_ACTIONS.join(', ')}`,
+    );
+  }
+  return { ...input, action: action as WidgetAction, dashboardId: input.dashboardId as string };
+}
+
+function createInputOf(input: WidgetToolInput): {
+  rect: WidgetRect;
+  doc: Record<string, unknown>;
+} {
+  const missing = (['rect', 'doc'] as const).filter((key) => input[key] === undefined);
+  if (missing.length > 0) {
+    throw new Error(
+      `dashboard_widget action "create" requires ${missing.join(' and ')} (missing: ${missing.join(', ')}); pass dashboardId, rect and doc, or validate the doc first with dashboard_widgets_validate`,
+    );
+  }
+  if (input.widgetId !== undefined) {
+    throw new Error(
+      'dashboard_widget action "create" does not accept widgetId; omit it, or use action "update" with widgetId to edit an existing widget',
+    );
+  }
+  return { rect: input.rect as WidgetRect, doc: input.doc as Record<string, unknown> };
+}
+
 export function createWidgetTools(deps: WidgetToolsDeps): ToolDefinition[] {
   return [
-    tool('dashboard_widgets_create', {
+    tool('dashboard_widget', {
       group: 'dashboards',
       description:
-        'Create a widget on a dashboard: pixel rect plus a WidgetDoc (schemaVersion 1). Load the widget-creator skill (load_skill widget-creator) before composing one, and run dashboard_widgets_validate on the doc first. ' +
+        'Create or update a widget on a dashboard. action "create" takes { action, dashboardId, rect, doc } and creates the widget as DRAFT (status draft) for human approval in the dashboard UI. action "update" takes { action, dashboardId, widgetId, rect?, doc? } and changes its rect and/or doc (title, items, sources, transform, state, derived); a doc change to an agent-created widget sends it back to draft for human approval, while rect-only edits and human-authored widgets keep their current status. ' +
+        'Load the widget-creator skill (load_skill widget-creator) before composing one, and run dashboard_widgets_validate on the doc first. ' +
         'Sources: orgApi with a path starting /orgs/<orgId>, or external with url/headers/secretRefs where header values reference vault entries as {{vault:name}} — never inline secrets; optional transform JS. Item `props` hold static data, `bindings` carry data in, `on` carries events out. The canvas is a free pixel grid with an 8 px step. ' +
         'IMPORTANT: created widgets land as DRAFT (status draft) and need human approval in the dashboard UI before activation; tell the user to review and approve. Validate external sources first with dashboard_widgets_test.',
       input: {
         type: 'object',
         properties: {
+          action: {
+            type: 'string',
+            enum: [...WIDGET_ACTIONS],
+            description:
+              'create adds a new widget (requires dashboardId, rect and doc); update edits an existing widget (requires dashboardId and widgetId, plus rect and/or doc).',
+          },
           dashboardId: { type: 'string' },
+          widgetId: {
+            type: 'string',
+            description:
+              'Existing widget id from dashboard action "get"; required for action "update".',
+          },
           rect: RECT_SCHEMA,
           doc: DOC_SCHEMA,
         },
-        required: ['dashboardId', 'rect', 'doc'],
+        required: ['action', 'dashboardId'],
         additionalProperties: false,
       },
       sideEffect: 'write',
       execute: async (raw) => {
         const scope = deps.resolveScope();
-        const input = raw as WidgetCreateInput;
-        return await deps.dashboards.createWidget(scope.orgId, input.dashboardId, {
-          rect: input.rect,
-          doc: input.doc as never,
-          draft: true,
-        });
-      },
-    }),
-    tool('dashboard_widgets_update', {
-      group: 'dashboards',
-      description:
-        'Update a widget: change its rect and/or its doc (title, items, sources, transform, state, derived). Load the widget-creator skill first and run dashboard_widgets_validate on the new doc. A doc change to an agent-created widget sends it back to draft for human approval; rect-only edits and human-authored widgets keep their current status.',
-      input: {
-        type: 'object',
-        properties: {
-          dashboardId: { type: 'string' },
-          widgetId: { type: 'string' },
-          rect: RECT_SCHEMA,
-          doc: DOC_SCHEMA,
-        },
-        required: ['dashboardId', 'widgetId'],
-        additionalProperties: false,
-      },
-      sideEffect: 'write',
-      execute: async (raw) => {
-        const scope = deps.resolveScope();
-        const input = raw as WidgetUpdateInput;
+        const input = parseWidgetToolInput(raw);
+        if (input.action === 'create') {
+          const { rect, doc } = createInputOf(input);
+          return await deps.dashboards.createWidget(scope.orgId, input.dashboardId, {
+            rect,
+            doc: doc as never,
+            draft: true,
+          });
+        }
+        if (input.widgetId === undefined) {
+          throw new Error(
+            'dashboard_widget action "update" requires widgetId; read widget ids with dashboard action "get", or use action "create" to add a new widget',
+          );
+        }
         await deps.dashboards.updateWidget(scope.orgId, input.dashboardId, input.widgetId, {
           ...(input.rect !== undefined ? { rect: input.rect } : {}),
           ...(input.doc !== undefined ? { doc: input.doc as never } : {}),
@@ -94,7 +122,7 @@ export function createWidgetTools(deps: WidgetToolsDeps): ToolDefinition[] {
     tool('dashboard_widgets_delete', {
       group: 'dashboards',
       description:
-        'Delete a widget from a dashboard; use dashboard_widgets_update to edit it instead of removing it. Returns { ok, widgetId }.',
+        'Delete a widget from a dashboard; use dashboard_widget action "update" to edit it instead of removing it. Returns { ok, widgetId }.',
       input: {
         type: 'object',
         properties: {

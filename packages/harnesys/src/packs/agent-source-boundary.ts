@@ -53,7 +53,7 @@ function branchOf(err: DomainErrorLike): string {
 function availableText(context: AgentSourceErrorContext): string {
   const available = context.availablePaths?.filter((entry) => entry.trim() !== '') ?? [];
   return available.length === 0
-    ? 'Use source_list or sources_list to see the paths available on this host.'
+    ? 'Use source_list or sources (action "list") to see the paths available on this host.'
     : `Available: ${available.join(', ')}.`;
 }
 
@@ -231,7 +231,7 @@ export function agentSourceErrorMessage(
   if (domainError !== null) {
     const name = textOf(domainError.name);
     if (name === 'SourceNotFoundException') {
-      return `The source ${context.sourceName === undefined ? 'is no longer available' : `"${context.sourceName}" is no longer available`}. Read source_list or sources_list again.`;
+      return `The source ${context.sourceName === undefined ? 'is no longer available' : `"${context.sourceName}" is no longer available`}. Read source_list or call sources with action "list" again.`;
     }
     if (name === 'WorktreeNotFoundException') {
       return 'The worktree is no longer available. Ask the user to create it again or pass a different branch.';
@@ -247,7 +247,7 @@ export function agentSourceErrorMessage(
       }
     }
   }
-  return `The source operation failed for ${subjectOf(context)}. Read source_list or sources_list and report the failure; do not retry blindly.`;
+  return `The source operation failed for ${subjectOf(context)}. Read source_list or call sources with action "list" and report the failure; do not retry blindly.`;
 }
 
 export function agentSourceError(

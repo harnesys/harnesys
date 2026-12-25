@@ -15,7 +15,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
   name: 'issues',
   version: '1.0.0',
   description:
-    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status_add / board_status_update / board_status_remove / board_status_reorder / board_archive / board_rule_save / board_rule_delete / board_flow_get / board_watchdog_set / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_verdict / issue_dependency / issue_attachment_add / label_list / label_create / label_delete',
+    'Issue boards: issue_board_list / source_list / board_create / board_update / board_unit_set / board_status / board_archive / board_rule_save / board_rule_delete / board_flow_get / board_watchdog_set / board_delete / issue_create / issue_move / issue_update / issue_assign / issue_escalate / issue_archive / issue_nudge / issue_redispatch / issue_get / issue_list / issue_comment / issue_verdict / issue_dependency / issue_attachment_add / label',
   icon: 'issues',
   meta: {
     tools: [
@@ -37,7 +37,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_update',
         description:
-          'Edit board fields (name/description/color/icon, board-default run cap maxRunsPerStatus). Manage columns with board_status_*, the owning unit with board_unit_set and column rules with board_rule_save / board_rule_delete.',
+          'Edit board fields (name/description/color/icon, board-default run cap maxRunsPerStatus). Manage columns with board_status (action add/update/remove/reorder), the owning unit with board_unit_set and column rules with board_rule_save / board_rule_delete.',
       },
       {
         name: 'board_unit_set',
@@ -45,22 +45,9 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
           'Set or clear the board owning unit used as the escalation start (departmentId, null clears).',
       },
       {
-        name: 'board_status_add',
+        name: 'board_status',
         description:
-          'Add a board column (permanent key, label, category, order, color, entry flag). Only started columns fire agents on entry.',
-      },
-      {
-        name: 'board_status_update',
-        description:
-          'Edit a board column label/category/order/color/entry flag; the key is immutable.',
-      },
-      {
-        name: 'board_status_remove',
-        description: 'Delete an empty board column. Requires confirm=true.',
-      },
-      {
-        name: 'board_status_reorder',
-        description: 'Set the column order from a full list of status keys.',
+          'Manage a board column by action: add (permanent key, label, category, order, color, entry flag, per-column run-cap and concurrency limits), update (label/category/order/color/entry flag/limits, key immutable), remove (delete an empty column, requires confirm=true) or reorder (column order from a full list of status keys). Only started columns fire agents on entry.',
       },
       {
         name: 'board_archive',
@@ -159,14 +146,10 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
         description:
           'Attach files to issues: sourceRoot (absolute source root) + filePath stays a live pointer into that source; omit sourceRoot to snapshot filePath from the run root; accepts an attachments batch.',
       },
-      { name: 'label_list', description: 'List dispatch labels.' },
       {
-        name: 'label_create',
-        description: 'Create dispatch labels; accepts a labels batch.',
-      },
-      {
-        name: 'label_delete',
-        description: 'Delete dispatch labels. Requires confirm=true. Accepts a labelIds batch.',
+        name: 'label',
+        description:
+          'Manage dispatch labels by action: list, create (one title or a labels batch) or delete (requires confirm=true; one labelId or a labelIds batch).',
       },
     ],
     skills: [],

@@ -38,8 +38,16 @@ const THREADS_LIST_MAX_LIMIT = 200;
 const SEARCH_SCOPES = ['thread', 'org'];
 
 interface ThreadMemberInput {
+  action?: unknown;
   threadId?: string;
   agentId: string;
+}
+
+export const THREAD_MEMBER_ACTIONS = ['add', 'remove'] as const;
+export type ThreadMemberAction = (typeof THREAD_MEMBER_ACTIONS)[number];
+
+function isThreadMemberAction(value: unknown): value is ThreadMemberAction {
+  return typeof value === 'string' && (THREAD_MEMBER_ACTIONS as readonly unknown[]).includes(value);
 }
 
 export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition[] {
@@ -269,66 +277,56 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
           });
         }),
     }),
-    tool('threads_member_add', {
+    tool('threads_member', {
       group: 'thread',
       operations: ['write'],
       sideEffect: 'write',
       description:
-        'Add an agent to a group thread you are a member of. People membership stays owner-managed; personal chat/issue threads hold exactly one agent, so there use automation_create with targetKind "new" instead. Returns { thread: { id, title, kind, agentId, agentName, members }, added: agentId }.',
+        'Add or remove an agent in a group thread you are a member of by action. action "add" adds the agent: people membership stays owner-managed, and personal chat/issue threads hold exactly one agent (use automation_create with targetKind "new" instead); returns { thread: { id, title, kind, agentId, agentName, members }, added: agentId }. action "remove" removes the agent: the last agent cannot be removed (delete the thread instead), and the thread auto-reply agent falls back to a remaining member; returns { thread, removed: agentId }.',
       input: {
         type: 'object',
         properties: {
+          action: {
+            type: 'string',
+            enum: [...THREAD_MEMBER_ACTIONS],
+            description:
+              'add = add the agent to the group thread; remove = remove the agent from it.',
+          },
           threadId: {
             type: 'string',
             description: 'Group thread id from threads_list (default: this chat).',
           },
           agentId: { type: 'string', description: 'Agent id from agents_list.' },
         },
-        required: ['agentId'],
+        required: ['action', 'agentId'],
       },
       execute: async (raw) =>
         runGuard(async () => {
-          if (deps.threads.addAgent === undefined) {
-            throw new Error(
-              'threads_member_add is unavailable: thread membership is not wired on this host',
-            );
-          }
           const input = raw as ThreadMemberInput;
+          const action = input.action;
+          if (!isThreadMemberAction(action)) {
+            return {
+              error: `unknown action: ${JSON.stringify(action)}; valid actions: ${THREAD_MEMBER_ACTIONS.join(', ')}. Use action "add" to add an agent to a group thread, or "remove" to remove one.`,
+            };
+          }
           const scope = deps.resolveScope();
           const threadId = input.threadId ?? scope.threadId;
-          return {
-            thread: await deps.threads.addAgent(scope, threadId, input.agentId),
-            added: input.agentId,
-          };
-        }),
-    }),
-    tool('threads_member_remove', {
-      group: 'thread',
-      operations: ['write'],
-      sideEffect: 'write',
-      description:
-        'Remove an agent from a group thread you are a member of. The last agent cannot be removed (delete the thread instead); the thread auto-reply agent falls back to a remaining member. Returns { thread: { id, title, kind, agentId, agentName, members }, removed: agentId }.',
-      input: {
-        type: 'object',
-        properties: {
-          threadId: {
-            type: 'string',
-            description: 'Group thread id from threads_list (default: this chat).',
-          },
-          agentId: { type: 'string', description: 'Agent id from agents_list.' },
-        },
-        required: ['agentId'],
-      },
-      execute: async (raw) =>
-        runGuard(async () => {
+          if (action === 'add') {
+            if (deps.threads.addAgent === undefined) {
+              throw new Error(
+                'threads_member is unavailable: thread membership is not wired on this host',
+              );
+            }
+            return {
+              thread: await deps.threads.addAgent(scope, threadId, input.agentId),
+              added: input.agentId,
+            };
+          }
           if (deps.threads.removeAgent === undefined) {
             throw new Error(
-              'threads_member_remove is unavailable: thread membership is not wired on this host',
+              'threads_member is unavailable: thread membership is not wired on this host',
             );
           }
-          const input = raw as ThreadMemberInput;
-          const scope = deps.resolveScope();
-          const threadId = input.threadId ?? scope.threadId;
           return {
             thread: await deps.threads.removeAgent(scope, threadId, input.agentId),
             removed: input.agentId,

@@ -260,8 +260,8 @@ describe('RuntimeStateStore', () => {
           role: 'assistant',
           content: '',
           toolCalls: [
-            { name: 'mcp_list', args: {}, id: 'call_x' },
-            { name: 'mcp_check', args: {}, id: 'call_y' },
+            { name: 'mcp', args: { action: 'list' }, id: 'call_x' },
+            { name: 'mcp', args: { action: 'check', serverId: 's1' }, id: 'call_y' },
           ],
           finishReason: 'tool-calls',
         },
@@ -281,8 +281,8 @@ describe('RuntimeStateStore', () => {
       content?: unknown;
     }>;
     expect(messages).toHaveLength(4);
-    expect(messages[2]).toMatchObject({ role: 'tool', toolCallId: 'call_x', name: 'mcp_list' });
-    expect(messages[3]).toMatchObject({ role: 'tool', toolCallId: 'call_y', name: 'mcp_check' });
+    expect(messages[2]).toMatchObject({ role: 'tool', toolCallId: 'call_x', name: 'mcp' });
+    expect(messages[3]).toMatchObject({ role: 'tool', toolCallId: 'call_y', name: 'mcp' });
     expect(String(messages[2]?.content)).toContain('interrupted');
   });
 

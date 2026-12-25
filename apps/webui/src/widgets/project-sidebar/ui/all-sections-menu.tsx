@@ -18,7 +18,29 @@ import {
   DEFAULT_HIDDEN_KINDS,
 } from '../model/all-threads-view';
 
-export function AllConfigureOptions() {
+const ROW_CLASS =
+  'flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 font-normal text-xs hover:bg-muted/60';
+
+function UnitRow({
+  id,
+  label,
+  checked,
+  onToggle,
+}: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Label htmlFor={id} className={ROW_CLASS}>
+      <Checkbox id={id} checked={checked} onCheckedChange={onToggle} />
+      <span className="truncate">{label}</span>
+    </Label>
+  );
+}
+
+export function AllUnitOptions() {
   const orgId = useOrgId() ?? '';
   const departments = useDepartmentStore(
     useShallow((state) =>
@@ -30,11 +52,58 @@ export function AllConfigureOptions() {
     ),
   );
   const unitScopes = useAllSection((state) => state.unitScopes);
+  const toggleUnitScope = useAllSection((state) => state.toggleUnitScope);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <UnitRow
+        id="all-unit-org"
+        label="Org-wide"
+        checked={unitScopes.includes(ALL_SCOPE_ORG)}
+        onToggle={() => toggleUnitScope(ALL_SCOPE_ORG)}
+      />
+      <UnitRow
+        id="all-unit-mine"
+        label="Only mine"
+        checked={unitScopes.includes(ALL_SCOPE_MINE)}
+        onToggle={() => toggleUnitScope(ALL_SCOPE_MINE)}
+      />
+      {departments.map((department) => (
+        <UnitRow
+          key={department.id}
+          id={`all-unit-${department.id}`}
+          label={department.name}
+          checked={unitScopes.includes(department.id)}
+          onToggle={() => toggleUnitScope(department.id)}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function AllViewOptions() {
   const views = useAllSection((state) => state.views);
+  const toggleView = useAllSection((state) => state.toggleView);
+  return (
+    <div className="flex flex-col gap-0.5">
+      {ALL_VIEW_OPTIONS.map((option) => {
+        const id = `all-view-${option.id}`;
+        return (
+          <UnitRow
+            key={option.id}
+            id={id}
+            label={option.label}
+            checked={views.includes(option.id)}
+            onToggle={() => toggleView(option.id)}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+export function AllSectionsOptions() {
   const kindOrder = useAllSection((state) => state.kindOrder);
   const hiddenKinds = useAllSection((state) => state.hiddenKinds);
-  const toggleUnitScope = useAllSection((state) => state.toggleUnitScope);
-  const toggleView = useAllSection((state) => state.toggleView);
   const toggleKindHidden = useAllSection((state) => state.toggleKindHidden);
   const reorderKind = useAllSection((state) => state.reorderKind);
   const resetSections = useAllSection((state) => state.resetSections);
@@ -46,71 +115,6 @@ export function AllConfigureOptions() {
   const customized = hiddenChanged || orderChanged;
   return (
     <>
-      <div className="px-1 pb-0.5 font-medium text-[11px] text-muted-foreground">Unit</div>
-      <div className="flex flex-col gap-0.5">
-        <Label
-          htmlFor="all-unit-org"
-          className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 font-normal text-xs hover:bg-muted/60"
-        >
-          <Checkbox
-            id="all-unit-org"
-            checked={unitScopes.includes(ALL_SCOPE_ORG)}
-            onCheckedChange={() => toggleUnitScope(ALL_SCOPE_ORG)}
-          />
-          <span className="truncate">Org-wide</span>
-        </Label>
-        <Label
-          htmlFor="all-unit-mine"
-          className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 font-normal text-xs hover:bg-muted/60"
-        >
-          <Checkbox
-            id="all-unit-mine"
-            checked={unitScopes.includes(ALL_SCOPE_MINE)}
-            onCheckedChange={() => toggleUnitScope(ALL_SCOPE_MINE)}
-          />
-          <span className="truncate">Only mine</span>
-        </Label>
-        {departments.map((department) => {
-          const id = `all-unit-${department.id}`;
-          return (
-            <Label
-              key={department.id}
-              htmlFor={id}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 font-normal text-xs hover:bg-muted/60"
-            >
-              <Checkbox
-                id={id}
-                checked={unitScopes.includes(department.id)}
-                onCheckedChange={() => toggleUnitScope(department.id)}
-              />
-              <span className="truncate">{department.name}</span>
-            </Label>
-          );
-        })}
-      </div>
-      <div className="my-2 h-px bg-border" />
-      <div className="px-1 pb-0.5 font-medium text-[11px] text-muted-foreground">View</div>
-      <div className="flex flex-col gap-0.5">
-        {ALL_VIEW_OPTIONS.map((option) => {
-          const id = `all-view-${option.id}`;
-          return (
-            <Label
-              key={option.id}
-              htmlFor={id}
-              className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-0.5 font-normal text-xs hover:bg-muted/60"
-            >
-              <Checkbox
-                id={id}
-                checked={views.includes(option.id)}
-                onCheckedChange={() => toggleView(option.id)}
-              />
-              <span className="truncate">{option.label}</span>
-            </Label>
-          );
-        })}
-      </div>
-      <div className="my-2 h-px bg-border" />
-      <div className="px-1 pb-0.5 font-medium text-[11px] text-muted-foreground">Sections</div>
       {kindOrder.map((kind) => {
         const visible = !hiddenKinds.includes(kind);
         return (

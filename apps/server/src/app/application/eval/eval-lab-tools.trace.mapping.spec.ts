@@ -59,7 +59,7 @@ function traceOf(events: EvalEventFrame[]): EvalTrialTrace {
     toolCalls: [
       {
         toolCallId: 'call-1',
-        name: 'memory_search',
+        name: 'memory_read',
         startedSeq: 2,
         completedSeq: 3,
         at: '2026-12-24T10:00:02.000Z',
@@ -98,13 +98,13 @@ describe('compactTrialTrace', () => {
       frame(2, {
         type: 'tool.started',
         toolCallId: 'call-1',
-        name: 'memory_search',
+        name: 'memory_read',
         input: { query: 'rules' },
       }),
       frame(3, {
         type: 'tool.completed',
         toolCallId: 'call-1',
-        name: 'memory_search',
+        name: 'memory_read',
         ok: true,
         output: { matches: [] },
       }),
@@ -120,12 +120,12 @@ describe('compactTrialTrace', () => {
     ]);
     expect(result.events[1]).toMatchObject({
       type: 'tool.started',
-      toolName: 'memory_search',
+      toolName: 'memory_read',
       args: { query: 'rules' },
     });
     expect(result.events[2]).toMatchObject({
       type: 'tool.completed',
-      toolName: 'memory_search',
+      toolName: 'memory_read',
       ok: true,
       result: { matches: [] },
     });
@@ -136,7 +136,7 @@ describe('compactTrialTrace', () => {
     expect(result.toolCalls).toEqual([
       {
         toolCallId: 'call-1',
-        name: 'memory_search',
+        name: 'memory_read',
         startedSeq: 2,
         completedSeq: 3,
         at: '2026-12-24T10:00:02.000Z',

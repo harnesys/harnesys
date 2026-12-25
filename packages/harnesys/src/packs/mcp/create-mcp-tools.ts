@@ -1,17 +1,21 @@
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { McpManagePort, McpServerEntry } from '../../ports/mcp-manage.ts';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runGuard } from '../agents/run-guard.ts';
-import { createMcpListTool } from './mcp-list-tool.ts';
+import { applyMcpList, MCP_LIST_PROPERTIES } from './mcp-list-tool.ts';
 
 export interface CreateMcpToolsParams {
   mcp: McpManagePort;
   resolveScope: () => CapabilityScope;
 }
 
+export const MCP_ACTIONS = ['list', 'connect', 'check', 'toggle', 'remove'] as const;
+export type McpAction = (typeof MCP_ACTIONS)[number];
+
 const SERVER_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
 
-interface McpConnectInput {
+interface McpToolInput {
+  action?: unknown;
   serverId?: unknown;
   command?: unknown;
   args?: unknown;
@@ -21,6 +25,33 @@ interface McpConnectInput {
   type?: unknown;
   headers?: unknown;
   enabled?: unknown;
+  verbose?: unknown;
+  compact?: unknown;
+  includeTools?: unknown;
+  query?: unknown;
+  limit?: unknown;
+  offset?: unknown;
+}
+
+function hasAction(value: unknown): value is McpAction {
+  return typeof value === 'string' && (MCP_ACTIONS as readonly unknown[]).includes(value);
+}
+
+function actionOf(raw: unknown): unknown {
+  return raw !== null && typeof raw === 'object' ? (raw as { action?: unknown }).action : undefined;
+}
+
+function isReadAction(action: unknown): boolean {
+  return action === 'list' || action === 'check';
+}
+
+function invalidActionError(action: unknown): string {
+  const shown = JSON.stringify(action) ?? String(action);
+  return (
+    `unknown action: ${shown}; valid actions: ${MCP_ACTIONS.join(', ')}. ` +
+    'Use action "list" to read servers, "connect" to register or replace one, ' +
+    '"check" to probe one, "toggle" to enable/disable one, or "remove" to delete an entry.'
+  );
 }
 
 function stringOf(value: unknown): string | undefined {
@@ -43,14 +74,14 @@ function recordOf(value: unknown): Record<string, string> | undefined {
   return out;
 }
 
-function collectEntry(input: McpConnectInput): { entry: McpServerEntry } | { error: string } {
+function collectEntry(input: McpToolInput): { entry: McpServerEntry } | { error: string } {
   if (typeof input.serverId !== 'string' || !SERVER_ID_RE.test(input.serverId)) {
     return { error: 'serverId must match [a-zA-Z0-9][a-zA-Z0-9_-]*' };
   }
   return input.command !== undefined ? collectStdioEntry(input) : collectUrlEntry(input);
 }
 
-function collectStdioEntry(input: McpConnectInput): { entry: McpServerEntry } | { error: string } {
+function collectStdioEntry(input: McpToolInput): { entry: McpServerEntry } | { error: string } {
   const command = stringOf(input.command);
   if (command === undefined) {
     return { error: 'either command (stdio) or url (http/sse) is required' };
@@ -70,7 +101,7 @@ function collectStdioEntry(input: McpConnectInput): { entry: McpServerEntry } | 
   };
 }
 
-function collectUrlEntry(input: McpConnectInput): { entry: McpServerEntry } | { error: string } {
+function collectUrlEntry(input: McpToolInput): { entry: McpServerEntry } | { error: string } {
   const url = stringOf(input.url);
   if (url === undefined) {
     return { error: 'either command (stdio) or url (http/sse) is required' };
@@ -99,7 +130,7 @@ async function applyConnect(
   deps: CreateMcpToolsParams,
   raw: unknown,
 ): Promise<Record<string, unknown>> {
-  const input = (raw ?? {}) as McpConnectInput;
+  const input = (raw ?? {}) as McpToolInput;
   const collected = collectEntry(input);
   if ('error' in collected) {
     return { error: collected.error };
@@ -169,109 +200,115 @@ async function applyRemove(
   return { removed: serverId };
 }
 
+async function executeMcp(
+  deps: CreateMcpToolsParams,
+  raw: unknown,
+): Promise<Record<string, unknown>> {
+  const input = (raw ?? {}) as McpToolInput;
+  const action = input.action;
+  if (!hasAction(action)) {
+    return { error: invalidActionError(action) };
+  }
+  if (action === 'list') {
+    return await applyMcpList(deps, raw);
+  }
+  if (action === 'connect') {
+    return await applyConnect(deps, raw);
+  }
+  if (action === 'check') {
+    return await applyCheck(deps, raw);
+  }
+  if (action === 'toggle') {
+    return await applyToggle(deps, raw);
+  }
+  return await applyRemove(deps, raw);
+}
+
 const SERVER_ID_PROPERTY = {
   type: 'string',
   pattern: '^[a-zA-Z0-9][a-zA-Z0-9_-]*$',
-  description: 'Server id used in tool prefixes and the org mcp config',
+  description:
+    'Server id used in tool prefixes and the org mcp config (connect/check/toggle/remove).',
 } as const;
+
+const MCP_DESCRIPTION =
+  'Manage org-level MCP servers by action. ' +
+  'action "list": list servers with config (transport, command/url, enabled), cached connection status ' +
+  'with connectedAt (live-session data, not re-probed), their tools, and lastCheck — the persisted outcome of the ' +
+  'last health probe { at, connected, error? }; response { servers, note, count, total, offset, limit, nextOffset? }; ' +
+  'query filters case-insensitively over serverId/transport, limit 1..200 (default 100), offset default 0; ' +
+  'includeTools (default true unless compact:true) controls per-server { name, description } tools arrays ' +
+  '(false keeps toolCount; explicit value wins over compact). Read-only. ' +
+  'action "connect": install (or replace) a server at ORG level, verified with a live probe; pass command (+args/env) ' +
+  'for stdio or url (+type sse|http, headers) for remote; a broken entry is rejected and nothing is stored; ' +
+  'returns { serverId, connected, toolCount, toolNames, note? } or { serverId, connected: false, error }. ' +
+  'Org install alone gives you nothing: grant it to an agent (yourself included) via agents_update mcpServers, ' +
+  'then load_tools in your next message. Discover servers with your regular web search (e.g. "modelcontextprotocol servers"). ' +
+  'action "check": fresh health probe with vault placeholders resolved; returns { connected, toolCount, toolNames } ' +
+  '(no per-tool descriptions) or { connected: false, error } where the error is the underlying cause ' +
+  '(transport/spawn failure line, or vault key "<KEY>" not found for server <id>); persisted on the entry as lastCheck ' +
+  'and exposed by action "list"; a failed connect probe before the entry is stored does not overwrite the previous lastCheck; ' +
+  'verbose:true returns the full tool list with descriptions — costs a lot of context, prefer action "list" for names; ' +
+  'unresolved vault keys abort the check with that error (org-config connects abort too; plugin-origin servers are skipped ' +
+  'with an mcp_vault_key_missing plugin diagnostic). Read-only apart from the persisted lastCheck, does not touch running runtimes. ' +
+  'action "toggle": enable or disable a server in the org config; disabling keeps the entry but stops it launching. ' +
+  'action "remove": remove an entry from the org config; use action "toggle" to disable it temporarily; returns { removed: serverId }.';
 
 export function createMcpTools(deps: CreateMcpToolsParams): ToolDefinition[] {
   return [
-    createMcpListTool(deps),
-    tool('mcp_connect', {
+    tool('mcp', {
       group: 'mcp',
       operations: ['mcp_manage'],
       sideEffect: 'write',
-      description:
-        'Install (or replace) an MCP server at ORG level: stored in the org config, verified with a live probe. ' +
-        'Pass command (+args/env) for a stdio server or url (+type sse|http, headers) for a remote one. ' +
-        'A broken entry is rejected and nothing is stored. Returns { serverId, connected, tools }. ' +
-        'Org install alone gives you nothing: grant the server to an agent (yourself included) via agents_update mcpServers, ' +
-        'then load_tools in your next message. ' +
-        'Discover servers with your regular web search (e.g. "modelcontextprotocol servers").',
+      sideEffectFor: (raw): SideEffect => (isReadAction(actionOf(raw)) ? 'read' : 'write'),
+      description: MCP_DESCRIPTION,
       input: {
         type: 'object',
         properties: {
+          action: {
+            type: 'string',
+            enum: [...MCP_ACTIONS],
+            description:
+              'list = read servers; connect = register/replace a server (needs serverId + command or url); ' +
+              'check = fresh health probe (needs serverId); toggle = enable/disable a server (needs serverId and enabled); ' +
+              'remove = delete an entry (needs serverId).',
+          },
           serverId: SERVER_ID_PROPERTY,
-          command: { type: 'string', description: 'Stdio: executable to launch' },
+          command: { type: 'string', description: 'connect stdio: executable to launch' },
           args: {
             type: 'array',
             items: { type: 'string' },
-            description: 'Stdio: command arguments',
+            description: 'connect stdio: command arguments',
           },
           env: {
             type: 'object',
-            description: 'Stdio: environment variables, string to string',
+            description: 'connect stdio: environment variables, string to string',
             additionalProperties: { type: 'string' },
           },
-          url: { type: 'string', description: 'Remote: server endpoint URL' },
-          type: { type: 'string', enum: ['sse', 'http'], description: 'Remote transport kind' },
+          url: { type: 'string', description: 'connect remote: server endpoint URL' },
+          type: {
+            type: 'string',
+            enum: ['sse', 'http'],
+            description: 'connect remote: transport kind',
+          },
           headers: {
             type: 'object',
-            description: 'Remote: HTTP headers, string to string',
+            description: 'connect remote: HTTP headers, string to string',
             additionalProperties: { type: 'string' },
           },
-          enabled: { type: 'boolean', description: 'Defaults to true' },
-        },
-        required: ['serverId'],
-      },
-      execute: (raw) => runGuard(() => applyConnect(deps, raw)),
-    }),
-    tool('mcp_check', {
-      group: 'mcp',
-      operations: ['mcp_manage'],
-      sideEffect: 'read',
-      description:
-        'Health-check a configured MCP server: fresh connection attempt with vault placeholders resolved, ' +
-        'returns { connected, toolCount, toolNames } (no per-tool descriptions) or { connected: false, error } ' +
-        'where the error is the underlying cause ' +
-        '(transport/spawn failure line, or vault key "<KEY>" not found for server <id>). ' +
-        'The outcome is persisted on the server entry as lastCheck and exposed by mcp_list; ' +
-        'a failed mcp_connect probe before the entry is stored does not overwrite the previous lastCheck. ' +
-        'Pass verbose: true to get the ' +
-        'full tool list with descriptions — costs a lot of context, prefer mcp_list for names. ' +
-        'Unresolved vault keys abort the check with that error. The runtime never connects such a server ' +
-        'unauthenticated: org-config connects abort with the same named-key error, and plugin-origin ' +
-        'servers are skipped from the runtime bundle with an mcp_vault_key_missing plugin diagnostic. ' +
-        'Read-only apart from the persisted lastCheck, does not touch running runtimes.',
-      input: {
-        type: 'object',
-        properties: {
-          serverId: SERVER_ID_PROPERTY,
+          enabled: {
+            type: 'boolean',
+            description: 'connect: defaults to true; toggle: required boolean',
+          },
           verbose: {
             type: 'boolean',
-            description: 'Include full tool descriptions (expensive). Default false.',
+            description: 'check: include full tool descriptions (expensive). Default false.',
           },
+          ...MCP_LIST_PROPERTIES,
         },
-        required: ['serverId'],
+        required: ['action'],
       },
-      execute: (raw) => runGuard(() => applyCheck(deps, raw)),
-    }),
-    tool('mcp_toggle', {
-      group: 'mcp',
-      operations: ['mcp_manage'],
-      sideEffect: 'write',
-      description:
-        'Enable or disable a configured MCP server in the org config. Disabling keeps the entry but stops it from launching.',
-      input: {
-        type: 'object',
-        properties: { serverId: SERVER_ID_PROPERTY, enabled: { type: 'boolean' } },
-        required: ['serverId', 'enabled'],
-      },
-      execute: (raw) => runGuard(() => applyToggle(deps, raw)),
-    }),
-    tool('mcp_remove', {
-      group: 'mcp',
-      operations: ['mcp_manage'],
-      sideEffect: 'write',
-      description:
-        'Remove an MCP server entry from the org config; use mcp_toggle to disable it temporarily instead. Returns { removed: serverId }.',
-      input: {
-        type: 'object',
-        properties: { serverId: SERVER_ID_PROPERTY },
-        required: ['serverId'],
-      },
-      execute: (raw) => runGuard(() => applyRemove(deps, raw)),
+      execute: (raw) => runGuard(() => executeMcp(deps, raw)),
     }),
   ];
 }

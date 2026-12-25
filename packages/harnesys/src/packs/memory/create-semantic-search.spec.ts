@@ -90,18 +90,18 @@ function searchTools(port: FakeSearchPort, policy?: MemoryPolicy): ToolDefinitio
   return createSemanticTools({ port, resolveScope: () => SCOPE, policy });
 }
 
-describe('memory_search thresholds and output', () => {
+describe('memory_read search thresholds and output', () => {
   test('uses searchDefaultK and returns rounded score and similarity', async () => {
     const port = new FakeSearchPort();
     port.records = recordsOf(4);
-    const plain = (await pick(searchTools(port), 'memory_list').execute(
-      { compact: true },
+    const plain = (await pick(searchTools(port), 'memory_read').execute(
+      { action: 'list', compact: true },
       CTX,
     )) as Array<{ score?: number; similarity?: number }>;
     expect(plain[0]).not.toHaveProperty('score');
     expect(plain[0]).not.toHaveProperty('similarity');
-    const search = pick(searchTools(port, { searchDefaultK: 3 }), 'memory_search');
-    const result = (await search.execute({ query: 'fact' }, CTX)) as {
+    const search = pick(searchTools(port, { searchDefaultK: 3 }), 'memory_read');
+    const result = (await search.execute({ action: 'search', query: 'fact' }, CTX)) as {
       count: number;
       results: Array<{ id: string; score?: number; similarity?: number }>;
     };
@@ -115,19 +115,19 @@ describe('memory_search thresholds and output', () => {
     const port = new FakeSearchPort();
     const search = pick(
       searchTools(port, { searchMinScore: 0.2, searchTopRatio: 0.4 }),
-      'memory_search',
+      'memory_read',
     );
-    await search.execute({ query: 'anything' }, CTX);
+    await search.execute({ action: 'search', query: 'anything' }, CTX);
     expect(port.searchCalls[0]).toMatchObject({ minScore: 0.2, topRatio: 0.4 });
-    await search.execute({ query: 'anything', minScore: 0.8 }, CTX);
+    await search.execute({ action: 'search', query: 'anything', minScore: 0.8 }, CTX);
     expect(port.searchCalls[1]).toMatchObject({ minScore: 0.8, topRatio: 0.4 });
   });
 
   test('empty result carries count 0 and policy-gated hint', async () => {
     const port = new FakeSearchPort();
     port.hideSearchResults = true;
-    const withHint = (await pick(searchTools(port), 'memory_search').execute(
-      { query: 'nothing' },
+    const withHint = (await pick(searchTools(port), 'memory_read').execute(
+      { action: 'search', query: 'nothing' },
       CTX,
     )) as { query: string; count: number; results: unknown[]; hint?: string };
     expect(withHint).toEqual({
@@ -138,8 +138,8 @@ describe('memory_search thresholds and output', () => {
     });
     const withoutHint = (await pick(
       searchTools(port, { searchEmptyHint: false }),
-      'memory_search',
-    ).execute({ query: 'nothing' }, CTX)) as { count: number; hint?: string };
+      'memory_read',
+    ).execute({ action: 'search', query: 'nothing' }, CTX)) as { count: number; hint?: string };
     expect(withoutHint.count).toBe(0);
     expect(withoutHint).not.toHaveProperty('hint');
   });
@@ -159,8 +159,8 @@ describe('memory_search thresholds and output', () => {
         promotedAt: '2026-12-01T00:00:00.000Z',
       },
     ];
-    const result = (await pick(searchTools(port), 'memory_search').execute(
-      { query: 'kubernetes' },
+    const result = (await pick(searchTools(port), 'memory_read').execute(
+      { action: 'search', query: 'kubernetes' },
       CTX,
     )) as { query: string; count: number; results: unknown[]; hint?: string };
     expect(result).toEqual({
@@ -169,8 +169,8 @@ describe('memory_search thresholds and output', () => {
       results: [],
       hint: 'matching memory was promoted into agent instructions; check the instructions instead',
     });
-    const unrelated = (await pick(searchTools(port), 'memory_search').execute(
-      { query: 'борщ' },
+    const unrelated = (await pick(searchTools(port), 'memory_read').execute(
+      { action: 'search', query: 'борщ' },
       CTX,
     )) as { query: string; count: number; results: unknown[]; hint?: string };
     expect(unrelated).toEqual({
@@ -179,8 +179,8 @@ describe('memory_search thresholds and output', () => {
       results: [],
       hint: 'no relevant memories; try different words',
     });
-    const listed = (await pick(searchTools(port), 'memory_list').execute(
-      { compact: true, includeArchived: true },
+    const listed = (await pick(searchTools(port), 'memory_read').execute(
+      { action: 'list', compact: true, includeArchived: true },
       CTX,
     )) as Array<{ id: string; promoted?: true }>;
     expect(listed).toEqual([expect.objectContaining({ id: 'fact-promoted', promoted: true })]);
@@ -190,16 +190,16 @@ describe('memory_search thresholds and output', () => {
     const port = new FakeSearchPort();
     port.records = recordsOf(1);
     const tools = searchTools(port, { accessTouchOnSearch: true, accessTouchOnGet: false });
-    await pick(tools, 'memory_search').execute({ query: 'fact' }, CTX);
-    await pick(tools, 'memory_get').execute({ id: 'fact-1' }, CTX);
+    await pick(tools, 'memory_read').execute({ action: 'search', query: 'fact' }, CTX);
+    await pick(tools, 'memory_read').execute({ action: 'get', id: 'fact-1' }, CTX);
     expect(port.searchCalls[0]?.touchAccess).toBe(true);
     expect(port.getCalls[0]?.touchAccess).toBe(false);
 
     const defaultsPort = new FakeSearchPort();
     defaultsPort.records = recordsOf(1);
     const defaults = searchTools(defaultsPort);
-    await pick(defaults, 'memory_search').execute({ query: 'fact' }, CTX);
-    await pick(defaults, 'memory_get').execute({ id: 'fact-1' }, CTX);
+    await pick(defaults, 'memory_read').execute({ action: 'search', query: 'fact' }, CTX);
+    await pick(defaults, 'memory_read').execute({ action: 'get', id: 'fact-1' }, CTX);
     expect(defaultsPort.searchCalls[0]?.touchAccess).toBe(false);
     expect(defaultsPort.getCalls[0]?.touchAccess).toBe(true);
   });

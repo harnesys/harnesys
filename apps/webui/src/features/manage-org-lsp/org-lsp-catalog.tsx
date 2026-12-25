@@ -22,7 +22,7 @@ const ROLE_HEADERS: Record<
 > = {
   intelligence: {
     label: 'Language servers',
-    description: 'Diagnostics, hover, and navigation for the editor and agent lsp_* tools.',
+    description: 'Diagnostics, hover, and navigation for the editor and the agent lsp tool.',
     emptyTitle: 'Every language server is added',
   },
   lint: {

@@ -135,3 +135,63 @@ describe('dashboard_catalog_get pagination and field projection', () => {
     });
   });
 });
+
+function templateTool() {
+  const tool = createCatalogTools({ resolveScope: () => SCOPE }).find(
+    (entry) => entry.name === 'dashboard_template',
+  );
+  if (tool === undefined) {
+    throw new Error('dashboard_template missing');
+  }
+  return tool;
+}
+
+describe('dashboard_template', () => {
+  test('action=list returns starter template summaries', async () => {
+    const result = (await templateTool().execute({ action: 'list' }, CTX)) as {
+      items: Array<{ id: string; title: string }>;
+    };
+    expect(result.items.length).toBeGreaterThan(0);
+    expect(typeof result.items[0]?.id).toBe('string');
+    expect(typeof result.items[0]?.title).toBe('string');
+  });
+
+  test('action=get returns the materialized WidgetDoc with the org id substituted', async () => {
+    const listed = (await templateTool().execute({ action: 'list' }, CTX)) as {
+      items: Array<{ id: string }>;
+    };
+    const id = listed.items[0]?.id;
+    if (id === undefined) {
+      throw new Error('no templates');
+    }
+    const result = (await templateTool().execute({ action: 'get', id }, CTX)) as {
+      id: string;
+      doc: unknown;
+    };
+    expect(result.id).toBe(id);
+    expect(result.doc).toBeDefined();
+    expect(JSON.stringify(result.doc)).not.toContain(':orgId');
+  });
+
+  test('schema and handler reject unknown/missing actions and unknown templates', async () => {
+    const tool = templateTool();
+    expect(tool.sideEffect).toBe('read');
+    expect(tool.operations).toEqual(['read']);
+    expect(validateToolInput(tool.input, { action: 'list' }).ok).toBe(true);
+    expect(validateToolInput(tool.input, { action: 'get', id: 'x' }).ok).toBe(true);
+    expect(validateToolInput(tool.input, { action: 'bogus' }).ok).toBe(false);
+    expect(validateToolInput(tool.input, { id: 'x' }).ok).toBe(false);
+    expect(await tool.execute({ action: 'bogus' }, CTX)).toEqual({
+      error:
+        'unknown action: "bogus"; valid actions: list, get. Use action "list" to list starter templates, or "get" with id to read one template WidgetDoc.',
+    });
+    expect(await tool.execute({ action: 'get' }, CTX)).toEqual({
+      error:
+        'action "get" requires id (from dashboard_template action "list"); call dashboard_template with action "list" to find a template id, then retry.',
+    });
+    expect(await tool.execute({ action: 'get', id: 'nope' }, CTX)).toMatchObject({
+      error: true,
+      message: expect.stringContaining('unknown template "nope"'),
+    });
+  });
+});

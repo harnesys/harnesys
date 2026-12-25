@@ -1,7 +1,8 @@
-import { SANDBOX_DENIED_STATE_TOOLS } from '../constants.ts';
+import { isSandboxDeniedStateCall } from '../constants.ts';
 import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { pollObservationsOf } from '../domain/poll-guard.ts';
+import { toolOperationsFor } from '../ports/tools.ts';
 import { presentCallOutput, presentCallResult, serializeToolOutput } from './clip-tool-output.ts';
 import { unsupportedControlIntentText } from './graph-agent-controls.ts';
 import {
@@ -123,7 +124,7 @@ export async function runSingleToolCall(
 ): Promise<SingleToolCallDone> {
   const message = (content: string): ToolMessage =>
     buildToolMessage({ toolCallId: call.id, name: call.name, content });
-  if (ctx.sandbox && SANDBOX_DENIED_STATE_TOOLS.includes(call.name)) {
+  if (ctx.sandbox && isSandboxDeniedStateCall(call.name, call.args)) {
     const content = sandboxSharedStateDenyText(call.name);
     return {
       result: { id: call.id, name: call.name, result: content, isError: true },
@@ -160,8 +161,9 @@ export async function runSingleToolCall(
   }
   const gateAllowedByRule = callGate?.decision === 'allow';
   const approvals: string[] = [];
-  if (def.operations && ctx.permissions) {
-    const permCheck = checkPermission(ctx.permissions, def.operations);
+  const operations = toolOperationsFor(def, call.args);
+  if (operations && operations.length > 0 && ctx.permissions) {
+    const permCheck = checkPermission(ctx.permissions, operations);
     const bypassAsk = gateAllowedByRule && permCheck.gate === 'ask';
     if (!bypassAsk && !permCheck.allowed) {
       if (permCheck.gate === 'deny') {
@@ -196,7 +198,7 @@ export async function runSingleToolCall(
       call,
       ctx,
       idx,
-      operation: callGate.subject?.file === undefined ? def.operations?.[0] : undefined,
+      operation: callGate.subject?.file === undefined ? operations?.[0] : undefined,
       subject: callGate.subject,
     });
     if (isPermissionGateDone(outcome)) {

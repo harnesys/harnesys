@@ -10,7 +10,7 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
   name: 'threads',
   version: '1.0.0',
   description:
-    'Thread tools: threads_list / threads_history / threads_search / threads_tail / threads_wake / threads_inbox / threads_create / threads_update / threads_delete / threads_member_add / threads_member_remove',
+    'Thread tools: threads_list / threads_history / threads_search / threads_tail / threads_wake / threads_inbox / threads_create / threads_update / threads_delete / threads_member',
   icon: 'threads',
   meta: {
     tools: [
@@ -60,14 +60,9 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
           'Delete a thread you own permanently, with its run history, attachments and plan.',
       },
       {
-        name: 'threads_member_add',
+        name: 'threads_member',
         description:
-          'Add an agent to a group thread you are a member of. People membership stays owner-managed; personal threads hold one agent.',
-      },
-      {
-        name: 'threads_member_remove',
-        description:
-          'Remove an agent from a group thread you are a member of; the last agent cannot be removed.',
+          'Add or remove an agent in a group thread you are a member of by action (add|remove). People membership stays owner-managed; personal threads hold one agent; the last agent cannot be removed.',
       },
     ],
     skills: [],

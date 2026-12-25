@@ -120,7 +120,7 @@ describe('workflow definition domain', () => {
             id: 'translate',
             type: 'llm',
             prompt: 'Search and translate',
-            tools: ['memory_search', 'github__list_issues'],
+            tools: ['memory_read', 'github__list_issues'],
           },
           { id: 'done', type: 'end' },
         ],
@@ -131,7 +131,7 @@ describe('workflow definition domain', () => {
       },
     });
     const capabilities = deriveWorkflowCapabilities(spec);
-    expect(capabilities.tools).toEqual(['github__list_issues', 'memory_search']);
+    expect(capabilities.tools).toEqual(['github__list_issues', 'memory_read']);
     expect(capabilities.usesTools).toBe(true);
   });
 

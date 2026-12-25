@@ -101,7 +101,7 @@ describe('self-sufficient shell job control', () => {
     expect(result.outputFile).toBeDefined();
     expect(result.hint).toContain(result.jobId);
     expect(result.hint).toContain(result.outputFile ?? '');
-    expect(result.hint).not.toContain('terminal_read');
+    expect(result.hint).not.toContain('terminal');
     expect(result.hint).not.toContain('read_file');
     registry.kill(result.jobId);
   });

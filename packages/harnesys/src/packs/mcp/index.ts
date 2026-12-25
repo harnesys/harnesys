@@ -7,25 +7,14 @@ export interface McpCapabilityPorts {
 export const mcpCapability = definePack<McpCapabilityPorts, Record<string, unknown>>({
   name: 'mcp',
   version: '1.0.0',
-  description:
-    'MCP server management: mcp_list / mcp_connect / mcp_check / mcp_toggle / mcp_remove',
+  description: 'MCP server management: mcp with action list / connect / check / toggle / remove',
   icon: 'plug',
   meta: {
     tools: [
       {
-        name: 'mcp_list',
+        name: 'mcp',
         description:
-          'List MCP servers with config, cached connection status (connectedAt) and lastCheck { at, connected, error? } of the last probe (mcp_check refreshes it).',
-      },
-      {
-        name: 'mcp_connect',
-        description: 'Register or replace an MCP server, probe it and return its tools.',
-      },
-      { name: 'mcp_check', description: 'Health-check a configured MCP server.' },
-      { name: 'mcp_toggle', description: 'Enable or disable a configured MCP server.' },
-      {
-        name: 'mcp_remove',
-        description: 'Remove an MCP server entry from the org config; returns { removed }.',
+          'Manage org-level MCP servers by action: list (config, cached connection status/connectedAt, tools and lastCheck { at, connected, error? }; mcp action check refreshes it), connect (register or replace a server, probe it and return its tools), check (fresh health probe), toggle (enable or disable a server) or remove (delete an entry; returns { removed }).',
       },
     ],
     skills: [],

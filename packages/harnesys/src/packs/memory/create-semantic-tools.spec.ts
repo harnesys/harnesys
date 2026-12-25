@@ -2,9 +2,6 @@ import { describe, expect, test } from 'bun:test';
 import type {
   MemoryRecord,
   MemoryScopeId,
-  PinPort,
-  PinRecord,
-  PinUpsertInput,
   SemanticListQuery,
   SemanticMemoryPort,
   SemanticMergeInput,
@@ -16,7 +13,6 @@ import type {
   SemanticUpsertInput,
 } from '../../ports/memory.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
-import { createPinTools } from './create-pin-tools.ts';
 import { createSemanticTools } from './create-semantic-tools.ts';
 
 const SCOPE: MemoryScopeId = { orgId: 'org-1', agentName: 'agent-1', threadId: 'thread-1' };
@@ -120,46 +116,17 @@ class FakeSemanticPort implements SemanticMemoryPort {
   }
 }
 
-class FakePinPort implements PinPort {
-  readonly pins = new Map<string, PinRecord>();
-
-  list(): Promise<PinRecord[]> {
-    return Promise.resolve([...this.pins.values()]);
-  }
-
-  upsert(_scope: MemoryScopeId, input: PinUpsertInput): Promise<PinRecord> {
-    if (input.key === '') {
-      throw new Error('pin key is empty');
-    }
-    const record: PinRecord = {
-      key: input.key,
-      text: input.text,
-      updatedAt: '2026-01-01T00:00:00.000Z',
-      source: input.source,
-    };
-    this.pins.set(record.key, record);
-    return Promise.resolve(record);
-  }
-
-  remove(_scope: MemoryScopeId, key: string): Promise<boolean> {
-    return Promise.resolve(this.pins.delete(key));
-  }
-
-  projectForWindow(): Promise<string> {
-    return Promise.resolve('');
-  }
-}
-
 function semanticTools(port: FakeSemanticPort): ToolDefinition[] {
   return createSemanticTools({ port, resolveScope: () => SCOPE });
 }
 
-describe('memory_write batch', () => {
+describe('memory_write action write batch', () => {
   test('facts batch upserts every entry and returns records with ids', async () => {
     const port = new FakeSemanticPort();
     const write = pick(semanticTools(port), 'memory_write');
     const result = (await write.execute(
       {
+        action: 'write',
         facts: [
           { scope: 'long', text: 'User prefers bun', key: 'runtime' },
           { scope: 'session', text: 'Project is Harnesys' },
@@ -177,6 +144,7 @@ describe('memory_write batch', () => {
     const write = pick(semanticTools(port), 'memory_write');
     const result = (await write.execute(
       {
+        action: 'write',
         facts: [
           { scope: 'long', text: 'ok one' },
           { scope: 'long', text: '', key: 'bad-key' },
@@ -192,27 +160,38 @@ describe('memory_write batch', () => {
   test('rejects mixed modes and empty batches', async () => {
     const write = pick(semanticTools(new FakeSemanticPort()), 'memory_write');
     await expect(
-      write.execute({ scope: 'long', text: 'x', facts: [{ scope: 'long', text: 'y' }] }, CTX),
+      write.execute(
+        { action: 'write', scope: 'long', text: 'x', facts: [{ scope: 'long', text: 'y' }] },
+        CTX,
+      ),
     ).rejects.toThrow('not both');
-    await expect(write.execute({ facts: [] }, CTX)).rejects.toThrow('facts is empty');
-    await expect(write.execute({ text: 'no scope' }, CTX)).rejects.toThrow('facts array');
+    await expect(write.execute({ action: 'write', facts: [] }, CTX)).rejects.toThrow(
+      'facts is empty',
+    );
+    await expect(write.execute({ action: 'write', text: 'no scope' }, CTX)).rejects.toThrow(
+      'facts array',
+    );
   });
 
   test('single mode still returns the record', async () => {
     const port = new FakeSemanticPort();
     const write = pick(semanticTools(port), 'memory_write');
-    const record = (await write.execute({ scope: 'long', text: 'solo fact' }, CTX)) as MemoryRecord;
+    const record = (await write.execute(
+      { action: 'write', scope: 'long', text: 'solo fact' },
+      CTX,
+    )) as MemoryRecord;
     expect(record.id).toBe('fact-1');
   });
 });
 
-describe('memory_update batch', () => {
+describe('memory_write action update batch', () => {
   test('updates batch returns records and per-id failures', async () => {
     const port = new FakeSemanticPort();
     await port.upsert(SCOPE, { scope: 'long', text: 'old', source: 'agent' });
-    const update = pick(semanticTools(port), 'memory_update');
+    const update = pick(semanticTools(port), 'memory_write');
     const result = (await update.execute(
       {
+        action: 'update',
         updates: [
           { id: 'fact-1', text: 'new' },
           { id: 'missing', text: 'nope' },
@@ -226,21 +205,29 @@ describe('memory_update batch', () => {
   });
 
   test('rejects mixed modes and empty batches', async () => {
-    const update = pick(semanticTools(new FakeSemanticPort()), 'memory_update');
+    const update = pick(semanticTools(new FakeSemanticPort()), 'memory_write');
     await expect(
-      update.execute({ id: 'a', text: 'b', updates: [{ id: 'a', text: 'c' }] }, CTX),
+      update.execute(
+        { action: 'update', id: 'a', text: 'b', updates: [{ id: 'a', text: 'c' }] },
+        CTX,
+      ),
     ).rejects.toThrow('not both');
-    await expect(update.execute({ updates: [] }, CTX)).rejects.toThrow('updates is empty');
+    await expect(update.execute({ action: 'update', updates: [] }, CTX)).rejects.toThrow(
+      'updates is empty',
+    );
   });
 });
 
-describe('memory_delete batch', () => {
+describe('memory_write action delete batch', () => {
   test('ids batch reports deleted and not_found per id', async () => {
     const port = new FakeSemanticPort();
     await port.upsert(SCOPE, { scope: 'long', text: 'one', source: 'agent' });
     await port.upsert(SCOPE, { scope: 'long', text: 'two', source: 'agent' });
-    const remove = pick(semanticTools(port), 'memory_delete');
-    const result = (await remove.execute({ ids: ['fact-1', 'ghost', 'fact-2'] }, CTX)) as {
+    const remove = pick(semanticTools(port), 'memory_write');
+    const result = (await remove.execute(
+      { action: 'delete', ids: ['fact-1', 'ghost', 'fact-2'] },
+      CTX,
+    )) as {
       deleted: string[];
       not_found: string[];
       failed: unknown[];
@@ -254,8 +241,8 @@ describe('memory_delete batch', () => {
   test('single id returns the batch shape', async () => {
     const port = new FakeSemanticPort();
     await port.upsert(SCOPE, { scope: 'long', text: 'one', source: 'agent' });
-    const remove = pick(semanticTools(port), 'memory_delete');
-    const result = (await remove.execute({ id: 'fact-1' }, CTX)) as {
+    const remove = pick(semanticTools(port), 'memory_write');
+    const result = (await remove.execute({ action: 'delete', id: 'fact-1' }, CTX)) as {
       deleted: string[];
       not_found: string[];
     };
@@ -264,84 +251,13 @@ describe('memory_delete batch', () => {
   });
 
   test('rejects mixed modes and empty batches', async () => {
-    const remove = pick(semanticTools(new FakeSemanticPort()), 'memory_delete');
-    await expect(remove.execute({ id: 'a', ids: ['b'] }, CTX)).rejects.toThrow('not both');
-    await expect(remove.execute({ ids: [] }, CTX)).rejects.toThrow('ids is empty');
-    await expect(remove.execute({}, CTX)).rejects.toThrow('ids array');
-  });
-});
-
-describe('pin batch tools', () => {
-  test('pin_set pins batch upserts entries and reports failures', async () => {
-    const port = new FakePinPort();
-    const set = pick(createPinTools({ port, resolveScope: () => SCOPE }), 'pin_set');
-    const result = (await set.execute(
-      {
-        pins: [
-          { key: 'style', text: 'bun only' },
-          { key: '', text: 'no key' },
-        ],
-      },
-      CTX,
-    )) as { records: PinRecord[]; failed: { index: number; key?: string; error: string }[] };
-    expect(result.records.map((pin) => pin.key)).toEqual(['style']);
-    expect(result.failed).toEqual([{ index: 1, key: '', error: 'pin key is empty' }]);
-  });
-
-  test('pin_remove keys batch reports removed and not_found', async () => {
-    const port = new FakePinPort();
-    await port.upsert(SCOPE, { key: 'style', text: 'bun only', source: 'agent' });
-    const remove = pick(createPinTools({ port, resolveScope: () => SCOPE }), 'pin_remove');
-    const result = (await remove.execute({ keys: ['style', 'ghost'] }, CTX)) as {
-      removed: string[];
-      not_found: string[];
-    };
-    expect(result.removed).toEqual(['style']);
-    expect(result.not_found).toEqual(['ghost']);
-  });
-
-  test('pin_list without params keeps the raw array shape', async () => {
-    const port = new FakePinPort();
-    await port.upsert(SCOPE, { key: 'zeta', text: 'last', source: 'agent' });
-    await port.upsert(SCOPE, { key: 'alpha', text: 'first', source: 'agent' });
-    const list = pick(createPinTools({ port, resolveScope: () => SCOPE }), 'pin_list');
-    const result = (await list.execute({}, CTX)) as PinRecord[];
-    expect(Array.isArray(result)).toBe(true);
-    expect(result.map((pin) => pin.key)).toEqual(['zeta', 'alpha']);
-  });
-
-  test('pin_list with params filters, sorts by key and paginates', async () => {
-    const port = new FakePinPort();
-    await port.upsert(SCOPE, { key: 'zeta', text: 'BUN only', source: 'agent' });
-    await port.upsert(SCOPE, { key: 'alpha', text: 'bun first', source: 'agent' });
-    await port.upsert(SCOPE, { key: 'beta', text: 'other', source: 'agent' });
-    const list = pick(createPinTools({ port, resolveScope: () => SCOPE }), 'pin_list');
-    const first = (await list.execute({ query: 'BUN', limit: 1 }, CTX)) as {
-      items: PinRecord[];
-      count: number;
-      total: number;
-      offset: number;
-      limit: number;
-      nextOffset?: number;
-    };
-    expect(first.items.map((pin) => pin.key)).toEqual(['alpha']);
-    expect(first).toMatchObject({ count: 1, total: 2, offset: 0, limit: 1, nextOffset: 1 });
-    const second = (await list.execute({ query: 'bun', limit: 1, offset: 1 }, CTX)) as {
-      items: PinRecord[];
-      count: number;
-      total: number;
-      offset: number;
-      limit: number;
-      nextOffset?: number;
-    };
-    expect(second.items.map((pin) => pin.key)).toEqual(['zeta']);
-    expect(second).toMatchObject({ count: 1, total: 2, offset: 1, limit: 1 });
-    expect(second).not.toHaveProperty('nextOffset');
-    const sorted = (await list.execute({ offset: 0 }, CTX)) as {
-      items: PinRecord[];
-      total: number;
-    };
-    expect(sorted.items.map((pin) => pin.key)).toEqual(['alpha', 'beta', 'zeta']);
-    expect(sorted.total).toBe(3);
+    const remove = pick(semanticTools(new FakeSemanticPort()), 'memory_write');
+    await expect(remove.execute({ action: 'delete', id: 'a', ids: ['b'] }, CTX)).rejects.toThrow(
+      'not both',
+    );
+    await expect(remove.execute({ action: 'delete', ids: [] }, CTX)).rejects.toThrow(
+      'ids is empty',
+    );
+    await expect(remove.execute({ action: 'delete' }, CTX)).rejects.toThrow('ids array');
   });
 });

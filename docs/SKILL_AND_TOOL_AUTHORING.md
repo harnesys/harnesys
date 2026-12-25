@@ -140,8 +140,8 @@ Tool descriptions trimmed in the same pass (all now <=~2,000 chars / ~500 tokens
 `workflow_validate` 2,725 → 1,118, `workflow_create` 2,708 → 1,020, `workflow_status` 2,411 →
 1,394, `workflow_run` 2,028 → 1,698, `agent_change_set` 2,200 → 1,851. Constraints that lived only
 in removed prose moved into parameter descriptions/schema (`workflow-authoring/references/tools.md`
-updated for the workflow tools). Short ambiguous descriptions were expanded (`dashboards_update`,
-`dashboard_widgets_delete`, `hosts_list`, `board_flow_get`, `mcp_remove`); `agents_update` was
+updated for the workflow tools). Short ambiguous descriptions were expanded (`dashboard`,
+`dashboard_widgets_delete`, `hosts_list`, `board_flow_get`, `mcp` action `remove`); `agents_update` was
 already detailed in its schema.
 
 Remaining research-driven work:

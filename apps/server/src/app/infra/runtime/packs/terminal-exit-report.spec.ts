@@ -17,7 +17,7 @@ test('exit report includes an output tail without instructing other tools', () =
   const text = exitReportText(record, 'line1\nline2\n');
   expect(text).toContain('exited with exit code 0');
   expect(text).toContain('Output tail:\nline1\nline2');
-  expect(text).not.toContain('terminal_read');
+  expect(text).not.toContain('terminal');
   expect(text).not.toContain('read_file');
   const withFile = exitReportText({ ...record, outputFile: '/tmp/job-1.log' }, 'line1\n');
   expect(withFile).toContain('Output file: /tmp/job-1.log.');

@@ -79,7 +79,7 @@ test('shell description interpolates the configured timeout default and conditio
   expect(def.description).toContain('Provide exactly one of command or job_id + action');
   expect(def.description).toContain('serialized tool result');
   expect(def.description).toContain('Output streams as plain text');
-  for (const forbidden of ['terminal_read', 'terminal_kill', 'read_file', 'grep', 'glob']) {
+  for (const forbidden of ['terminal_', 'read_file', 'grep', 'glob']) {
     expect(def.description).not.toContain(forbidden);
   }
   const timeout = def.input.properties?.timeout_ms?.description as string;

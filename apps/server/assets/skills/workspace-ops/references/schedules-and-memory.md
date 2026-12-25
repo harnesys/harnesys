@@ -4,22 +4,22 @@ Reference for `workspace-ops` memory/knowledge tools, schedules and event subscr
 
 ## Memory and knowledge
 
-- `memory_write`: curated semantic fact, `scope: session` or `long`; store several facts in one call with `facts: [{scope, text, key?}]`; `supersedes` replaces old ids in the same write
-- `memory_search` / `memory_get`: find facts by topic and read one in full; injected memory is an index (key, first line, age, access count), not full text
-- `memory_merge`: merge several facts into one keyed fact and supersede their ids in one call
-- `memory_list {compact: true}`: curation rows (id, key, size, age, access count, embedding state, first line) without full-text dumps
-- `pin_set`: persistent rules for all agents (conventions, forbidden patterns, budget policies); keep focused, max 32 items; batch with `pins: [{key, text}]`
+- `memory_write {action: "write"}`: curated semantic fact, `scope: session` or `long`; store several facts in one call with `facts: [{scope, text, key?}]`; `supersedes` replaces old ids in the same write
+- `memory_read {action: "search" | "get"}`: find facts by topic and read one in full; injected memory is an index (key, first line, age, access count), not full text
+- `memory_write {action: "merge"}`: merge several facts into one keyed fact and supersede their ids in one call
+- `memory_read {action: "list", compact: true}`: curation rows (id, key, size, age, access count, embedding state, first line) without full-text dumps
+- `pin {action: "set"}`: persistent rules for all agents (conventions, forbidden patterns, budget policies); keep focused, max 32 items; batch with `pins: [{key, text}]`
 - `knowledge_search` / `knowledge_read`: search the indexed corpus, read a hit by id; the index is built from knowledge roots, not from a write tool
 - `threads_search`: past thread transcripts, read-only (`scope: thread` for this chat, `scope: org` for the project)
 
-Verify memory state after any change (`pin_list`, `memory_list`, `knowledge_search`, `threads_search`).
+Verify memory state after any change (`pin` action=list, `memory_read` action=list, `knowledge_search`, `threads_search`).
 
 ## Automations
 
 Recurring and event-driven runs are trigger instances: installed add-ons provide their kinds, and the host itself offers a platform `subscription` kind (Event subscriptions bullet below). The host stores each instance with its agent, thread, permission mode, workspace, instructions, config and pre/post scripts. The `automation_*` tools manage every kind without per-add-on tools.
 
 - `automation_kind_list` returns each kind with its `configFields` (type, required, options, help, visibility). Build `config` from that schema; the host rejects missing required fields and values outside the options.
-- `automation_list` and `automation_get` show instances and their target. `automation_create` takes `targetKind`: `current` (this thread and you), `new` (a dedicated chat thread created for `agentId`), `existing` (`threadId` whose members already include `agentId`), or `notify`; several instances may share one thread as long as they carry the same workspace (or none), and their fires serialize through the thread queue. For a pack use `automation_create_many`, and give each item a `clientKey` so a retry returns the stored instance instead of a duplicate.
+- `automation_list` and `automation_get` show instances and their target. `automation_create` takes `targetKind`: `current` (this thread and you), `new` (a dedicated chat thread created for `agentId`), `existing` (`threadId` whose members already include `agentId`), or `notify`; several instances may share one thread as long as they carry the same workspace (or none), and their fires serialize through the thread queue. For a pack pass `items` to `automation_create` (1-20 inputs, do not mix with top-level fields), and give each item a `clientKey` so a retry returns the stored instance instead of a duplicate.
 - `automation_update` patches label/config/instructions/enabled/target. Passing `scripts` alone updates only the scripts; `scripts: {}` clears them. Retargeting requires the target agent to already be a member of the target thread (personal threads hold exactly one agent); `targetKind: "notify"` switches to a channel+recipient notification instead. `once: true` makes it one-shot: the instance archives itself after the first accepted fire. Use `automation_archive` instead of deleting when the row should stay auditable; `automation_list { archived: true }` reads the archive, `automation_unarchive` restores, and `automation_delete` is the permanent step.
 - `automation_set_enabled` pauses or resumes; `automation_delete` requires `confirm=true`.
 - An instance can carry **pre/post scripts** with a gate. The pre script runs before the fire limits and can suppress the run (`exit 2`, unmatched gate, or a failed command under `skip-run`); the post script runs after the run reaches a terminal status (`always | success | failure`). Their `pwd` is the instance workspace. Debug with `automation_script_runs` and `automation_script_test`.

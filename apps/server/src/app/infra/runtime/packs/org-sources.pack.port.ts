@@ -117,7 +117,7 @@ export class OrgSourcesPort implements SourcesPort {
       });
     }
     if (source === undefined) {
-      throw new Error('sources_update requires name or uiVisibility');
+      throw new Error('sources action "update" requires name or uiVisibility');
     }
     const names = await this.namesOf(scope.orgId);
     return toSourcesSummary(source, {

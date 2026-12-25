@@ -45,10 +45,7 @@ const SUMMARY_BUILDERS: Record<string, SummaryBuilder> = {
   glob: linesSummary(['pattern', 'path']),
   grep: linesSummary(['pattern', 'path', 'glob']),
   shell: shellSummary,
-  terminal_spawn: linesSummary(['name', 'command']),
-  terminal_read: linesSummary(['session', 'since', 'until']),
-  terminal_write: linesSummary(['session', 'data']),
-  terminal_kill: linesSummary(['session']),
+  terminal: linesSummary(['action', 'session', 'name', 'command', 'since', 'until']),
   port_forward: linesSummary(['mode', 'spec']),
   remote_copy: linesSummary(['direction', 'local_path', 'remote_path']),
   http: fetchSummary,
@@ -239,14 +236,8 @@ function toolTitle(name: string): string {
       return 'Grep';
     case 'shell':
       return 'Shell';
-    case 'terminal_spawn':
-      return 'Spawn Terminal';
-    case 'terminal_read':
-      return 'Read Terminal';
-    case 'terminal_write':
-      return 'Write Terminal';
-    case 'terminal_kill':
-      return 'Kill Terminal';
+    case 'terminal':
+      return 'Terminal';
     case 'port_forward':
       return 'Port Forward';
     case 'remote_copy':

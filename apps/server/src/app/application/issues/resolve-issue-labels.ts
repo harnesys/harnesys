@@ -20,7 +20,7 @@ export async function resolveIssueLabels(
       return byTitle.id;
     }
     throw new IssueValidationException(
-      `unknown label: ${entry} (no label with this id or title; create it first with label_create)`,
+      `unknown label: ${entry} (no label with this id or title; create it first with label action "create")`,
     );
   });
 }

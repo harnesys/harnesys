@@ -1,6 +1,9 @@
 import type { MemoryScopeId, PinPort, PinRecord, PinUpsertInput } from '../../ports/memory.ts';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { failureMessage } from './batch.ts';
+
+export const PIN_ACTIONS = ['set', 'remove', 'list'] as const;
+export type PinAction = (typeof PIN_ACTIONS)[number];
 
 export interface CreatePinToolsParams {
   port: PinPort;
@@ -12,27 +15,21 @@ interface PinEntry {
   text: string;
 }
 
-interface PinSetInput {
+interface PinToolInput {
+  action?: unknown;
   key?: string;
   text?: string;
   pins?: PinEntry[];
+  keys?: string[];
+  query?: string;
+  limit?: number;
+  offset?: number;
 }
 
 interface PinSetFailure {
   index: number;
   key?: string;
   error: string;
-}
-
-interface PinRemoveInput {
-  key?: string;
-  keys?: string[];
-}
-
-interface PinListInput {
-  query?: string;
-  limit?: number;
-  offset?: number;
 }
 
 interface PinRemoveFailure {
@@ -44,6 +41,19 @@ interface PinRemoveResult {
   removed: string[];
   not_found: string[];
   failed: PinRemoveFailure[];
+}
+
+function hasAction(value: unknown): value is PinAction {
+  return typeof value === 'string' && (PIN_ACTIONS as readonly unknown[]).includes(value);
+}
+
+function invalidActionError(action: unknown): string {
+  const shown = JSON.stringify(action) ?? String(action);
+  return `unknown action: ${shown}; valid actions: ${PIN_ACTIONS.join(', ')}. Use action "set" to upsert pins, "remove" to delete pins by key, or "list" to inspect pins.`;
+}
+
+function sideEffectForAction(action: unknown): SideEffect {
+  return action === 'list' ? 'read' : 'write';
 }
 
 async function setBatch(
@@ -92,21 +102,111 @@ async function removeBatch(
   return { removed, not_found, failed };
 }
 
+async function executeSet(
+  port: PinPort,
+  scopeId: MemoryScopeId,
+  parsed: PinToolInput,
+): Promise<unknown> {
+  if (parsed.pins !== undefined) {
+    if (parsed.key !== undefined || parsed.text !== undefined) {
+      throw new Error('Provide either key/text or pins, not both');
+    }
+    return setBatch(port, scopeId, parsed.pins);
+  }
+  if (parsed.key === undefined || parsed.text === undefined) {
+    throw new Error('Provide key and text, or a pins array');
+  }
+  return await port.upsert(scopeId, {
+    key: parsed.key,
+    text: parsed.text,
+    source: 'agent',
+  });
+}
+
+async function executeRemove(
+  port: PinPort,
+  scopeId: MemoryScopeId,
+  parsed: PinToolInput,
+): Promise<unknown> {
+  if (parsed.keys !== undefined) {
+    if (parsed.key !== undefined) {
+      throw new Error('Provide either key or keys, not both');
+    }
+    return removeBatch(port, scopeId, parsed.keys);
+  }
+  if (parsed.key === undefined) {
+    throw new Error('Provide a key, or a keys array');
+  }
+  return removeBatch(port, scopeId, [parsed.key]);
+}
+
+async function executeList(
+  port: PinPort,
+  scopeId: MemoryScopeId,
+  parsed: PinToolInput,
+): Promise<unknown> {
+  const all = await port.list(scopeId);
+  if (parsed.query === undefined && parsed.limit === undefined && parsed.offset === undefined) {
+    return all;
+  }
+  const needle = parsed.query?.toLowerCase();
+  const matched =
+    needle === undefined
+      ? [...all]
+      : all.filter(
+          (pin) =>
+            pin.key.toLowerCase().includes(needle) || pin.text.toLowerCase().includes(needle),
+        );
+  matched.sort((a, b) => {
+    if (a.key < b.key) {
+      return -1;
+    }
+    if (a.key > b.key) {
+      return 1;
+    }
+    return 0;
+  });
+  const limit = parsed.limit ?? 100;
+  const offset = parsed.offset ?? 0;
+  const items = matched.slice(offset, offset + limit);
+  return {
+    items,
+    count: items.length,
+    total: matched.length,
+    offset,
+    limit,
+    ...(offset + items.length < matched.length ? { nextOffset: offset + items.length } : {}),
+  };
+}
+
 export function createPinTools(params: CreatePinToolsParams): ToolDefinition[] {
   const { port, resolveScope } = params;
   return [
-    tool('pin_set', {
+    tool('pin', {
       group: 'memory',
       description:
-        'Upsert pins that stay visible in the agent window: one key/text pair or a pins batch — prefer one call over repeated calls.',
+        'Manage pins that stay visible in the agent window by action. ' +
+        'action "set" upserts pins: one key/text pair or a pins batch — prefer one call over repeated calls. ' +
+        'action "remove" removes pins by key: one key or a keys batch — prefer one call over repeated calls; reports removed keys, not_found keys, and per-key failures. ' +
+        'action "list" lists pins for this agent scope. Without query, limit or offset it returns the raw pin array (backward compatible). ' +
+        'Pass any of query, limit or offset to get a paginated envelope { items, count, total, offset, limit, nextOffset? }: ' +
+        'query filters case-insensitively over key and text, results are sorted by key, limit defaults to 100 (1..200), offset defaults to 0; ' +
+        'total is the number of matching pins and nextOffset is present when more match. ' +
+        '"set" and "remove" are writes; "list" is a read.',
       input: {
         type: 'object',
         properties: {
-          key: { type: 'string', description: 'Stable pin key' },
-          text: { type: 'string', description: 'Pin body text' },
+          action: {
+            type: 'string',
+            enum: [...PIN_ACTIONS],
+            description:
+              'set = upsert pins (key/text or pins batch); remove = delete pins (key or keys batch); list = list pins for this scope.',
+          },
+          key: { type: 'string', description: 'set: stable pin key. remove: pin key to remove.' },
+          text: { type: 'string', description: 'set: pin body text' },
           pins: {
             type: 'array',
-            description: 'Batch of pins to upsert in one call',
+            description: 'set: batch of pins to upsert in one call',
             items: {
               type: 'object',
               properties: {
@@ -116,129 +216,46 @@ export function createPinTools(params: CreatePinToolsParams): ToolDefinition[] {
               required: ['key', 'text'],
             },
           },
-        },
-        additionalProperties: false,
-      },
-      sideEffect: 'write',
-      async execute(input) {
-        const parsed = input as PinSetInput;
-        const scopeId = resolveScope();
-        if (parsed.pins !== undefined) {
-          if (parsed.key !== undefined || parsed.text !== undefined) {
-            throw new Error('Provide either key/text or pins, not both');
-          }
-          return setBatch(port, scopeId, parsed.pins);
-        }
-        if (parsed.key === undefined || parsed.text === undefined) {
-          throw new Error('Provide key and text, or a pins array');
-        }
-        return await port.upsert(scopeId, {
-          key: parsed.key,
-          text: parsed.text,
-          source: 'agent',
-        });
-      },
-    }),
-    tool('pin_remove', {
-      group: 'memory',
-      description:
-        'Remove pins by key: one key or a keys batch — prefer one call over repeated calls. ' +
-        'Reports removed keys, not_found keys, and per-key failures.',
-      input: {
-        type: 'object',
-        properties: {
-          key: { type: 'string', description: 'Pin key to remove' },
           keys: {
             type: 'array',
             items: { type: 'string' },
-            description: 'Batch of pin keys to remove in one call',
+            description: 'remove: batch of pin keys to remove in one call',
           },
-        },
-        additionalProperties: false,
-      },
-      sideEffect: 'write',
-      async execute(input) {
-        const parsed = input as PinRemoveInput;
-        const scopeId = resolveScope();
-        if (parsed.keys !== undefined) {
-          if (parsed.key !== undefined) {
-            throw new Error('Provide either key or keys, not both');
-          }
-          return removeBatch(port, scopeId, parsed.keys);
-        }
-        if (parsed.key === undefined) {
-          throw new Error('Provide a key, or a keys array');
-        }
-        return removeBatch(port, scopeId, [parsed.key]);
-      },
-    }),
-    tool('pin_list', {
-      group: 'memory',
-      description:
-        'List pins for this agent scope. Without parameters returns the raw pin array (backward compatible). ' +
-        'Pass any of query, limit or offset to get a paginated envelope { items, count, total, offset, limit, nextOffset? }: ' +
-        'query filters case-insensitively over key and text, results are sorted by key, limit defaults to 100 (1..200), offset defaults to 0; ' +
-        'total is the number of matching pins and nextOffset is present when more match.',
-      input: {
-        type: 'object',
-        properties: {
           query: {
             type: 'string',
-            description: 'Case-insensitive substring filter over pin key and text',
+            description: 'list: case-insensitive substring filter over pin key and text',
           },
           limit: {
             type: 'integer',
             minimum: 1,
             maximum: 200,
-            description: 'Maximum pins to return (default 100, max 200)',
+            description: 'list: maximum pins to return (default 100, max 200)',
           },
           offset: {
             type: 'integer',
             minimum: 0,
-            description: 'Number of matching pins to skip (default 0)',
+            description: 'list: number of matching pins to skip (default 0)',
           },
         },
+        required: ['action'],
         additionalProperties: false,
       },
-      sideEffect: 'read',
+      sideEffect: 'write',
+      sideEffectFor: (input) => sideEffectForAction((input as PinToolInput | undefined)?.action),
       async execute(input) {
-        const parsed = (input ?? {}) as PinListInput;
-        const all = await port.list(resolveScope());
-        if (
-          parsed.query === undefined &&
-          parsed.limit === undefined &&
-          parsed.offset === undefined
-        ) {
-          return all;
+        const parsed = (input ?? {}) as PinToolInput;
+        const action = parsed.action;
+        if (!hasAction(action)) {
+          throw new Error(invalidActionError(action));
         }
-        const needle = parsed.query?.toLowerCase();
-        const matched =
-          needle === undefined
-            ? [...all]
-            : all.filter(
-                (pin) =>
-                  pin.key.toLowerCase().includes(needle) || pin.text.toLowerCase().includes(needle),
-              );
-        matched.sort((a, b) => {
-          if (a.key < b.key) {
-            return -1;
-          }
-          if (a.key > b.key) {
-            return 1;
-          }
-          return 0;
-        });
-        const limit = parsed.limit ?? 100;
-        const offset = parsed.offset ?? 0;
-        const items = matched.slice(offset, offset + limit);
-        return {
-          items,
-          count: items.length,
-          total: matched.length,
-          offset,
-          limit,
-          ...(offset + items.length < matched.length ? { nextOffset: offset + items.length } : {}),
-        };
+        const scopeId = resolveScope();
+        if (action === 'set') {
+          return executeSet(port, scopeId, parsed);
+        }
+        if (action === 'remove') {
+          return executeRemove(port, scopeId, parsed);
+        }
+        return executeList(port, scopeId, parsed);
       },
     }),
   ];

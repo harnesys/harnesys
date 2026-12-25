@@ -7,26 +7,14 @@ export interface LspCapabilityPorts {
 export const lspCapability = definePack<LspCapabilityPorts, Record<string, unknown>>({
   name: 'lsp',
   version: '1.0.0',
-  description: `Language server tools for configured language servers and linters: lsp_diagnostics / lsp_definition / lsp_references / lsp_hover. ${LSP_RUN_ROOT_NOTE}`,
+  description: `Language server tools for configured language servers and linters: lsp with actions diagnostics, definition, references and hover. ${LSP_RUN_ROOT_NOTE}`,
   icon: 'lsp',
   meta: {
     tools: [
       {
-        name: 'lsp_diagnostics',
+        name: 'lsp',
         description:
-          'Language-server diagnostics for a file from configured language servers and linters.',
-      },
-      {
-        name: 'lsp_definition',
-        description: 'Go to definition via LSP.',
-      },
-      {
-        name: 'lsp_references',
-        description: 'Find references via LSP.',
-      },
-      {
-        name: 'lsp_hover',
-        description: 'Hover / type info via LSP.',
+          'Language-server diagnostics, definition, references and hover by action; line and character are 0-based.',
       },
     ],
     skills: [],

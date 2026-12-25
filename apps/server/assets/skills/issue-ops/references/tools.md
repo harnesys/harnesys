@@ -7,10 +7,7 @@
 | `board_create` | Create a board with columns/statuses; optional board-default run cap `maxRunsPerStatus` (default 10) |
 | `board_update` | Edit board fields (name/description/color/icon and the board-default run cap `maxRunsPerStatus`); not columns or rules |
 | `board_unit_set` | Set or clear the board owning unit (`departmentId`, `null` clears); escalation starts there, so resolve the unit id via `org_directory` |
-| `board_status_add` | Add a column (permanent `key`, `label`, `category`, optional `order`/`color`/`isEntry`/`maxRunsPerStatus` run-cap override); only `started` columns fire agents |
-| `board_status_update` | Edit a column's `label`/`category`/`order`/`color`/`isEntry`/`maxRunsPerStatus` (`null` = board default); the key is immutable |
-| `board_status_remove` | Delete an empty column (irreversible, pass `confirm=true`); move its issues out first |
-| `board_status_reorder` | Set the column order from the full list of status keys |
+| `board_status` | Manage a board column by `action`: `add` a column (permanent `key`, `label`, `category`, optional `order`/`color`/`isEntry`/`maxRunsPerStatus`/`maxConcurrentRuns`); `update` a column's `label`/`category`/`order`/`color`/`isEntry`/`maxRunsPerStatus`/`maxConcurrentRuns` (`null` = board default, key immutable); `remove` an empty column (irreversible, pass `confirm=true`, move its issues out first); `reorder` from the full list of status keys in `order`. Only `started` columns fire agents |
 | `board_archive` | Archive a board (hidden from the active list) or restore it with `archived=false`; issues, columns and rules stay |
 | `board_delete` | Delete a board (irreversible, pass `confirm=true`) |
 | `board_rule_save` | Create or update a column automation rule; a `run_settled` trigger with `statusKey` (source column) plus a `set_status` action declares a board edge, and `run_script` actions + `script_settled` triggers gate or branch on script steps (see Script steps). `verdicts` (optional list of lowercase tokens) narrows a `run_settled` rule to runs that recorded one of those verdicts, while `noVerdict: true` targets runs that recorded none (the two are mutually exclusive); without either the rule matches any verdict. `preview=true` + `issueId` evaluates the rule payload against that card with the real fire engine (matched/skipped, final status after cascade, assignee, labels, notifications, `dispatch` outlook: `waiting` for a gate script, `blocked` for an active gate in the current column, `none` without a target) and writes nothing; a verdict-filtered payload is evaluated once per outcome × verdict in one projection, so branches that cannot co-occur in a single run may both appear, while `matchedRuleIds` for the previewed rule is exact. An unsaved preview rule uses the stable preview-only id `00000000-0000-4000-8000-000000000000` in `matchedRuleIds`/`scripts[].ruleId` (top-level `ruleId` stays null). A save without `preview` returns `{ board, flow }`: `flow.mode` is `flow` or `manual`, and in `flow` mode the pipeline is ready only when `flow.warnings` is empty |
@@ -32,9 +29,7 @@
 | `issue_comment` | Add a comment |
 | `issue_dependency` | Manage blockers/dependencies |
 | `issue_attachment_add` | Attach a file |
-| `label_list` | List labels (resolve `labelId` for rules) |
-| `label_create` | Create a label |
-| `label_delete` | Delete a label |
+| `label` | Manage labels by `action`: `list` labels (resolve `labelId` for rules), `create` a label (one title/color or a `labels` batch), `delete` a label (irreversible, pass `confirm=true`; one `labelId` or a `labelIds` batch) |
 
 ## Batch calls
 
@@ -51,8 +46,8 @@ than the same number of single calls (fewer turns, one result to read):
 | `issue_dependency` | `links` | `{ linked, failed }` |
 | `issue_nudge` | `issueIds` | `{ fired, deferred, failed, results, errors }` |
 | `issue_attachment_add` | `attachments` | `{ attached, failed }` |
-| `label_create` | `labels` | `{ created, labels, failed }` |
-| `label_delete` | `labelIds` | `{ deleted, failed }` |
+| `label` (action `create`) | `labels` | `{ created, labels, failed }` |
+| `label` (action `delete`) | `labelIds` | `{ deleted, failed }` |
 
 Entries apply in order; a failed entry never blocks the others and is reported per entry. The
 single form and the batch form are mutually exclusive in one call. `issue_verdict` (one per run),
@@ -63,4 +58,4 @@ single form and the batch form are mutually exclusive in one call. `issue_verdic
 - Create (no `ruleId`): appends at last `position`, `enabled: true`; `trigger` and `actions` are required.
 - Update with `ruleId`: every omitted field keeps its current value (`trigger`, `conditions`, `guards`, `actions`, `name`, `position`, `enabled`), so `ruleId` + `position` alone is a valid reorder.
 - `ruleId` must exist on that board; unknown ids fail instead of creating.
-- Resolve `labelId` via `label_list`; actor ids via `org_directory`; status keys via `issue_board_list`.
+- Resolve `labelId` via `label` (action `list`); actor ids via `org_directory`; status keys via `issue_board_list`.
