@@ -5,6 +5,7 @@ import type {
   FeedCatalogResponse,
   FeedEntry,
   UpdateFeedBody,
+  UpdateFeedPreferencesBody,
 } from '@harnesys/contracts';
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -22,6 +23,7 @@ import {
   fetchFeeds,
   markFeedRead,
   updateFeed,
+  updateFeedPreferences,
   uploadFeedAttachment,
 } from '@/shared/api/feeds';
 import { type CurrentUserView, currentUserQueryKey } from '@/shared/api/sessions';
@@ -85,6 +87,16 @@ export function useUpdateFeed(orgId: string, feedId: string) {
         preserveUnread: false,
         rulesChanged,
       });
+    },
+  });
+}
+
+export function useUpdateFeedPreferences(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: UpdateFeedPreferencesBody) => updateFeedPreferences(orgId, body),
+    onSuccess: (result) => {
+      queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), result.items);
     },
   });
 }

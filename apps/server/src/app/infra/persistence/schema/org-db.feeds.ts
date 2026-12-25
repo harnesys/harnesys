@@ -59,12 +59,21 @@ export interface FeedAttachmentsTable {
   created_at: string;
 }
 
+export interface FeedUserPrefsTable {
+  org_id: string;
+  actor_id: string;
+  hidden_feed_ids_json: string;
+  order_json: string;
+  updated_at: string;
+}
+
 export interface FeedTables {
   feeds: FeedsTable;
   feed_entries: FeedEntriesTable;
   feed_items: FeedItemsTable;
   feed_reads: FeedReadsTable;
   feed_attachments: FeedAttachmentsTable;
+  feed_user_prefs: FeedUserPrefsTable;
 }
 
 declare module './org-db.ts' {

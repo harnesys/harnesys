@@ -105,4 +105,29 @@ describe('EvalEventHub', () => {
       { orgId: ORG_ID, topic: 'evals.changed', data: { orgId: ORG_ID, ...change } },
     ]);
   });
+
+  test('notifies org-wide frame and change listeners even without bench subscribers', () => {
+    const hub = new EvalEventHub();
+    const frames: Array<{ orgId: string; benchId: string; seq: number }> = [];
+    const changes: Array<{ orgId: string; benchId: string; kind: string }> = [];
+    const offFrames = hub.subscribeAllFrames((orgId, benchId, item) => {
+      frames.push({ orgId, benchId, seq: item.seq });
+    });
+    const offChanges = hub.subscribeAllChanges((orgId, benchId, change) => {
+      changes.push({ orgId, benchId, kind: change.kind });
+    });
+
+    hub.publish(ORG_ID, BENCH_ID, frame(1));
+    hub.publishChange(ORG_ID, BENCH_ID, buildEvalBenchChange(BENCH_ID, 'bench.reset'));
+
+    expect(frames).toEqual([{ orgId: ORG_ID, benchId: BENCH_ID, seq: 1 }]);
+    expect(changes).toEqual([{ orgId: ORG_ID, benchId: BENCH_ID, kind: 'bench.reset' }]);
+
+    offFrames();
+    offChanges();
+    hub.publish(ORG_ID, BENCH_ID, frame(2));
+    hub.publishChange(ORG_ID, BENCH_ID, buildEvalBenchChange(BENCH_ID, 'bench.deleted'));
+    expect(frames).toHaveLength(1);
+    expect(changes).toHaveLength(1);
+  });
 });

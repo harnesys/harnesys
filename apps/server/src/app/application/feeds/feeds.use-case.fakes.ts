@@ -10,6 +10,8 @@ import type {
   FeedReadRecord,
   FeedRecord,
   FeedSummaryRecord,
+  FeedUserPrefsInput,
+  FeedUserPrefsRecord,
 } from '../../domain/feeds/feed.ts';
 import type { FeedChangedEvent } from '../../domain/feeds/feed-notifier.port.ts';
 import { FeedNotifierPort } from '../../domain/feeds/feed-notifier.port.ts';
@@ -25,11 +27,16 @@ export class MemoryFeedStore extends FeedStorePort {
   readonly entries = new Map<string, FeedEntryRecord>();
   readonly items: { orgId: string; feedId: string; entryId: string; createdAt: string }[] = [];
   readonly reads = new Map<string, FeedReadRecord>();
+  readonly prefs = new Map<string, FeedUserPrefsRecord>();
   readonly attachments = new Map<string, FeedAttachmentRecord>();
 
   override async listFeeds(orgId: string, viewerActorId: string): Promise<FeedSummaryRecord[]> {
     const result: FeedSummaryRecord[] = [];
-    for (const feed of this.feeds.values()) {
+    const orderedFeeds = [...this.feeds.values()].sort(
+      (left, right) =>
+        left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
+    );
+    for (const feed of orderedFeeds) {
       if (feed.orgId !== orgId) {
         continue;
       }
@@ -124,6 +131,40 @@ export class MemoryFeedStore extends FeedStorePort {
     actorId: string,
   ): Promise<FeedReadRecord | undefined> {
     return this.reads.get(`${orgId}:${feedId}:${actorId}`);
+  }
+
+  override async findFeedPrefs(
+    orgId: string,
+    actorId: string,
+  ): Promise<FeedUserPrefsRecord | undefined> {
+    const record = this.prefs.get(`${orgId}:${actorId}`);
+    return record === undefined
+      ? undefined
+      : {
+          ...record,
+          orderedFeedIds: [...record.orderedFeedIds],
+          hiddenFeedIds: [...record.hiddenFeedIds],
+        };
+  }
+
+  override async saveFeedPrefs(
+    orgId: string,
+    actorId: string,
+    prefs: FeedUserPrefsInput,
+  ): Promise<FeedUserPrefsRecord> {
+    const record: FeedUserPrefsRecord = {
+      orgId,
+      actorId,
+      orderedFeedIds: [...prefs.orderedFeedIds],
+      hiddenFeedIds: [...prefs.hiddenFeedIds],
+      updatedAt: prefs.updatedAt,
+    };
+    this.prefs.set(`${orgId}:${actorId}`, record);
+    return {
+      ...record,
+      orderedFeedIds: [...record.orderedFeedIds],
+      hiddenFeedIds: [...record.hiddenFeedIds],
+    };
   }
 
   override async appendEntry(input: FeedEntryAppendInput): Promise<FeedEntryAppendResult> {

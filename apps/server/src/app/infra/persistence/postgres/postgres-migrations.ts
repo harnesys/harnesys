@@ -16,6 +16,7 @@ import { ORG_EVAL_LAB_MIGRATION } from './postgres-eval-lab-migration.ts';
 import { ORG_EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION } from './postgres-eval-participant-runner-options-migration.ts';
 import { ORG_EVAL_SCORECARD_MIGRATION } from './postgres-eval-scorecard-migration.ts';
 import { ORG_FEEDS_MIGRATION } from './postgres-feeds-migration.ts';
+import { ORG_FEEDS_USER_PREFS_MIGRATION } from './postgres-feeds-user-prefs-migration.ts';
 import { ORG_FLEET_MIGRATIONS } from './postgres-fleet-migrations.ts';
 import { ORG_GRAPH_MODELS_MIGRATIONS } from './postgres-graph-models-migrations.ts';
 import { ORG_ISSUE_EXECUTION_UNIQUE_MIGRATION } from './postgres-issue-execution-unique-migration.ts';
@@ -99,6 +100,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_SIDEBAR_ARCHIVE_MIGRATION,
   ORG_PROMPTS_MIGRATION,
   ORG_FEEDS_MIGRATION,
+  ORG_FEEDS_USER_PREFS_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

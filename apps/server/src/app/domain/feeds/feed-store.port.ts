@@ -9,6 +9,8 @@ import type {
   FeedReadRecord,
   FeedRecord,
   FeedSummaryRecord,
+  FeedUserPrefsInput,
+  FeedUserPrefsRecord,
 } from './feed.ts';
 
 export abstract class FeedStorePort {
@@ -35,6 +37,13 @@ export abstract class FeedStorePort {
     feedId: string,
     actorId: string,
   ): Promise<FeedReadRecord | undefined>;
+
+  abstract findFeedPrefs(orgId: string, actorId: string): Promise<FeedUserPrefsRecord | undefined>;
+  abstract saveFeedPrefs(
+    orgId: string,
+    actorId: string,
+    prefs: FeedUserPrefsInput,
+  ): Promise<FeedUserPrefsRecord>;
 
   abstract appendEntry(input: FeedEntryAppendInput): Promise<FeedEntryAppendResult>;
   abstract findEntry(orgId: string, entryId: string): Promise<FeedEntryRecord | undefined>;

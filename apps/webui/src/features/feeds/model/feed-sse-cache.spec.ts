@@ -33,6 +33,7 @@ function makeFeed(patch: Partial<Feed> = {}): Feed {
     rules: { include: emptyMatcher(), exclude: emptyMatcher() },
     canEdit: true,
     canDelete: true,
+    subscribed: true,
     unreadCount: 0,
     lastEntryAt: null,
     createdAt: AT,
@@ -138,6 +139,34 @@ describe('feed SSE cache patches', () => {
       name: 'Renamed',
       unreadCount: 1,
     });
+  });
+
+  test('feed-updated preserves the viewer subscription while feed-created uses incoming', () => {
+    const queryClient = new QueryClient();
+    const feed = makeFeed({ subscribed: false, unreadCount: 2 });
+    queryClient.setQueryData<Feed[]>(feedsQueryKey(ORG), [feed]);
+
+    applyFeedChangedFrame(queryClient, ORG, {
+      orgId: ORG,
+      reason: 'feed-updated',
+      feed: { ...feed, name: 'Renamed', subscribed: true, unreadCount: 9 },
+      rulesChanged: false,
+    });
+    expect(queryClient.getQueryData<Feed[]>(feedsQueryKey(ORG))?.[0]).toMatchObject({
+      name: 'Renamed',
+      subscribed: false,
+      unreadCount: 2,
+    });
+
+    const created = makeFeed({ id: 'feed-2', subscribed: true });
+    applyFeedChangedFrame(queryClient, ORG, {
+      orgId: ORG,
+      reason: 'feed-created',
+      feed: created,
+    });
+    expect(
+      queryClient.getQueryData<Feed[]>(feedsQueryKey(ORG))?.find((item) => item.id === created.id),
+    ).toMatchObject({ subscribed: true });
   });
 
   test('read-state and delete frames patch the list and drop entries', () => {

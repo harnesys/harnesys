@@ -11,6 +11,7 @@ import type { FeedAttachmentRecord, FeedEntryRecord, FeedRecord } from '../../do
 export interface FeedDtoOptions {
   canEdit: boolean;
   canDelete: boolean;
+  subscribed: boolean;
   unreadCount: number;
   lastEntryAt: string | null;
 }
@@ -27,6 +28,7 @@ export function toFeedDto(record: FeedRecord, options: FeedDtoOptions): Feed {
     rules: record.rules,
     canEdit: options.canEdit,
     canDelete: options.canDelete,
+    subscribed: options.subscribed,
     unreadCount: options.unreadCount,
     lastEntryAt: options.lastEntryAt,
     createdAt: record.createdAt,

@@ -11,11 +11,17 @@ import {
 } from '@harnesys/contracts';
 import type { Selectable } from 'kysely';
 import { z } from 'zod';
-import type { FeedAttachmentRecord, FeedEntryRecord, FeedRecord } from '../../domain/feeds/feed.ts';
+import type {
+  FeedAttachmentRecord,
+  FeedEntryRecord,
+  FeedRecord,
+  FeedUserPrefsRecord,
+} from '../../domain/feeds/feed.ts';
 import type {
   FeedAttachmentsTable,
   FeedEntriesTable,
   FeedsTable,
+  FeedUserPrefsTable,
 } from '../persistence/schema/org-db.feeds.ts';
 
 const BlocksSchema = z.array(FeedBlockSchema);
@@ -31,6 +37,14 @@ function parseJson(raw: string): unknown {
   } catch {
     return null;
   }
+}
+
+function parseIdList(raw: string): string[] {
+  const parsed = parseJson(raw);
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.filter((value): value is string => typeof value === 'string' && value.length > 0);
 }
 
 export function toFeedRecord(row: Selectable<FeedsTable>): FeedRecord {
@@ -72,6 +86,16 @@ export function toEntryRecord(
     occurredAt: row.occurred_at,
     createdAt: row.created_at,
     attachments,
+  };
+}
+
+export function toFeedUserPrefsRecord(row: Selectable<FeedUserPrefsTable>): FeedUserPrefsRecord {
+  return {
+    orgId: row.org_id,
+    actorId: row.actor_id,
+    orderedFeedIds: parseIdList(row.order_json),
+    hiddenFeedIds: parseIdList(row.hidden_feed_ids_json),
+    updatedAt: row.updated_at,
   };
 }
 

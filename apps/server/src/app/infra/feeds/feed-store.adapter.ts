@@ -10,6 +10,8 @@ import type {
   FeedReadRecord,
   FeedRecord,
   FeedSummaryRecord,
+  FeedUserPrefsInput,
+  FeedUserPrefsRecord,
 } from '../../domain/feeds/feed.ts';
 import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -75,6 +77,18 @@ export class FeedStoreAdapter extends FeedStorePort {
     actorId: string,
   ): Promise<FeedReadRecord | undefined> {
     return this.feeds.findRead(orgId, feedId, actorId);
+  }
+
+  override findFeedPrefs(orgId: string, actorId: string): Promise<FeedUserPrefsRecord | undefined> {
+    return this.feeds.findFeedPrefs(orgId, actorId);
+  }
+
+  override saveFeedPrefs(
+    orgId: string,
+    actorId: string,
+    prefs: FeedUserPrefsInput,
+  ): Promise<FeedUserPrefsRecord> {
+    return this.feeds.saveFeedPrefs(orgId, actorId, prefs);
   }
 
   override appendEntry(input: FeedEntryAppendInput): Promise<FeedEntryAppendResult> {

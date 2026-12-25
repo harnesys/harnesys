@@ -7,6 +7,7 @@ export const FEED_BODY_MAX = 100_000;
 export const FEED_BLOCKS_MAX = 100;
 export const FEED_TAGS_MAX = 30;
 export const FEED_RULE_VALUES_MAX = 100;
+export const FEED_PREFS_IDS_MAX = 500;
 export const FEED_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
 export const FEED_ENTRIES_DEFAULT_LIMIT = 30;
 export const FEED_ENTRIES_MAX_LIMIT = 100;
@@ -186,6 +187,7 @@ export const FeedSchema = z.object({
   rules: FeedRuleSchema,
   canEdit: z.boolean(),
   canDelete: z.boolean(),
+  subscribed: z.boolean(),
   unreadCount: z.number().int().nonnegative(),
   lastEntryAt: z.string().nullable(),
   createdAt: z.string().min(1),
@@ -197,6 +199,17 @@ export const ListFeedsResponseSchema = z.object({
   items: z.array(FeedSchema).default([]),
 });
 export type ListFeedsResponse = z.infer<typeof ListFeedsResponseSchema>;
+
+const FeedPreferenceIdsSchema = z.array(z.string().trim().min(1).max(200)).max(FEED_PREFS_IDS_MAX);
+
+export const UpdateFeedPreferencesBodySchema = z.object({
+  orderedFeedIds: FeedPreferenceIdsSchema.optional(),
+  hiddenFeedIds: FeedPreferenceIdsSchema.optional(),
+});
+export type UpdateFeedPreferencesBody = z.infer<typeof UpdateFeedPreferencesBodySchema>;
+
+export const UpdateFeedPreferencesResponseSchema = ListFeedsResponseSchema;
+export type UpdateFeedPreferencesResponse = z.infer<typeof UpdateFeedPreferencesResponseSchema>;
 
 export const CreateFeedBodySchema = z.object({
   name: z.string().trim().min(1).max(FEED_NAME_MAX),

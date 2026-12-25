@@ -2,6 +2,9 @@ import type { CapabilityScope } from '../../domain/pack.ts';
 import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   FEED_ACTIONS,
+  FEED_ATTACHMENT_MEDIA_TYPE_MAX,
+  FEED_ATTACHMENT_NAME_MAX,
+  FEED_ATTACHMENTS_MAX,
   FEED_BLOCK_TYPES,
   FEED_BLOCKS_MAX,
   FEED_BODY_MAX,
@@ -18,6 +21,7 @@ import type { FeedsPackPort, FeedsPackPostInput } from './port.ts';
 
 export {
   FEED_ACTIONS,
+  FEED_ATTACHMENTS_MAX,
   FEED_BLOCK_TYPES,
   FEED_SEVERITIES,
   FEED_TOOL_DESCRIPTION,
@@ -100,6 +104,45 @@ function feedToolSchema() {
         description:
           'Optional shared org feed ids from action "list" to target. Omit to publish to every feed whose rules match agent.post (personal feeds included).',
       },
+      attachments: {
+        type: 'array',
+        maxItems: FEED_ATTACHMENTS_MAX,
+        description:
+          'Optional post attachments (max 10). Each item is either inline binary { name, mediaType?, dataBase64 } (strict base64, decoded size 1 byte..20 MB) or a workflow artifact promotion { artifactId, name?, mediaType? } (bytes copied into feed storage so they survive artifact retention/expiry; name and mediaType default to the artifact name/content type).',
+        items: {
+          type: 'object',
+          properties: {
+            name: {
+              type: 'string',
+              minLength: 1,
+              maxLength: FEED_ATTACHMENT_NAME_MAX,
+              description:
+                'File name. Required for inline dataBase64 attachments; optional override for artifact attachments.',
+            },
+            mediaType: {
+              type: 'string',
+              minLength: 1,
+              maxLength: FEED_ATTACHMENT_MEDIA_TYPE_MAX,
+              description:
+                'Optional MIME type. Defaults to application/octet-stream for inline data, or the artifact content type for artifact promotion.',
+            },
+            dataBase64: {
+              type: 'string',
+              minLength: 1,
+              description:
+                'Inline attachment bytes as strict padded base64 (standard alphabet, no whitespace).',
+            },
+            artifactId: {
+              type: 'string',
+              minLength: 1,
+              description:
+                'Workflow artifact id to promote into the feed entry attachment; bytes are copied so the attachment survives artifact retention or expiry.',
+            },
+          },
+          minProperties: 1,
+          additionalProperties: false,
+        },
+      },
     },
     required: ['action'],
     additionalProperties: false,
@@ -130,6 +173,7 @@ function postInputOf(
     ...(parsed.severity !== undefined ? { severity: parsed.severity } : {}),
     ...(parsed.tags !== undefined ? { tags: parsed.tags } : {}),
     ...(parsed.feedIds !== undefined ? { feedIds: parsed.feedIds } : {}),
+    ...(parsed.attachments !== undefined ? { attachments: parsed.attachments } : {}),
   };
 }
 

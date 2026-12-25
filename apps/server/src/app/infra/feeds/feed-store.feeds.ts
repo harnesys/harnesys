@@ -4,13 +4,15 @@ import type {
   FeedReadRecord,
   FeedRecord,
   FeedSummaryRecord,
+  FeedUserPrefsInput,
+  FeedUserPrefsRecord,
 } from '../../domain/feeds/feed.ts';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { FeedsTable } from '../persistence/schema/org-db.feeds.ts';
-import { serializeRule, toFeedRecord } from './feed-store.mapper.ts';
+import { serializeRule, toFeedRecord, toFeedUserPrefsRecord } from './feed-store.mapper.ts';
 import type { OrgExecutor } from './feed-store.queries.ts';
 
 export class FeedStoreFeeds {
@@ -253,6 +255,57 @@ export class FeedStoreFeeds {
           lastReadAt: row.last_read_at,
           updatedAt: row.updated_at,
         };
+  }
+
+  async findFeedPrefs(orgId: string, actorId: string): Promise<FeedUserPrefsRecord | undefined> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await this.reader(orgId, session)
+      .selectFrom('feed_user_prefs')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('actor_id', '=', actorId)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toFeedUserPrefsRecord(row);
+  }
+
+  async saveFeedPrefs(
+    orgId: string,
+    actorId: string,
+    prefs: FeedUserPrefsInput,
+  ): Promise<FeedUserPrefsRecord> {
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const hiddenJson = JSON.stringify(prefs.hiddenFeedIds);
+        const orderJson = JSON.stringify(prefs.orderedFeedIds);
+        await writeExecutorFor(orgId)
+          .insertInto('feed_user_prefs')
+          .values({
+            org_id: orgId,
+            actor_id: actorId,
+            hidden_feed_ids_json: hiddenJson,
+            order_json: orderJson,
+            updated_at: prefs.updatedAt,
+          })
+          .onConflict((conflict) =>
+            conflict.columns(['org_id', 'actor_id']).doUpdateSet({
+              hidden_feed_ids_json: hiddenJson,
+              order_json: orderJson,
+              updated_at: prefs.updatedAt,
+            }),
+          )
+          .execute();
+        return {
+          orgId,
+          actorId,
+          orderedFeedIds: [...prefs.orderedFeedIds],
+          hiddenFeedIds: [...prefs.hiddenFeedIds],
+          updatedAt: prefs.updatedAt,
+        };
+      },
+      'feed prefs save',
+    );
   }
 
   private reader(orgId: string, session: OrgSession): OrgExecutor {

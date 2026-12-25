@@ -38,7 +38,9 @@ export class DeleteFeedAttachmentUseCase {
     if (attachment === undefined) {
       throw new NotFoundException(`feed attachment not found: ${request.attachmentId}`);
     }
-    await assertEntryVisible(this.store, request.orgId, request.entryId, request.actorId);
+    if (entry.actorId !== request.actorId) {
+      await assertEntryVisible(this.store, request.orgId, request.entryId, request.actorId);
+    }
     assertEntryModifiable(entry, request.actorId, request.canManageShared);
     const removed = await this.store.deleteAttachment(
       request.orgId,

@@ -45,6 +45,16 @@ export interface FeedReadRecord {
   updatedAt: string;
 }
 
+export interface FeedUserPrefsRecord {
+  orgId: string;
+  actorId: string;
+  orderedFeedIds: string[];
+  hiddenFeedIds: string[];
+  updatedAt: string;
+}
+
+export type FeedUserPrefsInput = Omit<FeedUserPrefsRecord, 'orgId' | 'actorId'>;
+
 export interface FeedEntryRecord {
   orgId: string;
   id: string;

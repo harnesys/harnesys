@@ -44,6 +44,7 @@ class FakeFeeds implements FeedsPackPort {
       created: true,
       deliveredFeedIds: input.feedIds ?? ['feed-1'],
       deliveredFeedCount: (input.feedIds ?? ['feed-1']).length,
+      attachmentCount: input.attachments?.length ?? 0,
     };
   }
 }
@@ -86,6 +87,7 @@ describe('feed tool', () => {
       created: true,
       deliveredFeedIds: ['feed-1'],
       deliveredFeedCount: 1,
+      attachmentCount: 0,
     });
     expect(port.postCalls).toEqual([
       {

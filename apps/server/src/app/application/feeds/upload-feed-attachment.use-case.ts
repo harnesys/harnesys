@@ -41,7 +41,9 @@ export class UploadFeedAttachmentUseCase {
     if (entry === undefined) {
       throw new NotFoundException(`feed entry not found: ${request.entryId}`);
     }
-    await assertEntryVisible(this.store, request.orgId, entry.id, request.actorId);
+    if (entry.actorId !== request.actorId) {
+      await assertEntryVisible(this.store, request.orgId, entry.id, request.actorId);
+    }
     assertEntryModifiable(entry, request.actorId, request.canManageShared);
     if (request.bytes.byteLength === 0) {
       throw new ValidationException('attachment is empty');

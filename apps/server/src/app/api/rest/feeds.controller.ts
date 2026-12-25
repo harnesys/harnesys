@@ -8,6 +8,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UseGuards,
   ValidationException,
@@ -25,6 +26,7 @@ import type {
   MarkFeedReadBody,
   MarkFeedReadResponse,
   UpdateFeedBody,
+  UpdateFeedPreferencesBody,
 } from '@harnesys/contracts';
 import {
   CreateFeedBodySchema,
@@ -32,6 +34,7 @@ import {
   ListFeedEntriesQuerySchema,
   MarkFeedReadBodySchema,
   UpdateFeedBodySchema,
+  UpdateFeedPreferencesBodySchema,
 } from '@harnesys/contracts';
 import type { Context } from 'hono';
 import { ActorDirectory } from '../../application/actors/actor-directory.ts';
@@ -47,6 +50,7 @@ import { ListFeedEntriesUseCase } from '../../application/feeds/list-feed-entrie
 import { ListFeedsUseCase } from '../../application/feeds/list-feeds.use-case.ts';
 import { MarkFeedReadUseCase } from '../../application/feeds/mark-feed-read.use-case.ts';
 import { UpdateFeedUseCase } from '../../application/feeds/update-feed.use-case.ts';
+import { UpdateFeedPreferencesUseCase } from '../../application/feeds/update-feed-preferences.use-case.ts';
 import { UploadFeedAttachmentUseCase } from '../../application/feeds/upload-feed-attachment.use-case.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
@@ -64,6 +68,7 @@ export class FeedsController {
     private readonly getFeed: GetFeedUseCase,
     private readonly createFeed: CreateFeedUseCase,
     private readonly updateFeed: UpdateFeedUseCase,
+    private readonly updateFeedPreferences: UpdateFeedPreferencesUseCase,
     private readonly deleteFeed: DeleteFeedUseCase,
     private readonly listEntries: ListFeedEntriesUseCase,
     private readonly createEntry: CreateFeedEntryUseCase,
@@ -89,6 +94,23 @@ export class FeedsController {
       actorId: actor.actorId,
       canWrite: canWrite(principal),
       canManageShared: canManageShared(principal),
+    });
+    return { items };
+  }
+
+  @Put('preferences')
+  async preferences(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+    @Body(UpdateFeedPreferencesBodySchema) body: UpdateFeedPreferencesBody,
+  ): Promise<ListFeedsResponse> {
+    const actor = await this.actorOf(principal, orgId);
+    const items = await this.updateFeedPreferences.execute({
+      orgId,
+      actorId: actor.actorId,
+      canWrite: canWrite(principal),
+      canManageShared: canManageShared(principal),
+      body,
     });
     return { items };
   }

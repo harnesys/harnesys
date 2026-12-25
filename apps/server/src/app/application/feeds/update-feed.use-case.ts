@@ -7,6 +7,7 @@ import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { toFeedDto } from './feed.mapper.ts';
 import { assertFeedEditable, canEditFeed, requireFeed, summaryForFeed } from './feed-access.ts';
 import { withFeedAudience } from './feed-notifications.ts';
+import { isFeedSubscribed } from './feed-preferences.ts';
 
 const BACKFILL_ENTRY_LIMIT = 2000;
 
@@ -71,6 +72,7 @@ export class UpdateFeedUseCase {
       await this.store.replaceFeedItems(request.orgId, updated.id, matchedIds);
     }
     const summary = await summaryForFeed(this.store, request.orgId, updated.id, request.actorId);
+    const prefs = await this.store.findFeedPrefs(request.orgId, request.actorId);
     const editable = canEditFeed(updated, request.actorId, {
       canWrite: request.canWrite,
       canManageShared: request.canManageShared,
@@ -78,6 +80,7 @@ export class UpdateFeedUseCase {
     const feed = toFeedDto(updated, {
       canEdit: editable,
       canDelete: editable,
+      subscribed: isFeedSubscribed(updated, prefs),
       unreadCount: summary.unreadCount,
       lastEntryAt: summary.lastEntryAt,
     });

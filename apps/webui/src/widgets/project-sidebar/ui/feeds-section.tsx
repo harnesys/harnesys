@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { GlobeIcon, PlusIcon, RssIcon } from 'lucide-react';
+import { GlobeIcon, PlusIcon, RssIcon, Settings2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { feedsQuery } from '@/features/feeds/feeds-queries';
 import { resolveFeedIcon } from '@/features/feeds/model/feed-icons';
+import { openFeedManageDialog } from '@/features/feeds/ui/feed-manage-dialog';
 import { openFeedCreateDialog } from '@/features/feeds/ui/feed-settings-dialog';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
@@ -42,14 +43,15 @@ export function FeedsSection({
     });
   };
 
-  const feeds = listQuery.data ?? [];
+  const allFeeds = listQuery.data ?? [];
+  const feeds = allFeeds.filter((feed) => feed.subscribed);
   const visible = feeds.filter((feed) => matchesSectionSearch(query, feed.name, feed.description));
   let content: ReactNode;
   if (listQuery.isError) {
     content = <SidebarEmpty icon={RssIcon} title="Failed to load feeds" testId="feeds-error" />;
   } else if (listQuery.isPending) {
     content = <SidebarSkeleton rows={2} />;
-  } else if (feeds.length === 0) {
+  } else if (allFeeds.length === 0) {
     content = (
       <SidebarEmpty
         title="No feeds yet"
@@ -58,6 +60,17 @@ export function FeedsSection({
         actionLabel="New feed"
         onAction={startCreation}
         testId="feeds-empty"
+      />
+    );
+  } else if (feeds.length === 0) {
+    content = (
+      <SidebarEmpty
+        title="No subscribed feeds"
+        hint="All shared feeds are hidden. Manage feeds to subscribe."
+        icon={RssIcon}
+        actionLabel="Manage feeds"
+        onAction={() => void openFeedManageDialog()}
+        testId="feeds-none-subscribed"
       />
     );
   } else {
@@ -155,6 +168,14 @@ export function FeedsSectionActions() {
                       void navigate(studioPath.feed(orgId, result.feedId));
                     }
                   }),
+              },
+              {
+                kind: 'action',
+                id: 'manage-feeds',
+                label: 'Manage feeds',
+                icon: Settings2Icon,
+                testId: 'feeds-manage',
+                onClick: () => void openFeedManageDialog(),
               },
             ],
           },

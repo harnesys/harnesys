@@ -49,6 +49,7 @@ const FEED: Feed = {
   },
   canEdit: true,
   canDelete: true,
+  subscribed: true,
   unreadCount: 1,
   lastEntryAt: CREATED_AT,
   createdAt: CREATED_AT,

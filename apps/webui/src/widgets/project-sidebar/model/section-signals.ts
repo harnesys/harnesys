@@ -28,8 +28,12 @@ export type SectionSignals = Partial<Record<SidebarSectionId, SectionSignal>>;
 
 const NO_SIGNAL: SectionSignal = { live: false, attention: 0, critical: false };
 
-function totalFeedUnread(feeds: readonly { unreadCount: number }[] | undefined): number {
-  return (feeds ?? []).reduce((total, feed) => total + feed.unreadCount, 0);
+function totalFeedUnread(
+  feeds: readonly { unreadCount: number; subscribed: boolean }[] | undefined,
+): number {
+  return (feeds ?? [])
+    .filter((feed) => feed.subscribed)
+    .reduce((total, feed) => total + feed.unreadCount, 0);
 }
 
 function hasSignal(signal: SectionSignal | undefined): boolean {

@@ -9,6 +9,7 @@ import type {
   ListFeedsResponse,
   MarkFeedReadResponse,
   UpdateFeedBody,
+  UpdateFeedPreferencesBody,
 } from '@harnesys/contracts';
 import { getActiveOrgId } from './active-org';
 import { ApiError, apiJson, apiUrl } from './client';
@@ -79,6 +80,16 @@ export function updateFeed(orgId: string, feedId: string, body: UpdateFeedBody):
 
 export function deleteFeed(orgId: string, feedId: string): Promise<void> {
   return apiJson<void>(feedUrl(orgId, feedId), { method: 'DELETE' });
+}
+
+export function updateFeedPreferences(
+  orgId: string,
+  body: UpdateFeedPreferencesBody,
+): Promise<ListFeedsResponse> {
+  return apiJson<ListFeedsResponse>(`${feedsBase(orgId)}/preferences`, {
+    method: 'PUT',
+    body: JSON.stringify(body),
+  });
 }
 
 export function fetchFeedCatalog(orgId: string): Promise<FeedCatalogResponse> {

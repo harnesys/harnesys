@@ -1,4 +1,11 @@
-import type { FeedsPackSeverity } from './port.ts';
+import { parseAttachments } from './feed-attachments.ts';
+import type { FeedsPackAttachmentInput, FeedsPackSeverity } from './port.ts';
+
+export {
+  FEED_ATTACHMENT_MEDIA_TYPE_MAX,
+  FEED_ATTACHMENT_NAME_MAX,
+  FEED_ATTACHMENTS_MAX,
+} from './feed-attachments.ts';
 
 export const FEED_ACTIONS = ['list', 'post'] as const;
 export type FeedAction = (typeof FEED_ACTIONS)[number];
@@ -23,7 +30,7 @@ export const FEED_TAGS_MAX = 30;
 export const FEED_TAG_MAX = 80;
 
 export const FEED_TOOL_DESCRIPTION =
-  'Read and post to org activity feeds by action. Feeds are user-authored timelines over one org event stream; agents publish agent.post entries. action "list" returns the shared org feeds available for targeting as { items: [{ id, name, description, visibility }] }; action "post" publishes one immutable agent.post entry with title (1..200 chars), optional markdown body and/or structured blocks (rendered by the web UI), optional severity, tags and target feedIds. Without feedIds the entry is published to the org stream and delivered to every personal or shared feed whose rules match agent.post (users filter by event type, agent and tags), which is recommended for personal report feeds. With feedIds (shared org feed ids from action "list") the entry is delivered only to those shared org feeds. Supported blocks: markdown{text}, status{label,tone}, fields{fields:[{label,value,href?}]}, metrics{items:[{label,value,hint?}]}, link{label,href,description?}, code{code,language?}, checklist{items:[{text,done}]}, attachments{items:[{attachmentId,caption?}]}, divider. Write in agent voice as a concise summary or report for people; posted content is immutable and cannot be edited or deleted. The agent actor, agent id and current thread come from the run scope; do not pass actor identity. "list" is a read; "post" is a write.';
+  'Read and post to org activity feeds by action. Feeds are user-authored timelines over one org event stream; agents publish agent.post entries. action "list" returns the shared org feeds available for targeting as { items: [{ id, name, description, visibility }] }; action "post" publishes one immutable agent.post entry with title (1..200 chars), optional markdown body and/or structured blocks (rendered by the web UI), optional severity, tags, target feedIds and attachments (max 10). Without feedIds the entry is published to the org stream and delivered to every personal or shared feed whose rules match agent.post (users filter by event type, agent and tags), which is recommended for personal report feeds. With feedIds (shared org feed ids from action "list") the entry is delivered only to those shared org feeds. Supported blocks: markdown{text}, status{label,tone}, fields{fields:[{label,value,href?}]}, metrics{items:[{label,value,hint?}]}, link{label,href,description?}, code{code,language?}, checklist{items:[{text,done}]}, attachments{items:[{attachmentId,caption?}]}, divider. Each attachment is either inline binary { name, mediaType?, dataBase64 } (strict base64, decoded size 1 byte..20 MB) or a workflow artifact promotion { artifactId, name?, mediaType? } (artifact file is copied into feed storage so it survives workflow artifact retention/expiry; name and mediaType default to the artifact name/content type). Write in agent voice as a concise summary or report for people; posted content is immutable and cannot be edited or deleted. The agent actor, agent id and current thread come from the run scope; do not pass actor identity. "list" is a read; "post" is a write.';
 
 export interface FeedToolInput {
   action?: unknown;
@@ -33,6 +40,7 @@ export interface FeedToolInput {
   severity?: unknown;
   tags?: unknown;
   feedIds?: unknown;
+  attachments?: unknown;
 }
 
 export type ParsedFeedAction =
@@ -45,6 +53,7 @@ export type ParsedFeedAction =
       severity?: FeedsPackSeverity;
       tags?: string[];
       feedIds?: string[];
+      attachments?: FeedsPackAttachmentInput[];
     };
 
 type OptionalResult<T> = { value: T | undefined } | { error: string };
@@ -213,6 +222,10 @@ function parsePostAction(input: FeedToolInput): ParsedFeedAction | { error: stri
   if ('error' in feedIds) {
     return feedIds;
   }
+  const attachments = parseAttachments(input.attachments);
+  if ('error' in attachments) {
+    return attachments;
+  }
   return {
     action: 'post',
     title,
@@ -221,6 +234,7 @@ function parsePostAction(input: FeedToolInput): ParsedFeedAction | { error: stri
     ...(severity.value !== undefined ? { severity: severity.value } : {}),
     ...(tags.value !== undefined ? { tags: tags.value } : {}),
     ...(feedIds.value !== undefined ? { feedIds: feedIds.value } : {}),
+    ...(attachments.value !== undefined ? { attachments: attachments.value } : {}),
   };
 }
 

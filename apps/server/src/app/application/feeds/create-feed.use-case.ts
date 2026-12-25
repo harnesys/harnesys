@@ -65,6 +65,7 @@ export class CreateFeedUseCase {
     const feed = toFeedDto(record, {
       canEdit: editable,
       canDelete: editable,
+      subscribed: true,
       unreadCount: summary.unreadCount,
       lastEntryAt: summary.lastEntryAt,
     });

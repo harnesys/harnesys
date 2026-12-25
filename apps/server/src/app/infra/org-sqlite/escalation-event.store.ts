@@ -13,6 +13,7 @@ import {
   EscalationEventRepositoryPort,
 } from '../../domain/escalation/escalation.port.ts';
 import type { EscalationEventRecord } from '../../domain/escalation/escalation.ts';
+import { EscalationEventsPort } from '../../domain/escalation/escalation-events.port.ts';
 import {
   ESCALATION_MAX_ATTEMPTS,
   ESCALATION_STALE_CLAIM_MS,
@@ -28,7 +29,10 @@ type EventRow = Selectable<EscalationEventsTable>;
 
 @Injectable()
 export class EscalationEventStore extends EscalationEventRepositoryPort {
-  constructor(private readonly provider: PersistenceProvider) {
+  constructor(
+    private readonly provider: PersistenceProvider,
+    private readonly events?: EscalationEventsPort,
+  ) {
     super();
   }
 
@@ -107,7 +111,7 @@ export class EscalationEventStore extends EscalationEventRepositoryPort {
   }
 
   async finish(input: EscalationEventFinishInput): Promise<EscalationEventRecord | null> {
-    return await orgTransactions().runInTransaction(
+    const finished = await orgTransactions().runInTransaction(
       input.orgId,
       async () => {
         await this.provider.openOrg(input.orgId);
@@ -130,6 +134,10 @@ export class EscalationEventStore extends EscalationEventRepositoryPort {
       },
       'escalation finish',
     );
+    if (finished !== null) {
+      this.events?.emit(input.orgId, { type: 'finished', event: finished });
+    }
+    return finished;
   }
 
   async listBySubject(

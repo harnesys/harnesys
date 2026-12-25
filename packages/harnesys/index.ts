@@ -761,9 +761,12 @@ export { decisionCapability } from './src/packs/decision/index.ts';
 export type { DirectoryCapabilityPorts } from './src/packs/directory/index.ts';
 export { directoryCapability } from './src/packs/directory/index.ts';
 export type { FeedsPackPorts } from './src/packs/feeds/index.ts';
-export { feedsCapability } from './src/packs/feeds/index.ts';
+export { FEED_ATTACHMENTS_MAX, feedsCapability } from './src/packs/feeds/index.ts';
 export type {
+  FeedsPackArtifactAttachmentInput,
+  FeedsPackAttachmentInput,
   FeedsPackFeed,
+  FeedsPackInlineAttachmentInput,
   FeedsPackListInput,
   FeedsPackListResult,
   FeedsPackPort,

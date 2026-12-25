@@ -18,6 +18,12 @@ import type {
 } from 'harnesys';
 import { z } from 'zod';
 import type { OrgFeedsToolDeps } from '../../../application/feeds/feed-tools.holder.ts';
+import {
+  FeedAttachmentsInputSchema,
+  type ParsedFeedAttachment,
+  prepareFeedAttachments,
+  toParsedAttachments,
+} from './org-feeds.attachments.ts';
 
 const FEED_TAG_MAX = 80;
 
@@ -34,6 +40,7 @@ const PostInputSchema = z.object({
   blocks: z.array(FeedBlockSchema).max(FEED_BLOCKS_MAX).default([]),
   severity: FeedSeveritySchema.optional(),
   tags: z.array(z.string().trim().min(1).max(FEED_TAG_MAX)).max(FEED_TAGS_MAX).default([]),
+  attachments: FeedAttachmentsInputSchema,
 });
 
 interface ParsedPostInput {
@@ -42,6 +49,7 @@ interface ParsedPostInput {
   blocks: FeedBlock[];
   severity?: FeedSeverity;
   tags: string[];
+  attachments: ParsedFeedAttachment[];
 }
 
 export class OrgFeedsPackPort implements FeedsPackPort {
@@ -56,6 +64,11 @@ export class OrgFeedsPackPort implements FeedsPackPort {
     const { agentId, actor } = await this.resolveAgent(input);
     const parsed = parsePostInput(input);
     const feedIds = await this.resolveTargetFeedIds(input.orgId, actor.id, input.feedIds);
+    const preparedAttachments = await prepareFeedAttachments(
+      this.deps.workflowArtifacts,
+      input.orgId,
+      parsed.attachments,
+    );
     const agentLabel = input.agentName?.trim() || actor.displayName.trim() || agentId;
     const rawThreadId = typeof input.threadId === 'string' ? input.threadId.trim() : '';
     const refs = {
@@ -76,11 +89,35 @@ export class OrgFeedsPackPort implements FeedsPackPort {
       refs,
       ...(feedIds !== undefined ? { targetFeedIds: feedIds } : {}),
     });
+    for (let index = 0; index < preparedAttachments.length; index += 1) {
+      const attachment = preparedAttachments[index];
+      if (attachment === undefined) {
+        continue;
+      }
+      try {
+        await this.deps.uploadAttachment.execute({
+          orgId: input.orgId,
+          entryId: result.entryId,
+          name: attachment.name,
+          mediaType: attachment.mediaType,
+          bytes: attachment.bytes,
+          actorId: actor.id,
+          canWrite: true,
+          canManageShared: false,
+        });
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new ValidationException(
+          `feed entry ${result.entryId} was posted, but uploading attachment ${index + 1}/${preparedAttachments.length} ("${attachment.name}") failed: ${reason}. The entry already exists; do not post it again.`,
+        );
+      }
+    }
     return {
       entryId: result.entryId,
       created: result.created,
       deliveredFeedIds: result.deliveredFeedIds,
       deliveredFeedCount: result.deliveredFeedIds.length,
+      attachmentCount: preparedAttachments.length,
     };
   }
 
@@ -172,11 +209,19 @@ function parsePostInput(input: FeedsPackPostInput): ParsedPostInput {
     blocks: input.blocks ?? [],
     ...(input.severity !== undefined ? { severity: input.severity } : {}),
     tags: input.tags ?? [],
+    attachments: input.attachments ?? [],
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const path = issue?.path.length ? issue.path.map(String).join('.') : 'post';
     throw new ValidationException(`${path}: ${issue?.message ?? 'invalid feed post'}`);
   }
-  return parsed.data;
+  return {
+    title: parsed.data.title,
+    ...(parsed.data.body !== undefined ? { body: parsed.data.body } : {}),
+    blocks: parsed.data.blocks,
+    ...(parsed.data.severity !== undefined ? { severity: parsed.data.severity } : {}),
+    tags: parsed.data.tags,
+    attachments: toParsedAttachments(parsed.data.attachments),
+  };
 }

@@ -16,6 +16,22 @@ export interface FeedsPackListResult {
   items: FeedsPackFeed[];
 }
 
+export interface FeedsPackInlineAttachmentInput {
+  name: string;
+  mediaType?: string;
+  dataBase64: string;
+}
+
+export interface FeedsPackArtifactAttachmentInput {
+  artifactId: string;
+  name?: string;
+  mediaType?: string;
+}
+
+export type FeedsPackAttachmentInput =
+  | FeedsPackInlineAttachmentInput
+  | FeedsPackArtifactAttachmentInput;
+
 export interface FeedsPackPostInput {
   orgId: string;
   agentId: string;
@@ -27,6 +43,7 @@ export interface FeedsPackPostInput {
   severity?: FeedsPackSeverity;
   tags?: string[];
   feedIds?: string[];
+  attachments?: FeedsPackAttachmentInput[];
 }
 
 export interface FeedsPackPostResult {
@@ -34,6 +51,7 @@ export interface FeedsPackPostResult {
   created: boolean;
   deliveredFeedIds: string[];
   deliveredFeedCount: number;
+  attachmentCount: number;
 }
 
 /**

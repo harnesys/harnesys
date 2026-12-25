@@ -5,10 +5,12 @@ import {
   EscalationPolicyRepositoryPort,
   EscalationSubjectsPort,
 } from '../../domain/escalation/escalation.port.ts';
+import { EscalationEventsPort } from '../../domain/escalation/escalation-events.port.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { EscalationEventStore } from '../org-sqlite/escalation-event.store.ts';
 import { EscalationPolicyStore } from '../org-sqlite/escalation-policy.store.ts';
 import { ApprovalPendingSubjectProvider } from './approval-pending-subject.provider.ts';
+import { EscalationEventsAdapter } from './escalation-events.adapter.ts';
 import { EscalationSubjectRegistryAdapter } from './escalation-subject-registry.adapter.ts';
 import { EscalationWorkerAdapter } from './escalation-worker.adapter.ts';
 import { IssueOverdueSubjectProvider } from './issue-overdue-subject.provider.ts';
@@ -20,6 +22,7 @@ import { IssueUnassignedSubjectProvider } from './issue-unassigned-subject.provi
   global: true,
   imports: [EscalationUseCaseModule, MachineHomeModule],
   providers: [
+    { provide: EscalationEventsPort, useClass: EscalationEventsAdapter },
     { provide: EscalationPolicyRepositoryPort, useClass: EscalationPolicyStore },
     { provide: EscalationEventRepositoryPort, useClass: EscalationEventStore },
     IssueUnassignedSubjectProvider,
@@ -47,6 +50,11 @@ import { IssueUnassignedSubjectProvider } from './issue-unassigned-subject.provi
     },
     EscalationWorkerAdapter,
   ],
-  exports: [EscalationPolicyRepositoryPort, EscalationEventRepositoryPort, EscalationSubjectsPort],
+  exports: [
+    EscalationEventsPort,
+    EscalationPolicyRepositoryPort,
+    EscalationEventRepositoryPort,
+    EscalationSubjectsPort,
+  ],
 })
 export class EscalationInfraModule {}

@@ -6,6 +6,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
 import { useIssueBoardStore } from '@/entities/issue';
 import { useProjects } from '@/entities/project';
+import { orgActorsQuery } from '@/shared/api/actors';
 import { workflowsQuery } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
@@ -32,7 +33,9 @@ interface FacetData {
   boards: FacetOption[];
   workflows: FacetOption[];
   agents: FacetOption[];
+  actors: FacetOption[];
   workflowsEmptyText: string;
+  actorsEmptyText: string;
 }
 
 export function FeedRulesEditor({
@@ -56,11 +59,21 @@ export function FeedRulesEditor({
     enabled: Boolean(orgId),
     staleTime: 30_000,
   });
+  const actorsResult = useQuery({
+    ...orgActorsQuery(orgId),
+    enabled: Boolean(orgId),
+  });
   let workflowsEmptyText = 'No workflows available.';
   if (workflowsResult.isPending && orgId) {
     workflowsEmptyText = 'Loading workflows…';
   } else if (workflowsResult.isError) {
     workflowsEmptyText = 'Could not load workflows.';
+  }
+  let actorsEmptyText = 'No actors available.';
+  if (actorsResult.isPending && orgId) {
+    actorsEmptyText = 'Loading actors…';
+  } else if (actorsResult.isError) {
+    actorsEmptyText = 'Could not load actors.';
   }
   const facets: FacetData = {
     projects: projects.map((project) => ({ id: project.id, label: project.name })),
@@ -70,7 +83,13 @@ export function FeedRulesEditor({
       label: workflow.name,
     })),
     agents: agentItems.map((agent) => ({ id: agent.id, label: agent.name })),
+    actors: (actorsResult.data?.items ?? []).map((actor) => ({
+      id: actor.id,
+      label: actor.displayName,
+      description: actor.kind + (actor.handle ? ` · @${actor.handle}` : ''),
+    })),
     workflowsEmptyText,
+    actorsEmptyText,
   };
   const matcher = rule[mode];
   const updateMatcher = (next: FeedRuleMatcher): void => {
@@ -168,6 +187,17 @@ export function FeedRulesEditor({
           onSet={(values) => updateMatcher(setMatcherValues(matcher, 'agentIds', values))}
           emptyText="No agents available."
           testIdPrefix="feed-rules-agent"
+        />
+      </MatcherSection>
+
+      <MatcherSection title="Actors" count={matcher.actorIds.length}>
+        <FacetChecklist
+          options={facets.actors}
+          selected={matcher.actorIds}
+          onToggle={(value) => updateMatcher(toggleMatcherValue(matcher, 'actorIds', value))}
+          onSet={(values) => updateMatcher(setMatcherValues(matcher, 'actorIds', values))}
+          emptyText={facets.actorsEmptyText}
+          testIdPrefix="feed-rules-actor"
         />
       </MatcherSection>
 

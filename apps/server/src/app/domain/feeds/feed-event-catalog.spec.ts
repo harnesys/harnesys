@@ -29,4 +29,29 @@ describe('feed event catalog', () => {
       }
     }
   });
+
+  test('approval, escalation, eval and health descriptors are registered with templates', () => {
+    const expected: Record<string, { category: string; severity: string }> = {
+      'approval.requested': { category: 'approvals', severity: 'warning' },
+      'approval.decided': { category: 'approvals', severity: 'success' },
+      'approval.cancelled': { category: 'approvals', severity: 'warning' },
+      'escalation.fired': { category: 'escalations', severity: 'warning' },
+      'eval.run_settled': { category: 'evals', severity: 'info' },
+      'eval.verdict_updated': { category: 'evals', severity: 'info' },
+      'eval.bench_deleted': { category: 'evals', severity: 'warning' },
+      'system.host_status_changed': { category: 'health', severity: 'info' },
+      'system.node_status_changed': { category: 'health', severity: 'info' },
+    };
+    for (const [type, expectedDescriptor] of Object.entries(expected)) {
+      const descriptor = feedEventDescriptor(type);
+      expect(descriptor, type).toMatchObject(expectedDescriptor);
+      expect(descriptor?.title.length).toBeGreaterThan(0);
+      expect(descriptor?.description.length).toBeGreaterThan(0);
+      expect(feedEventCategory(descriptor?.category ?? '')).toBeDefined();
+    }
+    const templateIds = new Set(FEED_TEMPLATES.map((template) => template.id));
+    for (const id of ['approvals', 'eval-lab', 'system-health']) {
+      expect(templateIds.has(id), id).toBe(true);
+    }
+  });
 });

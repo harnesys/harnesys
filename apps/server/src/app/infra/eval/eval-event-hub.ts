@@ -1,8 +1,10 @@
 import { Injectable } from '@harnesys/brix';
 import {
   type EvalChangeHubSubscription,
+  type EvalChangeListener,
   EvalEventHubPort,
   type EvalEventHubSubscription,
+  type EvalFrameListener,
 } from '../../domain/eval/eval-event-hub.port.ts';
 import type { EvalBenchChange, EvalEventFrame } from '../../domain/eval/eval-events.ts';
 import { EVAL_HUB_MAX_BYTES, EVAL_HUB_MAX_FRAMES } from '../../domain/eval/eval-policy.ts';
@@ -111,6 +113,8 @@ class EvalChangeHubSubscriber implements EvalChangeHubSubscription {
 @Injectable()
 export class EvalEventHub extends EvalEventHubPort {
   private readonly benches = new Map<string, EvalHubBenchState>();
+  private readonly frameListeners = new Set<EvalFrameListener>();
+  private readonly changeListeners = new Set<EvalChangeListener>();
   private closedAll = false;
 
   constructor(private readonly watchHub?: EventsWatchHubPort) {
@@ -118,6 +122,13 @@ export class EvalEventHub extends EvalEventHubPort {
   }
 
   publish(orgId: string, benchId: string, frame: EvalEventFrame): void {
+    for (const listener of [...this.frameListeners]) {
+      try {
+        listener(orgId, benchId, frame);
+      } catch {
+        // global listeners must not break eval event fan-out
+      }
+    }
     const key = benchKey(orgId, benchId);
     const state = this.benches.get(key);
     if (state === undefined || state.subscribers.size === 0) {
@@ -135,6 +146,13 @@ export class EvalEventHub extends EvalEventHubPort {
     } catch {
       // watch-hub publish failures never fail eval state transitions
     }
+    for (const listener of [...this.changeListeners]) {
+      try {
+        listener(orgId, benchId, change);
+      } catch {
+        // global listeners must not break eval change fan-out
+      }
+    }
     const state = this.benches.get(benchKey(orgId, benchId));
     if (state === undefined || state.changeSubscribers.size === 0) {
       return;
@@ -142,6 +160,20 @@ export class EvalEventHub extends EvalEventHubPort {
     for (const subscriber of state.changeSubscribers) {
       subscriber.push(change);
     }
+  }
+
+  override subscribeAllFrames(listener: EvalFrameListener): () => void {
+    this.frameListeners.add(listener);
+    return () => {
+      this.frameListeners.delete(listener);
+    };
+  }
+
+  override subscribeAllChanges(listener: EvalChangeListener): () => void {
+    this.changeListeners.add(listener);
+    return () => {
+      this.changeListeners.delete(listener);
+    };
   }
 
   subscribe(orgId: string, benchId: string, onPush: () => void): EvalEventHubSubscription {

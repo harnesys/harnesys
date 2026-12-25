@@ -28,7 +28,10 @@ export const feedsCapability = definePack<FeedsPackPorts, Record<string, unknown
 });
 
 export type {
+  FeedsPackArtifactAttachmentInput,
+  FeedsPackAttachmentInput,
   FeedsPackFeed,
+  FeedsPackInlineAttachmentInput,
   FeedsPackListInput,
   FeedsPackListResult,
   FeedsPackPort,
@@ -39,6 +42,7 @@ export type {
 export {
   createFeedTools,
   FEED_ACTIONS,
+  FEED_ATTACHMENTS_MAX,
   FEED_BLOCK_TYPES,
   FEED_SEVERITIES,
   FEED_TOOL_DESCRIPTION,

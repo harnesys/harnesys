@@ -13,11 +13,13 @@ import { ListFeedsUseCase } from './list-feeds.use-case.ts';
 import { MarkFeedReadUseCase } from './mark-feed-read.use-case.ts';
 import { PublishFeedEntryUseCase } from './publish-feed-entry.use-case.ts';
 import { UpdateFeedUseCase } from './update-feed.use-case.ts';
+import { UpdateFeedPreferencesUseCase } from './update-feed-preferences.use-case.ts';
 import { UploadFeedAttachmentUseCase } from './upload-feed-attachment.use-case.ts';
 
 const useCases = [
   GetFeedCatalogUseCase,
   ListFeedsUseCase,
+  UpdateFeedPreferencesUseCase,
   GetFeedUseCase,
   CreateFeedUseCase,
   UpdateFeedUseCase,

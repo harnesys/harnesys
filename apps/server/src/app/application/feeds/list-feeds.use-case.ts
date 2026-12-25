@@ -3,6 +3,7 @@ import type { Feed } from '@harnesys/contracts';
 import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { toFeedDto } from './feed.mapper.ts';
 import { canEditFeed } from './feed-access.ts';
+import { isFeedSubscribed, orderFeedsByPreferences } from './feed-preferences.ts';
 
 export interface ListFeedsRequest {
   orgId: string;
@@ -17,15 +18,18 @@ export class ListFeedsUseCase {
 
   async execute(request: ListFeedsRequest): Promise<Feed[]> {
     const rows = await this.store.listFeeds(request.orgId, request.actorId);
+    const prefs = await this.store.findFeedPrefs(request.orgId, request.actorId);
+    const ordered = orderFeedsByPreferences(rows, prefs?.orderedFeedIds);
     const permissions = {
       canWrite: request.canWrite ?? true,
       canManageShared: request.canManageShared,
     };
-    return rows.map((row) => {
+    return ordered.map((row) => {
       const editable = canEditFeed(row, request.actorId, permissions);
       return toFeedDto(row, {
         canEdit: editable,
         canDelete: editable,
+        subscribed: isFeedSubscribed(row, prefs),
         unreadCount: row.unreadCount,
         lastEntryAt: row.lastEntryAt,
       });

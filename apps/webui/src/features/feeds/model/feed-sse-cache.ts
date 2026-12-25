@@ -21,6 +21,7 @@ function feedForViewer(
   existing: Feed | undefined,
   capabilities: readonly string[] | undefined,
   preserveUnread: boolean,
+  preserveSubscribed: boolean,
 ): Feed {
   const editable =
     feed.visibility === 'org'
@@ -34,6 +35,8 @@ function feedForViewer(
     ...feed,
     canEdit: editable,
     canDelete: deletable,
+    subscribed:
+      preserveSubscribed && existing !== undefined ? existing.subscribed : feed.subscribed,
     unreadCount: preserveUnread && existing ? existing.unreadCount : feed.unreadCount,
   };
 }
@@ -51,10 +54,10 @@ export function applyFeedCreated(
     const existing = prev.find((item) => item.id === feed.id);
     if (existing) {
       return prev.map((item) =>
-        item.id === feed.id ? feedForViewer(feed, item, context.capabilities, true) : item,
+        item.id === feed.id ? feedForViewer(feed, item, context.capabilities, true, false) : item,
       );
     }
-    return [...prev, feedForViewer(feed, undefined, context.capabilities, false)];
+    return [...prev, feedForViewer(feed, undefined, context.capabilities, false, false)];
   });
 }
 
@@ -80,7 +83,7 @@ export function applyFeedUpdated(
         return item;
       }
       updatedExisting = true;
-      return feedForViewer(feed, item, capabilities, preserveUnread);
+      return feedForViewer(feed, item, capabilities, preserveUnread, true);
     });
   });
   if (options.rulesChanged && updatedExisting) {

@@ -28,6 +28,26 @@ export const FEED_EVENT_CATEGORIES: readonly FeedEventCategory[] = [
     title: 'Posts & notes',
     description: 'Manual notes and announcements from people.',
   },
+  {
+    id: 'approvals',
+    title: 'Approvals',
+    description: 'Approval requests, decisions and cancellations.',
+  },
+  {
+    id: 'escalations',
+    title: 'Escalations',
+    description: 'Escalation policy steps fired for issues and pending approvals.',
+  },
+  {
+    id: 'evals',
+    title: 'Eval lab',
+    description: 'Eval bench runs, verdicts and bench lifecycle changes.',
+  },
+  {
+    id: 'health',
+    title: 'System health',
+    description: 'Host connection and fleet node availability changes.',
+  },
 ];
 
 export const FEED_EVENT_CATALOG: readonly FeedEventDescriptor[] = [
@@ -136,6 +156,69 @@ export const FEED_EVENT_CATALOG: readonly FeedEventDescriptor[] = [
     category: 'posts',
     severity: 'info',
   },
+  {
+    type: 'approval.requested',
+    title: 'Approval requested',
+    description: 'An agent run asked a person to approve, deny or answer something.',
+    category: 'approvals',
+    severity: 'warning',
+  },
+  {
+    type: 'approval.decided',
+    title: 'Approval decided',
+    description: 'A pending approval was approved, denied or closed.',
+    category: 'approvals',
+    severity: 'success',
+  },
+  {
+    type: 'approval.cancelled',
+    title: 'Approval cancelled',
+    description: 'A pending approval was cancelled or expired before a decision.',
+    category: 'approvals',
+    severity: 'warning',
+  },
+  {
+    type: 'escalation.fired',
+    title: 'Escalation fired',
+    description: 'An escalation policy step ran for an issue or pending approval.',
+    category: 'escalations',
+    severity: 'warning',
+  },
+  {
+    type: 'eval.run_settled',
+    title: 'Eval run finished',
+    description: 'An eval bench run settled as completed, failed, cancelled or timed out.',
+    category: 'evals',
+    severity: 'info',
+  },
+  {
+    type: 'eval.verdict_updated',
+    title: 'Eval verdict updated',
+    description: 'An eval bench verdict was set or changed.',
+    category: 'evals',
+    severity: 'info',
+  },
+  {
+    type: 'eval.bench_deleted',
+    title: 'Eval bench deleted',
+    description: 'An eval bench and its runs were removed.',
+    category: 'evals',
+    severity: 'warning',
+  },
+  {
+    type: 'system.host_status_changed',
+    title: 'Host status changed',
+    description: 'A host connection changed state between connected, error and idle.',
+    category: 'health',
+    severity: 'info',
+  },
+  {
+    type: 'system.node_status_changed',
+    title: 'Fleet node status changed',
+    description: 'A fleet worker node changed availability between online, draining and offline.',
+    category: 'health',
+    severity: 'info',
+  },
 ];
 
 const DESCRIPTOR_BY_TYPE = new Map(FEED_EVENT_CATALOG.map((entry) => [entry.type, entry]));
@@ -174,6 +257,10 @@ export const FEED_TEMPLATES: readonly FeedTemplate[] = [
           'issue.execution_settled',
           'workflow.run_settled',
           'workflow.human_requested',
+          'approval.requested',
+          'approval.decided',
+          'escalation.fired',
+          'eval.run_settled',
           'agent.post',
         ],
       },
@@ -212,13 +299,44 @@ export const FEED_TEMPLATES: readonly FeedTemplate[] = [
   {
     id: 'needs-attention',
     title: 'Needs attention',
-    description: 'Warnings and failures from issue executions and workflow runs.',
+    description:
+      'Warnings and failures from issues, workflows, approvals, evals and system health.',
     icon: 'circle-alert',
     rules: rule({
       include: {
-        eventTypes: ['issue.execution_settled', 'workflow.run_settled', 'workflow.human_requested'],
+        eventTypes: [
+          'issue.execution_settled',
+          'workflow.run_settled',
+          'workflow.human_requested',
+          'approval.requested',
+          'escalation.fired',
+          'eval.run_settled',
+          'system.host_status_changed',
+          'system.node_status_changed',
+        ],
         severities: ['warning', 'error'],
       },
     }),
+  },
+  {
+    id: 'approvals',
+    title: 'Approvals & escalations',
+    description: 'Approval requests and decisions, plus escalation policy steps that fired.',
+    icon: 'shield-check',
+    rules: rule({ include: { categories: ['approvals', 'escalations'] } }),
+  },
+  {
+    id: 'eval-lab',
+    title: 'Eval lab',
+    description: 'Eval bench runs, verdicts and deletions.',
+    icon: 'flask-conical',
+    rules: rule({ include: { categories: ['evals'] } }),
+  },
+  {
+    id: 'system-health',
+    title: 'System health',
+    description: 'Host and fleet node connectivity changes.',
+    icon: 'activity',
+    rules: rule({ include: { categories: ['health'] } }),
   },
 ];

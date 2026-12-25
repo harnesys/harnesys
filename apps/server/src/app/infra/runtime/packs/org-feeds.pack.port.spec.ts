@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { CreateFeedUseCase } from '../../../application/feeds/create-feed.use-case.ts';
-import type { OrgFeedsToolDeps } from '../../../application/feeds/feed-tools.holder.ts';
 import {
   ALICE,
   MemoryFeedStore,
@@ -45,7 +44,7 @@ beforeEach(async () => {
   createFeed = new CreateFeedUseCase(store, notifier);
   actorResult = AGENT_ACTOR;
   actorCalls = [];
-  const deps: OrgFeedsToolDeps = {
+  port = new OrgFeedsPackPort({
     listFeeds: new ListFeedsUseCase(store),
     publishEntry: new PublishFeedEntryUseCase(store, notifier),
     actors: {
@@ -54,8 +53,17 @@ beforeEach(async () => {
         return actorResult !== null && actorResult.refId === agentId ? actorResult : null;
       },
     },
-  };
-  port = new OrgFeedsPackPort(deps);
+    uploadAttachment: {
+      execute: async () => {
+        throw new Error('attachments are not used in this spec');
+      },
+    },
+    workflowArtifacts: {
+      readContent: async () => {
+        throw new Error('workflow artifacts are not used in this spec');
+      },
+    },
+  });
   const shared = await createFeed.execute({
     orgId: ORG,
     actorId: ALICE,

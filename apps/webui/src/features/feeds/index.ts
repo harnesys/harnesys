@@ -9,6 +9,7 @@ export {
   useFeedsWatch,
   useMarkFeedRead,
   useUpdateFeed,
+  useUpdateFeedPreferences,
   useUploadFeedAttachment,
 } from './feeds-queries';
 export {
@@ -16,6 +17,7 @@ export {
   FEED_ICON_SUGGESTIONS,
   resolveFeedIcon,
 } from './model/feed-icons';
+export { openFeedManageDialog } from './ui/feed-manage-dialog';
 export {
   openFeedCreateDialog,
   openFeedSettingsDialog,
