@@ -25,6 +25,7 @@ import {
   WorkflowHttpExecutorPort,
   WorkflowToolExecutorPort,
 } from '../../../domain/workflow/run/workflow-integration.port.ts';
+import { WorkflowLlmStepPort } from '../../../domain/workflow/run/workflow-llm.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import {
@@ -53,6 +54,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
       admission: AgentStepAdmissionPort,
       agentSteps: WorkflowAgentStepPort,
       decisionSteps: WorkflowDecisionStepPort,
+      llmSteps: WorkflowLlmStepPort,
       scripts: WorkflowScriptExecutorPort,
       http: WorkflowHttpExecutorPort,
       tools: WorkflowToolExecutorPort,
@@ -73,6 +75,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
         admission,
         agentSteps,
         decisionSteps,
+        llmSteps,
         scripts,
         http,
         tools,
@@ -93,6 +96,7 @@ export const WORKFLOW_RUNTIME_FACTORY_PROVIDERS = [
       AgentStepAdmissionPort,
       WorkflowAgentStepPort,
       WorkflowDecisionStepPort,
+      WorkflowLlmStepPort,
       WorkflowScriptExecutorPort,
       WorkflowHttpExecutorPort,
       WorkflowToolExecutorPort,

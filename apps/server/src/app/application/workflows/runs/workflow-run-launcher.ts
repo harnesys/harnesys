@@ -13,6 +13,7 @@ import { OrgMemorySettingsPort } from '../../../domain/agent/agent-memory.port.t
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import { SourceRegistryPort } from '../../../domain/source/source-registry.port.ts';
 import { workflowVaultPreflightWarnings } from '../../../domain/workflow/definition/workflow-vault-refs.ts';
 import { WorkflowClockPort } from '../../../domain/workflow/run/workflow-clock.port.ts';
@@ -34,6 +35,7 @@ import {
   WorkflowRuntimeSettingsPort,
 } from '../../../domain/workflow/run/workflow-runtime-settings.port.ts';
 import { workflowDecisionPreflightWarnings } from '../definitions/workflow-decision-preflight.ts';
+import { workflowLlmPreflightWarnings } from '../definitions/workflow-llm-preflight.ts';
 import {
   dedupeWorkflowPreflightWarnings,
   expandWorkflowPreflight,
@@ -72,6 +74,7 @@ export class WorkflowRunLauncher {
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
     private readonly memorySettings: OrgMemorySettingsPort,
+    private readonly orgSettings?: OrgSettingsPort,
     @Inject(SourceRegistryPort) private readonly sources?: SourceRegistryPort,
     @Inject(AgentRegistryPort) private readonly agents?: AgentRegistryPort,
   ) {}
@@ -287,6 +290,7 @@ export class WorkflowRunLauncher {
     });
     const vaultWarnings: WorkflowPreflightWarning[] = [];
     const decisionWarnings: WorkflowPreflightWarning[] = [];
+    const llmWarnings: WorkflowPreflightWarning[] = [];
     for (const expandedSpec of expansion.expandedSpecs) {
       vaultWarnings.push(
         ...(await workflowVaultPreflightWarnings(input.orgId, expandedSpec, this.secrets)),
@@ -298,6 +302,15 @@ export class WorkflowRunLauncher {
           providers: this.providers,
           models: this.models,
           decisionModelId: () => this.memorySettings.decisionModelId(input.orgId),
+        })),
+      );
+      llmWarnings.push(
+        ...(await workflowLlmPreflightWarnings({
+          orgId: input.orgId,
+          spec: expandedSpec,
+          providers: this.providers,
+          models: this.models,
+          ...(this.orgSettings === undefined ? {} : { settings: this.orgSettings }),
         })),
       );
     }
@@ -312,6 +325,7 @@ export class WorkflowRunLauncher {
       warnings: dedupeWorkflowPreflightWarnings([
         ...vaultWarnings,
         ...decisionWarnings,
+        ...llmWarnings,
         ...expansion.preflight.warnings,
         ...referenceWarnings,
       ]),

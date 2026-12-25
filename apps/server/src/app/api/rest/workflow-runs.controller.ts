@@ -19,6 +19,7 @@ import type {
   CreateWorkflowAmendmentBody,
   CreateWorkflowAmendmentResponse,
   GetWorkflowAgentStepExecutionResponse,
+  GetWorkflowLlmStepExecutionResponse,
   GetWorkflowRunResponse,
   ListWorkflowAmendmentsResponse,
   ListWorkflowRunsQuery,
@@ -51,6 +52,7 @@ import { RetryWorkflowRunUseCase } from '../../application/workflows/control/ret
 import { RetryWorkflowStepUseCase } from '../../application/workflows/control/retry-workflow-step.use-case.ts';
 import { SetWorkflowRunArchiveUseCase } from '../../application/workflows/control/set-workflow-run-archive.use-case.ts';
 import { GetWorkflowAgentStepExecutionUseCase } from '../../application/workflows/runs/get-workflow-agent-step-execution.use-case.ts';
+import { GetWorkflowLlmStepExecutionUseCase } from '../../application/workflows/runs/get-workflow-llm-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from '../../application/workflows/runs/get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from '../../application/workflows/runs/list-workflow-runs.use-case.ts';
 import { StartWorkflowRunUseCase } from '../../application/workflows/runs/start-workflow-run.use-case.ts';
@@ -102,6 +104,7 @@ export class WorkflowRunsController {
     private readonly listRuns: ListWorkflowRunsUseCase,
     private readonly getRun: GetWorkflowRunUseCase,
     private readonly getAgentStepExecution: GetWorkflowAgentStepExecutionUseCase,
+    private readonly getLlmStepExecution: GetWorkflowLlmStepExecutionUseCase,
     private readonly controlRun: ControlWorkflowRunUseCase,
     private readonly setRunArchive: SetWorkflowRunArchiveUseCase,
     private readonly retryRun: RetryWorkflowRunUseCase,
@@ -247,6 +250,21 @@ export class WorkflowRunsController {
     @Param('attempt') attempt: string,
   ): Promise<GetWorkflowAgentStepExecutionResponse> {
     return await this.getAgentStepExecution.execute({
+      orgId,
+      runId,
+      pathKey: decodePathParam(pathKey),
+      attempt: parseAttemptParam(attempt),
+    });
+  }
+
+  @Get(':runId/steps/:pathKey/attempts/:attempt/llm-execution')
+  async getLlmStepExecutionRoute(
+    @Param('orgId') orgId: string,
+    @Param('runId') runId: string,
+    @Param('pathKey') pathKey: string,
+    @Param('attempt') attempt: string,
+  ): Promise<GetWorkflowLlmStepExecutionResponse> {
+    return await this.getLlmStepExecution.execute({
       orgId,
       runId,
       pathKey: decodePathParam(pathKey),

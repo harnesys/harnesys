@@ -14,6 +14,7 @@ import { SetWorkflowRunArchiveUseCase } from '../control/set-workflow-run-archiv
 import { ListWorkflowHumanTasksUseCase } from '../human/list-workflow-human-tasks.use-case.ts';
 import { RespondWorkflowHumanTaskUseCase } from '../human/respond-workflow-human-task.use-case.ts';
 import { GetWorkflowAgentStepExecutionUseCase } from './get-workflow-agent-step-execution.use-case.ts';
+import { GetWorkflowLlmStepExecutionUseCase } from './get-workflow-llm-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from './get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from './list-workflow-runs.use-case.ts';
 import { StartIssueWorkflowRunUseCase } from './start-issue-workflow-run.use-case.ts';
@@ -46,8 +47,10 @@ export function createRuntimeServices(
     canceller,
     clock,
     decisionSteps,
+    llmSteps,
     definitionEvents,
     definitions,
+    eventRepo,
     events,
     executor,
     expressions,
@@ -81,6 +84,7 @@ export function createRuntimeServices(
     admission,
     agentSteps,
     decisionSteps,
+    llmSteps,
     scripts,
     http,
     tools,
@@ -122,7 +126,14 @@ export function createRuntimeServices(
   const startRun = new StartWorkflowRunUseCase(launcher, actorsResolver);
   const startIssueRun = new StartIssueWorkflowRunUseCase(launcher, actorsResolver);
   const listRuns = new ListWorkflowRunsUseCase(runs);
-  const getRun = new GetWorkflowRunUseCase(runs, steps, humanTaskRepo, amendments, artifacts);
+  const getRun = new GetWorkflowRunUseCase(
+    runs,
+    steps,
+    humanTaskRepo,
+    amendments,
+    artifacts,
+    eventRepo,
+  );
   const getAgentStepExecution = new GetWorkflowAgentStepExecutionUseCase(
     runs,
     steps,
@@ -130,6 +141,12 @@ export function createRuntimeServices(
     agents,
     threads,
     executor,
+  );
+  const getLlmStepExecution = new GetWorkflowLlmStepExecutionUseCase(
+    runs,
+    steps,
+    definitions,
+    eventRepo,
   );
   const controlRun = new ControlWorkflowRunUseCase(
     runs,
@@ -235,6 +252,7 @@ export function createRuntimeServices(
     listRuns,
     getRun,
     getAgentStepExecution,
+    getLlmStepExecution,
     controlRun,
     setRunArchive,
     archiveCascade,

@@ -14,6 +14,7 @@ import type {
   WorkflowHttpExecutorPort,
   WorkflowToolExecutorPort,
 } from '../../../domain/workflow/run/workflow-integration.port.ts';
+import type { WorkflowLlmStepPort } from '../../../domain/workflow/run/workflow-llm.port.ts';
 import type { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { WorkflowScriptExecutorPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import type { WorkflowWaitEventPort } from '../../../domain/workflow/run/workflow-wait-event.port.ts';
@@ -34,6 +35,7 @@ import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import { executeHttpAttempt } from './workflow-http.handler.ts';
 import { executeHumanAttempt, executeWaitAttempt } from './workflow-human-wait.handler.ts';
 import type { IntegrationHandlerDeps } from './workflow-integration.shared.ts';
+import { executeLlmAttempt, type LlmHandlerDeps } from './workflow-llm.handler.ts';
 import type {
   AttemptContext,
   AttemptOutcome,
@@ -60,6 +62,7 @@ export interface WorkflowNodeExecutorDeps {
   admission?: AgentStepAdmissionPort;
   agentSteps: WorkflowAgentStepPort;
   decisionSteps: WorkflowDecisionStepPort;
+  llmSteps: WorkflowLlmStepPort;
   scripts: WorkflowScriptExecutorPort;
   http: WorkflowHttpExecutorPort;
   tools: WorkflowToolExecutorPort;
@@ -86,6 +89,7 @@ export interface RunLeafInput {
 export class WorkflowNodeExecutor {
   private readonly agentDeps: AgentHandlerDeps;
   private readonly decisionDeps: DecisionHandlerDeps;
+  private readonly llmDeps: LlmHandlerDeps;
   private readonly scriptDeps: ScriptHandlerDeps;
   private readonly integrationDeps: IntegrationHandlerDeps;
   private readonly actionDeps: ActionHandlerDeps;
@@ -99,6 +103,9 @@ export class WorkflowNodeExecutor {
     };
     this.decisionDeps = {
       port: deps.decisionSteps,
+    };
+    this.llmDeps = {
+      port: deps.llmSteps,
     };
     this.scriptDeps = {
       executor: deps.scripts,
@@ -168,6 +175,8 @@ export class WorkflowNodeExecutor {
         return await executeAgentAttempt(ctx, this.agentDeps);
       case 'decision':
         return await executeDecisionAttempt(ctx, this.decisionDeps);
+      case 'llm':
+        return await executeLlmAttempt(ctx, this.llmDeps);
       case 'script':
         return await executeScriptAttempt(ctx, this.scriptDeps);
       case 'http':

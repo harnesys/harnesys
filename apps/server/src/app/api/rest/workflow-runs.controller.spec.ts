@@ -39,6 +39,7 @@ function controllerFor(h: ReturnType<typeof createRuntimeHarness>): WorkflowRuns
     h.listRuns,
     h.getRun,
     h.getAgentStepExecution,
+    h.getLlmStepExecution,
     h.controlRun,
     h.setRunArchive,
     h.retryRun,

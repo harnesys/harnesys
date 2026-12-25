@@ -9,11 +9,13 @@ import { AppConfigSchema } from '../../../../config.schema.ts';
 import { AppModule } from '../../../app.module.ts';
 import { WorkflowDecisionStepPort } from '../../../domain/workflow/run/workflow-decision.port.ts';
 import { WorkflowDefinitionReaderPort } from '../../../domain/workflow/run/workflow-definition-reader.port.ts';
+import { WorkflowLlmStepPort } from '../../../domain/workflow/run/workflow-llm.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowScriptPlacementPort } from '../../../domain/workflow/run/workflow-script.port.ts';
 import { WorkflowStepRepositoryPort } from '../../../domain/workflow/run/workflow-step-repository.port.ts';
 import { WorkflowWorkspaceResolverPort } from '../../../domain/workflow/run/workflow-workspace.port.ts';
 import { WorkflowDecisionStepAdapter } from './decision/workflow-decision.adapter.ts';
+import { WorkflowLlmStepAdapter } from './llm/workflow-llm.adapter.ts';
 import { WorkflowRunSqlRepository } from './sql/workflow-run.sql.repository.ts';
 import { WorkflowStepSqlRepository } from './sql/workflow-step.sql.repository.ts';
 import { WorkflowBoardStartAdapter } from './workflow-board-start.adapter.ts';
@@ -82,6 +84,8 @@ describe('WorkflowRuntime DI registration', () => {
       const decisionSteps =
         await container.resolve<WorkflowDecisionStepPort>(WorkflowDecisionStepPort);
       expect(decisionSteps).toBeInstanceOf(WorkflowDecisionStepAdapter);
+      const llmSteps = await container.resolve<WorkflowLlmStepPort>(WorkflowLlmStepPort);
+      expect(llmSteps).toBeInstanceOf(WorkflowLlmStepAdapter);
       const boardStart =
         await container.resolve<WorkflowBoardStartAdapter>(WorkflowBoardStartAdapter);
       expect(boardStart).toBeInstanceOf(WorkflowBoardStartAdapter);

@@ -7,6 +7,7 @@ export async function measuredCall<T>(
   meta: MeasuredMeta,
   fn: () => Promise<T>,
   usageOf: (value: T) => unknown = () => undefined,
+  errorUsageOf: (error: unknown) => unknown = () => undefined,
 ): Promise<T> {
   const startedAt = Date.now();
   try {
@@ -19,7 +20,13 @@ export async function measuredCall<T>(
     });
     return value;
   } catch (error) {
-    await record({ ...meta, status: 'error', durationMs: Date.now() - startedAt });
+    const usage = errorUsageOf(error);
+    await record({
+      ...meta,
+      status: 'error',
+      ...(usage === undefined ? {} : { usage }),
+      durationMs: Date.now() - startedAt,
+    });
     throw error;
   }
 }

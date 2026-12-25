@@ -13,8 +13,10 @@ export { FakeHttpExecutor, FakeToolExecutor } from './workflow-runtime.integrati
 export {
   agentState,
   defaultDecisionOutput,
+  defaultLlmOutput,
   FakeAgentSteps,
   FakeDecisionSteps,
+  FakeLlmSteps,
   FakeScriptExecutor,
   FakeWaitEvents,
   MemoryArtifactStore,

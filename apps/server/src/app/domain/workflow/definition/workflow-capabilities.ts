@@ -43,6 +43,14 @@ function recordNode(acc: CapabilityAccumulator, node: WorkflowNode): void {
     case 'agent':
       recordAgent(acc, node);
       break;
+    case 'llm':
+      if (node.tools !== undefined && node.tools.length > 0) {
+        acc.usesTools = true;
+        for (const tool of node.tools) {
+          acc.tools.add(tool);
+        }
+      }
+      break;
     case 'script':
       acc.usesScripts = true;
       acc.usesWorktrees = acc.usesWorktrees || usesWorktree(node.workspace);

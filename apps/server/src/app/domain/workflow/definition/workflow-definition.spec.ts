@@ -110,6 +110,31 @@ describe('workflow definition domain', () => {
     expect(capabilities.subflowWorkflowIds).toEqual([SUBFLOW_ID]);
   });
 
+  test('capabilities include llm node tools', () => {
+    const spec = WorkflowSpecSchema.parse({
+      meta: { name: 'LLM tools' },
+      graph: {
+        nodes: [
+          { id: 'start', type: 'start' },
+          {
+            id: 'translate',
+            type: 'llm',
+            prompt: 'Search and translate',
+            tools: ['memory_search', 'github__list_issues'],
+          },
+          { id: 'done', type: 'end' },
+        ],
+        edges: [
+          { id: 'e1', from: 'start', fromHandle: 'out', to: 'translate' },
+          { id: 'e2', from: 'translate', fromHandle: 'out', to: 'done' },
+        ],
+      },
+    });
+    const capabilities = deriveWorkflowCapabilities(spec);
+    expect(capabilities.tools).toEqual(['github__list_issues', 'memory_search']);
+    expect(capabilities.usesTools).toBe(true);
+  });
+
   test('version content packages schemas, capabilities and hash', () => {
     const spec = richSpec();
     const content = buildWorkflowVersionContent(spec);

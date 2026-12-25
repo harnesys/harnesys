@@ -26,6 +26,7 @@ import {
   FakeDecisionSteps,
   FakeDefinitions,
   FakeHttpExecutor,
+  FakeLlmSteps,
   FakeScriptExecutor,
   FakeSecrets,
   FakeToolExecutor,
@@ -86,6 +87,7 @@ export function createRuntimeHarnessMocks(orgId: string, userId: string) {
   const admission = new FakeAdmission();
   const agentSteps = new FakeAgentSteps();
   const decisionSteps = new FakeDecisionSteps();
+  const llmSteps = new FakeLlmSteps();
   const scripts = new FakeScriptExecutor();
   const http = new FakeHttpExecutor();
   const tools = new FakeToolExecutor();
@@ -95,6 +97,7 @@ export function createRuntimeHarnessMocks(orgId: string, userId: string) {
   const memorySettings = new StubMemorySettings();
   const defaultProvider = providers.add(orgId, { name: 'openrouter', driver: 'openrouter' });
   models.add(orgId, { providerId: defaultProvider.id, name: 'decider', kind: 'decision' });
+  models.add(orgId, { providerId: defaultProvider.id, name: 'chatty', kind: 'chat' });
   models.add(orgId, { providerId: defaultProvider.id, name: 'org-decider', kind: 'decision' });
   const alibaba = providers.add(orgId, { name: 'Alibaba', driver: 'alibaba' });
   models.add(orgId, { providerId: alibaba.id, name: 'qwen-vl', kind: 'decision' });
@@ -186,6 +189,7 @@ export function createRuntimeHarnessMocks(orgId: string, userId: string) {
     admission,
     agentSteps,
     decisionSteps,
+    llmSteps,
     scripts,
     http,
     tools,

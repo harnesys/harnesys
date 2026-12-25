@@ -70,6 +70,8 @@ export function buildNodeInput(node: WorkflowNode, context: WorkflowExpressionCo
   switch (node.type) {
     case 'agent':
       return renderTemplate(node.prompt, context);
+    case 'llm':
+      return renderTemplate(node.prompt, context);
     case 'decision':
       return buildDecisionInput(node, context);
     case 'script':

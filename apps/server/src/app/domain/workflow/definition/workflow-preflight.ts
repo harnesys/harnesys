@@ -49,6 +49,7 @@ interface PreflightState {
   warnings: WorkflowPreflightWarning[];
   hasSubflow: boolean;
   usesDecision: boolean;
+  usesLlm: boolean;
 }
 
 function readInputArray(expr: string, inputs: Record<string, unknown>): unknown[] | null {
@@ -179,6 +180,16 @@ function visitNode(
         });
       }
       break;
+    case 'llm':
+      state.usesLlm = true;
+      if (node.model === undefined) {
+        addWarning(state, {
+          code: 'llm_model_default',
+          message: `llm "${node.id}" does not set model; the project default model will be used`,
+          nodeId: node.id,
+        });
+      }
+      break;
     case 'script':
       if (!state.scripts.has(node.id)) {
         state.scripts.set(node.id, {
@@ -260,10 +271,10 @@ function agentListOf(state: PreflightState): WorkflowPreflightAgent[] {
 }
 
 function costEstimateFor(state: PreflightState): WorkflowEstimate {
-  if (state.agents.size === 0 && !state.hasSubflow && !state.usesDecision) {
+  if (state.agents.size === 0 && !state.hasSubflow && !state.usesDecision && !state.usesLlm) {
     return exactEstimate(0);
   }
-  if (state.hasSubflow || state.usesDecision) {
+  if (state.hasSubflow || state.usesDecision || state.usesLlm) {
     return unknownEstimate();
   }
   const minAgentCalls = minValueOf(state.agentCalls) ?? 0;
@@ -283,11 +294,17 @@ export function buildWorkflowPreflight(
     warnings: [],
     hasSubflow: false,
     usesDecision: false,
+    usesLlm: false,
   };
   visitGraph(spec.graph.nodes, exactEstimate(1), state);
   appendLimitWarnings(state);
   const costUsd = costEstimateFor(state);
-  if (state.usesDecision) {
+  if (state.usesLlm) {
+    addWarning(state, {
+      code: 'cost_estimate_unknown',
+      message: 'cost estimate is unknown because llm model token usage is not statically known',
+    });
+  } else if (state.usesDecision) {
     addWarning(state, {
       code: 'cost_estimate_unknown',
       message:
@@ -302,6 +319,7 @@ export function buildWorkflowPreflight(
   const confirmationRequired =
     (maxValueOf(state.agentCalls) ?? 0) > 0 ||
     state.usesDecision ||
+    state.usesLlm ||
     state.scripts.size > 0 ||
     (maxValueOf(state.steps) ?? 0) > 50;
   const response: WorkflowPreflightResponse = {

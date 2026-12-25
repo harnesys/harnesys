@@ -7,6 +7,9 @@ export function invalidOutputCodeOf(node: WorkflowNode): WorkflowErrorCode {
   if (node.type === 'agent') {
     return 'agent_invalid_output';
   }
+  if (node.type === 'llm') {
+    return 'llm_invalid_output';
+  }
   if (node.type === 'transform') {
     return 'transform_failed';
   }
@@ -25,6 +28,8 @@ export function failureKindOfAttempt(
   if (attempt.status === 'failed') {
     const code = attempt.error?.code;
     return code === 'agent_invalid_output' ||
+      code === 'llm_invalid_output' ||
+      code === 'llm_truncated' ||
       code === 'http_invalid_output' ||
       code === 'tool_invalid_output'
       ? 'invalid-output'

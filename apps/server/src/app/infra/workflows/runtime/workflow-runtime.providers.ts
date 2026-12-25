@@ -72,6 +72,7 @@ import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent
 import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
 import { WorkflowDecisionStepAdapter } from './decision/workflow-decision.adapter.ts';
 import { EventBusWorkflowWaitAdapter } from './event-bus-workflow-wait.adapter.ts';
+import { WORKFLOW_LLM_STEP_PROVIDER } from './llm/workflow-llm.provider.ts';
 import { LocalWorkflowHttpExecutor } from './local-workflow-http.executor.ts';
 import { HybridWorkflowScriptExecutor } from './local-workflow-script.executor.ts';
 import { LocalWorkflowThreadEventAdapter } from './local-workflow-thread-event.adapter.ts';
@@ -324,6 +325,7 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
       Logger,
     ],
   },
+  WORKFLOW_LLM_STEP_PROVIDER,
   {
     provide: WORKFLOW_NOTIFICATION_SINK,
     useFactory: (service: NotificationService) => service,

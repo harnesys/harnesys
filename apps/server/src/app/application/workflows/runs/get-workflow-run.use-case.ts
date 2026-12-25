@@ -2,6 +2,7 @@ import { Injectable } from '@harnesys/brix';
 import type { GetWorkflowRunResponse } from '@harnesys/contracts';
 import { WorkflowAmendmentRepositoryPort } from '../../../domain/workflow/run/workflow-amendment-repository.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../domain/workflow/run/workflow-artifact-repository.port.ts';
+import { WorkflowEventRepositoryPort } from '../../../domain/workflow/run/workflow-event-repository.port.ts';
 import { WorkflowHumanTaskRepositoryPort } from '../../../domain/workflow/run/workflow-human-task-repository.port.ts';
 import { WorkflowRunNotFoundException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
@@ -16,6 +17,7 @@ export class GetWorkflowRunUseCase {
     private readonly humanTasks: WorkflowHumanTaskRepositoryPort,
     private readonly amendments: WorkflowAmendmentRepositoryPort,
     private readonly artifacts: WorkflowArtifactRepositoryPort,
+    private readonly events?: WorkflowEventRepositoryPort,
   ) {}
 
   async execute(input: { orgId: string; runId: string }): Promise<GetWorkflowRunResponse> {
@@ -30,6 +32,7 @@ export class GetWorkflowRunUseCase {
       humanTasks: this.humanTasks,
       amendments: this.amendments,
       artifacts: this.artifacts,
+      ...(this.events === undefined ? {} : { events: this.events }),
     });
   }
 }

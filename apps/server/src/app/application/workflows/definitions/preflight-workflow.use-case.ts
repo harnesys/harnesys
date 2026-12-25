@@ -11,6 +11,7 @@ import {
 import { OrgMemorySettingsPort } from '../../../domain/agent/agent-memory.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
+import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
 import {
   WorkflowConflict,
   WorkflowValidation,
@@ -25,6 +26,7 @@ import {
   requireWorkflowDefinition,
 } from './workflow.helpers.ts';
 import { workflowDecisionPreflightWarnings } from './workflow-decision-preflight.ts';
+import { workflowLlmPreflightWarnings } from './workflow-llm-preflight.ts';
 import {
   dedupeWorkflowPreflightWarnings,
   expandWorkflowPreflight,
@@ -51,6 +53,7 @@ export class PreflightWorkflowUseCase {
     private readonly providers: LlmProviderPort,
     private readonly models: LlmModelPort,
     private readonly memorySettings: OrgMemorySettingsPort,
+    private readonly orgSettings?: OrgSettingsPort,
   ) {}
 
   async execute(request: PreflightWorkflowRequest): Promise<WorkflowPreflightResponse> {
@@ -73,6 +76,7 @@ export class PreflightWorkflowUseCase {
     const preflight = expansion.preflight;
     const vaultWarnings: WorkflowPreflightWarning[] = [];
     const decisionWarnings: WorkflowPreflightWarning[] = [];
+    const llmWarnings: WorkflowPreflightWarning[] = [];
     for (const spec of expansion.expandedSpecs) {
       vaultWarnings.push(
         ...(await workflowVaultPreflightWarnings(request.orgId, spec, this.secrets)),
@@ -86,6 +90,22 @@ export class PreflightWorkflowUseCase {
           decisionModelId: () => this.memorySettings.decisionModelId(request.orgId),
         })),
       );
+      llmWarnings.push(
+        ...(await workflowLlmPreflightWarnings({
+          orgId: request.orgId,
+          spec,
+          providers: this.providers,
+          models: this.models,
+          ...(this.orgSettings === undefined
+            ? {}
+            : {
+                defaultModelId: async () =>
+                  (
+                    await this.orgSettings?.load(request.orgId)
+                  )?.defaultModelId,
+              }),
+        })),
+      );
     }
     const response: WorkflowPreflightResponse = {
       ...preflight,
@@ -95,6 +115,7 @@ export class PreflightWorkflowUseCase {
         ...preflight.warnings,
         ...vaultWarnings,
         ...decisionWarnings,
+        ...llmWarnings,
       ]),
     };
     return WorkflowPreflightResponseSchema.parse(response);

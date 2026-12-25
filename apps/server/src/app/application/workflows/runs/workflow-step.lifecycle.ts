@@ -41,6 +41,7 @@ const RECONCILABLE_EFFECT_TYPES: ReadonlySet<string> = new Set([
 ]);
 const LEAF_NODE_TYPES: ReadonlySet<string> = new Set([
   'agent',
+  'llm',
   'decision',
   'script',
   'http',

@@ -23,6 +23,7 @@ import { WorkflowNotificationService } from '../../../application/workflows/noti
 import type { WorkflowNotificationSink } from '../../../application/workflows/notifications/workflow-notification.sink.ts';
 import { WorkflowRecipientResolver } from '../../../application/workflows/notifications/workflow-recipient-resolver.ts';
 import { GetWorkflowAgentStepExecutionUseCase } from '../../../application/workflows/runs/get-workflow-agent-step-execution.use-case.ts';
+import { GetWorkflowLlmStepExecutionUseCase } from '../../../application/workflows/runs/get-workflow-llm-step-execution.use-case.ts';
 import { GetWorkflowRunUseCase } from '../../../application/workflows/runs/get-workflow-run.use-case.ts';
 import { ListWorkflowRunsUseCase } from '../../../application/workflows/runs/list-workflow-runs.use-case.ts';
 import { StartIssueWorkflowRunUseCase } from '../../../application/workflows/runs/start-issue-workflow-run.use-case.ts';
@@ -60,6 +61,7 @@ import {
   WorkflowToolExecutorPort,
 } from '../../../domain/workflow/run/workflow-integration.port.ts';
 import { WorkflowIssueActorsPort } from '../../../domain/workflow/run/workflow-issue-actors.port.ts';
+import { WorkflowLlmStepPort } from '../../../domain/workflow/run/workflow-llm.port.ts';
 import { WorkflowRunKickPort } from '../../../domain/workflow/run/workflow-run-kick.port.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import { WorkflowRunSettlementHookPort } from '../../../domain/workflow/run/workflow-run-settlement-hook.port.ts';
@@ -121,6 +123,7 @@ import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts
     ListWorkflowRunsUseCase,
     GetWorkflowRunUseCase,
     GetWorkflowAgentStepExecutionUseCase,
+    GetWorkflowLlmStepExecutionUseCase,
     ControlWorkflowRunUseCase,
     RetryWorkflowStepUseCase,
     RetryWorkflowRunUseCase,
@@ -162,6 +165,7 @@ import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts
     WorkflowToolExecutorPort,
     WorkflowAgentStepPort,
     WorkflowDecisionStepPort,
+    WorkflowLlmStepPort,
     WorkflowEventLogService,
     WorkflowActorResolver,
     WorkflowRunLauncher,
@@ -178,6 +182,7 @@ import { WorkflowTriggerStartAdapter } from './workflow-trigger-start.adapter.ts
     ListWorkflowRunsUseCase,
     GetWorkflowRunUseCase,
     GetWorkflowAgentStepExecutionUseCase,
+    GetWorkflowLlmStepExecutionUseCase,
     ControlWorkflowRunUseCase,
     RetryWorkflowStepUseCase,
     RetryWorkflowRunUseCase,

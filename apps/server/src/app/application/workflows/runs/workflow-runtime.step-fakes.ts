@@ -17,6 +17,11 @@ import {
   WorkflowDecisionStepPort,
   type WorkflowDecisionStepRequest,
 } from '../../../domain/workflow/run/workflow-decision.port.ts';
+import {
+  type WorkflowLlmStepOutput,
+  WorkflowLlmStepPort,
+  type WorkflowLlmStepRequest,
+} from '../../../domain/workflow/run/workflow-llm.port.ts';
 import type {
   WorkflowScriptRunInput,
   WorkflowScriptRunOutcome,
@@ -303,5 +308,39 @@ export class MemoryArtifactStore extends WorkflowArtifactStorePort {
 
   override async delete(orgId: string, storageRef: string): Promise<void> {
     this.files.delete(`${orgId}:${storageRef}`);
+  }
+}
+
+export function defaultLlmOutput(request: {
+  text?: string;
+  structured?: unknown;
+  model?: { provider: string; model: string };
+}): WorkflowLlmStepOutput {
+  return {
+    text: request.text ?? 'hello',
+    ...(request.structured === undefined ? {} : { structured: request.structured }),
+    model: request.model ?? { provider: 'fake-provider', model: 'fake-chat' },
+    usage: {
+      inputTokens: 1,
+      outputTokens: 1,
+      totalTokens: 2,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      cost: 0,
+    },
+    toolCalls: 0,
+  };
+}
+
+export class FakeLlmSteps extends WorkflowLlmStepPort {
+  requests: WorkflowLlmStepRequest[] = [];
+  onRun:
+    | ((request: WorkflowLlmStepRequest) => WorkflowLlmStepOutput | Promise<WorkflowLlmStepOutput>)
+    | null = null;
+  defaultOutput: WorkflowLlmStepOutput = defaultLlmOutput({});
+
+  override async run(request: WorkflowLlmStepRequest): Promise<WorkflowLlmStepOutput> {
+    this.requests.push(request);
+    return this.onRun?.(request) ?? this.defaultOutput;
   }
 }

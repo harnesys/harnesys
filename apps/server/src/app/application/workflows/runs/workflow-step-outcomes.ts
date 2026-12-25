@@ -77,7 +77,10 @@ export class WorkflowStepOutcomeWriter {
           kind: 'failed',
           error,
           failureKind:
-            node.type === 'agent' || node.type === 'http' || node.type === 'tool'
+            node.type === 'agent' ||
+            node.type === 'llm' ||
+            node.type === 'http' ||
+            node.type === 'tool'
               ? 'invalid-output'
               : 'failed',
           ...(outcome.usage === undefined ? {} : { usage: outcome.usage }),
