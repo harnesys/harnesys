@@ -79,7 +79,7 @@ Agent: `agent_failed`, `agent_not_found` (unknown agent id; preflight also repor
 `outputSchema` after repair attempts), `schema_repair_exhausted` (repair attempts exhausted ≤5),
 `permission_denied` (agent triggered a permission ask; workflow agent steps have no interactive
 approval channel, so the child run is cancelled and the step fails fast — `node.permissions.allow`
-pre-approves operation ask gates but never overrides deny or file-access roots; widen the node
+pre-approves tool policy asks (`tool:<toolName>` / `tool:<toolName>:<action>`) but never overrides deny or file-access roots; widen the node
 workspace for paths outside it or handle it on an `error` edge). Tighten prompt/outputSchema; retry
 explicitly.
 

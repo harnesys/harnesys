@@ -9,7 +9,7 @@ import type {
   PermissionMap,
   ToolExposure,
 } from 'harnesys';
-import { canonicalToolNames } from 'harnesys';
+import { canonicalToolNames, isToolPolicyKey } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
   AgentNotFoundException,
@@ -222,15 +222,34 @@ export function validateBudget(budget: AgentBudget | null): AgentBudget | null {
 }
 
 export function validatePermissions(permissions: PermissionMap): PermissionMap {
+  if (typeof permissions !== 'object' || permissions === null || Array.isArray(permissions)) {
+    throw new AgentValidationException(
+      'permissions must be an object mapping tool:<toolName> or tool:<toolName>:<action> to allow|ask|deny',
+    );
+  }
   const result: PermissionMap = {};
-  for (const [rawOp, gate] of Object.entries(permissions)) {
-    const op = rawOp.trim();
-    if (op === '' || (gate !== 'allow' && gate !== 'ask' && gate !== 'deny')) {
-      throw new AgentValidationException('permissions must map non-empty ops to allow|ask|deny');
+  for (const [rawKey, gate] of Object.entries(permissions)) {
+    const key = rawKey.trim();
+    if (!isToolPolicyKey(key)) {
+      throw new AgentValidationException(
+        `permissions.${rawKey} is not a tool policy key; use tool:<toolName> or tool:<toolName>:<action> (legacy operation permissions such as fs.write are not supported)`,
+      );
     }
-    result[op] = gate;
+    if (gate !== 'allow' && gate !== 'ask' && gate !== 'deny') {
+      throw new AgentValidationException(`permissions.${key} must be allow, ask or deny`);
+    }
+    result[key] = gate;
   }
   return result;
+}
+
+export function validateConfigPermissions(config: Record<string, unknown>): void {
+  for (const key of ['permissionsJson', 'permissions']) {
+    const raw = config[key];
+    if (raw !== undefined && raw !== null) {
+      validatePermissions(raw as PermissionMap);
+    }
+  }
 }
 
 export function validateBooleanRecord(

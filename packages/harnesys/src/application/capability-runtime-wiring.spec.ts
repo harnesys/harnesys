@@ -159,13 +159,13 @@ function gatedSet() {
     makeLoadSkill: (outputs) => makeLoadSkillServiceTools(def, undefined, outputs),
     discoverTool: (name) => discoverable.get(name),
     mode: { id: 'scoped', disabledTools: ['mode_blocked'] },
-    permissions: { process: 'deny' },
+    permissions: { 'tool:denied': 'deny' },
     sandbox: true,
   });
 }
 
 describe('runtime capability wiring', () => {
-  test('load_tools cannot discover tools withheld by any capability gate', () => {
+  test('load_tools cannot discover tools withheld by any non-permission gate', () => {
     const set = gatedSet();
     const registry = new Map(
       [...set.registry].map(([name, entry]) => [name, { ...entry.def, exposure: entry.exposure }]),
@@ -191,10 +191,10 @@ describe('runtime capability wiring', () => {
       loaded: string[];
       unknown: string[];
     };
-    expect(result.loaded).toEqual(['allowed']);
+    expect(result.loaded).toEqual(['allowed', 'denied']);
     expect(registry.has('blocked')).toBe(false);
     expect(registry.has('sandboxed')).toBe(false);
-    expect(registry.has('denied')).toBe(false);
+    expect(registry.has('denied')).toBe(true);
     expect(registry.has('mcp_off')).toBe(false);
     expect(registry.has('mode_blocked')).toBe(false);
     expect(registry.has('alpha_off')).toBe(false);

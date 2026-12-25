@@ -10,6 +10,7 @@ import {
   packsShapeError,
 } from 'harnesys';
 import { assertUniqueAgentName } from '../../../application/agents/agent.helpers.ts';
+import { validatePermissions } from '../../../application/agents/agent-change-input.ts';
 import {
   graphNeedsModelSeed,
   withSeededGraphModels,
@@ -178,7 +179,7 @@ async function buildCatalogConfig(
     config.capabilitiesExplicit = true;
   }
   if (input.permissions !== undefined) {
-    config.permissionsJson = input.permissions as PermissionMap;
+    config.permissionsJson = validatePermissions(input.permissions as PermissionMap);
   }
   if (input.color !== undefined) {
     config.color = input.color;

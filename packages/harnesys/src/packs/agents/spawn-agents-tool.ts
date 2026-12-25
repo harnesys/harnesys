@@ -125,7 +125,9 @@ export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
               permissions: {
                 type: 'object',
                 description:
-                  'Grants for this child: operation or tool:<toolName>:<action> key -> allow|ask|deny; may lift your ask gate but never your deny; ask becomes an approval card in the owning thread.',
+                  'Grants for this child: tool:<toolName> or tool:<toolName>:<action> key -> allow|ask|deny; may lift your ask gate but never your deny; ask becomes an approval card in the owning thread.',
+                propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
+                additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
               },
               workspace: {
                 description:

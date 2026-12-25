@@ -1,5 +1,5 @@
+import { validateToolPolicyMap } from '../../application/permissions.ts';
 import type { AgentCatalogModel, AgentCatalogPatch } from '../../ports/agents-catalog.ts';
-import type { PermissionMap } from '../../ports/permissions.ts';
 
 export interface AgentsUpdateInput {
   agentId?: unknown;
@@ -109,17 +109,11 @@ function collectPermissions(
   if (input.permissions === undefined) {
     return null;
   }
-  if (
-    typeof input.permissions !== 'object' ||
-    input.permissions === null ||
-    Array.isArray(input.permissions)
-  ) {
-    return {
-      error:
-        'permissions must be an object mapping operation or tool:<toolName>:<action> to allow|ask|deny',
-    };
+  const parsed = validateToolPolicyMap(input.permissions);
+  if ('error' in parsed) {
+    return { error: parsed.error };
   }
-  patch.permissions = input.permissions as PermissionMap;
+  patch.permissions = parsed.map ?? {};
   return null;
 }
 

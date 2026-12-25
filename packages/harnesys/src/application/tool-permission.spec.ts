@@ -160,7 +160,7 @@ describe('applyPermissionGate rejected resume', () => {
       call: CALL,
       ctx: gate,
       idx: 0,
-      operation: 'fs.write',
+      operation: 'tool:probe',
     });
     expect(isPermissionGateDone(done) && done.result.result).toBe('denied by user: not now');
     expect(gate.resumePayload).toBeUndefined();
@@ -176,7 +176,7 @@ describe('applyPermissionGate rejected resume', () => {
       call: CALL,
       ctx: gate,
       idx: 0,
-      operation: 'fs.write',
+      operation: 'tool:probe',
     });
     expect(isPermissionGateDone(done) && done.result.result).toBe('denied by user: nope');
   });
@@ -197,9 +197,9 @@ describe('permissionAskPrompt', () => {
       call: CALL,
       ctx: gateCtx({ nodeExecutionId: 'run-1:act:0' }),
       idx: 0,
-      operation: 'fs.write',
+      operation: 'tool:probe',
     });
-    expect(interrupted).toMatchObject({ prompt: 'allow fs.write?' });
+    expect(interrupted).toMatchObject({ prompt: 'allow tool:probe?' });
   });
 
   test('falls back to the tool name instead of rendering undefined', async () => {

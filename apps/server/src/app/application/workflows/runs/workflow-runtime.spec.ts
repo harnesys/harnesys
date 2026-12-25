@@ -119,7 +119,7 @@ describe('workflow runtime', () => {
       agentId: AGENT_ID,
       prompt: 'Research {{ inputs.topic }}',
       tools: ['read_file', 'shell'],
-      permissions: { allow: ['fs.read'], deny: ['shell.exec'] },
+      permissions: { allow: ['tool:read_file'], deny: ['tool:shell'] },
       outputSchema: {
         type: 'object',
         properties: { answer: { type: 'string' } },
@@ -158,8 +158,8 @@ describe('workflow runtime', () => {
     });
     expect(h.agentSteps.requests[0]?.capabilities).toEqual({ tools: ['read_file', 'shell'] });
     expect(h.agentSteps.requests[0]?.permissions).toEqual({
-      'fs.read': 'allow',
-      'shell.exec': 'deny',
+      'tool:read_file': 'allow',
+      'tool:shell': 'deny',
     });
     const step = await h.step(run.id, 'root/agent:research');
     const attempts = await h.steps.listAttempts(step.id);

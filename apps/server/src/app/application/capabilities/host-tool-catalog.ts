@@ -27,8 +27,13 @@ export function pushHostToolEntries(
   const allowsTool = (name: string): boolean =>
     allowed === undefined || isToolAllowed(allowed, name);
   const taken = new Set(registry.map((entry) => entry.name));
-  const attach = (name: string, exposure: 'direct' | 'deferred', source: string): void => {
-    registry.push({ name, exposure, source });
+  const attach = (
+    name: string,
+    exposure: 'direct' | 'deferred',
+    source: string,
+    defaultGate: 'allow' | 'ask' | 'deny',
+  ): void => {
+    registry.push({ name, exposure, source, defaultGate });
     taken.add(name);
   };
   if (!taken.has(THREADS_HISTORY_TOOL)) {
@@ -39,7 +44,7 @@ export function pushHostToolEntries(
       status: 'granted',
       reason: 'host run-context tool',
     });
-    attach(THREADS_HISTORY_TOOL, 'direct', 'host');
+    attach(THREADS_HISTORY_TOOL, 'direct', 'host', 'allow');
   }
   const attached = new Set(input.attachedServers);
   const live = new Map(input.liveServers.map((server) => [server.serverId, server]));
@@ -70,7 +75,7 @@ export function pushHostToolEntries(
         status: 'deferred',
         reason: 'mcp tool; load_tools reveals it before the first call',
       });
-      attach(tool.name, 'deferred', source);
+      attach(tool.name, 'deferred', source, 'ask');
     }
   }
   pushRequestedFallbacks({ explain, registry, input, taken, attached, live, allowsTool });
@@ -151,7 +156,7 @@ function pushRequestedFallback(
     status: 'deferred',
     reason: 'mcp server grant; tool list unavailable until the server connects',
   });
-  registry.push({ name, exposure: 'deferred', source });
+  registry.push({ name, exposure: 'deferred', source, defaultGate: 'ask' });
   taken.add(name);
 }
 

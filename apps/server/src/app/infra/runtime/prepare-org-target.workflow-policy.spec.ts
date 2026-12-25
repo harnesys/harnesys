@@ -5,14 +5,14 @@ describe('workflow node permissions', () => {
   test('allow pre-approves ask gates but cannot override deny', () => {
     expect(
       narrowPermissions(
-        { 'fs.write': 'ask', 'fs.read': 'allow', process: 'deny' },
-        { 'fs.write': 'allow', process: 'allow', network: 'allow' },
+        { 'tool:write_file': 'ask', 'tool:read_file': 'allow', 'tool:shell': 'deny' },
+        { 'tool:write_file': 'allow', 'tool:shell': 'allow', 'tool:fetch': 'allow' },
       ),
     ).toEqual({
-      'fs.write': 'allow',
-      'fs.read': 'allow',
-      process: 'deny',
-      network: 'allow',
+      'tool:write_file': 'allow',
+      'tool:read_file': 'allow',
+      'tool:shell': 'deny',
+      'tool:fetch': 'allow',
     });
   });
 });

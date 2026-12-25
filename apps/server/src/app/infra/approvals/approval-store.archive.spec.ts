@@ -16,9 +16,9 @@ function input(overrides: Partial<ApprovalRequestInput> = {}): ApprovalRequestIn
     threadId: crypto.randomUUID(),
     interruptId: 'perm/1/0',
     kind: 'tool',
-    question: 'allow fs.write?',
+    question: 'allow tool:write_file?',
     options: ['approve', 'approve_once', 'deny'],
-    context: { source: 'permission', ops: ['fs.write'] },
+    context: { source: 'permission', ops: ['tool:write_file'] },
     targetActorId: null,
     ...overrides,
   };

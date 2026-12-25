@@ -50,7 +50,9 @@ export const UPDATE_INPUT_PROPERTIES = {
   config: { type: 'object' },
   permissions: {
     type: 'object',
-    description: 'Full replacement of the stored permission map; {} resets to defaults',
+    description:
+      'Full replacement of the stored permission map keyed by tool:<toolName> or tool:<toolName>:<action>; {} resets to defaults',
+    propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
     additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
   },
 };

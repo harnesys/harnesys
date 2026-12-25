@@ -45,6 +45,29 @@ describe('agent tool allowlist host and MCP entries', () => {
     expect(seeded).toEqual(['read', 'threads_history', 'mcp__plugin_demo_tools__lookup']);
   });
 
+  test('host and MCP rows carry registry default gates', () => {
+    const capabilitiesView: AgentCapabilitiesView = {
+      explain: [entry({ item: 'read' }), entry({ item: 'threads_history', source: 'host' })],
+      registry: [
+        { name: 'read', exposure: 'direct', source: 'pack:files' },
+        { name: 'threads_history', exposure: 'direct', source: 'host', defaultGate: 'ask' },
+        { name: 'remote__search', exposure: 'deferred', source: 'mcp:remote', defaultGate: 'deny' },
+      ],
+      subagents: [],
+      tools: { requested: [], granted: [], missing: [] },
+    };
+    const groups = buildToolAllowlist({
+      catalog: [pack('files', ['read'])],
+      capabilities: { files: {} },
+      tools: undefined,
+      view: capabilitiesView,
+    });
+    const host = groups.find((group) => group.kind === 'host');
+    const mcp = groups.find((group) => group.kind === 'mcp');
+    expect(host?.tools.find((tool) => tool.name === 'threads_history')?.defaultGate).toBe('ask');
+    expect(mcp?.tools.find((tool) => tool.name === 'remote__search')?.defaultGate).toBe('deny');
+  });
+
   test('all-tools agents render host and attached MCP groups from the full registry', () => {
     const catalog = [pack('files', ['read'])];
     const capabilitiesView: AgentCapabilitiesView = {

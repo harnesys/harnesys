@@ -1,5 +1,4 @@
 export { isDriver } from './src/adapters/models/binding.ts';
-export { DEFAULT_PERMISSIONS } from './src/constants.ts';
 export type {
   AgentContextSettings,
   AgentGenerationSettings,
@@ -78,13 +77,13 @@ export {
 export type {
   DroppedHook,
   HookGateStatus,
-  HookPermission,
+  HookPolicyKey,
   ResolvedHookBindings,
 } from './src/domain/hook-gate.ts';
 export {
   hookGateStatus,
   hookIdOf,
-  hookRequiredPermission,
+  hookRequiredPolicyKey,
   resolveHookBindings,
 } from './src/domain/hook-gate.ts';
 export { quoteBlockText } from './src/domain/message-quote.ts';
@@ -92,15 +91,20 @@ export type { PlanItemStatus, PlanStatus, SubagentRole } from './src/domain/plan
 export { PLAN_ITEM_STATUSES, PLAN_STATUSES, SUBAGENT_ROLES } from './src/domain/plan.ts';
 export type { PermissionMode } from './src/domain/schedule.ts';
 export { PERMISSION_MODES } from './src/domain/schedule.ts';
+export type { ParsedToolPolicyKey } from './src/domain/tool-actions.ts';
 export {
   isToolActionPermissionKey,
+  isToolPolicyKey,
   parseToolActionPermissionKey,
+  parseToolPolicyKey,
   TOOL_ACTION_FIELD,
   TOOL_ACTION_PERMISSION_PREFIX,
+  TOOL_PERMISSION_PREFIX,
   toolActionNames,
   toolActionOf,
   toolActionPermissionKey,
   toolActionSchemaIsDynamic,
+  toolPermissionKey,
 } from './src/domain/tool-actions.ts';
 export {
   DEFAULT_TOOL_OUTPUT_HEAD_CHARS,

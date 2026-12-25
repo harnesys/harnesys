@@ -60,7 +60,7 @@ const DEPLOY = tool('deploy_thing', 'deploy', () => {
   counts.deploy += 1;
 });
 
-const PERMISSIONS: PermissionMap = { process: 'ask', deploy: 'ask' };
+const PERMISSIONS: PermissionMap = { 'tool:spawn_thing': 'ask', 'tool:deploy_thing': 'ask' };
 
 export function agentOf(): AgentDefinition {
   return {

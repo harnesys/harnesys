@@ -195,7 +195,19 @@ export {
 } from './src/application/packs/registry.ts';
 export type { PackCatalogEntry } from './src/application/packs/tool-names.ts';
 export { packCatalog, packTools } from './src/application/packs/tool-names.ts';
-export { intersectPermissions } from './src/application/permissions.ts';
+export type {
+  EffectiveToolPolicy,
+  ToolActionPolicy,
+} from './src/application/permissions.ts';
+export {
+  childPermissions,
+  defaultGateForTool,
+  effectiveToolPolicyGate,
+  intersectPermissions,
+  resolvePermissions,
+  toolActionPolicyOf,
+  validateToolPolicyMap,
+} from './src/application/permissions.ts';
 export {
   type BindDiagnosticSink,
   bindAgentComponents,
@@ -560,13 +572,13 @@ export {
 export type {
   DroppedHook,
   HookGateStatus,
-  HookPermission,
+  HookPolicyKey,
   ResolvedHookBindings,
 } from './src/domain/hook-gate.ts';
 export {
   hookGateStatus,
   hookIdOf,
-  hookRequiredPermission,
+  hookRequiredPolicyKey,
   resolveHookBindings,
 } from './src/domain/hook-gate.ts';
 export type { JsonSchema } from './src/domain/json-schema.ts';
@@ -698,15 +710,20 @@ export { parseSignalKey, type SignalKey } from './src/domain/signal-key.ts';
 export type { SkillDocument, SkillOriginTag, SkillSummary } from './src/domain/skill.ts';
 export type { CommitKind, Cursor, CursorPhase, Event, Snapshot } from './src/domain/snapshot.ts';
 export { RUNTIME_VERSION } from './src/domain/snapshot.ts';
+export type { ParsedToolPolicyKey } from './src/domain/tool-actions.ts';
 export {
   isToolActionPermissionKey,
+  isToolPolicyKey,
   parseToolActionPermissionKey,
+  parseToolPolicyKey,
   TOOL_ACTION_FIELD,
   TOOL_ACTION_PERMISSION_PREFIX,
+  TOOL_PERMISSION_PREFIX,
   toolActionNames,
   toolActionOf,
   toolActionPermissionKey,
   toolActionSchemaIsDynamic,
+  toolPermissionKey,
 } from './src/domain/tool-actions.ts';
 export {
   CC_TOOL_ALIASES,
@@ -1245,7 +1262,6 @@ export type {
 export type { PathsConfig } from './src/ports/paths.ts';
 export { PermissionGrantsPort } from './src/ports/permission-grants-port.ts';
 export type { PermissionGate, PermissionMap } from './src/ports/permissions.ts';
-export { DEFAULT_PERMISSIONS } from './src/ports/permissions.ts';
 export type {
   PlanItem,
   PlanItemUpdateInput,

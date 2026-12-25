@@ -135,14 +135,14 @@ describe('backgroundReportTextOf', () => {
         agentId: 'coder',
         error: {
           code: 'delegated_ask',
-          message: 'background child requested a permission ask: write_file (fs.write)',
+          message: 'background child requested a permission ask: write_file (tool:write_file)',
         },
-        blocked: [{ tool: 'write_file', reason: 'fs.write: allow fs.write?' }],
+        blocked: [{ tool: 'write_file', reason: 'tool:write_file: allow tool:write_file?' }],
       }),
     );
     expect(event?.status).toBe('failed');
     expect(event?.body).toContain('Blocked tool calls (1):');
-    expect(event?.body).toContain('- `write_file`: fs.write: allow fs.write?');
+    expect(event?.body).toContain('- `write_file`: tool:write_file: allow tool:write_file?');
   });
 
   test('finished report points to agents_run status for the full output', () => {

@@ -155,13 +155,14 @@ describe('agent tool allowlist', () => {
           {
             name: 'terminal',
             description: 'terminal',
+            defaultGate: 'ask',
             inputSchema: {
               type: 'object',
               properties: { action: { type: 'string', enum: ['read', 'spawn'] } },
             },
             actions: [
-              { name: 'read', operations: ['process'] },
-              { name: 'spawn', operations: ['process'] },
+              { name: 'read', defaultGate: 'allow' },
+              { name: 'spawn', defaultGate: 'ask' },
             ],
           },
           {
@@ -190,14 +191,20 @@ describe('agent tool allowlist', () => {
     ];
     const groups = buildToolAllowlist({ catalog, capabilities: {}, tools: undefined });
     const tools = groups[0]?.tools ?? [];
-    expect(tools.find((tool) => tool.name === 'terminal')?.actions).toEqual([
-      { name: 'read', operations: ['process'] },
-      { name: 'spawn', operations: ['process'] },
+    const terminal = tools.find((tool) => tool.name === 'terminal');
+    expect(terminal?.defaultGate).toBe('ask');
+    expect(terminal?.actions).toEqual([
+      { name: 'read', defaultGate: 'allow' },
+      { name: 'spawn', defaultGate: 'ask' },
     ]);
-    expect(tools.find((tool) => tool.name === 'terminal')?.dynamicActions).toBe(false);
-    expect(tools.find((tool) => tool.name === 'loose_action')?.actions).toEqual([{ name: 'list' }]);
-    expect(tools.find((tool) => tool.name === 'automation_action')?.actions).toEqual([]);
-    expect(tools.find((tool) => tool.name === 'automation_action')?.dynamicActions).toBe(true);
+    expect(terminal?.dynamicActions).toBe(false);
+    const looseAction = tools.find((tool) => tool.name === 'loose_action');
+    expect(looseAction?.defaultGate).toBe('allow');
+    expect(looseAction?.actions).toEqual([{ name: 'list' }]);
+    const automation = tools.find((tool) => tool.name === 'automation_action');
+    expect(automation?.defaultGate).toBe('allow');
+    expect(automation?.actions).toEqual([]);
+    expect(automation?.dynamicActions).toBe(true);
   });
 
   test('core follows the authoritative pack map instead of forced-on UI state', () => {

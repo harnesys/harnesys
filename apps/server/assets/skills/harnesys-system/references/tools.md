@@ -11,25 +11,33 @@ The tools below are the built-in surface, grouped by what grants them (the same 
 - Once `tools` is set, a later upgrade cannot add a tool through `agents_manage` action `update`. Add the name explicitly with `agent_change_set` (your own agent needs self-administration enabled; another agent needs its owner approval) or the project UI.
 - Tool-name aliases are accepted in `tools` and mode lists: `Read`→`read_file`, `Write`→`write_file`, `Edit`→`edit_file`, `Glob`→`glob`, `Grep`→`grep`, `LS`→`list_dir`, `Bash`→`shell`, `WebFetch`→`fetch` (`packages/harnesys/src/application/tool-aliases.ts`). Claude-Code-only names (`TodoWrite`, `WebSearch`, `Task`, …) have no analog and are ignored.
 
-## Per-action policies
+## Tool policies and per-action overrides
 
-Tools with a flat `action` parameter expose one policy per action in the agent's Tools section:
-Allow, Ask or Deny stored in the agent permission map as `tool:<toolName>:<action>`
-(`config.permissionsJson`). Static tools declare `properties.action.enum` (for example
-`automation_lifecycle`); dynamic tools declare `properties.action: { type: 'string' }` without an
-enum and publish action names at runtime (for example `automation_action`, whose ids are add-on kind
-actions such as `status`, `test`, `deliveries`, `rotate_secret`). For dynamic tools the Tools
-section lists the explicit `tool:<toolName>:<action>` keys already in `permissions` and lets the
-owner add an action name (stored as a key with the chosen gate, default `ask`). No explicit key
-keeps the existing operation/gate behavior. Explicit `deny` blocks that action
-(`permission denied: tool:<name>:<action>` plus `PermissionDenied`); `ask` uses the approval gate
-with the action key as its operation label; `allow` skips the permission ask for that action but
-never lifts a hard deny (sandbox, file/shell rules and callGate deny, static/mode operation deny).
-`tools_catalog` / the Tools UI show static action names and derived defaults; pass per-action keys
-in the same `permissions` map used by `agents_create`/`agents_manage`/`agent_change_set` (for
-example `"tool:terminal:read": "allow"`, `"tool:automation_action:rotate_secret": "deny"`).
-Delegates inherit the same keys, capped by the parent: a child or spawn grant cannot loosen a parent
-`ask`/`deny`.
+Every tool takes a policy key `tool:<toolName>` in the agent permission map
+(`config.permissionsJson`). Tools with a flat `action` parameter also take per-action
+overrides `tool:<toolName>:<action>` (static `properties.action.enum` tools such as
+`automation_lifecycle`, and dynamic free-form `action` tools such as `automation_action`,
+whose ids are add-on kind actions like `status`, `test`, `deliveries`, `rotate_secret`).
+The action override always beats the tool policy, in both directions:
+`tool:<name>:<action>: allow` lifts a tool-level `deny` for that action, and `deny` blocks
+an otherwise allowed action. Unset keys fall back to the derived default from tool metadata
+— read/pure tools default to `allow`, mutating tools to `ask` — shown in the Tools UI and
+catalog `defaultGate`. Legacy operation keys (`fs.read`, `fs.write`, `process`, `network`,
+`mcp`, `agents`, `mcp_manage`) are rejected; operation metadata stays technical.
+
+Explicit `deny` blocks that call (`permission denied: <key>` plus `PermissionDenied`); `ask`
+uses the approval gate with the key as its operation label; `allow` skips the permission ask
+for that call but never lifts a hard deny (sandbox, file/shell rules and callGate deny, mode
+disables). For dynamic action tools the Tools section lists the explicit keys already present
+in `permissions` and lets the owner add an action name (stored with the chosen gate, default
+`ask`). Pass tool and action keys in the same `permissions` map used by `agents_create` /
+`agents_manage` / `agent_change_set` (for example `"tool:shell": "ask"`,
+`"tool:terminal:read": "allow"`, `"tool:automation_action:rotate_secret": "deny"`).
+Delegates inherit the same keys, capped by the parent: a child or spawn grant cannot loosen a
+parent `ask`/`deny`. Hooks use representative tool keys: `command` → `tool:shell`, `http` →
+`tool:fetch`, `mcp_tool` → `tool:mcp`, `agent` → `tool:agents_spawn`; an `ask`/`deny` drops
+the hook silently. Mode permissions use the same `tool:<toolName>` /
+`tool:<toolName>:<action>` keys.
 
 ## Exposure: direct, deferred, `load_tools`
 
@@ -54,7 +62,7 @@ The core pack also injects a static system-prompt guidance section explaining wh
 
 ## Files
 
-Gates: `fs.read` for reads, `fs.write` for writes.
+Policies: per-tool `tool:<toolName>` keys; read tools (`read_file`, `file_read_image`, `extract_file_text`, `list_dir`, `glob`, `grep`, `attach_file`) default `allow`; write tools (`write_file`, `write_docx`, `write_xlsx`, `edit_file`, `delete_file`, `move_file`) default `ask`.
 
 | Tool | Does |
 |---|---|
@@ -76,18 +84,18 @@ Batches (`write_file` `files`, `edit_file` `edits`, `delete_file` `paths`, `move
 
 ## Shell
 
-Thread shell, terminals, SSH. Gate: `process` on every tool.
+Thread shell, terminals, SSH. Policies: per-tool `tool:<toolName>` keys (default `ask`); hook `command` uses `tool:shell`. The shell-rule verdict runs before the tool policy gate; `ask` falls through to the tool policy gate.
 
 | Tool | Does |
 |---|---|
 | `shell` | Run a shell command in the run cwd (fresh non-interactive shell) or control a background job with `job_id` + `action` (`kill` or `write` with `data`). Supports `timeout_ms` (auto-background handoff on timeout), `run_in_background`, `open_in_terminal` (PTY) and host/ssh/container `target`; full output streams to `outputFile`. Full contract, shell/PTY/target rules, result shapes, validation and examples: [`references/shell.md`](shell.md). |
-| `shell_check` | Check how a shell command would be gated for this agent without running it: parsed segments, nested payloads, argv suffixes, verdict (`allow`/`deny`/`ask`), matched pattern and reason, using the agent's configured shell rules. `deny` blocks; `allow` passes shell rules without extra process approval; `ask` falls through to the process permission gate. |
+| `shell_check` | Check how a shell command would be gated for this agent without running it: parsed segments, nested payloads, argv suffixes, verdict (`allow`/`deny`/`ask`), matched pattern and reason, using the agent's configured shell rules. `deny` blocks; `allow` passes shell rules without extra shell policy approval; `ask` falls through to the shell tool policy gate. |
 | `terminal` | Manage a terminal session or background job by `action` (`session` is the org-scoped name or id, also accepted as `sessionId`/`jobId`). `spawn`: start a session (PTY default or pipes, host/ssh/container; `sticky` reuses a running name) and return `{ sessionId, name?, mode, status, outputFile?, reused?, error? }`; kept across calls and shared in the sidebar; agent sessions report exit when reporting is wired. `write`: send raw stdin (`data`) and return `{ sessionId, ok, status?, error? }`; in a PTY `0x03` = Ctrl+C, `0x04` = EOF. `read`: non-destructive org session/job output as `{ sessionId, status, exitCode, output, since, nextSince, truncated, matched?, error? }`; output is budget-clipped with a marker naming the log file and continuation offset; `until` regex blocks max 30 s; new output resets the poll guard, unchanged repeats return `poll_loop_denied`. `kill`: stop a session or background job and return `{ sessionId, status, ok }`; kills a user-opened shell too. `list`: org sessions and background jobs as `{ sessions: [{ sessionId, name?, title, status, mode, origin, target, createdAt }] }`, including user-opened ones; repeated unchanged listings while a job runs return `poll_loop_denied`. `read`/`list` are reads, the others are writes. |
 | `hosts_list` | Registered SSH hosts: exact connection name, address, user, last-known state, fleet-node flag. |
 | `port_forward` | Open an SSH port forward as a background job with a startup probe and exit reporting. |
 | `remote_copy` | Copy files over SSH through a tar pipe (push/pull) with a startup probe and exit reporting. |
 
-A remote target names a registered Harnesys host by its exact connection name (`hosts_list` returns those names). On an SSH target only the command runs remotely in the remote default directory — file tools keep operating on the run host, and local cwd/PATH/SHELL are not forwarded. `shell` has no path gate: file-access rules apply to the file tools, not to commands, but core conduct still forbids using the shell to reach a path those tools would refuse. Deny patterns (`blocklist`) and the shell floor match every argv suffix of each operator-split segment, so wrappers such as `sudo`, `env FOO=1`, `command`, `xargs` or a flag form `--flag=value` cannot hide a denied payload; `sh -c`, `bash -lc`, `eval`, `$()` and backticks are extracted before matching, and a dynamic command with no deny verdict falls through to the process permission gate. Shell rules are available at agent and organization scope; local `shell` and `terminal` runs get the organization's effective Toolchain PATH and shell on host runs. Shell command execution, PTY/SSH/container targets, job control, output budgets, result shapes and examples: [`references/shell.md`](shell.md).
+A remote target names a registered Harnesys host by its exact connection name (`hosts_list` returns those names). On an SSH target only the command runs remotely in the remote default directory — file tools keep operating on the run host, and local cwd/PATH/SHELL are not forwarded. `shell` has no path gate: file-access rules apply to the file tools, not to commands, but core conduct still forbids using the shell to reach a path those tools would refuse. Deny patterns (`blocklist`) and the shell floor match every argv suffix of each operator-split segment, so wrappers such as `sudo`, `env FOO=1`, `command`, `xargs` or a flag form `--flag=value` cannot hide a denied payload; `sh -c`, `bash -lc`, `eval`, `$()` and backticks are extracted before matching, and a dynamic command with no deny verdict falls through to the shell tool policy gate. Shell rules are available at agent and organization scope; local `shell` and `terminal` runs get the organization's effective Toolchain PATH and shell on host runs. Shell command execution, PTY/SSH/container targets, job control, output budgets, result shapes and examples: [`references/shell.md`](shell.md).
 
 ## Image
 
@@ -103,7 +111,7 @@ A remote target names a registered Harnesys host by its exact connection name (`
 
 ## Web
 
-Search, HTTP, browser. Gate: `network`. Ships the `browser` skill (bypasses the agent's `skills` allowlist). Search provider and result limits follow the organization's browser settings unless the owner overrides them.
+Search, HTTP, browser. Policies: per-tool `tool:<toolName>` keys (reads default `allow`, network/mutating tools default `ask`); hook `http` uses `tool:fetch`. Ships the `browser` skill (bypasses the agent's `skills` allowlist). Search provider and result limits follow the organization's browser settings unless the owner overrides them.
 
 | Tool | Does |
 |---|---|
@@ -117,7 +125,7 @@ Search, HTTP, browser. Gate: `network`. Ships the `browser` skill (bypasses the 
 
 ## LSP
 
-Language server. Gate: `fs.read`.
+Language server. Policy: `tool:lsp` (default `allow`; per-action overrides `tool:lsp:<action>`).
 
 | Tool | Does |
 |---|---|
@@ -127,7 +135,7 @@ The language server is rooted at the run root: files outside it are rejected —
 
 ## Agents
 
-Fleet management. Gate: `agents` on create, spawn, handoff, update, delete; a permissions change on create/update asks the user even when `agents` is allowed. The entire `agents` pack/group (`agents_*`, `modes`, `modes_list`, `mode_presets`, `tools_catalog`, `agent_change_*`) is unavailable to subagents (nesting ban): delegates cannot manage agents or modes.
+Fleet management. Policies: per-tool `tool:<toolName>` keys (mutating tools default `ask`, read tools `allow`; hook `agent` uses `tool:agents_spawn`); a permissions change on create/update asks the user even when the tool policy allows. The entire `agents` pack/group (`agents_*`, `modes`, `modes_list`, `mode_presets`, `tools_catalog`, `agent_change_*`) is unavailable to subagents (nesting ban): delegates cannot manage agents or modes.
 
 | Tool | Does |
 |---|---|
@@ -187,7 +195,7 @@ and an agent step waits for spawned children and exit-reporting background jobs 
 
 ## MCP
 
-MCP server management. Gate: `mcp_manage`.
+MCP server management. Policy: `tool:mcp` (default `ask`; per-action overrides `tool:mcp:<action>`; hook `mcp_tool` uses `tool:mcp`).
 
 | Tool | Does |
 |---|---|
@@ -203,7 +211,7 @@ This thread's execution plan. No permission gate. Adds the `active-plan` tail no
 
 ## Threads
 
-Thread discovery, transcripts, wakes and administration. Gate: `read` on `threads` (list/tail/inbox) and `threads_history` / `threads_search`; `threads_wake`, `threads_manage` and `threads_member` are `write` (`threads_manage` action `delete` is destructive).
+Thread discovery, transcripts, wakes and administration. Policies: read tools (`threads`, `threads_history`, `threads_search`) default `allow`; mutating tools (`threads_wake`, `threads_manage`, `threads_member`) default `ask`; action overrides `tool:<toolName>:<action>` (for example `tool:threads_manage:delete`).
 
 | Tool | Does |
 |---|---|
@@ -327,7 +335,7 @@ Knowledge-memory (indexed corpus). The tools are exposed only when the run has a
 
 ## Skills
 
-Org skill management by action. Gates: `list` is read-only; `search` needs `network` (read); `create` and `delete` need `fs.write` (write); `install` needs `network` and `fs.write` (write).
+Org skill management by action. Policies: `tool:skills` (default `allow`) with per-action overrides `tool:skills:<action>`; `list` defaults `allow`, while `search`, `install`, `create` and `delete` default `ask`.
 
 | Tool | Does |
 |---|---|

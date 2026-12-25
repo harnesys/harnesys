@@ -18,7 +18,6 @@ import type {
 } from './capability-explain.ts';
 import {
   createExplainLog,
-  deniedOpReason,
   INTERACTIVE_HIDDEN_REASON,
   isOn,
   overrideOf,
@@ -160,7 +159,6 @@ export function resolveCapabilitySet(
   applyMode(asm, def, universe.mode ?? def.mode);
   applyToolPolicy(asm, universe.toolPolicy);
   applySandbox(asm, universe);
-  applyDeniedOps(asm, universe);
   applyToolAllowlist(asm, def);
   grantCoreServices(asm, def, universe, layer.enabled);
   const collected = collectPackOutputs(asm.ex, def, layer.enabled);
@@ -500,23 +498,6 @@ function applySandbox(asm: Assembly, universe: CapabilityUniverse): void {
       asm.registry.delete(name);
       asm.ex.deniedByUniverse(name, 'tool', entry.source, INTERACTIVE_HIDDEN_REASON);
     }
-  }
-}
-function applyDeniedOps(asm: Assembly, universe: CapabilityUniverse): void {
-  const permissions = universe.permissions;
-  if (permissions === undefined) {
-    return;
-  }
-  for (const [name, entry] of asm.registry) {
-    if (entry.def.operationsFor !== undefined) {
-      continue;
-    }
-    const denied = (entry.def.operations ?? []).find((op) => permissions[op] === 'deny');
-    if (denied === undefined) {
-      continue;
-    }
-    asm.registry.delete(name);
-    asm.ex.deniedByPermission(name, 'tool', entry.source, deniedOpReason(denied));
   }
 }
 function applyToolAllowlist(asm: Assembly, def: AgentDefinition): void {
@@ -859,7 +840,6 @@ function filteredDiscover(
     universe.mode?.tools === undefined ? undefined : toolAllowlistOf(universe.mode.tools);
   const allowed = def.tools === undefined ? undefined : toolAllowlistOf(def.tools);
   const allowedServers = new Set(def.mcpServers ?? []);
-  const permissions = universe.permissions;
   const coreOn = isOn(def.packs?.[CORE_PACK]);
   return (name) => {
     const found = discover(name);
@@ -904,13 +884,6 @@ function filteredDiscover(
       return undefined;
     }
     if (universe.sandbox === true && (found.group === 'agents' || found.interactive === true)) {
-      return undefined;
-    }
-    if (
-      permissions !== undefined &&
-      found.operationsFor === undefined &&
-      (found.operations ?? []).some((op) => permissions[op] === 'deny')
-    ) {
       return undefined;
     }
     if (found.operations?.includes('mcp') === true) {

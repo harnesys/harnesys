@@ -1,3 +1,5 @@
+import { toolPermissionKey } from 'harnesys';
+
 export interface PermissionInterruptView {
   toolName?: string;
   operation?: string;
@@ -36,10 +38,10 @@ function toolLabelOf(toolName: string, operation: string | undefined): string {
 
 function operationForFileAction(action: string | undefined): string | undefined {
   if (action === 'read') {
-    return 'fs.read';
+    return toolPermissionKey('read_file');
   }
   if (action === 'edit') {
-    return 'fs.write';
+    return toolPermissionKey('write_file');
   }
   return undefined;
 }
@@ -98,7 +100,11 @@ export function permissionInterruptView(
 ): PermissionInterruptView {
   const toolName = interrupt.tool?.name;
   const file = fileSubjectOf(interrupt.tool?.subject);
-  const operation = interrupt.tool?.operation ?? operationForFileAction(file?.action);
+  const operation =
+    interrupt.tool?.operation ??
+    (toolName !== undefined && file?.action !== undefined
+      ? toolPermissionKey(toolName)
+      : operationForFileAction(file?.action));
   const toolPart = toolName === undefined ? undefined : toolLabelOf(toolName, operation);
   if (file?.path !== undefined) {
     return filePermissionView({

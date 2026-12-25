@@ -96,11 +96,11 @@ function primaryOptionValue(view: OrgBrowserView | undefined, engineId: string):
 
 export function WebPackSettings({
   config,
-  processGate,
+  shellGate,
   onChange,
 }: {
   config: PackConfig;
-  processGate: PermissionGate;
+  shellGate: PermissionGate;
   onChange: (next: PackConfig) => void;
 }) {
   const orgId = getActiveOrgId() ?? '';
@@ -258,7 +258,7 @@ export function WebPackSettings({
       <p className="font-medium text-muted-foreground text-xs">Website logins</p>
       <WebsiteLoginAllowlist
         value={browserLoginRefs}
-        processGate={processGate}
+        shellGate={shellGate}
         onChange={(next) => patchSpec({ browserLoginRefs: next })}
       />
     </FieldGroup>

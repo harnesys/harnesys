@@ -148,11 +148,11 @@ describe('agents_manage action update', () => {
     const calls: Array<{ id: string; patch: AgentCatalogPatch }> = [];
     const row = manageTool(depsWith([summary({})], calls));
     const out = await row.execute(
-      { action: 'update', agentId: 'LeadIntake', permissions: { 'fs.write': 'allow' } },
+      { action: 'update', agentId: 'LeadIntake', permissions: { 'tool:write_file': 'allow' } },
       ctx,
     );
     expect(out).toEqual({ agentId: 'agent-1' });
-    expect(calls[0]?.patch.permissions).toEqual({ 'fs.write': 'allow' });
+    expect(calls[0]?.patch.permissions).toEqual({ 'tool:write_file': 'allow' });
     expect(row.gate?.({ action: 'update', agentId: 'x', permissions: {} }, { cwd: '' })).toEqual({
       decision: 'ask',
     });
@@ -178,7 +178,7 @@ describe('agents_manage action update', () => {
     );
     expect(out).toEqual({
       error:
-        'permissions must be an object mapping operation or tool:<toolName>:<action> to allow|ask|deny',
+        'permissions must be an object mapping tool:<toolName> or tool:<toolName>:<action> to allow|ask|deny',
     });
     expect(calls).toEqual([]);
   });

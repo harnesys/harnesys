@@ -258,7 +258,7 @@ function needsInputChildRunner(): ChildRunner {
                   nodes: {},
                   interrupt: {
                     interruptId: 'ask-1',
-                    reason: 'allow fs.write?',
+                    reason: 'allow tool:write_file?',
                     resumeSchema: { type: 'object' },
                     nodeId: 'act',
                     source: 'permission',
@@ -266,7 +266,7 @@ function needsInputChildRunner(): ChildRunner {
                       name: 'write_file',
                       input: { path: 'out.txt' },
                       toolCallId: 'call-1',
-                      operation: 'fs.write',
+                      operation: 'tool:write_file',
                       subject: { file: { path: '/work/repo/out.txt', action: 'edit' } },
                     },
                   },
@@ -388,18 +388,18 @@ describe('background spawn calls', () => {
     await waitUntil(() => reports.length > 0);
     expect(reports[0]?.spawnId).toBe('spawn-bg-ask');
     expect(reports[0]?.error?.code).toBe('delegated_ask');
-    expect(reports[0]?.error?.message).toContain('write_file (fs.write)');
+    expect(reports[0]?.error?.message).toContain('write_file (tool:write_file)');
     expect(reports[0]?.error?.message).toContain('/work/repo/out.txt');
     expect(reports[0]?.error?.message).toContain('allowed roots');
     expect(registry.listByThread('session-bg-ask')[0]?.blocked).toEqual([
-      { tool: 'write_file', reason: 'fs.write: allow fs.write?' },
+      { tool: 'write_file', reason: 'tool:write_file: allow tool:write_file?' },
     ]);
     const failed = journal.filter((ev) => ev.type === 'run.failed');
     expect(failed).toHaveLength(1);
     expect(failed[0]?.runId).toBe('spawn-bg-ask');
     expect(failed[0]?.metadata).toMatchObject({
       code: 'delegated_ask',
-      message: expect.stringContaining('write_file (fs.write)'),
+      message: expect.stringContaining('write_file (tool:write_file)'),
     });
   });
 
@@ -499,6 +499,7 @@ describe('background spawn calls', () => {
     await run(state, parentOf('spawn-bg-effects'), {
       backgroundSpawns: registry,
       backgroundReport: (input) => reports.push(input),
+      permissions: { 'tool:upload': 'allow' },
       toolRegistry: new Map([
         [CHILD_UPLOAD.name, CHILD_UPLOAD],
         [CHILD_HOLD.name, CHILD_HOLD],
@@ -566,6 +567,7 @@ describe('background spawn calls', () => {
     await run(state, parentOf('spawn-bg-tooluse'), {
       backgroundSpawns: registry,
       backgroundReport: (input) => reports.push(input),
+      permissions: { 'tool:upload': 'allow' },
       toolRegistry: new Map([
         [CHILD_UPLOAD.name, CHILD_UPLOAD],
         [CHILD_EXTRA.name, CHILD_EXTRA],

@@ -182,7 +182,8 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
           permissions: {
             type: 'object',
             description:
-              'Permission map op → allow|ask|deny (fs.read, fs.write, process, network, mcp, agents). For action "agent" setting permissions requires user approval; for action "subagent" effective rights are intersected with yours and ask acts as deny in spawn.',
+              'Permission map keyed by tool:<toolName> or tool:<toolName>:<action> → allow|ask|deny. For action "agent" setting permissions requires user approval; for action "subagent" effective rights are intersected with yours and ask acts as deny in spawn.',
+            propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
             additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
           },
           modeId: {

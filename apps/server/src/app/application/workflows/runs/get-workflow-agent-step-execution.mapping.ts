@@ -4,7 +4,7 @@ import type {
   WorkflowNode,
   WorkflowSpec,
 } from '@harnesys/contracts';
-import type { SessionEvent } from 'harnesys';
+import { isToolPolicyKey, type SessionEvent } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { collectWorkflowNodes } from '../../../domain/workflow/definition/workflow-spec-graph.ts';
 
@@ -152,7 +152,7 @@ function permissionRecord(value: unknown): Record<string, string> {
   }
   const out: Record<string, string> = {};
   for (const [key, gate] of Object.entries(value)) {
-    if (typeof gate === 'string') {
+    if (isToolPolicyKey(key) && typeof gate === 'string') {
       out[key] = gate;
     }
   }

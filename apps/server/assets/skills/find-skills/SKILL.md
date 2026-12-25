@@ -13,7 +13,7 @@ in a sandboxed delegate there is no user — return the missing tools and setup 
 your parent instead of blocking on a question.
 
 **No interactive `ask_user`:** a spawned delegate cannot call `ask_user` directly. Permission
-asks (file read/write, network, process) pause the delegate and post an approval card in the
+asks (tool policies such as `tool:write_file` or `tool:fetch`) pause the delegate and post an approval card in the
 owning thread; that covers what needs a user decision. When a step below says to ask the user,
 either proceed with the safe default (no install) or put the options and the needed decision in
 your final report for the parent.
@@ -65,7 +65,7 @@ Notes:
   after a reload. That does not grant them: an agent still needs the name in its
   `skills` allowlist (`agent_change_set` or the agent editor).
 - On a top-level run at autonomy below 3 the install goes through an approval prompt —
-  the user confirms it. A sandboxed delegate's missing `fs.write`/`network` grant posts the
+  the user confirms it. A sandboxed delegate's missing `tool:skills` allow policy (or `tool:fetch` for search) posts the
   same approval card in the owning thread; without a live approval channel the call settles
   with `delegated_ask`. Do not retry repeatedly while waiting.
 - The search registry is read-only metadata; installation always goes through the

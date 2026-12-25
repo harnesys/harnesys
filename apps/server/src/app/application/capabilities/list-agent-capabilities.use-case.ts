@@ -6,7 +6,7 @@ import type {
   ExplainEntry,
 } from '@harnesys/contracts';
 import type { ExplainStatus, HookGateStatus, PermissionMap } from 'harnesys';
-import { hookGateStatus } from 'harnesys';
+import { hookGateStatus, isToolPolicyKey } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -186,7 +186,7 @@ function permissionsOf(config: Record<string, unknown>): PermissionMap | undefin
   }
   const out: PermissionMap = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (value === 'allow' || value === 'ask' || value === 'deny') {
+    if (isToolPolicyKey(key) && (value === 'allow' || value === 'ask' || value === 'deny')) {
       out[key] = value;
     }
   }

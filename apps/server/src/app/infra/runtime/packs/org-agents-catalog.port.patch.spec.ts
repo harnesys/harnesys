@@ -171,7 +171,9 @@ describe('OrgAgentsCatalogPort.patch', () => {
   test('permissions patch replaces config.permissionsJson and keeps the rest', async () => {
     const updated: AgentRecord[] = [];
     const rows = [
-      agentRecord({ config: { graphJson: { nodes: [] }, permissionsJson: { mcp: 'deny' } } }),
+      agentRecord({
+        config: { graphJson: { nodes: [] }, permissionsJson: { 'tool:mcp': 'deny' } },
+      }),
     ];
     const reg = registry(rows, updated);
     const port = new OrgAgentsCatalogPort({
@@ -183,8 +185,8 @@ describe('OrgAgentsCatalogPort.patch', () => {
     });
     await port.patch(scope(), 'agent-top', {
       permissions: {
-        'fs.write': 'allow',
-        agents: 'ask',
+        'tool:write_file': 'allow',
+        'tool:agents_spawn': 'ask',
         'tool:terminal:read': 'allow',
         'tool:terminal:spawn': 'deny',
       },
@@ -192,13 +194,32 @@ describe('OrgAgentsCatalogPort.patch', () => {
     });
     expect(updated).toHaveLength(1);
     expect(updated[0]?.config.permissionsJson).toEqual({
-      'fs.write': 'allow',
-      agents: 'ask',
+      'tool:write_file': 'allow',
+      'tool:agents_spawn': 'ask',
       'tool:terminal:read': 'allow',
       'tool:terminal:spawn': 'deny',
     });
     expect(updated[0]?.config.budgetJson).toEqual({ maxSteps: 7 });
     expect(updated[0]?.config.graphJson).toEqual({ nodes: [] });
+  });
+
+  test('permissions patch rejects legacy operation keys without writing', async () => {
+    const updated: AgentRecord[] = [];
+    const rows = [agentRecord({})];
+    const reg = registry(rows, updated);
+    const port = new OrgAgentsCatalogPort({
+      orgId: 'org-1',
+      agents: reg,
+      providers: providers(),
+      models: models(),
+      writes: writes(),
+    });
+    await expect(
+      port.patch(scope(), 'agent-top', {
+        permissions: { 'fs.write': 'allow' as never },
+      }),
+    ).rejects.toThrow('is not a tool policy key');
+    expect(updated).toHaveLength(0);
   });
 
   test('permissions keys inside a config patch fail with an explicit error', async () => {
@@ -214,10 +235,10 @@ describe('OrgAgentsCatalogPort.patch', () => {
     });
     await expect(
       port.patch(scope(), 'agent-top', {
-        config: { permissionsJson: { agents: 'allow' }, color: '#fff' },
+        config: { permissionsJson: { 'tool:agents_spawn': 'allow' }, color: '#fff' },
       }),
     ).rejects.toThrow(
-      'permissions must be set via the permissions field, not config.permissionsJson',
+      'permissions must be set via the permissions field as tool policy keys (tool:<toolName> or tool:<toolName>:<action>), not config.permissionsJson',
     );
     expect(updated).toHaveLength(0);
   });

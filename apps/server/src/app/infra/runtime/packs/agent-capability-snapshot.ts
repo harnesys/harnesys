@@ -12,10 +12,11 @@ import type {
   ToolExposure,
 } from 'harnesys';
 import {
-  DEFAULT_PERMISSIONS,
+  defaultGateForTool,
   PACK_PREFIX,
   resolveToolAlias,
   toolExplainOf,
+  toolPermissionKey,
   toolStateOfBoundary,
 } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
@@ -184,17 +185,14 @@ function gateOf(
   tool: ToolDefinition | undefined,
   permissions: PermissionMap,
 ): 'allow' | 'ask' | 'deny' {
-  let gate: 'allow' | 'ask' = 'allow';
-  for (const op of tool?.operations ?? []) {
-    const value = permissions[op] ?? DEFAULT_PERMISSIONS[op] ?? 'ask';
-    if (value === 'deny') {
-      return 'deny';
-    }
-    if (value === 'ask') {
-      gate = 'ask';
-    }
+  if (tool === undefined) {
+    return 'ask';
   }
-  return gate;
+  const explicit = permissions[toolPermissionKey(tool.name)];
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  return defaultGateForTool(tool);
 }
 
 function grantSourceOf(source: string): AgentGrantSource {

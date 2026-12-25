@@ -30,6 +30,7 @@ function makeTool(name: string, sideEffect: 'write' | 'read', trace: Trace): Too
 function buildCtx(tools: ToolDefinition[], calls: unknown[]): ToolCallContext {
   const overrides: Partial<ToolCallContext> = {
     state: { calls, messages: [] },
+    permissions: { 'tool:write': 'allow' },
     paths: { cwd: '/tmp', allow: [] },
     toolRegistry: new Map(tools.map((tool) => [tool.name, tool])),
     signal: new AbortController().signal,

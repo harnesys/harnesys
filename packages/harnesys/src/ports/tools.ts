@@ -139,11 +139,12 @@ export interface ToolDefinition {
   name: string;
   description: string;
   group?: string;
+  /** Technical capability metadata used for MCP detection and default gate derivation. */
   operations?: string[];
   /**
    * Per-call operation override for action-merged tools. Static `operations` stays the union of
-   * every operation the tool can request so permission maps and catalogs see the full surface;
-   * when present, permission checks use this resolver and the tool is not hidden statically.
+   * every operation the tool can request so catalogs and default-gate derivation see the full
+   * surface; when present, default gates resolve per call with this resolver.
    */
   operationsFor?: (input: unknown) => string[] | undefined;
   input: JsonSchema;

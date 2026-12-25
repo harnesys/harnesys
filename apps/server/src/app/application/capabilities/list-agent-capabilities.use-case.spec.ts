@@ -219,11 +219,19 @@ describe('ListAgentCapabilitiesUseCase', () => {
       name: 'threads_history',
       exposure: 'direct',
       source: 'host',
+      defaultGate: 'allow',
     });
     expect(view.registry).toContainEqual({
       name: 'remote__search',
       exposure: 'deferred',
       source: 'mcp:remote',
+      defaultGate: 'ask',
+    });
+    expect(view.registry).toContainEqual({
+      name: 'read_file',
+      exposure: 'direct',
+      source: 'pack:files',
+      defaultGate: 'allow',
     });
     expect(view.explain.find((entry) => entry.item === 'det__lookup')?.status).toBe(
       'denied-by-universe',
@@ -271,16 +279,19 @@ describe('ListAgentCapabilitiesUseCase', () => {
       name: 'threads_history',
       exposure: 'direct',
       source: 'host',
+      defaultGate: 'allow',
     });
     expect(view.registry).toContainEqual({
       name: 'remote__search',
       exposure: 'deferred',
       source: 'mcp:remote',
+      defaultGate: 'ask',
     });
     expect(view.registry).toContainEqual({
       name: 'mcp__plugin_demo_tools__lookup',
       exposure: 'deferred',
       source: 'mcp:plugin:demo:tools',
+      defaultGate: 'ask',
     });
     expect(view.registry.some((entry) => entry.name === 'detached__secret')).toBe(false);
     expect(view.explain.find((entry) => entry.item === 'threads_history')?.status).toBe('granted');

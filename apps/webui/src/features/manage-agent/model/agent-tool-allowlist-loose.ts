@@ -1,6 +1,7 @@
 import type { PackCatalogEntry } from '@harnesys/contracts';
 import type { AgentCapabilitiesView } from '@harnesys/studio-shared';
-import type { ExplainEntry, ExplainStatus } from 'harnesys';
+import type { ExplainEntry, ExplainStatus, PermissionGate } from 'harnesys';
+import { toolDefaultGateOf } from './agent-tool-actions';
 import type {
   ToolAllowlistGroupKind,
   ToolAllowlistPack,
@@ -47,13 +48,13 @@ export function looseToolGroups(input: {
   explicit: boolean;
   requested: ReadonlySet<string>;
 }): ToolAllowlistPack[] {
-  const registryBySource = new Map<string, Set<string>>();
+  const registryBySource = new Map<string, Map<string, PermissionGate>>();
   for (const entry of input.view?.registry ?? []) {
     if (entry.source.startsWith('pack:')) {
       continue;
     }
-    const names = registryBySource.get(entry.source) ?? new Set<string>();
-    names.add(entry.name);
+    const names = registryBySource.get(entry.source) ?? new Map<string, PermissionGate>();
+    names.set(entry.name, toolDefaultGateOf(entry));
     registryBySource.set(entry.source, names);
   }
   const explainBySource = new Map<string, Map<string, ExplainEntry>>();
@@ -69,15 +70,16 @@ export function looseToolGroups(input: {
   }
   const sources = new Set([...registryBySource.keys(), ...explainBySource.keys()]);
   return [...sources].sort(compareLooseSources).map((source) => {
-    const registry = registryBySource.get(source) ?? new Set<string>();
+    const registry = registryBySource.get(source) ?? new Map<string, PermissionGate>();
     const explained = explainBySource.get(source) ?? new Map<string, ExplainEntry>();
-    const names = new Set([...registry, ...explained.keys()]);
+    const names = new Set([...registry.keys(), ...explained.keys()]);
     const rows = [...names].sort().map((name) =>
       looseToolRow({
         source,
         name,
         entry: explained.get(name),
         granted: registry.has(name),
+        defaultGate: registry.get(name) ?? 'allow',
         explicit: input.explicit,
         requested: input.requested.has(name),
       }),
@@ -178,6 +180,7 @@ function looseToolRow(input: {
   name: string;
   entry: ExplainEntry | undefined;
   granted: boolean;
+  defaultGate: PermissionGate;
   explicit: boolean;
   requested: boolean;
 }): ToolAllowlistRow {
@@ -206,6 +209,7 @@ function looseToolRow(input: {
     source: input.source,
     overrideDisabled: false,
     exposure: 'direct',
+    defaultGate: input.defaultGate,
     actions: [],
     dynamicActions: false,
   };

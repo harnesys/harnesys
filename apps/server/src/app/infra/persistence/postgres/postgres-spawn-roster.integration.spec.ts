@@ -150,12 +150,12 @@ describePostgres('spawn roster new-run snapshots on Postgres', () => {
             budgetJson: resolveReactBudget(false, { maxSteps: 50, policy: 'error' }),
             packs: { core: true, agents: true },
             permissions: {
-              'fs.read': 'allow',
-              'fs.write': 'allow',
-              process: 'allow',
-              network: 'allow',
-              mcp: 'allow',
-              agents: 'allow',
+              'tool:read_file': 'allow',
+              'tool:write_file': 'allow',
+              'tool:shell': 'allow',
+              'tool:fetch': 'allow',
+              'tool:mcp': 'allow',
+              'tool:agents_spawn': 'allow',
             },
           }),
         })

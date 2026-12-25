@@ -33,6 +33,7 @@ import {
   withExposureConfig,
   withSelfAdministrationConfig,
 } from './agent.helpers.ts';
+import { validateConfigPermissions } from './agent-change-input.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
 import { type AgentWorkspaceRefDeps, validateAgentWorkspaceRef } from './agent-workspace-ref.ts';
 import { withPackExplicitness } from './create-agent.use-case.ts';
@@ -132,6 +133,7 @@ async function assignHooksPatch(
   }
   if (body.config !== undefined) {
     assertAllowedAgentConfig(body.config);
+    validateConfigPermissions(body.config);
     patch.config = withPackExplicitness(stripHookConfig(body.config), agent.config);
   }
   if (body.tools !== undefined) {

@@ -3,6 +3,7 @@ export interface AgentCapabilityRegistryEntry {
   name: string;
   exposure: ToolExposure;
   source: string;
+  defaultGate?: 'allow' | 'ask' | 'deny';
 }
 export interface AgentToolsSummary {
   requested: string[];

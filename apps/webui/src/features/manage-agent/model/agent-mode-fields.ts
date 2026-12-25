@@ -1,10 +1,6 @@
-import {
-  type AgentMode,
-  DEFAULT_MODE_ID,
-  MODE_ID_RE,
-  type ModeOpGate,
-} from '@harnesys/studio-shared';
+import { type AgentMode, DEFAULT_MODE_ID, MODE_ID_RE } from '@harnesys/studio-shared';
 import { z } from 'zod';
+import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import {
   ModeDisabledToolsSchema,
   ModeToolExposureSchema,
@@ -23,11 +19,7 @@ export const agentModeSchema = z.object({
   packs: z.record(z.string(), PackAssignmentSchema),
   disabledTools: ModeDisabledToolsSchema,
   exposure: ModeToolExposureSchema,
-  permWrite: z.enum(['allow', 'ask', 'deny']),
-  permProcess: z.enum(['allow', 'ask', 'deny']),
-  permNetwork: z.enum(['allow', 'ask', 'deny']),
-  permMcp: z.enum(['allow', 'ask', 'deny']),
-  permAgents: z.enum(['allow', 'ask', 'deny']),
+  permissions: z.record(z.string(), z.enum(['allow', 'ask', 'deny'])),
 });
 export type AgentModeFields = z.infer<typeof agentModeSchema>;
 export const agentModesSchema = z.array(agentModeSchema).superRefine((modes, ctx) => {
@@ -42,7 +34,6 @@ export const agentModesSchema = z.array(agentModeSchema).superRefine((modes, ctx
     seen.add(mode.id);
   });
 });
-const FALLBACK_GATE: ModeOpGate = 'ask';
 export function modeToFields(mode: AgentMode): AgentModeFields {
   return {
     id: mode.id,
@@ -54,14 +45,11 @@ export function modeToFields(mode: AgentMode): AgentModeFields {
     packs: { ...(mode.packs ?? {}) },
     disabledTools: [...(mode.disabledTools ?? [])],
     exposure: { ...(mode.exposure ?? {}) },
-    permWrite: mode.permissions?.['fs.write'] ?? FALLBACK_GATE,
-    permProcess: mode.permissions?.process ?? FALLBACK_GATE,
-    permNetwork: mode.permissions?.network ?? FALLBACK_GATE,
-    permMcp: mode.permissions?.mcp ?? FALLBACK_GATE,
-    permAgents: mode.permissions?.agents ?? FALLBACK_GATE,
+    permissions: toolPermissionsOf(mode.permissions),
   };
 }
 export function fieldsToMode(fields: AgentModeFields): AgentMode {
+  const permissions = toolPermissionsOf(fields.permissions);
   return {
     id: fields.id,
     name: fields.name.trim(),
@@ -72,13 +60,7 @@ export function fieldsToMode(fields: AgentModeFields): AgentMode {
     ...(Object.keys(fields.packs).length ? { packs: { ...fields.packs } } : {}),
     ...(fields.disabledTools.length ? { disabledTools: [...fields.disabledTools] } : {}),
     ...(Object.keys(fields.exposure).length ? { exposure: { ...fields.exposure } } : {}),
-    permissions: {
-      'fs.write': fields.permWrite,
-      process: fields.permProcess,
-      network: fields.permNetwork,
-      mcp: fields.permMcp,
-      agents: fields.permAgents,
-    },
+    ...(Object.keys(permissions).length ? { permissions: { ...permissions } } : {}),
   };
 }
 export function blankModeFields(): AgentModeFields {

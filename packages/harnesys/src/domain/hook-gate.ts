@@ -1,12 +1,14 @@
 import type { AgentHook, HookHandlerSpec, HookHandlerType } from '@harnesys/contracts';
 import type { PermissionMap } from '../ports/permissions.ts';
 import type { HookBinding } from './hook.ts';
+import { toolPermissionKey } from './tool-actions.ts';
 
-export type HookPermission = 'process' | 'network' | 'mcp' | 'agents';
+export type HookPolicyKey = 'tool:shell' | 'tool:fetch' | 'tool:mcp' | 'tool:agents_spawn';
 
 export interface HookGateStatus {
   status: 'granted' | 'denied';
-  permission?: HookPermission;
+  /** Tool policy key that controls this hook handler (e.g. `tool:shell`). */
+  permission?: HookPolicyKey;
   reason?: string;
 }
 
@@ -21,44 +23,36 @@ export interface ResolvedHookBindings {
   dropped: DroppedHook[];
 }
 
-const PERMISSION_LABELS: Record<HookPermission, string> = {
-  process: 'Process',
-  network: 'Network',
-  mcp: 'MCP',
-  agents: 'Agents',
+const HANDLER_POLICY_KEYS: Record<Exclude<HookHandlerType, 'prompt'>, HookPolicyKey> = {
+  command: toolPermissionKey('shell') as HookPolicyKey,
+  http: toolPermissionKey('fetch') as HookPolicyKey,
+  mcp_tool: toolPermissionKey('mcp') as HookPolicyKey,
+  agent: toolPermissionKey('agents_spawn') as HookPolicyKey,
 };
 
-export function hookRequiredPermission(handlerType: HookHandlerType): HookPermission | undefined {
-  switch (handlerType) {
-    case 'command':
-      return 'process';
-    case 'http':
-      return 'network';
-    case 'mcp_tool':
-      return 'mcp';
-    case 'agent':
-      return 'agents';
-    case 'prompt':
-      return undefined;
+export function hookRequiredPolicyKey(handlerType: HookHandlerType): HookPolicyKey | undefined {
+  if (handlerType === 'prompt') {
+    return undefined;
   }
+  return HANDLER_POLICY_KEYS[handlerType];
 }
 
 export function hookGateStatus(
   handler: HookHandlerSpec,
   permissions: PermissionMap | undefined,
 ): HookGateStatus {
-  const permission = hookRequiredPermission(handler.type);
-  if (permission === undefined) {
+  const policyKey = hookRequiredPolicyKey(handler.type);
+  if (policyKey === undefined) {
     return { status: 'granted' };
   }
-  const gate = permissions?.[permission] ?? 'ask';
+  const gate = permissions?.[policyKey] ?? 'ask';
   if (gate === 'allow') {
-    return { status: 'granted', permission };
+    return { status: 'granted', permission: policyKey };
   }
   return {
     status: 'denied',
-    permission,
-    reason: `requires ${PERMISSION_LABELS[permission]} = Allow (current: ${gate})`,
+    permission: policyKey,
+    reason: `requires ${policyKey} = Allow (current: ${gate})`,
   };
 }
 

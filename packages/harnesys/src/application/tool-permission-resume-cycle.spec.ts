@@ -31,7 +31,7 @@ const SPAWN: ToolDefinition = {
   },
 };
 
-const PERMISSIONS: PermissionMap = { process: 'ask' };
+const PERMISSIONS: PermissionMap = { 'tool:spawn_thing': 'ask' };
 
 function agentOf(): AgentDefinition {
   return {

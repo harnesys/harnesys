@@ -10,7 +10,7 @@ import { CircleDotIcon, PlusIcon, SparklesIcon, Trash2Icon } from 'lucide-react'
 import { useState } from 'react';
 import { type UseFormReturn, useFieldArray, useWatch } from 'react-hook-form';
 import type { Agent } from '@/entities/agent';
-import { orgAgentCapabilitiesQuery } from '@/shared/api/org-capabilities';
+import { orgAgentCapabilitiesQuery, orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
 import { orgModePresetsQuery } from '@/shared/api/org-mode-presets';
 import { orgSkillsQuery } from '@/shared/api/org-skills';
 import { Button } from '@/shared/ui/button';
@@ -23,6 +23,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { blankModeFields, modeToFields } from '../model/agent-mode-fields';
+import { toolActionInfosOf } from '../model/agent-tool-actions';
 import type { PackAssignmentMap } from '../model/draft-overrides';
 import { AgentModeEditor } from './agent-mode-editor';
 
@@ -36,7 +37,6 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
   const modes = useFieldArray({ control: form.control, name: 'modes' });
   const rows = useWatch({ control: form.control, name: 'modes' }) ?? [];
   const defaultModeId = useWatch({ control: form.control, name: 'defaultModeId' });
-  const permissionsBase = useWatch({ control: form.control, name: 'permissions' }) ?? null;
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
   const skillsQuery = useQuery({
     ...orgSkillsQuery(orgId),
@@ -50,6 +50,22 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
     ...orgAgentCapabilitiesQuery(orgId, activeAgent?.id ?? null),
     enabled: active && Boolean(activeAgent?.id),
   });
+  const catalogQuery = useQuery({
+    ...orgCapabilitiesQuery(orgId),
+    enabled: active && Boolean(orgId),
+  });
+  const toolActions = toolActionInfosOf(
+    (catalogQuery.data?.capabilities ?? []).flatMap((pack) => pack.tools),
+  );
+  for (const entry of explainQuery.data?.registry ?? []) {
+    if (!toolActions.has(entry.name)) {
+      toolActions.set(entry.name, {
+        actions: [],
+        dynamicActions: false,
+        defaultGate: entry.defaultGate ?? 'allow',
+      });
+    }
+  }
   const presets = (presetsQuery.data?.items ?? []).map(toModePreset);
   const installedIds = new Set(rows.map((row) => row.id));
   const availablePresets = presets.filter((preset) => !installedIds.has(preset.id));
@@ -95,7 +111,7 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
       testId="agent-modes-pane"
       label="Modes"
       count={rows.length}
-      description="Execution modes with their own instructions and permission gates."
+      description="Execution modes with their own instructions and tool policies."
       extra={
         <>
           <Button type="button" variant="ghost" size="sm" onClick={addBlank}>
@@ -169,9 +185,9 @@ export function AgentModesPane({ form, orgId, activeAgent, active }: AgentModesP
                     index={index}
                     skillNames={skillNames}
                     capabilitiesView={explainQuery.data}
+                    toolActions={toolActions}
                     isDefault={isDefaultOf(index)}
                     onSetDefault={(next) => setDefaultOf(index, next)}
-                    base={permissionsBase}
                   />
                 ) : null}
               </Row>

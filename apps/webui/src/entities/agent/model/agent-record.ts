@@ -14,6 +14,7 @@ import {
   type ToolOutputSettings,
 } from '@harnesys/studio-shared';
 import type { Edge, Node, PermissionMap } from 'harnesys';
+import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import {
   type Agent,
   configuredAgentAvatarEmoji,
@@ -220,13 +221,7 @@ function parsePermissions(value: unknown): PermissionMap | null {
   if (!parsed) {
     return null;
   }
-  const out: PermissionMap = {};
-  for (const [op, gate] of Object.entries(parsed)) {
-    if (gate === 'allow' || gate === 'ask' || gate === 'deny') {
-      out[op] = gate;
-    }
-  }
-  return out;
+  return toolPermissionsOf(parsed);
 }
 
 function sanitizeLevels(

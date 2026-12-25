@@ -5,7 +5,7 @@ Load when calling `shell` or `shell_check`, choosing between `shell`, `shell_che
 ## Choosing the tool
 
 - `shell` runs one shell command line in a fresh non-interactive shell in the run directory, or controls a background job with `job_id` + `action` (`kill` | `write`). Self-sufficient: no other tool is needed to read, stop or feed a job.
-- `shell_check` previews how a command would be gated for this agent without running it: parsed segments, nested payloads, argv suffixes, verdict (`allow` / `deny` / `ask`), matched pattern and reason. `deny` blocks; `allow` passes shell rules without extra process approval; `ask` falls through to the process permission gate. Never spawns anything or requests approval.
+- `shell_check` previews how a command would be gated for this agent without running it: parsed segments, nested payloads, argv suffixes, verdict (`allow` / `deny` / `ask`), matched pattern and reason. `deny` blocks; `allow` passes shell rules without extra shell policy approval; `ask` falls through to the shell tool policy gate (`tool:shell` or action override). Never spawns anything or requests approval.
 - `terminal` manages persistent terminal sessions and REPLs (`spawn`, `write`, `read`, `kill`, `list`). Long interactive work belongs in `terminal` (action `spawn`), not in background-shell tricks.
 
 ## Input contract and validation
@@ -95,7 +95,7 @@ Background and handoff jobs report their exit, with an output tail, into this th
 
 ## Gating and paths
 
-Commands are gated by the shell security rules but not path-restricted: stay inside allowed workspace paths and never use the shell to bypass a file-tool denial. Shell rules are available at agent and organization scope. Deny patterns (`blocklist`) and the shell floor match every argv suffix of each operator-split segment, so wrappers such as `sudo`, `env FOO=1`, `command`, `xargs` or a flag form `--flag=value` cannot hide a denied payload; `sh -c`, `bash -lc`, `eval`, `$()` and backticks are extracted before matching, and a dynamic command with no deny verdict falls through to the process permission gate. Use `shell_check` to preview the verdict without running the command.
+Commands are gated by the shell security rules but not path-restricted: stay inside allowed workspace paths and never use the shell to bypass a file-tool denial. Shell rules are available at agent and organization scope. Deny patterns (`blocklist`) and the shell floor match every argv suffix of each operator-split segment, so wrappers such as `sudo`, `env FOO=1`, `command`, `xargs` or a flag form `--flag=value` cannot hide a denied payload; `sh -c`, `bash -lc`, `eval`, `$()` and backticks are extracted before matching, and a dynamic command with no deny verdict falls through to the shell tool policy gate (`tool:shell` or action override). Use `shell_check` to preview the verdict without running the command.
 
 ## Examples
 

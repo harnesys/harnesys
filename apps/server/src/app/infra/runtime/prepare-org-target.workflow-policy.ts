@@ -1,4 +1,4 @@
-import type { AgentDefinition, PermissionMap } from 'harnesys';
+import { type AgentDefinition, isToolPolicyKey, type PermissionMap } from 'harnesys';
 import { isHiddenThreadKind, type ThreadRecord } from '../../domain/thread/thread.ts';
 
 type PermissionGate = 'allow' | 'ask' | 'deny';
@@ -26,9 +26,9 @@ function permissionsOf(raw: unknown): GateMap | undefined {
     return undefined;
   }
   const out: GateMap = {};
-  for (const [op, gate] of Object.entries(raw)) {
-    if (gate === 'allow' || gate === 'ask' || gate === 'deny') {
-      out[op] = gate;
+  for (const [key, gate] of Object.entries(raw)) {
+    if (isToolPolicyKey(key) && (gate === 'allow' || gate === 'ask' || gate === 'deny')) {
+      out[key] = gate;
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
@@ -154,21 +154,34 @@ export function applyWorkflowStepThreadPolicy(
 }
 
 export function narrowPermissions(base: PermissionMap, requested: PermissionMap): PermissionMap {
-  const severity = { allow: 0, ask: 1, deny: 2 } as const;
-  const out = { ...base };
-  for (const [op, gate] of Object.entries(requested)) {
-    const current = out[op] ?? 'ask';
-    if (gate === 'deny') {
-      out[op] = 'deny';
-      continue;
+  const out = toolPoliciesOf(base);
+  for (const [key, gate] of Object.entries(requested)) {
+    if (isToolPolicyKey(key)) {
+      out[key] = narrowedGate(out[key] ?? 'ask', gate);
     }
-    if (gate === 'allow') {
-      // Workflow agent steps have no interactive approval channel: an explicit
-      // node allow pre-approves an ask gate, but can never override deny.
-      out[op] = current === 'deny' ? 'deny' : 'allow';
-      continue;
-    }
-    out[op] = severity[gate] >= severity[current] ? gate : current;
   }
   return out;
+}
+
+function toolPoliciesOf(map: PermissionMap): PermissionMap {
+  const out: PermissionMap = {};
+  for (const [key, gate] of Object.entries(map)) {
+    if (isToolPolicyKey(key)) {
+      out[key] = gate;
+    }
+  }
+  return out;
+}
+
+function narrowedGate(current: PermissionGate, requested: PermissionGate): PermissionGate {
+  const severity = { allow: 0, ask: 1, deny: 2 } as const;
+  if (requested === 'deny') {
+    return 'deny';
+  }
+  if (requested === 'allow') {
+    // Workflow agent steps have no interactive approval channel: an explicit
+    // node allow pre-approves an ask gate, but can never override deny.
+    return current === 'deny' ? 'deny' : 'allow';
+  }
+  return severity[requested] >= severity[current] ? requested : current;
 }

@@ -144,7 +144,7 @@ export function HookRow({
           </div>
           {gate.status === 'denied' ? (
             <p className="text-destructive text-xs">
-              {gate.reason ?? 'This hook cannot run with the current permissions of the agent.'}
+              {gate.reason ?? 'This hook cannot run under the current tool policy of the agent.'}
             </p>
           ) : null}
         </div>

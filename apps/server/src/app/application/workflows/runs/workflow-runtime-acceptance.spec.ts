@@ -26,7 +26,7 @@ describe('workflow runtime agent permission asks and script stdin', () => {
             name: 'read_file',
             input: { path: '/etc/hostname' },
             toolCallId: 'call-1',
-            operation: 'fs.read',
+            operation: 'tool:read_file',
             subject: { file: { path: '/etc/hostname', action: 'read' } },
           },
         },
@@ -67,7 +67,7 @@ describe('workflow runtime agent permission asks and script stdin', () => {
       details: {
         askId: 'perm/1',
         interruptSource: 'permission',
-        tool: { name: 'read_file', operation: 'fs.read' },
+        tool: { name: 'read_file', operation: 'tool:read_file' },
       },
     });
     expect(step.error?.message).toContain('/etc/hostname');

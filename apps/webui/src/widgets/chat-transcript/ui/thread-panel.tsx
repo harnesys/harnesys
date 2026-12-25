@@ -51,6 +51,7 @@ import { ChatSkeleton } from './chat-skeleton';
 import { CompactionPendingCard } from './compaction-card';
 import { CompactionDividerItem } from './compaction-separator';
 import { ForkSeparator } from './fork-separator';
+import { HitlRestick, useHitlPromptKey } from './hitl-restick';
 import { LiveStatusBar } from './live-status-bar';
 import { LoadEarlierButton, type RenderWindow, useRenderWindow } from './load-earlier';
 import { RunTurn } from './run-turn';
@@ -74,6 +75,7 @@ export function ThreadPanel({
 }) {
   const runs = useThreadRuns(threadId);
   const hasEvents = useSessionStore((state) => (state.events[threadId]?.length ?? 0) > 0);
+  const hitlKey = useHitlPromptKey(threadId, active);
   const thread = useThreadStore((state) => (active ? state.byId(threadId) : undefined));
   const parent = useThreadStore((state) => {
     if (!active) {
@@ -241,6 +243,7 @@ export function ThreadPanel({
           </MessageScrollerViewport>
           {active ? <LiveEdgeControls threadId={threadId} /> : null}
           {active ? <ScrollToEndSync threadId={threadId} /> : null}
+          {active ? <HitlRestick hitlKey={hitlKey} /> : null}
           {active && streaming && runs.length > 0 ? (
             <LiveStatusBar run={runs[runs.length - 1]} streaming />
           ) : null}
@@ -323,6 +326,7 @@ function ScrollToEndSync({ threadId }: { threadId: string }) {
   );
   return null;
 }
+
 function DeepLinkScroll({ seq, targetKey }: { seq: number | undefined; targetKey: string | null }) {
   const { scrollToMessage } = useMessageScroller();
   const [searchParams, setSearchParams] = useSearchParams();

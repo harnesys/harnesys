@@ -41,6 +41,7 @@ describe('pack catalog', () => {
     const names = entry?.tools.map((toolItem) => toolItem.name) ?? [];
     expect(names).toEqual(['web_search', 'fetch', 'browser_open', 'browser_snapshot']);
     expect(entry?.skills).toContain('browser');
+    expect(entry?.tools.every((toolItem) => toolItem.defaultGate === 'allow')).toBe(true);
   });
 
   test('catalog carries created tool input and output schemas', () => {
@@ -123,11 +124,51 @@ describe('pack catalog', () => {
       }),
     );
     const entry = packCatalog([registration])[0];
+    expect(entry?.tools[0]?.defaultGate).toBe('ask');
     expect(entry?.tools[0]?.actions).toEqual([
-      { name: 'read', operations: ['fs.read'] },
-      { name: 'write', operations: ['fs.write'] },
-      { name: 'delete', operations: ['fs.write', 'network'] },
+      { name: 'read', operations: ['fs.read'], defaultGate: 'allow' },
+      { name: 'write', operations: ['fs.write'], defaultGate: 'ask' },
+      { name: 'delete', operations: ['fs.write', 'network'], defaultGate: 'ask' },
     ]);
+  });
+
+  test('catalog derives default gates from side effects when operations are absent', () => {
+    const registration: PackRegistration = registerPack(
+      definePack({
+        name: 'gate_pack',
+        version: '1.0.0',
+        description: 'gate defaults',
+        meta: {
+          tools: [
+            { name: 'reader', description: 'read' },
+            { name: 'writer', description: 'write' },
+          ],
+          skills: [],
+          hasSettings: false,
+        },
+        create: () => ({
+          tools: [
+            {
+              name: 'reader',
+              description: 'read',
+              sideEffect: 'read',
+              input: { type: 'object', properties: {} },
+              execute: () => 'ok',
+            },
+            {
+              name: 'writer',
+              description: 'write',
+              sideEffect: 'destructive',
+              input: { type: 'object', properties: {} },
+              execute: () => 'ok',
+            },
+          ],
+        }),
+      }),
+    );
+    const entry = packCatalog([registration])[0];
+    expect(entry?.tools.find((toolItem) => toolItem.name === 'reader')?.defaultGate).toBe('allow');
+    expect(entry?.tools.find((toolItem) => toolItem.name === 'writer')?.defaultGate).toBe('ask');
   });
 
   test('catalog keeps free-form action input schema without static action metadata', () => {

@@ -1,6 +1,5 @@
-import type { AgentCapabilitiesView, ModeOp, ModeOpGate } from '@harnesys/studio-shared';
-import type { PermissionGate, PermissionMap } from 'harnesys';
-import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
+import type { AgentCapabilitiesView } from '@harnesys/studio-shared';
+import { type UseFormReturn, useWatch } from 'react-hook-form';
 import { packLabels } from '@/entities/tool-catalog';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
@@ -8,9 +7,10 @@ import { Field, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
 import { Textarea } from '@/shared/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { MODE_INSTRUCTIONS_MAX } from '../model/agent-mode-fields';
+import type { ToolActionInfo } from '../model/agent-tool-actions';
+import { ToolActionPolicyList } from './tool-action-policy-list';
 import { ToolPackageGrid, type ToolPackageGroup } from './tool-package-grid';
 
 interface AgentModeEditorProps {
@@ -18,37 +18,18 @@ interface AgentModeEditorProps {
   index: number;
   skillNames: string[];
   capabilitiesView: AgentCapabilitiesView | undefined;
+  toolActions: ReadonlyMap<string, ToolActionInfo>;
   isDefault: boolean;
   onSetDefault: (next: boolean) => void;
-  base: PermissionMap | null;
-}
-const GATES: {
-  name: 'permWrite' | 'permProcess' | 'permNetwork' | 'permMcp' | 'permAgents';
-  label: string;
-  op: ModeOp;
-}[] = [
-  { name: 'permWrite', label: 'File writes', op: 'fs.write' },
-  { name: 'permProcess', label: 'Shell', op: 'process' },
-  { name: 'permNetwork', label: 'Network', op: 'network' },
-  { name: 'permMcp', label: 'MCP tools', op: 'mcp' },
-  { name: 'permAgents', label: 'Create agents', op: 'agents' },
-];
-const GATE_SEVERITY: Record<PermissionGate, number> = { allow: 0, ask: 1, deny: 2 };
-const GATE_VALUES: PermissionGate[] = ['allow', 'ask', 'deny'];
-function allowedGates(baseGate: PermissionGate): PermissionGate[] {
-  return GATE_VALUES.filter((gate) => GATE_SEVERITY[gate] >= GATE_SEVERITY[baseGate]);
-}
-function baseGateFor(base: PermissionMap | null, op: ModeOp): PermissionGate {
-  return base?.[op] ?? 'ask';
 }
 export function AgentModeEditor({
   form,
   index,
   skillNames,
   capabilitiesView,
+  toolActions,
   isDefault,
   onSetDefault,
-  base,
 }: AgentModeEditorProps) {
   const mode = useWatch({ control: form.control, name: `modes.${index}` });
   const selectedSkills = mode?.skills ?? [];
@@ -59,6 +40,13 @@ export function AgentModeEditor({
   const selectedTools = toolsInherited ? availableTools : (mode?.tools ?? []);
   const toolsEmptyHint = toolsHintOf(capabilitiesView, availableTools);
   const toolGroups = buildToolGroups(capabilitiesView, availableTools, selectedTools);
+  const policyTools = selectedTools.map((name) => {
+    const info = toolActions.get(name);
+    return info === undefined
+      ? { name, actions: [], dynamicActions: false, defaultGate: 'allow' as const }
+      : { name, ...info };
+  });
+  const modePermissions = mode?.permissions ?? {};
   function toggleSkills(skillName: string) {
     const next = selectedSkills.includes(skillName)
       ? selectedSkills.filter((item) => item !== skillName)
@@ -156,46 +144,15 @@ export function AgentModeEditor({
             onToggle={toggleTool}
           />
         ) : null}
+        <ToolActionPolicyList
+          tools={policyTools}
+          permissions={modePermissions}
+          testIdPrefix="mode"
+          onChange={(next) => {
+            form.setValue(`modes.${index}.permissions`, next, { shouldDirty: true });
+          }}
+        />
       </section>
-      <div className="grid grid-cols-2 gap-3">
-        {GATES.map((gate) => {
-          const baseGate = baseGateFor(base, gate.op);
-          const allowed = allowedGates(baseGate);
-          return (
-            <Controller
-              key={gate.name}
-              control={form.control}
-              name={`modes.${index}.${gate.name}`}
-              render={({ field }) => (
-                <Field>
-                  <FieldLabel>{gate.label}</FieldLabel>
-                  <ToggleGroup
-                    variant="segment"
-                    value={[field.value]}
-                    onValueChange={(value) => {
-                      const next = value[0];
-                      if (isGate(next) && allowed.includes(next)) {
-                        field.onChange(next);
-                      }
-                    }}
-                  >
-                    <ToggleGroupItem value="allow" disabled={!allowed.includes('allow')}>
-                      Allow
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="ask" disabled={!allowed.includes('ask')}>
-                      Ask
-                    </ToggleGroupItem>
-                    <ToggleGroupItem value="deny" disabled={!allowed.includes('deny')}>
-                      Deny
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                  <p className="text-[11px] text-muted-foreground">Max: {baseGate} (agent base)</p>
-                </Field>
-              )}
-            />
-          );
-        })}
-      </div>
     </div>
   );
 }
@@ -324,9 +281,6 @@ function Checklist({
       ) : null}
     </section>
   );
-}
-function isGate(value: string): value is ModeOpGate {
-  return value === 'allow' || value === 'ask' || value === 'deny';
 }
 
 export { Checklist as ModeChecklist };

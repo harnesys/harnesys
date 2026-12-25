@@ -1,21 +1,52 @@
 /** Name of the flat schema property that selects an action-merged tool operation. */
 export const TOOL_ACTION_FIELD = 'action';
 
-/** Prefix for per-action permission map keys: `tool:<toolName>:<action>`. */
-export const TOOL_ACTION_PERMISSION_PREFIX = 'tool:';
+/** Prefix for tool policy map keys: `tool:<toolName>` and `tool:<toolName>:<action>`. */
+export const TOOL_PERMISSION_PREFIX = 'tool:';
+/** Alias kept for callers that only care about the per-action key namespace. */
+export const TOOL_ACTION_PERMISSION_PREFIX = TOOL_PERMISSION_PREFIX;
+
+export interface ParsedToolPolicyKey {
+  kind: 'tool' | 'action';
+  tool: string;
+  action?: string;
+}
+
+/** Tool-level policy key for any tool: `tool:<toolName>`. */
+export function toolPermissionKey(toolName: string): string {
+  return `${TOOL_PERMISSION_PREFIX}${toolName}`;
+}
+
+export function parseToolPolicyKey(key: string): ParsedToolPolicyKey | undefined {
+  if (!key.startsWith(TOOL_PERMISSION_PREFIX)) {
+    return undefined;
+  }
+  const rest = key.slice(TOOL_PERMISSION_PREFIX.length);
+  if (rest.length === 0) {
+    return undefined;
+  }
+  const separator = rest.lastIndexOf(':');
+  if (separator === -1) {
+    return { kind: 'tool', tool: rest };
+  }
+  if (separator === 0 || separator === rest.length - 1) {
+    return undefined;
+  }
+  return { kind: 'action', tool: rest.slice(0, separator), action: rest.slice(separator + 1) };
+}
+
+export function isToolPolicyKey(key: string): boolean {
+  return parseToolPolicyKey(key) !== undefined;
+}
 
 export function parseToolActionPermissionKey(
   key: string,
 ): { tool: string; action: string } | undefined {
-  if (!key.startsWith(TOOL_ACTION_PERMISSION_PREFIX)) {
+  const parsed = parseToolPolicyKey(key);
+  if (parsed?.kind !== 'action' || parsed.action === undefined) {
     return undefined;
   }
-  const rest = key.slice(TOOL_ACTION_PERMISSION_PREFIX.length);
-  const separator = rest.lastIndexOf(':');
-  if (separator <= 0 || separator === rest.length - 1) {
-    return undefined;
-  }
-  return { tool: rest.slice(0, separator), action: rest.slice(separator + 1) };
+  return { tool: parsed.tool, action: parsed.action };
 }
 
 export function isToolActionPermissionKey(key: string): boolean {

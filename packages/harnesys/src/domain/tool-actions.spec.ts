@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import {
   isToolActionPermissionKey,
+  isToolPolicyKey,
   parseToolActionPermissionKey,
+  parseToolPolicyKey,
   toolActionNames,
   toolActionOf,
   toolActionPermissionKey,
   toolActionSchemaIsDynamic,
+  toolPermissionKey,
 } from './tool-actions.ts';
 
 const SCHEMA = {
@@ -68,5 +71,21 @@ describe('tool action schema helpers', () => {
     expect(isToolActionPermissionKey(key)).toBe(true);
     expect(isToolActionPermissionKey('process')).toBe(false);
     expect(isToolActionPermissionKey('tool:missing-action')).toBe(false);
+  });
+
+  test('builds and parses tool-level policy keys distinct from action keys', () => {
+    const toolKey = toolPermissionKey('shell');
+    expect(toolKey).toBe('tool:shell');
+    expect(parseToolPolicyKey(toolKey)).toEqual({ kind: 'tool', tool: 'shell' });
+    expect(parseToolPolicyKey('tool:terminal:spawn')).toEqual({
+      kind: 'action',
+      tool: 'terminal',
+      action: 'spawn',
+    });
+    expect(isToolPolicyKey(toolKey)).toBe(true);
+    expect(isToolPolicyKey('tool:terminal:spawn')).toBe(true);
+    expect(isToolPolicyKey('process')).toBe(false);
+    expect(isToolPolicyKey('tool:')).toBe(false);
+    expect(isToolPolicyKey('tool:terminal:')).toBe(false);
   });
 });

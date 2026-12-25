@@ -97,6 +97,3 @@ export function toolExplainOf(
 }
 export const INTERACTIVE_HIDDEN_REASON =
   'interactive tool: this run has no user to answer; the parent must provide the input or do it itself';
-export function deniedOpReason(op: string): string {
-  return `operation "${op}" is denied for this run; a spawn grant cannot lift a deny, the parent/user config must change`;
-}

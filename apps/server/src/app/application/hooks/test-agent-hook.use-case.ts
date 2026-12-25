@@ -8,7 +8,13 @@ import type {
   HookTestResponse,
 } from '@harnesys/contracts';
 import type { HookPayload, HookRuntimeCtx, PermissionMap } from 'harnesys';
-import { callModel, hookGateStatus, primaryModelRefOfGraph, runHookHandler } from 'harnesys';
+import {
+  callModel,
+  hookGateStatus,
+  isToolPolicyKey,
+  primaryModelRefOfGraph,
+  runHookHandler,
+} from 'harnesys';
 import { AgentValidationException } from '../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -218,7 +224,7 @@ function permissionsOf(config: Record<string, unknown>): PermissionMap | undefin
   }
   const out: PermissionMap = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (value === 'allow' || value === 'ask' || value === 'deny') {
+    if (isToolPolicyKey(key) && (value === 'allow' || value === 'ask' || value === 'deny')) {
       out[key] = value;
     }
   }

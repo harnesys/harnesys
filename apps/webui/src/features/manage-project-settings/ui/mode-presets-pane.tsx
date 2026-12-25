@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleDotIcon, CopyIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
+import { toolActionInfosOf } from '@/features/manage-agent/model/agent-tool-actions';
 import {
   createModePreset,
   deleteModePreset,
@@ -58,6 +59,9 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
     .filter((pack) => !pack.name.endsWith('-memory'))
     .map((pack) => ({ name: pack.name, tools: pack.tools.map((tool) => tool.name) }));
   const toolNames = [...new Set(toolPacks.flatMap((pack) => pack.tools))].sort();
+  const toolActions = toolActionInfosOf(
+    (packsQuery.data?.capabilities ?? []).flatMap((pack) => pack.tools),
+  );
   async function refreshCache() {
     await queryClient.invalidateQueries({ queryKey: modePresetsQueryKeyFor(projectId) });
   }
@@ -217,6 +221,7 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                         skillNames={skillNames}
                         toolNames={toolNames}
                         toolPacks={toolPacks}
+                        toolActions={toolActions}
                         busy={update.isPending}
                         onSave={(formDraft) =>
                           update.mutate(
@@ -247,6 +252,7 @@ export function ModePresetsPane({ projectId }: { projectId: string }) {
                     skillNames={skillNames}
                     toolNames={toolNames}
                     toolPacks={toolPacks}
+                    toolActions={toolActions}
                     busy={create.isPending}
                     onSave={(formDraft) =>
                       create.mutate(formDraft, { onSuccess: () => setEditing(null) })

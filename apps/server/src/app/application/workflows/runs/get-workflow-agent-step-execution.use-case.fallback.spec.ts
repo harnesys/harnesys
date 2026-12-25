@@ -112,7 +112,7 @@ describe('GetWorkflowAgentStepExecutionUseCase (fallbacks and errors)', () => {
     const missingAgentId = '99999999-9999-4999-8999-999999999999';
     h.registerWorkflow(
       WORKFLOW_ID,
-      specWithAgent(agentNode({ agentId: missingAgentId, permissions: { allow: ['network'] } })),
+      specWithAgent(agentNode({ agentId: missingAgentId, permissions: { allow: ['tool:fetch'] } })),
     );
     const run = await h.start(WORKFLOW_ID, {});
     const missingAgent = await h.getAgentStepExecution.execute({
@@ -133,7 +133,7 @@ describe('GetWorkflowAgentStepExecutionUseCase (fallbacks and errors)', () => {
       nodeTools: null,
       effectiveTools: [],
       packs: [],
-      permissions: { network: 'allow' },
+      permissions: { 'tool:fetch': 'allow' },
     });
 
     await expect(

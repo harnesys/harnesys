@@ -81,6 +81,26 @@ async function create(
   return await createAgent(input, scope());
 }
 
+describe('agentCatalogCreate permissions validation', () => {
+  test('rejects legacy operation permission keys before write', async () => {
+    const { agents, createAgent } = fixture();
+    await agents.insert(agentRecord('creator', 'Creator'));
+    await expect(
+      createAgent(
+        {
+          name: 'Legacy',
+          role: 'worker',
+          instructions: 'work',
+          tools: [],
+          permissions: { 'fs.write': 'allow' as never },
+        },
+        scope(),
+      ),
+    ).rejects.toThrow('is not a tool policy key');
+    expect((await agents.list(ORG)).map((agent) => agent.name)).toEqual(['Creator']);
+  });
+});
+
 describe('agentCatalogCreate pack declarations', () => {
   test('an empty pack map with an empty tool allowlist stays explicit and does not default packs', async () => {
     const created = await create({

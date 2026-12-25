@@ -11,21 +11,21 @@ const HARDENED_NOTE =
   'Credentialed browser (hardened): the browser tool is restricted to an allowlist, all traffic goes through a per-session egress proxy, and browser_login requires approval. The raw CLI surface and browser_fetch are disabled. Shell is denied for this agent, so it cannot read the browser profile or attach to the engine directly.';
 
 const INSECURE_NOTE =
-  'Insecure: login tools are active, but this agent can run shell commands. A shell-capable agent can read the browser profile, the vault key, or the credential socket and bypass the containment. Set Tool permissions → Shell to Deny to get a hardened session; allow it only if you accept this risk.';
+  'Insecure: login tools are active, but this agent can run shell commands. A shell-capable agent can read the browser profile, the vault key, or the credential socket and bypass the containment. Set the shell tool policy (tool:shell) to Deny in Capabilities → Tools to get a hardened session; allow it only if you accept this risk.';
 
 export function WebsiteLoginAllowlist({
   value,
-  processGate,
+  shellGate,
   onChange,
 }: {
   value: string[];
-  processGate: PermissionGate;
+  shellGate: PermissionGate;
   onChange: (next: string[]) => void;
 }) {
   const orgId = getActiveOrgId() ?? '';
   const query = useQuery(websiteLoginsQuery(orgId));
   const credentials = query.data?.items ?? [];
-  const isolated = processGate === 'deny';
+  const isolated = shellGate === 'deny';
 
   useEffect(() => {
     if (!query.isSuccess) {

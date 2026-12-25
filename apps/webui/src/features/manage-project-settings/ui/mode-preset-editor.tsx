@@ -1,101 +1,24 @@
-import {
-  DEFAULT_MODE_ID,
-  MODE_ID_RE,
-  type ModeOpGate,
-  type ModePreset,
-} from '@harnesys/studio-shared';
+import { DEFAULT_MODE_ID, MODE_ID_RE, type ModePreset } from '@harnesys/studio-shared';
 import { useState } from 'react';
 import { packLabels } from '@/entities/tool-catalog';
 import { ModeChecklist, ToolPackageGrid, type ToolPackageGroup } from '@/features/manage-agent';
+import type { ToolActionInfo } from '@/features/manage-agent/model/agent-tool-actions';
+import { ToolActionPolicyList } from '@/features/manage-agent/ui/tool-action-policy-list';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
 import { Textarea } from '@/shared/ui/textarea';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
-import type { ModePresetDraft } from './mode-preset-draft';
+import {
+  BLANK_MODE_PRESET_FORM,
+  formToDraft,
+  type ModePresetDraft,
+  type ModePresetFormState,
+  presetToForm,
+} from './mode-preset-draft';
 
-type PresetGateName = 'permWrite' | 'permProcess' | 'permNetwork' | 'permMcp' | 'permAgents';
-interface PresetFormState {
-  id: string;
-  name: string;
-  description: string;
-  instructions: string;
-  skills: string[];
-  tools: string[] | null;
-  permWrite: ModeOpGate;
-  permProcess: ModeOpGate;
-  permNetwork: ModeOpGate;
-  permMcp: ModeOpGate;
-  permAgents: ModeOpGate;
-  installedByDefault: boolean;
-}
-const GATES: {
-  name: PresetGateName;
-  label: string;
-}[] = [
-  { name: 'permWrite', label: 'File writes' },
-  { name: 'permProcess', label: 'Shell' },
-  { name: 'permNetwork', label: 'Network' },
-  { name: 'permMcp', label: 'MCP tools' },
-  { name: 'permAgents', label: 'Create agents' },
-];
-const FALLBACK_GATE: ModeOpGate = 'ask';
 const DESCRIPTION_MAX = 200;
 const INSTRUCTIONS_MAX = 6000;
-function presetToForm(preset: ModePreset): PresetFormState {
-  return {
-    id: preset.id,
-    name: preset.name,
-    description: preset.description ?? '',
-    instructions: preset.instructions ?? '',
-    skills: [...(preset.skills ?? [])],
-    tools: preset.tools === undefined ? null : [...preset.tools],
-    permWrite: preset.permissions?.['fs.write'] ?? FALLBACK_GATE,
-    permProcess: preset.permissions?.process ?? FALLBACK_GATE,
-    permNetwork: preset.permissions?.network ?? FALLBACK_GATE,
-    permMcp: preset.permissions?.mcp ?? FALLBACK_GATE,
-    permAgents: preset.permissions?.agents ?? FALLBACK_GATE,
-    installedByDefault: preset.installedByDefault,
-  };
-}
-const BLANK_FORM: PresetFormState = {
-  id: '',
-  name: '',
-  description: '',
-  instructions: '',
-  skills: [],
-  tools: null,
-  permWrite: FALLBACK_GATE,
-  permProcess: FALLBACK_GATE,
-  permNetwork: FALLBACK_GATE,
-  permMcp: FALLBACK_GATE,
-  permAgents: FALLBACK_GATE,
-  installedByDefault: false,
-};
-function formToDraft(state: PresetFormState): ModePresetDraft {
-  const description = state.description.trim();
-  const instructions = state.instructions.trim();
-  return {
-    id: state.id.trim(),
-    name: state.name.trim(),
-    ...(description ? { description } : {}),
-    ...(instructions ? { instructions } : {}),
-    ...(state.skills.length ? { skills: state.skills } : {}),
-    tools: state.tools,
-    permissions: {
-      'fs.write': state.permWrite,
-      process: state.permProcess,
-      network: state.permNetwork,
-      mcp: state.permMcp,
-      agents: state.permAgents,
-    },
-    installedByDefault: state.installedByDefault,
-  };
-}
-function isGate(value: string): value is ModeOpGate {
-  return value === 'allow' || value === 'ask' || value === 'deny';
-}
 function mergeNames(available: string[], selected: string[]): string[] {
   return [...new Set([...selected, ...available])].sort((a, b) => a.localeCompare(b));
 }
@@ -149,6 +72,7 @@ interface ModePresetEditorProps {
   skillNames: string[];
   toolNames: string[];
   toolPacks?: PresetToolPack[];
+  toolActions?: ReadonlyMap<string, ToolActionInfo>;
   busy?: boolean;
   onSave: (draft: ModePresetDraft) => void;
   onCancel: () => void;
@@ -158,14 +82,15 @@ export function ModePresetEditor({
   skillNames,
   toolNames,
   toolPacks,
+  toolActions,
   busy = false,
   onSave,
   onCancel,
 }: ModePresetEditorProps) {
   const contentLocked = preset?.builtin === true;
   const idLocked = preset !== null;
-  const [state, setState] = useState<PresetFormState>(() =>
-    preset ? presetToForm(preset) : BLANK_FORM,
+  const [state, setState] = useState<ModePresetFormState>(() =>
+    preset ? presetToForm(preset) : { ...BLANK_MODE_PRESET_FORM },
   );
   const idTrimmed = state.id.trim();
   const idValid = MODE_ID_RE.test(idTrimmed) && idTrimmed !== DEFAULT_MODE_ID;
@@ -173,7 +98,7 @@ export function ModePresetEditor({
   const instructionsOver = state.instructions.length > INSTRUCTIONS_MAX;
   const canSave =
     state.name.trim().length > 0 && (idLocked || idValid) && !descriptionOver && !instructionsOver;
-  function patch(next: Partial<PresetFormState>) {
+  function patch(next: Partial<ModePresetFormState>) {
     setState((current) => ({ ...current, ...next }));
   }
   function toggleSkill(name: string) {
@@ -193,6 +118,12 @@ export function ModePresetEditor({
   ].sort();
   const selectedTools = state.tools === null ? availableTools : state.tools;
   const toolGroups = buildPresetToolGroups(toolPacks, toolNames, selectedTools);
+  const policyTools = selectedTools.map((name) => {
+    const info = toolActions?.get(name);
+    return info === undefined
+      ? { name, actions: [], dynamicActions: false, defaultGate: 'allow' as const }
+      : { name, ...info };
+  });
   function toggleTool(name: string) {
     setState((current) => {
       const selected = current.tools === null ? availableTools : current.tools;
@@ -314,29 +245,14 @@ export function ModePresetEditor({
               onToggle={toggleTool}
             />
           )}
+          <ToolActionPolicyList
+            tools={policyTools}
+            permissions={state.permissions}
+            disabled={contentLocked}
+            testIdPrefix="preset"
+            onChange={(next) => patch({ permissions: next })}
+          />
         </section>
-        <div className="grid grid-cols-2 gap-3">
-          {GATES.map((gate) => (
-            <Field key={gate.name}>
-              <FieldLabel>{gate.label}</FieldLabel>
-              <ToggleGroup
-                variant="segment"
-                value={[state[gate.name]]}
-                disabled={contentLocked}
-                onValueChange={(value) => {
-                  const next = value[0];
-                  if (isGate(next)) {
-                    patch({ [gate.name]: next });
-                  }
-                }}
-              >
-                <ToggleGroupItem value="allow">Allow</ToggleGroupItem>
-                <ToggleGroupItem value="ask">Ask</ToggleGroupItem>
-                <ToggleGroupItem value="deny">Deny</ToggleGroupItem>
-              </ToggleGroup>
-            </Field>
-          ))}
-        </div>
         {contentLocked ? (
           <p className="text-[11px] text-muted-foreground">
             Built-in preset: content is read-only. Only the default-install switch can change.

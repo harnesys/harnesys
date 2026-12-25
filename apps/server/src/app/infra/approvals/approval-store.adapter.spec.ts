@@ -22,9 +22,9 @@ function input(overrides: Partial<ApprovalRequestInput> = {}): ApprovalRequestIn
     threadId: crypto.randomUUID(),
     interruptId: 'perm/1/0',
     kind: 'tool',
-    question: 'allow fs.write?',
+    question: 'allow tool:write_file?',
     options: ['approve', 'approve_once', 'deny'],
-    context: { source: 'permission', ops: ['fs.write'] },
+    context: { source: 'permission', ops: ['tool:write_file'] },
     targetActorId: null,
     ...overrides,
   };
@@ -184,7 +184,7 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
     });
     const row = await store.get(orgId, winner.id);
     expect(row?.decisionSeq).toBe(1);
-    expect(row?.context).toMatchObject({ note: 'go', override: { ops: ['fs.write'] } });
+    expect(row?.context).toMatchObject({ note: 'go', override: { ops: ['tool:write_file'] } });
   });
 
   test('budget and file context survive the store and the public mapper', async () => {

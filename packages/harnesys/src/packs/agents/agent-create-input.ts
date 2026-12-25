@@ -1,3 +1,4 @@
+import { validateToolPolicyMap } from '../../application/permissions.ts';
 import {
   indexPackInventory,
   packsForTools,
@@ -113,9 +114,18 @@ export function prepareCreateInput(
       ? { avatarEmoji: avatarEmojiCheck.avatarEmoji }
       : {}),
   };
+  let permissionsError: string | undefined;
+  if (raw.permissions !== undefined) {
+    const parsedPermissions = validateToolPolicyMap(raw.permissions);
+    if ('error' in parsedPermissions) {
+      permissionsError = parsedPermissions.error;
+    } else {
+      next.permissions = parsedPermissions.map ?? {};
+    }
+  }
   return {
     input: next,
-    error: colorCheck.error ?? avatarModeCheck.error ?? avatarEmojiCheck.error,
+    error: colorCheck.error ?? avatarModeCheck.error ?? avatarEmojiCheck.error ?? permissionsError,
   };
 }
 

@@ -29,6 +29,7 @@ export function listOrgCatalogTools(registry: PackRegistryPort): Array<{
   group?: string;
   inputSchema?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
+  defaultGate?: 'allow' | 'ask' | 'deny';
 }> {
   const tools: Array<{
     name: string;
@@ -36,6 +37,7 @@ export function listOrgCatalogTools(registry: PackRegistryPort): Array<{
     group?: string;
     inputSchema?: Record<string, unknown>;
     outputSchema?: Record<string, unknown>;
+    defaultGate?: 'allow' | 'ask' | 'deny';
   }> = [];
   const seen = new Set<string>();
   for (const pack of listOrgPackCatalog(registry)) {
@@ -50,6 +52,7 @@ export function listOrgCatalogTools(registry: PackRegistryPort): Array<{
         group: pack.name,
         ...(tool.inputSchema === undefined ? {} : { inputSchema: tool.inputSchema }),
         ...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema }),
+        ...(tool.defaultGate === undefined ? {} : { defaultGate: tool.defaultGate }),
       });
     }
   }

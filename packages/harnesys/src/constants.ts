@@ -1,4 +1,3 @@
-import type { PermissionMap } from './ports/permissions.ts';
 import type { RunLifecycleStatus } from './ports/run-lifecycle-store.ts';
 export const PROJECT_META_DIR = '.harnesys';
 export const DEFAULT_MAX_READ_CHARS = 64000;
@@ -314,15 +313,6 @@ export const GOOGLE_DEFAULT_URL = 'https://generativelanguage.googleapis.com/v1b
 export const QWEN_DEFAULT_URL = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1';
 export const ZAI_DEFAULT_URL = 'https://api.z.ai/api/paas/v4';
 export const XAI_DEFAULT_URL = 'https://api.x.ai/v1';
-export const DEFAULT_PERMISSIONS: PermissionMap = {
-  'fs.read': 'allow',
-  'fs.write': 'ask',
-  process: 'ask',
-  network: 'ask',
-  mcp: 'ask',
-  agents: 'ask',
-  mcp_manage: 'ask',
-};
 export const SUMMARY_SYSTEM_PROMPT = `Output exactly the Markdown structure shown inside <template> and keep the section order unchanged. Do not include the <template> tags in your response.
 <template>
 ## Objective

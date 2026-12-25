@@ -1,3 +1,4 @@
+import { validateToolPolicyMap } from '../../application/permissions.ts';
 import type { AgentChangeSetInput } from '../../domain/agent-administration.ts';
 import { type ToolCallGate, type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
@@ -106,6 +107,12 @@ function validateChanges(value: unknown): { changes: ChangeToolChanges } | { err
   if (levelsError !== null) {
     return { error: levelsError };
   }
+  if (record.permissions !== undefined) {
+    const permissions = validateToolPolicyMap(record.permissions, 'changes.permissions');
+    if ('error' in permissions) {
+      return { error: permissions.error };
+    }
+  }
   return { changes: record };
 }
 
@@ -212,7 +219,8 @@ export function createAgentChangeTools(deps: CreateAgentsToolsParams): ToolDefin
               permissions: {
                 type: 'object',
                 description:
-                  'Replacement permission map: operation keys (fs.read, fs.write, process, network, mcp, agents) and per-action keys tool:<toolName>:<action> → allow|ask|deny',
+                  'Replacement permission map: tool:<toolName> and tool:<toolName>:<action> keys → allow|ask|deny',
+                propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
                 additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
               },
               modeId: { type: ['string', 'null'] },

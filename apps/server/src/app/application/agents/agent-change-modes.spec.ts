@@ -91,7 +91,35 @@ describe('validateModes', () => {
       validateModes(toolPacks, target(), [mode({ exposure: { read_file: 'bogus' as never } })]),
     ).rejects.toThrow('must be direct or deferred');
     await expect(
-      validateModes(toolPacks, target(), [mode({ permissions: { 'fs.write': 'maybe' as never } })]),
+      validateModes(toolPacks, target(), [
+        mode({ permissions: { 'tool:write_file': 'maybe' as never } }),
+      ]),
     ).rejects.toThrow('must be allow, ask or deny');
+  });
+
+  test('accepts tool-level and per-action permissions and rejects legacy op keys', async () => {
+    const toolPacks = new FakeToolPacks();
+    const result = await validateModes(toolPacks, target(), [
+      mode({
+        permissions: {
+          'tool:read_file': 'allow',
+          'tool:shell:read': 'ask',
+          'tool:write_file': 'deny',
+        },
+      }),
+    ]);
+    expect(result[0]?.permissions).toEqual({
+      'tool:read_file': 'allow',
+      'tool:shell:read': 'ask',
+      'tool:write_file': 'deny',
+    });
+    for (const key of ['fs.read', 'fs.write', 'process', 'network', 'mcp', 'agents']) {
+      await expect(
+        validateModes(toolPacks, target(), [mode({ permissions: { [key]: 'allow' } })]),
+      ).rejects.toThrow('is not a tool policy key');
+    }
+    await expect(
+      validateModes(toolPacks, target(), [mode({ permissions: { 'tool:write_file': 'allow' } })]),
+    ).resolves.toMatchObject([{ permissions: { 'tool:write_file': 'allow' } }]);
   });
 });

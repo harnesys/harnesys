@@ -32,11 +32,11 @@ function fileApprovalRow(): ApprovalRecord {
     threadId: 'thread-1',
     interruptId: 'int-1',
     kind: 'file_access',
-    question: 'allow fs.write?',
+    question: 'allow tool:write_file?',
     options: ['approve', 'approve_once', 'block_path'],
     context: {
       source: 'permission',
-      ops: ['fs.write'],
+      ops: ['tool:write_file'],
       file: {
         host: 'host-1',
         canonicalPath: '/w/keep.ts',

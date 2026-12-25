@@ -42,7 +42,7 @@ export function makeApproval(overrides: Partial<ApprovalRecord> = {}): ApprovalR
     kind: 'tool',
     question: 'allow?',
     options: ['approve', 'approve_once', 'deny'],
-    context: { source: 'permission', ops: ['fs.write'] },
+    context: { source: 'permission', ops: ['tool:write_file'] },
     status: 'pending',
     targetActorId: 'actor-1',
     decidedBy: null,

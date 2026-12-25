@@ -1,7 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { ModeOpPermissions, ModeToolExposure, PackAssignmentBody } from '@harnesys/contracts';
+import { isToolPolicyKey } from 'harnesys';
 import { type Kysely, type Selectable, type Transaction } from 'kysely';
-import { builtinModePresetSeed } from '../../domain/mode-presets/builtin-mode-presets.ts';
 import {
   ModePresetConflictException,
   ModePresetNotFoundException,
@@ -19,6 +19,7 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ModePresetsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { seedBuiltinModePresets } from './mode-preset-seed.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ModePresetRow = Selectable<ModePresetsTable>;
@@ -128,40 +129,11 @@ export class ModePresetRegistryAdapter extends ModePresetRegistryPort {
       orgId,
       async () => {
         await this.provider.openOrg(orgId);
-        const executor = writeExecutorFor(orgId);
-        const existing = await executor
-          .selectFrom('mode_presets')
-          .select('id')
-          .where('org_id', '=', orgId)
-          .limit(1)
-          .executeTakeFirst();
-        if (existing !== undefined) {
-          return;
-        }
-        const now = new Date().toISOString();
-        for (const seed of builtinModePresetSeed()) {
-          await executor
-            .insertInto('mode_presets')
-            .values(
-              toInsert({
-                orgId,
-                id: seed.id,
-                name: seed.name,
-                description: seed.description,
-                instructions: seed.instructions ?? '',
-                skills: seed.skills ?? [],
-                ...(seed.tools !== undefined ? { tools: seed.tools } : {}),
-                packs: seed.packs ?? {},
-                permissions: seed.permissions ?? {},
-                builtin: true,
-                installedByDefault: seed.installedByDefault,
-                createdAt: now,
-                updatedAt: now,
-              }),
-            )
-            .onConflict((oc) => oc.doNothing())
-            .execute();
-        }
+        await seedBuiltinModePresets({
+          orgId,
+          executor: writeExecutorFor(orgId),
+          now: new Date().toISOString(),
+        });
       },
       'mode preset seed',
     );
@@ -287,7 +259,13 @@ function parseJsonPermissions(raw: string): ModeOpPermissions {
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return {};
     }
-    return parsed as ModeOpPermissions;
+    const out: ModeOpPermissions = {};
+    for (const [key, gate] of Object.entries(parsed as Record<string, unknown>)) {
+      if (isToolPolicyKey(key) && (gate === 'allow' || gate === 'ask' || gate === 'deny')) {
+        out[key] = gate;
+      }
+    }
+    return out;
   } catch {
     return {};
   }

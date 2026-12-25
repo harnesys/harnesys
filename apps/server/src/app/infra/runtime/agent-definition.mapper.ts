@@ -12,17 +12,18 @@ import {
   type ModeOpPermissions,
   type PackAssignment,
 } from '@harnesys/studio-shared';
-import type {
-  AgentBudget,
-  AgentDefinition,
-  AgentGenerationSettings,
-  AgentGraph,
-  AgentObservability,
-  PermissionMap,
-  PortRef,
-  RawRequestMode,
-  ToolExposure,
-  ToolOutputSettings,
+import {
+  type AgentBudget,
+  type AgentDefinition,
+  type AgentGenerationSettings,
+  type AgentGraph,
+  type AgentObservability,
+  isToolPolicyKey,
+  type PermissionMap,
+  type PortRef,
+  type RawRequestMode,
+  type ToolExposure,
+  type ToolOutputSettings,
 } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import {
@@ -224,11 +225,23 @@ function toolOutputFromConfig(config: Record<string, unknown>): ToolOutputSettin
 }
 
 export function permissionsFromConfig(config: Record<string, unknown>): PermissionMap | undefined {
-  const raw = config.permissionsJson ?? config.permissions;
-  if (!raw || typeof raw !== 'object') {
+  const permissions = policyMapOf(config.permissionsJson ?? config.permissions);
+  return permissions === undefined || Object.keys(permissions).length === 0
+    ? undefined
+    : permissions;
+}
+
+function policyMapOf(raw: unknown): PermissionMap | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return undefined;
   }
-  return raw as PermissionMap;
+  const out: PermissionMap = {};
+  for (const [key, gate] of Object.entries(raw as Record<string, unknown>)) {
+    if (isToolPolicyKey(key) && (gate === 'allow' || gate === 'ask' || gate === 'deny')) {
+      out[key] = gate;
+    }
+  }
+  return out;
 }
 
 function exposureFromConfig(
@@ -320,8 +333,9 @@ function shapeMode(row: Record<string, unknown>, id: string, name: string): Agen
   if (isToolExposure(row.exposureDefault)) {
     mode.exposureDefault = row.exposureDefault;
   }
-  if (isPermissionsMap(row.permissions)) {
-    mode.permissions = row.permissions as ModeOpPermissions;
+  const permissions = policyMapOf(row.permissions);
+  if (permissions !== undefined && Object.keys(permissions).length > 0) {
+    mode.permissions = permissions as ModeOpPermissions;
   }
   return mode;
 }
@@ -331,13 +345,4 @@ function isExposureMap(value: unknown): boolean {
     return false;
   }
   return Object.values(value).every((entry) => entry === 'direct' || entry === 'deferred');
-}
-
-function isPermissionsMap(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  return Object.values(value).every(
-    (gate) => gate === 'allow' || gate === 'ask' || gate === 'deny',
-  );
 }

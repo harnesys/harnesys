@@ -17,7 +17,7 @@ const STATUS_LABELS: Record<HookRunStatus, string> = {
   failed: 'failed',
   timeout: 'timeout',
   skipped: 'skipped',
-  denied: 'denied by permissions',
+  denied: 'denied by tool policy',
 };
 
 export function HookTestPanel({

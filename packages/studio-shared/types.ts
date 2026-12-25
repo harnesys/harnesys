@@ -204,7 +204,7 @@ export type {
   UpsertKnowledgeRootRequest,
   UpsertKnowledgeSettingsRequest,
 } from './src/knowledge.ts';
-export type { AgentMode, ModeOp, ModeOpGate, ModeOpPermissions, ModePreset } from './src/modes.ts';
+export type { AgentMode, ModeOpGate, ModeOpPermissions, ModePreset } from './src/modes.ts';
 export {
   ASK_MODE,
   DEFAULT_MODE,
@@ -212,7 +212,6 @@ export {
   effectiveMode,
   isModeId,
   MODE_ID_RE,
-  MODE_OPS,
   modeFromPreset,
   PLAN_PACK_ID,
   resolveModeId,

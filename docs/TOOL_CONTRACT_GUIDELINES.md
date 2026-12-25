@@ -47,7 +47,7 @@ When a tool, skill or pack cannot be offered, the surface must name the cause in
 - `runtime-unavailable`: granted, but the host/fleet does not provide the pack, or the sandbox removed
   an interactive/agents-pack tool. The action is to move the agent or remove the pack; a sandbox-hidden
   tool is the parent's to run.
-- `permission-denied`: the permission policy denies the operation for this run. Do not retry or work
+- `permission-denied`: the tool policy denies the call for this run. Do not retry or work
   around it; the owner or user changes the policy.
 - `deferred`: reachable after `load_tools` with the exact name or a `group:<name>` alias.
 
@@ -68,38 +68,50 @@ not report these states as bugs, retry the identical call, or substitute another
 are surfaced in the server log and the owner read model instead. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool
 stays unavailable until it is listed. The same distinction applies to `load_skill`.
 
-## Per-action policies
+## Tool policies and per-action overrides
 
-Tools that expose a flat `properties.action` schema are action-merged: one tool name serves several
-operations. Static action surfaces declare `properties.action.enum`; dynamic action surfaces declare
-`properties.action: { type: 'string' }` without an enum when action names come from their source
-(for example `automation_action`, whose ids are add-on kind actions: `status`, `test`, `deliveries`,
-`rotate_secret`, ...). `toolActionSchemaIsDynamic` detects that shape (`toolActionNames` stays
-empty). The agent owner can gate each action independently in the agent's Tools section (Allow / Ask
-/ Deny per action). Policies live in the same stored `permissions` map (`config.permissionsJson`)
-under namespaced keys `tool:<toolName>:<action>`; no separate config, action list or legacy alias
-exists. For a dynamic tool the section lists the explicit keys already present in `permissions` for
-that tool and lets the owner add an action name (writing a `tool:<toolName>:<action>` key, default
-gate `ask`).
+Policies live in the stored `permissions` map (`config.permissionsJson`, mode
+`permissions`, and spawn-call `permissions`). Keys are only `tool:<toolName>` (tool policy)
+and `tool:<toolName>:<action>` (action override for tools with a flat `properties.action`
+schema). Legacy operation keys (`fs.read`, `fs.write`, `process`, `network`, `mcp`,
+`agents`, `mcp_manage`) are removed as user policies: validation rejects them, shipped
+presets and builtin mode presets contain only tool keys, and operation metadata stays
+technical (sandbox, file/shell rules and catalog-derived defaults). `validatePermissions` /
+`validateToolPolicyMap` enforce the namespace and allow|ask|deny gates;
+`intersectPermissions`, change-set validation and grant resolution preserve both key shapes.
 
-Runtime precedence for a validated call with an action value — a declared enum value for static
-schemas (unknown values never match a key) or any non-empty string for dynamic schemas:
+Defaults derive from tool metadata (`defaultGateForTool`, catalog `defaultGate` on tools and
+actions): read/pure tools default to `allow`; side-effectful mutating tools default to `ask`.
+An explicit tool policy applies to every action of that tool; an explicit action override
+beats it in both directions (`allow` can override tool `deny`, and `deny` can override tool
+`allow`). Without an action key the tool policy applies; without either the derived default
+applies. `effectiveToolPolicyGate(def, input, permissions)` is the single runtime resolver;
+`packCatalog` exposes `defaultGate` on tools and static actions for the UI, and
+`AgentCapabilityRegistryEntry` carries optional `defaultGate`. Static action surfaces declare
+`properties.action.enum`; dynamic action surfaces declare `properties.action: { type: 'string' }`
+without an enum when action names come from their source (for example `automation_action`,
+whose ids are add-on kind actions: `status`, `test`, `deliveries`, `rotate_secret`, ...).
+`toolActionSchemaIsDynamic` detects that shape (`toolActionNames` stays empty).
 
-- explicit `deny` blocks the call with `permission denied: tool:<toolName>:<action>` and emits
-  `PermissionDenied`, like an operation deny;
-- explicit `ask` goes through the approval gate using the action key as the approval `operation`;
-- explicit `allow` lifts the permission ask for that action (the operations gate and defaults are
-  skipped), but hard gates still win: sandbox, file/shell rules and callGate deny, static deny
-  hiding, and operation/mode deny (`deny` is never lifted);
-- without an explicit key the previous operations/gate behavior applies unchanged.
+Runtime precedence for a validated call:
 
-`packCatalog`/`packCatalog` tools carry minimal `actions: [{ name, operations? }]` metadata next to
-`inputSchema`; the UI derives default gates from it and the current permission map for static
-actions. Runtime must not depend on catalog metadata: it extracts the action from the validated
-args against `def.input`, so new or host/MCP action tools (including dynamic free-form actions) get
-per-action policies without extra wiring. Per-action keys survive
-`resolvePermissions` and mode `intersectPermissions` (a mode that does not name an action key keeps
-the agent's value), and `validatePermissions`/change-sets accept them verbatim.
+- explicit `deny` blocks with `permission denied: <policy key>` (the action key for an
+  action override, the tool key otherwise) and emits `PermissionDenied`;
+- explicit `ask` goes through the approval gate with the policy key as the approval
+  `operation`;
+- explicit `allow` skips the permission ask for that call (including a derived action `ask`),
+  but hard gates still win: sandbox, file/shell rules, callGate deny, static deny hiding,
+  and mode disables;
+- hooks are gated by representative tool policies: `command` → `tool:shell`, `http` →
+  `tool:fetch`, `mcp_tool` → `tool:mcp`, `agent` → `tool:agents_spawn`, `prompt` → none; an
+  `ask`/`deny` policy drops the hook.
+
+The Tools section of the agent UI exposes a policy per tool plus per-action Allow / Ask /
+Deny selectors for flat action tools; dynamic action tools list the explicit
+`tool:<toolName>:<action>` keys already present and let the owner add an action name (stored
+with the selected gate, default `ask`). The Tools UI derives defaults from catalog metadata
+and the current permission map; runtime resolves from the validated args against `def.input`,
+so new or host/MCP action tools get action overrides without extra wiring.
 
 ## Compact-by-default listings
 

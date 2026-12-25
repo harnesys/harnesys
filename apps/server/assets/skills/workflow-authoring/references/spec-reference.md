@@ -101,7 +101,8 @@ Schema, draft 2020-12), `workspace` (`{kind:"inherit"|"thread"}`, `{kind:"source
 `{kind:"worktree", sourceId, worktreeId, subpath?}`, `{kind:"folder", path, hostId?}`,
 `{kind:"issue"}`, `{kind:"worktree-per-item"}`), `model?`, `effort?`, `tools?` (≤200 names, within
 agent capabilities), `budget?` (same shape as workflow budget), `permissions?` (`{ allow?: string[],
-deny?: string[] }` — only narrows or grants explicitly), `stallMs?` (1_000..3_600_000).
+deny?: string[] }` of tool policy keys `tool:<toolName>` or `tool:<toolName>:<action>` — only narrows
+or grants explicitly), `stallMs?` (1_000..3_600_000).
 Each agent step is a root run in a hidden workflow thread (`threads.kind='workflow'`). Its
 `workspace` becomes the run cwd and primary allowed root for that hidden thread; omitting it
 defaults to the origin thread workspace, then the issue workspace for issue-origin runs, then the
@@ -111,10 +112,11 @@ agent steps; delegation tools remain available when the agent has them and the n
 can narrow the set. Human input only comes from `human` nodes. There is no interactive approval
 channel: if the agent triggers a permission `ask`, the child run is cancelled and the step fails
 fast with `permission_denied` (details carry askId, tool, operation, path and requiredAllowKey), so
-an `error` edge can escalate. `node.permissions.allow` pre-approves operation ask gates (e.g.
-`fs.write`, `process`, `network`) but never overrides an explicit `deny`, agent tool allowlists, or
-file-access roots; a file outside the node workspace root still fails with `permission_denied` —
-point `node.workspace` at a directory containing it or grant the agent file access. Other
+an `error` edge can escalate. `node.permissions.allow` pre-approves tool policy asks (e.g.
+`tool:write_file`, `tool:shell`, `tool:fetch`; per-action overrides `tool:<toolName>:<action>` also
+work) but never overrides an explicit `deny`, agent tool allowlists, or file-access roots; a file
+outside the node workspace root still fails with `permission_denied` — point `node.workspace` at a
+directory containing it or grant the agent file access. Other
 user-input asks fail fast as `agent_failed`. The step waits for spawned subagents and
 exit-reporting background jobs before completing. Output is validated locally against
 `outputSchema`; invalid output is repaired up to **5** attempts (`schema_repair_exhausted`), never

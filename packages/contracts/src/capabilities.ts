@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const PackCatalogToolActionSchema = z.object({
   name: z.string().min(1),
   operations: z.array(z.string()).optional(),
+  defaultGate: z.enum(['allow', 'ask', 'deny']).optional(),
 });
 export type PackCatalogToolAction = z.infer<typeof PackCatalogToolActionSchema>;
 
@@ -12,6 +13,7 @@ export const PackCatalogToolSchema = z.object({
   inputSchema: z.record(z.string(), z.unknown()).optional(),
   outputSchema: z.record(z.string(), z.unknown()).optional(),
   actions: z.array(PackCatalogToolActionSchema).optional(),
+  defaultGate: z.enum(['allow', 'ask', 'deny']).optional(),
 });
 export type PackCatalogTool = z.infer<typeof PackCatalogToolSchema>;
 
@@ -83,6 +85,7 @@ export const AgentCapabilityRegistryEntrySchema = z.object({
   name: z.string().min(1),
   exposure: z.enum(['direct', 'deferred']),
   source: z.string().min(1),
+  defaultGate: z.enum(['allow', 'ask', 'deny']).optional(),
 });
 export type AgentCapabilityRegistryEntry = z.infer<typeof AgentCapabilityRegistryEntrySchema>;
 

@@ -3,7 +3,7 @@ import { HOOK_EVENT_NAMES } from '@harnesys/contracts';
 export const HOOKS_INPUT = {
   type: 'array',
   description:
-    'Full replacement of the stored lifecycle hooks (max 50). A handler can block, rewrite input/output, inject context or stop the run; handlers are permission-gated (command=process, http=network, mcp_tool=mcp, agent=agents, prompt=none) and an ask/deny gate drops the hook silently. Handler types: command {command, args?, shell?, timeoutS?, async?, env?}, http {url, headers?, timeoutS?}, mcp_tool {server, tool, input?, timeoutS?}, prompt {prompt, model?, timeoutS?}, agent {agentId?, prompt, model?, timeoutS?}. Full field table and matcher rules: agent-creator skill §11. Invalid hooks are rejected server-side with the exact field.',
+    'Full replacement of the stored lifecycle hooks (max 50). A handler can block, rewrite input/output, inject context or stop the run; handlers are permission-gated (command=tool:shell, http=tool:fetch, mcp_tool=tool:mcp, agent=tool:agents_spawn, prompt=none) and an ask/deny gate drops the hook silently. Handler types: command {command, args?, shell?, timeoutS?, async?, env?}, http {url, headers?, timeoutS?}, mcp_tool {server, tool, input?, timeoutS?}, prompt {prompt, model?, timeoutS?}, agent {agentId?, prompt, model?, timeoutS?}. Full field table and matcher rules: agent-creator skill §11. Invalid hooks are rejected server-side with the exact field.',
   maxItems: 50,
   items: {
     type: 'object',

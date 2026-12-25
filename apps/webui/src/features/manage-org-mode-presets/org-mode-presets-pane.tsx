@@ -3,6 +3,7 @@ import type { ModePreset } from '@harnesys/studio-shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CircleDotIcon, CopyIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
+import { toolActionInfosOf } from '@/features/manage-agent/model/agent-tool-actions';
 import type { ModePresetDraft } from '@/features/manage-project-settings/ui/mode-preset-draft';
 import { ModePresetEditor } from '@/features/manage-project-settings/ui/mode-preset-editor';
 import { orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
@@ -43,6 +44,8 @@ function toStudioPreset(preset: ModePresetPublic): ModePreset {
     ...(preset.skills !== undefined ? { skills: preset.skills } : {}),
     ...(preset.tools !== undefined ? { tools: preset.tools } : {}),
     ...(preset.packs !== undefined ? { packs: preset.packs } : {}),
+    ...(preset.disabledTools !== undefined ? { disabledTools: preset.disabledTools } : {}),
+    ...(preset.exposure !== undefined ? { exposure: preset.exposure } : {}),
     ...(preset.permissions !== undefined ? { permissions: preset.permissions } : {}),
     builtin: preset.builtin,
     installedByDefault: preset.installedByDefault,
@@ -67,6 +70,9 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
     .filter((pack) => !pack.name.endsWith('-memory'))
     .map((pack) => ({ name: pack.name, tools: pack.tools.map((tool) => tool.name) }));
   const toolNames = [...new Set(toolPacks.flatMap((pack) => pack.tools))].sort();
+  const toolActions = toolActionInfosOf(
+    (packsQuery.data?.capabilities ?? []).flatMap((pack) => pack.tools),
+  );
 
   async function refreshCache() {
     await queryClient.invalidateQueries({ queryKey: orgModePresetsQueryKey(orgId) });
@@ -238,6 +244,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                       skillNames={skillNames}
                       toolNames={toolNames}
                       toolPacks={toolPacks}
+                      toolActions={toolActions}
                       busy={update.isPending}
                       onSave={(formDraft) =>
                         update.mutate(
@@ -267,6 +274,7 @@ export function OrgModePresetsPane({ orgId }: { orgId: string }) {
                   skillNames={skillNames}
                   toolNames={toolNames}
                   toolPacks={toolPacks}
+                  toolActions={toolActions}
                   busy={create.isPending}
                   onSave={(formDraft) =>
                     create.mutate(formDraft, { onSuccess: () => setEditing(null) })

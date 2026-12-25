@@ -36,4 +36,16 @@ describe('toModePresetPublic disabledTools/exposure', () => {
     expect('disabledTools' in pub).toBe(false);
     expect('exposure' in pub).toBe(false);
   });
+
+  test('preserves tool-level and per-action permission keys', () => {
+    const pub = toModePresetPublic(
+      recordOf({
+        permissions: { 'tool:write_file': 'allow', 'tool:terminal:read': 'deny' },
+      }),
+    );
+    expect(pub.permissions).toEqual({
+      'tool:write_file': 'allow',
+      'tool:terminal:read': 'deny',
+    });
+  });
 });

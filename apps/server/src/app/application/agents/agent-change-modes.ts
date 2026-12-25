@@ -1,6 +1,6 @@
-import { DEFAULT_MODE_ID, MODE_ID_RE, MODE_OPS } from '@harnesys/contracts';
+import { DEFAULT_MODE_ID, MODE_ID_RE } from '@harnesys/contracts';
 import type { AgentModeDefinition } from 'harnesys';
-import { isToolAllowed, toolAllowlistOf } from 'harnesys';
+import { isToolAllowed, isToolPolicyKey, toolAllowlistOf } from 'harnesys';
 import { AgentValidationException } from '../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { agentPackDeclarations, toolsFromConfig } from '../../domain/agent/agent-pack-config.ts';
@@ -10,7 +10,6 @@ import { localModeIdsOf } from './agent.helpers.ts';
 import { uniqueStrings } from './agent-change-input.ts';
 
 const MODE_GATES = new Set(['allow', 'ask', 'deny']);
-const MODE_OPS_SET = new Set<string>(MODE_OPS);
 const MAX_MODES = 20;
 
 export function validateModeDefinitions(modes: unknown): AgentModeDefinition[] {
@@ -206,17 +205,25 @@ function validateModePermissions(
   permissions: Record<string, string>,
   id: string,
 ): Record<string, 'allow' | 'ask' | 'deny'> {
+  if (typeof permissions !== 'object' || permissions === null || Array.isArray(permissions)) {
+    throw new AgentValidationException(
+      `modes.${id}.permissions must map tool:<toolName> or tool:<toolName>:<action> to allow|ask|deny`,
+    );
+  }
   const result: Record<string, 'allow' | 'ask' | 'deny'> = {};
-  for (const [op, gate] of Object.entries(permissions)) {
-    if (!MODE_OPS_SET.has(op)) {
-      throw new AgentValidationException(`modes.${id}.permissions.${op} is not a mode permission`);
+  for (const [rawKey, gate] of Object.entries(permissions)) {
+    const key = rawKey.trim();
+    if (!isToolPolicyKey(key)) {
+      throw new AgentValidationException(
+        `modes.${id}.permissions.${rawKey} is not a tool policy key; use tool:<toolName> or tool:<toolName>:<action> (legacy operation permissions such as fs.write are not supported)`,
+      );
     }
     if (!MODE_GATES.has(gate)) {
       throw new AgentValidationException(
-        `modes.${id}.permissions.${op} must be allow, ask or deny`,
+        `modes.${id}.permissions.${key} must be allow, ask or deny`,
       );
     }
-    result[op] = gate as 'allow' | 'ask' | 'deny';
+    result[key] = gate as 'allow' | 'ask' | 'deny';
   }
   return result;
 }

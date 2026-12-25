@@ -19,10 +19,12 @@ describe('org pack single source', () => {
     const tools = listOrgCatalogTools(new CorePackRegistryAdapter());
     const readFile = tools.find((tool) => tool.name === 'read_file');
     expect(readFile?.group).toBe('files');
+    expect(readFile?.defaultGate).toBe('allow');
     expect(readFile?.inputSchema).toMatchObject({
       type: 'object',
       properties: { path: { type: 'string' } },
     });
+    expect(tools.find((tool) => tool.name === 'write_file')?.defaultGate).toBe('ask');
     expect(tools.filter((tool) => tool.inputSchema !== undefined).length).toBeGreaterThan(50);
   });
   test('host wiring flags match runtime packs', () => {

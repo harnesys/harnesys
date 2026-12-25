@@ -20,23 +20,23 @@ describe('prepareTarget runMode permissions', () => {
   test('stricter mode gates win over agent permissions', async () => {
     const { deps, cache } = build('plan');
     const prepared = await prepareTarget(deps, 'thread-1', 'agent-1', cache);
-    expect(prepared?.permissions['fs.write']).toBe('deny');
-    expect(prepared?.permissions.process).toBe('deny');
+    expect(prepared?.permissions['tool:write_file']).toBe('deny');
+    expect(prepared?.permissions['tool:shell']).toBe('deny');
   });
 
   test('thread without runMode keeps agent permissions', async () => {
     const { deps, cache } = build(undefined);
     const prepared = await prepareTarget(deps, 'thread-1', 'agent-1', cache);
-    expect(prepared?.permissions['fs.write']).toBe('allow');
-    expect(prepared?.permissions.process).toBe('allow');
+    expect(prepared?.permissions['tool:write_file']).toBe('allow');
+    expect(prepared?.permissions['tool:shell']).toBe('allow');
   });
 
   test('unknown runMode keeps agent permissions', async () => {
     const { deps, cache, modes } = build('missing');
     modes.preset = undefined;
     const prepared = await prepareTarget(deps, 'thread-1', 'agent-1', cache);
-    expect(prepared?.permissions['fs.write']).toBe('allow');
-    expect(prepared?.permissions.process).toBe('allow');
+    expect(prepared?.permissions['tool:write_file']).toBe('allow');
+    expect(prepared?.permissions['tool:shell']).toBe('allow');
   });
 });
 

@@ -295,7 +295,7 @@ describe('tools allowlist', () => {
     expect(set.registry.has('alpha_a')).toBe(false);
     expect(set.registry.has('alpha_b')).toBe(false);
     expect(set.registry.has('beta_a')).toBe(false);
-    expect(set.registry.has('gamma_shell')).toBe(false);
+    expect(set.registry.has('gamma_shell')).toBe(true);
     expect(set.registry.has('hidden')).toBe(false);
     expect(set.registry.has('wait')).toBe(false);
     expect(set.registry.get('delta_deferred')?.exposure).toBe('deferred');
@@ -392,7 +392,7 @@ describe('capability boundaries', () => {
     expect(packExplain).toEqual(['alpha', 'ghost']);
   });
 
-  test('filtered discover cannot re-add tools withheld by any gate', () => {
+  test('filtered discover cannot re-add tools withheld by any non-permission gate', () => {
     const discoverable = new Map<string, ToolDefinition>([
       ['allowed', toolOf('allowed')],
       ['blocked', toolOf('blocked')],
@@ -431,7 +431,7 @@ describe('capability boundaries', () => {
     expect(set.discoverTool?.('allowed')?.name).toBe('allowed');
     expect(set.discoverTool?.('blocked')).toBeUndefined();
     expect(set.discoverTool?.('sandboxed')).toBeUndefined();
-    expect(set.discoverTool?.('denied')).toBeUndefined();
+    expect(set.discoverTool?.('denied')?.name).toBe('denied');
     expect(set.discoverTool?.('mcp_off')).toBeUndefined();
     expect(set.discoverTool?.('mode_blocked')).toBeUndefined();
     expect(set.discoverTool?.('not_listed')).toBeUndefined();
@@ -475,18 +475,15 @@ describe('resolveCapabilitySet context rules', () => {
     expect(set.registry.has('wait')).toBe(true);
   });
 
-  test('denied operations hide their tools, ask keeps them', () => {
+  test('permission policies do not remove tools from the registry statically', () => {
     const set = resolveCapabilitySet(
       defWith({ alpha: true, core: true }),
       contextUniverse({
         tools: [opTool('shell', ['process']), opTool('fetch', ['network'])],
-        permissions: { process: 'deny', network: 'ask' },
+        permissions: { 'tool:shell': 'deny', process: 'deny', network: 'ask' },
       }),
     );
-    expect(set.registry.has('shell')).toBe(false);
-    const entry = set.explain.filter((e) => e.item === 'shell').at(-1);
-    expect(entry?.status).toBe('denied-by-permission');
-    expect(entry?.reason).toContain('cannot lift a deny');
+    expect(set.registry.has('shell')).toBe(true);
     expect(set.registry.has('fetch')).toBe(true);
   });
 });

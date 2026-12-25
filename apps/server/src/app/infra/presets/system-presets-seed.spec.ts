@@ -135,14 +135,7 @@ describe('readBundledPresets', () => {
     const llmNodes = Object.values(graph.nodes).filter((node) => node.type === 'llm:generate');
     expect(new Set(llmNodes.map((node) => JSON.stringify(node.model))).size).toBeGreaterThan(1);
     for (const record of records) {
-      const body = record.body as {
-        agent?: { config?: { graphJson?: { nodes?: Record<string, { type?: string }> } } };
-      };
-      expect(
-        Object.values(body.agent?.config?.graphJson?.nodes ?? {}).some(
-          (node) => node.type === 'control:handoff',
-        ),
-      ).toBe(false);
+      expectPresetHasNoHandoffAndOnlyToolPolicies(record.body);
     }
   });
 
@@ -216,6 +209,50 @@ describe('readBundledPresets', () => {
     expect(records[0]?.body).toEqual(agentBody);
   });
 });
+
+function expectPresetHasNoHandoffAndOnlyToolPolicies(body: unknown): void {
+  const agentBody = body as {
+    agent?: { config?: { graphJson?: { nodes?: Record<string, { type?: string }> } } };
+  };
+  expect(
+    Object.values(agentBody.agent?.config?.graphJson?.nodes ?? {}).some(
+      (node) => node.type === 'control:handoff',
+    ),
+  ).toBe(false);
+  const permissionMaps = collectPermissionMaps(body);
+  expect(permissionMaps.length).toBeGreaterThan(0);
+  for (const map of permissionMaps) {
+    expect(Object.keys(map).length).toBeGreaterThan(0);
+    for (const key of Object.keys(map)) {
+      expect(key).toMatch(/^tool:[^:]+(?::.+)?$/);
+    }
+  }
+}
+
+function collectPermissionMaps(value: unknown, out: Array<Record<string, string>> = []) {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectPermissionMaps(item, out);
+    }
+    return out;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return out;
+  }
+  for (const [key, entry] of Object.entries(value)) {
+    if (
+      (key === 'permissionsJson' || key === 'permissions') &&
+      typeof entry === 'object' &&
+      entry !== null &&
+      !Array.isArray(entry)
+    ) {
+      out.push(entry as Record<string, string>);
+      continue;
+    }
+    collectPermissionMaps(entry, out);
+  }
+  return out;
+}
 
 function writePresetDirectory(root: string, name: string, manifest: Record<string, unknown>): void {
   const dir = join(root, name);

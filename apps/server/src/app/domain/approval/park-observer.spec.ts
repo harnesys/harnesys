@@ -39,7 +39,7 @@ describe('park observer', () => {
       threadId: 'thread-1',
       askId: 'perm/node/0',
       source: 'permission',
-      prompt: 'allow fs.write?',
+      prompt: 'allow tool:write_file?',
       tool: { name: 'write_file', input: { path: 'no-such/agent-path.ts' }, toolCallId: 'call-9' },
     };
     const request = approvalRequestForPark(park, 'agent-1', {

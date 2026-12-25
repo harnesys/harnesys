@@ -56,7 +56,7 @@ describe('BootstrapOrgTeamUseCase', () => {
     expect(lead?.ownerActorId).toBe(OWNER_ACTOR_ID);
     expect(lead?.config.toolsJson).toEqual(['read_file', 'write_file']);
     expect(lead?.config.capabilitiesExplicit).toBe(true);
-    expect(lead?.config.permissionsJson).toEqual({ 'fs.write': 'ask' });
+    expect(lead?.config.permissionsJson).toEqual({ 'tool:write_file': 'ask' });
     expect(lead?.config.budgetJson).toEqual({ maxSteps: 12 });
     expect(lead?.skills).toEqual(['planning']);
     expect(lead?.mcpServers).toEqual(['fs']);

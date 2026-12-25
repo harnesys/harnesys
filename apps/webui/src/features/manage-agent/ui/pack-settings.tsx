@@ -39,14 +39,14 @@ export function packHasSettings(name: string, catalogHasSettings: boolean): bool
 export function PackSettingsFields({
   packName,
   config,
-  processGate,
+  shellGate,
   selfAdministrationEnabled,
   onSelfAdministrationEnabledChange,
   onChange,
 }: {
   packName: string;
   config: PackConfig;
-  processGate: PermissionGate;
+  shellGate: PermissionGate;
   selfAdministrationEnabled?: boolean;
   onSelfAdministrationEnabledChange?: (next: boolean) => void;
   onChange: (next: PackConfig) => void;
@@ -68,7 +68,7 @@ export function PackSettingsFields({
     return <ShellSettings config={config} onChange={onChange} />;
   }
   if (packName === 'web') {
-    return <WebPackSettings config={config} processGate={processGate} onChange={onChange} />;
+    return <WebPackSettings config={config} shellGate={shellGate} onChange={onChange} />;
   }
   if (packName === 'image') {
     return <ImagePackSettings config={config} onChange={onChange} />;

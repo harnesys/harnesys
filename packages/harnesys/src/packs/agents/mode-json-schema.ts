@@ -13,7 +13,9 @@ export function modeJsonSchema(): JsonSchema {
       tools: { type: 'array', items: { type: 'string' }, maxItems: 128 },
       permissions: {
         type: 'object',
-        description: 'Mode permission gates: op → allow|ask|deny',
+        description:
+          'Mode permission gates: tool:<toolName> and tool:<toolName>:<action> keys → allow|ask|deny',
+        propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
         additionalProperties: { type: 'string', enum: ['allow', 'ask', 'deny'] },
       },
       exposure: {

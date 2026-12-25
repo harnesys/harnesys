@@ -4,6 +4,7 @@ import {
   stripHookConfig,
   validateDefaultModeId,
 } from '../../../application/agents/agent.helpers.ts';
+import { validatePermissions } from '../../../application/agents/agent-change-input.ts';
 import { withPrimaryGraphModel } from '../../../application/agents/agent-graph.ts';
 import type { AgentPatch, AgentRecord } from '../../../domain/agent/agent.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
@@ -40,7 +41,10 @@ export function buildConfigPatch(
     config = { ...(config ?? agent.config), budgetJson: patch.budget };
   }
   if (patch.permissions !== undefined) {
-    config = { ...(config ?? agent.config), permissionsJson: patch.permissions };
+    config = {
+      ...(config ?? agent.config),
+      permissionsJson: validatePermissions(patch.permissions),
+    };
   }
   if (patch.config !== undefined) {
     assertNoOwnerConfigKeys(patch.config);
@@ -102,7 +106,9 @@ function assertNoOwnerConfigKeys(config: Record<string, unknown>): void {
   }
   const field = OWNER_CONFIG_KEYS[offender];
   if (field === 'permissions') {
-    throw new Error(`permissions must be set via the permissions field, not config.${offender}`);
+    throw new Error(
+      `permissions must be set via the permissions field as tool policy keys (tool:<toolName> or tool:<toolName>:<action>), not config.${offender}`,
+    );
   }
   if (field === 'self-administration') {
     throw new Error(

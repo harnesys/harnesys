@@ -1,4 +1,4 @@
-import { DEFAULT_PERMISSIONS, RUN_TERMINAL_EVENT_TYPES } from '../../constants.ts';
+import { RUN_TERMINAL_EVENT_TYPES } from '../../constants.ts';
 import type { AgentDefinition } from '../../domain/agent-definition.ts';
 import type { PermissionMap } from '../../ports/permissions.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
@@ -31,10 +31,7 @@ export async function delegateHookAgent(input: {
   const childDef: AgentDefinition = { ...def, hooks: undefined };
   const plan = compileOrThrow(childDef, parent.logger);
   const childState = parent.state.child(spawnId);
-  const permissions = intersectPermissions(
-    def.permissions ?? DEFAULT_PERMISSIONS,
-    parent.permissions ?? DEFAULT_PERMISSIONS,
-  );
+  const permissions = intersectPermissions(def.permissions ?? {}, parent.permissions ?? {});
   const { registry, packOutputs, capabilitySet } = childRegistry(parent, childDef, permissions);
   const delegatedAccess = await parent.delegatedAccessFor?.({ agent: childDef });
   for (const warning of delegatedAccess?.warnings ?? []) {

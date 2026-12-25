@@ -35,7 +35,7 @@ const REQUEST = {
   capabilities: {
     tools: ['read_file'],
     disabledTools: ['shell'],
-    permissions: { 'fs.read': 'allow' as const },
+    permissions: { 'tool:read_file': 'allow' as const },
   },
 };
 
@@ -201,7 +201,7 @@ describe('WorkflowAgentStepRunner', () => {
     expect(thread?.metadata.workflowStep).toMatchObject({
       tools: ['read_file'],
       disabledTools: ['shell'],
-      permissions: { 'fs.read': 'allow' as const },
+      permissions: { 'tool:read_file': 'allow' as const },
     });
     expect(f.members).toEqual([
       expect.objectContaining({ threadId: expectedThread, actorId: 'actor-agent-1' }),

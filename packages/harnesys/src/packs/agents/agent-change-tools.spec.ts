@@ -84,7 +84,7 @@ const DETAILS: AgentCatalogDetails = {
   status: 'active',
   owner: { actorId: 'actor-1', name: 'Owner' },
   budget: null,
-  permissions: { 'fs.write': 'ask' },
+  permissions: { 'tool:write_file': 'ask' },
   skills: ['repo'],
   tools: ['read_file'],
   modeId: 'narrow',
@@ -227,7 +227,7 @@ describe('agent_change_set', () => {
             instructions: 'Only inspect',
             skills: ['repo'],
             tools: ['read_file'],
-            permissions: { 'fs.write': 'deny', agents: 'ask' },
+            permissions: { 'tool:write_file': 'deny', 'tool:agents_manage': 'ask' },
             exposure: { read_file: 'direct', write_file: 'deferred' },
             exposureDefault: 'deferred',
           },
@@ -289,7 +289,7 @@ describe('agent_change_set', () => {
     expect((captured as { changes: { modes: unknown } }).changes.modes).toEqual(modes);
   });
 
-  test('schema accepts the full compact capability payload and rejects unknown fields', () => {
+  test('schema accepts the full compact capability payload and rejects unknown fields', async () => {
     const tool = changeTool({
       changeId: 'change-5',
       status: 'applied',
@@ -314,7 +314,7 @@ describe('agent_change_set', () => {
           extendDefaultPct: 25,
         },
         skills: ['repo'],
-        permissions: { 'fs.write': 'ask', 'tool:shell:write': 'deny' },
+        permissions: { 'tool:write_file': 'ask', 'tool:shell:write': 'deny' },
         modeId: 'focused',
         modes: [{ id: 'focused', name: 'Focused', tools: ['read_file'] }],
         mcpServers: ['docs'],
@@ -337,6 +337,42 @@ describe('agent_change_set', () => {
         changes: { ...valid.changes, unknownField: true },
       }).ok,
     ).toBe(false);
+    expect(
+      validateToolInput(tool.input, {
+        ...valid,
+        changes: { ...valid.changes, permissions: { 'fs.write': 'allow' } },
+      }).ok,
+    ).toBe(false);
+    const legacy = toolOf(
+      createAgentChangeTools({
+        agents: {
+          list: async () => [],
+          get: async () => null,
+          create: async () => {
+            throw new Error('not used');
+          },
+          changeSet: async () => {
+            throw new Error('not used');
+          },
+        },
+        resolveScope: () => ({
+          orgId: 'org-1',
+          agentId: 'self',
+          hostId: 'host-1',
+          sourceIds: [],
+          threadId: 'thread-1',
+        }),
+      }),
+      'agent_change_set',
+    );
+    const rejectedLegacy = await legacy.execute(
+      { agentId: 'self', changes: { permissions: { 'fs.write': 'allow' } }, reason: 'legacy' },
+      ctx,
+    );
+    expect(rejectedLegacy).toEqual({
+      error:
+        'changes.permissions.fs.write must be a tool permission key (tool:<toolName> or tool:<toolName>:<action>)',
+    });
     expect(
       validateToolInput(tool.input, {
         ...valid,

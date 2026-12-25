@@ -49,6 +49,43 @@ describe('ModePresetRegistryAdapter', () => {
     expect(second.map((item) => item.id).sort()).toEqual(first.map((item) => item.id).sort());
   });
 
+  test('ensureSeeded refreshes builtin content written by an older release', async () => {
+    const registry = new ModePresetRegistryAdapter(provider);
+    await registry.ensureSeeded(orgId);
+    await registry.update(orgId, 'ask', {
+      name: 'Stale builtin',
+      permissions: { 'fs.write': 'ask' } as never,
+      updatedAt: new Date().toISOString(),
+    });
+    const refreshed = await registry.findById(orgId, 'ask');
+    expect(refreshed?.name).toBe('Ask before changes');
+    expect(refreshed?.permissions).toEqual({});
+  });
+
+  test('drops legacy operation permission keys from stored rows', async () => {
+    const registry = new ModePresetRegistryAdapter(provider);
+    await registry.ensureSeeded(orgId);
+    const now = new Date().toISOString();
+    const inserted = await registry.insert({
+      orgId,
+      id: 'legacy',
+      name: 'Legacy',
+      description: '',
+      instructions: '',
+      skills: [],
+      packs: {},
+      permissions: { 'fs.write': 'ask', 'tool:write_file': 'deny' } as never,
+      builtin: false,
+      installedByDefault: false,
+      createdAt: now,
+      updatedAt: now,
+    });
+    expect(inserted.permissions).toEqual({ 'tool:write_file': 'deny' });
+    expect((await registry.findById(orgId, 'legacy'))?.permissions).toEqual({
+      'tool:write_file': 'deny',
+    });
+  });
+
   test('insert custom preset; duplicate id conflicts', async () => {
     const registry = new ModePresetRegistryAdapter(provider);
     await registry.list(orgId);
@@ -96,11 +133,14 @@ describe('ModePresetRegistryAdapter', () => {
     });
     const updated = await registry.update(orgId, 'custom', {
       name: 'Renamed',
-      permissions: { 'fs.write': 'ask' },
+      permissions: { 'tool:write_file': 'ask', 'tool:terminal:read': 'allow' },
       updatedAt: new Date().toISOString(),
     });
     expect(updated.name).toBe('Renamed');
-    expect(updated.permissions).toEqual({ 'fs.write': 'ask' });
+    expect(updated.permissions).toEqual({
+      'tool:write_file': 'ask',
+      'tool:terminal:read': 'allow',
+    });
     expect((await registry.findById(orgId, 'custom'))?.name).toBe('Renamed');
     await registry.delete(orgId, 'custom');
     expect(await registry.findById(orgId, 'custom')).toBeUndefined();

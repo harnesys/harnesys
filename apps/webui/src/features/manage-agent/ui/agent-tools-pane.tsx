@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PermissionGate, PermissionMap } from 'harnesys';
+import type { PermissionMap } from 'harnesys';
 import { SearchIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { useAgentStore } from '@/entities/agent';
@@ -18,7 +18,12 @@ import {
 import { Button } from '@/shared/ui/button';
 import { RowList } from '@/shared/ui/capability-rows';
 import { Input } from '@/shared/ui/input';
-import { setToolActionPolicy } from '../model/agent-tool-actions';
+import {
+  setToolActionPolicy,
+  setToolPolicy,
+  toolDefaultGateOf,
+  toolEffectiveGate,
+} from '../model/agent-tool-actions';
 import {
   buildToolAllowlist,
   isToolAllowlistMode,
@@ -37,7 +42,6 @@ export function AgentToolsPane({
   agentId,
   isDelegate,
   capabilities,
-  processGate,
   permissions,
   tools,
   onCapabilitiesChange,
@@ -50,7 +54,6 @@ export function AgentToolsPane({
   agentId: string | null;
   isDelegate: boolean;
   capabilities: PackAssignmentMap;
-  processGate: PermissionGate;
   permissions: PermissionMap | null | undefined;
   tools: AgentToolsDraft;
   onCapabilitiesChange: (next: PackAssignmentMap) => void;
@@ -83,6 +86,12 @@ export function AgentToolsPane({
     view: explainQuery.data,
   });
   const catalogByName = new Map(catalog.map((pack) => [pack.name, pack]));
+  const shellTool = catalog.flatMap((pack) => pack.tools).find((tool) => tool.name === 'shell');
+  const shellGate = toolEffectiveGate({
+    toolName: 'shell',
+    permissions,
+    defaultGate: shellTool === undefined ? 'allow' : toolDefaultGateOf(shellTool),
+  });
   const explicit = isToolAllowlistMode(tools);
   const labels = packLabels(catalog.map((pack) => pack.name));
   const issues = configIssues(explainQuery.data);
@@ -248,10 +257,13 @@ export function AgentToolsPane({
               packControls={{
                 capabilities,
                 saved: saved ?? {},
-                processGate,
+                shellGate,
                 onCapabilitiesChange,
               }}
               onToggle={(tool, on) => toggleTool(tool, entry.group.name, on)}
+              onToolPolicyChange={(toolName, gate) =>
+                onPermissionsChange(setToolPolicy(permissions, toolName, gate))
+              }
               onActionPolicyChange={(toolName, action, gate) =>
                 onPermissionsChange(setToolActionPolicy(permissions, toolName, action, gate))
               }

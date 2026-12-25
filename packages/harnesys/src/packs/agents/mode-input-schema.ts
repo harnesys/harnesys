@@ -1,4 +1,3 @@
-import { MODE_OPS } from '@harnesys/contracts';
 import type { JsonSchema } from '../../domain/json-schema.ts';
 import type { ToolExposure } from '../../ports/tools.ts';
 
@@ -29,8 +28,10 @@ export const MODE_PROPERTIES: Record<string, JsonSchema> = {
   },
   permissions: {
     type: ['object', 'null'],
+    propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
     additionalProperties: { enum: ['allow', 'ask', 'deny'] },
-    description: `Mode permission gates, limited to: ${MODE_OPS.join(', ')}. Replaces the map.`,
+    description:
+      'Mode permission gates: tool:<toolName> and tool:<toolName>:<action> keys → allow|ask|deny. Replaces the map.',
   },
   exposure: {
     type: ['object', 'null'],
@@ -59,8 +60,10 @@ export const PRESET_MODE_PROPERTIES: Record<string, JsonSchema> = {
   },
   permissions: {
     type: ['object', 'null'],
+    propertyNames: { pattern: '^tool:[^:]+(?::.+)?$' },
     additionalProperties: { enum: ['allow', 'ask', 'deny'] },
-    description: `Mode permission gates, limited to: ${MODE_OPS.join(', ')}. Replaces the map.`,
+    description:
+      'Mode permission gates: tool:<toolName> and tool:<toolName>:<action> keys → allow|ask|deny. Replaces the map.',
   },
   exposure: {
     type: 'object',

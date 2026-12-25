@@ -1,14 +1,15 @@
-import type {
-  AgentBudget,
-  AgentChangeDiff,
-  AgentDeadRef,
-  AgentGrant,
-  CapabilityDelta,
-  PermissionGate,
-  PermissionMap,
-  ToolExposure,
+import {
+  type AgentBudget,
+  type AgentChangeDiff,
+  type AgentDeadRef,
+  type AgentGrant,
+  type CapabilityDelta,
+  isToolPolicyKey,
+  type PermissionGate,
+  type PermissionMap,
+  parseToolPolicyKey,
+  type ToolExposure,
 } from 'harnesys';
-import { DEFAULT_PERMISSIONS } from 'harnesys';
 
 export interface AgentSnapshotTool {
   name: string;
@@ -55,16 +56,53 @@ const PERMISSION_SEVERITY: Record<PermissionGate, number> = {
 
 const BUDGET_LIMITS = ['maxSteps', 'maxTokens', 'deadlineMs'] as const;
 
-function gateOf(permissions: PermissionMap, op: string): PermissionGate {
-  return permissions[op] ?? DEFAULT_PERMISSIONS[op] ?? 'ask';
+type DefaultGateLookup = ReadonlyMap<string, PermissionGate>;
+
+function defaultGatesOf(grants: readonly AgentGrant[]): DefaultGateLookup {
+  const out = new Map<string, PermissionGate>();
+  for (const grant of grants) {
+    if (!out.has(grant.name)) {
+      out.set(grant.name, grant.gate);
+    }
+  }
+  return out;
 }
 
-function escalatedPermissionsOf(before: PermissionMap, after: PermissionMap): string[] {
-  const ops = new Set([...Object.keys(before), ...Object.keys(after)]);
+function effectivePolicyGate(
+  permissions: PermissionMap,
+  defaults: DefaultGateLookup | undefined,
+  key: string,
+): PermissionGate {
+  const explicit = permissions[key];
+  if (explicit !== undefined) {
+    return explicit;
+  }
+  const parsed = parseToolPolicyKey(key);
+  if (parsed !== undefined) {
+    const toolDefault = defaults?.get(parsed.tool);
+    if (toolDefault !== undefined) {
+      return toolDefault;
+    }
+  }
+  return 'ask';
+}
+
+function escalatedPermissionsOf(
+  before: PermissionMap,
+  after: PermissionMap,
+  beforeDefaults?: DefaultGateLookup,
+  afterDefaults?: DefaultGateLookup,
+): string[] {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
   const escalated: string[] = [];
-  for (const op of ops) {
-    if (PERMISSION_SEVERITY[gateOf(after, op)] < PERMISSION_SEVERITY[gateOf(before, op)]) {
-      escalated.push(op);
+  for (const key of keys) {
+    if (!isToolPolicyKey(key)) {
+      continue;
+    }
+    const previous = effectivePolicyGate(before, beforeDefaults, key);
+    const next = effectivePolicyGate(after, afterDefaults, key);
+    if (PERMISSION_SEVERITY[next] < PERMISSION_SEVERITY[previous]) {
+      escalated.push(key);
     }
   }
   return escalated.sort();
@@ -135,9 +173,20 @@ export function capabilityDeltaOf(
   before: AgentCapabilitySnapshot,
   after: AgentCapabilitySnapshot,
 ): CapabilityDelta {
-  const deltas: CapabilityDelta[] = [agentCapabilityDeltaOf(before, after)];
+  const beforeDefaults = defaultGatesOf(before.grants);
+  const afterDefaults = defaultGatesOf(after.grants);
+  const deltas: CapabilityDelta[] = [
+    agentCapabilityDeltaOf(before, after, beforeDefaults, afterDefaults),
+  ];
   for (const modeId of modeProfileIdsOf(before, after)) {
-    deltas.push(modeDeltaOf(profileViewOf(before, modeId), profileViewOf(after, modeId)));
+    deltas.push(
+      modeDeltaOf(
+        profileViewOf(before, modeId),
+        profileViewOf(after, modeId),
+        beforeDefaults,
+        afterDefaults,
+      ),
+    );
   }
   return mergeCapabilityDeltas(deltas, before.modeId !== after.modeId);
 }
@@ -163,9 +212,11 @@ export function capabilitySnapshotInMode(
 function agentCapabilityDeltaOf(
   before: AgentCapabilitySnapshot,
   after: AgentCapabilitySnapshot,
+  beforeDefaults: DefaultGateLookup,
+  afterDefaults: DefaultGateLookup,
 ): CapabilityDelta {
   return {
-    ...modeDeltaOf(before, after),
+    ...modeDeltaOf(before, after, beforeDefaults, afterDefaults),
     budgetExpanded: expandedBudgetFieldsOf(before.budget, after.budget),
     sourcesAdded: setDifference(after.sourceIds, before.sourceIds).sort(),
     sourceLevelsUpgraded: upgradedSourceLevelsOf(before.sourceLevels, after.sourceLevels),
@@ -176,7 +227,12 @@ function agentCapabilityDeltaOf(
   };
 }
 
-function modeDeltaOf(before: CapabilityView, after: CapabilityView): CapabilityDelta {
+function modeDeltaOf(
+  before: CapabilityView,
+  after: CapabilityView,
+  beforeDefaults?: DefaultGateLookup,
+  afterDefaults?: DefaultGateLookup,
+): CapabilityDelta {
   const beforeTools = new Map(before.tools.map((tool) => [tool.name, tool.exposure]));
   const afterTools = new Map(after.tools.map((tool) => [tool.name, tool.exposure]));
   const directAdded: string[] = [];
@@ -193,7 +249,12 @@ function modeDeltaOf(before: CapabilityView, after: CapabilityView): CapabilityD
     added: setDifference([...afterTools.keys()], [...beforeTools.keys()]).sort(),
     removed: setDifference([...beforeTools.keys()], [...afterTools.keys()]).sort(),
     directAdded: directAdded.sort(),
-    permissionsEscalated: escalatedPermissionsOf(before.permissions, after.permissions),
+    permissionsEscalated: escalatedPermissionsOf(
+      before.permissions,
+      after.permissions,
+      beforeDefaults,
+      afterDefaults,
+    ),
     skillsAdded: setDifference(after.skills, before.skills).sort(),
     budgetExpanded: [],
     sourcesAdded: [],

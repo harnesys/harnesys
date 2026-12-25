@@ -41,7 +41,7 @@ describe('AgentChangeSetService per-action permissions', () => {
   test('persists per-action permission keys in the change-set diff', async () => {
     const h = harness();
     const permissions = {
-      process: 'ask' as const,
+      'tool:shell': 'ask' as const,
       'tool:terminal:read': 'allow' as const,
       'tool:terminal:spawn': 'deny' as const,
     };
@@ -284,5 +284,37 @@ describe('AgentChangeSetService mode exposure persistence', () => {
         exposureDefault: 'deferred',
       },
     ]);
+  });
+
+  test('round-trips tool-level and per-action mode permissions', async () => {
+    const h = harness();
+    const permissions = {
+      'tool:write_file': 'allow' as const,
+      'tool:shell:read': 'ask' as const,
+      'tool:automation_action:rotate_secret': 'deny' as const,
+    };
+    const result = await h.service.request(CONTEXT, {
+      agentId: 'agent-1',
+      changes: {
+        modes: [{ id: 'focused', name: 'Focused', permissions }],
+      },
+      reason: 'configure tool policies',
+    });
+    expect(result.status).toBe('applied');
+    const stored = await h.agents.findById(ORG, 'agent-1');
+    expect(stored?.config.modesJson).toEqual([{ id: 'focused', name: 'Focused', permissions }]);
+  });
+
+  test('rejects legacy operation keys in local mode permissions', async () => {
+    const h = harness();
+    await expect(
+      h.service.request(CONTEXT, {
+        agentId: 'agent-1',
+        changes: {
+          modes: [{ id: 'focused', name: 'Focused', permissions: { 'fs.write': 'allow' } }],
+        },
+        reason: 'legacy key',
+      }),
+    ).rejects.toThrow('is not a tool policy key');
   });
 });

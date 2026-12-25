@@ -1,15 +1,17 @@
 import { z } from 'zod';
 import { OrgIdSchema } from './org-machine.ts';
 
-export const MODE_OPS = ['fs.write', 'process', 'network', 'mcp', 'agents'] as const;
-export const ModeOpSchema = z.enum(MODE_OPS);
-export type ModeOp = z.infer<typeof ModeOpSchema>;
-
 export const ModeOpGateSchema = z.enum(['allow', 'ask', 'deny']);
 export type ModeOpGate = z.infer<typeof ModeOpGateSchema>;
 
-export const ModeOpPermissionsSchema = z.partialRecord(ModeOpSchema, ModeOpGateSchema);
-export type ModeOpPermissions = z.infer<typeof ModeOpPermissionsSchema>;
+export const ModePermissionKeySchema = z
+  .string()
+  .regex(
+    /^tool:[^:]+(?::.+)?$/,
+    'permission key must be tool:<toolName> or tool:<toolName>:<action>',
+  );
+export const ModeOpPermissionsSchema = z.record(ModePermissionKeySchema, ModeOpGateSchema);
+export type ModeOpPermissions = Record<string, ModeOpGate>;
 
 export const MODE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/;
 export const DEFAULT_MODE_ID = 'default';

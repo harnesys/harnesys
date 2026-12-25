@@ -2,6 +2,7 @@ import type {
   AgentCapabilityRegistryEntry,
   ExplainEntry,
   PackCatalogEntry,
+  PackCatalogTool,
 } from '@harnesys/contracts';
 import type { PackAssignment } from 'harnesys';
 import {
@@ -71,7 +72,7 @@ function pushUnavailablePack(context: PackEntryContext, source: string): boolean
 }
 
 export function pushPackEntries(context: PackEntryContext): void {
-  const { explain, registry, pack, declarations, requested } = context;
+  const { pack, declarations, requested } = context;
   const source = `pack:${pack.name}`;
   if (pushUnavailablePack(context, source)) {
     return;
@@ -85,40 +86,68 @@ export function pushPackEntries(context: PackEntryContext): void {
   const coreOn = isOn(declarations.declarations.core);
   const disabledTools = new Set((override.disabledTools ?? []).map(resolveToolAlias));
   for (const tool of pack.tools) {
-    if (disabledTools.has(tool.name)) {
-      explain.push({
-        item: tool.name,
-        kind: 'tool',
-        source,
-        status: 'disabled',
-        reason: 'disabled in pack override',
-      });
-      continue;
-    }
-    if (
-      allowlist !== undefined &&
-      !isToolAllowed(allowlist, tool.name) &&
-      !isToolAllowlistExempt(tool.name, source, coreOn)
-    ) {
-      explain.push({
-        item: tool.name,
-        kind: 'tool',
-        source,
-        status: 'disabled',
-        reason: 'not in agent tools allowlist',
-      });
-      continue;
-    }
-    const exposure = override.exposure?.[tool.name] ?? 'direct';
+    pushPackToolEntries({
+      ...context,
+      source,
+      override,
+      allowlist,
+      coreOn,
+      disabledTools,
+      tool,
+    });
+  }
+}
+
+interface PackToolEntryContext {
+  explain: ExplainEntry[];
+  registry: AgentCapabilityRegistryEntry[];
+  source: string;
+  override: ReturnType<typeof overrideOf>;
+  allowlist: ReturnType<typeof toolAllowlistOf> | undefined;
+  coreOn: boolean;
+  disabledTools: ReadonlySet<string>;
+  tool: PackCatalogTool;
+}
+
+function pushPackToolEntries(context: PackToolEntryContext): void {
+  const { explain, registry, source, override, allowlist, coreOn, disabledTools, tool } = context;
+  if (disabledTools.has(tool.name)) {
     explain.push({
       item: tool.name,
       kind: 'tool',
       source,
-      status: exposure === 'deferred' ? 'deferred' : 'granted',
-      reason: exposure === 'deferred' ? 'agent pack exposure' : 'agent pack grant',
+      status: 'disabled',
+      reason: 'disabled in pack override',
     });
-    registry.push({ name: tool.name, exposure, source });
+    return;
   }
+  if (
+    allowlist !== undefined &&
+    !isToolAllowed(allowlist, tool.name) &&
+    !isToolAllowlistExempt(tool.name, source, coreOn)
+  ) {
+    explain.push({
+      item: tool.name,
+      kind: 'tool',
+      source,
+      status: 'disabled',
+      reason: 'not in agent tools allowlist',
+    });
+    return;
+  }
+  const exposure = override.exposure?.[tool.name] ?? 'direct';
+  explain.push({
+    item: tool.name,
+    kind: 'tool',
+    source,
+    status: exposure === 'deferred' ? 'deferred' : 'granted',
+    reason: exposure === 'deferred' ? 'agent pack exposure' : 'agent pack grant',
+  });
+  const entry: AgentCapabilityRegistryEntry = { name: tool.name, exposure, source };
+  if (tool.defaultGate !== undefined) {
+    entry.defaultGate = tool.defaultGate;
+  }
+  registry.push(entry);
 }
 
 function pushToolStatus(

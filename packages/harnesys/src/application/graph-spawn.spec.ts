@@ -44,7 +44,12 @@ const PARENT: AgentDefinition = {
 const READER: AgentDefinition = {
   ...CHILD,
   id: 'reader',
-  permissions: { 'fs.write': 'allow', process: 'allow', network: 'allow', agents: 'allow' },
+  permissions: {
+    'tool:write_file': 'allow',
+    'tool:shell': 'allow',
+    'tool:fetch': 'allow',
+    'tool:agents_spawn': 'allow',
+  },
 };
 
 const READER_AGENTS: AgentsResolve = {
@@ -477,7 +482,7 @@ describe('spawn permissions', () => {
             agentId: CHILD.id,
             input: 'task',
             budget: { maxSteps: 10 },
-            permissions: { 'fs.write': 'allow' },
+            permissions: { 'tool:write_file': 'allow' },
           },
         ],
       },
@@ -485,11 +490,13 @@ describe('spawn permissions', () => {
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
     await waitUntil(() => captured.length === 1);
-    expect(captured[0]?.permissions?.['fs.write']).toBe('ask');
+    expect(captured[0]?.permissions?.['tool:write_file']).toBe('ask');
   });
 
   test('a grant applies up to the parent allow gate', async () => {
-    const { parent } = wiredOpts({ permissions: { 'fs.write': 'allow' } });
+    const { parent } = wiredOpts({
+      permissions: { 'tool:write_file': 'allow', 'tool:shell': 'ask' },
+    });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: {
@@ -498,7 +505,7 @@ describe('spawn permissions', () => {
             agentId: CHILD.id,
             input: 'task',
             budget: { maxSteps: 10 },
-            permissions: { 'fs.write': 'allow' },
+            permissions: { 'tool:write_file': 'allow' },
           },
         ],
       },
@@ -506,12 +513,12 @@ describe('spawn permissions', () => {
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
     await waitUntil(() => captured.length === 1);
-    expect(captured[0]?.permissions?.['fs.write']).toBe('allow');
-    expect(captured[0]?.permissions?.process).toBe('ask');
+    expect(captured[0]?.permissions?.['tool:write_file']).toBe('allow');
+    expect(captured[0]?.permissions?.['tool:shell']).toBe('ask');
   });
 
   test('keeps a parent deny even with an allow grant', async () => {
-    const { parent } = wiredOpts({ permissions: { 'fs.write': 'deny' } });
+    const { parent } = wiredOpts({ permissions: { 'tool:write_file': 'deny' } });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: {
@@ -520,7 +527,7 @@ describe('spawn permissions', () => {
             agentId: CHILD.id,
             input: 'task',
             budget: { maxSteps: 10 },
-            permissions: { 'fs.write': 'allow' },
+            permissions: { 'tool:write_file': 'allow' },
           },
         ],
       },
@@ -528,11 +535,13 @@ describe('spawn permissions', () => {
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
     await waitUntil(() => captured.length === 1);
-    expect(captured[0]?.permissions?.['fs.write']).toBe('deny');
+    expect(captured[0]?.permissions?.['tool:write_file']).toBe('deny');
   });
 
   test('a child inherits the parent gates without a grant', async () => {
-    const { parent } = wiredOpts({ permissions: { process: 'allow', 'fs.write': 'deny' } });
+    const { parent } = wiredOpts({
+      permissions: { 'tool:shell': 'allow', 'tool:write_file': 'deny' },
+    });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
@@ -540,8 +549,8 @@ describe('spawn permissions', () => {
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
     await waitUntil(() => captured.length === 1);
-    expect(captured[0]?.permissions?.process).toBe('allow');
-    expect(captured[0]?.permissions?.['fs.write']).toBe('deny');
+    expect(captured[0]?.permissions?.['tool:shell']).toBe('allow');
+    expect(captured[0]?.permissions?.['tool:write_file']).toBe('deny');
   });
 
   test('a child receives the parent durable permission grants', async () => {
@@ -558,7 +567,9 @@ describe('spawn permissions', () => {
   });
 
   test('a parent deny is inherited without a grant', async () => {
-    const { parent } = wiredOpts({ permissions: { 'fs.write': 'deny' } });
+    const { parent } = wiredOpts({
+      permissions: { 'tool:write_file': 'deny', 'tool:read_file': 'allow' },
+    });
     const prepared = prepareSpawn(node(), parent, {
       ...SLOTS,
       state: { spawns: [{ agentId: CHILD.id, input: 'task', budget: { maxSteps: 10 } }] },
@@ -566,18 +577,19 @@ describe('spawn permissions', () => {
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
     await waitUntil(() => captured.length === 1);
-    expect(captured[0]?.permissions?.['fs.write']).toBe('deny');
-    expect(captured[0]?.permissions?.['fs.read']).toBe('allow');
+    expect(captured[0]?.permissions?.['tool:write_file']).toBe('deny');
+    expect(captured[0]?.permissions?.['tool:read_file']).toBe('allow');
   });
 
-  test('a child def that omits fs.read inherits the default allow', async () => {
+  test('a child def inherits the parent policy map with tool keys', async () => {
     const { parent } = wiredOpts({
       permissions: {
-        'fs.write': 'allow',
-        process: 'allow',
-        network: 'allow',
-        mcp: 'allow',
-        agents: 'allow',
+        'tool:write_file': 'allow',
+        'tool:shell': 'allow',
+        'tool:fetch': 'allow',
+        'tool:mcp': 'allow',
+        'tool:agents_spawn': 'allow',
+        'tool:read_file': 'allow',
       },
       agents: READER_AGENTS,
     });
@@ -588,8 +600,9 @@ describe('spawn permissions', () => {
     const captured: GraphOpts[] = [];
     await executeSpawn(prepared, parent, captureRunner(captured));
     await waitUntil(() => captured.length === 1);
-    expect(captured[0]?.permissions?.['fs.read']).toBe('allow');
-    expect(captured[0]?.permissions?.['fs.write']).toBe('allow');
+    expect(captured[0]?.permissions?.['tool:read_file']).toBe('allow');
+    expect(captured[0]?.permissions?.['tool:write_file']).toBe('allow');
+    expect(captured[0]?.permissions?.['fs.write']).toBeUndefined();
   });
 
   test('rejects an invalid gate value in a spawn call', () => {
@@ -603,12 +616,31 @@ describe('spawn permissions', () => {
               agentId: CHILD.id,
               input: 'task',
               budget: { maxSteps: 10 },
-              permissions: { 'fs.write': 'maybe' },
+              permissions: { 'tool:write_file': 'maybe' },
             },
           ],
         },
       }),
-    ).toThrow(/calls\[0\]\.permissions\.fs.write must be allow\|ask\|deny/);
+    ).toThrow(/calls\[0\]\.permissions\.tool:write_file must be allow\|ask\|deny/);
+  });
+
+  test('rejects legacy operation keys in a spawn call', () => {
+    const { parent } = wiredOpts();
+    expect(() =>
+      prepareSpawn(node(), parent, {
+        ...SLOTS,
+        state: {
+          spawns: [
+            {
+              agentId: CHILD.id,
+              input: 'task',
+              budget: { maxSteps: 10 },
+              permissions: { 'fs.write': 'allow' },
+            },
+          ],
+        },
+      }),
+    ).toThrow(/calls\[0\]\.permissions\.fs\.write must be a tool permission key/);
   });
 });
 

@@ -148,7 +148,7 @@ describe('UpdateAgentUseCase pack declarations', () => {
     const actors = new MemoryActorStore();
     await agents.insert(agentRecord({ id: 'agent-3', name: 'Three' }));
     const permissions = {
-      'fs.write': 'ask' as const,
+      'tool:write_file': 'ask' as const,
       'tool:terminal:read': 'allow' as const,
       'tool:terminal:spawn': 'deny' as const,
     };
@@ -158,5 +158,18 @@ describe('UpdateAgentUseCase pack declarations', () => {
       body: { config: { permissionsJson: permissions } },
     });
     expect(updated.config?.permissionsJson).toEqual(permissions);
+  });
+
+  test('rejects legacy operation permission keys in config', async () => {
+    const agents = new MemoryAgentRegistry();
+    const actors = new MemoryActorStore();
+    await agents.insert(agentRecord({ id: 'agent-4', name: 'Four' }));
+    await expect(
+      useCase(agents, actors).execute({
+        orgId: ORG,
+        agentId: 'agent-4',
+        body: { config: { permissionsJson: { 'fs.write': 'allow' } } },
+      }),
+    ).rejects.toThrow('is not a tool policy key');
   });
 });

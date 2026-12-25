@@ -88,4 +88,62 @@ describe('agentCapabilitySnapshotOf mode profiles', () => {
     expect(toolsOf('narrow')).toEqual(['a']);
     expect(toolsOf('default')).toEqual(['a', 'b']);
   });
+
+  test('grant gates use explicit tool policy keys and fall back to catalog defaults', async () => {
+    const registry = new Map([
+      [
+        'a',
+        tool('a', {
+          description: 'a',
+          operations: ['fs.read'],
+          input: { type: 'object' },
+          execute: () => null,
+        }),
+      ],
+      [
+        'b',
+        tool('b', {
+          description: 'b',
+          operations: ['fs.write'],
+          input: { type: 'object' },
+          execute: () => null,
+        }),
+      ],
+    ]);
+    const snapshot = await agentCapabilitySnapshotOf(
+      {
+        orgId: 'org-1',
+        modes: new StubPresets(),
+        packRegistrations: () => [],
+        baseRegistry: () => registry,
+      },
+      agent(),
+    );
+    expect(snapshot.grants.find((grant) => grant.name === 'a')?.gate).toBe('allow');
+    expect(snapshot.grants.find((grant) => grant.name === 'b')?.gate).toBe('ask');
+
+    const withPolicy = await agentCapabilitySnapshotOf(
+      {
+        orgId: 'org-1',
+        modes: new StubPresets(),
+        packRegistrations: () => [],
+        baseRegistry: () => registry,
+      },
+      {
+        ...agent(),
+        config: {
+          ...agent().config,
+          permissionsJson: { 'tool:a': 'deny', 'tool:b': 'allow' },
+        },
+      },
+    );
+    expect(withPolicy.grants.find((grant) => grant.name === 'a')?.gate).toBe('deny');
+    expect(withPolicy.grants.find((grant) => grant.name === 'b')?.gate).toBe('allow');
+    expect(
+      withPolicy.modeProfiles.find((profile) => profile.id === 'default')?.permissions,
+    ).toEqual({
+      'tool:a': 'deny',
+      'tool:b': 'allow',
+    });
+  });
 });

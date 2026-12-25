@@ -28,7 +28,7 @@ describe('GetWorkflowAgentStepExecutionUseCase', () => {
         edges: [],
       },
       toolsJson: ['read_file', 'shell', 'search', 'write_file'],
-      permissionsJson: { 'fs.read': 'allow', 'shell.exec': 'ask' },
+      permissionsJson: { 'tool:read_file': 'allow', 'tool:shell': 'ask' },
       capabilitiesJson: { core: true, files: true, shell: true },
     };
     h.registerWorkflow(
@@ -38,7 +38,7 @@ describe('GetWorkflowAgentStepExecutionUseCase', () => {
           model: 'OpenAI/gpt-5',
           effort: 'high',
           tools: ['read_file', 'shell', 'search'],
-          permissions: { allow: ['network'], deny: ['shell.exec'] },
+          permissions: { allow: ['tool:fetch'], deny: ['tool:shell'] },
         }),
       ),
     );
@@ -174,7 +174,7 @@ describe('GetWorkflowAgentStepExecutionUseCase', () => {
       nodeTools: ['read_file', 'shell', 'search'],
       effectiveTools: ['read_file', 'search'],
       packs: ['core', 'files', 'shell'],
-      permissions: { 'fs.read': 'allow', 'shell.exec': 'deny', network: 'allow' },
+      permissions: { 'tool:read_file': 'allow', 'tool:shell': 'deny', 'tool:fetch': 'allow' },
     });
     expect(result.transcript).toEqual({
       threadId,

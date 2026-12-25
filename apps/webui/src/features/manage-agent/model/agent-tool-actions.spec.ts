@@ -1,14 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  derivedActionGate,
   setToolActionPolicy,
+  setToolPolicy,
+  toolActionInfosOf,
   toolActionPolicyRows,
   toolActionsOf,
+  toolEffectiveGate,
   toolHasDynamicAction,
+  toolPolicyState,
 } from './agent-tool-actions';
 
 describe('tool action metadata', () => {
-  test('uses catalog action operations and falls back to the schema enum', () => {
+  test('uses catalog action default gates and falls back to the schema enum', () => {
     expect(
       toolActionsOf({
         inputSchema: { type: 'object', properties: { action: { enum: ['list', 'get'] } } },
@@ -17,10 +20,41 @@ describe('tool action metadata', () => {
     expect(
       toolActionsOf({
         inputSchema: { type: 'object', properties: { action: { enum: ['list'] } } },
-        actions: [{ name: 'list', operations: [] }],
+        actions: [
+          { name: 'list', defaultGate: 'ask' },
+          { name: 'get', defaultGate: 'deny' },
+        ],
       }),
-    ).toEqual([{ name: 'list', operations: [] }]);
+    ).toEqual([
+      { name: 'list', defaultGate: 'ask' },
+      { name: 'get', defaultGate: 'deny' },
+    ]);
     expect(toolActionsOf({})).toEqual([]);
+  });
+
+  test('tool policy metadata includes tool default gates for tools without actions', () => {
+    const infos = toolActionInfosOf([
+      { name: 'shell', defaultGate: 'ask' },
+      {
+        name: 'terminal',
+        defaultGate: 'ask',
+        actions: [
+          { name: 'read', defaultGate: 'allow' },
+          { name: 'spawn', defaultGate: 'ask' },
+        ],
+      },
+      { name: 'fetch' },
+    ]);
+    expect(infos.get('shell')).toEqual({
+      actions: [],
+      dynamicActions: false,
+      defaultGate: 'ask',
+    });
+    expect(infos.get('terminal')?.actions).toEqual([
+      { name: 'read', defaultGate: 'allow' },
+      { name: 'spawn', defaultGate: 'ask' },
+    ]);
+    expect(infos.get('fetch')?.defaultGate).toBe('allow');
   });
 
   test('marks free-form action schemas as dynamic', () => {
@@ -41,24 +75,49 @@ describe('tool action metadata', () => {
   });
 });
 
-describe('derived action gates', () => {
-  test('combines operations with defaults and current agent permissions', () => {
-    expect(derivedActionGate([], {})).toBe('allow');
-    expect(derivedActionGate(['fs.write'], {})).toBe('ask');
-    expect(derivedActionGate(['fs.write'], { 'fs.write': 'allow' })).toBe('allow');
-    expect(derivedActionGate(['fs.read', 'fs.write'], { 'fs.read': 'allow' })).toBe('ask');
-    expect(derivedActionGate(['fs.read', 'fs.write'], { 'fs.write': 'deny' })).toBe('deny');
-    expect(derivedActionGate(undefined, {})).toBe('allow');
+describe('tool and action policies', () => {
+  test('tool effective gate prefers the explicit tool key over the catalog default', () => {
+    expect(toolEffectiveGate({ toolName: 'shell', permissions: {} })).toBe('allow');
+    expect(toolEffectiveGate({ toolName: 'shell', permissions: {}, defaultGate: 'ask' })).toBe(
+      'ask',
+    );
+    expect(
+      toolEffectiveGate({
+        toolName: 'shell',
+        permissions: { 'tool:shell': 'deny' },
+        defaultGate: 'ask',
+      }),
+    ).toBe('deny');
+    expect(toolPolicyState({ toolName: 'shell', permissions: {}, defaultGate: 'ask' })).toEqual({
+      policyKey: 'tool:shell',
+      explicit: undefined,
+      effective: 'ask',
+      derived: true,
+    });
+    expect(
+      toolPolicyState({
+        toolName: 'shell',
+        permissions: { 'tool:shell': 'allow' },
+        defaultGate: 'deny',
+      }),
+    ).toEqual({
+      policyKey: 'tool:shell',
+      explicit: 'allow',
+      effective: 'allow',
+      derived: false,
+    });
   });
 
-  test('explicit policy wins over the derived gate and marks itself explicit', () => {
+  test('action rows resolve action policy, tool policy, action default, tool default, allow', () => {
     const rows = toolActionPolicyRows({
       toolName: 'terminal',
+      defaultGate: 'ask',
       actions: [
-        { name: 'read', operations: ['process'] },
-        { name: 'spawn', operations: ['process'] },
+        { name: 'read', defaultGate: 'allow' },
+        { name: 'spawn', defaultGate: 'ask' },
+        { name: 'kill' },
       ],
-      permissions: { process: 'ask', 'tool:terminal:read': 'allow' },
+      permissions: { 'tool:terminal': 'deny', 'tool:terminal:read': 'allow' },
     });
     expect(rows).toEqual([
       {
@@ -72,10 +131,40 @@ describe('derived action gates', () => {
         name: 'spawn',
         policyKey: 'tool:terminal:spawn',
         explicit: undefined,
-        effective: 'ask',
+        effective: 'deny',
+        derived: true,
+      },
+      {
+        name: 'kill',
+        policyKey: 'tool:terminal:kill',
+        explicit: undefined,
+        effective: 'deny',
         derived: true,
       },
     ]);
+    const defaults = toolActionPolicyRows({
+      toolName: 'terminal',
+      defaultGate: 'ask',
+      actions: [
+        { name: 'read', defaultGate: 'allow' },
+        { name: 'spawn', defaultGate: 'ask' },
+      ],
+      permissions: {},
+    });
+    expect(defaults.map((row) => row.effective)).toEqual(['allow', 'ask']);
+    const fallback = toolActionPolicyRows({
+      toolName: 'mystery',
+      actions: [{ name: 'run' }],
+      permissions: {},
+    });
+    expect(fallback[0]?.effective).toBe('allow');
+    const toolDefault = toolActionPolicyRows({
+      toolName: 'mystery',
+      defaultGate: 'deny',
+      actions: [{ name: 'run' }],
+      permissions: {},
+    });
+    expect(toolDefault[0]?.effective).toBe('deny');
   });
 
   test('dynamic action rows come only from explicit permission keys for that tool', () => {
@@ -84,6 +173,7 @@ describe('derived action gates', () => {
       actions: [],
       permissions: {
         process: 'ask',
+        'tool:automation_action': 'deny',
         'tool:automation_action:status': 'allow',
         'tool:automation_action:rotate_secret': 'deny',
         'tool:other:test': 'allow',
@@ -128,9 +218,15 @@ describe('derived action gates', () => {
     ).toBe('ask');
   });
 
-  test('setting a policy writes the namespaced key without dropping the rest', () => {
+  test('setting tool and action policies writes namespaced keys and drops legacy ops', () => {
+    expect(setToolPolicy({ process: 'allow' }, 'shell', 'deny')).toEqual({
+      'tool:shell': 'deny',
+    });
+    expect(setToolPolicy({ 'tool:fetch': 'ask' }, 'shell', 'allow')).toEqual({
+      'tool:fetch': 'ask',
+      'tool:shell': 'allow',
+    });
     expect(setToolActionPolicy({ process: 'allow' }, 'terminal', 'read', 'deny')).toEqual({
-      process: 'allow',
       'tool:terminal:read': 'deny',
     });
     expect(setToolActionPolicy(null, 'terminal', 'list', 'ask')).toEqual({

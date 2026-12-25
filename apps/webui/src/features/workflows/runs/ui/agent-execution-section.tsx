@@ -11,6 +11,7 @@ import {
   WorkflowPanelSection,
   workflowNodeLabel,
 } from '@/features/workflows/common';
+import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 import {
@@ -173,7 +174,7 @@ function AgentFacts({
   data: GetWorkflowAgentStepExecutionResponse;
 }) {
   const { agent, usage } = data;
-  const permissionEntries = Object.entries(agent.permissions);
+  const permissionEntries = Object.entries(toolPermissionsOf(agent.permissions));
   const hasCache = usage.cacheReadTokens > 0 || usage.cacheWriteTokens > 0;
   return (
     <WorkflowKeyValueList>

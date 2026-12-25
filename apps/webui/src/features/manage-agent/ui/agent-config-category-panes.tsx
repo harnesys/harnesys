@@ -17,7 +17,6 @@ import { AgentExecutionPane } from './agent-execution-pane';
 import { AgentGraphPane } from './agent-graph-pane';
 import { AgentHooksPane } from './agent-hooks-pane';
 import { AgentModesPane } from './agent-modes-pane';
-import { AgentPermissionsPane } from './agent-permissions-pane';
 import { AgentRulesPane } from './agent-rules-pane';
 import { AgentSourcesPane } from './agent-sources-pane';
 import { AgentSubagentsPane } from './agent-subagents-pane';
@@ -102,17 +101,6 @@ export function AgentConfigCategoryPanes({
         >
           <AgentRulesPane orgId={orgId} agentId={activeAgent?.id ?? null} />
         </Pane>
-        <Controller
-          control={form.control}
-          name="permissions"
-          render={({ field }) => (
-            <AgentPermissionsPane
-              value={field.value ?? null}
-              isDelegate={isDelegate}
-              onChange={(next) => field.onChange(next)}
-            />
-          )}
-        />
       </div>
       <div className={cn(category !== 'modes' && 'hidden')}>
         <AgentModesPane
@@ -133,7 +121,6 @@ export function AgentConfigCategoryPanes({
           enabledPlugins={capabilities.enabledPlugins ?? {}}
           mcpServers={capabilities.mcpServers ?? []}
           skills={capabilities.skills ?? []}
-          processGate={permissions?.process ?? 'ask'}
           permissions={permissions}
           onCapabilitiesChange={(nextCapabilities) => {
             onCapabilitiesPatch({ capabilities: nextCapabilities });

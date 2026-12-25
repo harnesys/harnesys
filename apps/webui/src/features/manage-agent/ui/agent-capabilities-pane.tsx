@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { PermissionGate, PermissionMap } from 'harnesys';
+import type { PermissionMap } from 'harnesys';
 import { useState } from 'react';
 import { projectMcpConfigQuery } from '@/shared/api';
 import { orgAgentCapabilitiesQuery, orgCapabilitiesQuery } from '@/shared/api/org-capabilities';
@@ -38,7 +38,6 @@ export function AgentCapabilitiesPane({
   enabledPlugins,
   mcpServers,
   skills,
-  processGate,
   permissions,
   onCapabilitiesChange,
   onPermissionsChange,
@@ -57,7 +56,6 @@ export function AgentCapabilitiesPane({
   enabledPlugins: Record<string, boolean>;
   mcpServers: string[];
   skills: string[];
-  processGate: PermissionGate;
   permissions: PermissionMap | null | undefined;
   onCapabilitiesChange: (next: PackAssignmentMap) => void;
   onPermissionsChange: (next: PermissionMap) => void;
@@ -107,7 +105,6 @@ export function AgentCapabilitiesPane({
             agentId={agentId}
             isDelegate={isDelegate}
             capabilities={capabilities}
-            processGate={processGate}
             permissions={permissions}
             tools={tools}
             onCapabilitiesChange={onCapabilitiesChange}

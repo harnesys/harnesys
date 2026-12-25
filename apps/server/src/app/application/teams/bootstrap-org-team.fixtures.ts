@@ -17,7 +17,7 @@ export const PRESET: AgentPresetBody = {
       budgetJson: { maxSteps: 12 },
       capabilitiesJson: { issues: {} },
       capabilitiesExplicit: true,
-      permissionsJson: { 'fs.write': 'ask' },
+      permissionsJson: { 'tool:write_file': 'ask' },
       graphJson: {
         nodes: { start: { type: 'core:start' }, end: { type: 'core:end' } },
         edges: [{ from: 'start', to: 'end' }],

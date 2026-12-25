@@ -1,8 +1,8 @@
-import { MODE_ID_RE, MODE_OPS } from '@harnesys/contracts';
+import { MODE_ID_RE } from '@harnesys/contracts';
+import { isToolPolicyKey } from '../../domain/tool-actions.ts';
 import type { ToolExposure } from '../../ports/tools.ts';
 import type { ModeGate, ModePatch } from './mode-input-schema.ts';
 
-const MODE_OPS_SET = new Set<string>(MODE_OPS);
 const MODE_GATES = new Set(['allow', 'ask', 'deny']);
 
 type ParsedOrError<T> = { value?: T } | { error: string };
@@ -90,14 +90,16 @@ function optionalPermissions(value: unknown): ParsedOrError<Record<string, ModeG
     return { error: 'permissions must be an object' };
   }
   const result: Record<string, ModeGate> = {};
-  for (const [op, gate] of Object.entries(value)) {
-    if (!MODE_OPS_SET.has(op)) {
-      return { error: `permissions.${op} is not a mode permission (${MODE_OPS.join(', ')})` };
+  for (const [key, gate] of Object.entries(value)) {
+    if (!isToolPolicyKey(key)) {
+      return {
+        error: `permissions.${key} is not a tool permission key (expected tool:<toolName> or tool:<toolName>:<action>)`,
+      };
     }
     if (typeof gate !== 'string' || !MODE_GATES.has(gate)) {
-      return { error: `permissions.${op} must be allow, ask or deny` };
+      return { error: `permissions.${key} must be allow, ask or deny` };
     }
-    result[op] = gate as ModeGate;
+    result[key] = gate as ModeGate;
   }
   return { value: result };
 }

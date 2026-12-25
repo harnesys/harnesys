@@ -1,8 +1,7 @@
 import type { PackAssignment, ToolExposure } from 'harnesys';
-export const MODE_OPS = ['fs.write', 'process', 'network', 'mcp', 'agents'] as const;
-export type ModeOp = (typeof MODE_OPS)[number];
 export type ModeOpGate = 'allow' | 'ask' | 'deny';
-export type ModeOpPermissions = Partial<Record<ModeOp, ModeOpGate>>;
+/** Policy map keyed by `tool:<toolName>` or `tool:<toolName>:<action>`. */
+export type ModeOpPermissions = Record<string, ModeOpGate>;
 export const MODE_ID_RE = /^[a-z0-9][a-z0-9_-]*$/;
 export const DEFAULT_MODE_ID = 'default';
 export const DEFAULT_MODE: AgentMode = { id: DEFAULT_MODE_ID, name: 'Default' };
@@ -23,7 +22,6 @@ export interface AgentMode {
 export const ASK_MODE: AgentMode = {
   id: 'ask',
   name: 'Ask before changes',
-  permissions: { 'fs.write': 'ask', process: 'ask', network: 'ask', mcp: 'ask', agents: 'ask' },
 };
 export type ModePreset = Omit<AgentMode, 'packs'> & {
   orgId: string;

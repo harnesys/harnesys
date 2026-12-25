@@ -1,11 +1,14 @@
 import type { AgentDefinition } from '../../domain/agent-definition.ts';
 import type { PackRegistration } from '../../domain/pack.ts';
 import { toolActionNames } from '../../domain/tool-actions.ts';
+import type { PermissionGate } from '../../ports/permissions.ts';
 import { type ToolDefinition, toolOperationsFor } from '../../ports/tools.ts';
+import { defaultGateForTool } from '../permissions.ts';
 import { resolvePacks } from './registry.ts';
 export interface PackCatalogToolAction {
   name: string;
   operations?: string[];
+  defaultGate?: PermissionGate;
 }
 export interface PackCatalogEntry {
   name: string;
@@ -19,6 +22,7 @@ export interface PackCatalogEntry {
     inputSchema?: Record<string, unknown>;
     outputSchema?: Record<string, unknown>;
     actions?: PackCatalogToolAction[];
+    defaultGate?: PermissionGate;
   }>;
   skills: string[];
 }
@@ -60,23 +64,40 @@ function actionsOfTool(tool: ToolDefinition): PackCatalogToolAction[] | undefine
     return undefined;
   }
   return names.map((name) => {
+    const input = { action: name };
     let operations: string[] | undefined;
     try {
-      operations = toolOperationsFor(tool, { action: name });
+      operations = toolOperationsFor(tool, input);
     } catch {
       operations = tool.operations;
+    }
+    let defaultGate: PermissionGate;
+    try {
+      defaultGate = defaultGateForTool(tool, input);
+    } catch {
+      defaultGate = 'allow';
     }
     return {
       name,
       ...(operations === undefined ? {} : { operations: [...operations] }),
+      defaultGate,
     };
   });
+}
+
+function toolDefaultGate(tool: ToolDefinition): PermissionGate {
+  try {
+    return defaultGateForTool(tool);
+  } catch {
+    return 'allow';
+  }
 }
 
 interface ToolSchemaInfo {
   input?: Record<string, unknown>;
   output?: Record<string, unknown>;
   actions?: PackCatalogToolAction[];
+  defaultGate?: PermissionGate;
 }
 
 function stubPortValue(): unknown {
@@ -145,6 +166,7 @@ function collectToolSchemas(
         ? { output: tool.outputSchema as Record<string, unknown> }
         : {}),
       ...(actions === undefined ? {} : { actions }),
+      defaultGate: toolDefaultGate(tool),
     });
   }
 }
@@ -176,6 +198,7 @@ function catalogTools(r: PackRegistration): Array<{
   inputSchema?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
   actions?: PackCatalogToolAction[];
+  defaultGate?: PermissionGate;
 }> {
   const created = createdToolSchemas(r);
   if (r.pack.meta.tools.length > 0) {
@@ -187,6 +210,7 @@ function catalogTools(r: PackRegistration): Array<{
         ...(schema?.input === undefined ? {} : { inputSchema: schema.input }),
         ...(schema?.output === undefined ? {} : { outputSchema: schema.output }),
         ...(schema?.actions === undefined ? {} : { actions: schema.actions }),
+        defaultGate: schema?.defaultGate ?? 'allow',
       };
     });
   }
@@ -196,5 +220,6 @@ function catalogTools(r: PackRegistration): Array<{
     ...(schema.input === undefined ? {} : { inputSchema: schema.input }),
     ...(schema.output === undefined ? {} : { outputSchema: schema.output }),
     ...(schema.actions === undefined ? {} : { actions: schema.actions }),
+    defaultGate: schema.defaultGate ?? 'allow',
   }));
 }

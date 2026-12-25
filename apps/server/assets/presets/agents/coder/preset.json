@@ -115,12 +115,14 @@
       "capabilitiesExplicit": true,
       "color": "cyan",
       "permissionsJson": {
-        "fs.read": "allow",
-        "fs.write": "allow",
-        "process": "allow",
-        "network": "ask",
-        "mcp": "deny",
-        "agents": "deny"
+        "tool:read_file": "allow",
+        "tool:write_file": "allow",
+        "tool:edit_file": "allow",
+        "tool:delete_file": "allow",
+        "tool:list_dir": "allow",
+        "tool:glob": "allow",
+        "tool:grep": "allow",
+        "tool:shell": "allow"
       },
       "generation": null,
       "toolOutput": {

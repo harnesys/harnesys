@@ -1,7 +1,12 @@
 import type { PackCatalogEntry, PackCatalogTool } from '@harnesys/contracts';
 import type { AgentCapabilitiesView, AgentCapabilityRegistryEntry } from '@harnesys/studio-shared';
-import type { ExplainEntry, ToolExposure } from 'harnesys';
-import { type ToolActionSpec, toolActionsOf, toolHasDynamicAction } from './agent-tool-actions';
+import type { ExplainEntry, PermissionGate, ToolExposure } from 'harnesys';
+import {
+  type ToolActionSpec,
+  toolActionsOf,
+  toolDefaultGateOf,
+  toolHasDynamicAction,
+} from './agent-tool-actions';
 import { hasGrantedEntry, looseToolGroups } from './agent-tool-allowlist-loose';
 import type { AgentToolsDraft } from './agent-tools-payload';
 import {
@@ -37,6 +42,8 @@ export interface ToolAllowlistRow {
   /** Off through the pack's disabledTools setting. */
   overrideDisabled: boolean;
   exposure: ToolExposure;
+  /** Default gate from catalog metadata; fallback when no explicit tool policy is set. */
+  defaultGate: PermissionGate;
   /** Flat action enum entries for tools with a per-action policy surface. */
   actions: ToolActionSpec[];
   /** True when the tool takes a free-form `action` string declared dynamically by its source. */
@@ -205,6 +212,7 @@ function toolRow(input: {
     source: input.packName,
     overrideDisabled: input.overrideDisabled,
     exposure: input.exposure,
+    defaultGate: toolDefaultGateOf(input.tool),
     actions: toolActionsOf(input.tool),
     dynamicActions: toolHasDynamicAction(input.tool),
   };

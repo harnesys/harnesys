@@ -2,8 +2,7 @@ import { isSandboxDeniedStateCall } from '../constants.ts';
 import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { pollObservationsOf } from '../domain/poll-guard.ts';
-import { toolActionOf } from '../domain/tool-actions.ts';
-import { toolOperationsFor } from '../ports/tools.ts';
+import { toolActionOf, toolActionPermissionKey } from '../domain/tool-actions.ts';
 import { presentCallOutput, presentCallResult, serializeToolOutput } from './clip-tool-output.ts';
 import { unsupportedControlIntentText } from './graph-agent-controls.ts';
 import {
@@ -13,7 +12,7 @@ import {
   hookUpdateInputOf,
   hookUpdateOutputOf,
 } from './hooks/emit-hook.ts';
-import { resolvePermissionCheck, toolActionPolicyOf } from './permissions.ts';
+import { effectiveToolPolicyGate } from './permissions.ts';
 import { redactSecrets } from './redact-secrets.ts';
 import {
   clearCheckpoint,
@@ -162,50 +161,42 @@ export async function runSingleToolCall(
   }
   const gateAllowedByRule = callGate?.decision === 'allow';
   const approvals: string[] = [];
-  const operations = toolOperationsFor(def, call.args);
   const action = toolActionOf(def.input, call.args);
-  const actionPolicy = toolActionPolicyOf(ctx.permissions, call.name, action);
-  if (ctx.permissions && ((operations && operations.length > 0) || actionPolicy !== undefined)) {
-    const permCheck = resolvePermissionCheck({
-      permissions: ctx.permissions,
-      ...(operations === undefined ? {} : { operations }),
-      ...(actionPolicy === undefined ? {} : { actionPolicy }),
-      gateAllowedByRule,
+  const actionKey = action === undefined ? undefined : toolActionPermissionKey(call.name, action);
+  const explicitActionPolicy =
+    actionKey !== undefined && ctx.permissions?.[actionKey] !== undefined;
+  const policy = effectiveToolPolicyGate(def, call.args, ctx.permissions);
+  if (policy.gate === 'deny') {
+    const content = `permission denied: ${policy.key}`;
+    await emitHook(ctx.hooks, 'PermissionDenied', {
+      tool_name: call.name,
+      tool_input: call.args,
+      tool_use_id: call.id,
+      reason: content,
     });
-    if (!permCheck.allowed) {
-      if (permCheck.gate === 'deny') {
-        const content = `permission denied: ${permCheck.operation}`;
-        await emitHook(ctx.hooks, 'PermissionDenied', {
-          tool_name: call.name,
-          tool_input: call.args,
-          tool_use_id: call.id,
-          reason: content,
-        });
-        return {
-          result: { id: call.id, name: call.name, result: content, isError: true },
-          message: message(content),
-        };
-      }
-      if (permCheck.gate === 'ask') {
-        const outcome = await applyPermissionGate({
-          call,
-          ctx,
-          idx,
-          operation: permCheck.operation,
-        });
-        if (isPermissionGateDone(outcome)) {
-          return outcome;
-        }
-        recordApproval(approvals, outcome);
-      }
+    return {
+      result: { id: call.id, name: call.name, result: content, isError: true },
+      message: message(content),
+    };
+  }
+  if (policy.gate === 'ask' && !(gateAllowedByRule && !explicitActionPolicy)) {
+    const outcome = await applyPermissionGate({
+      call,
+      ctx,
+      idx,
+      operation: policy.key,
+    });
+    if (isPermissionGateDone(outcome)) {
+      return outcome;
     }
+    recordApproval(approvals, outcome);
   }
   if (callGate?.decision === 'ask') {
     const outcome = await applyPermissionGate({
       call,
       ctx,
       idx,
-      operation: callGate.subject?.file === undefined ? operations?.[0] : undefined,
+      operation: policy.key,
       subject: callGate.subject,
     });
     if (isPermissionGateDone(outcome)) {

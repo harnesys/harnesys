@@ -119,15 +119,6 @@ function sendInputEnvironment(input: SendInput): string | undefined {
   }
   return input.environmentJson;
 }
-function toolOperationsOf(registry: Map<string, ToolDefinition>): string[] {
-  const ops: string[] = [];
-  for (const [, toolDef] of registry) {
-    if (toolDef.operations) {
-      ops.push(...toolDef.operations);
-    }
-  }
-  return ops;
-}
 export function createSession(
   agent: AgentDefinition | string,
   opts: SessionOpts,
@@ -146,11 +137,7 @@ export function createSession(
       return Promise.resolve({
         state,
         agent: def,
-        permissions: resolvePermissions(
-          toolOperationsOf(ctx.toolRegistry),
-          opts.permissions,
-          ctx.permissions,
-        ),
+        permissions: resolvePermissions(opts.permissions, ctx.permissions),
         paths: resolvePaths(def.paths, ctx.paths, opts.paths),
         notes: ctx.notes,
         hooks: ctx.hooks,

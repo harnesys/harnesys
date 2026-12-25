@@ -36,7 +36,7 @@ import {
   hookStopEffect,
   withHookContextPrefix,
 } from './hooks/emit-hook.ts';
-import { childPermissions } from './permissions.ts';
+import { childPermissions, validateToolPolicyMap } from './permissions.ts';
 import { finalProviderMessage, isProviderError, providerErrorCode } from './provider-error.ts';
 import { type DeniedToolEntry, deniedToolsList } from './tool-approve-checkpoint.ts';
 import { isAutoGrantedService } from './tool-availability.ts';
@@ -229,14 +229,11 @@ export function parseSpawnPermissions(raw: unknown): {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return { error: 'permissions must be an object' };
   }
-  const out: PermissionMap = {};
-  for (const [op, gate] of Object.entries(raw as Record<string, unknown>)) {
-    if (gate !== 'allow' && gate !== 'ask' && gate !== 'deny') {
-      return { error: `permissions.${op} must be allow|ask|deny` };
-    }
-    out[op] = gate;
+  const parsed = validateToolPolicyMap(raw);
+  if ('error' in parsed) {
+    return { error: parsed.error };
   }
-  return { permissions: out };
+  return parsed.map === undefined ? {} : { permissions: parsed.map };
 }
 function parsePlacement(raw: unknown, label: string): NodePlacement | undefined {
   if (raw === undefined) {
@@ -637,7 +634,7 @@ function delegatedAskError(
   const advice =
     file === undefined
       ? 'grant permissions upfront via the spawn call'
-      : "the path is outside the child's allowed roots — children inherit your shared sources by default; narrow them with sourcePaths/sourceLevels or change the run root with workspace, or add a file access rule; fs.read alone does not grant it, and a child can never exceed your own file access";
+      : "the path is outside the child's allowed roots — children inherit your shared sources by default; narrow them with sourcePaths/sourceLevels or change the run root with workspace, or add a file access rule; a read tool policy alone does not grant it, and a child can never exceed your own file access";
   const unavailable =
     unavailableReason === undefined ? '' : ` (no approval channel: ${unavailableReason})`;
   return {

@@ -105,7 +105,7 @@ describePostgres('plans, approvals and mode presets on Postgres', () => {
       kind: 'tool',
       question: 'allow?',
       options: ['approve', 'approve_once', 'deny'],
-      context: { source: 'permission', ops: ['fs.write'] },
+      context: { source: 'permission', ops: ['tool:write_file'] },
       targetActorId: null,
     });
     const repeated = await approvals.request(orgA, {
@@ -116,7 +116,7 @@ describePostgres('plans, approvals and mode presets on Postgres', () => {
       kind: 'tool',
       question: 'allow?',
       options: ['approve', 'approve_once', 'deny'],
-      context: { source: 'permission', ops: ['fs.write'] },
+      context: { source: 'permission', ops: ['tool:write_file'] },
       targetActorId: null,
     });
     expect(repeated.id).toBe(first.id);

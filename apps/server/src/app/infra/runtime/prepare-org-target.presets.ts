@@ -5,7 +5,7 @@ import type {
   PackAssignment,
   PermissionMap,
 } from 'harnesys';
-import { intersectPermissions } from 'harnesys';
+import { intersectPermissions, isToolPolicyKey } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { ModePresetRecord } from '../../domain/mode-presets/mode-preset.ts';
 import type { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
@@ -180,9 +180,9 @@ function capabilityFieldsOf(mode: AgentModeConfig): ModeCapabilityFields {
 
 function modePermissionsOf(mode: AgentMode): PermissionMap {
   const permissions: PermissionMap = {};
-  for (const [op, gate] of Object.entries(mode.permissions ?? {})) {
-    if (gate !== undefined && gate !== null) {
-      permissions[op] = gate;
+  for (const [key, gate] of Object.entries(mode.permissions ?? {})) {
+    if (isToolPolicyKey(key) && gate !== undefined && gate !== null) {
+      permissions[key] = gate;
     }
   }
   return permissions;

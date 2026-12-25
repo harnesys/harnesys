@@ -115,7 +115,7 @@ updates arrive over SSE. The sidebar Inbox section and the bell show the persona
 | Account | `account` | This user’s password and sessions on this host. |
 | Agent setup | `skills` | Org, system, host, plugin and source skills; create, install, update, delete, reset system skills, reload, source auto-load. |
 | Agent setup | `mcp` | Org MCP servers (`mcp.json`), check/toggle/remove. |
-| Agent setup | `modes` | Mode presets: permissions per operation, pack preload, disabled tools, exposure, instructions, skills. |
+| Agent setup | `modes` | Mode presets: tool policies (`tool:<toolName>` and per-action `tool:<toolName>:<action>`), pack preload, disabled tools, exposure, instructions, skills. |
 | Agent setup | `plugins` | Org plugins under `pluginsDir` / `plugins-data`. |
 | Agent setup | `packages` | Capability packs and the org tool catalog. |
 | Agent setup | `lsp` | Org language-server defaults (`lsp.json`). |

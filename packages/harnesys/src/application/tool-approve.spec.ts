@@ -169,7 +169,7 @@ describe('per-action permission policies', () => {
     const hooks = { ...hookCtx({ kind: 'ask', reason: 'unused' }), bus };
     const done = await runSingleToolCall(
       { id: 'call-action', name: 'probe', args: { action: 'write' } },
-      actionCtx({ 'fs.write': 'allow', 'tool:probe:write': 'deny' }, { hooks }),
+      actionCtx({ 'tool:probe': 'allow', 'tool:probe:write': 'deny' }, { hooks }),
       0,
     );
     expect(done.result.isError).toBe(true);
@@ -183,7 +183,7 @@ describe('per-action permission policies', () => {
     const call = { id: 'call-action', name: 'probe', args: { action: 'read' } };
     const promise = runSingleToolCall(
       call,
-      actionCtx({ 'fs.write': 'allow', 'tool:probe:read': 'ask' }),
+      actionCtx({ 'tool:probe': 'allow', 'tool:probe:read': 'ask' }),
       0,
     );
     const error = await promise.then(
@@ -196,7 +196,7 @@ describe('per-action permission policies', () => {
     const done = await runSingleToolCall(
       call,
       actionCtx(
-        { 'fs.write': 'allow', 'tool:probe:read': 'ask' },
+        { 'tool:probe': 'allow', 'tool:probe:read': 'ask' },
         { resumePayload: { approved: true }, resumeInterruptId: 'perm/exec-1/0' },
       ),
       0,
@@ -205,11 +205,11 @@ describe('per-action permission policies', () => {
     expect(executedActions).toEqual(['read']);
   });
 
-  test('explicit allow skips the operation ask for that action only', async () => {
+  test('explicit allow skips the tool ask for that action only', async () => {
     executedActions = [];
     const read = await runSingleToolCall(
       { id: 'call-read', name: 'probe', args: { action: 'read' } },
-      actionCtx({ 'fs.write': 'ask', 'tool:probe:read': 'allow' }),
+      actionCtx({ 'tool:probe': 'ask', 'tool:probe:read': 'allow' }),
       0,
     );
     expect(read.result.result).toBe('ok');
@@ -217,22 +217,33 @@ describe('per-action permission policies', () => {
 
     const write = runSingleToolCall(
       { id: 'call-write', name: 'probe', args: { action: 'write' } },
-      actionCtx({ 'fs.write': 'ask', 'tool:probe:read': 'allow' }),
+      actionCtx({ 'tool:probe': 'ask', 'tool:probe:read': 'allow' }),
       0,
     );
     await expect(write).rejects.toBeInstanceOf(AskUserInterrupt);
   });
 
-  test('explicit allow does not bypass operation deny or callGate deny', async () => {
+  test('action allow overrides tool deny and action deny overrides tool allow', async () => {
     executedActions = [];
-    const deniedOp = await runSingleToolCall(
-      { id: 'call-op', name: 'probe', args: { action: 'read' } },
-      actionCtx({ 'fs.write': 'deny', 'tool:probe:read': 'allow' }),
+    const allowed = await runSingleToolCall(
+      { id: 'call-allow', name: 'probe', args: { action: 'read' } },
+      actionCtx({ 'tool:probe': 'deny', 'tool:probe:read': 'allow' }),
       0,
     );
-    expect(String(deniedOp.result.result)).toBe('permission denied: fs.write');
-    expect(executedActions).toEqual([]);
+    expect(allowed.result.result).toBe('ok');
+    expect(executedActions).toEqual(['read']);
 
+    const denied = await runSingleToolCall(
+      { id: 'call-deny', name: 'probe', args: { action: 'read' } },
+      actionCtx({ 'tool:probe': 'allow', 'tool:probe:read': 'deny' }),
+      0,
+    );
+    expect(denied.result.isError).toBe(true);
+    expect(String(denied.result.result)).toBe('permission denied: tool:probe:read');
+  });
+
+  test('explicit allow does not bypass callGate deny', async () => {
+    executedActions = [];
     const deniedGateTool = {
       ...actionTool,
       gate: () => ({ decision: 'deny' as const, reason: 'no' }),
@@ -240,7 +251,7 @@ describe('per-action permission policies', () => {
     const deniedGate = await runSingleToolCall(
       { id: 'call-gate', name: 'probe', args: { action: 'read' } },
       actionCtx(
-        { 'fs.write': 'allow', 'tool:probe:read': 'allow' },
+        { 'tool:probe': 'allow', 'tool:probe:read': 'allow' },
         { toolRegistry: new Map([[deniedGateTool.name, deniedGateTool]]) },
       ),
       0,
@@ -250,26 +261,85 @@ describe('per-action permission policies', () => {
     expect(executedActions).toEqual([]);
   });
 
-  test('without an explicit action policy the existing operations gate still applies', async () => {
+  test('an explicit tool policy applies when no action policy exists', async () => {
     executedActions = [];
     const done = await runSingleToolCall(
       { id: 'call-default', name: 'probe', args: { action: 'write' } },
-      actionCtx({ 'fs.write': 'allow' }),
+      actionCtx({ 'tool:probe': 'allow' }),
       0,
     );
     expect(done.result.result).toBe('ok');
     expect(executedActions).toEqual(['write']);
   });
 
+  test('legacy operation keys are ignored', async () => {
+    executedActions = [];
+    const promise = runSingleToolCall(
+      { id: 'call-legacy', name: 'probe', args: { action: 'write' } },
+      actionCtx({ 'fs.write': 'allow' }),
+      0,
+    );
+    await expect(promise).rejects.toBeInstanceOf(AskUserInterrupt);
+    expect(executedActions).toEqual([]);
+  });
+
   test('an undeclared enum action policy key does not match a declared action', async () => {
     executedActions = [];
     const done = await runSingleToolCall(
       { id: 'call-unknown-key', name: 'probe', args: { action: 'write' } },
-      actionCtx({ 'fs.write': 'allow', 'tool:probe:delete': 'deny' }),
+      actionCtx({ 'tool:probe': 'allow', 'tool:probe:delete': 'deny' }),
       0,
     );
     expect(done.result.result).toBe('ok');
     expect(executedActions).toEqual(['write']);
+  });
+});
+
+describe('tool policy guard runs for every call', () => {
+  test('metadata-less tools default to allow unless a tool policy says otherwise', async () => {
+    const allowed = await runSingleToolCall(CALL, ctx({ hooks: undefined, permissions: {} }), 0);
+    expect(allowed.result.result).toBe('done');
+
+    const denied = await runSingleToolCall(
+      CALL,
+      ctx({ hooks: undefined, permissions: { 'tool:echo': 'deny' } }),
+      0,
+    );
+    expect(denied.result.isError).toBe(true);
+    expect(String(denied.result.result)).toBe('permission denied: tool:echo');
+
+    const promise = runSingleToolCall(
+      CALL,
+      ctx({ hooks: undefined, permissions: { 'tool:echo': 'ask' } }),
+      0,
+    );
+    const error = await promise.then(
+      () => undefined,
+      (err: AskUserInterrupt) => err,
+    );
+    expect(error?.prompt).toBe('allow tool:echo?');
+    expect(error?.tool?.operation).toBe('tool:echo');
+  });
+
+  test('write side-effect tools ask by default even without a permission map', async () => {
+    const writer: ToolDefinition = {
+      name: 'writer',
+      description: 'write something',
+      sideEffect: 'write',
+      input: { type: 'object', properties: {} },
+      execute: () => 'ok',
+    };
+    const promise = runSingleToolCall(
+      { id: 'call-writer', name: 'writer', args: {} },
+      ctx({ hooks: undefined, toolRegistry: new Map([['writer', writer]]) }),
+      0,
+    );
+    const error = await promise.then(
+      () => undefined,
+      (err: AskUserInterrupt) => err,
+    );
+    expect(error?.prompt).toBe('allow tool:writer?');
+    expect(error?.tool?.operation).toBe('tool:writer');
   });
 });
 
@@ -310,7 +380,10 @@ describe('dynamic action permission policies', () => {
         name: 'automation_action',
         args: { instanceId: 'ti-1', action: 'rotate_secret' },
       },
-      dynamicCtx({ 'fs.write': 'allow', 'tool:automation_action:rotate_secret': 'deny' }),
+      dynamicCtx({
+        'tool:automation_action': 'allow',
+        'tool:automation_action:rotate_secret': 'deny',
+      }),
       0,
     );
     expect(done.result.isError).toBe(true);
@@ -329,7 +402,10 @@ describe('dynamic action permission policies', () => {
     };
     const promise = runSingleToolCall(
       call,
-      dynamicCtx({ 'fs.write': 'allow', 'tool:automation_action:status': 'ask' }),
+      dynamicCtx({
+        'tool:automation_action': 'allow',
+        'tool:automation_action:status': 'ask',
+      }),
       0,
     );
     const error = await promise.then(
@@ -341,7 +417,7 @@ describe('dynamic action permission policies', () => {
     expect(executedActions).toEqual([]);
   });
 
-  test('explicit allow skips the operation ask for that free-form action only', async () => {
+  test('explicit allow skips the tool ask for that free-form action only', async () => {
     executedActions = [];
     const allowed = await runSingleToolCall(
       {
@@ -349,7 +425,10 @@ describe('dynamic action permission policies', () => {
         name: 'automation_action',
         args: { instanceId: 'ti-1', action: 'status' },
       },
-      dynamicCtx({ 'fs.write': 'ask', 'tool:automation_action:status': 'allow' }),
+      dynamicCtx({
+        'tool:automation_action': 'ask',
+        'tool:automation_action:status': 'allow',
+      }),
       0,
     );
     expect(allowed.result.result).toBe('ok');
@@ -361,7 +440,10 @@ describe('dynamic action permission policies', () => {
         name: 'automation_action',
         args: { instanceId: 'ti-1', action: 'deliveries' },
       },
-      dynamicCtx({ 'fs.write': 'ask', 'tool:automation_action:status': 'allow' }),
+      dynamicCtx({
+        'tool:automation_action': 'ask',
+        'tool:automation_action:status': 'allow',
+      }),
       0,
     );
     await expect(other).rejects.toBeInstanceOf(AskUserInterrupt);

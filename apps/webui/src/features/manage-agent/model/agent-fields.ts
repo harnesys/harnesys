@@ -16,6 +16,7 @@ import type {
 import type { PermissionMap } from 'harnesys';
 import { z } from 'zod';
 import { configuredAgentAvatarEmoji, configuredAgentAvatarMode } from '@/entities/agent';
+import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import { generationSettingsOf } from './agent-generation-settings';
 import { agentModesSchema, fieldsToMode, modeToFields } from './agent-mode-fields';
 
@@ -191,7 +192,7 @@ export function agentFieldsFrom(agent: {
     defaultWorkspaceRef: agent.defaultWorkspaceRef ?? null,
     executionProfileId: agent.executionProfileId ?? null,
     modes: (agent.modes ?? []).map(modeToFields),
-    permissions: agent.permissions ?? null,
+    permissions: agent.permissions ? toolPermissionsOf(agent.permissions) : null,
     color: agent.color ?? null,
     avatar: agent.avatar ?? null,
     avatarMode: configuredAgentAvatarMode({
@@ -305,7 +306,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     budgetUsdDaily: values.budgetUsdDaily ?? null,
     selfAdministrationEnabled: values.selfAdministrationEnabled,
     departmentId: values.departmentId,
-    permissions: values.permissions ?? null,
+    permissions: values.permissions ? toolPermissionsOf(values.permissions) : null,
     color: values.color ?? null,
     avatar: values.avatar ?? null,
     avatarMode: values.avatarMode,

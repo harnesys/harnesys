@@ -59,16 +59,86 @@ describe('capabilityDeltaOf', () => {
     });
   });
 
-  test('escalates permissions when severity drops, including default fallbacks', () => {
-    const before = snapshot({ permissions: { process: 'ask', 'fs.write': 'deny' } });
-    const after = snapshot({ permissions: { process: 'allow' } });
-    expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual(['fs.write', 'process']);
+  test('escalates explicit tool and action policy relaxations and removals of restrictions', () => {
+    const before = snapshot({
+      permissions: { 'tool:shell': 'ask', 'tool:write_file': 'deny' },
+    });
+    const after = snapshot({ permissions: { 'tool:shell': 'allow' } });
+    expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual([
+      'tool:shell',
+      'tool:write_file',
+    ]);
   });
 
-  test('escalates per-action permission keys like operations', () => {
+  test('does not escalate adding allow for a default-allow tool or tightening a gate', () => {
+    const grant = (name: string, gate: 'allow' | 'ask' | 'deny') => ({
+      name,
+      exposure: 'direct' as const,
+      gate,
+      source: 'pack' as const,
+      state: 'available' as const,
+    });
+    const before = snapshot({ permissions: {}, grants: [grant('read_file', 'allow')] });
+    const addedAllow = snapshot({
+      permissions: { 'tool:read_file': 'allow' },
+      grants: [grant('read_file', 'allow')],
+    });
+    expect(capabilityDeltaOf(before, addedAllow).permissionsEscalated).toEqual([]);
+    const addedAsk = snapshot({
+      permissions: { 'tool:read_file': 'ask' },
+      grants: [grant('read_file', 'allow')],
+    });
+    expect(capabilityDeltaOf(before, addedAsk).permissionsEscalated).toEqual([]);
+    const tightened = snapshot({
+      permissions: { 'tool:shell': 'deny' },
+      grants: [grant('shell', 'deny')],
+    });
+    expect(
+      capabilityDeltaOf(
+        snapshot({ permissions: { 'tool:shell': 'allow' }, grants: [grant('shell', 'allow')] }),
+        tightened,
+      ).permissionsEscalated,
+    ).toEqual([]);
+  });
+
+  test('escalates adding explicit allow for a default-ask tool', () => {
+    const before = snapshot({
+      permissions: {},
+      grants: [
+        {
+          name: 'shell',
+          exposure: 'direct',
+          gate: 'ask',
+          source: 'pack' as const,
+          state: 'available',
+        },
+      ],
+    });
+    const after = snapshot({
+      permissions: { 'tool:shell': 'allow' },
+      grants: [
+        {
+          name: 'shell',
+          exposure: 'direct',
+          gate: 'allow',
+          source: 'pack' as const,
+          state: 'available',
+        },
+      ],
+    });
+    expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual(['tool:shell']);
+  });
+
+  test('escalates per-action permission keys', () => {
     const before = snapshot({ permissions: { 'tool:terminal:read': 'ask' } });
     const after = snapshot({ permissions: { 'tool:terminal:read': 'allow' } });
     expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual(['tool:terminal:read']);
+  });
+
+  test('ignores legacy operation keys in legacy snapshots', () => {
+    const before = snapshot({ permissions: { 'fs.write': 'deny' } });
+    const after = snapshot({ permissions: {} });
+    expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual([]);
   });
 
   test('reports added skills and sources only', () => {
@@ -142,10 +212,10 @@ describe('isExpansion', () => {
 
   test('true when any capability is added or escalated', () => {
     const delta = capabilityDeltaOf(
-      snapshot({ permissions: { process: 'ask' } }),
-      snapshot({ permissions: { process: 'allow' } }),
+      snapshot({ permissions: { 'tool:shell': 'ask' } }),
+      snapshot({ permissions: { 'tool:shell': 'allow' } }),
     );
-    expect(delta.permissionsEscalated).toEqual(['process']);
+    expect(delta.permissionsEscalated).toEqual(['tool:shell']);
     expect(isExpansion(delta)).toBe(true);
   });
 

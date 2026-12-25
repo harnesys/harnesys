@@ -150,7 +150,7 @@ describe('agents_spawn tool', () => {
           input: 'do it',
           budget: { maxSteps: 10 },
           workspace: { kind: 'folder', path: '/tmp/child-workspace' },
-          permissions: { 'fs.write': 'allow' },
+          permissions: { 'tool:write_file': 'allow' },
         },
       ],
     };
@@ -166,12 +166,31 @@ describe('agents_spawn tool', () => {
           agentId: 'child',
           input: 'do it',
           budget: { maxSteps: 10 },
-          permissions: { 'fs.write': 'maybe' },
+          permissions: { 'tool:write_file': 'maybe' },
         },
       ],
     };
     const out = await tool.execute(raw, ctx);
-    expect(out).toEqual({ error: 'calls[0].permissions.fs.write must be allow|ask|deny' });
+    expect(out).toEqual({ error: 'calls[0].permissions.tool:write_file must be allow|ask|deny' });
+  });
+
+  test('rejects legacy operation keys in permissions', async () => {
+    const tool = spawnAgentTool(deps);
+    const raw = {
+      calls: [
+        {
+          agentId: 'child',
+          input: 'do it',
+          budget: { maxSteps: 10 },
+          permissions: { 'fs.write': 'allow' },
+        },
+      ],
+    };
+    const out = await tool.execute(raw, ctx);
+    expect(out).toEqual({
+      error:
+        'calls[0].permissions.fs.write must be a tool permission key (tool:<toolName> or tool:<toolName>:<action>)',
+    });
   });
 
   test('rejects non-object permissions', async () => {
