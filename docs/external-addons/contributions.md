@@ -224,7 +224,7 @@ await ctx.events.emit('acme.example:schedules:missed', {
   (baseline `events.emit.own`; no separate permission is needed to emit your own events).
 - **Declaration is the only door.** The host drops an emit whose name is not in the catalog
   (`dropped event outside the host event catalog`) — undeclared names never reach a subscriber,
-  and the catalog the `automations` pack reads (`automation_events`) is built from these
+  and the catalog the `automations` pack reads (`automation_logs` with `action: "events"`) is built from these
   declarations. While your add-on is disabled its events are listed with `source.available:
   false` and a subscription matching only them never fires until it is enabled again.
 - `dedup.fields` are dot-paths into the payload that identify one logical event: a subscriber

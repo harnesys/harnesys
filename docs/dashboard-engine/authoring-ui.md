@@ -11,7 +11,7 @@ primitives stay interactive. Widgets carry a drag handle, an add-primitive menu,
 and actions for duplicate, export, import, refresh and delete.
 
 Layout changes are committed separately from the doc through
-`PUT /orgs/:orgId/dashboards/:dashboardId/layout` (`dashboard_widgets_move` in the
+`PUT /orgs/:orgId/dashboards/:dashboardId/layout` (`dashboard_widget` action `"move"` in the
 agent tools). A drag that overlaps another widget pushes it down; nothing
 compacts upward. Narrow containers switch to a stacked layout; every other
 width scales widget `x`/`w` from the authored width (see `doc-model.md`), so the

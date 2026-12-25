@@ -130,19 +130,22 @@ Bundled skills measured after splitting the heavy routers (body lines/chars, ref
 | `org-admin` | 204 / 25,901 | 104 / 11,710 | 3 | Router + structure/access, escalation/audit, workflows references |
 | `workspace-ops` | 131 / 19,723 | 83 / 8,612 | 3 | Router + agents/tools, schedules/memory, delegation references |
 | `workflow-authoring` | 269 / 18,949 | 269 / 18,949 | 6 | Under 500 lines; near ~5k-token guidance, watch growth |
-| `harnesys-system` | 80 / 13,702 | 80 / 13,702 | 6 | Healthy router shape |
+| `harnesys-system` | 80 / 13,702 | 80 / 13,702 | 7 | Healthy router shape |
 | `automations` | 249 / 16,425 | 249 / 16,425 | 3 | Acceptable; keep an eye on growth |
 | `find-skills` | missing `when_to_use` | 91 / 4,152 | 0 | Added `when_to_use` (272 chars), lint clean |
 | Others | <=62 / <=4.8k | <=62 / <=4.8k | 0–9 | Within guidance |
 
-Tool descriptions trimmed in the same pass (all now <=~2,000 chars / ~500 tokens):
+Tool descriptions trimmed in the same pass (all now <=~2,400 chars / ~600 tokens):
 `board_rule_save` 4,091 → 1,475 (details moved to trigger/action condition schema fields),
-`workflow_validate` 2,725 → 1,118, `workflow_create` 2,708 → 1,020, `workflow_status` 2,411 →
-1,394, `workflow_run` 2,028 → 1,698, `agent_change_set` 2,200 → 1,851. Constraints that lived only
+`workflow_def` actions `validate` and `create`, the workflow run snapshot tool
+(now consolidated into `workflow_run_admin`) 2,411 → 1,394, `workflow_run` 2,028 → 1,698,
+`agent_change_set` 2,200 → 1,851 → 4,039 total (description 1,444 + schema 2,595; field details in `agent-creator` skill, `references/delegation-and-permissions.md` §12), `shell` 6,383 (description
+3,502 + schema 2,881) → 4,323 (description 2,330 + schema 1,993) with detailed shell/PTY/target
+and job-control documentation moved to `harnesys-system/references/shell.md`. Constraints that lived only
 in removed prose moved into parameter descriptions/schema (`workflow-authoring/references/tools.md`
 updated for the workflow tools). Short ambiguous descriptions were expanded (`dashboard`,
-`dashboard_widgets_delete`, `hosts_list`, `board_flow_get`, `mcp` action `remove`); `agents_update` was
-already detailed in its schema.
+`dashboard_widget`, `hosts_list`, `board_flow_get`, `mcp` action `remove`); `agents_manage`
+(action `"update"`) was already detailed in its schema.
 
 Remaining research-driven work:
 

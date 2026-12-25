@@ -64,7 +64,7 @@ over a runs limit is created as `waiting` and starts when a slot frees.
   placement deferral (no node, profile or workspace ready) keeps recording `fired` with its `runId`
   and never reports `capacity`.
 - **Where limits are edited.** Organization concurrency in organization settings; board and column
-  limits in board settings (`board_update`, `board_status` with action `add`/`update`); agent limit
+  limits in board settings (`board` action `update`, `board_status` with action `add`/`update`); agent limit
   in agent execution settings; provider limit in provider settings; model limit in the model dialog,
   separate from the rate-limit buckets.
 - **LLM gate order.** A call reserves provider quota first and takes the concurrency slot
@@ -671,7 +671,7 @@ moves it out.
 
 `board_flow_get({ boardId })` is read-only: it projects the board list (`listBoards`) on every call
 and stores nothing. An unknown board is refused with a pointer to `issue_board_list`; an archived
-board is refused until `board_archive` with `archived=false` restores it. The response carries
+board is refused until `board` action `archive` with `archived=false` restores it. The response carries
 `boardId`, `maxConcurrentRuns` (the board concurrency limit, `null` when unset) and six fields.
 
 - `mode`: `flow` when `declaresSettledTransitions` holds — at least one enabled `run_settled` rule

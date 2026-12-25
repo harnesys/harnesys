@@ -58,7 +58,7 @@ because it holds the fire path.
 In `conditional` and `never` modes the pre script is the job, not a filter: it runs as a
 detached process, the fire returns immediately with `outcome: "script-running"`, and the
 run row is inserted as `running` before the process starts. The job budget is
-1..3600 seconds (`timeoutS`). `automation_script_runs` (and the REST endpoint below) shows
+1..3600 seconds (`timeoutS`). `automation_logs` with `action: "script_runs"` (and the REST endpoint below) shows
 the live output tails; the same row settles to the final status, exit code and output when
 the process exits. When the job settles, the fire journal row is rewritten from
 `script-running` to `fired` (the script escalated to an agent run), `script-only` (it
@@ -240,8 +240,9 @@ The core `automations` pack exposes trigger management to agents without per-add
 `automation_kind_list` returns each installed kind with `configFields`, `connection` and
 `standard`; `automation_create/update` write the instance config (validated against
 `configFields`: required, type, select options, pattern, `visibleWhen`, nested groups), target
-and scripts; `automation_list/get/set_enabled/delete` cover the rest; `automation_script_runs`
-and `automation_script_test` read the audit and run a probe without firing. The pack rejects
+and scripts; `automation_list/get` read instances and `automation_lifecycle` covers
+set_enabled/archive/unarchive/delete; `automation_logs` (`action: "script_runs"`) and
+`automation_script_test` read the audit and run a probe without firing. The pack rejects
 `scripts` when `standard.scripts.disabled` is true.
 
 The `automations` system skill (config fields, gate matrix, action table) is enabled per

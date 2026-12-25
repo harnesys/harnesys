@@ -25,7 +25,7 @@ Callers:
   `checkWidgetDoc`, then throws one `DashboardWidgetValidationException` with
   `details.issues: [{ path, message }]`. The REST filter renders that contract;
   `create-widget.use-case.ts` and `update-widget.use-case.ts` call it.
-- Agent dry run: `dashboard_widgets_validate` calls the same `checkWidgetDoc`
+- Agent dry run: `dashboard_widget` with `action: "validate"` calls the same `checkWidgetDoc`
   and returns `{ ok, issues }`. A doc that passes there is structurally accepted
   by create/update — there is no "stricter server guard" anymore.
 - Templates: `templates/templates.spec.ts` runs the contract parse plus

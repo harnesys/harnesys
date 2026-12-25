@@ -68,6 +68,39 @@ not report these states as bugs, retry the identical call, or substitute another
 are surfaced in the server log and the owner read model instead. A later upgrade that adds a tool does not widen an agent with a `tools` allowlist; the new tool
 stays unavailable until it is listed. The same distinction applies to `load_skill`.
 
+## Per-action policies
+
+Tools that expose a flat `properties.action` schema are action-merged: one tool name serves several
+operations. Static action surfaces declare `properties.action.enum`; dynamic action surfaces declare
+`properties.action: { type: 'string' }` without an enum when action names come from their source
+(for example `automation_action`, whose ids are add-on kind actions: `status`, `test`, `deliveries`,
+`rotate_secret`, ...). `toolActionSchemaIsDynamic` detects that shape (`toolActionNames` stays
+empty). The agent owner can gate each action independently in the agent's Tools section (Allow / Ask
+/ Deny per action). Policies live in the same stored `permissions` map (`config.permissionsJson`)
+under namespaced keys `tool:<toolName>:<action>`; no separate config, action list or legacy alias
+exists. For a dynamic tool the section lists the explicit keys already present in `permissions` for
+that tool and lets the owner add an action name (writing a `tool:<toolName>:<action>` key, default
+gate `ask`).
+
+Runtime precedence for a validated call with an action value — a declared enum value for static
+schemas (unknown values never match a key) or any non-empty string for dynamic schemas:
+
+- explicit `deny` blocks the call with `permission denied: tool:<toolName>:<action>` and emits
+  `PermissionDenied`, like an operation deny;
+- explicit `ask` goes through the approval gate using the action key as the approval `operation`;
+- explicit `allow` lifts the permission ask for that action (the operations gate and defaults are
+  skipped), but hard gates still win: sandbox, file/shell rules and callGate deny, static deny
+  hiding, and operation/mode deny (`deny` is never lifted);
+- without an explicit key the previous operations/gate behavior applies unchanged.
+
+`packCatalog`/`packCatalog` tools carry minimal `actions: [{ name, operations? }]` metadata next to
+`inputSchema`; the UI derives default gates from it and the current permission map for static
+actions. Runtime must not depend on catalog metadata: it extracts the action from the validated
+args against `def.input`, so new or host/MCP action tools (including dynamic free-form actions) get
+per-action policies without extra wiring. Per-action keys survive
+`resolvePermissions` and mode `intersectPermissions` (a mode that does not name an action key keeps
+the agent's value), and `validatePermissions`/change-sets accept them verbatim.
+
 ## Compact-by-default listings
 
 Collection tools (rosters, inventories, catalogs) default to the minimally sufficient projection:
@@ -89,7 +122,7 @@ name/role/model/tools/budget, which is what delegation decisions read.
 A behavior change ships, in the same diff, every surface that describes it: tool description, pack meta
 (`packages/harnesys/src/packs/*/index.ts`), `harnesys-system/references/tools.md`, affected skill prose.
 The `tools` allowlist belongs in the same surfaces as `packs`: it narrows pack, host and MCP tools,
-cannot be widened by a pack upgrade, and is required by `agents_create`/`agents_create_subagent`.
+cannot be widened by a pack upgrade, and is required by `agents_create` (both `action` values).
 Generated skill references (`scripts/gen-widget-skill-refs.ts`, CI `skills:check`) regenerate with the
 code, not after it. Preset instructions (`apps/server/assets/presets/agents/<slug>/preset.json`, `agent.instructions`) describe user-configurable
 environment conditionally ("the board's review column if it has one; check issue_board_list") because
