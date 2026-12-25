@@ -58,7 +58,7 @@ All under `/api/orgs/:orgId/feeds`, with `OrgAccessGuard`; reads require `desk.r
 - `DELETE /entries/:entryId/attachments/:attachmentId` — remove an attachment; entry author or org feed manager only.
 - `GET /entries/:entryId/attachments/:attachmentId` — authenticated download/inline view, requires entry visibility through a feed the caller can see.
 
-Realtime: `feeds-changed` SSE frame `{ orgId, reason, feedId, entryId }` invalidates feed/entry queries.
+Realtime: `feeds-changed` SSE frame `{ orgId, reason, feedId, entryId }` invalidates feed/entry queries. The subscription is mounted once in the app sync layer for the active org, so rail badges and feed cards update even when the Feeds panel is closed; SSE (re)open triggers a catch-up invalidation.
 
 ## Agent tool
 

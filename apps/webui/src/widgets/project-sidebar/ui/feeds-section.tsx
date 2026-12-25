@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { GlobeIcon, PlusIcon, RssIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { feedsQuery, useFeedsWatch } from '@/features/feeds/feeds-queries';
+import { feedsQuery } from '@/features/feeds/feeds-queries';
 import { resolveFeedIcon } from '@/features/feeds/model/feed-icons';
 import { openFeedCreateDialog } from '@/features/feeds/ui/feed-settings-dialog';
 import { useOrgId } from '@/shared/config/location';
@@ -25,7 +25,6 @@ export function FeedsSection({
   onSelectDone: () => void;
 }) {
   const orgId = useOrgId() ?? '';
-  useFeedsWatch(orgId || undefined);
   const navigate = useNavigate();
   const listQuery = useQuery(feedsQuery(orgId));
   const query = useSectionSearchStore((state) => state.queries.feeds);

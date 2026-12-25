@@ -170,47 +170,57 @@ export function useFeedsWatch(orgId: string | undefined): void {
     if (!orgId) {
       return;
     }
-    return watchFeedsChanged(orgId, (frame) => {
-      const invalidateList = () => {
-        void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
-      };
-      const invalidateAllEntries = () => {
-        void queryClient.invalidateQueries({ queryKey: ['feeds', 'entries', orgId] });
-      };
-      const invalidateEntryFeed = () => {
-        if (frame.feedId) {
-          void queryClient.invalidateQueries({
-            queryKey: feedEntriesQueryKey(orgId, frame.feedId),
-          });
-        } else {
-          invalidateAllEntries();
-        }
-      };
-      switch (frame.reason) {
-        case 'feed-created':
-          invalidateList();
-          invalidateAllEntries();
-          break;
-        case 'feed-updated':
-          invalidateList();
-          invalidateAllEntries();
-          break;
-        case 'feed-deleted':
+    const invalidateList = () => {
+      void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
+    };
+    const invalidateAllEntries = () => {
+      void queryClient.invalidateQueries({ queryKey: ['feeds', 'entries', orgId] });
+    };
+    return watchFeedsChanged(
+      orgId,
+      (frame) => {
+        const invalidateEntryFeed = () => {
           if (frame.feedId) {
-            queryClient.removeQueries({ queryKey: feedEntriesQueryKey(orgId, frame.feedId) });
+            void queryClient.invalidateQueries({
+              queryKey: feedEntriesQueryKey(orgId, frame.feedId),
+            });
+          } else {
+            invalidateAllEntries();
           }
+        };
+        switch (frame.reason) {
+          case 'feed-created':
+            invalidateList();
+            invalidateAllEntries();
+            break;
+          case 'feed-updated':
+            invalidateList();
+            invalidateAllEntries();
+            break;
+          case 'feed-deleted':
+            if (frame.feedId) {
+              queryClient.removeQueries({ queryKey: feedEntriesQueryKey(orgId, frame.feedId) });
+            }
+            invalidateList();
+            invalidateAllEntries();
+            break;
+          case 'entry-created':
+            invalidateEntryFeed();
+            invalidateList();
+            break;
+          case 'read-state-changed':
+            invalidateList();
+            break;
+        }
+      },
+      {
+        onOpen: () => {
+          // Catch up on events missed while the SSE connection was closed.
           invalidateList();
           invalidateAllEntries();
-          break;
-        case 'entry-created':
-          invalidateEntryFeed();
-          invalidateList();
-          break;
-        case 'read-state-changed':
-          invalidateList();
-          break;
-      }
-    });
+        },
+      },
+    );
   }, [orgId, queryClient]);
 }
 

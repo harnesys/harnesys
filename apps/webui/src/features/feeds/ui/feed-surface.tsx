@@ -11,7 +11,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
-import { feedEntriesQuery, feedsQuery, useFeedsWatch, useMarkFeedRead } from '../feeds-queries';
+import { feedEntriesQuery, feedsQuery, useMarkFeedRead } from '../feeds-queries';
 import { feedErrorMessage } from '../model/feed-errors';
 import { resolveFeedIcon } from '../model/feed-icons';
 import { FeedComposer } from './feed-composer';
@@ -19,7 +19,6 @@ import { openFeedSettingsDialog } from './feed-settings-dialog';
 import { FeedTimeline } from './feed-timeline';
 
 export function FeedSurface({ orgId, feedId }: { orgId: string; feedId: string }) {
-  useFeedsWatch(orgId);
   const navigate = useNavigate();
   const feedsResult = useQuery(feedsQuery(orgId));
   const entriesResult = useQuery(feedEntriesQuery(orgId, feedId));

@@ -92,6 +92,7 @@ describe('OrgFeedsPackPort', () => {
   });
 
   test('post without feedIds publishes agent.post for rule matching and builds actor scope', async () => {
+    notifier.events.length = 0;
     const result = await port.post({
       orgId: ORG,
       agentId: 'agent-1',
@@ -117,6 +118,10 @@ describe('OrgFeedsPackPort', () => {
       facets: { agentId: 'agent-1', tags: ['ops'] },
       refs: { threadId: 'thread-1' },
     });
+    expect(notifier.events).toEqual([
+      { orgId: ORG, reason: 'entry-created', feedId: orgFeedId, entryId: result.entryId },
+      { orgId: ORG, reason: 'entry-created', feedId: personalFeedId, entryId: result.entryId },
+    ]);
   });
 
   test('post with feedIds targets only validated shared org feeds', async () => {

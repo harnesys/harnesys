@@ -9,6 +9,7 @@ import { useProjects } from '@/entities/project';
 import { isThreadOpen, useSessionStore } from '@/entities/session';
 import { useThreadStore } from '@/entities/thread';
 import { useEvalBenchesSync } from '@/features/eval-bench/model/use-eval-benches-sync';
+import { useFeedsWatch } from '@/features/feeds/feeds-queries';
 import { useAppBadge } from '@/features/manage-notification-settings/model/use-app-badge';
 import {
   notifyApprovalDesktop,
@@ -76,6 +77,7 @@ export function DeskSync() {
   useDeskStoreSync(projectScopeId, { orgId: activeOrgId ?? undefined });
   useDeskOrgExtrasSync(activeOrgId ?? null);
   useEvalBenchesSync(activeOrgId ?? null);
+  useFeedsWatch(activeOrgId ?? undefined);
   useAppBadge(activeOrgId ?? null);
   usePushSubscriptionReconcile(activeOrgId ?? null);
   useNotificationsSync(activeOrgId ?? null);
