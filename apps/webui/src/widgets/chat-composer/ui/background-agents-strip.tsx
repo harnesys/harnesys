@@ -1,11 +1,9 @@
 import { ChevronRightIcon, ChevronUpIcon, SquareIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { agentColorClass, useAgentStore } from '@/entities/agent';
+import { AgentRefAvatar, useAgentStore } from '@/entities/agent';
 import { formatDuration, type SpawnInfo, useFeedSpawns } from '@/entities/session';
 import { useOpenSpawnTab } from '@/features/ide';
 import { cancelRun } from '@/shared/api';
-import { entityColorDotStyle } from '@/shared/lib/entity-colors';
-import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { InputGroupAddon } from '@/shared/ui/input-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
@@ -30,37 +28,43 @@ function BackgroundAgentRow({
   const startedAt = spawn.spawnedAt ?? spawn.lastSeenAt;
   const detail = spawn.lastActivity || `${spawn.steps} steps`;
   return (
-    <div className="flex items-center gap-0.5 rounded-md pr-1 hover:bg-accent/60">
+    <div className="group flex items-center gap-0.5 rounded-lg pr-1 transition-colors hover:bg-accent/60">
       <button
         type="button"
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1.5 text-left outline-none focus-visible:bg-accent/60"
         title="Open subagent thread"
         onClick={() => onOpen(spawn)}
       >
-        <span
-          aria-hidden
-          className={cn('size-2 shrink-0 rounded-full', agentColorClass(agent?.color ?? null))}
-          style={entityColorDotStyle(agent?.color ?? null)}
+        <AgentRefAvatar
+          agentId={spawn.agentId}
+          name={name}
+          color={agent?.color}
+          size="md"
+          state="running"
+          animated
+          className="ring-1 ring-border/60"
         />
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-2">
-            <span className="truncate font-medium text-xs">{name}</span>
+          <span className="flex items-baseline gap-1.5">
+            <span className="truncate font-medium text-xs leading-4">{name}</span>
             {startedAt !== undefined ? (
-              <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">
+              <span className="shrink-0 text-[11px] text-muted-foreground/80 tabular-nums">
                 {formatDuration(Math.max(0, now - startedAt))}
               </span>
             ) : null}
           </span>
-          <span className="block truncate text-[11px] text-muted-foreground">{detail}</span>
+          <span className="mt-0.5 block truncate font-mono text-[11px] text-muted-foreground">
+            {detail}
+          </span>
         </span>
       </button>
-      <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/50" />
+      <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground/40 transition-transform group-hover:translate-x-0.5 group-hover:text-muted-foreground" />
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         disabled={stopping}
-        className="shrink-0 text-muted-foreground hover:text-destructive"
+        className="shrink-0 text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive"
         title="Stop background agent"
         aria-label={`Stop ${name}`}
         data-testid="background-agents-stop"
@@ -143,20 +147,32 @@ export function BackgroundAgentsStrip({
           <span className="min-w-0 truncate text-muted-foreground">{names.join(', ')}</span>
           <ChevronUpIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
         </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-80 p-1">
-          <div className="px-2 py-1 font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
-            Running in background
+        <PopoverContent
+          side="top"
+          align="start"
+          className="w-[22rem] max-w-[calc(100vw-2rem)] overflow-hidden p-0 shadow-lg"
+        >
+          <div className="sticky top-0 z-10 flex items-center justify-between border-border/50 border-b bg-popover px-3 py-2">
+            <span className="flex items-center gap-1.5 font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
+              <StatusDot tone="live" className="size-1.5" />
+              Running in background
+            </span>
+            <span className="rounded-full bg-muted px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground tabular-nums">
+              {running.length}
+            </span>
           </div>
-          {running.map((spawn) => (
-            <BackgroundAgentRow
-              key={spawn.spawnId}
-              spawn={spawn}
-              now={now}
-              stopping={stoppingId === spawn.spawnId}
-              onStop={stop}
-              onOpen={open}
-            />
-          ))}
+          <div className="max-h-[min(24rem,var(--available-height))] space-y-0.5 overflow-y-auto p-1.5">
+            {running.map((spawn) => (
+              <BackgroundAgentRow
+                key={spawn.spawnId}
+                spawn={spawn}
+                now={now}
+                stopping={stoppingId === spawn.spawnId}
+                onStop={stop}
+                onOpen={open}
+              />
+            ))}
+          </div>
         </PopoverContent>
       </Popover>
     </InputGroupAddon>
