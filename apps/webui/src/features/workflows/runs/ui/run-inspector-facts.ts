@@ -108,6 +108,24 @@ function stepExecutionFacts(node: WorkflowNode): Array<InspectorFact | null> | n
         jsonFact('Workspace', node.workspace),
         node.stallMs === undefined ? null : { label: 'Stall window', value: `${node.stallMs} ms` },
       ];
+    case 'llm':
+      return [
+        { label: 'Prompt', value: node.prompt, multiline: true },
+        {
+          label: 'Model',
+          value: node.model === undefined ? 'Project default model' : node.model,
+          mono: node.model !== undefined,
+        },
+        node.effort === undefined ? null : { label: 'Effort', value: node.effort, mono: true },
+        jsonFact('Generation', node.generation),
+        node.tools === undefined || node.tools.length === 0
+          ? null
+          : { label: 'Tools', value: node.tools.join(', '), mono: true },
+        node.maxToolSteps === undefined
+          ? null
+          : { label: 'Max tool steps', value: String(node.maxToolSteps) },
+        jsonFact('Output schema', node.outputSchema),
+      ];
     case 'decision': {
       const images = decisionImagesValue(node);
       return [

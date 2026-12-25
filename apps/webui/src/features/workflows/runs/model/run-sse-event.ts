@@ -281,6 +281,9 @@ function dispatchByEventType(
     applyHumanEvent(working, event.type, payload, event.createdAt, effects);
     return true;
   }
+  if (event.type.startsWith('llm.')) {
+    return true;
+  }
   if (event.type === 'artifact.created') {
     applyArtifactEvent(working, payload, effects);
     return true;

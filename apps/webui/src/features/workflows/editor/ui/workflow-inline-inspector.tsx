@@ -91,6 +91,7 @@ export function WorkflowInlineInspector({
                 <InlineFact label="Status" value={node.subflow.message} />
               )}
               <DecisionNodeFacts node={node.node} />
+              <LlmNodeFacts node={node.node} />
             </>
           )}
         </dl>
@@ -134,6 +135,26 @@ function DecisionNodeFacts({ node }: { node: WorkflowNode }) {
         mono={node.model !== undefined}
       />
       <InlineFact label="State" value={typeof node.state === 'string' ? 'Text' : 'JSON object'} />
+    </>
+  );
+}
+
+function LlmNodeFacts({ node }: { node: WorkflowNode }) {
+  if (node.type !== 'llm') {
+    return null;
+  }
+  return (
+    <>
+      <InlineFact
+        label="Model"
+        value={node.model ?? 'Project default model'}
+        mono={node.model !== undefined}
+      />
+      <InlineFact label="Tools" value={String(node.tools?.length ?? 0)} />
+      {node.effort === undefined ? null : <InlineFact label="Effort" value={node.effort} mono />}
+      {node.maxToolSteps === undefined ? null : (
+        <InlineFact label="Max steps" value={String(node.maxToolSteps)} />
+      )}
     </>
   );
 }

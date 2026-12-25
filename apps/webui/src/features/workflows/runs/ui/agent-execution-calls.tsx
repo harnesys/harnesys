@@ -1,4 +1,5 @@
 import type { WorkflowAgentLlmCall, WorkflowAgentToolCall } from '@harnesys/contracts';
+import type { ReactNode } from 'react';
 import { formatLlmCallSummary, toolCallStatusClass } from '../model/agent-execution-format';
 import { formatRunDuration } from '../model/run-format';
 import { RunJsonBlock } from './run-json-block';
@@ -17,6 +18,23 @@ export function AgentLlmCalls({
     <div className="flex min-w-0 flex-col gap-1.5">
       {calls.map((call) => {
         const text = call.text?.trim() ?? '';
+        const error = call.error?.trim() ?? '';
+        const reasoning = call.reasoning?.trim() ?? '';
+        let body: ReactNode;
+        if (text.length > 0) {
+          body = (
+            <>
+              <p className="font-medium text-[11px] text-muted-foreground">Text</p>
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-4">
+                {call.text}
+              </pre>
+            </>
+          );
+        } else if (error.length === 0 && reasoning.length === 0) {
+          body = <p className="text-muted-foreground text-xs">No text recorded.</p>;
+        } else {
+          body = null;
+        }
         return (
           <details
             key={`${call.index}:${call.startedAt ?? ''}`}
@@ -26,14 +44,24 @@ export function AgentLlmCalls({
             <summary className="cursor-pointer break-words px-2 py-1 font-mono text-[11px] leading-4 marker:text-muted-foreground">
               {formatLlmCallSummary(call)}
             </summary>
-            <div className="border-t p-2">
-              {text.length === 0 ? (
-                <p className="text-muted-foreground text-xs">No text recorded.</p>
-              ) : (
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-4">
-                  {call.text}
-                </pre>
-              )}
+            <div className="flex min-w-0 flex-col gap-1.5 border-t p-2">
+              {error.length > 0 ? (
+                <>
+                  <p className="font-medium text-[11px] text-destructive">Error</p>
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-destructive/40 bg-destructive/5 p-2 font-mono text-[11px] text-destructive leading-4">
+                    {call.error}
+                  </pre>
+                </>
+              ) : null}
+              {reasoning.length > 0 ? (
+                <>
+                  <p className="font-medium text-[11px] text-muted-foreground">Reasoning</p>
+                  <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border bg-muted/30 p-2 font-mono text-[11px] leading-4">
+                    {call.reasoning}
+                  </pre>
+                </>
+              ) : null}
+              {body}
             </div>
           </details>
         );

@@ -1,5 +1,6 @@
 import type {
   GetWorkflowAgentStepExecutionResponse,
+  GetWorkflowLlmStepExecutionResponse,
   GetWorkflowRunResponse,
 } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
@@ -22,6 +23,16 @@ export const getWorkflowAgentStepExecution = (
     `${runPath(orgId, runId)}/steps/${encodeURIComponent(pathKey)}/attempts/${attempt}/execution`,
   );
 
+export const getWorkflowLlmStepExecution = (
+  orgId: string,
+  runId: string,
+  pathKey: string,
+  attempt: number,
+): Promise<GetWorkflowLlmStepExecutionResponse> =>
+  apiJson<GetWorkflowLlmStepExecutionResponse>(
+    `${runPath(orgId, runId)}/steps/${encodeURIComponent(pathKey)}/attempts/${attempt}/llm-execution`,
+  );
+
 function queryOn<T>(queryKey: readonly unknown[], queryFn: () => Promise<T>, enabled: boolean) {
   return queryOptions({ queryKey, queryFn, enabled });
 }
@@ -38,3 +49,10 @@ export const workflowAgentStepExecutionQueryKey = (
   pathKey: string,
   attempt: number,
 ) => ['workflow-runs', orgId, runId, 'agent-execution', pathKey, attempt] as const;
+
+export const workflowLlmStepExecutionQueryKey = (
+  orgId: string,
+  runId: string,
+  pathKey: string,
+  attempt: number,
+) => ['workflow-runs', orgId, runId, 'llm-execution', pathKey, attempt] as const;

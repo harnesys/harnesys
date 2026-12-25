@@ -64,6 +64,11 @@ export function formatLlmCallSummary(call: WorkflowAgentLlmCall): string {
   if (call.costUsd !== null) {
     parts.push(formatWorkflowUsd(call.costUsd));
   }
+  if (call.status === 'failed') {
+    parts.push('failed');
+  } else if (call.status === 'running') {
+    parts.push('running');
+  }
   const finishReason = call.finishReason?.trim() ?? '';
   if (finishReason.length > 0) {
     parts.push(finishReason);
@@ -82,6 +87,9 @@ export function formatTimelineLlmCall(call: WorkflowAgentLlmCall): string {
   }
   if (call.costUsd !== null) {
     parts.push(formatWorkflowUsd(call.costUsd));
+  }
+  if (call.status === 'failed') {
+    parts.push('failed');
   }
   return parts.join(' · ');
 }

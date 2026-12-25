@@ -1,5 +1,6 @@
 import type { WorkflowNode, WorkflowSpec } from '@harnesys/contracts';
 import { Trash2Icon, XIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import {
   type WorkflowNodeIssue,
   workflowNodeAppearance,
@@ -17,6 +18,7 @@ import {
   SubflowFields,
 } from './workflow-control-fields';
 import { DecisionFields } from './workflow-decision-fields';
+import { LlmNodeTabs } from './workflow-llm-tabs';
 import {
   NodeLabelField,
   NodeOnErrorField,
@@ -62,6 +64,53 @@ export function WorkflowNodeInspector({
 }: WorkflowNodeInspectorProps) {
   const appearance = workflowNodeAppearance(node.type);
   const AppearanceIcon = appearance.icon;
+  let content: ReactNode;
+  if (node.type === 'agent') {
+    content = (
+      <AgentNodeTabs
+        node={node}
+        spec={spec}
+        variables={variables}
+        agents={agents}
+        {...(orgId === undefined ? {} : { orgId })}
+        onChange={onChange}
+      />
+    );
+  } else if (node.type === 'llm') {
+    content = (
+      <LlmNodeTabs
+        node={node}
+        spec={spec}
+        variables={variables}
+        {...(orgId === undefined ? {} : { orgId })}
+        onChange={onChange}
+      />
+    );
+  } else {
+    content = (
+      <div
+        className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2"
+        data-testid="workflow-node-inspector-scroll"
+      >
+        <div className="flex flex-col gap-2.5">
+          <NodeLabelField node={node} onChange={onChange} />
+          <NodePhaseField node={node} spec={spec} onChange={onChange} />
+          <NodeRetryFields node={node} onChange={onChange} />
+          <NodeOnErrorField node={node} onChange={onChange} />
+          <NodeWorktreePolicyField node={node} onChange={onChange} />
+          <div className="flex flex-col gap-2.5 border-border/60 border-t pt-2.5">
+            <TypeFields
+              node={node}
+              variables={variables}
+              workflowOptions={workflowOptions}
+              {...(orgId === undefined ? {} : { orgId })}
+              onChange={onChange}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="workflow-node-inspector">
       <header className="flex shrink-0 items-start gap-2 border-border border-b px-2.5 py-2.5">
@@ -114,38 +163,7 @@ export function WorkflowNodeInspector({
           ))}
         </div>
       ) : null}
-      {node.type === 'agent' ? (
-        <AgentNodeTabs
-          node={node}
-          spec={spec}
-          variables={variables}
-          agents={agents}
-          {...(orgId === undefined ? {} : { orgId })}
-          onChange={onChange}
-        />
-      ) : (
-        <div
-          className="min-h-0 flex-1 overflow-y-auto px-2.5 py-2"
-          data-testid="workflow-node-inspector-scroll"
-        >
-          <div className="flex flex-col gap-2.5">
-            <NodeLabelField node={node} onChange={onChange} />
-            <NodePhaseField node={node} spec={spec} onChange={onChange} />
-            <NodeRetryFields node={node} onChange={onChange} />
-            <NodeOnErrorField node={node} onChange={onChange} />
-            <NodeWorktreePolicyField node={node} onChange={onChange} />
-            <div className="flex flex-col gap-2.5 border-border/60 border-t pt-2.5">
-              <TypeFields
-                node={node}
-                variables={variables}
-                workflowOptions={workflowOptions}
-                {...(orgId === undefined ? {} : { orgId })}
-                onChange={onChange}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      {content}
     </div>
   );
 }
@@ -173,6 +191,7 @@ function TypeFields({
     case 'end':
       return <EndFields node={node} onChange={onChange} />;
     case 'agent':
+    case 'llm':
       return null;
     case 'decision':
       return (

@@ -34,6 +34,7 @@ import type { RunForeachItem } from '../model/run-items';
 import { runNodeAppearance } from '../model/run-node-appearance';
 import type { RunNodeMatch } from '../model/run-overlays';
 import { WorkflowAgentExecutionSection } from './agent-execution-section';
+import { WorkflowLlmExecutionSection } from './llm-execution-section';
 import { RunAttemptList } from './run-attempt-list';
 import { EventsSection } from './run-inspector-events';
 import { ArtifactsSection, DefinitionSection, ItemInspector } from './run-inspector-sections';
@@ -297,6 +298,16 @@ export function RunInspector(props: RunInspectorProps) {
         ) : null}
         {node.type === 'agent' ? (
           <WorkflowAgentExecutionSection
+            orgId={orgId}
+            runId={run?.id ?? ''}
+            node={node}
+            pathKey={agentPathKey}
+            attempt={agentAttempt}
+            active={agentActive}
+          />
+        ) : null}
+        {node.type === 'llm' ? (
+          <WorkflowLlmExecutionSection
             orgId={orgId}
             runId={run?.id ?? ''}
             node={node}

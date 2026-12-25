@@ -11,6 +11,7 @@ export {
   type AgentFieldsOutput,
   agentFieldsFrom,
   agentFieldsSchema,
+  emptyAgentFields,
   toAgentDraft,
 } from './model/agent-fields';
 export { specByType } from './model/agent-graph-catalog';

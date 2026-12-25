@@ -10,6 +10,7 @@ import { runNodeAppearance } from '../model/run-node-appearance';
 import type { RunTimelineEntry } from '../model/run-timeline';
 import { TimelineAgentCalls } from './run-timeline-agent-calls';
 import { TimelineDecisionSummary } from './run-timeline-decision';
+import { TimelineLlmCalls } from './run-timeline-llm-calls';
 
 export interface RunTimelineViewProps {
   orgId: string;
@@ -133,6 +134,9 @@ function TimelineRow({
       </div>
       {entry.nodeType === 'agent' ? (
         <TimelineAgentCalls orgId={orgId} runId={runId} entry={entry} />
+      ) : null}
+      {entry.nodeType === 'llm' ? (
+        <TimelineLlmCalls orgId={orgId} runId={runId} entry={entry} />
       ) : null}
       {entry.nodeType === 'decision' ? <TimelineDecisionSummary entry={entry} /> : null}
     </li>

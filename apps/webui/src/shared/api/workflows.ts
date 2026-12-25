@@ -50,8 +50,10 @@ export {
 export { loadWorkflowArtifactContent, workflowArtifactContentUrl } from './workflow-artifacts';
 export {
   getWorkflowAgentStepExecution,
+  getWorkflowLlmStepExecution,
   getWorkflowRun,
   workflowAgentStepExecutionQueryKey,
+  workflowLlmStepExecutionQueryKey,
   workflowRunQuery,
   workflowRunQueryKey,
 } from './workflow-run-query';

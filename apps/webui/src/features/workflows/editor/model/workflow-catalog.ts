@@ -33,6 +33,11 @@ export const WORKFLOW_NODE_CATALOG: readonly WorkflowNodeTypeInfo[] = [
   { type: 'end', group: 'flow', description: 'Finish the workflow or subgraph.' },
   { type: 'agent', group: 'steps', description: 'Run an agent in a hidden thread.' },
   {
+    type: 'llm',
+    group: 'steps',
+    description: 'Call a chat model directly with optional tools and structured output.',
+  },
+  {
     type: 'decision',
     group: 'steps',
     description: 'Ask a decision model to classify, score or locate in the input.',
@@ -123,6 +128,8 @@ export function defaultWorkflowNode(
         prompt: 'Do the task.',
         agentId: options.agentId ?? PLACEHOLDER_UUID,
       };
+    case 'llm':
+      return { id, type: 'llm', prompt: 'Do the task.' };
     case 'decision':
       return {
         id,

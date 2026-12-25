@@ -21,6 +21,7 @@ import { WorkflowInlineGroupView } from './workflow-inline-group';
 import { workflowNodeAppearance } from './workflow-node-appearance';
 import { WorkflowNodeDecisionSummary } from './workflow-node-decision-summary';
 import { WorkflowSourceHandles, WorkflowTargetHandle } from './workflow-node-handles';
+import { WorkflowNodeLlmSummary } from './workflow-node-llm-summary';
 import {
   issueCounts,
   nodeBorderClass,
@@ -276,6 +277,7 @@ export function WorkflowNodeView({ data, selected }: NodeProps<WorkflowCanvasNod
         <NodeIssuesBadge nodeId={node.id} errors={errors} warnings={warnings} />
       </div>
       <WorkflowNodeDecisionSummary node={node} />
+      <WorkflowNodeLlmSummary node={node} />
       <NodeStatusRow overlay={overlay} />
       {overlay?.progress === undefined ? null : (
         <div className="px-2.5 pb-2">

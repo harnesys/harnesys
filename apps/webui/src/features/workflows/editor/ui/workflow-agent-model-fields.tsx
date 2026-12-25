@@ -34,7 +34,7 @@ export function useWorkflowNodeAgent(
   );
 }
 
-function matchingWorkflowModelId(
+export function matchingWorkflowModelId(
   value: string | undefined,
   providers: ProviderPublic[],
 ): string | null {
@@ -60,7 +60,7 @@ function matchingWorkflowModelId(
   return null;
 }
 
-function findProviderModel(
+export function findProviderModel(
   modelId: string | null | undefined,
   providers: ProviderPublic[],
 ): ProviderModelPublic | undefined {
