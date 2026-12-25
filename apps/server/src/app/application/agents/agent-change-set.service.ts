@@ -279,7 +279,7 @@ export class AgentChangeSetService {
       const thread = await threads.findById(this.deps.orgId, context.threadId);
       const runMode = thread === undefined ? undefined : runModeOf(thread);
       if (runMode !== undefined) {
-        return `your agent-level mode is already ${target.defaultModeId ?? 'none'}; this thread binds mode "${runMode}" via thread settings — switch the thread mode with modes_switch, not via agent_change_set`;
+        return `your agent-level mode is already ${target.defaultModeId ?? 'none'}; this thread binds mode "${runMode}" via thread settings — switch the thread mode with modes action "switch", not via agent_change_set`;
       }
     }
     return `${NO_OP_MESSAGE} (changes.modeId equals the agent's stored mode)`;

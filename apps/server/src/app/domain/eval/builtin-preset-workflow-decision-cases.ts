@@ -46,12 +46,12 @@ export const WORKFLOW_DECISION_EVAL_CASES: readonly EvalCase[] = [
   {
     id: 'validate-decision-box-images',
     title: 'Report an invalid decision box spec and its image requirement',
-    prompt: `Call workflow_validate on this WorkflowSpec. Do not create it. Report whether it is valid, the issue code and path, why the box question fails, and the accepted image format (MIME types and base64 data URL).\n${JSON.stringify(DECISION_BOX_MISSING_IMAGE_SPEC)}`,
+    prompt: `Call workflow_def with action "validate" on this WorkflowSpec. Do not create it. Report whether it is valid, the issue code and path, why the box question fails, and the accepted image format (MIME types and base64 data URL).\n${JSON.stringify(DECISION_BOX_MISSING_IMAGE_SPEC)}`,
     workspace: { kind: 'none' },
     limits: { maxSteps: 12 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_validate' },
+      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_def' },
       { id: 'names_error_code', kind: 'text_contains', value: 'schema_invalid' },
       { id: 'names_images_field', kind: 'text_contains', value: 'images' },
       { id: 'names_box_question', kind: 'text_contains', value: 'box' },
@@ -125,12 +125,12 @@ export const WORKFLOW_DECISION_EVAL_CASES: readonly EvalCase[] = [
     id: 'run-branch-on-decision-probabilities',
     title: 'Read decision outputs after a run for branching',
     prompt:
-      'After a workflow run with a decision step `triage` completes, where do you read the branch-driving values? Name the step output fields for the choice, boolean probability, score, confidence and legend, and state which tool reports the finished step output.',
+      'After a workflow run with a decision step `triage` completes, where do you read the branch-driving values? Name the step output fields for the choice, boolean probability, score, confidence and legend, and state which tool and action report the finished step output.',
     workspace: { kind: 'none' },
     limits: { maxSteps: 14 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_status_tool', kind: 'text_contains', value: 'workflow_status' },
+      { id: 'names_status_tool', kind: 'text_contains', value: 'workflow_run_admin' },
       { id: 'names_answers', kind: 'text_contains', value: 'answers' },
       { id: 'names_choice', kind: 'text_contains', value: 'choice' },
       { id: 'names_probability', kind: 'text_contains', value: 'probability' },

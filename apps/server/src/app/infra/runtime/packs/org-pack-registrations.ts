@@ -34,7 +34,6 @@ import {
   managerRegistration,
   mcpRegistration,
   orgAdminRegistration,
-  signalsRegistration,
   skillsRegistration,
   sourcesRegistration,
   workflowsRegistration,
@@ -99,8 +98,6 @@ export function registrationForPack(packName: string, ctx: WireOrgPackContext) {
       return directoryRegistration(ctx);
     case 'org-admin':
       return orgAdminRegistration(ctx);
-    case 'signals':
-      return signalsRegistration(ctx);
     case 'automations':
       return automationsRegistration(ctx);
     case 'manager':

@@ -173,7 +173,8 @@ Failures: `llm_failed`, `llm_timeout`, `llm_invalid_output`, `llm_truncated` (mo
 `llm.call.started`/`llm.call.completed` and every selected-tool call emits
 `llm.tool_call.started`/`llm.tool_call.completed` workflow events (pathKey, nodeId, attempt,
 callIndex, model, status, usage, finishReason, text/reasoning/error, tool input/output/status,
-durationMs); read them through `workflow_events`, from `workflow_status` step/attempt `llmTrace`
+durationMs); read them through `workflow_run_admin` action `"events"`, from action `"status"`
+step/attempt `llmTrace`
 ({ modelCallCount, toolCallCount, llmCalls, toolCalls }), or inspect the step in the run
 timeline UI. Preflight checks the model provider/model/kind (`llm_model_unavailable`,
 `llm_model_not_chat`), counts an llm step as one step (not an `agentCalls`), and marks `costUsd`
@@ -275,7 +276,7 @@ provider-reported cost, with org model pricing as fallback when the provider rep
 Box/image contract violations surface as `schema_invalid`
 on `graph.nodes.<i>.images` (e.g. "requires exactly one image in images"). Validation also checks
 templates in `state`, `images`, every `instructions` and criteria description.
-`workflow_validate` returns `{ valid, issues }` (no preflight `details`), checks only the spec
+`workflow_def` action `validate` returns `{ valid, issues }` (no preflight `details`), checks only the spec
 schema/questions/images, and does not depend on provider/model availability. Box support by the
 model driver and the presence/enabled state/kind of the decision model are checked by preflight
 at `workflow_run` (`decision_box_unsupported`, `decision_model_unavailable`,
@@ -421,7 +422,7 @@ on every successful iteration path); a skipped/failed step without output fails 
 ### `subflow`
 `workflowId` (UUID of a published workflow), optional `versionId` (pins a version; omitted resolves
 the active published version at start), `inputs` (record of templates). Validation
-(`workflow_validate`, create/update/publish/import) checks links against the org: a missing,
+(`workflow_def` action `validate`; create/update/publish/import) checks links against the org: a missing,
 archived or unpublished workflow is `unknown_subflow_workflow`; a missing or unpublished pinned
 `versionId` is `subflow_version_missing` (direct self-reference during update/publish is allowed).
 The same validation resolves published dependency versions (pinned `versionId` or active) and
@@ -441,7 +442,7 @@ required for `question`), `allowAttachments?` (default false), `assignee?` (`act
 `pending|answered|expired|cancelled`), not run-scoped approvals. Inbox/thread card + notification;
 the response is stored and the step continues. Approvals return `{ decision: "approved"|"denied",
 note? }`, forms `{ kind:"form", values }`, questions `{ kind:"question", answer }`; inspect them in
-`workflow_status.humanTasks` (answered/cancelled/expired included). Answer via the UI/human API —
+`workflow_run_admin` action `"status"` `humanTasks` (answered/cancelled/expired included). Answer via the UI/human API —
 workflow tools do not respond to human tasks, and responses require a user session (an agent cannot
 self-approve a human gate by design). The task record carries the optional form `schema` beside
 `payload` (approval/question tasks have no form schema).

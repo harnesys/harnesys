@@ -190,10 +190,10 @@ describe('OrgThreadsPort wake', () => {
     });
   });
 
-  test('rejects unknown threads with a threads_list hint', async () => {
+  test('rejects unknown threads with a threads list hint', async () => {
     const { port } = setup(fakeExecutor({ calls: calls() }));
     await expect(port.wake(SCOPE, 'thread-8', { text: 'hi' })).rejects.toThrow(
-      'thread not found: thread-8 — list threads with threads_list',
+      'thread not found: thread-8 — list threads with threads action "list"',
     );
   });
 
@@ -201,7 +201,7 @@ describe('OrgThreadsPort wake', () => {
     const received = calls();
     const { port } = setup(fakeExecutor({ calls: received }));
     await expect(port.wake(SCOPE, 'thread-3', { text: 'hi' })).rejects.toThrow(
-      'threads_wake is not available in group threads: thread-3 — address the agent in the group chat instead',
+      'threads action "wake" is not available in group threads: thread-3 — address the agent in the group chat instead',
     );
     expect(received.enqueued).toHaveLength(0);
   });
@@ -216,7 +216,7 @@ describe('OrgThreadsPort wake', () => {
   test('degrades when the executor is not wired', async () => {
     const { port } = setup();
     await expect(port.wake(SCOPE, 'thread-2', { text: 'hi' })).rejects.toThrow(
-      'threads_wake is unavailable: executor is not wired',
+      'threads action "wake" is unavailable: executor is not wired',
     );
   });
 });
@@ -265,7 +265,7 @@ describe('OrgThreadsPort queue', () => {
     );
     const bare = setup();
     await expect(bare.port.queue(SCOPE, { threadId: 'thread-2', limit: 10 })).rejects.toThrow(
-      'threads_inbox is unavailable: executor is not wired',
+      'threads action "inbox" is unavailable: executor is not wired',
     );
   });
 });

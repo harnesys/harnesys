@@ -131,7 +131,7 @@ export class OrgThreadsPort implements ThreadsPort {
   private async assertGroupMember(scope: CapabilityScope, threadId: string): Promise<void> {
     const thread = await this.deps.threads.findById(scope.orgId, threadId);
     if (thread === undefined || isHiddenThreadKind(thread.kind)) {
-      throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
+      throw new Error(`thread not found: ${threadId} — list threads with threads action "list"`);
     }
     if (thread.kind !== 'group') {
       throw new Error(
@@ -169,7 +169,9 @@ export class OrgThreadsPort implements ThreadsPort {
   async tail(scope: CapabilityScope, query: ThreadTailQuery): Promise<ManagerThreadTailItem[]> {
     const target = await this.threadInOrg(scope, query.threadId);
     if (this.deps.tail === undefined) {
-      throw new Error('threads_tail is unavailable: thread journal port is not configured');
+      throw new Error(
+        'threads action "tail" is unavailable: thread journal port is not configured',
+      );
     }
     const requested = Math.max(1, Math.min(query.limit, TAIL_LIMIT_MAX));
     return await this.deps.tail.tail(scope.orgId, target, requested);
@@ -182,15 +184,15 @@ export class OrgThreadsPort implements ThreadsPort {
   ): Promise<ThreadWakeResult> {
     const thread = await this.deps.threads.findById(scope.orgId, threadId);
     if (thread === undefined || isHiddenThreadKind(thread.kind)) {
-      throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
+      throw new Error(`thread not found: ${threadId} — list threads with threads action "list"`);
     }
     if (thread.kind === 'group') {
       throw new Error(
-        `threads_wake is not available in group threads: ${threadId} — address the agent in the group chat instead`,
+        `threads action "wake" is not available in group threads: ${threadId} — address the agent in the group chat instead`,
       );
     }
     if (this.deps.executor === undefined) {
-      throw new Error('threads_wake is unavailable: executor is not wired');
+      throw new Error('threads action "wake" is unavailable: executor is not wired');
     }
     const roster = (
       await loadThreadRosters(
@@ -228,7 +230,7 @@ export class OrgThreadsPort implements ThreadsPort {
   async queue(scope: CapabilityScope, query: ThreadQueueQuery): Promise<ThreadQueueItem[]> {
     const target = await this.threadInOrg(scope, query.threadId);
     if (this.deps.executor === undefined) {
-      throw new Error('threads_inbox is unavailable: executor is not wired');
+      throw new Error('threads action "inbox" is unavailable: executor is not wired');
     }
     const roster = (
       await loadThreadRosters(
@@ -259,7 +261,9 @@ export class OrgThreadsPort implements ThreadsPort {
     query: ThreadSearchQuery,
   ): Promise<ThreadSearchResult> {
     if (this.deps.episodic === undefined) {
-      throw new Error('threads_search scope=org is unavailable: episodic port is not configured');
+      throw new Error(
+        'threads action "search" scope=org is unavailable: episodic port is not configured',
+      );
     }
     const limit = clampSearchLimit(query.limit);
     const threadId =

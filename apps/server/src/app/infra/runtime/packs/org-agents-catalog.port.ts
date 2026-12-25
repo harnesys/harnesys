@@ -121,7 +121,7 @@ export class OrgAgentsCatalogPort extends OrgAgentsCatalogBasePort {
     runId: string | null,
     threadId?: string | null,
   ): Promise<AgentChangeSetCatalogResult> {
-    const selfAdmin = this.requireSelfAdmin('modes_switch');
+    const selfAdmin = this.requireSelfAdmin('modes action "switch"');
     return await selfAdmin.changes.requestThreadMode(
       {
         orgId: scope.orgId,

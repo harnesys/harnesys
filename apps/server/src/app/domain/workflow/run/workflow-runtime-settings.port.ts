@@ -12,7 +12,7 @@ export interface WorkflowRuntimeSettings {
 export const DEFAULT_WORKFLOW_RUNTIME_SETTINGS: WorkflowRuntimeSettings = {
   workflowAgentConcurrency: 16,
   workflowsEnabled: true,
-  // Keep workflow_status/step payloads compact by spilling larger step outputs
+  // Keep workflow_run_admin status/step payloads compact by spilling larger step outputs
   // into artifacts (the status response then carries {$artifact: id}).
   artifactThresholdBytes: 64 * 1024,
   artifactRetention: '30d',

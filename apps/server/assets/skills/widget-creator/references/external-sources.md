@@ -39,7 +39,7 @@ This block is a source, not a whole `WidgetDoc`; embed it in `doc.sources`.
 
 - Write `{{vault:name}}` inside a header value and list the same name in `secretRefs`.
 - The server substitutes the vault value before the request and never returns it to the client. A missing entry fails the call closed (`secret_ref_unresolved`); the widget shows an error, not an empty secret.
-- Never put a key, token, cookie or password in `url`, `query`, `body` or `props`. `dashboard_widgets_test` reports the resolved request with the secret redacted.
+- Never put a key, token, cookie or password in `url`, `query`, `body` or `props`. `dashboard_widget` with `action: "test"` reports the resolved request with the secret redacted.
 
 ## Parameters
 
@@ -55,7 +55,7 @@ This block is a source, not a whole `WidgetDoc`; embed it in `doc.sources`.
 - `interval` with `intervalSeconds` 30-3600 is the only polling the platform sanctions, and it applies to `external` sources only.
 - Responses are cached per widget id and substituted values, so a different `{{param:name}}` value is a different cache entry. Only successful responses are cached.
 - The target URL passes the egress guard before the request; a blocked target fails with `egress_blocked` and the item shows an error. The request times out after 10 s and responses are capped at 2 MB.
-- `dashboard_widgets_test` is the cheapest way to check a source: it runs the same resolution, egress check and cache path and returns the payload without saving anything.
+- `dashboard_widget` with `action: "test"` is the cheapest way to check a source: it runs the same resolution, egress check and cache path and returns the payload without saving anything.
 
 ## Binding the payload
 

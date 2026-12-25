@@ -8,7 +8,6 @@ import type {
   OrgAdminPort,
   WorkflowsPackPort,
 } from 'harnesys';
-import { SignalStorePort, SignalWakePort } from 'harnesys';
 import type { OrgDashboardsDeps } from '../../../application/dashboards/dashboard-tools.holder.ts';
 import { memoryAgent } from '../../../application/threads/agent.fakes.ts';
 import { LspPort } from '../../../domain/lsp/lsp.port.ts';
@@ -84,19 +83,6 @@ function fullDeps(): WireOrgPacksDeps {
     manager: {} as OrgManagerDeps,
     skills: {} as OrgSkillsDeps,
     sourcesPack: {} as OrgSourcesDeps,
-    signals: {
-      store: new (class extends SignalStorePort {
-        async recordFire(): Promise<void> {}
-        async isFired(): Promise<boolean> {
-          return false;
-        }
-      })(),
-      wake: new (class extends SignalWakePort {
-        wake(): Promise<number> {
-          return Promise.resolve(0);
-        }
-      })(),
-    },
     mcpManage: {} as McpManagePort,
     automations: {} as AutomationAdminPort,
     lsp: {} as LspPort,

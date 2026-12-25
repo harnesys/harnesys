@@ -59,12 +59,14 @@ describe('automation trigger instance ids', () => {
       `trigger.action:${webhookId}:test`,
     ]);
 
-    await runTool(tools, 'automation_set_enabled', {
+    await runTool(tools, 'automation_lifecycle', {
+      action: 'set_enabled',
       instanceId: webhookId,
       enabled: false,
     });
     expect((await repo.find(ORG, webhookId))?.enabled).toBe(false);
-    await runTool(tools, 'automation_set_enabled', {
+    await runTool(tools, 'automation_lifecycle', {
+      action: 'set_enabled',
       instanceId: bareId(webhookId),
       enabled: true,
     });
@@ -87,7 +89,8 @@ describe('automation trigger instance ids', () => {
       input: { cron: '*/5 * * * *' },
     })) as { action: string };
     expect(cronAction.action).toBe('check_cron');
-    await runTool(tools, 'automation_set_enabled', {
+    await runTool(tools, 'automation_lifecycle', {
+      action: 'set_enabled',
       instanceId: bareId(cronId),
       enabled: false,
     });

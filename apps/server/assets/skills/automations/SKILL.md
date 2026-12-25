@@ -34,7 +34,7 @@ References load with `load_skill` `{ "name": "automations", "file":
 4. `automation_get` — confirm what the host stored (config defaults are filled in).
 5. `automation_script_test` — run the pre-script and its gate without firing.
 6. Fire for real with `automation_action` (`test` on webhook-like kinds) or wait
-   for the natural trigger, then read `automation_script_runs` and the thread.
+   for the natural trigger, then read `automation_logs` (`action: "script_runs"`) and the thread.
 
 For host events (an issue moved, a run failed, a schedule was missed) skip the add-on
 and create a platform subscription — see Event subscriptions below.
@@ -49,7 +49,7 @@ hold exactly one agent, and a group thread must include the agent (`threads_memb
 plus `scripts` with a pre job script; `notify` sends `channel`+`recipient` with no agent run.
 
 The result's `delivery` names thread and agent, `createdThread` reports a thread made by
-`targetKind: "new"`, `readback` gives the `automation_fires`/`threads_tail` calls to verify the
+`targetKind: "new"`, `readback` gives the `automation_logs` (`action: "fires"`)/`threads action "tail"` calls to verify the
 fire, and `warning` appears whenever a fire does not run you in this chat — read them before
 concluding a fire was lost. A foreign target is for work that really belongs there (delegation, a
 shared group thread); say why in the label or instructions instead of targeting another thread by
@@ -65,13 +65,13 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
 `platform:approvals:requested`, …), `<addonId>:*` for events an add-on declared (e.g.
 `harnesys.scheduler:schedules:missed`).
 
-1. `automation_events` — the catalog: every entry carries `name` and `source`
+1. `automation_logs` (`action: "events"`) — the catalog: every entry carries `name` and `source`
    (`"platform"`, or `{ addonId, available }` for add-on events). `title`/`description`
    appear when the declaration carries them — platform entries document a payload worth
    explaining there (e.g. `platform:sources:changed` lists `kind`/`fileKind`/`changedPath`).
    `available: false` means the declaring add-on is disabled: a pattern hitting
    only those events never fires until it is enabled again. List here first — never guess
-   names. Call `automation_events` with `name` to get that entry's `payload` — the JSON
+   names. Call `automation_logs` with `action: "events"` and `name` to get that entry's `payload` — the JSON
    Schema of the event payload — and read it before writing a filter, whose keys are
    dot-paths into it (e.g. `issue.statusKey`, `change`).
 2. `automation_create` with `config` `{ events, filters? }`: `events` is a
@@ -91,13 +91,13 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
    uses `harnesys.notify-webhook` (`{ url }`, unsigned v1: the unguessable URL is the
    protection). A notify fire runs no agent and journals outcome `notified`; scripts are
    rejected on notify targets.
-4. Verify with `automation_fires` — the per-fire journal, kept 7 days:
+4. Verify with `automation_logs` (`action: "fires"`) — the per-fire journal, kept 7 days:
    `{ instanceId, runKey, outcome, reason, runId, firedAt }`. Outcomes: `fired` (an agent
    run started), `queued` (the thread was busy; the wake serializes through the thread
    queue and is delivered later), `notified` (delivered to the channel), `script-only`
    (the script job finished without an agent), `script-running` (a detached script job is
    still running; the entry settles to `fired`/`script-only`/`failed` when it ends — read
-   `automation_script_runs` for the live status), `failed`, `suppressed` with the
+   `automation_logs` (`action: "script_runs"`) for the live status), `failed`, `suppressed` with the
    reason (`limits`, `no_target`, a pre-script verdict).
    The subscription defaults are `limits { perDay: 200, throttleSec: 1 }`; the dedup
    identity comes from the event declaration (fallback: one fire per occurrence), so a
@@ -144,7 +144,7 @@ for the platform `subscription` config (`events`/`filters`).
 
 - `current` — this chat and you; omit `threadId`/`agentId`.
 - `new` — the host creates a dedicated chat thread titled with the label and wakes `agentId` there (defaults to you). This is the agent-side twin of the WebUI form's **New dedicated thread**, so no owner click is needed.
-- `existing` — wakes the `threadId` you pass; `agentId` (defaults to you) must already be a member of that thread. In a group thread you are a member of, `threads_member` with `action: "add"` adds the agent first; `threads_create { kind: "group", agentIds }` makes a new one.
+- `existing` — wakes the `threadId` you pass; `agentId` (defaults to you) must already be a member of that thread. In a group thread you are a member of, `threads_member` with `action: "add"` adds the agent first; `threads_manage action "create" { kind: "group", agentIds }` makes a new one.
 - `notify` — `channel` + `recipient`, a notification with no agent run.
 
 Personal threads (`chat`, `issue`) hold exactly one agent, so a trigger there can only run that agent; a group thread must include the agent (`threads_member` with `action: "add"` when you are a member; the owner still manages people). `modeId` optionally pins an agent mode preset (`modes_list`). The create result carries `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? }`, `readback { fires: { tool, instanceId }, thread?: { tool, threadId } }` and, for `targetKind: "new"`, `createdThread { threadId, agentId, title }` — read them back so you can state exactly what you created and for whom. Thread kinds and membership: `harnesys-system` skill, "Threads and agents".
@@ -153,7 +153,7 @@ Personal threads (`chat`, `issue`) hold exactly one agent, so a trigger there ca
 (`new` creates a fresh dedicated thread; `notify` switches to `channel` + `recipient`
 and drops the agent run; without `targetKind` it patches the fields you send). The
 updated instance is resynced with its add-on, so a scheduler picks up the new target.
-`automation_fires` filters the journal by `instanceId`, `outcome` and `since` (ISO
+`automation_logs` (`action: "fires"`) filters the journal by `instanceId`, `outcome` and `since` (ISO
 timestamp) — use it to debug one failure instead of reading the whole 7-day log.
 
 ## One-shot and archive
@@ -162,17 +162,17 @@ Set `once: true` on any trigger (add-on kind or subscription) when the task is a
 single occurrence: after the first accepted fire the instance archives itself —
 `enabled: false`, `archivedAt` set, the add-on side stopped — and it never fires
 again. Suppressed fires (dedup, limits, disabled, archived) do not consume it.
-`automation_unarchive` restores the row to the enabled/paused state it had before
-archiving; `once` stays true, so set `once: false` with `automation_update` to make
-it recurring again.
+`automation_lifecycle` with `action: "unarchive"` restores the row to the enabled/paused
+state it had before archiving; `once` stays true, so set `once: false` with
+`automation_update` to make it recurring again.
 
-`automation_archive` is the reversible alternative to `automation_delete`: it stops
-the instance, hides it from the live list and keeps config, target, scripts and the
-fire journal for audit. `automation_list { archived: true }` shows the archive.
-`automation_delete` still exists for the permanent step (manually, or from a
-scheduled automation that calls it); it requires `confirm: true` and also works on
-archived rows. Archived instances reject update/enable/action with
-`automation is archived` until restored.
+`automation_lifecycle` with `action: "archive"` is the reversible alternative to
+`action: "delete"`: it stops the instance, hides it from the live list and keeps
+config, target, scripts and the fire journal for audit.
+`automation_list { archived: true }` shows the archive. `action: "delete"` is the
+permanent step (manually, or from a scheduled automation that calls it); it requires
+`confirm: true` and also works on archived rows. Archived instances reject
+update/enable/action with `automation is archived` until restored.
 
 Another thread, another agent, or both is allowed — delegation and shared group
 threads use it. The consequence stays visible: only the target agent is woken, so a
@@ -181,12 +181,12 @@ fire on another thread or for another agent never appears in your conversation.
 return `delivery { threadId, agentId, runsInThisThread, runsThisAgent, warning? }`;
 `warning` appears whenever the fire does not run you in this chat, names the
 destination, and says where to read the outcome. Before reporting that nothing
-arrived, read `automation_fires` (outcome, reason, runId) and `threads_tail` on the
+arrived, read `automation_logs` (`action: "fires"`: outcome, reason, runId) and `threads action "tail"` on the
 target thread. To wake yourself here, use `targetKind: "current"`; `new` creates a
 dedicated thread for another agent (defaults to you), `existing` wakes a thread you
 name. Pick a foreign target only when the work belongs
 there (delegation, a shared group thread) and say why in the label or
-`instructions`; never copy an id from `threads_list` without checking whose it is.
+`instructions`; never copy an id from `threads action "list"` without checking whose it is.
 
 A deleted wake thread does not vanish from the automation: the row stays visible and
 `automation_get`/`automation_list` (plus the WebUI list) mark the target missing
@@ -221,7 +221,7 @@ terminal status. `acknowledged` is set by these tools; `scripts: {}` clears both
   (a pre script is required; the agent runs only when `escalate` matches a failure or its
   gate passes), `never` (a pre script is the whole job, no run and no gate applied). A
   non-`always` pre script is a detached job: the fire returns `script-running` at once,
-  `automation_script_runs` carries the running row, the final status and the output tail,
+  `automation_logs` (`action: "script_runs"`) carries the running row, the final status and the output tail,
   and the fire journal entry settles to `fired`/`script-only`/`failed` when the job ends.
 
 Pre exit codes: `0` fire, `2` block, anything else is a failure handled by
@@ -241,14 +241,18 @@ Operations owned by the add-on are declared as actions: `automation_action` with
 `instanceId`, `action` and optional `input`, validated against the action's
 `inputSchema`. Typical actions: `status`, `test`, `deliveries`, `rotate_url`,
 `rotate_secret`, `check_cron`. When an action is missing the error lists the
-available ids.
+available ids. `automation_action` has a free-form action string (no static enum):
+agents can gate individual action ids with per-action permission keys
+`tool:automation_action:<action>` in `permissions` (the Tools section lists
+explicit keys and lets the owner add an action name).
 
 Verify with evidence: `automation_get` (stored config and target),
-`automation_fires` (per-fire journal: outcome, reason, runId — see Event subscriptions),
-`automation_script_runs` (stage, status, exit code, gate verdict, output tails),
+`automation_logs` (`action: "fires"`: per-fire journal with outcome, reason, runId — see Event subscriptions),
+`automation_logs` (`action: "script_runs"`: stage, status, exit code, gate verdict, output tails),
 `automation_action` returns, and the target thread's own runs. A paused instance
 keeps config, target and scripts and fires nothing; prefer
-`automation_set_enabled` over `automation_delete`, which needs `confirm: true`.
+`automation_lifecycle` `action: "set_enabled"` (or `"archive"`) over
+`action: "delete"`, which needs `confirm: true`.
 
 See `references/actions-and-lifecycle.md` for action semantics, paused instances,
 delivery dedupe and troubleshooting.

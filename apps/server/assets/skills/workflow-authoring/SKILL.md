@@ -1,7 +1,7 @@
 ---
 name: workflow-authoring
 description: Author, validate, publish and operate Harnesys Workflows with the workflow_* tools - WorkflowSpec JSON (nodes, edges, handles, expressions, templates, JSON Schemas), System One decision nodes (triage/confidence-gated judgment), fan-out/loop/parallel/subflow/human-gate patterns, bundled templates, validation errors and run control.
-when_to_use: "Whenever the task asks to create, edit, validate, publish, run, pause/resume/stop/retry or debug a multi-step workflow, to add a decision/triage/judge node, or to choose between a workflow, an issue board and agents. Load before calling workflow_create/workflow_update/workflow_validate/workflow_run or interpreting workflow validation/run errors."
+when_to_use: "Whenever the task asks to create, edit, validate, publish, run, pause/resume/stop/retry or debug a multi-step workflow, to add a decision/triage/judge node, or to choose between a workflow, an issue board and agents. Load before calling workflow_def (actions create/update/validate) or workflow_run, or interpreting workflow validation/run errors."
 ---
 
 # Workflow Authoring
@@ -27,7 +27,7 @@ only when the task needs it:
 | `references/tools.md` | Every `workflow_*` tool: inputs, outputs, lifecycle order, error codes and next actions | Choosing which tool to call or fixing a tool error |
 | `references/patterns.md` | Recipes: fan-out + outputSchema, fan-out/in (S1/S4), parallel worktree-per-item (S3), loop-until (S2/S6), FSM via loop+branch, parallel, subflow, human gate, decision triage/human escalation/judge loop/filter patterns, typed HTTP/tool steps, wait, issueOp/notify, triggers, anti-patterns | Designing a workflow, not just translating a spec |
 | `references/templates.md` | The 11 bundled starter templates, their inputs/outputs/placeholder agent ids and how to instantiate/override them | A starter template fits, or the user asks what templates exist |
-| `references/troubleshooting.md` | Validation issue codes and fixes, runtime error/stop codes, control-state errors, effect/indeterminate semantics | `workflow_validate` or a tool returned issues/errors |
+| `references/troubleshooting.md` | Validation issue codes and fixes, runtime error/stop codes, control-state errors, effect/indeterminate semantics | `workflow_def` action `validate` or a tool returned issues/errors |
 
 ## Quick start
 
@@ -37,39 +37,40 @@ only when the task needs it:
    Inside a workflow, use a `decision` node for cheap calibrated classification/judgment gates,
    an `llm` node for one-shot generation/translation/formatting with optional tools and structured
    output, and an `agent` step when you need a full agent run with instructions, skills or effects.
-2. **Inspect first.** `workflow_list` (existing definitions), `workflow_get { workflowId }`
+2. **Inspect first.** `workflow_def` action `list` (existing definitions), `workflow_def` action `get` with `{ workflowId }`
    (activeVersion/draft/inputSchema; large specs auto-project — use `summary:true` for the node
-   overview or `nodeIds:[...]` to read selected nodes; edit with `workflow_update specPatch`),
-   `workflow_templates_list` (summaries; `detail:true` for specs), `agents_list` (exact agent ids
+   overview or `nodeIds:[...]` to read selected nodes; edit with `workflow_def` action `update` `specPatch`),
+   `workflow_template` action `list` (summaries; `detail:true` for specs), `agents_list` (exact agent ids
    for `agent` nodes). Never invent ids or input names.
 3. **Author the spec.** Follow `references/spec-reference.md`. Give every
    agent/script/transform/http/tool step an `outputSchema` when its result drives control flow or
    later steps. For REST/webhooks and MCP tool calls use typed `http`/`tool` steps (no LLM cost);
    pass secrets only as Vault references. Include a `branch default` edge
    and explicit `error` edges where failures should route to a handler.
-4. **Validate before saving.** `workflow_validate { spec }` returns `{ valid, issues }`; each issue
+4. **Validate before saving.** `workflow_def` action `validate` with `{ spec }` returns `{ valid, issues }`; each issue
    has `path`, `code`, `message`, `severity`, optional `nodeId` and `action`. Fix **every** error and
    warnings such as `branch_no_default` and missing container outcome handles, then validate again.
-5. **Create/update, then publish.** `workflow_create` (new definition, starts as draft) or
-   `workflow_update` (existing definition, edits the draft; use `specPatch` RFC 6902 ops for
-   large specs), then `workflow_publish` to create the immutable active version. A workflow without a published version cannot run
+5. **Create/update, then publish.** `workflow_def` action `create` (new definition, starts as draft) or
+   `workflow_def` action `update` (existing definition, edits the draft; use `specPatch` RFC 6902 ops for
+   large specs), then `workflow_def` action `publish` to create the immutable active version. A workflow without a published version cannot run
    (`version_not_published`).
 6. **Run and observe.** `workflow_run` returns immediately with `{ run }`; it is asynchronous.
-   `workflow_status { runId }` is a one-shot diagnostic snapshot (status, steps, attempts,
-   humanTasks, artifacts, usage, error), **not a wait API**: do not poll it in a loop — repeated
-   calls for an unchanged active run return `poll_loop_denied`. The same applies to
-   `workflow_events` (same runId/fromSeq unchanged returns `poll_loop_denied`). A run started from a thread posts a
-   settle report back into that thread and wakes the calling agent when it finishes; do other work
-   or end your turn, and inspect only when you need progress or to diagnose a failure. `workflow_events { runId,
-   fromSeq? }` reads the durable journal, `workflow_control` handles pause/resume/stop/cancel/
-   soft-stop/retry, and `workflow_step_retry { runId, stepPathKey }` retries one step. Human gates
-   appear in `workflow_status.humanTasks` and are answered from the Inbox/run UI — no workflow tool
-   answers them.
-7. **Reuse/transfer.** `workflow_export { workflowId }` returns a portable document; pass it as
-   `document` to `workflow_import` with optional `agentMapping` (old agentId → new agentId) and
+   `workflow_run_admin { action: "status", runId }` is a one-shot diagnostic snapshot (status, steps,
+   attempts, humanTasks, artifacts, usage, error), **not a wait API**: do not poll it in a loop —
+   repeated calls for an unchanged active run return `poll_loop_denied`. The same applies to
+   `workflow_run_admin { action: "events", runId, fromSeq? }` (same runId/fromSeq unchanged returns
+   `poll_loop_denied`). A run started from a thread posts a settle report back into that thread and
+   wakes the calling agent when it finishes; do other work or end your turn, and inspect only when
+   you need progress or to diagnose a failure. Action `"events"` reads the durable journal, actions
+   `"pause"`/`"resume"`/`"stop"`/`"cancel"`/`"soft-stop"`/`"retry"` steer the run, and
+   action `"step_retry"` with `runId` + `stepPathKey` retries one step. Human gates appear in
+   `workflow_run_admin` action `"status"` `humanTasks` and are answered from the Inbox/run UI — no
+   workflow tool answers them.
+7. **Reuse/transfer.** `workflow_def` action `export` with `{ workflowId }` returns a portable document; pass it as
+   `document` to `workflow_def` action `import` with optional `agentMapping` (old agentId → new agentId) and
    `overwrite`; a new `name` without `slug` derives the slug and rewrites `spec.meta.name` (and
    recomputes `contentHash`) of imported versions, and the response includes `idMapping` (old → new
-   definition/version ids). `workflow_archive`
+   definition/version ids). `workflow_def` action `archive`
    archives/restores a definition; running runs are not stopped and are reported in the response as
    `activeRunIds`.
 
@@ -128,12 +129,12 @@ only when the task needs it:
 
 ## Small-model checklist (follow literally)
 
-1. Prefer a bundled template (`workflow_templates_list` + `workflow_template_instantiate`) or the
+1. Prefer a bundled template (`workflow_template` actions `list` + `instantiate`) or the
    closest skeleton from `references/skeletons.md`; do not write a large spec from scratch.
-2. Keep the graph small and add nodes gradually. After every change call `workflow_validate` and fix
+2. Keep the graph small and add nodes gradually. After every change call `workflow_def` action `validate` and fix
    **all** issues with severity `error` plus warnings such as `branch_no_default` and missing
    container outcome handles.
-3. Pass tool arguments as top-level fields: `workflow_validate { "spec": { ... } }` — never wrap in
+3. Pass tool arguments as top-level fields: `workflow_def` action `validate` with `{ "spec": { ... } }` — never wrap in
    `{"input": ...}` or `{"arguments": ...}`. If the tool input schema rejects the call, read the
    required fields and rewrite the call; never repeat the same call. Identical repeated errors stop
    the run (`loop_exceeded`).
@@ -157,7 +158,7 @@ only when the task needs it:
    agent).
    Effects (`agent`/`script`/`http`/`tool`/`issueOp`/`notify`) are not auto-retried when outcome is
    indeterminate.
-8. After `workflow_publish`, call `workflow_run`. On `confirmation_required`, show the user the plan
+8. After `workflow_def` action `publish`, call `workflow_run`. On `confirmation_required`, show the user the plan
    and wait for explicit confirmation; pass `confirm: true` only after the user confirms.
 9. If validation still fails after 2–3 attempts, simplify the graph (remove containers/branches) to
    the minimal working version and grow it back one node at a time.
@@ -201,7 +202,7 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 - `model?` is `{ "provider": "...", "model": "..." }`; omit it for the org decision model (preflight
   warns `decision_model_default`, cost is `cost_estimate_unknown` — expected for decisions; post-hoc
   cost comes from provider-reported cost or org model pricing fallback — and decision runs need
-  confirmation). `workflow_validate` does not check provider/model/driver (schema/questions/images
+  confirmation). `workflow_def` action `validate` does not check provider/model/driver (schema/questions/images
   only); preflight at `workflow_run` reports `decision_box_unsupported`,
   `decision_model_unavailable` or `decision_model_not_decision` as `validation_error`. Workflow
   tools do not list decision models — inspect the Models page/provider API.
@@ -237,10 +238,11 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   generated text, reasoning, tools or effects. `decision` is a node, never callable from
   `transform`/`branch`/`script`; inside an agent step use the decision pack `decide` tool.
 - **Effects are honest.** Completed steps never rerun and cannot be retried;
-  `workflow_step_retry { restart:true }` only restarts a live/active attempt (running/waiting/queued
-  step of a non-terminal run). After an uncertain failure an effect step (`agent`, `script`,
-  `issueOp`, `notify`) becomes `indeterminate` and is not auto-retried; retry explicitly with
-  `workflow_step_retry` (or `workflow_control action:"retry"`) and an explicit `idempotencyKey`.
+  `workflow_run_admin { action: "step_retry", restart:true }` only restarts a live/active attempt
+  (running/waiting/queued step of a non-terminal run). After an uncertain failure an effect step
+  (`agent`, `script`, `issueOp`, `notify`) becomes `indeterminate` and is not auto-retried; retry
+  explicitly with `workflow_run_admin` action `"step_retry"` (or action `"retry"`) and an explicit
+  `idempotencyKey`.
 - **Human input is a `human` node**, durable on `workflow_human_tasks` — never `ask_user` or
   run-scoped approvals inside an agent step. Agents inside workflow steps cannot call `ask_user`,
   `map`, `wait` or any `workflow_*` tool (`WORKFLOW_STEP_TOOL_POLICY`). Delegation tools stay
@@ -277,20 +279,20 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
 
 | Symptom | Fix |
 |---|---|
-| `workflow_validation_failed` / `valid:false` | Read each issue's `path`, `nodeId` and `action`; fix the spec and run `workflow_validate` again. Full code table: `references/troubleshooting.md`. |
+| `workflow_validation_failed` / `valid:false` | Read each issue's `path`, `nodeId` and `action`; fix the spec and run `workflow_def` action `validate` again. Full code table: `references/troubleshooting.md`. |
 | `branch_no_default` warning | Add an edge from handle `default` of the branch node. |
 | Missing container outcome handle warning | Spec stays valid, but runtime falls back (missing route ends early; foreach item failure without `error` fails run; empty foreach without `empty` falls through). Add the expected `done`/`empty`/`exhausted`/`error` edge. |
 | `step_reference_not_preceding` | Reference only steps that run before on every path; move computation after the container or pass data via container output. |
-| `version_not_published` on run | Call `workflow_publish` first (or pass a published `versionId`). |
-| `workflow_invalid_state` on control | Read `workflow_status` first; only non-terminal runs can pause/resume (`pause` freezes a waiting run and preserves `waitingReason`, `resume` continues it), and a retry needs failed/indeterminate/cancelled work. |
+| `version_not_published` on run | Call `workflow_def` action `publish` first (or pass a published `versionId`). |
+| `workflow_invalid_state` on pause/resume/stop/cancel/soft-stop/retry | Read `workflow_run_admin` action `"status"` first; only non-terminal runs can pause/resume (`pause` freezes a waiting run and preserves `waitingReason`, `resume` continues it), and a retry needs failed/indeterminate/cancelled work. |
 | `workflow_step_not_retryable` | Completed steps cannot be retried; `restart:true` only restarts a live/active attempt of a non-terminal run. Retry only failed/indeterminate/cancelled steps (indeterminate needs an explicit `idempotencyKey`). |
 | `workflow_idempotency_required` | Pass `idempotencyKey` when retrying an indeterminate/effectful step or run. |
 | `confirmation_required` | Show `details` (`steps`, `agentCalls`, `scripts`, `warnings`) to the user, get explicit confirmation, then retry `workflow_run` with `confirm: true`. |
 | `policy_denied` | Report the permission/policy denial (e.g. workflows disabled); `confirm: true` does not override it; do not loop-retry. |
-| `agent_invalid_output` / `schema_repair_exhausted` | Tighten the node `outputSchema` / prompt ("Return ONLY JSON…"), then `workflow_step_retry` with the same output contract. |
+| `agent_invalid_output` / `schema_repair_exhausted` | Tighten the node `outputSchema` / prompt ("Return ONLY JSON…"), then `workflow_run_admin` action `"step_retry"` with the same output contract. |
 | `decision_failed` / `decision_timeout` | Decision model declined, errored or exceeded `timeoutMs`; check question criteria/state, add retry/error-edge, or route low confidence to a `human` step. |
-| `schema_invalid` on decision `images` | A `box` question requires exactly one image data URL (PNG/JPEG) or template in `images`; fix the node and re-run `workflow_validate`. |
+| `schema_invalid` on decision `images` | A `box` question requires exactly one image data URL (PNG/JPEG) or template in `images`; fix the node and re-run `workflow_def` action `validate`. |
 | `limit_max_agent_calls` / `limit_max_items` | Reduce fan-out `maxItems`, loop `maxIterations`, or batch the input; limits are named in the error. |
-| `must have required property 'spec'` / `received keys: input` | Pass `spec` as a top-level field: `workflow_validate { "spec": { ... } }`; do not wrap arguments in `{"input": ...}` or `{"arguments": ...}`. |
+| `must have required property 'spec'` / `received keys: input` | Pass `spec` as a top-level field: `workflow_def` action `validate` with `{ "spec": { ... } }`; do not wrap arguments in `{"input": ...}` or `{"arguments": ...}`. |
 | `loop_exceeded` | Do not repeat the same call or identical error; change the call shape or stop and report the blocker. |
 | `vault_secret_missing` | Add the missing key to the org Vault, or fix the `secret:NAME`/`${secret:NAME}`/`var:NAME`/`${var:NAME}` reference in `script.env`, `http/auth/headers/query/body` or `tool.input`. |

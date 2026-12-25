@@ -47,7 +47,7 @@ System presets ship as folders under `apps/server/assets/presets/agents/` (for e
 - `POST /api/orgs/:orgId/agents/from-preset` (`CreateAgentFromPresetBody`: `presetId`, optional `name`, `parentId`) imports the full preset tree: creates the root and subagents, installs packaged custom skills, remaps sources/profiles/units/workspaces by name, and remaps hooks. Missing non-bundled dependencies are reported as warnings.
 - The request carries no model id. Missing `model` fields on graph nodes are seeded from the project/org default model; creation fails with an actionable error when no default is configured.
 - `parentId` makes the root a delegate (`level: delegate`); without it the agent is top-level.
-- The `agents_create` tool does not accept a `presetId`.
+- The `agents_create` tool (both `action` values) does not accept a `presetId`.
 
 ## Authoring notes
 

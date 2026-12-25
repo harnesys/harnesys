@@ -18,9 +18,11 @@ export function packError(input: {
 
 const ISSUE_ACTIONS: Record<string, string> = {
   schema_invalid:
-    'Fix the spec fields listed by path against WorkflowSpec schemaVersion 1, then call workflow_validate again.',
-  duplicate_node_id: 'Use unique node ids within the graph and re-run workflow_validate.',
-  duplicate_edge_id: 'Use unique edge ids within the graph and re-run workflow_validate.',
+    'Fix the spec fields listed by path against WorkflowSpec schemaVersion 1, then call workflow_def action "validate" again.',
+  duplicate_node_id:
+    'Use unique node ids within the graph and re-run workflow_def action "validate".',
+  duplicate_edge_id:
+    'Use unique edge ids within the graph and re-run workflow_def action "validate".',
   duplicate_branch_case: 'Give each branch case a unique id within the branch node.',
   duplicate_parallel_branch: 'Give each parallel branch a unique id within the parallel node.',
   start_count: 'Keep exactly one node with type "start" in every graph and container body.',
@@ -95,7 +97,7 @@ const ISSUE_ACTIONS: Record<string, string> = {
   limit_graph_nesting: 'Reduce container nesting to 16 levels or less.',
   subflow_depth_exceeded: 'Reduce nested subflow depth to 8 or fewer.',
   unknown_subflow_workflow:
-    'Use the workflowId of an existing workflow from workflow_list (publish it first).',
+    'Use the workflowId of an existing workflow from workflow_def action "list" (publish it first).',
   subflow_version_missing:
     "Publish the pinned version or omit versionId to use the workflow's active published version.",
   subflow_cycle:
@@ -122,7 +124,7 @@ function actionForIssue(issue: Pick<WorkflowValidationIssue, 'code' | 'severity'
   if (issue.severity === 'warning') {
     return 'Review this warning; add the missing edge/handler or confirm the behavior is intended.';
   }
-  return 'Fix the issue at the listed path/nodeId, then call workflow_validate again.';
+  return 'Fix the issue at the listed path/nodeId, then call workflow_def action "validate" again.';
 }
 
 export function withIssueActions(

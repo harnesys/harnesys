@@ -6,7 +6,6 @@ import {
   mcpCapability,
   orgAdminCapability,
   registerPack,
-  signalsCapability,
   skillsCapability,
   sourcesCapability,
   workflowsCapability,
@@ -36,17 +35,6 @@ export function orgAdminRegistration(ctx: WireOrgPackContext) {
   }
   return registerPack(orgAdminCapability, {
     ports: { admin },
-    resolveScope: ctx.liveScope,
-  });
-}
-
-export function signalsRegistration(ctx: WireOrgPackContext) {
-  const tools = ctx.deps.signals;
-  if (!tools) {
-    return undefined;
-  }
-  return registerPack(signalsCapability, {
-    ports: { signals: tools.store, wake: tools.wake },
     resolveScope: ctx.liveScope,
   });
 }

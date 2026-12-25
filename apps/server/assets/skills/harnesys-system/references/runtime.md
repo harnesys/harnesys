@@ -53,12 +53,12 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 - `policy: "ask"`: on exhaustion the run parks with a budget interrupt and asks the owner to continue, extend or close.
 - `policy: "error"`: on exhaustion the run fails. This is forced for sandboxed runs: `map` workers and spawned delegates.
 - `map` workers inherit the parent budget with the policy forced to `error` (or `{ maxSteps: 50, policy: "error" }` when the parent has none). A worker is a text-only model call: one item plus the shared instruction, no thread history, no tools; a tool call fails that item.
-- `agents_spawn` children always run in background: the parent ends its turn after the spawn (or continues independent work), and a settling child's report enters the parent thread as a steering message, waking a new parent run; the parent never calls `wait`, sleeps or polls for it. Full output via `agents_status` (`spawnId`, `output: true`). Each spawn call must carry its own `budget` with `maxSteps` only (token/deadline caps are user settings on the child definition); nothing is inherited from the parent and nothing is split between siblings. A child can never exceed its parent's gates. A delegate inherits the parent's effective shared sources and levels; `sourceIds`/`sourceLevels` can only narrow them, and `workspace` changes the child run root within the parent's readable access (container parents: inside mounted primary/thread only).
+- `agents_spawn` children always run in background: the parent ends its turn after the spawn (or continues independent work), and a settling child's report enters the parent thread as a steering message, waking a new parent run; the parent never calls `wait`, sleeps or polls for it. Full output via `agents_run` action `status` (`spawnId`, `output: true`). Each spawn call must carry its own `budget` with `maxSteps` only (token/deadline caps are user settings on the child definition); nothing is inherited from the parent and nothing is split between siblings. A child can never exceed its parent's gates. A delegate inherits the parent's effective shared sources and levels; `sourceIds`/`sourceLevels` can only narrow them, and `workspace` changes the child run root within the parent's readable access (container parents: inside mounted primary/thread only).
 - Custom graphs with cycles require `maxSteps` or `deadlineMs`, otherwise validation fails with `graph has cycle but no budget.maxSteps/deadlineMs`.
 
 ## Fleet placement
 
-A run does not have to execute on the server's own machine. An execution profile — picked by thread, then the board rule that dispatched the issue, then the agent's `executionProfileId`, then the org default — selects one of its pooled hosts, optionally with container isolation. What you notice as the agent: the **host name in the Runtime section is the machine the loop actually ran on** and the environment says Host or Container for it; and placed/fleet runs lose parts of the surface — `agents_spawn` errors there (`spawn_unavailable_placed`: background delegation needs thread-run report wiring, so do the work inline or ask for a thread run), a child spawned from a placed/fleet run never gets host run-context tools (e.g. `threads_history`), and there `load_tools` is always present even without `core`; `load_skill`/`skills_list` are present whenever skills are enabled. There is no tool to list hosts or profiles: you cannot enumerate the fleet; the owner manages placement in the WebUI (Infrastructure → Execution profiles), and `agents_update` only patches `executionProfileId` by id.
+A run does not have to execute on the server's own machine. An execution profile — picked by thread, then the board rule that dispatched the issue, then the agent's `executionProfileId`, then the org default — selects one of its pooled hosts, optionally with container isolation. What you notice as the agent: the **host name in the Runtime section is the machine the loop actually ran on** and the environment says Host or Container for it; and placed/fleet runs lose parts of the surface — `agents_spawn` errors there (`spawn_unavailable_placed`: background delegation needs thread-run report wiring, so do the work inline or ask for a thread run), a child spawned from a placed/fleet run never gets host run-context tools (e.g. `threads_history`), and there `load_tools` is always present even without `core`; `load_skill`/`skills_list` are present whenever skills are enabled. There is no tool to list hosts or profiles: you cannot enumerate the fleet; the owner manages placement in the WebUI (Infrastructure → Execution profiles), and `agents_manage` (action `update`) only patches `executionProfileId` by id.
 
 ## Waiting and signals
 
@@ -90,8 +90,7 @@ for runs that already park; new work uses timers or subscriptions only.
   run is itself dispatched to cannot be awaited — the tool refuses with a finish-the-turn
   message, because that execution settles only when this run ends. Replacement: a
   subscription on `platform:issues:execution-settled` with `filters: '{"issueId": "<issueId>"}'`.
-- `wait({ signal: 'deploy:done' })` — **deprecated legacy**: any free-form key (`'<kind>:<id>'`) works with the
-  signals tools: the finishing agent calls `signal_fire({ key })`. Replacement: an event
+- `wait({ signal: 'deploy:done' })` — **deprecated legacy**: free-form keys no longer have a firing tool; use an event
   subscription (or add-on trigger) for the event that actually signals completion.
 - `timeoutMs` bounds every legacy signal wait (default 30 min, max 7 d); on expiry the run resumes
   with the tool result `{ resumed: true, timedOut: true, cause: 'timer' }` — the loop continues,
@@ -102,7 +101,7 @@ for runs that already park; new work uses timers or subscriptions only.
 - Legacy unknown keys are not an error: they simply wait for the timeout. Latency after a wake is
   at most one reconcile tick; `issue:` signals also wake instantly via the settle event.
 
-## Waking other threads (`threads_wake`, `threads_inbox`)
+## Waking other threads (`threads_wake`, `threads action "inbox"`)
 
 `threads_wake { threadId, text (1..8000), dedupKey? }` (a threads tool) puts a message into
 another thread's agent inbox — the same queue trigger fires use. It never interrupts a tool
@@ -120,7 +119,7 @@ call or model step in progress. Delivery states by target thread state:
   date in the key (`daily-2026-12-01`), otherwise later days coalesce into the first.
 
 Group threads are rejected: there you address the agent in the group chat.
-`threads_inbox { threadId?, limit ≤100 }` lists the undelivered items of a thread in FIFO
+`threads action "inbox" { threadId?, limit ≤100 }` lists the undelivered items of a thread in FIFO
 order (default: this chat); `{itemId, text, origin, targetRunId, clientEventId, queuedAt}`: items with a
 `targetRunId` steer that run at its next safe point, the rest are delivered as new input
 when the thread drains; delivered items disappear from the list.
@@ -159,16 +158,16 @@ an undeclared emit is dropped with a server warning, and events of a disabled ad
 listed as unavailable and never fire a subscription until it is enabled again.
 
 Agents consume it through the `automation_*` tools without any add-on:
-`automation_events` lists the catalog (`{ name, source }` plus `title`/`description`
+`automation_logs` (`action: "events"`) lists the catalog (`{ name, source }` plus `title`/`description`
 when declared, platform or add-on),
 `automation_create` without `addonId`/`kind` creates a platform `subscription` (config
 `{ events: comma-separated glob patterns, filters? }`, target = thread wake or notify
-channel), and `automation_fires` reads the per-fire journal (7 days):
+channel), and `automation_logs` (`action: "fires"`) reads the per-fire journal (7 days):
 `{ instanceId, runKey, outcome, reason, runId, firedAt }` with outcomes
 `fired`/`queued`/`notified`/`script-only`/`script-running`/`failed`/`suppressed`. A
 subscription to a busy thread journals `queued` and serializes through the thread queue
 above; `script-running` means a detached script job was accepted and is still running
-(read `automation_script_runs`); it settles to `fired`/`script-only`/`failed`. Full
+(read `automation_logs` with `action: "script_runs"`); it settles to `fired`/`script-only`/`failed`. Full
 recipe: the `automations` skill.
 
 ## Sandboxed children
@@ -176,8 +175,8 @@ recipe: the `automations` skill.
 A spawned delegate is a one-shot worker with no interactive user. In one list:
 
 - **Can**: call the tools in its own `tools` allowlist, load its granted `skills`, use its own `mcpServers`, read and write inside the run root according to its gate map, and return a final text report. It inherits the parent's effective shared sources and levels; `sourceIds`/`sourceLevels` may only narrow them, and `workspace` changes the run root within the parent's readable access.
-- **Cannot**: `ask_user` directly or start its own interactive approval; a permission `ask` pauses the child and posts an approval card in the owning thread (approve resumes it, deny makes the call skip; no live owner run settles it with `delegated_ask`); `wait`, `map` and other interactive tools; shared-state writes (`plan` actions `save`/`item_update`/`delete`, `pin` actions `set`/`remove`); the entire `agents` pack/group (nesting ban) — `agents_*`, `modes_*`, `mode_presets_*`, `tools_catalog` and `agent_change_*`, including `control:spawn` and `control:interrupt`; and file reads outside the run root without a pre-existing allow rule (a path ask goes through the owning thread; edits outside allowed roots are denied outright). `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
-- A child's final message arrives in the parent thread as a settle report on the next parent run; it cannot ask questions back. The report carries `error`, `blocked`, `caps`, `effects`, `toolUse`, `budget` (`kind`, `limit`, `used`, whether a closing report was composed), `usage` (`steps`, `tokens`) and the closing report when present — read them, not only `output`. `agents_status` additionally returns `quota`.
+- **Cannot**: `ask_user` directly or start its own interactive approval; a permission `ask` pauses the child and posts an approval card in the owning thread (approve resumes it, deny makes the call skip; no live owner run settles it with `delegated_ask`); `wait`, `map` and other interactive tools; shared-state writes (`plan` actions `save`/`item_update`/`delete`, `pin` actions `set`/`remove`); the entire `agents` pack/group (nesting ban) — `agents_*`, `modes`, `modes_list`, `mode_presets`, `tools_catalog` and `agent_change_*`, including `control:spawn` and `control:interrupt`; and file reads outside the run root without a pre-existing allow rule (a path ask goes through the owning thread; edits outside allowed roots are denied outright). `agents_handoff` is not a sandboxed child — it hands the thread to another top-level agent with its own grants, and is forbidden inside a sandboxed run.
+- A child's final message arrives in the parent thread as a settle report on the next parent run; it cannot ask questions back. The report carries `error`, `blocked`, `caps`, `effects`, `toolUse`, `budget` (`kind`, `limit`, `used`, whether a closing report was composed), `usage` (`steps`, `tokens`) and the closing report when present — read them, not only `output`. `agents_run` action `status` additionally returns `quota`.
 
 ## Errors you will see
 
@@ -188,7 +187,7 @@ Every API error follows one contract: `{ statusCode, errorCode, message, path, t
 Five causes, in rough order of frequency:
 
 1. The tool is not available in this run. `runtime-unavailable` means the host/fleet does not provide it or the sandbox removed it; `permission-denied` means the policy denies it for this run; `deferred` means call `load_tools` with the exact name first. Deliver the partial result and state the exact blocker for runtime-unavailable/permission-denied, or load a deferred tool; sandbox-hidden tools are the parent's to run. A tool that is simply not granted is an owner decision (it is not in your Tools section and `tools_catalog` does not list it) — name the gap and ask the owner if the task truly needs it. These are boundaries, not bugs: do not retry the same call or substitute another tool.
-2. The operation gate is `deny` in the effective permission map (agent definition, mode preset, or per-call grant).
+2. The operation gate is `deny` in the effective permission map (agent definition, mode preset, or per-call grant). For a tool with a flat `action` parameter (static `action.enum` or a dynamic free-form action like `automation_action`), an explicit per-action `deny` (`tool:<toolName>:<action>`) lands as `permission denied: tool:<toolName>:<action>` and emits `PermissionDenied`; `ask` uses the action key as the approval operation label. An explicit per-action `allow` skips the permission ask for that action but never lifts a hard operation/mode deny, sandbox limit or file/shell rule.
 3. The gate is `ask` and the run is a sandboxed subagent — the answer is `denied in subagent context`, since there is no interactive user. (`map` workers are text-only and cannot call tools at all.)
 4. The gate is `ask`, the owner declined, or a `PermissionRequest` hook blocked it.
 5. The tool writes shared state (`plan` actions `save`/`item_update`/`delete`, `pin` actions `set`/`remove`) from a child, which is always refused.

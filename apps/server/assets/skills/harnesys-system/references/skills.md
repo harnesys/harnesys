@@ -42,7 +42,7 @@ System seeding compares the installed directory hash with the bundled one and **
 
 | Skill | Use |
 |---|---|
-| `agent-creator` | Graphs, tool grants, budgets, HITL and agent-authoring traps before `agents_create`. |
+| `agent-creator` | Graphs, tool grants, budgets, HITL and agent-authoring traps before `agents_create` (action `agent` or `subagent`). |
 | `workspace-ops` | Workspace-level operations: agent catalog, tool grants, skills, memory, delegation. |
 | `issue-ops` | Board dispatch cycle, rules, issue workflow recipes. |
 | `board-playbook` | Board statuses, rule triggers/conditions/actions, flow edges, verdicts, escalations, run cap and verification checklist. |

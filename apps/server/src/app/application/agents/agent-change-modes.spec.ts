@@ -81,4 +81,17 @@ describe('validateModes', () => {
     );
     expect(toolPacks.calls).toEqual([['ghost']]);
   });
+
+  test('keeps explicit runtime errors for invalid mode identity, exposure and gates', async () => {
+    const toolPacks = new FakeToolPacks();
+    await expect(validateModes(toolPacks, target(), [mode({ id: 'Bad Id' })])).rejects.toThrow(
+      'lowercase letters, digits, dash or underscore',
+    );
+    await expect(
+      validateModes(toolPacks, target(), [mode({ exposure: { read_file: 'bogus' as never } })]),
+    ).rejects.toThrow('must be direct or deferred');
+    await expect(
+      validateModes(toolPacks, target(), [mode({ permissions: { 'fs.write': 'maybe' as never } })]),
+    ).rejects.toThrow('must be allow, ask or deny');
+  });
 });

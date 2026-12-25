@@ -156,7 +156,6 @@ export function optionalInputs(deps: OrgRuntimeDeps): Partial<WireOrgPacksDeps> 
     ...(deps.evalLab ? { evalLab: deps.evalLab } : {}),
     ...(deps.skills ? { skills: deps.skills } : {}),
     ...(deps.lsp ? { lsp: deps.lsp } : {}),
-    ...(deps.signals ? { signals: deps.signals } : {}),
     ...(deps.executor ? { executor: deps.executor } : {}),
   };
 }

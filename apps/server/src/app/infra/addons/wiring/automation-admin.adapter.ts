@@ -52,7 +52,7 @@ function assertLive(row: TriggerInstanceRow): void {
     throw new AddonException(
       'invalid_params',
       409,
-      `automation is archived: ${row.id}; restore it first (automation_unarchive)`,
+      `automation is archived: ${row.id}; restore it first (automation_lifecycle action "unarchive")`,
     );
   }
 }

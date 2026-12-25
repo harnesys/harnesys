@@ -1,9 +1,9 @@
 # Bundled workflow templates
 
 Bundled templates are JSON assets in `apps/server/assets/workflows/<slug>.json`, each
-`{ name?, description?, tags?, spec }`. `workflow_templates_list` returns them with
-`source: "bundled"` and id `bundled:<slug>`; `workflow_template_instantiate` copies one (by that
-exact id) into a draft definition.
+`{ name?, description?, tags?, spec }`. `workflow_template` action `list` returns them with
+`source: "bundled"` and id `bundled:<slug>`; action `instantiate` copies one (by that exact id)
+into a draft definition.
 
 **Placeholder agent ids.** Templates ship with deterministic placeholder UUIDs so every spec is
 contract-valid without org-specific ids. Map them to real agents from `agents_list` with
@@ -24,17 +24,18 @@ Instantiate with a real mapping:
 
 ```json
 {
+  "action": "instantiate",
   "templateId": "bundled:audit-and-verify",
   "name": "Audit src for null bugs",
-  "specOverride": { "...": "copy of the template spec from workflow_templates_list {detail:true} with agentIds replaced" }
+  "specOverride": { "...": "copy of the template spec from workflow_template {action:\"list\",detail:true} with agentIds replaced" }
 }
 ```
 
-You can read the exact spec with `workflow_templates_list { detail: true }` (lists return summary
-rows without spec by default) and pass a modified copy as `specOverride` (validate it with
-`workflow_validate` first); for a template without placeholder agents you can omit `specOverride`
-and instantiate by `templateId` alone. `workflow_template_instantiate` creates a **draft**; call
-`workflow_validate` then `workflow_publish` before `workflow_run`.
+You can read the exact spec with `workflow_template { action: "list", detail: true }` (lists
+return summary rows without spec by default) and pass a modified copy as `specOverride` (validate
+it with `workflow_def` action `validate` first); for a template without placeholder agents you can omit
+`specOverride` and instantiate by `templateId` alone. `workflow_template` action `instantiate`
+creates a **draft**; call `workflow_def` action `validate` then `workflow_def` action `publish` before `workflow_run`.
 
 ## Bundled templates
 

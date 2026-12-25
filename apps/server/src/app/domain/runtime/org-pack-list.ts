@@ -21,7 +21,6 @@ const ORG_PACK_NAMES: readonly string[] = [
   'knowledge-memory',
   'skills',
   'sources',
-  'signals',
   'workflows',
 ];
 
@@ -48,7 +47,6 @@ const HOST_WIRED_PACKS: ReadonlySet<string> = new Set([
   'knowledge-memory',
   'skills',
   'sources',
-  'signals',
   'workflows',
 ]);
 

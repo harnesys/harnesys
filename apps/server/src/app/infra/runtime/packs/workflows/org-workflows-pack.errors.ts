@@ -22,8 +22,8 @@ function entityNotFoundError(
     code: hasRunId ? 'workflow_run_not_found' : 'workflow_not_found',
     message: error.message,
     action: hasRunId
-      ? 'Use the runId returned by workflow_run; read workflow_status to confirm the run id.'
-      : 'Call workflow_list for the exact workflow ids.',
+      ? 'Use the runId returned by workflow_run; read workflow_run_admin action "status" to confirm the run id.'
+      : 'Call workflow_def action "list" for the exact workflow ids.',
     details,
   });
 }
@@ -52,7 +52,8 @@ function genericDomainError(
     return packError({
       code: 'workflow_conflict',
       message: error.message,
-      action: 'Re-read workflow_get or workflow_status, then retry.',
+      action:
+        'Re-read workflow_def action "get" or workflow_run_admin action "status", then retry.',
       details,
     });
   }

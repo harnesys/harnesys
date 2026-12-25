@@ -26,26 +26,12 @@ import { FakeLayout } from './work-executor.fixtures.ts';
 const ORG = 'org-1';
 const NOW = '2026-01-01T00:00:00.000Z';
 const TOOLS = [
-  'org_actor_primary_unit_set',
   'org_agent_owner_set',
   'org_board_unit_set',
-  'org_escalation_events',
-  'org_escalation_policy_create',
-  'org_escalation_policy_delete',
-  'org_escalation_policy_list',
-  'org_escalation_policy_preview',
-  'org_escalation_policy_update',
-  'org_member_list',
-  'org_member_remove',
-  'org_member_update',
+  'org_escalation_policy',
+  'org_member',
   'org_team_bootstrap',
-  'org_unit_chain',
-  'org_unit_create',
-  'org_unit_delete',
-  'org_unit_member_add',
-  'org_unit_member_remove',
-  'org_unit_member_update',
-  'org_unit_update',
+  'org_unit',
 ];
 
 function unexpected(): never {
@@ -178,7 +164,7 @@ describe('placed runtime org-admin safety', () => {
     expect(resolution.fatal).toContain('pack "org-admin" is not registered by the host');
   });
 
-  test('the host runtime registers org-admin and grants all 20 tools', () => {
+  test('the host runtime registers org-admin and grants all org-admin tools', () => {
     const host = hostDeps(depsOf());
     expect(registrationsOf(host).map((entry) => entry.pack.name)).toContain('org-admin');
     const resolution = resolutionFor(host, { core: true, 'org-admin': true });

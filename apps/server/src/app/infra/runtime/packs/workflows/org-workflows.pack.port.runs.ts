@@ -87,7 +87,7 @@ export async function listRunEventsOperation(
         code: 'workflow_run_not_found',
         message: `workflow run not found: ${runId}`,
         action:
-          'Use the runId returned by workflow_run; read workflow_status to confirm the run id.',
+          'Use the runId returned by workflow_run; read workflow_run_admin action "status" to confirm the run id.',
         details: { runId },
       });
     }

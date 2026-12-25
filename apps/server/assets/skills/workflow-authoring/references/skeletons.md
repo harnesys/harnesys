@@ -1,9 +1,9 @@
 # Copy-paste WorkflowSpec skeletons
 
 Copy the closest skeleton below, replace ids/inputs/prompts/agentIds, then validate with
-`workflow_validate { "spec": { ... } }` before `workflow_create`/`workflow_update` and
-`workflow_publish`. For standard scenarios prefer bundled templates (`workflow_templates_list` +
-`workflow_template_instantiate` with `specOverride`) instead of writing a large spec from scratch.
+`workflow_def` action `validate` with `{ "spec": { ... } }` before action `create`/`update` and
+`workflow_def` action `publish`. For standard scenarios prefer bundled templates (`workflow_template` actions
+`list` + `instantiate` with `specOverride`) instead of writing a large spec from scratch.
 
 Every JSON block is a complete, valid `WorkflowSpec` (`schemaVersion: 1`) that passes CORE
 validation. Agent placeholder ids `11111111-1111-4111-8111-111111111101` must be replaced with a

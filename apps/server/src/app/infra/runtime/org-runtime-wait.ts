@@ -17,7 +17,6 @@ export function createOrgWaitTicker(
     kick,
     isAwaitSettled: createAwaitSignalCheck(deps.orgId, {
       issueExecutions: deps.issueExecutions,
-      signals: deps.signals?.store,
     }),
     countWaitingTimers: () => countWaitingRuns(session, deps.orgId),
     releaseGate: () => deps.waitGate?.release(deps.orgId),

@@ -233,7 +233,7 @@ targeted at this thread wakes a new run on settlement (see the `automations` ski
 already finished; check `fireTrail` or the executor thread to distinguish that from
 "never dispatched".
 
-Free-form signals are deprecated too: instead of agreeing on a key, parking with
-`wait({ signal: key })` and calling `signal_fire({ key })`, subscribe to the event that
-actually signals completion (an add-on trigger, a webhook trigger, or a platform event
-subscription) and end the turn — the fire wakes a new run.
+Free-form signals are deprecated too: instead of agreeing on a key and parking with
+`wait({ signal: key })`, subscribe to the event that actually signals completion (an
+add-on trigger, a webhook trigger, or a platform event subscription) and end the turn —
+the fire wakes a new run.

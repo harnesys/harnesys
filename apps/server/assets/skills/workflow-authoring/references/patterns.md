@@ -1,7 +1,7 @@
 # Workflow patterns and anti-patterns
 
 Bundled starter specs live in `apps/server/assets/workflows/*.json` (see `templates.md`); copy
-their shapes instead of inventing new ones. Every example below must still pass `workflow_validate`.
+their shapes instead of inventing new ones. Every example below must still pass `workflow_def` action `validate`.
 
 ## 1. Fan-out + structured schema + verification (S1)
 
@@ -154,7 +154,7 @@ Omit `model` to use the org default decision model (preflight warns `decision_mo
 validated by its `inputs`/`outputs` schemas. Pin `versionId` when reproducibility matters; omitted
 resolves the active published version at start. Depth limit is 8; cancel cascades to child runs.
 Subflows are not in the bundled templates (they need a real target workflow id) — add one only
-after `workflow_list` confirms the published id.
+after `workflow_def` action `list` confirms the published id.
 
 ## 11. Typed REST/webhook and direct tool steps (no LLM)
 
@@ -190,7 +190,7 @@ create an automation with `automation_create` (or `automation_update`) and `targ
 `{{text}}`, `{{fields}}`, `{{runKey}}`). Platform events emitted by workflow runs:
 `platform:workflows:run-started`, `platform:workflows:run-settled`,
 `platform:workflows:human-requested`, `platform:workflows:human-responded` (read schemas with
-`automation_events { name }`). `wait` event nodes listen to the same org-wide bus: a wait on
+`automation_logs` with `action: "events"` and `name`). `wait` event nodes listen to the same org-wide bus: a wait on
 `platform:workflows:run-settled` (or another platform event) without `filter` catches the first
 matching event in the org, including child or unrelated runs; set `filter` for a specific
 workflow/run (e.g. `{ "workflowId": "<uuid>" }`, `{ "parentRunId": "<uuid>" }`, or
@@ -227,9 +227,9 @@ skill for kind-specific config fields.
   permission gates; exported documents are portable and must stay secret-free. Never inline secret
   literals — specs with literal secrets fail validation.
 - **Relying on auto-retry for effects.** `agent`/`script`/`http`/`tool`/`issueOp`/`notify` steps can
-  end `indeterminate`; `workflow_step_retry`/`workflow_control retry` require an explicit
-  idempotency key for those. Design effect steps to be idempotent (unique client keys, `issueOp`
-  createMany, idempotent scripts/webhooks).
+  end `indeterminate`; `workflow_run_admin` action `"step_retry"` or action `"retry"` require an
+  explicit idempotency key for those. Design effect steps to be
+  idempotent (unique client keys, `issueOp` createMany, idempotent scripts/webhooks).
 - **Calling `workflow_*` inside an agent step.** The workflow step tool policy removes the
   `workflows` pack and interactive tools; agents cannot create/run/control workflows or call
   `ask_user`/`map`/`wait`. Delegation tools stay available when the agent has them; narrow them via

@@ -76,7 +76,7 @@ export class OrgAdminPackPort implements OrgAdminPort {
 
   async unitDelete(scope: CapabilityScope, input: OrgUnitDeleteInput): Promise<void> {
     await this.assertActingAgent(scope);
-    this.requireConfirm(input.confirm, 'org_unit_delete');
+    this.requireConfirm(input.confirm, 'org_unit action "delete"');
     await this.useCases.departments.delete.execute({
       orgId: scope.orgId,
       departmentId: input.departmentId,
@@ -170,14 +170,14 @@ export class OrgAdminPackPort implements OrgAdminPort {
     const hasCapabilities = input.capabilities !== undefined;
     if (hasRole === hasCapabilities) {
       throw new ValidationException(
-        'org_member_update takes exactly one of role or capabilities; role applies a preset, capabilities replaces the full set',
+        'org_member action "update" takes exactly one of role or capabilities; role applies a preset, capabilities replaces the full set',
       );
     }
     const capabilities =
       input.role === undefined ? (input.capabilities ?? []) : [...ROLE_PRESETS[input.role]];
     if (!areKnownCapabilities(capabilities)) {
       throw new ValidationException(
-        'capabilities must be a non-empty array of known capability names; read org_member_list for the current set',
+        'capabilities must be a non-empty array of known capability names; read org_member action "list" for the current set',
       );
     }
     const record = await this.useCases.people.update.execute({
@@ -196,7 +196,7 @@ export class OrgAdminPackPort implements OrgAdminPort {
 
   async memberRemove(scope: CapabilityScope, input: OrgMemberRemoveInput): Promise<void> {
     await this.assertActingAgent(scope);
-    this.requireConfirm(input.confirm, 'org_member_remove');
+    this.requireConfirm(input.confirm, 'org_member action "remove"');
     await this.useCases.people.remove.execute({
       orgId: scope.orgId,
       userId: input.userId,
@@ -263,7 +263,7 @@ export class OrgAdminPackPort implements OrgAdminPort {
     input: OrgEscalationPolicyDeleteInput,
   ): Promise<void> {
     await this.assertActingAgent(scope);
-    this.requireConfirm(input.confirm, 'org_escalation_policy_delete');
+    this.requireConfirm(input.confirm, 'org_escalation_policy action "delete"');
     await this.useCases.escalations.delete.execute({
       orgId: scope.orgId,
       policyId: input.policyId,

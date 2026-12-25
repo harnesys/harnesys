@@ -192,7 +192,8 @@ export async function exportWorkflowOperation(
       throw new WorkflowPackError({
         code: 'workflow_version_not_found',
         message: `workflow version not found: ${versionId}`,
-        action: 'Call workflow_get without versionId to inspect the active/draft versions and ids.',
+        action:
+          'Call workflow_def action "get" without versionId to inspect the active/draft versions and ids.',
         details: { workflowId, versionId },
       });
     }

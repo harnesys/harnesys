@@ -7,7 +7,7 @@ is `user`, `agent` or `none`. `assigneeAgentId` is kept only as a transitional d
 assignees and as a deprecated input alias; it is `null` for a person. Read `assignee`/`assigneeKind`
 from outputs and send `assigneeActorId`; do not invent agent ids for people. `org_directory` agent rows
 carry both ids: use `id` (actor id) for assignment and escalation, and `agentId` for `agents_spawn`,
-`agents_update` and `org_agent_owner_set`.
+`agents_manage` (action `update`) and `org_agent_owner_set`.
 
 ## Dispatch cycle
 

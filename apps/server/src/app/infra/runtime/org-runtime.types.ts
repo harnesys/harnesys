@@ -102,7 +102,6 @@ import type { OrgKnowledgeDeps } from './packs/org-knowledge.port.ts';
 import type { OrgManagerDeps } from './packs/org-manager.port.ts';
 import type { OrgSkillsDeps } from './packs/org-skills.pack.port.ts';
 import type { OrgSourcesDeps } from './packs/org-sources.pack.port.ts';
-import type { SignalToolsDeps } from './packs/signal-tools.holder.ts';
 import type { PendingThreadReports } from './pending-thread-reports.ts';
 
 export interface OrgRuntimeSendInput {
@@ -227,7 +226,6 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   knowledge?: OrgKnowledgeDeps;
   issues?: OrgIssueDeps;
   issueExecutions?: IssueExecutionPort;
-  signals?: SignalToolsDeps;
   issueEvents?: IssueEventsPort;
   journal?: IssueExecutionJournalPort;
   issueThreadGate?: IssueThreadRunGatePort;

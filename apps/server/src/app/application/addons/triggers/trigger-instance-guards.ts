@@ -6,7 +6,7 @@ export function assertLiveTriggerInstance(instance: TriggerInstanceRow): void {
     throw new AddonException(
       'invalid_params',
       409,
-      `trigger instance is archived: ${instance.id}; restore it first (automation_unarchive)`,
+      `trigger instance is archived: ${instance.id}; restore it first (automation_lifecycle action "unarchive")`,
     );
   }
 }

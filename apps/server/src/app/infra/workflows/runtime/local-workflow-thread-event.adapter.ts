@@ -71,7 +71,7 @@ export function workflowRunSettledThreadEventText(
     title: input.workflowName,
     fields,
     body: input.errorMessage ?? '',
-    instructions: `Workflow run ${input.runId} settled with status ${input.status}. Call workflow_status with runId ${input.runId} for outputs/usage and workflow_events if you need the journal, then report the result. Do not poll workflow_status.`,
+    instructions: `Workflow run ${input.runId} settled with status ${input.status}. Call workflow_run_admin with action "status" and runId ${input.runId} for outputs/usage, or action "events" if you need the journal, then report the result. Do not poll workflow_run_admin action "status".`,
   });
 }
 

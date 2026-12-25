@@ -3,24 +3,7 @@ import { EvalPresetKeySchema, EvalSuiteDefinitionSchema } from '@harnesys/contra
 import { WORKFLOWS_EVAL_PRESET_DEFINITION } from './builtin-preset-workflows.ts';
 import { assertEvalSuiteDefinitionValid, evalCasePromptText } from './eval-suite.ts';
 
-const EXPECTED_TOOLS = [
-  'workflow_list',
-  'workflow_get',
-  'workflow_create',
-  'workflow_update',
-  'workflow_validate',
-  'workflow_publish',
-  'workflow_archive',
-  'workflow_run',
-  'workflow_status',
-  'workflow_events',
-  'workflow_control',
-  'workflow_step_retry',
-  'workflow_templates_list',
-  'workflow_template_instantiate',
-  'workflow_export',
-  'workflow_import',
-];
+const EXPECTED_TOOLS = ['workflow_def', 'workflow_run', 'workflow_run_admin', 'workflow_template'];
 
 describe('builtin workflows eval preset', () => {
   test('has a valid contract preset shape and key', () => {
@@ -76,19 +59,20 @@ describe('builtin workflows eval preset', () => {
       .map((criterion) => (criterion.kind === 'text_contains' ? criterion.value : ''))
       .join(' ');
     for (const needle of [
-      'workflow_validate',
+      'workflow_def',
       'start_count',
       'version_not_published',
-      'workflow_control',
+      'workflow_run_admin',
+      'action',
       'pause',
       'resume',
       'stop',
-      'workflow_step_retry',
+      'step_retry',
       'indeterminate',
       'humanTasks',
       'approved',
       'agentMapping',
-      'workflow_archive',
+      'workflow_def',
       'targetKind',
       'decision',
       'confidence',

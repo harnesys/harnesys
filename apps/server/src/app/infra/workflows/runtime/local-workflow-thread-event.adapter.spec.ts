@@ -246,7 +246,7 @@ describe('LocalWorkflowThreadEventAdapter', () => {
         kind: 'workflow',
         code: RUN_ID,
         status: 'completed',
-        instructions: expect.stringContaining('workflow_status'),
+        instructions: expect.stringContaining('workflow_run_admin'),
       });
       const queued = await session.kyselyReader
         .selectFrom('thread_message_queue')

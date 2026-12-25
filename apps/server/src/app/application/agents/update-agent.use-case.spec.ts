@@ -142,4 +142,21 @@ describe('UpdateAgentUseCase pack declarations', () => {
     expect(updated.config?.capabilitiesExplicit).toBe(true);
     expect(packsFromConfig(updated.config ?? {})).toEqual({});
   });
+
+  test('per-action permission keys round-trip through config', async () => {
+    const agents = new MemoryAgentRegistry();
+    const actors = new MemoryActorStore();
+    await agents.insert(agentRecord({ id: 'agent-3', name: 'Three' }));
+    const permissions = {
+      'fs.write': 'ask' as const,
+      'tool:terminal:read': 'allow' as const,
+      'tool:terminal:spawn': 'deny' as const,
+    };
+    const updated = await useCase(agents, actors).execute({
+      orgId: ORG,
+      agentId: 'agent-3',
+      body: { config: { permissionsJson: permissions } },
+    });
+    expect(updated.config?.permissionsJson).toEqual(permissions);
+  });
 });

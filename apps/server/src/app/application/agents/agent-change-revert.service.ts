@@ -88,7 +88,7 @@ export class AgentChangeRevertService {
     }
     if (change.operation === 'thread_mode') {
       throw new AgentChangeConflictException(
-        'thread mode changes are not reverted here; request the previous mode with modes_switch',
+        'thread mode changes are not reverted here; request the previous mode with modes action "switch"',
         { changeId },
       );
     }

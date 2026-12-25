@@ -37,6 +37,26 @@ describe('AgentChangeSetService effectiveFrom', () => {
   });
 });
 
+describe('AgentChangeSetService per-action permissions', () => {
+  test('persists per-action permission keys in the change-set diff', async () => {
+    const h = harness();
+    const permissions = {
+      process: 'ask' as const,
+      'tool:terminal:read': 'allow' as const,
+      'tool:terminal:spawn': 'deny' as const,
+    };
+    const result = await h.service.request(CONTEXT, {
+      agentId: 'agent-1',
+      changes: { permissions },
+      reason: 'allow read-only terminal actions',
+    });
+    expect(result.status).toBe('applied');
+    expect(result.diff.permissionsJson?.after).toEqual(permissions);
+    const stored = await h.agents.findById(ORG, 'agent-1');
+    expect(stored?.config.permissionsJson).toEqual(permissions);
+  });
+});
+
 describe('AgentChangeSetService self-revert fast path', () => {
   test('an exact undo of the last self-applied change applies without approval and names the change in the note', async () => {
     const h = harness();
@@ -90,7 +110,7 @@ describe('AgentChangeSetService no-op change set message', () => {
   test('names the thread mode binding when the thread binds a run mode', async () => {
     const h = harness(threadsWithMode('focused'));
     await expect(h.service.request(CONTEXT, noOpInput)).rejects.toThrow(
-      'your agent-level mode is already none; this thread binds mode "focused" via thread settings — switch the thread mode with modes_switch, not via agent_change_set',
+      'your agent-level mode is already none; this thread binds mode "focused" via thread settings — switch the thread mode with modes action "switch", not via agent_change_set',
     );
   });
 

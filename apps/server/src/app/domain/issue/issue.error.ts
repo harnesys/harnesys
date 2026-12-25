@@ -9,7 +9,7 @@ import {
 export class IssueBoardNotFoundException extends EntityNotFoundException {
   constructor(boardId: string) {
     super(
-      `Issue board not found: ${boardId} — create the board first (board_create) or pick a boardId from issue_board_list`,
+      `Issue board not found: ${boardId} — create the board first (board action "create") or pick a boardId from issue_board_list`,
       { boardId },
     );
   }

@@ -19,7 +19,7 @@ import type {
 import type { EvalBenchSummaryRecord } from '../../domain/eval/eval-bench.ts';
 
 export const EVAL_LAB_TOOL_PROMOTION_HINT =
-  'Promotion changes a real agent and requires explicit owner confirmation (approval-gated eval_promote_variant or the Lab page)';
+  'Promotion changes a real agent and requires explicit owner confirmation (approval-gated eval_variant action "promote" or the Lab page)';
 export const EVAL_LAB_TOOL_MAX_PRESETS = 20;
 export const EVAL_LAB_TOOL_MAX_VARIANTS = 50;
 export const EVAL_LAB_TOOL_DEFAULT_VARIANTS = 20;

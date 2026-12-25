@@ -83,7 +83,7 @@ export function archivedError(workflowId: string): WorkflowPackError {
     code: 'workflow_archived',
     message: `workflow ${workflowId} is archived`,
     action:
-      'Restore it with workflow_archive { workflowId, archived: false } or choose another workflow.',
+      'Restore it with workflow_def action "archive" { workflowId, archived: false } or choose another workflow.',
     details: { workflowId },
   });
 }

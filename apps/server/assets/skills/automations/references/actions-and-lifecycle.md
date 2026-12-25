@@ -6,19 +6,21 @@
   at top level or `items: [...]` (1-20 inputs created independently; a rejected item
   returns `ok: false` and does not roll back the others). Defaults:
   `enabled: true`, `once: false`, calling thread and agent.
-- **Pause/resume** — `automation_set_enabled`. Paused keeps config, target and
-  scripts, clears the next run and fires nothing; resume re-arms from now.
+- **Pause/resume** — `automation_lifecycle` with `action: "set_enabled"` and
+  `enabled: true|false`. Paused keeps config, target and scripts, clears the next run
+  and fires nothing; resume re-arms from now.
 - **One-shot** — `once: true` archives the instance after its first accepted fire
   (dedup/limit suppressions do not count). It stops firing and leaves the live list;
-  `automation_unarchive` restores it, still one-shot until `once` is cleared.
-- **Archive/restore** — `automation_archive` stops the instance and keeps its row,
-  config, target, scripts and fire journal out of the live list;
-  `automation_unarchive` returns it to the enabled/paused state it had before.
-  Archived rows reject update/enable/action until restored.
-- **Delete** — `automation_delete` with `confirm: true`. Permanent: removes the core
-  instance, stops the add-on side and drops pending post scripts. Works on archived
-  rows; use it manually or from a scheduled automation. It is the only step that
-  discards the audit row.
+  `automation_lifecycle` with `action: "unarchive"` restores it, still one-shot until
+  `once` is cleared.
+- **Archive/restore** — `automation_lifecycle` with `action: "archive"` stops the
+  instance and keeps its row, config, target, scripts and fire journal out of the
+  live list; `action: "unarchive"` returns it to the enabled/paused state it had
+  before. Archived rows reject update/enable/action until restored.
+- **Delete** — `automation_lifecycle` with `action: "delete"` and `confirm: true`.
+  Permanent: removes the core instance, stops the add-on side and drops pending post
+  scripts. Works on archived rows; use it manually or from a scheduled automation.
+  It is the only step that discards the audit row.
 - **Update** — `automation_update` merges config over the stored one and merges
   target fields, so `scripts` alone changes only scripts.
 
@@ -33,7 +35,11 @@ the same run key; its post script runs after the queued run settles.
 against `inputSchema` and failures read `action input rejected: <path>: <reason>`.
 Unknown ids produce `unknown action: <id>; available: <ids>`. Actions work on a
 paused instance unless the action says otherwise; `test` on a paused webhook
-returns `paused` and creates nothing.
+returns `paused` and creates nothing. Because action ids are dynamic, per-action
+permission policies use explicit keys `tool:automation_action:<action>` in the
+agent permission map (`allow`/`ask`/`deny`; for example
+`"tool:automation_action:rotate_secret": "deny"`); the agent Tools section lists
+existing keys and can add a new action name.
 
 Typical actions:
 

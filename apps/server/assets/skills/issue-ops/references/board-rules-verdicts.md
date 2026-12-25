@@ -1,5 +1,8 @@
 # Board rules, verdicts and steps
 
+Field-level contract for `board_rule_save` (arguments, triggers, conditions, guards, actions,
+scripts, workflows, preview): [board-rule-save.md](board-rule-save.md).
+
 ## Board edges (platform-owned transitions)
 
 A board edge is a `run_settled` rule pinned to its source column with a `set_status` action,

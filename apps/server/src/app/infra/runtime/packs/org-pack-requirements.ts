@@ -29,8 +29,6 @@ function packDependencySatisfied(packName: string, deps: WireOrgPackFilter): boo
       return deps.skills !== undefined;
     case 'sources':
       return deps.sourcesPack !== undefined;
-    case 'signals':
-      return deps.signals !== undefined;
     case 'automations':
       return deps.automations !== undefined;
     case 'mcp':

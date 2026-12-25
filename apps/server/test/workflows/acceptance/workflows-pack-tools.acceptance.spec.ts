@@ -13,22 +13,10 @@ import { seedSystemSkills } from '../../../src/app/infra/skills/system-skills-se
 import { bundledAssetsRoot } from '../../../src/const.ts';
 
 const EXPECTED_TOOLS = [
-  'workflow_list',
-  'workflow_get',
-  'workflow_create',
-  'workflow_update',
-  'workflow_validate',
-  'workflow_publish',
-  'workflow_archive',
+  'workflow_def',
   'workflow_run',
-  'workflow_status',
-  'workflow_events',
-  'workflow_control',
-  'workflow_step_retry',
-  'workflow_templates_list',
-  'workflow_template_instantiate',
-  'workflow_export',
-  'workflow_import',
+  'workflow_run_admin',
+  'workflow_template',
 ];
 
 describe('S11: workflows pack tools, templates, skill and eval preset acceptance', () => {
@@ -66,20 +54,21 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     expect(created.instructions).toContain('workflow-authoring');
     const ctx = {} as ToolContext;
 
-    const list0 = (await tools.get('workflow_list')?.execute({}, ctx)) as {
+    const list0 = (await tools.get('workflow_def')?.execute({ action: 'list' }, ctx)) as {
       items: Array<{ id: string }>;
     };
     expect(list0.items).toEqual([]);
 
-    const valid = (await tools.get('workflow_validate')?.execute(
-      { spec: minimalSpec('Pack S11') },
+    const valid = (await tools.get('workflow_def')?.execute(
+      { action: 'validate', spec: minimalSpec('Pack S11') },
       ctx,
     )) as { valid: boolean; issues: unknown[] };
     expect(valid.valid).toBe(true);
     expect(valid.issues).toEqual([]);
 
-    const invalid = (await tools.get('workflow_validate')?.execute(
+    const invalid = (await tools.get('workflow_def')?.execute(
       {
+        action: 'validate',
         spec: {
           schemaVersion: 1,
           meta: { name: 'Broken' },
@@ -94,8 +83,9 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     expect(invalid.valid).toBe(false);
     expect(invalid.issues.some((issue) => issue.code === 'start_count')).toBe(true);
 
-    const createdWorkflow = (await tools.get('workflow_create')?.execute(
+    const createdWorkflow = (await tools.get('workflow_def')?.execute(
       {
+        action: 'create',
         name: 'Pack S11 minimal',
         slug: 'pack-s11-minimal',
         spec: minimalSpec('Pack S11 minimal'),
@@ -105,13 +95,16 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     expect(createdWorkflow.definition.slug).toBe('pack-s11-minimal');
     const workflowId = createdWorkflow.definition.id;
 
-    const listed = (await tools.get('workflow_list')?.execute({ query: 'Pack S11' }, ctx)) as {
+    const listed = (await tools.get('workflow_def')?.execute(
+      { action: 'list', query: 'Pack S11' },
+      ctx,
+    )) as {
       items: Array<{ id: string }>;
     };
     expect(listed.items.map((item) => item.id)).toContain(workflowId);
 
-    const published = (await tools.get('workflow_publish')?.execute(
-      { workflowId, changeNote: 'pack publish' },
+    const published = (await tools.get('workflow_def')?.execute(
+      { action: 'publish', workflowId, changeNote: 'pack publish' },
       ctx,
     )) as { definition: { activeVersionId: string }; version: { id: string; status: string } };
     expect(published.definition.activeVersionId).toBe(published.version.id);
@@ -128,7 +121,10 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     let status: { run: { status: string; outputs?: unknown }; steps: unknown[] } | undefined;
     const deadline = Date.now() + 15_000;
     while (Date.now() < deadline) {
-      status = (await tools.get('workflow_status')?.execute({ runId: started.run.id }, ctx)) as {
+      status = (await tools.get('workflow_run_admin')?.execute(
+        { action: 'status', runId: started.run.id },
+        ctx,
+      )) as {
         run: { status: string; outputs?: unknown };
         steps: unknown[];
       };
@@ -139,8 +135,8 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     }
     expect(status?.run.status).toBe('completed');
 
-    const events = (await tools.get('workflow_events')?.execute(
-      { runId: started.run.id, fromSeq: 0, limit: 200 },
+    const events = (await tools.get('workflow_run_admin')?.execute(
+      { action: 'events', runId: started.run.id, fromSeq: 0, limit: 200 },
       ctx,
     )) as { runId: string; events: Array<{ type: string; seq: number }>; latestSeq: number };
     expect(events.runId).toBe(started.run.id);
@@ -148,12 +144,17 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     expect(events.latestSeq).toBeGreaterThan(0);
 
     // Control tools: a human gate pauses the run, then pause/resume/stop through the pack.
-    const humanCreated = (await tools.get('workflow_create')?.execute(
-      { name: 'Pack S11 human', slug: 'pack-s11-human', spec: humanSpec('Pack S11 human') },
+    const humanCreated = (await tools.get('workflow_def')?.execute(
+      {
+        action: 'create',
+        name: 'Pack S11 human',
+        slug: 'pack-s11-human',
+        spec: humanSpec('Pack S11 human'),
+      },
       ctx,
     )) as { definition: { id: string } };
     const humanId = humanCreated.definition.id;
-    await tools.get('workflow_publish')?.execute({ workflowId: humanId }, ctx);
+    await tools.get('workflow_def')?.execute({ action: 'publish', workflowId: humanId }, ctx);
     const humanRun = (await tools.get('workflow_run')?.execute(
       { workflowId: humanId, inputs: {} },
       ctx,
@@ -162,7 +163,10 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     const humanDeadline = Date.now() + 15_000;
     let humanStatus = '';
     while (Date.now() < humanDeadline) {
-      const current = (await tools.get('workflow_status')?.execute({ runId: humanRunId }, ctx)) as {
+      const current = (await tools.get('workflow_run_admin')?.execute(
+        { action: 'status', runId: humanRunId },
+        ctx,
+      )) as {
         run: { status: string };
       };
       humanStatus = current.run.status;
@@ -173,36 +177,42 @@ describe('S11: workflows pack tools, templates, skill and eval preset acceptance
     }
     expect(humanStatus).toBe('waiting');
 
-    const paused = (await tools.get('workflow_control')?.execute(
-      { runId: humanRunId, action: 'pause', reason: 'pack pause' },
+    const paused = (await tools.get('workflow_run_admin')?.execute(
+      { action: 'pause', runId: humanRunId, reason: 'pack pause' },
       ctx,
     )) as { run: { status: string } };
     expect(paused.run.status).toBe('paused');
-    const resumed = (await tools.get('workflow_control')?.execute(
-      { runId: humanRunId, action: 'resume', reason: 'pack resume' },
+    const resumed = (await tools.get('workflow_run_admin')?.execute(
+      { action: 'resume', runId: humanRunId, reason: 'pack resume' },
       ctx,
     )) as { run: { status: string } };
     expect(resumed.run.status).toBe('queued');
-    const stopped = (await tools.get('workflow_control')?.execute(
-      { runId: humanRunId, action: 'stop', reason: 'pack stop' },
+    const stopped = (await tools.get('workflow_run_admin')?.execute(
+      { action: 'stop', runId: humanRunId, reason: 'pack stop' },
       ctx,
     )) as { run: { status: string } };
     expect(stopped.run.status).toBe('cancelled');
 
     // Invalid pack inputs return structured, actionable tool errors rather than throwing.
-    const badControl = (await tools.get('workflow_control')?.execute(
-      { runId: humanRunId, action: 'explode' },
+    const badControl = (await tools.get('workflow_run_admin')?.execute(
+      { action: 'explode', runId: humanRunId },
       ctx,
     )) as { code?: string; error?: string; action?: string };
     expect(badControl.code).toBe('workflow_input_invalid');
     expect(typeof badControl.action).toBe('string');
 
-    const templates = (await tools.get('workflow_templates_list')?.execute({}, ctx)) as {
+    const templates = (await tools.get('workflow_template')?.execute(
+      { action: 'list' },
+      ctx,
+    )) as {
       items: Array<{ id: string }>;
     };
     expect(templates.items.map((item) => item.id)).toContain('bundled:audit-and-verify');
 
-    const exported = (await tools.get('workflow_export')?.execute({ workflowId }, ctx)) as {
+    const exported = (await tools.get('workflow_def')?.execute(
+      { action: 'export', workflowId },
+      ctx,
+    )) as {
       format: string;
       definition: { id: string };
     };

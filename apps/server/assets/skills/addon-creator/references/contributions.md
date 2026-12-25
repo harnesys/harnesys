@@ -76,7 +76,7 @@ Rule: a contribution without a handler fails the handshake (`incompatible_handle
 ```
 
 - The subscribable name is `${addonId}:${domain}:${name}` (`harnesys.scheduler:schedules:missed`); `domain` and `name` match `^[a-z][a-z0-9-]*$`. Emit with `ctx.events.emit(name, payload)`: your own namespace only, payload a JSON object ≤ 64 KiB, the `platform:` prefix is reserved.
-- Declaration is the only door into the catalog (`automation_events` shows it): an emit of an undeclared name is dropped with a server warning, and while your add-on is disabled its events stay listed with `available: false` and no subscription fires on them.
+- Declaration is the only door into the catalog (`automation_logs` with `action: "events"` shows it): an emit of an undeclared name is dropped with a server warning, and while your add-on is disabled its events stay listed with `available: false` and no subscription fires on them.
 - `dedup.fields` are payload dot-paths identifying one logical event: subscription fires collapse repeats with equal values (per instance, 7-day journal window); `byOccurrence: true` or no `dedup` means every emission is its own fire.
 
 ## notification

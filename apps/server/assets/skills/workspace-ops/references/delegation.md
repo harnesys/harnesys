@@ -11,8 +11,8 @@ Spawn (delegation):
 - Resolve the target from `agents_list` first; `agentId` must be an exact id, unique prefix (8+ chars), or name. Ambiguous or unknown fails.
 - Provide complete input in `{ messages: [{ role: "user", content: "..." }] }` format. Children run sandboxed: no user asks, no approval-gated tools, no spawning further children, no `control:interrupt`/`wait`/`map`, and no `plan` write actions (`save`/`item_update`/`delete`) or `pin_*` writes. The full allow/deny list is in `agent-creator` §5 and the `harnesys-system` runtime reference.
 - Delegates inherit your effective shared sources and their levels; the child's own record can only clip them. `sourceIds`/`sourceLevels` narrow further — an id outside your sources or a level above yours fails. `workspace` moves the child run root (not just cwd): `inherit` (default), `thread`, `source`/`worktree` with an optional `subpath`, or an absolute existing `folder`. The final path must exist, be a directory, and be readable by you; a `folder` must also be outside protected roots. The child can never exceed your file access; a container-isolated parent accepts only paths inside its mounted primary/thread directory.
-- Children cannot answer asks: cap each spawn by `maxSteps` only and keep `agents` pack/group tools out of their definitions (agents_*, modes_*, mode_presets_*, tools_catalog, agent_change_*; nesting ban).
-- Spawns always run in background: the call returns started handles immediately; a settling child's report enters this thread as a steering message and wakes a new run — end the turn after spawning (or continue independent work); never call `wait`, sleep or poll for a child. Full child output comes from `agents_status` (`spawnId`, `output: true`).
+- Children cannot answer asks: cap each spawn by `maxSteps` only and keep `agents` pack/group tools out of their definitions (agents_*, modes, modes_list, mode_presets, tools_catalog, agent_change_*; nesting ban).
+- Spawns always run in background: the call returns started handles immediately; a settling child's report enters this thread as a steering message and wakes a new run — end the turn after spawning (or continue independent work); never call `wait`, sleep or poll for a child. Full child output comes from `agents_run` action `status` (`spawnId`, `output: true`).
 
 Handoff (ownership transfer):
 
@@ -21,7 +21,7 @@ Handoff (ownership transfer):
 
 Wake a colleague (threads_wake):
 
-- `threads_wake { threadId, text, dedupKey? }` (a threads tool) posts into another thread's queue and never interrupts a step in progress: an idle thread starts a run now (`delivered` + `runId`), a busy one or a thread parked in `wait` gets it after the run finishes or the wait resolves (`queued`). `dedupKey` is permanent per thread — the same key enqueues at most once, ever — so a retry with the same key is safe; for recurring wakes put the date in the key, otherwise later days coalesce into the first. Group threads reject wakes; address that agent in the group chat. Read what is still pending with `threads_inbox`.
+- `threads_wake { threadId, text, dedupKey? }` (a threads tool) posts into another thread's queue and never interrupts a step in progress: an idle thread starts a run now (`delivered` + `runId`), a busy one or a thread parked in `wait` gets it after the run finishes or the wait resolves (`queued`). `dedupKey` is permanent per thread — the same key enqueues at most once, ever — so a retry with the same key is safe; for recurring wakes put the date in the key, otherwise later days coalesce into the first. Group threads reject wakes; address that agent in the group chat. Read what is still pending with `threads action "inbox"`.
 - Use it to hand a fact or a request to the colleague who already owns the thread; use `agents_handoff` only when you are giving up the current thread, `agents_spawn` for throw-away research.
 
 State accumulation:

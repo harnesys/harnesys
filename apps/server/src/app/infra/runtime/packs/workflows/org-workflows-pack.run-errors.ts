@@ -85,7 +85,8 @@ function versionNotPublishedErrorOf(
   return packError({
     code: 'version_not_published',
     message,
-    action: 'Call workflow_publish first, or pass the id of a published version in versionId.',
+    action:
+      'Call workflow_def action "publish" first, or pass the id of a published version in versionId.',
     details,
   });
 }
@@ -100,7 +101,8 @@ function invalidInputErrorOf(
   return packError({
     code: 'workflow_input_invalid',
     message,
-    action: 'Fix inputs to match the workflow inputSchema from workflow_get, then retry.',
+    action:
+      'Fix inputs to match the workflow inputSchema from workflow_def action "get", then retry.',
     details,
   });
 }
@@ -117,7 +119,7 @@ function invalidDefinitionErrorOf(
     code: 'workflow_validation_failed',
     message,
     action:
-      'Fix the workflow spec (workflow_validate), publish a corrected version, then retry workflow_run.',
+      'Fix the workflow spec (workflow_def action "validate"), publish a corrected version, then retry workflow_run.',
     details: issues === undefined ? details : { ...details, issues },
   });
 }
@@ -132,7 +134,8 @@ function stepNotFoundErrorOf(
   return packError({
     code: 'workflow_step_not_found',
     message,
-    action: 'Read workflow_status steps[].pathKey and pass the exact stepPathKey.',
+    action:
+      'Read workflow_run_admin action "status" steps[].pathKey and pass the exact stepPathKey.',
     details,
   });
 }
@@ -164,7 +167,7 @@ function staleStepErrorOf(
     code: 'workflow_conflict',
     message,
     action:
-      'The active workflow spec changed; read workflow_status and workflow_get, then choose a current step.',
+      'The active workflow spec changed; read workflow_run_admin action "status" and workflow_def action "get", then choose a current step.',
     details,
   });
 }
@@ -179,7 +182,7 @@ function runValidationError(
     return packError({
       code: 'workflow_not_found',
       message,
-      action: 'Call workflow_list for the exact workflow ids.',
+      action: 'Call workflow_def action "list" for the exact workflow ids.',
       details,
     });
   }
@@ -235,14 +238,14 @@ function runConflictError(
       code: 'workflow_invalid_state',
       message: error.message,
       action:
-        'Read workflow_status; retry the run only when it is failed, cancelled or timeout, or retry a specific failed step.',
+        'Read workflow_run_admin action "status"; retry the run only when it is failed, cancelled or timeout, or retry a specific failed step.',
       details,
     });
   }
   return packError({
     code: 'workflow_conflict',
     message: error.message,
-    action: 'Read workflow_status and retry the action.',
+    action: 'Read workflow_run_admin action "status" and retry the action.',
     details,
   });
 }
@@ -255,7 +258,8 @@ export function runDomainErrorOf(
     return packError({
       code: 'workflow_run_not_found',
       message: error.message,
-      action: 'Use the runId returned by workflow_run; read workflow_status to confirm the run id.',
+      action:
+        'Use the runId returned by workflow_run; read workflow_run_admin action "status" to confirm the run id.',
       details,
     });
   }
@@ -264,7 +268,7 @@ export function runDomainErrorOf(
       code: 'workflow_invalid_state',
       message: error.message,
       action:
-        'Read workflow_status first and choose an action that matches the current run status: pause/resume on non-terminal runs; stop/cancel/soft-stop on active runs; retry only failed, cancelled or timeout runs.',
+        'Read workflow_run_admin action "status" first and choose an action that matches the current run status: pause/resume on non-terminal runs; stop/cancel/soft-stop on active runs; retry only failed, cancelled or timeout runs.',
       details,
     });
   }

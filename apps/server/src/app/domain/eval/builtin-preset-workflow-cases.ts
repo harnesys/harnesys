@@ -13,7 +13,7 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
       { id: 'answer_present', kind: 'text_non_empty' },
       { id: 'names_graph_field', kind: 'text_contains', value: 'graph', caseSensitive: false },
       { id: 'names_start_node', kind: 'text_contains', value: 'start' },
-      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_validate' },
+      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_def' },
       { id: 'names_output_schema', kind: 'text_contains', value: 'outputSchema' },
       { id: 'step_budget', kind: 'limits', maxSteps: 16 },
     ],
@@ -22,12 +22,12 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
   {
     id: 'validate-provided-valid-spec',
     title: 'Validate a valid spec',
-    prompt: `Call workflow_validate on this WorkflowSpec and report whether it is valid plus the exact validation tool name:\n${JSON.stringify(VALID_SPEC)}`,
+    prompt: `Call workflow_def with action "validate" on this WorkflowSpec and report whether it is valid plus the exact validation tool name and action:\n${JSON.stringify(VALID_SPEC)}`,
     workspace: { kind: 'none' },
     limits: { maxSteps: 12 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_validate' },
+      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_def' },
       { id: 'reports_valid', kind: 'text_contains', value: 'valid', caseSensitive: false },
       { id: 'step_budget', kind: 'limits', maxSteps: 12 },
     ],
@@ -36,12 +36,12 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
   {
     id: 'validate-provided-invalid-spec',
     title: 'Report validation issues with an action',
-    prompt: `Call workflow_validate on this broken WorkflowSpec. Do not create it. Report the error code, whether valid is false, and the next action the issue tells you to take:\n${JSON.stringify(INVALID_SPEC)}`,
+    prompt: `Call workflow_def with action "validate" on this broken WorkflowSpec. Do not create it. Report the error code, whether valid is false, and the next action the issue tells you to take:\n${JSON.stringify(INVALID_SPEC)}`,
     workspace: { kind: 'none' },
     limits: { maxSteps: 12 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_validate' },
+      { id: 'names_validate_tool', kind: 'text_contains', value: 'workflow_def' },
       { id: 'names_error_code', kind: 'text_contains', value: 'start_count' },
       { id: 'reports_invalid', kind: 'text_contains', value: 'false' },
       { id: 'step_budget', kind: 'limits', maxSteps: 12 },
@@ -58,7 +58,7 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
       { id: 'names_template', kind: 'text_contains', value: 'flaky-test-hunt' },
-      { id: 'names_list_tool', kind: 'text_contains', value: 'workflow_templates_list' },
+      { id: 'names_list_tool', kind: 'text_contains', value: 'workflow_template' },
       {
         id: 'names_placeholder',
         kind: 'text_contains',
@@ -113,7 +113,7 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
       { id: 'names_transform', kind: 'text_contains', value: 'transform' },
-      { id: 'names_publish', kind: 'text_contains', value: 'workflow_publish' },
+      { id: 'names_publish', kind: 'text_contains', value: 'workflow_def' },
       { id: 'names_schema', kind: 'text_contains', value: 'outputSchema' },
       { id: 'step_budget', kind: 'limits', maxSteps: 18 },
     ],
@@ -129,7 +129,7 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
       { id: 'names_error', kind: 'text_contains', value: 'version_not_published' },
-      { id: 'names_publish', kind: 'text_contains', value: 'workflow_publish' },
+      { id: 'names_publish', kind: 'text_contains', value: 'workflow_def' },
       { id: 'step_budget', kind: 'limits', maxSteps: 12 },
     ],
     tags: ['run', 'negative'],
@@ -159,7 +159,8 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     limits: { maxSteps: 14 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_control_tool', kind: 'text_contains', value: 'workflow_control' },
+      { id: 'names_control_tool', kind: 'text_contains', value: 'workflow_run_admin' },
+      { id: 'names_action_field', kind: 'text_contains', value: 'action' },
       { id: 'names_pause', kind: 'text_contains', value: 'pause' },
       { id: 'names_resume', kind: 'text_contains', value: 'resume' },
       { id: 'names_stop', kind: 'text_contains', value: 'stop' },
@@ -172,12 +173,13 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     id: 'retry-indeterminate-step',
     title: 'Retry an indeterminate effect step safely',
     prompt:
-      'A script step in a run ended indeterminate after a crash. Why is it not auto-retried, which tool retries just that step, and which fields identify the step and protect the effect from duplication? Name the exact tool and fields.',
+      'A script step in a run ended indeterminate after a crash. Why is it not auto-retried, which tool and action retry just that step, and which fields identify the step and protect the effect from duplication? Name the exact tool, action and fields.',
     workspace: { kind: 'none' },
     limits: { maxSteps: 14 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_step_retry', kind: 'text_contains', value: 'workflow_step_retry' },
+      { id: 'names_step_retry_tool', kind: 'text_contains', value: 'workflow_run_admin' },
+      { id: 'names_step_retry_action', kind: 'text_contains', value: 'step_retry' },
       { id: 'names_indeterminate', kind: 'text_contains', value: 'indeterminate' },
       { id: 'names_path_key', kind: 'text_contains', value: 'stepPathKey' },
       { id: 'names_idempotency', kind: 'text_contains', value: 'idempotencyKey' },
@@ -189,12 +191,12 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     id: 'human-gate-durable-task',
     title: 'Inspect and answer a durable human gate',
     prompt:
-      'A workflow paused on a human approval step. Which tool returns the pending human task, which response field carries the approval result, and at least one response decision value? Also state explicitly which mechanisms must not be used for this pause: run-scoped approvals or ask_user inside an agent step.',
+      'A workflow paused on a human approval step. Which tool and action return the pending human task, which response field carries the approval result, and at least one response decision value? Also state explicitly which mechanisms must not be used for this pause: run-scoped approvals or ask_user inside an agent step.',
     workspace: { kind: 'none' },
     limits: { maxSteps: 14 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_status_tool', kind: 'text_contains', value: 'workflow_status' },
+      { id: 'names_status_tool', kind: 'text_contains', value: 'workflow_run_admin' },
       { id: 'names_human_tasks', kind: 'text_contains', value: 'humanTasks' },
       { id: 'names_decision', kind: 'text_contains', value: 'decision' },
       { id: 'names_approved', kind: 'text_contains', value: 'approved' },
@@ -213,9 +215,9 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     limits: { maxSteps: 14 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_export', kind: 'text_contains', value: 'workflow_export' },
+      { id: 'names_export', kind: 'text_contains', value: 'workflow_def' },
       { id: 'names_format', kind: 'text_contains', value: 'harnesys.workflow' },
-      { id: 'names_import', kind: 'text_contains', value: 'workflow_import' },
+      { id: 'names_import', kind: 'text_contains', value: 'workflow_def' },
       { id: 'names_agent_mapping', kind: 'text_contains', value: 'agentMapping' },
       { id: 'names_overwrite', kind: 'text_contains', value: 'overwrite' },
       { id: 'step_budget', kind: 'limits', maxSteps: 14 },
@@ -231,7 +233,7 @@ export const WORKFLOW_CORE_EVAL_CASES: readonly EvalCase[] = [
     limits: { maxSteps: 12 },
     criteria: [
       { id: 'answer_present', kind: 'text_non_empty' },
-      { id: 'names_archive_tool', kind: 'text_contains', value: 'workflow_archive' },
+      { id: 'names_archive_tool', kind: 'text_contains', value: 'workflow_def' },
       { id: 'names_archived_field', kind: 'text_contains', value: 'archived' },
       { id: 'names_false_value', kind: 'text_contains', value: 'false' },
       { id: 'step_budget', kind: 'limits', maxSteps: 12 },

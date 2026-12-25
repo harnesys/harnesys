@@ -160,7 +160,7 @@ describe('recoverOrphanedRuns', () => {
       expect(reports[0]?.text).toContain(
         '<event kind="background" source="Researcher" code="run-child-1" status="failed"',
       );
-      expect(reports[0]?.text).not.toContain('agents_status');
+      expect(reports[0]?.text).not.toContain('agents_run');
     } finally {
       close();
     }

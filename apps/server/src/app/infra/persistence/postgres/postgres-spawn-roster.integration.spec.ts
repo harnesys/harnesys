@@ -88,13 +88,13 @@ const spawnCall = (agentId: string) => ({
 });
 
 const createDelegate = (name: string) => ({
-  name: 'agents_create_subagent',
-  args: { name, role: 'worker', instructions: 'x', packs: { core: true } },
+  name: 'agents_create',
+  args: { action: 'subagent', name, role: 'worker', instructions: 'x', packs: { core: true } },
 });
 
 const createAgent = (name: string) => ({
   name: 'agents_create',
-  args: { name, role: 'assistant', instructions: 'x', packs: { core: true } },
+  args: { action: 'agent', name, role: 'assistant', instructions: 'x', packs: { core: true } },
 });
 
 const handoffCall = (agentId: string) => ({

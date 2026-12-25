@@ -8,24 +8,7 @@ const SKELETONS_PATH = join(SKILL_DIR, 'references', 'skeletons.md');
 const SKILL_PATH = join(SKILL_DIR, 'SKILL.md');
 const TOOLS_PATH = join(SKILL_DIR, 'references', 'tools.md');
 
-const WORKFLOW_TOOLS = [
-  'workflow_list',
-  'workflow_get',
-  'workflow_create',
-  'workflow_update',
-  'workflow_validate',
-  'workflow_publish',
-  'workflow_archive',
-  'workflow_run',
-  'workflow_status',
-  'workflow_events',
-  'workflow_control',
-  'workflow_step_retry',
-  'workflow_templates_list',
-  'workflow_template_instantiate',
-  'workflow_export',
-  'workflow_import',
-];
+const WORKFLOW_TOOLS = ['workflow_def', 'workflow_run', 'workflow_run_admin', 'workflow_template'];
 
 function extractJsonBlocks(markdown: string): string[] {
   const blocks: string[] = [];

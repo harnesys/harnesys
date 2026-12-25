@@ -65,6 +65,12 @@ describe('capabilityDeltaOf', () => {
     expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual(['fs.write', 'process']);
   });
 
+  test('escalates per-action permission keys like operations', () => {
+    const before = snapshot({ permissions: { 'tool:terminal:read': 'ask' } });
+    const after = snapshot({ permissions: { 'tool:terminal:read': 'allow' } });
+    expect(capabilityDeltaOf(before, after).permissionsEscalated).toEqual(['tool:terminal:read']);
+  });
+
   test('reports added skills and sources only', () => {
     const before = snapshot({ skills: ['one'], sourceIds: ['s1'] });
     const after = snapshot({ skills: ['one', 'two'], sourceIds: ['s1', 's2'] });

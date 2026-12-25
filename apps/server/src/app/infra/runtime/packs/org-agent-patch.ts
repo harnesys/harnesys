@@ -109,7 +109,12 @@ function assertNoOwnerConfigKeys(config: Record<string, unknown>): void {
       `config.${offender} is owner-only; enable self-administration in the agent settings`,
     );
   }
+  if (field === 'agent-administration') {
+    throw new Error(
+      `config.${offender} is owner-only; enable agent administration in the agent settings`,
+    );
+  }
   throw new Error(
-    `${field} is owner-only and cannot be set via config.${offender}; use the ${field} field (agents_update) or the project UI`,
+    `${field} is owner-only and cannot be set via config.${offender}; use the ${field} field (agents_manage action "update") or the project UI`,
   );
 }

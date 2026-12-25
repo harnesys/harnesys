@@ -182,11 +182,21 @@ describe('OrgAgentsCatalogPort.patch', () => {
       writes: writes(),
     });
     await port.patch(scope(), 'agent-top', {
-      permissions: { 'fs.write': 'allow', agents: 'ask' },
+      permissions: {
+        'fs.write': 'allow',
+        agents: 'ask',
+        'tool:terminal:read': 'allow',
+        'tool:terminal:spawn': 'deny',
+      },
       budget: { maxSteps: 7 },
     });
     expect(updated).toHaveLength(1);
-    expect(updated[0]?.config.permissionsJson).toEqual({ 'fs.write': 'allow', agents: 'ask' });
+    expect(updated[0]?.config.permissionsJson).toEqual({
+      'fs.write': 'allow',
+      agents: 'ask',
+      'tool:terminal:read': 'allow',
+      'tool:terminal:spawn': 'deny',
+    });
     expect(updated[0]?.config.budgetJson).toEqual({ maxSteps: 7 });
     expect(updated[0]?.config.graphJson).toEqual({ nodes: [] });
   });

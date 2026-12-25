@@ -33,7 +33,7 @@ function validationError(
       code: 'workflow_import_invalid',
       message: error.message,
       action:
-        'Fix the exported document (format harnesys.workflow v1, matching definitionId, unique version numbers) and retry workflow_import.',
+        'Fix the exported document (format harnesys.workflow v1, matching definitionId, unique version numbers) and retry workflow_def action "import".',
       ...(issues === undefined ? {} : { details: { ...details, issues } }),
     });
   }
@@ -41,7 +41,7 @@ function validationError(
     code: 'workflow_validation_failed',
     message: error.message,
     action:
-      'Fix every issue in issues[] (each carries path, code, message and an action), then call workflow_validate again before saving or publishing.',
+      'Fix every issue in issues[] (each carries path, code, message and an action), then call workflow_def action "validate" again before saving or publishing.',
     ...(issues === undefined ? { details } : { details: { ...details, issues } }),
   });
 }
@@ -58,14 +58,14 @@ function conflictError(
         code: 'workflow_slug_taken',
         message: error.message,
         action:
-          'Call workflow_list and choose another slug or name (for workflow_import, pass overwrite=true to replace the existing definition).',
+          'Call workflow_def action "list" and choose another slug or name (for workflow_def action "import", pass overwrite=true to replace the existing definition).',
         details,
       });
     case 'workflow_not_found':
       return new WorkflowPackError({
         code: 'workflow_not_found',
         message: error.message,
-        action: 'Call workflow_list for the exact workflow ids.',
+        action: 'Call workflow_def action "list" for the exact workflow ids.',
         details,
       });
     case 'version_conflict':
@@ -75,7 +75,7 @@ function conflictError(
         code: 'workflow_version_conflict',
         message: error.message,
         action:
-          'Published versions are immutable; re-read workflow_get, reapply the edit to the draft, then publish a new version.',
+          'Published versions are immutable; re-read workflow_def action "get", reapply the edit to the draft, then publish a new version.',
         details,
       });
     case 'no_draft_version':
@@ -83,7 +83,7 @@ function conflictError(
         code: 'no_draft_version',
         message: error.message,
         action:
-          'Call workflow_get to confirm the current draft; pass spec to workflow_publish or update the draft first.',
+          'Call workflow_def action "get" to confirm the current draft; pass spec to workflow_def action "publish" or update the draft first.',
         details,
       });
     case 'workflow_has_no_versions':
@@ -97,7 +97,8 @@ function conflictError(
       return new WorkflowPackError({
         code: 'workflow_conflict',
         message: error.message,
-        action: 'Re-read workflow_get or workflow_status, then retry the action.',
+        action:
+          'Re-read workflow_def action "get" or workflow_run_admin action "status", then retry the action.',
         details,
       });
   }
@@ -112,7 +113,7 @@ export function lookupDomainErrorOf(
     return packError({
       code: 'workflow_not_found',
       message: error.message,
-      action: 'Call workflow_list for the exact workflow ids.',
+      action: 'Call workflow_def action "list" for the exact workflow ids.',
       details,
     });
   }
@@ -120,7 +121,8 @@ export function lookupDomainErrorOf(
     return packError({
       code: 'workflow_version_not_found',
       message: error.message,
-      action: 'Call workflow_get without versionId to inspect the active/draft versions and ids.',
+      action:
+        'Call workflow_def action "get" without versionId to inspect the active/draft versions and ids.',
       details,
     });
   }
@@ -129,7 +131,7 @@ export function lookupDomainErrorOf(
       code: 'workflow_template_not_found',
       message: error.message,
       action:
-        'Call workflow_templates_list for the exact template ids (bundled templates use the bundled:<slug> prefix).',
+        'Call workflow_template action "list" for the exact template ids (bundled templates use the bundled:<slug> prefix).',
       details,
     });
   }

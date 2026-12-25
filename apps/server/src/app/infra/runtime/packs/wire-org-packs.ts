@@ -74,7 +74,6 @@ import { isPackSatisfied } from './org-pack-requirements.ts';
 import { selfAdminDepsOf } from './org-self-admin-wiring.ts';
 import type { OrgSkillsDeps } from './org-skills.pack.port.ts';
 import type { OrgSourcesDeps } from './org-sources.pack.port.ts';
-import type { SignalToolsDeps } from './signal-tools.holder.ts';
 import { mergePackRegistry } from './wire-org-packs.inputs.ts';
 
 export { orgPackInputs } from './wire-org-packs.inputs.ts';
@@ -110,7 +109,6 @@ export interface WireOrgPacksDeps {
   directory?: DirectoryPort;
   orgAdmin?: OrgAdminPort;
   inbox?: InboxToolPort;
-  signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
   evalLab?: EvalLabToolsPort;
   knowledge?: OrgKnowledgeDeps;
@@ -164,7 +162,6 @@ export interface WireOrgPackFilter {
   directory?: DirectoryPort;
   orgAdmin?: OrgAdminPort;
   inbox?: InboxToolPort;
-  signals?: SignalToolsDeps;
   manager?: OrgManagerDeps;
   knowledge?: OrgKnowledgeDeps;
   skills?: OrgSkillsDeps;

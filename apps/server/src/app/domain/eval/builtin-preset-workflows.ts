@@ -6,22 +6,10 @@ import { WORKFLOW_CORE_EVAL_CASES } from './builtin-preset-workflow-cases.ts';
 import { WORKFLOW_DECISION_EVAL_CASES } from './builtin-preset-workflow-decision-cases.ts';
 
 const WORKFLOW_TOOL_REQUIREMENTS = [
-  'workflow_list',
-  'workflow_get',
-  'workflow_create',
-  'workflow_update',
-  'workflow_validate',
-  'workflow_publish',
-  'workflow_archive',
+  'workflow_def',
   'workflow_run',
-  'workflow_status',
-  'workflow_events',
-  'workflow_control',
-  'workflow_step_retry',
-  'workflow_templates_list',
-  'workflow_template_instantiate',
-  'workflow_export',
-  'workflow_import',
+  'workflow_run_admin',
+  'workflow_template',
 ];
 
 const workflows: EvalBuiltinPresetDefinition = {

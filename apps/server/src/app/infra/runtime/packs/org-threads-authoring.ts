@@ -109,7 +109,7 @@ export class OrgThreadsAuthoring {
   ): Promise<void> {
     const thread = await this.deps.threads.findById(scope.orgId, threadId);
     if (thread === undefined) {
-      throw new Error(`thread not found: ${threadId} — list threads with threads_list`);
+      throw new Error(`thread not found: ${threadId} — list threads with threads action "list"`);
     }
     const actor = await this.deps.actors.findByRef(scope.orgId, 'agent', scope.agentId);
     if (actor === null) {

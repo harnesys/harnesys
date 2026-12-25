@@ -121,7 +121,7 @@ function outcomeNoticeParts(outcome: IssueRunOutcome): OutcomeNoticeParts {
           : 'ended on budget exhaustion while the issue waited for hand-off: ' +
             `${outcome.message ?? 'the budget ran out'}. `,
         remedy:
-          'raise the agent budget (agents_update) and re-fire with issue_nudge. A manual move ' +
+          'raise the agent budget (agent_change_set changes.budget) and re-fire with issue_nudge. A manual move ' +
           'is a last resort for a human.',
       };
     case 'failed':

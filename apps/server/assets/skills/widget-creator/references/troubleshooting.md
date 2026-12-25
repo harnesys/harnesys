@@ -2,7 +2,7 @@
 
 Every message below is thrown by the widget doc check (`packages/contracts/src/dashboards/widget-doc-check.ts` and the files it calls), by the contract schemas, or by the source runner. Issues arrive as `{ path, message }`; the path is a dot path inside the doc and tells you the exact field.
 
-`dashboard_widgets_validate` runs the same check as create/update; a clean result there is accepted by the write path.
+`dashboard_widget` with `action: "validate"` runs the same check as create/update; a clean result there is accepted by the write path.
 
 ## Document and item shape
 
@@ -59,7 +59,7 @@ Every message below is thrown by the widget doc check (`packages/contracts/src/d
 | `External source parameter "x" is not set in widget state` | The state key the parameter reads is empty at fetch time | Declare it in `doc.state` and bind a control to it |
 | `secret_ref_unresolved` | A `{{vault:name}}` header names a vault entry that does not exist | Add the secret to the vault, or fix the name; values are never returned to the widget |
 | `egress_blocked` | The target host is not allowed by the org egress rules | Ask the user to allow the host, or use an allowed endpoint |
-| `External fetch failed (HTTP 404)` | The remote API rejected the request | Check `url`, `query` and the response shape with `dashboard_widgets_test` |
+| `External fetch failed (HTTP 404)` | The remote API rejected the request | Check `url`, `query` and the response shape with `dashboard_widget` action `"test"` |
 | `orgApi sources are fetched by the client natively` | An external invoke was attempted for an `orgApi` source | Use `refetchSource`, not `invokeExternal` |
 | `source_not_found` | `refetchSource`/`invokeExternal` names a source id not in `doc.sources` | Fix the id |
 
@@ -77,5 +77,5 @@ Every message below is thrown by the widget doc check (`packages/contracts/src/d
 
 - `404` on `dashboard_widget` with `action: "create"`: the dashboard id is wrong; call `dashboard` with `action: "list"` first.
 - The widget is invisible after create: it is a **draft**. Ask the user to open the dashboard and activate it; agents cannot activate widgets.
-- Empty card with no error: the binding path does not match the payload. Check `references/org-api-catalog.md` (or `dashboard_widgets_test` for an external API) and bind an existing path.
+- Empty card with no error: the binding path does not match the payload. Check `references/org-api-catalog.md` (or `dashboard_widget` action `"test"` for an external API) and bind an existing path.
 - Error only in the card, the widget is fine: read `status.<sourceId>.error` with a `text` item while debugging, then remove it.

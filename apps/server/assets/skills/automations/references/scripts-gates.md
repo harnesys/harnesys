@@ -121,7 +121,7 @@ post script and escalation do not run for that interrupted job.
 `when`: `always`, `success` (`completed`), `failure` (`failed`/`cancelled`). A
 failing or timing-out post script never changes the run status and never surfaces
 as a thread error; it is recorded as `failed`/`timeout` in
-`automation_script_runs`. Post scripts are skipped when the instance was deleted
+`automation_logs` (`action: "script_runs"`). Post scripts are skipped when the instance was deleted
 before the run finished.
 
 ## Testing
@@ -133,7 +133,7 @@ the cheapest way to prove the command, cwd, shell and gate behave.
 
 ## Audit statuses
 
-`automation_script_runs` returns `status` (running, ok, blocked, failed, timeout,
+`automation_logs` (`action: "script_runs"`) returns `status` (running, ok, blocked, failed, timeout,
 skipped, denied), `exitCode`, `gateVerdict` (passed, unmatched, not-applied),
 `summary`, and output tails. A detached job shows `running` with a live output tail
 until it settles. A pre row with `status: failed` and a `runId` means the run went

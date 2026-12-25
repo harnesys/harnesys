@@ -212,6 +212,6 @@ export function backgroundReportTextOf(input: BackgroundReportTextInput): string
     ...base,
     status: 'finished',
     body: tools === null ? trimmed : joinBodyParts(trimmed, tools),
-    instructions: `Use \`agents_status\` with spawnId \`${input.spawnId}\` and \`output: true\` for the full output.`,
+    instructions: `Use \`agents_run\` action \`status\` with spawnId \`${input.spawnId}\` and \`output: true\` for the full output.`,
   });
 }

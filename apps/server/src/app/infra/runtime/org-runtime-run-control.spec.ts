@@ -145,7 +145,7 @@ describe('backgroundReportTextOf', () => {
     expect(event?.body).toContain('- `write_file`: fs.write: allow fs.write?');
   });
 
-  test('finished report points to agents_status for the full output', () => {
+  test('finished report points to agents_run status for the full output', () => {
     const event = parseThreadEventText(
       backgroundReportTextOf({
         spawnId: 'spn-7',
@@ -159,22 +159,22 @@ describe('backgroundReportTextOf', () => {
     expect(event?.source).toBe('researcher');
     expect(event?.code).toBe('spn-7');
     expect(event?.body).toBe('done here');
-    expect(event?.instructions).toContain('agents_status');
+    expect(event?.instructions).toContain('agents_run');
     expect(event?.instructions).toContain('spn-7');
   });
 
-  test('empty finished report still carries the agents_status hint', () => {
+  test('empty finished report still carries the agents_run status hint', () => {
     const event = parseThreadEventText(
       backgroundReportTextOf({ spawnId: 'spn-8', agentId: 'agent-9', output: '' }),
     );
     expect(event?.status).toBe('finished');
     expect(event?.body).toBe('');
     expect(event?.instructions).toContain(
-      'Use `agents_status` with spawnId `spn-8` and `output: true` for the full output.',
+      'Use `agents_run` action `status` with spawnId `spn-8` and `output: true` for the full output.',
     );
   });
 
-  test('failure reports never point at the agents_status board', () => {
+  test('failure reports never point at the agents_run board', () => {
     const event = parseThreadEventText(
       backgroundReportTextOf({
         spawnId: 'spn-5',

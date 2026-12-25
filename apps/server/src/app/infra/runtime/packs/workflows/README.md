@@ -10,7 +10,7 @@ contracts. Its tool handlers depend only on `WorkflowsPackPort` (exported from t
 | `org-workflows.pack.port.ts` | `OrgWorkflowsPackPort implements WorkflowsPackPort` over SR-DEF definition/template/transfer use-cases and SR-RUN launcher/run/control/retry use-cases + run/event repositories. |
 | `org-workflows-pack.errors.ts` | Domain/use-case error → `WorkflowPackError` mapping (`version_not_published`, `workflow_invalid_state`, `workflow_step_not_retryable`, `workflow_idempotency_required`, `workflow_conflict`, `workflow_slug_taken`, `workflow_archived`, `workflow_template_not_found`, `workflow_import_invalid`, `workflow_validation_failed` (spec validation), `validation_error` (run preflight), `workflow_input_invalid`, `policy_denied`, …) with messages/actions from the skill. |
 | `workflow-definition-reader.adapter.ts` | `WorkflowDefinitionReaderPort` backed by `WorkflowDefinitionRepositoryPort` (published version resolution, exact version for replay/amendments, archived definitions not startable). Replaces `UnavailableWorkflowDefinitionReader` in the SR-RUN runtime module. |
-| `workflow-definition-archive.port.ts` / `.sql.adapter.ts` | Temporary narrow seam for `workflow_archive`: SR-DEF has no archive use-case or repository method yet, so this transaction flips `workflow_definitions.status` (`archived` / restore to `active` when a published version exists else `draft`). The pack adapter re-reads through `GetWorkflowUseCase` and writes the audit row (`workflow_archived` / `workflow_restored`). Move into SR-DEF when the repository/use-case gains archive. |
+| `workflow-definition-archive.port.ts` / `.sql.adapter.ts` | Temporary narrow seam for `workflow_def action "archive"`: SR-DEF has no archive use-case or repository method yet, so this transaction flips `workflow_definitions.status` (`archived` / restore to `active` when a published version exists else `draft`). The pack adapter re-reads through `GetWorkflowUseCase` and writes the audit row (`workflow_archived` / `workflow_restored`). Move into SR-DEF when the repository/use-case gains archive. |
 | `org-workflows-pack.holder.ts` | Late-bound holder (`workflowToolsDeps()`) populated by the DI provider, read by org pack wiring; mirrors `issue-tools.holder.ts`/`thread-authoring.holder.ts`. |
 | `org-workflows-tools.provider.ts` | `@Injectable()` provider that injects `OrgWorkflowsPackPort` and stores it in the holder. |
 | `org-workflows-tools.module.ts` | `OrgWorkflowsToolsModule`: imports definitions infra/use-case and workflow runtime modules, binds the archive SQL adapter, builds `OrgWorkflowsPackPort` from the DI use-cases, and instantiates the holder provider. Add this module to `ApiModule.imports` (or another eagerly loaded module). |
@@ -45,9 +45,9 @@ contracts. Its tool handlers depend only on `WorkflowsPackPort` (exported from t
   an action to ask the user then retry with `confirm: true`) and `policy_denied` respectively. There
   is no org workflow confirmation-policy service in integration yet; if one is added it can plug
   into the launcher without changing the pack adapter.
-- `workflow_events`: unknown run → `workflow_run_not_found`; returns `{ runId, events, latestSeq,
-  nextFromSeq }` from `WorkflowEventRepositoryPort.listAfter/latestSeq` (`fromSeq` default 0,
-  `limit` default 100, clamped 1..500).
+- `workflow_run_admin` action `"events"`: unknown run → `workflow_run_not_found`; returns
+  `{ runId, events, latestSeq, nextFromSeq }` from `WorkflowEventRepositoryPort.listAfter/latestSeq`
+  (`fromSeq` default 0, `limit` default 100, clamped 1..500).
 
 ## Integration snippets (INT)
 
