@@ -101,6 +101,13 @@ const components: Components = {
   pre({ children }) {
     return <>{children}</>;
   },
+  table({ children, ...props }) {
+    return (
+      <div className="markdown-table-wrap">
+        <table {...props}>{children}</table>
+      </div>
+    );
+  },
 };
 function streamCode({ className, children }: { className?: string; children?: React.ReactNode }) {
   const text = String(children).replace(/\n$/, '');

@@ -15,6 +15,7 @@ import {
 import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
+import { useSidebar } from '@/shared/ui/sidebar';
 import { SIDEBAR_FILE_ROW_HEIGHT, SIDEBAR_ROW_INDENT, SidebarRow } from '@/shared/ui/sidebar-row';
 import { Spinner } from '@/shared/ui/spinner';
 import { useAddonFileIcon } from '../model/addon-file-icon';
@@ -46,6 +47,7 @@ export function WorktreeSection({
   depthOffset: number;
 }) {
   const openFile = useOpenFile();
+  const { setOpenMobile } = useSidebar();
   const qc = useQueryClient();
   const showHidden = useExplorerHiddenStore((store) => store.showHidden);
   const addonIconFor = useAddonFileIcon();
@@ -143,8 +145,9 @@ export function WorktreeSection({
         worktreeId: worktree.id,
         worktreeBranch: worktree.branch,
       });
+      setOpenMobile(false);
     },
-    [openFile, projectId, worktree.id, worktree.branch],
+    [openFile, projectId, worktree.id, worktree.branch, setOpenMobile],
   );
   const { finishCreate, handleDelete, handleMoveInto, handleRenameFinish, moveFiles } =
     useWorktreeFileActions({

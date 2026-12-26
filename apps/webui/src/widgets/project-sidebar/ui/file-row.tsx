@@ -4,6 +4,7 @@ import { memo } from 'react';
 import { useOpenNewTerminal } from '@/features/ide';
 import { isStagedStatus } from '@/features/source-control';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
+import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
 import { IconRef } from '@/shared/ui/icon';
@@ -171,6 +172,7 @@ export const FileRow = memo(function FileRow({
   onPrefetch?: (fullPath: string) => void;
   addonIcon?: string;
 }) {
+  const isMobile = useIsMobile();
   const isDir = entry.kind === 'dir';
   const selected = useFileSelectionStore(
     (s) =>
@@ -209,6 +211,14 @@ export const FileRow = memo(function FileRow({
     onSelect(fullPath, event, isDir);
   };
   const handleClick = (event: React.MouseEvent) => {
+    if (isMobile) {
+      if (isDir) {
+        onToggle(fullPath);
+      } else {
+        onOpen(fullPath);
+      }
+      return;
+    }
     if (event.detail !== 0) {
       return;
     }

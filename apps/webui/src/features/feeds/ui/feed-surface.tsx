@@ -123,55 +123,56 @@ export function FeedSurface({ orgId, feedId }: { orgId: string; feedId: string }
           feed.description ||
           (feed.visibility === 'org' ? 'Shared activity feed' : 'Personal activity feed')
         }
-        actions={
-          <>
-            <Button
-              size="sm"
-              className="gap-1.5"
-              onClick={() => void openFeedPostDialog({ orgId, feedId, feedName: feed.name })}
-              data-testid="feed-new-post"
-            >
-              <PlusIcon className="size-3.5" />
-              New Post
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              disabled={!hasUnread || markRead.isPending}
-              onClick={markAllRead}
-              data-testid="feed-mark-all-read"
-            >
-              <CheckCheckIcon className="size-3.5" />
-              Mark all read
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              title="Refresh feed"
-              aria-label="Refresh feed"
-              data-testid="feed-refresh"
-              onClick={() => {
-                void entriesResult.refetch();
-                void feedsResult.refetch();
-              }}
-            >
-              <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
-            </Button>
-            {feed.canEdit ? (
-              <Button
-                variant="outline"
-                size="icon-sm"
-                title="Feed settings"
-                aria-label="Feed settings"
-                data-testid="feed-settings-open"
-                onClick={openSettings}
-              >
-                <CogIcon className="size-3.5" />
-              </Button>
-            ) : null}
-          </>
-        }
+        menu={[
+          {
+            id: 'new-post',
+            label: 'New Post',
+            icon: <PlusIcon className="size-3.5" />,
+            testId: 'feed-new-post',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'default',
+            onClick: () => void openFeedPostDialog({ orgId, feedId, feedName: feed.name }),
+          },
+          {
+            id: 'mark-all-read',
+            label: 'Mark all read',
+            icon: <CheckCheckIcon className="size-3.5" />,
+            testId: 'feed-mark-all-read',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'outline',
+            disabled: !hasUnread || markRead.isPending,
+            onClick: markAllRead,
+          },
+          {
+            id: 'refresh',
+            label: 'Refresh feed',
+            icon: <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} />,
+            testId: 'feed-refresh',
+            section: 'secondary',
+            toolbar: 'icon',
+            variant: 'outline',
+            onClick: () => {
+              void entriesResult.refetch();
+              void feedsResult.refetch();
+            },
+          },
+          ...(feed.canEdit
+            ? [
+                {
+                  id: 'settings',
+                  label: 'Feed settings',
+                  icon: <CogIcon className="size-3.5" />,
+                  testId: 'feed-settings-open',
+                  section: 'secondary' as const,
+                  toolbar: 'icon' as const,
+                  variant: 'outline' as const,
+                  onClick: openSettings,
+                },
+              ]
+            : []),
+        ]}
       />
       <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6 sm:px-4">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">

@@ -4,24 +4,38 @@ import {
   ArchiveRestoreIcon,
   CopyIcon,
   LinkIcon,
-  MoreHorizontalIcon,
   PlayIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SquareIcon,
   Trash2Icon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
+import type { PageHeaderAction } from '@/shared/ui/page-header';
 
-export function EvalBenchPrimaryAction({
+export interface EvalBenchHeaderActionsInput {
+  snapshot: EvalBenchSnapshot;
+  isFetching: boolean;
+  starting: boolean;
+  rerunning: boolean;
+  cancelling: boolean;
+  archiving: boolean;
+  onRefresh: () => void;
+  onCopyLink: () => void;
+  onStart: () => void;
+  onRerun: () => void;
+  onCancel: () => void;
+  onDuplicate: () => void;
+  onReset: () => void;
+  onDelete: () => void;
+  onArchive: () => void;
+  onRestore: () => void;
+}
+
+export function evalBenchHeaderActions(input: EvalBenchHeaderActionsInput): PageHeaderAction[] {
+  return [...primaryAction(input), ...secondaryActions(input), ...dangerActions(input)];
+}
+
+function primaryAction({
   snapshot,
   starting,
   rerunning,
@@ -31,174 +45,161 @@ export function EvalBenchPrimaryAction({
   onRerun,
   onCancel,
   onRestore,
-}: {
-  snapshot: EvalBenchSnapshot;
-  starting: boolean;
-  rerunning: boolean;
-  cancelling: boolean;
-  archiving: boolean;
-  onStart: () => void;
-  onRerun: () => void;
-  onCancel: () => void;
-  onRestore: () => void;
-}): ReactNode {
+}: EvalBenchHeaderActionsInput): PageHeaderAction[] {
   const { bench, participants } = snapshot;
-  const running = bench.status === 'running';
   const archived = (bench.archivedAt ?? null) !== null;
   if (archived) {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={archiving}
-        title="Restore this eval"
-        data-testid="eval-restore-bench"
-        onClick={onRestore}
-      >
-        <ArchiveRestoreIcon />
-        {archiving ? 'Restoring…' : 'Restore eval'}
-      </Button>
-    );
+    return [
+      {
+        id: 'restore',
+        label: archiving ? 'Restoring…' : 'Restore eval',
+        icon: <ArchiveRestoreIcon />,
+        testId: 'eval-restore-bench',
+        section: 'primary',
+        toolbar: 'button',
+        variant: 'outline',
+        disabled: archiving,
+        onClick: onRestore,
+      },
+    ];
   }
-  if (running) {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={cancelling}
-        title="Cancel all active runs"
-        data-testid="eval-cancel-bench"
-        onClick={onCancel}
-      >
-        <SquareIcon />
-        {cancelling ? 'Cancelling…' : 'Cancel all'}
-      </Button>
-    );
+  if (bench.status === 'running') {
+    return [
+      {
+        id: 'cancel-all',
+        label: cancelling ? 'Cancelling…' : 'Cancel all',
+        icon: <SquareIcon />,
+        testId: 'eval-cancel-bench',
+        section: 'primary',
+        toolbar: 'button',
+        variant: 'outline',
+        disabled: cancelling,
+        onClick: onCancel,
+      },
+    ];
   }
   if (participants.length === 0) {
-    return null;
+    return [];
   }
   const hasUnrunParticipant = participants.some((participant) => participant.runs.length === 0);
   if (hasUnrunParticipant) {
-    return (
-      <Button
-        size="sm"
-        disabled={starting}
-        title="Run every participant that has no run yet"
-        data-testid="eval-start-all"
-        onClick={onStart}
-      >
-        <PlayIcon />
-        {starting ? 'Starting…' : 'Run all'}
-      </Button>
-    );
+    return [
+      {
+        id: 'start-all',
+        label: starting ? 'Starting…' : 'Run all',
+        icon: <PlayIcon />,
+        testId: 'eval-start-all',
+        section: 'primary',
+        toolbar: 'button',
+        variant: 'default',
+        disabled: starting,
+        onClick: onStart,
+      },
+    ];
   }
-  return (
-    <Button
-      size="sm"
-      disabled={rerunning}
-      title="Run every participant again"
-      data-testid="eval-start-all"
-      onClick={onRerun}
-    >
-      <PlayIcon />
-      {rerunning ? 'Starting…' : 'Run all again'}
-    </Button>
-  );
+  return [
+    {
+      id: 'start-all',
+      label: rerunning ? 'Starting…' : 'Run all again',
+      icon: <PlayIcon />,
+      testId: 'eval-start-all',
+      section: 'primary',
+      toolbar: 'button',
+      variant: 'default',
+      disabled: rerunning,
+      onClick: onRerun,
+    },
+  ];
 }
 
-export function EvalBenchMenu({
+function secondaryActions({
   snapshot,
   isFetching,
   onRefresh,
   onCopyLink,
   onDuplicate,
   onReset,
-  onDelete,
   onArchive,
   onRestore,
-}: {
-  snapshot: EvalBenchSnapshot;
-  isFetching: boolean;
-  onRefresh: () => void;
-  onCopyLink: () => void;
-  onDuplicate: () => void;
-  onReset: () => void;
-  onDelete: () => void;
-  onArchive: () => void;
-  onRestore: () => void;
-}) {
+}: EvalBenchHeaderActionsInput): PageHeaderAction[] {
   const { bench, participants, experiment } = snapshot;
   const running = bench.status === 'running';
   const archived = (bench.archivedAt ?? null) !== null;
+  const items: PageHeaderAction[] = [];
+  if (!running) {
+    items.push({
+      id: 'duplicate',
+      label: 'Duplicate eval',
+      icon: <CopyIcon className="size-3.5" />,
+      section: 'secondary',
+      onClick: onDuplicate,
+    });
+  }
+  if (!archived && !running) {
+    items.push({
+      id: 'archive',
+      label: 'Archive eval',
+      icon: <ArchiveIcon className="size-3.5" />,
+      testId: 'eval-archive-bench',
+      section: 'secondary',
+      onClick: onArchive,
+    });
+  }
+  if (archived) {
+    items.push({
+      id: 'restore-menu',
+      label: 'Restore eval',
+      icon: <ArchiveRestoreIcon className="size-3.5" />,
+      testId: 'eval-restore-bench-menu',
+      section: 'secondary',
+      onClick: onRestore,
+    });
+  }
+  items.push(
+    {
+      id: 'copy-link',
+      label: 'Copy results link',
+      icon: <LinkIcon className="size-3.5" />,
+      section: 'secondary',
+      onClick: onCopyLink,
+    },
+    {
+      id: 'refresh',
+      label: isFetching ? 'Refreshing…' : 'Refresh',
+      icon: <RefreshCwIcon className={`size-3.5 ${isFetching ? 'animate-spin' : ''}`} />,
+      section: 'secondary',
+      disabled: isFetching,
+      onClick: onRefresh,
+    },
+  );
   const hasRuns =
     participants.some((participant) => participant.runs.length > 0) ||
     (experiment?.trialCount ?? 0) > 0;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title="Eval actions"
-            aria-label="Eval actions"
-            data-testid="eval-bench-menu"
-          />
-        }
-      >
-        <MoreHorizontalIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        {!running ? (
-          <DropdownMenuItem onClick={onDuplicate}>
-            <CopyIcon className="size-3.5" />
-            Duplicate eval
-          </DropdownMenuItem>
-        ) : null}
-        {!archived && !running ? (
-          <DropdownMenuItem onClick={onArchive} data-testid="eval-archive-bench">
-            <ArchiveIcon className="size-3.5" />
-            Archive eval
-          </DropdownMenuItem>
-        ) : null}
-        {archived ? (
-          <DropdownMenuItem onClick={onRestore} data-testid="eval-restore-bench-menu">
-            <ArchiveRestoreIcon className="size-3.5" />
-            Restore eval
-          </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem onClick={onCopyLink}>
-          <LinkIcon className="size-3.5" />
-          Copy results link
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={isFetching} onClick={onRefresh}>
-          <RefreshCwIcon className={`size-3.5 ${isFetching ? 'animate-spin' : ''}`} />
-          {isFetching ? 'Refreshing…' : 'Refresh'}
-        </DropdownMenuItem>
-        {hasRuns && !running && !archived ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" data-testid="eval-reset-open" onClick={onReset}>
-              <RotateCcwIcon className="size-3.5" />
-              Clear runs…
-            </DropdownMenuItem>
-          </>
-        ) : null}
-        {!running ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              data-testid="eval-delete-open"
-              onClick={onDelete}
-            >
-              <Trash2Icon className="size-3.5" />
-              Delete eval…
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  if (hasRuns && !running && !archived) {
+    items.push({
+      id: 'reset',
+      label: 'Clear runs…',
+      icon: <RotateCcwIcon className="size-3.5" />,
+      testId: 'eval-reset-open',
+      section: 'secondary',
+      onClick: onReset,
+    });
+  }
+  return items;
+}
+
+function dangerActions({ snapshot, onDelete }: EvalBenchHeaderActionsInput): PageHeaderAction[] {
+  if (snapshot.bench.status === 'running') {
+    return [];
+  }
+  return [
+    {
+      id: 'delete',
+      label: 'Delete eval…',
+      icon: <Trash2Icon className="size-3.5" />,
+      testId: 'eval-delete-open',
+      section: 'danger',
+      onClick: onDelete,
+    },
+  ];
 }

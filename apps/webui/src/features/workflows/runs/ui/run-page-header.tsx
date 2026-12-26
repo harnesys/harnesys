@@ -1,11 +1,28 @@
-import type { WorkflowRun } from '@harnesys/contracts';
-import { ArrowLeftIcon, WorkflowIcon } from 'lucide-react';
+import type { WorkflowRun, WorkflowRunControlAction } from '@harnesys/contracts';
+import {
+  ArrowLeftIcon,
+  HourglassIcon,
+  PauseIcon,
+  PencilIcon,
+  PlayIcon,
+  RotateCcwIcon,
+  SquareIcon,
+  WorkflowIcon,
+  XIcon,
+} from 'lucide-react';
+import { useState } from 'react';
 import { WorkflowRunStatusBadge } from '@/features/workflows/common';
 import { Badge } from '@/shared/ui/badge';
-import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
+import { PageHeader, type PageHeaderAction, PageHeaderIcon } from '@/shared/ui/page-header';
 import { StatusDot, type StatusDotTone } from '@/shared/ui/status-dot';
+import {
+  canAmendRun,
+  type RunControlDescriptor,
+  retryRunAvailability,
+  runControlDescriptors,
+} from '../model/run-controls';
 import { formatTimestamp, shortId } from '../model/run-format';
-import { RunControls } from './run-controls';
+import { RunConfirmDialog } from './run-confirm-dialog';
 import type { UseRunActionsResult } from './use-run-actions';
 import type { RunStreamConnection } from './use-run-live';
 
@@ -18,6 +35,14 @@ const CONNECTION_VISUALS: Record<RunStreamConnection, { label: string; tone: Sta
   forbidden: { label: 'No access', tone: 'danger' },
   not_found: { label: 'Not found', tone: 'danger' },
   error: { label: 'Offline', tone: 'danger' },
+};
+
+const CONTROL_ICONS: Record<WorkflowRunControlAction, typeof PauseIcon> = {
+  pause: PauseIcon,
+  resume: PlayIcon,
+  'soft-stop': HourglassIcon,
+  stop: SquareIcon,
+  cancel: XIcon,
 };
 
 export interface RunPageHeaderProps {
@@ -41,6 +66,63 @@ function runSubtitle(run: WorkflowRun): string {
 
 export function RunPageHeader({ run, connection, actions, onAmend, onBack }: RunPageHeaderProps) {
   const connectionVisual = CONNECTION_VISUALS[connection];
+  const [confirming, setConfirming] = useState<RunControlDescriptor | null>(null);
+  const descriptors = runControlDescriptors(run);
+  const retry = retryRunAvailability(run);
+  const amend = canAmendRun(run);
+  const retryPending = actions.isPending('retry-run');
+  const confirmPending =
+    confirming === null ? false : actions.isPending(`control:${confirming.action}`);
+  const runControl = (descriptor: RunControlDescriptor): void => {
+    if (!descriptor.enabled) {
+      return;
+    }
+    if (descriptor.requiresConfirm) {
+      setConfirming(descriptor);
+      return;
+    }
+    void actions.control(descriptor.action);
+  };
+  const menu: PageHeaderAction[] = [
+    ...descriptors.map((descriptor): PageHeaderAction => {
+      const Icon = CONTROL_ICONS[descriptor.action];
+      const pending = actions.isPending(`control:${descriptor.action}`);
+      return {
+        id: descriptor.action,
+        label: descriptor.label,
+        icon: <Icon aria-hidden="true" className="size-3.5" />,
+        testId: `run-control-${descriptor.action}`,
+        disabled: !descriptor.enabled || pending,
+        variant:
+          descriptor.action === 'stop' || descriptor.action === 'cancel'
+            ? 'destructive'
+            : 'outline',
+        section:
+          descriptor.action === 'stop' || descriptor.action === 'cancel' ? 'danger' : 'primary',
+        onClick: () => runControl(descriptor),
+      };
+    }),
+    {
+      id: 'retry',
+      label: 'Retry run',
+      icon: <RotateCcwIcon aria-hidden="true" className="size-3.5" />,
+      testId: 'run-control-retry',
+      disabled: !retry.enabled || retryPending,
+      section: 'secondary',
+      onClick: () => {
+        void actions.retryRun();
+      },
+    },
+    {
+      id: 'amend',
+      label: 'Amend',
+      icon: <PencilIcon aria-hidden="true" className="size-3.5" />,
+      testId: 'run-control-amend',
+      disabled: !amend.enabled,
+      section: 'secondary',
+      onClick: onAmend,
+    },
+  ];
   return (
     <header className="shrink-0" data-testid="workflow-run-header">
       <PageHeader
@@ -93,8 +175,28 @@ export function RunPageHeader({ run, connection, actions, onAmend, onBack }: Run
             </span>
           </div>
         }
-        actions={<RunControls run={run} actions={actions} onAmend={onAmend} />}
+        menu={menu}
       />
+      {confirming === null ? null : (
+        <RunConfirmDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setConfirming(null);
+            }
+          }}
+          title={confirming.confirmTitle ?? confirming.label}
+          description={confirming.confirmDescription ?? 'Proceed with this action?'}
+          confirmLabel={confirming.label}
+          destructive={confirming.destructive}
+          pending={confirmPending}
+          onConfirm={() => {
+            const action = confirming.action;
+            setConfirming(null);
+            void actions.control(action);
+          }}
+        />
+      )}
     </header>
   );
 }

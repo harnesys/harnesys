@@ -8,6 +8,7 @@ import { sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { getGitFileStatus, gitFileStatusQueryKey } from '@/shared/api/git';
 import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
 import { sourceHostStatusQuery, sourceHostStatusQueryKey } from '@/shared/api/sources';
+import { useSidebar } from '@/shared/ui/sidebar';
 import { SIDEBAR_FILE_ROW_HEIGHT, SIDEBAR_ROW_INDENT } from '@/shared/ui/sidebar-row';
 import { Spinner } from '@/shared/ui/spinner';
 import { useAddonFileIcon } from '../model/addon-file-icon';
@@ -37,6 +38,7 @@ export function ExplorerContent({
   depthOffset?: number;
 }) {
   const openFile = useOpenFile();
+  const { setOpenMobile } = useSidebar();
   const qc = useQueryClient();
   const projects = useProjects().data ?? [];
   const project = projects.find((row) => row.id === projectId);
@@ -205,8 +207,9 @@ export function ExplorerContent({
     (path: string) => {
       activateProject();
       openFile({ source: 'project', projectId, path });
+      setOpenMobile(false);
     },
-    [activateProject, openFile, projectId],
+    [activateProject, openFile, projectId, setOpenMobile],
   );
   const handleStartCreate = useCallback(
     (kind: 'file' | 'dir', parentPath: string) => {

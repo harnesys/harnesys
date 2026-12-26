@@ -124,12 +124,29 @@
 .markdown code {
   font-family: var(--font-mono);
 }
+.markdown .markdown-table-wrap {
+  margin-block: 0.4rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+.markdown .markdown-table-wrap > table {
+  margin-block: 0;
+}
 .markdown table {
   width: 100%;
   border-collapse: collapse;
   font-size: 1em;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
+}
+@media (max-width: 767px) {
+  .markdown .markdown-table-wrap > table {
+    width: auto;
+    min-width: 100%;
+  }
+  .markdown .markdown-table-wrap :is(th, td) {
+    min-width: 7rem;
+  }
 }
 .markdown :is(th, td) {
   padding: 0.45rem 0.75rem;

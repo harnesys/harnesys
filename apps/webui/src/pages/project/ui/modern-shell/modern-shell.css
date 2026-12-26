@@ -292,6 +292,32 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
     padding-left: 4px;
   }
 
+  /* Mobile replaces the desktop tab strip with a single tab switcher button
+     that opens a bottom sheet listing open tabs. */
+  .modern-shell .modern-topbar-mobile {
+    gap: 4px;
+    padding-right: 6px;
+  }
+
+  .modern-shell .modern-topbar-mobile .modern-topbar-left {
+    padding-left: 0;
+  }
+
+  .modern-shell .modern-mobile-tab {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 0;
+    margin: 0 2px;
+  }
+
+  .modern-shell .modern-topbar-mobile .modern-topbar-actions {
+    position: static;
+    gap: 2px;
+    margin-left: 0;
+    transform: none;
+  }
+
   .modern-shell .modern-rail-wrap[data-panel-open="true"] {
     margin-right: 0;
   }

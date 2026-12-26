@@ -19,7 +19,6 @@ import {
 import { useIdeStore } from '@/features/ide';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { relativeTimeText } from '@/shared/lib/relative-time';
-import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { toast } from '@/shared/ui/toast';
@@ -170,59 +169,55 @@ export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashbo
             </span>
           ) : undefined
         }
-        actions={
-          <>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5"
-              onClick={() => setGalleryOpen(true)}
-              disabled={addWidget.isPending}
-              data-testid="dashboards-add-widget"
-            >
-              <PlusIcon className="size-3.5" />
-              Add widget
-            </Button>
-            <Button
-              variant={editMode ? 'default' : 'outline'}
-              size="sm"
-              className="gap-1.5"
-              aria-pressed={editMode}
-              title={editMode ? 'Save and finish editing' : 'Edit widgets'}
-              onClick={() => {
-                if (editMode) {
-                  void finishEditing();
-                } else {
-                  setEditMode(dashboardId, true);
+        menu={[
+          {
+            id: 'add-widget',
+            label: 'Add widget',
+            icon: <PlusIcon className="size-3.5" />,
+            testId: 'dashboards-add-widget',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'outline',
+            disabled: addWidget.isPending,
+            onClick: () => setGalleryOpen(true),
+          },
+          {
+            id: 'edit-mode',
+            label: editMode ? 'Done' : 'Edit',
+            icon: <PencilIcon className="size-3.5" />,
+            testId: 'dashboards-edit-mode',
+            section: 'primary',
+            toolbar: 'button',
+            variant: editMode ? 'default' : 'outline',
+            onClick: () => {
+              if (editMode) {
+                void finishEditing();
+              } else {
+                setEditMode(dashboardId, true);
+              }
+            },
+          },
+          {
+            id: 'settings',
+            label: 'Dashboard settings',
+            icon: <CogIcon className="size-3.5" />,
+            testId: 'dashboard-settings-open',
+            section: 'secondary',
+            toolbar: 'icon',
+            variant: 'outline',
+            onClick: () => {
+              void openDashboardSettingsDialog(dashboardId, {
+                name: dashboard.name,
+                color: dashboard.color,
+                icon: dashboard.icon,
+              }).then((result) => {
+                if (result?.action === 'removed') {
+                  useIdeStore.getState().closeByEntity(orgId, 'dashboard', dashboardId);
                 }
-              }}
-              data-testid="dashboards-edit-mode"
-            >
-              <PencilIcon className="size-3.5" />
-              {editMode ? 'Done' : 'Edit'}
-            </Button>
-            <Button
-              size="icon-sm"
-              variant="outline"
-              title="Dashboard settings"
-              aria-label="Dashboard settings"
-              data-testid="dashboard-settings-open"
-              onClick={() => {
-                void openDashboardSettingsDialog(dashboardId, {
-                  name: dashboard.name,
-                  color: dashboard.color,
-                  icon: dashboard.icon,
-                }).then((result) => {
-                  if (result?.action === 'removed') {
-                    useIdeStore.getState().closeByEntity(orgId, 'dashboard', dashboardId);
-                  }
-                });
-              }}
-            >
-              <CogIcon className="size-3.5" />
-            </Button>
-          </>
-        }
+              });
+            },
+          },
+        ]}
       />
       <BoardCanvas
         dashboard={dashboard}

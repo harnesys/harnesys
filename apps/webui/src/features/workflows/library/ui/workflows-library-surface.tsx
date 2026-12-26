@@ -9,7 +9,6 @@ import { deleteWorkflow, workflowsQuery } from '@/shared/api/workflows';
 import { studioPath } from '@/shared/config/routes';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { alert } from '@/shared/services/overlay';
-import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import {
@@ -23,7 +22,6 @@ import {
 import { Skeleton } from '@/shared/ui/skeleton';
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { useWorkflowsWatch } from '../model/use-workflows-watch';
 import { filterWorkflowDefinitions, workflowTags } from '../model/workflow-library';
 import { buildWorkflowTree, filterWorkflowTree } from '../model/workflow-tree';
@@ -170,40 +168,44 @@ export function WorkflowsLibrarySurface({ orgId }: { orgId: string }) {
         }
         title="Workflows"
         subtitle={`${definitions.length} definitions`}
-        actions={
-          <>
-            <ToggleGroup
-              size="sm"
-              variant="segment"
-              value={[tab]}
-              onValueChange={(value) => {
-                const next = value[0];
-                if (next === 'definitions' || next === 'runs') {
-                  setTab(next);
-                }
-              }}
-              aria-label="Workflow view"
-            >
-              <ToggleGroupItem value="definitions" data-testid="workflows-tab-definitions">
-                Definitions
-              </ToggleGroupItem>
-              <ToggleGroupItem value="runs" data-testid="workflows-tab-runs">
-                Runs
-              </ToggleGroupItem>
-            </ToggleGroup>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={importWorkflow}
-              data-testid="workflows-import"
-            >
-              <UploadIcon /> Import
-            </Button>
-            <Button size="sm" onClick={createWorkflow} data-testid="workflows-create">
-              <PlusIcon /> New workflow
-            </Button>
-          </>
-        }
+        segments={[
+          {
+            id: 'workflow-view',
+            ariaLabel: 'Workflow view',
+            value: tab,
+            onChange: (value) => {
+              if (value === 'definitions' || value === 'runs') {
+                setTab(value);
+              }
+            },
+            options: [
+              { value: 'definitions', label: 'Definitions', testId: 'workflows-tab-definitions' },
+              { value: 'runs', label: 'Runs', testId: 'workflows-tab-runs' },
+            ],
+          },
+        ]}
+        menu={[
+          {
+            id: 'import',
+            label: 'Import',
+            icon: <UploadIcon />,
+            testId: 'workflows-import',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'outline',
+            onClick: importWorkflow,
+          },
+          {
+            id: 'create',
+            label: 'New workflow',
+            icon: <PlusIcon />,
+            testId: 'workflows-create',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'default',
+            onClick: createWorkflow,
+          },
+        ]}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         {tab === 'definitions' ? (

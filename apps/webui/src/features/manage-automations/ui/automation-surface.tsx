@@ -163,54 +163,56 @@ export function AutomationSurface({
           </span>
         }
         subtitle={subtitle}
-        actions={
-          <>
-            {automation.threadId ? (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => openThread(automation.projectId, automation.threadId ?? '')}
-                data-testid="automation-page-open-thread"
-              >
-                <MessageSquareIcon />
-                Open thread
-              </Button>
-            ) : null}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void configure({
-                  integrationId: automation.integrationId,
-                  kind: automation.kind,
-                  source: automation.source,
-                  scopeId: orgId,
-                  agents,
-                  automation,
-                });
-              }}
-              data-testid="automation-page-configure"
-            >
-              <CogIcon />
-              Configure
-            </Button>
-            <Button
-              variant="outline"
-              size="icon-sm"
-              title="Refresh history"
-              aria-label="Refresh history"
-              disabled={refreshing}
-              onClick={() => {
-                void queryClient.invalidateQueries({
-                  queryKey: orgAddonDetailQueryKey(orgId, automation.integrationId),
-                });
-              }}
-              data-testid="automation-page-refresh"
-            >
-              <RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />
-            </Button>
-          </>
-        }
+        menu={[
+          ...(automation.threadId
+            ? [
+                {
+                  id: 'open-thread',
+                  label: 'Open thread',
+                  icon: <MessageSquareIcon />,
+                  testId: 'automation-page-open-thread',
+                  section: 'primary' as const,
+                  toolbar: 'button' as const,
+                  variant: 'outline' as const,
+                  onClick: () => openThread(automation.projectId, automation.threadId ?? ''),
+                },
+              ]
+            : []),
+          {
+            id: 'configure',
+            label: 'Configure',
+            icon: <CogIcon />,
+            testId: 'automation-page-configure',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'outline',
+            onClick: () => {
+              void configure({
+                integrationId: automation.integrationId,
+                kind: automation.kind,
+                source: automation.source,
+                scopeId: orgId,
+                agents,
+                automation,
+              });
+            },
+          },
+          {
+            id: 'refresh',
+            label: 'Refresh history',
+            icon: <RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />,
+            testId: 'automation-page-refresh',
+            section: 'secondary',
+            toolbar: 'icon',
+            variant: 'outline',
+            disabled: refreshing,
+            onClick: () => {
+              void queryClient.invalidateQueries({
+                queryKey: orgAddonDetailQueryKey(orgId, automation.integrationId),
+              });
+            },
+          },
+        ]}
       />
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">

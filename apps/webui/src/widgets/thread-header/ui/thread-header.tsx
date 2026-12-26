@@ -18,6 +18,7 @@ import { updateThreadPolicy, updateThreadReadState } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
+import { useIsMobile } from '@/shared/lib/use-mobile';
 import { Badge } from '@/shared/ui/badge';
 import { ChannelIcon } from '@/shared/ui/icon';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
@@ -28,7 +29,7 @@ import {
   threadHeaderStatus,
   threadHeaderSubtitle,
 } from '../model/thread-header';
-import { ThreadHeaderMenu } from './thread-header-menu';
+import { threadHeaderActions } from './thread-header-menu';
 
 export function ThreadHeader({
   thread,
@@ -40,6 +41,7 @@ export function ThreadHeader({
   projectId: string;
 }) {
   const routeOrgId = useOrgId() ?? projectId;
+  const isMobile = useIsMobile();
   const phase = useRunPhase(thread.id);
   const waiting = useThreadWaiting(thread.id);
   const entries = useSessionStore((state) => state.events[thread.id]?.length ?? 0);
@@ -131,6 +133,37 @@ export function ThreadHeader({
   };
   const isConversation = thread.kind !== 'issue';
   const canDelete = !readOnly && canDeleteThread(thread);
+  const statusBadges = (
+    <span className="flex shrink-0 items-center gap-1.5">
+      <Badge variant="outline" className={status.className} data-testid="thread-header-status">
+        {status.label}
+      </Badge>
+      {thread.origin === 'automation' ? (
+        <Badge variant="outline" className="text-muted-foreground">
+          Automation
+        </Badge>
+      ) : null}
+      {thread.origin === 'eval' ? (
+        <Badge variant="outline" className="text-muted-foreground">
+          Eval
+        </Badge>
+      ) : null}
+      {readOnly ? (
+        <Badge variant="outline" className="text-muted-foreground" data-testid="thread-read-only">
+          Read-only
+        </Badge>
+      ) : null}
+      {archived ? (
+        <Badge
+          variant="outline"
+          className="text-muted-foreground"
+          data-testid="thread-archived-badge"
+        >
+          Archived
+        </Badge>
+      ) : null}
+    </span>
+  );
   return (
     <PageHeader
       nowrap
@@ -144,63 +177,35 @@ export function ThreadHeader({
         />
       }
       title={thread.title || 'Untitled thread'}
-      badge={
-        <span className="flex shrink-0 items-center gap-1.5">
-          <Badge variant="outline" className={status.className} data-testid="thread-header-status">
-            {status.label}
-          </Badge>
-          {thread.origin === 'automation' ? (
-            <Badge variant="outline" className="text-muted-foreground">
-              Automation
-            </Badge>
-          ) : null}
-          {thread.origin === 'eval' ? (
-            <Badge variant="outline" className="text-muted-foreground">
-              Eval
-            </Badge>
-          ) : null}
-          {readOnly ? (
-            <Badge
-              variant="outline"
-              className="text-muted-foreground"
-              data-testid="thread-read-only"
-            >
-              Read-only
-            </Badge>
-          ) : null}
-          {archived ? (
-            <Badge
-              variant="outline"
-              className="text-muted-foreground"
-              data-testid="thread-archived-badge"
-            >
-              Archived
-            </Badge>
-          ) : null}
-        </span>
+      badge={isMobile ? null : statusBadges}
+      subtitle={isMobile ? undefined : subtitle}
+      subtitleRow={
+        isMobile ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {statusBadges}
+            <span className="truncate text-[11px] text-muted-foreground leading-4">{subtitle}</span>
+          </div>
+        ) : undefined
       }
-      subtitle={subtitle}
-      actions={
-        <ThreadHeaderMenu
-          agent={agent}
-          archived={archived}
-          muted={muted}
-          feedbackContext={feedbackContext}
-          readOnly={readOnly}
-          isConversation={isConversation}
-          canDelete={canDelete}
-          refreshing={refreshing}
-          onOpenSettings={openSettings}
-          onOpenAgentConfig={openAgentConfig}
-          onNewPrompt={openNewPrompt}
-          onCopyLink={copyLink}
-          onRefresh={refresh}
-          onToggleMute={toggleMute}
-          onToggleFeedbackContext={toggleFeedbackContext}
-          onToggleArchive={() => toggleArchive(thread)}
-          onDelete={() => deleteThread(thread)}
-        />
-      }
+      menu={threadHeaderActions({
+        agent,
+        archived,
+        muted,
+        feedbackContext,
+        readOnly,
+        isConversation,
+        canDelete,
+        refreshing,
+        onOpenSettings: openSettings,
+        onOpenAgentConfig: openAgentConfig,
+        onNewPrompt: openNewPrompt,
+        onCopyLink: copyLink,
+        onRefresh: refresh,
+        onToggleMute: toggleMute,
+        onToggleFeedbackContext: toggleFeedbackContext,
+        onToggleArchive: () => toggleArchive(thread),
+        onDelete: () => deleteThread(thread),
+      })}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { XIcon } from 'lucide-react';
+import { PanelRightIcon, XIcon } from 'lucide-react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react';
 import { useDeskStore } from '@/features/desk';
 import { EvalOverlays } from '@/features/eval-bench';
@@ -7,9 +7,11 @@ import { orgBackgroundPalette } from '@/shared/lib/org-background';
 import { orgColorHex } from '@/shared/lib/org-color';
 import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
 import { Button } from '@/shared/ui/button';
+import { PageHeaderChromeProvider } from '@/shared/ui/page-header-chrome';
 import { Resizer } from '@/shared/ui/resizer';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
-import { useSidebar } from '@/shared/ui/sidebar';
+import { SidebarTrigger, useSidebar } from '@/shared/ui/sidebar';
+import { MobileTabSheet, useMobileTabSheetStore } from '@/widgets/ide-tabs';
 import { ModernIdeLayoutView } from './modern-ide-layout-view';
 import { ModernRail } from './modern-rail';
 import { ModernTopbar } from './modern-topbar';
@@ -53,72 +55,102 @@ export function ModernProjectShell({
   const sidebarExpanded = isMobile ? openMobile : sidebarOpen;
   const desktopInspector = Boolean(inspector) && !isMobile;
   useMacTitlebarMode('modern');
-  return (
-    <div
-      ref={shellRef}
-      className="modern-shell"
-      data-testid="project-shell"
-      data-shell-ui="modern"
-      data-sidebar-layout={sidebarLabeled ? 'labeled' : 'compact'}
-      data-sidebar-open={sidebarExpanded ? 'true' : 'false'}
-      style={
-        {
-          '--modern-sidebar-w': `${sidebarWidth}px`,
-          '--modern-tabbar-right-offset': desktopInspector
-            ? `calc(${inspectorWidth}px + var(--modern-gutter))`
-            : '0px',
-          '--modern-tabbar-actions-pad': desktopInspector ? '0px' : '102px',
-          '--modern-org-color': orgColor,
-          '--modern-glow-primary': palette.primary,
-          '--modern-glow-secondary': palette.secondary,
-          '--modern-glow-accent': palette.accent,
-          '--modern-glow-neutral': palette.neutral,
-        } as CSSProperties
-      }
-    >
-      <ModernTopbar
-        hasActiveTab={hasActiveTab}
-        inspectorOpen={inspectorOpen}
-        onToggleInspector={() => useDeskStore.getState().toggleInspector()}
-      />
-      <div className="modern-body">
-        <ModernRail
-          width={sidebarWidth}
-          dragging={sidebarDragging}
-          labeled={sidebarLabeled}
-          onResizeStart={onSidebarResizeStart}
-        />
-        <main className="modern-island modern-main" data-tour="workspace" data-testid="modern-main">
-          {hasTabs ? <ModernIdeLayoutView /> : emptyDesk}
-        </main>
-        {inspector && isMobile ? (
-          <MobileInspectorDrawer
-            open
-            onOpenChange={(open) => useDeskStore.getState().setInspectorOpen(open)}
+  const mobileChrome = isMobile
+    ? {
+        leading: <SidebarTrigger className="text-muted-foreground" />,
+        onTitleClick: () => useMobileTabSheetStore.getState().setOpen(true),
+        trailing: (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            data-testid="toggle-inspector"
+            title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
+            aria-pressed={inspectorOpen}
+            disabled={!hasActiveTab}
+            className={inspectorOpen ? 'bg-muted text-foreground' : 'text-muted-foreground'}
+            onClick={() => useDeskStore.getState().toggleInspector()}
           >
-            {inspector}
-          </MobileInspectorDrawer>
-        ) : null}
-        {inspector && !isMobile ? (
-          <>
-            <Resizer
-              label="Resize inspector"
-              testId="inspector-split-resize"
-              dragging={inspectorDragging}
-              onResizeStart={onInspectorResizeStart}
-            />
-            <aside
-              className="modern-island modern-inspector"
-              style={{ width: inspectorWidth }}
-              aria-label="Inspector"
+            <PanelRightIcon />
+            <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
+          </Button>
+        ),
+      }
+    : null;
+  return (
+    <PageHeaderChromeProvider value={mobileChrome}>
+      <div
+        ref={shellRef}
+        className="modern-shell"
+        data-testid="project-shell"
+        data-shell-ui="modern"
+        data-sidebar-layout={sidebarLabeled ? 'labeled' : 'compact'}
+        data-sidebar-open={sidebarExpanded ? 'true' : 'false'}
+        style={
+          {
+            '--modern-sidebar-w': `${sidebarWidth}px`,
+            '--modern-tabbar-right-offset': desktopInspector
+              ? `calc(${inspectorWidth}px + var(--modern-gutter))`
+              : '0px',
+            '--modern-tabbar-actions-pad': desktopInspector ? '0px' : '102px',
+            '--modern-org-color': orgColor,
+            '--modern-glow-primary': palette.primary,
+            '--modern-glow-secondary': palette.secondary,
+            '--modern-glow-accent': palette.accent,
+            '--modern-glow-neutral': palette.neutral,
+          } as CSSProperties
+        }
+      >
+        {isMobile ? null : (
+          <ModernTopbar
+            hasActiveTab={hasActiveTab}
+            inspectorOpen={inspectorOpen}
+            onToggleInspector={() => useDeskStore.getState().toggleInspector()}
+          />
+        )}
+        <div className="modern-body">
+          <ModernRail
+            width={sidebarWidth}
+            dragging={sidebarDragging}
+            labeled={sidebarLabeled}
+            onResizeStart={onSidebarResizeStart}
+          />
+          <main
+            className="modern-island modern-main"
+            data-tour="workspace"
+            data-testid="modern-main"
+          >
+            {hasTabs ? <ModernIdeLayoutView /> : emptyDesk}
+          </main>
+          {inspector && isMobile ? (
+            <MobileInspectorDrawer
+              open
+              onOpenChange={(open) => useDeskStore.getState().setInspectorOpen(open)}
             >
               {inspector}
-            </aside>
-          </>
-        ) : null}
+            </MobileInspectorDrawer>
+          ) : null}
+          {inspector && !isMobile ? (
+            <>
+              <Resizer
+                label="Resize inspector"
+                testId="inspector-split-resize"
+                dragging={inspectorDragging}
+                onResizeStart={onInspectorResizeStart}
+              />
+              <aside
+                className="modern-island modern-inspector"
+                style={{ width: inspectorWidth }}
+                aria-label="Inspector"
+              >
+                {inspector}
+              </aside>
+            </>
+          ) : null}
+        </div>
+        <EvalOverlays />
+        <MobileTabSheet />
       </div>
-      <EvalOverlays />
-    </div>
+    </PageHeaderChromeProvider>
   );
 }
 

@@ -1,23 +1,12 @@
 import type { EvalBench, EvalBenchSnapshot } from '@harnesys/contracts';
 import { BarChart3Icon, FlaskConicalIcon, LayoutGridIcon, PlusIcon } from 'lucide-react';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { benchStatusBadgeClass, benchStatusLabel, verdictSummaryText } from '../model/eval-format';
-import { EvalBenchMenu, EvalBenchPrimaryAction } from './eval-bench-header-actions';
+import { evalBenchHeaderActions } from './eval-bench-header-actions';
 import { EvalPromptBlock } from './eval-prompt-block';
 
 export type EvalBenchViewMode = 'board' | 'results';
-
-function addParticipantTitle(archived: boolean, running: boolean): string {
-  if (archived) {
-    return 'Restore this eval before changing it';
-  }
-  if (running) {
-    return 'Wait for active runs to finish before adding participants';
-  }
-  return 'Add a participant to compare';
-}
 
 function benchSubtitle(bench: EvalBench, participantCount: number): string {
   const participantLabel = `${participantCount} ${participantCount === 1 ? 'participant' : 'participants'}`;
@@ -79,6 +68,50 @@ export function EvalBenchHeader({
   const running = bench.status === 'running';
   const archived = (bench.archivedAt ?? null) !== null;
   const hasParticipants = participants.length > 0;
+  const benchActions = evalBenchHeaderActions({
+    snapshot,
+    isFetching,
+    starting,
+    rerunning,
+    cancelling,
+    archiving,
+    onRefresh,
+    onCopyLink,
+    onStart,
+    onRerun,
+    onCancel,
+    onDuplicate,
+    onReset,
+    onDelete,
+    onArchive,
+    onRestore,
+  });
+  const menu = [
+    ...benchActions.filter((action) => (action.section ?? 'primary') === 'primary'),
+    {
+      id: 'add-participant',
+      label: 'Add participant',
+      icon: <PlusIcon />,
+      testId: 'eval-add-column-open',
+      section: 'primary' as const,
+      toolbar: 'button' as const,
+      variant:
+        !hasParticipants && !running && !archived ? ('default' as const) : ('outline' as const),
+      disabled: running || archived,
+      onClick: onAddColumn,
+    },
+    {
+      id: 'toggle-view',
+      label: view === 'results' ? 'Board' : 'Results',
+      icon: view === 'results' ? <LayoutGridIcon /> : <BarChart3Icon />,
+      testId: view === 'results' ? 'eval-board-open' : 'eval-results-open',
+      section: 'primary' as const,
+      toolbar: 'button' as const,
+      variant: 'outline' as const,
+      onClick: () => onViewChange(view === 'results' ? 'board' : 'results'),
+    },
+    ...benchActions.filter((action) => (action.section ?? 'primary') !== 'primary'),
+  ];
 
   return (
     <>
@@ -117,52 +150,7 @@ export function EvalBenchHeader({
           </span>
         }
         subtitle={benchSubtitle(bench, participants.length)}
-        actions={
-          <>
-            <EvalBenchPrimaryAction
-              snapshot={snapshot}
-              starting={starting}
-              rerunning={rerunning}
-              cancelling={cancelling}
-              archiving={archiving}
-              onStart={onStart}
-              onRerun={onRerun}
-              onCancel={onCancel}
-              onRestore={onRestore}
-            />
-            <Button
-              variant={!hasParticipants && !running && !archived ? 'default' : 'outline'}
-              size="sm"
-              disabled={running || archived}
-              title={addParticipantTitle(archived, running)}
-              data-testid="eval-add-column-open"
-              onClick={onAddColumn}
-            >
-              <PlusIcon />
-              Add participant
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              data-testid={view === 'results' ? 'eval-board-open' : 'eval-results-open'}
-              onClick={() => onViewChange(view === 'results' ? 'board' : 'results')}
-            >
-              {view === 'results' ? <LayoutGridIcon /> : <BarChart3Icon />}
-              {view === 'results' ? 'Board' : 'Results'}
-            </Button>
-            <EvalBenchMenu
-              snapshot={snapshot}
-              isFetching={isFetching}
-              onRefresh={onRefresh}
-              onCopyLink={onCopyLink}
-              onDuplicate={onDuplicate}
-              onReset={onReset}
-              onDelete={onDelete}
-              onArchive={onArchive}
-              onRestore={onRestore}
-            />
-          </>
-        }
+        menu={menu}
       />
       {view === 'board' ? <EvalPromptBlock bench={bench} onEditPrompt={onEditPrompt} /> : null}
     </>

@@ -30,7 +30,6 @@ import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
 import { Spinner } from '@/shared/ui/spinner';
 import { Tabs, TabsContent } from '@/shared/ui/tabs';
 import { toast } from '@/shared/ui/toast';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { useWorkflowLiveRun } from '../model/use-workflow-live-run';
 import { useWorkflowSubflowCatalog } from '../model/use-workflow-subflow-catalog';
 import { cloneWorkflowSpec, formatWorkflowSpecJson } from '../model/workflow-editor-model';
@@ -263,62 +262,63 @@ export function WorkflowDetailSurface({
             </span>
           ) : undefined
         }
-        actions={
-          <>
-            <ToggleGroup
-              size="sm"
-              variant="segment"
-              value={[tab]}
-              onValueChange={(value) => {
-                const next = value[0];
-                if (next !== undefined) {
-                  setTab(detailTabOf(next));
-                }
-              }}
-              aria-label="Workflow view"
-            >
-              <ToggleGroupItem value="graph" data-testid="workflow-tab-graph">
-                Graph
-              </ToggleGroupItem>
-              <ToggleGroupItem value="runs" data-testid="workflow-tab-runs">
-                Runs
-              </ToggleGroupItem>
-              <ToggleGroupItem value="settings" data-testid="workflow-tab-settings">
-                Settings
-              </ToggleGroupItem>
-            </ToggleGroup>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!dirty || saveMutation.isPending}
-              onClick={() => saveMutation.mutate()}
-              data-testid="workflow-save-draft"
-            >
-              <SaveIcon /> {saveMutation.isPending ? 'Saving…' : 'Save draft'}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={publishMutation.isPending}
-              onClick={publish}
-              data-testid="workflow-publish"
-            >
-              <SendIcon /> Publish
-            </Button>
-            <Button size="sm" onClick={runWorkflow} data-testid="workflow-run">
-              <PlayIcon /> Run
-            </Button>
-            <Button
-              variant="destructive"
-              size="sm"
-              disabled={deleteMutation.isPending}
-              onClick={() => void deleteCurrent()}
-              data-testid="workflow-delete"
-            >
-              <Trash2Icon /> Delete
-            </Button>
-          </>
-        }
+        segments={[
+          {
+            id: 'workflow-detail-view',
+            ariaLabel: 'Workflow view',
+            value: tab,
+            onChange: (value) => setTab(detailTabOf(value)),
+            options: [
+              { value: 'graph', label: 'Graph', testId: 'workflow-tab-graph' },
+              { value: 'runs', label: 'Runs', testId: 'workflow-tab-runs' },
+              { value: 'settings', label: 'Settings', testId: 'workflow-tab-settings' },
+            ],
+          },
+        ]}
+        menu={[
+          {
+            id: 'save-draft',
+            label: saveMutation.isPending ? 'Saving…' : 'Save draft',
+            icon: <SaveIcon />,
+            testId: 'workflow-save-draft',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'outline',
+            disabled: !dirty || saveMutation.isPending,
+            onClick: () => saveMutation.mutate(),
+          },
+          {
+            id: 'publish',
+            label: 'Publish',
+            icon: <SendIcon />,
+            testId: 'workflow-publish',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'outline',
+            disabled: publishMutation.isPending,
+            onClick: publish,
+          },
+          {
+            id: 'run',
+            label: 'Run',
+            icon: <PlayIcon />,
+            testId: 'workflow-run',
+            section: 'primary',
+            toolbar: 'button',
+            variant: 'default',
+            onClick: runWorkflow,
+          },
+          {
+            id: 'delete',
+            label: 'Delete',
+            icon: <Trash2Icon />,
+            testId: 'workflow-delete',
+            section: 'danger',
+            variant: 'destructive',
+            disabled: deleteMutation.isPending,
+            onClick: () => void deleteCurrent(),
+          },
+        ]}
       />
       <Tabs
         value={tab}

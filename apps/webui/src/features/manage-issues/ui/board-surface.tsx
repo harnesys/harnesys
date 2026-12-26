@@ -1,16 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  ChartGanttIcon,
-  CogIcon,
-  DownloadIcon,
-  KanbanIcon,
-  LayersIcon,
-  ListIcon,
-  NetworkIcon,
-  PlusIcon,
-  WorkflowIcon,
-  XIcon,
-} from 'lucide-react';
+import { ChartGanttIcon, KanbanIcon, ListIcon, NetworkIcon, WorkflowIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useAgentStore } from '@/entities/agent';
@@ -23,8 +12,8 @@ import { useStudioNavigation } from '@/shared/config/navigation';
 import { entityColorTintClass } from '@/shared/lib/entity-colors';
 import { Button } from '@/shared/ui/button';
 import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/shared/ui/sheet';
 import { toast } from '@/shared/ui/toast';
-import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { resolveBoardIcon } from '../model/board-icons';
 import { exportBoardIssuesJson } from '../model/export-issues-json';
 import { applyIssueFilters, sortIssues } from '../model/issue-filters';
@@ -33,14 +22,13 @@ import { childTypeFor, epicOptions, filterToEpic } from '../model/issue-hierarch
 import type { IssueViewMode } from '../model/issue-view.store';
 import { useBoardViewSettings, useIssueViewStore } from '../model/issue-view.store';
 import { startCreateIssue } from '../model/issues';
-import { BoardColumnsPopover } from './board-columns-popover';
 import { BoardDiagram } from './board-diagram';
-import { BoardFilterPopover } from './board-filter-popover';
+import { BoardFilterPanel } from './board-filter-popover';
 import { BoardFlowDiagram } from './board-flow-page';
+import { boardHeaderActions } from './board-header-actions';
 import { BoardKanban } from './board-kanban';
 import { BoardList } from './board-list';
 import { openBoardSettingsDialog } from './board-settings-dialog';
-import { BoardSortPopover } from './board-sort-popover';
 import { IssueDrawer } from './issue-drawer';
 import { BoardRoadmap } from './roadmap/board-roadmap';
 
@@ -71,6 +59,7 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
   const setViewMode = (mode: IssueViewMode) =>
     useIssueViewStore.getState().patch(boardId, { mode });
   const [epicId, setEpicId] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const boardIssues = items.filter((issue) => issue.boardId === boardId);
   const epics = epicOptions(boardIssues);
   useEffect(() => {
@@ -127,160 +116,134 @@ export function BoardSurface({ projectId, boardId }: { projectId: string; boardI
           ) : undefined
         }
         subtitle={subtitle || undefined}
-        actions={
-          <>
-            {selectedEpic ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="max-w-64 gap-1.5"
-                data-testid="epic-filter-chip"
-                title="Clear epic filter"
-                onClick={() => setEpicId(null)}
-              >
-                <span className="truncate">Epic: {selectedEpic.title}</span>
-                <XIcon className="size-3.5 shrink-0" />
-              </Button>
-            ) : null}
-            <ToggleGroup
-              size="sm"
-              variant="segment"
-              value={[settings.mode]}
-              onValueChange={(value) => {
-                const next = value[0];
-                if (
-                  next === 'kanban' ||
-                  next === 'list' ||
-                  next === 'diagram' ||
-                  next === 'flow' ||
-                  next === 'roadmap'
-                ) {
-                  setViewMode(next);
-                }
-              }}
-              aria-label="Board view"
-            >
-              <ToggleGroupItem value="kanban" title="Board" data-testid="issue-view-kanban">
-                <KanbanIcon className="size-4" />
-              </ToggleGroupItem>
-              <ToggleGroupItem value="list" title="List" data-testid="issue-view-list">
-                <ListIcon className="size-4" />
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="diagram"
-                title="Dependency graph — cards, blockers and relations"
-                data-testid="issue-view-diagram"
-              >
-                <NetworkIcon className="size-4" />
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="flow"
-                title="Automation flow — columns, settle edges, rules and warnings"
-                data-testid="issue-view-flow"
-              >
-                <WorkflowIcon className="size-4" />
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="roadmap"
-                title="Roadmap — schedule, duration and deadlines"
-                data-testid="issue-view-roadmap"
-              >
-                <ChartGanttIcon className="size-4" />
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {settings.mode === 'roadmap' ? null : (
-              <BoardSortPopover
-                sort={settings.sort}
-                onToggle={(field) => useIssueViewStore.getState().setSort(boardId, field)}
-              />
-            )}
-            {epics.length === 0 ? null : (
-              <Button
-                size="sm"
-                variant="outline"
-                className="gap-1.5"
-                data-testid="epic-rail-toggle"
-                title={settings.epicRail.open ? 'Hide epics' : 'Show epics'}
-                onClick={() =>
-                  useIssueViewStore.getState().patch(boardId, {
-                    epicRail: { ...settings.epicRail, open: !settings.epicRail.open },
-                  })
-                }
-              >
-                <LayersIcon className="size-3.5" />
-                Epics
-              </Button>
-            )}
-            <BoardColumnsPopover
-              statuses={statuses}
-              hiddenStatuses={settings.hiddenStatuses}
-              onPatch={(hiddenStatuses) =>
-                useIssueViewStore.getState().patch(boardId, { hiddenStatuses })
+        segments={[
+          {
+            id: 'board-view',
+            ariaLabel: 'Board view',
+            value: settings.mode,
+            onChange: (value) => {
+              if (
+                value === 'kanban' ||
+                value === 'list' ||
+                value === 'diagram' ||
+                value === 'flow' ||
+                value === 'roadmap'
+              ) {
+                setViewMode(value);
               }
-              onManage={() => setViewMode('flow')}
-            />
-            <BoardFilterPopover
+            },
+            options: [
+              {
+                value: 'kanban',
+                label: 'Board',
+                iconOnly: true,
+                title: 'Board',
+                icon: <KanbanIcon className="size-4" />,
+                testId: 'issue-view-kanban',
+              },
+              {
+                value: 'list',
+                label: 'List',
+                iconOnly: true,
+                title: 'List',
+                icon: <ListIcon className="size-4" />,
+                testId: 'issue-view-list',
+              },
+              {
+                value: 'diagram',
+                label: 'Dependency graph',
+                iconOnly: true,
+                title: 'Dependency graph — cards, blockers and relations',
+                icon: <NetworkIcon className="size-4" />,
+                testId: 'issue-view-diagram',
+              },
+              {
+                value: 'flow',
+                label: 'Automation flow',
+                iconOnly: true,
+                title: 'Automation flow — columns, settle edges, rules and warnings',
+                icon: <WorkflowIcon className="size-4" />,
+                testId: 'issue-view-flow',
+              },
+              {
+                value: 'roadmap',
+                label: 'Roadmap',
+                iconOnly: true,
+                title: 'Roadmap — schedule, duration and deadlines',
+                icon: <ChartGanttIcon className="size-4" />,
+                testId: 'issue-view-roadmap',
+              },
+            ],
+          },
+        ]}
+        menu={boardHeaderActions({
+          archived,
+          statuses,
+          epics,
+          selectedEpic,
+          filters: settings.filters,
+          hiddenStatuses: settings.hiddenStatuses,
+          epicRailOpen: settings.epicRail.open,
+          sortField: settings.sort.field,
+          onClearEpic: () => setEpicId(null),
+          onToggleEpics: () =>
+            useIssueViewStore.getState().patch(boardId, {
+              epicRail: { ...settings.epicRail, open: !settings.epicRail.open },
+            }),
+          onCreateIssue: () => {
+            if (!entryStatus) {
+              reportMissingEntryStatus(boardId);
+              return;
+            }
+            void startCreateIssue(orgId, {
+              boardId,
+              statusKey: entryStatus.key,
+              ...(epicId === null ? {} : { parentIssueId: epicId, type: childTypeFor('epic') }),
+            });
+          },
+          onExportJson: () => exportBoardIssuesJson(board, boardIssues),
+          onOpenFilters: () => setFiltersOpen(true),
+          onToggleColumn: (key) =>
+            useIssueViewStore.getState().patch(boardId, {
+              hiddenStatuses: settings.hiddenStatuses.includes(key)
+                ? settings.hiddenStatuses.filter((item) => item !== key)
+                : [...settings.hiddenStatuses, key],
+            }),
+          onSort: (field) => useIssueViewStore.getState().setSort(boardId, field),
+          onOpenSettings: () => {
+            void openBoardSettingsDialog(orgId, boardId).then((result) => {
+              if (result !== 'removed') {
+                return;
+              }
+              useIdeStore.getState().closeByEntity(orgId, 'board', boardId);
+              openDesk();
+            });
+          },
+        })}
+      />
+      <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
+        <SheetContent
+          side="bottom"
+          showCloseButton={false}
+          className="max-h-[80vh] gap-0 rounded-t-xl p-0"
+          data-testid="board-filters-sheet"
+        >
+          <SheetHeader className="flex-row items-center justify-between gap-2 border-b px-4 py-3">
+            <SheetTitle className="text-sm">Filters</SheetTitle>
+            <Button type="button" variant="ghost" size="xs" onClick={() => setFiltersOpen(false)}>
+              Done
+            </Button>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            <BoardFilterPanel
               orgId={orgId}
               filters={settings.filters}
               statuses={statuses}
               onPatch={(patch) => useIssueViewStore.getState().setFilters(boardId, patch)}
             />
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-1.5"
-              data-testid="issue-export-json"
-              title="Download all board issues as a JSON file"
-              onClick={() => exportBoardIssuesJson(board, boardIssues)}
-            >
-              <DownloadIcon className="size-3.5" />
-              JSON
-            </Button>
-            {!archived ? (
-              <Button
-                size="sm"
-                variant="outline"
-                className="gap-1.5"
-                data-testid="issue-create-open"
-                onClick={() => {
-                  if (!entryStatus) {
-                    reportMissingEntryStatus(boardId);
-                    return;
-                  }
-                  void startCreateIssue(orgId, {
-                    boardId,
-                    statusKey: entryStatus.key,
-                    ...(epicId === null
-                      ? {}
-                      : { parentIssueId: epicId, type: childTypeFor('epic') }),
-                  });
-                }}
-              >
-                <PlusIcon className="size-3.5" />
-                New issue
-              </Button>
-            ) : null}
-            <Button
-              size="icon-sm"
-              variant="outline"
-              title="Board settings"
-              aria-label="Board settings"
-              data-testid="board-settings-open"
-              onClick={() => {
-                void openBoardSettingsDialog(orgId, boardId).then((result) => {
-                  if (result !== 'removed') {
-                    return;
-                  }
-                  useIdeStore.getState().closeByEntity(orgId, 'board', boardId);
-                  openDesk();
-                });
-              }}
-            >
-              <CogIcon className="size-3.5" />
-            </Button>
-          </>
-        }
-      />
+          </div>
+        </SheetContent>
+      </Sheet>
       {settings.mode === 'kanban' ? (
         <BoardKanban
           boardId={boardId}

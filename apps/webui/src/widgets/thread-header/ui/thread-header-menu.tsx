@@ -5,7 +5,6 @@ import {
   BellOffIcon,
   CogIcon,
   LinkIcon,
-  MoreHorizontalIcon,
   RefreshCwIcon,
   ScrollTextIcon,
   Settings2Icon,
@@ -13,35 +12,9 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSwitchItem,
-  DropdownMenuTrigger,
-} from '@/shared/ui/dropdown-menu';
+import type { PageHeaderAction } from '@/shared/ui/page-header';
 
-export function ThreadHeaderMenu({
-  agent,
-  archived,
-  muted,
-  feedbackContext,
-  readOnly,
-  isConversation,
-  canDelete,
-  refreshing,
-  onOpenSettings,
-  onOpenAgentConfig,
-  onNewPrompt,
-  onCopyLink,
-  onRefresh,
-  onToggleMute,
-  onToggleFeedbackContext,
-  onToggleArchive,
-  onDelete,
-}: {
+export interface ThreadHeaderActionsInput {
   agent: Agent | null;
   archived: boolean;
   muted: boolean;
@@ -59,93 +32,137 @@ export function ThreadHeaderMenu({
   onToggleFeedbackContext: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title="Thread actions"
-            aria-label="Thread actions"
-            data-testid="thread-header-menu"
-          />
-        }
-      >
-        <MoreHorizontalIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        {readOnly ? null : (
-          <DropdownMenuItem onClick={onOpenSettings} data-testid="thread-settings-open">
-            <CogIcon className="size-3.5" />
-            Thread settings
-          </DropdownMenuItem>
-        )}
-        {agent ? (
-          <DropdownMenuItem onClick={onOpenAgentConfig} data-testid="thread-agent-config">
-            <Settings2Icon className="size-3.5" />
-            Agent config
-          </DropdownMenuItem>
-        ) : null}
-        {readOnly ? null : (
-          <DropdownMenuItem onClick={onNewPrompt} data-testid="thread-new-prompt">
-            <ScrollTextIcon className="size-3.5" />
-            New prompt
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onCopyLink} data-testid="thread-copy-link">
-          <LinkIcon className="size-3.5" />
-          Copy link
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={refreshing} onClick={onRefresh} data-testid="thread-refresh">
-          <RefreshCwIcon className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          {refreshing ? 'Refreshing…' : 'Refresh'}
-        </DropdownMenuItem>
-        {readOnly ? null : (
-          <DropdownMenuItem
-            data-testid={archived ? 'thread-restore' : 'thread-archive'}
-            onClick={onToggleArchive}
-          >
-            {archived ? (
-              <ArchiveRestoreIcon className="size-3.5" />
-            ) : (
-              <ArchiveIcon className="size-3.5" />
-            )}
-            {archived ? 'Restore thread' : 'Archive thread'}
-          </DropdownMenuItem>
-        )}
-        {isConversation && !readOnly ? (
-          <DropdownMenuItem onClick={onToggleMute} data-testid="thread-mute">
-            {muted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
-            {muted ? 'Unmute conversation' : 'Mute conversation'}
-          </DropdownMenuItem>
-        ) : null}
-        {isConversation && !readOnly ? (
-          <DropdownMenuSwitchItem
-            checked={feedbackContext}
-            onCheckedChange={onToggleFeedbackContext}
-            data-testid="thread-message-feedback-toggle"
-          >
-            <ThumbsUpIcon className="size-3.5" />
-            Feedback in context
-          </DropdownMenuSwitchItem>
-        ) : null}
-        {canDelete ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              data-testid="thread-delete-open"
-              onClick={onDelete}
-            >
-              <Trash2Icon className="size-3.5" />
-              Delete thread…
-            </DropdownMenuItem>
-          </>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+}
+
+export function threadHeaderActions(input: ThreadHeaderActionsInput): PageHeaderAction[] {
+  return [...primaryActions(input), ...secondaryActions(input), ...dangerActions(input)];
+}
+
+function primaryActions({
+  agent,
+  readOnly,
+  onOpenSettings,
+  onOpenAgentConfig,
+  onNewPrompt,
+}: ThreadHeaderActionsInput): PageHeaderAction[] {
+  const items: PageHeaderAction[] = [];
+  if (!readOnly) {
+    items.push({
+      id: 'settings',
+      label: 'Thread settings',
+      icon: <CogIcon className="size-3.5" />,
+      testId: 'thread-settings-open',
+      section: 'primary',
+      onClick: onOpenSettings,
+    });
+  }
+  if (agent) {
+    items.push({
+      id: 'agent-config',
+      label: 'Agent config',
+      icon: <Settings2Icon className="size-3.5" />,
+      testId: 'thread-agent-config',
+      section: 'primary',
+      onClick: onOpenAgentConfig,
+    });
+  }
+  if (!readOnly) {
+    items.push({
+      id: 'new-prompt',
+      label: 'New prompt',
+      icon: <ScrollTextIcon className="size-3.5" />,
+      testId: 'thread-new-prompt',
+      section: 'primary',
+      onClick: onNewPrompt,
+    });
+  }
+  return items;
+}
+
+function secondaryActions({
+  archived,
+  muted,
+  feedbackContext,
+  readOnly,
+  isConversation,
+  refreshing,
+  onCopyLink,
+  onRefresh,
+  onToggleMute,
+  onToggleFeedbackContext,
+  onToggleArchive,
+}: ThreadHeaderActionsInput): PageHeaderAction[] {
+  const items: PageHeaderAction[] = [
+    {
+      id: 'copy-link',
+      label: 'Copy link',
+      icon: <LinkIcon className="size-3.5" />,
+      testId: 'thread-copy-link',
+      section: 'secondary',
+      onClick: onCopyLink,
+    },
+    {
+      id: 'refresh',
+      label: refreshing ? 'Refreshing…' : 'Refresh',
+      icon: <RefreshCwIcon className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />,
+      testId: 'thread-refresh',
+      section: 'secondary',
+      disabled: refreshing,
+      onClick: onRefresh,
+    },
+  ];
+  if (!readOnly) {
+    items.push({
+      id: 'archive',
+      label: archived ? 'Restore thread' : 'Archive thread',
+      icon: archived ? (
+        <ArchiveRestoreIcon className="size-3.5" />
+      ) : (
+        <ArchiveIcon className="size-3.5" />
+      ),
+      testId: archived ? 'thread-restore' : 'thread-archive',
+      section: 'secondary',
+      onClick: onToggleArchive,
+    });
+  }
+  if (isConversation && !readOnly) {
+    items.push(
+      {
+        id: 'mute',
+        label: muted ? 'Unmute conversation' : 'Mute conversation',
+        icon: muted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />,
+        testId: 'thread-mute',
+        section: 'secondary',
+        onClick: onToggleMute,
+      },
+      {
+        id: 'feedback-context',
+        label: 'Feedback in context',
+        icon: <ThumbsUpIcon className="size-3.5" />,
+        testId: 'thread-message-feedback-toggle',
+        section: 'secondary',
+        checked: feedbackContext,
+        onCheckedChange: () => {
+          onToggleFeedbackContext();
+        },
+      },
+    );
+  }
+  return items;
+}
+
+function dangerActions({ canDelete, onDelete }: ThreadHeaderActionsInput): PageHeaderAction[] {
+  if (!canDelete) {
+    return [];
+  }
+  return [
+    {
+      id: 'delete',
+      label: 'Delete thread…',
+      icon: <Trash2Icon className="size-3.5" />,
+      testId: 'thread-delete-open',
+      section: 'danger',
+      onClick: onDelete,
+    },
+  ];
 }

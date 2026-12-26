@@ -34,7 +34,7 @@ test.describe('Workflow live run graph', () => {
     await expect(page.getByTestId('workflow-run-header')).toBeVisible();
     await expect(page.getByTestId('workflow-run-status')).toHaveAttribute('data-status', /./);
     await expect(page.getByTestId('run-connection-state')).toHaveAttribute('data-state', 'open');
-    await expect(page.getByTestId('run-controls-bar')).toBeVisible();
+    await expect(page.getByTestId('page-header-menu')).toBeVisible();
     await expect(page.getByTestId('run-graph-keyboard')).toBeVisible();
     await page.getByTestId('toggle-inspector').click();
     await expect(page.getByTestId('run-inspector')).toBeVisible();

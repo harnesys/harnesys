@@ -1,5 +1,20 @@
+import { ChevronDownIcon } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
+import { useIsMobile } from '@/shared/lib/use-mobile';
 import { cn } from '@/shared/lib/utils';
+import { usePageHeaderChrome } from '@/shared/ui/page-header-chrome';
+import {
+  type PageHeaderAction,
+  type PageHeaderSegmented,
+  PageHeaderToolbar,
+} from '@/shared/ui/page-header-toolbar';
+
+export type {
+  PageHeaderAction,
+  PageHeaderActionSection,
+  PageHeaderSegmented,
+  PageHeaderSegmentOption,
+} from '@/shared/ui/page-header-toolbar';
 
 interface PageHeaderProps {
   icon?: ReactNode;
@@ -9,6 +24,8 @@ interface PageHeaderProps {
   subtitle?: ReactNode;
   subtitleRow?: ReactNode;
   actions?: ReactNode;
+  menu?: PageHeaderAction[];
+  segments?: PageHeaderSegmented[];
   className?: string;
   nowrap?: boolean;
 }
@@ -21,9 +38,22 @@ export function PageHeader({
   subtitle,
   subtitleRow,
   actions,
+  menu,
+  segments,
   className,
   nowrap = false,
 }: PageHeaderProps) {
+  const isMobile = useIsMobile();
+  const chrome = usePageHeaderChrome();
+  const mobileChrome = isMobile ? chrome : null;
+  const hasSegments = segments !== undefined && segments.length > 0;
+  const hasActions = (menu !== undefined && menu.length > 0) || hasSegments;
+  const hasSubtitle = Boolean(subtitle || subtitleRow);
+  const badgeOnSubtitle = isMobile && Boolean(badge) && hasSubtitle;
+  const subtitleContent = subtitleRow ?? (
+    <div className="truncate text-[11px] text-muted-foreground leading-4">{subtitle}</div>
+  );
+  const inlineMenuOnly = hasActions && !actions;
   return (
     <header
       className={cn(
@@ -32,26 +62,51 @@ export function PageHeader({
         className,
       )}
     >
+      {mobileChrome?.leading}
       {icon}
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-1.5">
           {titlePrefix}
-          <span className="min-w-0 truncate font-medium text-sm leading-5">{title}</span>
-          {badge}
+          {mobileChrome?.onTitleClick ? (
+            <button
+              type="button"
+              className="flex min-w-0 items-center gap-1 text-left"
+              data-testid="page-header-title-switcher"
+              aria-haspopup="dialog"
+              onClick={mobileChrome.onTitleClick}
+            >
+              <span className="min-w-0 truncate font-medium text-sm leading-5">{title}</span>
+              <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          ) : (
+            <span className="min-w-0 truncate font-medium text-sm leading-5">{title}</span>
+          )}
+          {badgeOnSubtitle ? null : badge}
         </div>
-        {subtitleRow ??
-          (subtitle ? (
-            <div className="truncate text-[11px] text-muted-foreground leading-4">{subtitle}</div>
-          ) : null)}
+        {badgeOnSubtitle ? (
+          <div className="flex min-w-0 items-center gap-1.5">
+            {badge}
+            {subtitleRow ?? (
+              <span className="truncate text-[11px] text-muted-foreground leading-4">
+                {subtitle}
+              </span>
+            )}
+          </div>
+        ) : null}
+        {!badgeOnSubtitle && hasSubtitle ? subtitleContent : null}
       </div>
-      {actions ? (
+      {actions || hasActions || mobileChrome?.trailing ? (
         <div
           className={cn(
             'scrollbar-none flex min-w-0 items-center gap-1.5 overflow-x-auto [&>*]:shrink-0',
-            nowrap ? 'shrink-0' : 'w-full shrink-0 md:w-auto md:overflow-visible',
+            inlineMenuOnly || nowrap || mobileChrome?.trailing
+              ? 'shrink-0'
+              : 'w-full shrink-0 md:w-auto md:overflow-visible',
           )}
         >
           {actions}
+          {hasActions ? <PageHeaderToolbar menu={menu ?? []} segments={segments ?? []} /> : null}
+          {mobileChrome?.trailing}
         </div>
       ) : null}
     </header>

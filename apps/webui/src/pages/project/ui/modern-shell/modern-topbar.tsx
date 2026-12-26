@@ -13,7 +13,7 @@ import { useStudioNavigation } from '@/shared/config/navigation';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { SidebarTrigger, useSidebar } from '@/shared/ui/sidebar';
-import { IdeGroupMenu, IdeGroupTabs } from '@/widgets/ide-tabs';
+import { IdeGroupMenu, IdeGroupTabs, MobileTabSwitcher } from '@/widgets/ide-tabs';
 import './modern-shell.css';
 
 const TOPBAR_DIVIDER_PAD = 6;
@@ -66,16 +66,69 @@ export function ModernTopbar({
     useIdeStore.getState().closeAll();
     openDesk();
   };
+  const actionButtons = (
+    <>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-testid="open-preview"
+        title="Open preview"
+        aria-label="Open preview"
+        disabled={!previewProjectId}
+        className="modern-preview-toggle text-muted-foreground"
+        onClick={() => {
+          if (!previewProjectId) {
+            return;
+          }
+          useIdeStore.getState().openPreview(previewProjectId);
+          openDesk();
+        }}
+      >
+        <GlobeIcon />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        data-testid="toggle-inspector"
+        title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
+        aria-pressed={inspectorOpen}
+        disabled={!hasActiveTab}
+        className={cn(
+          'modern-inspector-toggle text-muted-foreground',
+          inspectorOpen && 'bg-muted text-foreground',
+        )}
+        onClick={onToggleInspector}
+      >
+        <PanelRightIcon />
+        <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
+      </Button>
+    </>
+  );
+  if (isMobile) {
+    return (
+      <header
+        className="modern-topbar modern-topbar-mobile"
+        data-testid="modern-topbar"
+        data-window-drag-region=""
+      >
+        <div className="modern-topbar-left">
+          <SidebarTrigger className="modern-sidebar-toggle text-muted-foreground" />
+        </div>
+        <div className="modern-mobile-tab">
+          <MobileTabSwitcher groupId={activeGroupId} />
+        </div>
+        <div className="modern-topbar-actions">{actionButtons}</div>
+      </header>
+    );
+  }
   return (
     <header className="modern-topbar" data-testid="modern-topbar" data-window-drag-region="">
       <div className="modern-topbar-left">
-        {isMobile ? null : (
-          <OrgHeader
-            topbar
-            className="modern-org"
-            avatarClassName={isMacDesktopShell() ? 'size-6 text-[11px]' : undefined}
-          />
-        )}
+        <OrgHeader
+          topbar
+          className="modern-org"
+          avatarClassName={isMacDesktopShell() ? 'size-6 text-[11px]' : undefined}
+        />
         <SidebarTrigger className="modern-sidebar-toggle text-muted-foreground" />
       </div>
       <div className="modern-tabbar">{tabs}</div>
@@ -89,40 +142,7 @@ export function ModernTopbar({
             onCloseAll={closeAll}
           />
         ) : null}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-testid="open-preview"
-          title="Open preview"
-          aria-label="Open preview"
-          disabled={!previewProjectId}
-          className="modern-preview-toggle text-muted-foreground"
-          onClick={() => {
-            if (!previewProjectId) {
-              return;
-            }
-            useIdeStore.getState().openPreview(previewProjectId);
-            openDesk();
-          }}
-        >
-          <GlobeIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-testid="toggle-inspector"
-          title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-          aria-pressed={inspectorOpen}
-          disabled={!hasActiveTab}
-          className={cn(
-            'modern-inspector-toggle text-muted-foreground',
-            inspectorOpen && 'bg-muted text-foreground',
-          )}
-          onClick={onToggleInspector}
-        >
-          <PanelRightIcon />
-          <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
-        </Button>
+        {actionButtons}
       </div>
     </header>
   );

@@ -21,6 +21,7 @@ import { PreviewTabContent } from '@/widgets/preview-pane';
 import { ThreadDock } from '@/widgets/thread-dock';
 import { ThreadHeader } from '@/widgets/thread-header';
 import { JournalComposer, ThreadJournal } from '@/widgets/thread-journal';
+import { MobileTabPageHeader } from './mobile-tab-page-header';
 
 const DashboardSurface = lazy(() =>
   import('@/features/dashboards/ui/dashboard-surface').then((module) => ({
@@ -387,11 +388,17 @@ export function IdeTabContent({
     return <SpawnView tab={tab} threadId={tab.threadId} spawnId={tab.spawnId} />;
   }
   if (tab.kind === 'file' && tab.target) {
-    return <FileTabContent target={tab.target} dirty={Boolean(tab.dirty)} active={active} />;
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <MobileTabPageHeader tab={tab} />
+        <FileTabContent target={tab.target} dirty={Boolean(tab.dirty)} active={active} />
+      </div>
+    );
   }
   if (tab.kind === 'diff' && tab.path) {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-diff">
+        <MobileTabPageHeader tab={tab} />
         <SourceControlDiffPage projectId={projectId} path={tab.path} />
       </div>
     );
@@ -399,6 +406,7 @@ export function IdeTabContent({
   if (tab.kind === 'git-history') {
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-git-history">
+        <MobileTabPageHeader tab={tab} />
         <SourceControlHistoryPage projectId={projectId} />
       </div>
     );
@@ -408,6 +416,7 @@ export function IdeTabContent({
       <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
         <AppBackground variant={background} />
         <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <MobileTabPageHeader tab={tab} />
           <Suspense fallback={<SurfaceFallback />}>
             <TerminalView projectId={projectId} sessionId={tab.terminalSessionId} />
           </Suspense>
