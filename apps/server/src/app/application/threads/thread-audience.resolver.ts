@@ -3,6 +3,7 @@ import {
   type EventsWatchAudience,
   ORG_AUDIENCE,
 } from '../../domain/events-watch/events-watch-audience.ts';
+import { SUBAGENT_THREAD_KIND } from '../../domain/thread/thread.ts';
 import { effectiveThreadVisibility } from '../../domain/thread/thread-access.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
@@ -23,13 +24,38 @@ export class ThreadAudienceResolver {
   }
 
   async resolve(orgId: string, threadId: string): Promise<EventsWatchAudience | null> {
+    return await this.resolveWithParents(orgId, threadId, new Set());
+  }
+
+  private async resolveWithParents(
+    orgId: string,
+    threadId: string,
+    seen: Set<string>,
+  ): Promise<EventsWatchAudience | null> {
     const key = `${orgId}:${threadId}`;
     if (this.cache.has(key)) {
       return this.cache.get(key) ?? null;
     }
+    if (seen.has(key)) {
+      this.logger.warn({ key }, 'thread audience cycle; sensitive frames will be dropped');
+      return null;
+    }
     const thread = await this.threads.findById(orgId, threadId);
     if (thread === undefined) {
       return null;
+    }
+    if (thread.kind === SUBAGENT_THREAD_KIND) {
+      seen.add(key);
+      if (!thread.parentThreadId) {
+        this.logger.warn(
+          { key },
+          'subagent thread has no parent; sensitive frames will be dropped',
+        );
+        return null;
+      }
+      // Subagent threads inherit the parent's audience (and are not cached here,
+      // so parent membership/visibility invalidation applies immediately).
+      return await this.resolveWithParents(orgId, thread.parentThreadId, seen);
     }
     let audience: EventsWatchAudience | null;
     if (effectiveThreadVisibility(thread.kind, thread.visibility) === 'org') {
