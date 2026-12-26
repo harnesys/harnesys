@@ -619,7 +619,7 @@ Query: none
 | `items[].participants[].username` | string \| null |
 | `items[].participants[].role` | "member" \| "blocked" |
 | `items[].participants[].lastSeenAt` | string \| null |
-| `items[].kind` | "direct" \| "chat" \| "group" \| "issue" \| "workflow" |
+| `items[].kind` | "direct" \| "chat" \| "group" \| "issue" \| "workflow" \| "subagent" |
 | `items[].origin` | "user" \| "automation" \| "eval" |
 | `items[].evalBenchId` | string |
 | `items[].evalBenchTitle` | string |
@@ -745,6 +745,46 @@ Query:
 | `byModel[].nodeId` | string \| null |
 | `byModel[].outcome` | string \| null |
 | `byModel[].stopReason` | string \| null |
+| `byPurpose` | array of object |
+| `byPurpose[].key` | string \| null |
+| `byPurpose[].label` | string \| null |
+| `byPurpose[].inputTokens` | number |
+| `byPurpose[].outputTokens` | number |
+| `byPurpose[].cacheReadTokens` | number |
+| `byPurpose[].cacheWriteTokens` | number |
+| `byPurpose[].reasoningTokens` | number |
+| `byPurpose[].uncachedInputTokens` | number |
+| `byPurpose[].cachedInputTokens` | number |
+| `byPurpose[].totalTokens` | number |
+| `byPurpose[].costUsd` | number |
+| `byPurpose[].unpriced` | number |
+| `byPurpose[].zeroPriced` | number |
+| `byPurpose[].calls` | number |
+| `byPurpose[].runs` | number |
+| `byPurpose[].statusKey` | string \| null |
+| `byPurpose[].nodeId` | string \| null |
+| `byPurpose[].outcome` | string \| null |
+| `byPurpose[].stopReason` | string \| null |
+| `byKind` | array of object |
+| `byKind[].key` | string \| null |
+| `byKind[].label` | string \| null |
+| `byKind[].inputTokens` | number |
+| `byKind[].outputTokens` | number |
+| `byKind[].cacheReadTokens` | number |
+| `byKind[].cacheWriteTokens` | number |
+| `byKind[].reasoningTokens` | number |
+| `byKind[].uncachedInputTokens` | number |
+| `byKind[].cachedInputTokens` | number |
+| `byKind[].totalTokens` | number |
+| `byKind[].costUsd` | number |
+| `byKind[].unpriced` | number |
+| `byKind[].zeroPriced` | number |
+| `byKind[].calls` | number |
+| `byKind[].runs` | number |
+| `byKind[].statusKey` | string \| null |
+| `byKind[].nodeId` | string \| null |
+| `byKind[].outcome` | string \| null |
+| `byKind[].stopReason` | string \| null |
 | `pricing` | object |
 | `pricing.providerCalls` | number |
 | `pricing.manualCalls` | number |
@@ -770,6 +810,7 @@ Query:
 - `offset` — integer (optional)
 - `agents` — string (optional)
 - `models` — string (optional)
+- `q` — string (optional)
 
 | Response path | Type |
 |---|---|
