@@ -15,6 +15,8 @@ import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provide
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
+import { measuredCall } from '../../domain/usage/measured-call.ts';
+import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
 import { redactCliText } from './cli-text-redaction.ts';
 import {
   EVAL_JUDGE_GRADER_VERSION,
@@ -85,6 +87,7 @@ export class LlmEvalJudgeAdapter extends EvalJudgePort {
     private readonly providers: LlmProviderPort,
     private readonly secrets: SecretStorePort,
     private readonly settings: OrgSettingsPort,
+    private readonly ledger: ModelCallLedgerPort,
     @Inject(Logger) logger: Logger,
   ) {
     super();
@@ -139,12 +142,23 @@ export class LlmEvalJudgeAdapter extends EvalJudgePort {
     let raw: string;
     let usage: EvalJsonValue;
     try {
-      const result = await this.text.generate(resolved.binding, {
-        system: prepared.system,
-        prompt: prepared.prompt,
-        maxOutputTokens: EVAL_JUDGE_MAX_OUTPUT_TOKENS,
-        orgId: input.orgId,
-      });
+      const result = await measuredCall(
+        (entry) => this.ledger.record(input.orgId, entry),
+        {
+          kind: 'chat',
+          purpose: 'eval.judge',
+          model: resolved.binding.model.name,
+          modelId: resolved.binding.model.id ?? resolved.modelId,
+        },
+        () =>
+          this.text.generate(resolved.binding, {
+            system: prepared.system,
+            prompt: prepared.prompt,
+            maxOutputTokens: EVAL_JUDGE_MAX_OUTPUT_TOKENS,
+            orgId: input.orgId,
+          }),
+        (generated) => generated.usage,
+      );
       raw = result.text;
       usage = usageValue(result, prepared.inputTokensEstimate);
     } catch (error) {

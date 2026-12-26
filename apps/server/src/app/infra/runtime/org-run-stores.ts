@@ -293,6 +293,8 @@ async function buildConsolidationUseCase(
     events: runEvents,
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
+    record: (entry) =>
+      recordModelCall({ provider: deps.persistence, logger: deps.logger }, deps.orgId, entry),
     ...(gate ? { gate } : {}),
     agentModelCoords,
     consolidateModelCoords,

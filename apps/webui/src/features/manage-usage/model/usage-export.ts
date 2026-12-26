@@ -1,4 +1,4 @@
-import type { UsageReport } from '@/entities/usage';
+import { type UsageReport, usageKindLabel, usagePurposeLabel } from '@/entities/usage';
 
 export function downloadUsageCsv(report: UsageReport): void {
   const lines: string[][] = [
@@ -36,6 +36,12 @@ export function downloadUsageCsv(report: UsageReport): void {
   }
   for (const row of report.byModel) {
     lines.push(groupRow('model', row));
+  }
+  for (const row of report.byPurpose) {
+    lines.push(groupRow('purpose', { ...row, label: usagePurposeLabel(row.key) }));
+  }
+  for (const row of report.byKind) {
+    lines.push(groupRow('kind', { ...row, label: usageKindLabel(row.key) }));
   }
   for (const row of report.byMember) {
     lines.push([

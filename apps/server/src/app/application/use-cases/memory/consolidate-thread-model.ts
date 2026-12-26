@@ -6,7 +6,6 @@ import {
   type MemoryRecordSource,
   type ModelBinding,
   type ModelGatePorts,
-  type ModelUsage,
   type PendingSessionEvent,
   type RunEventStore,
   type SemanticScope,
@@ -18,7 +17,8 @@ import type {
   MemoryFactWrite,
   MemoryFactWriteInput,
 } from '../../../domain/agent/agent-memory.port.ts';
-import { compactEvents, numberAt } from './consolidate-thread-model.helpers.ts';
+import type { ModelCallRecorder } from '../../../domain/usage/model-call-ledger.port.ts';
+import { compactEvents } from './consolidate-thread-model.helpers.ts';
 import { type ConsolidationDecision, type MemoryCandidate } from './consolidation-decisions.ts';
 
 export interface AgentModelCoords {
@@ -166,7 +166,6 @@ export interface ConsolidationEventInput {
   runId: string;
   agentId: string;
   counts: AppliedCounts;
-  usage: ModelUsage;
   subtype?: 'memory.consolidated' | 'memory.reflected';
 }
 
@@ -174,7 +173,7 @@ export function appendConsolidationEvents(
   events: RunEventStore,
   input: ConsolidationEventInput,
 ): void {
-  const { threadId, runId, agentId, counts, usage } = input;
+  const { threadId, runId, counts } = input;
   const pending: PendingSessionEvent[] = [
     {
       type: 'memory',
@@ -194,14 +193,6 @@ export function appendConsolidationEvents(
       }),
     ),
   ];
-  if (usage.promptTokens > 0 || usage.generatedTokens > 0) {
-    pending.push({
-      type: 'model.usage',
-      usage,
-      agentId,
-      purpose: input.subtype === 'memory.reflected' ? 'memory.reflect' : 'memory.consolidate',
-    });
-  }
   try {
     const appended = events.appendForThread(threadId, runId, pending);
     void Promise.resolve(appended).catch(() => {});
@@ -251,23 +242,52 @@ export async function completeOnce(
   return completed;
 }
 
-export function usageOf(coords: AgentModelCoords, result: CallModelResult): ModelUsage {
-  const raw = result.usage as Record<string, unknown> | undefined;
-  const cacheRead = numberAt(raw, ['cachedInputTokens', 'cacheReadTokens', 'cacheRead']);
-  const reasoning = numberAt(raw, ['reasoningTokens', 'reasoning_tokens', 'reasoning']);
-  return {
-    model: coords.model,
-    ...(coords.modelId !== undefined ? { modelId: coords.modelId } : {}),
-    promptTokens: numberAt(raw, ['inputTokens', 'promptTokens', 'input_tokens', 'prompt_tokens']),
-    generatedTokens: numberAt(raw, [
-      'outputTokens',
-      'generatedTokens',
-      'output_tokens',
-      'completion_tokens',
-    ]),
-    ...(cacheRead > 0 ? { cacheReadTokens: cacheRead } : {}),
-    ...(reasoning > 0 ? { reasoningTokens: reasoning } : {}),
+export interface MemoryModelCallInput {
+  record?: ModelCallRecorder;
+  purpose: 'memory.consolidate' | 'memory.reflect';
+  agentId: string;
+  threadId?: string | null;
+  runId?: string | null;
+  binding: ModelBinding;
+  coords: AgentModelCoords;
+  prompt: string;
+  gate?: ModelGatePorts;
+}
+
+export async function completeAndRecord(
+  input: MemoryModelCallInput,
+): Promise<CallModelResult | undefined> {
+  const startedAt = Date.now();
+  const entry = {
+    kind: 'chat' as const,
+    purpose: input.purpose,
+    model: input.binding.model.name || input.coords.model,
+    modelId: input.binding.model.id ?? input.coords.modelId ?? null,
+    agentId: input.agentId,
+    threadId: input.threadId ?? null,
+    runId: input.runId ?? null,
   };
+  try {
+    const result = await completeOnce(input.binding, input.prompt, input.gate);
+    if (input.record !== undefined) {
+      await input.record({
+        ...entry,
+        status: result === undefined ? 'error' : 'ok',
+        ...(result === undefined ? {} : { usage: result.usage }),
+        durationMs: Date.now() - startedAt,
+      });
+    }
+    return result;
+  } catch (error) {
+    if (input.record !== undefined) {
+      await input.record({
+        ...entry,
+        status: 'error',
+        durationMs: Date.now() - startedAt,
+      });
+    }
+    throw error;
+  }
 }
 
 export function extractionPrompt(

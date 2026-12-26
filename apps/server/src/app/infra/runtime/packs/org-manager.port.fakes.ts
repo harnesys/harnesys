@@ -1,5 +1,4 @@
-import type { OrgSettings, OrgSettingsPatch } from '@harnesys/contracts';
-import { OrgSettingsSchema } from '@harnesys/contracts';
+import { type OrgSettings, type OrgSettingsPatch, OrgSettingsSchema } from '@harnesys/contracts';
 import type { ApprovalListFilter, ApprovalRecord } from '../../../domain/approval/approval.ts';
 import { ApprovalStorePort } from '../../../domain/approval/approval-store.port.ts';
 import type { IssueBoardRecord } from '../../../domain/issue/board.ts';
@@ -12,19 +11,19 @@ import {
 } from '../../../domain/issue/issue.ts';
 import { IssueRepositoryPort } from '../../../domain/issue/issue-repository.port.ts';
 import { OrgSettingsPort } from '../../../domain/skills/org-settings.port.ts';
-import type {
-  NewUsageRecord,
-  UsageIssuesReport,
-  UsageReport,
-  UsageRepriceRequest,
-  UsageRepriceResult,
-  UsageRunCost,
-  UsageRunsReport,
-  UsageRunsTotals,
-  UsageSummary,
-  UsageTotals,
+import {
+  type NewUsageRecord,
+  type UsageIssuesReport,
+  UsagePort,
+  type UsageReport,
+  type UsageRepriceRequest,
+  type UsageRepriceResult,
+  type UsageRunCost,
+  type UsageRunsReport,
+  type UsageRunsTotals,
+  type UsageSummary,
+  type UsageTotals,
 } from '../../../domain/usage/usage-port.ts';
-import { UsagePort } from '../../../domain/usage/usage-port.ts';
 import { OrgManagerPort } from './org-manager.port.ts';
 import { FakeTail } from './org-manager.tail.fake.ts';
 import {
@@ -34,7 +33,6 @@ import {
   MemoryThreads,
   notImplemented,
 } from './wire-org-packs.fakes.ts';
-
 export class FakeUsage extends UsagePort {
   spendByAgent = new Map<string, number>();
   reportResult: UsageReport = emptyReport();
@@ -102,6 +100,8 @@ export function emptyReport(): UsageReport {
     totals: emptyTotals(),
     byMember: [],
     byModel: [],
+    byPurpose: [],
+    byKind: [],
     pricing: { providerCalls: 0, manualCalls: 0, catalogCalls: 0, noneCalls: 0 },
     range: {
       from: new Date(0).toISOString(),

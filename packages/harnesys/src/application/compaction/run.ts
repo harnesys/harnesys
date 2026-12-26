@@ -65,12 +65,16 @@ export type CompactionPassEvent =
   | {
       type: 'completed';
       message: CompactionMessage;
+      usageModel: { name: string; id?: string };
     }
   | {
       type: 'failed';
       /** Present when the failure happened after the pass opened (see started). */
       id?: string;
       error: string;
+      /** Usage already spent when a call completed but its summary was rejected. */
+      usage?: unknown;
+      usageModel?: { name: string; id?: string };
     }
   | {
       type: 'skipped';
@@ -164,6 +168,14 @@ function positiveInt(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
     ? Math.floor(value)
     : undefined;
+}
+function usageModelOf(binding: ModelBinding): { name: string; id?: string } {
+  return {
+    name: binding.model.name,
+    ...(typeof binding.model.id === 'string' && binding.model.id.length > 0
+      ? { id: binding.model.id }
+      : {}),
+  };
 }
 
 function effectiveContextWindow(ctx: CompactionPassContext): number | undefined {
@@ -403,6 +415,8 @@ async function* writeCompactionMessage(
       type: 'failed',
       id,
       error: `summary pass rejected: finishReason=${completed?.finishReason ?? 'none'}${text.trim() ? '' : ', empty text'}`,
+      ...(completed?.usage !== undefined ? { usage: completed.usage } : {}),
+      ...(completed?.usage !== undefined ? { usageModel: usageModelOf(binding) } : {}),
     };
     return;
   }
@@ -471,7 +485,7 @@ async function* writeCompactionMessage(
   await emitHook(ctx.hooks, 'PostCompact', {
     trigger: args.reason === 'manual' ? 'manual' : 'auto',
   });
-  yield { type: 'completed', message };
+  yield { type: 'completed', message, usageModel: usageModelOf(binding) };
 }
 function preservedContextMessages(messages: readonly unknown[], coveredUntil: number): unknown[] {
   const keepAfter = new Set<string>();

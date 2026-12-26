@@ -355,10 +355,12 @@ describe('runSummaryPassIfDue failure and model choice', () => {
     const completed = events.at(-1) as {
       type: string;
       message?: { model?: { provider: string; model: string }; content?: string };
+      usageModel?: { name: string; id?: string };
     };
     expect(completed.type).toBe('completed');
     expect(completed.message?.model).toEqual({ provider: 'openai-compatible', model: 'other' });
     expect(completed.message?.content).toBe('SUMMARY TEXT');
+    expect(completed.usageModel).toMatchObject({ name: 'sum' });
   });
 
   test('summary model window caps the compaction window', async () => {

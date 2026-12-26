@@ -1,12 +1,16 @@
 import { Link } from 'react-router';
 import { formatCount, formatDuration, formatTokenCount } from '@/entities/session';
-import type { UsagePricingSource, UsageRunRow, UsageRunsReport } from '@/entities/usage';
+import {
+  type UsagePricingSource,
+  type UsageRunRow,
+  type UsageRunsReport,
+  usagePurposeLabel,
+} from '@/entities/usage';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { studioPath } from '@/shared/config/routes';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { formatUsd } from '@/shared/lib/format-price';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/ui/toast';
 
 const PRICING_SOURCE_LABEL: Record<UsagePricingSource, string> = {
@@ -21,17 +25,9 @@ export interface UsageRunsTableProps {
   orgId: string;
   report: UsageRunsReport;
   agentNames: Record<string, string>;
-  canLoadMore: boolean;
-  onLoadMore: () => void;
 }
 
-export function UsageRunsTable({
-  orgId,
-  report,
-  agentNames,
-  canLoadMore,
-  onLoadMore,
-}: UsageRunsTableProps) {
+export function UsageRunsTable({ orgId, report, agentNames }: UsageRunsTableProps) {
   const rows = report.rows;
   return (
     <div className="overflow-hidden rounded-lg border" data-testid="usage-runs-table">
@@ -67,7 +63,7 @@ export function UsageRunsTable({
           <tfoot>
             <tr className="border-t bg-muted/50 font-medium">
               <td className="px-3 py-2" colSpan={7}>
-                Totals (whole range)
+                Totals
               </td>
               <td className="px-3 py-2 text-right font-mono text-xs">
                 {formatTokenCount(report.totals.totalTokens)}
@@ -85,16 +81,6 @@ export function UsageRunsTable({
             </tr>
           </tfoot>
         </table>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
-        <span className="text-muted-foreground text-xs">
-          Showing {report.rows.length} of {report.rowsTotal} run/model rows, most recent first.
-        </span>
-        {canLoadMore ? (
-          <Button variant="outline" size="sm" onClick={onLoadMore}>
-            Load more
-          </Button>
-        ) : null}
       </div>
     </div>
   );
@@ -157,7 +143,9 @@ function RunRow({
       </td>
       <td className="px-3 py-2 text-xs">{agentLabel(row, agentNames)}</td>
       <td className="px-3 py-2 font-mono text-xs">{row.model || '—'}</td>
-      <td className="px-3 py-2 text-xs">{row.purpose ?? '—'}</td>
+      <td className="px-3 py-2 text-xs" title={row.purpose ?? undefined}>
+        {row.purpose === null ? '—' : usagePurposeLabel(row.purpose)}
+      </td>
       <td className="px-3 py-2 text-xs">
         <Badge variant="outline">{row.outcome ?? row.status ?? '—'}</Badge>
       </td>

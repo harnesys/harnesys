@@ -77,14 +77,25 @@ export async function buildUsageReport(deps: UsageReportDeps): Promise<UsageRepo
     ...(models === undefined ? {} : { models }),
   });
   const byMember = byMemberOf(memberRows, await memberNames(deps));
-  const byModel = await selectUsageReportRows({
+  const query = {
     orgId: deps.orgId,
     executor: deps.executor,
-    keyExpr: sql<string>`usage.model`,
     from,
     to,
     ...(agents === undefined ? {} : { agents }),
     ...(models === undefined ? {} : { models }),
+  };
+  const byModel = await selectUsageReportRows({
+    ...query,
+    keyExpr: sql<string>`usage.model`,
+  });
+  const byPurpose = await selectUsageReportRows({
+    ...query,
+    keyExpr: sql<string>`usage.purpose`,
+  });
+  const byKind = await selectUsageReportRows({
+    ...query,
+    keyExpr: sql<string>`usage.kind`,
   });
   const labels = groupBy === 'thread' ? await threadLabels(deps, rows) : new Map<string, string>();
   return {
@@ -95,6 +106,8 @@ export async function buildUsageReport(deps: UsageReportDeps): Promise<UsageRepo
     totals: totals.totals,
     byMember,
     byModel,
+    byPurpose,
+    byKind,
     pricing: totals.pricing,
     range: { from, to, timezone, groupBy },
   };
@@ -130,20 +143,33 @@ async function buildGroupedUsageReport(
   const totals = await selectUsageTotals(query);
   const memberRows = await selectMemberAggregate(query);
   const byMember = byMemberOf(memberRows, await memberNames(deps));
-  const byModel = await selectUsageReportRows({
+  const breakdownQuery = {
     orgId: deps.orgId,
     executor: deps.executor,
-    keyExpr: sql<string>`usage.model`,
     from: range.from,
     to: range.to,
     ...(range.agents === undefined ? {} : { agents: range.agents }),
     ...(range.models === undefined ? {} : { models: range.models }),
+  };
+  const byModel = await selectUsageReportRows({
+    ...breakdownQuery,
+    keyExpr: sql<string>`usage.model`,
+  });
+  const byPurpose = await selectUsageReportRows({
+    ...breakdownQuery,
+    keyExpr: sql<string>`usage.purpose`,
+  });
+  const byKind = await selectUsageReportRows({
+    ...breakdownQuery,
+    keyExpr: sql<string>`usage.kind`,
   });
   return {
     rows,
     totals: totals.totals,
     byMember,
     byModel,
+    byPurpose,
+    byKind,
     pricing: totals.pricing,
     range: {
       from: range.from,

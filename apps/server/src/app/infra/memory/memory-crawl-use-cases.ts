@@ -14,6 +14,7 @@ import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provide
 import { createOrgModelsPort } from '../../domain/provider/org-models.ts';
 import { resolveProviderApiKey } from '../../domain/secret/provider-api-key.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
+import type { ModelCallRecorder } from '../../domain/usage/model-call-ledger.port.ts';
 import { AgentMemoryPassAdapter } from '../agent-memory/agent-memory-pass.adapter.ts';
 import type { OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
@@ -45,8 +46,7 @@ export async function promoteUseCaseOf(
     promotions: deps.promotions,
     logger: CONSOLE_LOGGER,
     triageRubric: (await settings.triageRubric(orgId)) ?? DEFAULT_PROMOTE_TRIAGE_RUBRIC,
-    record: (entry) =>
-      recordModelCall({ provider: deps.persistence, logger: deps.logger }, orgId, entry),
+    record: recordOf(deps, orgId),
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
     ...(gate ? { gate } : {}),
     decisionCoords: async () => catalog.decisionCoords(await settings.decisionModelId(orgId)),
@@ -70,6 +70,7 @@ export async function reflectUseCaseOf(
     models: createOrgModelsPort(orgId, deps.providers, deps.models, deps.secrets),
     events: immediateEventsOf(orgId, session, deps.transactions, new PendingCheckpointStore(orgId)),
     logger: CONSOLE_LOGGER,
+    record: recordOf(deps, orgId),
     ...(gate ? { gate } : {}),
     episodic: new OrgEpisodicPort(deps.persistence),
     agentModelCoords: async (agent: AgentRecord) =>
@@ -100,6 +101,7 @@ export async function consolidateUseCaseOf(
     events: immediateEventsOf(orgId, session, deps.transactions, new PendingCheckpointStore(orgId)),
     agents: deps.agents,
     logger: CONSOLE_LOGGER,
+    record: recordOf(deps, orgId),
     ...(wiring.gate ? { gate: wiring.gate } : {}),
     agentModelCoords: async (agent: AgentRecord) =>
       catalog.coordsOfRef(primaryModelRefOfGraph(agentGraphOfConfig(agent.config))),
@@ -118,11 +120,15 @@ async function embeddingsOf(
     providers: deps.providers,
     models: deps.models,
     orgId,
-    record: (entry) =>
-      recordModelCall({ provider: deps.persistence, logger: deps.logger }, orgId, entry),
+    record: recordOf(deps, orgId),
     purpose: 'memory.embed',
     modelRef: coords ? { provider: coords.provider, model: coords.model } : undefined,
     resolveApiKey: (provider) =>
       resolveProviderApiKey(deps.secrets, orgId, provider.id, provider.apiKey),
   });
+}
+
+function recordOf(deps: MemoryUseCaseDeps, orgId: string): ModelCallRecorder {
+  return (entry) =>
+    recordModelCall({ provider: deps.persistence, logger: deps.logger }, orgId, entry);
 }

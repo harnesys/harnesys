@@ -6,23 +6,14 @@ import { studioPath } from '@/shared/config/routes';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { formatUsd } from '@/shared/lib/format-price';
 import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
 
 export interface UsageIssuesTableProps {
   orgId: string;
   report: UsageIssuesReport;
   agentNames: Record<string, string>;
-  canLoadMore: boolean;
-  onLoadMore: () => void;
 }
 
-export function UsageIssuesTable({
-  orgId,
-  report,
-  agentNames,
-  canLoadMore,
-  onLoadMore,
-}: UsageIssuesTableProps) {
+export function UsageIssuesTable({ orgId, report, agentNames }: UsageIssuesTableProps) {
   const rows = [...report.rows].sort((left, right) => right.costUsd - left.costUsd);
   return (
     <div className="overflow-hidden rounded-lg border" data-testid="usage-issues-table">
@@ -48,7 +39,7 @@ export function UsageIssuesTable({
           <tfoot>
             <tr className="border-t bg-muted/50 font-medium">
               <td className="px-3 py-2" colSpan={3}>
-                Totals (whole range)
+                Totals
               </td>
               <td className="px-3 py-2 text-right font-mono text-xs">
                 {formatTokenCount(report.totals.totalTokens)}
@@ -66,16 +57,6 @@ export function UsageIssuesTable({
             </tr>
           </tfoot>
         </table>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t px-3 py-2">
-        <span className="text-muted-foreground text-xs">
-          Showing {report.rows.length} of {report.rowsTotal} issues, most expensive first.
-        </span>
-        {canLoadMore ? (
-          <Button variant="outline" size="sm" onClick={onLoadMore}>
-            Load more
-          </Button>
-        ) : null}
       </div>
     </div>
   );

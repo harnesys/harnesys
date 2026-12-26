@@ -224,6 +224,7 @@ export interface UsageRunsReportRequest {
   offset?: number;
   agents?: string[];
   models?: string[];
+  q?: string;
 }
 
 export interface UsageIssuesReportRequest {
@@ -234,6 +235,7 @@ export interface UsageIssuesReportRequest {
   offset?: number;
   agents?: string[];
   models?: string[];
+  q?: string;
 }
 
 export interface UsageRepriceRequest {
@@ -245,7 +247,7 @@ export interface UsageRepriceRequest {
 }
 
 export const USAGE_RUNS_LIMIT_DEFAULT = 50;
-export const USAGE_RUNS_LIMIT_MAX = 200;
+export const USAGE_RUNS_LIMIT_MAX = 500;
 
 export function clampRunsLimit(limit: number | undefined): number {
   if (limit === undefined || !Number.isFinite(limit)) {

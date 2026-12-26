@@ -2,8 +2,14 @@ import { formatCount, formatTokenCount } from '@/entities/session';
 import type { UsageMemberRow } from '@/entities/usage';
 import { formatUsd } from '@/shared/lib/format-price';
 
-export function UsageMemberTable({ byMember }: { byMember: UsageMemberRow[] }) {
-  const totalCost = byMember.reduce((sum, row) => sum + row.costUsd, 0);
+export function UsageMemberTable({
+  byMember,
+  totalsFrom = byMember,
+}: {
+  byMember: UsageMemberRow[];
+  totalsFrom?: UsageMemberRow[];
+}) {
+  const totalCost = totalsFrom.reduce((sum, row) => sum + row.costUsd, 0);
   return (
     <div className="overflow-hidden rounded-lg border" data-testid="usage-member-table">
       <div className="overflow-x-auto">
@@ -54,13 +60,13 @@ export function UsageMemberTable({ byMember }: { byMember: UsageMemberRow[] }) {
               <td className="px-3 py-2">Totals</td>
               <td className="px-3 py-2 text-right font-mono text-xs">{formatUsd(totalCost)}</td>
               <td className="px-3 py-2 text-right font-mono text-xs">
-                {formatTokenCount(byMember.reduce((sum, row) => sum + row.totalTokens, 0))}
+                {formatTokenCount(totalsFrom.reduce((sum, row) => sum + row.totalTokens, 0))}
               </td>
               <td className="px-3 py-2 text-right font-mono text-xs">
-                {formatCount(byMember.reduce((sum, row) => sum + row.calls, 0))}
+                {formatCount(totalsFrom.reduce((sum, row) => sum + row.calls, 0))}
               </td>
               <td className="px-3 py-2 text-right font-mono text-xs">
-                {formatCount(byMember.reduce((sum, row) => sum + row.runs, 0))}
+                {formatCount(totalsFrom.reduce((sum, row) => sum + row.runs, 0))}
               </td>
               <td />
             </tr>

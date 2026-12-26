@@ -4,7 +4,6 @@ import {
   type ModelBinding,
   type ModelGatePorts,
   type ModelsPort,
-  type ModelUsage,
   type RunEventStore,
   type SessionEvent,
 } from 'harnesys';
@@ -14,6 +13,7 @@ import type {
   AppliedMemoryFact,
 } from '../../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
+import type { ModelCallRecorder } from '../../../domain/usage/model-call-ledger.port.ts';
 import { packsFromConfig } from '../../../infra/runtime/agent-definition.mapper.ts';
 import { parseExtractionFacts, windowOfEvents } from './consolidate-thread-model.helpers.ts';
 import {
@@ -23,6 +23,7 @@ import {
   appendConsolidationEvents,
   appliedCountsOf,
   type ConsolidateModelCoordsResolver,
+  completeAndRecord,
   completeOnce,
   extractionPrompt,
   type FactContextRow,
@@ -30,7 +31,6 @@ import {
   planFactDecisions,
   reconcilePrompt,
   resolveCoords,
-  usageOf,
 } from './consolidate-thread-model.ts';
 import { applyRunRatings, runRatingCountsOf } from './consolidate-thread-ratings.ts';
 import {
@@ -51,6 +51,7 @@ export interface ConsolidateThreadDeps {
   agentModelCoords?: AgentModelCoordsResolver;
   consolidateModelCoords?: ConsolidateModelCoordsResolver;
   gate?: ModelGatePorts;
+  record?: ModelCallRecorder;
 }
 
 interface ApplyInput {
@@ -62,7 +63,6 @@ interface ApplyInput {
   candidates: MemoryCandidate[];
   decisions: ConsolidationDecision[];
   cursor: { lastRunId: string; lastSeq: number };
-  usage: ModelUsage;
   dedupeMode: 'off' | 'warn' | 'require-supersede';
   dedupeThreshold: number;
 }
@@ -135,17 +135,15 @@ export class ConsolidateThreadUseCase {
       parseExtractionFacts(extraction.text ?? ''),
       minConfidence,
     );
-    const usage = usageOf(coords, extraction);
     const decisions = await this.decideOf({
       binding,
       coords,
       orgId,
-      agentName: agent.name,
+      agentId: agent.id,
       threadId,
       runId,
       candidates,
       context: prepared.context,
-      usage,
       minConfidence,
     });
     if (decisions === undefined) {
@@ -161,7 +159,6 @@ export class ConsolidateThreadUseCase {
       candidates,
       decisions,
       cursor: { lastRunId: last?.runId ?? '', lastSeq: last?.seq ?? 0 },
-      usage,
       dedupeMode: policy?.writeDedupeMode ?? DEFAULT_MEMORY_POLICY.writeDedupeMode,
       dedupeThreshold: policy?.writeDedupeThreshold ?? DEFAULT_MEMORY_POLICY.writeDedupeThreshold,
     });
@@ -207,11 +204,17 @@ export class ConsolidateThreadUseCase {
     }
     const coords = resolved.coords;
     const binding = await this.deps.models.get(coords.provider, coords.model);
-    const extraction = await completeOnce(
+    const extraction = await completeAndRecord({
+      ...(this.deps.record === undefined ? {} : { record: this.deps.record }),
+      purpose: 'memory.consolidate',
+      agentId: input.agent.id,
+      threadId: input.threadId,
+      runId: input.runId,
       binding,
-      extractionPrompt(input.events, input.likedRunIds),
-      this.deps.gate,
-    );
+      coords,
+      prompt: extractionPrompt(input.events, input.likedRunIds),
+      ...(this.deps.gate === undefined ? {} : { gate: this.deps.gate }),
+    });
     if (extraction === undefined || extraction.finishReason !== 'stop') {
       this.deps.logger.warn('memory extraction failed', {
         orgId: input.orgId,
@@ -271,22 +274,27 @@ export class ConsolidateThreadUseCase {
     binding: ModelBinding;
     coords: AgentModelCoords;
     orgId: string;
-    agentName: string;
+    agentId: string;
     threadId: string;
     runId: string;
     candidates: MemoryCandidate[];
     context: FactContextRow[];
-    usage: ModelUsage;
     minConfidence: number;
   }): Promise<ConsolidationDecision[] | undefined> {
     if (input.candidates.length === 0) {
       return [];
     }
-    const reconcile = await completeOnce(
-      input.binding,
-      reconcilePrompt(input.candidates, input.context),
-      this.deps.gate,
-    );
+    const reconcile = await completeAndRecord({
+      ...(this.deps.record === undefined ? {} : { record: this.deps.record }),
+      purpose: 'memory.consolidate',
+      agentId: input.agentId,
+      threadId: input.threadId,
+      runId: input.runId,
+      binding: input.binding,
+      coords: input.coords,
+      prompt: reconcilePrompt(input.candidates, input.context),
+      ...(this.deps.gate === undefined ? {} : { gate: this.deps.gate }),
+    });
     if (reconcile === undefined || reconcile.finishReason !== 'stop') {
       this.deps.logger.warn('memory reconcile failed', {
         orgId: input.orgId,
@@ -296,9 +304,6 @@ export class ConsolidateThreadUseCase {
       });
       return undefined;
     }
-    const reconcileUsage = usageOf(input.coords, reconcile);
-    input.usage.promptTokens += reconcileUsage.promptTokens;
-    input.usage.generatedTokens += reconcileUsage.generatedTokens;
     return applyConfidenceThreshold(
       parseConsolidationVerdict(reconcile.text ?? '', input.candidates),
       input.minConfidence,
@@ -334,7 +339,6 @@ export class ConsolidateThreadUseCase {
         runId: input.runId,
         agentId: input.agent.id,
         counts,
-        usage: input.usage,
       });
     });
   }

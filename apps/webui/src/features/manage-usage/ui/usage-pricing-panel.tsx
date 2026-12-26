@@ -1,7 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { repriceUsage, type UsageReport, type UsageRepriceResult } from '@/entities/usage';
+import { openEditModelDialog } from '@/features/manage-model';
+import { providersQuery, providersQueryKeyFor, updateProviderModel } from '@/shared/api';
 import { studioPath } from '@/shared/config/routes';
 import { formatUsd } from '@/shared/lib/format-price';
 import { Button } from '@/shared/ui/button';
@@ -19,6 +21,7 @@ export function UsagePricingPanel({
 }) {
   const queryClient = useQueryClient();
   const [preview, setPreview] = useState<UsageRepriceResult | null>(null);
+  const providersRequest = useQuery(providersQuery(orgId));
   const previewMutation = useMutation({
     mutationFn: () => repriceUsage(orgId, { ...range, dryRun: true }),
     onSuccess: (result) => setPreview(result),
@@ -49,6 +52,52 @@ export function UsagePricingPanel({
     .sort((left, right) => right.unpriced - left.unpriced)
     .slice(0, 8);
   const busy = previewMutation.isPending || applyMutation.isPending;
+  const openModelSettings = async (modelName: string) => {
+    const matches = (providersRequest.data ?? []).flatMap((provider) =>
+      provider.models
+        .filter((model) => model.name === modelName)
+        .map((model) => ({ provider, model })),
+    );
+    const match = matches.find((entry) => entry.provider.enabled) ?? matches[0];
+    if (match === undefined) {
+      toast.add({
+        title: 'Model not found in provider settings',
+        description: modelName,
+      });
+      return;
+    }
+    try {
+      const draft = await openEditModelDialog(
+        { name: modelName, saved: true, stored: match.model },
+        orgId,
+        {
+          id: match.provider.id,
+          name: match.provider.name,
+          driver: match.provider.driver,
+        },
+      );
+      if (!draft) {
+        return;
+      }
+      const { kind, ...fields } = draft;
+      await updateProviderModel(orgId, match.provider.id, match.model.id, {
+        kind,
+        metadata: fields,
+      });
+      toast.add({ title: 'Model updated', description: modelName });
+      await queryClient.invalidateQueries({
+        queryKey: providersQueryKeyFor(orgId),
+      });
+      await queryClient.invalidateQueries({
+        queryKey: ['usage', orgId, 'price-overrides'],
+      });
+    } catch (error) {
+      toast.add({
+        title: 'Could not update model',
+        description: error instanceof Error ? error.message : 'Unknown error',
+      });
+    }
+  };
   return (
     <SettingsSection
       label="Pricing coverage"
@@ -77,9 +126,21 @@ export function UsagePricingPanel({
             <span className="text-muted-foreground">Models with calls that have no price:</span>
             <div className="flex flex-wrap gap-1.5">
               {unpricedModels.map((row) => (
-                <span key={row.key ?? 'unknown'} className="rounded-md border px-2 py-1 font-mono">
+                <Button
+                  key={row.key ?? 'unknown'}
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="font-mono"
+                  title="Edit model and add a price"
+                  aria-label={`Edit ${row.key || 'unknown'} and add a price`}
+                  data-testid={`usage-unpriced-model-${row.key ?? 'unknown'}`}
+                  onClick={() => {
+                    void openModelSettings(row.key ?? '');
+                  }}
+                >
                   {row.key || 'unknown'} · {row.unpriced}
-                </span>
+                </Button>
               ))}
             </div>
           </div>

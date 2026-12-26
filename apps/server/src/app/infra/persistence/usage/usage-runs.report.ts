@@ -3,7 +3,7 @@ import { sql } from 'kysely';
 import type { UsageRunRow, UsageRunsReport } from '../../../domain/usage/usage-port.ts';
 import { runOutcomeOf, tokenBreakdownOf } from '../../../domain/usage/usage-port.ts';
 import type { OrgDB } from '../schema/org-db.ts';
-import { pricingSourceOf } from './usage-report.helpers.ts';
+import { pricingSourceOf, searchPatternOf } from './usage-report.helpers.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -16,6 +16,7 @@ export interface RunsReportQuery {
   offset: number;
   agents?: string[];
   models?: string[];
+  q?: string;
 }
 
 interface UsageRunQueryRow {
@@ -98,6 +99,24 @@ function resolvedUsageCte(input: RunsReportQuery) {
         AND usage.ts <= ${input.to}
         AND usage.run_id IS NOT NULL
         ${runsFilters(input.agents, input.models)}
+        ${runsSearchFilter(input.q)}
+    )
+  `;
+}
+
+function runsSearchFilter(q: string | undefined) {
+  const pattern = searchPatternOf(q);
+  if (pattern === null) {
+    return sql``;
+  }
+  return sql`
+    AND (
+      lower(usage.run_id) LIKE ${pattern}
+      OR lower(coalesce(usage.thread_id, '')) LIKE ${pattern}
+      OR lower(coalesce(usage.agent_id, '')) LIKE ${pattern}
+      OR lower(usage.model) LIKE ${pattern}
+      OR lower(usage.purpose) LIKE ${pattern}
+      OR lower(usage.kind) LIKE ${pattern}
     )
   `;
 }

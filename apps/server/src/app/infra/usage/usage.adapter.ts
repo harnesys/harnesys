@@ -149,6 +149,7 @@ export class UsageAdapter implements UsagePort {
       offset,
       ...(request.agents === undefined ? {} : { agents: request.agents }),
       ...(request.models === undefined ? {} : { models: request.models }),
+      ...(request.q === undefined ? {} : { q: request.q }),
     });
   }
 
@@ -168,6 +169,7 @@ export class UsageAdapter implements UsagePort {
       offset,
       ...(request.agents === undefined ? {} : { agents: request.agents }),
       ...(request.models === undefined ? {} : { models: request.models }),
+      ...(request.q === undefined ? {} : { q: request.q }),
     });
   }
 

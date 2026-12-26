@@ -4,7 +4,10 @@ import type { UsageIssuesReport } from '../../domain/usage/usage-port.ts';
 import { tokenBreakdownOf } from '../../domain/usage/usage-port.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
-import { agentListExpressionOf } from '../persistence/usage/usage-report.helpers.ts';
+import {
+  agentListExpressionOf,
+  searchPatternOf,
+} from '../persistence/usage/usage-report.helpers.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -49,6 +52,7 @@ export interface IssuesReportQuery {
   offset: number;
   agents?: string[];
   models?: string[];
+  q?: string;
 }
 
 export async function selectIssuesReport({
@@ -61,9 +65,10 @@ export async function selectIssuesReport({
   offset,
   agents,
   models,
+  q,
 }: IssuesReportQuery): Promise<UsageIssuesReport> {
   const agentsExpression = agentListExpressionOf(session);
-  const filters = issueFilters(agents, models);
+  const filters = issueFilters(agents, models, q);
   const rows = await sql<IssueUsageRow>`
     SELECT
       issues.id AS issue_id,
@@ -180,6 +185,7 @@ export async function selectIssuesReport({
 function issueFilters(
   agents: string[] | undefined,
   models: string[] | undefined,
+  q: string | undefined,
 ): RawBuilder<unknown> {
   const clauses: RawBuilder<unknown>[] = [];
   if (agents && agents.length > 0) {
@@ -197,6 +203,14 @@ function issueFilters(
         sql`, `,
       )})`,
     );
+  }
+  const pattern = searchPatternOf(q);
+  if (pattern !== null) {
+    clauses.push(sql`AND (
+      lower(issues.title) LIKE ${pattern}
+      OR lower(issues.id) LIKE ${pattern}
+      OR lower(issues.status_key) LIKE ${pattern}
+    )`);
   }
   return sql.join(clauses, sql` `);
 }

@@ -1,12 +1,20 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { formatCount, formatTokenCount } from '@/entities/session';
-import type { UsageGroupRow, UsageTotals } from '@/entities/usage';
+import {
+  type UsageGroupRow,
+  type UsageTotals,
+  usageKindLabel,
+  usagePurposeDescription,
+  usagePurposeLabel,
+} from '@/entities/usage';
 import { studioPath } from '@/shared/config/routes';
 import { formatUsd } from '@/shared/lib/format-price';
 import { Badge } from '@/shared/ui/badge';
 import { type BudgetLevel, budgetStatus, formatBudgetPercent } from '../model/budget';
 import type { AgentBudgetInfo } from '../model/use-usage';
+
+export type UsageTableBreakdown = 'agent' | 'model' | 'purpose' | 'kind' | 'thread' | 'workflow';
 
 const BUDGET_BADGE_CLASS: Record<BudgetLevel, string> = {
   ok: 'text-muted-foreground',
@@ -17,7 +25,7 @@ const BUDGET_BADGE_CLASS: Record<BudgetLevel, string> = {
 
 export interface UsageTableProps {
   orgId: string;
-  breakdown: 'agent' | 'model' | 'thread' | 'workflow';
+  breakdown: UsageTableBreakdown;
   rows: UsageGroupRow[];
   totals: UsageTotals;
   agentBudgets: Record<string, AgentBudgetInfo>;
@@ -124,7 +132,7 @@ function UsageRow({
   withBudget,
 }: {
   orgId: string;
-  breakdown: 'agent' | 'model' | 'thread' | 'workflow';
+  breakdown: UsageTableBreakdown;
   row: UsageGroupRow;
   totalCost: number;
   agentName: string | null;
@@ -135,7 +143,19 @@ function UsageRow({
   const share = totalCost > 0 ? Math.min(100, (row.costUsd / totalCost) * 100) : 0;
   const status = budget ? budgetStatus(todayCost, budget.budgetUsdDaily) : null;
   const label = labelFor(row, breakdown, agentName);
-  let labelNode: ReactNode = <span className="truncate">{label}</span>;
+  const detail = breakdown === 'purpose' ? usagePurposeDescription(row.key) : '';
+  let labelNode: ReactNode = (
+    <span className="flex min-w-0 flex-col">
+      <span className="truncate" title={row.key ?? label}>
+        {label}
+      </span>
+      {detail.length > 0 ? (
+        <span className="truncate text-muted-foreground text-xs" title={detail}>
+          {detail}
+        </span>
+      ) : null}
+    </span>
+  );
   if (row.key !== null && breakdown === 'thread') {
     labelNode = (
       <Link className="truncate hover:underline" to={studioPath.thread(orgId, orgId, row.key)}>
@@ -200,12 +220,18 @@ function UsageRow({
   );
 }
 
-function labelOf(breakdown: 'agent' | 'model' | 'thread' | 'workflow'): string {
+function labelOf(breakdown: UsageTableBreakdown): string {
   if (breakdown === 'agent') {
     return 'Agent';
   }
   if (breakdown === 'model') {
     return 'Model';
+  }
+  if (breakdown === 'purpose') {
+    return 'Purpose';
+  }
+  if (breakdown === 'kind') {
+    return 'Kind';
   }
   if (breakdown === 'workflow') {
     return 'Workflow';
@@ -215,7 +241,7 @@ function labelOf(breakdown: 'agent' | 'model' | 'thread' | 'workflow'): string {
 
 function labelFor(
   row: UsageGroupRow,
-  breakdown: 'agent' | 'model' | 'thread' | 'workflow',
+  breakdown: UsageTableBreakdown,
   agentName: string | null,
 ): string {
   if (row.key === null) {
@@ -226,6 +252,12 @@ function labelFor(
   }
   if (breakdown === 'model') {
     return row.key || 'Unknown model';
+  }
+  if (breakdown === 'purpose') {
+    return usagePurposeLabel(row.key);
+  }
+  if (breakdown === 'kind') {
+    return usageKindLabel(row.key);
   }
   if (breakdown === 'workflow') {
     return row.label ?? `${row.key.slice(0, 8)}...`;

@@ -15,6 +15,7 @@ export class UsageRunsReportUseCase {
       offset: clampRunsOffset(request.offset),
       ...(request.agents === undefined ? {} : { agents: request.agents }),
       ...(request.models === undefined ? {} : { models: request.models }),
+      ...(request.q === undefined || request.q.trim() === '' ? {} : { q: request.q.trim() }),
     });
   }
 }

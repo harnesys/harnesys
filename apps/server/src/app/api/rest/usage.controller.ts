@@ -66,6 +66,7 @@ export class UsageController {
       ...(query.offset === undefined ? {} : { offset: query.offset }),
       ...(query.agents ? { agents: splitIds(query.agents) } : {}),
       ...(query.models ? { models: splitIds(query.models) } : {}),
+      ...(query.q === undefined ? {} : { q: query.q }),
     });
   }
 
@@ -82,6 +83,7 @@ export class UsageController {
       ...(query.offset === undefined ? {} : { offset: query.offset }),
       ...(query.agents ? { agents: splitIds(query.agents) } : {}),
       ...(query.models ? { models: splitIds(query.models) } : {}),
+      ...(query.q === undefined ? {} : { q: query.q }),
     });
   }
 

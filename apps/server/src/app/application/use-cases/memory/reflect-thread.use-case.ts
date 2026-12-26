@@ -1,28 +1,25 @@
 import { DEFAULT_MEMORY_POLICY, parseMemoryPolicy } from '@harnesys/contracts';
 import {
-  type CallModelResult,
   type EpisodicHit,
   type EpisodicPort,
   type Logger,
   MEMORY_REFLECT_RUBRIC,
   type ModelGatePorts,
   type ModelsPort,
-  type ModelUsage,
   type RunEventStore,
 } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { AgentMemoryReflectionPort } from '../../../domain/agent/agent-memory.port.ts';
+import type { ModelCallRecorder } from '../../../domain/usage/model-call-ledger.port.ts';
 import {
-  type AgentModelCoords,
   type AgentModelCoordsResolver,
   type AppliedCounts,
   appendConsolidationEvents,
   appliedCountsOf,
   type ConsolidateModelCoordsResolver,
-  completeOnce,
+  completeAndRecord,
   planFactDecisions,
   resolveCoords,
-  usageOf,
 } from './consolidate-thread-model.ts';
 import {
   applyConfidenceThreshold,
@@ -41,6 +38,7 @@ export interface ReflectThreadDeps {
   agentModelCoords?: AgentModelCoordsResolver;
   consolidateModelCoords?: ConsolidateModelCoordsResolver;
   gate?: ModelGatePorts;
+  record?: ModelCallRecorder;
 }
 
 export interface ReflectOrigin {
@@ -112,6 +110,7 @@ export class ReflectThreadUseCase {
     }
   }
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: guarded reflection pipeline with early exits
   private async run(
     orgId: string,
     agent: AgentRecord,
@@ -155,7 +154,17 @@ export class ReflectThreadUseCase {
     }
     const binding = await this.deps.models.get(resolved.coords.provider, resolved.coords.model);
     const prompt = reflectPrompt(sessionRows, episodic, longRows);
-    const result = await completeOnce(binding, prompt, this.deps.gate);
+    const result = await completeAndRecord({
+      ...(this.deps.record === undefined ? {} : { record: this.deps.record }),
+      purpose: 'memory.reflect',
+      agentId: agent.id,
+      threadId: origin?.threadId ?? null,
+      runId: origin?.runId ?? null,
+      binding,
+      coords: resolved.coords,
+      prompt,
+      ...(this.deps.gate === undefined ? {} : { gate: this.deps.gate }),
+    });
     if (result === undefined || result.finishReason !== 'stop') {
       this.deps.logger.warn('memory reflect llm failed', {
         orgId,
@@ -193,28 +202,18 @@ export class ReflectThreadUseCase {
         : {
             afterCommit: (wrote) => {
               const counts = appliedCountsOf(plan, wrote);
-              queueMicrotask(() =>
-                this.appendEvent(origin, agent, counts, resolved.coords, result),
-              );
+              queueMicrotask(() => this.appendEvent(origin, agent, counts));
             },
           }),
     });
   }
 
-  private appendEvent(
-    origin: ReflectOrigin,
-    agent: AgentRecord,
-    counts: AppliedCounts,
-    coords: AgentModelCoords,
-    result: CallModelResult,
-  ): void {
-    const usage: ModelUsage = usageOf(coords, result);
+  private appendEvent(origin: ReflectOrigin, agent: AgentRecord, counts: AppliedCounts): void {
     appendConsolidationEvents(this.deps.events, {
       threadId: origin.threadId,
       runId: origin.runId,
       agentId: agent.id,
       counts,
-      usage,
       subtype: 'memory.reflected',
     });
   }

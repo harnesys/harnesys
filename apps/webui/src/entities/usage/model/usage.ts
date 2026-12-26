@@ -1,4 +1,15 @@
-export type UsageGroupBy = 'day' | 'hour' | 'minute' | 'agent' | 'model' | 'thread' | 'workflow';
+export type UsageGroupBy =
+  | 'day'
+  | 'hour'
+  | 'minute'
+  | 'agent'
+  | 'model'
+  | 'thread'
+  | 'issue'
+  | 'workflow'
+  | 'run'
+  | 'purpose'
+  | 'kind';
 
 export interface UsageGroupRow {
   key: string | null;
@@ -69,6 +80,8 @@ export interface UsageReport {
   totals: UsageTotals;
   byMember: UsageMemberRow[];
   byModel: UsageGroupRow[];
+  byPurpose: UsageGroupRow[];
+  byKind: UsageGroupRow[];
   pricing: UsagePricingCoverage;
   range: UsageRange;
 }

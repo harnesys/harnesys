@@ -58,32 +58,35 @@ export function UsageChart({
   const [metric, setMetric] = useState<Metric>('tokens');
   const data = toPoints(rows);
   const config: ChartConfig = metric === 'tokens' ? TOKEN_CONFIG : COST_CONFIG;
+  const groupOptions = USAGE_GROUP_OPTIONS.filter((option) =>
+    groupAllowedForDays(option.value, rangeDays),
+  );
   return (
     <SettingsSection
       label={metric === 'cost' ? `Cost by ${timeGroup}` : `Tokens by ${timeGroup}`}
       description={`${formatDayKey(range.from.slice(0, 10))} – ${formatDayKey(range.to.slice(0, 10))} · ${range.timezone} · reasoning is part of output, cache is part of input.`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup
-            variant="segment"
-            value={[timeGroup]}
-            onValueChange={(next) => {
-              const picked = next[0];
-              const found = USAGE_GROUP_OPTIONS.find((option) => option.value === picked);
-              if (found !== undefined) {
-                setTimeGroup(found.value);
-              }
-            }}
-            data-testid="usage-group-toggle"
-          >
-            {USAGE_GROUP_OPTIONS.filter((option) =>
-              groupAllowedForDays(option.value, rangeDays),
-            ).map((option) => (
-              <ToggleGroupItem key={option.value} value={option.value}>
-                {option.label}
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
+          {groupOptions.length > 1 ? (
+            <ToggleGroup
+              variant="segment"
+              value={[timeGroup]}
+              onValueChange={(next) => {
+                const picked = next[0];
+                const found = USAGE_GROUP_OPTIONS.find((option) => option.value === picked);
+                if (found !== undefined) {
+                  setTimeGroup(found.value);
+                }
+              }}
+              data-testid="usage-group-toggle"
+            >
+              {groupOptions.map((option) => (
+                <ToggleGroupItem key={option.value} value={option.value}>
+                  {option.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+          ) : null}
           <ToggleGroup
             variant="segment"
             value={[metric]}

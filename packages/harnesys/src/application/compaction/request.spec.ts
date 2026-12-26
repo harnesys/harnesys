@@ -42,7 +42,7 @@ describe('teeCompactionOutcome', () => {
     const message = messageOf('cmp-1');
     const events: CompactionPassEvent[] = [
       { type: 'started', id: 'cmp-1', reason: 'manual', coveredFrom: 2, coveredUntil: 9 },
-      { type: 'completed', message },
+      { type: 'completed', message, usageModel: { name: 'test-model' } },
     ];
     const { yielded, outcome } = await collect(events);
     expect(yielded).toEqual(events);

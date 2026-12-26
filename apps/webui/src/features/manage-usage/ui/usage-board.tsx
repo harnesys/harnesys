@@ -1,5 +1,5 @@
 import { Button } from '@/shared/ui/button';
-import { RowListSkeleton, SettingsEmpty, SettingsSection } from '@/shared/ui/settings-kit';
+import { RowListSkeleton, SettingsEmpty } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { downloadUsageCsv } from '../model/usage-export';
 import { useUsageBoard } from '../model/use-usage';
@@ -7,7 +7,6 @@ import { UsageBreakdown } from './usage-breakdown';
 import { UsageChart } from './usage-chart';
 import { UsageKpis } from './usage-kpis';
 import { UsagePricingPanel } from './usage-pricing-panel';
-import { UsageRunsTable } from './usage-runs-table';
 import { UsageToolbar } from './usage-toolbar';
 
 export function UsageBoard({ orgId }: { orgId: string }) {
@@ -92,6 +91,12 @@ export function UsageBoard({ orgId }: { orgId: string }) {
         rangeDays={board.rangeDays}
         range={board.report.range}
       />
+      <UsagePricingPanel
+        key={`${board.report.range.from}:${board.report.range.to}`}
+        orgId={orgId}
+        report={board.report}
+        range={board.report.range}
+      />
       <UsageBreakdown
         orgId={orgId}
         breakdown={board.breakdown}
@@ -104,29 +109,15 @@ export function UsageBoard({ orgId }: { orgId: string }) {
         issues={board.issues}
         issuesLoading={board.issuesLoading}
         breakdownLoading={board.breakdownLoading}
-        canLoadMoreIssues={board.canLoadMoreIssues}
-        onLoadMoreIssues={board.loadMoreIssues}
+        runs={board.runs}
+        runsLoading={board.runsLoading}
+        page={board.page}
+        pageSize={board.pageSize}
+        search={board.search}
+        onPage={board.setPage}
+        onPageSize={board.setPageSize}
+        onSearch={board.setSearch}
       />
-      <UsagePricingPanel
-        key={`${board.report.range.from}:${board.report.range.to}`}
-        orgId={orgId}
-        report={board.report}
-        range={board.report.range}
-      />
-      {board.runs ? (
-        <SettingsSection
-          label="Runs"
-          description="Most recent run/model rows in the selected range, newest first. The footer totals the whole range."
-        >
-          <UsageRunsTable
-            orgId={orgId}
-            report={board.runs}
-            agentNames={board.agentNames}
-            canLoadMore={board.canLoadMoreRuns}
-            onLoadMore={board.loadMoreRuns}
-          />
-        </SettingsSection>
-      ) : null}
     </div>
   );
 }

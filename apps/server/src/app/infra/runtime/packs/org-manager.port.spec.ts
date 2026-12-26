@@ -129,6 +129,8 @@ describe('OrgManagerPort', () => {
       },
       byMember: [],
       byModel: [],
+      byPurpose: [],
+      byKind: [],
       pricing: { providerCalls: 0, manualCalls: 0, catalogCalls: 0, noneCalls: 1 },
       range: {
         from: '2026-10-01T00:00:00.000Z',
@@ -223,6 +225,8 @@ describe('OrgManagerPort', () => {
       },
       byMember: [],
       byModel: [],
+      byPurpose: [],
+      byKind: [],
       pricing: { providerCalls: 0, manualCalls: 0, catalogCalls: 1, noneCalls: 4 },
       range: {
         from: '2026-10-01T00:00:00.000Z',

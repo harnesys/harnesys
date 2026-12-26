@@ -1677,10 +1677,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             stampCompactionAnchor(st.messages, sourceOfEvent(completed));
             if (m.stats.usage && typeof m.stats.usage === 'object') {
               yield await commit('running', 'model.usage', 'recorded', {
-                model: resolvedBinding.model.name,
-                ...(resolvedBinding.model.id === undefined
-                  ? {}
-                  : { modelId: resolvedBinding.model.id }),
+                model: ev.usageModel.name,
+                ...(ev.usageModel.id === undefined ? {} : { modelId: ev.usageModel.id }),
                 agentId: agent.id,
                 kind: 'chat',
                 purpose: 'run.compact',
@@ -1694,6 +1692,20 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               ...(id ? { id } : {}),
               error: ev.error,
             });
+            if (ev.usage !== undefined && ev.usage !== null && typeof ev.usage === 'object') {
+              const usageModel = ev.usageModel ?? {
+                name: resolvedBinding.model.name,
+                ...(resolvedBinding.model.id === undefined ? {} : { id: resolvedBinding.model.id }),
+              };
+              yield await commit('running', 'model.usage', 'recorded', {
+                model: usageModel.name,
+                ...(usageModel.id === undefined ? {} : { modelId: usageModel.id }),
+                agentId: agent.id,
+                kind: 'chat',
+                purpose: 'run.compact',
+                usage: ev.usage,
+              });
+            }
           } else if (ev.type === 'skipped') {
             compactionNote = compactionSkipNote(ev.reason);
           } else if (ev.type === 'pressure') {
@@ -2414,6 +2426,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
               { signal: opts.signal ?? new AbortController().signal, gate: opts.modelGate },
             );
+            const usage = result.usage;
+            routeUsage = {
+              ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
+              ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {}),
+              totalTokens:
+                usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+              ...(usage.cost !== undefined ? { cost: usage.cost } : {}),
+            };
             decision = routeDecisionOf(result, rn.routes, rn.minConfidence);
             if (!decision) {
               const below =
@@ -2426,14 +2446,6 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 minConfidence: rn.minConfidence,
               });
             }
-            const usage = result.usage;
-            routeUsage = {
-              ...(usage.inputTokens !== undefined ? { inputTokens: usage.inputTokens } : {}),
-              ...(usage.outputTokens !== undefined ? { outputTokens: usage.outputTokens } : {}),
-              totalTokens:
-                usage.totalTokens ?? (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
-              ...(usage.cost !== undefined ? { cost: usage.cost } : {}),
-            };
           } else {
             const stream = callModel({
               binding,
@@ -2508,6 +2520,18 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         }
       }
       if (failure) {
+        if (routeUsage !== undefined && routeUsage !== null && typeof routeUsage === 'object') {
+          const modelName = binding?.model.name ?? failure.model ?? '';
+          const modelId = binding?.model.id ?? failure.modelId;
+          yield await commit('running', 'model.usage', 'recorded', {
+            model: modelName,
+            ...(modelId ? { modelId } : {}),
+            agentId: agent.id,
+            kind: failure.modelKind ?? binding?.model.kind ?? 'chat',
+            purpose: 'graph.route',
+            usage: routeUsage,
+          });
+        }
         const aborted = opts.signal?.aborted === true || failure.code === 'cancelled';
         if (!fallbackOnError || aborted) {
           const e = await commit('failed', 'run.failed');

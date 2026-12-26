@@ -337,7 +337,7 @@ describe('UsageAdapter runs report', () => {
       to: '2026-10-31T23:59:59.999Z',
       limit: 1000,
     });
-    expect(report.rows.length).toBeLessThanOrEqual(200);
+    expect(report.rows.length).toBeLessThanOrEqual(500);
     const limited = await adapter.runsReport(orgId, {
       orgId,
       from: '2026-10-01T00:00:00.000Z',

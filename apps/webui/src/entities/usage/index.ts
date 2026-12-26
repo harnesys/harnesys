@@ -26,3 +26,11 @@ export type {
   UsageRunsTotals,
   UsageTotals,
 } from './model/usage';
+export type { UsagePurposeInfo } from './model/usage-labels';
+export {
+  USAGE_KIND_LABELS,
+  USAGE_PURPOSE_INFO,
+  usageKindLabel,
+  usagePurposeDescription,
+  usagePurposeLabel,
+} from './model/usage-labels';

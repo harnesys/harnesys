@@ -37,6 +37,7 @@ export const USAGE_PURPOSES = [
   'model.probe',
   'source.commit_message',
   'hook.prompt',
+  'eval.judge',
 ] as const;
 export const UsagePurposeSchema = z.enum(USAGE_PURPOSES);
 export type UsagePurpose = z.infer<typeof UsagePurposeSchema>;
@@ -88,6 +89,7 @@ export const UsageRunsQuerySchema = z.object({
   offset: z.coerce.number().int().optional(),
   agents: z.string().optional(),
   models: z.string().optional(),
+  q: z.string().optional(),
 });
 export type UsageRunsQuery = z.infer<typeof UsageRunsQuerySchema>;
 
@@ -98,6 +100,7 @@ export const UsageIssuesQuerySchema = z.object({
   offset: z.coerce.number().int().optional(),
   agents: z.string().optional(),
   models: z.string().optional(),
+  q: z.string().optional(),
 });
 export type UsageIssuesQuery = z.infer<typeof UsageIssuesQuerySchema>;
 
@@ -179,6 +182,8 @@ export const UsageReportSchema = z.object({
   totals: UsageTotalsSchema,
   byMember: z.array(UsageMemberRowSchema),
   byModel: z.array(UsageGroupRowSchema),
+  byPurpose: z.array(UsageGroupRowSchema),
+  byKind: z.array(UsageGroupRowSchema),
   pricing: UsagePricingCoverageSchema,
   range: UsageRangeSchema,
 });

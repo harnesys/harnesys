@@ -28,6 +28,7 @@ export interface UsageRowsQueryParams {
   offset?: number;
   agents?: string[];
   models?: string[];
+  q?: string;
 }
 
 export function getUsage(orgId: string, params: UsageQueryParams): Promise<UsageReport> {
@@ -110,6 +111,9 @@ function appendRowsQuery(search: URLSearchParams, params: UsageRowsQueryParams):
   }
   appendIds(search, 'agents', params.agents);
   appendIds(search, 'models', params.models);
+  if (params.q?.trim()) {
+    search.set('q', params.q.trim());
+  }
 }
 
 function appendIds(search: URLSearchParams, key: string, ids: string[] | undefined): void {

@@ -120,6 +120,15 @@ function postgresFormatOf(
   return 'YYYY-MM-DD';
 }
 
+export function searchPatternOf(q: string | undefined): string | null {
+  const cleaned =
+    q
+      ?.trim()
+      .toLowerCase()
+      .replace(/[%_\\]/g, '') ?? '';
+  return cleaned.length > 0 ? `%${cleaned}%` : null;
+}
+
 export function pricingSourceOf(value: string): UsagePricingSource {
   if (value === 'provider' || value === 'manual' || value === 'catalog' || value === 'mixed') {
     return value;
