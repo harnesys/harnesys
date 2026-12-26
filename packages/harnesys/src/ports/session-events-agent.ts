@@ -15,6 +15,7 @@ export type AgentSessionEvents =
       quotaSteps?: number;
       quotaTokens?: number;
       workspace?: WorkspaceRef;
+      delegated?: boolean;
       seq?: number;
       runId?: string;
     }
@@ -22,6 +23,7 @@ export type AgentSessionEvents =
       type: 'agent.completed';
       agentId: string;
       spawnId: string;
+      delegated?: boolean;
       seq?: number;
       runId?: string;
     }
@@ -31,6 +33,7 @@ export type AgentSessionEvents =
       spawnId: string;
       code?: string;
       message?: string;
+      delegated?: boolean;
       seq?: number;
       runId?: string;
     };

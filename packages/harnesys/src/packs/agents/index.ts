@@ -6,6 +6,7 @@ import { createAgentModeTools } from './create-agent-mode-tools.ts';
 import { createAgentsHandoffTool } from './create-agents-handoff-tool.ts';
 import { createAgentsTools } from './create-agents-tools.ts';
 import { createModePresetTools } from './create-mode-preset-tools.ts';
+import { agentsDelegateMetaDescription } from './delegate-agents-tool.ts';
 import { createAgentsRunControlTools } from './run-control-tools.ts';
 import { SPAWN_TOOL_DESCRIPTION } from './spawn-agents-tool.ts';
 import { createWorkspaceTools } from './workspace-tools.ts';
@@ -41,7 +42,7 @@ const CHANGE_META_TOOLS: PackToolMeta[] = [
 ];
 
 const PACK_DESCRIPTION =
-  'Agent catalog: agents_list / agents_get / agents_create / agents_spawn / agents_handoff / agents_manage / agent_change_set / agent_change_revert / modes_list / modes / mode_presets / workspace_switch. Self changes need self-administration enabled in your own settings; changes to another agent or a thread move need owner approval.';
+  'Agent catalog: agents_list / agents_get / agents_create / agents_spawn / agents_delegate / agents_handoff / agents_manage / agent_change_set / agent_change_revert / modes_list / modes / mode_presets / workspace_switch. agents_delegate runs another agent in its own child thread with send/history/resume like a normal thread. Self changes need self-administration enabled in your own settings; changes to another agent or a thread move need owner approval.';
 
 const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
   name: 'agents',
@@ -78,6 +79,10 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'agents_spawn',
         description: SPAWN_TOOL_DESCRIPTION,
+      },
+      {
+        name: 'agents_delegate',
+        description: agentsDelegateMetaDescription(),
       },
       {
         name: 'modes_list',

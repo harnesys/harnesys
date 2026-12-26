@@ -74,6 +74,87 @@ export interface RunToolControl {
     text: string,
   ): Promise<{ ok: true } | { ok: false; error: string }>;
   stop(threadId: string, spawnId: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  delegateSpawn?(
+    input: DelegateSpawnInput,
+  ): Promise<DelegateSpawnResult | { ok: false; error: string }>;
+  delegateSend?(
+    input: DelegateSendInput,
+  ): Promise<DelegateSendResult | { ok: false; error: string }>;
+  delegateHistory?(
+    input: DelegateHistoryInput,
+  ): Promise<DelegateHistoryResult | { ok: false; error: string }>;
+  delegateStop?(
+    input: DelegateStopInput,
+  ): Promise<DelegateStopResult | { ok: false; error: string }>;
+  delegateRetry?(
+    input: DelegateRetryInput,
+  ): Promise<DelegateRetryResult | { ok: false; error: string }>;
+}
+export interface DelegateSpawnInput {
+  threadId: string;
+  runId?: string;
+  agentId: string;
+  targetAgentId: string;
+  text: string;
+  modeId?: string;
+}
+export interface DelegateSpawnResult {
+  ok: true;
+  threadId: string;
+  runId: string;
+  agentId: string;
+  agentName?: string;
+}
+export interface DelegateSendInput {
+  threadId: string;
+  runId?: string;
+  agentId: string;
+  targetThreadId: string;
+  text: string;
+}
+export interface DelegateSendResult {
+  ok: true;
+  threadId: string;
+  runId?: string;
+  queued?: boolean;
+}
+export interface DelegateHistoryInput {
+  threadId: string;
+  agentId: string;
+  targetThreadId: string;
+  limit?: number;
+}
+export interface DelegateHistoryResult {
+  ok: true;
+  threadId: string;
+  agentId: string;
+  messages: unknown[];
+  total: number;
+  hasMore: boolean;
+}
+export interface DelegateStopInput {
+  threadId: string;
+  runId?: string;
+  agentId: string;
+  targetThreadId: string;
+}
+export interface DelegateStopResult {
+  ok: true;
+  threadId: string;
+  runId: string;
+}
+export interface DelegateRetryInput {
+  threadId: string;
+  runId?: string;
+  agentId: string;
+  targetThreadId: string;
+  text: string;
+}
+export interface DelegateRetryResult {
+  ok: true;
+  threadId: string;
+  runId: string;
+  replacedThreadSeq: number;
 }
 export interface ToolContext {
   cwd: string;

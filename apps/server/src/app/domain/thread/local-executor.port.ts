@@ -163,6 +163,13 @@ export abstract class LocalExecutorPort {
     return Promise.resolve(EMPTY_THREAD_WORK_STATE);
   }
   abstract cancel(orgId: string, runId: string, reason?: string): Promise<CancelRunResponse>;
+  stopDelegatedThread(
+    _orgId: string,
+    _parentThreadId: string,
+    _childThreadId: string,
+  ): Promise<boolean> {
+    return Promise.resolve(false);
+  }
   abstract retry(orgId: string, runId: string): Promise<RetryRunResponse>;
   abstract truncateThreadFrom(
     orgId: string,

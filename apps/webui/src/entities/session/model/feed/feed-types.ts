@@ -29,6 +29,7 @@ export interface SpawnInfo {
   preview?: string;
   spawnedAt?: number;
   lastSeenAt?: number;
+  delegated?: boolean;
 }
 
 export type MapItemStatus = 'running' | 'done' | 'failed';

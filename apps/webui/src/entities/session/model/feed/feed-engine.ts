@@ -68,6 +68,13 @@ function processEvent(
     return;
   }
   spawnSettleFromReport(fold.spawns, ev, seenAt);
+  if (
+    (ev.type === 'agent.spawned' || ev.type === 'agent.completed' || ev.type === 'agent.failed') &&
+    ev.delegated === true
+  ) {
+    spawnProcess(fold.spawns, ev, seenAt);
+    return;
+  }
   const runId = ev.runId ?? '';
   if (fold.spawns.spawnIds.has(runId)) {
     spawnProcessOwned(fold.spawns, ev, runId, seenAt);

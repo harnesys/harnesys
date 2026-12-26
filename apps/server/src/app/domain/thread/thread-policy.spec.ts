@@ -99,6 +99,7 @@ describe('normalizeContextFiles', () => {
 describe('workflow thread policy defaults', () => {
   it('treats hidden workflow threads as no-history mention threads', () => {
     expect(DEFAULT_HISTORY_MODE_BY_KIND.workflow).toBe('none');
+    expect(DEFAULT_HISTORY_MODE_BY_KIND.subagent).toBe('full');
     expect(responderModeOf({ version: 2 }, 'workflow')).toBe('mention');
     expect(responderModeOf({ version: 2, responderMode: 'auto' }, 'workflow')).toBe('auto');
   });

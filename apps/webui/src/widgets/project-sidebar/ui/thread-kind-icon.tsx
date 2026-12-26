@@ -12,6 +12,7 @@ export function threadKindInk(kind: ThreadKind): string | null {
     case 'group':
     case 'chat':
     case 'direct':
+    case 'subagent':
       return null;
   }
 }
@@ -39,5 +40,7 @@ export function ThreadKindIcon({
       return <UserRoundIcon className={cn(className, ink)} aria-hidden />;
     case 'workflow':
       return <WorkflowIcon className={cn(className, ink)} aria-hidden />;
+    case 'subagent':
+      return <MessagesSquareIcon className={cn(className, ink)} aria-hidden />;
   }
 }

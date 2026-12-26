@@ -25,6 +25,12 @@ export interface SendThreadMessageInput {
   clientEventId?: string;
   origin?: string;
   correlationId?: string;
+  author?: {
+    provider: string;
+    providerUserId: string;
+    displayName: string;
+    actorId?: string;
+  };
   environment?: RunEnvironment;
   isolation?: RunIsolation;
   branch?: string;
@@ -60,6 +66,7 @@ export async function sendThreadMessage(
         ? { mentionedActorIds: input.mentionedActorIds }
         : {}),
       ...(input.origin ? { origin: input.origin } : {}),
+      ...(input.author ? { author: input.author } : {}),
       ...(input.attribution ? { attribution: input.attribution } : {}),
     },
     {

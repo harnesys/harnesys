@@ -2,8 +2,8 @@ import { ChevronRightIcon, ChevronUpIcon, SquareIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AgentRefAvatar, useAgentStore } from '@/entities/agent';
 import { formatDuration, type SpawnInfo, useFeedSpawns } from '@/entities/session';
-import { useOpenSpawnTab } from '@/features/ide';
-import { cancelRun } from '@/shared/api';
+import { useOpenSpawnTab, useOpenThreadTab } from '@/features/ide';
+import { cancelRun, stopDelegateThread } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { InputGroupAddon } from '@/shared/ui/input-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
@@ -20,13 +20,17 @@ function BackgroundAgentRow({
   spawn: SpawnInfo;
   now: number;
   stopping: boolean;
-  onStop: (spawnId: string) => void;
+  onStop: (spawn: SpawnInfo) => void;
   onOpen: (spawn: SpawnInfo) => void;
 }) {
   const agent = useAgentStore((state) => state.byId(spawn.agentId));
   const name = spawn.agentName ?? agent?.name ?? spawn.agentId.slice(0, 8);
   const startedAt = spawn.spawnedAt ?? spawn.lastSeenAt;
-  const detail = spawn.lastActivity || `${spawn.steps} steps`;
+  const detail =
+    spawn.lastActivity ||
+    (spawn.delegated === true
+      ? (spawn.taskText ?? 'delegated child thread')
+      : `${spawn.steps} steps`);
   return (
     <div className="group flex items-center gap-0.5 rounded-lg pr-1 transition-colors hover:bg-accent/60">
       <button
@@ -65,10 +69,10 @@ function BackgroundAgentRow({
         size="icon-xs"
         disabled={stopping}
         className="shrink-0 text-muted-foreground/70 hover:bg-destructive/10 hover:text-destructive"
-        title="Stop background agent"
+        title="Stop subagent"
         aria-label={`Stop ${name}`}
         data-testid="background-agents-stop"
-        onClick={() => onStop(spawn.spawnId)}
+        onClick={() => onStop(spawn)}
       >
         <SquareIcon />
       </Button>
@@ -91,6 +95,7 @@ export function BackgroundAgentsStrip({
   );
   const agents = useAgentStore((state) => state.items);
   const openSpawnTab = useOpenSpawnTab();
+  const openThreadTab = useOpenThreadTab();
   const [now, setNow] = useState(() => Date.now());
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   useEffect(() => {
@@ -109,10 +114,14 @@ export function BackgroundAgentsStrip({
     agents.find((agent) => agent.id === spawn.agentId)?.name ??
     spawn.agentId.slice(0, 8);
   const names = running.map(nameOf);
-  const stop = (spawnId: string): void => {
-    setStoppingId(spawnId);
-    cancelRun(activeThreadId, spawnId)
-      .then(() => setStoppedIds((ids) => [...ids, spawnId]))
+  const stop = (spawn: SpawnInfo): void => {
+    setStoppingId(spawn.spawnId);
+    const request =
+      spawn.delegated === true
+        ? stopDelegateThread(activeThreadId, spawn.spawnId)
+        : cancelRun(activeThreadId, spawn.spawnId);
+    request
+      .then(() => setStoppedIds((ids) => [...ids, spawn.spawnId]))
       .catch((error) => {
         toast.add({
           title: 'Stop failed',
@@ -123,6 +132,10 @@ export function BackgroundAgentsStrip({
       .finally(() => setStoppingId(null));
   };
   const open = (spawn: SpawnInfo): void => {
+    if (spawn.delegated === true) {
+      openThreadTab(projectId, spawn.agentId, spawn.spawnId);
+      return;
+    }
     openSpawnTab(projectId, parentAgentId, activeThreadId, spawn.spawnId, spawn.agentId);
   };
   return (
@@ -142,7 +155,7 @@ export function BackgroundAgentsStrip({
         >
           <StatusDot tone="live" className="size-1.5" />
           <span className="shrink-0 font-medium text-foreground">
-            {running.length} background {running.length === 1 ? 'agent' : 'agents'}
+            {running.length} active {running.length === 1 ? 'subagent' : 'subagents'}
           </span>
           <span className="min-w-0 truncate text-muted-foreground">{names.join(', ')}</span>
           <ChevronUpIcon className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
@@ -155,7 +168,7 @@ export function BackgroundAgentsStrip({
           <div className="sticky top-0 z-10 flex items-center justify-between border-border/50 border-b bg-popover px-3 py-2">
             <span className="flex items-center gap-1.5 font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
               <StatusDot tone="live" className="size-1.5" />
-              Running in background
+              Active subagents
             </span>
             <span className="rounded-full bg-muted px-1.5 py-0.5 font-medium text-[10px] text-muted-foreground tabular-nums">
               {running.length}

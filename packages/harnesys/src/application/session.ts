@@ -66,6 +66,12 @@ function normalizeSendInput(input: SendInput): {
   origin?: string;
   quote?: MessageQuote;
   mentionedActorIds?: string[];
+  author?: {
+    provider: string;
+    providerUserId: string;
+    displayName: string;
+    actorId?: string;
+  };
 } {
   if (typeof input === 'string') {
     return { text: input };
@@ -105,6 +111,7 @@ function normalizeSendInput(input: SendInput): {
     origin: input.origin,
     quote: input.quote,
     mentionedActorIds: input.mentionedActorIds,
+    author: input.author,
   };
 }
 function sendInputAttribution(input: SendInput): RunAttribution | undefined {
@@ -170,6 +177,7 @@ export function createSession(
         ...(normalized.mentionedActorIds && normalized.mentionedActorIds.length > 0
           ? { mentionedActorIds: normalized.mentionedActorIds }
           : {}),
+        ...(normalized.author === undefined ? {} : { author: normalized.author }),
         clientEventId: sendOpts?.clientEventId,
         correlationId: sendOpts?.correlationId,
       } as PendingSessionEvent;

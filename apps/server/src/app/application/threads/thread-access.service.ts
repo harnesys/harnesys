@@ -3,7 +3,11 @@ import type { ActorRecord } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { MentionTargetNotMember, ThreadForbidden } from '../../domain/thread/thread.error.ts';
-import type { ThreadMemberRecord, ThreadRecord } from '../../domain/thread/thread.ts';
+import {
+  SUBAGENT_THREAD_KIND,
+  type ThreadMemberRecord,
+  type ThreadRecord,
+} from '../../domain/thread/thread.ts';
 import {
   canManageThreadMembers,
   canReadThread,
@@ -12,6 +16,7 @@ import {
   type ThreadAccessFacts,
 } from '../../domain/thread/thread-access.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
+import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 
 export interface ThreadAccessContext {
   actor: ActorRecord | undefined;
@@ -24,6 +29,7 @@ export class ThreadAccessService {
   constructor(
     private readonly actors: ActorDirectoryPort,
     private readonly members: ThreadMemberRepositoryPort,
+    private readonly threads?: ThreadRepositoryPort,
   ) {}
 
   async resolveUserActor(orgId: string, principal: Principal): Promise<ActorRecord | undefined> {
@@ -76,11 +82,41 @@ export class ThreadAccessService {
     thread: ThreadRecord,
     principal: Principal,
   ): Promise<ThreadAccessContext> {
+    return this.assertReadWithParents(orgId, thread, principal, new Set());
+  }
+
+  private async assertReadWithParents(
+    orgId: string,
+    thread: ThreadRecord,
+    principal: Principal,
+    seen: Set<string>,
+  ): Promise<ThreadAccessContext> {
+    if (thread.kind === SUBAGENT_THREAD_KIND) {
+      const parent = await this.subagentParentOf(orgId, thread, seen);
+      await this.assertReadWithParents(orgId, parent, principal, seen);
+      return await this.loadContext(orgId, thread, principal);
+    }
     const context = await this.loadContext(orgId, thread, principal);
     if (!canReadThread(context.facts)) {
       throw new ThreadForbidden(thread.id);
     }
     return context;
+  }
+
+  private async subagentParentOf(
+    orgId: string,
+    thread: ThreadRecord,
+    seen: Set<string>,
+  ): Promise<ThreadRecord> {
+    if (this.threads === undefined || !thread.parentThreadId || seen.has(thread.id)) {
+      throw new ThreadForbidden(thread.id);
+    }
+    seen.add(thread.id);
+    const parent = await this.threads.findById(orgId, thread.parentThreadId);
+    if (parent === undefined) {
+      throw new ThreadForbidden(thread.id);
+    }
+    return parent;
   }
 
   async assertWrite(
@@ -89,6 +125,11 @@ export class ThreadAccessService {
     principal: Principal,
   ): Promise<ThreadAccessContext> {
     const context = await this.assertRead(orgId, thread, principal);
+    if (thread.kind === SUBAGENT_THREAD_KIND) {
+      const parent = await this.subagentParentOf(orgId, thread, new Set());
+      await this.assertWrite(orgId, parent, principal);
+      return context;
+    }
     if (!canWriteThread(context.facts)) {
       throw new ForbiddenException('desk.write capability is required to write in this thread');
     }

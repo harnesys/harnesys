@@ -270,6 +270,18 @@ export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
     return { ok: true };
   }
 
+  override async stopDelegatedThread(
+    orgId: string,
+    parentThreadId: string,
+    childThreadId: string,
+  ): Promise<boolean> {
+    const runtime = this.readyRuntime(orgId);
+    if (runtime === undefined) {
+      return false;
+    }
+    return await runtime.stopDelegateThread(parentThreadId, childThreadId);
+  }
+
   override async retry(orgId: string, runId: string): Promise<RetryRunResponse> {
     const runtime = this.readyRuntime(orgId);
     if (runtime !== undefined) {

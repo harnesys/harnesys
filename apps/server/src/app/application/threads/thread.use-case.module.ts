@@ -48,6 +48,7 @@ import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
 import { SendThreadRunUseCase } from './send-thread-run.use-case.ts';
 import { SetThreadArchiveUseCase } from './set-thread-archive.use-case.ts';
 import { SetThreadMessageRatingUseCase } from './set-thread-message-rating.use-case.ts';
+import { StopDelegatedThreadUseCase } from './stop-delegated-thread.use-case.ts';
 import { StreamRunEventsUseCase } from './stream-run-events.use-case.ts';
 import { SyncThreadEventsUseCase } from './sync-thread-events.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -87,6 +88,7 @@ const useCases = [
   SendThreadMessageUseCase,
   SendThreadRunUseCase,
   CancelRunUseCase,
+  StopDelegatedThreadUseCase,
   CompactThreadUseCase,
   UndoThreadCompactUseCase,
   MarkThreadReadUseCase,

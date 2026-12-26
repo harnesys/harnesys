@@ -116,6 +116,7 @@ export function spawnProcess(
         ...(ev.quotaSteps !== undefined ? { quotaSteps: ev.quotaSteps } : {}),
         ...(ev.quotaTokens !== undefined ? { quotaTokens: ev.quotaTokens } : {}),
         ...(ev.workspace !== undefined ? { workspace: ev.workspace } : {}),
+        ...(ev.delegated === true ? { delegated: true } : {}),
         ...(seen !== undefined ? { spawnedAt: seen, lastSeenAt: seen } : {}),
       },
       deltaId: undefined,

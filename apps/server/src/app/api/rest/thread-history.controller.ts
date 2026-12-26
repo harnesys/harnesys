@@ -1,5 +1,6 @@
-import { Controller, Get, Param, Query, UseGuards } from '@harnesys/brix';
+import { Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@harnesys/brix';
 import type {
+  CancelRunResponse,
   ThreadArtifactsResponse,
   ThreadHistoryPage,
   ThreadHistoryQuery,
@@ -15,6 +16,7 @@ import {
   type ThreadWorkspacePath,
 } from '../../application/threads/get-thread-workspace-path.use-case.ts';
 import { ListRunArtifactsUseCase } from '../../application/threads/list-run-artifacts.use-case.ts';
+import { StopDelegatedThreadUseCase } from '../../application/threads/stop-delegated-thread.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
@@ -33,6 +35,7 @@ export class ThreadHistoryController {
     private readonly getRunSubtree: GetRunSubtreeUseCase,
     private readonly listRunArtifacts: ListRunArtifactsUseCase,
     private readonly getThreadWorkspacePath: GetThreadWorkspacePathUseCase,
+    private readonly stopDelegatedThread: StopDelegatedThreadUseCase,
   ) {}
 
   @Get(':threadId/history')
@@ -86,6 +89,22 @@ export class ThreadHistoryController {
     @SessionPrincipal() principal: Principal,
   ): Promise<ThreadSubtreeResponse> {
     return this.getRunSubtree.execute({ orgId, threadId, runId, principal });
+  }
+
+  @Post(':threadId/delegates/:delegateThreadId/stop')
+  @HttpCode(200)
+  stopDelegate(
+    @Param('orgId') orgId: string,
+    @Param('threadId') threadId: string,
+    @Param('delegateThreadId') delegateThreadId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<CancelRunResponse> {
+    return this.stopDelegatedThread.execute({
+      orgId,
+      threadId,
+      delegateThreadId,
+      principal,
+    });
   }
 
   @Get(':threadId/artifacts')

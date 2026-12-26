@@ -286,6 +286,7 @@ export {
 export {
   deleteThreadUserEvent,
   setThreadArchived,
+  stopDelegateThread,
   undoThreadCompact,
 } from './thread-mutations';
 export {

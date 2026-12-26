@@ -115,6 +115,12 @@ export interface OrgRuntimeSendInput {
   clientEventId?: string;
   origin?: string;
   correlationId?: string;
+  author?: {
+    provider: string;
+    providerUserId: string;
+    displayName: string;
+    actorId?: string;
+  };
   environment?: RunEnvironment;
   isolation?: RunIsolation;
   branch?: string;
@@ -142,6 +148,7 @@ export interface OrgRuntime {
   drainMessageQueue(threadId: string): Promise<ThreadQueueDrainResult>;
   kick?(): void;
   cancel(runId: string, reason?: string): Promise<void>;
+  stopDelegateThread(parentThreadId: string, childThreadId: string): Promise<boolean>;
   retry(runId: string): Promise<{ runId: string }>;
   truncateThread(threadId: string, threadSeq: number): Promise<TruncateThreadResult>;
   removeThreadEvent(threadId: string, threadSeq: number): Promise<SessionEvent>;

@@ -98,6 +98,64 @@ describe('ThreadAccessService write 403', () => {
   });
 });
 
+describe('ThreadAccessService subagent child threads', () => {
+  test('child thread read/write follows its parent thread access', async () => {
+    const threads = new MemoryThreads();
+    threads.seed(
+      memoryThread({
+        id: THREAD,
+        orgId: ORG,
+        kind: 'chat',
+        visibility: 'org',
+      }),
+    );
+    const child = memoryThread({
+      id: 'child-1',
+      orgId: ORG,
+      kind: 'subagent',
+      visibility: 'members',
+      parentThreadId: THREAD,
+    });
+    threads.seed(child);
+    const members = new MemoryThreadMembers();
+    const actors = new MemoryActorStore();
+    const now = '2026-01-01T00:00:00.000Z';
+    for (const refId of ['user-1', 'user-2']) {
+      actors.rows.set(`${ORG}:user:${refId}`, {
+        id: `actor-${refId}`,
+        orgId: ORG,
+        kind: 'user',
+        refId,
+        displayName: refId,
+        handle: refId,
+        avatar: null,
+        color: null,
+        status: 'active',
+        listed: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    const access = new ThreadAccessService(actors, members, threads);
+    const user: Principal = {
+      kind: 'user',
+      userId: 'user-1',
+      orgId: ORG,
+      capabilities: ['desk.read', 'desk.write'],
+    };
+    await expect(access.assertRead(ORG, child, user)).resolves.toBeDefined();
+    await expect(access.assertWrite(ORG, child, user)).resolves.toBeDefined();
+    const viewer: Principal = {
+      kind: 'user',
+      userId: 'user-2',
+      orgId: ORG,
+      capabilities: ['desk.read'],
+    };
+    await expect(access.assertRead(ORG, child, viewer)).resolves.toBeDefined();
+    await expect(access.assertWrite(ORG, child, viewer)).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
 describe('ThreadAccessService private thread 403', () => {
   test('a non-member cannot read a members thread', async () => {
     const { threads, access } = await harness();

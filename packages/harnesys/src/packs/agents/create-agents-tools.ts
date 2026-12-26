@@ -11,6 +11,7 @@ import { agentCreatePermissionsGate } from './agent-permissions.ts';
 import { agentsListTool } from './agents-list-tool.ts';
 import { AGENT_MODEL_INPUT } from './agents-model-input.ts';
 import { BUDGET_TUNING_TEXT, budgetJsonSchema } from './budget-json-schema.ts';
+import { delegateAgentsTool } from './delegate-agents-tool.ts';
 import { HOOKS_CREATE_INPUT } from './hooks-json-schema.ts';
 import { runGuard } from './run-guard.ts';
 import { scopeFor } from './scope-for.ts';
@@ -198,5 +199,6 @@ export function createAgentsTools(deps: CreateAgentsToolsParams): ToolDefinition
       execute: (raw, execCtx) => runGuard(() => executeCreate(deps, raw, execCtx)),
     }),
     spawnAgentTool(deps),
+    delegateAgentsTool(),
   ];
 }

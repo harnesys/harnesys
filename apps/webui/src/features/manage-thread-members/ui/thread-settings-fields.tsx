@@ -19,6 +19,7 @@ export const DEFAULT_HISTORY_MODE_BY_KIND = {
   group: 'last',
   issue: 'full',
   workflow: 'none',
+  subagent: 'full',
 } as const;
 
 const HISTORY_MODE_ITEMS: { value: ThreadHistoryMode; label: string }[] = [

@@ -18,6 +18,14 @@ export function deleteThreadUserEvent(
   );
 }
 
+export function stopDelegateThread(threadId: string, delegateThreadId: string): Promise<void> {
+  const orgId = requireOrgId();
+  return apiJson<void>(
+    `${threadsBase(orgId)}/${encodeURIComponent(threadId)}/delegates/${encodeURIComponent(delegateThreadId)}/stop`,
+    { method: 'POST' },
+  );
+}
+
 export function undoThreadCompact(threadId: string): Promise<UndoCompactResponse> {
   return apiJson<UndoCompactResponse>(`/api/threads/${encodeURIComponent(threadId)}/compact/undo`, {
     method: 'POST',

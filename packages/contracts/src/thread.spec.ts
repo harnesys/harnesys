@@ -52,6 +52,7 @@ describe('public thread creation contract', () => {
       expect(CreateThreadKindSchema.safeParse(kind).success).toBe(true);
     }
     expect(CreateThreadKindSchema.safeParse('workflow').success).toBe(false);
+    expect(CreateThreadKindSchema.safeParse('subagent').success).toBe(false);
     expect(CreateThreadKindSchema.safeParse('dm').success).toBe(false);
     expect(CreateThreadKindSchema.safeParse('').success).toBe(false);
     expect(CreateThreadKindSchema.safeParse(undefined).success).toBe(false);
@@ -84,6 +85,7 @@ describe('public thread creation contract', () => {
 
   test('ThreadKindSchema and ThreadSummarySchema still accept hidden workflow threads', () => {
     expect(ThreadKindSchema.safeParse('workflow').success).toBe(true);
+    expect(ThreadKindSchema.safeParse('subagent').success).toBe(true);
     for (const kind of ['direct', 'chat', 'group', 'issue']) {
       expect(ThreadKindSchema.safeParse(kind).success).toBe(true);
     }

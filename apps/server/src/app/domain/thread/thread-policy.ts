@@ -37,6 +37,7 @@ export const DEFAULT_HISTORY_MODE_BY_KIND: Record<ServerThreadKind, ThreadHistor
   group: 'last',
   issue: 'full',
   workflow: 'none',
+  subagent: 'full',
 };
 
 export function parseThreadPolicy(raw: string | null | undefined): ThreadPolicy {

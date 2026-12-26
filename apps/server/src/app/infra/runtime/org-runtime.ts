@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: runtime composition root wires engine, queue, delegation and closer
 import {
   CONSOLE_LOGGER,
   createRunClaimer,
@@ -15,13 +16,19 @@ import { createBranchSeed } from './branch-state-seed.ts';
 import { createDelegatedApprovalHub, delegatedResolveHook } from './delegated-approval-hub.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
 import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
-import type { OrgRuntime, OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
+import type {
+  OrgRuntime,
+  OrgRuntimeDeps,
+  OrgRuntimeSendInput,
+  OrgStoreScope,
+} from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
 import { createTrackedBackgroundReportFn } from './org-runtime-background-report.ts';
 import { createOrgRuntimeCloser } from './org-runtime-close.ts';
 import { createOrgCompactGuard } from './org-runtime-compact-guard.ts';
 import { compactRequestDepsOf, requestThreadCompact } from './org-runtime-compact-request.ts';
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
+import { createOrgDelegationControl, type DelegationControl } from './org-runtime-delegate.ts';
 import { createOrgRuntimeModelsPort } from './org-runtime-models.ts';
 import { recoverOrgRuntimeOnOpen } from './org-runtime-open-recovery.ts';
 import { createOrgEventPublisher } from './org-runtime-publish.ts';
@@ -141,7 +148,17 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   });
   scheduleEviction = (threadId) => threadActivity.evictor.schedule(threadId);
 
-  const agentRunControl = createOrgRunControl(engine, runEvents, storeScope);
+  let delegationControl: DelegationControl | undefined;
+  let resolveDelegationReady!: () => void;
+  const delegationReady = new Promise<void>((resolve) => {
+    resolveDelegationReady = resolve;
+  });
+  const agentRunControl = createOrgRunControl(
+    engine,
+    runEvents,
+    storeScope,
+    () => delegationControl,
+  );
   const threadWorkState = threadWorkStateFor(deps, runLifecycle, engine, pendingReports);
 
   const steering = createSteeringChannel(deps.persistence, deps.orgId);
@@ -203,6 +220,16 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     onComplete: (record) => {
       threadActivity.evictor.schedule(record.threadId);
       drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), record.threadId);
+      void delegationReady
+        .then(() => delegationControl?.onRunSettled(record))
+        .catch((error: unknown) => {
+          deps.logger
+            ?.child('delegate')
+            .warn(
+              { error, runId: record.runId, threadId: record.threadId },
+              'delegate settle handler failed',
+            );
+        });
     },
     onSweep: () => {
       threadActivity.evictor.sweep();
@@ -274,6 +301,30 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     onDrainEnd: threadActivity.unmarkBusy,
   });
   const { drainMessageQueue, queueOps } = queueWiring;
+  const sendToThread = (input: OrgRuntimeSendInput) =>
+    threadActivity.withBusy(input.threadId, () => sendThreadMessage(runControl, input));
+  const stopRun = (runId: string, reason?: string) =>
+    cancelThreadRun({ ...runControl, abortRun: (id, why) => engine.abort(id, why) }, runId, reason);
+  delegationControl = createOrgDelegationControl({
+    ...storeScope,
+    threads: deps.threads,
+    threadMembers: deps.threadMembers,
+    actors: deps.actors,
+    agents: deps.agents,
+    events: runEvents,
+    lifecycle: runLifecycle,
+    send: sendToThread,
+    enqueueMessage: (input) => queueOps.enqueueMessage(input),
+    drain: (threadId) => drainMessageQueue(threadId),
+    truncateThread: (threadId, threadSeq) =>
+      truncateThreadHistory(historyDeps(), threadId, threadSeq),
+    stopRun,
+    kick: () => claimer?.kick(),
+    threadWorkState,
+    pendingReports,
+    ...(deps.logger === undefined ? {} : { logger: deps.logger }),
+  });
+  resolveDelegationReady();
   sweepAgentChangeParks = queueWiring.agentChangeParkSweep?.sweep;
   const compactGuard = createOrgCompactGuard({
     runCompact: (threadId, guardSignal, onRun) =>
@@ -302,19 +353,17 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     events: runEvents,
     feed,
     sessionFor,
-    send: (input) =>
-      threadActivity.withBusy(input.threadId, () => sendThreadMessage(runControl, input)),
+    send: sendToThread,
     ...queueOps,
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),
     drainMessageQueue,
     threadWorkState,
-    cancel: (runId, reason) =>
-      cancelThreadRun(
-        { ...runControl, abortRun: (id, why) => engine.abort(id, why) },
-        runId,
-        reason,
-      ),
+    cancel: stopRun,
+    stopDelegateThread: async (parentThreadId, childThreadId) => {
+      const result = await delegationControl?.stopThread(parentThreadId, childThreadId);
+      return result?.ok === true;
+    },
     retry: (runId) => retryThreadRun(runControl, runId),
     kick: () => claimer?.kick(),
     stream: (runId, fromSeq = 0) => feed.subscribe(runId, fromSeq),

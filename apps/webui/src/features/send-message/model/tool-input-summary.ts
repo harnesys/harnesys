@@ -246,6 +246,7 @@ function toolTitle(name: string): string {
     case 'fetch':
       return 'Fetch';
     case 'agents_spawn':
+    case 'agents_delegate':
       return 'Delegate';
     default:
       return name;

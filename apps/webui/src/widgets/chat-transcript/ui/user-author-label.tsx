@@ -1,6 +1,6 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { AgentRefAvatar } from '@/entities/agent';
+import { AgentRefAvatar, useAgentStore } from '@/entities/agent';
 import { type Thread, useThreadStore } from '@/entities/thread';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { myActorQuery } from '@/shared/api';
@@ -22,6 +22,14 @@ interface AuthorView {
 
 export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId?: string }) {
   const thread = useThreadStore((state) => (threadId ? state.byId(threadId) : undefined));
+  const parentThread = useThreadStore((state) =>
+    thread?.kind === 'subagent' && thread.parentThreadId
+      ? state.byId(thread.parentThreadId)
+      : undefined,
+  );
+  const parentAgent = useAgentStore((state) =>
+    parentThread?.agentId ? state.byId(parentThread.agentId) : undefined,
+  );
   const orgId = getActiveOrgId() ?? '';
   const timeZone = useOrgTimeZone();
   const myActor = useQuery({ ...myActorQuery(orgId), enabled: Boolean(orgId) });
@@ -33,6 +41,7 @@ export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId
     thread,
     myActor.data?.id ?? null,
     currentUser.data?.userId ?? null,
+    parentAgent,
   );
   if (!view) {
     return <span className="text-[11px] text-muted-foreground">Team member</span>;
@@ -72,11 +81,13 @@ export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId
   );
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: author fallback order across member, agent author, legacy app author and subagent parent
 function authorViewOf(
   event: SessionEvent,
   thread: Thread | undefined,
   myActorId: string | null,
   currentUserId: string | null,
+  parentAgent?: { id: string; name: string; color?: string | null; avatarUrl?: string | null },
 ): AuthorView | null {
   const authorUserId = event.author?.provider === 'app' ? event.author.providerUserId : null;
   if (!thread) {
@@ -97,6 +108,29 @@ function authorViewOf(
   const member = actorId
     ? (thread.members.find((item) => item.actor.id === actorId) ?? null)
     : null;
+  if (!member && event.author?.provider === 'agent') {
+    return {
+      name: event.author.displayName,
+      kind: 'agent',
+      isMine: false,
+      actorId: event.author.providerUserId,
+      seed: event.author.providerUserId,
+      avatar: null,
+      color: null,
+    };
+  }
+  const origin = 'origin' in event ? event.origin : undefined;
+  if (!member && !event.author && origin === 'agent' && parentAgent !== undefined) {
+    return {
+      name: parentAgent.name,
+      kind: 'agent',
+      isMine: false,
+      actorId: parentAgent.id,
+      seed: parentAgent.id,
+      avatar: parentAgent.avatarUrl ?? null,
+      color: parentAgent.color ?? null,
+    };
+  }
   const legacyAppAuthor = Boolean(
     !member && event.author && !actorId && event.author.provider === 'app',
   );

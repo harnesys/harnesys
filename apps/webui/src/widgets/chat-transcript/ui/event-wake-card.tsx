@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import {
   CalendarClockIcon,
   ClockIcon,
+  ExternalLinkIcon,
   MessageSquareTextIcon,
   ShieldCheckIcon,
   SquareKanbanIcon,
@@ -11,6 +12,7 @@ import {
   ZapIcon,
 } from 'lucide-react';
 import { memo, type ReactNode } from 'react';
+import { useOpenThreadTab } from '@/features/ide';
 import { useOrgId } from '@/shared/config/location';
 import { relativeTimeText } from '@/shared/lib/relative-time';
 import { cn } from '@/shared/lib/utils';
@@ -148,7 +150,7 @@ function GenericEventWakeCard({
         label={triggerKind?.label || KIND_LABEL[view.kind]}
         labelColor={triggerKind?.color || undefined}
         meta={<EventHeader view={view} threadId={threadId} />}
-        footer={<EventFooter view={view} />}
+        footer={<EventFooter view={view} threadId={threadId} />}
         className="max-w-[min(100%,40rem)]"
         collapsible
         plain
@@ -247,15 +249,35 @@ function EventNote({
   );
 }
 
-function EventFooter({ view }: { view: ThreadEventView }) {
+function EventFooter({ view, threadId }: { view: ThreadEventView; threadId?: string }) {
+  const orgId = useOrgId();
+  const openThreadTab = useOpenThreadTab();
   const time = view.at ? <EventTime at={view.at} /> : null;
   const instructions = view.instructions ? <InstructionsBadge text={view.instructions} /> : null;
-  if (!time && !instructions) {
+  const childThreadId =
+    view.kind === 'background'
+      ? view.fields.find((field) => field.label.toLowerCase() === 'thread')?.value.trim()
+      : undefined;
+  const openChildThread =
+    threadId && childThreadId && orgId
+      ? () => openThreadTab(orgId, null, childThreadId)
+      : undefined;
+  if (!time && !instructions && !openChildThread) {
     return null;
   }
   return (
     <>
       {time}
+      {openChildThread ? (
+        <button
+          type="button"
+          className="inline-flex shrink-0 items-center gap-1 text-live text-xs hover:underline"
+          onClick={openChildThread}
+        >
+          Open subagent thread
+          <ExternalLinkIcon className="size-3 shrink-0" />
+        </button>
+      ) : null}
       {instructions ? <span className="ml-auto">{instructions}</span> : null}
     </>
   );

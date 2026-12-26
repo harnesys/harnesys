@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { SessionEvent } from '@harnesys/studio-shared';
+import { feedDrop, feedUpdate } from './feed-engine';
 import {
   createSpawnFold,
   spawnProcess,
@@ -36,6 +37,53 @@ function backgroundReport(
     seq,
   };
 }
+
+describe('delegated child thread markers', () => {
+  test('show an active delegated subagent without adding a transcript run', () => {
+    const threadId = 'delegate-feed-thread';
+    feedDrop([threadId]);
+    const spawned: SessionEvent = {
+      type: 'agent.spawned',
+      agentId: 'agent-child',
+      agentName: 'Scout 2',
+      spawnId: 'child-thread',
+      taskInput: 'check ls',
+      delegated: true,
+      runId: 'parent-run',
+      seq: 2,
+    };
+    const feed = feedUpdate(threadId, [spawned], {}, null);
+    expect(feed.spawns).toMatchObject([
+      {
+        spawnId: 'child-thread',
+        agentId: 'agent-child',
+        agentName: 'Scout 2',
+        status: 'running',
+        delegated: true,
+      },
+    ]);
+    expect(feed.runs).toEqual([]);
+    const done = feedUpdate(
+      threadId,
+      [
+        spawned,
+        {
+          type: 'agent.completed',
+          agentId: 'agent-child',
+          agentName: 'Scout 2',
+          spawnId: 'child-thread',
+          delegated: true,
+          runId: 'parent-run',
+          seq: 3,
+        },
+      ],
+      {},
+      null,
+    );
+    expect(done.spawns[0]?.status).toBe('done');
+    feedDrop([threadId]);
+  });
+});
 
 describe('spawn fold ownership', () => {
   test('settles an owned child on done and keeps the spawned agent name', () => {

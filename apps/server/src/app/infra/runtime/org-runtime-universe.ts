@@ -19,7 +19,7 @@ import {
   projectToolRegistry,
   THREADS_HISTORY_TOOL,
 } from 'harnesys';
-import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
+import { WORKFLOW_THREAD_KIND } from '../../domain/thread/thread.ts';
 import { WORKFLOW_STEP_TOOL_POLICY } from '../../domain/thread/thread-policy.ts';
 import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 
@@ -82,7 +82,9 @@ export function runCapabilityUniverse(input: RunCapabilityUniverseInput): Capabi
     ...(prepared.mode !== undefined ? { mode: prepared.mode } : {}),
     ...(prepared.modeSource !== undefined ? { modeSource: prepared.modeSource } : {}),
     ...(prepared.permissions !== undefined ? { permissions: prepared.permissions } : {}),
-    ...(isHiddenThreadKind(prepared.thread.kind) ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY } : {}),
+    ...(prepared.thread.kind === WORKFLOW_THREAD_KIND
+      ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY }
+      : {}),
     makeLoadSkill: (packOutputs) => {
       const liveSkills = live?.skills ?? skills;
       const openAccess = (live?.skillsPolicy ?? settings.skillsPolicy) === 'open';

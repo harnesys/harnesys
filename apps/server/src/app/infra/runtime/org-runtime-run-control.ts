@@ -14,6 +14,7 @@ import {
 import type { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import type { OrgStoreScope } from './org-runtime.types.ts';
+import type { DelegationControl } from './org-runtime-delegate.ts';
 import {
   type BackgroundBudgetHit,
   type BackgroundQuota,
@@ -136,6 +137,7 @@ export function createOrgRunControl(
   engine: RunEngine,
   events: RunEventStore,
   { transactions, persistence, orgId }: OrgStoreScope,
+  delegation?: () => DelegationControl | undefined,
 ): RunToolControl {
   return {
     status: (threadId, spawnId) => {
@@ -165,6 +167,41 @@ export function createOrgRunControl(
       }
       engine.abort(spawnId);
       return Promise.resolve({ ok: true as const });
+    },
+    delegateSpawn: async (input) => {
+      const control = delegation?.();
+      if (control === undefined) {
+        return { ok: false, error: 'agent delegation is unavailable in this runtime' };
+      }
+      return await control.spawn(input);
+    },
+    delegateSend: async (input) => {
+      const control = delegation?.();
+      if (control === undefined) {
+        return { ok: false, error: 'agent delegation is unavailable in this runtime' };
+      }
+      return await control.send(input);
+    },
+    delegateHistory: async (input) => {
+      const control = delegation?.();
+      if (control === undefined) {
+        return { ok: false, error: 'agent delegation is unavailable in this runtime' };
+      }
+      return await control.history(input);
+    },
+    delegateRetry: async (input) => {
+      const control = delegation?.();
+      if (control === undefined) {
+        return { ok: false, error: 'agent delegation is unavailable in this runtime' };
+      }
+      return await control.retry(input);
+    },
+    delegateStop: async (input) => {
+      const control = delegation?.();
+      if (control === undefined) {
+        return { ok: false, error: 'agent delegation is unavailable in this runtime' };
+      }
+      return await control.stop(input);
     },
   };
 }

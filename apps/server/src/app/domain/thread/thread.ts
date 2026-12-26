@@ -8,12 +8,17 @@ import type {
 export type ServerThreadKind = ContractThreadKind | 'workflow';
 export type ThreadKind = ServerThreadKind;
 export const WORKFLOW_THREAD_KIND = 'workflow' as const;
-export const HIDDEN_THREAD_KINDS: readonly ServerThreadKind[] = [WORKFLOW_THREAD_KIND];
+export const SUBAGENT_THREAD_KIND = 'subagent' as const;
+export const HIDDEN_THREAD_KINDS: readonly ServerThreadKind[] = [
+  WORKFLOW_THREAD_KIND,
+  SUBAGENT_THREAD_KIND,
+];
 export function isHiddenThreadKind(kind: string): boolean {
   return HIDDEN_THREAD_KINDS.includes(kind as ServerThreadKind);
 }
+/** Hidden threads without a dedicated read path of their own. Subagent child threads are readable via their parent thread access. */
 export function isHiddenNonWorkflowThreadKind(kind: string): boolean {
-  return isHiddenThreadKind(kind) && kind !== WORKFLOW_THREAD_KIND;
+  return isHiddenThreadKind(kind) && kind !== WORKFLOW_THREAD_KIND && kind !== SUBAGENT_THREAD_KIND;
 }
 
 export interface ThreadRecord {

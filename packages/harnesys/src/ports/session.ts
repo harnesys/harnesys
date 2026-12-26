@@ -18,6 +18,12 @@ export type SendInput =
       mentionedActorIds?: string[];
       attribution?: RunAttribution;
       environmentJson?: string;
+      author?: {
+        provider: string;
+        providerUserId: string;
+        displayName: string;
+        actorId?: string;
+      };
     };
 export type { AskBudget } from '../domain/tool-subject.ts';
 export type {
