@@ -1,5 +1,5 @@
 import type { ActorRef } from '@harnesys/contracts';
-import { Building2Icon } from 'lucide-react';
+import { Building2Icon, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -21,6 +21,7 @@ export interface ActorPickerProps {
   /** Selected unit shown in the trigger when there is no actor value. */
   unitValue?: ActorPickerUnitOption | null;
   placeholder?: string;
+  placeholderIcon?: LucideIcon;
   searchPlaceholder?: string;
   emptyText?: string;
   disabled?: boolean;
@@ -45,10 +46,12 @@ function ActorPickerTriggerContent({
   value,
   unitValue,
   placeholder,
+  placeholderIcon: PlaceholderIcon,
 }: {
   value: ActorRef | null;
   unitValue: ActorPickerUnitOption | null;
   placeholder: string;
+  placeholderIcon?: LucideIcon;
 }) {
   if (value) {
     return (
@@ -70,7 +73,12 @@ function ActorPickerTriggerContent({
       </>
     );
   }
-  return <span className="text-muted-foreground">{placeholder}</span>;
+  return (
+    <>
+      {PlaceholderIcon ? <PlaceholderIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+      <span className="text-muted-foreground">{placeholder}</span>
+    </>
+  );
 }
 
 export function ActorPicker({
@@ -78,6 +86,7 @@ export function ActorPicker({
   value = null,
   unitValue = null,
   placeholder = 'Select an actor',
+  placeholderIcon,
   searchPlaceholder = 'Search people and agents',
   emptyText = 'No matching actors',
   disabled = false,
@@ -102,7 +111,12 @@ export function ActorPicker({
           />
         }
       >
-        <ActorPickerTriggerContent value={value} unitValue={unitValue} placeholder={placeholder} />
+        <ActorPickerTriggerContent
+          value={value}
+          unitValue={unitValue}
+          placeholder={placeholder}
+          placeholderIcon={placeholderIcon}
+        />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 p-2">
         <ActorPickerMenu

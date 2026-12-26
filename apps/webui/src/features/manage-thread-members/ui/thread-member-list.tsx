@@ -1,7 +1,7 @@
 import type { ActorKind, ActorPublic, ActorRef, ThreadMemberRole } from '@harnesys/contracts';
 import type { ThreadParticipantRef } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { CrownIcon, MoreHorizontalIcon, Trash2Icon } from 'lucide-react';
+import { CrownIcon, MoreHorizontalIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { ActorAvatar, ActorPicker, actorKindLabel, actorPickerGroups } from '@/entities/actor';
 import type { Thread } from '@/entities/thread';
 import {
@@ -247,6 +247,7 @@ function AddMemberMenu({
     <ActorPicker
       groups={actorPickerGroups(actors)}
       placeholder="Add member"
+      placeholderIcon={PlusIcon}
       searchPlaceholder="Search people and agents"
       emptyText="No one matches the search"
       testId="thread-member-add"

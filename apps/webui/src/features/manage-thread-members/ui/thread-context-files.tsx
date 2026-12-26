@@ -1,12 +1,12 @@
 import { DEFAULT_CONTEXT_FILES, type ThreadContextFile } from '@harnesys/studio-shared';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowDownIcon, ArrowUpIcon, FolderOpenIcon, XIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import type { Thread } from '@/entities/thread';
 import { getThreadWorkspacePath, selfNodeCached, updateThreadPolicy } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
-import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
-import { Input } from '@/shared/ui/input';
+import { FieldDescription, FieldLabel } from '@/shared/ui/field';
+import { FileTypeIcon } from '@/shared/ui/icons';
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import { FolderBrowserDialog } from '@/widgets/folder-browser';
@@ -31,7 +31,7 @@ function rowsOf(thread: Thread): ThreadContextFile[] {
 /**
  * Absolute paths are only accepted when they point inside the run root, and
  * only then are they rewritten as relative. With a profile binding there is no
- * run root to compare against, so the user types a relative path directly.
+ * run root to compare against.
  */
 function toRelative(raw: string, runRoot: string | null | undefined): string | null {
   const trimmed = raw.trim().replace(/\\/g, '/');
@@ -56,7 +56,6 @@ function toRelative(raw: string, runRoot: string | null | undefined): string | n
 
 export function ThreadContextFiles({ thread }: { thread: Thread }) {
   const rows = rowsOf(thread);
-  const [draft, setDraft] = useState('');
   const [browsing, setBrowsing] = useState(false);
   const orgId = thread.orgId ?? '';
   const hostId = selfNodeCached() ?? undefined;
@@ -88,10 +87,10 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
     save(next);
   };
 
-  const add = () => {
-    const relative = toRelative(draft, runRoot);
+  const addPath = (raw: string) => {
+    const relative = toRelative(raw, runRoot);
     if (relative === null) {
-      toast.add({ title: RELATIVE_TOAST, description: draft.trim() || undefined });
+      toast.add({ title: RELATIVE_TOAST, description: raw.trim() || undefined });
       return;
     }
     if (rows.length >= MAX_CONTEXT_FILES) {
@@ -102,7 +101,6 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
       toast.add({ title: 'That file is already in the list', description: relative });
       return;
     }
-    setDraft('');
     save([...rows, { path: relative, enabled: true }]);
   };
 
@@ -120,12 +118,9 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
         ) : null}
         {rows.map((row, index) => (
           <div key={row.path} className="flex items-center gap-1">
-            <Switch
-              aria-label={`Inject ${row.path}`}
-              size="sm"
-              checked={row.enabled}
-              onCheckedChange={(checked) => replaceAt(index, { enabled: checked })}
-            />
+            <span className="inline-flex shrink-0" aria-hidden="true">
+              <FileTypeIcon name={row.path} size="sm" />
+            </span>
             <span
               className="min-w-0 flex-1 truncate font-mono text-xs"
               title={row.path}
@@ -133,6 +128,12 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
             >
               {row.path}
             </span>
+            <Switch
+              aria-label={`Inject ${row.path}`}
+              size="sm"
+              checked={row.enabled}
+              onCheckedChange={(checked) => replaceAt(index, { enabled: checked })}
+            />
             <Button
               type="button"
               variant="ghost"
@@ -165,39 +166,19 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
           </div>
         ))}
       </div>
-      <Field>
-        <div className="flex items-center gap-1.5">
-          <Input
-            type="text"
-            className="h-7 text-xs"
-            placeholder="AGENTS.md"
-            aria-label="Context file path"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                add();
-              }
-            }}
-          />
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            aria-label="Browse files"
-            title="Browse files"
-            disabled={!thread.orgId}
-            onClick={() => setBrowsing(true)}
-          >
-            <FolderOpenIcon />
-          </Button>
-          <Button type="button" variant="outline" size="sm" onClick={add}>
-            Add
-          </Button>
-        </div>
-        {runRoot ? null : <FieldDescription>Paths are relative to the run root.</FieldDescription>}
-      </Field>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="h-8 min-h-0 w-full justify-start gap-2 border-dashed bg-transparent py-0 text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground"
+        disabled={!thread.orgId}
+        data-testid="thread-context-file-add-browse"
+        onClick={() => setBrowsing(true)}
+      >
+        <PlusIcon className="size-3.5" />
+        Add file
+      </Button>
+      {runRoot ? null : <FieldDescription>Paths are relative to the run root.</FieldDescription>}
       {browsing ? (
         <FolderBrowserDialog
           {...(thread.orgId ? { orgId: thread.orgId } : {})}
@@ -205,15 +186,9 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
           files
           onResolve={(path) => {
             setBrowsing(false);
-            if (!path) {
-              return;
+            if (path) {
+              addPath(path);
             }
-            const relative = toRelative(path, runRoot);
-            if (relative === null) {
-              toast.add({ title: RELATIVE_TOAST, description: path });
-              return;
-            }
-            setDraft(relative);
           }}
         />
       ) : null}
