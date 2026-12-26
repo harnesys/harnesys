@@ -10,6 +10,7 @@ import {
   updateAgent,
   updateAgentCapabilities,
 } from '@/features/manage-agent';
+import { openPromptEditor } from '@/features/manage-prompts';
 import { mutateThread, useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useRunPhase } from '@/features/send-message';
 import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread';
@@ -89,6 +90,10 @@ export function ThreadHeader({
         });
       }
     });
+  };
+  const openNewPrompt = () => {
+    const orgId = agent?.orgId || thread.orgId || routeOrgId;
+    void openPromptEditor({ orgId, ...(agent ? { initialAgentId: agent.id } : {}) });
   };
   const copyLink = () => {
     const project = thread.orgId ?? projectId;
@@ -182,6 +187,7 @@ export function ThreadHeader({
           refreshing={refreshing}
           onOpenSettings={openSettings}
           onOpenAgentConfig={openAgentConfig}
+          onNewPrompt={openNewPrompt}
           onCopyLink={copyLink}
           onRefresh={refresh}
           onToggleMute={toggleMute}

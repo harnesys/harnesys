@@ -7,6 +7,7 @@ import {
   LinkIcon,
   MoreHorizontalIcon,
   RefreshCwIcon,
+  ScrollTextIcon,
   Settings2Icon,
   Trash2Icon,
 } from 'lucide-react';
@@ -30,6 +31,7 @@ export function ThreadHeaderMenu({
   refreshing,
   onOpenSettings,
   onOpenAgentConfig,
+  onNewPrompt,
   onCopyLink,
   onRefresh,
   onToggleMute,
@@ -45,6 +47,7 @@ export function ThreadHeaderMenu({
   refreshing: boolean;
   onOpenSettings: () => void;
   onOpenAgentConfig: () => void;
+  onNewPrompt: () => void;
   onCopyLink: () => void;
   onRefresh: () => void;
   onToggleMute: () => void;
@@ -79,6 +82,12 @@ export function ThreadHeaderMenu({
             Agent config
           </DropdownMenuItem>
         ) : null}
+        {readOnly ? null : (
+          <DropdownMenuItem onClick={onNewPrompt} data-testid="thread-new-prompt">
+            <ScrollTextIcon className="size-3.5" />
+            New prompt
+          </DropdownMenuItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={onCopyLink} data-testid="thread-copy-link">
           <LinkIcon className="size-3.5" />

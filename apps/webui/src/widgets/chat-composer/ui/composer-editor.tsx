@@ -1,6 +1,6 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: tiptap editor extensions and handle wiring stay together here
 import './composer-editor.css';
-import { Extension } from '@tiptap/core';
+import { type Editor, Extension } from '@tiptap/core';
 import { Document } from '@tiptap/extension-document';
 import { HardBreak } from '@tiptap/extension-hard-break';
 import { Paragraph } from '@tiptap/extension-paragraph';
@@ -18,6 +18,7 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { openPromptEditor } from '@/features/manage-prompts';
 import { isValidEntityRef } from '@/shared/lib/entity-kinds';
 import { type DraggedEntity, parseEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { parseFileRefDrag } from '@/shared/lib/file-ref-drag';
@@ -26,6 +27,11 @@ import { clearComposerDraft, readComposerDraft, saveComposerDraft } from '../mod
 import type { FileOption } from '../model/file-source';
 import { InlineEntityNode } from '../model/inline-entity-node';
 import { filterMentions, type MentionOption } from '../model/mention-source';
+import {
+  type PromptPickerOption,
+  type PromptPickerScope,
+  useComposerPromptOptions,
+} from '../model/prompt-picker-source';
 import { type SkillOption, useComposerSkillOptions } from '../model/skill-source';
 import type { SlashCommand } from '../model/slash-commands';
 import {
@@ -53,8 +59,20 @@ import {
   exitMentionSuggestion,
   mentionSuggestionKey,
 } from './mention-suggestion-menu';
-import { type PickerAnchor, SkillPicker } from './picker-menu';
+import { type PickerAnchor, PromptPicker, SkillPicker } from './picker-menu';
 import { createSlashSuggestion, exitSlashSuggestion, slashSuggestionKey } from './suggestion-menu';
+
+interface PickerTarget {
+  mode: 'skill' | 'prompt';
+  anchor: PickerAnchor;
+}
+function pickerAnchorAt(editor: Editor, at: number): PickerAnchor {
+  const box = editor.view.coordsAtPos(at);
+  return {
+    left: Math.max(8, Math.min(box.left, window.innerWidth - PICKER_WIDTH - 8)),
+    bottom: Math.max(8, window.innerHeight - box.top + 8),
+  };
+}
 export interface ComposerEditorHandle {
   getPayload(): ComposerPayload;
   clear(): void;
@@ -68,6 +86,7 @@ export interface ComposerEditorHandle {
   cancelVoiceText(): void;
   posAtPoint(x: number, y: number): number | null;
   insertFileLinks(links: FileChipInput[], at?: number | null): void;
+  openPromptPicker(anchor?: PickerAnchor | null): void;
 }
 export interface ComposerEditorProps {
   draftKey: string;
@@ -78,7 +97,7 @@ export interface ComposerEditorProps {
   onChange(payload: ComposerPayload): void;
   onSubmit(): void;
   onSlashCommand(command: SlashCommand): void;
-  onPromptCommand?(at: number): void;
+  promptScope?: PromptPickerScope | null;
   shouldConsumePaste(data: DataTransfer): boolean;
 }
 export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
@@ -86,10 +105,15 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     const latest = useRef(props);
     latest.current = props;
     const placeholderRef = useRef(props.placeholder);
-    const [picker, setPicker] = useState<PickerAnchor | null>(null);
+    const [picker, setPicker] = useState<PickerTarget | null>(null);
     const pickerAt = useRef(0);
     const pickerToken = useRef('');
     const skills = useComposerSkillOptions();
+    const prompts = useComposerPromptOptions({
+      orgId: props.promptScope?.orgId ?? '',
+      ...(props.promptScope?.agentId ? { agentId: props.promptScope.agentId } : {}),
+      enabled: picker?.mode === 'prompt',
+    });
     const closePicker = useCallback(() => setPicker(null), []);
     const extensions = useMemo(() => {
       const submitKeymap = Extension.create({
@@ -161,15 +185,15 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
           isDisabled: () => latest.current.disabled,
           onExecute: (command) => latest.current.onSlashCommand(command),
           onPicker: (_command, at, editor, consumed) => {
-            const box = editor.view.coordsAtPos(at);
             pickerAt.current = at;
             pickerToken.current = consumed;
-            setPicker({
-              left: Math.max(8, Math.min(box.left, window.innerWidth - PICKER_WIDTH - 8)),
-              bottom: Math.max(8, window.innerHeight - box.top + 8),
-            });
+            setPicker({ mode: 'skill', anchor: pickerAnchorAt(editor, at) });
           },
-          onPromptPicker: (_command, at) => latest.current.onPromptCommand?.(at),
+          onPromptPicker: (_command, at, editor, consumed) => {
+            pickerAt.current = at;
+            pickerToken.current = consumed;
+            setPicker({ mode: 'prompt', anchor: pickerAnchorAt(editor, at) });
+          },
         }),
         createFileSuggestion({
           isDisabled: () => latest.current.disabled,
@@ -301,6 +325,50 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       },
       [editor],
     );
+    const pickPrompt = useCallback(
+      (option: PromptPickerOption) => {
+        insertPlainText(option.prompt.description, pickerAt.current);
+        closePicker();
+      },
+      [insertPlainText, closePicker],
+    );
+    const editPrompt = useCallback(
+      (option: PromptPickerOption) => {
+        const orgId = latest.current.promptScope?.orgId ?? '';
+        closePicker();
+        if (!orgId) {
+          return;
+        }
+        void openPromptEditor({ orgId, prompt: option.prompt });
+      },
+      [closePicker],
+    );
+    const createPrompt = useCallback(() => {
+      const scope = latest.current.promptScope;
+      closePicker();
+      if (!scope?.orgId) {
+        return;
+      }
+      void openPromptEditor({
+        orgId: scope.orgId,
+        ...(scope.agentId ? { initialAgentId: scope.agentId } : {}),
+      });
+    }, [closePicker]);
+    const openPromptPicker = useCallback(
+      (anchor?: PickerAnchor | null) => {
+        if (latest.current.disabled) {
+          return;
+        }
+        pickerAt.current = editor.state.selection.from;
+        pickerToken.current = '';
+        editor.commands.focus();
+        setPicker({
+          mode: 'prompt',
+          anchor: anchor ?? pickerAnchorAt(editor, pickerAt.current),
+        });
+      },
+      [editor],
+    );
     useImperativeHandle(
       ref,
       () => ({
@@ -319,6 +387,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         cancelVoiceText: () => cancelVoiceRange(editor),
         posAtPoint,
         insertFileLinks,
+        openPromptPicker,
       }),
       [
         editor,
@@ -328,6 +397,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         insertPlainText,
         posAtPoint,
         insertFileLinks,
+        openPromptPicker,
       ],
     );
     return (
@@ -340,13 +410,29 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
               : 'min-h-0 min-w-0 flex-1 overflow-y-auto'
           }
         />
-        {picker
+        {picker?.mode === 'skill'
           ? createPortal(
               <SkillPicker
                 options={skills.options}
                 loading={skills.loading}
-                anchor={picker}
+                anchor={picker.anchor}
                 onPick={pickSkill}
+                onClose={closePicker}
+                onEsc={escPicker}
+              />,
+              document.body,
+            )
+          : null}
+        {picker?.mode === 'prompt'
+          ? createPortal(
+              <PromptPicker
+                options={prompts.options}
+                loading={prompts.loading}
+                error={prompts.error}
+                anchor={picker.anchor}
+                onPick={pickPrompt}
+                onEdit={editPrompt}
+                onCreate={createPrompt}
                 onClose={closePicker}
                 onEsc={escPicker}
               />,

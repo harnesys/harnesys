@@ -1,29 +1,35 @@
-import { useEffect, useRef, useState } from 'react';
-import { pickerItems } from '../model/composer-providers';
+import { PencilIcon, PlusIcon, SearchIcon } from 'lucide-react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Button } from '@/shared/ui/button';
+import { Input } from '@/shared/ui/input';
+import {
+  filterPickerOptions,
+  type PickerOption,
+  type PickerRowEdit,
+  type PickerStrings,
+  pickerEmptyLine,
+} from '../model/picker-option';
+import { type PromptPickerOption, promptRowEdit } from '../model/prompt-picker-source';
 import type { SkillOption } from '../model/skill-source';
 export interface PickerAnchor {
   left: number;
   bottom: number;
 }
-export interface SkillPickerProps {
-  options: SkillOption[];
-  loading: boolean;
-  anchor: PickerAnchor;
-  onPick(option: SkillOption): void;
-  onClose(): void;
-  onEsc(): void;
-}
-interface PickerState {
-  items: SkillOption[];
+interface PickerState<T extends PickerOption> {
+  items: readonly T[];
   safeActive: number;
   query: string;
-  onPick(option: SkillOption): void;
+  onPick(option: T): void;
   onClose(): void;
   onEsc(): void;
 }
 type SetActive = (update: number | ((index: number) => number)) => void;
 type SetQuery = (update: (value: string) => string) => void;
-function handleArrow(event: KeyboardEvent, state: PickerState, setActive: SetActive): boolean {
+function handleArrow<T extends PickerOption>(
+  event: KeyboardEvent,
+  state: PickerState<T>,
+  setActive: SetActive,
+): boolean {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
     return false;
   }
@@ -35,7 +41,7 @@ function handleArrow(event: KeyboardEvent, state: PickerState, setActive: SetAct
   setActive((index) => (index + step) % state.items.length);
   return true;
 }
-function handleEnter(event: KeyboardEvent, state: PickerState): void {
+function handleEnter<T extends PickerOption>(event: KeyboardEvent, state: PickerState<T>): void {
   if (event.key !== 'Enter' || event.shiftKey) {
     return;
   }
@@ -45,9 +51,9 @@ function handleEnter(event: KeyboardEvent, state: PickerState): void {
     state.onPick(picked);
   }
 }
-function handleBackspace(
+function handleBackspace<T extends PickerOption>(
   event: KeyboardEvent,
-  state: PickerState,
+  state: PickerState<T>,
   setQuery: SetQuery,
   setActive: SetActive,
 ): void {
@@ -71,9 +77,9 @@ function handleCharKey(event: KeyboardEvent, setQuery: SetQuery, setActive: SetA
   setQuery((value) => value + char);
   setActive(0);
 }
-function handlePickerKey(
+function handlePickerKey<T extends PickerOption>(
   event: KeyboardEvent,
-  state: PickerState,
+  state: PickerState<T>,
   setActive: SetActive,
   setQuery: SetQuery,
 ): void {
@@ -98,19 +104,115 @@ function handlePickerKey(
   }
   handleCharKey(event, setQuery, setActive);
 }
-export function SkillPicker({
+export interface PickerSearchFieldProps {
+  value: string;
+  placeholder: string;
+  testId: string;
+}
+export function PickerSearchField({ value, placeholder, testId }: PickerSearchFieldProps) {
+  return (
+    <div className="border-border border-b px-2 py-2">
+      <div className="relative min-w-0">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={value}
+          readOnly
+          tabIndex={-1}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          className="h-8 pl-8"
+          data-testid={testId}
+        />
+      </div>
+    </div>
+  );
+}
+interface PickerMenuProps<T extends PickerOption> {
+  options: readonly T[];
+  loading: boolean;
+  anchor: PickerAnchor;
+  testId: string;
+  searchTestId: string;
+  ariaLabel: string;
+  strings: PickerStrings;
+  titleClassName: string;
+  rowEdit?(option: T): PickerRowEdit | null;
+  footer?: ReactNode;
+  onPick(option: T): void;
+  onClose(): void;
+  onEsc(): void;
+}
+export interface PickerRowProps<T extends PickerOption> {
+  option: T;
+  active: boolean;
+  titleClassName: string;
+  edit: PickerRowEdit | null;
+  onActive(): void;
+  onPick(): void;
+}
+export function PickerRow<T extends PickerOption>({
+  option,
+  active,
+  titleClassName,
+  edit,
+  onActive,
+  onPick,
+}: PickerRowProps<T>) {
+  return (
+    <li
+      className={`flex items-center gap-1 rounded-md pr-1 transition-colors ${active ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/60'}`}
+    >
+      <button
+        type="button"
+        data-active={active}
+        className="flex min-w-0 flex-1 items-start gap-3 rounded-md px-3 py-2 text-left text-sm"
+        onMouseEnter={onActive}
+        onClick={onPick}
+      >
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className={titleClassName}>{option.title}</span>
+          <span className="line-clamp-2 text-muted-foreground text-xs">{option.description}</span>
+        </div>
+      </button>
+      {edit ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={edit.label}
+          title={edit.label}
+          data-testid={edit.testId}
+          tabIndex={-1}
+          className="shrink-0"
+          onMouseEnter={onActive}
+          onClick={edit.onClick}
+        >
+          <PencilIcon />
+        </Button>
+      ) : null}
+    </li>
+  );
+}
+export function PickerMenu<T extends PickerOption>({
   options,
   loading,
   anchor,
+  testId,
+  searchTestId,
+  ariaLabel,
+  strings,
+  titleClassName,
+  rowEdit,
+  footer,
   onPick,
   onClose,
   onEsc,
-}: SkillPickerProps) {
+}: PickerMenuProps<T>) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const items = pickerItems(query, options);
+  const items = filterPickerOptions(query, options);
   const safeActive = active < items.length ? active : 0;
-  const latest = useRef({ items, safeActive, query, onPick, onClose, onEsc });
+  const latest = useRef<PickerState<T>>({ items, safeActive, query, onPick, onClose, onEsc });
   latest.current = { items, safeActive, query, onPick, onClose, onEsc };
   const listRef = useRef<HTMLUListElement | null>(null);
   useEffect(() => {
@@ -123,56 +225,141 @@ export function SkillPicker({
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, []);
-  const emptyLine = emptyStateLine(options.length, loading, query);
+  const emptyLine = pickerEmptyLine({ optionCount: options.length, loading, query, strings });
   return (
     <div
       className="z-50 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-md"
-      data-testid="skill-picker"
+      data-testid={testId}
       data-modal="true"
       role="dialog"
-      aria-label="Attach a skill"
+      aria-label={ariaLabel}
       style={{ position: 'fixed', left: anchor.left, bottom: anchor.bottom }}
       onMouseDown={(event) => event.preventDefault()}
     >
+      <PickerSearchField value={query} placeholder={strings.placeholder} testId={searchTestId} />
       <ul ref={listRef} className="max-h-[60vh] overflow-y-auto py-1">
-        {items.map((option, index) => {
-          const isActive = index === safeActive;
-          return (
-            <li key={option.name}>
-              <button
-                type="button"
-                data-active={isActive}
-                className={`flex w-full items-start gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors ${isActive ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/60'}`}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => onPick(option)}
-              >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium font-mono text-xs">{option.name}</span>
-                  <span className="line-clamp-2 text-muted-foreground text-xs">
-                    {option.description}
-                  </span>
-                </div>
-              </button>
-            </li>
-          );
-        })}
+        {items.map((option, index) => (
+          <PickerRow
+            key={option.id}
+            option={option}
+            active={index === safeActive}
+            titleClassName={titleClassName}
+            edit={rowEdit ? rowEdit(option) : null}
+            onActive={() => setActive(index)}
+            onPick={() => onPick(option)}
+          />
+        ))}
         {items.length === 0 ? (
           <li className="px-3 py-2 text-muted-foreground text-xs">{emptyLine}</li>
         ) : null}
       </ul>
+      {footer ? <div className="border-border border-t p-1">{footer}</div> : null}
     </div>
+  );
+}
+export interface SkillPickerProps {
+  options: readonly SkillOption[];
+  loading: boolean;
+  anchor: PickerAnchor;
+  onPick(option: SkillOption): void;
+  onClose(): void;
+  onEsc(): void;
+}
+const SKILL_STRINGS: PickerStrings = {
+  placeholder: 'Search skills',
+  loading: 'Loading skills…',
+  empty: 'The agent has no available skills',
+  noMatch: (query) => `No skills match "${query}"`,
+};
+export function SkillPicker({
+  options,
+  loading,
+  anchor,
+  onPick,
+  onClose,
+  onEsc,
+}: SkillPickerProps) {
+  const items = options.map((option) => ({
+    id: option.name,
+    title: option.name,
+    description: option.description,
+    skill: option,
+  }));
+  return (
+    <PickerMenu
+      options={items}
+      loading={loading}
+      anchor={anchor}
+      testId="skill-picker"
+      searchTestId="skill-picker-search"
+      ariaLabel="Attach a skill"
+      strings={SKILL_STRINGS}
+      titleClassName="font-mono font-medium text-xs"
+      onPick={(item) => onPick(item.skill)}
+      onClose={onClose}
+      onEsc={onEsc}
+    />
+  );
+}
+export interface PromptPickerProps {
+  options: readonly PromptPickerOption[];
+  loading: boolean;
+  error: string | null;
+  anchor: PickerAnchor;
+  onPick(option: PromptPickerOption): void;
+  onEdit(option: PromptPickerOption): void;
+  onCreate?(): void;
+  onClose(): void;
+  onEsc(): void;
+}
+export function PromptPicker({
+  options,
+  loading,
+  error,
+  anchor,
+  onPick,
+  onEdit,
+  onCreate,
+  onClose,
+  onEsc,
+}: PromptPickerProps) {
+  const strings: PickerStrings = {
+    placeholder: 'Search prompts',
+    loading: 'Loading prompts…',
+    empty: error ?? 'No saved prompts',
+    noMatch: (query) => `No prompts match "${query}"`,
+  };
+  return (
+    <PickerMenu
+      options={options}
+      loading={loading}
+      anchor={anchor}
+      testId="prompt-picker"
+      searchTestId="prompt-picker-search"
+      ariaLabel="Insert a prompt"
+      strings={strings}
+      titleClassName="truncate font-medium text-sm"
+      rowEdit={(option) => promptRowEdit(option, onEdit)}
+      footer={
+        onCreate ? (
+          <button
+            type="button"
+            data-testid="prompt-picker-new"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            onClick={onCreate}
+          >
+            <PlusIcon className="size-4" />
+            New prompt
+          </button>
+        ) : null
+      }
+      onPick={onPick}
+      onClose={onClose}
+      onEsc={onEsc}
+    />
   );
 }
 function consume(event: KeyboardEvent): void {
   event.preventDefault();
   event.stopPropagation();
-}
-function emptyStateLine(optionCount: number, loading: boolean, query: string): string {
-  if (optionCount > 0) {
-    return `No skills match "${query}"`;
-  }
-  if (loading) {
-    return 'Loading skills…';
-  }
-  return 'The agent has no available skills';
 }

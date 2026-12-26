@@ -8,7 +8,6 @@ import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
-import { openPromptPicker } from '@/features/manage-prompts';
 import { mutateThread } from '@/features/manage-thread-members';
 import { ThreadQueueStack } from '@/features/message-queue';
 import { pendingHitl, useRunPhase } from '@/features/send-message';
@@ -34,6 +33,7 @@ import { threadMentionOptions } from '../model/mention-source';
 import { modelContextWindow } from '../model/model-context';
 import { allowedAttachKinds, modelInputModalities } from '../model/model-input';
 import { getPendingFile, prunePendingFiles, putPendingFile } from '../model/pending-files';
+import type { PromptPickerScope } from '../model/prompt-picker-source';
 import type { SlashCommand } from '../model/slash-commands';
 import { useReplyQuote } from '../model/use-reply-quote';
 import { useVoiceInput, useVoiceThreadReset } from '../model/voice-input';
@@ -54,6 +54,7 @@ import { ComposerReplyPreview } from './composer-reply-preview';
 import { ComposerStartControls } from './composer-start-controls';
 import { ComposerTrailingControls } from './composer-trailing-controls';
 import { ComposerDropOverlay } from './drop-overlay';
+import type { PickerAnchor } from './picker-menu';
 import { ThreadBindingBar } from './thread-binding-bar';
 import { ThreadPlanBanner } from './thread-plan-banner';
 import { VoiceInputButton } from './voice-input-button';
@@ -95,6 +96,10 @@ function ChatComposerInner({
 }) {
   const queryClient = useQueryClient();
   const { orgId } = useStudioLocation();
+  const promptScope: PromptPickerScope = {
+    orgId: orgId ?? agent?.orgId ?? '',
+    ...(agent ? { agentId: agent.id } : {}),
+  };
   const providers = useQuery(providersQuery(getActiveOrgId() ?? '')).data ?? [];
   const modelId = primaryModelIdOf(agent?.primaryModel, providers);
   const phase = useRunPhase(thread?.id ?? null);
@@ -240,19 +245,7 @@ function ChatComposerInner({
             onChange={handleDraftChange}
             onSubmit={submit}
             onSlashCommand={runSlashCommand}
-            onPromptCommand={(at) => {
-              const scopeOrgId = orgId ?? agent?.orgId ?? '';
-              if (!scopeOrgId) {
-                return;
-              }
-              void openPromptPicker({ orgId: scopeOrgId, agentId: agent?.id }).then((prompt) => {
-                if (!prompt) {
-                  return;
-                }
-                editorRef.current?.insertPlainText(prompt.description, at);
-                editorRef.current?.focus();
-              });
-            }}
+            promptScope={promptScope}
             shouldConsumePaste={(data) => composerPasteIsHandled(data, pendingNames)}
           />
           <InputGroupAddon align="block-end" className="justify-between gap-2 px-2 pb-2">
@@ -264,6 +257,7 @@ function ChatComposerInner({
                 mode={mode}
                 onModeChange={persistMode}
                 onPick={addFiles}
+                onOpenPrompts={openPromptPicker}
                 assistant={assistant}
               />
             </div>
@@ -376,6 +370,9 @@ function ChatComposerInner({
       return;
     }
     runEditorSlashCommand({ command, threadId: thread.id, disabled, setSending });
+  }
+  function openPromptPicker(anchor: PickerAnchor) {
+    editorRef.current?.openPromptPicker(anchor);
   }
 }
 function activeRunIdOf(selected: string | null, thread: Thread): string | null {
