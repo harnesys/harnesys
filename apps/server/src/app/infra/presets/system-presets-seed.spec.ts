@@ -96,12 +96,12 @@ describe('readBundledPresets', () => {
     }
   });
 
-  test('ships the Coder system preset in the new portable format', () => {
+  test('ships the Coder and Genie system presets in the new portable format', () => {
     delete process.env[BUNDLED_ASSETS_ENV];
     const records = readBundledPresets(noopLogger());
-    expect(records.map((record) => record.id)).toEqual(['harnesys/coder']);
+    expect(records.map((record) => record.id)).toEqual(['harnesys/coder', 'harnesys/genie']);
     for (const record of records) {
-      expectPresetHasNoHandoffAndOnlyToolPolicies(record.body);
+      expectPresetHasOnlyToolPolicies(record.body);
     }
   });
 
@@ -176,15 +176,7 @@ describe('readBundledPresets', () => {
   });
 });
 
-function expectPresetHasNoHandoffAndOnlyToolPolicies(body: unknown): void {
-  const agentBody = body as {
-    agent?: { config?: { graphJson?: { nodes?: Record<string, { type?: string }> } } };
-  };
-  expect(
-    Object.values(agentBody.agent?.config?.graphJson?.nodes ?? {}).some(
-      (node) => node.type === 'control:handoff',
-    ),
-  ).toBe(false);
+function expectPresetHasOnlyToolPolicies(body: unknown): void {
   const permissionMaps = collectPermissionMaps(body);
   expect(permissionMaps.length).toBeGreaterThan(0);
   for (const map of permissionMaps) {
