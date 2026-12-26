@@ -1,6 +1,6 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
-import type { CancelRunResponse, RetryRunResponse, RunAcceptedResponse } from '@harnesys/contracts';
-import type { RunEventStore, RunLifecycleStore, SessionHandle } from 'harnesys';
+import type { RunAcceptedResponse } from '@harnesys/contracts';
+import type { SessionHandle } from 'harnesys';
 import { AutomationAdminPort, InboxToolPort } from 'harnesys';
 import { RunTriggerScriptsUseCase } from '../../application/addons/triggers/run-trigger-scripts.use-case.ts';
 import { AgentChangeRevertService } from '../../application/agents/agent-change-revert.service.ts';
@@ -63,13 +63,8 @@ import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts'
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 import {
   type CompactThreadResult,
-  type EnqueueLocalThreadMessageInput,
-  type EnqueueLocalThreadMessageResult,
   type SendLocalRunInput,
-  type ThreadQueueDrainResult,
-  type ThreadWorkState,
 } from '../../domain/thread/local-executor.port.ts';
-import { RunNotFoundException } from '../../domain/thread/thread.error.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
@@ -78,6 +73,8 @@ import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
+import { CapabilityHosts } from './capabilities/capability-hosts.ts';
+import type { DetachedRunObserverAccessors } from './detached-run-stores.ts';
 import { LocalExecutorRuntimeTail } from './local-executor-runtime-tail.ts';
 import { sendInputOf } from './local-executor-send.ts';
 import { ModelCatalog } from './model-catalog.ts';
@@ -87,7 +84,6 @@ import type { OrgRuntime } from './org-runtime.types.ts';
 import {
   type OrgRuntimeCache,
   registerRuntimeTeardown,
-  runtimeUseOf,
   storeRuntime,
 } from './org-runtime-cache.ts';
 import { orgAdminToolsDeps } from './packs/org-admin-tools.holder.ts';
@@ -101,11 +97,12 @@ export class LocalExecutorAdapter
   implements ModuleInitHook, ModuleDestroyHook
 {
   protected readonly runtimes: OrgRuntimeCache = new Map();
+  protected readonly capabilities: CapabilityHosts;
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly orgs: OrgMachineStore,
-    private readonly transactions: OrgTransactionPort,
+    protected readonly transactions: OrgTransactionPort,
     protected readonly persistence: PersistenceProvider,
     private readonly threads: ThreadRepositoryPort,
     private readonly threadWorkspace: ThreadWorkspaceService,
@@ -137,7 +134,7 @@ export class LocalExecutorAdapter
     private readonly planEvents: PlanEventsPort,
     private readonly threadEvents: ThreadEventsPort,
     private readonly deskEvents: DeskEventsPort,
-    private readonly terminalSessions: TerminalSessionsPort,
+    protected readonly terminalSessions: TerminalSessionsPort,
     private readonly toolchain: ToolchainPort,
     private readonly triggerInstances: TriggerInstanceRepositoryPort,
     private readonly automations: AutomationAdminPort,
@@ -175,7 +172,20 @@ export class LocalExecutorAdapter
     private readonly fleetHub?: FleetHubPort,
   ) {
     super();
-    registerRuntimeTeardown(this.layout, this.runtimes);
+    this.capabilities = new CapabilityHosts({
+      plugins: this.plugins,
+      packRegistry: this.packRegistry,
+      orgSettings: this.orgSettings,
+      logger: this.log,
+    });
+    registerRuntimeTeardown(this.layout, this.runtimes, async (orgId) => {
+      if (this.runtimes.has(orgId)) {
+        return;
+      }
+      this.clearOrgControlStores(orgId);
+      this.plugins.clearOrg(orgId);
+      await this.capabilities.close(orgId);
+    });
   }
   onModuleInit = (): void => {
     void recoverOrphanedRunsOnBoot({
@@ -186,21 +196,32 @@ export class LocalExecutorAdapter
     });
   };
   onModuleDestroy = (): Promise<void> => this.disposeRuntimes();
+  protected detachedRunObservers(): DetachedRunObserverAccessors {
+    return {
+      logger: this.log,
+      approvals: this.approvals,
+      approvalEvents: this.approvalEvents,
+      issueEvents: this.issueEvents,
+      issueExecutions: this.issueExecutions,
+      journal: this.executionJournal,
+      worktrees: this.worktrees,
+    };
+  }
   protected async ensure(orgId: string): Promise<OrgRuntime> {
     for (;;) {
-      const revision = this.packRegistry.revision();
-      const use = runtimeUseOf(this.runtimes, orgId, revision);
-      if (use === undefined) {
-        return this.startRuntime(orgId, revision);
+      const entry = this.runtimes.get(orgId);
+      if (entry === undefined) {
+        return this.startRuntime(orgId);
       }
-      if (use.kind === 'ready') {
-        return use.runtime;
+      if (entry.closing !== null) {
+        await entry.closing;
+        continue;
       }
-      await use.done;
+      return entry.promise;
     }
   }
 
-  private startRuntime(orgId: string, revision: number): Promise<OrgRuntime> {
+  private startRuntime(orgId: string): Promise<OrgRuntime> {
     const browserLogin = browserLoginDepsOf({
       resolve: this.browserResolve,
       egress: this.browserEgress,
@@ -220,6 +241,7 @@ export class LocalExecutorAdapter
     const pending = openOrgRuntime({
       orgId,
       logger: this.log.child('org-runtime'),
+      capabilities: this.capabilities,
       layout: this.layout,
       machineConfig: this.machineConfig,
       ...(this.modelGateFactory ? { modelGateFactory: this.modelGateFactory } : {}),
@@ -294,26 +316,15 @@ export class LocalExecutorAdapter
       ...(browserLogin !== undefined ? { browserLogin } : {}),
     });
     pending.then((runtime) => mcp.attach(runtime)).catch(() => {});
-    storeRuntime(this.runtimes, orgId, pending, revision);
+    storeRuntime(this.runtimes, orgId, pending);
     return pending;
   }
-  lifecycle = async (orgId: string): Promise<RunLifecycleStore> =>
-    (await this.currentRuntime(orgId)).lifecycle;
-  events = async (orgId: string): Promise<RunEventStore> =>
-    (await this.currentRuntime(orgId)).events;
   async sessionFor(orgId: string, threadId: string, agentId: string): Promise<SessionHandle> {
     return (await this.ensure(orgId)).sessionFor(threadId, agentId);
   }
   async send(input: SendLocalRunInput): Promise<RunAcceptedResponse> {
     const rt = await this.ensure(input.orgId);
     return rt.send(sendInputOf(input));
-  }
-  async enqueueThreadMessage(
-    orgId: string,
-    input: EnqueueLocalThreadMessageInput,
-  ): Promise<EnqueueLocalThreadMessageResult> {
-    const rt = await this.ensure(orgId);
-    return rt.enqueueMessage(input);
   }
   async compact(
     orgId: string,
@@ -322,29 +333,5 @@ export class LocalExecutorAdapter
     onRun?: (runId: string) => void,
   ): Promise<CompactThreadResult> {
     return (await this.ensure(orgId)).compact(threadId, signal, onRun);
-  }
-  async drainMessageQueue(orgId: string, threadId: string): Promise<ThreadQueueDrainResult> {
-    return (await this.ensure(orgId)).drainMessageQueue(threadId);
-  }
-  override async threadWorkState(orgId: string, threadId: string): Promise<ThreadWorkState> {
-    return (await this.currentRuntime(orgId)).threadWorkState(threadId);
-  }
-  async cancel(orgId: string, runId: string, reason?: string): Promise<CancelRunResponse> {
-    const rt = await this.currentRuntime(orgId);
-    const rec = await rt.lifecycle.get(runId);
-    if (!rec) {
-      throw new RunNotFoundException(runId);
-    }
-    await rt.cancel(runId, reason);
-    return { ok: true };
-  }
-
-  async retry(orgId: string, runId: string): Promise<RetryRunResponse> {
-    const rt = await this.currentRuntime(orgId);
-    const rec = await rt.lifecycle.get(runId);
-    if (!rec) {
-      throw new RunNotFoundException(runId);
-    }
-    return rt.retry(runId);
   }
 }

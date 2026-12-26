@@ -83,7 +83,6 @@ class StubExecutor extends LocalExecutorPort {
   wakeRuns = (): Promise<never> => Promise.reject(new Error('not used'));
   countWaitingTimers = (): Promise<never> => Promise.reject(new Error('not used'));
   listMcpServers = (): Promise<never> => Promise.reject(new Error('not used'));
-  invalidateRuntime = (): Promise<never> => Promise.reject(new Error('not used'));
 }
 
 interface SendHarness {

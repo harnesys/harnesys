@@ -3,7 +3,7 @@ import { codedRunError } from '../domain/errors.ts';
 import type { Expr } from '../domain/expr.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { bindCapabilitySetTools, capabilityNoteProviders } from './agent-identity.ts';
-import type { CapabilitySet } from './capability-set.ts';
+import type { CapabilitySet, CapabilityUniverse } from './capability-set.ts';
 import { projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
 import { compileOrThrow, type Plan } from './compile.ts';
 import { evalExpr } from './expr-eval.ts';
@@ -38,6 +38,7 @@ export interface HandoffPrepareResult {
   toolRegistry: Map<string, ToolDefinition>;
   packOutputs: PackRunMap;
   capabilitySet: CapabilitySet;
+  universe: CapabilityUniverse;
   capabilityNotes: LlmNoteProvider[];
   startNodeId: string;
   emission: HandoffEmission;
@@ -128,6 +129,7 @@ export function prepareHandoff(
     toolRegistry,
     packOutputs: capabilitySet.packOutputs,
     capabilitySet,
+    universe,
     capabilityNotes: capabilityNoteProviders(capabilitySet),
     startNodeId,
     emission: {

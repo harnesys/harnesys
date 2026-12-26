@@ -11,7 +11,6 @@ import { SkillValidationException } from '../../domain/skills/skills.error.ts';
 import { SkillsEventsPort } from '../../domain/skills/skills-events.port.ts';
 import { SkillsGitPort } from '../../domain/skills/skills-git.port.ts';
 import { SkillsWalkPort } from '../../domain/skills/skills-walk.port.ts';
-import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 
 const SIDECAR_FILE = '.harnesys-skill.json';
 
@@ -30,7 +29,6 @@ export class UpdateInstalledSkillUseCase {
     private readonly layout: HostFsLayoutPort,
     private readonly skills: OrgSkillsPort,
     private readonly pluginRuntime: PluginRuntimePort,
-    private readonly executor: LocalExecutorPort,
     private readonly skillsEvents: SkillsEventsPort,
     private readonly git: SkillsGitPort,
     private readonly walk: SkillsWalkPort,
@@ -55,8 +53,7 @@ export class UpdateInstalledSkillUseCase {
       cpSync(candidateDir, dest, { recursive: true });
       const next: SkillSidecar = { ...sidecar, revision, installedAt: new Date().toISOString() };
       writeFileSync(join(dest, SIDECAR_FILE), JSON.stringify(next, null, 2), 'utf8');
-      this.pluginRuntime.invalidate(request.orgId);
-      await this.executor.invalidateRuntime(request.orgId);
+      this.pluginRuntime.invalidateSkills(request.orgId);
       this.skillsEvents.publish(request.orgId, { kind: 'changed', name: request.name });
       const skill = this.skills.list(request.orgId).find((s) => s.name === request.name);
       if (skill === undefined) {

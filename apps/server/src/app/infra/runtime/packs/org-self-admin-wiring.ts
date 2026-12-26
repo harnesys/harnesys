@@ -49,7 +49,7 @@ function required<T>(value: T | undefined, label: string): T {
 
 export function selfAdminDepsOf(
   deps: SelfAdminWiringDeps,
-  packRegistryBox: { registrations: PackRegistration[] },
+  packRegistrations: () => PackRegistration[],
 ): OrgAgentsSelfAdminDeps | undefined {
   if (deps.writes.kind !== 'local') {
     return undefined;
@@ -65,7 +65,6 @@ export function selfAdminDepsOf(
   const agentChangeRevert = required(deps.agentChangeRevert, 'agent change revert service');
   const agentChangeList = required(deps.agentChangeList, 'agent change list use case');
   const baseRegistry = deps.baseRegistry ?? (() => new Map<string, ToolDefinition>());
-  const packRegistrations = () => packRegistryBox.registrations;
   const snapshotOf = (agent: AgentRecord): Promise<AgentCapabilitySnapshot> =>
     agentCapabilitySnapshotOf({ orgId: deps.orgId, modes, packRegistrations, baseRegistry }, agent);
   const changes = new AgentChangeSetService({

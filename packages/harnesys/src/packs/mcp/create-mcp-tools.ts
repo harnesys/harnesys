@@ -144,11 +144,11 @@ async function applyConnect(
         toolCount: health.tools.length,
         toolNames: health.tools.map((entry) => entry.name),
         note:
-          'Stored at ORG level (all agents can be granted it); this run does not get the tools. ' +
-          'To use them yourself: agent_change_set { agentId: <your id>, changes: { mcpServers: [.., "' +
+          'Stored at ORG level (all agents can be granted it); grants control access, not the connection. ' +
+          'This run picks up the live tools on its next step only if its agent already grants this server. ' +
+          'To grant it yourself: agent_change_set { agentId: <your id>, changes: { mcpServers: [.., "' +
           serverId +
-          '"] }, ' +
-          'then in your next message load_tools(["' +
+          '"] } }; applied grants take effect from the next run, then load_tools(["' +
           serverId +
           '__<toolName>"]) and call the tools.',
       }
@@ -242,8 +242,9 @@ const MCP_DESCRIPTION =
   'action "connect": install (or replace) a server at ORG level, verified with a live probe; pass command (+args/env) ' +
   'for stdio or url (+type sse|http, headers) for remote; a broken entry is rejected and nothing is stored; ' +
   'returns { serverId, connected, toolCount, toolNames, note? } or { serverId, connected: false, error }. ' +
-  'Org install alone gives you nothing: grant it to an agent (yourself included) via agent_change_set changes.mcpServers, ' +
-  'then load_tools in your next message. Discover servers with your regular web search (e.g. "modelcontextprotocol servers"). ' +
+  'Org install alone gives you nothing: grant it to an agent (yourself included) via agent_change_set changes.mcpServers ' +
+  '(applied grants take effect from the next run); already-granted servers pick up live tool changes on the next step. ' +
+  'Then load_tools with the exact names. Discover servers with your regular web search (e.g. "modelcontextprotocol servers"). ' +
   'action "check": fresh health probe with vault placeholders resolved; returns { connected, toolCount, toolNames } ' +
   '(no per-tool descriptions) or { connected: false, error } where the error is the underlying cause ' +
   '(transport/spawn failure line, or vault key "<KEY>" not found for server <id>); persisted on the entry as lastCheck ' +

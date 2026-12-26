@@ -194,7 +194,6 @@ export abstract class LocalExecutorPort {
   }
   abstract countWaitingTimers(orgId: string): Promise<number>;
   abstract listMcpServers(orgId: string): Promise<McpServerInfo[]>;
-  abstract invalidateRuntime(orgId: string): Promise<void>;
   invokeTool(_input: WorkflowToolCallRequest): Promise<WorkflowToolCallOutcome> {
     return Promise.resolve({ status: 'unavailable', message: 'tool invocation is unavailable' });
   }

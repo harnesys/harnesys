@@ -1,7 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { ListOrgMcpConfigResponse } from '@harnesys/contracts';
 import { McpServerNotFoundException } from '../../domain/mcp/mcp.error.ts';
-import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { GetOrgMcpConfigUseCase } from './get-org-mcp-config.use-case.ts';
 
 export interface RestartOrgMcpServerRequest {
@@ -12,7 +12,7 @@ export interface RestartOrgMcpServerRequest {
 @Injectable()
 export class RestartOrgMcpServerUseCase {
   constructor(
-    private readonly executor: LocalExecutorPort,
+    private readonly pluginRuntime: PluginRuntimePort,
     private readonly getConfig: GetOrgMcpConfigUseCase,
   ) {}
 
@@ -21,7 +21,7 @@ export class RestartOrgMcpServerUseCase {
     if (!config.servers.some((server) => server.serverId === request.serverId)) {
       throw new McpServerNotFoundException(request.serverId);
     }
-    await this.executor.invalidateRuntime(request.orgId);
+    this.pluginRuntime.restartMcp(request.orgId);
     return this.getConfig.execute({ orgId: request.orgId });
   }
 }

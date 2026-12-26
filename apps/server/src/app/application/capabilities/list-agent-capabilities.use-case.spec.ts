@@ -109,7 +109,6 @@ class FakeMcpExecutor extends LocalExecutorPort {
   override wakeRuns = notUsed;
   override countWaitingTimers = notUsed;
   override listMcpServers = async (): Promise<McpServerInfo[]> => this.servers;
-  override invalidateRuntime = async (): Promise<void> => {};
 }
 
 function mcpServer(serverId: string, tools: string[]): McpServerInfo {

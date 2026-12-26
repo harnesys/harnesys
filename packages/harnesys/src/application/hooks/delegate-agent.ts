@@ -3,7 +3,7 @@ import type { AgentDefinition } from '../../domain/agent-definition.ts';
 import type { PermissionMap } from '../../ports/permissions.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { bindCapabilitySetTools, capabilityNoteProviders } from '../agent-identity.ts';
-import type { CapabilitySet } from '../capability-set.ts';
+import type { CapabilitySet, CapabilityUniverse } from '../capability-set.ts';
 import { projectToolRegistry, resolveCapabilitySet, sandboxUniverse } from '../capability-set.ts';
 import { compileOrThrow } from '../compile.ts';
 import type { GraphOpts } from '../graph.ts';
@@ -32,7 +32,11 @@ export async function delegateHookAgent(input: {
   const plan = compileOrThrow(childDef, parent.logger);
   const childState = parent.state.child(spawnId);
   const permissions = intersectPermissions(def.permissions ?? {}, parent.permissions ?? {});
-  const { registry, packOutputs, capabilitySet } = childRegistry(parent, childDef, permissions);
+  const { registry, packOutputs, capabilitySet, universe } = childRegistry(
+    parent,
+    childDef,
+    permissions,
+  );
   const delegatedAccess = await parent.delegatedAccessFor?.({ agent: childDef });
   for (const warning of delegatedAccess?.warnings ?? []) {
     parent.logger?.warn(`[delegated-access] ${warning}`);
@@ -54,11 +58,12 @@ export async function delegateHookAgent(input: {
     signal: parent.signal,
     notes: parent.notes,
     capabilitySet,
+    liveCapabilities: parent.liveCapabilities,
     capabilityNotes: capabilityNoteProviders(capabilitySet),
     contextNote: parent.contextNote,
     contextEntries: parent.contextEntries,
     packOutputs,
-    universe: parent.universe,
+    universe,
     skills: parent.skills,
     env: parent.env,
     agents: parent.agents,
@@ -116,6 +121,7 @@ interface ChildRegistry {
   registry: Map<string, ToolDefinition>;
   packOutputs: PackRunMap;
   capabilitySet: CapabilitySet;
+  universe: CapabilityUniverse;
 }
 
 function childRegistry(
@@ -139,7 +145,7 @@ function childRegistry(
   }
   const registry = projectToolRegistry(capabilitySet.registry);
   bindCapabilitySetTools(childDef, capabilitySet, registry, parent.skills);
-  return { registry, packOutputs: capabilitySet.packOutputs, capabilitySet };
+  return { registry, packOutputs: capabilitySet.packOutputs, capabilitySet, universe };
 }
 
 function lastMessage(state: Record<string, unknown>): unknown {

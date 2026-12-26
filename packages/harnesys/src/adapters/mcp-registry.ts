@@ -1,4 +1,3 @@
-import { createMcpResourceTools } from '../application/mcp/create-mcp-resource-tools.ts';
 import { createMcpTool } from '../application/mcp/create-mcp-tool.ts';
 import type { McpConnection, McpConnector } from '../application/mcp/mcp-connector.port.ts';
 import type { McpResourceInfo, McpServerConfig } from '../domain/mcp.ts';
@@ -12,9 +11,18 @@ import type {
 } from '../ports/mcp.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { AiSdkMcpConnector } from './mcp/ai-sdk-mcp-connector.ts';
+import {
+  appendResourceTools,
+  assertNoCollisions,
+  createLeasedConnection,
+  fingerprintOf,
+  type PooledConnection,
+  toServerConfig,
+} from './mcp-registry.support.ts';
 
 interface EnabledEntry {
   config: McpServerConfig;
+  fingerprint: string;
   connection: McpConnection;
   tools: ToolDefinition[];
   connectedAt: number;
@@ -25,55 +33,161 @@ export class McpRegistry implements McpRegistryPort {
   readonly #enabled = new Map<string, EnabledEntry>();
   readonly #configs = new Map<string, McpServerConfig>();
   readonly #startFailures = new Map<string, string>();
+  readonly #pool = new Map<string, PooledConnection>();
   constructor(connector?: McpConnector, logger: Logger = CONSOLE_LOGGER) {
     this.#connector = connector ?? new AiSdkMcpConnector();
     this.#logger = logger;
   }
-  async loadJson(json: CursorMcpJson): Promise<void> {
+  #ops: Promise<void> = Promise.resolve();
+
+  #serialize<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.#ops.then(work, work);
+    this.#ops = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
+  }
+
+  loadJson(json: CursorMcpJson): Promise<void> {
+    return this.#serialize(() => this.#loadJson(json));
+  }
+
+  applyServer(id: string, entry: StdioEntry | UrlEntry | null): Promise<void> {
+    return this.#serialize(() => this.#applyServer(id, entry, false));
+  }
+
+  reconcile(json: CursorMcpJson, options?: { forceReload?: boolean }): Promise<void> {
+    return this.#serialize(() => this.#reconcile(json, options?.forceReload === true));
+  }
+
+  enable(id: string): Promise<void> {
+    return this.#serialize(() => this.#enable(id));
+  }
+
+  disable(id: string): Promise<void> {
+    return this.#serialize(() => this.#disable(id));
+  }
+
+  forget(id: string): Promise<void> {
+    return this.#serialize(() => this.#forget(id));
+  }
+
+  reload(id?: string): Promise<void> {
+    return this.#serialize(() => this.#reload(id));
+  }
+
+  async #loadJson(json: CursorMcpJson): Promise<void> {
     for (const [id, entry] of Object.entries(json.mcpServers)) {
       if (entry.enabled === false) {
         continue;
       }
-      const config = toServerConfig(id, entry);
-      this.#configs.set(id, config);
-      await this.enableOrSkip(id);
+      await this.#applyServer(id, entry, false);
     }
   }
-  async enable(id: string): Promise<void> {
-    if (this.#enabled.has(id)) {
+
+  async #applyServer(
+    id: string,
+    entry: StdioEntry | UrlEntry | null,
+    forceReload: boolean,
+  ): Promise<void> {
+    if (entry === null || entry.enabled === false) {
+      await this.#forget(id);
       return;
     }
+    const config = toServerConfig(id, entry);
+    const fingerprint = fingerprintOf(config);
+    const existing = this.#enabled.get(id);
+    this.#configs.set(id, config);
+    if (existing !== undefined && existing.fingerprint === fingerprint && !forceReload) {
+      return;
+    }
+    if (existing !== undefined) {
+      await this.#disable(id);
+    }
+    await this.#enableOrSkip(id);
+  }
+
+  async #reconcile(json: CursorMcpJson, forceReload: boolean): Promise<void> {
+    const desired = new Map<string, StdioEntry | UrlEntry>();
+    for (const [id, entry] of Object.entries(json.mcpServers)) {
+      if (entry.enabled !== false) {
+        desired.set(id, entry);
+      }
+    }
+    for (const id of [...this.#enabled.keys()]) {
+      if (!desired.has(id)) {
+        await this.#forget(id);
+      }
+    }
+    for (const id of [...this.#configs.keys()]) {
+      if (!desired.has(id)) {
+        await this.#forget(id);
+      }
+    }
+    for (const [id, entry] of desired) {
+      await this.#applyServer(id, entry, forceReload);
+    }
+  }
+
+  async #enable(id: string): Promise<void> {
+    const existing = this.#enabled.get(id);
     const config = this.#configs.get(id);
     if (!config) {
       throw new Error(`MCP server config not found: ${id}`);
     }
-    const connection = await this.#connector.connect(config);
+    if (existing !== undefined && existing.fingerprint === fingerprintOf(config)) {
+      return;
+    }
+    if (existing !== undefined) {
+      await this.#disable(id);
+    }
+    const leased = await this.#leaseConnection(config);
     try {
-      const listed = await connection.listTools();
+      const listed = await leased.connection.listTools();
       const prefix = config.toolPrefix ?? `${config.serverId}__`;
       const tools: ToolDefinition[] = [];
       for (const raw of listed) {
-        tools.push(createMcpTool({ serverId: config.serverId, prefix, raw, conn: connection }));
+        tools.push(
+          createMcpTool({ serverId: config.serverId, prefix, raw, conn: leased.connection }),
+        );
       }
       await appendResourceTools(tools, {
         serverId: config.serverId,
         prefix,
-        conn: connection,
+        conn: leased.connection,
       });
       assertNoCollisions(this.#enabled, config.serverId, tools);
       this.#enabled.set(config.serverId, {
         config,
-        connection,
+        fingerprint: fingerprintOf(config),
+        connection: leased.connection,
         tools,
         connectedAt: Date.now(),
       });
       this.#startFailures.delete(config.serverId);
     } catch (error) {
-      await connection.close().catch(() => undefined);
+      await leased.connection.close().catch(() => undefined);
       throw error;
     }
   }
-  async disable(id: string): Promise<void> {
+
+  async #leaseConnection(config: McpServerConfig): Promise<{ connection: McpConnection }> {
+    const key = fingerprintOf(config);
+    const pooled = this.#pool.get(key);
+    if (pooled !== undefined && pooled.connection !== null) {
+      pooled.refs += 1;
+      return {
+        connection: createLeasedConnection(this.#pool, key, pooled, pooled.connection),
+      };
+    }
+    const connection = await this.#connector.connect(config);
+    const entry: PooledConnection = { connection, refs: 1 };
+    this.#pool.set(key, entry);
+    return { connection: createLeasedConnection(this.#pool, key, entry, connection) };
+  }
+
+  async #disable(id: string): Promise<void> {
     const entry = this.#enabled.get(id);
     if (!entry) {
       return;
@@ -85,34 +199,38 @@ export class McpRegistry implements McpRegistryPort {
       return;
     }
   }
-  async forget(id: string): Promise<void> {
+
+  async #forget(id: string): Promise<void> {
     this.#configs.delete(id);
     this.#startFailures.delete(id);
-    await this.disable(id);
+    await this.#disable(id);
   }
-  async reload(id?: string): Promise<void> {
+
+  async #reload(id?: string): Promise<void> {
     if (id) {
-      await this.disable(id);
-      await this.enableOrSkip(id);
+      await this.#disable(id);
+      await this.#enableOrSkip(id);
     } else {
       const ids = [...this.#enabled.keys()];
       for (const sid of ids) {
-        await this.disable(sid);
+        await this.#disable(sid);
       }
-      for (const sid of this.#configs.keys()) {
-        await this.enableOrSkip(sid);
+      for (const sid of [...this.#configs.keys()]) {
+        await this.#enableOrSkip(sid);
       }
     }
   }
-  private async enableOrSkip(id: string): Promise<void> {
+
+  async #enableOrSkip(id: string): Promise<void> {
     try {
-      await this.enable(id);
+      await this.#enable(id);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.#startFailures.set(id, message);
       this.#logger.warn(`MCP server ${id} failed to start`, message);
     }
   }
+
   lastStartFailures(): Record<string, string> {
     return Object.fromEntries(this.#startFailures);
   }
@@ -148,71 +266,23 @@ export class McpRegistry implements McpRegistryPort {
     }
     return out;
   }
-  async closeAll(): Promise<void> {
+  closeAll(): Promise<void> {
+    return this.#serialize(() => this.#closeAll());
+  }
+
+  async #closeAll(): Promise<void> {
     const ids = [...this.#enabled.keys()];
     for (const id of ids) {
-      await this.disable(id);
+      await this.#disable(id);
     }
-  }
-}
-function toServerConfig(id: string, entry: StdioEntry | UrlEntry): McpServerConfig {
-  if ('command' in entry) {
-    return {
-      serverId: id,
-      toolPrefix: entry.toolPrefix,
-      transport: {
-        type: 'stdio',
-        command: entry.command,
-        args: entry.args,
-        env: entry.env,
-        cwd: entry.cwd,
-      },
-    };
-  }
-  return {
-    serverId: id,
-    toolPrefix: entry.toolPrefix,
-    transport: {
-      type: (entry.type ?? 'http') as 'sse' | 'http',
-      url: entry.url,
-      headers: entry.headers,
-    },
-  };
-}
-function assertNoCollisions(
-  enabled: Map<string, EnabledEntry>,
-  serverId: string,
-  tools: ToolDefinition[],
-): void {
-  const claimed = new Map<string, string>();
-  for (const entry of enabled.values()) {
-    for (const item of entry.tools) {
-      claimed.set(item.name, entry.config.serverId);
-    }
-  }
-  for (const item of tools) {
-    const owner = claimed.get(item.name);
-    if (owner !== undefined) {
-      throw new Error(`MCP tool name collision: ${item.name} (servers ${owner} and ${serverId})`);
-    }
-  }
-}
-function appendResourceTools(
-  tools: ToolDefinition[],
-  params: {
-    serverId: string;
-    prefix: string;
-    conn: McpConnection;
-  },
-): void {
-  const claimed = new Set(tools.map((item) => item.name));
-  try {
-    for (const item of createMcpResourceTools(params)) {
-      if (claimed.has(item.name)) {
-        continue;
+    const leftovers = [...this.#pool.values()];
+    this.#pool.clear();
+    for (const entry of leftovers) {
+      if (entry.connection !== null) {
+        const connection = entry.connection;
+        entry.connection = null;
+        await connection.close().catch(() => undefined);
       }
-      claimed.add(item.name);
-      tools.push(item);
     }
-  } catch {}
+  }
 }

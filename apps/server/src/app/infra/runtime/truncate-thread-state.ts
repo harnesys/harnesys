@@ -10,6 +10,16 @@ import { abandonedContextOf, abandonedToolResult } from 'harnesys';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import type { ThreadSessionRef } from './wait-ticker.ts';
 
+export function threadHistoryDepsOf(
+  lifecycle: RunLifecycleStore,
+  events: RunEventStore,
+  sessions: Map<string, ThreadSessionRef>,
+  sessionFor: (threadId: string, agentId: string) => Promise<SessionHandle>,
+  abortRun: (runId: string) => void,
+): ThreadHistoryDeps {
+  return { sessions, lifecycle, events, sessionFor, abortRun };
+}
+
 export interface ThreadHistoryDeps {
   sessions: Map<string, ThreadSessionRef>;
   lifecycle: RunLifecycleStore;

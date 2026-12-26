@@ -4,78 +4,52 @@ import type { OrgRuntime } from './org-runtime.types.ts';
 
 export interface OrgRuntimeEntry {
   promise: Promise<OrgRuntime>;
-  revision: number;
-  draining: Promise<void> | null;
+  runtime?: OrgRuntime;
+  closing: Promise<void> | null;
 }
 
 export type OrgRuntimeCache = Map<string, OrgRuntimeEntry>;
 
-export type OrgRuntimeUse =
-  | { kind: 'ready'; runtime: Promise<OrgRuntime> }
-  | { kind: 'draining'; done: Promise<void> };
-
 /** Idle grace before teardown force-closes the runtime. */
 export const RUNTIME_TEARDOWN_GRACE_MS = 30_000;
 
-/**
- * Resolves how an org runtime may be used at the requested pack revision.
- * A stale or draining entry is closed when idle; callers wait for that drain
- * instead of opening a second runtime alongside the one that is finishing.
- */
-export function runtimeUseOf(
+/** Returns the cached runtime promise for an org, including one that is opening. */
+export function cachedRuntimeOf(
   cache: OrgRuntimeCache,
   orgId: string,
-  revision: number,
-): OrgRuntimeUse | undefined {
+): Promise<OrgRuntime> | undefined {
   const entry = cache.get(orgId);
-  if (entry === undefined) {
-    return undefined;
-  }
-  if (entry.revision === revision) {
-    return entry.draining === null
-      ? { kind: 'ready', runtime: entry.promise }
-      : { kind: 'draining', done: entry.draining };
-  }
-  return { kind: 'draining', done: drainRuntime(cache, orgId, entry) };
+  return entry === undefined || entry.closing !== null ? undefined : entry.promise;
+}
+
+/** Returns a runtime that has finished opening, without waiting for an in-flight open. */
+export function readyRuntimeOf(cache: OrgRuntimeCache, orgId: string): OrgRuntime | undefined {
+  const entry = cache.get(orgId);
+  return entry === undefined || entry.closing !== null ? undefined : entry.runtime;
 }
 
 export function storeRuntime(
   cache: OrgRuntimeCache,
   orgId: string,
   promise: Promise<OrgRuntime>,
-  revision: number,
 ): void {
-  const entry: OrgRuntimeEntry = { promise, revision, draining: null };
+  const entry: OrgRuntimeEntry = { promise, closing: null };
   cache.set(orgId, entry);
-  promise.catch(() => {
-    if (cache.get(orgId) === entry) {
-      cache.delete(orgId);
-    }
-  });
+  promise.then(
+    (runtime) => {
+      if (cache.get(orgId) === entry) {
+        entry.runtime = runtime;
+      }
+    },
+    () => {
+      if (cache.get(orgId) === entry) {
+        cache.delete(orgId);
+      }
+    },
+  );
 }
 
-/**
- * Moves the active entry into draining and returns immediately. The runtime
- * stays open until its active runs finish; it is never force-closed, so an
- * invalidation cannot interrupt a run. New lookups wait for that drain.
- */
-export function releaseRuntime(
-  cache: OrgRuntimeCache,
-  orgId: string,
-  options?: { onDrained?: () => void },
-): Promise<void> {
-  const entry = cache.get(orgId);
-  if (entry !== undefined) {
-    const draining = drainRuntime(cache, orgId, entry);
-    if (options?.onDrained !== undefined) {
-      const onDrained = options.onDrained;
-      void draining.then(onDrained, onDrained);
-    }
-  }
-  return Promise.resolve();
-}
-
-/** Read-only view of the current runtime, including one that is draining. */
+/** Read-only view of the current runtime. */
 export async function snapshotRuntime(
   cache: OrgRuntimeCache,
   orgId: string,
@@ -89,8 +63,7 @@ export async function snapshotRuntime(
 
 /**
  * Teardown contract: wait for runs to go idle for at most the grace period,
- * then force-close. If the entry is already draining, its drain is awaited
- * with the same grace before forcing; dispose stays idempotent either way.
+ * then force-close. Dispose stays idempotent either way.
  */
 export async function closeRuntime(
   cache: OrgRuntimeCache,
@@ -101,13 +74,30 @@ export async function closeRuntime(
   if (entry === undefined) {
     return;
   }
-  cache.delete(orgId);
-  const runtime = await entry.promise.catch(() => undefined);
-  if (runtime === undefined) {
-    return;
+  entry.closing ??= closeEntry(cache, orgId, entry, graceMs);
+  await entry.closing;
+}
+
+async function closeEntry(
+  cache: OrgRuntimeCache,
+  orgId: string,
+  entry: OrgRuntimeEntry,
+  graceMs: number,
+): Promise<void> {
+  try {
+    const runtime = await entry.promise.catch(() => undefined);
+    if (runtime === undefined) {
+      return;
+    }
+    const idle = Promise.resolve()
+      .then(() => runtime.closeWhenIdle())
+      .catch(() => {});
+    await settleWithinGrace(idle, runtime, graceMs);
+  } finally {
+    if (cache.get(orgId) === entry) {
+      cache.delete(orgId);
+    }
   }
-  const drain = entry.draining ?? drainRuntime(cache, orgId, entry);
-  await settleWithinGrace(drain, runtime, graceMs);
 }
 
 export async function drainRuntimes(
@@ -117,31 +107,21 @@ export async function drainRuntimes(
   await Promise.all([...cache.keys()].map((orgId) => closeRuntime(cache, orgId, graceMs)));
 }
 
-export function registerRuntimeTeardown(layout: HostFsLayoutPort, cache: OrgRuntimeCache): void {
-  registerOrgTeardownHook(layout, { drain: (orgId) => closeRuntime(cache, orgId) });
-}
-
-function drainRuntime(
+export function registerRuntimeTeardown(
+  layout: HostFsLayoutPort,
   cache: OrgRuntimeCache,
-  orgId: string,
-  entry: OrgRuntimeEntry,
-): Promise<void> {
-  if (entry.draining !== null) {
-    return entry.draining;
-  }
-  entry.draining = entry.promise
-    .then((runtime) => runtime.closeWhenIdle())
-    .catch(() => {})
-    .finally(() => {
-      if (cache.get(orgId) === entry) {
-        cache.delete(orgId);
-      }
-    });
-  return entry.draining;
+  onOrgClosed?: (orgId: string) => Promise<void> | void,
+): void {
+  registerOrgTeardownHook(layout, {
+    drain: async (orgId) => {
+      await closeRuntime(cache, orgId);
+      await onOrgClosed?.(orgId);
+    },
+  });
 }
 
 async function settleWithinGrace(
-  drain: Promise<void>,
+  closing: Promise<void>,
   runtime: OrgRuntime,
   graceMs: number,
 ): Promise<void> {
@@ -149,7 +129,7 @@ async function settleWithinGrace(
   const timeout = new Promise<boolean>((resolve) => {
     timer = setTimeout(() => resolve(true), graceMs);
   });
-  const timedOut = await Promise.race([drain.then(() => false), timeout]);
+  const timedOut = await Promise.race([closing.then(() => false), timeout]);
   if (timer !== undefined) {
     clearTimeout(timer);
   }

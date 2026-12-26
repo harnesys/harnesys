@@ -1,12 +1,10 @@
 import type { Logger } from '@harnesys/brix';
 import type { RunClaimer, RunEngine, RuntimeHandle } from 'harnesys';
-import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 import type { TargetCache } from './prepare-org-target.ts';
 import type { ThreadSessionRef } from './wait-ticker.ts';
 
 export interface OrgRuntimeCloserDeps {
   runtime: RuntimeHandle;
-  plugin: OrgPluginWiring;
   engine: RunEngine;
   claimerOf: () => RunClaimer | undefined;
   threadSessions: Map<string, ThreadSessionRef>;
@@ -33,7 +31,7 @@ export function createOrgRuntimeCloser(deps: OrgRuntimeCloserDeps): OrgRuntimeCl
     disposal ??= (async () => {
       try {
         await deps.drainRunEvents?.();
-        await Promise.allSettled([deps.runtime.close(), deps.plugin.close()]);
+        await Promise.allSettled([deps.runtime.close()]);
       } finally {
         deps.threadSessions.clear();
         deps.targetCache.clear();

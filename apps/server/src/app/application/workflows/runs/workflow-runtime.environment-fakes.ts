@@ -211,8 +211,4 @@ export class FakeLocalExecutor extends LocalExecutorPort {
   override async listMcpServers(): Promise<never> {
     throw new Error(NOT_SUPPORTED);
   }
-
-  override async invalidateRuntime(): Promise<never> {
-    throw new Error(NOT_SUPPORTED);
-  }
 }

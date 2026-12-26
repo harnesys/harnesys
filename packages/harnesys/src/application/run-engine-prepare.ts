@@ -198,6 +198,10 @@ export async function prepareExecuteGraphOpts(
     skills: opts.skills ?? deps.skills,
     packOutputs,
     universe: opts.universe,
+    ...(opts.liveCapabilities !== undefined ? { liveCapabilities: opts.liveCapabilities } : {}),
+    ...(opts.liveCapabilityRevision !== undefined
+      ? { liveCapabilityRevision: opts.liveCapabilityRevision }
+      : {}),
     env: runEnv,
     process: opts.process,
     fileAccess: opts.fileAccess,

@@ -37,6 +37,17 @@ export interface PluginRuntimeBundle {
   lspServers: PluginLspEntry[];
 }
 
+export interface PluginRuntimeVersions {
+  plugins: number;
+  skills: number;
+  mcp?: number;
+}
+
+export interface PluginRuntimeSnapshot {
+  versions: PluginRuntimeVersions;
+  bundle: PluginRuntimeBundle;
+}
+
 export function bundleHasPlugins(bundle: PluginRuntimeBundle): boolean {
   return bundle.entries.length > 0;
 }
@@ -51,5 +62,23 @@ export function pluginRosterEntries(agents: PluginAgentEntry[]): AgentRosterEntr
 
 export abstract class PluginRuntimePort {
   abstract bundle(orgId: string): Promise<PluginRuntimeBundle>;
+  /** Plugin, MCP, LSP or skill configuration changed: bump the plugin version. */
   abstract invalidate(orgId: string): void;
+  /** Only org/skill tier skill files changed: bump the skills version and reuse plugin wiring. */
+  invalidateSkills(orgId: string): void {
+    this.invalidate(orgId);
+  }
+  /** Force MCP servers to reconnect with their current config. */
+  restartMcp(orgId: string): void {
+    this.invalidate(orgId);
+  }
+  /** Drop per-org caches on org teardown. */
+  clearOrg(_orgId: string): void {}
+  versions(_orgId: string): PluginRuntimeVersions {
+    return { plugins: 0, skills: 0 };
+  }
+  async snapshot(orgId: string): Promise<PluginRuntimeSnapshot> {
+    const versions = this.versions(orgId);
+    return { versions, bundle: await this.bundle(orgId) };
+  }
 }

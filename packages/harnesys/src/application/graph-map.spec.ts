@@ -108,6 +108,12 @@ describe('map worker run wiring', () => {
       agents: { resolve: () => undefined },
     };
     const gate = { quota: {}, concurrency: {} } as never;
+    const liveCapabilities = {
+      initialRevision: 4,
+      current: async () => ({ revision: 4, baseRegistry: new Map(), packRegistrations: [] }),
+    };
+    const universe = { registrations: [], baseRegistry: new Map(), roster: [] } as never;
+    const skills = {} as never;
     const slots = { input: null, state: { items: ['one'] }, output: null, resume: null };
     const prepared = prepareMap(NODE, parent, slots, 'map-node');
     let captured: GraphOpts | undefined;
@@ -118,7 +124,14 @@ describe('map worker run wiring', () => {
     const emissions: MapEmission[] = [];
     for await (const emission of executeMap(
       prepared,
-      { ...parent, modelGate: gate },
+      {
+        ...parent,
+        modelGate: gate,
+        liveCapabilities,
+        liveCapabilityRevision: 4,
+        universe,
+        skills,
+      },
       slots.state,
       childRunner,
     )) {
@@ -128,6 +141,11 @@ describe('map worker run wiring', () => {
     expect(workerId).toBeString();
     expect(captured?.runId).toBe(workerId);
     expect(captured?.modelGate).toBe(gate);
+    expect(captured?.liveCapabilities).toBeUndefined();
+    expect(captured?.liveCapabilityRevision).toBeUndefined();
+    expect(captured?.universe).toBe(universe);
+    expect(captured?.skills).toBeUndefined();
+    expect(captured?.toolRegistry.size).toBe(0);
     const snapshot = await captured?.state.load();
     expect(snapshot?.runId).toBe(workerId);
   });

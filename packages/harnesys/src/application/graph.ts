@@ -42,6 +42,7 @@ import type { RuntimeState } from '../ports/runtime-state.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { RunToolControl, ToolDefinition } from '../ports/tools.ts';
 import { toolSideEffectFor } from '../ports/tools.ts';
+import { bindCapabilitySetTools, capabilityNoteProviders } from './agent-identity.ts';
 import {
   type BudgetLeft,
   type BudgetOver,
@@ -57,6 +58,7 @@ import {
   extendState,
 } from './budget.ts';
 import type { CapabilitySet, CapabilityUniverse } from './capability-set.ts';
+import { projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
 import {
   type CompactionOutcome,
   type CompactionRequestChannel,
@@ -133,6 +135,7 @@ import {
   hookStopEffect,
   resolveHookCtx,
 } from './hooks/emit-hook.ts';
+import type { LiveCapabilitySource } from './live-capabilities.ts';
 import { isContextOverflowError, type LlmResult, runLlmGenerate } from './llm.ts';
 import {
   budgetNote,
@@ -557,6 +560,8 @@ export interface GraphOpts {
   packOutputs?: PackRunMap;
   capabilitySet?: CapabilitySet;
   universe?: CapabilityUniverse;
+  liveCapabilities?: LiveCapabilitySource;
+  liveCapabilityRevision?: number;
   skills?: SkillRegistry;
   env?: Record<string, string>;
   hooks?: HookEmitCtx;
@@ -786,6 +791,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   let capabilitySet = opts.capabilitySet;
   let capabilityNotes: LlmNoteProvider[] = opts.capabilityNotes ?? [];
   let caps = selectPackOutputs(agent, opts.packOutputs ?? new Map());
+  let universe = opts.universe;
+  let skills = opts.skills;
+  let liveRevision: number | undefined = opts.liveCapabilityRevision;
+  let liveVersions: Record<string, string | number> | undefined;
   printPackDiagnostics(caps.diagnostics, opts.logger);
   const loaded = await opts.state.load();
   const runId = loaded?.runId ?? opts.runId ?? crypto.randomUUID();
@@ -988,14 +997,16 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     return out;
   }
   async function* emitContextEvents(): AsyncGenerator<Event> {
-    const skillsPolicy = opts.universe?.skillsPolicy;
-    const skillsEnabled = opts.universe?.skillsEnabled !== false;
+    const skillsPolicy = universe?.skillsPolicy;
+    const skillsEnabled = universe?.skillsEnabled !== false;
     const openAccess = skillsPolicy === 'open';
-    const packOutputs = [...(opts.packOutputs?.values() ?? [])];
+    const packOutputs = [
+      ...(capabilitySet?.packOutputs?.values() ?? opts.packOutputs?.values() ?? []),
+    ];
     const registry =
-      opts.skills === undefined
+      skills === undefined
         ? undefined
-        : effectiveSkillRegistry(agent, opts.skills, packOutputs, { openAccess });
+        : effectiveSkillRegistry(agent, skills, packOutputs, { openAccess });
     const contextNotes = await collectContextNotes(noteContextOf(cur));
     const snapshots = await buildContextSnapshots({
       agent,
@@ -1144,8 +1155,44 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   function budgetLeftForPrompt(): BudgetLeft | undefined {
     return budgetLeft(budgetState(), Date.now());
   }
+  async function refreshLiveCapabilities(): Promise<void> {
+    const source = opts.liveCapabilities;
+    if (source === undefined || opts.mapContext !== undefined) {
+      return;
+    }
+    const live = await source.current();
+    if (liveRevision !== undefined && live.revision === liveRevision) {
+      if (liveVersions === undefined && live.versions !== undefined) {
+        liveVersions = live.versions;
+      }
+      return;
+    }
+    liveRevision = live.revision;
+    liveVersions = live.versions;
+    if (live.skills !== undefined) {
+      skills = live.skills;
+    }
+    const base = universe;
+    if (base === undefined) {
+      return;
+    }
+    universe = {
+      ...base,
+      baseRegistry: live.baseRegistry,
+      registrations: live.packRegistrations,
+      ...(live.skills !== undefined ? { fsSkills: live.skills } : {}),
+      ...(live.skillsPolicy !== undefined ? { skillsPolicy: live.skillsPolicy } : {}),
+      ...(live.skillsEnabled !== undefined ? { skillsEnabled: live.skillsEnabled } : {}),
+    };
+    capabilitySet = resolveCapabilitySet(agent, universe);
+    toolRegistry = projectToolRegistry(capabilitySet.registry);
+    bindCapabilitySetTools(agent, capabilitySet, toolRegistry, skills);
+    capabilityNotes = capabilityNoteProviders(capabilitySet);
+    caps = selectPackOutputs(agent, capabilitySet.packOutputs);
+  }
   while (true) {
     entryResumeActive = false;
+    await refreshLiveCapabilities();
     if (opts.signal?.aborted) {
       for (const ev of await repairBeforeExit()) {
         yield ev;
@@ -1845,11 +1892,11 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 notes,
                 notesErrors,
                 packOutputs: caps.enabled,
-                skills: opts.skills,
-                ...(opts.universe?.skillsPolicy !== undefined
-                  ? { skillsPolicy: opts.universe.skillsPolicy }
+                skills,
+                ...(universe?.skillsPolicy !== undefined
+                  ? { skillsPolicy: universe.skillsPolicy }
                   : {}),
-                skillsEnabled: opts.universe?.skillsEnabled !== false,
+                skillsEnabled: universe?.skillsEnabled !== false,
                 paths: opts.paths,
                 permissions: opts.permissions,
                 hooks,
@@ -2136,6 +2183,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           permissions: opts.permissions,
           paths: opts.paths,
           ...(capabilitySet !== undefined ? { boundaries: capabilitySet.boundaries } : {}),
+          ...(opts.liveCapabilities !== undefined ? { liveCapabilities: true } : {}),
           pollGuard,
           signal: opts.signal ?? new AbortController().signal,
           runId,
@@ -2263,6 +2311,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           toolCallId: r.id,
           name: r.name,
           output: outputStr,
+          ...(toolDef?.source === undefined ? {} : { capabilitySource: toolDef.source }),
+          ...(liveRevision === undefined ? {} : { capabilityRevision: liveRevision }),
+          ...(liveVersions === undefined ? {} : { capabilityVersions: liveVersions }),
         };
         const sideEffect =
           toolDef === undefined
@@ -2633,6 +2684,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           input,
           toolRegistry,
           capabilitySet,
+          universe,
+          skills,
           agents: spawnAgents,
         };
         prepared = prepareSpawn(node as SpawnNodeSpec, spawnOpts, slots, attempted);
@@ -2726,7 +2779,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             : await opts.agents.refresh();
         prepared = prepareHandoff(
           node as HandoffNodeSpec,
-          { ...opts, agent, plan, input, toolRegistry, agents: handoffAgents },
+          { ...opts, agent, plan, input, toolRegistry, agents: handoffAgents, universe, skills },
           slots,
         );
       } catch (err) {
@@ -2756,6 +2809,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       input = prepared.input;
       toolRegistry = prepared.toolRegistry;
       capabilitySet = prepared.capabilitySet;
+      universe = prepared.universe;
       capabilityNotes = prepared.capabilityNotes;
       inputRecorded = false;
       caps = selectPackOutputs(agent, prepared.packOutputs);
@@ -2806,7 +2860,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       try {
         const prepared = prepareMap(
           node as MapNodeSpec,
-          { ...opts, agent, plan, input, toolRegistry },
+          { ...opts, agent, plan, input, toolRegistry, universe, skills },
           slots,
           cur,
         );
@@ -2817,7 +2871,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         });
         const mapIter = executeMap(
           prepared,
-          { ...opts, agent, plan, input, toolRegistry, capabilitySet, hooks },
+          { ...opts, agent, plan, input, toolRegistry, capabilitySet, universe, skills, hooks },
           st,
           startGraph,
         );

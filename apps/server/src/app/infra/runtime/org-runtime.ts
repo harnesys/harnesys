@@ -10,12 +10,10 @@ import {
   type RuntimeHandle,
   type SessionHandle,
 } from 'harnesys';
-import { enqueueThreadMessage } from '../org-sqlite/thread-message-queue.store.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { createDelegatedApprovalHub, delegatedResolveHook } from './delegated-approval-hub.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
-import { wireOrgPlugins } from './org-plugin-wiring.ts';
 import { createOrgRunStores, openRunStoreSession } from './org-run-stores.ts';
 import type { OrgRuntime, OrgRuntimeDeps, OrgStoreScope } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
@@ -25,6 +23,7 @@ import { createOrgCompactGuard } from './org-runtime-compact-guard.ts';
 import { compactRequestDepsOf, requestThreadCompact } from './org-runtime-compact-request.ts';
 import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
 import { createOrgRuntimeModelsPort } from './org-runtime-models.ts';
+import { recoverOrgRuntimeOnOpen } from './org-runtime-open-recovery.ts';
 import { createOrgEventPublisher } from './org-runtime-publish.ts';
 import { createSteeringChannel, drainThreadQueueSoon, wireOrgQueue } from './org-runtime-queue.ts';
 import { createOrgRunControl, emitSpawnFailure } from './org-runtime-run-control.ts';
@@ -37,13 +36,12 @@ import { orgPackInputs, wireOrgPacks } from './packs/wire-org-packs.ts';
 import { PendingCheckpointSink } from './pending-checkpoint.sink.ts';
 import { pendingThreadReportsOf } from './pending-thread-reports.ts';
 import { scopeOf, type TargetCache } from './prepare-org-target.ts';
-import { recoverIssueExecutionsIfPresent } from './recover-issue-executions.ts';
-import { recoverOrphanedRuns } from './recover-orphaned-runs.ts';
-import { recoverStaleWorktrees } from './recover-stale-worktrees.ts';
 import { RuntimeStateStore } from './runtime-state.adapter.ts';
+import { createThreadCacheActivity, isRunTerminalEvent } from './thread-cache-eviction.ts';
 import { threadWorkStateFor } from './thread-work-state.ts';
 import {
   removeThreadHistoryEvent,
+  threadHistoryDepsOf,
   truncateThreadHistory,
   undoThreadCompaction,
 } from './truncate-thread-state.ts';
@@ -66,36 +64,16 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
       ...(deps.logger === undefined ? {} : { logger: deps.logger }),
     }),
   });
-  const stores = createOrgRunStores(deps, session, { targetCache }, (threadId, runId, events) =>
-    eventBus.publish(threadId, runId, events),
-  );
+  let scheduleEviction: (threadId: string) => void = () => {};
+  const stores = createOrgRunStores(deps, session, { targetCache }, (threadId, runId, events) => {
+    eventBus.publish(threadId, runId, events);
+    if (events.some(isRunTerminalEvent)) {
+      scheduleEviction(threadId);
+    }
+  });
   const { runEvents, runLifecycle, checkpoints, reconcileApprovals, shouldReap } = stores;
   const checkpointSink = new PendingCheckpointSink(checkpoints);
-  await recoverOrphanedRuns({
-    session,
-    orgId: deps.orgId,
-    lifecycle: runLifecycle,
-    enqueueReport: async (input) => {
-      await enqueueThreadMessage(deps.transactions, deps.persistence, deps.orgId, input);
-    },
-    logger: deps.logger,
-  });
-  await recoverIssueExecutionsIfPresent({
-    orgId: deps.orgId,
-    executions: deps.issueExecutions,
-    lifecycle: runLifecycle,
-    journal: deps.journal,
-    ...(deps.issueEvents === undefined ? {} : { events: deps.issueEvents }),
-  });
-  if (deps.worktrees && deps.sourceDriver && deps.worktreeEvents) {
-    await recoverStaleWorktrees({
-      orgId: deps.orgId,
-      worktrees: deps.worktrees,
-      worktreeEvents: deps.worktreeEvents,
-      driver: deps.sourceDriver,
-      machineConfig: deps.machineConfig,
-    }).catch(() => {});
-  }
+  await recoverOrgRuntimeOnOpen(deps, session, runLifecycle);
   reconcileWorkspaces(deps);
   const feed = createRunEventFeed({
     events: runEvents,
@@ -109,12 +87,13 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const sessionRequestedModes = new Map<string, string | undefined>();
   const engineSnapshot =
     deps.browserEngines !== undefined ? await deps.browserEngines.snapshot() : undefined;
-  const plugin = await wireOrgPlugins(deps.plugins, deps.orgId);
-  const { registrations: packRegistrations } = wireOrgPacks({
+  const initialCapabilities = await deps.capabilities.current(deps.orgId);
+  const hostPacks = wireOrgPacks({
     ...orgPackInputs(deps, engineSnapshot, runEvents, pendingReports),
-    baseRegistry: () => plugin.makeRegistry(),
+    baseRegistry: () => deps.capabilities.baseRegistrySnapshot(deps.orgId),
   });
-  const agentsResolve = await createAgentsResolve(deps, plugin);
+  deps.capabilities.attachHostPacks(deps.orgId, hostPacks.hostRegistrations);
+  const agentsResolve = await createAgentsResolve(deps, initialCapabilities.plugin);
   const storeScope: OrgStoreScope = {
     transactions: deps.transactions,
     persistence: deps.persistence,
@@ -134,11 +113,9 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     },
     live: (threadId, runId, events) => feed.publish(threadId, runId, events),
     models: modelsPort,
-    toolRegistry: plugin.makeRegistry(),
-    skills: plugin.skills,
+    toolRegistry: new Map(),
     toolMessages: 'ordered',
     agents: agentsResolve,
-    packRegistrations,
     ...(modelGate ? { modelGate } : {}),
     logger: CONSOLE_LOGGER,
     backgroundReport: createTrackedBackgroundReportFn({
@@ -150,6 +127,19 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
       logger: deps.logger,
     }),
   });
+  const threadActivity = createThreadCacheActivity({
+    orgId: deps.orgId,
+    threadSessions,
+    targetCache,
+    sessionRequested,
+    sessionRequestedModes,
+    lifecycle: runLifecycle,
+    engine,
+    pendingReports,
+    terminalSessions: deps.terminalSessions,
+    persistence: deps.persistence,
+  });
+  scheduleEviction = (threadId) => threadActivity.evictor.schedule(threadId);
 
   const agentRunControl = createOrgRunControl(engine, runEvents, storeScope);
   const threadWorkState = threadWorkStateFor(deps, runLifecycle, engine, pendingReports);
@@ -164,9 +154,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   });
   const resolveRunTarget = createRunTargetResolver({
     deps,
-    plugin,
     agentsResolve,
-    packRegistrations,
     requestedModes: sessionRequestedModes,
     targetCache,
     sessionRequested,
@@ -212,9 +200,12 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
         return resolveRunTarget(threadId, state, runId === undefined ? {} : { runId });
       },
     },
-    onComplete: (record) =>
-      drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), record.threadId),
+    onComplete: (record) => {
+      threadActivity.evictor.schedule(record.threadId);
+      drainThreadQueueSoon(drainMessageQueue, () => claimer?.kick(), record.threadId);
+    },
     onSweep: () => {
+      threadActivity.evictor.sweep();
       void reconcileApprovals();
       void resumeSweep?.sweep();
       void sweepAgentChangeParks?.();
@@ -231,7 +222,6 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     feed,
     claimer,
     instanceId,
-    packs: packRegistrations,
     targets: {
       resolve: async (threadId, runId) => {
         const state = await branchSeed.seededRunState(threadId, runId ?? null);
@@ -242,13 +232,9 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   });
 
   sessionFor = createRuntimeSessionFor(deps, runtime, branchSeed, targetCache, threadSessions);
-  const historyDeps = () => ({
-    lifecycle: runLifecycle,
-    events: runEvents,
-    sessions: threadSessions,
-    sessionFor,
-    abortRun: (runId: string, reason?: string) => engine.abort(runId, reason),
-  });
+  const abortRun = (runId: string) => engine.abort(runId);
+  const historyDeps = () =>
+    threadHistoryDepsOf(runLifecycle, runEvents, threadSessions, sessionFor, abortRun);
 
   resumeSweep =
     deps.approvals && deps.claims && deps.commands
@@ -284,6 +270,8 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     storeScope,
     runControl,
     preemptTimerWait: (record) => waitTicker.preemptSleep(record),
+    onDrainStart: threadActivity.markBusy,
+    onDrainEnd: threadActivity.unmarkBusy,
   });
   const { drainMessageQueue, queueOps } = queueWiring;
   sweepAgentChangeParks = queueWiring.agentChangeParkSweep?.sweep;
@@ -299,7 +287,6 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   });
   const closer = createOrgRuntimeCloser({
     runtime,
-    plugin,
     engine,
     claimerOf: () => claimer,
     threadSessions,
@@ -315,7 +302,8 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     events: runEvents,
     feed,
     sessionFor,
-    send: (input) => sendThreadMessage(runControl, input),
+    send: (input) =>
+      threadActivity.withBusy(input.threadId, () => sendThreadMessage(runControl, input)),
     ...queueOps,
     compact: (threadId, signal, onRun) => compactGuard.compact(threadId, signal, onRun),
     undoThreadCompact: (threadId) => compactGuard.undoThreadCompact(threadId),
@@ -328,6 +316,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
         reason,
       ),
     retry: (runId) => retryThreadRun(runControl, runId),
+    kick: () => claimer?.kick(),
     stream: (runId, fromSeq = 0) => feed.subscribe(runId, fromSeq),
     async truncateThread(threadId, threadSeq) {
       return truncateThreadHistory(historyDeps(), threadId, threadSeq);
@@ -341,9 +330,16 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     },
     tickWaitTimers: () => waitTicker.tick(),
     wakeRuns: waitTicker.wake,
-    listMcpServers: () => plugin.listMcp(),
-    reloadMcp: (serverId, entry) => plugin.applyMcp(serverId, entry),
-    invokeTool: createOrgToolInvoker({ deps, plugin, packRegistrations }),
+    listMcpServers: () => deps.capabilities.listMcp(deps.orgId),
+    reloadMcp: (serverId, entry) => deps.capabilities.applyMcp(deps.orgId, serverId, entry),
+    invokeTool: async (request) => {
+      const state = await deps.capabilities.current(deps.orgId);
+      return createOrgToolInvoker({
+        deps,
+        plugin: state.plugin,
+        packRegistrations: state.packRegistrations,
+      })(request);
+    },
     delegatedApprovals,
     ...closer,
   };

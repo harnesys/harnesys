@@ -134,8 +134,14 @@ export async function runSingleToolCall(
   const def = ctx.toolRegistry.get(call.name);
   if (!def) {
     const content = unavailableToolText(call.name, ctx.boundaries, ctx.toolRegistry);
+    const wasLoaded = ctx.liveCapabilities === true || loadedToolsOf(ctx.state).includes(call.name);
     return {
-      result: { id: call.id, name: call.name, result: content, isError: true },
+      result: {
+        id: call.id,
+        name: call.name,
+        result: wasLoaded ? { code: 'tool_unavailable', message: content } : content,
+        isError: true,
+      },
       message: message(content),
     };
   }

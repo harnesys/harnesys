@@ -56,4 +56,53 @@ describe('McpRegistry start failures', () => {
     expect(connects).toBe(0);
     expect(registry.lastStartFailures()).toEqual({});
   });
+
+  test('serializes concurrent apply, enable, reload, and closeAll without double connects or leaks', async () => {
+    let connects = 0;
+    let closes = 0;
+    let gate: Promise<void> | undefined;
+    let releaseGate: (() => void) | undefined;
+    const connector: McpConnector = {
+      async connect() {
+        connects += 1;
+        if (gate !== undefined) {
+          await gate;
+        }
+        const conn = liveConnection('a');
+        return {
+          ...conn,
+          listTools: async () => [],
+          listResources: async () => ({ resources: [] }),
+          readResource: async () => ({ contents: [] }),
+          close: async () => {
+            closes += 1;
+          },
+        };
+      },
+    };
+    const registry = new McpRegistry(connector, NOOP_LOGGER);
+    await Promise.all([
+      registry.applyServer('a', { command: 'one' }),
+      registry.applyServer('a', { command: 'one' }),
+    ]);
+    expect(connects).toBe(1);
+    await Promise.all([
+      registry.applyServer('a', { command: 'two' }),
+      registry.applyServer('a', { command: 'two' }),
+    ]);
+    expect(connects).toBe(2);
+    expect(closes).toBe(1);
+
+    gate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    const applying = registry.applyServer('a', { command: 'three' });
+    const closing = registry.closeAll();
+    releaseGate?.();
+    gate = undefined;
+    await Promise.all([applying, closing]);
+    expect(await registry.list()).toEqual([]);
+    expect(connects).toBe(3);
+    expect(closes).toBe(3);
+  });
 });

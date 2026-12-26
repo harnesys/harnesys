@@ -28,6 +28,7 @@ import type { BackgroundReportInput, BackgroundSpawnHandle, ChildRunner } from '
 import type { SteerMessage } from './graph-steer.ts';
 import type { HookRunReport } from './hooks/bus.ts';
 import type { HookEmitCtx } from './hooks/emit-hook.ts';
+import type { LiveCapabilitySource } from './live-capabilities.ts';
 import type { LlmNoteProvider } from './llm-notes.ts';
 export interface DeliverySettings {
   liveFlushMs: number;
@@ -69,6 +70,8 @@ export interface RunTargetOpts {
   packs?: PackRegistration[];
   capabilitySet?: CapabilitySet;
   universe?: CapabilityUniverse;
+  liveCapabilities?: LiveCapabilitySource;
+  liveCapabilityRevision?: number;
   skills?: SkillRegistry;
   hooks?: HookBinding[];
   hooksEmit?: HookEmitCtx;

@@ -227,9 +227,6 @@ export class StubExecutor extends LocalExecutorPort {
   listMcpServers(): Promise<McpServerInfo[]> {
     throw new Error('not used');
   }
-  invalidateRuntime(): Promise<void> {
-    return Promise.resolve();
-  }
 }
 
 class StubClaims extends EventClaimPort {

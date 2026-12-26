@@ -29,6 +29,8 @@ export { discoverModelDetails, discoverModels } from './src/adapters/models/disc
 export { createRunEventBus, type RunEventBus } from './src/adapters/run-event-bus.ts';
 export {
   type AgentIdentity,
+  bindCapabilitySetTools,
+  capabilityNoteProviders,
   type ResolveAgentIdentityCtx,
   resolveAgentIdentity,
 } from './src/application/agent-identity.ts';
@@ -130,6 +132,10 @@ export type {
 } from './src/application/hooks/shell-process.ts';
 export { runShellProcess } from './src/application/hooks/shell-process.ts';
 export { sortIssueRecords } from './src/application/issue-list-order.ts';
+export type {
+  LiveCapabilities,
+  LiveCapabilitySource,
+} from './src/application/live-capabilities.ts';
 export {
   type CompactedProjection,
   projectCompacted,

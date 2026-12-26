@@ -14,7 +14,6 @@ import {
 import { SkillsEventsPort } from '../../domain/skills/skills-events.port.ts';
 import { SkillsGitPort } from '../../domain/skills/skills-git.port.ts';
 import { SkillsWalkPort, type WalkCandidate } from '../../domain/skills/skills-walk.port.ts';
-import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { resolveSkillSelection, skillSelectionError } from './skill-selection.ts';
 
 export interface InstallRepoSkillsRequest {
@@ -34,7 +33,6 @@ export class InstallRepoSkillsUseCase {
     private readonly layout: HostFsLayoutPort,
     private readonly skills: OrgSkillsPort,
     private readonly pluginRuntime: PluginRuntimePort,
-    private readonly executor: LocalExecutorPort,
     private readonly skillsEvents: SkillsEventsPort,
     private readonly git: SkillsGitPort,
     private readonly walk: SkillsWalkPort,
@@ -95,9 +93,8 @@ export class InstallRepoSkillsUseCase {
       }
       throw new SkillConflictException('skill name conflicts', { conflicts });
     }
-    this.pluginRuntime.invalidate(request.orgId);
+    this.pluginRuntime.invalidateSkills(request.orgId);
     await this.verifyLoaded(request.orgId, installed);
-    await this.executor.invalidateRuntime(request.orgId);
     for (const name of installed) {
       this.skillsEvents.publish(request.orgId, { kind: 'changed', name });
     }

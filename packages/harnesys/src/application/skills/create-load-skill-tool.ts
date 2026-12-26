@@ -128,8 +128,6 @@ export function createLoadSkillTool(
   registry: SkillRegistry,
   options?: LoadSkillToolOptions,
 ): ToolDefinition {
-  const pinnedDocs = new Map<string, string>();
-  const pinnedFiles = new Map<string, string>();
   const logger = options?.logger ?? CONSOLE_LOGGER;
   const audit = (entry: {
     skill: string;
@@ -253,25 +251,6 @@ export function createLoadSkillTool(
           };
         }
         const version = docVersion(doc);
-        const pinned = pinnedDocs.get(id);
-        if (pinned !== undefined && pinned !== version) {
-          audit({
-            skill: id,
-            origin,
-            version,
-            ...(ctx.runId === undefined ? {} : { runId: ctx.runId }),
-            ok: false,
-            code: 'SKILL_CHANGED',
-          });
-          return {
-            error: true,
-            code: 'SKILL_CHANGED',
-            message: `skill "${id}" changed during this run; start a new turn to load the updated version`,
-          };
-        }
-        if (pinned === undefined) {
-          pinnedDocs.set(id, version);
-        }
         if (file === undefined || file === '') {
           audit({
             skill: id,
@@ -285,6 +264,7 @@ export function createLoadSkillTool(
             description: doc.description,
             ...(doc.whenToUse !== undefined ? { whenToUse: doc.whenToUse } : {}),
             origin,
+            version,
             instructions: doc.instructions,
             files: doc.files ?? [],
           };
@@ -307,27 +287,6 @@ export function createLoadSkillTool(
         }
         try {
           const skillFile = await registry.loadFile(id, file);
-          const fileHash = hashText(skillFile.content);
-          const fileKey = `${id}:${file}`;
-          const pinnedFile = pinnedFiles.get(fileKey);
-          if (pinnedFile !== undefined && pinnedFile !== fileHash) {
-            audit({
-              skill: id,
-              origin,
-              version,
-              ...(ctx.runId === undefined ? {} : { runId: ctx.runId }),
-              ok: false,
-              code: 'SKILL_CHANGED',
-            });
-            return {
-              error: true,
-              code: 'SKILL_CHANGED',
-              message: `skill file "${id}/${file}" changed during this run; start a new turn to read the updated version`,
-            };
-          }
-          if (pinnedFile === undefined) {
-            pinnedFiles.set(fileKey, fileHash);
-          }
           audit({
             skill: id,
             origin,
@@ -335,7 +294,7 @@ export function createLoadSkillTool(
             ...(ctx.runId === undefined ? {} : { runId: ctx.runId }),
             ok: true,
           });
-          return { file: skillFile.path, content: skillFile.content };
+          return { file: skillFile.path, content: skillFile.content, version };
         } catch (error) {
           return {
             error: true,

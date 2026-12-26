@@ -157,10 +157,6 @@ export class StubLocalExecutor extends LocalExecutorPort {
   listMcpServers(): never {
     throw new Error('not used');
   }
-
-  invalidateRuntime(): Promise<void> {
-    return Promise.resolve();
-  }
 }
 
 export class RecordingExecutor extends LocalExecutorPort {
@@ -254,9 +250,5 @@ export class RecordingExecutor extends LocalExecutorPort {
 
   listMcpServers(): never {
     throw new Error('not used');
-  }
-
-  invalidateRuntime(): Promise<void> {
-    return Promise.resolve();
   }
 }

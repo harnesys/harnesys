@@ -54,6 +54,8 @@ export interface ThreadQueueRuntimeDeps {
   onDelivered: (item: QueuedThreadMessage, runId: string) => void;
   canStartRun?: (threadId: string) => Promise<boolean>;
   preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
+  onDrainStart?: (threadId: string) => void;
+  onDrainEnd?: (threadId: string) => void;
   logger?: Logger;
 }
 
@@ -83,6 +85,8 @@ export async function wireOrgQueue(input: {
   storeScope: OrgStoreScope;
   runControl: OrgRunControl;
   preemptTimerWait?: (record: RunRecord) => Promise<boolean>;
+  onDrainStart?: (threadId: string) => void;
+  onDrainEnd?: (threadId: string) => void;
 }): Promise<OrgRuntimeQueueWiring> {
   const { deps } = input;
   const environmentFor = environmentForOf(deps);
@@ -95,6 +99,8 @@ export async function wireOrgQueue(input: {
       deps.triggerScripts.deliverDeferredPost(deps.orgId, item.itemId, runId),
     canStartRun: canStartRunOf(deps),
     ...(input.preemptTimerWait === undefined ? {} : { preemptTimerWait: input.preemptTimerWait }),
+    ...(input.onDrainStart === undefined ? {} : { onDrainStart: input.onDrainStart }),
+    ...(input.onDrainEnd === undefined ? {} : { onDrainEnd: input.onDrainEnd }),
     logger: deps.logger,
   });
   await sweepQueuedThreads(deps.persistence, deps.orgId, drainMessageQueue, input.runControl.kick);
@@ -137,6 +143,7 @@ export function createThreadQueueDrainer(
     if (existing) {
       return existing;
     }
+    runtime.onDrainStart?.(threadId);
     const pending = drainThreadMessageQueue(
       {
         persistence: runtime.persistence,
@@ -162,7 +169,10 @@ export function createThreadQueueDrainer(
           ),
       },
       threadId,
-    ).finally(() => inflight.delete(threadId));
+    ).finally(() => {
+      inflight.delete(threadId);
+      runtime.onDrainEnd?.(threadId);
+    });
     inflight.set(threadId, pending);
     return pending;
   };

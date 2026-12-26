@@ -176,6 +176,7 @@ export interface WireOrgPackFilter {
 
 export interface WiredOrgPacks {
   registrations: PackRegistration[];
+  hostRegistrations: PackRegistration[];
   jobs: ProcessJobRegistry;
 }
 
@@ -183,13 +184,15 @@ export { PLACED_AGENT_WRITES_UNAVAILABLE_REASON } from './org-agent-writes.ts';
 
 export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
   const jobs = deps.jobs ?? deps.terminalSessions?.jobRegistry() ?? createProcessJobRegistry();
-  const packRegistryBox: { registrations: PackRegistration[] } = { registrations: [] };
+  const hostRegistrations: PackRegistration[] = [];
+  const currentPackRegistrations = (): PackRegistration[] =>
+    mergePackRegistry(hostRegistrations, deps.packRegistry);
   const selfAdmin = selfAdminDepsOf(
     {
       ...deps,
       threadWorkspace: deps.threadWorkspace,
     },
-    packRegistryBox,
+    currentPackRegistrations,
   );
   const stubScope = (): CapabilityScope => ({
     orgId: deps.orgId,
@@ -230,7 +233,7 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     ...(deps.modes !== undefined ? { modes: deps.modes } : {}),
     ...(deps.profiles !== undefined ? { profiles: deps.profiles } : {}),
     ...(selfAdmin !== undefined ? { selfAdmin } : {}),
-    packRegistrations: () => packRegistryBox.registrations,
+    packRegistrations: currentPackRegistrations,
     ...(deps.baseRegistry !== undefined ? { baseRegistry: deps.baseRegistry } : {}),
     ...(agentPaths !== undefined ? { agentPaths } : {}),
   });
@@ -248,10 +251,10 @@ export function wireOrgPacks(deps: WireOrgPacksDeps): WiredOrgPacks {
     const registration = registrationForPack(packName, ctx) as PackRegistration | undefined;
     return registration === undefined ? [] : [registration];
   });
+  hostRegistrations.push(...registrations);
 
-  const merged = mergePackRegistry(registrations, deps.packRegistry);
-  packRegistryBox.registrations = merged;
-  return { registrations: merged, jobs };
+  const merged = mergePackRegistry(hostRegistrations, deps.packRegistry);
+  return { registrations: merged, hostRegistrations, jobs };
 }
 
 export function wireOrgPackNames(deps: WireOrgPackFilter): string[] {

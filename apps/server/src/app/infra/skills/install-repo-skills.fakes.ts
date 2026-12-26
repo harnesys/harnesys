@@ -11,13 +11,6 @@ import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import type { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 
 export class FakeExecutor extends LocalExecutorPort {
-  invalidated: string[] = [];
-
-  invalidateRuntime(orgId: string): Promise<void> {
-    this.invalidated.push(orgId);
-    return Promise.resolve();
-  }
-
   lifecycle(): Promise<never> {
     return Promise.reject(new Error('not used'));
   }
@@ -81,6 +74,8 @@ export class FakeEvents extends SkillsEventsPort {
 }
 
 export class FakePluginRuntime extends PluginRuntimePort {
+  readonly skillInvalidations: string[] = [];
+
   constructor(private readonly layout: HostFsLayoutAdapter) {
     super();
   }
@@ -96,6 +91,10 @@ export class FakePluginRuntime extends PluginRuntimePort {
   }
 
   invalidate(): void {}
+
+  override invalidateSkills(orgId: string): void {
+    this.skillInvalidations.push(orgId);
+  }
 }
 
 export function makeBundle(registry: FsSkillRegistry): PluginRuntimeBundle {

@@ -95,6 +95,7 @@ import type {
   WorkflowToolCallRequest,
 } from '../../domain/workflow/run/workflow-integration.port.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
+import type { CapabilityHosts } from './capabilities/capability-hosts.ts';
 import type { DelegatedApprovalHub } from './delegated-approval-hub.ts';
 import type { ModelCatalog } from './model-catalog.ts';
 import type { OrgIssueDeps } from './packs/org-issue.port.ts';
@@ -139,6 +140,7 @@ export interface OrgRuntime {
   ): Promise<CompactThreadResult>;
   undoThreadCompact(threadId: string): Promise<SessionEvent>;
   drainMessageQueue(threadId: string): Promise<ThreadQueueDrainResult>;
+  kick?(): void;
   cancel(runId: string, reason?: string): Promise<void>;
   retry(runId: string): Promise<{ runId: string }>;
   truncateThread(threadId: string, threadSeq: number): Promise<TruncateThreadResult>;
@@ -162,6 +164,7 @@ export interface OrgStoreScope {
 
 export interface OrgRuntimeDeps extends OrgStoreScope {
   logger: Logger;
+  capabilities: CapabilityHosts;
   layout: HostFsLayoutPort;
   machineConfig: MachineConfigPort;
   containers: WorkspaceContainerPort;

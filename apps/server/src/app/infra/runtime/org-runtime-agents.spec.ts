@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { AgentDefinition } from 'harnesys';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { ModePresetRecord } from '../../domain/mode-presets/mode-preset.ts';
@@ -124,6 +125,10 @@ function depsOf(agents: AgentRegistryPort): AgentsResolveDeps {
   return { orgId: ORG_ID, agents, catalog, modes: new EmptyModePresets() };
 }
 
+function parentDef(): AgentDefinition {
+  return { id: 'parent', prompts: {}, graph: { nodes: {}, edges: [] } };
+}
+
 describe('createAgentsResolve snapshots and refresh ordering', () => {
   test('a stale refresh cannot overwrite a newer roster', async () => {
     const registry = new ControlledAgents();
@@ -158,5 +163,33 @@ describe('createAgentsResolve snapshots and refresh ordering', () => {
     expect(after.resolve('web-scout')?.name).toBe('web-scout');
     expect((await before.refresh()).list().map((entry) => entry.id)).toContain('web-scout');
     expect((await before.refresh()).list().map((entry) => entry.id)).toContain('web-scout');
+  });
+
+  test('refresh without a plugin keeps the captured initial and latest plugin view', async () => {
+    const registry = new ControlledAgents();
+    registry.rows = [record('parent', 'Genie')];
+    const initialPlugin: AgentsResolvePlugin = {
+      view: {
+        resolvePluginAgent: () => undefined,
+        roster: (parent) =>
+          parent === undefined ? [] : [{ id: 'plugin-a', name: 'Plugin A', plugin: 'demo' }],
+      },
+    };
+    const resolve = await createAgentsResolve(depsOf(registry), initialPlugin);
+    expect(resolve.list(parentDef()).map((entry) => entry.id)).toContain('plugin-a');
+    const refreshed = await resolve.refresh();
+    expect(refreshed.list(parentDef()).map((entry) => entry.id)).toContain('plugin-a');
+
+    const nextPlugin: AgentsResolvePlugin = {
+      view: {
+        resolvePluginAgent: () => undefined,
+        roster: (parent) =>
+          parent === undefined ? [] : [{ id: 'plugin-b', name: 'Plugin B', plugin: 'demo' }],
+      },
+    };
+    await resolve.refresh(nextPlugin);
+    const after = await resolve.refresh();
+    expect(after.list(parentDef()).map((entry) => entry.id)).toContain('plugin-b');
+    expect(after.list(parentDef()).map((entry) => entry.id)).not.toContain('plugin-a');
   });
 });

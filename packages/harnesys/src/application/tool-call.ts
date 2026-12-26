@@ -71,6 +71,7 @@ export interface ToolCallContext {
   runControl?: RunToolControl;
   awaitGuard?: (wakeKey: string) => string | null | Promise<string | null>;
   boundaries?: CapabilityBoundaries;
+  liveCapabilities?: boolean;
   pollGuard?: PollGuard;
 }
 function codeError(code: string, message: string): never {

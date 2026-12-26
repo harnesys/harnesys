@@ -12,7 +12,6 @@ import {
 import { SkillsEventsPort } from '../../domain/skills/skills-events.port.ts';
 import { SkillsSeedPort } from '../../domain/skills/skills-seed.port.ts';
 import { SkillsTierCachePort } from '../../domain/skills/skills-tier-cache.port.ts';
-import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 
 const SKILL_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -41,7 +40,6 @@ export class RestoreSystemSkillUseCase {
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly pluginRuntime: PluginRuntimePort,
-    private readonly executor: LocalExecutorPort,
     private readonly skillsEvents: SkillsEventsPort,
     private readonly tierCache: SkillsTierCachePort,
     private readonly seed: SkillsSeedPort,
@@ -71,8 +69,7 @@ export class RestoreSystemSkillUseCase {
     if (request.orgId) {
       this.tierCache.invalidate();
       this.skillsEvents.publish(request.orgId, { kind: 'changed', name: request.name });
-      this.pluginRuntime.invalidate(request.orgId);
-      await this.executor.invalidateRuntime(request.orgId);
+      this.pluginRuntime.invalidateSkills(request.orgId);
     }
     const skillMd = readFileSync(bundledSkillMd, 'utf8');
     return {

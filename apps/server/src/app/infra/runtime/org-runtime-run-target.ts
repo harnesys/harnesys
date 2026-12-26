@@ -9,7 +9,6 @@ import {
   type AgentDefinition,
   createRunEventFeed,
   type InMemoryRuntimeState,
-  type PackRegistration,
   type RunEventStore,
   type RunLifecycleStore,
   resolveCapabilitySet,
@@ -18,9 +17,13 @@ import {
 import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/placement.ts';
 import { type AwaitGuard, createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
+import {
+  createCapabilityLiveBox,
+  liveCapabilitySourceOf,
+} from './capabilities/live-run-capabilities.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
 import { createDelegatedAccessResolver } from './delegated-run-access.ts';
-import { createDirectoryTeamCardNote } from './directory-team-card.ts';
+import { directoryNotes } from './directory-notes.ts';
 import { groupMembersOf } from './group-members.ts';
 import { describeRunContainer } from './host-facts.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
@@ -39,15 +42,18 @@ import { type SteeringChannel } from './org-runtime-queue.ts';
 import { environmentOf } from './org-runtime-run-environment.ts';
 import { resolveRunSourceRefs } from './org-runtime-source-refs.ts';
 import { runCapabilityUniverse } from './org-runtime-universe.ts';
-import { prepareTarget, runtimeOptionsOf, type TargetCache } from './prepare-org-target.ts';
+import {
+  type PrepareTargetOptions,
+  prepareTarget,
+  runtimeOptionsOf,
+  type TargetCache,
+} from './prepare-org-target.ts';
 import { runRuntimePromptInfo } from './runtime-prompt.ts';
 import { preparedWorkspacePathsOf, resolveProcessTarget } from './workspace-target.ts';
 
 export interface RunTargetResolverContext {
   deps: OrgRuntimeDeps;
-  plugin: OrgPluginWiring;
   agentsResolve: Awaited<ReturnType<typeof createAgentsResolve>>;
-  packRegistrations: PackRegistration[];
   requestedModes: Map<string, string | undefined>;
   targetCache: TargetCache;
   sessionRequested: Map<string, string[]>;
@@ -87,8 +93,10 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     state: InMemoryRuntimeState,
     selector?: RunTargetSelector,
   ) {
-    const { deps, plugin } = ctx;
-    const agents = await ctx.agentsResolve.refresh();
+    const { deps } = ctx;
+    const hostState = await deps.capabilities.current(deps.orgId);
+    const { plugin } = hostState;
+    const agents = await ctx.agentsResolve.refresh(plugin);
     const modeOverride = ctx.requestedModes.get(threadId);
     const agentId = await resolveAgentId(ctx, selector);
     if (agentId === undefined) {
@@ -96,24 +104,25 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     }
     const environment = await environmentOf(ctx.deps, ctx.lifecycle, selector);
     const groupMembers = await groupMembersOf(deps, threadId, agentId);
-    const prepared = await prepareTarget(
-      deps,
-      threadId,
-      agentId,
-      ctx.targetCache,
-      runtimeOptionsOf(environment, modeOverride, groupHistoryCoverageOf(state), groupMembers),
+    const options: PrepareTargetOptions = runtimeOptionsOf(
+      environment,
+      modeOverride,
+      groupHistoryCoverageOf(state),
+      groupMembers,
     );
+    const prepared = await prepareTarget(deps, threadId, agentId, ctx.targetCache, options);
     if (!prepared) {
       return null;
     }
     const agentDef = await agentDefFor(ctx, threadId, prepared.agentDef, prepared.thread.kind);
-    const settings = await deps.orgSettings.load(deps.orgId);
+    const settings = hostState.settings ?? (await deps.orgSettings.load(deps.orgId));
     const skills = await composeRunSkills({
       orgSkills: plugin.skills,
       discovery: deps.sourceSkills,
       sources: await resolveRunSourceRefs(deps, prepared.scope.sourceIds),
       autoLoad: settings.skillsSourceAutoLoad,
     });
+    const liveBox = createCapabilityLiveBox(settings, skills);
     const universe = runCapabilityUniverse({
       plugin,
       threadId,
@@ -121,10 +130,11 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       skills,
       prepared,
       settings,
+      live: liveBox,
       agents,
-      packRegistrations: ctx.packRegistrations,
+      packRegistrations: hostState.packRegistrations,
       events: ctx.events,
-      discoverTool: makeDiscoverTool(ctx),
+      discoverTool: makeDiscoverTool(plugin),
     });
     const scope = runScopeWithSelection(prepared.scope, selector);
     const capabilitySet = runInHostToolScope(scope, () => resolveCapabilitySet(agentDef, universe));
@@ -157,10 +167,19 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       agents,
       permissions: prepared.permissions,
       paths: prepared.paths,
-      packs: ctx.packRegistrations,
+      packs: hostState.packRegistrations,
       ...directoryNotes(deps, capabilitySet.registry.has('my_inbox')),
       capabilitySet,
       universe,
+      liveCapabilities: liveCapabilitySourceOf({
+        deps,
+        threadId,
+        events: ctx.events,
+        skills,
+        live: liveBox,
+        initial: hostState,
+      }),
+      liveCapabilityRevision: hostState.revision,
       skills,
       hooks: await resolveTargetHooks({ deps, plugin, agentDef, cwd: prepared.paths.cwd }),
       ...targetHookReport({ deps, events: ctx.events }),
@@ -203,23 +222,6 @@ function toolchainRunEnv(deps: OrgRuntimeDeps): {
     ...(resolution.dirs.length === 0 ? {} : { pathDirs: resolution.dirs }),
     ...(resolution.shell === undefined ? {} : { env: { SHELL: resolution.shell } }),
   };
-}
-
-function directoryNotes(deps: OrgRuntimeDeps, inboxAvailable?: boolean) {
-  return deps.directory === undefined
-    ? {}
-    : {
-        notes: [
-          createDirectoryTeamCardNote({
-            orgId: deps.orgId,
-            directory: deps.directory,
-            hostId: deps.machineConfig.get().id,
-            ...(deps.inbox === undefined ? {} : { inbox: deps.inbox }),
-            ...(inboxAvailable === undefined ? {} : { inboxAvailable }),
-            agents: deps.agents,
-          }),
-        ],
-      };
 }
 
 async function containerPromptOf(
@@ -294,8 +296,8 @@ function withIssueClosing(agentDef: AgentDefinition, threadKind: ThreadKind): Ag
   return { ...agentDef, budget: { ...budget, closeOnExhaustion: true } };
 }
 
-function makeDiscoverTool(ctx: RunTargetResolverContext) {
-  return (name: string): ToolDefinition | undefined => ctx.plugin.makeRegistry().get(name);
+function makeDiscoverTool(plugin: OrgPluginWiring) {
+  return (name: string): ToolDefinition | undefined => plugin.makeRegistry().get(name);
 }
 
 function delegatedAccessForOf(

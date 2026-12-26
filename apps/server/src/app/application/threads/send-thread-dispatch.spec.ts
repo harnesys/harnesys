@@ -182,9 +182,6 @@ class RecordingExecutor extends LocalExecutorPort {
   listMcpServers(): never {
     return unused();
   }
-  invalidateRuntime(): Promise<void> {
-    return Promise.resolve();
-  }
 }
 
 function fixture() {

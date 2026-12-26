@@ -23,6 +23,12 @@ import { isHiddenThreadKind } from '../../domain/thread/thread.ts';
 import { WORKFLOW_STEP_TOOL_POLICY } from '../../domain/thread/thread-policy.ts';
 import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 
+export interface CapabilityLiveBox {
+  skills: SkillRegistry;
+  skillsPolicy: 'open' | 'restricted';
+  skillsEnabled: boolean;
+}
+
 export interface RunCapabilityUniverseInput {
   plugin: OrgPluginWiring;
   threadId: string;
@@ -38,6 +44,7 @@ export interface RunCapabilityUniverseInput {
     skillsPolicy: 'open' | 'restricted';
     skillsEnabled: boolean;
   };
+  live?: CapabilityLiveBox;
   agents: { list(def: AgentDefinition): AgentRosterEntry[] };
   packRegistrations: PackRegistration[];
   events: RunEventStore;
@@ -52,6 +59,7 @@ export function runCapabilityUniverse(input: RunCapabilityUniverseInput): Capabi
     skills,
     prepared,
     settings,
+    live,
     agents,
     packRegistrations,
     events,
@@ -76,9 +84,10 @@ export function runCapabilityUniverse(input: RunCapabilityUniverseInput): Capabi
     ...(prepared.permissions !== undefined ? { permissions: prepared.permissions } : {}),
     ...(isHiddenThreadKind(prepared.thread.kind) ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY } : {}),
     makeLoadSkill: (packOutputs) => {
-      const openAccess = settings.skillsPolicy === 'open';
-      const live = effectiveSkillRegistry(agentDef, skills, packOutputs, { openAccess });
-      return plugin.makeLoadSkill(live, { sanctioned, installed: live });
+      const liveSkills = live?.skills ?? skills;
+      const openAccess = (live?.skillsPolicy ?? settings.skillsPolicy) === 'open';
+      const registry = effectiveSkillRegistry(agentDef, liveSkills, packOutputs, { openAccess });
+      return plugin.makeLoadSkill(registry, { sanctioned, installed: registry });
     },
     makeLoadTools: (registry: RunRegistry) => createLoadToolsTool(projectToolRegistry(registry)),
     discoverTool,

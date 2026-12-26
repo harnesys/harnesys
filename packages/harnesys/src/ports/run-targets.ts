@@ -1,6 +1,7 @@
 import type { CapabilitySet, CapabilityUniverse } from '../application/capability-set.ts';
 import type { HookRunReport } from '../application/hooks/bus.ts';
 import type { HookEmitCtx } from '../application/hooks/emit-hook.ts';
+import type { LiveCapabilitySource } from '../application/live-capabilities.ts';
 import type { LlmNoteProvider } from '../application/llm-notes.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { HookBinding } from '../domain/hook.ts';
@@ -25,6 +26,8 @@ export interface RunTarget {
   packs?: PackRegistration[];
   capabilitySet?: CapabilitySet;
   universe?: CapabilityUniverse;
+  liveCapabilities?: LiveCapabilitySource;
+  liveCapabilityRevision?: number;
   skills?: SkillRegistry;
   hooks?: HookBinding[];
   hooksEmit?: HookEmitCtx;

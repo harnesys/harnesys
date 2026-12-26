@@ -17,7 +17,7 @@ import { applyModeToDefinition, modeOf } from './prepare-org-target.presets.ts';
 export interface AgentsSnapshot extends AgentsResolve {
   list: (parent?: AgentDefinition) => AgentRosterEntry[];
   modeIds: (id: string) => string[];
-  refresh: () => Promise<AgentsSnapshot>;
+  refresh: (plugin?: AgentsResolvePlugin) => Promise<AgentsSnapshot>;
 }
 
 export type AgentsResolveDeps = Pick<
@@ -37,7 +37,17 @@ interface ResolveContext {
   modes: ReadonlyMap<string, AgentModeConfig>;
 }
 
-export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: AgentsResolvePlugin) {
+const EMPTY_PLUGIN: AgentsResolvePlugin = {
+  view: {
+    resolvePluginAgent: () => undefined,
+    roster: () => [],
+  },
+};
+
+export async function createAgentsResolve(
+  deps: AgentsResolveDeps,
+  initialPlugin?: AgentsResolvePlugin,
+) {
   let agents = await deps.agents.list(deps.orgId);
   let presetModes = await loadPresetModes(deps);
   let agentsById = new Map(agents.map((agent) => [agent.id, agent] as const));
@@ -52,6 +62,7 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
     }));
   const resolveAgent = (
     ctx: ResolveContext,
+    plugin: AgentsResolvePlugin,
     id: string,
     parent?: AgentDefinition,
     modeId?: string,
@@ -81,7 +92,7 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
       shellPatterns.set(agent.id, await deps.permissionRules.shellPatterns(deps.orgId, agent.id));
     }
   };
-  function snapshot(): AgentsSnapshot {
+  function snapshot(plugin: AgentsResolvePlugin): AgentsSnapshot {
     const rows = [...agents];
     const byId = new Map(agentsById);
     const patterns = new Map(shellPatterns);
@@ -93,16 +104,21 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
     }));
     const ctx: ResolveContext = { byId, patterns, modes };
     return {
-      resolve: (id, parent, modeId) => resolveAgent(ctx, id, parent, modeId),
+      resolve: (id, parent, modeId) => resolveAgent(ctx, plugin, id, parent, modeId),
       list: (parent) => [...roster, ...plugin.view.roster(parent)],
       modeIds: (id) => modeIdsOf(byId, modes, id),
-      refresh: () => refresh(),
+      refresh: (next) => refresh(next ?? plugin),
     };
   }
-  const refresh = (): Promise<AgentsSnapshot> => {
+  let currentPlugin = initialPlugin ?? EMPTY_PLUGIN;
+  const refresh = (plugin?: AgentsResolvePlugin): Promise<AgentsSnapshot> => {
+    const usePlugin = plugin ?? currentPlugin;
+    if (plugin !== undefined) {
+      currentPlugin = plugin;
+    }
     const next = refreshTail.then(async () => {
       await refreshOnce();
-      return snapshot();
+      return snapshot(usePlugin);
     });
     refreshTail = next.then(
       () => undefined,
@@ -113,15 +129,16 @@ export async function createAgentsResolve(deps: AgentsResolveDeps, plugin: Agent
   return {
     refresh,
     // Per-run contract: run tools keep the target snapshot; spawn target resolution refreshes this roster.
-    snapshot,
+    snapshot: (plugin?: AgentsResolvePlugin) => snapshot(plugin ?? currentPlugin),
     resolve: (id: string, parent?: AgentDefinition, modeId?: string) =>
       resolveAgent(
         { byId: agentsById, patterns: shellPatterns, modes: presetModes },
+        currentPlugin,
         id,
         parent,
         modeId,
       ),
-    list: (parent?: AgentDefinition) => [...hostRoster(), ...plugin.view.roster(parent)],
+    list: (parent?: AgentDefinition) => [...hostRoster(), ...currentPlugin.view.roster(parent)],
     modeIds: (id: string) => modeIdsOf(agentsById, presetModes, id),
   };
 }

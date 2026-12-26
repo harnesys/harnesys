@@ -125,7 +125,7 @@ describe('load_skill', () => {
     ).resolves.toMatchObject({ instructions: 'BODY' });
   });
 
-  test('validates supporting files against the manifest and pins the skill version', async () => {
+  test('validates supporting files against the manifest and serves the live skill version', async () => {
     let changed = false;
     const visible = false;
     const registry: SkillRegistry = {
@@ -151,8 +151,8 @@ describe('load_skill', () => {
     ).toMatchObject({ file: 'references/gates.md' });
     changed = true;
     expect(await toolDef.execute({ name: 'automations' }, ctx)).toMatchObject({
-      error: true,
-      code: 'SKILL_CHANGED',
+      name: 'automations',
+      instructions: 'CHANGED BODY',
     });
   });
 

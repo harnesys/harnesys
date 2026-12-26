@@ -70,6 +70,10 @@ export async function runGraph(opts: GraphOpts): Promise<RunResult> {
     notes: opts.notes,
     capabilitySet: opts.capabilitySet,
     universe: opts.universe,
+    ...(opts.liveCapabilities !== undefined ? { liveCapabilities: opts.liveCapabilities } : {}),
+    ...(opts.liveCapabilityRevision !== undefined
+      ? { liveCapabilityRevision: opts.liveCapabilityRevision }
+      : {}),
     skills: opts.skills,
     hooksEmit: opts.hooks,
   });

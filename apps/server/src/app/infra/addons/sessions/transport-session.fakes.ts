@@ -172,7 +172,4 @@ export class FakeExecutor extends LocalExecutorPort {
   listMcpServers(): Promise<never> {
     return Promise.reject(new Error('not used'));
   }
-  invalidateRuntime(): Promise<void> {
-    return Promise.reject(new Error('not used'));
-  }
 }

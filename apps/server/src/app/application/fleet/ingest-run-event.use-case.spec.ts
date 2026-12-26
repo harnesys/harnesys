@@ -156,9 +156,6 @@ class MemoryExecutor extends LocalExecutorPort {
   listMcpServers(): never {
     return unused();
   }
-  invalidateRuntime(): Promise<void> {
-    return Promise.resolve();
-  }
 }
 
 async function fixture() {

@@ -23,6 +23,7 @@ import { RecordingLogger } from '../../persistence/sqlite/persistence-session.fi
 import { OrgTransactionStore } from '../../persistence/transaction/org-transaction.store.ts';
 import { LlmModelAdapter } from '../../provider/llm-model.adapter.ts';
 import { LlmProviderAdapter } from '../../provider/llm-provider.adapter.ts';
+import { CapabilityHosts } from '../../runtime/capabilities/capability-hosts.ts';
 import { ModelCatalog } from '../../runtime/model-catalog.ts';
 import { openOrgRuntime } from '../../runtime/org-runtime.ts';
 import type { OrgRuntime } from '../../runtime/org-runtime.types.ts';
@@ -158,9 +159,13 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
   });
   const orgId = entry.orgId;
 
+  const plugins = new FakePluginRuntime();
+  const packRegistry = new FakePackRegistry();
+  const capabilities = new CapabilityHosts({ plugins, packRegistry, orgSettings, logger });
   const runtime = await openOrgRuntime({
     orgId,
     logger,
+    capabilities,
     transactions,
     persistence: provider,
     layout,
@@ -184,8 +189,8 @@ export async function openChatRuntime(options: ChatRuntimeOptions): Promise<Chat
     secrets,
     fileRules,
     permissionRules,
-    plugins: new FakePluginRuntime(),
-    packRegistry: new FakePackRegistry(),
+    plugins,
+    packRegistry,
     sourceSkills,
     orgSettings,
     approvals,

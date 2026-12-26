@@ -151,3 +151,13 @@ export async function retryThreadRun(
   deps.kick();
   return { runId };
 }
+
+export function detachedRunControlDeps(lifecycle: RunLifecycleStore): RunControlDeps {
+  return {
+    lifecycle,
+    requestedSkills: new Map<string, string[]>(),
+    requestedModes: new Map<string, string | undefined>(),
+    sessionFor: () => Promise.reject(new Error('runtime is not ready')),
+    kick: () => {},
+  };
+}

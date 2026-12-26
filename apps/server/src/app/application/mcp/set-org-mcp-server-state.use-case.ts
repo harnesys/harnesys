@@ -3,7 +3,6 @@ import type { ListOrgMcpConfigResponse } from '@harnesys/contracts';
 import { OrgMcpPort } from '../../domain/mcp/org-mcp.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
-import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { GetOrgMcpConfigUseCase } from './get-org-mcp-config.use-case.ts';
 
 export interface SetOrgMcpServerStateRequest {
@@ -18,7 +17,6 @@ export class SetOrgMcpServerStateUseCase {
     private readonly mcp: OrgMcpPort,
     private readonly plugins: PluginRegistryPort,
     private readonly pluginRuntime: PluginRuntimePort,
-    private readonly executor: LocalExecutorPort,
     private readonly getConfig: GetOrgMcpConfigUseCase,
   ) {}
 
@@ -35,7 +33,6 @@ export class SetOrgMcpServerStateUseCase {
       );
     }
     this.pluginRuntime.invalidate(request.orgId);
-    await this.executor.invalidateRuntime(request.orgId);
     return this.getConfig.execute({ orgId: request.orgId });
   }
 }

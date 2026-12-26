@@ -21,7 +21,7 @@ import {
   SkillValidationException,
 } from '../../domain/skills/skills.error.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
-import { FakeEvents, FakeExecutor, FakePluginRuntime } from './install-repo-skills.fakes.ts';
+import { FakeEvents, FakePluginRuntime } from './install-repo-skills.fakes.ts';
 import { OrgSkillsAdapter } from './org-skills.adapter.ts';
 import { SkillsGitAdapter } from './skills-git.adapter.ts';
 import { SkillsWalkAdapter } from './skills-walk.adapter.ts';
@@ -32,7 +32,7 @@ let base: string;
 let repo: string;
 let layout: HostFsLayoutAdapter;
 let skills: OrgSkillsAdapter;
-let executor: FakeExecutor;
+let runtime: FakePluginRuntime;
 let events: FakeEvents;
 let discover: DiscoverRepoSkillsUseCase;
 let install: InstallRepoSkillsUseCase;
@@ -43,14 +43,13 @@ beforeEach(() => {
   repo = join(base, 'repo');
   layout = new HostFsLayoutAdapter({ harnesys: { home: base } } as AppConfig);
   skills = new OrgSkillsAdapter(layout);
-  executor = new FakeExecutor();
   events = new FakeEvents();
-  const runtime = new FakePluginRuntime(layout);
+  runtime = new FakePluginRuntime(layout);
   const git = new SkillsGitAdapter();
   const walk = new SkillsWalkAdapter();
   discover = new DiscoverRepoSkillsUseCase(layout, git, walk);
-  install = new InstallRepoSkillsUseCase(layout, skills, runtime, executor, events, git, walk);
-  update = new UpdateInstalledSkillUseCase(layout, skills, runtime, executor, events, git, walk);
+  install = new InstallRepoSkillsUseCase(layout, skills, runtime, events, git, walk);
+  update = new UpdateInstalledSkillUseCase(layout, skills, runtime, events, git, walk);
 });
 
 afterAll(() => {
@@ -122,7 +121,7 @@ describe('InstallRepoSkillsUseCase', () => {
     expect(sidecar?.subPath).toBe('skills/alpha');
     expect(sidecar?.installedAt.length).toBeGreaterThan(0);
     expect(existsSync(join(layout.skillsDir(ORG), 'beta', 'SKILL.md'))).toBe(true);
-    expect(executor.invalidated).toEqual([ORG]);
+    expect(runtime.skillInvalidations).toEqual([ORG]);
     expect(events.published.map((p) => p.name).sort()).toEqual(['alpha', 'beta']);
   });
 

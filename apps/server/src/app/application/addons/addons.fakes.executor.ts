@@ -38,5 +38,4 @@ export class FakeLocalExecutor extends LocalExecutorPort {
   wakeRuns = (): Promise<never> => Promise.reject(new Error(NOT_USED));
   countWaitingTimers = (): Promise<never> => Promise.reject(new Error(NOT_USED));
   listMcpServers = (): Promise<never> => Promise.reject(new Error(NOT_USED));
-  invalidateRuntime = (): Promise<never> => Promise.reject(new Error(NOT_USED));
 }

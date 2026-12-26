@@ -26,15 +26,22 @@ export interface OrgPluginWiring {
   close: () => Promise<void>;
 }
 
+export interface OrgPluginWiringCore {
+  view: OrgPluginView;
+  baseTools: ToolDefinition[];
+  makeRegistry: () => Map<string, ToolDefinition>;
+  listMcp: () => Promise<McpServerInfo[]>;
+  applyMcp: (serverId: string, entry: StdioEntry | UrlEntry | null) => Promise<void>;
+  close: () => Promise<void>;
+}
+
 export interface OrgPluginRuntimeSource {
   bundle(orgId: string): Promise<PluginRuntimeBundle>;
 }
 
-export async function wireOrgPlugins(
-  plugins: OrgPluginRuntimeSource,
-  orgId: string,
-): Promise<OrgPluginWiring> {
-  const bundle = await plugins.bundle(orgId);
+export async function createOrgPluginWiringCore(
+  bundle: PluginRuntimeBundle,
+): Promise<OrgPluginWiringCore> {
   const mcpRegistry = new McpRegistryClass(undefined, CONSOLE_LOGGER);
   await mcpRegistry.loadJson(bundle.mcpJson);
   const registry = createToolRegistry(mcpRegistry.tools());
@@ -48,16 +55,8 @@ export async function wireOrgPlugins(
 
   return {
     view: createOrgPluginView(bundle),
-    skills: bundle.skills,
     baseTools: mcpRegistry.tools(),
     makeRegistry: () => registry,
-    makeLoadSkill: (skills: SkillRegistry, options) => {
-      const loadSkill = createLoadSkillTool(skills, {
-        installed: options?.installed ?? skills,
-        ...(options?.sanctioned !== undefined ? { sanctioned: options.sanctioned } : {}),
-      });
-      return [loadSkill, aliasTool(loadSkill, 'Skill')];
-    },
     listMcp: () => mcpRegistry.list(),
     applyMcp: async (serverId, entry) => {
       if (entry === null) {
@@ -70,4 +69,35 @@ export async function wireOrgPlugins(
     },
     close: () => mcpRegistry.closeAll(),
   };
+}
+
+export function orgPluginWiringOf(
+  core: OrgPluginWiringCore,
+  bundle: PluginRuntimeBundle,
+): OrgPluginWiring {
+  return {
+    view: core.view,
+    skills: bundle.skills,
+    baseTools: core.baseTools,
+    makeRegistry: core.makeRegistry,
+    makeLoadSkill: (skills: SkillRegistry, options) => {
+      const loadSkill = createLoadSkillTool(skills, {
+        installed: options?.installed ?? skills,
+        ...(options?.sanctioned !== undefined ? { sanctioned: options.sanctioned } : {}),
+      });
+      return [loadSkill, aliasTool(loadSkill, 'Skill')];
+    },
+    listMcp: core.listMcp,
+    applyMcp: core.applyMcp,
+    close: core.close,
+  };
+}
+
+export async function wireOrgPlugins(
+  plugins: OrgPluginRuntimeSource,
+  orgId: string,
+): Promise<OrgPluginWiring> {
+  const bundle = await plugins.bundle(orgId);
+  const core = await createOrgPluginWiringCore(bundle);
+  return orgPluginWiringOf(core, bundle);
 }
