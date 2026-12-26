@@ -5,7 +5,8 @@ import { type ReactNode, useState } from 'react';
 import type { Agent } from '@/entities/agent';
 import { type ClientAutomation, toClientAutomation } from '@/entities/automation';
 import { deskAutomationsQueryKey, useAutomationsInProjects } from '@/features/desk';
-import { useAutomationConfig, useCreateAutomation } from '@/features/manage-automations';
+import { useIdeStore } from '@/features/ide';
+import { useCreateAutomation } from '@/features/manage-automations';
 import { automationKindLabel } from '@/integrations/registry';
 import { archiveOrgAddonTrigger, restoreOrgAddonTrigger } from '@/shared/api/addon-triggers';
 import {
@@ -96,8 +97,11 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
   const kindByKey = new Map(
     (kinds.data ?? []).map((kind) => [`${kind.integrationId}:${kind.kind}`, kind] as const),
   );
-  const { openThread } = useStudioNavigation();
-  const configure = useAutomationConfig();
+  const { openAutomation } = useStudioNavigation();
+  const activeAutomationId = useIdeStore((state) => {
+    const tab = state.workspace.tabs.find((item) => item.id === state.workspace.activeId);
+    return tab?.kind === 'automation' ? (tab.automationId ?? null) : null;
+  });
   const createAutomation = useCreateAutomation(agents, onSelectDone);
   const archived = archivedView ? (archivedResult.data ?? []).map(toClientAutomation) : [];
   const sourceRows = archivedView ? archived : automations;
@@ -159,23 +163,11 @@ export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionP
         automation={item}
         icon={kind?.icon ?? 'zap'}
         color={kind?.color || null}
-        selected={false}
+        selected={activeAutomationId === item.id}
         onSelect={() => {
-          if (!item.threadId) {
-            return;
-          }
-          openThread(item.projectId, item.threadId);
+          useIdeStore.getState().openAutomation(orgId, item.id);
+          openAutomation(item.id);
           onSelectDone();
-        }}
-        onSettings={() => {
-          void configure({
-            integrationId: item.integrationId,
-            kind: item.kind,
-            source: item.source,
-            scopeId: orgId,
-            agents,
-            automation: item,
-          });
         }}
         onArchive={() => void archive(item)}
         onRestore={() => void restore(item)}

@@ -32,6 +32,9 @@ export function useStudioNavigation() {
     openFeed(feedId: string) {
       void navigate(studioPath.feed(orgId, feedId));
     },
+    openAutomation(automationId: string) {
+      void navigate(studioPath.automation(orgId, automationId));
+    },
     openEval(benchId: string) {
       void navigate(studioPath.eval(orgId, benchId));
     },

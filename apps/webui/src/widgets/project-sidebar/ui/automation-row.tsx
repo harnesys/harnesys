@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArchiveRestoreIcon, CogIcon } from 'lucide-react';
+import { ArchiveIcon, ArchiveRestoreIcon } from 'lucide-react';
 import { automationInk, automationStatusLabel, type ClientAutomation } from '@/entities/automation';
 import { automationKindLabel } from '@/integrations/registry';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
@@ -14,7 +14,6 @@ export function AutomationRow({
   color,
   selected,
   onSelect,
-  onSettings,
   onArchive,
   onRestore,
 }: {
@@ -23,7 +22,6 @@ export function AutomationRow({
   color: string | null;
   selected: boolean;
   onSelect: () => void;
-  onSettings: () => void;
   onArchive?: () => void;
   onRestore?: () => void;
 }) {
@@ -74,7 +72,7 @@ export function AutomationRow({
           </span>
         )
       }
-      actionsCount={archived ? 1 : 2}
+      actionsCount={1}
       actions={
         archived ? (
           <SidebarCardAction
@@ -87,26 +85,15 @@ export function AutomationRow({
             }}
           />
         ) : (
-          <>
-            <SidebarCardAction
-              label="Configure automation"
-              icon={<CogIcon />}
-              data-testid={`automation-config-${automation.id}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onSettings();
-              }}
-            />
-            <SidebarCardAction
-              label="Archive automation"
-              icon={<ArchiveIcon />}
-              data-testid={`automation-archive-${automation.id}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onArchive?.();
-              }}
-            />
-          </>
+          <SidebarCardAction
+            label="Archive automation"
+            icon={<ArchiveIcon />}
+            data-testid={`automation-archive-${automation.id}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              onArchive?.();
+            }}
+          />
         )
       }
       onClick={onSelect}

@@ -7,7 +7,6 @@ import {
   type WorkspaceRef,
 } from '@harnesys/contracts';
 import type { Agent } from '@/entities/agent';
-import type { ClientAutomation } from '@/entities/automation';
 import type {
   AddonTriggerDescriptor,
   TriggerStandardOverrides,
@@ -25,8 +24,6 @@ import {
   SubscriptionNotifyTargetFields,
   SubscriptionTargetKindSelect,
 } from './subscription-target-field';
-import { TriggerFiresList } from './trigger-fires';
-import { TriggerScriptRunsList } from './trigger-script-runs';
 import { TriggerScriptsField } from './trigger-scripts-field';
 import { ConnectionMissingBanner, NameAgentBlock } from './trigger-standard-blocks';
 import { ScriptTargetField, TriggerTargetField } from './trigger-target-field';
@@ -318,39 +315,5 @@ export function TriggerScriptsSection({
       {...(standard.scripts?.help === undefined ? {} : { description: standard.scripts.help })}
       onChange={onChange}
     />
-  );
-}
-
-export function TriggerInspectionBlocks({
-  orgId,
-  addonId,
-  automation,
-  notify,
-  workflow,
-  scriptsError,
-  validation,
-}: {
-  orgId: string;
-  addonId: string;
-  automation: ClientAutomation | null;
-  notify: boolean;
-  workflow: boolean;
-  scriptsError: string | null;
-  validation: Record<string, string>;
-}) {
-  const hasErrors = Object.keys(validation).length > 0;
-  return (
-    <>
-      {automation === null || notify || workflow ? null : (
-        <TriggerScriptRunsList orgId={orgId} addonId={addonId} instanceId={automation.id} />
-      )}
-      {automation === null ? null : (
-        <TriggerFiresList orgId={orgId} addonId={addonId} instanceId={automation.id} />
-      )}
-      {scriptsError === null ? null : <p className="text-destructive text-xs">{scriptsError}</p>}
-      {hasErrors ? (
-        <p className="text-destructive text-xs">Fill the required settings before saving.</p>
-      ) : null}
-    </>
   );
 }

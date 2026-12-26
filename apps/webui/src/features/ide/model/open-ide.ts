@@ -30,6 +30,9 @@ export function pathForIdeTab(orgId: string, projectId: string, tab: IdeTab): st
   if (tab.kind === 'feed' && tab.feedId) {
     return studioPath.feed(orgId, tab.feedId);
   }
+  if (tab.kind === 'automation' && tab.automationId) {
+    return studioPath.automation(orgId, tab.automationId);
+  }
   if (tab.kind === 'eval' && tab.benchId) {
     return studioPath.eval(orgId, tab.benchId);
   }

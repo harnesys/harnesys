@@ -34,6 +34,11 @@ const FeedSurface = lazy(() =>
 const TerminalView = lazy(() =>
   import('@/widgets/terminal-pane').then((module) => ({ default: module.TerminalView })),
 );
+const AutomationSurface = lazy(() =>
+  import('@/features/manage-automations/ui/automation-surface').then((module) => ({
+    default: module.AutomationSurface,
+  })),
+);
 const EvalBenchSurface = lazy(() =>
   import('@/features/eval-bench/ui/eval-bench-page').then((module) => ({
     default: module.EvalBenchSurface,
@@ -335,6 +340,13 @@ export function IdeTabContent({
     return (
       <Suspense fallback={<SurfaceFallback />}>
         <FeedSurface orgId={orgId ?? tab.projectId} feedId={tab.feedId} />
+      </Suspense>
+    );
+  }
+  if (tab.kind === 'automation' && tab.automationId) {
+    return (
+      <Suspense fallback={<SurfaceFallback />}>
+        <AutomationSurface orgId={orgId ?? tab.projectId} automationId={tab.automationId} />
       </Suspense>
     );
   }

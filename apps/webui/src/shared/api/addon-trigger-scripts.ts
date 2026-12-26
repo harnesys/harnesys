@@ -7,17 +7,23 @@ import { queryOptions } from '@tanstack/react-query';
 import { addonBase, orgAddonDetailQueryKey } from './addons';
 import { apiJson } from './client';
 
-export function orgAddonTriggerScriptRunsQuery(orgId: string, addonId: string, instanceId: string) {
+export function orgAddonTriggerScriptRunsQuery(
+  orgId: string,
+  addonId: string,
+  instanceId: string,
+  limit = 20,
+) {
   return queryOptions({
     queryKey: [
       ...orgAddonDetailQueryKey(orgId, addonId),
       'triggers',
       instanceId,
       'script-runs',
+      limit,
     ] as const,
     queryFn: () =>
       apiJson<TriggerScriptRunList>(
-        `${addonBase(orgId, addonId)}/triggers/${encodeURIComponent(instanceId)}/script-runs`,
+        `${addonBase(orgId, addonId)}/triggers/${encodeURIComponent(instanceId)}/script-runs?limit=${limit}`,
       ),
     enabled: Boolean(orgId) && Boolean(addonId) && Boolean(instanceId),
   });

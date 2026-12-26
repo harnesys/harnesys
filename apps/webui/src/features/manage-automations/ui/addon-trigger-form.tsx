@@ -33,7 +33,6 @@ import {
 import { AddonTriggerFooter } from './addon-trigger-footer';
 import {
   TriggerHeader,
-  TriggerInspectionBlocks,
   TriggerScriptsSection,
   TriggerSettingsSection,
   TriggerTargetSection,
@@ -273,15 +272,12 @@ export function AddonTriggerForm({
             scripts={draft.scripts}
             onChange={(scripts) => update('scripts', scripts)}
           />
-          <TriggerInspectionBlocks
-            orgId={orgId}
-            addonId={addonId}
-            automation={automation}
-            notify={notify}
-            workflow={workflowOnly}
-            scriptsError={notify || workflowOnly ? null : scriptsError}
-            validation={validation}
-          />
+          {notify || workflowOnly || scriptsError === null ? null : (
+            <p className="text-destructive text-xs">{scriptsError}</p>
+          )}
+          {Object.keys(validation).length > 0 ? (
+            <p className="text-destructive text-xs">Fill the required settings before saving.</p>
+          ) : null}
         </FieldGroup>
       </div>
       <AddonTriggerFooter

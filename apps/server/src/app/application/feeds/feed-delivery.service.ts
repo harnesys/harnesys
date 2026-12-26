@@ -59,7 +59,6 @@ export class FeedDeliveryService extends FeedDeliveryPort {
     if (recipients.length === 0) {
       return;
     }
-    const fields = notificationFields(input);
     const result = await this.notifications.notify({
       orgId: input.orgId,
       kind: 'feed',
@@ -67,7 +66,7 @@ export class FeedDeliveryService extends FeedDeliveryPort {
       sourceId: input.entry.id,
       title: clip(input.entry.title, NOTIFICATION_FIELD_MAX),
       text: notificationText(input),
-      fields,
+      fieldsForActor: (actorId) => notificationFields(input, feedForActor(input.feeds, actorId)),
       recipientActorIds: recipients,
       dedupeKey: `feed-entry:${input.entry.id}`,
     });
@@ -142,7 +141,17 @@ function notificationText(input: FeedDeliveryInput): string {
   return clip(`${input.entry.actorLabel} · ${input.entry.eventType}`, NOTIFICATION_BODY_MAX);
 }
 
-function notificationFields(input: FeedDeliveryInput): NotificationField[] {
+function feedForActor(feeds: readonly FeedRecord[], actorId: string): FeedRecord | undefined {
+  return (
+    feeds.find((feed) => feed.visibility === 'org') ??
+    feeds.find((feed) => feed.visibility === 'personal' && feed.ownerActorId === actorId)
+  );
+}
+
+function notificationFields(
+  input: FeedDeliveryInput,
+  feed: FeedRecord | undefined,
+): NotificationField[] {
   const fields: NotificationField[] = [
     { label: 'Event', value: clip(input.entry.eventType, NOTIFICATION_FIELD_MAX) },
     { label: 'Severity', value: input.entry.severity },
@@ -153,12 +162,11 @@ function notificationFields(input: FeedDeliveryInput): NotificationField[] {
       value: clip(input.entry.actorLabel, NOTIFICATION_FIELD_MAX),
     });
   }
-  const orgFeed = input.feeds.find((feed) => feed.visibility === 'org');
-  if (orgFeed !== undefined) {
+  if (feed !== undefined) {
     fields.push({
       label: 'Feed',
-      value: clip(orgFeed.name, NOTIFICATION_FIELD_MAX),
-      href: `/o/${input.orgId}/feed/${orgFeed.id}`,
+      value: clip(feed.name, NOTIFICATION_FIELD_MAX),
+      href: `/o/${input.orgId}/feed/${feed.id}`,
     });
   } else {
     fields.push({

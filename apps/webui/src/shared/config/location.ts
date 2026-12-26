@@ -13,6 +13,7 @@ function orgLevelFocus(
     board?: { params: { boardId?: string } };
     dashboard?: { params: { dashboardId?: string } };
     feed?: { params: { feedId?: string } };
+    automation?: { params: { automationId?: string } };
     spawn?: { params: { threadId?: string; spawnId?: string } };
     terminal?: { params: { sessionId?: string } };
     attachment?: { params: { issueId?: string; attachmentId?: string } };
@@ -33,6 +34,10 @@ function orgLevelFocus(
   const feedId = matches.feed?.params.feedId;
   if (feedId) {
     return { kind: 'feed', projectId: orgId, feedId };
+  }
+  const automationId = matches.automation?.params.automationId;
+  if (automationId) {
+    return { kind: 'automation', projectId: orgId, automationId };
   }
   const spawn = matches.spawn?.params;
   if (spawn?.threadId && spawn.spawnId) {
@@ -121,6 +126,7 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
   const orgBoard = useMatch('/o/:orgId/board/:boardId');
   const orgDashboard = useMatch('/o/:orgId/dashboard/:dashboardId');
   const orgFeed = useMatch('/o/:orgId/feed/:feedId');
+  const orgAutomation = useMatch('/o/:orgId/automations/:automationId');
   const orgEvalNew = useMatch('/o/:orgId/evals/new');
   const orgEvals = useMatch('/o/:orgId/evals');
   const orgEval = useMatch('/o/:orgId/evals/:benchId');
@@ -182,6 +188,7 @@ export function useStudioLocation(): { orgId: string | null; focus: StudioFocus 
       board: orgBoard ?? undefined,
       dashboard: orgDashboard ?? undefined,
       feed: orgFeed ?? undefined,
+      automation: orgAutomation ?? undefined,
       spawn: orgSpawn ?? undefined,
       terminal: orgTerminal ?? undefined,
       attachment: orgAttachment ?? undefined,

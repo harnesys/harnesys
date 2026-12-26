@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: zustand workspace store actions stay together with the tab model.
 import type { PersistedIdeWorkspace, ProjectMoveItem } from '@harnesys/studio-shared';
 import { create } from 'zustand';
 import { setDeskWorkspaceReader, setDeskWorkspaceWriter } from '@/features/desk/model/desk-chrome';
@@ -40,6 +41,7 @@ export type IdeTabKind =
   | 'board'
   | 'dashboard'
   | 'feed'
+  | 'automation'
   | 'eval'
   | 'workflows'
   | 'workflow'
@@ -57,6 +59,7 @@ export interface IdeTab {
   boardId?: string;
   dashboardId?: string;
   feedId?: string;
+  automationId?: string;
   benchId?: string;
   workflowId?: string;
   workflowRunId?: string;
@@ -96,6 +99,7 @@ type IdeStore = IdeState & {
   openBoard: (projectId: string, boardId: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
   openFeed: (projectId: string, feedId: string) => void;
+  openAutomation: (projectId: string, automationId: string) => void;
   openEval: (projectId: string, benchId: string) => void;
   openWorkflows: (projectId: string) => void;
   openWorkflow: (projectId: string, workflowId: string, options?: { runId?: string }) => void;
@@ -187,6 +191,12 @@ export const useIdeStore = create<IdeStore>((set) => ({
     set((state) => {
       const id = tabIdFor('feed', projectId, feedId);
       const tab: IdeTab = { id, kind: 'feed', projectId, feedId };
+      return withWs(state, upsertTabState(state.workspace, tab));
+    }),
+  openAutomation: (projectId, automationId) =>
+    set((state) => {
+      const id = tabIdFor('automation', projectId, automationId);
+      const tab: IdeTab = { id, kind: 'automation', projectId, automationId };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   openEval: (projectId, benchId) =>

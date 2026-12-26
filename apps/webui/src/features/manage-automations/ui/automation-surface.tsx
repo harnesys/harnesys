@@ -1,0 +1,231 @@
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CogIcon, MessageSquareIcon, RefreshCwIcon, SearchXIcon } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import {
+  type AutomationStatus,
+  automationStatusLabel,
+  type ClientAutomation,
+} from '@/entities/automation';
+import { useAgentsInProjects } from '@/features/desk';
+import { orgAddonDetailQueryKey } from '@/shared/api/addons';
+import { automationKindsQuery } from '@/shared/api/automations';
+import { useStudioNavigation } from '@/shared/config/navigation';
+import { studioPath } from '@/shared/config/routes';
+import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
+import { cn } from '@/shared/lib/utils';
+import { Badge } from '@/shared/ui/badge';
+import { Button } from '@/shared/ui/button';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
+import { IconRef } from '@/shared/ui/icon';
+import { PageHeader, PageHeaderIcon } from '@/shared/ui/page-header';
+import { Spinner } from '@/shared/ui/spinner';
+import { useAutomationById } from '../model/use-automation-by-id';
+import { useAutomationConfig } from '../model/use-automation-config';
+import { TriggerFiresHistory } from './trigger-fires';
+import { TriggerScriptRunsHistory } from './trigger-script-runs';
+
+function statusTone(status: AutomationStatus): string {
+  if (status === 'active') {
+    return 'border-live/30 bg-live/10 text-live';
+  }
+  if (status === 'failed') {
+    return 'border-destructive/30 bg-destructive/10 text-destructive';
+  }
+  return 'border-border bg-muted text-muted-foreground';
+}
+
+function targetNoteOf(automation: ClientAutomation): string | null {
+  switch (automation.targetKind) {
+    case 'notify':
+      return `Notify: ${automation.channel ?? 'unknown'}`;
+    case 'script':
+      return 'Script';
+    case 'workflow':
+      return 'Workflow';
+    default:
+      return null;
+  }
+}
+
+function notFoundDescription(error: Error | null): string {
+  if (error === null) {
+    return 'This automation no longer exists or was removed.';
+  }
+  return error instanceof Error ? error.message : 'Request failed';
+}
+
+function AutomationNotFound({
+  error,
+  onRetry,
+  onBack,
+}: {
+  error: Error | null;
+  onRetry: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <div className="flex flex-1 items-center justify-center p-6" data-testid="ide-automation">
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <SearchXIcon aria-hidden="true" />
+          </EmptyMedia>
+          <EmptyTitle>{error ? 'Could not load automation' : 'Automation not found'}</EmptyTitle>
+          <EmptyDescription>{notFoundDescription(error)}</EmptyDescription>
+        </EmptyHeader>
+        <div className="flex items-center gap-2">
+          {error ? (
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          ) : null}
+          <Button variant="outline" size="sm" onClick={onBack}>
+            Back to desk
+          </Button>
+        </div>
+      </Empty>
+    </div>
+  );
+}
+
+export function AutomationSurface({
+  orgId,
+  automationId,
+}: {
+  orgId: string;
+  automationId: string;
+}) {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { automation, isLoading, error, retry } = useAutomationById(orgId, automationId);
+  const kinds = useQuery({ ...automationKindsQuery(orgId), enabled: Boolean(orgId) });
+  const agents = useAgentsInProjects(orgId ? [orgId] : []);
+  const configure = useAutomationConfig();
+  const { openThread } = useStudioNavigation();
+  const refreshing =
+    useIsFetching({
+      queryKey: automation
+        ? orgAddonDetailQueryKey(orgId, automation.integrationId)
+        : ['__automation_none__'],
+    }) > 0;
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <Spinner className="size-5 text-muted-foreground" />
+      </div>
+    );
+  }
+  if (!automation) {
+    return (
+      <AutomationNotFound
+        error={error}
+        onRetry={retry}
+        onBack={() => void navigate(studioPath.desk(orgId))}
+      />
+    );
+  }
+
+  const kind = kinds.data?.find(
+    (item) =>
+      `${item.integrationId}:${item.kind}` === `${automation.integrationId}:${automation.kind}`,
+  );
+  const kindLabel = kind?.label ?? automation.kind;
+  const archived = automation.archivedAt !== null;
+  const targetNote = targetNoteOf(automation);
+  const subtitle = targetNote ? `${kindLabel} · ${targetNote}` : kindLabel;
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-automation">
+      <PageHeader
+        icon={
+          <PageHeaderIcon
+            className={entityColorTintClass(kind?.color || null)}
+            style={entityColorTintStyle(kind?.color || null)}
+          >
+            <IconRef icon={kind?.icon ?? 'zap'} className="size-4" />
+          </PageHeaderIcon>
+        }
+        title={automation.label}
+        badge={
+          <span className="flex shrink-0 items-center gap-1.5">
+            <Badge
+              variant="outline"
+              className={cn('font-medium', statusTone(automation.status))}
+              data-testid="automation-page-status"
+            >
+              {automationStatusLabel(automation.status)}
+            </Badge>
+            {archived ? (
+              <Badge variant="outline" className="text-muted-foreground">
+                Archived
+              </Badge>
+            ) : null}
+          </span>
+        }
+        subtitle={subtitle}
+        actions={
+          <>
+            {automation.threadId ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openThread(automation.projectId, automation.threadId ?? '')}
+                data-testid="automation-page-open-thread"
+              >
+                <MessageSquareIcon />
+                Open thread
+              </Button>
+            ) : null}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void configure({
+                  integrationId: automation.integrationId,
+                  kind: automation.kind,
+                  source: automation.source,
+                  scopeId: orgId,
+                  agents,
+                  automation,
+                });
+              }}
+              data-testid="automation-page-configure"
+            >
+              <CogIcon />
+              Configure
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-sm"
+              title="Refresh history"
+              aria-label="Refresh history"
+              disabled={refreshing}
+              onClick={() => {
+                void queryClient.invalidateQueries({
+                  queryKey: orgAddonDetailQueryKey(orgId, automation.integrationId),
+                });
+              }}
+              data-testid="automation-page-refresh"
+            >
+              <RefreshCwIcon className={refreshing ? 'animate-spin' : undefined} />
+            </Button>
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-3">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+          <TriggerFiresHistory
+            orgId={orgId}
+            addonId={automation.integrationId}
+            instanceId={automation.id}
+          />
+          <TriggerScriptRunsHistory
+            orgId={orgId}
+            addonId={automation.integrationId}
+            instanceId={automation.id}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

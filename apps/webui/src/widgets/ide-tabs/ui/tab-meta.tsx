@@ -20,13 +20,16 @@ import { useOrgTerminals } from '@/features/desk';
 import { feedsQuery } from '@/features/feeds/feeds-queries';
 import { resolveFeedIcon } from '@/features/feeds/model/feed-icons';
 import { type IdeTab, isValidPreviewPort } from '@/features/ide';
+import { useAutomationById } from '@/features/manage-automations';
 import { resolveBoardIcon } from '@/features/manage-issues';
 import { useRunPhase } from '@/features/send-message';
+import { automationKindsQuery } from '@/shared/api/automations';
 import { evalBenchesQuery } from '@/shared/api/eval-bench';
 import { workflowQuery, workflowRunsQuery } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
+import { IconRef } from '@/shared/ui/icon';
 import { FileTypeIcon } from '@/shared/ui/icons';
 
 function fileBaseName(path: string): string {
@@ -54,6 +57,9 @@ export function TabIcon({ tab }: { tab: IdeTab }) {
   }
   if (tab.kind === 'feed') {
     return <FeedTabIcon feedId={tab.feedId ?? ''} />;
+  }
+  if (tab.kind === 'automation' && tab.automationId) {
+    return <AutomationTabIcon automationId={tab.automationId} />;
   }
   if (tab.kind === 'eval') {
     return <FlaskConicalIcon className="size-3.5 shrink-0 opacity-70" />;
@@ -83,6 +89,32 @@ export function TabActivityDot({ tab }: { tab: IdeTab }) {
     return <WorkflowTabRunningDot workflowId={tab.workflowId} />;
   }
   return null;
+}
+function AutomationTabIcon({ automationId }: { automationId: string }) {
+  const orgId = useOrgId() ?? '';
+  const { automation } = useAutomationById(orgId, automationId);
+  const kinds = useQuery({
+    ...automationKindsQuery(orgId),
+    enabled: Boolean(orgId && automation),
+    staleTime: 30_000,
+  });
+  const kind = automation
+    ? kinds.data?.find(
+        (item) =>
+          `${item.integrationId}:${item.kind}` === `${automation.integrationId}:${automation.kind}`,
+      )
+    : undefined;
+  return (
+    <span
+      className={cn(
+        'flex size-4 shrink-0 items-center justify-center rounded-[4px]',
+        entityColorTintClass(kind?.color || null),
+      )}
+      style={entityColorTintStyle(kind?.color || null)}
+    >
+      <IconRef icon={kind?.icon ?? 'zap'} className="size-3" />
+    </span>
+  );
 }
 function BoardTabIcon({ boardId }: { boardId: string }) {
   const board = useIssueBoardStore((state) => (boardId ? state.boardById(boardId) : undefined));
@@ -191,6 +223,7 @@ export function useTabLabel(tab: IdeTab): string {
   const dashboardName = useDashboardTabName(tab);
   const feedName = useFeedTabName(tab);
   const evalName = useEvalTabName(tab);
+  const automationName = useAutomationTabName(tab);
   const workflowName = useWorkflowTabName(tab);
   const agent = useAgentStore((state) =>
     tab.kind === 'spawn' && tab.agentId ? (state.byId(tab.agentId) ?? undefined) : undefined,
@@ -220,6 +253,9 @@ export function useTabLabel(tab: IdeTab): string {
   }
   if (tab.kind === 'feed' && tab.feedId) {
     return feedName ?? 'Feed';
+  }
+  if (tab.kind === 'automation') {
+    return automationName ?? 'Automation';
   }
   if (tab.kind === 'eval' && tab.benchId) {
     return evalName ?? 'Eval';
@@ -290,6 +326,13 @@ function useEvalTabName(tab: IdeTab): string | null {
     return null;
   }
   return list.data?.items.find((item) => item.id === tab.benchId)?.title ?? null;
+}
+
+function useAutomationTabName(tab: IdeTab): string | null {
+  const orgId = useOrgId() ?? '';
+  const automationId = tab.kind === 'automation' ? (tab.automationId ?? '') : '';
+  const { automation } = useAutomationById(orgId, automationId);
+  return automation?.label ?? null;
 }
 
 function useWorkflowTabName(tab: IdeTab): string | null {

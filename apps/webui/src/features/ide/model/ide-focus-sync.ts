@@ -28,6 +28,7 @@ export function syncIdeFocus({ focus, projectId, org, navigate }: FocusSyncArgs)
     board: syncBoardFocus,
     dashboard: syncDashboardFocus,
     feed: syncFeedFocus,
+    automation: syncAutomationFocus,
     eval: syncEvalFocus,
     workflows: syncWorkflowsFocus,
     workflow: syncWorkflowFocus,
@@ -125,6 +126,14 @@ function syncFeedFocus({ focus, projectId }: FocusSyncArgs): void {
   const ide = useIdeStore.getState();
   ide.openFeed(projectId, focus.feedId);
   ide.setActive(tabIdFor('feed', projectId, focus.feedId));
+}
+function syncAutomationFocus({ focus, projectId }: FocusSyncArgs): void {
+  if (focus.kind !== 'automation') {
+    return;
+  }
+  const ide = useIdeStore.getState();
+  ide.openAutomation(projectId, focus.automationId);
+  ide.setActive(tabIdFor('automation', projectId, focus.automationId));
 }
 function syncEvalFocus({ focus, projectId }: FocusSyncArgs): void {
   if (focus.kind !== 'eval') {

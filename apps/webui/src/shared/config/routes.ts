@@ -21,6 +21,7 @@ export type StudioFocusKind =
   | 'workflow'
   | 'workflow-run'
   | 'attachment'
+  | 'automation'
   | 'git-history';
 
 export type StudioFocus =
@@ -41,6 +42,7 @@ export type StudioFocus =
   | { kind: 'workflow'; projectId: string; workflowId: string }
   | { kind: 'workflow-run'; projectId: string; workflowId: string; runId: string }
   | { kind: 'attachment'; projectId: string; issueId: string; attachmentId: string }
+  | { kind: 'automation'; projectId: string; automationId: string }
   | { kind: 'git-history'; projectId: string };
 
 export const studioPath = {
@@ -94,6 +96,8 @@ export const studioPath = {
   board: (orgId: string, boardId: string) => `/o/${orgId}/board/${boardId}`,
   dashboard: (orgId: string, dashboardId: string) => `/o/${orgId}/dashboard/${dashboardId}`,
   feed: (orgId: string, feedId: string) => `/o/${orgId}/feed/${feedId}`,
+  automation: (orgId: string, automationId: string) =>
+    `/o/${orgId}/automations/${encodeURIComponent(automationId)}`,
   workflows: (orgId: string) => `/o/${orgId}/workflows`,
   workflow: (orgId: string, workflowId: string) =>
     `/o/${orgId}/workflows/${encodeURIComponent(workflowId)}`,

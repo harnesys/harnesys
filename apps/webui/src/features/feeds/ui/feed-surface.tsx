@@ -173,7 +173,7 @@ export function FeedSurface({ orgId, feedId }: { orgId: string; feedId: string }
           </>
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 sm:px-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6 sm:px-4">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
           <FeedTimeline
             key={feedId}

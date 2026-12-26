@@ -31,6 +31,7 @@ export interface NotificationWriteInput {
 
 export interface NotificationFanOutInput extends NotificationWriteInput {
   recipientActorIds: readonly string[];
+  fieldsForActor?: (actorId: string) => NotificationField[];
 }
 
 export interface NotificationFanOutResult {
@@ -137,11 +138,12 @@ export class NotificationService {
     actorId: string,
     dedupeKey: string,
   ): Promise<NotificationAppendResult> {
+    const fields = input.fieldsForActor?.(actorId) ?? input.fields ?? [];
     return await this.store.append(input.orgId, {
       channel: input.channel ?? INBOX_CHANNEL,
       title: input.title,
       text: input.text,
-      fields: input.fields ?? [],
+      fields,
       instanceId: input.instanceId ?? null,
       recipientActorId: actorId,
       kind: input.kind,

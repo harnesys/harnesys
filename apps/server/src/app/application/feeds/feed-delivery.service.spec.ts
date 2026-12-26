@@ -153,6 +153,39 @@ describe('FeedDeliveryService', () => {
     });
   });
 
+  test('personal feed notifications link each recipient to their own feed', async () => {
+    const aliceFeed = await feed('personal', ALICE);
+    const bobFeed = await feed('personal', BOB);
+    const posted = await publisher.execute({
+      orgId: ORG,
+      actorId: null,
+      actorKind: 'system',
+      actorLabel: 'System',
+      eventType: 'issue.created',
+      title: 'Personal issue',
+    });
+    expect(posted.deliveredFeedIds.toSorted()).toEqual([aliceFeed, bobFeed].toSorted());
+    const entry = await store.findEntry(ORG, posted.entryId);
+    await service.entryPublished({
+      orgId: ORG,
+      entry: entry as NonNullable<typeof entry>,
+      feeds: await store.listAllFeeds(ORG),
+    });
+    const fieldsByActor = new Map(
+      notificationStore.appended.map((row) => [row.input.recipientActorId, row.input.fields]),
+    );
+    expect(fieldsByActor.get(ALICE)).toContainEqual({
+      label: 'Feed',
+      value: 'Feed personal',
+      href: `/o/${ORG}/feed/${aliceFeed}`,
+    });
+    expect(fieldsByActor.get(BOB)).toContainEqual({
+      label: 'Feed',
+      value: 'Feed personal',
+      href: `/o/${ORG}/feed/${bobFeed}`,
+    });
+  });
+
   test('personal feed notifications go only to its owner and skip the user author', async () => {
     const personal = await feed('personal', BOB);
     const posted = await publisher.execute({
