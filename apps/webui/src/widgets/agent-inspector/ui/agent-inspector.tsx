@@ -178,7 +178,7 @@ export function AgentInspector({ width }: { width?: number }) {
       </header>
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col px-2.5 pt-3 pb-10">
-          {agent ? <InstructionsSection agent={agent} /> : null}
+          {activeTab.value === 'memory' && agent ? <InstructionsSection agent={agent} /> : null}
           {activeTab.value === 'settings' && thread ? (
             <ThreadSettingsPanel thread={thread} />
           ) : null}
