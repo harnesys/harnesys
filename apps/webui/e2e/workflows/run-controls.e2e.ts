@@ -27,6 +27,11 @@ function runUrl(id: string): string {
   return `/o/${encodeURIComponent(orgId)}/workflows/${encodeURIComponent(workflowId)}/runs/${encodeURIComponent(id)}`;
 }
 
+
+async function openRunMenu(page: import('@playwright/test').Page): Promise<void> {
+  await page.getByTestId('page-header-menu').click();
+}
+
 test.describe('Workflow run controls', () => {
   test.beforeEach(() => {
     test.skip(!orgId || !workflowId || !runningRunId, 'Requires HARNESYS_E2E_RUNNING_RUN_ID');
@@ -34,6 +39,7 @@ test.describe('Workflow run controls', () => {
 
   test('opens the destructive stop confirmation and can cancel it', async ({ page }) => {
     await page.goto(runUrl(runningRunId));
+    await openRunMenu(page);
     const stop = page.getByTestId('run-control-stop');
     await expect(stop).toBeEnabled();
     await stop.click();
@@ -45,10 +51,12 @@ test.describe('Workflow run controls', () => {
 
   test('pauses and resumes a running run', async ({ page }) => {
     await page.goto(runUrl(runningRunId));
+    await openRunMenu(page);
     const pause = page.getByTestId('run-control-pause');
     await expect(pause).toBeEnabled();
     await pause.click();
     await expect(page.getByTestId('workflow-run-status')).toHaveAttribute('data-status', 'paused');
+    await openRunMenu(page);
     const resume = page.getByTestId('run-control-resume');
     await expect(resume).toBeEnabled();
     await resume.click();
@@ -58,6 +66,7 @@ test.describe('Workflow run controls', () => {
   test('stops a running run after confirmation when enabled', async ({ page }) => {
     test.skip(!allowStop, 'Requires HARNESYS_E2E_ALLOW_STOP=1');
     await page.goto(runUrl(runningRunId));
+    await openRunMenu(page);
     await page.getByTestId('run-control-stop').click();
     await expect(page.getByTestId('run-confirm-dialog')).toBeVisible();
     await page.getByTestId('run-confirm-submit').click();
@@ -94,6 +103,7 @@ test.describe('Workflow amendments', () => {
 
   test('shows locked nodes, validates edit JSON and saves an amendment', async ({ page }) => {
     await page.goto(runUrl(amendRunId));
+    await openRunMenu(page);
     await page.getByTestId('run-control-amend').click();
     const dialog = page.getByTestId('run-amendment-dialog');
     await expect(dialog).toBeVisible();
@@ -120,6 +130,7 @@ test.describe('Workflow amendments', () => {
 
   test('rejects invalid JSON in the amendment editor', async ({ page }) => {
     await page.goto(runUrl(amendRunId));
+    await openRunMenu(page);
     await page.getByTestId('run-control-amend').click();
     const dialog = page.getByTestId('run-amendment-dialog');
     const unlocked = dialog.locator('[data-testid="run-amendment-node"][data-locked="false"]').first();
@@ -134,6 +145,7 @@ test.describe('Workflow amendments', () => {
   test('publishes the draft as a new version when enabled', async ({ page }) => {
     test.skip(!allowPublish, 'Requires HARNESYS_E2E_ALLOW_PUBLISH=1');
     await page.goto(runUrl(amendRunId));
+    await openRunMenu(page);
     await page.getByTestId('run-control-amend').click();
     const dialog = page.getByTestId('run-amendment-dialog');
     const unlocked = dialog.locator('[data-testid="run-amendment-node"][data-locked="false"]').first();
