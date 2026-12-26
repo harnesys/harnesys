@@ -6,7 +6,19 @@ export function isHiddenWorkflowThread(thread: { kind: string }): boolean {
   return thread.kind === 'workflow';
 }
 
+const waitingCache = new WeakMap<SessionEvent[], boolean>();
+
 export function isWaiting(events: SessionEvent[]): boolean {
+  const cached = waitingCache.get(events);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const result = computeIsWaiting(events);
+  waitingCache.set(events, result);
+  return result;
+}
+
+function computeIsWaiting(events: SessionEvent[]): boolean {
   const closedRunIds = new Set<string>();
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];

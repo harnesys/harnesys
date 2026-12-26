@@ -39,7 +39,11 @@ import { isThreadActive } from '../model/thread-order';
 import { AllKindSection } from './all-kind-section';
 import { AllSectionSkeleton } from './all-section-skeleton';
 import { AllSectionToolbar } from './all-section-toolbar';
-import { ConversationRow, type ConversationRowOptions } from './conversations-row';
+import {
+  type ConversationDepartment,
+  ConversationRow,
+  type ConversationRowOptions,
+} from './conversations-row';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarNoMatches } from './sidebar-no-matches';
@@ -49,6 +53,8 @@ interface AllSectionProps {
   onSelectDone: () => void;
   loading?: boolean;
 }
+
+const EMPTY_DEPARTMENTS: readonly ConversationDepartment[] = [];
 
 export function AllSection({ activeThreadId, onSelectDone, loading = false }: AllSectionProps) {
   const orgId = useOrgId() ?? '';
@@ -223,7 +229,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       viewerActorId={viewerActorId}
       selected={activeThreadId === thread.id}
       onSelectDone={onSelectDone}
-      departments={[]}
+      departments={EMPTY_DEPARTMENTS}
       dimmedAvatar={options.dimmedAvatar}
       showAgentName={options.showAgentName}
     />

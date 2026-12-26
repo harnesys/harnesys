@@ -15,6 +15,7 @@ import {
   studioFocusThreadId,
   useStudioLocation,
 } from '@/shared/config/location';
+import { TabPauseBoundary } from '@/shared/lib/tab-pause';
 import { cn } from '@/shared/lib/utils';
 import { useThreadHistoryPrefetch } from '../model/thread-sync';
 import { ChatSkeleton } from './chat-skeleton';
@@ -64,7 +65,9 @@ export function ChatTranscript() {
             )}
             aria-hidden={!active}
           >
-            <ThreadPanel threadId={threadId} agent={agent} active={active} />
+            <TabPauseBoundary paused={!active}>
+              <ThreadPanel threadId={threadId} agent={agent} active={active} />
+            </TabPauseBoundary>
           </div>
         );
       })}

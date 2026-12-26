@@ -43,6 +43,14 @@ export function useThreadWaiting(threadId: string | null): boolean {
   });
 }
 
+const runningSessionCache = new WeakMap<SessionEvent[], boolean>();
+
 function hasRunningSession(events: SessionEvent[]): boolean {
-  return events.length > 0 && !events.some((e) => TERMINAL_EVENT_TYPES.has(e.type));
+  const cached = runningSessionCache.get(events);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const result = events.length > 0 && !events.some((e) => TERMINAL_EVENT_TYPES.has(e.type));
+  runningSessionCache.set(events, result);
+  return result;
 }

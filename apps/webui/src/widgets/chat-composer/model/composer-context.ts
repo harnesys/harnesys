@@ -58,16 +58,29 @@ function partitionEvents(events: SessionEvent[]): {
   return { root, nested };
 }
 
+const usageCache = new WeakMap<SessionEvent[], Map<number, ComposerUsage>>();
+
 export function composerUsage(events: SessionEvent[], contextWindow: number): ComposerUsage {
+  const byWindow = usageCache.get(events);
+  const cached = byWindow?.get(contextWindow);
+  if (cached !== undefined) {
+    return cached;
+  }
   const { root, nested } = partitionEvents(events);
   const rootUsages = generationUsages(root);
-  return {
+  const usage: ComposerUsage = {
     last: fillUsageWindow(rootUsages.at(-1) ?? null, contextWindow),
     run: rollupUsage(turnGenerationUsages(root)),
     thread: rollupUsage(rootUsages),
     subagents: rollupUsage(generationUsages(nested)),
     stats: lastModelStats(root),
   };
+  if (byWindow !== undefined) {
+    byWindow.set(contextWindow, usage);
+  } else {
+    usageCache.set(events, new Map([[contextWindow, usage]]));
+  }
+  return usage;
 }
 
 const EMPTY_EVENTS: SessionEvent[] = [];
@@ -110,6 +123,9 @@ function sameRollup(left: UsageRollup, right: UsageRollup): boolean {
 }
 
 function sameComposerUsage(left: ComposerUsage, right: ComposerUsage): boolean {
+  if (left === right) {
+    return true;
+  }
   if (!sameUsage(left.last, right.last)) {
     return false;
   }

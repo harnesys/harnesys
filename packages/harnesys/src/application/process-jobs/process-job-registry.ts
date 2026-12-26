@@ -47,10 +47,12 @@ class CharBuffer {
   private chunks: string[] = [];
   private start = 0;
   private size = 0;
-  constructor(
-    private readonly limit: number,
-    private readonly edge: 'head' | 'tail',
-  ) {}
+  private readonly limit: number;
+  private readonly edge: 'head' | 'tail';
+  constructor(limit: number, edge: 'head' | 'tail') {
+    this.limit = limit;
+    this.edge = edge;
+  }
   get length(): number {
     return this.size;
   }

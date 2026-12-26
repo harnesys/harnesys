@@ -25,7 +25,18 @@ const CLOSING_EVENT_TYPES = new Set([
   'run.failed',
   'run.cancelled',
 ]);
+const cache = new WeakMap<SessionEvent[], PendingHitl | null>();
+
 export function pendingHitl(events: SessionEvent[]): PendingHitl | null {
+  if (cache.has(events)) {
+    return cache.get(events) ?? null;
+  }
+  const result = computePendingHitl(events);
+  cache.set(events, result);
+  return result;
+}
+
+function computePendingHitl(events: SessionEvent[]): PendingHitl | null {
   const childRunIds = new Set<string>();
   for (const ev of events) {
     if (ev.type === 'agent.spawned') {

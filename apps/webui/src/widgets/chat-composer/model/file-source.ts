@@ -1,4 +1,4 @@
-import type { ProjectFileEntry } from '@harnesys/studio-shared';
+import type { ProjectFileEntry, SessionEvent } from '@harnesys/studio-shared';
 import { useQueries } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import type { Agent } from '@/entities/agent';
@@ -19,27 +19,38 @@ export interface ComposerFileOptions {
   options: FileOption[];
   loading: boolean;
 }
+const attachmentKeyCache = new WeakMap<SessionEvent[], string>();
+
+function attachmentKeyOf(events: SessionEvent[] | undefined): string {
+  if (!events || events.length === 0) {
+    return '';
+  }
+  const cached = attachmentKeyCache.get(events);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const names: string[] = [];
+  for (const event of events) {
+    if (event.type !== 'user') {
+      continue;
+    }
+    for (const attachment of event.attachments ?? []) {
+      names.push(attachment.name);
+    }
+  }
+  const key = names.join('\u0000');
+  attachmentKeyCache.set(events, key);
+  return key;
+}
+
 export function useComposerFileOptions(
   threadId: string | null,
   agent: Agent | null,
   pendingNames: string[],
 ): ComposerFileOptions {
-  const attachmentKey = useSessionStore((state) => {
-    const events = threadId ? state.events[threadId] : undefined;
-    if (!events || events.length === 0) {
-      return '';
-    }
-    const names: string[] = [];
-    for (const event of events) {
-      if (event.type !== 'user') {
-        continue;
-      }
-      for (const attachment of event.attachments ?? []) {
-        names.push(attachment.name);
-      }
-    }
-    return names.join('\u0000');
-  });
+  const attachmentKey = useSessionStore((state) =>
+    attachmentKeyOf(threadId ? state.events[threadId] : undefined),
+  );
   const sharedSourceIds = agent?.sharedSourceIds ?? [];
   const orgId = getActiveOrgId();
   const projects = useProjects().data ?? [];

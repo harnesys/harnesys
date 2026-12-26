@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useState } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { type IdeTab, useIdeStore } from '@/features/ide';
@@ -10,6 +10,7 @@ import { SourceControlDiffPage, SourceControlHistoryPage } from '@/features/sour
 import { ApiError, getOrgAgent, getThreadSummary } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
+import { TabPauseBoundary } from '@/shared/lib/tab-pause';
 import { AppBackground } from '@/shared/ui/app-background';
 import { Spinner } from '@/shared/ui/spinner';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -82,7 +83,7 @@ function useCloseMissingTab(tabId: string, isMissing: boolean): void {
   }, [isMissing, openDesk, tabId]);
 }
 
-function ThreadTabContent({
+function ThreadTabContentImpl({
   tab,
   threadId,
   active,
@@ -220,6 +221,8 @@ function ThreadTabContent({
   );
 }
 
+const ThreadTabContent = memo(ThreadTabContentImpl);
+
 function AgentUnavailableNotice() {
   return (
     <div
@@ -303,7 +306,9 @@ export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab
             className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
             aria-hidden={active ? undefined : true}
           >
-            <IdeTabContent tab={tab} projectId={tab.projectId} active={active} />
+            <TabPauseBoundary paused={!active}>
+              <IdeTabContent tab={tab} projectId={tab.projectId} active={active} />
+            </TabPauseBoundary>
           </div>
         );
       })}
@@ -316,7 +321,7 @@ export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab
   );
 }
 
-export function IdeTabContent({
+function IdeTabContentImpl({
   tab,
   projectId,
   active = true,
@@ -417,3 +422,5 @@ export function IdeTabContent({
   }
   return null;
 }
+
+export const IdeTabContent = memo(IdeTabContentImpl);

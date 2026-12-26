@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef } from 'react';
 import { HitlPrompt } from '@/features/send-message';
+import { TabPauseBoundary } from '@/shared/lib/tab-pause';
 import { cn } from '@/shared/lib/utils';
 import { AppBackground } from '@/shared/ui/app-background';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -27,13 +28,13 @@ export function AssistantChatBody({ open }: { open: boolean }) {
     );
   } else if (agent && thread) {
     content = (
-      <>
+      <TabPauseBoundary paused={!open}>
         <div className="min-h-0 flex-1">
           <ThreadPanel threadId={thread.id} agent={agent} active={open} assistant />
         </div>
         <HitlPrompt threadId={thread.id} />
         <ChatComposer key={thread.id} thread={thread} agent={agent} assistant />
-      </>
+      </TabPauseBoundary>
     );
   }
   return (

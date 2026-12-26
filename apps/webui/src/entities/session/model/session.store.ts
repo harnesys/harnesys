@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { usePausableStore } from '@/shared/lib/tab-pause';
 import { dropDeletedEvents, withoutSentSkills } from './apply-deletions';
 import { isToolInputStream } from './coalesce-events';
 import { eventKey, withThreadSeq } from './event-keys';
@@ -31,7 +32,9 @@ const EPOCH_DELTA_MS = 400;
 // render of the transcript and can freeze the UI.
 const FRAME_FLUSH_MS = 16;
 
-export const useSessionStore = create<SessionStoreState & SessionStoreActions>((set, get, api) => {
+export type SessionStore = SessionStoreState & SessionStoreActions;
+
+const useSessionStoreImpl = create<SessionStore>((set, get, api) => {
   let frameFlushTimer: ReturnType<typeof setTimeout> | undefined;
   const cancelFrameFlush = () => {
     if (frameFlushTimer === undefined) {
@@ -280,6 +283,17 @@ export const useSessionStore = create<SessionStoreState & SessionStoreActions>((
       }));
     },
   };
+});
+
+function useSessionStoreHook<T>(selector: (state: SessionStore) => T): T {
+  return usePausableStore(useSessionStoreImpl, selector);
+}
+
+export const useSessionStore = Object.assign(useSessionStoreHook, {
+  getState: useSessionStoreImpl.getState,
+  getInitialState: useSessionStoreImpl.getInitialState,
+  setState: useSessionStoreImpl.setState,
+  subscribe: useSessionStoreImpl.subscribe,
 });
 
 export function isThreadOpen(threadId: string): boolean {

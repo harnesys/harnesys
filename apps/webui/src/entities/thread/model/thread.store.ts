@@ -1,6 +1,7 @@
 import type { WorkspaceRef } from '@harnesys/contracts';
 import { type ThreadLastError, threadsForAgent } from '@harnesys/studio-shared';
 import { create } from 'zustand';
+import { usePausableStore } from '@/shared/lib/tab-pause';
 import { latestThread, type Thread, viewerMutedIn } from './thread';
 
 interface ThreadStore {
@@ -26,7 +27,7 @@ interface ThreadStore {
   remove: (threadId: string) => void;
   removeForAgent: (agentId: string) => string[];
 }
-export const useThreadStore = create<ThreadStore>((set, get) => ({
+const useThreadStoreImpl = create<ThreadStore>((set, get) => ({
   items: [],
   viewerActorId: null,
   viewingAtEnd: {},
@@ -133,3 +134,14 @@ export const useThreadStore = create<ThreadStore>((set, get) => ({
     return removed;
   },
 }));
+
+function useThreadStoreHook<T>(selector: (state: ThreadStore) => T): T {
+  return usePausableStore(useThreadStoreImpl, selector);
+}
+
+export const useThreadStore = Object.assign(useThreadStoreHook, {
+  getState: useThreadStoreImpl.getState,
+  getInitialState: useThreadStoreImpl.getInitialState,
+  setState: useThreadStoreImpl.setState,
+  subscribe: useThreadStoreImpl.subscribe,
+});
