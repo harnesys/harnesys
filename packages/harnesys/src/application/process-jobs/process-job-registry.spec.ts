@@ -108,6 +108,42 @@ describe('process job registry named sessions', () => {
   });
 });
 
+describe('process job scrollback', () => {
+  test('large output keeps capped head and tail, total, and since paging across chunks', async () => {
+    const registry = createProcessJobRegistry();
+    const record = registry.start({
+      cwd: tmpdir(),
+      command: `node -e "process.stdout.write('A'.repeat(300000) + 'B'.repeat(3000000))"`,
+      mode: 'pipes',
+      orgId: 'org-1',
+    });
+    await new Promise<void>((resolve) => {
+      const unsub = registry.subscribe(
+        record.id,
+        () => undefined,
+        () => {
+          unsub?.();
+          resolve();
+        },
+      );
+    });
+    const streams = registry.readStreams?.(record.id);
+    expect(streams?.stdoutTotal).toBe(3_300_000);
+    expect(streams?.stdout.length).toBe(1_000_000);
+    expect(streams?.stdout.endsWith('B')).toBe(true);
+    expect(streams?.stdoutHead?.startsWith('AAA')).toBe(true);
+    expect(streams?.stdoutHead?.length).toBe(1_000_000);
+    const read = registry.read(record.id);
+    expect(read?.text.length).toBe(1_000_000);
+    expect(read?.nextSince).toBe(3_300_000);
+    expect(read?.truncated).toBe(true);
+    const tailRead = registry.read(record.id, { since: 3_300_000 - 10 });
+    expect(tailRead?.text).toBe('B'.repeat(10));
+    expect(tailRead?.truncated).toBe(false);
+    registry.delete(record.id);
+  });
+});
+
 describe('process job output files', () => {
   test('streams combined output to outputDir/<id>.log and removes it on delete', async () => {
     const registry = createProcessJobRegistry();

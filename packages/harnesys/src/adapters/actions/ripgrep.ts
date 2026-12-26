@@ -212,6 +212,7 @@ async function* iterateJsonLines(stream: ReadableStream<Uint8Array>): AsyncGener
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   let pending = '';
+  let scanFrom = 0;
   let discarding = false;
   try {
     while (true) {
@@ -228,13 +229,18 @@ async function* iterateJsonLines(stream: ReadableStream<Uint8Array>): AsyncGener
         chunk = chunk.slice(nl + 1);
         discarding = false;
         pending = '';
+        scanFrom = 0;
       }
       pending += chunk;
-      let nl = pending.indexOf('\n');
+      let nl = pending.indexOf('\n', scanFrom);
       while (nl !== -1) {
-        yield pending.slice(0, nl);
-        pending = pending.slice(nl + 1);
-        nl = pending.indexOf('\n');
+        yield pending.slice(scanFrom, nl);
+        scanFrom = nl + 1;
+        nl = pending.indexOf('\n', scanFrom);
+      }
+      if (scanFrom > 0) {
+        pending = pending.slice(scanFrom);
+        scanFrom = 0;
       }
       if (pending.length > MAX_JSON_RECORD_CHARS) {
         discarding = true;

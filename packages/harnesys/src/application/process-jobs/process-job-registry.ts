@@ -23,11 +23,11 @@ interface LiveJob {
   record: ProcessJobRecord;
   proc: Bun.Subprocess;
   terminal: Bun.Terminal | null;
-  scrollback: string;
-  stdout: string;
-  stderr: string;
-  stdoutHead: string;
-  stderrHead: string;
+  scrollback: CharBuffer;
+  stdout: CharBuffer;
+  stderr: CharBuffer;
+  stdoutHead: CharBuffer;
+  stderrHead: CharBuffer;
   stdoutTotal: number;
   stderrTotal: number;
   outputFd: number | null;
@@ -38,19 +38,95 @@ interface LiveJob {
   dataListeners: Set<DataListener>;
   exitListeners: Set<ExitListener>;
 }
-function appendScrollback(current: string, chunk: string): string {
-  const next = current + chunk;
-  if (next.length <= SCROLLBACK_CHARS) {
-    return next;
+/**
+ * Chunked string buffer with a fixed character cap. Appends stay O(1) amortized
+ * instead of re-copying and slicing a multi-megabyte string on every chunk —
+ * large `rg`/`grep` floods used to block the event loop for seconds.
+ */
+class CharBuffer {
+  private chunks: string[] = [];
+  private start = 0;
+  private size = 0;
+  constructor(
+    private readonly limit: number,
+    private readonly edge: 'head' | 'tail',
+  ) {}
+  get length(): number {
+    return this.size;
   }
-  return next.slice(next.length - SCROLLBACK_CHARS);
-}
-function appendHead(current: string, chunk: string): string {
-  const room = SCROLLBACK_CHARS - current.length;
-  if (room <= 0) {
-    return current;
+  append(text: string): void {
+    if (text.length === 0 || this.limit <= 0) {
+      return;
+    }
+    if (this.edge === 'head') {
+      const room = this.limit - this.size;
+      if (room <= 0) {
+        return;
+      }
+      const kept = text.length <= room ? text : text.slice(0, room);
+      this.chunks.push(kept);
+      this.size += kept.length;
+      return;
+    }
+    if (text.length >= this.limit) {
+      this.chunks = [text.slice(text.length - this.limit)];
+      this.start = 0;
+      this.size = this.limit;
+      return;
+    }
+    this.chunks.push(text);
+    this.size += text.length;
+    while (this.size > this.limit) {
+      const first = this.chunks[this.start];
+      if (first === undefined) {
+        this.start = 0;
+        this.size = 0;
+        this.chunks = [];
+        return;
+      }
+      const excess = this.size - this.limit;
+      if (first.length <= excess) {
+        this.size -= first.length;
+        this.start += 1;
+      } else {
+        this.chunks[this.start] = first.slice(excess);
+        this.size -= excess;
+      }
+    }
+    if (this.start > 64 && this.start * 2 > this.chunks.length) {
+      this.chunks = this.chunks.slice(this.start);
+      this.start = 0;
+    }
   }
-  return chunk.length <= room ? current + chunk : current + chunk.slice(0, room);
+  toString(): string {
+    if (this.size === 0) {
+      return '';
+    }
+    if (this.start === 0 && this.chunks.length === 1) {
+      return this.chunks[0] ?? '';
+    }
+    return this.chunks.slice(this.start).join('');
+  }
+  sliceFrom(offset: number): string {
+    if (offset <= 0) {
+      return this.toString();
+    }
+    if (offset >= this.size) {
+      return '';
+    }
+    let skip = offset;
+    const parts: string[] = [];
+    for (let i = this.start; i < this.chunks.length; i += 1) {
+      const chunk = this.chunks[i] ?? '';
+      if (skip >= chunk.length) {
+        skip -= chunk.length;
+        continue;
+      }
+      parts.push(skip > 0 ? chunk.slice(skip) : chunk);
+      skip = 0;
+    }
+    return parts.join('');
+  }
 }
 function writeJobOutput(job: LiveJob, chunk: string): void {
   if (job.outputFd === null || job.outputTruncated) {
@@ -95,14 +171,14 @@ function pushChunk(job: LiveJob, chunk: string, stream: 'stdout' | 'stderr' = 's
     return;
   }
   writeJobOutput(job, chunk);
-  job.scrollback = appendScrollback(job.scrollback, chunk);
+  job.scrollback.append(chunk);
   if (stream === 'stderr') {
-    job.stderr = appendScrollback(job.stderr, chunk);
-    job.stderrHead = appendHead(job.stderrHead, chunk);
+    job.stderr.append(chunk);
+    job.stderrHead.append(chunk);
     job.stderrTotal += chunk.length;
   } else {
-    job.stdout = appendScrollback(job.stdout, chunk);
-    job.stdoutHead = appendHead(job.stdoutHead, chunk);
+    job.stdout.append(chunk);
+    job.stdoutHead.append(chunk);
     job.stdoutTotal += chunk.length;
   }
   job.totalAppended += chunk.length;
@@ -290,11 +366,11 @@ export function createProcessJobRegistry(
         record,
         proc,
         terminal: proc.terminal ?? null,
-        scrollback: '',
-        stdout: '',
-        stderr: '',
-        stdoutHead: '',
-        stderrHead: '',
+        scrollback: new CharBuffer(SCROLLBACK_CHARS, 'tail'),
+        stdout: new CharBuffer(SCROLLBACK_CHARS, 'tail'),
+        stderr: new CharBuffer(SCROLLBACK_CHARS, 'tail'),
+        stdoutHead: new CharBuffer(SCROLLBACK_CHARS, 'head'),
+        stderrHead: new CharBuffer(SCROLLBACK_CHARS, 'head'),
         stdoutTotal: 0,
         stderrTotal: 0,
         outputFd,
@@ -352,10 +428,14 @@ export function createProcessJobRegistry(
       const since = Math.max(0, opts?.since ?? 0);
       const dropped = job.totalAppended - job.scrollback.length;
       if (since <= dropped) {
-        return { text: job.scrollback, nextSince: job.totalAppended, truncated: since < dropped };
+        return {
+          text: job.scrollback.toString(),
+          nextSince: job.totalAppended,
+          truncated: since < dropped,
+        };
       }
       return {
-        text: job.scrollback.slice(since - dropped),
+        text: job.scrollback.sliceFrom(since - dropped),
         nextSince: job.totalAppended,
         truncated: false,
       };
@@ -366,10 +446,10 @@ export function createProcessJobRegistry(
         return null;
       }
       return {
-        stdout: job.stdout,
-        stderr: job.stderr,
-        stdoutHead: job.stdoutHead,
-        stderrHead: job.stderrHead,
+        stdout: job.stdout.toString(),
+        stderr: job.stderr.toString(),
+        stdoutHead: job.stdoutHead.toString(),
+        stderrHead: job.stderrHead.toString(),
         stdoutTotal: job.stdoutTotal,
         stderrTotal: job.stderrTotal,
       };
