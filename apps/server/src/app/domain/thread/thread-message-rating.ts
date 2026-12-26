@@ -18,3 +18,9 @@ export interface ThreadMessageRatingUpsert {
   value: ThreadMessageRatingValue;
   at: string;
 }
+
+export interface ThreadMessageRatingMessage {
+  threadSeq: number;
+  type: string;
+  agentId?: string;
+}

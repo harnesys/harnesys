@@ -10,6 +10,7 @@ import {
   leaveThread,
   myActorQuery,
   updateThreadMeta,
+  updateThreadPolicy,
   updateThreadReadState,
   updateThreadVisibility,
 } from '@/shared/api';
@@ -63,6 +64,7 @@ export function ThreadSettingsPanel({ thread, className }: { thread: Thread; cla
           <HistoryModeField thread={thread} />
           <HistoryAnchorField thread={thread} />
           <ResponderModeField thread={thread} />
+          <FeedbackContextField thread={thread} />
         </>
       ) : null}
       {isGroup && hasAgentMember ? <AutoReplyAgentField thread={thread} /> : null}
@@ -157,6 +159,28 @@ function VisibilityField({ thread }: { thread: Thread }) {
         data-testid="thread-visibility"
         onCheckedChange={(checked) =>
           void mutateThread(() => updateThreadVisibility(thread.id, checked ? 'org' : 'members'))
+        }
+      />
+    </Field>
+  );
+}
+
+function FeedbackContextField({ thread }: { thread: Thread }) {
+  const enabled = thread.policy?.messageFeedback !== false;
+  return (
+    <Field orientation="horizontal" className="items-start justify-between gap-3">
+      <FieldContent>
+        <FieldTitle>Message feedback in context</FieldTitle>
+        <FieldDescription>
+          Likes and dislikes on agent replies are shown to the agent once, on its next turn.
+        </FieldDescription>
+      </FieldContent>
+      <Switch
+        aria-label="Message feedback in context"
+        checked={enabled}
+        data-testid="thread-message-feedback"
+        onCheckedChange={(checked) =>
+          void mutateThread(() => updateThreadPolicy(thread.id, { messageFeedback: checked }))
         }
       />
     </Field>

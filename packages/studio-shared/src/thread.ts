@@ -28,6 +28,7 @@ export interface ThreadPolicy {
   mentionGating?: boolean;
   responderMode?: 'auto' | 'mention';
   contextFiles?: ThreadContextFile[];
+  messageFeedback?: boolean;
 }
 
 /**

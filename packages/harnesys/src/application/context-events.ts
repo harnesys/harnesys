@@ -52,6 +52,7 @@ const SUPERSEDES_LABEL: Record<ContextEventKind, string> = {
   team: 'Supersedes earlier team context.',
   memory_semantic: 'Supersedes earlier memory context.',
   memory_pin: 'Supersedes earlier pinned rules context.',
+  message_feedback: 'Supersedes earlier message feedback context.',
 };
 
 export function hashContext(text: string): string {
@@ -107,7 +108,14 @@ const CLEARED_TEXT: Record<ContextEventKind, string> = {
     'No semantic memory facts are currently projected.',
   ),
   memory_pin: clearedContextNote('memory-pin', 'No pinned rules are currently projected.'),
+  message_feedback: clearedContextNote(
+    'message-feedback',
+    'No message feedback is currently projected.',
+  ),
 };
+
+/** Kinds emitted only when there is something to say; going empty emits nothing. */
+const ONE_SHOT_CONTEXT_KINDS: ReadonlySet<ContextEventKind> = new Set(['message_feedback']);
 
 export function diffContextSnapshots(
   messages: readonly unknown[],
@@ -124,7 +132,7 @@ export function diffContextSnapshots(
       continue;
     }
     const empty = snapshot.text.length === 0;
-    if (empty && previous === undefined) {
+    if (empty && (previous === undefined || ONE_SHOT_CONTEXT_KINDS.has(snapshot.kind))) {
       continue;
     }
     changes.push({
@@ -218,14 +226,19 @@ function formatContextNote(note: LlmNote): string {
 }
 
 function contextNoteSnapshot(kind: ContextEventKind, notes: readonly LlmNote[]): ContextSnapshot {
-  const text = notes
-    .filter((note) => note.text.length > 0)
-    .map(formatContextNote)
+  const active = notes.filter((note) => note.text.length > 0);
+  const text = active.map(formatContextNote).join('\n');
+  const hashInput = active
+    .map((note) =>
+      note.revision === undefined
+        ? formatContextNote(note)
+        : `${note.revision}\n${formatContextNote(note)}`,
+    )
     .join('\n');
   return {
     kind,
     text,
-    hash: hashContext(text.length > 0 ? text : `${kind}:none`),
+    hash: hashContext(text.length > 0 ? hashInput : `${kind}:none`),
   };
 }
 

@@ -23,7 +23,7 @@ import {
 } from './capabilities/live-run-capabilities.ts';
 import { composeRunSkills } from './compose-run-skills.ts';
 import { createDelegatedAccessResolver } from './delegated-run-access.ts';
-import { directoryNotes } from './directory-notes.ts';
+import { runNotesOf } from './directory-notes.ts';
 import { groupMembersOf } from './group-members.ts';
 import { describeRunContainer } from './host-facts.ts';
 import { runInHostToolScope } from './host-tool-scope.ts';
@@ -168,7 +168,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       permissions: prepared.permissions,
       paths: prepared.paths,
       packs: hostState.packRegistrations,
-      ...directoryNotes(deps, capabilitySet.registry.has('my_inbox')),
+      ...runNotesOf(deps, threadId, capabilitySet.registry.has('my_inbox')),
       capabilitySet,
       universe,
       liveCapabilities: liveCapabilitySourceOf({

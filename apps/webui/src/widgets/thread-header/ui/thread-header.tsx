@@ -14,7 +14,7 @@ import { openPromptEditor } from '@/features/manage-prompts';
 import { mutateThread, useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useRunPhase } from '@/features/send-message';
 import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread';
-import { updateThreadReadState } from '@/shared/api';
+import { updateThreadPolicy, updateThreadReadState } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
@@ -125,6 +125,10 @@ export function ThreadHeader({
   const toggleMute = () => {
     void mutateThread(() => updateThreadReadState(thread.id, { muted: !muted }));
   };
+  const feedbackContext = thread.policy?.messageFeedback !== false;
+  const toggleFeedbackContext = () => {
+    void mutateThread(() => updateThreadPolicy(thread.id, { messageFeedback: !feedbackContext }));
+  };
   const isConversation = thread.kind !== 'issue';
   const canDelete = !readOnly && canDeleteThread(thread);
   return (
@@ -181,6 +185,7 @@ export function ThreadHeader({
           agent={agent}
           archived={archived}
           muted={muted}
+          feedbackContext={feedbackContext}
           readOnly={readOnly}
           isConversation={isConversation}
           canDelete={canDelete}
@@ -191,6 +196,7 @@ export function ThreadHeader({
           onCopyLink={copyLink}
           onRefresh={refresh}
           onToggleMute={toggleMute}
+          onToggleFeedbackContext={toggleFeedbackContext}
           onToggleArchive={() => toggleArchive(thread)}
           onDelete={() => deleteThread(thread)}
         />

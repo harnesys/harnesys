@@ -313,6 +313,45 @@ describe('context event state changes', () => {
     expect(second[0]?.text).toContain('No semantic memory facts');
   });
 
+  test('message feedback is emitted once and never cleared into a follow-up block', async () => {
+    const agent = {
+      id: 'agent',
+      prompts: { main: { instructions: '' } },
+      graph: { nodes: {}, edges: [] },
+    };
+    const snapshotsOf = (note?: { text: string; revision?: string }) =>
+      buildContextSnapshots({
+        agent,
+        state: {},
+        toolRegistry: new Map(),
+        contextNotes: [
+          {
+            kind: 'message_feedback',
+            notes: note === undefined ? [] : [{ tag: 'message-feedback', ...note }],
+          },
+        ],
+      });
+    const messages: unknown[] = [];
+    const first = diffContextSnapshots(
+      messages,
+      await snapshotsOf({ text: 'liked', revision: 'a' }),
+    );
+    expect(first).toHaveLength(1);
+    expect(first[0]?.kind).toBe('message_feedback');
+    expect(first[0]?.text).toBe('<message-feedback>\nliked\n</message-feedback>');
+    for (const change of first) {
+      messages.push(contextMessageOf(change));
+    }
+    expect(diffContextSnapshots(messages, await snapshotsOf())).toEqual([]);
+    const repeated = diffContextSnapshots(
+      messages,
+      await snapshotsOf({ text: 'liked', revision: 'b' }),
+    );
+    expect(repeated).toHaveLength(1);
+    expect(repeated[0]?.supersedes).toBe(true);
+    expect(repeated[0]?.hash).not.toBe(first[0]?.hash);
+  });
+
   test('forced skills are not duplicated in the recommended manifest', async () => {
     const registry = registryOf({
       review: { description: 'Review', whenToUse: 'review', instructions: 'BODY' },

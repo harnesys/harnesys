@@ -67,6 +67,7 @@ import {
 } from '../../domain/thread/local-executor.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
+import { ThreadMessageRatingRepositoryPort } from '../../domain/thread/thread-message-rating-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
@@ -107,6 +108,7 @@ export class LocalExecutorAdapter
     private readonly threads: ThreadRepositoryPort,
     private readonly threadWorkspace: ThreadWorkspaceService,
     private readonly threadMembers: ThreadMemberRepositoryPort,
+    private readonly threadRatings: ThreadMessageRatingRepositoryPort,
     private readonly participants: ThreadParticipantRepositoryPort,
     private readonly actors: ActorDirectoryPort,
     private readonly agents: AgentRegistryPort,
@@ -250,6 +252,7 @@ export class LocalExecutorAdapter
       threads: this.threads,
       threadWorkspace: this.threadWorkspace,
       threadMembers: this.threadMembers,
+      threadRatings: this.threadRatings,
       participants: this.participants,
       actors: this.actors,
       agents: this.agents,

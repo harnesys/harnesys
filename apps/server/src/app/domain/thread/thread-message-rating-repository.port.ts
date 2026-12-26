@@ -1,4 +1,5 @@
 import type {
+  ThreadMessageRatingMessage,
   ThreadMessageRatingRecord,
   ThreadMessageRatingUpsert,
 } from './thread-message-rating.ts';
@@ -9,6 +10,12 @@ export abstract class ThreadMessageRatingRepositoryPort {
     threadId: string,
     actorId: string,
   ): Promise<ThreadMessageRatingRecord[]>;
+  abstract listByThread(orgId: string, threadId: string): Promise<ThreadMessageRatingRecord[]>;
+  abstract findMessages(
+    orgId: string,
+    threadId: string,
+    threadSeqs: readonly number[],
+  ): Promise<ThreadMessageRatingMessage[]>;
   abstract findEventType(
     orgId: string,
     threadId: string,

@@ -3,6 +3,7 @@ import type { ThreadMessageRatingValue } from '@harnesys/contracts';
 import { type Kysely, type Selectable, type Transaction } from 'kysely';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
 import type {
+  ThreadMessageRatingMessage,
   ThreadMessageRatingRecord,
   ThreadMessageRatingUpsert,
 } from '../../domain/thread/thread-message-rating.ts';
@@ -18,6 +19,26 @@ type RatingRow = Selectable<ThreadMessageRatingsTable>;
 
 function ratingValueOf(value: number): ThreadMessageRatingValue {
   return value === 1 ? 1 : 0;
+}
+
+function metadataAgentIdOf(raw: string | null): string | undefined {
+  if (!raw) {
+    return undefined;
+  }
+  try {
+    const meta = JSON.parse(raw) as unknown;
+    if (
+      typeof meta === 'object' &&
+      meta !== null &&
+      'agentId' in meta &&
+      typeof (meta as { agentId?: unknown }).agentId === 'string'
+    ) {
+      return (meta as { agentId: string }).agentId;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 function toRecord(row: RatingRow): ThreadMessageRatingRecord {
@@ -57,6 +78,45 @@ export class ThreadMessageRatingRepositoryAdapter extends ThreadMessageRatingRep
       .orderBy('thread_seq', 'asc')
       .execute();
     return rows.map(toRecord);
+  }
+
+  async listByThread(orgId: string, threadId: string): Promise<ThreadMessageRatingRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('thread_message_ratings')
+      .selectAll()
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .orderBy('thread_seq', 'asc')
+      .orderBy('actor_id', 'asc')
+      .execute();
+    return rows.map(toRecord);
+  }
+
+  async findMessages(
+    orgId: string,
+    threadId: string,
+    threadSeqs: readonly number[],
+  ): Promise<ThreadMessageRatingMessage[]> {
+    if (threadSeqs.length === 0) {
+      return [];
+    }
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readExecutor(orgId, session)
+      .selectFrom('run_events')
+      .select(['thread_seq', 'type', 'metadata'])
+      .where('org_id', '=', orgId)
+      .where('thread_id', '=', threadId)
+      .where('thread_seq', 'in', [...threadSeqs])
+      .execute();
+    return rows.map((row) => {
+      const agentId = metadataAgentIdOf(row.metadata);
+      return {
+        threadSeq: row.thread_seq,
+        type: row.type,
+        ...(agentId === undefined ? {} : { agentId }),
+      };
+    });
   }
 
   async findEventType(orgId: string, threadId: string, threadSeq: number): Promise<string | null> {

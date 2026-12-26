@@ -5,6 +5,8 @@ import { STOP_AFTER_IDENTICAL_CALLS, STOP_AFTER_SAME_FAILURES } from './loop-gua
 export interface LlmNote {
   tag: string;
   text: string;
+  /** Optional delimiter for snapshot hashing only; never shown to the model. */
+  revision?: string;
 }
 export interface LlmNoteContext {
   agentId: string;

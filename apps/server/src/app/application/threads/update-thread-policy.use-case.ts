@@ -76,7 +76,14 @@ function applyPolicyUpdate(current: ThreadPolicy, body: UpdateThreadPolicyBody):
     }
   }
   applyContextFiles(policy, body.contextFiles);
+  applyMessageFeedback(policy, body.messageFeedback);
   return policy;
+}
+
+function applyMessageFeedback(policy: ThreadPolicy, messageFeedback: boolean | undefined): void {
+  if (messageFeedback !== undefined) {
+    policy.messageFeedback = messageFeedback;
+  }
 }
 
 @Injectable()

@@ -86,6 +86,7 @@ import {
 } from '../../domain/thread/local-executor.port.ts';
 import { ThreadEventsPort } from '../../domain/thread/thread-events.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
+import { ThreadMessageRatingRepositoryPort } from '../../domain/thread/thread-message-rating-repository.port.ts';
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
@@ -179,6 +180,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   threads: ThreadRepositoryPort;
   threadWorkspace?: ThreadWorkspaceService;
   threadMembers: ThreadMemberRepositoryPort;
+  threadRatings?: ThreadMessageRatingRepositoryPort;
   participants: ThreadParticipantRepositoryPort;
   actors: ActorDirectoryPort;
   agents: AgentRegistryPort;

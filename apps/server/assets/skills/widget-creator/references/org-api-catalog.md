@@ -611,6 +611,7 @@ Query: none
 | `items[].policy.mentionGating` | boolean |
 | `items[].policy.responderMode` | "auto" \| "mention" |
 | `items[].policy.contextFiles` | array of object |
+| `items[].policy.messageFeedback` | boolean |
 | `items[].participants` | array of object |
 | `items[].participants[].id` | string |
 | `items[].participants[].provider` | string |

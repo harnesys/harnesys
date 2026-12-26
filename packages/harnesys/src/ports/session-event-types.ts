@@ -6,6 +6,7 @@ export const CONTEXT_EVENT_KINDS = [
   'team',
   'memory_semantic',
   'memory_pin',
+  'message_feedback',
 ] as const;
 
 export type ContextEventKind = (typeof CONTEXT_EVENT_KINDS)[number];

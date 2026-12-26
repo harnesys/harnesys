@@ -41,6 +41,7 @@ export const ThreadPolicySchema = z.object({
   mentionGating: z.boolean().optional(),
   responderMode: ThreadResponderModeSchema.optional(),
   contextFiles: ThreadContextFilesSchema.optional(),
+  messageFeedback: z.boolean().optional(),
 });
 export type ThreadPolicy = z.infer<typeof ThreadPolicySchema>;
 
@@ -299,6 +300,7 @@ export const UpdateThreadPolicyBodySchema = z.object({
   historyFromRunId: z.string().uuid().nullable().optional(),
   historyFromSeq: z.number().int().min(1).nullable().optional(),
   contextFiles: ThreadContextFilesSchema.nullable().optional(),
+  messageFeedback: z.boolean().optional(),
 });
 export type UpdateThreadPolicyBody = z.infer<typeof UpdateThreadPolicyBodySchema>;
 

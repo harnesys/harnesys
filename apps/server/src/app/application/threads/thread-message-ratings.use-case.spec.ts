@@ -67,6 +67,21 @@ class MemoryRatings extends ThreadMessageRatingRepositoryPort {
       .sort((left, right) => left.threadSeq - right.threadSeq);
   }
 
+  async listByThread(orgId: string, threadId: string) {
+    return [...this.rows.values()].filter(
+      (row) => row.orgId === orgId && row.threadId === threadId,
+    );
+  }
+
+  async findMessages(_orgId: string, _threadId: string, threadSeqs: readonly number[]) {
+    return threadSeqs
+      .filter((threadSeq) => this.events.has(threadSeq))
+      .map((threadSeq) => ({
+        threadSeq,
+        type: this.events.get(threadSeq) ?? '',
+      }));
+  }
+
   async findEventType(_orgId: string, _threadId: string, threadSeq: number) {
     return this.events.get(threadSeq) ?? null;
   }

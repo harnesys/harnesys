@@ -9,6 +9,7 @@ import {
   RefreshCwIcon,
   ScrollTextIcon,
   Settings2Icon,
+  ThumbsUpIcon,
   Trash2Icon,
 } from 'lucide-react';
 import type { Agent } from '@/entities/agent';
@@ -18,6 +19,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSwitchItem,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 
@@ -25,6 +27,7 @@ export function ThreadHeaderMenu({
   agent,
   archived,
   muted,
+  feedbackContext,
   readOnly,
   isConversation,
   canDelete,
@@ -35,12 +38,14 @@ export function ThreadHeaderMenu({
   onCopyLink,
   onRefresh,
   onToggleMute,
+  onToggleFeedbackContext,
   onToggleArchive,
   onDelete,
 }: {
   agent: Agent | null;
   archived: boolean;
   muted: boolean;
+  feedbackContext: boolean;
   readOnly: boolean;
   isConversation: boolean;
   canDelete: boolean;
@@ -51,6 +56,7 @@ export function ThreadHeaderMenu({
   onCopyLink: () => void;
   onRefresh: () => void;
   onToggleMute: () => void;
+  onToggleFeedbackContext: () => void;
   onToggleArchive: () => void;
   onDelete: () => void;
 }) {
@@ -69,7 +75,7 @@ export function ThreadHeaderMenu({
       >
         <MoreHorizontalIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
+      <DropdownMenuContent align="end" className="w-56">
         {readOnly ? null : (
           <DropdownMenuItem onClick={onOpenSettings} data-testid="thread-settings-open">
             <CogIcon className="size-3.5" />
@@ -115,6 +121,16 @@ export function ThreadHeaderMenu({
             {muted ? <BellIcon className="size-3.5" /> : <BellOffIcon className="size-3.5" />}
             {muted ? 'Unmute conversation' : 'Mute conversation'}
           </DropdownMenuItem>
+        ) : null}
+        {isConversation && !readOnly ? (
+          <DropdownMenuSwitchItem
+            checked={feedbackContext}
+            onCheckedChange={onToggleFeedbackContext}
+            data-testid="thread-message-feedback-toggle"
+          >
+            <ThumbsUpIcon className="size-3.5" />
+            Feedback in context
+          </DropdownMenuSwitchItem>
         ) : null}
         {canDelete ? (
           <>

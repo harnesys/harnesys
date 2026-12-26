@@ -13,6 +13,7 @@ export interface UpdateThreadPolicyInput {
   historyFromRunId?: string | null;
   historyFromSeq?: number | null;
   contextFiles?: ThreadContextFile[] | null;
+  messageFeedback?: boolean;
 }
 
 function requireOrgId(): string {
