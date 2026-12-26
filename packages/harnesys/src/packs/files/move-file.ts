@@ -7,6 +7,7 @@ import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import { resolveWorkdirPathAsync } from '../../adapters/actions/path-resolve.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { withResolvedPathsLock } from './path-lock.ts';
 
 interface MovePair {
@@ -33,7 +34,8 @@ export function moveFileTool(options: FilesOptions = {}): ToolDefinition {
     group: 'files',
     description:
       'Move or rename files inside a source granted Write access: one from/to pair or a moves batch. ' +
-      'Creates the target parent directory; refuses an existing target unless overwrite is true.',
+      'Creates the target parent directory; refuses an existing target unless overwrite is true. ' +
+      CWD_PATH_HINT,
     operations: ['fs.write'],
     sideEffect: 'write',
     input: {

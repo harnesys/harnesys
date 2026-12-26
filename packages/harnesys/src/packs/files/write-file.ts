@@ -6,6 +6,7 @@ import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { withResolvedPathLock } from './path-lock.ts';
 
 interface WriteEntry {
@@ -33,7 +34,8 @@ export function writeFileTool(options: FilesOptions = {}): ToolDefinition {
     description:
       'Write or create text files inside a source granted Write access: one path/content pair or a files batch. ' +
       'content is written verbatim; read_file output is numbered with `N: ` prefixes, so strip those before writing it back. ' +
-      'Existing files are replaced unless overwrite is false. In a files batch, failed entries are reported per entry while the rest are written.',
+      'Existing files are replaced unless overwrite is false. In a files batch, failed entries are reported per entry while the rest are written. ' +
+      CWD_PATH_HINT,
     operations: ['fs.write'],
     sideEffect: 'write',
     input: {

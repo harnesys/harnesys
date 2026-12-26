@@ -18,6 +18,7 @@ import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { withResolvedPathLock } from './path-lock.ts';
 
 export type DocxBlock =
@@ -37,8 +38,7 @@ export function writeDocxTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('write_docx', {
     group: 'files',
-    description:
-      'Create a Word (.docx) document from an ordered list of blocks: headings (levels 1-6), paragraphs, bullet items, tables (first row bold as header unless headerRow is false, optional columnWidths) and page breaks. Use for proposals, reports, contracts and any document a human will open in Word. Pass a path relative to the run root or absolute.',
+    description: `Create a Word (.docx) document from an ordered list of blocks: headings (levels 1-6), paragraphs, bullet items, tables (first row bold as header unless headerRow is false, optional columnWidths) and page breaks. Use for proposals, reports, contracts and any document a human will open in Word. ${CWD_PATH_HINT}`,
     operations: ['fs.write'],
     sideEffect: 'write',
     input: {

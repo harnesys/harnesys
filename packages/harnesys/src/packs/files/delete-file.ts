@@ -11,6 +11,7 @@ import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { type EntryKind, entryKind } from './entry-kind.ts';
 import { allowedGlobMatches } from './glob.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { withPathLock, withResolvedPathLock } from './path-lock.ts';
 
 interface DeleteFileInput {
@@ -38,7 +39,8 @@ export function deleteFileTool(options: FilesOptions = {}): ToolDefinition {
     description:
       'Delete files inside a source granted Write access: one path, a paths batch, or a glob pattern. ' +
       'Pattern deletes are dry-run unless dry_run is false; matches without write access are skipped; directories need recursive: true. ' +
-      'Deleting a symlink removes the link itself and never its target.',
+      'Deleting a symlink removes the link itself and never its target. ' +
+      CWD_PATH_HINT,
     operations: ['fs.write'],
     sideEffect: 'destructive',
     input: {

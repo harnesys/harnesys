@@ -9,6 +9,7 @@ import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { withResolvedPathLock } from './path-lock.ts';
 
 export interface XlsxSheetInput {
@@ -28,8 +29,7 @@ export function writeXlsxTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('write_xlsx', {
     group: 'files',
-    description:
-      'Create an Excel (.xlsx) workbook with one or more sheets. Each sheet takes a 2D array of rows (strings, numbers, booleans or null); the first row is rendered bold as a header unless boldHeader is false, and optional columnWidths sets column widths in characters. Use for budgets, price lists, reports and any tabular data a human will open in Excel. Pass a path relative to the run root or absolute.',
+    description: `Create an Excel (.xlsx) workbook with one or more sheets. Each sheet takes a 2D array of rows (strings, numbers, booleans or null); the first row is rendered bold as a header unless boldHeader is false, and optional columnWidths sets column widths in characters. Use for budgets, price lists, reports and any tabular data a human will open in Excel. ${CWD_PATH_HINT}`,
     operations: ['fs.write'],
     sideEffect: 'write',
     input: {

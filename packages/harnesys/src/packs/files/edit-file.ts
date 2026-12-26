@@ -7,6 +7,7 @@ import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { notFoundError } from './edit-hint.ts';
 import { countOccurrences, matchEdit, toLf } from './edit-match.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { withResolvedPathLock } from './path-lock.ts';
 import { bomPreservingUtf8Decoder } from './utf8-decoder.ts';
 
@@ -45,7 +46,8 @@ export function editFileTool(options: FilesOptions = {}): ToolDefinition {
       'old_string must match the raw file text; read_file prefixes lines with `N: ` for reference, so strip those prefixes before copying read text into old_string or new_string. ' +
       'Matching is exact first, then tolerates Unicode quote/dash/space variants and trailing whitespace; line endings are preserved per matched region; a leading UTF-8 BOM is preserved. ' +
       'old_string must not be empty and must differ from new_string; pass strings differing only in \\r to change line endings explicitly. ' +
-      'Single edits return a unified diff capped at the first changed lines; batches report per-file replacement counts.',
+      'Single edits return a unified diff capped at the first changed lines; batches report per-file replacement counts. ' +
+      CWD_PATH_HINT,
     operations: ['fs.write'],
     sideEffect: 'write',
     input: {

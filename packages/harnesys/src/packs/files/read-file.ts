@@ -19,6 +19,7 @@ import {
 import { maskSecretEnvLine, maskSecretFileLine } from '../../application/redact-secrets.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { bomPreservingUtf8Decoder } from './utf8-decoder.ts';
 export interface ReadFileOutput {
   content: string;
@@ -29,7 +30,7 @@ export function readFileTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? HARD_PATH_BLOCKLIST;
   return tool('read_file', {
     group: 'files',
-    description: `Read a text file with numbered lines. Each line is prefixed as \`N: <text>\`; the prefix is for reference only, not part of the file content, so strip it before passing text to edit_file or write_file. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}); offset past the end of a non-empty file is an error. Secret files (.env*, private keys, credential files) need the user's approval before the first read and are returned with secret values masked as [REDACTED]. Lines longer than ${MAX_READ_LINE_CHARS} chars end with a "… (line clipped)" marker and truncated is true; a trailing \\r of CRLF lines is not shown. A leading UTF-8 BOM is kept as part of line 1. If truncated is true, more content remains. Pass a path relative to the run root or absolute.`,
+    description: `Read a text file with numbered lines. Each line is prefixed as \`N: <text>\`; the prefix is for reference only, not part of the file content, so strip it before passing text to edit_file or write_file. Omitting offset/limit returns the whole file when it fits, otherwise the first ${DEFAULT_READ_LIMIT} lines. offset is the 1-based start line; limit is the max lines (capped at ${MAX_READ_LINES}); offset past the end of a non-empty file is an error. Secret files (.env*, private keys, credential files) need the user's approval before the first read and are returned with secret values masked as [REDACTED]. Lines longer than ${MAX_READ_LINE_CHARS} chars end with a "… (line clipped)" marker and truncated is true; a trailing \\r of CRLF lines is not shown. A leading UTF-8 BOM is kept as part of line 1. If truncated is true, more content remains. ${CWD_PATH_HINT}`,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {

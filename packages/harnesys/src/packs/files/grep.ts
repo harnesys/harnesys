@@ -28,6 +28,7 @@ import {
   maskLineOf,
   scanFallback,
 } from './grep-fallback.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 
 export type { GrepHit } from './grep-fallback.ts';
 export { scanFallback } from './grep-fallback.ts';
@@ -36,7 +37,8 @@ export function grepTool(options: FilesOptions = {}): ToolDefinition {
   return tool('grep', {
     group: 'files',
     description:
-      'Search file contents with a regular expression. Respects .gitignore and the path blocklist; hidden files are included. Returns up to maxResults matches as {file, line, text}; lines longer than 2000 chars are clipped with a "… (line clipped)" marker; files that cannot be read (e.g. permission denied) are skipped and reported in errors. truncated: true means more matches exist or a matched line was clipped — narrow the search with path or glob.',
+      'Search file contents with a regular expression. Respects .gitignore and the path blocklist; hidden files are included. Returns up to maxResults matches as {file, line, text}; lines longer than 2000 chars are clipped with a "… (line clipped)" marker; files that cannot be read (e.g. permission denied) are skipped and reported in errors. truncated: true means more matches exist or a matched line was clipped — narrow the search with path or glob. ' +
+      CWD_PATH_HINT,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {

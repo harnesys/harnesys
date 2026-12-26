@@ -16,6 +16,7 @@ import {
 } from '../../constants.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 import { withPathLock } from './path-lock.ts';
 
 interface PreparedImage {
@@ -82,7 +83,8 @@ export function readImageTool(options: FilesOptions = {}): ToolDefinition {
   return tool('file_read_image', {
     group: 'files',
     description:
-      'Read an image file (png, jpeg, webp) and attach it to the conversation so the model can see it in the next turn. Returns the absolute path of the resulting image; files over 3.5 MB or with a long side over 1568 px are downscaled to JPEG, and files outside the thread directory are copied into `read-image/` under the thread dir. Use for screenshots, photos, diagrams and scans. Pass a path relative to the run root or absolute.',
+      'Read an image file (png, jpeg, webp) and attach it to the conversation so the model can see it in the next turn. Returns the absolute path of the resulting image; files over 3.5 MB or with a long side over 1568 px are downscaled to JPEG, and files outside the thread directory are copied into `read-image/` under the thread dir. Use for screenshots, photos, diagrams and scans. ' +
+      CWD_PATH_HINT,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {

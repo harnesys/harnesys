@@ -10,6 +10,7 @@ import type { ThreadAttachmentPort } from '../../ports/thread-attachments.ts';
 import type { ThreadFileLinkPort, ThreadFileLinkRecord } from '../../ports/thread-file-links.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 
 export interface AttachFilePorts {
   attachments: ThreadAttachmentPort;
@@ -32,14 +33,17 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('attach_file', {
     group: 'files',
-    description:
-      'Attach a file to your reply so the user opens it straight from the chat. Any path relative to the run root or absolute, gated by file-read access. mode "copy" (default) snapshots the bytes as a thread attachment — use it for generated deliverables (reports, images, exports). mode "link" references an existing file in place without copying (thread dir or a connected source/worktree): pass sourcePath (absolute source root from source_list or sources action "list") and worktreePath (absolute worktree path, when the file lives in a worktree); the chip follows the file, so if it is later moved or deleted the link no longer opens — copy anything that must survive. Files elsewhere are not linkable. Optional name overrides the displayed file name.',
+    description: `Attach a file to your reply so the user opens it straight from the chat. ${CWD_PATH_HINT} Gated by file-read access. mode "copy" (default) snapshots the bytes as a thread attachment — use it for generated deliverables (reports, images, exports). mode "link" references an existing file in place without copying (thread dir or a connected source/worktree): pass sourcePath (absolute source root from source_list or sources action "list") and worktreePath (absolute worktree path, when the file lives in a worktree); the chip follows the file, so if it is later moved or deleted the link no longer opens — copy anything that must survive. Files elsewhere are not linkable. Optional name overrides the displayed file name.`,
     operations: ['fs.read'],
     sideEffect: 'write',
     input: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: 'Relative to the run root or absolute' },
+        path: {
+          type: 'string',
+          description:
+            'Relative to the current working directory (see the `<cwd>` note); absolute only for files outside it',
+        },
         sourcePath: {
           type: 'string',
           description: 'Absolute source root for mode "link" when the file lives in a source',

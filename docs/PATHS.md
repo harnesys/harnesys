@@ -135,7 +135,9 @@ deleted.
 ## 8. Canonical surface text
 
 - Runtime notes (both host and worker, `llm.ts` + server runtime-prompt) must state, in this order:
-  - "You are working inside `<run root>` (absolute)." — the run root is named once, prominently.
+  - "You are working inside `<run root>` (absolute)." — the run root is named once, prominently,
+    plus the fact that it is the working directory (cwd) of the tools: shell, terminal and file
+    tools start there and resolve relative paths from it, so `cd` into it is unnecessary.
   - "Prefer relative paths for files inside the run root; absolute paths only for files outside
     it." (AX rule: shorter paths, fewer tokens, no ambiguity.)
   - Thread mode: "This is this thread's directory: everything in it is yours, except
@@ -143,8 +145,14 @@ deleted.
   - Anchored runs: the thread dir is shown as an absolute path; everything in it is writable
     except `attachments/` and `tool-outputs/` (read-only); thread files are addressed by
     absolute path; outside the run root requires approval/rules.
+- Every step's runtime tail notes carry a `<cwd>` note with the current working directory of the
+  tools (`paths.cwd`) unless it is empty: shell, terminal and file tools already run there and
+  resolve relative paths there, so commands must not be prefixed with `cd <cwd>` or an absolute
+  path prefix; a stale `cwd` note is replaced, never duplicated.
 - Tool descriptions drop "Paths starting with `thread:` ..." sentences entirely and, where a path
-  param is described, mention "relative to the run root or absolute".
+  param is described, state that paths resolve against the current working directory (see the
+  `<cwd>` note), with absolute paths only for files outside it — check where you already are
+  before adding a prefix.
 - Known gap: the fleet worker's `targets.resolve` (`work-executor.claimer.ts`) does not attach
   `runtime` yet, so the run-root note currently appears on host runs only.
 

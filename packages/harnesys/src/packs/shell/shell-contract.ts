@@ -27,6 +27,7 @@ export function shellDescription(input: ShellContractInput): string {
     : ' Blocking output returns separate stdout/stderr previews sharing one tool-output budget.';
   return (
     'Run a shell command in a fresh non-interactive shell in the run cwd, or control a background job with job_id + action ("kill" | "write"; "write" needs data). Provide exactly one of command or job_id + action. ' +
+    'Commands run in cwd (<cwd> note): no `cd <dir>` or absolute prefix. ' +
     "Each call starts fresh (cd/exports/aliases/functions do not persist). exitCode is the last command's status; no set -e by default (use && or start with set -e); a trailing ; command becomes exitCode. " +
     'Unix uses SHELL (organization Toolchain Shell, e.g. bash/zsh; fallback bash from PATH; check $0/version); Windows uses PowerShell (pwsh, else powershell.exe). Non-interactive calls load no login rc or user aliases/functions. ' +
     'open_in_terminal runs a PTY login shell (sources login rc files) shared in the user sidebar; not for containers. ' +
@@ -45,7 +46,8 @@ export function shellInputSchema(input: ShellContractInput): JsonSchema {
     properties: {
       command: {
         type: 'string',
-        description: 'Shell command line. Provide command or job_id + action, not both.',
+        description:
+          'Shell command line. Runs in the current working directory (see the `<cwd>` note): no `cd` or absolute path prefix needed. Provide command or job_id + action, not both.',
       },
       job_id: {
         type: 'string',

@@ -11,6 +11,7 @@ import { resolveWorkdirPathAsync } from '../../adapters/actions/path-resolve.ts'
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { type EntryKind, entryKind } from './entry-kind.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 export interface ListDirEntry {
   name: string;
   type: EntryKind;
@@ -21,7 +22,8 @@ export function listDirTool(options: FilesOptions = {}): ToolDefinition {
   return tool('list_dir', {
     group: 'files',
     description:
-      'List directory entries under the workdir: files with their size, directories (size null), and symlinks (type symlink, never followed or recursed into).',
+      'List directory entries under the workdir: files with their size, directories (size null), and symlinks (type symlink, never followed or recursed into). ' +
+      CWD_PATH_HINT,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {

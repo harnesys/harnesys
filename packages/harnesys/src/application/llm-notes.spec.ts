@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { budgetNote } from './llm-notes.ts';
+import { budgetNote, cwdNote } from './llm-notes.ts';
+
+describe('cwdNote', () => {
+  test('names the cwd and tells the model not to prefix with cd', () => {
+    const note = cwdNote('/srv/project');
+    expect(note.tag).toBe('cwd');
+    expect(note.text).toContain('Current working directory: /srv/project');
+    expect(note.text).toContain('shell, terminal and file tools already run here');
+    expect(note.text).toContain('do not prefix them with `cd /srv/project`');
+  });
+});
 
 describe('budgetNote', () => {
   test('shows the remainder of the run', () => {

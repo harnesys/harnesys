@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RuntimePromptHost, RuntimePromptInfo } from '../ports/runtime-prompt.ts';
-import { formatRuntimeSection } from './llm.ts';
+import { formatRuntimeSection, stepNotesOf } from './llm.ts';
 
 const chatSandbox: RuntimePromptInfo = {
   hostName: 'local',
@@ -71,7 +71,9 @@ describe('formatRuntimeSection', () => {
     expect(text).toContain(
       '- Isolation: none — this run reads and writes the machine filesystem directly.',
     );
-    expect(text).toContain('- You are working inside `/org/thread` (thread).');
+    expect(text).toContain(
+      '- You are working inside `/org/thread` (thread). This is the working directory (cwd) of your tools: shell, terminal and file tools start here and resolve relative paths from it, so there is no need to `cd` into it.',
+    );
     expect(text).toContain(
       '- Prefer relative paths for files inside the run root; absolute paths only for files outside it. File tools gate access outside the run root with an approval; shell is not path-gated, so never use it to reach a path a file tool would refuse.',
     );
@@ -87,7 +89,9 @@ describe('formatRuntimeSection', () => {
 
   test('directory primary renders the workspace line with scratch', () => {
     const text = formatRuntimeSection(directory);
-    expect(text).toContain('- You are working inside `/srv/project` (directory).');
+    expect(text).toContain(
+      '- You are working inside `/srv/project` (directory). This is the working directory (cwd) of your tools: shell, terminal and file tools start here and resolve relative paths from it, so there is no need to `cd` into it.',
+    );
     expect(text).toContain(
       '- Workspace: /srv/project — directory bound to this thread (shared host state; changes are immediate)',
     );
@@ -260,5 +264,37 @@ describe('formatRuntimeSection', () => {
     expect(text).not.toContain('Network topology was not discovered');
     expect(text).not.toContain('Docker embedded DNS');
     expect(text).not.toContain('Run scope:');
+  });
+});
+
+describe('stepNotesOf', () => {
+  test('adds a cwd note for the current step when paths.cwd is set', () => {
+    const notes = stepNotesOf([{ tag: 'budget', text: 'steps remaining: 3' }], '/srv/project');
+    const cwd = notes.find((note) => note.tag === 'cwd');
+    expect(cwd).toBeDefined();
+    expect(cwd?.text).toContain('Current working directory: /srv/project');
+    expect(cwd?.text).toContain('`cd /srv/project`');
+    expect(cwd?.text).toContain('do not prefix them');
+    expect(notes.find((note) => note.tag === 'budget')?.text).toBe('steps remaining: 3');
+  });
+
+  test('omits the cwd note when no cwd is available', () => {
+    const notes = stepNotesOf([{ tag: 'budget', text: 'steps remaining: 3' }], undefined);
+    expect(notes.some((note) => note.tag === 'cwd')).toBe(false);
+    expect(stepNotesOf(undefined, '')).toEqual([]);
+    expect(stepNotesOf(undefined, '   ')).toEqual([]);
+  });
+
+  test('replaces a stale cwd note instead of duplicating it', () => {
+    const notes = stepNotesOf(
+      [
+        { tag: 'cwd', text: 'Current working directory: /old — stale' },
+        { tag: 'loop', text: 'loop' },
+      ],
+      '/new',
+    );
+    expect(notes.filter((note) => note.tag === 'cwd')).toHaveLength(1);
+    expect(notes.find((note) => note.tag === 'cwd')?.text).toContain('/new');
+    expect(notes.find((note) => note.tag === 'cwd')?.text).not.toContain('/old');
   });
 });

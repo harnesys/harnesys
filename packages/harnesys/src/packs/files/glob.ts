@@ -16,6 +16,7 @@ import { walkFiles } from '../../adapters/actions/walk-files.ts';
 import type { FileAction } from '../../ports/file-access.ts';
 import type { ToolContext, ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 
 interface GlobInput {
   pattern: string;
@@ -25,7 +26,8 @@ export function globTool(options: FilesOptions = {}): ToolDefinition {
   return tool('glob', {
     group: 'files',
     description:
-      'Find files by glob pattern. Scans the workdir, or a single directory under `path` (relative to the workdir, or an absolute path inside an attached source root that file access allows). Matches are returned relative to the workdir. Symlinks are not matched; use list_dir to see them.',
+      'Find files by glob pattern. Scans the workdir, or a single directory under `path` (relative to the workdir, or an absolute path inside an attached source root that file access allows). Matches are returned relative to the workdir. Symlinks are not matched; use list_dir to see them. ' +
+      CWD_PATH_HINT,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {

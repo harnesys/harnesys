@@ -6,6 +6,7 @@ import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { LARGE_CSV_CHARS, largeCsvRows } from './csv-records.ts';
+import { CWD_PATH_HINT } from './path-hint.ts';
 
 const MAX_TEXT_CHARS = 200_000;
 
@@ -52,8 +53,7 @@ export function extractFileTextTool(options: FilesOptions = {}): ToolDefinition 
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('extract_file_text', {
     group: 'files',
-    description:
-      'Extract text from a document file. Supports PDF (text layer), Word (.docx), Excel (.xlsx, .xls; every sheet as a Markdown table) and CSV. Returns plain text or Markdown. Fails with a clear error for scanned PDFs without a text layer and for unsupported formats. Use read_file for text/code files and file_read_image for images. Pass a path relative to the run root or absolute.',
+    description: `Extract text from a document file. Supports PDF (text layer), Word (.docx), Excel (.xlsx, .xls; every sheet as a Markdown table) and CSV. Returns plain text or Markdown. Fails with a clear error for scanned PDFs without a text layer and for unsupported formats. Use read_file for text/code files and file_read_image for images. ${CWD_PATH_HINT}`,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {
