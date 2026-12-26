@@ -73,6 +73,8 @@ export function TurnFooter(props: TurnFooterProps) {
           {showMessageActions && answerText && !readOnly && !inherited ? (
             <TurnMessageActions
               runId={runId}
+              threadId={threadId}
+              threadSeq={run.lastThreadSeq ?? undefined}
               answerText={answerText}
               inherited={inherited}
               onReply={onReply}

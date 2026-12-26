@@ -142,7 +142,7 @@ function expectBothIndexes(sqlite: Database): void {
 describe('0078_issue_execution_unique', () => {
   test('is the last SQLite migration version', () => {
     expect(ISSUE_EXECUTION_UNIQUE_MIGRATION_VERSION).toBe('0078_issue_execution_unique');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0099_feeds_user_prefs');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0100_thread_message_ratings');
   });
 
   test('releases duplicate active rows and installs both unique indexes', () => {

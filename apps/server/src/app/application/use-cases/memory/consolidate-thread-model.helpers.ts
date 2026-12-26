@@ -54,25 +54,45 @@ export function windowOfEvents(
   pending: SessionEvent[],
   maxEvents: number,
   maxInputChars: number,
+  likedRunIds: ReadonlySet<string> = EMPTY_RUN_IDS,
 ): SessionEvent[] {
-  const consumed: SessionEvent[] = [];
+  const ordered = pending.map((event, index) => ({
+    event,
+    index,
+    liked: event.runId !== undefined && likedRunIds.has(event.runId),
+  }));
+  const prioritized = [
+    ...ordered.filter((entry) => entry.liked),
+    ...ordered.filter((entry) => !entry.liked),
+  ];
+  const consumed: typeof ordered = [];
   let chars = 0;
-  for (const event of pending) {
+  for (const entry of prioritized) {
     if (consumed.length >= maxEvents) {
       break;
     }
-    const cost = JSON.stringify(compactEvents([event])).length;
+    const cost = JSON.stringify(compactEvents([entry.event], likedRunIds)).length;
     if (maxInputChars > 0 && consumed.length > 0 && chars + cost > maxInputChars) {
       break;
     }
-    consumed.push(event);
+    consumed.push(entry);
     chars += cost;
   }
-  return consumed;
+  consumed.sort((left, right) => left.index - right.index);
+  return consumed.map((entry) => entry.event);
 }
 
-export function compactEvents(pending: SessionEvent[]): Array<Record<string, unknown>> {
-  return pending.flatMap(compactEvent);
+const EMPTY_RUN_IDS: ReadonlySet<string> = new Set();
+
+export function compactEvents(
+  pending: SessionEvent[],
+  likedRunIds: ReadonlySet<string> = EMPTY_RUN_IDS,
+): Array<Record<string, unknown>> {
+  return pending.flatMap((event) => {
+    const parts = compactEvent(event);
+    const liked = event.runId !== undefined && likedRunIds.has(event.runId);
+    return liked ? parts.map((part) => ({ ...part, liked: true })) : parts;
+  });
 }
 
 function compactEvent(event: SessionEvent): Array<Record<string, unknown>> {

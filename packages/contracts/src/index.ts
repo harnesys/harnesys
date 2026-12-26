@@ -71,6 +71,7 @@ export * from './thread-body.ts';
 export * from './thread-delete-impact.ts';
 export * from './thread-files.ts';
 export * from './thread-issue.ts';
+export * from './thread-message-ratings.ts';
 export * from './trigger-fires.ts';
 export * from './trigger-scripts.ts';
 export * from './usage.ts';

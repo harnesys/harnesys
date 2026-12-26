@@ -60,7 +60,11 @@ function processEvent(
   if (advance) {
     fold.nextIndex += 1;
   }
-  if (ev.clientEventId !== undefined && fold.hiddenStarted.has(ev.clientEventId)) {
+  if (
+    ev.type === 'user' &&
+    ev.clientEventId !== undefined &&
+    fold.hiddenStarted.has(ev.clientEventId)
+  ) {
     return;
   }
   spawnSettleFromReport(fold.spawns, ev, seenAt);
@@ -138,10 +142,10 @@ export function feedUpdate(
   }
   for (const decision of decisions) {
     if (decision.replaces) {
-      return rebuild(fold, events, seenAt);
+      return rebuild(fold, events, seenAt, hiddenStarted);
     }
     if (!decision.merged && fold.nextIndex !== decision.index) {
-      return rebuild(fold, events, seenAt);
+      return rebuild(fold, events, seenAt, hiddenStarted);
     }
     processEvent(fold, decision.ev, seenAt, !decision.merged);
   }

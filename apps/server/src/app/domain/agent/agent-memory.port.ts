@@ -144,6 +144,12 @@ export interface ReflectionSnapshot {
   longFacts: MemoryFactSnapshot[];
 }
 
+export interface ThreadRunRatingSignal {
+  runId: string;
+  likes: number;
+  dislikes: number;
+}
+
 export interface MemoryFactWriteInput {
   text: string;
   scope: SemanticScope;
@@ -205,6 +211,11 @@ export interface AppliedMemoryFact {
 
 export abstract class AgentMemoryConsolidationPort {
   abstract threadAgentId(orgId: string, threadId: string): Promise<string | undefined>;
+  abstract threadRunRatings(
+    orgId: string,
+    threadId: string,
+    agentId: string,
+  ): Promise<ThreadRunRatingSignal[]>;
   abstract snapshot(
     orgId: string,
     agentName: string,

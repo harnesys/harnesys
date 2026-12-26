@@ -225,6 +225,7 @@ describe('0043_structure migration', () => {
         { version: '0097_memory_triage_rubric_reset' },
         { version: '0098_feeds' },
         { version: '0099_feeds_user_prefs' },
+        { version: '0100_thread_message_ratings' },
       ]);
     } finally {
       sqlite.close();

@@ -29,6 +29,17 @@ export async function recentThreadIdsOf(
   agentId: string,
 ): Promise<string[]> {
   const since = new Date(Date.now() - MEMORY_CRAWL_THREAD_DAYS * DAY_MS).toISOString();
+  const ratingScore = sql<number>`(
+    SELECT COALESCE(SUM(CASE WHEN r.value = 1 THEN 1 WHEN r.value = 0 THEN -1 ELSE 0 END), 0)
+    FROM thread_message_ratings r
+    INNER JOIN run_events e
+      ON e.org_id = r.org_id AND e.thread_id = r.thread_id AND e.thread_seq = r.thread_seq
+    INNER JOIN runs ru
+      ON ru.org_id = e.org_id AND ru.run_id = e.run_id
+    WHERE r.org_id = ${orgId}
+      AND r.thread_id = threads.id
+      AND ru.agent_id = ${agentId}
+  )`;
   const rows = await executor
     .selectFrom('threads')
     .innerJoin('thread_members', 'thread_members.thread_id', 'threads.id')
@@ -43,6 +54,7 @@ export async function recentThreadIdsOf(
     .where('actors.kind', '=', 'agent')
     .where('actors.ref_id', '=', agentId)
     .where('threads.updated_at', '>=', since)
+    .orderBy(ratingScore, 'desc')
     .orderBy('threads.updated_at', 'desc')
     .limit(MEMORY_CRAWL_THREAD_CAP)
     .execute();

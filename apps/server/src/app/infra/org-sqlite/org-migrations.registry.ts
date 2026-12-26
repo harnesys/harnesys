@@ -140,6 +140,7 @@ import {
   applyThreadKindsMigration,
   THREAD_KINDS_MIGRATION_VERSION,
 } from './org-migrations.thread-kinds.ts';
+import * as tmr from './org-migrations.thread-message-ratings.ts';
 import {
   applyThreadOriginMigration,
   THREAD_ORIGIN_MIGRATION_VERSION,
@@ -314,10 +315,7 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ISSUE_SCRIPTS_SETTLEMENT_MIGRATION_VERSION,
     run: applyIssueScriptsSettlementMigration,
   },
-  {
-    version: ARCHIVE_MIGRATION_VERSION,
-    run: applyArchiveMigration,
-  },
+  { version: ARCHIVE_MIGRATION_VERSION, run: applyArchiveMigration },
   {
     version: ARCHIVE_ORPHAN_EVAL_THREADS_MIGRATION_VERSION,
     run: applyArchiveOrphanEvalThreadsMigration,
@@ -334,15 +332,13 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: SIDEBAR_ARCHIVE_MIGRATION_VERSION,
     run: applySidebarArchiveMigration,
   },
-  {
-    version: PROMPTS_MIGRATION_VERSION,
-    run: applyPromptsMigration,
-  },
+  { version: PROMPTS_MIGRATION_VERSION, run: applyPromptsMigration },
   { version: MEMORY_PROMOTED_MIGRATION_VERSION, run: applyMemoryPromotedMigration },
   { version: MEMORY_PROMOTED_BACKFILL_VERSION, run: applyMemoryPromotedBackfill },
   { version: '0097_memory_triage_rubric_reset', run: applyMemoryTriageRubricReset },
   { version: FEEDS_MIGRATION_VERSION, run: applyFeedsMigration },
   { version: prefs.FEEDS_USER_PREFS_MIGRATION_VERSION, run: prefs.applyFeedsUserPrefsMigration },
+  { version: tmr.THREAD_MESSAGE_RATINGS_VERSION, run: tmr.applyThreadMessageRatingsMigration },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
   (migration) => migration.version,

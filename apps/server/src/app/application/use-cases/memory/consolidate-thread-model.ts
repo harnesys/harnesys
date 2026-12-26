@@ -270,9 +270,12 @@ export function usageOf(coords: AgentModelCoords, result: CallModelResult): Mode
   };
 }
 
-export function extractionPrompt(pending: SessionEvent[]): string {
+export function extractionPrompt(
+  pending: SessionEvent[],
+  likedRunIds: ReadonlySet<string> = new Set(),
+): string {
   return `${MEMORY_EXTRACTION_RUBRIC}\n\nConversation events (JSON):\n${JSON.stringify(
-    compactEvents(pending),
+    compactEvents(pending, likedRunIds),
   )}`;
 }
 

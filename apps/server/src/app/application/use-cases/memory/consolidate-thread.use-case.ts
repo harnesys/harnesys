@@ -32,6 +32,7 @@ import {
   resolveCoords,
   usageOf,
 } from './consolidate-thread-model.ts';
+import { applyRunRatings, runRatingCountsOf } from './consolidate-thread-ratings.ts';
 import {
   applyConfidenceThreshold,
   type ConsolidationDecision,
@@ -101,17 +102,18 @@ export class ConsolidateThreadUseCase {
     if (pending.length === 0) {
       return;
     }
-    const window = windowOf(
+    const consumed = windowOfEvents(
       pending,
       policy?.extractMaxEvents ?? DEFAULT_MEMORY_POLICY.extractMaxEvents,
       policy?.extractMaxInputChars ?? DEFAULT_MEMORY_POLICY.extractMaxInputChars,
+      prepared.likedRunIds,
     );
-    if (window.consumed.length < pending.length) {
+    if (consumed.length < pending.length) {
       this.deps.logger.warn('consolidation backlog', {
         orgId,
         threadId,
         runId,
-        consolidation_backlog: { total: pending.length, consumed: window.consumed.length },
+        consolidation_backlog: { total: pending.length, consumed: consumed.length },
       });
     }
     const extracted = await this.extractOf({
@@ -120,7 +122,8 @@ export class ConsolidateThreadUseCase {
       runId,
       agent,
       policy,
-      events: window.consumed,
+      events: consumed,
+      likedRunIds: prepared.likedRunIds,
     });
     if (extracted === undefined) {
       return;
@@ -148,7 +151,7 @@ export class ConsolidateThreadUseCase {
     if (decisions === undefined) {
       return;
     }
-    const last = window.consumed[window.consumed.length - 1];
+    const last = consumed[consumed.length - 1];
     await this.apply({
       orgId,
       agent,
@@ -171,6 +174,7 @@ export class ConsolidateThreadUseCase {
     agent: AgentRecord;
     policy: ReturnType<typeof parseMemoryPolicy>;
     events: SessionEvent[];
+    likedRunIds: ReadonlySet<string>;
   }): Promise<
     | {
         binding: ModelBinding;
@@ -203,7 +207,11 @@ export class ConsolidateThreadUseCase {
     }
     const coords = resolved.coords;
     const binding = await this.deps.models.get(coords.provider, coords.model);
-    const extraction = await completeOnce(binding, extractionPrompt(input.events), this.deps.gate);
+    const extraction = await completeOnce(
+      binding,
+      extractionPrompt(input.events, input.likedRunIds),
+      this.deps.gate,
+    );
     if (extraction === undefined || extraction.finishReason !== 'stop') {
       this.deps.logger.warn('memory extraction failed', {
         orgId: input.orgId,
@@ -236,11 +244,21 @@ export class ConsolidateThreadUseCase {
     agent: AgentRecord,
     threadId: string,
     factLimit: number,
-  ): Promise<{ pending: SessionEvent[]; context: FactContextRow[] }> {
+  ): Promise<{
+    pending: SessionEvent[];
+    likedRunIds: Set<string>;
+    context: FactContextRow[];
+  }> {
     const snapshot = await this.deps.memory.snapshot(orgId, agent.name, threadId, factLimit);
     const threadEvents = await this.deps.events.listByThread(threadId);
+    const pending = pendingEventsOf(threadEvents, snapshot.cursor);
+    const ratings = runRatingCountsOf(
+      await this.deps.memory.threadRunRatings(orgId, threadId, agent.id),
+    );
+    const rated = applyRunRatings(pending, ratings);
     return {
-      pending: pendingEventsOf(threadEvents, snapshot.cursor),
+      pending: rated.pending,
+      likedRunIds: rated.likedRunIds,
       context: snapshot.presentedFacts.map((row) => ({
         id: row.id,
         text: row.text,
@@ -320,12 +338,4 @@ export class ConsolidateThreadUseCase {
       });
     });
   }
-}
-
-function windowOf(
-  pending: SessionEvent[],
-  maxEvents: number,
-  maxInputChars: number,
-): { consumed: SessionEvent[] } {
-  return { consumed: windowOfEvents(pending, maxEvents, maxInputChars) };
 }

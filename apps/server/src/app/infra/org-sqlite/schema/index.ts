@@ -1,8 +1,4 @@
-export {
-  type ActorInsert,
-  type ActorRow,
-  actorsTable,
-} from './actors.ts';
+export { type ActorInsert, type ActorRow, actorsTable } from './actors.ts';
 export {
   type MemoryConsolidationInsert,
   type MemoryConsolidationRow,
@@ -322,6 +318,7 @@ export {
   type ThreadMessageQueueRow,
   threadMessageQueueTable,
 } from './thread-message-queue.ts';
+export * from './thread-message-ratings.ts';
 export {
   type ThreadParticipantInsertRow,
   type ThreadParticipantRow,

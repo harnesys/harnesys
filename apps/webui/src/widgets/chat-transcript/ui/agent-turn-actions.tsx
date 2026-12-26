@@ -5,19 +5,25 @@ import { studioFocusProjectId, useStudioLocation } from '@/shared/config/locatio
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { stripThreadAttachmentLinks } from '@/shared/lib/thread-attachment-link';
 import { toast } from '@/shared/ui/toast';
+import { useMessageRating } from '../model/use-message-rating';
 import { MessageActions } from './message-actions';
 
 export function TurnMessageActions({
   runId,
+  threadId,
+  threadSeq,
   answerText,
   inherited,
   onReply,
 }: {
   runId: string;
+  threadId?: string;
+  threadSeq?: number;
   answerText: string;
   inherited: boolean;
   onReply?: () => void;
 }) {
+  const rating = useMessageRating(threadId, threadSeq);
   const agent = useSelectedAgent();
   const thread = useSelectedThread();
   const projectId = studioFocusProjectId(useStudioLocation().focus);
@@ -28,6 +34,9 @@ export function TurnMessageActions({
       entryId={runId}
       inherited={inherited}
       speakText={answerText}
+      rating={rating.value}
+      ratingBusy={rating.busy}
+      onRate={threadId && threadSeq ? rating.setValue : undefined}
       onReply={onReply}
       onCopy={() => {
         void navigator.clipboard.writeText(copyText);

@@ -114,6 +114,7 @@ import { ThreadHistoryController } from './rest/thread-history.controller.ts';
 import { ThreadIssueController } from './rest/thread-issue.controller.ts';
 import { ThreadMembersController } from './rest/thread-members.controller.ts';
 import { ThreadMessageQueueController } from './rest/thread-message-queue.controller.ts';
+import { ThreadMessageRatingsController } from './rest/thread-message-ratings.controller.ts';
 import { ThreadRawModelRequestsController } from './rest/thread-raw-model-requests.controller.ts';
 import { ThreadSyncController } from './rest/thread-sync.controller.ts';
 import { ThreadsController } from './rest/threads.controller.ts';
@@ -220,6 +221,7 @@ export const API_CONTROLLERS = [
   ThreadCompactController,
   ThreadExportController,
   ThreadMessageQueueController,
+  ThreadMessageRatingsController,
   ThreadRawModelRequestsController,
   ApprovalsController,
   BoardsController,

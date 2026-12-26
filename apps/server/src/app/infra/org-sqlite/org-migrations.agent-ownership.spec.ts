@@ -11,7 +11,7 @@ function columns(sqlite: Database, table: string): string[] {
 
 describe('0051_agent_ownership', () => {
   test('is the last SQLite migration version', () => {
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0099_feeds_user_prefs');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0100_thread_message_ratings');
   });
 
   test('creates the owner backfill state and team bootstrap tables', () => {

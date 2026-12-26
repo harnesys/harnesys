@@ -21,7 +21,7 @@ function workflowEvent(
   } as SessionEvent;
 }
 
-function cardEventsOf(feed: ThreadFeed): SessionEvent[] {
+function cardEventsOf(feed: ThreadFeed): Array<SessionEvent & { type: 'user' }> {
   return feed.runs.flatMap((run) =>
     run.segments.flatMap((segment) =>
       segment.kind === 'user' && segment.event.origin === 'workflow' ? [segment.event] : [],

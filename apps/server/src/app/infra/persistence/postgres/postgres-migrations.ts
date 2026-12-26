@@ -46,6 +46,7 @@ import { ORG_SOURCES_DEFAULT_MIGRATION } from './postgres-sources-default-migrat
 import { ORG_SOURCES_PATHS_BACKUP_MIGRATION } from './postgres-sources-paths-backup-migration.ts';
 import { ORG_STRUCTURE_MIGRATIONS } from './postgres-structure-migrations.ts';
 import { ORG_SURFACE_MIGRATIONS } from './postgres-surfaces-migrations.ts';
+import { ORG_THREAD_MESSAGE_RATINGS_MIGRATION } from './postgres-thread-message-ratings-migration.ts';
 import { ORG_THREADS_MIGRATIONS } from './postgres-threads-migrations.ts';
 import { ORG_USAGE_MIGRATIONS } from './postgres-usage-migrations.ts';
 import { ORG_WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION } from './postgres-workflow-steps-pending-idempotency-migration.ts';
@@ -101,6 +102,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_PROMPTS_MIGRATION,
   ORG_FEEDS_MIGRATION,
   ORG_FEEDS_USER_PREFS_MIGRATION,
+  ORG_THREAD_MESSAGE_RATINGS_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import { MEMORY_RECONCILE_FACTS_LIMIT, MEMORY_REFLECT_FACTS_LIMIT } from 'harnesys';
+import { sql } from 'kysely';
 import type {
   AppliedMemoryFact,
   ConsolidationApplyInput,
@@ -7,6 +8,7 @@ import type {
   MemoryFactWrite,
   ReflectionApplyInput,
   ReflectionSnapshot,
+  ThreadRunRatingSignal,
 } from '../../domain/agent/agent-memory.port.ts';
 import {
   AgentMemoryConsolidationPort,
@@ -62,6 +64,46 @@ export class AgentMemoryPassAdapter
       .limit(1)
       .executeTakeFirst();
     return member?.agent_id;
+  }
+
+  async threadRunRatings(
+    orgId: string,
+    threadId: string,
+    agentId: string,
+  ): Promise<ThreadRunRatingSignal[]> {
+    const session = await this.provider.openOrg(orgId);
+    const rows = await this.readerOf(orgId, session)
+      .selectFrom('thread_message_ratings')
+      .innerJoin('run_events', (join) =>
+        join
+          .onRef('run_events.org_id', '=', 'thread_message_ratings.org_id')
+          .onRef('run_events.thread_id', '=', 'thread_message_ratings.thread_id')
+          .onRef('run_events.thread_seq', '=', 'thread_message_ratings.thread_seq'),
+      )
+      .innerJoin('runs', (join) =>
+        join
+          .onRef('runs.org_id', '=', 'run_events.org_id')
+          .onRef('runs.run_id', '=', 'run_events.run_id'),
+      )
+      .select([
+        'runs.run_id as run_id',
+        sql<number | string>`sum(case when thread_message_ratings.value = 1 then 1 else 0 end)`.as(
+          'likes',
+        ),
+        sql<number | string>`sum(case when thread_message_ratings.value = 0 then 1 else 0 end)`.as(
+          'dislikes',
+        ),
+      ])
+      .where('thread_message_ratings.org_id', '=', orgId)
+      .where('thread_message_ratings.thread_id', '=', threadId)
+      .where('runs.agent_id', '=', agentId)
+      .groupBy('runs.run_id')
+      .execute();
+    return rows.map((row) => ({
+      runId: row.run_id,
+      likes: Number(row.likes),
+      dislikes: Number(row.dislikes),
+    }));
   }
 
   async snapshot(

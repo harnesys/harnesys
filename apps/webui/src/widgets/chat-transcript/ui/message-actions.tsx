@@ -1,3 +1,4 @@
+import type { ThreadMessageRatingValue } from '@harnesys/contracts';
 import {
   AnchorIcon,
   BookmarkPlusIcon,
@@ -6,12 +7,15 @@ import {
   PencilIcon,
   ReplyIcon,
   RotateCcwIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
   Trash2Icon,
 } from 'lucide-react';
 import { useChatPreferences } from '@/shared/lib/chat-preferences';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { messageActionsVisibilityClass } from '../model/message-actions-visibility';
+import { toggleMessageRating } from '../model/message-rating';
 import { SpeakButton } from './speak-button';
 
 interface MessageActionsProps {
@@ -19,6 +23,9 @@ interface MessageActionsProps {
   align?: 'start' | 'end';
   inherited?: boolean;
   speakText?: string;
+  rating?: ThreadMessageRatingValue | null;
+  ratingBusy?: boolean;
+  onRate?: (value: ThreadMessageRatingValue | null) => void;
   anchored?: boolean;
   onToggleAnchor?: () => void;
   onCopy: () => void;
@@ -34,6 +41,9 @@ export function MessageActions({
   align = 'start',
   inherited = false,
   speakText,
+  rating = null,
+  ratingBusy = false,
+  onRate,
   anchored = false,
   onToggleAnchor,
   onCopy,
@@ -67,6 +77,40 @@ export function MessageActions({
       >
         <CopyIcon />
       </Button>
+      {onRate ? (
+        <>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              'text-muted-foreground hover:bg-transparent hover:text-foreground',
+              rating === 1 && 'text-emerald-500 hover:text-emerald-500',
+            )}
+            onClick={() => onRate(toggleMessageRating(rating, 1))}
+            disabled={ratingBusy}
+            aria-label="Like"
+            aria-pressed={rating === 1}
+            title={rating === 1 ? 'Remove like' : 'Like'}
+          >
+            <ThumbsUpIcon className={cn(rating === 1 && 'fill-current')} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={cn(
+              'text-muted-foreground hover:bg-transparent hover:text-foreground',
+              rating === 0 && 'text-destructive hover:text-destructive',
+            )}
+            onClick={() => onRate(toggleMessageRating(rating, 0))}
+            disabled={ratingBusy}
+            aria-label="Dislike"
+            aria-pressed={rating === 0}
+            title={rating === 0 ? 'Remove dislike' : 'Dislike'}
+          >
+            <ThumbsDownIcon className={cn(rating === 0 && 'fill-current')} />
+          </Button>
+        </>
+      ) : null}
       {onReply ? (
         <Button
           variant="ghost"

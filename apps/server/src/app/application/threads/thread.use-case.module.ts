@@ -15,6 +15,7 @@ import { CreateDirectThreadUseCase } from './create-direct-thread.use-case.ts';
 import { CreateThreadUseCase } from './create-thread.use-case.ts';
 import { DeleteThreadUseCase } from './delete-thread.use-case.ts';
 import { DeleteThreadEventUseCase } from './delete-thread-event.use-case.ts';
+import { DeleteThreadMessageRatingUseCase } from './delete-thread-message-rating.use-case.ts';
 import { DeleteThreadPlanUseCase } from './delete-thread-plan.use-case.ts';
 import { ExportThreadUseCase } from './export-thread.use-case.ts';
 import { GetRunSubtreeUseCase } from './get-run-subtree.use-case.ts';
@@ -31,6 +32,7 @@ import { LeaveThreadUseCase } from './leave-thread.use-case.ts';
 import { ListRunArtifactsUseCase } from './list-run-artifacts.use-case.ts';
 import { ListThreadAttachmentsUseCase } from './list-thread-attachments.use-case.ts';
 import { ListThreadFilesUseCase } from './list-thread-files.use-case.ts';
+import { ListThreadMessageRatingsUseCase } from './list-thread-message-ratings.use-case.ts';
 import { ListThreadRawModelRequestsUseCase } from './list-thread-raw-model-requests.use-case.ts';
 import { ListThreadRunsUseCase } from './list-thread-runs.use-case.ts';
 import { ListThreadsUseCase } from './list-threads.use-case.ts';
@@ -45,6 +47,7 @@ import { RunCancellationService } from './run-cancellation.service.ts';
 import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
 import { SendThreadRunUseCase } from './send-thread-run.use-case.ts';
 import { SetThreadArchiveUseCase } from './set-thread-archive.use-case.ts';
+import { SetThreadMessageRatingUseCase } from './set-thread-message-rating.use-case.ts';
 import { StreamRunEventsUseCase } from './stream-run-events.use-case.ts';
 import { SyncThreadEventsUseCase } from './sync-thread-events.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -95,6 +98,9 @@ const useCases = [
   StreamRunEventsUseCase,
   DeleteThreadUseCase,
   DeleteThreadEventUseCase,
+  DeleteThreadMessageRatingUseCase,
+  ListThreadMessageRatingsUseCase,
+  SetThreadMessageRatingUseCase,
   ThreadDeleteImpactUseCase,
   UpdateThreadBindingUseCase,
   UpdateThreadIssueUseCase,

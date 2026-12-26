@@ -10,7 +10,7 @@ import { ORG_SQLITE_MIGRATION_VERSIONS } from './org-migrations.ts';
 describe('0099_feeds_user_prefs', () => {
   test('is the last SQLite migration and exists in Postgres', () => {
     expect(FEEDS_USER_PREFS_MIGRATION_VERSION).toBe('0099_feeds_user_prefs');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0099_feeds_user_prefs');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0100_thread_message_ratings');
     expect(ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version)).toContain(
       '0099_feeds_user_prefs',
     );
