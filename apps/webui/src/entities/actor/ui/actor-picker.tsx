@@ -75,7 +75,9 @@ function ActorPickerTriggerContent({
   }
   return (
     <>
-      {PlaceholderIcon ? <PlaceholderIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+      {PlaceholderIcon ? (
+        <PlaceholderIcon className="size-3.5 shrink-0" aria-hidden="true" />
+      ) : null}
       <span className="text-muted-foreground">{placeholder}</span>
     </>
   );

@@ -170,7 +170,7 @@ export function ThreadContextFiles({ thread }: { thread: Thread }) {
         type="button"
         variant="outline"
         size="sm"
-        className="h-8 min-h-0 w-full justify-start gap-2 border-dashed bg-transparent py-0 text-xs text-muted-foreground hover:bg-muted/30 hover:text-foreground"
+        className="h-8 min-h-0 w-full justify-start gap-2 border-dashed bg-transparent py-0 text-muted-foreground text-xs hover:bg-muted/30 hover:text-foreground"
         disabled={!thread.orgId}
         data-testid="thread-context-file-add-browse"
         onClick={() => setBrowsing(true)}
