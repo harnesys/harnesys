@@ -229,3 +229,11 @@ describe('agents_create action validation and per-action gates', () => {
     expect(toolActionOf(tool.input, { action: 'subagent' })).toBe('subagent');
   });
 });
+
+describe('agents pack spawn tool registry', () => {
+  test('registers agents_spawn and excludes the legacy spawn tool', () => {
+    const names = createAgentsTools(createDeps([])).map((tool) => tool.name);
+    expect(names).toContain('agents_spawn');
+    expect(names).not.toContain('agents_spawn_legacy');
+  });
+});

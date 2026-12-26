@@ -1,6 +1,6 @@
 import {
   AGENTS_HANDOFF_TOOL,
-  AGENTS_SPAWN_TOOL,
+  AGENTS_SPAWN_LEGACY_TOOL,
   MAP_TOOL,
   STATE_HANDOFF_AGENT_ID_KEY,
   STATE_MAP_INSTRUCTION_KEY,
@@ -16,7 +16,7 @@ import { redactSecrets } from './redact-secrets.ts';
 
 export {
   AGENTS_HANDOFF_TOOL,
-  AGENTS_SPAWN_TOOL,
+  AGENTS_SPAWN_LEGACY_TOOL,
   MAP_TOOL,
   STATE_HANDOFF_AGENT_ID_KEY,
   STATE_MAP_INSTRUCTION_KEY,
@@ -89,7 +89,7 @@ const CONTROL_INTENTS: Record<
     hint: string;
   }
 > = {
-  [AGENTS_SPAWN_TOOL]: {
+  [AGENTS_SPAWN_LEGACY_TOOL]: {
     nodeType: 'control:spawn',
     hint: 'Run the work inline or add a control:spawn node via the agent form.',
   },
@@ -135,7 +135,7 @@ export function applyAgentControlToolResults(
     if (row.isError) {
       continue;
     }
-    if (row.name === AGENTS_SPAWN_TOOL) {
+    if (row.name === AGENTS_SPAWN_LEGACY_TOOL) {
       queued.push(...spawnCallsOf(row.result));
     } else if (row.name === AGENTS_HANDOFF_TOOL) {
       const id = handoffAgentIdOf(row.result);

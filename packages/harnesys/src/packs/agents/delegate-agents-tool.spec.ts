@@ -49,7 +49,11 @@ const ctx = {
   runControl: controlOf(),
 } as ToolContext;
 
-describe('agents_delegate tool', () => {
+describe('agents_spawn tool', () => {
+  test('is registered under the agents_spawn name', () => {
+    expect(delegateAgentsTool().name).toBe('agents_spawn');
+  });
+
   test('spawn forwards the caller context and child brief', async () => {
     const seen: unknown[] = [];
     const tool = delegateAgentsTool();

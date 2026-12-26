@@ -229,6 +229,7 @@ export const WAIT_DELAY_MS_MAX = 7 * 24 * 3600 * 1000;
 export const WAIT_AWAIT_TIMEOUT_DEFAULT_MS = 30 * 60 * 1000;
 export const ASK_USER_TOOL = 'ask_user';
 export const AGENTS_SPAWN_TOOL = 'agents_spawn';
+export const AGENTS_SPAWN_LEGACY_TOOL = 'agents_spawn_legacy';
 export const AGENTS_RUN_TOOL = 'agents_run';
 export const AGENTS_HANDOFF_TOOL = 'agents_handoff';
 export const MAP_TOOL = 'map';

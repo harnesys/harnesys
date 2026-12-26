@@ -50,7 +50,8 @@ const SUMMARY_BUILDERS: Record<string, SummaryBuilder> = {
   remote_copy: linesSummary(['direction', 'local_path', 'remote_path']),
   http: fetchSummary,
   fetch: fetchSummary,
-  agents_spawn: spawnSummary,
+  agents_spawn: delegateSummary,
+  agents_spawn_legacy: spawnSummary,
 };
 
 function writeSummary(title: string, fields: Record<string, unknown>): ToolInputSummary {
@@ -146,6 +147,15 @@ function fetchSummary(title: string, fields: Record<string, unknown>): ToolInput
           text: prettyJson(body) ?? body,
         }
       : undefined,
+  };
+}
+
+function delegateSummary(title: string, fields: Record<string, unknown>): ToolInputSummary {
+  const text = strField(fields, 'text');
+  return {
+    title,
+    lines: linePairs(fields, ['action', 'agentId', 'threadId', 'modeId', 'limit']),
+    preview: text ? { kind: 'text', text: truncate(text, 200) } : undefined,
   };
 }
 
@@ -246,7 +256,7 @@ function toolTitle(name: string): string {
     case 'fetch':
       return 'Fetch';
     case 'agents_spawn':
-    case 'agents_delegate':
+    case 'agents_spawn_legacy':
       return 'Delegate';
     default:
       return name;

@@ -16,7 +16,7 @@ describe('applyAgentControlToolResults', () => {
     applyAgentControlToolResults(
       [
         {
-          name: 'agents_spawn',
+          name: 'agents_spawn_legacy',
           result: {
             calls: [
               { agentId: 'child-1', input: 'go', background: true },

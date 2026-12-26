@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { WorkspaceRef } from '@harnesys/contracts';
 import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
 import type { RunToolControl, ToolContext } from '../../ports/tools.ts';
-import { SPAWN_TOOL_DESCRIPTION, spawnAgentTool } from './spawn-agents-tool.ts';
+import { legacySpawnAgentTool, SPAWN_TOOL_DESCRIPTION } from './spawn-agents-tool.ts';
 
 const PATHS: Record<string, { path: string; sourceId: string }> = {
   '/srv/src-a': { path: '/srv/src-a', sourceId: 'src-a' },
@@ -60,9 +60,9 @@ function resolvedCall<T extends { workspace: { kind: string; path: string } }>(i
   return { ...input, workspace: { ...input.workspace, hostId: 'host-1' } };
 }
 
-describe('agents_spawn tool', () => {
+describe('agents_spawn_legacy tool', () => {
   test('declares the item limit in the schema', () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const schema = tool.input as {
       properties: { calls: { maxItems?: number } };
     };
@@ -70,7 +70,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects more calls than the limit', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = {
       calls: Array.from({ length: SPAWN_ITEM_LIMIT + 1 }, () => call('child')),
     };
@@ -79,27 +79,27 @@ describe('agents_spawn tool', () => {
   });
 
   test('accepts calls within the limit', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = { calls: [call('child'), call('child')] };
     const out = await tool.execute(raw, ctx);
     expect(out).toEqual({ calls: raw.calls.map(resolvedCall) });
   });
 
   test('accepts a JSON-encoded calls string', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const calls = [call('child'), call('child')];
     const out = await tool.execute({ calls: JSON.stringify(calls) }, ctx);
     expect(out).toEqual({ calls: calls.map(resolvedCall) });
   });
 
   test('rejects a string that does not decode to an array', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const out = await tool.execute({ calls: '{"agentId":"child"}' }, ctx);
     expect(out).toEqual({ error: 'calls must be an array of call objects' });
   });
 
   test('accepts the messages form of the child input', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = {
       calls: [
         {
@@ -115,7 +115,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects a guessed input shape instead of handing the child nothing', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const guessed = { calls: [{ agentId: 'child', input: { $text: 'do it' } }] };
     const out = await tool.execute(guessed, ctx);
     expect(out).toEqual({
@@ -124,7 +124,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects a messages object that is not an array', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const guessed = {
       calls: [{ agentId: 'child', input: { messages: { item: { role: 'user', content: 'x' } } } }],
     };
@@ -135,14 +135,14 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects a message without content', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = { calls: [{ agentId: 'child', input: { messages: [{ role: 'user' }] } }] };
     const out = await tool.execute(raw, ctx);
     expect(out).toEqual({ error: 'calls[0].input.messages[0].content must be a non-empty string' });
   });
 
   test('accepts a permissions grant and echoes it in the calls', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = {
       calls: [
         {
@@ -159,7 +159,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects an invalid permission gate value', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = {
       calls: [
         {
@@ -175,7 +175,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects legacy operation keys in permissions', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = {
       calls: [
         {
@@ -194,7 +194,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects non-object permissions', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = {
       calls: [{ agentId: 'child', input: 'do it', budget: { maxSteps: 10 }, permissions: 'allow' }],
     };
@@ -203,7 +203,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects a call without an explicit budget', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const raw = { calls: [{ agentId: 'child', input: 'do it' }] };
     const out = await tool.execute(raw, ctx);
     expect(String((out as { error?: string }).error ?? '')).toContain(
@@ -212,16 +212,16 @@ describe('agents_spawn tool', () => {
   });
 
   test('denies spawning in a placed run without run control', async () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const out = await tool.execute({ calls: [call('child')] }, {} as ToolContext);
     expect(String((out as { error?: string }).error ?? '')).toContain(
-      'agents_spawn is unavailable in this run',
+      'agents_spawn_legacy is unavailable in this run',
     );
     expect(String((out as { error?: string }).error ?? '')).toContain('placed on a fleet worker');
   });
 
   test('resolves workspace and source paths to internal refs', async () => {
-    const tool = spawnAgentTool({
+    const tool = legacySpawnAgentTool({
       ...deps,
       resolveScope: () => ({
         orgId: 'org-1',
@@ -259,7 +259,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects a source path outside this run shared sources', async () => {
-    const tool = spawnAgentTool({
+    const tool = legacySpawnAgentTool({
       ...deps,
       resolveScope: () => ({
         orgId: 'org-1',
@@ -277,7 +277,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('rejects malformed workspace and source fields with coded errors', async () => {
-    const tool = spawnAgentTool({
+    const tool = legacySpawnAgentTool({
       ...deps,
       resolveScope: () => ({
         orgId: 'org-1',
@@ -302,7 +302,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('the spawn schema has no background flag and the description has no agents_wait', () => {
-    const tool = spawnAgentTool(deps);
+    const tool = legacySpawnAgentTool(deps);
     const schema = tool.input as {
       properties: { calls: { items: { properties: Record<string, unknown> } } };
     };
@@ -312,7 +312,7 @@ describe('agents_spawn tool', () => {
   });
 
   test('description routes the parent to steering and forbids waiting or polling', () => {
-    const description = spawnAgentTool(deps).description;
+    const description = legacySpawnAgentTool(deps).description;
     expect(description).toBe(SPAWN_TOOL_DESCRIPTION);
     expect(description).toContain('steering message');
     expect(description).toContain('Never wait, sleep or poll for a child');
@@ -320,6 +320,6 @@ describe('agents_spawn tool', () => {
   });
 
   test('declares the delegation guidance section', () => {
-    expect(spawnAgentTool(deps).guidance).toEqual(['delegation']);
+    expect(legacySpawnAgentTool(deps).guidance).toEqual(['delegation']);
   });
 });

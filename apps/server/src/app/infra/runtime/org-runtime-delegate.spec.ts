@@ -697,7 +697,7 @@ describe('org delegation control', () => {
     });
     expect(text).toContain('<field label="Thread">');
     expect(text).toContain(CHILD_THREAD);
-    expect(text).toContain('agents_delegate');
+    expect(text).toContain('agents_spawn');
     expect(text).toContain('action "send"');
   });
 });

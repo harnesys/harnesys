@@ -50,7 +50,7 @@ Cite the exact output or file path in your brief.
 - Automations: `automation_kind_list` gives each kind's `configFields`; `automation_create` uses `targetKind` `current`/`new`/`existing`/`notify` (instances on one thread must share the same workspace or none); `once: true` is one-shot; prefer `automation_lifecycle` `action: "archive"` over `action: "delete"` when audit matters; `delete` needs `confirm=true`.
 - Scripts: pre/post scripts with a gate (`exit 2`/unmatched gate/`skip-run` suppress; post runs `always|success|failure`); debug with `automation_logs` (`action: "script_runs"`) and `automation_script_test`.
 - Event subscriptions: read the catalog with `automation_logs` (`action: "events"`), then `automation_create` without `addonId`/`kind` and `config { events, filters? }`; check `automation_logs` (`action: "fires"`, 7-day journal) and read the event `payload` schema before writing a filter.
-- Delegation decision: research (read-only, parallel) goes to `agents_spawn`; thread ownership goes to `agents_handoff`; a note to a colleague's existing thread goes to `threads_wake` with a stable `dedupKey`; `threads action "inbox"` shows pending wakes. Spawns are background-only — never `wait`, sleep or poll for a child; its report steers in and wakes a new run. Full rules, sandbox limits and state accumulation: `references/delegation.md`.
+- Delegation decision: research (read-only, parallel) goes to `agents_spawn` (child thread with spawn/send/retry/history/stop); thread ownership goes to `agents_handoff`; a note to a colleague's existing thread goes to `threads_wake` with a stable `dedupKey`; `threads action "inbox"` shows pending wakes. Spawns are background-only — never `wait`, sleep or poll for a child; its child thread reports back and wakes a new run when quiet. Full rules and state accumulation: `references/delegation.md`.
 
 ## Common operations
 
@@ -77,7 +77,7 @@ Cite the exact output or file path in your brief.
 | New top-level agent for one-shot research | `agents_list`, then `agents_spawn` a delegate |
 | Creating or spawning without checking `agents_list` | Always list first; reuse by id or name |
 | Creating an agent without `tools` or without `tools_catalog` | Pass 2-5 exact tool names from `tools_catalog` |
-| Spawn with ambiguous `agentId` or incomplete input | Exact id/prefix/name; full task in input, children cannot ask back |
+| Spawn with ambiguous `agentId` or incomplete text | Exact id/prefix/name; full task in text, children cannot ask back |
 | Handoff to a delegate or unknown agent | Handoff only to top-level; spawn delegates |
 | Cyclic graph without `budget.maxSteps`/`deadlineMs` | Set the budget; `policy: "error"` for subagents |
 | Binding triggers with divergent workspaces to one thread | Instances on one thread must share the same workspace (or none); the host rejects the create with 422 |

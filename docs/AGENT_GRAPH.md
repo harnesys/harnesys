@@ -89,7 +89,7 @@ The model queues control actions through tools; the node reads the queue from st
 
 | Node | Reads | Typical edge condition into the node |
 |---|---|---|
-| `control:spawn` | `$state.spawns`, set by the `agents_spawn` tool | `exists($state.spawns) && length($state.spawns) > 0` |
+| `control:spawn` | `$state.spawns`, set by the legacy `agents_spawn_legacy` tool (disabled) | `exists($state.spawns) && length($state.spawns) > 0` |
 | `control:handoff` | `$state.handoffAgentId`, set by the `agents_handoff` tool | `exists($state.handoffAgentId) && $state.handoffAgentId` |
 | `control:map` | `$state.mapItems` | `exists($state.mapItems)` |
 

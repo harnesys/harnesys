@@ -35,7 +35,7 @@ export const GRAPH_TEMPLATES: GraphTemplate[] = [
     id: 'react-subagents',
     label: 'ReAct with subagents',
     description:
-      'ReAct plus branches for subagents the model starts (agents_spawn) and for handing the thread to another agent (agents_handoff).',
+      'ReAct plus branches for subagents the model starts with the legacy spawn tool (agents_spawn_legacy) and for handing the thread to another agent (agents_handoff).',
     build: () =>
       document(
         {

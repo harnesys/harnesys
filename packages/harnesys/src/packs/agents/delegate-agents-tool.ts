@@ -1,3 +1,4 @@
+import { AGENTS_SPAWN_TOOL } from '../../constants.ts';
 import {
   type RunToolControl,
   type ToolContext,
@@ -5,7 +6,6 @@ import {
   tool,
 } from '../../ports/tools.ts';
 
-export const AGENTS_DELEGATE_TOOL = 'agents_delegate';
 export const AGENTS_DELEGATE_ACTIONS = ['spawn', 'send', 'retry', 'history', 'stop'] as const;
 export type AgentsDelegateAction = (typeof AGENTS_DELEGATE_ACTIONS)[number];
 
@@ -44,7 +44,7 @@ function nonEmptyString(value: unknown, field: string): string | { error: string
 }
 
 function unavailable(action: AgentsDelegateAction): string {
-  return `agents_delegate action "${action}" is unavailable in this context`;
+  return `${AGENTS_SPAWN_TOOL} action "${action}" is unavailable in this context`;
 }
 
 async function executeSpawn(
@@ -206,7 +206,7 @@ export function agentsDelegateMetaDescription(): string {
 }
 
 export function delegateAgentsTool(): ToolDefinition {
-  return tool(AGENTS_DELEGATE_TOOL, {
+  return tool(AGENTS_SPAWN_TOOL, {
     group: 'agents',
     sideEffect: 'write',
     sideEffectFor: (input) =>

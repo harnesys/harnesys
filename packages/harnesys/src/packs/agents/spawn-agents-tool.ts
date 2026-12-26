@@ -1,4 +1,4 @@
-import { SPAWN_ITEM_LIMIT } from '../../constants.ts';
+import { AGENTS_SPAWN_LEGACY_TOOL, SPAWN_ITEM_LIMIT } from '../../constants.ts';
 import { type ToolContext, type ToolDefinition, tool } from '../../ports/tools.ts';
 import type { CreateAgentsToolsParams } from './create-agents-tools.ts';
 import { runGuard } from './run-guard.ts';
@@ -10,8 +10,7 @@ import {
   spawnCallsShapeError,
 } from './spawn-call-validation.ts';
 
-const PLACED_SPAWN_DENIED =
-  'agents_spawn is unavailable in this run: background delegation needs thread-run report wiring and this run is placed on a fleet worker. Do the work inline here, or ask the user to run this agent in a thread to delegate.';
+const PLACED_SPAWN_DENIED = `${AGENTS_SPAWN_LEGACY_TOOL} is unavailable in this run: background delegation needs thread-run report wiring and this run is placed on a fleet worker. Do the work inline here, or ask the user to run this agent in a thread to delegate.`;
 async function validatedSpawnCalls(
   deps: CreateAgentsToolsParams,
   execCtx: ToolContext,
@@ -51,8 +50,8 @@ export const SPAWN_TOOL_DESCRIPTION =
   'Every call requires agentId (exact id, unique prefix 8+ chars, or name), budget (maxSteps only; nothing inherited or split) and workspace ({kind:"source"|"worktree"|"folder", path, subpath?} on this run host; inherited/thread locations rejected). ' +
   'One bad call never blocks its siblings; it fails alone with its error code. Prefer agents_list before creating; delegation is unavailable in placed/fleet runs. ' +
   'Workspace paths, permissions, sourcePaths/sourceLevels and settle anatomy: load the agent-creator skill.';
-export function spawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
-  return tool('agents_spawn', {
+export function legacySpawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinition {
+  return tool(AGENTS_SPAWN_LEGACY_TOOL, {
     group: 'agents',
     sideEffect: 'write',
     guidance: ['delegation'],

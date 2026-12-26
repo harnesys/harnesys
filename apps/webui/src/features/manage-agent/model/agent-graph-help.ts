@@ -83,7 +83,7 @@ const NODE_OUTPUTS: Record<string, ExprSuggestion[]> = {
 const CONTROL_STATE_KEYS: Record<string, ExprSuggestion> = {
   'control:spawn': {
     expr: '$state.spawns',
-    description: 'Subagents the model queued with the agents_spawn tool.',
+    description: 'Subagents the model queued with the legacy agents_spawn_legacy tool.',
   },
   'control:handoff': {
     expr: '$state.handoffAgentId',
@@ -201,7 +201,7 @@ export const FIELD_HELP: Record<string, Record<string, string>> = {
   },
   'control:spawn': {
     calls:
-      'The subagents to start: an array of { agentId, input }. $state.spawns holds what the model queued with the agents_spawn tool.',
+      'The subagents to start: an array of { agentId, input }. $state.spawns holds what the model queued with the legacy agents_spawn_legacy tool.',
   },
   'control:handoff': {
     agentId:

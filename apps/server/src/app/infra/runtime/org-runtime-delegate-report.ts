@@ -103,6 +103,6 @@ export function delegateReportTextOf(input: {
     at: new Date().toISOString(),
     status: input.status,
     body: input.body,
-    instructions: `Use \`agents_delegate\` action "history" with threadId \`${input.threadId}\` for the full transcript, or action "send" with threadId and text to continue this child thread.`,
+    instructions: `Use \`agents_spawn\` action "history" with threadId \`${input.threadId}\` for the full transcript, or action "send" with threadId and text to continue this child thread.`,
   });
 }
