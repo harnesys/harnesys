@@ -1,7 +1,6 @@
 import {
   createContext,
   type ReactNode,
-  useCallback,
   useContext,
   useLayoutEffect,
   useRef,
@@ -73,39 +72,61 @@ interface PausableStore<State> {
   subscribe: (listener: (state: State, previous: State) => void) => () => void;
 }
 
+interface CachedSubscription {
+  controller: TabPauseController;
+  store: PausableStore<unknown>;
+  subscribe: (onStoreChange: () => void) => () => void;
+}
+
+function createSubscription(
+  controller: TabPauseController,
+  store: PausableStore<unknown>,
+): (onStoreChange: () => void) => () => void {
+  return (onStoreChange) => {
+    let unsubscribeStore: (() => void) | null = null;
+    const syncSubscription = () => {
+      if (controller.paused) {
+        if (unsubscribeStore !== null) {
+          unsubscribeStore();
+          unsubscribeStore = null;
+        }
+        return;
+      }
+      if (unsubscribeStore === null) {
+        unsubscribeStore = store.subscribe(onStoreChange);
+      }
+    };
+    const unsubscribePause = controller.subscribe(() => {
+      syncSubscription();
+      onStoreChange();
+    });
+    syncSubscription();
+    return () => {
+      unsubscribePause();
+      unsubscribeStore?.();
+    };
+  };
+}
+
 export function usePausableStore<State, T>(
   store: PausableStore<State>,
   selector: (state: State) => T,
 ): T {
   const controller = useContext(TabPauseContext);
   const cacheRef = useRef<{ paused: boolean; value: T } | null>(null);
-  const subscribe = useCallback(
-    (onStoreChange: () => void) => {
-      let unsubscribeStore: (() => void) | null = null;
-      const syncSubscription = () => {
-        if (controller.paused) {
-          if (unsubscribeStore !== null) {
-            unsubscribeStore();
-            unsubscribeStore = null;
-          }
-          return;
-        }
-        if (unsubscribeStore === null) {
-          unsubscribeStore = store.subscribe(onStoreChange);
-        }
-      };
-      const unsubscribePause = controller.subscribe(() => {
-        syncSubscription();
-        onStoreChange();
-      });
-      syncSubscription();
-      return () => {
-        unsubscribePause();
-        unsubscribeStore?.();
-      };
-    },
-    [controller, store],
-  );
+  const subscriptionRef = useRef<CachedSubscription | null>(null);
+  if (
+    subscriptionRef.current === null ||
+    subscriptionRef.current.controller !== controller ||
+    subscriptionRef.current.store !== store
+  ) {
+    subscriptionRef.current = {
+      controller,
+      store,
+      subscribe: createSubscription(controller, store),
+    };
+  }
+  const subscribe = subscriptionRef.current.subscribe;
   const getSnapshot = () => {
     const paused = controller.paused;
     const cached = cacheRef.current;

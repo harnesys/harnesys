@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, memo, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { type IdeTab, useIdeStore } from '@/features/ide';
@@ -83,7 +83,7 @@ function useCloseMissingTab(tabId: string, isMissing: boolean): void {
   }, [isMissing, openDesk, tabId]);
 }
 
-function ThreadTabContentImpl({
+function ThreadTabContent({
   tab,
   threadId,
   active,
@@ -221,8 +221,6 @@ function ThreadTabContentImpl({
   );
 }
 
-const ThreadTabContent = memo(ThreadTabContentImpl);
-
 function AgentUnavailableNotice() {
   return (
     <div
@@ -321,7 +319,7 @@ export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab
   );
 }
 
-function IdeTabContentImpl({
+export function IdeTabContent({
   tab,
   projectId,
   active = true,
@@ -422,5 +420,3 @@ function IdeTabContentImpl({
   }
   return null;
 }
-
-export const IdeTabContent = memo(IdeTabContentImpl);

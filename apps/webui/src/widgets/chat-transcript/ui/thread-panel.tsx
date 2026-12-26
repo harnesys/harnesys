@@ -2,7 +2,6 @@ import type { SessionEvent } from '@harnesys/studio-shared';
 import { ArrowDownIcon } from 'lucide-react';
 import {
   Fragment,
-  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -63,7 +62,7 @@ import { UnseenSeparator } from './unseen-separator';
 const EMPTY_EVENTS: SessionEvent[] = [];
 const EMPTY_BRANCH_CHILDREN: Record<string, BranchChild[]> = {};
 
-function ThreadPanelImpl({
+export function ThreadPanel({
   threadId,
   agent,
   active,
@@ -262,8 +261,6 @@ function ThreadPanelImpl({
     </div>
   );
 }
-export const ThreadPanel = memo(ThreadPanelImpl);
-
 function useDeepLinkTarget(
   runs: FeedRun[],
   renderWindow: RenderWindow,

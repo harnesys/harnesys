@@ -1,6 +1,5 @@
 import type { ThreadMemberRef } from '@harnesys/studio-shared';
 import { ArchiveIcon, ArchiveRestoreIcon, BellOffIcon, HashIcon, Trash2Icon } from 'lucide-react';
-import { memo } from 'react';
 import { AgentRefAvatar, useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, threadMembersOfKind, viewerMutedIn } from '@/entities/thread';
@@ -41,7 +40,7 @@ interface ConversationRowProps {
   showAgentName?: boolean;
 }
 
-function ConversationRowImpl({
+export function ConversationRow({
   thread,
   viewerActorId,
   selected,
@@ -170,8 +169,6 @@ function ConversationRowImpl({
     />
   );
 }
-
-export const ConversationRow = memo(ConversationRowImpl);
 
 function leadingMemberOf(thread: Thread, viewerActorId: string | null): ThreadMemberRef | null {
   if (thread.kind === 'direct') {
