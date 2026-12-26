@@ -36,14 +36,6 @@ export function assembleNotes(notes: LlmNote[]): string {
   const blocks = notes.map((n) => `<${n.tag}>\n${n.text}\n</${n.tag}>`).join('\n');
   return `Runtime notes (refreshed before this step):\n${blocks}`;
 }
-export function cwdNote(cwd: string): LlmNote {
-  return {
-    tag: 'cwd',
-    text:
-      `Current working directory: ${cwd} — shell, terminal and file tools already run here and resolve relative paths here. ` +
-      `Run commands directly: do not prefix them with \`cd ${cwd}\` or pass ${cwd} as an absolute prefix.`,
-  };
-}
 export function loopNote(tool: string, repeats: number): LlmNote {
   const blocking = repeats >= STOP_AFTER_IDENTICAL_CALLS - 1;
   return {

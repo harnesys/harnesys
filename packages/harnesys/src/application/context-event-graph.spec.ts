@@ -76,16 +76,27 @@ describe('context events in graph transcript', () => {
     const state = new InMemoryRuntimeState('thread-context');
     const first = await runTurn(state, agentOf('Plan first.'), 'hello');
     const firstContext = first.filter((event) => event.type === 'context.event');
-    expect(firstContext).toHaveLength(1);
-    expect(firstContext[0]?.metadata?.kind).toBe('mode_directive');
-    expect(firstContext[0]?.metadata?.text).toContain('FULL REVIEW BODY');
-    expect(firstContext[0]?.metadata?.text).toContain('references/checklist.md');
+    expect(firstContext).toHaveLength(2);
+    expect(firstContext.map((event) => event.metadata?.kind)).toEqual([
+      'working_directory',
+      'mode_directive',
+    ]);
+    const modeContext = firstContext[1];
+    expect(modeContext?.metadata?.text).toContain('FULL REVIEW BODY');
+    expect(modeContext?.metadata?.text).toContain('references/checklist.md');
+    expect(firstContext[0]?.metadata?.text).toContain('<working-directory>');
+    expect(firstContext[0]?.metadata?.text).toContain('/tmp');
 
     const afterFirst = JSON.parse(JSON.stringify((await state.load())?.state.messages)) as Array<
       Record<string, unknown>
     >;
     expect(afterFirst[0]).toMatchObject({ role: 'user', content: 'hello' });
     expect(afterFirst[1]).toMatchObject({
+      role: 'user',
+      kind: 'context',
+      contextKind: 'working_directory',
+    });
+    expect(afterFirst[2]).toMatchObject({
       role: 'user',
       kind: 'context',
       contextKind: 'mode_directive',

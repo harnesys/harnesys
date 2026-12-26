@@ -4,7 +4,7 @@ Load when calling `shell` or `shell_check`, choosing between `shell`, `shell_che
 
 ## Choosing the tool
 
-- `shell` runs one shell command line in a fresh non-interactive shell in the run working directory (its absolute path is named by the per-step `<cwd>` note), or controls a background job with `job_id` + `action` (`kill` | `write`). Self-sufficient: no other tool is needed to read, stop or feed a job.
+- `shell` runs one shell command line in a fresh non-interactive shell in the run working directory (its absolute path is named by the `<working-directory>` context block), or controls a background job with `job_id` + `action` (`kill` | `write`). Self-sufficient: no other tool is needed to read, stop or feed a job.
 - `shell_check` previews how a command would be gated for this agent without running it: parsed segments, nested payloads, argv suffixes, verdict (`allow` / `deny` / `ask`), matched pattern and reason. `deny` blocks; `allow` passes shell rules without extra shell policy approval; `ask` falls through to the shell tool policy gate (`tool:shell` or action override). Never spawns anything or requests approval.
 - `terminal` manages persistent terminal sessions and REPLs (`spawn`, `write`, `read`, `kill`, `list`). Long interactive work belongs in `terminal` (action `spawn`), not in background-shell tricks.
 
@@ -43,7 +43,7 @@ Validation errors (the tool throws or returns an error result instead of running
 
 ## Shell runtime (non-interactive)
 
-- Each call starts a fresh non-interactive shell with `cwd` set to the run working directory (named by the per-step `<cwd>` note). `cd`, exports, aliases and functions do not persist between calls, so do not prefix commands with `cd <dir>` or an absolute path prefix: run commands directly in that working directory.
+- Each call starts a fresh non-interactive shell with `cwd` set to the run working directory (named by the `<working-directory>` context block). `cd`, exports, aliases and functions do not persist between calls, so do not prefix commands with `cd <dir>` or an absolute path prefix: run commands directly in that working directory.
 - `exitCode` is the shell's exit status for the line (the last command run). There is no `set -e` by default: chain steps with `&&` (or start the command with `set -e`) so a failed step stops the chain. A bare `;` continues after failures, and anything after it (such as `; echo $?`) becomes the last command and therefore `exitCode`.
 - Unix-like commands use the shell in `SHELL` from the run environment (the organization Toolchain Shell, for example bash or zsh), falling back to bash from `PATH` when `SHELL` is unset. Check `$0` and its version before using shell-specific syntax because bash 3/4/5 and zsh differ.
 - Windows uses PowerShell (`pwsh` when available, else `powershell.exe`).

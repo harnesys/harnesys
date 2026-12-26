@@ -1008,6 +1008,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         ? undefined
         : effectiveSkillRegistry(agent, skills, packOutputs, { openAccess });
     const contextNotes = await collectContextNotes(noteContextOf(cur));
+    const cwd = opts.paths?.cwd;
     const snapshots = await buildContextSnapshots({
       agent,
       state: st,
@@ -1015,6 +1016,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       skillsEnabled,
       toolRegistry,
       contextNotes,
+      ...(cwd !== undefined && cwd.trim().length > 0
+        ? {
+            workingDirectory: {
+              path: cwd,
+              ...(opts.runtime === undefined ? {} : { kind: opts.runtime.primaryKind }),
+            },
+          }
+        : {}),
     });
     const messages = Array.isArray(st.messages) ? (st.messages as unknown[]) : [];
     if (!Array.isArray(st.messages)) {

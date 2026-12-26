@@ -1,4 +1,5 @@
 export const CONTEXT_EVENT_KINDS = [
+  'working_directory',
   'mode_directive',
   'recommended_skills',
   'deferred_tools',

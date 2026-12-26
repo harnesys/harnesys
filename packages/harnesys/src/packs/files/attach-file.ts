@@ -42,7 +42,7 @@ export function attachFileTool(ports: AttachFilePorts, options: FilesOptions = {
         path: {
           type: 'string',
           description:
-            'Relative to the current working directory (see the `<cwd>` note); absolute only for files outside it',
+            'Relative to the current working directory (see the `<working-directory>` context note); absolute only for files outside it',
         },
         sourcePath: {
           type: 'string',

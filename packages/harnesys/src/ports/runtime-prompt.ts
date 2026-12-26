@@ -62,11 +62,13 @@ export interface RuntimePromptHost {
   remoteHost: string | null;
 }
 
+export type RuntimePromptPrimaryKind = 'thread' | 'directory' | 'worktree' | 'source';
+
 export interface RuntimePromptInfo {
   hostName: string;
   environment: RuntimePromptIsolation;
   primaryDirectory: string;
-  primaryKind: 'thread' | 'directory' | 'worktree' | 'source';
+  primaryKind: RuntimePromptPrimaryKind;
   threadDir: string;
   sharedSources: RuntimePromptSource[];
   thread?: RuntimePromptThread;

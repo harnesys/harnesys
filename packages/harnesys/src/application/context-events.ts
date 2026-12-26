@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { SkillDocument, SkillSummary } from '../domain/skill.ts';
+import type { RuntimePromptPrimaryKind } from '../ports/runtime-prompt.ts';
 import type { ContextEventKind } from '../ports/session-event-types.ts';
 import type { SkillRegistry } from '../ports/skills.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
@@ -44,6 +45,7 @@ export interface ContextEventMessage {
 }
 
 const SUPERSEDES_LABEL: Record<ContextEventKind, string> = {
+  working_directory: 'Supersedes earlier working directory context.',
   mode_directive: 'Supersedes earlier mode context.',
   recommended_skills: 'Supersedes earlier recommended skills context.',
   deferred_tools: 'Supersedes earlier deferred tools context.',
@@ -92,6 +94,10 @@ function clearedContextNote(tag: string, message: string): string {
 }
 
 const CLEARED_TEXT: Record<ContextEventKind, string> = {
+  working_directory: clearedContextNote(
+    'working-directory',
+    'No working directory is set for this run.',
+  ),
   mode_directive: formatClearedModeContext(),
   recommended_skills: formatClearedRecommendedContext(),
   deferred_tools: formatClearedDeferredToolsContext(),
@@ -223,6 +229,21 @@ function contextNoteSnapshot(kind: ContextEventKind, notes: readonly LlmNote[]):
   };
 }
 
+export function formatWorkingDirectoryContext(
+  directory: string,
+  kind?: RuntimePromptPrimaryKind,
+): string {
+  if (directory.trim().length === 0) {
+    return '';
+  }
+  const kindSuffix = kind === undefined ? '' : ` (${kind})`;
+  return [
+    '<working-directory>',
+    `You are working inside \`${directory}\`${kindSuffix}. This is the working directory (cwd) of your tools: shell, terminal and file tools start here and resolve relative paths from it, so there is no need to \`cd\` into it.`,
+    '</working-directory>',
+  ].join('\n');
+}
+
 export async function buildContextSnapshots(input: {
   agent: AgentDefinition;
   state: Record<string, unknown>;
@@ -230,10 +251,21 @@ export async function buildContextSnapshots(input: {
   skillsEnabled?: boolean;
   toolRegistry: Map<string, ToolDefinition>;
   contextNotes?: readonly ContextNoteSnapshot[];
+  workingDirectory?: { path: string; kind?: RuntimePromptPrimaryKind };
 }): Promise<ContextSnapshot[]> {
   const { agent, state, skills, toolRegistry } = input;
   const skillsEnabled = input.skillsEnabled !== false;
   const snapshots: ContextSnapshot[] = [];
+  const workingDirectoryText = input.workingDirectory
+    ? formatWorkingDirectoryContext(input.workingDirectory.path, input.workingDirectory.kind)
+    : '';
+  snapshots.push({
+    kind: 'working_directory',
+    text: workingDirectoryText,
+    hash: hashContext(
+      workingDirectoryText.length > 0 ? workingDirectoryText : 'working-directory:none',
+    ),
+  });
   const forced = skillsEnabled ? (agent.modeSkills ?? []) : [];
   const modeSkills = await loadDirectiveSkills(skills, forced);
   const modeText = formatModeDirective(

@@ -26,7 +26,7 @@ import { materializeMessageAttachments } from './fold-attachments.ts';
 import { resolveAgentModelRef, stateKeyOf } from './graph-helpers.ts';
 import { emitHook, type HookEmitCtx, hookBlockedReason } from './hooks/emit-hook.ts';
 import { promptCacheKeyOf } from './llm-cache-key.ts';
-import { assembleNotes, cwdNote, type LlmNote } from './llm-notes.ts';
+import { assembleNotes, type LlmNote } from './llm-notes.ts';
 import { buildRequestPlan } from './llm-request-plan.ts';
 import {
   parseJsonText,
@@ -87,9 +87,6 @@ export function formatRuntimeSection(runtime: RuntimePromptInfo | undefined): st
   const lines = ['Runtime for this run:'];
   lines.push(`- Machine name: ${runtime.hostName}`);
   lines.push(...environmentLinesOf(runtime));
-  lines.push(
-    `- You are working inside \`${runtime.primaryDirectory}\` (${runtime.primaryKind}). This is the working directory (cwd) of your tools: shell, terminal and file tools start here and resolve relative paths from it, so there is no need to \`cd\` into it.`,
-  );
   if (runtime.thread) {
     lines.push(
       `- Thread: ${runtime.thread.id} (${runtime.thread.kind}); personal threads (chat, issue) hold exactly one agent, group threads hold members.`,
@@ -324,16 +321,6 @@ function resolveMessages(node: LlmNode, ctx: LlmContext): unknown[] {
     return [];
   }
 }
-export function stepNotesOf(
-  notes: readonly LlmNote[] | undefined,
-  cwd: string | undefined,
-): LlmNote[] {
-  const out = (notes ?? []).filter((note) => note.tag !== 'cwd');
-  if (cwd !== undefined && cwd.trim().length > 0) {
-    out.push(cwdNote(cwd));
-  }
-  return out;
-}
 export async function* runLlmGenerate(
   node: LlmNode,
   ctx: LlmContext,
@@ -402,7 +389,7 @@ export async function* runLlmGenerate(
     toolRegistry: registry,
     ...(outputSchema === undefined ? {} : { outputSchema }),
   });
-  const allNotes = stepNotesOf(ctx.notes, ctx.paths?.cwd);
+  const allNotes = ctx.notes ? [...ctx.notes] : [];
   const tailText = allNotes.length > 0 ? assembleNotes(allNotes) : '';
   const reader = threadAttachmentReader({ paths: ctx.paths, fileAccess: ctx.fileAccess });
   const history = await materializeMessageAttachments(projected.messages, reader, ctx.paths?.cwd);
