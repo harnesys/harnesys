@@ -384,6 +384,7 @@ const createCheckGates = (): GateDefinition[] => [
       { path: 'scripts/check-skill-docs.ts' },
       { path: 'apps/server/assets/skills' },
       { path: 'packages/harnesys' },
+      { path: 'packages/contracts/src' },
     ]),
   },
   {
@@ -393,8 +394,8 @@ const createCheckGates = (): GateDefinition[] => [
     command: ['bun', 'run', 'skills:check'],
     inputs: withCommonInputs([
       { path: 'scripts/gen-widget-skill-refs.ts' },
-      { path: 'packages/contracts/src/dashboards' },
-      { path: 'packages/harnesys/src/packs/dashboards' },
+      { path: 'packages/contracts/src' },
+      { path: 'packages/harnesys/src' },
       { path: 'apps/server/assets/skills/widget-creator' },
     ]),
   },

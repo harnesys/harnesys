@@ -514,6 +514,27 @@ describe('catalog discovery', () => {
     expect(byId.get('check:provider-names')?.optional).toBe(true);
     expect(catalog.gates.some((gate) => gate.id.startsWith('lint:'))).toBe(true);
   });
+
+  test('docs and widget skill checks fingerprint every source they import', () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'root', private: true }),
+      'bunfig.toml': '',
+      'bun.lock': '',
+      'tsconfig.json': '{}',
+      'biome.json': '{}',
+    });
+    const catalog = buildGateCatalog(createRepoIndex(root), root);
+    const byId = new Map(catalog.gates.map((gate) => [gate.id, gate]));
+    const pathsOf = (id: string) =>
+      (byId.get(id)?.inputs ?? []).map((input) => input.path);
+
+    expect(pathsOf('check:docs')).toContain('apps/server/assets/skills');
+    expect(pathsOf('check:docs')).toContain('packages/harnesys');
+    expect(pathsOf('check:docs')).toContain('packages/contracts/src');
+    expect(pathsOf('check:skills')).toContain('apps/server/assets/skills/widget-creator');
+    expect(pathsOf('check:skills')).toContain('packages/contracts/src');
+    expect(pathsOf('check:skills')).toContain('packages/harnesys/src');
+  });
 });
 
 describe('live progress frame', () => {
