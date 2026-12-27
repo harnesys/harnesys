@@ -172,7 +172,7 @@ Trigger management and event subscriptions. No permission gate. Manages trigger 
 | `automation_logs` | Read automation logs by action. `action: "events"` — event catalog for subscriptions: entries `{ name, source }`; with `name`, the entry's `payload` JSON Schema (filters are dot-paths into it). `action: "fires"` — per-fire journal (7 days), newest first; filter by `instanceId`, `outcome` and `since`; `limit` defaults to 20. `action: "script_runs"` — recent pre/post script runs of one instance (`instanceId` required) with status, exit code, gate verdict and output tails; `limit` defaults to 20. |
 | `automation_script_test` | Run a pre script and gate in the workspace without firing. |
 
-The system skill `automations` documents config field types, the gate matrix and the action table; list it in the agent's `skills` to make `load_skill("automations")` work.
+The system skill `automations` documents config field types, the gate matrix and the action table; under the default `open` policy it is loadable through `load_skill("automations")`, and listing it in the agent's `skills` recommends it (under `restricted` it is the allowlist).
 
 ## Workflows
 
@@ -181,7 +181,8 @@ Durable multi-step orchestrations: versioned definitions (WorkflowSpec JSON), as
 handles, validation and run control. `decision` is a System One calibrated judgment node (boolean/choice/score/box questions, no tools/permissions, not an agent; errors `decision_failed`/`decision_timeout`). No permission gate on the tools themselves; definition
 permissions, run confirmation policy and use-case checks apply at the call. Injects static pack
 guidance pointing at the `workflow-authoring` skill (spec contract, patterns, bundled templates,
-validation fixes); grant the skill in `skills` alongside the tools. Workflow agent steps always have
+validation fixes); recommend it in `skills` alongside the tools (the allowlist under `restricted`
+policy). Workflow agent steps always have
 this pack, `ask_user`, `map` and `wait` removed by `WORKFLOW_STEP_TOOL_POLICY`; they cannot call
 `workflow_*`. Delegation tools stay available when the agent has them (narrowable via node `tools`),
 and an agent step waits for spawned children and exit-reporting background jobs before completing.

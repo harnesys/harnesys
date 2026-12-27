@@ -227,7 +227,7 @@ export class SourceMutationUnsupportedException extends DomainException {
 
 export class RunHostUnknownException extends DomainException {
   constructor() {
-    super('RUN_HOST_UNKNOWN', 'Run host is unknown for a path operation');
+    super('RUN_HOST_UNKNOWN', 'Run host is unknown for a path operation', undefined, 409);
   }
 }
 

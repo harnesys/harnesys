@@ -26,6 +26,7 @@ export interface GoldenScenarioImpl {
     relPath: string,
     bytes: Uint8Array,
     ifMatch?: string | null,
+    createOnly?: boolean,
   ): Promise<ContentWriteResult>;
   mkdir(root: string, relPath: string): Promise<void>;
   remove(root: string, relPath: string): Promise<void>;

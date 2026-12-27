@@ -84,8 +84,15 @@ function toAccessTokens(tokens: SessionTokens): SessionAccessTokens {
   return { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt };
 }
 
-function isSecureRequest(ctx: BrixContext): boolean {
-  return new URL(ctx.req.raw.url).protocol === 'https:';
+export function isSecureRequest(
+  protocol: string,
+  forwardedProto: string | null | undefined,
+): boolean {
+  const forwarded = forwardedProto?.split(',')[0]?.trim().toLowerCase();
+  if (forwarded === 'https') {
+    return true;
+  }
+  return protocol === 'https:';
 }
 
 function isLoopbackPeer(ctx: BrixContext): boolean {
@@ -119,7 +126,7 @@ function setRefreshCookie(ctx: BrixContext, value: string, expiresAt: string): v
     path: REFRESH_COOKIE_PATH,
     httpOnly: true,
     sameSite: 'Strict',
-    secure: isSecureRequest(ctx),
+    secure: isSecureRequest(new URL(ctx.req.raw.url).protocol, ctx.req.header('x-forwarded-proto')),
     maxAge: Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000)),
   });
 }

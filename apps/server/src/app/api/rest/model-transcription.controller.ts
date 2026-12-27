@@ -1,8 +1,11 @@
-import { Body, Controller, Param, Post } from '@harnesys/brix';
+import { Body, Controller, Param, Post, UseGuards } from '@harnesys/brix';
 import type { z } from 'zod';
 import { TranscribeAudioUseCase } from '../../application/model-execution/transcribe-audio.use-case.ts';
+import { DeskWriteGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { transcriptionBody } from './model-transcription.schema.ts';
 
+@UseGuards(OrgAccessGuard, DeskWriteGuard)
 @Controller('orgs/:orgId/model-execution')
 export class ModelTranscriptionController {
   constructor(private readonly transcribeAudio: TranscribeAudioUseCase) {}

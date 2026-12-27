@@ -135,7 +135,7 @@ node because selected tools can have side effects.
 Fields:
 - `prompt` (required): template, 1..100k chars, rendered as the user message for the model call.
 - `model?`: explicit `"<provider>/<model>"` string. Omit it to use the project default model from
-  Project Settings → Models; preflight warns `llm_model_default` and marks `costUsd` unknown.
+  Settings → Integrations → Providers; preflight warns `llm_model_default` and marks `costUsd` unknown.
 - `effort?`, `generation?`: same tuning shape as an agent `llm:generate` node — `effort` (one of
   the model's supported levels) and `generation` (`temperature`, `topP`, `frequencyPenalty`,
   `presencePenalty`, `seed`, `maxTokens`, `contextWindowTokens`, ...). Blank knobs use provider
@@ -283,7 +283,7 @@ schema/questions/images, and does not depend on provider/model availability. Box
 model driver and the presence/enabled state/kind of the decision model are checked by preflight
 at `workflow_run` (`decision_box_unsupported`, `decision_model_unavailable`,
 `decision_model_not_decision`; the run error is `validation_error`). Workflow tools do not list
-decision models — inspect the Models page/provider API for a `kind: decision` model.
+decision models — inspect the Providers page/provider API for a `kind: decision` model.
 
 ### `script`
 `command` (template), `args?` (≤64, templates), `shell?` (`bash` default | `zsh` | `sh` |

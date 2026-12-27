@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@harnesys/brix';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@harnesys/brix';
 import {
   type HostJob,
   type HostJobQuery,
@@ -14,8 +14,10 @@ import { RestartFleetNodeUseCase } from '../../application/hosts/restart-fleet-n
 import { UninstallFleetNodeUseCase } from '../../application/hosts/uninstall-fleet-node.use-case.ts';
 import { UpdateFleetNodeUseCase } from '../../application/hosts/update-fleet-node.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/hosts')
 export class HostJobsController {
   constructor(

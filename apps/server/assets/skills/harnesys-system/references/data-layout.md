@@ -44,7 +44,7 @@ The host root is `~/.harnesys/` unless `harnesys.home` overrides it. Paths below
 
 ## Skill roots
 
-- System: `~/.harnesys/skills/` — seeded at every boot; an installed copy whose content differs from the bundle is replaced.
+- System: `~/.harnesys/skills/` — seeded at boot; new/missing bundled skills are copied, removed ones are deleted, and installed copies that differ from the bundle are preserved and marked for Reset to bundled.
 - Host: `~/.agents/skills/` — shared with other agent tools, read-only in the app.
 - Org: `~/.harnesys/orgs/<orgId>/skills/`.
 - Plugins: skill components of installed plugins, exposed as `plugin:skill` names.

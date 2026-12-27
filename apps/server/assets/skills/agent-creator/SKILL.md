@@ -39,7 +39,7 @@ Hard rules:
 
 ## 2. Anatomy of a created agent
 
-Required fields are `action`, `name`, `role`, `instructions`, `tools`. `instructions` is the only prompt and is registered as prompt key `main`; `tools` is exact names from `tools_catalog` (2-5); `skills` must be installed **and** granted; `model` must exist in the provider catalog (no creator-model inheritance); `budget` omitted stores `{ maxSteps: 50, policy: "ask" }` (`"error"` forced for subagents); `permissions` changes always require user approval for action `agent`; `color` is a UI palette name, not hex. `agents_create` with action `agent` makes a top-level agent (`top`); with action `subagent` it makes a spawn-only `delegate` under you. Full field table and differences: `references/tools-and-definition.md` §2.
+Required fields are `action`, `name`, `role`, `instructions`, `tools`. `instructions` is the only prompt and is registered as prompt key `main`; `tools` is exact names from `tools_catalog` (2-5); `skills` must be installed and is recorded as recommended/sanctioned (under the default `open` policy every visible skill is loadable; `restricted` also uses this list as the allowlist); `model` must exist in the provider catalog (no creator-model inheritance); `budget` omitted stores `{ maxSteps: 50, policy: "ask" }` (`"error"` forced for subagents); `permissions` changes always require user approval for action `agent`; `color` is a UI palette name, not hex. `agents_create` with action `agent` makes a top-level agent (`top`); with action `subagent` it makes a spawn-only `delegate` under you. Full field table and differences: `references/tools-and-definition.md` §2.
 
 ## 3. The tools allowlist
 

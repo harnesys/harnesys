@@ -27,6 +27,7 @@ import { PairWithRelayUseCase } from './pair-with-relay.use-case.ts';
 import { PlacePendingRunUseCase } from './place-pending-run.use-case.ts';
 import { PlacementQueueWatcher } from './placement-queue-watcher.ts';
 import { ReapExpiredRunClaimsUseCase } from './reap-expired-run-claims.use-case.ts';
+import { ReconnectFleetNodeUseCase } from './reconnect-fleet-node.use-case.ts';
 import { RemoveFleetNodeUseCase } from './remove-fleet-node.use-case.ts';
 import { ReschedulePlacementQueueUseCase } from './reschedule-placement-queue.use-case.ts';
 import { ResolveFleetSecretsUseCase } from './resolve-fleet-secrets.use-case.ts';
@@ -66,6 +67,7 @@ import { RunAdmissionReconciler } from './run-admission-reconciler.ts';
     BuildOrgExecutionSnapshotUseCase,
     FetchRunAttachmentUseCase,
     DisconnectFleetNodeUseCase,
+    ReconnectFleetNodeUseCase,
     RemoveFleetNodeUseCase,
     RotateNodeTokenUseCase,
     RunAdmissionReconciler,
@@ -95,6 +97,7 @@ import { RunAdmissionReconciler } from './run-admission-reconciler.ts';
     BuildOrgExecutionSnapshotUseCase,
     FetchRunAttachmentUseCase,
     DisconnectFleetNodeUseCase,
+    ReconnectFleetNodeUseCase,
     RemoveFleetNodeUseCase,
     RotateNodeTokenUseCase,
     FleetContentProxyPort,

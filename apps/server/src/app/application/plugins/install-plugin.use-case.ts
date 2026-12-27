@@ -1,5 +1,5 @@
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import type { InstallPluginBody, PluginMutationResponse } from '@harnesys/contracts';
 import { loadPluginIrFromDirectory } from 'harnesys/adapters/node';
@@ -69,7 +69,12 @@ export class InstallPluginUseCase {
     if (existsSync(dest)) {
       throw new PluginConflictException(`plugin path already exists: ${dest}`);
     }
-    cpSync(staged.dir, dest, { recursive: true });
+    const copyRoot = staged.checkoutRoot ?? staged.dir;
+    cpSync(copyRoot, dest, { recursive: true });
+    const pluginPath =
+      staged.checkoutRoot === undefined
+        ? dest
+        : join(dest, relative(staged.checkoutRoot, staged.dir));
     mkdirSync(dataPath, { recursive: true });
 
     const now = new Date().toISOString();
@@ -78,7 +83,7 @@ export class InstallPluginUseCase {
       name,
       source: staged.source,
       revision: staged.revision,
-      path: dest,
+      path: pluginPath,
       dataPath,
       format: loaded.ir.sourceFormat,
       grants: {},
@@ -97,7 +102,10 @@ export class InstallPluginUseCase {
       throw err;
     }
     await this.invalidate.execute({ orgId });
-    const finalLoaded = await loadPluginIrFromDirectory({ root: dest, pluginData: dataPath });
+    const finalLoaded = await loadPluginIrFromDirectory({
+      root: pluginPath,
+      pluginData: dataPath,
+    });
     return {
       plugin: toPluginSummary(record, finalLoaded.ir),
       diagnostics: finalLoaded.diagnostics,

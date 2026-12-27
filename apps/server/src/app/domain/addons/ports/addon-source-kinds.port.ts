@@ -5,7 +5,6 @@ export interface AddonSourceKindView {
   connection?: string;
   mount: 'cloud' | 'git';
   supportsRootMount?: boolean;
-  supportsSearch?: boolean;
   rootTitle?: string;
 }
 

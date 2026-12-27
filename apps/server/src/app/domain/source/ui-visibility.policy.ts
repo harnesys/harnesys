@@ -9,6 +9,10 @@ export function boundHostId(distribution: SourceDistribution): string | null {
   return distribution.kind === 'host-bound' ? distribution.hostId : null;
 }
 
+export function canUseHostVisibility(distribution: Pick<SourceDistribution, 'kind'>): boolean {
+  return distribution.kind === 'host-bound';
+}
+
 export function isSourceVisibleToSurface(
   source: VisibilitySource,
   surfaceHostId: string | null,

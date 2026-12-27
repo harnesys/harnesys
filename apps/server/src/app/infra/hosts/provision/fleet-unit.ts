@@ -49,6 +49,7 @@ export function binariesScript(prefix: string): string {
     `rm -f ${shellQuote(posix.join(safe, 'harnesys-host'))}`,
     `rm -f ${shellQuote(posix.join(safe, 'harnesys-web'))}`,
     `rm -rf ${shellQuote(posix.join(safe, 'assets'))}`,
+    `rm -rf ${shellQuote(posix.join(safe, 'web'))}`,
   ].join('\n');
 }
 

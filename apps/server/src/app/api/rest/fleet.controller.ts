@@ -1,3 +1,4 @@
+// biome-ignore lint/style/noExcessiveLinesPerFile: fleet routes share one guarded controller
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -11,6 +12,7 @@ import {
   Post,
   Public,
   Put,
+  UseGuards,
 } from '@harnesys/brix';
 import {
   type ActiveInvite,
@@ -77,6 +79,13 @@ import { ResolveFleetSecretsUseCase } from '../../application/fleet/resolve-flee
 import { RevokeInviteUseCase } from '../../application/fleet/revoke-invite.use-case.ts';
 import { PromoteRelayUseCase } from '../../application/host/promote-relay.use-case.ts';
 import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import {
+  FleetInviteGuard,
+  FleetManageGuard,
+  FleetReadGuard,
+  HostPromoteGuard,
+} from '../guards/org-capability.guard.ts';
 import { BearerToken, OrgIdHeader } from '../org-id.ts';
 
 @Controller('fleet')
@@ -104,16 +113,19 @@ export class FleetController {
     private readonly fetchAttachment: FetchRunAttachmentUseCase,
   ) {}
 
+  @UseGuards(OrgAccessGuard, FleetReadGuard)
   @Get('nodes')
   nodes(@OrgIdHeader() orgId: string): Promise<FleetNodesResponse> {
     return this.listNodes.execute(orgId);
   }
 
+  @UseGuards(OrgAccessGuard, FleetReadGuard)
   @Get('profiles')
   async profiles(@OrgIdHeader() orgId: string): Promise<ExecutionProfilesResponse> {
     return await this.listProfiles.execute({ orgId });
   }
 
+  @UseGuards(OrgAccessGuard, FleetReadGuard)
   @Get('profiles/:profileId')
   profile(
     @OrgIdHeader() orgId: string,
@@ -122,6 +134,7 @@ export class FleetController {
     return this.getProfile.execute({ orgId, profileId });
   }
 
+  @UseGuards(OrgAccessGuard, FleetManageGuard)
   @Post('profiles')
   @HttpCode(201)
   createProfile(
@@ -131,6 +144,7 @@ export class FleetController {
     return this.createProfileUseCase.execute({ orgId, body });
   }
 
+  @UseGuards(OrgAccessGuard, FleetManageGuard)
   @Patch('profiles/:profileId')
   updateProfile(
     @OrgIdHeader() orgId: string,
@@ -140,6 +154,7 @@ export class FleetController {
     return this.updateProfileUseCase.execute({ orgId, profileId, body });
   }
 
+  @UseGuards(OrgAccessGuard, FleetManageGuard)
   @Put('profiles/:profileId/nodes')
   setProfileNodes(
     @OrgIdHeader() orgId: string,
@@ -149,6 +164,7 @@ export class FleetController {
     return this.setProfileNodesUseCase.execute({ orgId, profileId, body });
   }
 
+  @UseGuards(OrgAccessGuard, FleetManageGuard)
   @Put('profiles/default')
   setDefaultProfile(
     @OrgIdHeader() orgId: string,
@@ -157,6 +173,7 @@ export class FleetController {
     return this.setDefaultProfileUseCase.execute({ orgId, body });
   }
 
+  @UseGuards(OrgAccessGuard, FleetManageGuard)
   @Delete('profiles/:profileId')
   @HttpCode(204)
   removeProfile(
@@ -171,11 +188,13 @@ export class FleetController {
     return this.connectInfo.execute();
   }
 
+  @UseGuards(OrgAccessGuard, FleetInviteGuard)
   @Get('invites')
   async invites(@OrgIdHeader() orgId: string): Promise<ActiveInvite[]> {
     return await this.listInvites.execute(orgId);
   }
 
+  @UseGuards(OrgAccessGuard, FleetInviteGuard)
   @Post('invites')
   @HttpCode(201)
   async createInvite(
@@ -189,6 +208,7 @@ export class FleetController {
     });
   }
 
+  @UseGuards(OrgAccessGuard, FleetInviteGuard)
   @Delete('invites/:id')
   @HttpCode(204)
   async removeInvite(@OrgIdHeader() orgId: string, @Param('id') id: string): Promise<void> {
@@ -220,6 +240,7 @@ export class FleetController {
     });
   }
 
+  @UseGuards(OrgAccessGuard, HostPromoteGuard)
   @Post('promote')
   @HttpCode(201)
   startPromote(

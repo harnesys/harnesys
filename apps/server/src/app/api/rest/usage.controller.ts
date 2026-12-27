@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@harnesys/brix';
 import { DeletePriceOverrideUseCase } from '../../application/usage/delete-price-override.use-case.ts';
 import { ListPriceOverridesUseCase } from '../../application/usage/list-price-overrides.use-case.ts';
 import { RepriceUsageUseCase } from '../../application/usage/reprice-usage.use-case.ts';
@@ -12,6 +12,8 @@ import type {
   UsageReport,
   UsageRepriceResult,
 } from '../../domain/usage/usage-port.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import {
   type PriceOverrideBody,
   PriceOverrideBodySchema,
@@ -25,6 +27,7 @@ import {
   UsageRunsQuerySchema,
 } from './usage.schema.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/usage')
 export class UsageController {
   constructor(
@@ -92,6 +95,7 @@ export class UsageController {
     return await this.runUsageUseCase.execute(orgId, runId);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('reprice')
   async repriceUsage(
     @Param('orgId') orgId: string,
@@ -106,6 +110,7 @@ export class UsageController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('price-overrides')
   async setPrice(
     @Param('orgId') orgId: string,
@@ -134,6 +139,7 @@ export class UsageController {
     };
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('price-overrides/:modelId')
   async removePrice(
     @Param('orgId') orgId: string,

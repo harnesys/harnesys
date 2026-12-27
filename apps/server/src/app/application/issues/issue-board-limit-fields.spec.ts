@@ -111,3 +111,30 @@ describe('issue board concurrency limit', () => {
     expect('maxConcurrentRuns' in (boards.patches[2] ?? {})).toBe(false);
   });
 });
+
+describe('issue board create status validation', () => {
+  test('rejects duplicate keys and an invalid entry count before inserting', async () => {
+    const boards = new RecordingBoards();
+    const useCase = createUseCase(boards);
+    const first = statuses[0];
+    if (first === undefined) {
+      throw new Error('test statuses need a first entry');
+    }
+    const duplicated = [first, { ...first, order: 1, isEntry: false }];
+    const duplicateError = await useCase
+      .execute({ orgId: ORG, body: { name: 'Duplicate keys', statuses: duplicated } })
+      .catch((thrown: unknown) => thrown);
+    expect((duplicateError as { details?: unknown }).details).toEqual({
+      issues: [{ field: 'statuses', code: 'dup-key', key: first.key }],
+    });
+
+    const noEntry = statuses.map((status) => ({ ...status, isEntry: false }));
+    const entryError = await useCase
+      .execute({ orgId: ORG, body: { name: 'No entry', statuses: noEntry } })
+      .catch((thrown: unknown) => thrown);
+    expect((entryError as { details?: unknown }).details).toEqual({
+      issues: [{ field: 'statuses', code: 'entry-count' }],
+    });
+    expect(boards.inserts).toHaveLength(0);
+  });
+});

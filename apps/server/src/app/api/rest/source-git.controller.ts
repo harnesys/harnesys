@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@harnesys/brix';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@harnesys/brix';
 import {
   COMMIT_MESSAGE_DELTA_EVENT,
   COMMIT_MESSAGE_DONE_EVENT,
@@ -35,9 +35,12 @@ import type {
   GitHeadCommit,
   GitStatusResponse,
 } from '../../domain/source/git-vcs.types.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SourceReadGuard, SourceWriteGuard } from '../guards/org-capability.guard.ts';
 import * as gitSchema from './source-git.schema.ts';
 import { streamJobSse } from './sse-job.ts';
 
+@UseGuards(OrgAccessGuard, SourceReadGuard)
 @Controller('orgs/:orgId/sources/:sourceId/git')
 export class SourceGitController {
   constructor(
@@ -148,6 +151,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('add')
   add(
     @Param('orgId') orgId: string,
@@ -163,6 +167,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('unstage')
   unstage(
     @Param('orgId') orgId: string,
@@ -178,6 +183,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('discard')
   discard(
     @Param('orgId') orgId: string,
@@ -194,6 +200,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('commit')
   commit(
     @Param('orgId') orgId: string,
@@ -211,6 +218,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('revert')
   revert(
     @Param('orgId') orgId: string,
@@ -226,6 +234,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('generate-message')
   generateMessage(
     @Param('orgId') orgId: string,
@@ -247,6 +256,7 @@ export class SourceGitController {
     );
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('push')
   push(
     @Param('orgId') orgId: string,
@@ -261,6 +271,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('pull')
   pull(
     @Param('orgId') orgId: string,
@@ -275,6 +286,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('fetch')
   fetch(
     @Param('orgId') orgId: string,
@@ -289,6 +301,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('merge')
   merge(
     @Param('orgId') orgId: string,
@@ -304,6 +317,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('branches')
   createBranch(
     @Param('orgId') orgId: string,
@@ -320,6 +334,7 @@ export class SourceGitController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('init')
   init(
     @Param('orgId') orgId: string,

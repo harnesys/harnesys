@@ -27,6 +27,8 @@ export interface SeedResult {
   unchanged: string[];
   added: string[];
   removed: string[];
+  /** Installed copies that differ from the bundle and were left for Reset to bundled. */
+  drifted: string[];
 }
 
 export const SEED_MARKER_FILE = '.harnesys-seed.json';
@@ -101,6 +103,31 @@ export function systemSkillUpdateAvailable(dir: string, marker: SeedMarker, name
   return sha256SkillDir(skillDir) !== entry.bundledHash;
 }
 
+function syncBundledSkill(input: {
+  source: string;
+  dest: string;
+  entry: SeedSkillEntry | undefined;
+  now: string;
+}): {
+  state: 'unchanged' | 'drifted' | 'added' | 'synced';
+  marker: SeedSkillEntry;
+} {
+  const { source, dest, entry, now } = input;
+  const bundledHash = sha256SkillDir(source);
+  const marker: SeedSkillEntry = {
+    bundledHash,
+    seededAt: entry?.seededAt ?? now,
+    ...(entry?.restoredAt !== undefined ? { restoredAt: entry.restoredAt } : {}),
+  };
+  if (existsSync(join(dest, 'SKILL.md'))) {
+    // Keep local edits and outdated copies: the UI marks them updateAvailable
+    // and the owner restores the bundle explicitly with Reset to bundled.
+    return { state: sha256SkillDir(dest) === bundledHash ? 'unchanged' : 'drifted', marker };
+  }
+  cpSync(source, dest, { recursive: true });
+  return { state: entry === undefined ? 'added' : 'synced', marker };
+}
+
 export function seedSystemSkills(opts: {
   bundledRoot: string;
   targetDir: string;
@@ -113,28 +140,26 @@ export function seedSystemSkills(opts: {
   const unchanged: string[] = [];
   const added: string[] = [];
   const removed: string[] = [];
+  const drifted: string[] = [];
   const skills: Record<string, SeedSkillEntry> = {};
   mkdirSync(opts.targetDir, { recursive: true });
   for (const name of bundledSkillNames(opts.bundledRoot)) {
-    const source = join(bundledDir, name);
-    const dest = join(opts.targetDir, name);
-    const entry = previous?.skills[name];
-    const bundledHash = sha256SkillDir(source);
-    if (entry === undefined) {
-      added.push(name);
-    }
-    if (existsSync(join(dest, 'SKILL.md')) && sha256SkillDir(dest) === bundledHash) {
+    const result = syncBundledSkill({
+      source: join(bundledDir, name),
+      dest: join(opts.targetDir, name),
+      entry: previous?.skills[name],
+      now,
+    });
+    if (result.state === 'unchanged') {
       unchanged.push(name);
+    } else if (result.state === 'drifted') {
+      drifted.push(name);
+    } else if (result.state === 'added') {
+      added.push(name);
     } else {
-      rmSync(dest, { recursive: true, force: true });
-      cpSync(source, dest, { recursive: true });
       synced.push(name);
     }
-    skills[name] = {
-      bundledHash,
-      seededAt: entry?.seededAt ?? now,
-      ...(entry?.restoredAt !== undefined ? { restoredAt: entry.restoredAt } : {}),
-    };
+    skills[name] = result.marker;
   }
   for (const name of Object.keys(previous?.skills ?? {})) {
     if (skills[name] !== undefined) {
@@ -148,5 +173,5 @@ export function seedSystemSkills(opts: {
     seededAt: now,
     skills,
   });
-  return { synced, unchanged, added, removed };
+  return { synced, unchanged, added, removed, drifted };
 }

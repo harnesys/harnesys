@@ -92,6 +92,14 @@ describe('OrgPinPort', () => {
     await expect(port.list(SCOPE)).resolves.toEqual([]);
   });
 
+  test('projectForWindow stops at maxItems', async () => {
+    await port.upsert(SCOPE, { key: 'a', text: 'alpha rule', source: 'agent' });
+    await port.upsert(SCOPE, { key: 'b', text: 'beta rule', source: 'agent' });
+    await setUpdatedAt(session, 'a', OLDER_STAMP);
+    await setUpdatedAt(session, 'b', NEWER_STAMP);
+    await expect(port.projectForWindow(SCOPE, 1000, { maxItems: 1 })).resolves.toBe('beta rule');
+  });
+
   test('projectForWindow fits pins into the token budget', async () => {
     await port.upsert(SCOPE, { key: 'a', text: 'alpha rule', source: 'agent' });
     await port.upsert(SCOPE, { key: 'b', text: 'beta rule', source: 'agent' });

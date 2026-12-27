@@ -178,12 +178,17 @@ async function handleConnect(
     return;
   }
   link.set({ orgId: frame.orgId, nodeId: row.id });
-  input.hub.attachPeer(frame.orgId, row.id, (payload) => {
-    if (ws.readyState !== 1) {
-      throw new Error('worker socket is not open');
-    }
-    ws.send(payload);
-  });
+  input.hub.attachPeer(
+    frame.orgId,
+    row.id,
+    (payload) => {
+      if (ws.readyState !== 1) {
+        throw new Error('worker socket is not open');
+      }
+      ws.send(payload);
+    },
+    () => ws.close(1000, 'disconnected by relay'),
+  );
   await input.hub.notePing({
     orgId: frame.orgId,
     nodeId: row.id,

@@ -6,6 +6,7 @@ const optionalText = z.string().trim().nullish();
 const patchText = z.string().nullable();
 const concurrency = z.number().int().positive();
 const rateLimitBucket = z.number().int().positive();
+const providerHeaders = z.record(z.string().min(1), z.string());
 const modelRateLimits = z
   .object({
     rpm: rateLimitBucket.optional(),
@@ -26,6 +27,7 @@ export const createProviderBody = z.object({
   apiUrl: optionalText,
   apiKey: optionalText,
   apiKeySecretName: optionalText,
+  headers: providerHeaders.optional(),
   enabled: z.boolean().optional(),
   maxConcurrent: concurrency.nullish(),
   rateLimits: modelRateLimits.nullish(),
@@ -37,6 +39,7 @@ export const updateProviderBody = z.object({
   apiUrl: patchText.optional(),
   apiKey: patchText.optional(),
   apiKeySecretName: patchText.optional(),
+  headers: providerHeaders.optional(),
   maxConcurrent: concurrency.nullable().optional(),
   rateLimits: modelRateLimits.nullable().optional(),
 });

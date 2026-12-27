@@ -24,7 +24,7 @@ export class RuleValidationException extends DomainException {
 
 export class BoardImportValidationException extends DomainException {
   constructor(message: string, details?: unknown) {
-    super('BOARD_IMPORT_VALIDATION', message, details);
+    super('BOARD_IMPORT_VALIDATION', message, details, 400);
   }
 }
 

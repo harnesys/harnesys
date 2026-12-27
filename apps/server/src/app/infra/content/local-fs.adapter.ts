@@ -65,13 +65,14 @@ export class LocalFsContentAdapter extends OrgContentPort {
     sourceId: string,
     relPath: string,
     bytes: Uint8Array,
-    options?: { ifMatch?: string | null; worktreeId?: string },
+    options?: { ifMatch?: string | null; createOnly?: boolean; worktreeId?: string },
   ): Promise<ContentWriteResult> {
     return await this.engine.write(
       await this.contentRoot(orgId, sourceId, options?.worktreeId),
       relPath,
       bytes,
       options?.ifMatch,
+      options?.createOnly,
     );
   }
 

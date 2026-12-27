@@ -7,6 +7,7 @@ const MAX_SYNCED_DOCUMENTS = 256;
 interface SyncedDocument {
   text: string;
   version: number;
+  sourceId?: string;
 }
 
 interface RefreshState {
@@ -15,8 +16,20 @@ interface RefreshState {
 }
 
 export interface LspDocumentCoordinatorDeps {
-  pushDocument(orgId: string, cwd: string, path: string, text: string): Promise<void>;
-  refreshDiagnostics(orgId: string, cwd: string, path: string, text: string): Promise<void>;
+  pushDocument(
+    orgId: string,
+    cwd: string,
+    path: string,
+    text: string,
+    sourceId?: string,
+  ): Promise<void>;
+  refreshDiagnostics(
+    orgId: string,
+    cwd: string,
+    path: string,
+    text: string,
+    sourceId?: string,
+  ): Promise<void>;
 }
 
 export class LspDocumentCoordinator {
@@ -49,9 +62,13 @@ export class LspDocumentCoordinator {
       text = applied;
     }
     this.documents.delete(key);
-    this.documents.set(key, { text, version: request.version });
+    this.documents.set(key, {
+      text,
+      version: request.version,
+      ...(request.sourceId !== undefined ? { sourceId: request.sourceId } : {}),
+    });
     this.trim();
-    await this.deps.pushDocument(orgId, request.cwd, request.path, text);
+    await this.deps.pushDocument(orgId, request.cwd, request.path, text, request.sourceId);
     this.schedule(orgId, request.cwd, request.path);
     return { needSnapshot: false };
   }
@@ -124,7 +141,7 @@ export class LspDocumentCoordinator {
         if (document === undefined) {
           break;
         }
-        await this.deps.refreshDiagnostics(orgId, cwd, path, document.text);
+        await this.deps.refreshDiagnostics(orgId, cwd, path, document.text, document.sourceId);
       } while (state.queued && this.documents.has(key));
     } finally {
       state.running = false;

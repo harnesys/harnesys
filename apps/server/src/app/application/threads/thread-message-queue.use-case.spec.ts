@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: queue targeting and mention-gating coverage in one spec
 import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -320,5 +321,46 @@ describe('thread message queue enqueue', () => {
     expect(queued.items[0]?.mentionedActorIds).toEqual(['actor-user-1', 'actor-agent-2']);
     expect(mentions[0]?.mentionedActorIds).toEqual(['actor-user-1', 'actor-agent-2']);
     expect(mentions[0]?.messageId.startsWith('queue:')).toBe(true);
+  });
+
+  test('mention gating ignores queued text mentions when targeting', async () => {
+    const stub: ExecutorStub = { drain: { status: 'busy' } };
+    const { useCase, threads, members, actors } = queueUseCase(layout, new StubExecutor(stub));
+    seedThread(layout, 'org-gating', 'thread-gating');
+    const raw = new Database(layout.orgDbPath('org-gating'));
+    try {
+      raw.exec('PRAGMA foreign_keys = OFF;');
+      raw
+        .query(
+          `INSERT INTO agents (id, org_id, name, role, instructions, created_at, updated_at)
+           VALUES ('agent-2', 'org-gating', 'agent-2', 'agent', '', datetime('now'), datetime('now'))`,
+        )
+        .run();
+    } finally {
+      raw.close();
+    }
+    threads.seed(
+      memoryThread({
+        id: 'thread-gating',
+        orgId: 'org-gating',
+        policy: { version: 2, mentionGating: true },
+      }),
+    );
+    seedAgentMember(members, actors, 'org-gating', 'thread-gating', 'agent-1');
+    seedAgentMember(members, actors, 'org-gating', 'thread-gating', 'agent-2');
+
+    await useCase.enqueue({
+      orgId: 'org-gating',
+      threadId: 'thread-gating',
+      principal: PRINCIPAL,
+      body: { text: '@agent-2 hello' },
+    });
+
+    const queued = await useCase.list({
+      orgId: 'org-gating',
+      threadId: 'thread-gating',
+      principal: PRINCIPAL,
+    });
+    expect(queued.items[0]?.targetAgentId).toBe('agent-1');
   });
 });

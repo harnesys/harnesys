@@ -113,3 +113,36 @@ describe('SessionGuard org isolation', () => {
     );
   });
 });
+
+describe('SessionGuard access-token window', () => {
+  test('rejects an access token past the 10-minute TTL even when the refresh session is alive', async () => {
+    const token = 'test-access-token';
+    const accessHash = await hashToken(token);
+    const now = Date.now();
+    const session: SessionRecord = {
+      id: 'session-2',
+      familyId: 'family-2',
+      userId: USER_ID,
+      orgId: ORG_A,
+      refreshHash: 'refresh-hash',
+      accessHash,
+      createdAt: new Date(now - 11 * 60_000).toISOString(),
+      lastUsedAt: new Date(now - 11 * 60_000).toISOString(),
+      expiresAt: new Date(now + 60 * 60_000).toISOString(),
+      absoluteExpiresAt: new Date(now + 60 * 60_000).toISOString(),
+      revokedAt: null,
+      revokedReason: null,
+    };
+    const guard = new SessionGuard(
+      new FakeSessions(session),
+      membershipsFor([membership(ORG_A, 'owner')]),
+    );
+    await expect(
+      guard.canActivate(
+        context(`/api/orgs/${ORG_A}/workflows`, {
+          headers: { Authorization: `Bearer ${token}` },
+        }),
+      ),
+    ).rejects.toBeInstanceOf(SessionExpiredException);
+  });
+});

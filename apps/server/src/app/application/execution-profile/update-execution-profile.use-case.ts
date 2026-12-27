@@ -10,6 +10,14 @@ export interface UpdateExecutionProfileRequest {
   body: UpdateExecutionProfileBody;
 }
 
+function normalizeDockerImage(value: string | null): string | null {
+  if (value === null) {
+    return null;
+  }
+  const trimmed = value.trim();
+  return trimmed === '' ? null : trimmed;
+}
+
 @Injectable()
 export class UpdateExecutionProfileUseCase {
   constructor(private readonly profiles: ExecutionProfilePort) {}
@@ -25,8 +33,11 @@ export class UpdateExecutionProfileUseCase {
     }
     if (request.body.isolation !== undefined) {
       input.isolation = request.body.isolation;
-      input.dockerImage =
-        request.body.isolation === 'container' ? (request.body.dockerImage ?? null) : null;
+    }
+    if (request.body.isolation === 'host') {
+      input.dockerImage = null;
+    } else if (request.body.dockerImage !== undefined) {
+      input.dockerImage = normalizeDockerImage(request.body.dockerImage);
     }
     return this.profiles.update(request.orgId, request.profileId, input);
   }

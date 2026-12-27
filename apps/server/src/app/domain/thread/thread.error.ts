@@ -81,6 +81,6 @@ export class RunConflictException extends ConflictException {
 
 export class CompactionNotConfiguredException extends DomainException {
   constructor() {
-    super('compaction_not_configured', 'Compaction is not configured');
+    super('compaction_not_configured', 'Compaction is not configured', undefined, 409);
   }
 }

@@ -178,6 +178,46 @@ describe('resolveThreadResponders', () => {
     expect(result.agentIds).toEqual(['agent-1']);
   });
 
+  test('mention gating delivers a group message to every agent and ignores mentions', async () => {
+    const result = await resolveThreadResponders({
+      orgId: ORG,
+      thread: memoryThread({
+        id: 'thread-1',
+        orgId: ORG,
+        kind: 'group',
+        autoReplyAgentId: 'agent-1',
+        policy: { version: 2, mentionGating: true, responderMode: 'mention' },
+      }),
+      body: {
+        text: '@Beacon hello',
+        mentionedActorIds: ['actor-agent-2'],
+        quote: { threadSeq: 3, author: 'Beacon', text: 'earlier' },
+      },
+      roster: roster([
+        {
+          actor: actor({
+            id: 'actor-agent-1',
+            kind: 'agent',
+            displayName: 'Atlas',
+            refId: 'agent-1',
+          }),
+          role: 'member',
+        },
+        {
+          actor: actor({
+            id: 'actor-agent-2',
+            kind: 'agent',
+            displayName: 'Beacon',
+            refId: 'agent-2',
+          }),
+          role: 'member',
+        },
+      ]),
+      agents: agents(),
+    });
+    expect(result).toEqual({ agentIds: ['agent-1', 'agent-2'] });
+  });
+
   test('returns an actionable reason for an inactive responder', async () => {
     const result = await resolveThreadResponders({
       orgId: ORG,

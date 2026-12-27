@@ -7,6 +7,7 @@ import {
   UnauthorizedException,
 } from '@harnesys/brix';
 import { hashToken } from '../../application/identity/hash-token.ts';
+import { ACCESS_TTL_SEC } from '../../application/identity/session-tokens.ts';
 import { SessionExpiredException } from '../../domain/identity/identity.error.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
@@ -171,5 +172,11 @@ function isAlive(session: SessionRecord | null): session is SessionRecord {
     return false;
   }
   const nowMs = Date.now();
-  return Date.parse(session.expiresAt) >= nowMs && Date.parse(session.absoluteExpiresAt) >= nowMs;
+  // Sessions are rotated on refresh; lastUsedAt is the issue time of the stored
+  // access token, so the reported 10-minute access TTL is enforced here too.
+  return (
+    Date.parse(session.expiresAt) >= nowMs &&
+    Date.parse(session.absoluteExpiresAt) >= nowMs &&
+    Date.parse(session.lastUsedAt) + ACCESS_TTL_SEC * 1000 >= nowMs
+  );
 }

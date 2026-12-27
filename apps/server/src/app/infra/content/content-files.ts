@@ -2,6 +2,7 @@ import { dirname } from 'node:path';
 import type { ContentStat } from '@harnesys/contracts';
 import { MAX_EDITOR_BYTES } from '@harnesys/contracts';
 import {
+  ContentAlreadyExistsException,
   ContentConflictException,
   ContentNotFoundException,
   ContentPathEscapeException,
@@ -42,12 +43,16 @@ export async function writeAt(
   relPath: string,
   bytes: Uint8Array,
   ifMatch?: string | null,
+  createOnly?: boolean,
 ): Promise<ContentWriteResult> {
   if (bytes.byteLength > MAX_EDITOR_BYTES) {
     throw new ContentTooLargeException(bytes.byteLength, MAX_EDITOR_BYTES);
   }
   const abs = await resolveSafe(fs, root, relPath);
   const existing = await fs.stat(abs);
+  if (createOnly && existing !== null) {
+    throw new ContentAlreadyExistsException(relPath);
+  }
   if (existing !== null) {
     if (existing.type !== 'file') {
       throw new ContentPathEscapeException('cannot write to directory');

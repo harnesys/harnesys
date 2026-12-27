@@ -88,6 +88,19 @@ function ruleSuite(createHarness: () => PersistenceHarness): void {
     expect(await adapter.hasOperation(orgId, 'agent-1', 'network')).toBe(false);
   });
 
+  test('normalizes fs-path rules to an explicit read/edit action', async () => {
+    const orgId = org('fs-action');
+    const recorded = await adapter.record(orgId, {
+      agentId: 'agent-1',
+      kind: 'fs-path',
+      pattern: '/svc/**',
+      effect: 'allow',
+    });
+    expect(recorded.action).toBe('read');
+    const listed = await adapter.list(orgId, { kind: 'fs-path' });
+    expect(listed.map((rule) => rule.action)).toEqual(['read']);
+  });
+
   test('keeps one row for concurrent records of the same rule', async () => {
     const orgId = org('race');
     const records = await Promise.all(

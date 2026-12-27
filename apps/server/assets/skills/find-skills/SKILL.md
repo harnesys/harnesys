@@ -62,7 +62,8 @@ plus the optional `ref`:
 Notes:
 
 - Skills install into the **organization** skill directory and enter the org registry
-  after a reload. That does not grant them: an agent still needs the name in its
+  after a reload. Under the default `open` skills policy every org-visible skill is
+  loadable by every agent; under `restricted` the name must also be in the agent's
   `skills` allowlist (`agent_change_set` or the agent editor).
 - On a top-level run at autonomy below 3 the install goes through an approval prompt —
   the user confirms it. A sandboxed delegate's missing `tool:skills` allow policy (or `tool:fetch` for search) posts the

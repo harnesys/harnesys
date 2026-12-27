@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs';
 import { ForbiddenException, Inject, Injectable, Logger } from '@harnesys/brix';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
@@ -33,10 +34,14 @@ export class DeleteOrgUseCase {
   }
 
   async execute(input: DeleteOrgInput): Promise<void> {
-    if (!authorize(input.principal, 'org.delete', { orgId: input.orgId })) {
+    const existing = this.store.get(input.orgId);
+    // A worker machine has no relay-side org data to delete: leaving a worker
+    // org drops the local machine entry and node identity, so any signed-in
+    // user on that machine may do it (the UI exposes Leave to all members).
+    const workerLeave = existing?.role === 'worker';
+    if (!workerLeave && !authorize(input.principal, 'org.delete', { orgId: input.orgId })) {
       throw new ForbiddenException('org.delete capability is required');
     }
-    const existing = this.store.get(input.orgId);
     if (!existing) {
       throw new OrgNotFoundException(input.orgId);
     }
@@ -64,6 +69,7 @@ export class DeleteOrgUseCase {
       throw error;
     }
     this.orgSettings.evict(input.orgId);
+    rmSync(this.layout.nodeIdentityPath(input.orgId), { force: true });
     await this.cleanupIdentity(input.orgId);
   }
 

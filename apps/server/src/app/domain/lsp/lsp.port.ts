@@ -39,6 +39,7 @@ export interface LspDocumentChange {
 }
 
 export interface LspDocumentSyncRequest {
+  sourceId?: string;
   cwd: string;
   path: string;
   version: number;

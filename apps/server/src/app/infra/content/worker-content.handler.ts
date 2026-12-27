@@ -75,7 +75,7 @@ export class WorkerContentHandler {
       }
       if (err instanceof DomainException) {
         return errorResult(
-          DOMAIN_STATUS[err.errorCode] ?? 500,
+          err.status ?? DOMAIN_STATUS[err.errorCode] ?? 500,
           err.errorCode,
           err.message,
           err.details,
@@ -118,7 +118,7 @@ async function executeOp(req: WorkerRequest, deps: ContentOpDeps): Promise<unkno
     }
     case 'write': {
       const bytes = Uint8Array.from(Buffer.from(req.bytesBase64 ?? '', 'base64'));
-      return await deps.engine.write(root, req.relPath, bytes, req.ifMatch);
+      return await deps.engine.write(root, req.relPath, bytes, req.ifMatch, req.createOnly);
     }
     case 'mkdir':
       await deps.engine.mkdir(root, req.relPath);

@@ -11,6 +11,7 @@ import {
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { DisconnectFleetNodeUseCase } from './disconnect-fleet-node.use-case.ts';
+import { ReconnectFleetNodeUseCase } from './reconnect-fleet-node.use-case.ts';
 
 class FakeStore extends OrgMachineStore {
   constructor(private readonly entries: MachineOrgEntry[]) {
@@ -151,6 +152,48 @@ describe('DisconnectFleetNodeUseCase', () => {
 
   test('cannot disconnect relay node', async () => {
     const useCase = new DisconnectFleetNodeUseCase(
+      new FakeStore([relayOrg]),
+      new FakeNodes(workerNode({ id: 'relay-1', role: 'relay' })),
+      new FakeHub(),
+      new FakeEvents(),
+    );
+    await expect(useCase.execute({ orgId: 'org-1', nodeId: 'relay-1' })).rejects.toThrow(
+      CannotRemoveRelayException,
+    );
+  });
+});
+
+describe('ReconnectFleetNodeUseCase', () => {
+  test('clears draining and sends NODE_RESUME to a connected worker', async () => {
+    const nodes = new FakeNodes(workerNode({ status: 'draining' }));
+    const hub = new FakeHub(new Set(['worker-1']));
+    const useCase = new ReconnectFleetNodeUseCase(
+      new FakeStore([relayOrg]),
+      nodes,
+      hub,
+      new FakeEvents(),
+    );
+    await useCase.execute({ orgId: 'org-1', nodeId: 'worker-1' });
+    expect(nodes.statuses.get('worker-1')).toBe('online');
+    expect(hub.commands).toEqual([{ nodeId: 'worker-1', command: { type: 'NODE_RESUME' } }]);
+  });
+
+  test('clears draining while the worker is offline without queueing a command', async () => {
+    const nodes = new FakeNodes(workerNode({ status: 'draining' }));
+    const hub = new FakeHub();
+    const useCase = new ReconnectFleetNodeUseCase(
+      new FakeStore([relayOrg]),
+      nodes,
+      hub,
+      new FakeEvents(),
+    );
+    await useCase.execute({ orgId: 'org-1', nodeId: 'worker-1' });
+    expect(nodes.statuses.get('worker-1')).toBe('online');
+    expect(hub.commands).toEqual([]);
+  });
+
+  test('cannot reconnect relay node', async () => {
+    const useCase = new ReconnectFleetNodeUseCase(
       new FakeStore([relayOrg]),
       new FakeNodes(workerNode({ id: 'relay-1', role: 'relay' })),
       new FakeHub(),

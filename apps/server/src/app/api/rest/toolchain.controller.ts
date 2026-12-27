@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
 import type {
   ToolchainLanguage,
   ToolchainRuntimeInstallBody,
@@ -11,7 +11,10 @@ import { RefreshToolchainUseCase } from '../../application/toolchain/refresh-too
 import { ReinstallRuntimeVersionUseCase } from '../../application/toolchain/reinstall-runtime-version.use-case.ts';
 import { RemoveRuntimeVersionUseCase } from '../../application/toolchain/remove-runtime-version.use-case.ts';
 import { UpdateRuntimeVersionUseCase } from '../../application/toolchain/update-runtime-version.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller()
 export class ToolchainController {
   constructor(
@@ -28,12 +31,14 @@ export class ToolchainController {
     return this.discovery.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/toolchain/refresh')
   @HttpCode(200)
   reprobe(@Param('orgId') orgId: string) {
     return this.refresh.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/toolchain/runtimes')
   @HttpCode(200)
   async install(
@@ -48,6 +53,7 @@ export class ToolchainController {
     return { runtime, changed: true, discovery: await this.discovery.execute({ orgId }) };
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/toolchain/runtimes/:language/:runtimeId/reinstall')
   @HttpCode(200)
   async reinstall(
@@ -63,6 +69,7 @@ export class ToolchainController {
     return { runtime, changed: true, discovery: await this.discovery.execute({ orgId }) };
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/toolchain/runtimes/:language/:runtimeId/update')
   @HttpCode(200)
   async update(
@@ -82,6 +89,7 @@ export class ToolchainController {
     };
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('orgs/:orgId/toolchain/runtimes/:language/:runtimeId')
   @HttpCode(204)
   async remove(

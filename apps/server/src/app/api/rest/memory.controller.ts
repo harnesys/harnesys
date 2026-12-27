@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   Query,
+  UseGuards,
 } from '@harnesys/brix';
 import type {
   ListMemoryRetrievalsQuery,
@@ -63,8 +64,11 @@ import { UpsertMemorySettingsUseCase } from '../../application/memory/upsert-mem
 import { UpsertPinUseCase } from '../../application/memory/upsert-pin.use-case.ts';
 import { UpsertSemanticUseCase } from '../../application/memory/upsert-semantic.use-case.ts';
 import type { PromotionFactRow } from '../../domain/agent/agent-memory.port.ts';
+import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { streamJobSse } from './sse-job.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/agents/:agentId')
 export class MemoryController {
   constructor(
@@ -89,6 +93,7 @@ export class MemoryController {
     return this.listPins.execute({ orgId, agentId });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Put('pins/:key')
   putPin(
     @Param('orgId') orgId: string,
@@ -104,6 +109,7 @@ export class MemoryController {
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete('pins/:key')
   @HttpCode(204)
   removePin(
@@ -129,6 +135,7 @@ export class MemoryController {
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('semantic')
   @HttpCode(201)
   postSemantic(
@@ -139,6 +146,7 @@ export class MemoryController {
     return this.upsertSemantic.execute({ orgId, agentId, ...body });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Patch('semantic/:id')
   patchSemantic(
     @Param('orgId') orgId: string,
@@ -149,6 +157,7 @@ export class MemoryController {
     return this.updateSemantic.execute({ orgId, agentId, id, text: body.text });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete('semantic/:id')
   @HttpCode(204)
   removeSemantic(
@@ -159,6 +168,7 @@ export class MemoryController {
     return this.deleteSemantic.execute({ orgId, agentId, id });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('semantic/:id/reindex')
   @HttpCode(200)
   reindexSemanticFact(
@@ -169,6 +179,7 @@ export class MemoryController {
     return this.reindexSemantic.execute({ orgId, agentId, id });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('memory/reindex')
   reindexAgentMemory(@Param('orgId') orgId: string, @Param('agentId') agentId: string): Response {
     return streamJobSse('reindex.result', 'Memory reindex failed', (emit) =>
@@ -211,6 +222,7 @@ export class MemoryController {
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('memory/promotions/:promotionId/approve')
   @HttpCode(200)
   approve(
@@ -221,6 +233,7 @@ export class MemoryController {
     return this.approvePromotion.execute({ orgId, agentId, promotionId });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('memory/promotions/:promotionId/reject')
   @HttpCode(200)
   reject(
@@ -232,6 +245,7 @@ export class MemoryController {
   }
 }
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/memory')
 export class MemoryStatusController {
   constructor(
@@ -254,6 +268,7 @@ export class MemoryStatusController {
     return this.memoryOverview.execute(orgId);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('run')
   run(@Param('orgId') orgId: string): Response {
     return streamJobSse(MEMORY_PASS_RESULT_EVENT, 'Memory pass failed', (emit) =>
@@ -273,6 +288,7 @@ export class MemoryStatusController {
     );
   }
 
+  @UseGuards(DeskWriteGuard)
   @Put('settings')
   @HttpCode(200)
   settings(

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@harnesys/brix';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@harnesys/brix';
 import {
   type ContentReplaceBody,
   ContentReplaceBodySchema,
@@ -9,8 +9,11 @@ import {
 } from '@harnesys/contracts';
 import { ReplaceContentUseCase } from '../../application/content/replace-content.use-case.ts';
 import { SearchContentUseCase } from '../../application/content/search-content.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SourceReadGuard, SourceWriteGuard } from '../guards/org-capability.guard.ts';
 import { SurfaceHostIdHeader } from '../surface-host.ts';
 
+@UseGuards(OrgAccessGuard, SourceReadGuard)
 @Controller('orgs/:orgId/content')
 export class ContentSearchController {
   constructor(
@@ -27,6 +30,7 @@ export class ContentSearchController {
     return this.searchContent.execute({ orgId, surfaceHostId, query });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('replace')
   replace(
     @Param('orgId') orgId: string,

@@ -54,7 +54,14 @@ export class AppsException extends DomainException {
     readonly fields?: Record<string, FieldErrorCode>,
     readonly holders?: AccountHolderRef[],
   ) {
-    super(error.toUpperCase().replaceAll('-', '_'), message, undefined, status);
+    const details: Record<string, unknown> = {};
+    if (fields !== undefined) {
+      details.fields = fields;
+    }
+    if (holders !== undefined) {
+      details.holders = holders;
+    }
+    super(error, message, Object.keys(details).length > 0 ? details : undefined, status);
     this.name = new.target.name;
   }
 }

@@ -14,6 +14,7 @@ import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadMessageQueuePort } from '../../domain/thread/thread-message-queue.port.ts';
 import type { QueuedThreadMessage } from '../../domain/thread/thread-message-queue.ts';
+import { allowsMentions } from '../../domain/thread/thread-policy.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { agentMembersOf } from '../../domain/thread/thread-roster.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -170,6 +171,7 @@ export class ThreadMessageQueueUseCase {
       repliedToAgentId,
       members: responderMembers,
       autoReplyAgentId: thread.autoReplyAgentId,
+      allowMentions: allowsMentions(thread.policy),
       autoFallback: true,
       singleAgentId: agentMembers.length === 1 ? (agentMembers[0]?.agentId ?? null) : null,
     });

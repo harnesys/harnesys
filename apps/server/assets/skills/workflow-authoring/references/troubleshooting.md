@@ -135,7 +135,7 @@ cannot evaluate boxes; use a typesafe provider such as Alibaba/Qwen or remove th
 or not kind Decision; `workflow_def` action `validate` checks only schema/questions/images and does not depend on
 provider/model, returning `{ valid, issues }` without preflight details — these driver/model checks
 run at `workflow_run` preflight and surface as `validation_error`; workflow tools do not list
-decision models, so inspect the Models page/provider API), invalid inputs and limit overflow.
+decision models, so inspect the Providers page/provider API), invalid inputs and limit overflow.
 Preflight recursively expands subflows
 (scripts, agents, decisions, estimates, warnings and confirmation), and reports unresolved subflow
 dependencies/versions, cycles (`subflow_cycle`) and depth overflow (`subflow_depth_exceeded`) as

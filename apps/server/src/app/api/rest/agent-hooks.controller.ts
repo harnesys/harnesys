@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@harnesys/brix';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@harnesys/brix';
 import type {
   HookRunListQuery,
   HookRunListResponse,
@@ -8,7 +8,11 @@ import type {
 import { HookRunListQuerySchema, HookTestRequestSchema } from '@harnesys/contracts';
 import { ListHookRunsUseCase } from '../../application/hooks/list-hook-runs.use-case.ts';
 import { TestAgentHookUseCase } from '../../application/hooks/test-agent-hook.use-case.ts';
+import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { AgentManageGuard } from '../guards/org-capability.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/agents/:agentId')
 export class AgentHooksController {
   constructor(
@@ -25,6 +29,7 @@ export class AgentHooksController {
     return this.listHookRuns.execute({ orgId, agentId, limit: query.limit });
   }
 
+  @UseGuards(DeskWriteGuard, AgentManageGuard)
   @Post('hooks/test')
   test(
     @Param('orgId') orgId: string,

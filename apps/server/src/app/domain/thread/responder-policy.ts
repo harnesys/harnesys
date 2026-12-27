@@ -12,6 +12,7 @@ export interface ResponderInput {
   repliedToAgentId?: string | null;
   members: ResponderMember[];
   autoReplyAgentId?: string | null;
+  /** False (`Ignore @mentions`) ignores every address and routes to every member. */
   allowMentions?: boolean;
   /** When false (responder mode 'mention'), the pinned agent never answers unaddressed messages. */
   autoFallback?: boolean;
@@ -90,7 +91,17 @@ export function memberIdByName(name: string, members: ResponderMember[]): string
   return memberAliases(members).get(normalized);
 }
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one mention-gating policy path resolves explicit, text, reply and fallback responders
 export function resolveResponders(input: ResponderInput): string[] {
+  if (input.allowMentions === false) {
+    const everyone: string[] = [];
+    for (const member of input.members) {
+      if (!everyone.includes(member.id)) {
+        everyone.push(member.id);
+      }
+    }
+    return everyone;
+  }
   const members = new Set(input.members.map((member) => member.id));
   const addressed: string[] = [];
   const push = (agentId: string | null | undefined): void => {
@@ -102,7 +113,7 @@ export function resolveResponders(input: ResponderInput): string[] {
   for (const agentId of input.explicitAgentIds ?? []) {
     push(agentId);
   }
-  if (input.parseTextMentions !== false && input.allowMentions !== false) {
+  if (input.parseTextMentions !== false) {
     const aliases = memberAliases(input.members);
     for (const name of mentionedNames(input.text)) {
       push(aliases.get(name) ?? null);

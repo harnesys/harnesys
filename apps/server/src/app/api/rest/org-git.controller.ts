@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put } from '@harnesys/brix';
+import { Body, Controller, Get, Param, Put, UseGuards } from '@harnesys/brix';
 import type { GitIdentityBody } from '@harnesys/contracts';
 import { GitIdentityBodySchema } from '@harnesys/contracts';
 import type { GitOrgFileStatus } from '@harnesys/studio-shared';
@@ -8,7 +8,10 @@ import { GetOrgGitSummaryUseCase } from '../../application/source/get-org-git-su
 import type { GitSourceSummary } from '../../application/source/git-summary.util.ts';
 import { SetGitIdentityUseCase } from '../../application/source/set-git-identity.use-case.ts';
 import type { GitMachineInfo } from '../../domain/source/git-vcs.port.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/git')
 export class OrgGitController {
   constructor(
@@ -33,6 +36,7 @@ export class OrgGitController {
     return this.getGitMachineInfo.execute();
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('machine')
   machinePut(@Body(GitIdentityBodySchema) body: GitIdentityBody): Promise<GitMachineInfo> {
     return this.setGitIdentity.execute(body);

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { type OrgLspFile, withSourceLspOverride } from '../../domain/lsp/org-lsp-file.ts';
 import { DeleteOrgLspServerUseCase } from './delete-org-lsp-server.use-case.ts';
 import { GetOrgLspUseCase } from './get-org-lsp.use-case.ts';
 import {
@@ -290,5 +291,52 @@ describe('org LSP file roundtrip', () => {
     expect(result.raw).toMatchObject({
       bad: { command: 'some-ls', extensionToLanguage: {} },
     });
+  });
+});
+
+describe('per-source LSP override', () => {
+  test('adds source servers and replaces organization entries with the same id', () => {
+    const orgFile: OrgLspFile = {
+      raw: {},
+      servers: [
+        {
+          serverId: 'typescript',
+          command: 'typescript-language-server',
+          extensionToLanguage: { '.ts': 'typescript' },
+        },
+        {
+          serverId: 'python',
+          command: 'pyright-langserver',
+          extensionToLanguage: { '.py': 'python' },
+        },
+      ],
+      runtime: { idleTimeoutMinutes: 10, maxSessions: 8 },
+      diagnostics: [],
+    };
+    const merged = withSourceLspOverride(
+      orgFile,
+      JSON.stringify({
+        servers: {
+          typescript: {
+            command: 'vtsls',
+            extensionToLanguage: { '.ts': 'typescript' },
+          },
+          eslint: {
+            command: 'vscode-eslint-language-server',
+            role: 'lint',
+            extensionToLanguage: { '.ts': 'typescript' },
+          },
+        },
+      }),
+      'sources/source-1/lsp_json',
+    );
+    expect(merged.servers.map((server) => server.serverId)).toEqual([
+      'typescript',
+      'eslint',
+      'python',
+    ]);
+    expect(merged.servers.find((server) => server.serverId === 'typescript')?.command).toBe(
+      'vtsls',
+    );
   });
 });

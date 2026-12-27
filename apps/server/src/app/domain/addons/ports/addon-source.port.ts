@@ -4,6 +4,9 @@ import type { AddonTrust } from './addon-package-catalog.port.ts';
 
 export type AddonSourceKind = 'builtin' | 'local-dir' | 'archive' | 'url' | 'registry';
 
+export const EXTERNAL_ADDON_SOURCE_DISABLED =
+  'External sources are disabled until signature verification exists; install from a local folder or uploaded .zip instead';
+
 export function isPathLikeAddonSource(source: string): boolean {
   return (
     source.includes('/') || source.includes('\\') || source.startsWith('.') || isAbsolute(source)
@@ -12,14 +15,18 @@ export function isPathLikeAddonSource(source: string): boolean {
 
 /** Classifies an install source string; `.zip` paths resolve to the archive kind. */
 export function kindOfAddonSource(source: string): AddonSourceKind {
-  if (source.toLowerCase().endsWith('.zip')) {
+  const trimmed = source.trim();
+  if (/^https?:\/\//i.test(trimmed)) {
+    return 'url';
+  }
+  if (/^registry:/i.test(trimmed)) {
+    return 'registry';
+  }
+  if (trimmed.toLowerCase().endsWith('.zip')) {
     return 'archive';
   }
-  if (isPathLikeAddonSource(source)) {
+  if (isPathLikeAddonSource(trimmed)) {
     return 'local-dir';
-  }
-  if (source.startsWith('http://') || source.startsWith('https://')) {
-    return 'url';
   }
   return 'builtin';
 }

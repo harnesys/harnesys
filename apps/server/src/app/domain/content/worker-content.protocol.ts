@@ -36,6 +36,7 @@ export const WorkerContentRequestSchema = z.object({
   relPathTo: z.string().optional(),
   bytesBase64: z.string().optional(),
   ifMatch: z.string().nullable().optional(),
+  createOnly: z.boolean().optional(),
   worktreeId: z.string().min(1).max(200).optional(),
   worktreePath: z.string().min(1).max(4096).optional(),
   sourcePath: z.string().min(1).max(4096).optional(),

@@ -54,8 +54,15 @@ export class GenerateSshKeyUseCase {
       );
     }
     const { privateKey, publicKey } = await createKeyPair(input.comment ?? name);
-    await this.vault.execute({ orgId: input.orgId, name, kind: 'secret', value: privateKey });
     await this.vault.execute({
+      principal: input.principal,
+      orgId: input.orgId,
+      name,
+      kind: 'secret',
+      value: privateKey,
+    });
+    await this.vault.execute({
+      principal: input.principal,
       orgId: input.orgId,
       name: `${name}${KEY_NAME_TAIL}`,
       kind: 'variable',

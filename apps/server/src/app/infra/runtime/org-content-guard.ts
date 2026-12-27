@@ -244,8 +244,8 @@ export async function createContentGuard(
       timeoutMs: policy.decisionTimeoutMs,
       attribution,
     });
-    if (span === undefined) {
-      return 'invalid';
+    if (typeof span === 'string') {
+      return span;
     }
     await rememberSpan(digest, contentHash, span);
     return span;
@@ -307,6 +307,14 @@ export async function createContentGuard(
       return finish(request, applied.result, applied.findingId);
     },
     inspect: async (request): Promise<GuardInspection> => {
+      if (!policy.seams.tool_output) {
+        return {
+          hits: [],
+          threshold: policy.threshold,
+          flagged: false,
+          verdict: { score: 0, label: 'none', signals: [], skipped: 'seam_off' },
+        };
+      }
       const hits = hitsOf(request.text);
       const signals = hits.map((hit) => hit.id);
       const outcome = await resolveVerdict(

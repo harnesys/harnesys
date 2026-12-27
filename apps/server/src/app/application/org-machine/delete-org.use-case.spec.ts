@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { MachineOrgEntry } from '@harnesys/contracts';
@@ -229,6 +229,34 @@ describe('DeleteOrgUseCase', () => {
 
     expect(identity.removed.sort()).toEqual(['multi-user', 'solo-user']);
     expect(identity.revoked).toEqual(['solo-user']);
+  });
+
+  test('lets a signed-in member leave a worker org without org.delete', async () => {
+    home = mkdtempSync(join(tmpdir(), 'harnesys-delete-org-'));
+    const layout = new HostFsLayoutAdapter(testConfig(home));
+    layout.ensureNodesDir();
+    writeFileSync(layout.nodeIdentityPath(ORG_ID), '{}', { mode: 0o600 });
+    const store = new MemoryStore({ orgId: ORG_ID, name: 'Org', description: '', role: 'worker' });
+    const identity = identityFakes();
+    const useCase = new DeleteOrgUseCase(
+      store,
+      layout,
+      null as never,
+      {
+        remove: async () => {},
+        teardown: async (_orgId: string, fn: () => void) => fn(),
+      } as never,
+      identity.memberships as never,
+      identity.sessions as never,
+      { evict: () => undefined } as never,
+      new RecordingLogger(),
+    );
+    await useCase.execute({
+      orgId: ORG_ID,
+      principal: { kind: 'user', userId: 'member', orgId: ORG_ID, capabilities: ['org.read'] },
+    });
+    expect(store.get(ORG_ID)).toBeUndefined();
+    expect(existsSync(layout.nodeIdentityPath(ORG_ID))).toBe(false);
   });
 
   test('keeps the org when teardown fails', async () => {

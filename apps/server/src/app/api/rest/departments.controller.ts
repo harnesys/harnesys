@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   AddDepartmentMemberBody,
   CreateDepartmentBody,
@@ -26,8 +37,10 @@ import { RemoveDepartmentMemberUseCase } from '../../application/departments/rem
 import { UpdateDepartmentUseCase } from '../../application/departments/update-department.use-case.ts';
 import { UpdateDepartmentMemberUseCase } from '../../application/departments/update-department-member.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/departments')
 export class DepartmentsController {
   constructor(

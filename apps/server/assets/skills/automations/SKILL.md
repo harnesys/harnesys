@@ -80,9 +80,8 @@ omitted creates a `subscription` instance. Event names are `namespace:domain:eve
    pattern that matches no catalog event is rejected (422, nearest names listed) on
    create and on config update — fix the pattern. `filters` is an optional JSON string of dot-path matchers
    (`{"issue.id": "…", "change": ["status","closed"], "fileKind": {"glob": "*.md"}}`:
-   equality, a value list, or a glob). Invalid filters JSON disables the instance's
-   matching entirely (the server log carries the reason); valid filters that simply do
-   not match only suppress that one event.
+   equality, a value list, or a glob). Invalid filters JSON is rejected at save (422,
+   fix the JSON); valid filters that simply do not match only suppress that event.
 3. Pick the target: `targetKind` `current`/`new`/`existing` for a thread (the wake
    carries the event name, payload JSON and flattened payload fields), `script` for scripts only,
    or `notify` with `channel` + `recipient` (no agent run): `inbox` is always

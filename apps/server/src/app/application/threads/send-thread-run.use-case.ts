@@ -36,7 +36,7 @@ import { IssueRemoteRunUseCase } from '../fleet/issue-remote-run.use-case.ts';
 import { IssueWaitingRunUseCase } from '../fleet/issue-waiting-run.use-case.ts';
 import { GetEffectiveSkillsUseCase } from '../skills/get-effective-skills.use-case.ts';
 import { requestedSkillsBlock } from '../skills/requested-skills.ts';
-import { assertDailyBudget } from '../usage/assert-daily-budget.ts';
+import { assertStepDailyBudget } from '../usage/assert-daily-budget.ts';
 import { markThreadSenderRead } from './mark-thread-sender-read.ts';
 import type { ResolveRunEnvironmentDeps } from './resolve-run-environment.ts';
 import { resolveRunEnvironment } from './resolve-run-environment.ts';
@@ -171,11 +171,13 @@ export class SendThreadRunUseCase {
       return { accepted: stored, deferral: null };
     }
     const agent = await requireRunnableAgent(this.agents, request.orgId, agentId);
-    await assertDailyBudget({
+    const settings = await this.orgSettings.load(request.orgId);
+    await assertStepDailyBudget({
       usage: this.usage,
       orgId: request.orgId,
       agent,
-      timezone: (await this.orgSettings.load(request.orgId)).timezone,
+      timezone: settings.timezone,
+      orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
     });
     const explicit = await workspaceIntentOf(
       { workspace: this.workspace },

@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   OrgLspListResponse,
   PutOrgLspRuntimeBody,
@@ -36,7 +47,10 @@ import { RestartOrgLspServerUseCase } from '../../application/lsp/restart-org-ls
 import { SetOrgLspServerStateUseCase } from '../../application/lsp/set-org-lsp-server-state.use-case.ts';
 import { UpsertOrgLspServerUseCase } from '../../application/lsp/upsert-org-lsp-server.use-case.ts';
 import { LspPort } from '../../domain/lsp/lsp.port.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller()
 export class LspController {
   constructor(
@@ -66,11 +80,13 @@ export class LspController {
     return await this.getOrgLsp.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('orgs/:orgId/lsp')
   async orgPut(@Param('orgId') orgId: string, @Body() body: unknown): Promise<OrgLspListResponse> {
     return await this.putOrgLsp.execute({ orgId, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('orgs/:orgId/lsp/runtime')
   orgRuntimePut(
     @Param('orgId') orgId: string,
@@ -79,6 +95,7 @@ export class LspController {
     return this.putOrgLspRuntime.execute({ orgId, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('orgs/:orgId/lsp/servers/:serverId')
   orgServerUpsert(
     @Param('orgId') orgId: string,
@@ -88,6 +105,7 @@ export class LspController {
     return this.upsertServer.execute({ orgId, serverId, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('orgs/:orgId/lsp/servers/:serverId')
   @HttpCode(204)
   orgServerRemove(
@@ -97,6 +115,7 @@ export class LspController {
     return this.deleteServer.execute({ orgId, serverId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/lsp/servers/:serverId/install-binary')
   orgInstallBinary(
     @Param('orgId') orgId: string,
@@ -105,6 +124,7 @@ export class LspController {
     return this.installBinary.execute({ orgId, serverId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/lsp/:serverId/restart')
   async orgRestart(
     @Param('orgId') orgId: string,
@@ -113,6 +133,7 @@ export class LspController {
     return await this.restartServer.execute({ orgId, serverId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/lsp/:serverId/stop')
   async orgStop(
     @Param('orgId') orgId: string,
@@ -121,6 +142,7 @@ export class LspController {
     return await this.setServerState.execute({ orgId, serverId, disabled: true });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/lsp/:serverId/enable')
   async orgEnable(
     @Param('orgId') orgId: string,
@@ -137,6 +159,7 @@ export class LspController {
     return await this.getSourceLsp.execute({ orgId, sourceId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('orgs/:orgId/sources/:sourceId/lsp')
   async sourcePut(
     @Param('orgId') orgId: string,

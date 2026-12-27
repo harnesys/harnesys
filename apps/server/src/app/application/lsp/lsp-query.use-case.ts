@@ -65,6 +65,7 @@ export class LspQueryUseCase {
   async syncDocument(query: LspDocumentSyncQuery): Promise<LspDocumentSyncResult> {
     const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.syncDocument(query.orgId, {
+      sourceId: query.sourceId,
       cwd,
       path: absPath,
       version: query.version,
@@ -77,6 +78,7 @@ export class LspQueryUseCase {
   async diagnostics(query: LspSourceQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.diagnostics(query.orgId, {
+      sourceId: query.sourceId,
       cwd,
       path: absPath,
       ...(query.text !== undefined ? { text: query.text } : {}),
@@ -86,6 +88,7 @@ export class LspQueryUseCase {
   async hover(query: LspSourceQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.hover(query.orgId, {
+      sourceId: query.sourceId,
       cwd,
       path: absPath,
       line: query.line ?? 0,
@@ -97,6 +100,7 @@ export class LspQueryUseCase {
   async definition(query: LspSourceQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.definition(query.orgId, {
+      sourceId: query.sourceId,
       cwd,
       path: absPath,
       line: query.line ?? 0,
@@ -108,6 +112,7 @@ export class LspQueryUseCase {
   async references(query: LspSourceQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.references(query.orgId, {
+      sourceId: query.sourceId,
       cwd,
       path: absPath,
       line: query.line ?? 0,
@@ -119,6 +124,7 @@ export class LspQueryUseCase {
   async completion(query: LspCompletionQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.completion(query.orgId, {
+      sourceId: query.sourceId,
       cwd,
       path: absPath,
       line: query.line,
@@ -132,6 +138,7 @@ export class LspQueryUseCase {
   async resolveCompletion(query: LspCompletionResolveQuery): Promise<unknown> {
     const { cwd, absPath } = await this.sourcePaths(query);
     return this.lsp.resolveCompletion(query.orgId, {
+      sourceId: query.sourceId,
       cwd,
       path: absPath,
       item: query.item,

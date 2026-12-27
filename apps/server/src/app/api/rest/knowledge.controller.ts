@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   KnowledgeFileRecord,
   KnowledgeIndexState,
@@ -19,6 +30,8 @@ import { PutKnowledgeSettingsUseCase } from '../../application/knowledge/put-kno
 import { ReindexKnowledgeUseCase } from '../../application/knowledge/reindex-knowledge.use-case.ts';
 import { SearchKnowledgeUseCase } from '../../application/knowledge/search-knowledge.use-case.ts';
 import { UpsertKnowledgeRootUseCase } from '../../application/knowledge/upsert-knowledge-root.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SourceReadGuard, SourceWriteGuard } from '../guards/org-capability.guard.ts';
 import {
   listKnowledgeFilesQuery,
   putKnowledgeSettingsBody,
@@ -30,6 +43,7 @@ const DeleteRootQuerySchema = z.object({
   path: z.string().min(1),
 });
 
+@UseGuards(OrgAccessGuard, SourceReadGuard)
 @Controller('orgs/:orgId/sources/:sourceId/knowledge')
 export class KnowledgeController {
   constructor(
@@ -54,6 +68,7 @@ export class KnowledgeController {
     return await this.getSettings.execute({ orgId, sourceId });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Put('settings')
   async putSettingsHandler(
     @Param('orgId') orgId: string,
@@ -71,6 +86,7 @@ export class KnowledgeController {
     return await this.listRoots.execute({ orgId, sourceId });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Put('roots')
   async upsertRootHandler(
     @Param('orgId') orgId: string,
@@ -85,6 +101,7 @@ export class KnowledgeController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Delete('roots')
   @HttpCode(204)
   async deleteRootHandler(
@@ -120,6 +137,7 @@ export class KnowledgeController {
     return await this.getIndexState.execute({ orgId, sourceId });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('reindex')
   reindexHandler(
     @Param('orgId') orgId: string,
@@ -128,6 +146,7 @@ export class KnowledgeController {
     return this.reindex.execute({ orgId, sourceId });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('cancel')
   async cancelHandler(
     @Param('orgId') orgId: string,

@@ -22,6 +22,7 @@ const SWEEP_INTERVAL_MS = 30_000;
 export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, ModuleDestroyHook {
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   private readonly peers = new Map<string, (data: string) => void>();
+  private readonly peerClosers = new Map<string, () => void>();
   private readonly peerOrgs = new Map<string, string>();
   private readonly proxy = new ProxyRequestTracker();
 
@@ -59,12 +60,23 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
       this.sweepTimer = null;
     }
     this.peers.clear();
+    this.peerClosers.clear();
     this.peerOrgs.clear();
     this.proxy.failAll(new Error('proxy_failed'));
   }
 
-  attachPeer(orgId: string, nodeId: string, send: (data: string) => void): void {
+  attachPeer(
+    orgId: string,
+    nodeId: string,
+    send: (data: string) => void,
+    close?: () => void,
+  ): void {
     this.peers.set(nodeId, send);
+    if (close === undefined) {
+      this.peerClosers.delete(nodeId);
+    } else {
+      this.peerClosers.set(nodeId, close);
+    }
     this.peerOrgs.set(nodeId, orgId);
     void this.drainQueued(orgId, nodeId).catch((error: unknown) => {
       CONSOLE_LOGGER.error(`fleet command drain failed: ${String(error)}`);
@@ -97,7 +109,18 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
 
   detachPeer(nodeId: string): void {
     this.peers.delete(nodeId);
+    this.peerClosers.delete(nodeId);
     this.peerOrgs.delete(nodeId);
+  }
+
+  override closePeer(nodeId: string): void {
+    const close = this.peerClosers.get(nodeId);
+    this.detachPeer(nodeId);
+    try {
+      close?.();
+    } catch {
+      // socket already closed
+    }
   }
 
   hasPeer(nodeId: string): boolean {

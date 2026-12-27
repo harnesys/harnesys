@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import {
   type CreateHostBody,
   CreateHostBodySchema,
@@ -32,8 +43,10 @@ import { TestHostConnectionUseCase } from '../../application/hosts/test-host-con
 import { TrustHostKeyUseCase } from '../../application/hosts/trust-host-key.use-case.ts';
 import { UpdateHostUseCase } from '../../application/hosts/update-host.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/hosts')
 export class HostsController {
   constructor(

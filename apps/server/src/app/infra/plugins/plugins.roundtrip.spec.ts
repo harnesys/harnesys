@@ -68,6 +68,52 @@ describe('plugins install/list/remove', () => {
     await remove.execute({ orgId, name: 'demo-plugin', deleteData: true });
     expect(await list.execute({ orgId })).toEqual([]);
   });
+
+  test('install from a git repository subdirectory keeps the checkout and plugin root', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'harnesys-plugins-git-'));
+    dirs.push(home);
+    const repo = mkdtempSync(join(tmpdir(), 'harnesys-plugins-repo-'));
+    dirs.push(repo);
+    const orgId = 'org-1';
+    const layout = createLayout(home);
+    layout.ensureOrgDir(orgId);
+
+    mkdirSync(join(repo, 'plugins', 'demo', '.claude-plugin'), { recursive: true });
+    writeFileSync(
+      join(repo, 'plugins', 'demo', '.claude-plugin', 'plugin.json'),
+      JSON.stringify({ name: 'demo-plugin', version: '0.0.1' }),
+      'utf8',
+    );
+    for (const args of [
+      ['init'],
+      ['config', 'user.email', 'test@example.com'],
+      ['config', 'user.name', 'Test User'],
+      ['add', '.'],
+      ['commit', '-m', 'init'],
+    ]) {
+      const result = Bun.spawnSync(['git', ...args], { cwd: repo });
+      if (result.exitCode !== 0) {
+        throw new Error(result.stderr.toString());
+      }
+    }
+
+    const provider = new SqlitePersistenceProvider(layout);
+    const registry = new PluginRegistryAdapter(
+      provider,
+      new OrgTransactionStore(provider, new RecordingLogger()),
+    );
+    const install = new InstallPluginUseCase(registry, fakeRegistries(), layout, fakeInvalidate());
+
+    const installed = await install.execute({
+      orgId,
+      body: { source: repo, subdirectory: 'plugins/demo' },
+    });
+    expect(installed.plugin.name).toBe('demo-plugin');
+    expect(installed.plugin.path).toBe(
+      join(layout.pluginsDir(orgId), 'demo-plugin', 'plugins', 'demo'),
+    );
+    expect(installed.plugin.path.startsWith(layout.pluginsDir(orgId))).toBe(true);
+  });
 });
 
 function fakeRegistries(): PluginRegistriesPort {

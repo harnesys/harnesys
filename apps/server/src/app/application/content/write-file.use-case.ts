@@ -28,6 +28,7 @@ export interface WriteFileInput {
   content: string;
   encoding: 'utf-8' | 'base64';
   ifMatch?: string | null;
+  createOnly?: boolean;
   worktreeId?: string;
 }
 
@@ -58,6 +59,7 @@ export class WriteFileUseCase {
         : new TextEncoder().encode(input.content);
     const result = await this.content.write(input.orgId, input.sourceId, input.path, bytes, {
       ifMatch: input.ifMatch,
+      createOnly: input.createOnly,
       worktreeId: input.worktreeId,
     });
     this.treeCache.invalidateOnWrite(input.orgId, input.sourceId, input.path, input.worktreeId);

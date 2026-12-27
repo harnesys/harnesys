@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, Param, Post, Put, Query, UseGuards } from '@harnesys/brix';
 import { SSE_KEEP_ALIVE_MS } from '@harnesys/studio-shared';
 import { DeleteBrowserCredentialUseCase } from '../../application/browser-login/delete-browser-credential.use-case.ts';
 import { GetBrowserLoginAttemptUseCase } from '../../application/browser-login/get-browser-login-attempt.use-case.ts';
@@ -15,6 +15,9 @@ import { ListBrowserEngineVersionsUseCase } from '../../application/use-cases/br
 import { PutBrowserSettingsUseCase } from '../../application/use-cases/browser/put-browser-settings.use-case.ts';
 import { RemoveBrowserEngineUseCase } from '../../application/use-cases/browser/remove-browser-engine.use-case.ts';
 import { SetBrowserEngineStateUseCase } from '../../application/use-cases/browser/set-browser-engine-state.use-case.ts';
+import { DeskWriteGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import type {
   BrowserAllowlistBody,
   BrowserAttemptQuery,
@@ -41,7 +44,9 @@ import {
   BrowserVersionsQuerySchema,
   BrowserWebsiteCredentialSchema,
 } from './browser.schema.ts';
+import { sseErrorBody, sseErrorContext } from './sse-job.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller()
 export class BrowserController {
   constructor(
@@ -67,6 +72,7 @@ export class BrowserController {
     return this.listCredentials.execute(orgId);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('orgs/:orgId/browser/credentials/:credentialId')
   putWebsiteCredential(
     @Param('orgId') orgId: string,
@@ -76,6 +82,7 @@ export class BrowserController {
     return this.putCredential.execute({ orgId, credentialId, data: body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('orgs/:orgId/browser/credentials/:credentialId')
   deleteWebsiteCredential(
     @Param('orgId') orgId: string,
@@ -84,6 +91,7 @@ export class BrowserController {
     return this.deleteCredential.execute({ orgId, credentialId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/browser/credentials/:credentialId/reset')
   resetWebsiteCredential(
     @Param('orgId') orgId: string,
@@ -92,6 +100,7 @@ export class BrowserController {
     return this.resetCredentialStatus.execute(orgId, credentialId);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Get('orgs/:orgId/browser/credentials/:credentialId/attempt')
   activeWebsiteCredentialAttempt(
     @Param('orgId') orgId: string,
@@ -105,6 +114,7 @@ export class BrowserController {
     });
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('orgs/:orgId/browser/credentials/:credentialId/attempt/:attemptId/input')
   async submitWebsiteCredentialAttemptInput(
     @Param('orgId') orgId: string,
@@ -137,6 +147,7 @@ export class BrowserController {
     return this.getOrgBrowser.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('orgs/:orgId/browser/settings')
   orgSettings(
     @Param('orgId') orgId: string,
@@ -145,6 +156,7 @@ export class BrowserController {
     return this.putSettings.execute({ orgId, defaultEngine: body.defaultEngine });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/browser/allowlist')
   orgAllowlist(
     @Param('orgId') orgId: string,
@@ -153,6 +165,7 @@ export class BrowserController {
     return this.addAllowlist.execute({ orgId, hostId: body.hostId, engineId: body.engineId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('orgs/:orgId/browser/engines/:engineId/state')
   orgEngineState(
     @Param('orgId') orgId: string,
@@ -167,6 +180,7 @@ export class BrowserController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('orgs/:orgId/browser/engines/:engineId')
   orgEngineRemove(
     @Param('orgId') orgId: string,
@@ -185,6 +199,7 @@ export class BrowserController {
     return this.listEngineVersions.execute({ orgId, hostId: query.hostId, engineId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/browser/tools/agent-browser/check-update')
   orgCheckAgentBrowserUpdate(
     @Param('orgId') orgId: string,
@@ -193,6 +208,7 @@ export class BrowserController {
     return this.checkAgentBrowserUpdate.execute({ orgId, hostId: body.hostId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/browser/tools/agent-browser/install')
   async orgInstallAgentBrowser(
     @Param('orgId') orgId: string,
@@ -205,11 +221,13 @@ export class BrowserController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('orgs/:orgId/browser/install')
   orgInstall(
     @Param('orgId') orgId: string,
     @Body(BrowserInstallSchema) body: BrowserInstallBody,
   ): Response {
+    const errorContext = sseErrorContext();
     const encoder = new TextEncoder();
     const install = this.installEngine;
     let keepAlive: ReturnType<typeof setInterval> | undefined;
@@ -268,7 +286,7 @@ export class BrowserController {
             write('done', { ok: true });
           })
           .catch((error: unknown) => {
-            write('error', { message: error instanceof Error ? error.message : 'install failed' });
+            write('error', sseErrorBody(error, errorContext));
           })
           .finally(terminate);
       },

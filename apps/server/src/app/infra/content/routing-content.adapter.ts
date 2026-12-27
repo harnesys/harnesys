@@ -83,7 +83,7 @@ export class RoutingContentAdapter extends OrgContentPort {
     sourceId: string,
     relPath: string,
     bytes: Uint8Array,
-    options?: { ifMatch?: string | null; worktreeId?: string },
+    options?: { ifMatch?: string | null; createOnly?: boolean; worktreeId?: string },
   ): Promise<ContentWriteResult> {
     return await (await this.backend(orgId, sourceId)).write(
       orgId,

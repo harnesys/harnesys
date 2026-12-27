@@ -24,7 +24,7 @@ describe('resolveResponders', () => {
     ).toEqual(['a2', 'a1']);
   });
 
-  it('ignores mentions when gating is off and keeps an explicit target', () => {
+  it('routes to every member when mention gating is on, ignoring mentions and targets', () => {
     expect(
       resolveResponders({
         text: '@Beacon',
@@ -33,7 +33,7 @@ describe('resolveResponders', () => {
         autoReplyAgentId: 'a2',
         allowMentions: false,
       }),
-    ).toEqual(['a1']);
+    ).toEqual(['a1', 'a2']);
   });
 
   it('matches names with spaces and non-latin letters by slug', () => {

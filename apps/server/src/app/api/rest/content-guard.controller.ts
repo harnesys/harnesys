@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import {
   type ClearGuardFindingsResponse,
   type ContentGuardStatus,
@@ -31,8 +42,10 @@ import {
   RevokeGuardReleaseUseCase,
 } from '../../application/content-guard/guard-findings.use-cases.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/content-guard')
 export class ContentGuardController {
   constructor(

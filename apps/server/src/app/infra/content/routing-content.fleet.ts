@@ -77,6 +77,7 @@ export function fleetContentPort(
         relPath,
         bytesBase64: Buffer.from(bytes).toString('base64'),
         ifMatch: options?.ifMatch ?? null,
+        ...(options?.createOnly === true ? { createOnly: true } : {}),
         ...pathFields(paths),
         ...(options?.worktreeId !== undefined ? { worktreeId: options.worktreeId } : {}),
       });

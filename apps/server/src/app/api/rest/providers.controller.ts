@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   ImportProvidersSummary,
   ProviderExportBundle,
@@ -21,6 +31,8 @@ import { OllamaModelInfoUseCase } from '../../application/providers/ollama-model
 import { ProbeProviderModelUseCase } from '../../application/providers/probe-provider-model.use-case.ts';
 import { UpdateProviderUseCase } from '../../application/providers/update-provider.use-case.ts';
 import { UpdateProviderModelUseCase } from '../../application/providers/update-provider-model.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import {
   createProviderBody,
   createProviderModelBody,
@@ -30,6 +42,7 @@ import {
   updateProviderModelBody,
 } from './provider.body.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/providers')
 export class ProvidersController {
   constructor(
@@ -53,6 +66,7 @@ export class ProvidersController {
     return this.listProviders.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post()
   @HttpCode(201)
   create(
@@ -66,6 +80,7 @@ export class ProvidersController {
       apiUrl: body.apiUrl ?? undefined,
       apiKey: body.apiKey ?? undefined,
       apiKeySecretName: body.apiKeySecretName ?? undefined,
+      headers: body.headers,
       enabled: body.enabled,
       maxConcurrent: body.maxConcurrent ?? null,
       rateLimits: body.rateLimits ?? null,
@@ -77,6 +92,7 @@ export class ProvidersController {
     return this.exportProviders.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('import')
   import(
     @Param('orgId') orgId: string,
@@ -90,6 +106,7 @@ export class ProvidersController {
     return this.getProvider.execute({ orgId, id });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Patch(':id')
   update(
     @Param('orgId') orgId: string,
@@ -99,12 +116,14 @@ export class ProvidersController {
     return this.updateProvider.execute({ orgId, id, ...body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete(':id')
   @HttpCode(204)
   async remove(@Param('orgId') orgId: string, @Param('id') id: string): Promise<void> {
     await this.deleteProvider.execute({ orgId, id });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':id/discover')
   async discover(
     @Param('orgId') orgId: string,
@@ -114,6 +133,7 @@ export class ProvidersController {
     return { found };
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':id/ollama-info')
   async ollamaInfo(
     @Param('orgId') orgId: string,
@@ -123,6 +143,7 @@ export class ProvidersController {
     return this.ollamaModelInfo.execute({ orgId, providerId: id, name: body.name });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':id/models/probe')
   probeModelHandler(
     @Param('orgId') orgId: string,
@@ -138,6 +159,7 @@ export class ProvidersController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':id/models')
   @HttpCode(201)
   async createModelHandler(
@@ -154,6 +176,7 @@ export class ProvidersController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Patch(':id/models/:modelId')
   updateModelHandler(
     @Param('orgId') orgId: string,
@@ -171,6 +194,7 @@ export class ProvidersController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete(':id/models/:modelId')
   @HttpCode(204)
   deleteModelHandler(

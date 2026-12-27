@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   CreatePromptBody,
   ListPromptsQuery,
@@ -15,7 +26,11 @@ import { CreatePromptUseCase } from '../../application/prompts/create-prompt.use
 import { DeletePromptUseCase } from '../../application/prompts/delete-prompt.use-case.ts';
 import { GetPromptsUseCase } from '../../application/prompts/get-prompts.use-case.ts';
 import { UpdatePromptUseCase } from '../../application/prompts/update-prompt.use-case.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { AgentManageGuard } from '../guards/org-capability.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/prompts')
 export class PromptsController {
   constructor(
@@ -36,6 +51,7 @@ export class PromptsController {
     });
   }
 
+  @UseGuards(AgentManageGuard)
   @Post()
   @HttpCode(201)
   create(
@@ -45,6 +61,7 @@ export class PromptsController {
     return this.createPrompt.execute({ orgId, body });
   }
 
+  @UseGuards(AgentManageGuard)
   @Patch(':id')
   update(
     @Param('orgId') orgId: string,
@@ -54,6 +71,7 @@ export class PromptsController {
     return this.updatePrompt.execute({ orgId, id, body });
   }
 
+  @UseGuards(AgentManageGuard)
   @Delete(':id')
   @HttpCode(204)
   async delete(@Param('orgId') orgId: string, @Param('id') id: string): Promise<void> {

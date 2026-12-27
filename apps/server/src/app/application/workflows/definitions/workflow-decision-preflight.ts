@@ -93,7 +93,7 @@ async function resolveDefaultDecisionModel(
   if (coords === undefined) {
     return unavailableWarning(
       node,
-      `org ${input.orgId} has no decision model configured: attach a provider model of kind Decision on the Models page, then retry`,
+      `org ${input.orgId} has no decision model configured: attach a provider model of kind Decision in Settings → Integrations → Providers, then retry`,
     );
   }
   const provider = await input.providers.findByName(input.orgId, coords.provider);

@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   CreateEscalationPolicyBody,
   EscalationPolicyPreviewQuery,
@@ -18,8 +29,10 @@ import { ListEscalationPoliciesUseCase } from '../../application/escalation/list
 import { PreviewEscalationPolicyUseCase } from '../../application/escalation/preview-escalation-policy.use-case.ts';
 import { UpdateEscalationPolicyUseCase } from '../../application/escalation/update-escalation-policy.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/escalation-policies')
 export class EscalationPoliciesController {
   constructor(

@@ -1,8 +1,10 @@
-import { Controller, Get, Param } from '@harnesys/brix';
+import { Controller, Get, Param, UseGuards } from '@harnesys/brix';
 import type { ListOrgCapabilitiesResponse, ListOrgToolsResponse } from '@harnesys/contracts';
 import { ListOrgCapabilitiesUseCase } from '../../application/capabilities/list-org-capabilities.use-case.ts';
 import { ListOrgToolsUseCase } from '../../application/capabilities/list-org-tools.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId')
 export class CapabilitiesController {
   constructor(

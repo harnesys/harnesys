@@ -1,10 +1,12 @@
-import { Controller, Get, Param, Query } from '@harnesys/brix';
+import { Controller, Get, Param, Query, UseGuards } from '@harnesys/brix';
 import { ListOrgAuditUseCase } from '../../application/identity/list-org-audit.use-case.ts';
 import type { OrgAuditPage } from '../../domain/fleet/org-audit.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { type OrgAuditQuery, OrgAuditQuerySchema } from './audit.schema.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/audit')
 export class AuditController {
   constructor(private readonly auditList: ListOrgAuditUseCase) {}

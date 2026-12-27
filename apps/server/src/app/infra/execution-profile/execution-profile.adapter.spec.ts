@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { UpdateExecutionProfileUseCase } from '../../application/execution-profile/update-execution-profile.use-case.ts';
 import {
   ExecutionProfileNameTakenException,
   ExecutionProfileNodeNotFoundException,
@@ -70,6 +71,41 @@ describe('ExecutionProfileAdapter on SQLite', () => {
     await expect(profiles.delete(ORG, created.id)).rejects.toBeInstanceOf(
       ExecutionProfileNotFoundException,
     );
+  });
+
+  test('container profiles may use the built-in default image and can clear a custom image', async () => {
+    const useCase = new UpdateExecutionProfileUseCase(profiles);
+    const created = await profiles.insert(ORG, { name: '  Default Image  ' });
+    const container = await useCase.execute({
+      orgId: ORG,
+      profileId: created.id,
+      body: { isolation: 'container' },
+    });
+    expect(container.isolation).toBe('container');
+    expect(container.dockerImage).toBeNull();
+
+    const custom = await useCase.execute({
+      orgId: ORG,
+      profileId: created.id,
+      body: { isolation: 'container', dockerImage: 'node:22' },
+    });
+    expect(custom.dockerImage).toBe('node:22');
+
+    const renamed = await useCase.execute({
+      orgId: ORG,
+      profileId: created.id,
+      body: { name: 'Renamed Container' },
+    });
+    expect(renamed.dockerImage).toBe('node:22');
+
+    const cleared = await useCase.execute({
+      orgId: ORG,
+      profileId: created.id,
+      body: { dockerImage: null },
+    });
+    expect(cleared.isolation).toBe('container');
+    expect(cleared.dockerImage).toBeNull();
+    await profiles.delete(ORG, created.id);
   });
 
   test('duplicate names and unknown nodes are rejected', async () => {

@@ -107,16 +107,18 @@ export class SourceMaterializationFailedException extends DomainException {
 
 export class SourceAccountNotFoundException extends DomainException {
   constructor(orgId: string, accountId: string) {
-    super('SOURCE_ACCOUNT_NOT_FOUND', `Account not found: ${accountId}`, { orgId, accountId });
+    super('SOURCE_ACCOUNT_NOT_FOUND', `Account not found: ${accountId}`, { orgId, accountId }, 404);
   }
 }
 
 export class SourceAccountUnavailableException extends DomainException {
   constructor(orgId: string, accountId: string, cause: string) {
-    super('SOURCE_ACCOUNT_UNAVAILABLE', `Account ${accountId} is not available: ${cause}`, {
-      orgId,
-      accountId,
-    });
+    super(
+      'SOURCE_ACCOUNT_UNAVAILABLE',
+      `Account ${accountId} is not available: ${cause}`,
+      { orgId, accountId },
+      409,
+    );
   }
 }
 
@@ -128,7 +130,7 @@ export class WorktreeNotFoundException extends EntityNotFoundException {
 
 export class WorktreeNotCleanException extends DomainException {
   constructor(worktreeId: string, message: string) {
-    super('WORKTREE_NOT_CLEAN', message, { worktreeId });
+    super('WORKTREE_NOT_CLEAN', message, { worktreeId }, 409);
   }
 }
 
@@ -144,10 +146,12 @@ export class WorktreeBranchInUseException extends DomainException {
 
 export class WorktreeSourceNotReadyException extends DomainException {
   constructor(sourceId: string, hostId: string) {
-    super('SOURCE_NOT_READY', `Source ${sourceId} is not ready on host ${hostId}`, {
-      sourceId,
-      hostId,
-    });
+    super(
+      'SOURCE_NOT_READY',
+      `Source ${sourceId} is not ready on host ${hostId}`,
+      { sourceId, hostId },
+      409,
+    );
   }
 }
 

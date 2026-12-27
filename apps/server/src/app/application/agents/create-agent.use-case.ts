@@ -43,7 +43,11 @@ import {
   withSelfAdministrationConfig,
 } from './agent.helpers.ts';
 import { validateConfigPermissions } from './agent-change-input.ts';
-import { graphNeedsModelSeed, withSeededGraphModels } from './agent-graph.ts';
+import {
+  assertValidGraphConfig,
+  graphNeedsModelSeed,
+  withSeededGraphModels,
+} from './agent-graph.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
 import { validateAgentWorkspaceRef } from './agent-workspace-ref.ts';
 import { resolveOrgDefaultModelRef } from './org-default-model.ts';
@@ -78,6 +82,7 @@ export class CreateAgentUseCase {
   async execute(request: CreateAgentRequest): Promise<AgentPublic> {
     assertAgentWriteAccess(request.principal, request.orgId);
     assertAllowedAgentConfig(request.body.config ?? {});
+    assertValidGraphConfig(request.body.config ?? {});
     validateConfigPermissions(request.body.config ?? {});
     const name = assertNonEmptyName(request.body.name);
     if (await this.agents.findByName(request.orgId, name)) {

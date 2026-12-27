@@ -15,17 +15,17 @@ A `SKILL.md` that fails parsing is skipped from discovery. The system prompt con
 
 ## Roots and precedence
 
-At run time the skill registry is composed in this order (`composeSkills` in `apps/server/src/app/infra/plugins/plugin-runtime.adapter.ts`, then `composeRunSkills`):
+At run time the skill registry is composed from these roots (`composeSkills` in `apps/server/src/app/infra/plugins/plugin-runtime.adapter.ts`, then `composeRunSkills`):
 
-1. **System** — `~/.harnesys/skills/`, seeded from `apps/server/assets/skills/` at every boot.
-2. **Host** — `~/.agents/skills/`, shared with other agent tools; read-only in the app.
-3. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `skills` with `action: "create"`.
-4. **Plugins** — skill components contributed by installed plugins, exposed as `plugin:skill` names.
-5. **Sources** — skill directories discovered in connected repositories: `skills/`, `skills/.curated`, `skills/.experimental`, `skills/.system`, `.agents/skills`, `.claude/skills`. Gated by the org setting `skillsSourceAutoLoad` (default `true`); with it off, source skills still appear on the Skills page but are not part of the run registry.
+1. **System** — `~/.harnesys/skills/`, seeded from `apps/server/assets/skills/` at boot (priority 5).
+2. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `skills` with `action: "create"` (priority 4).
+3. **Host** — `~/.agents/skills/`, shared with other agent tools; read-only in the app (priority 3).
+4. **Plugins** — skill components contributed by installed plugins, exposed as `plugin:skill` names (priority 2).
+5. **Sources** — skill directories discovered in connected repositories: `skills/`, `skills/.curated`, `skills/.experimental`, `skills/.system`, `.agents/skills`, `.claude/skills` (priority 1). Gated by the org setting `skillsSourceAutoLoad` (default `true`); with it off, source skills still appear on the Skills page but are not part of the run registry.
 
-Duplicate names resolve by fixed priority: `system > org > host > plugin > source`. A request like `my-skill` also matches a single qualified `...:my-skill` name; several matches fail with `AMBIGUOUS_SKILL`. Runtime load tools also report `NOT_FOUND`, `NOT_SANCTIONED`, `SOURCE_NOT_CONNECTED` and `SKILL_CHANGED` (version pinned on first use in a run).
+Duplicate names resolve by fixed priority: `system > org > host > plugin > source`. A request like `my-skill` also matches a single qualified `...:my-skill` name; several matches fail with `AMBIGUOUS_SKILL`. Runtime load tools report `NOT_FOUND`, `NOT_SANCTIONED` and `SOURCE_NOT_CONNECTED`; `load_skill` returns a `version` hash on every load but does not pin or reject changed versions mid-run.
 
-System seeding compares the installed directory hash with the bundled one and **overwrites the installed copy when they differ**. Do not edit system skills in place; create an org skill instead. The Skills page shows "Reset to bundled" when a runtime edit drifted from the seed marker.
+System seeding compares the installed directory hash with the bundled one and preserves an installed copy that differs. New or missing bundled skills are copied and skills no longer bundled are removed. The Skills page shows "Reset to bundled" for a drifted copy, and that action restores the bundle explicitly. Create an org skill instead of editing system skills in place.
 
 ## Availability, recommended skills and flags
 

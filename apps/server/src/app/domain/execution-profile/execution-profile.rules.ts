@@ -26,8 +26,10 @@ export function resolveProfileUpdate(
 ): { name: string; isolation: ExecutionProfileIsolation; dockerImage: string | null } {
   const name = input.name !== undefined ? input.name.trim() : existing.name;
   const isolation = input.isolation ?? existing.isolation;
-  const dockerImage =
-    isolation === 'container' ? (input.dockerImage ?? existing.dockerImage) : null;
+  let dockerImage: string | null = null;
+  if (isolation === 'container') {
+    dockerImage = input.dockerImage !== undefined ? input.dockerImage : existing.dockerImage;
+  }
   return { name, isolation, dockerImage };
 }
 

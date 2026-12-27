@@ -52,11 +52,16 @@ describe('LocalAddonSourceAdapter', () => {
 });
 
 describe('ExternalAddonSourceAdapter', () => {
-  test('stage and release throw until the verifier ships (§4.4/§21)', async () => {
+  test('stage and release reject until signature verification ships (§4.4/§21)', async () => {
     await expect(external.stage({ source: 'https://example.com/addon.hxa' })).rejects.toThrow(
-      /disabled until the package verifier/,
+      /External sources are disabled until signature verification exists/,
     );
-    expect(() => external.release('plan-1')).toThrow(/disabled until the package verifier/);
+    await expect(external.stage({ source: 'https://example.com/addon.hxa' })).rejects.toMatchObject(
+      { status: 409 },
+    );
+    expect(() => external.release('plan-1')).toThrow(
+      /External sources are disabled until signature verification exists/,
+    );
   });
 });
 

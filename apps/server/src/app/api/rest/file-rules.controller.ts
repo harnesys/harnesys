@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
 import type {
   CreateFileRuleBody,
   FileRulePublic,
@@ -8,7 +8,9 @@ import { CreateFileRuleBodySchema } from '@harnesys/contracts';
 import { CreateFileAccessRuleUseCase } from '../../application/file-access/create-file-access-rule.use-case.ts';
 import { DeleteFileRuleUseCase } from '../../application/file-access/delete-file-rule.use-case.ts';
 import { ListFileRulesUseCase } from '../../application/file-access/list-file-rules.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/file-rules')
 export class FileRulesController {
   constructor(

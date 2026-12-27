@@ -81,7 +81,7 @@ export class WorkflowLlmModelResolver {
     if (modelId === '') {
       throw new WorkflowLlmStepError(
         'llm_failed',
-        `llm "${nodeId}" has no model and the project has no default model: pick a model in Project Settings → Models or pin one on the step`,
+        `llm "${nodeId}" has no model and the project has no default model: pick a model in Settings → Integrations → Providers or pin one on the step`,
         { orgId, nodeId },
       );
     }

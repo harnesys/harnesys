@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { CreateProviderUseCase } from '../../application/providers/create-provider.use-case.ts';
 import { ExportProvidersUseCase } from '../../application/providers/export-providers.use-case.ts';
 import { ImportProvidersUseCase } from '../../application/providers/import-providers.use-case.ts';
 import { ProviderKeys } from '../../application/providers/provider-keys.ts';
+import { UpdateProviderUseCase } from '../../application/providers/update-provider.use-case.ts';
 import type {
   LlmModel,
   LlmModelInsert,
@@ -12,7 +14,7 @@ import type {
 } from '../../domain/provider/llm-provider.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
-import { importProvidersBody } from './provider.body.ts';
+import { createProviderBody, importProvidersBody, updateProviderBody } from './provider.body.ts';
 
 const ORG_ID = 'org-1';
 const NOW = '2026-01-01T00:00:00.000Z';
@@ -171,6 +173,42 @@ describe('provider export -> import concurrency limit', () => {
     const result = await roundTrip(providerOf(null));
     expect(result.parsed).toBeNull();
     expect(result.imported).toBeNull();
+  });
+
+  test('REST create and update schemas accept headers and persist them', async () => {
+    const keys = new ProviderKeys(new EmptySecrets());
+    const providers = new MemoryProviders();
+    const models = new MemoryModels();
+    const created = createProviderBody.parse({
+      name: 'OpenAI',
+      driver: 'openai',
+      headers: { 'X-Tenant': 'acme' },
+    });
+    await new CreateProviderUseCase(providers, models, keys).execute({
+      orgId: ORG_ID,
+      ...created,
+      apiUrl: created.apiUrl ?? undefined,
+      apiKey: created.apiKey ?? undefined,
+      apiKeySecretName: created.apiKeySecretName ?? undefined,
+    });
+    expect(providers.rows[0]?.headers).toEqual({ 'X-Tenant': 'acme' });
+
+    const providerId = providers.rows[0]?.id ?? '';
+    const updated = updateProviderBody.parse({ headers: { 'X-Tenant': 'beta' } });
+    await new UpdateProviderUseCase(providers, models, keys).execute({
+      orgId: ORG_ID,
+      id: providerId,
+      ...updated,
+    });
+    expect(providers.rows[0]?.headers).toEqual({ 'X-Tenant': 'beta' });
+
+    expect(
+      createProviderBody.safeParse({
+        name: 'OpenAI',
+        driver: 'openai',
+        headers: { '': 'blank name' },
+      }).success,
+    ).toBe(false);
   });
 
   test('maps an absent limit to no limit on import', async () => {

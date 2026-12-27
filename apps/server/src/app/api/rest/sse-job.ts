@@ -1,3 +1,9 @@
+import {
+  getContextValue,
+  getRequestContext,
+  mapToErrorResponse,
+  TRACE_ID_KEY,
+} from '@harnesys/brix';
 import { SSE_KEEP_ALIVE_MS } from '@harnesys/studio-shared';
 
 export type SseEmitter = (event: string, data: string) => void;
@@ -15,13 +21,19 @@ function writeFrame(
   }
 }
 
-function errorPayload(
+export function sseErrorContext(): { path: string; traceId?: string } {
+  const requestContext = getRequestContext();
+  const path = requestContext ? new URL(requestContext.request.url).pathname : '';
+  const storedTraceId = getContextValue<string>(TRACE_ID_KEY);
+  const traceId = storedTraceId ?? requestContext?.request.headers.get('x-request-id') ?? undefined;
+  return traceId === undefined ? { path } : { path, traceId };
+}
+
+export function sseErrorBody(
   error: unknown,
-  fallbackMessage: string,
-): { message: string; errorCode?: string } {
-  const message = error instanceof Error && error.message ? error.message : fallbackMessage;
-  const errorCode = (error as { errorCode?: unknown }).errorCode;
-  return typeof errorCode === 'string' ? { message, errorCode } : { message };
+  args: { path: string; traceId?: string },
+): ReturnType<typeof mapToErrorResponse> {
+  return mapToErrorResponse(error, args);
 }
 
 export function streamJobSse(
@@ -29,6 +41,7 @@ export function streamJobSse(
   fallbackMessage: string,
   run: (emit: SseEmitter) => Promise<unknown>,
 ): Response {
+  const errorContext = sseErrorContext();
   let keepAlive: ReturnType<typeof setInterval> | undefined;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -46,12 +59,12 @@ export function streamJobSse(
           const result = await run(emit);
           writeFrame(controller, encoder, resultEvent, JSON.stringify(result));
         } catch (error) {
-          writeFrame(
-            controller,
-            encoder,
-            'error',
-            JSON.stringify(errorPayload(error, fallbackMessage)),
-          );
+          const body = sseErrorBody(error, errorContext);
+          const message =
+            body.errorCode === 'INTERNAL_ERROR' && fallbackMessage
+              ? { ...body, message: fallbackMessage }
+              : body;
+          writeFrame(controller, encoder, 'error', JSON.stringify(message));
         } finally {
           if (keepAlive) {
             clearInterval(keepAlive);

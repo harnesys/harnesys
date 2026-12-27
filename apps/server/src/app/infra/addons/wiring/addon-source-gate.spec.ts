@@ -81,6 +81,34 @@ describe('kindOfAddonSource and isAddonSourceAllowed', () => {
     expect(isAddonSourceAllowed([dirSource], otherDirSource)).toBe(false);
     expect(isAddonSourceAllowed([], zip)).toBe(false);
   });
+
+  test('classifies URLs and registry sources as external kinds, not local paths', () => {
+    expect(kindOfAddonSource('https://example.com/addon.zip')).toBe('url');
+    expect(kindOfAddonSource('https://example.com/addon.zip?x=1')).toBe('url');
+    expect(kindOfAddonSource('http://example.com/addon')).toBe('url');
+    expect(kindOfAddonSource('registry:acme.tool@1.0.0')).toBe('registry');
+    expect(isAddonSourceAllowed(['url'], 'https://example.com/addon')).toBe(true);
+  });
+});
+
+describe('CompositeAddonSourceAdapter external sources', () => {
+  test('rejects URL and registry sources with a clear signature-verification message', async () => {
+    for (const source of [
+      'https://example.com/addon.hxa',
+      'https://git.example.com/acme/addon.git',
+      'registry:acme.tool',
+    ]) {
+      await expect(composite([]).stage({ source })).rejects.toThrow(
+        /External sources are disabled until signature verification exists/,
+      );
+    }
+  });
+
+  test('even an allowedSources url token does not bypass the verifier gate', async () => {
+    await expect(
+      composite(['url', 'registry']).stage({ source: 'https://example.com/addon.hxa' }),
+    ).rejects.toThrow(/External sources are disabled until signature verification exists/);
+  });
 });
 
 describe('CompositeAddonSourceAdapter gate matrix', () => {

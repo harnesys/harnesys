@@ -47,9 +47,6 @@ function toView(addonId: string, descriptor: SourceKindDescriptor): AddonSourceK
     ...(descriptor.supportsRootMount === undefined
       ? {}
       : { supportsRootMount: descriptor.supportsRootMount }),
-    ...(descriptor.supportsSearch === undefined
-      ? {}
-      : { supportsSearch: descriptor.supportsSearch }),
     ...(descriptor.rootTitle === undefined ? {} : { rootTitle: descriptor.rootTitle }),
   };
 }

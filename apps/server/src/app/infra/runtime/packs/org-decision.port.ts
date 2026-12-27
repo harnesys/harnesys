@@ -138,7 +138,7 @@ export class OrgDecisionPort extends DecisionEvaluationPort {
     });
     if (coords === undefined) {
       throw new Error(
-        `org ${orgId} has no decision model configured: attach a provider model of kind Decision on the Models page, then retry`,
+        `org ${orgId} has no decision model configured: attach a provider model of kind Decision in Settings → Integrations → Providers, then retry`,
       );
     }
     return { provider: coords.provider, model: coords.model };

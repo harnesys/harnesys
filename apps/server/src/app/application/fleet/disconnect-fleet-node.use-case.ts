@@ -43,7 +43,7 @@ export class DisconnectFleetNodeUseCase {
     if (this.hub.hasPeer(input.nodeId)) {
       await this.hub.routeCommand(input.nodeId, { type: 'NODE_DRAIN' });
     }
-    this.hub.detachPeer(input.nodeId);
+    this.hub.closePeer(input.nodeId);
     this.events.emit(input.orgId);
   }
 }

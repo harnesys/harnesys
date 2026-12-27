@@ -205,7 +205,7 @@ examples are in `references/spec-reference.md` (`### decision`); recipes in `ref
   confirmation). `workflow_def` action `validate` does not check provider/model/driver (schema/questions/images
   only); preflight at `workflow_run` reports `decision_box_unsupported`,
   `decision_model_unavailable` or `decision_model_not_decision` as `validation_error`. Workflow
-  tools do not list decision models — inspect the Models page/provider API.
+  tools do not list decision models — inspect the Providers page/provider API.
 - Branch/loop expressions read `steps.<id>.output.answers.<qid>.choice|probability|score|box`,
   `steps.<id>.output.confidence.<qid>` and `steps.<id>.output.legend.<qid>.<key>`; e.g.
   `steps.triage.output.answers.route.choice === 'urgent' && steps.triage.output.confidence.route >= 0.7`

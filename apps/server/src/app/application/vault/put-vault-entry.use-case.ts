@@ -1,5 +1,7 @@
-import { Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { VaultEntry, VaultEntryKind } from '@harnesys/contracts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import {
   VaultConflictException,
   VaultValidationException,
@@ -8,6 +10,7 @@ import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { isValidVaultName, vaultStorageKey } from '../../domain/secret/vault-keys.ts';
 
 export interface PutVaultEntryInput {
+  principal: Principal;
   orgId: string;
   name: string;
   kind: VaultEntryKind;
@@ -19,6 +22,9 @@ export class PutVaultEntryUseCase {
   constructor(private readonly secrets: SecretStorePort) {}
 
   async execute(input: PutVaultEntryInput): Promise<VaultEntry> {
+    if (!authorize(input.principal, 'secret.write', { orgId: input.orgId })) {
+      throw new ForbiddenException('secret.write capability is required');
+    }
     const name = input.name.trim();
     if (!isValidVaultName(name)) {
       throw new VaultValidationException(

@@ -96,6 +96,21 @@ describe('content engine golden', () => {
     expect(readFileSync(join(moved, 'file.txt'), 'utf8')).toBe('file\n');
   });
 
+  test('createOnly rejects existing paths without overwriting them', async () => {
+    await expect(
+      engine.write(modesFixture.root, 'README.md', new TextEncoder().encode('nope\n'), null, true),
+    ).rejects.toThrow('Destination already exists: README.md');
+    expect(readFileSync(join(modesFixture.root, 'README.md'), 'utf8')).toBe('# mode\n');
+    await engine.write(
+      modesFixture.root,
+      'created-only.txt',
+      new TextEncoder().encode('created\n'),
+      null,
+      true,
+    );
+    expect(readFileSync(join(modesFixture.root, 'created-only.txt'), 'utf8')).toBe('created\n');
+  });
+
   test('rejects directory download without a zip provider', async () => {
     await expect(plainEngine.download(modesFixture.root, 'nested')).rejects.toBeInstanceOf(
       ContentDownloadUnsupportedException,

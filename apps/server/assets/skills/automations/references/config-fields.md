@@ -77,8 +77,8 @@ stores it. Its two fields:
   to read before writing filter dot-paths.
 - `filters` (optional): a JSON string of dot-path matchers over the event payload —
   equality (`{"change": "status"}`), a value list (`{"change": ["status","closed"]}`)
-  or a glob (`{"fileKind": {"glob": "*.md"}}`), all paths ANDed. Invalid JSON is
-  accepted at save but matches nothing afterwards (the server log carries the reason).
+  or a glob (`{"fileKind": {"glob": "*.md"}}`), all paths ANDed. Invalid JSON, a
+  non-object value, or double-encoded JSON is rejected at save (422).
 
 Source file watcher: `platform:sources:changed` fires for registry changes and for files
 inside a locally materialized source (`kind: "fs"`, `fileKind: create|change|delete`,
@@ -101,7 +101,9 @@ one fire per occurrence), inside the 7-day fire journal window.
 ## Examples
 
 Scheduler (`harnesys.scheduler`/`scheduler.cron`): `{ "cron": "0 9 * * 1-5",
-"timezone": "UTC", "miss_policy": "skip" }`.
+"miss_policy": "skip" }`. Cron is evaluated in the organization timezone
+(`automation_kind_list` returns it under `org.timezone`); there is no per-instance
+`timezone` field.
 
 Webhook (`harnesys.webhook`/`webhook.http`): start from `{ "auth": "hmac",
 "signatureHeader": "x-hub-signature-256" }` and add `payload`/`noise`/`response`

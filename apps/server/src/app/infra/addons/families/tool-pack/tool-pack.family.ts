@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@harnesys/brix';
 import type { AddonManifest, ToolDescriptor, ToolPackDescriptor, Violation } from '@harnesys/sdk';
-import { ToolPackDescriptorSchema } from '@harnesys/sdk';
+import { AddonError, schemaValueIssues, ToolPackDescriptorSchema } from '@harnesys/sdk';
 import type { JsonSchema, PackRegistration, PackSkill } from 'harnesys';
 import type { z } from 'zod';
 import { AddonManifestInvalidException } from '../../../../domain/addons/errors.ts';
@@ -22,6 +22,7 @@ type ToolEntry = ToolDescriptor;
 const HANDLERS: readonly HandlerSpec[] = [handlerSpec('tools.call')];
 const DEFAULT_TOOL_TIMEOUT_MS = 60_000;
 const MAX_TOOL_TIMEOUT_MS = 600_000;
+const DEFAULT_TOOL_MAX_RESULT_KB = 256;
 
 @Injectable()
 export class ToolPackFamilyModule implements FamilyModule<ToolPackSchema> {
@@ -199,15 +200,17 @@ export class ToolPackFamilyModule implements FamilyModule<ToolPackSchema> {
   }
 
   private buildTool(owner: OwnerKey, d: ToolPackSchema, tool: ToolEntry) {
+    const exposedName = exposedToolName(d.name, tool.name);
     return {
-      name: exposedToolName(d.name, tool.name),
+      name: exposedName,
       description: l10nText(tool.description),
       input: tool.inputSchema as JsonSchema,
       ...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema as JsonSchema }),
       sideEffect: tool.effect,
-      execute: (input: unknown): Promise<ToolCallResult> => {
+      ...(tool.idempotent === undefined ? {} : { idempotent: tool.idempotent }),
+      execute: async (input: unknown): Promise<ToolCallResult> => {
         const scope = getHostToolScope();
-        return this.calls.callTool(
+        const result = await this.calls.callTool(
           owner.orgId,
           owner.addonId,
           {
@@ -229,6 +232,26 @@ export class ToolPackFamilyModule implements FamilyModule<ToolPackSchema> {
                 }),
           },
         );
+        if (tool.outputSchema !== undefined) {
+          const issues = schemaValueIssues(
+            result.output ?? {},
+            tool.outputSchema as Record<string, unknown>,
+          );
+          const issue = issues[0];
+          if (issue !== undefined) {
+            throw new AddonError('invalid_response', {
+              detail: `${exposedName}: output ${issue.path}: ${issue.message}`,
+            });
+          }
+        }
+        const maxResultKb = tool.maxResultKb ?? DEFAULT_TOOL_MAX_RESULT_KB;
+        const resultBytes = new TextEncoder().encode(JSON.stringify(result.output) ?? '').length;
+        if (resultBytes > maxResultKb * 1024) {
+          throw new AddonError('invalid_response', {
+            detail: `${exposedName}: result exceeds ${maxResultKb} KiB`,
+          });
+        }
+        return result;
       },
     };
   }

@@ -1,6 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import type { ActorRef, AgentPublic, UpdateAgentBody } from '@harnesys/contracts';
-import { canonicalToolNames } from 'harnesys';
+import { type AgentModelRef, canonicalToolNames } from 'harnesys';
 import { toActorRef } from '../../domain/actor/actor.ts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import {
@@ -16,6 +16,8 @@ import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
+import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { syncAgentActor } from '../actors/agent-actor-sync.ts';
 import { requireDepartment } from '../departments/department.helpers.ts';
@@ -34,9 +36,15 @@ import {
   withSelfAdministrationConfig,
 } from './agent.helpers.ts';
 import { validateConfigPermissions } from './agent-change-input.ts';
+import {
+  assertValidGraphConfig,
+  graphNeedsModelSeed,
+  withSeededGraphModels,
+} from './agent-graph.ts';
 import { validateAgentHooks } from './agent-hooks.validation.ts';
 import { type AgentWorkspaceRefDeps, validateAgentWorkspaceRef } from './agent-workspace-ref.ts';
 import { withPackExplicitness } from './create-agent.use-case.ts';
+import { resolveOrgDefaultModelRef } from './org-default-model.ts';
 
 export interface UpdateAgentRequest {
   orgId: string;
@@ -58,6 +66,9 @@ export class UpdateAgentUseCase {
     private readonly actorPort: ActorDirectoryPort,
     private readonly memberships: DepartmentMembershipService,
     private readonly transactions: OrgTransactionPort,
+    private readonly settings: OrgSettingsPort,
+    private readonly models: LlmModelPort,
+    private readonly providers: LlmProviderPort,
   ) {}
 
   async execute(request: UpdateAgentRequest): Promise<AgentPublic> {
@@ -85,7 +96,14 @@ export class UpdateAgentUseCase {
           : (await requireActiveUserActor(this.actorPort, request.orgId, request.body.ownerActorId))
               .id;
     }
-    await assignHooksPatch(this.agents, request, agent, patch);
+    await assignHooksPatch(this.agents, request, agent, patch, () =>
+      resolveOrgDefaultModelRef({
+        orgId: request.orgId,
+        settings: this.settings,
+        models: this.models,
+        providers: this.providers,
+      }),
+    );
     const updated = await this.transactions.runInTransaction(request.orgId, async () => {
       const row = await this.agents.update(request.orgId, request.agentId, patch);
       const current = (await this.agents.findById(request.orgId, request.agentId)) ?? row;
@@ -118,6 +136,7 @@ async function assignHooksPatch(
   request: UpdateAgentRequest,
   agent: AgentRecord,
   patch: AgentPatch,
+  resolveDefaultModel: () => Promise<AgentModelRef>,
 ): Promise<void> {
   const body = request.body;
   if (body.hooks !== undefined) {
@@ -131,11 +150,7 @@ async function assignHooksPatch(
     }
     patch.hooks = result.hooks;
   }
-  if (body.config !== undefined) {
-    assertAllowedAgentConfig(body.config);
-    validateConfigPermissions(body.config);
-    patch.config = withPackExplicitness(stripHookConfig(body.config), agent.config);
-  }
+  await assignConfigPatch(agent, body, patch, resolveDefaultModel);
   if (body.tools !== undefined) {
     const config = { ...(patch.config ?? agent.config) };
     delete config.tools;
@@ -157,6 +172,42 @@ async function assignHooksPatch(
     );
   }
   assignSelfAdministrationPatch(body, agent, patch);
+}
+
+async function assignConfigPatch(
+  agent: AgentRecord,
+  body: UpdateAgentBody,
+  patch: AgentPatch,
+  resolveDefaultModel: () => Promise<AgentModelRef>,
+): Promise<void> {
+  if (body.config === undefined) {
+    return;
+  }
+  assertAllowedAgentConfig(body.config);
+  validateConfigPermissions(body.config);
+  const config = withPackExplicitness(stripHookConfig(body.config), agent.config);
+  if (!graphConfigChanged(agent.config.graphJson, body.config.graphJson)) {
+    patch.config = config;
+    return;
+  }
+  assertValidGraphConfig(body.config);
+  patch.config = graphNeedsModelSeed(config)
+    ? withSeededGraphModels(config, await resolveDefaultModel())
+    : config;
+}
+
+function graphConfigChanged(previous: unknown, next: unknown): boolean {
+  if (next === undefined) {
+    return false;
+  }
+  if (previous === undefined) {
+    return true;
+  }
+  try {
+    return JSON.stringify(previous) !== JSON.stringify(next);
+  } catch {
+    return true;
+  }
 }
 
 function assignSelfAdministrationPatch(

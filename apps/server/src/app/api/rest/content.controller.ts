@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import {
   type ContentCopyBody,
   ContentCopyBodySchema,
@@ -33,8 +44,11 @@ import { RemovePathUseCase } from '../../application/content/remove-path.use-cas
 import { RevealPathUseCase } from '../../application/content/reveal-path.use-case.ts';
 import { StatPathUseCase } from '../../application/content/stat-path.use-case.ts';
 import { WriteFileUseCase } from '../../application/content/write-file.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SourceReadGuard, SourceWriteGuard } from '../guards/org-capability.guard.ts';
 import { IfMatchHeader } from '../surface-host.ts';
 
+@UseGuards(OrgAccessGuard, SourceReadGuard)
 @Controller('orgs/:orgId/sources/:sourceId/content')
 export class ContentController {
   constructor(
@@ -83,6 +97,7 @@ export class ContentController {
     return jsonWithEtag(result, result.etag);
   }
 
+  @UseGuards(SourceWriteGuard)
   @Put('write')
   write(
     @Param('orgId') orgId: string,
@@ -98,10 +113,12 @@ export class ContentController {
       content: body.content,
       encoding: body.encoding,
       ifMatch,
+      createOnly: body.createOnly,
       worktreeId: query.worktreeId,
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('mkdir')
   @HttpCode(204)
   createDir(
@@ -112,6 +129,7 @@ export class ContentController {
     return this.mkdir.execute({ orgId, sourceId, path: body.path, worktreeId: body.worktreeId });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Delete('remove')
   @HttpCode(204)
   remove(
@@ -127,6 +145,7 @@ export class ContentController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('move')
   move(
     @Param('orgId') orgId: string,
@@ -141,6 +160,7 @@ export class ContentController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('copy')
   copy(
     @Param('orgId') orgId: string,
@@ -155,6 +175,7 @@ export class ContentController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('import')
   importFromClipboard(
     @Param('orgId') orgId: string,
@@ -183,6 +204,7 @@ export class ContentController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('duplicate')
   async duplicate(
     @Param('orgId') orgId: string,

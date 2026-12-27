@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
-import type { Source, SourceDistribution } from '@harnesys/contracts';
+import type { Source, SourceDistribution, UiVisibility } from '@harnesys/contracts';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import { AddonCloudBackendPort } from '../../../domain/addons/ports/addon-cloud-backend.port.ts';
 import type { AddonSourceKindView } from '../../../domain/addons/ports/addon-source-kinds.port.ts';
@@ -46,6 +46,7 @@ export interface AttachAddonSourceRequest {
   destinationPath?: string;
   operationId?: string;
   hostId?: string;
+  uiVisibility?: UiVisibility;
 }
 
 @Injectable()
@@ -69,6 +70,13 @@ export class AttachAddonSourceUseCase {
   ) {}
 
   async execute(request: AttachAddonSourceRequest): Promise<Source> {
+    if (request.uiVisibility === 'host') {
+      throw new AddonException(
+        'invalid_params',
+        400,
+        'Add-on sources are visible to the organization. Host visibility requires a host-bound source.',
+      );
+    }
     const row = await this.orgAddons.find(request.orgId, request.addonId);
     if (!row?.enabled) {
       throw new AddonException('unavailable', 409, `add-on ${request.addonId} is not enabled`);
@@ -127,7 +135,7 @@ export class AttachAddonSourceUseCase {
           orgId: request.orgId,
           name: target.name,
           distribution: target.distribution,
-          uiVisibility: 'org',
+          uiVisibility: request.uiVisibility ?? 'org',
           isDefault: false,
           createdAt: now,
           updatedAt: now,
@@ -292,6 +300,7 @@ export class AttachAddonSourceUseCase {
       accountId,
       destinationPath: request.destinationPath,
       operationId: request.operationId,
+      uiVisibility: request.uiVisibility ?? 'org',
     });
   }
 }

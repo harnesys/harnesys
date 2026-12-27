@@ -64,7 +64,7 @@ function textContainsResult(
   if (finalText === null) {
     return missingFinalText(criterion);
   }
-  const caseSensitive = criterion.caseSensitive ?? true;
+  const caseSensitive = criterion.caseSensitive ?? false;
   const haystack = caseSensitive ? finalText : finalText.toLowerCase();
   const needle = caseSensitive ? criterion.value : criterion.value.toLowerCase();
   const contains = haystack.includes(needle);

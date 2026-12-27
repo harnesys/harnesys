@@ -18,8 +18,10 @@ import { readOrgLspFile } from '../../domain/lsp/org-lsp-file.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistryPort } from '../../domain/plugin/plugin-registry.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
+import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import { diagnosticsDisabled, errorMessage, pathExtension } from './lsp-adapter-helpers.ts';
+import { resolveLspConfig } from './lsp-config.ts';
 import { LspDiagnosticsHub, type OrgDiagnosticsFrame } from './lsp-diagnostics-hub.ts';
 import { LspDocumentCoordinator } from './lsp-document-coordinator.ts';
 import { relativePathFromUri, toDiagnostic } from './lsp-messages.ts';
@@ -28,7 +30,6 @@ import {
   extensionOwnerMap,
   extensionServersMap,
   type ResolvedLspServer,
-  resolveLspServers,
 } from './server-resolution.ts';
 import type { LspSpawnOptions } from './spawn-lsp-server.ts';
 import type { StdioLspSession } from './stdio-lsp-session.ts';
@@ -52,6 +53,7 @@ export class LspAdapter extends LspPort {
     private readonly plugins: PluginRegistryPort,
     private readonly layout: HostFsLayoutPort,
     private readonly toolchain: ToolchainPort,
+    private readonly sources: SourceRegistryPort,
   ) {
     super();
     this.pool = new LspSessionPool({
@@ -60,9 +62,10 @@ export class LspAdapter extends LspPort {
       onMessage: (orgId, cwd, serverId, message) => this.fanOut(orgId, cwd, serverId, message),
     });
     this.coordinator = new LspDocumentCoordinator({
-      pushDocument: (orgId, cwd, path, text) => this.pushDocument(orgId, cwd, path, text),
-      refreshDiagnostics: (orgId, cwd, path, text) =>
-        this.refreshDocumentDiagnostics(orgId, cwd, path, text),
+      pushDocument: (orgId, cwd, path, text, sourceId) =>
+        this.pushDocument(orgId, cwd, path, text, sourceId),
+      refreshDiagnostics: (orgId, cwd, path, text, sourceId) =>
+        this.refreshDocumentDiagnostics(orgId, cwd, path, text, sourceId),
     });
   }
 
@@ -78,7 +81,7 @@ export class LspAdapter extends LspPort {
     request: LspDiagnosticsRequest,
   ): Promise<LspDiagnostic[]> {
     const ext = pathExtension(request.path);
-    const servers = await this.diagnosticServers(orgId, ext);
+    const servers = await this.diagnosticServers(orgId, ext, request.sourceId);
     if (servers.length === 0) {
       throw noLspServerError(ext);
     }
@@ -196,10 +199,10 @@ export class LspAdapter extends LspPort {
 
   private async withIntelligenceSession<T>(
     orgId: string,
-    request: { cwd: string; path: string; roots?: string[] },
+    request: { sourceId?: string; cwd: string; path: string; roots?: string[] },
     fn: (session: StdioLspSession) => Promise<T>,
   ): Promise<T> {
-    const resolved = await this.resolveConfig(orgId);
+    const resolved = await this.resolveConfig(orgId, request.sourceId);
     const ext = pathExtension(request.path);
     const owner = extensionOwnerMap(resolved).get(ext);
     if (owner === undefined) {
@@ -210,8 +213,12 @@ export class LspAdapter extends LspPort {
     );
   }
 
-  private async diagnosticServers(orgId: string, ext: string): Promise<ResolvedLspServer[]> {
-    const resolved = await this.resolveConfig(orgId);
+  private async diagnosticServers(
+    orgId: string,
+    ext: string,
+    sourceId?: string,
+  ): Promise<ResolvedLspServer[]> {
+    const resolved = await this.resolveConfig(orgId, sourceId);
     return (extensionServersMap(resolved).get(ext) ?? []).filter(
       (server) => !diagnosticsDisabled(server.spec),
     );
@@ -222,9 +229,10 @@ export class LspAdapter extends LspPort {
     cwd: string,
     path: string,
     text: string,
+    sourceId?: string,
   ): Promise<void> {
     const ext = pathExtension(path);
-    const resolved = await this.resolveConfig(orgId);
+    const resolved = await this.resolveConfig(orgId, sourceId);
     const servers = extensionServersMap(resolved).get(ext) ?? [];
     if (servers.length === 0) {
       return;
@@ -243,11 +251,12 @@ export class LspAdapter extends LspPort {
     cwd: string,
     path: string,
     text: string,
+    sourceId?: string,
   ): Promise<void> {
     const ext = pathExtension(path);
     let servers: ResolvedLspServer[];
     try {
-      servers = await this.diagnosticServers(orgId, ext);
+      servers = await this.diagnosticServers(orgId, ext, sourceId);
     } catch {
       return;
     }
@@ -317,28 +326,16 @@ export class LspAdapter extends LspPort {
     };
   }
 
-  private async resolveConfig(orgId: string): Promise<ResolvedLspServer[]> {
-    const file = readOrgLspFile(this.layout.lspConfigPath(orgId));
-    const disabled = new Set(
-      (await this.plugins.listDisabledServers(orgId)).map(
-        (entry) => `plugin:${entry.pluginName}:${entry.serverId}`,
-      ),
+  private resolveConfig(orgId: string, sourceId?: string): Promise<ResolvedLspServer[]> {
+    return resolveLspConfig(
+      {
+        layout: this.layout,
+        plugins: this.plugins,
+        runtime: this.runtime,
+        sources: this.sources,
+      },
+      orgId,
+      sourceId,
     );
-    const bundle = await this.runtime.bundle(orgId);
-    const approved = [];
-    for (const entry of bundle.lspServers) {
-      if (await this.isApproved(orgId, entry)) {
-        approved.push(entry);
-      }
-    }
-    return resolveLspServers(file.servers, approved, disabled);
-  }
-
-  private async isApproved(
-    orgId: string,
-    entry: { plugin: string; serverId: string },
-  ): Promise<boolean> {
-    const rawId = entry.serverId.split(':').slice(2).join(':');
-    return (await this.plugins.approvals(orgId, entry.plugin)).includes(rawId);
   }
 }

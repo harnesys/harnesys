@@ -59,10 +59,10 @@ export class SshContentAdapter extends OrgContentPort {
     _sourceId: string,
     relPath: string,
     bytes: Uint8Array,
-    options?: { ifMatch?: string | null; worktreeId?: string },
+    options?: { ifMatch?: string | null; createOnly?: boolean; worktreeId?: string },
   ): Promise<ContentWriteResult> {
     const { engine, root } = await this.mount();
-    return await engine.write(root, relPath, bytes, options?.ifMatch);
+    return await engine.write(root, relPath, bytes, options?.ifMatch, options?.createOnly);
   }
 
   async mkdir(

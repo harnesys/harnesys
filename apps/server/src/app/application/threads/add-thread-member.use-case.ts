@@ -49,15 +49,17 @@ export class AddThreadMemberUseCase {
     if (actor.status === 'departed') {
       throw new ActorDeparted(actor.id);
     }
-    if (thread.kind === 'chat' && actor.kind === 'user') {
+    if (thread.kind === 'chat') {
       const memberIds = new Set(context.members.map((row) => row.actorId));
-      const hasOtherUser = (await this.actors.listAll(request.orgId)).some(
+      const hasOtherSameKind = (await this.actors.listAll(request.orgId)).some(
         (candidate) =>
-          candidate.kind === 'user' && candidate.id !== actor.id && memberIds.has(candidate.id),
+          candidate.kind === actor.kind && candidate.id !== actor.id && memberIds.has(candidate.id),
       );
-      if (hasOtherUser) {
+      if (hasOtherSameKind) {
         throw new ThreadMemberInvalid(
-          'a chat thread holds one person; create a group thread for more people',
+          actor.kind === 'user'
+            ? 'a chat thread holds one person; create a group thread for more people'
+            : 'a chat thread holds one agent; create a group thread for more agents',
         );
       }
     }

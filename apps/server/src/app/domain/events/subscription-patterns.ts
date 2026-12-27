@@ -41,6 +41,33 @@ export function nearestEventNames(
     .map((entry) => entry.name);
 }
 
+function isScalarMatcher(value: unknown): boolean {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
+
+function matcherIssue(path: string, matcher: unknown): string | null {
+  if (isScalarMatcher(matcher)) {
+    return null;
+  }
+  if (Array.isArray(matcher)) {
+    return matcher.length > 0 && matcher.every(isScalarMatcher)
+      ? null
+      : `config.filters matcher at "${path}" must be a non-empty list of strings, numbers or booleans`;
+  }
+  if (
+    matcher !== null &&
+    typeof matcher === 'object' &&
+    !Array.isArray(matcher) &&
+    Object.keys(matcher).length === 1
+  ) {
+    const glob = (matcher as Record<string, unknown>).glob;
+    return typeof glob === 'string' && glob.trim() !== ''
+      ? null
+      : `config.filters matcher at "${path}" glob must be a non-empty string: {"glob": "pattern"}`;
+  }
+  return `config.filters matcher at "${path}" must be a value, a value list, or {"glob": "pattern"}`;
+}
+
 function filtersIssue(filters: unknown): string | null {
   if (filters === undefined || filters === null) {
     return null;
@@ -60,6 +87,15 @@ function filtersIssue(filters: unknown): string | null {
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return `config.filters must be a JSON object with dot-path matchers, got ${typeof parsed}; a JSON-encoded string inside the string is double encoding — pass one level only`;
+  }
+  for (const [path, matcher] of Object.entries(parsed as Record<string, unknown>)) {
+    if (path.trim() === '') {
+      return 'config.filters paths must be non-empty dot-paths';
+    }
+    const issue = matcherIssue(path, matcher);
+    if (issue !== null) {
+      return issue;
+    }
   }
   return null;
 }

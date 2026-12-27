@@ -1,4 +1,11 @@
-import type { MemoryScopeId, PinPort, PinRecord, PinSource, PinUpsertInput } from 'harnesys';
+import type {
+  MemoryScopeId,
+  PinPort,
+  PinProjectionOptions,
+  PinRecord,
+  PinSource,
+  PinUpsertInput,
+} from 'harnesys';
 import type { Kysely, Selectable, Transaction } from 'kysely';
 import { orgTransactions } from '../../../domain/persistence/transaction-context.ts';
 import { writeExecutorFor } from '../../org-sqlite/org-executor.ts';
@@ -72,10 +79,23 @@ export class OrgPinPort implements PinPort {
     );
   }
 
-  async projectForWindow(scope: MemoryScopeId, budgetTokens: number): Promise<string> {
+  async projectForWindow(
+    scope: MemoryScopeId,
+    budgetTokens: number,
+    options?: PinProjectionOptions,
+  ): Promise<string> {
     const lines: string[] = [];
     let spent = 0;
+    const maxItems =
+      typeof options?.maxItems === 'number' &&
+      Number.isFinite(options.maxItems) &&
+      options.maxItems >= 1
+        ? Math.floor(options.maxItems)
+        : undefined;
     for (const pin of await this.list(scope)) {
+      if (maxItems !== undefined && lines.length >= maxItems) {
+        break;
+      }
       const cost = Math.ceil(pin.text.length / 4);
       if (spent + cost > budgetTokens) {
         break;

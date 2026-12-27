@@ -1,5 +1,5 @@
-import type { AgentHook } from '@harnesys/contracts';
 import {
+  type AgentHook,
   AgentHookSchema,
   CompactionConfigSchema,
   HookEventNameSchema,
@@ -21,6 +21,7 @@ import {
   isToolPolicyKey,
   type PermissionMap,
   type PortRef,
+  primaryModelRefOfGraph,
   type RawRequestMode,
   type ToolExposure,
   type ToolOutputSettings,
@@ -31,6 +32,8 @@ import {
   parseExposureMap,
   toolsFromConfig,
 } from '../../domain/agent/agent-pack-config.ts';
+import { isExposureMap } from './agent-definition.exposure.ts';
+import { fallbackFromConfig } from './agent-definition.fallback.ts';
 
 export { packsFromConfig } from '../../domain/agent/agent-pack-config.ts';
 
@@ -68,6 +71,8 @@ export function toAgentDefinition(
   onWarning?: (reason: string) => void,
 ): AgentDefinition {
   const graph = graphFromConfig(agent.config);
+  const primaryModel = primaryModelRefOfGraph(graph);
+  const fallback = fallbackFromConfig(agent.config, onWarning);
   const budget = budgetFromConfig(agent.config);
   const toolOutput = toolOutputFromConfig(agent.config);
   const permissions = permissionsFromConfig(agent.config);
@@ -83,6 +88,8 @@ export function toAgentDefinition(
     name: agent.name,
     prompts: { main: { instructions: agent.instructions } },
     level: agent.level,
+    ...(primaryModel ? { model: primaryModel } : {}),
+    ...(fallback && fallback.length > 0 ? { fallback } : {}),
     ...(generation ? { generation } : {}),
     skills: agent.skills,
     ...(tools !== undefined ? { tools } : {}),
@@ -338,11 +345,4 @@ function shapeMode(row: Record<string, unknown>, id: string, name: string): Agen
     mode.permissions = permissions as ModeOpPermissions;
   }
   return mode;
-}
-
-function isExposureMap(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return false;
-  }
-  return Object.values(value).every((entry) => entry === 'direct' || entry === 'deferred');
 }

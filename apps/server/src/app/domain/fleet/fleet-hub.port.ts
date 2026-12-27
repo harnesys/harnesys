@@ -41,8 +41,16 @@ export abstract class FleetHubPort {
   abstract sweepOffline(nowIso?: string): Promise<void>;
   abstract start(): void;
   abstract stop(): void;
-  abstract attachPeer(orgId: string, nodeId: string, send: (data: string) => void): void;
+  abstract attachPeer(
+    orgId: string,
+    nodeId: string,
+    send: (data: string) => void,
+    close?: () => void,
+  ): void;
   abstract detachPeer(nodeId: string): void;
+  closePeer(nodeId: string): void {
+    this.detachPeer(nodeId);
+  }
   abstract hasPeer(nodeId: string): boolean;
   abstract peerNodeIds(orgId: string): string[];
   abstract broadcastToOrg(orgId: string, payload: string): number;

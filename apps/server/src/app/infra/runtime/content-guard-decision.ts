@@ -51,7 +51,7 @@ export async function evaluateSpan(input: {
   gate?: ModelGatePorts;
   timeoutMs: number;
   attribution: { runId?: string; threadId?: string; agentId?: string };
-}): Promise<ResolvedVerdict | undefined> {
+}): Promise<ResolvedVerdict | 'timeout' | 'invalid'> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), input.timeoutMs);
   const usageId = crypto.randomUUID();
@@ -79,11 +79,11 @@ export async function evaluateSpan(input: {
     );
     const answer = result.answers.content;
     if (answer === undefined || answer.type !== 'choice') {
-      return undefined;
+      return 'invalid';
     }
     const label = labelOf(answer.choice);
     if (label === undefined) {
-      return undefined;
+      return 'invalid';
     }
     const score = answer.probabilities?.[answer.choice] ?? (label === 'none' ? 0 : 1);
     return {
@@ -93,11 +93,16 @@ export async function evaluateSpan(input: {
       ...(input.binding.model.id === null ? {} : { modelId: input.binding.model.id }),
     };
   } catch (error) {
+    const timedOut = controller.signal.aborted;
     input.logger.warn(
-      { orgId: input.orgId, error: error instanceof Error ? error.message : String(error) },
+      {
+        orgId: input.orgId,
+        timedOut,
+        error: error instanceof Error ? error.message : String(error),
+      },
       'content guard decision failed',
     );
-    return undefined;
+    return timedOut ? 'timeout' : 'invalid';
   } finally {
     clearTimeout(timer);
   }

@@ -26,6 +26,7 @@ const AttachBodySchema = z.object({
   destinationPath: z.string().min(1).optional(),
   operationId: z.string().uuid().optional(),
   hostId: z.string().min(1).optional(),
+  uiVisibility: z.enum(['org', 'host']).optional(),
 });
 
 interface AddonSourceKindResponse {
@@ -36,7 +37,6 @@ interface AddonSourceKindResponse {
   accountIds: string[];
   attached: number;
   supportsRootMount?: boolean;
-  supportsSearch?: boolean;
   rootTitle?: string;
 }
 
@@ -83,7 +83,6 @@ export class AddonsOrgSourcesController {
         ...(kind.supportsRootMount === undefined
           ? {}
           : { supportsRootMount: kind.supportsRootMount }),
-        ...(kind.supportsSearch === undefined ? {} : { supportsSearch: kind.supportsSearch }),
         ...(kind.rootTitle === undefined ? {} : { rootTitle: kind.rootTitle }),
       });
     }
@@ -124,6 +123,7 @@ export class AddonsOrgSourcesController {
       destinationPath: body.destinationPath,
       operationId: body.operationId,
       hostId: body.hostId,
+      uiVisibility: body.uiVisibility,
     });
   }
 

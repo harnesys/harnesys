@@ -1,9 +1,11 @@
-import { Controller, Param, Post } from '@harnesys/brix';
+import { Controller, Param, Post, UseGuards } from '@harnesys/brix';
 import type { HostDoctorReport } from '@harnesys/contracts';
 import { RunHostDoctorUseCase } from '../../application/hosts/run-host-doctor.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/hosts')
 export class HostDoctorController {
   constructor(private readonly runDoctor: RunHostDoctorUseCase) {}

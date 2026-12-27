@@ -10,7 +10,7 @@ When creating (`agents_create` action `agent`/`subagent`) or reviewing an agent:
 
 - `name`, `role`, `instructions`, `tools` (required)
 - `tools`: exact tool names from `tools_catalog`, not group names. Call `tools_catalog` first and list only what the role needs (2-5 is a good target). The host resolves every name to what grants it; a name nothing grants fails with the nearest matches, and host/MCP/core names outside the catalog are accepted and echoed in `unverifiedTools`.
-- `skills`: names from the registry; a name that does not exist does not fail creation — it simply never loads, so confirm it before granting.
+- `skills`: recommended/sanctioned names from the registry; a name that does not exist does not fail creation — it simply never loads, so confirm it first. Under the default `open` policy every visible skill is loadable; under `restricted` this list is also the allowlist.
 - `mcpServers`: server IDs registered in this org (`mcp` with `action: "list"`), not paths in a config file
 - `budget`: omit `graph` and the host builds the default ReAct loop with `budget: { maxSteps: 50, policy: "ask" }` when budget is omitted. Custom cyclic graphs require `maxSteps` or `deadlineMs`; `policy` is `ask` or `error`; subagents use `error`.
 

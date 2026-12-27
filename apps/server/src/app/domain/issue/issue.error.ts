@@ -82,7 +82,7 @@ export class IssueExecutionActiveException extends ConflictException {
 
 export class IssueHandoffBlockedException extends DomainException {
   constructor(issueId: string, reason: string) {
-    super('ISSUE_HANDOFF_BLOCKED', reason, { issueId, reason });
+    super('ISSUE_HANDOFF_BLOCKED', reason, { issueId, reason }, 422);
   }
 }
 

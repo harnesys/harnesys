@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   ApprovePluginServerBody,
   CheckPluginCatalogEntryBody,
@@ -29,11 +40,14 @@ import { RemovePluginUseCase } from '../../application/plugins/remove-plugin.use
 import { SetPluginGrantsUseCase } from '../../application/plugins/set-plugin-grants.use-case.ts';
 import { SetPluginOptionUseCase } from '../../application/plugins/set-plugin-option.use-case.ts';
 import { UpdatePluginUseCase } from '../../application/plugins/update-plugin.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 
 const RemovePluginQuerySchema = z.object({
   deleteData: z.enum(['true', '1', 'false', '0']).optional(),
 });
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/plugins')
 export class PluginsController {
   constructor(
@@ -64,6 +78,7 @@ export class PluginsController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('install')
   @HttpCode(201)
   install(
@@ -73,6 +88,7 @@ export class PluginsController {
     return this.installPlugin.execute({ orgId, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':name/update')
   update(
     @Param('orgId') orgId: string,
@@ -82,6 +98,7 @@ export class PluginsController {
     return this.updatePlugin.execute({ orgId, name, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put(':name/grants')
   grants(
     @Param('orgId') orgId: string,
@@ -91,6 +108,7 @@ export class PluginsController {
     return this.setGrants.execute({ orgId, name, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':name/approvals')
   @HttpCode(201)
   approvals(
@@ -101,6 +119,7 @@ export class PluginsController {
     return this.approveServer.execute({ orgId, name, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put(':name/options')
   options(
     @Param('orgId') orgId: string,
@@ -110,6 +129,7 @@ export class PluginsController {
     return this.setOption.execute({ orgId, name, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete(':name')
   @HttpCode(204)
   remove(

@@ -65,6 +65,28 @@ export function readLspJsonText(text: string, pathLabel: string): OrgLspFile {
   };
 }
 
+export function withSourceLspOverride(
+  orgFile: OrgLspFile,
+  sourceLspJson: string | null | undefined,
+  sourcePathLabel: string,
+): OrgLspFile {
+  if (!sourceLspJson) {
+    return orgFile;
+  }
+  const sourceFile = readLspJsonText(sourceLspJson, sourcePathLabel);
+  if (sourceFile.servers.length === 0) {
+    return orgFile;
+  }
+  const overridden = new Set(sourceFile.servers.map((server) => server.serverId));
+  return {
+    ...orgFile,
+    servers: [
+      ...sourceFile.servers,
+      ...orgFile.servers.filter((server) => !overridden.has(server.serverId)),
+    ],
+  };
+}
+
 export function readOrgLspFile(path: string): OrgLspFile {
   if (!existsSync(path)) {
     return {

@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   CreateOrgSkillBody,
   CreateOrgSkillResponse,
@@ -25,7 +35,11 @@ import { ListOrgSkillsUseCase } from '../../application/skills/list-org-skills.u
 import { ReloadOrgSkillsUseCase } from '../../application/skills/reload-org-skills.use-case.ts';
 import type { UpdateInstalledSkillResponse } from '../../application/skills/update-installed-skill.use-case.ts';
 import { UpdateInstalledSkillUseCase } from '../../application/skills/update-installed-skill.use-case.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { AgentManageGuard } from '../guards/org-capability.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/skills')
 export class SkillsController {
   constructor(
@@ -52,6 +66,7 @@ export class SkillsController {
     return this.effectiveSkills.execute({ orgId, agentId: query.agentId });
   }
 
+  @UseGuards(AgentManageGuard)
   @Post()
   @HttpCode(201)
   create(
@@ -61,17 +76,20 @@ export class SkillsController {
     return this.createSkill.execute({ orgId, body });
   }
 
+  @UseGuards(AgentManageGuard)
   @Post('reload')
   reload(@Param('orgId') orgId: string): Promise<ListOrgSkillsResponse> {
     return this.reloadSkills.execute({ orgId });
   }
 
+  @UseGuards(AgentManageGuard)
   @Delete(':name')
   @HttpCode(204)
   async delete(@Param('orgId') orgId: string, @Param('name') name: string): Promise<void> {
     await this.deleteSkill.execute({ orgId, name });
   }
 
+  @UseGuards(AgentManageGuard)
   @Post('discover')
   @HttpCode(200)
   discover(
@@ -81,6 +99,7 @@ export class SkillsController {
     return this.discoverSkills.execute({ orgId, body });
   }
 
+  @UseGuards(AgentManageGuard)
   @Post('install')
   @HttpCode(201)
   install(
@@ -90,6 +109,7 @@ export class SkillsController {
     return this.installSkills.execute({ orgId, body });
   }
 
+  @UseGuards(AgentManageGuard)
   @Post(':name/update')
   @HttpCode(200)
   update(

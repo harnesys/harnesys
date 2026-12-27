@@ -117,7 +117,7 @@ Add-ons can ship org skills and prompts through a `content` contribution:
   "descriptor": { "id": "howto", "title": "How to use this add-on", "kind": "skill", "path": "content/howto" } }
 ```
 
-- `kind: "skill"` with `path` pointing inside the package (a directory containing `SKILL.md`, or a markdown file) registers an org skill. The host names it `addon-<addonId>-<skillId>`, where `skillId` is the descriptor `id`, sanitized to lowercase `[a-z0-9-]` and capped at 64 chars. Agents attach it by that name in their `skills` grant, exactly like a normal org skill.
+- `kind: "skill"` with `path` pointing inside the package (a directory containing `SKILL.md`, or a markdown file) registers an org skill. The host names it `addon-<addonId>-<skillId>`, where `skillId` is the descriptor `id`, sanitized to lowercase `[a-z0-9-]` and capped at 64 chars. Agents reference it by that name in `skills` like a normal org skill (recommended under the default `open` policy; required in the allowlist under `restricted`).
 - `kind: "prompt"` registers a prompt file from the package instead.
 - A `tool-pack` may advertise related skills with `skills: ["howto"]`, where each entry is a `content` contribution **id** in the same add-on (cross-check: `unknown_skill`). They render with the pack.
 - The host copies the skill body (frontmatter stripped) into the org skill directory as `SKILL.md`. Full skill catalogs (`SKILL.md` plus `references/*`) are the target behavior and are being landed; until that lands, keep each add-on skill **self-contained in a single `SKILL.md`** so nothing is lost on registration. Write the same frontmatter style as bundled skills (`name`, `description`, optional `when_to_use`).

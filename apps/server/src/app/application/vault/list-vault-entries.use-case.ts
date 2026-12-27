@@ -1,5 +1,7 @@
-import { Injectable } from '@harnesys/brix';
+import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { VaultEntry, VaultListResponse } from '@harnesys/contracts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { parseVaultStorageKey } from '../../domain/secret/vault-keys.ts';
 
@@ -7,7 +9,10 @@ import { parseVaultStorageKey } from '../../domain/secret/vault-keys.ts';
 export class ListVaultEntriesUseCase {
   constructor(private readonly secrets: SecretStorePort) {}
 
-  async execute(orgId: string): Promise<VaultListResponse> {
+  async execute(orgId: string, principal: Principal): Promise<VaultListResponse> {
+    if (!authorize(principal, 'secret.read', { orgId })) {
+      throw new ForbiddenException('secret.read capability is required');
+    }
     const keys = await this.secrets.listKeys(orgId);
     const items: VaultEntry[] = [];
     for (const key of keys) {

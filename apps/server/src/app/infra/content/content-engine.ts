@@ -31,6 +31,7 @@ export interface ContentEngine {
     relPath: string,
     bytes: Uint8Array,
     ifMatch?: string | null,
+    createOnly?: boolean,
   ): Promise<ContentWriteResult>;
   mkdir(root: string, relPath: string): Promise<void>;
   remove(root: string, relPath: string): Promise<void>;
@@ -63,7 +64,8 @@ export function createContentEngine(fs: ContentFs, options?: ContentEngineOption
   return {
     tree: (root, relPath, treeOptions) => listTreeAt(fs, root, relPath, treeOptions),
     read: (root, relPath) => readAt(fs, root, relPath),
-    write: (root, relPath, bytes, ifMatch) => writeAt(fs, root, relPath, bytes, ifMatch),
+    write: (root, relPath, bytes, ifMatch, createOnly) =>
+      writeAt(fs, root, relPath, bytes, ifMatch, createOnly),
     mkdir: (root, relPath) => mkdirAt(fs, root, relPath),
     remove: (root, relPath) => removeAt(fs, root, relPath),
     move: (root, fromRel, toRel) => moveAt(fs, root, fromRel, toRel),

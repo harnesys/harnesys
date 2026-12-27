@@ -7,6 +7,7 @@ import {
   HttpCode,
   Param,
   Post,
+  UseGuards,
 } from '@harnesys/brix';
 import {
   type AttachLocalFolderBody,
@@ -24,9 +25,13 @@ import {
 import { AttachLocalFolderUseCase } from '../../application/source/attach-local-folder.use-case.ts';
 import { GetSourceUseCase } from '../../application/source/get-source.use-case.ts';
 import { PrepareGitSourceUseCase } from '../../application/source/prepare-git-source.use-case.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import { OrgAccessOrTicketGuard } from '../guards/org-access-or-ticket.guard.ts';
+import { sessionPrincipalOf } from '../guards/session.guard.ts';
 import { BearerToken } from '../org-id.ts';
 import { SurfaceHostIdHeader } from '../surface-host.ts';
 
+@UseGuards(OrgAccessOrTicketGuard)
 @Controller('orgs/:orgId/sources')
 export class SourceMaterializeController {
   constructor(
@@ -64,6 +69,7 @@ export class SourceMaterializeController {
         uiVisibility: body.uiVisibility,
       });
     }
+    this.assertSessionCapability(ctx, orgId, 'source.write');
     return this.attachLocalFolder.execute({
       orgId,
       absolutePath: body.absolutePath,
@@ -101,6 +107,7 @@ export class SourceMaterializeController {
         operationId: body.operationId,
       });
     }
+    this.assertSessionCapability(ctx, orgId, 'source.write');
     const source = await this.getSource.execute({ orgId, sourceId, surfaceHostId });
     if (source.distribution.kind === 'addon-cloud') {
       return this.prepareAddonCloud.execute({
@@ -116,5 +123,15 @@ export class SourceMaterializeController {
       destinationPath: body.destinationPath,
       operationId: body.operationId,
     });
+  }
+  private assertSessionCapability(
+    ctx: BrixContext,
+    orgId: string,
+    capability: 'source.write',
+  ): void {
+    const principal = sessionPrincipalOf(ctx);
+    if (!principal || !authorize(principal, capability, { orgId })) {
+      throw new ForbiddenException(`${capability} capability is required`);
+    }
   }
 }

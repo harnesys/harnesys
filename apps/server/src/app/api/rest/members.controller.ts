@@ -9,6 +9,7 @@ import {
   Post,
   Public,
   Query,
+  UseGuards,
 } from '@harnesys/brix';
 import {
   type AcceptedUserInvite,
@@ -43,6 +44,7 @@ import { RevokeMemberInviteUseCase } from '../../application/identity/revoke-mem
 import { UpdateMembershipUseCase } from '../../application/identity/update-membership.use-case.ts';
 import type { MembershipRecord } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import {
   type InviteAcceptBody,
@@ -59,6 +61,7 @@ import {
 
 type MemberPatchResult = Pick<MembershipRecord, 'userId' | 'orgId' | 'capabilities' | 'updatedAt'>;
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/members')
 export class MembersController {
   constructor(

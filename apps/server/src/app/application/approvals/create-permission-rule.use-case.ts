@@ -28,7 +28,7 @@ export class CreatePermissionRuleUseCase {
       effect: body.effect,
       ...scope,
       ...hostScope,
-      ...(body.action === undefined ? {} : { action: body.action }),
+      ...(body.kind === 'fs-path' ? { action: body.action ?? 'read' } : {}),
     });
   }
 }

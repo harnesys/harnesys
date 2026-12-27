@@ -86,7 +86,7 @@ async function resolveDefaultModel(
   if (modelId === '') {
     return unavailableWarning(
       node,
-      'has no model and the project has no default model: pick a model in Project Settings → Models or pin a chat model on the step',
+      'has no model and the project has no default model: pick a model in Settings → Integrations → Providers or pin a chat model on the step',
     );
   }
   const model = await input.models.findById(input.orgId, modelId);

@@ -3,8 +3,10 @@ import type { CreateIssueBoardBody, CreateIssueBoardResponse } from '@harnesys/c
 import { BOARD_TEMPLATES } from '@harnesys/contracts';
 import { DepartmentNotFoundException } from '../../domain/department/department.error.ts';
 import { DepartmentRegistryPort } from '../../domain/department/department-registry.port.ts';
+import { BoardValidationException } from '../../domain/issue/board.error.ts';
 import type { IssueBoardInsert } from '../../domain/issue/board.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
+import { validateStatuses } from '../../domain/issue/board-validation.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { toBoardPublic } from './issue-mappers.ts';
@@ -31,6 +33,10 @@ export class CreateIssueBoardUseCase {
       const statuses = request.body.statuses
         ? request.body.statuses.map((status) => ({ ...status }))
         : (template?.statuses ?? []).map((status) => ({ ...status }));
+      const statusIssues = validateStatuses(statuses);
+      if (statusIssues.length > 0) {
+        throw new BoardValidationException(statusIssues);
+      }
       const record: IssueBoardInsert = {
         id: crypto.randomUUID(),
         orgId: request.orgId,

@@ -1,10 +1,20 @@
-import { type BrixContext, Controller, Ctx, HttpCode, Param, Post } from '@harnesys/brix';
+import {
+  type BrixContext,
+  Controller,
+  Ctx,
+  ForbiddenException,
+  HttpCode,
+  Param,
+  Post,
+} from '@harnesys/brix';
 import {
   NodeTicketAccess,
   ticketCredentialOf,
 } from '../../application/identity/node-ticket-access.ts';
 import type { RestoreSystemSkillResponse } from '../../application/skills/restore-system-skill.use-case.ts';
 import { RestoreSystemSkillUseCase } from '../../application/skills/restore-system-skill.use-case.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import { sessionPrincipalOf } from '../guards/session.guard.ts';
 
 @Controller('host/system-skills')
 export class HostSkillsController {
@@ -27,6 +37,14 @@ export class HostSkillsController {
         requiredActions: ['source.write'],
       });
       this.tickets.consume(verified);
+    } else {
+      const principal = sessionPrincipalOf(ctx);
+      if (
+        principal?.kind !== 'user' ||
+        !authorize(principal, 'source.write', { orgId: principal.orgId })
+      ) {
+        throw new ForbiddenException('source.write capability is required');
+      }
     }
     return this.restoreSkill.execute({ name });
   }

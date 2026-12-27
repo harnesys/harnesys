@@ -201,6 +201,28 @@ test('a cancelled queued placement is not delivered on reconnect', async () => {
   expect(sent).toEqual([]);
 });
 
+test('closePeer closes the worker socket and detaches the peer', async () => {
+  const hub = new FleetHubAdapter(
+    new NoopNodes(),
+    new NoopStore(),
+    new MemoryCommands(),
+    new NoopEvents(),
+  );
+  let closed = 0;
+  hub.attachPeer(
+    ORG_ID,
+    NODE_ID,
+    () => {},
+    () => {
+      closed += 1;
+    },
+  );
+  expect(hub.hasPeer(NODE_ID)).toBe(true);
+  hub.closePeer(NODE_ID);
+  expect(closed).toBe(1);
+  expect(hub.hasPeer(NODE_ID)).toBe(false);
+});
+
 test('a run place ack removes older epochs but not a newer queued placement', async () => {
   const commands = new MemoryCommands();
   await commands.enqueue(ORG_ID, NODE_ID, placeOf(RUN_ID, 1));

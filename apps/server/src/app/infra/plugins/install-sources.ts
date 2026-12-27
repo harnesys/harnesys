@@ -15,13 +15,21 @@ import { PluginRegistriesPort } from '../../domain/plugin/plugin-registries.port
 import { clonePlugin, removePluginPath, resolveGitSource } from './plugin-git.ts';
 
 export interface StagedInstallSource {
+  /** The plugin directory that contains the manifest and components. */
   dir: string;
+  /** Cloned repository root when `dir` is a subdirectory of the checkout. */
+  checkoutRoot?: string;
   source: string;
   revision: string;
   registryId?: string;
   catalogPluginName?: string;
   cleanup?: () => Promise<void>;
 }
+
+type CatalogGitInstallSource =
+  | { type: 'github'; repo: string; ref?: string; sha?: string }
+  | { type: 'url'; url: string; ref?: string; sha?: string }
+  | { type: 'git-subdir'; url: string; path: string; ref?: string; sha?: string };
 
 const RENAMES_CHAIN_MAX = 10;
 
@@ -40,7 +48,7 @@ export async function stageInstallSource(
   }
   const source = body.source?.trim();
   if (source !== undefined && source.length > 0) {
-    return await stageFromGit(source, body.ref, layout, orgId);
+    return await stageFromGit(source, body.ref, body.subdirectory, layout, orgId);
   }
   throw new PluginValidationException('Provide path (local directory) or source');
 }
@@ -56,12 +64,24 @@ function stageFromPath(candidate: string): StagedInstallSource {
 async function stageFromGit(
   source: string,
   ref: string | undefined,
+  subdirectory: string | undefined,
   layout: HostFsLayoutPort,
   orgId: string,
 ): Promise<StagedInstallSource> {
   const requested = source;
   const url = resolveGitSource(stripRefSuffix(requested));
-  return await cloneStaged(url, ref ?? refFromSuffix(requested), layout, orgId, url);
+  const staged = await cloneStaged(url, ref ?? refFromSuffix(requested), layout, orgId, url);
+  const subdir = subdirectory?.trim();
+  if (subdir === undefined || subdir.length === 0) {
+    return staged;
+  }
+  try {
+    const dir = resolveInsideRoot(staged.dir, subdir, 'repository');
+    return dir === staged.dir ? staged : { ...staged, dir, checkoutRoot: staged.dir };
+  } catch (error) {
+    await staged.cleanup?.();
+    throw error;
+  }
 }
 
 function stripRefSuffix(source: string): string {
@@ -125,21 +145,33 @@ async function stageFromCatalog(
     return await stageRelative(registry, entry, source);
   }
   if (source.type === 'github' || source.type === 'url' || source.type === 'git-subdir') {
-    const url =
-      source.type === 'github' ? `https://github.com/${source.repo}.git` : resolveUrl(source.url);
-    const ref = source.ref ?? source.sha;
-    const staged = await cloneStaged(url, ref, layout, orgId, url);
-    const dir =
-      source.type === 'git-subdir' ? resolveInsideRoot(staged.dir, source.path) : staged.dir;
-    return {
-      ...staged,
-      dir,
-      revision: ref ?? staged.revision,
-      registryId,
-      catalogPluginName: entry.pluginName,
-    };
+    return await stageCatalogGitSource(source, entry.pluginName, registryId, layout, orgId);
   }
   throw new PluginValidationException(`plugin source type "${source.type}" is not supported`);
+}
+
+async function stageCatalogGitSource(
+  source: CatalogGitInstallSource,
+  pluginName: string,
+  registryId: string,
+  layout: HostFsLayoutPort,
+  orgId: string,
+): Promise<StagedInstallSource> {
+  const url =
+    source.type === 'github' ? `https://github.com/${source.repo}.git` : resolveUrl(source.url);
+  const ref = source.ref ?? source.sha;
+  const staged = await cloneStaged(url, ref, layout, orgId, url);
+  const root = staged.dir;
+  const dir =
+    source.type === 'git-subdir' ? resolveInsideRoot(root, source.path, 'repository') : root;
+  return {
+    ...staged,
+    dir,
+    ...(dir === root ? {} : { checkoutRoot: root }),
+    revision: ref ?? staged.revision,
+    registryId,
+    catalogPluginName: pluginName,
+  };
 }
 
 async function stageRelative(
@@ -147,7 +179,7 @@ async function stageRelative(
   entry: CatalogEntry,
   source: { type: 'relative'; path: string },
 ): Promise<StagedInstallSource> {
-  const original = resolveInsideRoot(registry.path, source.path);
+  const original = resolveInsideRoot(registry.path, source.path, 'marketplace');
   const base = {
     source: `marketplace:${registry.name}:${entry.pluginName}`,
     revision: registry.revision ?? 'catalog',
@@ -221,11 +253,11 @@ function resolveUrl(url: string): string {
   return resolve(trimmed);
 }
 
-function resolveInsideRoot(root: string, relPath: string): string {
+function resolveInsideRoot(root: string, relPath: string, rootLabel: string): string {
   const candidate = resolve(root, relPath);
   const normalizedRoot = root.endsWith(sep) ? root : `${root}${sep}`;
   if (candidate !== root && !candidate.startsWith(normalizedRoot)) {
-    throw new PluginValidationException(`path escapes marketplace root: ${relPath}`);
+    throw new PluginValidationException(`path escapes ${rootLabel} root: ${relPath}`);
   }
   if (!existsSync(candidate) || !statSync(candidate).isDirectory()) {
     throw new PluginValidationException(`plugin directory not found: ${candidate}`);

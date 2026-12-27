@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   ListOrgMcpConfigResponse,
   ListOrgMcpResponse,
@@ -14,7 +24,10 @@ import { ReloadOrgMcpUseCase } from '../../application/mcp/reload-org-mcp.use-ca
 import { RestartOrgMcpServerUseCase } from '../../application/mcp/restart-org-mcp-server.use-case.ts';
 import { SetOrgMcpServerStateUseCase } from '../../application/mcp/set-org-mcp-server-state.use-case.ts';
 import { UpsertOrgMcpServerUseCase } from '../../application/mcp/upsert-org-mcp-server.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/mcp')
 export class McpController {
   constructor(
@@ -37,11 +50,13 @@ export class McpController {
     return this.getConfig.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('reload')
   reload(@Param('orgId') orgId: string): Promise<ListOrgMcpConfigResponse> {
     return this.reloadMcp.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('servers/:serverId')
   upsert(
     @Param('orgId') orgId: string,
@@ -51,12 +66,14 @@ export class McpController {
     return this.upsertServer.execute({ orgId, serverId, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('servers/:serverId')
   @HttpCode(204)
   remove(@Param('orgId') orgId: string, @Param('serverId') serverId: string): Promise<void> {
     return this.deleteServer.execute({ orgId, serverId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put('servers/:serverId/state')
   state(
     @Param('orgId') orgId: string,
@@ -66,6 +83,7 @@ export class McpController {
     return this.setState.execute({ orgId, serverId, enabled: body.enabled });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('servers/:serverId/restart')
   restart(
     @Param('orgId') orgId: string,

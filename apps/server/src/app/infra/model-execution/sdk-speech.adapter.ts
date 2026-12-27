@@ -101,7 +101,7 @@ export class SdkSpeechAdapter extends SpeechPort {
       mechanism === 'sdk'
         ? await synthesizeViaSdk(context)
         : await synthesizeViaFetch(context, baseURL as string, mechanism);
-    return { ...finalizeAudio(result), usage: { requests: 1 } };
+    return { ...finalizeAudio(result, config.sampleRate), usage: { requests: 1 } };
   }
 }
 
@@ -276,12 +276,20 @@ function providerFailure(binding: ModelBinding, error: unknown): ModelProviderEx
   });
 }
 
-function finalizeAudio(result: SynthesizedAudio): SpeechSynthesisResult {
+function finalizeAudio(
+  result: SynthesizedAudio,
+  configuredSampleRate: number | undefined,
+): SpeechSynthesisResult {
   if (result.format === 'pcm') {
-    const sampleRate = result.sampleRate ?? DEFAULT_SPEECH_SAMPLE_RATE;
+    const sampleRate =
+      result.sampleRate ?? positiveFinite(configuredSampleRate) ?? DEFAULT_SPEECH_SAMPLE_RATE;
     return { audio: wrapPcmInWav(result.audio, sampleRate), mimeType: 'audio/wav' };
   }
   return { audio: result.audio, mimeType: SPEECH_MIME_TYPES[result.format] };
+}
+
+function positiveFinite(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 function wrapPcmInWav(pcm: Uint8Array, sampleRate: number): Uint8Array {

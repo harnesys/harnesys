@@ -7,6 +7,7 @@ import { isNoSuchFileError } from '../sftp/sftp.error.ts';
 
 const DOWNLOAD_TIMEOUT_MS = 300_000;
 const SUMS_NAME = 'harnesys-SHA256SUMS';
+const CLIENT_DIST_NAME = 'client-dist.tar.gz';
 const BINARIES = ['harnesys', 'harnesys-host', 'harnesys-web'] as const;
 
 interface ReleaseAsset {
@@ -40,6 +41,11 @@ export async function uploadReleaseAssets(input: UploadReleaseInput): Promise<st
   }));
   const payloadName = `harnesys-assets-${target.os}-${target.arch}.tar.gz`;
   assets.push({ releaseName: payloadName, localName: payloadName, mode: 0o600 });
+  assets.push({
+    releaseName: CLIENT_DIST_NAME,
+    localName: CLIENT_DIST_NAME,
+    mode: 0o600,
+  });
   await input.log?.(`Downloading v${input.version} assets for ${target.os}/${target.arch} ...`);
   const sums = await downloadOptional(`${baseUrl}/${SUMS_NAME}`, SUMS_NAME);
   const expected = sums === null ? null : parseSums(sums);

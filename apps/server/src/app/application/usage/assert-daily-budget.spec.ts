@@ -130,6 +130,20 @@ describe('daily budget guards', () => {
     ).rejects.toBeInstanceOf(DailyBudgetExceededException);
   });
 
+  test('step budget with no org limit skips org spend and checks the agent', async () => {
+    const agentExceeded = usageOf({ org: 20, agents: { 'agent-1': 5 } });
+    await expect(
+      assertStepDailyBudget({
+        usage: agentExceeded.usage,
+        orgId: 'org-1',
+        agent: { id: 'agent-1', budgetUsdDaily: 5 },
+        timezone: 'UTC',
+        orgDailyBudgetUsd: null,
+      }),
+    ).rejects.toBeInstanceOf(DailyBudgetExceededException);
+    expect(agentExceeded.sums).toEqual(['agent:agent-1']);
+  });
+
   test('step budget checks org first and still checks agent on retries', async () => {
     const orgExceeded = usageOf({ org: 20, agents: { 'agent-1': 0 } });
     await expect(

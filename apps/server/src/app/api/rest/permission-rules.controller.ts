@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   CreatePermissionRuleBody,
   ListPermissionRulesQuery,
@@ -11,7 +21,9 @@ import {
 import { CreatePermissionRuleUseCase } from '../../application/approvals/create-permission-rule.use-case.ts';
 import { ListPermissionRulesUseCase } from '../../application/approvals/list-permission-rules.use-case.ts';
 import { RevokePermissionRuleUseCase } from '../../application/approvals/revoke-permission-rule.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/permission-rules')
 export class PermissionRulesController {
   constructor(

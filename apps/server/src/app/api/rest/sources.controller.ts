@@ -1,4 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  type BrixContext,
+  Controller,
+  Ctx,
+  Delete,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import {
   type AttachGitBody,
   AttachGitBodySchema,
@@ -28,6 +42,10 @@ import {
   type SourceLocationResponse,
   type SourcesListResponse,
 } from '@harnesys/contracts';
+import {
+  NodeTicketAccess,
+  ticketCredentialOf,
+} from '../../application/identity/node-ticket-access.ts';
 import { AttachGitUseCase } from '../../application/source/attach-git.use-case.ts';
 import { AttachSshSourceUseCase } from '../../application/source/attach-ssh-source.use-case.ts';
 import { DeleteGitBranchUseCase } from '../../application/source/delete-git-branch.use-case.ts';
@@ -47,10 +65,14 @@ import { RenameSourceUseCase } from '../../application/source/rename-source.use-
 import { SetDefaultSourceUseCase } from '../../application/source/set-default-source.use-case.ts';
 import { SetSourceVisibilityUseCase } from '../../application/source/set-source-visibility.use-case.ts';
 import { GetSourceDestinationDefaultUseCase } from '../../application/source/source-destination-default.use-case.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import { SessionPrincipal } from '../guards/session.guard.ts';
+import { OrgAccessOrTicketGuard } from '../guards/org-access-or-ticket.guard.ts';
+import { SourceReadGuard, SourceWriteGuard } from '../guards/org-capability.guard.ts';
+import { SessionPrincipal, sessionPrincipalOf } from '../guards/session.guard.ts';
 import { SurfaceHostIdHeader } from '../surface-host.ts';
 
+@UseGuards(OrgAccessOrTicketGuard)
 @Controller('orgs/:orgId/sources')
 export class SourcesController {
   constructor(
@@ -69,8 +91,10 @@ export class SourcesController {
     private readonly setVisibility: SetSourceVisibilityUseCase,
     private readonly renameSource: RenameSourceUseCase,
     private readonly setDefaultSource: SetDefaultSourceUseCase,
+    private readonly tickets: NodeTicketAccess,
   ) {}
 
+  @UseGuards(SourceReadGuard)
   @Get()
   async list(
     @Param('orgId') orgId: string,
@@ -79,6 +103,7 @@ export class SourcesController {
     return await this.listSources.execute({ orgId, surfaceHostId });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('git')
   @HttpCode(201)
   attachGitSource(
@@ -100,6 +125,7 @@ export class SourcesController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post('attach-ssh')
   @HttpCode(201)
   attachSshSource(
@@ -118,10 +144,12 @@ export class SourcesController {
   }
 
   @Get('destination-default')
-  destinationDefaultPath(
+  async destinationDefaultPath(
     @Param('orgId') orgId: string,
     @Query(SourceDestinationDefaultQuerySchema) query: SourceDestinationDefaultQuery,
+    @Ctx() ctx: BrixContext,
   ): Promise<SourceDestinationDefaultResponse> {
+    await this.authorizeSessionOrTicket(ctx, orgId, 'source.read');
     return this.destinationDefault.execute({
       orgId,
       hostId: query.hostId,
@@ -129,6 +157,7 @@ export class SourcesController {
     });
   }
 
+  @UseGuards(SourceReadGuard)
   @Get(':sourceId')
   async get(
     @Param('orgId') orgId: string,
@@ -138,6 +167,7 @@ export class SourcesController {
     return await this.getSource.execute({ orgId, sourceId, surfaceHostId });
   }
 
+  @UseGuards(SourceReadGuard)
   @Get(':sourceId/host-status')
   async hostStatus(
     @Param('orgId') orgId: string,
@@ -147,6 +177,7 @@ export class SourcesController {
     return await this.getSourceHostStatus.execute({ orgId, sourceId, surfaceHostId });
   }
 
+  @UseGuards(SourceReadGuard)
   @Get(':sourceId/location')
   async location(
     @Param('orgId') orgId: string,
@@ -157,20 +188,24 @@ export class SourcesController {
   }
 
   @Post(':sourceId/relocate')
-  relocate(
+  async relocate(
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(RelocateSourceBodySchema) body: RelocateSourceBody,
+    @Ctx() ctx: BrixContext,
   ): Promise<RelocateSourceResult> {
+    await this.authorizeSessionOrTicket(ctx, orgId, 'source.write');
     return this.relocateSource.execute({
       orgId,
       sourceId,
       hostId: body.hostId,
       mode: body.mode,
       targetPath: body.destinationPath,
+      confirmAdopt: body.confirmAdopt,
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post(':sourceId/git/refresh')
   refreshGitSource(
     @Param('orgId') orgId: string,
@@ -185,6 +220,7 @@ export class SourcesController {
     });
   }
 
+  @UseGuards(SourceReadGuard)
   @Get(':sourceId/git/branches')
   gitBranches(
     @Param('orgId') orgId: string,
@@ -194,6 +230,7 @@ export class SourcesController {
     return this.listGitBranches.execute({ orgId, sourceId, hostId: query.hostId });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Post(':sourceId/git/branch/delete')
   deleteBranch(
     @Param('orgId') orgId: string,
@@ -214,7 +251,9 @@ export class SourcesController {
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(DetachSourceBodySchema.optional()) body: DetachSourceBody | undefined,
+    @Ctx() ctx: BrixContext,
   ): Promise<void> {
+    await this.authorizeSessionOrTicket(ctx, orgId, 'source.write');
     await this.detachSource.execute({
       orgId,
       sourceId,
@@ -223,6 +262,7 @@ export class SourcesController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Patch(':sourceId/visibility')
   async setSourceVisibility(
     @Param('orgId') orgId: string,
@@ -238,6 +278,7 @@ export class SourcesController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Patch(':sourceId/default')
   async setDefault(
     @Param('orgId') orgId: string,
@@ -251,6 +292,7 @@ export class SourcesController {
     });
   }
 
+  @UseGuards(SourceWriteGuard)
   @Patch(':sourceId')
   async rename(
     @Param('orgId') orgId: string,
@@ -264,5 +306,25 @@ export class SourcesController {
       name: body.name,
       surfaceHostId,
     });
+  }
+  private async authorizeSessionOrTicket(
+    ctx: BrixContext,
+    orgId: string,
+    capability: 'source.read' | 'source.write',
+  ): Promise<void> {
+    const ticket = ticketCredentialOf(ctx.req.raw);
+    if (ticket) {
+      const verified = await this.tickets.verify({
+        ticket,
+        orgId,
+        requiredActions: [capability],
+      });
+      this.tickets.consume(verified);
+      return;
+    }
+    const principal = sessionPrincipalOf(ctx);
+    if (!principal || !authorize(principal, capability, { orgId })) {
+      throw new ForbiddenException(`${capability} capability is required`);
+    }
   }
 }

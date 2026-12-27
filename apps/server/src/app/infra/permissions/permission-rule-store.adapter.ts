@@ -55,11 +55,12 @@ export class PermissionRuleStoreAdapter extends PermissionRuleStorePort {
           'effect',
           "coalesce(host_id, '')",
         ]);
+        const action = input.kind === 'fs-path' ? (input.action ?? 'read') : (input.action ?? null);
         const result = await sql<PermissionRuleRow>`
           insert into permission_rules
             (id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at, updated_at)
           values
-            (${id}, ${orgId}, ${input.agentId ?? null}, ${input.hostId ?? null}, ${input.kind}, ${input.pattern}, ${input.action ?? null}, ${input.effect}, ${input.decidedBy ?? null}, ${now}, ${now})
+            (${id}, ${orgId}, ${input.agentId ?? null}, ${input.hostId ?? null}, ${input.kind}, ${input.pattern}, ${action}, ${input.effect}, ${input.decidedBy ?? null}, ${now}, ${now})
           on conflict (${conflictTarget}) do update set updated_at = permission_rules.updated_at
           returning id, org_id, agent_id, host_id, kind, pattern, action, effect, decided_by, created_at
         `.execute(writeExecutorFor(orgId));
@@ -151,14 +152,19 @@ export class PermissionRuleStoreAdapter extends PermissionRuleStorePort {
 }
 
 function rowToRecord(row: PermissionRuleRow): PermissionRuleRecord {
+  const kind = row.kind as PermissionRuleKind;
+  let action = row.action as 'read' | 'edit' | null;
+  if (action === null && kind === 'fs-path') {
+    action = 'read';
+  }
   return {
     id: row.id,
     orgId: row.org_id,
     agentId: row.agent_id ?? null,
     hostId: row.host_id ?? null,
-    kind: row.kind as PermissionRuleKind,
+    kind,
     pattern: row.pattern,
-    action: row.action === null ? null : (row.action as 'read' | 'edit'),
+    action,
     effect: row.effect as PermissionRuleEffect,
     decidedBy: row.decided_by ?? null,
     createdAt: row.created_at,

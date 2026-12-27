@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Patch, Post } from '@harnesys/brix';
+import { Body, Controller, Param, Patch, Post, UseGuards } from '@harnesys/brix';
 import {
   type InitGitBody,
   InitGitBodySchema,
@@ -13,7 +13,10 @@ import { InitGitUseCase } from '../../application/source/init-git.use-case.ts';
 import { RefreshSourceVcsUseCase } from '../../application/source/refresh-source-vcs.use-case.ts';
 import { SetGitRemoteUseCase } from '../../application/source/set-git-remote.use-case.ts';
 import { SetSourceAvailabilityUseCase } from '../../application/source/set-source-availability.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SourceWriteGuard } from '../guards/org-capability.guard.ts';
 
+@UseGuards(OrgAccessGuard, SourceWriteGuard)
 @Controller('orgs/:orgId/sources')
 export class SourceVcsController {
   constructor(

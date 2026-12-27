@@ -3,6 +3,7 @@ import type { InstallPlan } from '@harnesys/contracts';
 import { AddonException } from '../../../domain/addons/errors.ts';
 import {
   AddonSourcePort,
+  EXTERNAL_ADDON_SOURCE_DISABLED,
   isAddonSourceAllowed,
 } from '../../../domain/addons/ports/addon-source.port.ts';
 import { GrantPolicyPort } from '../../../domain/addons/ports/grant-policy.port.ts';
@@ -40,11 +41,7 @@ export class PlanInstallUseCase {
     const staged = await this.sources.stage({ source: request.source });
     if (staged.trust === 'external') {
       await this.sources.release(staged.planId);
-      throw new AddonException(
-        'unsupported',
-        409,
-        'External sources are disabled until signature verification exists',
-      );
+      throw new AddonException('unsupported', 409, EXTERNAL_ADDON_SOURCE_DISABLED);
     }
     const compat = checkPackageCompatibility({ manifest: staged.manifest });
     const warnings = [...staged.warnings, ...compat.skipped.map((skip) => skipReason(skip))];

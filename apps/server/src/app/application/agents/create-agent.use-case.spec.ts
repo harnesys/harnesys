@@ -104,6 +104,27 @@ describe('CreateAgentUseCase explicit owner', () => {
   });
 });
 
+describe('CreateAgentUseCase graph validation', () => {
+  test('rejects a supplied graph with structural errors', async () => {
+    const agents = new MemoryAgentRegistry();
+    const actors = new MemoryActorStore();
+    await expect(
+      useCase(actors, agents).execute({
+        orgId: ORG,
+        body: {
+          ...body(),
+          config: {
+            graphJson: {
+              nodes: { start: { type: 'core:start' }, end: { type: 'core:end' } },
+              edges: [],
+            },
+          },
+        },
+      }),
+    ).rejects.toThrow('invalid agent graph');
+  });
+});
+
 describe('CreateAgentUseCase pack declarations', () => {
   test('marks supplied packs explicit and leaves tools-only creates on legacy defaults', async () => {
     const agents = new MemoryAgentRegistry();

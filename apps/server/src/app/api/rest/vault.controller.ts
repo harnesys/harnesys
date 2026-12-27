@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Put } from '@harnesys/brix';
+import { Body, Controller, Delete, Get, HttpCode, Param, Put, UseGuards } from '@harnesys/brix';
 import {
   type PutVaultEntryBody,
   PutVaultEntryBodySchema,
@@ -9,7 +9,11 @@ import {
 import { DeleteVaultEntryUseCase } from '../../application/vault/delete-vault-entry.use-case.ts';
 import { ListVaultEntriesUseCase } from '../../application/vault/list-vault-entries.use-case.ts';
 import { PutVaultEntryUseCase } from '../../application/vault/put-vault-entry.use-case.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 
+@UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/vault')
 export class VaultController {
   constructor(
@@ -19,8 +23,11 @@ export class VaultController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): Promise<VaultListResponse> {
-    return this.listVault.execute(orgId);
+  list(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<VaultListResponse> {
+    return this.listVault.execute(orgId, principal);
   }
 
   @Put(':name')
@@ -28,9 +35,11 @@ export class VaultController {
     @Param('orgId') orgId: string,
     @Param('name') name: string,
     @Body(PutVaultEntryBodySchema) body: PutVaultEntryBody,
+    @SessionPrincipal() principal: Principal,
   ): Promise<VaultEntry> {
     const parsedName = VaultEntryNameSchema.parse(name);
     return this.putVault.execute({
+      principal,
       orgId,
       name: parsedName,
       kind: body.kind,
@@ -40,8 +49,12 @@ export class VaultController {
 
   @Delete(':name')
   @HttpCode(204)
-  remove(@Param('orgId') orgId: string, @Param('name') name: string): Promise<void> {
+  remove(
+    @Param('orgId') orgId: string,
+    @Param('name') name: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<void> {
     const parsedName = VaultEntryNameSchema.parse(name);
-    return this.deleteVault.execute({ orgId, name: parsedName });
+    return this.deleteVault.execute({ principal, orgId, name: parsedName });
   }
 }

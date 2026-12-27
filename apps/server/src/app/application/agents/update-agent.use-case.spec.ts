@@ -57,6 +57,19 @@ function useCase(agents: MemoryAgentRegistry, actors: MemoryActorStore): UpdateA
     actors,
     {} as DepartmentMembershipService,
     directTransactions(),
+    {
+      load: async () => ({ defaultModelId: 'model-1' }),
+    } as never,
+    {
+      findById: async () => ({
+        id: 'model-1',
+        providerId: 'provider-1',
+        name: 'gpt-4o',
+      }),
+    } as never,
+    {
+      findById: async () => ({ id: 'provider-1', name: 'openai', enabled: true }),
+    } as never,
   );
 }
 
@@ -171,5 +184,77 @@ describe('UpdateAgentUseCase pack declarations', () => {
         body: { config: { permissionsJson: { 'fs.write': 'allow' } } },
       }),
     ).rejects.toThrow('is not a tool policy key');
+  });
+});
+
+describe('UpdateAgentUseCase graph validation and model seeding', () => {
+  const invalidGraph = {
+    nodes: {
+      start: { type: 'core:start' },
+      end: { type: 'core:end' },
+    },
+    edges: [],
+  };
+  const unmodeledGraph = {
+    nodes: {
+      start: { type: 'core:start' },
+      think: { type: 'llm:generate', prompt: 'main', messages: '$state.messages' },
+      end: { type: 'core:end' },
+    },
+    edges: [
+      { from: 'start', to: 'think' },
+      { from: 'think', to: 'end' },
+    ],
+    primary: 'think',
+  };
+
+  test('rejects a graph with structural errors instead of saving it', async () => {
+    const agents = new MemoryAgentRegistry();
+    const actors = new MemoryActorStore();
+    await agents.insert(agentRecord({ id: 'agent-1', name: 'One' }));
+    await expect(
+      useCase(agents, actors).execute({
+        orgId: ORG,
+        agentId: 'agent-1',
+        body: { config: { graphJson: invalidGraph } },
+      }),
+    ).rejects.toThrow('invalid agent graph');
+    expect((await agents.findById(ORG, 'agent-1'))?.config.graphJson).toBeUndefined();
+  });
+
+  test('does not revalidate an unchanged stored graph on unrelated edits', async () => {
+    const agents = new MemoryAgentRegistry();
+    const actors = new MemoryActorStore();
+    await agents.insert(
+      agentRecord({
+        id: 'agent-legacy',
+        name: 'Legacy',
+        config: { graphJson: invalidGraph },
+      }),
+    );
+    const updated = await useCase(agents, actors).execute({
+      orgId: ORG,
+      agentId: 'agent-legacy',
+      body: { name: 'Renamed', config: { graphJson: invalidGraph, color: 'blue' } },
+    });
+    expect(updated.name).toBe('Renamed');
+    expect(updated.config?.color).toBe('blue');
+  });
+
+  test('seeds blank graph node models from the organization default on save', async () => {
+    const agents = new MemoryAgentRegistry();
+    const actors = new MemoryActorStore();
+    await agents.insert(agentRecord({ id: 'agent-2', name: 'Two' }));
+    const updated = await useCase(agents, actors).execute({
+      orgId: ORG,
+      agentId: 'agent-2',
+      body: { config: { graphJson: unmodeledGraph } },
+    });
+    const graph = updated.config?.graphJson as {
+      nodes: Record<string, { model?: { provider: string; model: string } }>;
+      primary?: string;
+    };
+    expect(graph.nodes.think?.model).toEqual({ provider: 'openai', model: 'gpt-4o' });
+    expect(graph.primary).toBe('think');
   });
 });

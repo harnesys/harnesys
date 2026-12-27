@@ -48,7 +48,7 @@ export class LocalBrowserHostAdapter extends BrowserHostPort {
   }
 
   private enginesRoot(): string {
-    return join(this.layout.home(), '.harnesys', 'engines');
+    return join(this.layout.home(), 'engines');
   }
 
   private toolsRoot(): string {

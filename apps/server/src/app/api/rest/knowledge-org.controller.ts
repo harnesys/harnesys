@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Query } from '@harnesys/brix';
+import { Controller, Get, Param, Query, UseGuards } from '@harnesys/brix';
 import type {
   KnowledgeIndexState,
   KnowledgeSearchResponse,
@@ -8,9 +8,12 @@ import { z } from 'zod';
 import { ListKnowledgeIndexStatesUseCase } from '../../application/knowledge/list-knowledge-index-states.use-case.ts';
 import { ListKnowledgeSourceIndexConfigsUseCase } from '../../application/knowledge/list-knowledge-source-index-configs.use-case.ts';
 import { SearchOrgKnowledgeUseCase } from '../../application/knowledge/search-org-knowledge.use-case.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { SourceReadGuard } from '../guards/org-capability.guard.ts';
 import { SurfaceHostIdHeader } from '../surface-host.ts';
 import { searchOrgKnowledgeQuery } from './knowledge.body.ts';
 
+@UseGuards(OrgAccessGuard, SourceReadGuard)
 @Controller('orgs/:orgId/knowledge')
 export class KnowledgeOrgController {
   constructor(

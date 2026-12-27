@@ -40,8 +40,8 @@ Rule: a contribution without a handler fails the handshake (`incompatible_handle
 ```
 
 - Global pack name `<addonId>.<name>`, agent-facing tool name `<pack>_<tool>` with unsafe chars replaced by `_` (the add-on id stays out of it). The tool namespace is flat and shared with the core packs, so a colliding pack name is rejected at activation.
-- Host validates `inputSchema` before the call and `outputSchema` (if given) after; both are the JSON Schema subset validated by `validateInputSchema`.
-- `effect: read | write | destructive` drives host approval policy; the add-on cannot lower it. `idempotent` lets the host retry safely. `timeoutSec` (default 60, cap 600), `maxResultKb` (default 256).
+- Host validates `inputSchema` before the call and `outputSchema` (if given) after; both are the JSON Schema subset validated by `validateInputSchema`. A schema mismatch or oversized result fails the call with `invalid_response`.
+- `effect: read | write | destructive` drives host approval policy; the add-on cannot lower it. `idempotent` is metadata declaring retry safety (the host does not retry failed tool calls automatically). `timeoutSec` (default 60, cap 600), `maxResultKb` (default 256, serialized output cap in KiB).
 - `connection` requires a binding; without it tool calls return `account_failed` / show `needsSetup`.
 - `specFields` are per-assignment settings; `skills` reference `content` contribution ids in the same add-on.
 - Key in `defineAddon.tools` is the **tool name**, not the pack name.

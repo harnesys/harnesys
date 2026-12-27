@@ -1,6 +1,7 @@
-import { Controller, Get, Param, Query } from '@harnesys/brix';
+import { Controller, Get, Param, Query, UseGuards } from '@harnesys/brix';
 import { z } from 'zod';
 import { GitCredentialUseCase } from '../../application/source/git-credential.use-case.ts';
+import { OrgAccessOrTicketGuard } from '../guards/org-access-or-ticket.guard.ts';
 
 const GitCredentialQuerySchema = z.object({
   key: z.string().min(1),
@@ -12,6 +13,7 @@ const GitCredentialQuerySchema = z.object({
  * the source VCS config is the capability — there is no session auth on this
  * route, and the token is released only on an exact key match.
  */
+@UseGuards(OrgAccessOrTicketGuard)
 @Controller('orgs/:orgId/sources/:sourceId/git-credential')
 export class SourceGitCredentialController {
   constructor(private readonly credential: GitCredentialUseCase) {}
