@@ -208,6 +208,7 @@ export const PLAN_STATUSES = [
   'approved',
   'in_progress',
   'completed',
+  'failed',
   'cancelled',
 ] as const;
 export const SUBAGENT_ROLES = ['explore', 'coder', 'verifier', 'general'] as const;

@@ -16,6 +16,7 @@ export interface PlanSnapshot {
   items: PlanItem[];
 }
 export interface PlanSaveItemInput {
+  id?: string;
   title: string;
   description: string;
   subagentRole?: SubagentRole | null;

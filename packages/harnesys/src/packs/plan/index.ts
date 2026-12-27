@@ -64,7 +64,12 @@ export const planCapability = definePack<PlanCapabilityPorts, Record<string, unk
       } catch {
         return [];
       }
-      if (!plan || plan.status === 'completed' || plan.status === 'cancelled') {
+      if (
+        !plan ||
+        plan.status === 'completed' ||
+        plan.status === 'cancelled' ||
+        plan.status === 'failed'
+      ) {
         return [];
       }
       const next =

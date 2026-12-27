@@ -19,10 +19,12 @@ describe('derivePlanStatus', () => {
     expect(derivePlanStatus(withStatuses('pending', 'in_progress', 'pending'))).toBe('in_progress');
   });
 
-  test('mixed settled without all done stays in_progress', () => {
-    expect(derivePlanStatus(withStatuses('completed', 'failed'))).toBe('in_progress');
+  test('mixed settled with a failed item is failed, otherwise unfinished stays in_progress', () => {
+    expect(derivePlanStatus(withStatuses('completed', 'failed'))).toBe('failed');
+    expect(derivePlanStatus(withStatuses('failed', 'failed'))).toBe('failed');
     expect(derivePlanStatus(withStatuses('completed', 'pending'))).toBe('in_progress');
-    expect(derivePlanStatus(withStatuses('completed', 'cancelled', 'failed'))).toBe('in_progress');
+    expect(derivePlanStatus(withStatuses('completed', 'cancelled', 'failed'))).toBe('failed');
+    expect(derivePlanStatus(withStatuses('failed', 'pending'))).toBe('in_progress');
   });
 
   test('all completed or cancelled is completed', () => {
