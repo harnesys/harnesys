@@ -24,7 +24,9 @@ const OWNER_CONFIG_KEYS: Record<string, string> = {
   toolsJson: 'tools',
   tools: 'tools',
   budgetJson: 'budget',
+  budget: 'budget',
   exposureJson: 'exposure',
+  exposure: 'exposure',
   exposureDefault: 'exposure',
   selfAdministrationEnabled: 'self-administration',
 };
@@ -122,20 +124,20 @@ function assertNoOwnerConfigKeys(config: Record<string, unknown>): void {
   }
   if (field === 'graph') {
     throw new Error(
-      `${field} is owner-only and cannot be set via config.${offender}; pass graph at creation with agents_create or edit it in the project UI`,
+      `config.${offender} is owner-only and cannot be set via agents_manage update; pass graph at creation with agents_create or edit it in the project UI`,
     );
   }
   if (field === 'modes') {
     throw new Error(
-      `${field} is owner-only and cannot be set via config.${offender}; edit modes in the project UI`,
+      `config.${offender} is owner-only and cannot be set via agents_manage update; edit modes in the project UI`,
     );
   }
   if (field === 'tools' || field === 'budget' || field === 'exposure') {
     throw new Error(
-      `${field} is owner-only and cannot be set via config.${offender}; use agent_change_set (changes.${field}) or the project UI`,
+      `config.${offender} is owner-only and cannot be set via agents_manage update; use agent_change_set (changes.${field}) or the project UI`,
     );
   }
   throw new Error(
-    `${field} is owner-only and cannot be set via config.${offender}; use the project UI`,
+    `config.${offender} is owner-only and cannot be set via agents_manage update; use the project UI`,
   );
 }

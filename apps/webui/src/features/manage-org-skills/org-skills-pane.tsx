@@ -1,13 +1,6 @@
 import type { CreateOrgSkillBody, OrgSkill } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  PackageOpenIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  Trash2Icon,
-  Undo2Icon,
-  UploadIcon,
-} from 'lucide-react';
+import { PackageOpenIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UploadIcon } from 'lucide-react';
 import { useState } from 'react';
 import { openCreateSkillDialog } from '@/features/manage-project-skills';
 import {
@@ -19,7 +12,6 @@ import {
   orgSkillsQueryKey,
   patchOrgSettings,
   reloadOrgSkills,
-  restoreSystemSkill,
   updateInstalledSkill,
   useSkillsChangedWatch,
 } from '@/shared/api/org-skills';
@@ -32,6 +24,7 @@ import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import { openInstallSkillDialog } from './ui/install-skill-dialog';
 import { SkillRow } from './ui/skill-row';
+import { SystemSkillsSection } from './ui/system-skills-section';
 
 const rowId = (skill: OrgSkill): string => {
   switch (skill.origin.kind) {
@@ -92,34 +85,6 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       toast.add({ title: error instanceof Error ? error.message : 'Update failed' }),
   });
 
-  const restore = useMutation({
-    mutationFn: (name: string) => restoreSystemSkill(name),
-    onSuccess: async (_result, name) => {
-      await invalidate();
-      toast.add({ title: 'System skill reset to bundled', description: name });
-    },
-    onError: (error) =>
-      toast.add({ title: error instanceof Error ? error.message : 'Reset failed' }),
-  });
-
-  const restoreAll = useMutation({
-    mutationFn: async (names: string[]) => {
-      for (const name of names) {
-        await restoreSystemSkill(name);
-      }
-      return names.length;
-    },
-    onSuccess: async (count) => {
-      await invalidate();
-      toast.add({
-        title: 'System skills reset to bundled',
-        description: `${count} skill${count === 1 ? '' : 's'}`,
-      });
-    },
-    onError: (error) =>
-      toast.add({ title: error instanceof Error ? error.message : 'Reset failed' }),
-  });
-
   const saveSettings = useMutation({
     mutationFn: (patch: {
       skillsSourceAutoLoad?: boolean;
@@ -156,40 +121,6 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       .then((ok) => {
         if (ok) {
           remove.mutate(name);
-        }
-      });
-  };
-
-  const resetSystemSkill = (name: string) => {
-    void alert
-      .confirm({
-        title: `Reset "${name}" to the bundled version?`,
-        description:
-          'Any local edits to this system skill will be lost. The bundled copy from the app is restored.',
-        confirmText: 'Reset to bundled',
-        variant: 'destructive',
-        testId: 'reset-system-skill-confirm',
-      })
-      .then((ok) => {
-        if (ok) {
-          restore.mutate(name);
-        }
-      });
-  };
-
-  const resetAllSystemSkills = (names: string[]) => {
-    void alert
-      .confirm({
-        title: 'Reset all system skills to bundled?',
-        description:
-          'Any local edits to these system skills will be lost. The bundled copies from the app are restored.',
-        confirmText: 'Reset to bundled',
-        variant: 'destructive',
-        testId: 'reset-all-system-skills-confirm',
-      })
-      .then((ok) => {
-        if (ok) {
-          restoreAll.mutate(names);
         }
       });
   };
@@ -362,49 +293,14 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       </section>
 
       {systemSkills.length > 0 ? (
-        <section className="flex flex-col gap-1">
-          <RowHeader
-            label="System"
-            count={systemSkills.length}
-            description="Bundled with the app, seeded on first start."
-          >
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-muted-foreground"
-              data-testid="reset-all-system-skills"
-              disabled={!orgId || restore.isPending || restoreAll.isPending}
-              onClick={() => resetAllSystemSkills(systemSkills.map((skill) => skill.name))}
-            >
-              <Undo2Icon />
-              Reset to bundled
-            </Button>
-          </RowHeader>
-          <RowList>
-            {systemSkills.map((skill) => (
-              <SkillRow
-                key={rowId(skill)}
-                skill={skill}
-                expanded={expandedId === rowId(skill)}
-                onToggle={() => toggleExpand(rowId(skill))}
-                actions={
-                  skill.updateAvailable ? (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-muted-foreground"
-                      disabled={restore.isPending || restoreAll.isPending}
-                      onClick={() => resetSystemSkill(skill.name)}
-                    >
-                      <Undo2Icon />
-                      Reset to bundled
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ))}
-          </RowList>
-        </section>
+        <SystemSkillsSection
+          orgId={orgId}
+          skills={systemSkills}
+          expandedId={expandedId}
+          onToggle={toggleExpand}
+          rowId={rowId}
+          onChanged={invalidate}
+        />
       ) : null}
 
       {hostSkills.length > 0 ? (

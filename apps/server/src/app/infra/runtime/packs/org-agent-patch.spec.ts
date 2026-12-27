@@ -68,6 +68,12 @@ describe('buildConfigPatch owner escapes', () => {
     expect(() => buildConfigPatch(agentOf(), { config: { capabilitiesJson: {} } })).toThrow(
       'use the project UI',
     );
+    expect(() => buildConfigPatch(agentOf(), { config: { budget: { maxSteps: 11 } } })).toThrow(
+      'use agent_change_set (changes.budget) or the project UI',
+    );
+    expect(() =>
+      buildConfigPatch(agentOf(), { config: { exposure: { default: 'deferred' } } }),
+    ).toThrow('use agent_change_set (changes.exposure) or the project UI');
   });
 
   test('stores a tools replacement as canonical toolsJson', () => {

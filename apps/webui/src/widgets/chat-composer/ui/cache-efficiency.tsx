@@ -16,7 +16,12 @@ export function CacheEfficiency({
   if (promptTokens <= 0) {
     return null;
   }
-  const percent = Math.round(cacheHitRatio({ promptTokens, cacheReadTokens }) * 100);
+  const ratio = cacheHitRatio({ promptTokens, cacheReadTokens });
+  const rawPercent = ratio * 100;
+  const label =
+    rawPercent > 0 && rawPercent < 100 && rawPercent >= 99.5
+      ? `${(Math.floor(rawPercent * 10) / 10).toFixed(1)}`
+      : String(Math.round(rawPercent));
   const missTokens = cacheMissTokens({ promptTokens, cacheReadTokens, cacheWriteTokens });
   return (
     <span
@@ -27,10 +32,10 @@ export function CacheEfficiency({
         className="flex h-1 w-8 overflow-hidden rounded-full bg-foreground/15"
         aria-hidden="true"
       >
-        <span className="h-full bg-status-ok" style={{ width: `${percent}%` }} />
+        <span className="h-full bg-status-ok" style={{ width: `${rawPercent}%` }} />
       </span>
       <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
-        Cache {percent}%
+        Cache {label}%
       </span>
     </span>
   );

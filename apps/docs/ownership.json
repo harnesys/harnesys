@@ -104,7 +104,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "d4574a61b0019cf960a679a4867c7863907ee2b1b870b7ac3c3ee72ff79a2420"
+      "fingerprint": "555882faf24f919f3c092ba96272967dda72ecebc535e8f03fe97007db90ddb9"
     },
     {
       "id": "threads",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "405b1a7cc8769d88b4a0ff114960e7e2badf185ebdf136eadaf37165ab106fb0"
+      "fingerprint": "8f36eb17b342567e351a7e3d025b54cf49932369c8975b2079cc42f983ad03a8"
     },
     {
       "id": "workspace-dashboards",
@@ -292,7 +292,7 @@
         "packages/contracts/src/skills.ts",
         "packages/harnesys/src/packs/skills/**"
       ],
-      "fingerprint": "388e354f825da218c81681e258c3d4da06af75d8fa89c41f87303364b4914a71"
+      "fingerprint": "0c3f9f5c97e1dacfb112af5589dfac0ed741957ccb9b967b09193aaa1cbcf123"
     },
     {
       "id": "tools",
@@ -465,7 +465,7 @@
         "apps/webui/src/features/manage-issues/**",
         "apps/webui/src/features/manage-structure/**"
       ],
-      "fingerprint": "ae4842e4225f30c28d6c4c8039b0c87156555d57564f51591bcec8740e537f7c"
+      "fingerprint": "97cd2518ed381a023a49d52e8187abee1ffaf16a507f9583cc3617baae491676"
     },
     {
       "id": "fleet",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "429828afc157a4387fe6bc84e851a23a7a5d12e31720191094e32be91eacedeb"
+      "fingerprint": "ee5f84f26b4037703bba6599079da3c6ca9b3995d404f1fbe795d843cd3334e3"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "c7ee9cd504d114bac6be4ef6c5e8fca041dd9296acc304184ac4d4281c3d2492"
+      "fingerprint": "324f2f230c613af4b9f41e6c163817e580e902996f31760fda89c4e6bfe27d01"
     },
     {
       "id": "meta-maintenance",
