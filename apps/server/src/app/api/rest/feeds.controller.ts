@@ -22,6 +22,7 @@ import type {
   FeedEntry,
   ListFeedEntriesQuery,
   ListFeedEntriesResponse,
+  ListFeedsQuery,
   ListFeedsResponse,
   MarkFeedReadBody,
   MarkFeedReadResponse,
@@ -32,6 +33,7 @@ import {
   CreateFeedBodySchema,
   CreateFeedEntryBodySchema,
   ListFeedEntriesQuerySchema,
+  ListFeedsQuerySchema,
   MarkFeedReadBodySchema,
   UpdateFeedBodySchema,
   UpdateFeedPreferencesBodySchema,
@@ -49,6 +51,7 @@ import { GetFeedCatalogUseCase } from '../../application/feeds/get-feed-catalog.
 import { ListFeedEntriesUseCase } from '../../application/feeds/list-feed-entries.use-case.ts';
 import { ListFeedsUseCase } from '../../application/feeds/list-feeds.use-case.ts';
 import { MarkFeedReadUseCase } from '../../application/feeds/mark-feed-read.use-case.ts';
+import { SetFeedArchiveUseCase } from '../../application/feeds/set-feed-archive.use-case.ts';
 import { UpdateFeedUseCase } from '../../application/feeds/update-feed.use-case.ts';
 import { UpdateFeedPreferencesUseCase } from '../../application/feeds/update-feed-preferences.use-case.ts';
 import { UploadFeedAttachmentUseCase } from '../../application/feeds/upload-feed-attachment.use-case.ts';
@@ -57,6 +60,7 @@ import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { contentDisposition } from './content-disposition.ts';
+import { canManageShared, canWrite, setFeedArchive } from './feeds.controller.helpers.ts';
 
 @Controller('orgs/:orgId/feeds')
 @UseGuards(OrgAccessGuard, DeskReadGuard)
@@ -68,6 +72,7 @@ export class FeedsController {
     private readonly getFeed: GetFeedUseCase,
     private readonly createFeed: CreateFeedUseCase,
     private readonly updateFeed: UpdateFeedUseCase,
+    private readonly setFeedArchive: SetFeedArchiveUseCase,
     private readonly updateFeedPreferences: UpdateFeedPreferencesUseCase,
     private readonly deleteFeed: DeleteFeedUseCase,
     private readonly listEntries: ListFeedEntriesUseCase,
@@ -87,6 +92,7 @@ export class FeedsController {
   async list(
     @Param('orgId') orgId: string,
     @SessionPrincipal() principal: UserPrincipal,
+    @Query(ListFeedsQuerySchema) query: ListFeedsQuery,
   ): Promise<ListFeedsResponse> {
     const actor = await this.actorOf(principal, orgId);
     const items = await this.listFeeds.execute({
@@ -94,6 +100,7 @@ export class FeedsController {
       actorId: actor.actorId,
       canWrite: canWrite(principal),
       canManageShared: canManageShared(principal),
+      includeArchived: query.includeArchived === 'true',
     });
     return { items };
   }
@@ -289,6 +296,37 @@ export class FeedsController {
     });
   }
 
+  @Patch(':feedId/archive')
+  archive(
+    @Param('orgId') orgId: string,
+    @Param('feedId') feedId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<Feed> {
+    return setFeedArchive({
+      useCase: this.setFeedArchive,
+      actors: this.actors,
+      orgId,
+      feedId,
+      principal,
+      archived: true,
+    });
+  }
+  @Patch(':feedId/unarchive')
+  unarchive(
+    @Param('orgId') orgId: string,
+    @Param('feedId') feedId: string,
+    @SessionPrincipal() principal: UserPrincipal,
+  ): Promise<Feed> {
+    return setFeedArchive({
+      useCase: this.setFeedArchive,
+      actors: this.actors,
+      orgId,
+      feedId,
+      principal,
+      archived: false,
+    });
+  }
+
   @Delete(':feedId')
   @HttpCode(204)
   async remove(
@@ -309,12 +347,4 @@ export class FeedsController {
   private async actorOf(principal: UserPrincipal, orgId: string): Promise<FeedUserActor> {
     return await resolveFeedUserActor(this.actors, orgId, principal.userId);
   }
-}
-
-function canWrite(principal: UserPrincipal): boolean {
-  return principal.capabilities.includes('desk.write');
-}
-
-function canManageShared(principal: UserPrincipal): boolean {
-  return principal.capabilities.includes('org.update');
 }

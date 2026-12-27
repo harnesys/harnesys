@@ -43,8 +43,10 @@ function feedAttachmentPath(orgId: string, entryId: string, attachmentId: string
   return `${feedEntryUrl(orgId, entryId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
-export function feedsQueryKey(orgId: string) {
-  return ['feeds', 'list', orgId] as const;
+export function feedsQueryKey(orgId: string, includeArchived = false) {
+  return includeArchived
+    ? (['feeds', 'list', orgId, 'archived'] as const)
+    : (['feeds', 'list', orgId] as const);
 }
 
 export function feedCatalogQueryKey(orgId: string) {
@@ -55,8 +57,13 @@ export function feedEntriesQueryKey(orgId: string, feedId: string) {
   return ['feeds', 'entries', orgId, feedId] as const;
 }
 
-export async function fetchFeeds(orgId: string): Promise<Feed[]> {
-  const res = await apiJson<ListFeedsResponse>(feedsBase(orgId));
+export interface ListFeedsOptions {
+  includeArchived?: boolean;
+}
+
+export async function fetchFeeds(orgId: string, options: ListFeedsOptions = {}): Promise<Feed[]> {
+  const query = options.includeArchived ? '?includeArchived=true' : '';
+  const res = await apiJson<ListFeedsResponse>(`${feedsBase(orgId)}${query}`);
   return res.items;
 }
 
@@ -76,6 +83,11 @@ export function updateFeed(orgId: string, feedId: string, body: UpdateFeedBody):
     method: 'PATCH',
     body: JSON.stringify(body),
   });
+}
+
+export function setFeedArchived(orgId: string, feedId: string, archived: boolean): Promise<Feed> {
+  const action = archived ? 'archive' : 'unarchive';
+  return apiJson<Feed>(`${feedUrl(orgId, feedId)}/${action}`, { method: 'PATCH' });
 }
 
 export function deleteFeed(orgId: string, feedId: string): Promise<void> {

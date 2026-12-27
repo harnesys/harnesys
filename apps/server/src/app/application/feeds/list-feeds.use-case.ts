@@ -10,6 +10,7 @@ export interface ListFeedsRequest {
   actorId: string;
   canManageShared: boolean;
   canWrite?: boolean;
+  includeArchived?: boolean;
 }
 
 @Injectable()
@@ -17,7 +18,9 @@ export class ListFeedsUseCase {
   constructor(private readonly store: FeedStorePort) {}
 
   async execute(request: ListFeedsRequest): Promise<Feed[]> {
-    const rows = await this.store.listFeeds(request.orgId, request.actorId);
+    const rows = await this.store.listFeeds(request.orgId, request.actorId, {
+      includeArchived: request.includeArchived === true,
+    });
     const prefs = await this.store.findFeedPrefs(request.orgId, request.actorId);
     const ordered = orderFeedsByPreferences(rows, prefs?.orderedFeedIds);
     const permissions = {

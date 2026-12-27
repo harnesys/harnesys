@@ -15,7 +15,7 @@ import type {
 } from '../../domain/feeds/feed.ts';
 import type { FeedChangedEvent } from '../../domain/feeds/feed-notifier.port.ts';
 import { FeedNotifierPort } from '../../domain/feeds/feed-notifier.port.ts';
-import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
+import { type FeedListOptions, FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { facetsOf } from './feeds.use-case.fixtures.ts';
 
 export const ORG = 'org-1';
@@ -32,17 +32,18 @@ export class MemoryFeedStore extends FeedStorePort {
   readonly prefs = new Map<string, FeedUserPrefsRecord>();
   readonly attachments = new Map<string, FeedAttachmentRecord>();
 
-  override async listFeeds(orgId: string, viewerActorId: string): Promise<FeedSummaryRecord[]> {
+  override async listFeeds(orgId: string, viewerActorId: string, options: FeedListOptions = {}) {
     const result: FeedSummaryRecord[] = [];
     const orderedFeeds = [...this.feeds.values()].sort(
       (left, right) =>
         left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id),
     );
     for (const feed of orderedFeeds) {
-      if (feed.orgId !== orgId) {
-        continue;
-      }
-      if (feed.visibility === 'personal' && feed.ownerActorId !== viewerActorId) {
+      if (
+        feed.orgId !== orgId ||
+        (feed.visibility === 'personal' && feed.ownerActorId !== viewerActorId) ||
+        (options.includeArchived !== true && feed.archivedAt !== null)
+      ) {
         continue;
       }
       const read = await this.findRead(orgId, feed.id, viewerActorId);
@@ -66,7 +67,6 @@ export class MemoryFeedStore extends FeedStorePort {
     }
     return result;
   }
-
   override async listAllFeeds(orgId: string): Promise<FeedRecord[]> {
     return [...this.feeds.values()].filter((feed) => feed.orgId === orgId);
   }
@@ -81,7 +81,6 @@ export class MemoryFeedStore extends FeedStorePort {
     this.feeds.set(`${record.orgId}:${record.id}`, stored);
     return { ...stored };
   }
-
   override async updateFeed(
     orgId: string,
     feedId: string,

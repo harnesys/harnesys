@@ -38,6 +38,7 @@ function makeFeed(patch: Partial<Feed> = {}): Feed {
     lastEntryAt: null,
     createdAt: AT,
     updatedAt: AT,
+    archivedAt: null,
     ...patch,
   };
 }

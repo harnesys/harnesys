@@ -199,48 +199,50 @@ export function TerminalSection({
           testId="terminals-search-empty"
         />
       ) : null}
-      {visibleRows.map(({ projectId, session }) => (
-        <TerminalRow
-          key={session.id}
-          session={session}
-          selected={activeSessionId === session.id}
-          onSelect={() => {
-            openTerminalTab(projectId, session.id);
-            onSelectDone?.();
-          }}
-          onStop={() =>
-            stop.mutate({
-              projectId,
-              sessionId: session.id,
-              orgLevel: isOrgLevelTerminal(session),
-            })
-          }
-          onDelete={() =>
-            remove.mutate({
-              projectId,
-              sessionId: session.id,
-              orgLevel: isOrgLevelTerminal(session),
-            })
-          }
-          onRename={(title) =>
-            rename.mutate({
-              projectId,
-              sessionId: session.id,
-              orgLevel: isOrgLevelTerminal(session),
-              title,
-            })
-          }
-          archived={archivedView}
-          onToggleArchive={() =>
-            toggleArchive.mutate({
-              projectId,
-              sessionId: session.id,
-              orgLevel: isOrgLevelTerminal(session),
-              archived: !archivedView,
-            })
-          }
-        />
-      ))}
+      <div className="flex flex-col gap-0.5">
+        {visibleRows.map(({ projectId, session }) => (
+          <TerminalRow
+            key={session.id}
+            session={session}
+            selected={activeSessionId === session.id}
+            onSelect={() => {
+              openTerminalTab(projectId, session.id);
+              onSelectDone?.();
+            }}
+            onStop={() =>
+              stop.mutate({
+                projectId,
+                sessionId: session.id,
+                orgLevel: isOrgLevelTerminal(session),
+              })
+            }
+            onDelete={() =>
+              remove.mutate({
+                projectId,
+                sessionId: session.id,
+                orgLevel: isOrgLevelTerminal(session),
+              })
+            }
+            onRename={(title) =>
+              rename.mutate({
+                projectId,
+                sessionId: session.id,
+                orgLevel: isOrgLevelTerminal(session),
+                title,
+              })
+            }
+            archived={archivedView}
+            onToggleArchive={() =>
+              toggleArchive.mutate({
+                projectId,
+                sessionId: session.id,
+                orgLevel: isOrgLevelTerminal(session),
+                archived: !archivedView,
+              })
+            }
+          />
+        ))}
+      </div>
     </SidebarCategory>
   );
 }

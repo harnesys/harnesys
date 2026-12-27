@@ -55,9 +55,9 @@ describe('sidebar archive view store', () => {
     expect(isSidebarArchiveSection('issues')).toBe(true);
     expect(isSidebarArchiveSection('workflows')).toBe(true);
     expect(isSidebarArchiveSection('terminal')).toBe(true);
+    expect(isSidebarArchiveSection('feeds')).toBe(true);
     expect(isSidebarArchiveSection('git')).toBe(false);
     expect(isSidebarArchiveSection('projects')).toBe(false);
-    expect(isSidebarArchiveSection('feeds')).toBe(false);
   });
 
   test('filters items exclusively for the selected archive view', () => {

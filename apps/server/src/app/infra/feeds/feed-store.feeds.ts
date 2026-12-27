@@ -7,6 +7,7 @@ import type {
   FeedUserPrefsInput,
   FeedUserPrefsRecord,
 } from '../../domain/feeds/feed.ts';
+import type { FeedListOptions } from '../../domain/feeds/feed-store.port.ts';
 import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
@@ -21,19 +22,24 @@ export class FeedStoreFeeds {
     private readonly transactions: OrgTransactionPort,
   ) {}
 
-  async listFeeds(orgId: string, viewerActorId: string): Promise<FeedSummaryRecord[]> {
+  async listFeeds(
+    orgId: string,
+    viewerActorId: string,
+    options: FeedListOptions = {},
+  ): Promise<FeedSummaryRecord[]> {
     const session = await this.provider.openOrg(orgId);
     const reader = this.reader(orgId, session);
-    const rows = await reader
+    let query = reader
       .selectFrom('feeds')
       .selectAll()
       .where('org_id', '=', orgId)
       .where((eb) =>
         eb.or([eb('visibility', '=', 'org'), eb('owner_actor_id', '=', viewerActorId)]),
-      )
-      .orderBy('created_at', 'asc')
-      .orderBy('id', 'asc')
-      .execute();
+      );
+    if (options.includeArchived !== true) {
+      query = query.where('archived_at', 'is', null);
+    }
+    const rows = await query.orderBy('created_at', 'asc').orderBy('id', 'asc').execute();
     const summaries: FeedSummaryRecord[] = [];
     for (const row of rows) {
       const feed = toFeedRecord(row);
@@ -123,6 +129,7 @@ export class FeedStoreFeeds {
             rules_json: serializeRule(record.rules),
             created_at: record.createdAt,
             updated_at: record.updatedAt,
+            archived_at: record.archivedAt,
           })
           .returningAll()
           .executeTakeFirstOrThrow();
@@ -156,6 +163,9 @@ export class FeedStoreFeeds {
         }
         if (patch.rules !== undefined) {
           values.rules_json = serializeRule(patch.rules);
+        }
+        if (patch.archivedAt !== undefined) {
+          values.archived_at = patch.archivedAt;
         }
         const row = await writeExecutorFor(orgId)
           .updateTable('feeds')

@@ -8,6 +8,7 @@ export type SidebarArchiveSection =
   | 'inbox'
   | 'threads'
   | 'issues'
+  | 'feeds'
   | 'dashboards'
   | 'evals'
   | 'workflows'
@@ -18,6 +19,7 @@ const SIDEBAR_ARCHIVE_SECTIONS: readonly SidebarArchiveSection[] = [
   'inbox',
   'threads',
   'issues',
+  'feeds',
   'dashboards',
   'evals',
   'workflows',

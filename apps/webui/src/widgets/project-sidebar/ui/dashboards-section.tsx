@@ -111,23 +111,25 @@ export function DashboardsSection({
             testId="dashboards-search-empty"
           />
         ) : null}
-        {visible.map((dashboard) => (
-          <DashboardRow
-            key={dashboard.id}
-            dashboardId={dashboard.id}
-            name={dashboard.name}
-            icon={dashboard.icon}
-            color={dashboard.color}
-            widgetCount={dashboard.widgetCount}
-            selected={activeDashboardId === dashboard.id}
-            archived={archivedView}
-            onSelect={() => {
-              void navigate(studioPath.dashboard(orgId, dashboard.id));
-              onSelectDone();
-            }}
-            onToggleArchive={() => void toggleArchive(dashboard.id, archivedView)}
-          />
-        ))}
+        <div className="flex flex-col gap-0.5">
+          {visible.map((dashboard) => (
+            <DashboardRow
+              key={dashboard.id}
+              dashboardId={dashboard.id}
+              name={dashboard.name}
+              icon={dashboard.icon}
+              color={dashboard.color}
+              widgetCount={dashboard.widgetCount}
+              selected={activeDashboardId === dashboard.id}
+              archived={archivedView}
+              onSelect={() => {
+                void navigate(studioPath.dashboard(orgId, dashboard.id));
+                onSelectDone();
+              }}
+              onToggleArchive={() => void toggleArchive(dashboard.id, archivedView)}
+            />
+          ))}
+        </div>
         <span className="sr-only" data-dashboard-count={dashboards.length} />
       </>
     );

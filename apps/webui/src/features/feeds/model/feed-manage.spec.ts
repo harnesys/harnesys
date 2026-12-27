@@ -44,6 +44,7 @@ function makeFeed(id: string, visibility: FeedVisibility = 'org'): Feed {
     lastEntryAt: null,
     createdAt: NOW,
     updatedAt: NOW,
+    archivedAt: null,
   };
 }
 

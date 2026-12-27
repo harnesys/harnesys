@@ -13,8 +13,16 @@ import type {
   FeedUserPrefsRecord,
 } from './feed.ts';
 
+export interface FeedListOptions {
+  includeArchived?: boolean;
+}
+
 export abstract class FeedStorePort {
-  abstract listFeeds(orgId: string, viewerActorId: string): Promise<FeedSummaryRecord[]>;
+  abstract listFeeds(
+    orgId: string,
+    viewerActorId: string,
+    options?: FeedListOptions,
+  ): Promise<FeedSummaryRecord[]>;
   abstract listAllFeeds(orgId: string): Promise<FeedRecord[]>;
   abstract findFeed(orgId: string, feedId: string): Promise<FeedRecord | undefined>;
   abstract insertFeed(record: FeedCreateRecordInput): Promise<FeedRecord>;

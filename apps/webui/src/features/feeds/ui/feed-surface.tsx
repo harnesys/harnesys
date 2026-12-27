@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCheckIcon, CogIcon, GlobeIcon, PlusIcon, RefreshCwIcon, RssIcon } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { useIdeStore } from '@/features/ide';
+import { fetchFeed } from '@/shared/api/feeds';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
@@ -21,8 +22,15 @@ import { FeedTimeline } from './feed-timeline';
 export function FeedSurface({ orgId, feedId }: { orgId: string; feedId: string }) {
   const navigate = useNavigate();
   const feedsResult = useQuery(feedsQuery(orgId));
+  const listedFeed = feedsResult.data?.find((item) => item.id === feedId);
+  const detailQuery = useQuery({
+    queryKey: ['feeds', 'detail', orgId, feedId],
+    queryFn: () => fetchFeed(orgId, feedId),
+    enabled: Boolean(orgId && feedId) && feedsResult.isSuccess && listedFeed === undefined,
+    retry: false,
+  });
   const entriesResult = useQuery(feedEntriesQuery(orgId, feedId));
-  const feed = feedsResult.data?.find((item) => item.id === feedId);
+  const feed = listedFeed ?? detailQuery.data;
   const markRead = useMarkFeedRead(orgId, feedId);
 
   const markAllRead = (): void => {
@@ -48,7 +56,10 @@ export function FeedSurface({ orgId, feedId }: { orgId: string; feedId: string }
     });
   };
 
-  if (feedsResult.isPending) {
+  if (
+    feedsResult.isPending ||
+    (feedsResult.isSuccess && listedFeed === undefined && detailQuery.isPending)
+  ) {
     return (
       <div className="flex flex-1 items-center justify-center">
         <Spinner className="size-5 text-muted-foreground" />

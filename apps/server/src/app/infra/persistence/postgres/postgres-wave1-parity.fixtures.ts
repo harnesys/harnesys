@@ -49,6 +49,7 @@ export const WAVE1_VERSIONS = [
   '0098_feeds',
   '0099_feeds_user_prefs',
   '0100_thread_message_ratings',
+  '0101_feeds_archive',
 ] as const;
 
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {

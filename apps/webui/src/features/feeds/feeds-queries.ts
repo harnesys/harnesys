@@ -22,6 +22,7 @@ import {
   fetchFeedEntries,
   fetchFeeds,
   markFeedRead,
+  setFeedArchived,
   updateFeed,
   updateFeedPreferences,
   uploadFeedAttachment,
@@ -38,10 +39,11 @@ import {
   applyFeedUpdated,
 } from './model/feed-sse-cache';
 
-export function feedsQuery(orgId: string) {
+export function feedsQuery(orgId: string, options: { includeArchived?: boolean } = {}) {
+  const includeArchived = options.includeArchived === true;
   return queryOptions({
-    queryKey: feedsQueryKey(orgId),
-    queryFn: () => fetchFeeds(orgId),
+    queryKey: feedsQueryKey(orgId, includeArchived),
+    queryFn: () => fetchFeeds(orgId, { includeArchived }),
     enabled: Boolean(orgId),
   });
 }
@@ -87,6 +89,17 @@ export function useUpdateFeed(orgId: string, feedId: string) {
         preserveUnread: false,
         rulesChanged,
       });
+    },
+  });
+}
+
+export function useSetFeedArchived(orgId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { feedId: string; archived: boolean }) =>
+      setFeedArchived(orgId, input.feedId, input.archived),
+    onSuccess: (feed) => {
+      applyFeedUpdated(queryClient, orgId, feed, { preserveUnread: true });
     },
   });
 }

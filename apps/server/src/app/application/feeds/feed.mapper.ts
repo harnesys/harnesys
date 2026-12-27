@@ -33,6 +33,7 @@ export function toFeedDto(record: FeedRecord, options: FeedDtoOptions): Feed {
     lastEntryAt: options.lastEntryAt,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
+    archivedAt: record.archivedAt,
   });
 }
 

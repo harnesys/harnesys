@@ -21,6 +21,7 @@ export interface FeedRecord {
   rules: FeedRule;
   createdAt: string;
   updatedAt: string;
+  archivedAt: string | null;
 }
 
 export interface FeedSummaryRecord extends FeedRecord {
@@ -34,6 +35,7 @@ export interface FeedPatch {
   icon?: string;
   color?: string | null;
   rules?: FeedRule;
+  archivedAt?: string | null;
   updatedAt: string;
 }
 
@@ -122,4 +124,5 @@ export interface FeedCreateRecordInput {
   rules: FeedRule;
   createdAt: string;
   updatedAt: string;
+  archivedAt: string | null;
 }

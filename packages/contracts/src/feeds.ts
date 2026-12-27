@@ -175,7 +175,6 @@ export const FeedEntrySchema = z.object({
   attachments: z.array(FeedAttachmentSchema).default([]),
 });
 export type FeedEntry = z.infer<typeof FeedEntrySchema>;
-
 export const FeedSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -192,8 +191,14 @@ export const FeedSchema = z.object({
   lastEntryAt: z.string().nullable(),
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
+  archivedAt: z.string().min(1).nullable(),
 });
 export type Feed = z.infer<typeof FeedSchema>;
+
+export const ListFeedsQuerySchema = z.object({
+  includeArchived: z.enum(['true', 'false']).optional(),
+});
+export type ListFeedsQuery = z.infer<typeof ListFeedsQuerySchema>;
 
 export const ListFeedsResponseSchema = z.object({
   items: z.array(FeedSchema).default([]),

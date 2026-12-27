@@ -47,6 +47,7 @@ export class CreateFeedUseCase {
       rules,
       createdAt: now,
       updatedAt: now,
+      archivedAt: null,
     });
     const recent = await this.store.listRecentEntries(request.orgId, BACKFILL_ENTRY_LIMIT);
     const matchedIds = recent

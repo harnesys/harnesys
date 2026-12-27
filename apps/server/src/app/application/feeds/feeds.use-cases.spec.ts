@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { CreateFeedUseCase } from './create-feed.use-case.ts';
 import { ALICE, BOB, MemoryFeedStore, ORG, RecordingNotifier } from './feeds.use-case.fakes.ts';
 import { facetsOf, feedBody, ruleWith } from './feeds.use-case.fixtures.ts';
+import { ListFeedsUseCase } from './list-feeds.use-case.ts';
 import { PublishFeedEntryUseCase } from './publish-feed-entry.use-case.ts';
+import { SetFeedArchiveUseCase } from './set-feed-archive.use-case.ts';
 import { UpdateFeedUseCase } from './update-feed.use-case.ts';
 
 let store: MemoryFeedStore;
@@ -172,5 +174,48 @@ describe('feed use cases', () => {
     expect(notifier.events).toEqual([
       { orgId: ORG, reason: 'feed-updated', feed: updated, rulesChanged: true },
     ]);
+  });
+
+  test('archiving hides the feed from the default list until it is restored', async () => {
+    const feed = await createFeed.execute({
+      orgId: ORG,
+      actorId: ALICE,
+      canWrite: true,
+      canManageShared: true,
+      body: feedBody('org', ruleWith({ eventTypes: ['user.post'] })),
+    });
+    const setArchive = new SetFeedArchiveUseCase(store, notifier);
+    const listFeeds = new ListFeedsUseCase(store);
+    const request = {
+      orgId: ORG,
+      feedId: feed.id,
+      actorId: ALICE,
+      canWrite: true,
+      canManageShared: true,
+    };
+    const archived = await setArchive.execute({ ...request, archived: true });
+    expect(archived.archivedAt).not.toBeNull();
+    expect(
+      (await listFeeds.execute({ orgId: ORG, actorId: ALICE, canManageShared: true })).map(
+        (item) => item.id,
+      ),
+    ).not.toContain(feed.id);
+    expect(
+      (
+        await listFeeds.execute({
+          orgId: ORG,
+          actorId: ALICE,
+          canManageShared: true,
+          includeArchived: true,
+        })
+      ).map((item) => item.id),
+    ).toContain(feed.id);
+    const restored = await setArchive.execute({ ...request, archived: false });
+    expect(restored.archivedAt).toBeNull();
+    expect(
+      (await listFeeds.execute({ orgId: ORG, actorId: ALICE, canManageShared: true })).map(
+        (item) => item.id,
+      ),
+    ).toContain(feed.id);
   });
 });

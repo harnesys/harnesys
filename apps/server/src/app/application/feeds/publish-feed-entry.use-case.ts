@@ -114,7 +114,9 @@ export class PublishFeedEntryUseCase {
     request: PublishFeedEntryRequest,
     facets: FeedEntryFacets,
   ): Promise<FeedRecord[]> {
-    const feeds = await this.store.listAllFeeds(request.orgId);
+    const feeds = (await this.store.listAllFeeds(request.orgId)).filter(
+      (feed) => feed.archivedAt === null,
+    );
     if (request.targetFeedIds !== undefined) {
       const targets = new Set(request.targetFeedIds);
       return feeds.filter((feed) => targets.has(feed.id));

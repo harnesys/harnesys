@@ -54,6 +54,7 @@ const FEED: Feed = {
   lastEntryAt: CREATED_AT,
   createdAt: CREATED_AT,
   updatedAt: CREATED_AT,
+  archivedAt: null,
 };
 
 const ENTRY: FeedEntry = {

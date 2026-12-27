@@ -1,8 +1,16 @@
+import type { Feed } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { GlobeIcon, PlusIcon, RssIcon, Settings2Icon } from 'lucide-react';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  GlobeIcon,
+  PlusIcon,
+  RssIcon,
+  Settings2Icon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { feedsQuery } from '@/features/feeds/feeds-queries';
+import { feedsQuery, useSetFeedArchived } from '@/features/feeds/feeds-queries';
 import { resolveFeedIcon } from '@/features/feeds/model/feed-icons';
 import { openFeedManageDialog } from '@/features/feeds/ui/feed-manage-dialog';
 import { openFeedCreateDialog } from '@/features/feeds/ui/feed-settings-dialog';
@@ -10,13 +18,20 @@ import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { entityColorTintClass, entityColorTintStyle } from '@/shared/lib/entity-colors';
 import { cn } from '@/shared/lib/utils';
+import { toast } from '@/shared/ui/toast';
+import { matchesArchiveView, useArchiveView } from '../model/archive-view.store';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { SectionSearch, SectionSearchEmpty } from './section-search';
+import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 import { SidebarCategory } from './sidebar-category';
 import { SidebarEmpty } from './sidebar-empty';
 import { SidebarMenu } from './sidebar-menu';
 import { SidebarSkeleton } from './sidebar-skeleton';
+
+function isFeedArchived(feed: Pick<Feed, 'archivedAt'>): boolean {
+  return (feed.archivedAt ?? null) !== null;
+}
 
 export function FeedsSection({
   activeFeedId,
@@ -27,7 +42,10 @@ export function FeedsSection({
 }) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
-  const listQuery = useQuery(feedsQuery(orgId));
+  const archiveView = useArchiveView('feeds');
+  const archivedView = archiveView === 'archived';
+  const listQuery = useQuery(feedsQuery(orgId, { includeArchived: archivedView }));
+  const setArchived = useSetFeedArchived(orgId);
   const query = useSectionSearchStore((state) => state.queries.feeds);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
 
@@ -44,14 +62,39 @@ export function FeedsSection({
   };
 
   const allFeeds = listQuery.data ?? [];
-  const feeds = allFeeds.filter((feed) => feed.subscribed);
+  const scopedFeeds = allFeeds.filter((feed) =>
+    matchesArchiveView(archiveView, isFeedArchived(feed)),
+  );
+  const feeds = archivedView ? scopedFeeds : scopedFeeds.filter((feed) => feed.subscribed);
   const visible = feeds.filter((feed) => matchesSectionSearch(query, feed.name, feed.description));
+  const toggleArchive = (feed: Feed, archived: boolean): void => {
+    setArchived.mutate(
+      { feedId: feed.id, archived },
+      {
+        onError: (error) =>
+          toast.add({
+            title: archived ? 'Could not restore feed' : 'Could not archive feed',
+            description: error instanceof Error ? error.message : 'Request failed',
+            type: 'error',
+          }),
+      },
+    );
+  };
   let content: ReactNode;
   if (listQuery.isError) {
     content = <SidebarEmpty icon={RssIcon} title="Failed to load feeds" testId="feeds-error" />;
   } else if (listQuery.isPending) {
     content = <SidebarSkeleton rows={2} />;
-  } else if (allFeeds.length === 0) {
+  } else if (archivedView && feeds.length === 0) {
+    content = (
+      <SidebarEmpty
+        title="No archived feeds"
+        hint="Archived feeds are kept here."
+        icon={RssIcon}
+        testId="feeds-archived-empty"
+      />
+    );
+  } else if (!archivedView && allFeeds.length === 0) {
     content = (
       <SidebarEmpty
         title="No feeds yet"
@@ -79,52 +122,20 @@ export function FeedsSection({
         {visible.length === 0 ? (
           <SectionSearchEmpty onClear={() => setQuery('feeds', '')} testId="feeds-search-empty" />
         ) : null}
-        {visible.map((feed) => {
-          const FeedIcon = resolveFeedIcon(feed.icon);
-          const meta = feed.visibility === 'org' ? 'Shared with org' : 'Personal';
-          return (
-            <SidebarCardRow
+        <div className="flex flex-col gap-0.5">
+          {visible.map((feed) => (
+            <FeedRow
               key={feed.id}
-              testId={`feed-${feed.id}`}
-              selected={activeFeedId === feed.id}
-              unread={feed.unreadCount > 0}
-              leading={
-                <span
-                  className={cn(
-                    'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
-                    entityColorTintClass(feed.color),
-                  )}
-                  style={entityColorTintStyle(feed.color)}
-                >
-                  <FeedIcon className="size-4" aria-hidden />
-                </span>
-              }
-              title={feed.name}
-              meta={
-                <span className="inline-flex items-center gap-1">
-                  {feed.visibility === 'org' ? (
-                    <GlobeIcon className="size-2.5 shrink-0" aria-hidden />
-                  ) : null}
-                  {meta}
-                </span>
-              }
-              metaRight={
-                feed.unreadCount > 0 ? (
-                  <span
-                    className="shrink-0 rounded-full bg-primary/10 px-1.5 font-medium text-[10px] text-primary tabular-nums"
-                    data-testid={`feed-unread-${feed.id}`}
-                  >
-                    {feed.unreadCount}
-                  </span>
-                ) : null
-              }
-              onClick={() => {
+              feed={feed}
+              active={activeFeedId === feed.id}
+              onToggleArchive={() => toggleArchive(feed, !isFeedArchived(feed))}
+              onOpen={() => {
                 void navigate(studioPath.feed(orgId, feed.id));
                 onSelectDone();
               }}
             />
-          );
-        })}
+          ))}
+        </div>
         <span className="sr-only" data-feed-count={feeds.length} />
       </>
     );
@@ -140,6 +151,74 @@ export function FeedsSection({
       />
       {content}
     </SidebarCategory>
+  );
+}
+
+function FeedRow({
+  feed,
+  active,
+  onToggleArchive,
+  onOpen,
+}: {
+  feed: Feed;
+  active: boolean;
+  onToggleArchive: () => void;
+  onOpen: () => void;
+}) {
+  const FeedIcon = resolveFeedIcon(feed.icon);
+  const meta = feed.visibility === 'org' ? 'Shared with org' : 'Personal';
+  const archived = isFeedArchived(feed);
+  const actions = feed.canEdit ? (
+    <SidebarCardAction
+      label={archived ? 'Restore feed' : 'Archive feed'}
+      icon={archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />}
+      data-testid={archived ? `feed-restore-${feed.id}` : `feed-archive-${feed.id}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onToggleArchive();
+      }}
+    />
+  ) : undefined;
+  return (
+    <SidebarCardRow
+      testId={`feed-${feed.id}`}
+      selected={active}
+      unread={feed.unreadCount > 0}
+      archived={archived}
+      actionsCount={feed.canEdit ? 1 : undefined}
+      actions={actions}
+      leading={
+        <span
+          className={cn(
+            'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+            entityColorTintClass(feed.color),
+          )}
+          style={entityColorTintStyle(feed.color)}
+        >
+          <FeedIcon className="size-4" aria-hidden />
+        </span>
+      }
+      title={feed.name}
+      meta={
+        <span className="inline-flex items-center gap-1">
+          {feed.visibility === 'org' ? (
+            <GlobeIcon className="size-2.5 shrink-0" aria-hidden />
+          ) : null}
+          {meta}
+        </span>
+      }
+      metaRight={
+        feed.unreadCount > 0 ? (
+          <span
+            className="shrink-0 rounded-full bg-primary/10 px-1.5 font-medium text-[10px] text-primary tabular-nums"
+            data-testid={`feed-unread-${feed.id}`}
+          >
+            {feed.unreadCount}
+          </span>
+        ) : null
+      }
+      onClick={onOpen}
+    />
   );
 }
 

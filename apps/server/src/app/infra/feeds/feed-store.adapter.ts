@@ -13,7 +13,7 @@ import type {
   FeedUserPrefsInput,
   FeedUserPrefsRecord,
 } from '../../domain/feeds/feed.ts';
-import { FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
+import { type FeedListOptions, FeedStorePort } from '../../domain/feeds/feed-store.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { FeedStoreAttachments } from './feed-store.attachments.ts';
@@ -33,8 +33,12 @@ export class FeedStoreAdapter extends FeedStorePort {
     this.attachments = new FeedStoreAttachments(provider, transactions);
   }
 
-  override listFeeds(orgId: string, viewerActorId: string): Promise<FeedSummaryRecord[]> {
-    return this.feeds.listFeeds(orgId, viewerActorId);
+  override listFeeds(
+    orgId: string,
+    viewerActorId: string,
+    options?: FeedListOptions,
+  ): Promise<FeedSummaryRecord[]> {
+    return this.feeds.listFeeds(orgId, viewerActorId, options);
   }
 
   override listAllFeeds(orgId: string): Promise<FeedRecord[]> {

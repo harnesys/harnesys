@@ -60,6 +60,7 @@ export function toFeedRecord(row: Selectable<FeedsTable>): FeedRecord {
     rules: FeedRuleSchema.parse(parseJson(row.rules_json)),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    archivedAt: row.archived_at,
   };
 }
 

@@ -8,6 +8,7 @@ export {
   useDeleteFeedAttachment,
   useFeedsWatch,
   useMarkFeedRead,
+  useSetFeedArchived,
   useUpdateFeed,
   useUpdateFeedPreferences,
   useUploadFeedAttachment,

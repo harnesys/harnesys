@@ -106,7 +106,7 @@ export async function summaryForFeed(
   feedId: string,
   actorId: string,
 ): Promise<Pick<FeedSummaryRecord, 'unreadCount' | 'lastEntryAt'>> {
-  const feeds = await store.listFeeds(orgId, actorId);
+  const feeds = await store.listFeeds(orgId, actorId, { includeArchived: true });
   const summary = feeds.find((feed) => feed.id === feedId);
   return {
     unreadCount: summary?.unreadCount ?? 0,
@@ -120,7 +120,7 @@ export async function assertEntryVisible(
   entryId: string,
   actorId: string,
 ): Promise<void> {
-  const feeds = await store.listFeeds(orgId, actorId);
+  const feeds = await store.listFeeds(orgId, actorId, { includeArchived: true });
   const visibleFeedIds = new Set(feeds.map((feed) => feed.id));
   if (visibleFeedIds.size === 0) {
     throw new ForbiddenException('entry is not visible to this actor');

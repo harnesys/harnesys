@@ -41,23 +41,55 @@ function feedForViewer(
   };
 }
 
+function updateFeedLists(
+  queryClient: QueryClient,
+  orgId: string,
+  feed: Feed,
+  options: {
+    preserveUnread: boolean;
+    preserveSubscribed: boolean;
+    capabilities: readonly string[] | undefined;
+  },
+): void {
+  const archived = feed.archivedAt !== null;
+  const lists: Array<{ key: readonly unknown[]; includeArchived: boolean }> = [
+    { key: feedsQueryKey(orgId), includeArchived: false },
+    { key: feedsQueryKey(orgId, true), includeArchived: true },
+  ];
+  for (const list of lists) {
+    queryClient.setQueryData<Feed[]>(list.key, (prev) => {
+      if (!prev) {
+        return prev;
+      }
+      if (!list.includeArchived && archived) {
+        return prev.filter((item) => item.id !== feed.id);
+      }
+      const existing = prev.find((item) => item.id === feed.id);
+      const next = feedForViewer(
+        feed,
+        existing,
+        options.capabilities,
+        options.preserveUnread,
+        options.preserveSubscribed,
+      );
+      if (existing) {
+        return prev.map((item) => (item.id === feed.id ? next : item));
+      }
+      return [...prev, next];
+    });
+  }
+}
+
 export function applyFeedCreated(
   queryClient: QueryClient,
   orgId: string,
   feed: Feed,
   context: FeedViewerContext = {},
 ): void {
-  queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) => {
-    if (!prev) {
-      return prev;
-    }
-    const existing = prev.find((item) => item.id === feed.id);
-    if (existing) {
-      return prev.map((item) =>
-        item.id === feed.id ? feedForViewer(feed, item, context.capabilities, true, false) : item,
-      );
-    }
-    return [...prev, feedForViewer(feed, undefined, context.capabilities, false, false)];
+  updateFeedLists(queryClient, orgId, feed, {
+    preserveUnread: false,
+    preserveSubscribed: false,
+    capabilities: context.capabilities,
   });
 }
 
@@ -72,32 +104,38 @@ export function applyFeedUpdated(
   } = {},
 ): void {
   const preserveUnread = options.preserveUnread ?? true;
-  const capabilities = options.context?.capabilities;
   let updatedExisting = false;
   queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) => {
-    if (!prev) {
-      return prev;
-    }
-    return prev.map((item) => {
-      if (item.id !== feed.id) {
-        return item;
-      }
+    if (prev?.some((item) => item.id === feed.id)) {
       updatedExisting = true;
-      return feedForViewer(feed, item, capabilities, preserveUnread, true);
-    });
+    }
+    return prev;
+  });
+  updateFeedLists(queryClient, orgId, feed, {
+    preserveUnread,
+    preserveSubscribed: true,
+    capabilities: options.context?.capabilities,
+  });
+  queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId, true), (prev) => {
+    if (prev?.some((item) => item.id === feed.id)) {
+      updatedExisting = true;
+    }
+    return prev;
   });
   if (options.rulesChanged && updatedExisting) {
     // Rebuilt feed membership and per-viewer unread counts are viewer-specific;
     // refetch only that feed's entries and the list summary.
     void queryClient.invalidateQueries({ queryKey: feedEntriesQueryKey(orgId, feed.id) });
-    void queryClient.invalidateQueries({ queryKey: feedsQueryKey(orgId) });
+    void queryClient.invalidateQueries({ queryKey: ['feeds', 'list', orgId] });
   }
 }
 
 export function applyFeedDeleted(queryClient: QueryClient, orgId: string, feedId: string): void {
-  queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) =>
-    prev ? prev.filter((feed) => feed.id !== feedId) : prev,
-  );
+  for (const key of [feedsQueryKey(orgId), feedsQueryKey(orgId, true)]) {
+    queryClient.setQueryData<Feed[]>(key, (prev) =>
+      prev ? prev.filter((feed) => feed.id !== feedId) : prev,
+    );
+  }
   queryClient.removeQueries({ queryKey: feedEntriesQueryKey(orgId, feedId) });
 }
 
@@ -132,17 +170,19 @@ export function applyFeedEntryCreated(
       items: sortEntries([entry, ...cached.items]),
     });
   }
-  queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) =>
-    prev?.map((feed) =>
-      feed.id === feedId
-        ? {
-            ...feed,
-            unreadCount: feed.unreadCount + 1,
-            lastEntryAt: latestEntryAt(feed.lastEntryAt, entry.occurredAt),
-          }
-        : feed,
-    ),
-  );
+  for (const key of [feedsQueryKey(orgId), feedsQueryKey(orgId, true)]) {
+    queryClient.setQueryData<Feed[]>(key, (prev) =>
+      prev?.map((feed) =>
+        feed.id === feedId
+          ? {
+              ...feed,
+              unreadCount: feed.unreadCount + 1,
+              lastEntryAt: latestEntryAt(feed.lastEntryAt, entry.occurredAt),
+            }
+          : feed,
+      ),
+    );
+  }
 }
 
 export function applyFeedEntryUpdated(
@@ -215,9 +255,11 @@ export function applyFeedReadState(
   feedId: string,
   unreadCount: number,
 ): void {
-  queryClient.setQueryData<Feed[]>(feedsQueryKey(orgId), (prev) =>
-    prev?.map((feed) => (feed.id === feedId ? { ...feed, unreadCount } : feed)),
-  );
+  for (const key of [feedsQueryKey(orgId), feedsQueryKey(orgId, true)]) {
+    queryClient.setQueryData<Feed[]>(key, (prev) =>
+      prev?.map((feed) => (feed.id === feedId ? { ...feed, unreadCount } : feed)),
+    );
+  }
 }
 
 export function applyFeedChangedFrame(

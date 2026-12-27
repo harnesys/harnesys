@@ -41,6 +41,10 @@ import {
 } from './org-migrations.eval-participant-runner-options.ts';
 import * as sc from './org-migrations.eval-scorecards.ts';
 import { applyFeedsMigration, FEEDS_MIGRATION_VERSION } from './org-migrations.feeds.ts';
+import {
+  applyFeedsArchiveMigration,
+  FEEDS_ARCHIVE_MIGRATION_VERSION,
+} from './org-migrations.feeds-archive.ts';
 import * as prefs from './org-migrations.feeds-user-prefs.ts';
 import {
   applyGraphModelsMigration,
@@ -339,6 +343,7 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   { version: FEEDS_MIGRATION_VERSION, run: applyFeedsMigration },
   { version: prefs.FEEDS_USER_PREFS_MIGRATION_VERSION, run: prefs.applyFeedsUserPrefsMigration },
   { version: tmr.THREAD_MESSAGE_RATINGS_VERSION, run: tmr.applyThreadMessageRatingsMigration },
+  { version: FEEDS_ARCHIVE_MIGRATION_VERSION, run: applyFeedsArchiveMigration },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
   (migration) => migration.version,

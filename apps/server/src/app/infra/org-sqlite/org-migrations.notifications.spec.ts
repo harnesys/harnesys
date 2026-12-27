@@ -56,6 +56,7 @@ const EXPECTED_VERSIONS = [
   { version: '0098_feeds' },
   { version: '0099_feeds_user_prefs' },
   { version: '0100_thread_message_ratings' },
+  { version: '0101_feeds_archive' },
 ];
 
 let home = '';
