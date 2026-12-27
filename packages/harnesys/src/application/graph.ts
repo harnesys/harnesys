@@ -1223,6 +1223,27 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   function budgetLeftForPrompt(): BudgetLeft | undefined {
     return budgetLeft(budgetState(), Date.now());
   }
+  function finishesAfterAnswer(nodeId: string): boolean {
+    if (output === null || typeof output !== 'object') {
+      return false;
+    }
+    const rec = output as { finishReason?: unknown; toolCalls?: unknown };
+    if (Array.isArray(rec.toolCalls) && rec.toolCalls.length > 0) {
+      return false;
+    }
+    if (rec.finishReason === 'tool-calls' || rec.finishReason === 'length') {
+      return false;
+    }
+    try {
+      const matched = matchOutgoingEdge(
+        plan.edgesByFrom.get(nodeId) ?? [],
+        graphSlots(opts, st, input, output),
+      );
+      return matched !== undefined && plan.nodes[matched.to]?.type === 'core:end';
+    } catch {
+      return false;
+    }
+  }
   async function refreshLiveCapabilities(): Promise<void> {
     const source = opts.liveCapabilities;
     if (source === undefined || opts.mapContext !== undefined) {
@@ -1283,6 +1304,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         interruptSource === 'budget' &&
         (opts.rejected === true || isApprovedFalse(opts.resumePayload))
       ) {
+        for (const ev of await repairBeforeExit()) {
+          yield ev;
+        }
         const e = await commit('cancelled', 'run.cancelled', 'recorded', {
           reason: 'budget_exceeded',
         });
@@ -1293,6 +1317,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         const kind = loaded?.cursor?.interrupt?.budgetKind ?? 'steps';
         const resume = budgetResumeOf(opts.resumePayload);
         if (resume.close) {
+          for (const ev of await repairBeforeExit()) {
+            yield ev;
+          }
           closingPhase = 'pending';
           const e = await commit('running', 'budget.closing', 'recorded', { kind });
           yield e;
@@ -1386,8 +1413,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         }
         cur = matched.to;
         delete st.$resume;
-        nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
-        steps += 1;
+        if (interruptSource !== 'budget') {
+          nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
+          steps += 1;
+        }
         const over = overBudget();
         if (over && !suppressBudgetStop()) {
           const outcome = await budgetStop(over);
@@ -3131,9 +3160,12 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       break;
     }
     const over = overBudget();
-    if (over && !suppressBudgetStop()) {
+    const finishesNow = node.type === 'llm:generate' && finishesAfterAnswer(cur);
+    if (over && !suppressBudgetStop() && !finishesNow) {
       const closing = agent.budget?.closeOnExhaustion === true;
-      if (!closing) {
+      const policy = opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error');
+      const parksForAsk = !closing && policy === 'ask';
+      if (!closing && !parksForAsk) {
         for (const ev of await repairBeforeExit()) {
           yield ev;
         }
