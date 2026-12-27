@@ -10,6 +10,25 @@ function errorsFor(schema: unknown, data: unknown): ErrorObject[] {
   return ajv.errors ?? [];
 }
 
+describe('tool', () => {
+  test('carries idempotent metadata onto the tool definition', () => {
+    const def = tool('demo', {
+      description: 'Demo',
+      input: { type: 'object' },
+      execute: async () => null,
+      idempotent: true,
+    });
+    expect(def.idempotent).toBe(true);
+    expect(
+      tool('plain', {
+        description: 'Plain',
+        input: { type: 'object' },
+        execute: async () => null,
+      }).idempotent,
+    ).toBeUndefined();
+  });
+});
+
 describe('validateToolInput', () => {
   test('draft-07 schema validates normally', () => {
     const schema = {

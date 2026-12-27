@@ -5,7 +5,7 @@ import type {
   IssueTrackerPort,
   StatusCategory,
 } from '../../ports/issue-tracker.ts';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runGuard } from './run-guard.ts';
 
 export interface CreateBoardStatusToolsParams {
@@ -173,9 +173,16 @@ async function dispatchBoardStatus(
   );
 }
 
+function boardStatusSideEffect(action: unknown): SideEffect {
+  return action === 'remove' ? 'destructive' : 'write';
+}
+
 export function createBoardStatusTools(deps: CreateBoardStatusToolsParams): ToolDefinition[] {
   return [
     tool('board_status', {
+      sideEffect: 'destructive',
+      sideEffectFor: (input) =>
+        boardStatusSideEffect((input as BoardStatusToolInput | undefined)?.action),
       group: 'issues',
       description:
         'Manage a board column (status) by action. action "add": create a column — key is permanent and unique per board, label is the visible name, category drives dispatch (see below); order defaults to last; isEntry makes it the creation column and clears the previous entry column. action "update": edit a column without renaming its key (statusKey) — label, category, order, color, isEntry, maxRunsPerStatus and maxConcurrentRuns; omitted fields keep their values; the key is immutable, add a new column instead of renaming. action "remove": delete a board column — irreversible, pass confirm=true; a column that still holds issues is refused, move those issues to another column first. action "reorder": set the column order — order must list every current status key exactly once; read them with issue_board_list first. A board keeps at least two columns. Only started columns fire agents on entry. maxRunsPerStatus optionally overrides the board run cap for this column (null = board default); maxConcurrentRuns optionally limits how many card runs this column may have admitted at once (null = no column limit). Returns the updated board.',

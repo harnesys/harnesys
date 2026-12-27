@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { APICallError } from 'ai';
-import { driverErrorStatus, retryPlan } from './ai-llm-retry.ts';
+import { driverErrorStatus, retryChunk, retryPlan } from './ai-llm-retry.ts';
 
 function apiError(status: number, message: string, headers?: Record<string, string>): unknown {
   return new APICallError({
@@ -125,12 +125,24 @@ describe('retryPlan', () => {
     expect(retryPlan(new Error('plain'), false, undefined, 0)).toBeUndefined();
   });
 
-  test('honors a custom attempt limit', () => {
+  test('honors a custom attempt limit with 1 disabling retries', () => {
     const err = apiError(503, 'unavailable');
-    expect(retryPlan(err, false, undefined, 1, { attemptLimit: 2 })).toBeDefined();
-    expect(retryPlan(err, false, undefined, 2, { attemptLimit: 2 })).toBeUndefined();
-    expect(retryPlan(err, false, undefined, 5, { attemptLimit: 1 })).toBeUndefined();
+    expect(retryPlan(err, false, undefined, 0, { attemptLimit: 1 })).toBeUndefined();
+    expect(retryPlan(err, false, undefined, 0, { attemptLimit: 2 })).toBeDefined();
+    expect(retryPlan(err, false, undefined, 0, { attemptLimit: 2 })?.maxRetries).toBe(1);
+    expect(retryPlan(err, false, undefined, 1, { attemptLimit: 2 })).toBeUndefined();
+    const capped = retryPlan(err, false, undefined, 4, { attemptLimit: 6 });
+    expect(capped?.maxRetries).toBe(5);
+    expect(retryPlan(err, false, undefined, 5, { attemptLimit: 6 })).toBeUndefined();
     expect(retryPlan(err, false, undefined, 5)).toBeDefined();
+    if (capped === undefined) {
+      throw new Error('expected a retry plan');
+    }
+    const chunk = retryChunk(err, 0, capped);
+    expect(chunk.type).toBe('retry');
+    if (chunk.type === 'retry') {
+      expect(chunk.maxRetries).toBe(5);
+    }
   });
 });
 

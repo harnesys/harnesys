@@ -54,6 +54,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
   return [
     tool('automation_kind_list', {
       group: 'automations',
+      sideEffect: 'read',
       description:
         'List trigger kinds provided by installed add-ons (addonId, addonTitle, kind, title, description?, configFields?, connection?, standard?, limits?, actions?) plus the org context (timezone for cron kinds). Use it before automation_create to learn the config fields a kind expects and the actions it publishes. Pass addonId to narrow the list. compact: true returns only { addonId, addonTitle, kind, title, description? } (omits configFields, connection, standard, limits and actions) for lightweight discovery; keep compact false (default) when you need configFields for automation_create. Paginated with limit 1..200 (default 50), offset (default 0); response includes { items, org, count, total, offset, limit, nextOffset? } where count is the returned page size and total is the matching kind count.',
       input: {
@@ -102,6 +103,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     }),
     tool('automation_list', {
       group: 'automations',
+      sideEffect: 'read',
       description:
         'List trigger instances in the organization: instanceId, addonId, kind, label, enabled, once, archivedAt, instructions, config and target (thread, agent, workspace, scripts, workflowId, workflowVersion, args). Live instances by default; archived=true lists the archive instead. Each item carries delivery: where a fire goes (thread, script, notify or workflow); delivery.warning marks a target that is not this thread and this agent, or a wake thread that was deleted (the automation fires nothing). compact: true returns only { instanceId, addonId, kind, label, enabled, once, archivedAt, targetKind?, delivery } and omits instructions, config, target, actions, channel and timestamps. Paginated with limit 1..200 (default 50), offset (default 0); response is { items, count, total, offset, limit, nextOffset? } where count is the returned page size and total is all matching instances.',
       input: {
@@ -155,6 +157,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     }),
     tool('automation_get', {
       group: 'automations',
+      sideEffect: 'read',
       description:
         'Read one trigger instance with its full target, including pre/post scripts and their gate, plus the actions its kind publishes. delivery states where fires go; delivery.warning marks a foreign destination (this conversation sees nothing) or a wake thread that was deleted (the automation fires nothing until retargeted). readback names the automation_logs action "fires" and threads action "tail" calls that verify a fire.',
       input: {
@@ -184,6 +187,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     ...createAutomationCreateTools(deps),
     tool('automation_update', {
       group: 'automations',
+      sideEffect: 'write',
       description:
         'Update a trigger instance: label, config, instructions, enabled, once, or target fields (threadId/agentId/modeId/workspace/scripts/workflowId/workflowVersion/args). Without targetKind the target fields merge into the stored target (scripts alone changes only scripts); scripts: {} clears pre/post scripts. With targetKind (current | new | existing | script | notify | workflow) the target is replaced wholesale: "new" creates a dedicated chat thread for agentId (defaults to you); "script" runs scripts only with workspace and scripts; "notify" needs channel+recipient and removes the agent run; "workflow" starts a workflow run with workflowId, optional workflowVersion and args (removes agent, thread, scripts and notify fields). ' +
         TARGET_AGENT_RULE,

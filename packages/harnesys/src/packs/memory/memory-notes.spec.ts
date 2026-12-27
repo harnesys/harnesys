@@ -159,6 +159,29 @@ describe('memory pack notes', () => {
     expect(semanticCalls).toEqual([{ scopes: ['session', 'long'] }]);
   });
 
+  test('pin pack passes spec maxItems to projection', async () => {
+    const calls: Array<{ budgetTokens: number; maxItems?: number }> = [];
+    const pin = pinMemoryCapability.create({
+      ports: {
+        pin: {
+          list: () => Promise.resolve([]),
+          upsert: () => {
+            throw new Error('not used');
+          },
+          remove: () => Promise.resolve(false),
+          projectForWindow: (_scope, budgetTokens, options) => {
+            calls.push({ budgetTokens, maxItems: options?.maxItems });
+            return Promise.resolve('rule');
+          },
+        },
+      },
+      spec: { maxItems: 5 },
+      scope: SCOPE,
+    });
+    expect(await lastNote(pin)(NOTE_CTX)).toEqual([{ tag: 'memory-pin', text: 'rule' }]);
+    expect(calls).toEqual([{ budgetTokens: 1500, maxItems: 5 }]);
+  });
+
   test('policy read=false and empty projection suppress notes', async () => {
     const policy: MemoryPolicy = { ...DEFAULT_POLICY, read: false };
     const pin = pinMemoryCapability.create({

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { defaultGateForTool } from '../../application/permissions.ts';
 import { createEvalLabTools } from './create-eval-lab-tools.ts';
 import { EVAL_LAB_TOOL_DESCRIPTIONS } from './eval-lab-tool-descriptions.ts';
 import {
@@ -67,17 +68,34 @@ describe('eval lab tools', () => {
     }
   });
 
-  test('flat schemas expose action enums for every resource', () => {
-    const byName = toolMap(fakePort());
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: one assertion helper checks action enum, reads, gates and side effects
+  function expectResourceMetadata(resource: (typeof RESOURCE_TOOLS)[number]): void {
+    const tool = toolMap(fakePort()).get(resource.name);
+    if (tool === undefined) {
+      throw new Error(`missing tool ${resource.name}`);
+    }
+    const actionSchema = (tool.input.properties as Record<string, { enum?: string[] }>)?.action;
+    expect(actionSchema?.enum).toEqual([...resource.actions]);
+    expect(tool.operations).toBeUndefined();
+    expect(tool.operationsFor).toBeUndefined();
+    expect(tool.sideEffect).toBe(
+      resource.reads.length === resource.actions.length ? 'read' : 'write',
+    );
+    if (tool.sideEffect === 'read') {
+      expect(tool.sideEffectFor).toBeUndefined();
+    }
+    for (const action of resource.actions) {
+      const read = resource.reads.includes(action);
+      expect(defaultGateForTool(tool, { action })).toBe(read ? 'allow' : 'ask');
+      if (tool.sideEffect === 'write') {
+        expect(tool.sideEffectFor?.({ action })).toBe(read ? 'read' : 'write');
+      }
+    }
+  }
+
+  test('flat schemas expose action enums with per-action side effects and gates', () => {
     for (const resource of RESOURCE_TOOLS) {
-      const tool = byName.get(resource.name);
-      expect(tool).toBeDefined();
-      const actionSchema = (tool?.input.properties as Record<string, { enum?: string[] }>)?.action;
-      expect(actionSchema?.enum).toEqual([...resource.actions]);
-      expect(tool?.operations).toBeUndefined();
-      expect(tool?.sideEffect).toBeUndefined();
-      expect(tool?.operationsFor).toBeUndefined();
-      expect(tool?.sideEffectFor).toBeUndefined();
+      expectResourceMetadata(resource);
     }
   });
 
@@ -139,6 +157,7 @@ describe('eval lab tools', () => {
     const calls: RecordedCall[] = [];
     const byName = toolMap(fakePort({ calls }));
     const variant = byName.get('eval_variant');
+    expect(variant?.sideEffectFor?.(undefined)).toBe('write');
     expect(
       variant?.gate?.(
         {

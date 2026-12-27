@@ -8,6 +8,11 @@ import { memoryScopeOf } from './memory-scope.ts';
 export interface PinMemoryPorts {
   pin: PinPort;
 }
+function pinMaxItemsOf(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 1
+    ? Math.floor(value)
+    : DEFAULT_PIN_MAX_ITEMS;
+}
 export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unknown>>({
   name: 'pin-memory',
   version: '1.0.0',
@@ -31,23 +36,32 @@ export const pinMemoryCapability = definePack<PinMemoryPorts, Record<string, unk
     skills: [],
     hasSettings: true,
   },
-  create: (ctx) => ({
-    tools: createPinTools({ port: ctx.ports.pin, resolveScope: memoryScopeOf(() => ctx.scope) }),
-    instructions:
-      'Use pins only for durable workspace rules that should remain visible across future runs. Do not store secrets or temporary task details.',
-    notes: [
-      contextNoteProvider('memory_pin', async () => {
-        if (ctx.policy?.read === false) {
-          return [];
-        }
-        const raw = ctx.policy?.pinBudgetTokens;
-        const budgetTokens = typeof raw === 'number' ? raw : DEFAULT_MEMORY_POLICY.pinBudgetTokens;
-        const text = await ctx.ports.pin.projectForWindow(
-          memoryScopeOf(() => ctx.scope)(),
-          budgetTokens,
-        );
-        return text === '' ? [] : [{ tag: 'memory-pin', text }];
+  create: (ctx) => {
+    const maxItems = pinMaxItemsOf(ctx.spec.maxItems);
+    return {
+      tools: createPinTools({
+        port: ctx.ports.pin,
+        resolveScope: memoryScopeOf(() => ctx.scope),
+        maxItems,
       }),
-    ],
-  }),
+      instructions:
+        'Use pins only for durable workspace rules that should remain visible across future runs. Do not store secrets or temporary task details.',
+      notes: [
+        contextNoteProvider('memory_pin', async () => {
+          if (ctx.policy?.read === false) {
+            return [];
+          }
+          const raw = ctx.policy?.pinBudgetTokens;
+          const budgetTokens =
+            typeof raw === 'number' ? raw : DEFAULT_MEMORY_POLICY.pinBudgetTokens;
+          const text = await ctx.ports.pin.projectForWindow(
+            memoryScopeOf(() => ctx.scope)(),
+            budgetTokens,
+            { maxItems },
+          );
+          return text === '' ? [] : [{ tag: 'memory-pin', text }];
+        }),
+      ],
+    };
+  },
 });

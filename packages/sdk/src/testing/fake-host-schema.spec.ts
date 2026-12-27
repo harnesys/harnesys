@@ -79,4 +79,27 @@ describe('fake host tool schema validation', () => {
     expect(result.output).toEqual({ any: true });
     host.close();
   });
+
+  test('output over maxResultKb is invalid_response', async () => {
+    const capped = toolPackManifest([
+      {
+        name: 'example.ping',
+        description: 'Ping',
+        inputSchema: { type: 'object' },
+        effect: 'read',
+        maxResultKb: 1,
+      },
+    ]);
+    const host = createFakeHost({
+      definition: defineAddon({
+        tools: { 'example.ping': async () => ({ blob: 'x'.repeat(2048) }) },
+      }),
+      manifest: capped,
+    });
+    await expect(host.callTool('example', 'example.ping', {})).rejects.toMatchObject({
+      reason: 'invalid_response',
+      message: expect.stringContaining('result exceeds 1 KiB'),
+    });
+    host.close();
+  });
 });

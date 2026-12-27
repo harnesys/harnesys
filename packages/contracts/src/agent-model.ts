@@ -51,3 +51,15 @@ export const AgentModelRefSchema = z
   })
   .strict();
 export type AgentModelRef = z.infer<typeof AgentModelRefSchema>;
+
+/** Fallback model entry: only provider/model are used when the node model fails. */
+export const AgentFallbackRefSchema = z
+  .object({
+    provider: z.string().trim().min(1),
+    model: z.string().trim().min(1),
+  })
+  .strict();
+export type AgentFallbackRef = z.infer<typeof AgentFallbackRefSchema>;
+
+export const AgentFallbackSchema = z.array(AgentFallbackRefSchema).max(10);
+export type AgentFallback = z.infer<typeof AgentFallbackSchema>;

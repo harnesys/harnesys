@@ -263,11 +263,13 @@ async function* passIfDue(
   const toolsJson = toolsJsonOf(ctx.toolRegistry);
   const before = estimateOf(ctx, messages, toolsJson);
   const budget = await compactionBudgetOf(ctx, spec);
-  if (reason === 'threshold') {
+  if (reason === 'threshold' || reason === 'manual') {
     if (budget.exhausted) {
       yield { type: 'skipped', reason: 'invalid-output-reserve' };
       return;
     }
+  }
+  if (reason === 'threshold') {
     if (before.total < budget.threshold) {
       const warnFrom = nearThresholdFrom(budget.threshold, spec.preThresholdGapRatio);
       if (spec.preCompactNote && warnFrom > 0 && before.total >= warnFrom) {
@@ -583,6 +585,9 @@ async function* pressureEventIfDue(
   ctx: CompactionPassContext,
   spec: ParsedCompactionSpec,
 ): AsyncGenerator<CompactionPassEvent> {
+  if (!spec.auto || !spec.preCompactNote) {
+    return;
+  }
   const messages = Array.isArray(ctx.state.messages) ? (ctx.state.messages as unknown[]) : null;
   if (!messages || messages.length === 0 || ctx.state.$resume !== undefined) {
     return;
@@ -612,5 +617,11 @@ export async function* compactForced(
       code: COMPACTION_NOT_CONFIGURED_CODE,
     });
   }
-  yield* passIfDue(ctx, parseThresholdSpec(ref.spec), 'manual');
+  const spec = parseThresholdSpec(ref.spec);
+  const open = compactionGuardOpen(ctx.guard, ctx.step ?? 0, guardLimitsOf(spec));
+  if (open) {
+    yield { type: 'skipped', reason: open };
+    return;
+  }
+  yield* passIfDue(ctx, spec, 'manual');
 }

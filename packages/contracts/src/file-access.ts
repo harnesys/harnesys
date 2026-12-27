@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { OrgIdSchema } from './org-machine.ts';
+import { fileRulePatternIssue } from './permission-rules.ts';
 
 export const FileRuleActionSchema = z.enum(['read', 'edit']);
 export type FileRuleAction = z.infer<typeof FileRuleActionSchema>;
@@ -20,13 +21,20 @@ export const FileRulePublicSchema = z.object({
 });
 export type FileRulePublic = z.infer<typeof FileRulePublicSchema>;
 
-export const CreateFileRuleBodySchema = z.object({
-  agentId: z.string().uuid().nullable().optional(),
-  hostId: z.string().uuid().nullable().optional(),
-  pathPattern: z.string().trim().min(1),
-  action: FileRuleActionSchema,
-  effect: FileRuleEffectSchema,
-});
+export const CreateFileRuleBodySchema = z
+  .object({
+    agentId: z.string().uuid().nullable().optional(),
+    hostId: z.string().uuid().nullable().optional(),
+    pathPattern: z.string().trim().min(1),
+    action: FileRuleActionSchema,
+    effect: FileRuleEffectSchema,
+  })
+  .superRefine((body, ctx) => {
+    const issue = fileRulePatternIssue(body.pathPattern);
+    if (issue !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['pathPattern'], message: issue });
+    }
+  });
 export type CreateFileRuleBody = z.infer<typeof CreateFileRuleBodySchema>;
 
 export const ListFileRulesResponseSchema = z.object({

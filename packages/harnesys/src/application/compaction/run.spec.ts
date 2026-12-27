@@ -206,16 +206,16 @@ describe('runSummaryPassIfDue threshold evaluation', () => {
       binding: bindingOf(1000),
       messages: [user(120), user(3600), user(120)],
     });
-    expect(await collect(runSummaryPassIfDue(belowThreshold))).toEqual([{ type: 'pressure' }]);
+    expect(await collect(runSummaryPassIfDue(belowThreshold))).toEqual([]);
   });
 
-  test('pressure note fires when auto compaction is disabled', async () => {
+  test('pressure note stays silent when auto compaction is disabled', async () => {
     const ctx = ctxOf({
       agent: agentOf({ thresholdRatio: 0.8, auto: false }),
       messages: [user(3000)],
     });
     const events = await collect(runSummaryPassIfDue(ctx));
-    expect(events).toEqual([{ type: 'pressure' }]);
+    expect(events).toEqual([]);
   });
 
   test('below the threshold stays silent', async () => {
@@ -263,27 +263,27 @@ describe('runSummaryPassIfDue threshold evaluation', () => {
     ]);
   });
 
-  test('preCompactNote false leaves the pressure note intact', async () => {
+  test('preCompactNote false silences both the near-threshold and pressure notes', async () => {
     const ctx = ctxOf({
       agent: agentOf({ thresholdRatio: 0.8, preCompactNote: false }),
       messages: [user(3000)],
     });
     const events = await collect(runSummaryPassIfDue(ctx));
-    expect(events).toEqual([{ type: 'pressure' }]);
+    expect(events).toEqual([]);
   });
 
   test('threshold is re-evaluated on every call, not once per run', async () => {
-    const ctx = ctxOf({
-      agent: agentOf({ thresholdRatio: 0.8, preCompactNote: false }),
-      messages: [user(3000)],
+    const below = ctxOf({
+      agent: agentOf({ thresholdRatio: 0.8 }),
+      messages: [user(2500)],
     });
-    expect(await collect(runSummaryPassIfDue(ctx))).toEqual([{ type: 'pressure' }]);
+    expect(await collect(runSummaryPassIfDue(below))).toEqual([]);
     const grown = ctxOf({
       agent: agentOf({ thresholdRatio: 0.8 }),
       messages: [user(3000)],
     });
     const events = await collect(runSummaryPassIfDue(grown));
-    expect(events.at(-1)?.type).toBe('skipped');
+    expect(events).toEqual([{ type: 'skipped', reason: 'near-threshold' }]);
   });
 
   test('resume state skips the pass entirely', async () => {
@@ -432,6 +432,29 @@ describe('runSummaryPassIfDue failure and model choice', () => {
     const events = await collect(compactForced(ctx));
     expect(events).toEqual([{ type: 'skipped', reason: 'no-cut-plan' }]);
   });
+
+  test('manual pass respects the failure breaker and rapid-refill guard', async () => {
+    const breaker: CompactionGuard = { consecutiveFailures: 3, completedSteps: [] };
+    const breakerCtx = ctxOf({
+      agent: agentOf({ thresholdRatio: 0.8, preCompactNote: false }),
+      messages: [user(120), user(600), user(120)],
+    });
+    breakerCtx.guard = breaker;
+    breakerCtx.step = 10;
+    expect(await collect(compactForced(breakerCtx))).toEqual([
+      { type: 'skipped', reason: 'breaker-open' },
+    ]);
+    const refill: CompactionGuard = { consecutiveFailures: 0, completedSteps: [8, 9, 10] };
+    const refillCtx = ctxOf({
+      agent: agentOf({ thresholdRatio: 0.8, preCompactNote: false }),
+      messages: [user(120), user(600), user(120)],
+    });
+    refillCtx.guard = refill;
+    refillCtx.step = 11;
+    expect(await collect(compactForced(refillCtx))).toEqual([
+      { type: 'skipped', reason: 'rapid-refill' },
+    ]);
+  });
 });
 
 describe('forced overflow compaction and circuit breakers', () => {
@@ -463,7 +486,7 @@ describe('forced overflow compaction and circuit breakers', () => {
   test('three consecutive failures open the breaker for threshold and forced passes', async () => {
     const guard: CompactionGuard = { consecutiveFailures: 3, completedSteps: [] };
     const ctx = ctxOf({
-      agent: agentOf({ thresholdRatio: 0.8, preCompactNote: false }),
+      agent: agentOf({ thresholdRatio: 0.8, preCompactNote: true }),
       messages: [user(3000)],
     });
     ctx.guard = guard;

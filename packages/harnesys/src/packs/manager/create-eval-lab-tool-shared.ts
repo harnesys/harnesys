@@ -4,6 +4,7 @@ import type {
   EvalLabToolParticipantInput,
   EvalLabToolSuiteSource,
 } from '../../ports/eval-lab-tools.ts';
+import type { SideEffect } from '../../ports/tools.ts';
 import { EVAL_LAB_TOOL_DESCRIPTIONS } from './eval-lab-tool-descriptions.ts';
 
 const DESCRIPTION_BY_NAME = new Map<string, string>(
@@ -82,6 +83,19 @@ export function requireTwoFields(
     return { error: `${first} and ${second} are required for ${context}` };
   }
   return { first: left, second: right };
+}
+
+export function evalActionSideEffect(readActions: readonly string[]): {
+  sideEffect: 'write';
+  sideEffectFor: (input: unknown) => SideEffect;
+} {
+  return {
+    sideEffect: 'write',
+    sideEffectFor: (input) =>
+      hasAction(readActions, (input as { action?: unknown } | undefined)?.action)
+        ? 'read'
+        : 'write',
+  };
 }
 
 export function hasAction<T extends string>(actions: readonly T[], value: unknown): value is T {

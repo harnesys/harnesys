@@ -10,6 +10,7 @@ import type {
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   descriptionOf,
+  evalActionSideEffect,
   hasAction,
   invalidActionError,
   requireField,
@@ -24,6 +25,7 @@ export const EVAL_SUITE_ACTIONS = [
   'import',
   'export',
 ] as const;
+export const EVAL_SUITE_READ_ACTIONS = ['list', 'get', 'export'] as const;
 export type EvalSuiteAction = (typeof EVAL_SUITE_ACTIONS)[number];
 
 interface EvalSuiteToolInput {
@@ -177,6 +179,7 @@ export function createEvalLabSuiteTools(
   const scope = resolveScope;
   return [
     tool('eval_suite', {
+      ...evalActionSideEffect(EVAL_SUITE_READ_ACTIONS),
       group: 'manager',
       description: descriptionOf('eval_suite'),
       input: {

@@ -160,6 +160,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
   };
   return [
     tool('issue_create', {
+      sideEffect: 'write',
       group: 'issues',
       description: `Create an issue on a board (boardId from issue_board_list), or an issues batch. Assign with assigneeActorId; creating in a started column with an agent fires it (a person never starts a run; open blockers suppress firing and the result carries fireSuppressed). dependencies adds blockers at creation. sourcePath is an absolute source root from source_list (worktree paths rejected; omitted = org default source, warning names connected repos). clientKey is a per-board retry-safe key: a repeat returns the existing card with created:false and fires nothing. Single returns the issue; batch returns { created, duplicates, issues, failed, warning? } and applies top-level fields as entry defaults. compact=true returns { id, title, statusKey, created:false?, fireSuppressed?, warning? } summaries. Fields, dependencies, worktrees and validation: issue-ops references/issue-create.md.`,
       input: {
@@ -200,6 +201,7 @@ export function createIssueWorkspaceTools(deps: CreateIssueWorkspaceToolsParams)
         }),
     }),
     tool('issue_update', {
+      sideEffect: 'write',
       group: 'issues',
       description: `Edit an issue without changing its column: title, description, priority, type, labels, assignee, startDate, dueDate, parentIssueId, boardId, location (sourcePath/branch), worktreeOnStatus. parentIssueId re-parents under an existing issue, "clear" detaches to the top level; arbitrary depth is allowed and a self or descendant parent is rejected as a cycle. startDate is the planned start (ISO 8601 date-time with an offset or Z, e.g. 2026-03-03T14:30:00+03:00; a YYYY-MM-DD value means all-day from local midnight in the organization timezone) the roadmap draws the bar from; dueDate stays the deadline and drives escalation at that exact instant (a YYYY-MM-DD value ends at local 23:59:59.999 in the organization timezone). The location belongs to the issue: every agent it is handed to runs in the same place. sourcePath is the absolute source root from source_list; a worktree path is rejected. Reassigning in a work column fires the new agent unless a running or unhandled script gate blocks dispatch with blockedReason; as an explicit assignment it may bypass a settled failed script gate but never a running or unhandled script. One issueId or an updates batch; a batch reports { updated, failed }.`,
       input: {

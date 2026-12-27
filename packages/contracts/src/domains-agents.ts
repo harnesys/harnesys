@@ -3,6 +3,7 @@ export {
   AGENT_AVATAR_EMOJIS,
   AGENT_AVATAR_MODE_CONFIG_KEY,
   AGENT_AVATAR_MODES,
+  AGENT_FALLBACK_CONFIG_KEY,
   AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY,
   type AgentAvatarEmoji,
   AgentAvatarEmojiSchema,
@@ -63,6 +64,10 @@ export {
 export {
   type AgentContextSettings,
   AgentContextSettingsSchema,
+  type AgentFallback,
+  type AgentFallbackRef,
+  AgentFallbackRefSchema,
+  AgentFallbackSchema,
   type AgentGenerationSettings,
   AgentGenerationSettingsSchema,
   type AgentModelRateLimits,

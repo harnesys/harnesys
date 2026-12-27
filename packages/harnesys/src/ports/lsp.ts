@@ -28,6 +28,7 @@ export interface LspHover {
   };
 }
 export interface LspPositionRequest {
+  sourceId?: string;
   cwd: string;
   path: string;
   line: number;
@@ -36,6 +37,7 @@ export interface LspPositionRequest {
   text?: string;
 }
 export interface LspDiagnosticsRequest {
+  sourceId?: string;
   cwd: string;
   path: string;
   roots?: string[];
@@ -108,6 +110,7 @@ export interface LspCompletionRequest extends LspPositionRequest {
   triggerCharacter?: string;
 }
 export interface LspCompletionResolveRequest {
+  sourceId?: string;
   cwd: string;
   path: string;
   item: LspCompletionItem;

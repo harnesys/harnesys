@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { CreateFileRuleBodySchema, FileRulePublicSchema } from './file-access.ts';
+import { CreatePermissionRuleBodySchema, fileRulePatternIssue } from './permission-rules.ts';
 
 test('file rule schemas validate allow/deny over read/edit', () => {
   const parsed = CreateFileRuleBodySchema.parse({
@@ -12,6 +13,29 @@ test('file rule schemas validate allow/deny over read/edit', () => {
   expect(
     CreateFileRuleBodySchema.safeParse({ pathPattern: '*', action: 'write', effect: 'allow' })
       .success,
+  ).toBe(false);
+  expect(
+    CreateFileRuleBodySchema.safeParse({
+      pathPattern: 'relative/**',
+      action: 'read',
+      effect: 'allow',
+    }).success,
+  ).toBe(false);
+  const fileIssue = CreateFileRuleBodySchema.safeParse({
+    pathPattern: 'relative/**',
+    action: 'read',
+    effect: 'allow',
+  });
+  expect(fileIssue.success ? undefined : fileIssue.error.issues[0]?.message).toBe(
+    fileRulePatternIssue('relative/**'),
+  );
+  expect(
+    CreatePermissionRuleBodySchema.safeParse({
+      kind: 'fs-path',
+      pattern: 'relative/**',
+      action: 'read',
+      effect: 'allow',
+    }).success,
   ).toBe(false);
   expect(
     FileRulePublicSchema.safeParse({

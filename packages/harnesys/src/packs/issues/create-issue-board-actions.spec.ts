@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { defaultGateForTool } from '../../application/permissions.ts';
 import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
@@ -125,12 +126,16 @@ describe('board action tool', () => {
     ).toBe(false);
   });
 
-  test('does not add side effects or operation gates', () => {
+  test('declares destructive max side effect with per-action side effects', () => {
     const tool = boardTool();
-    expect(tool.sideEffect).toBeUndefined();
+    expect(tool.sideEffect).toBe('destructive');
     expect(tool.operations).toBeUndefined();
-    expect(tool.sideEffectFor).toBeUndefined();
+    expect(tool.sideEffectFor?.({ action: 'delete' })).toBe('destructive');
+    expect(tool.sideEffectFor?.({ action: 'create' })).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'update' })).toBe('write');
     expect(tool.operationsFor).toBeUndefined();
+    expect(defaultGateForTool(tool, { action: 'create' })).toBe('ask');
+    expect(defaultGateForTool(tool, { action: 'delete' })).toBe('ask');
   });
 
   test('action create forwards the template, fields, run cap and concurrency limit', async () => {

@@ -34,6 +34,7 @@ export function createScriptTools(deps: ScriptToolsDeps): ToolDefinition[] {
   return [
     tool('automation_script_test', {
       group: 'automations',
+      sideEffect: 'write',
       description:
         'Run a pre-script (and optional gate) in the instance workspace without firing the trigger: returns status, exit code, duration, cwd, gate verdict and output. Synchronous, so script.timeoutS is capped at 600 seconds; use a scripts-only job to run longer. Never creates a run or an audit row.',
       input: {

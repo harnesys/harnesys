@@ -3,6 +3,7 @@ import type { AddonManifest } from '../manifest/manifest.ts';
 export interface ToolSchemaDescriptor {
   inputSchema?: Record<string, unknown>;
   outputSchema?: Record<string, unknown>;
+  maxResultKb?: number;
 }
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -22,6 +23,7 @@ export function toolSchemaDescriptor(
       return {
         ...(isPlainObject(entry.inputSchema) ? { inputSchema: entry.inputSchema } : {}),
         ...(isPlainObject(entry.outputSchema) ? { outputSchema: entry.outputSchema } : {}),
+        ...(typeof entry.maxResultKb === 'number' ? { maxResultKb: entry.maxResultKb } : {}),
       };
     }
   }

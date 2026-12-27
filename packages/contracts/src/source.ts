@@ -241,6 +241,7 @@ export const RelocateSourceBodySchema = z.object({
   mode: z.enum(['move', 'adopt']),
   destinationPath: z.string().min(1),
   hostId: z.string().uuid(),
+  confirmAdopt: z.boolean().optional(),
 });
 export type RelocateSourceBody = z.infer<typeof RelocateSourceBodySchema>;
 

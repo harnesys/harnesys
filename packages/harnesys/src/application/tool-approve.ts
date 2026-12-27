@@ -2,7 +2,6 @@ import { isSandboxDeniedStateCall } from '../constants.ts';
 import { AskUserInterrupt, WaitInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import { pollObservationsOf } from '../domain/poll-guard.ts';
-import { toolActionOf, toolActionPermissionKey } from '../domain/tool-actions.ts';
 import { presentCallOutput, presentCallResult, serializeToolOutput } from './clip-tool-output.ts';
 import { unsupportedControlIntentText } from './graph-agent-controls.ts';
 import {
@@ -167,11 +166,8 @@ export async function runSingleToolCall(
   }
   const gateAllowedByRule = callGate?.decision === 'allow';
   const approvals: string[] = [];
-  const action = toolActionOf(def.input, call.args);
-  const actionKey = action === undefined ? undefined : toolActionPermissionKey(call.name, action);
-  const explicitActionPolicy =
-    actionKey !== undefined && ctx.permissions?.[actionKey] !== undefined;
   const policy = effectiveToolPolicyGate(def, call.args, ctx.permissions);
+  const explicitPolicy = ctx.permissions?.[policy.key] !== undefined;
   if (policy.gate === 'deny') {
     const content = `permission denied: ${policy.key}`;
     await emitHook(ctx.hooks, 'PermissionDenied', {
@@ -185,7 +181,7 @@ export async function runSingleToolCall(
       message: message(content),
     };
   }
-  if (policy.gate === 'ask' && !(gateAllowedByRule && !explicitActionPolicy)) {
+  if (policy.gate === 'ask' && !(gateAllowedByRule && !explicitPolicy)) {
     const outcome = await applyPermissionGate({
       call,
       ctx,

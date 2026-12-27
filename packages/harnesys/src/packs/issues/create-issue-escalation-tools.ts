@@ -2,7 +2,7 @@ import type { EscalationEventKind } from '@harnesys/contracts';
 import { EscalationEventKindSchema } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { IssueTrackerPort } from '../../ports/issue-tracker.ts';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { toIssueToolEscalationPreview } from './issue-tool-rows.ts';
 import { runGuard } from './run-guard.ts';
 
@@ -68,11 +68,17 @@ function parseIssueEscalateInput(raw: unknown): ParsedIssueEscalate {
   };
 }
 
+function issueEscalateSideEffect(input: unknown): SideEffect {
+  return (input as IssueEscalateToolInput | undefined)?.confirm === true ? 'write' : 'read';
+}
+
 export function createIssueEscalationTools(
   deps: CreateIssueEscalationToolsParams,
 ): ToolDefinition[] {
   return [
     tool('issue_escalate', {
+      sideEffect: 'write',
+      sideEffectFor: issueEscalateSideEffect,
       group: 'issues',
       description:
         "Preview the escalation policy and next step for an issue; nothing fires by default. The preview names the event, policy, anchor, step, resolved targets, an actionable reason when no step is pending (reassign with issue_assign or wait for new activity), and an advance option when an earlier pending step has no reachable target. To fire the first pending step pass fire=true with confirm=true (confirm=true alone also fires); fire without confirm is refused. Fire uses the scheduled escalation sweep's claim path, so a step fires once per anchor; if the sweep already claimed the planned step, or a step that advance would skip, the call returns a retryable conflict ESCALATION_STEP_IN_FLIGHT with retry/reassign options and nothing fires. A no-pending-step result carries { reason, options } and never reports a fired event; a fired result carries event and skipped.",

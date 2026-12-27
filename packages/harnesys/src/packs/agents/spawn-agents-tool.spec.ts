@@ -301,6 +301,31 @@ describe('agents_spawn_legacy tool', () => {
     );
   });
 
+  test('spawn budget schema accepts only maxSteps and rejects policy', async () => {
+    const tool = legacySpawnAgentTool(deps);
+    const schema = tool.input as {
+      properties: {
+        calls: {
+          items: {
+            properties: {
+              budget: { properties: Record<string, unknown>; additionalProperties?: boolean };
+            };
+          };
+        };
+      };
+    };
+    const budget = schema.properties.calls.items.properties.budget;
+    expect(Object.keys(budget.properties)).toEqual(['maxSteps']);
+    expect(budget.additionalProperties).toBe(false);
+    const out = await tool.execute(
+      { calls: [{ ...call('child'), budget: { maxSteps: 10, policy: 'error' } }] },
+      ctx,
+    );
+    expect(out).toEqual({
+      error: 'calls[0].budget.policy is not allowed for spawns: cap children by maxSteps only',
+    });
+  });
+
   test('the spawn schema has no background flag and the description has no agents_wait', () => {
     const tool = legacySpawnAgentTool(deps);
     const schema = tool.input as {

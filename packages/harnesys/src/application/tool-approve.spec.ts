@@ -9,6 +9,7 @@ import type { ToolCallContext } from './tool-call.ts';
 const TOOL: ToolDefinition = {
   name: 'echo',
   description: 'echo back',
+  sideEffect: 'read',
   input: { type: 'object', properties: {} },
   execute: () => 'done',
 };
@@ -98,6 +99,7 @@ describe('tool failure details', () => {
     const failing: ToolDefinition = {
       name: 'failing',
       description: 'throws a domain error',
+      sideEffect: 'read',
       input: { type: 'object', properties: {} },
       execute: () => {
         throw Object.assign(new Error('invalid widget doc: widget doc invariants'), {
@@ -292,6 +294,53 @@ describe('per-action permission policies', () => {
     );
     expect(done.result.result).toBe('ok');
     expect(executedActions).toEqual(['write']);
+  });
+
+  test('an allowing call gate skips only the derived default ask, never an explicit policy', async () => {
+    executedActions = [];
+    const gatedTool: ToolDefinition = {
+      ...actionTool,
+      operations: ['process'],
+      gate: () => ({ decision: 'allow' as const }),
+    };
+    const gatedCtx = (permissions: Record<string, 'allow' | 'ask' | 'deny'>) =>
+      actionCtx(permissions, { toolRegistry: new Map([['probe', gatedTool]]) });
+
+    const derivedAllowed = await runSingleToolCall(
+      { id: 'call-gate-derived', name: 'probe', args: { action: 'write' } },
+      gatedCtx({}),
+      0,
+    );
+    expect(derivedAllowed.result.result).toBe('ok');
+    expect(executedActions).toEqual(['write']);
+
+    const explicitToolAsk = await runSingleToolCall(
+      { id: 'call-gate-tool-ask', name: 'probe', args: { action: 'write' } },
+      gatedCtx({ 'tool:probe': 'ask' }),
+      0,
+    ).then(
+      () => undefined,
+      (err: AskUserInterrupt) => err,
+    );
+    expect(explicitToolAsk?.prompt).toBe('allow tool:probe?');
+
+    const explicitActionAsk = await runSingleToolCall(
+      { id: 'call-gate-action-ask', name: 'probe', args: { action: 'write' } },
+      gatedCtx({ 'tool:probe': 'allow', 'tool:probe:write': 'ask' }),
+      0,
+    ).then(
+      () => undefined,
+      (err: AskUserInterrupt) => err,
+    );
+    expect(explicitActionAsk?.prompt).toBe('allow tool:probe:write?');
+
+    const explicitDeny = await runSingleToolCall(
+      { id: 'call-gate-tool-deny', name: 'probe', args: { action: 'write' } },
+      gatedCtx({ 'tool:probe': 'deny' }),
+      0,
+    );
+    expect(explicitDeny.result.isError).toBe(true);
+    expect(String(explicitDeny.result.result)).toBe('permission denied: tool:probe');
   });
 });
 

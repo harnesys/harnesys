@@ -15,11 +15,18 @@ export interface PinUpsertInput {
   text: string;
   source: PinSource;
 }
+export interface PinProjectionOptions {
+  maxItems?: number;
+}
 export interface PinPort {
   list(scope: MemoryScopeId): Promise<PinRecord[]>;
   upsert(scope: MemoryScopeId, input: PinUpsertInput): Promise<PinRecord>;
   remove(scope: MemoryScopeId, key: string): Promise<boolean>;
-  projectForWindow(scope: MemoryScopeId, budgetTokens: number): Promise<string>;
+  projectForWindow(
+    scope: MemoryScopeId,
+    budgetTokens: number,
+    options?: PinProjectionOptions,
+  ): Promise<string>;
 }
 export type SemanticScope = 'session' | 'long';
 export type MemoryRecordSource = 'agent' | 'human' | 'compaction';

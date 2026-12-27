@@ -234,6 +234,8 @@ export interface ToolDefinition {
   sideEffect?: SideEffect;
   /** Per-call side-effect override for action-merged tools; static `sideEffect` is the maximum. */
   sideEffectFor?: (input: unknown) => SideEffect;
+  /** Declared retry safety metadata; the harness does not retry failed tool calls on its own. */
+  idempotent?: boolean;
   interactive?: boolean;
   exposure?: ToolExposure;
   source?: string;
@@ -286,6 +288,7 @@ export function tool(
     execute: ToolExecute;
     sideEffect?: SideEffect;
     sideEffectFor?: (input: unknown) => SideEffect;
+    idempotent?: boolean;
     interactive?: boolean;
     exposure?: ToolExposure;
     revealsTools?: boolean;
@@ -310,6 +313,7 @@ export function tool(
     execute: spec.execute,
     sideEffect: spec.sideEffect,
     ...(spec.sideEffectFor === undefined ? {} : { sideEffectFor: spec.sideEffectFor }),
+    ...(spec.idempotent === undefined ? {} : { idempotent: spec.idempotent }),
     interactive: spec.interactive,
     exposure: spec.exposure,
     revealsTools: spec.revealsTools,

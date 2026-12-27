@@ -63,6 +63,7 @@ const BoardWatchdogToolInputSchema = BoardWatchdogSetBodySchema.extend({
 export function createBoardWatchdogTools(deps: CreateBoardWatchdogToolsParams): ToolDefinition[] {
   return [
     tool('board_watchdog_set', {
+      sideEffect: 'write',
       group: 'issues',
       description:
         'Create or update the board watchdog: a board-scope issue.status_aged escalation policy for one board you manage. statuses is the watched column set (1-N, no overlap with other watchdogs in the same scope); each step fires afterMinutes after the card entered its current status, with a notify / assign / set_status action (assign fires the agent in a started column). Omit policyId to create; pass policyId to edit an existing watchdog of the same board. Overlapping status sets are refused with the conflicting policy id. Unit-level and org-level escalation policies stay org-admin surface and cannot be created here.',

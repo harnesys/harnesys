@@ -69,6 +69,7 @@ export function createEvalLabRunnerTools(
   const scope = resolveScope;
   return [
     tool('eval_runner', {
+      sideEffect: 'read',
       group: 'manager',
       description: descriptionOf('eval_runner'),
       input: {

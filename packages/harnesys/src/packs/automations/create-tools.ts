@@ -128,6 +128,7 @@ export function createAutomationCreateTools(deps: AutomationToolsDeps): ToolDefi
   return [
     tool('automation_create', {
       group: 'automations',
+      sideEffect: 'write',
       description:
         'Create a trigger instance, or a batch with items: [...] (1-20 create inputs, each with the same fields as the single form). Single form takes the create fields at top level (label and targetKind required); batch items are created independently: a rejected item returns ok:false and does not roll back the others. Do not mix items with top-level create fields. ' +
         'Pick targetKind first: "current" = this chat and you, "new" = a dedicated chat thread created for agentId (titled with the label), "existing" = a known threadId whose members include agentId, "script" = scripts only, "notify" = channel+recipient with no agent run, "workflow" = start a workflow run with workflowId, optional workflowVersion and args (no agent or thread). ' +

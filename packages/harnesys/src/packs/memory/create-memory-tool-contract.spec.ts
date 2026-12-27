@@ -174,6 +174,35 @@ describe('merged memory tool contract', () => {
 });
 
 describe('pin tool actions', () => {
+  test('pin action set enforces maxItems for new keys but allows updating existing ones', async () => {
+    const port = new StubPinPort();
+    const set = pick(
+      createPinTools({ port, resolveScope: () => SCOPE, maxItems: 1 }),
+      'pin',
+    ).execute;
+    await set({ action: 'set', key: 'one', text: 'first' }, CTX);
+    await expect(set({ action: 'set', key: 'two', text: 'second' }, CTX)).rejects.toThrow(
+      /pin limit reached: at most 1 pins/,
+    );
+    await expect(set({ action: 'set', key: 'one', text: 'updated' }, CTX)).resolves.toMatchObject({
+      key: 'one',
+      text: 'updated',
+    });
+    const batch = (await set(
+      {
+        action: 'set',
+        pins: [
+          { key: 'one', text: 'again' },
+          { key: 'two', text: 'new' },
+        ],
+      },
+      CTX,
+    )) as { records: Array<{ key: string }>; failed: Array<{ key: string; error: string }> };
+    expect(batch.records.map((record) => record.key)).toEqual(['one']);
+    expect(batch.failed[0]?.key).toBe('two');
+    expect(batch.failed[0]?.error).toMatch(/pin limit reached/);
+  });
+
   test('pin action set upserts a pins batch and reports failures', async () => {
     const port = new StubPinPort();
     const set = pick(createPinTools({ port, resolveScope: () => SCOPE }), 'pin');

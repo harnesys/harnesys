@@ -47,6 +47,7 @@ function flowSummary(board: IssueBoardRecord): BoardFlowSummary {
 export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefinition[] {
   return [
     tool('board_rule_save', {
+      sideEffect: 'write',
       group: 'issues',
       description:
         'Create or update a board automation rule (trigger → ANDed conditions → actions; guards, scripts, workflows). Omit ruleId to append (trigger and actions required); with ruleId omitted fields keep values. Field contract, verdict filters, run_script/script_settled/run_workflow/workflow_settled semantics, preview fields and warning fixes: issue-ops skill references/board-rule-save.md. preview=true with issueId evaluates the payload with the real fire engine and writes nothing. A save returns { board, flow }, where ' +
@@ -206,6 +207,7 @@ export function createIssueRuleTools(deps: CreateIssueRuleToolsParams): ToolDefi
         }),
     }),
     tool('board_rule_delete', {
+      sideEffect: 'destructive',
       group: 'issues',
       description:
         'Delete a board automation rule. This is irreversible: pass confirm=true. The response is { deleted: true, board, flow }, where ' +

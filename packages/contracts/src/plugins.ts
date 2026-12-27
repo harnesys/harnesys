@@ -66,6 +66,7 @@ export type PluginMutationResponse = z.infer<typeof PluginMutationResponseSchema
 export const InstallPluginBodySchema = z
   .object({
     source: z.string().trim().min(1).optional(),
+    subdirectory: z.string().trim().min(1).optional(),
     path: z.string().trim().min(1).optional(),
     ref: z.string().trim().min(1).optional(),
     pluginName: z.string().trim().min(1).optional(),
@@ -76,6 +77,18 @@ export const InstallPluginBodySchema = z
       ctx.addIssue({
         code: 'custom',
         message: 'registryId requires pluginName',
+      });
+    }
+    if (value.path && value.source) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Provide either path (local directory) or source, not both',
+      });
+    }
+    if (value.subdirectory && !value.source) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'subdirectory requires source (a git repository)',
       });
     }
     if (!value.registryId && !value.path && !value.source) {

@@ -8,6 +8,7 @@ import type {
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   descriptionOf,
+  evalActionSideEffect,
   hasAction,
   invalidActionError,
   requireField,
@@ -15,6 +16,7 @@ import {
 import { runToolGuard } from './manager-tool-guard.ts';
 
 export const EVAL_PRESET_ACTIONS = ['list', 'get', 'fork'] as const;
+export const EVAL_PRESET_READ_ACTIONS = ['list', 'get'] as const;
 export type EvalPresetAction = (typeof EVAL_PRESET_ACTIONS)[number];
 
 interface EvalPresetToolInput {
@@ -103,6 +105,7 @@ export function createEvalLabPresetTools(
   const scope = resolveScope;
   return [
     tool('eval_preset', {
+      ...evalActionSideEffect(EVAL_PRESET_READ_ACTIONS),
       group: 'manager',
       description: descriptionOf('eval_preset'),
       input: {

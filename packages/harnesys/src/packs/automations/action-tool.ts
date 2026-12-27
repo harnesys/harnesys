@@ -17,6 +17,7 @@ interface ActionInput {
 export function createAutomationActionTool(deps: AutomationActionToolDeps): ToolDefinition {
   return tool('automation_action', {
     group: 'automations',
+    sideEffect: 'write',
     description:
       'Invoke an add-on operation declared by the trigger kind: status, test, deliveries, rotate_secret, rotate_url, validate and any other action the kind publishes. Discover actions with automation_kind_list or automation_get; each action may declare an input schema, validated by the host before the call. Use this instead of add-on-specific trigger tools.',
     input: {

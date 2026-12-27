@@ -8,6 +8,7 @@ import type {
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   descriptionOf,
+  evalActionSideEffect,
   hasAction,
   invalidActionError,
   requireField,
@@ -16,6 +17,7 @@ import {
 import { runToolGuard } from './manager-tool-guard.ts';
 
 export const EVAL_TRIAL_ACTIONS = ['retry', 'trace', 'grade', 'set_verdict'] as const;
+export const EVAL_TRIAL_READ_ACTIONS = ['trace'] as const;
 export type EvalTrialAction = (typeof EVAL_TRIAL_ACTIONS)[number];
 
 interface EvalTrialToolInput {
@@ -161,6 +163,7 @@ export function createEvalLabReportTools(
   const scope = resolveScope;
   return [
     tool('eval_trial', {
+      ...evalActionSideEffect(EVAL_TRIAL_READ_ACTIONS),
       group: 'manager',
       description: descriptionOf('eval_trial'),
       input: {

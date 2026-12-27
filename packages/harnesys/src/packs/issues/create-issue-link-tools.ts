@@ -73,6 +73,7 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
     });
   return [
     tool('issue_dependency', {
+      sideEffect: 'write',
       group: 'issues',
       description: `Add or remove (action) a dependency of this issue on another (type, default blocks). Open blocks dependencies suppress agent firing when the issue enters a started column (the move itself is allowed). One issueId/dependsOnIssueId or a links batch ({ linked, failed }).`,
       input: {
@@ -126,6 +127,7 @@ export function createIssueLinkTools(deps: CreateIssueLinkToolsParams): ToolDefi
         }),
     }),
     tool('issue_attachment_add', {
+      sideEffect: 'write',
       group: 'issues',
       description: `Attach a file to an issue. With sourceRoot (the absolute source root from source_list) and a filePath relative to it, the attachment is a live pointer into that source. Omit sourceRoot to snapshot a filePath relative to the current run root — the thread directory your file tools write to — so the copy outlives the run. issue_get lists each attachment with its source name, source root and relative path. One issueId/filePath or an attachments batch ({ attached, failed }).`,
       input: {

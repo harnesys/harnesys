@@ -27,6 +27,12 @@ async function waitForFile(file: string, predicate: (text: string) => boolean): 
 }
 
 describe('self-sufficient shell job control', () => {
+  test('uses the shared default shell timeout when the call omits timeout_ms', () => {
+    const definition = shell({});
+    expect(definition.description).toContain('default 120000 ms');
+    expect(definition.sideEffect).toBe('write');
+  });
+
   test('blocking output separates stdout and stderr and saves the full plain-text file', async () => {
     const registry = createProcessJobRegistry();
     const definition = shell({}, { jobs: registry, resolveOrgId: () => 'org-1' });

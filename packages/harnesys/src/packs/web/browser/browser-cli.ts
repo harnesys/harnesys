@@ -1,6 +1,5 @@
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { managedAgentBrowserBin } from './agent-browser-tool.ts';
+import { browserToolsRoot, managedAgentBrowserBin } from './agent-browser-tool.ts';
+import { browserHome } from './browser-home.ts';
 import { acquireEngineSidecar, releaseEngineSidecar } from './engine-sidecar.ts';
 
 export const CLI_TIMEOUT_MS = 60_000;
@@ -11,7 +10,7 @@ export function cliSessionName(scopeKey: string): string {
 }
 
 function resolveAgentBrowser(): string | null {
-  const toolsRoot = join(homedir(), '.harnesys', 'tools');
+  const toolsRoot = browserToolsRoot(browserHome());
   return managedAgentBrowserBin(toolsRoot) ?? Bun.which('agent-browser');
 }
 

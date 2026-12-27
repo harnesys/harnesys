@@ -62,6 +62,7 @@ export function mapTool(): ToolDefinition {
   return tool(MAP_TOOL, {
     description: MAP_TOOL_DESCRIPTION,
     group: 'control',
+    sideEffect: 'read',
     interactive: true,
     input: {
       type: 'object',
@@ -247,6 +248,7 @@ export function wait(options: WaitToolOptions = {}): ToolDefinition {
   return tool(WAIT_TOOL, {
     description: WAIT_TOOL_DESCRIPTION,
     group: 'control',
+    sideEffect: 'read',
     interactive: true,
     input: {
       type: 'object',

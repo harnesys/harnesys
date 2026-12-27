@@ -127,7 +127,7 @@ export type EvalScorecardPayload = z.infer<typeof EvalScorecardPayloadSchema>;
 export const PublishEvalScorecardBodySchema = z
   .object({
     participantId: z.string().uuid().optional(),
-    variantId: EvalVariantIdSchema.optional(),
+    variantId: EvalVariantIdSchema,
     label: z.string().trim().min(1).max(120).optional(),
   })
   .strict();

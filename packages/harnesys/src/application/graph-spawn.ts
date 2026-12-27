@@ -205,6 +205,14 @@ export function parseSpawnBudget(raw: unknown): {
       };
     }
   }
+  for (const key of Object.keys(rec)) {
+    if (key === 'maxSteps') {
+      continue;
+    }
+    return {
+      error: `budget.${key} is not allowed for spawns: cap children by maxSteps only`,
+    };
+  }
   const maxSteps = rec.maxSteps;
   if (maxSteps === undefined) {
     return { error: 'budget.maxSteps is required: cap children by maxSteps only' };

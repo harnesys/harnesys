@@ -86,6 +86,7 @@ export interface IssueBoardRecord {
   updatedAt: string;
   statuses: BoardStatus[];
   rules: IssueBoardRules;
+  maxRunsPerStatus?: number;
   maxConcurrentRuns?: number | null;
 }
 

@@ -13,10 +13,14 @@ test('profile schema defaults isolation to host', () => {
   expect(parsed.dockerImage).toBeNull();
 });
 
-test('container isolation requires dockerImage', () => {
-  expect(UpdateExecutionProfileBodySchema.safeParse({ isolation: 'container' }).success).toBe(
-    false,
+test('container isolation accepts omitted or null dockerImage for the built-in default', () => {
+  expect(UpdateExecutionProfileBodySchema.parse({ isolation: 'container' }).dockerImage).toBe(
+    undefined,
   );
+  expect(
+    UpdateExecutionProfileBodySchema.parse({ isolation: 'container', dockerImage: null })
+      .dockerImage,
+  ).toBeNull();
   expect(
     UpdateExecutionProfileBodySchema.safeParse({
       isolation: 'container',

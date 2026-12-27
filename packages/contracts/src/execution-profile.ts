@@ -45,15 +45,11 @@ export const CreateExecutionProfileBodySchema = z.object({
 });
 export type CreateExecutionProfileBody = z.infer<typeof CreateExecutionProfileBodySchema>;
 
-export const UpdateExecutionProfileBodySchema = z
-  .object({
-    name: z.string().trim().min(1).optional(),
-    isolation: ExecutionProfileIsolationSchema.optional(),
-    dockerImage: z.string().min(1).nullable().optional(),
-  })
-  .refine((body) => body.isolation !== 'container' || (body.dockerImage ?? null) !== null, {
-    message: 'dockerImage is required when isolation is container',
-  });
+export const UpdateExecutionProfileBodySchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  isolation: ExecutionProfileIsolationSchema.optional(),
+  dockerImage: z.string().min(1).nullable().optional(),
+});
 export type UpdateExecutionProfileBody = z.infer<typeof UpdateExecutionProfileBodySchema>;
 
 export const SetExecutionProfileNodesBodySchema = z.object({

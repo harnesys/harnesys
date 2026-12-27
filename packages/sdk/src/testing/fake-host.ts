@@ -246,8 +246,8 @@ export function createFakeHost(options: FakeHostOptions): FakeHost {
   }
 
   // Mirrors the real host: tool input is validated against the descriptor's
-  // `inputSchema` before the call and the output against `outputSchema` after
-  // it (see docs/external-addons/contributions.md, tool-pack).
+  // `inputSchema` before the call, then the output against `outputSchema` and
+  // the serialized result cap `maxResultKb` (default 256) after it.
   async function deliverToolCall(
     params: Record<string, unknown>,
     signal: AbortSignal,
@@ -255,26 +255,47 @@ export function createFakeHost(options: FakeHostOptions): FakeHost {
     const tool = typeof params.tool === 'string' ? params.tool : '';
     const descriptor = toolDescriptor(tool);
     const input = isPlainObject(params.input) ? params.input : {};
-    const inputIssues = descriptor?.inputSchema
-      ? schemaValueIssues(input, descriptor.inputSchema)
-      : [];
-    if (inputIssues.length > 0) {
-      throw new AddonError('invalid_params', {
-        detail: `tools.call ${tool}: ${describeIssue(inputIssues)}`,
-      });
-    }
+    assertToolInput(tool, descriptor, input);
     const result = (await runtime.handleRequest('tools.call', params, signal)) as {
       output: unknown;
     };
-    const outputIssues = descriptor?.outputSchema
-      ? schemaValueIssues(result.output ?? {}, descriptor.outputSchema)
-      : [];
-    if (outputIssues.length > 0) {
-      throw new AddonError('invalid_response', {
-        detail: `tools.call ${tool}: ${describeIssue(outputIssues)}`,
+    assertToolResult(tool, descriptor, result.output);
+    return result;
+  }
+
+  function assertToolInput(
+    tool: string,
+    descriptor: ToolSchemaDescriptor | null,
+    input: Record<string, unknown>,
+  ): void {
+    const issues = descriptor?.inputSchema ? schemaValueIssues(input, descriptor.inputSchema) : [];
+    if (issues.length > 0) {
+      throw new AddonError('invalid_params', {
+        detail: `tools.call ${tool}: ${describeIssue(issues)}`,
       });
     }
-    return result;
+  }
+
+  function assertToolResult(
+    tool: string,
+    descriptor: ToolSchemaDescriptor | null,
+    output: unknown,
+  ): void {
+    const issues = descriptor?.outputSchema
+      ? schemaValueIssues(output ?? {}, descriptor.outputSchema)
+      : [];
+    if (issues.length > 0) {
+      throw new AddonError('invalid_response', {
+        detail: `tools.call ${tool}: ${describeIssue(issues)}`,
+      });
+    }
+    const maxResultKb = descriptor?.maxResultKb ?? 256;
+    const resultBytes = new TextEncoder().encode(JSON.stringify(output) ?? '').length;
+    if (resultBytes > maxResultKb * 1024) {
+      throw new AddonError('invalid_response', {
+        detail: `tools.call ${tool}: result exceeds ${maxResultKb} KiB`,
+      });
+    }
   }
 
   function toolDescriptor(tool: string): ToolSchemaDescriptor | null {

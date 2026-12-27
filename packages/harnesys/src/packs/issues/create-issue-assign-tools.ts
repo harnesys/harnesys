@@ -19,6 +19,7 @@ interface IssueAssignToolInput {
 export function createIssueAssignTools(deps: CreateIssueAssignToolsParams): ToolDefinition[] {
   return [
     tool('issue_assign', {
+      sideEffect: 'write',
       group: 'issues',
       description:
         'Assign an issue to a person, an agent, or a unit lead. target: {kind:"actor", actorId} from org_directory (people and agents share actors), {kind:"department-lead", departmentId} for the unit lead, or {kind:"assignee-department-lead"} for the current assignee\'s unit lead. The result carries assignee {id, kind, displayName} and dispatch state: a person has dispatch.kind="human" and never starts a run; an agent in a started column starts a run. As an explicit action it lifts the per-status run cap once; a settled failed script gate can be bypassed explicitly, while a running/unhandled gate blocks dispatch with blockedReason. Reassigning over an active run fails unless stopActiveRun=true, which stops the run first. A departed or inactive target fails with an actionable error.',

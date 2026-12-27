@@ -9,6 +9,7 @@ import type {
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
 import {
   descriptionOf,
+  evalActionSideEffect,
   experimentRequestOf,
   hasAction,
   invalidActionError,
@@ -29,6 +30,7 @@ export const EVAL_EXPERIMENT_ACTIONS = [
   'list',
   'wait',
 ] as const;
+export const EVAL_EXPERIMENT_READ_ACTIONS = ['get', 'list', 'wait'] as const;
 export type EvalExperimentAction = (typeof EVAL_EXPERIMENT_ACTIONS)[number];
 
 interface EvalExperimentToolInput {
@@ -179,6 +181,7 @@ export function createEvalLabExperimentRunTools(
   const scope = resolveScope;
   return [
     tool('eval_experiment', {
+      ...evalActionSideEffect(EVAL_EXPERIMENT_READ_ACTIONS),
       group: 'manager',
       description: descriptionOf('eval_experiment'),
       input: {

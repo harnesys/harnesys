@@ -10,6 +10,7 @@ import {
   descriptionOf,
   EVAL_TARGET_KINDS,
   EVAL_TARGET_SCHEMA,
+  evalActionSideEffect,
   hasAction,
   invalidActionError,
   invalidTargetKindError,
@@ -19,6 +20,7 @@ import {
 import { runToolGuard } from './manager-tool-guard.ts';
 
 export const EVAL_PARTICIPANT_ACTIONS = ['add', 'update', 'remove'] as const;
+export const EVAL_PARTICIPANT_READ_ACTIONS = [] as const;
 export type EvalParticipantAction = (typeof EVAL_PARTICIPANT_ACTIONS)[number];
 
 interface EvalParticipantToolInput {
@@ -151,6 +153,7 @@ export function createEvalLabExperimentSetupTools(
   const scope = resolveScope;
   return [
     tool('eval_participant', {
+      ...evalActionSideEffect(EVAL_PARTICIPANT_READ_ACTIONS),
       group: 'manager',
       description: descriptionOf('eval_participant'),
       input: {

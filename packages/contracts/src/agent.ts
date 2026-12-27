@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ActorRefSchema } from './actor.ts';
 import { AgentHooksSchema } from './agent-hooks.ts';
+import { AgentFallbackSchema } from './agent-model.ts';
 import { CompactionConfigSchema } from './compaction.ts';
 import { isForbiddenEvalLabConfigKey } from './eval-lab-base.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from './execution-profile.ts';
@@ -10,6 +11,8 @@ import { WorkspaceRefSchema } from './workspace-ref.ts';
 
 const COMPACTION_CONFIG_KEYS = ['compaction', 'compactionJson'] as const;
 const OBSERVABILITY_CONFIG_KEYS = ['observability', 'observabilityJson'] as const;
+const FALLBACK_CONFIG_KEYS = ['fallback', 'fallbackJson'] as const;
+export const AGENT_FALLBACK_CONFIG_KEY = 'fallbackJson';
 const RAW_REQUEST_MODES = ['meta', 'full', 'off'] as const;
 
 export const AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY = 'maxConcurrentRuns';
@@ -175,6 +178,27 @@ function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementC
       path: [AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY],
       message: 'maxConcurrentRuns must be a positive integer or null',
     });
+  }
+  validateFallbackConfig(config, ctx);
+}
+
+function validateFallbackConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  for (const key of FALLBACK_CONFIG_KEYS) {
+    const raw = config[key];
+    if (raw === undefined || raw === null) {
+      continue;
+    }
+    const result = AgentFallbackSchema.safeParse(raw);
+    if (result.success) {
+      continue;
+    }
+    for (const issue of result.error.issues) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key, ...issue.path],
+        message: issue.message,
+      });
+    }
   }
 }
 

@@ -93,6 +93,7 @@ function retryAfterMsOf(error: unknown): number | undefined {
 }
 export interface RetryPlan {
   schedule: number[];
+  maxRetries: number;
   waitMs: number;
   replay: boolean;
 }
@@ -103,7 +104,10 @@ function jittered(ms: number): number {
 export interface RetryPlanOptions {
   /** A clean replay was already used in this call. */
   alreadyReplayed?: boolean;
-  /** Cap of retry attempts (default: the full schedule). */
+  /**
+   * Total attempts including the initial request (default: the initial request
+   * plus the full retry schedule). `1` disables retries.
+   */
   attemptLimit?: number;
 }
 export function retryPlan(
@@ -118,13 +122,13 @@ export function retryPlan(
     return undefined;
   }
   const schedule = rateLimited ? RATE_LIMIT_RETRY_DELAYS_MS : SERVER_ERROR_RETRY_DELAYS_MS;
-  const cap =
+  const maxRetries =
     typeof options.attemptLimit === 'number' &&
     Number.isFinite(options.attemptLimit) &&
     options.attemptLimit >= 1
-      ? Math.min(Math.floor(options.attemptLimit), schedule.length)
+      ? Math.min(Math.floor(options.attemptLimit) - 1, schedule.length)
       : schedule.length;
-  if (signal?.aborted || attempt >= cap) {
+  if (signal?.aborted || attempt >= maxRetries) {
     return undefined;
   }
   if (emitted && options.alreadyReplayed) {
@@ -140,10 +144,10 @@ export function retryPlan(
   const waitMs = rateLimited
     ? Math.max(cappedAdvice ?? 0, fallbackMs)
     : (cappedAdvice ?? fallbackMs);
-  return { schedule, waitMs, replay };
+  return { schedule, maxRetries, waitMs, replay };
 }
 export function retryChunk(error: unknown, attempt: number, plan: RetryPlan): StreamChunk {
-  const maxRetries = plan.schedule.length;
+  const maxRetries = plan.maxRetries;
   return {
     type: 'retry',
     attempt: attempt + 1,

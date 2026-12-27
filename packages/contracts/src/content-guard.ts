@@ -77,7 +77,6 @@ export const GuardVerdictLabelSchema = z.enum([
 export type GuardVerdictLabel = z.infer<typeof GuardVerdictLabelSchema>;
 
 export const GuardSkipReasonSchema = z.enum([
-  'off',
   'seam_off',
   'no_model',
   'budget',

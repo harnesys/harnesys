@@ -5,7 +5,7 @@ import type {
   IssueBoardUpdateInput,
   IssueTrackerPort,
 } from '../../ports/issue-tracker.ts';
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runGuard } from './run-guard.ts';
 
 export interface CreateBoardToolsParams {
@@ -193,9 +193,15 @@ async function runBoardTool(deps: CreateBoardToolsParams, raw: unknown): Promise
   return await executeBoardDelete(deps, scope, boardId, input);
 }
 
+function boardSideEffect(action: unknown): SideEffect {
+  return action === 'delete' ? 'destructive' : 'write';
+}
+
 export function createBoardTools(deps: CreateBoardToolsParams): ToolDefinition[] {
   return [
     tool('board', {
+      sideEffect: 'destructive',
+      sideEffectFor: (input) => boardSideEffect((input as BoardToolInput | undefined)?.action),
       group: 'issues',
       description:
         'Create and manage an issue board by action. action "create": create a board from a template (dev | simple | crm | blank) with name, optional description/color/icon, board-default run cap (maxRunsPerStatus) and board concurrency limit (maxConcurrentRuns). action "update": edit board fields (name/description/color/icon, board-default run cap maxRunsPerStatus and board concurrency limit maxConcurrentRuns); columns go through board_status (action add/update/remove/reorder), the owning unit through action "unit_set", and rules through board_rule_save / board_rule_delete. action "unit_set": set or clear the owning unit (departmentId) — issue escalation starts at that unit and walks its ancestors; without one it falls back to the assignee primary unit; resolve departmentId via org_directory (unit id, not name); issue_board_list shows the current departmentId; existing columns, rules and issues are not rewritten. action "archive": hide a board from the active board list without deleting it — archived=true (default) archives, archived=false restores; its issues, columns and rules are unchanged and stay readable through issue_board_list (which lists archived boards too) and the issue tools. action "delete": delete a board together with all its issues — irreversible, pass confirm=true; use it only when the board and its issues are truly unwanted. create/update/unit_set/archive return the board; delete returns { deleted: true }.',

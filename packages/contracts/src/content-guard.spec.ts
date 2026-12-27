@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_GUARD_POLICY, parseGuardPolicy } from './content-guard.ts';
+import { DEFAULT_GUARD_POLICY, GuardSkipReasonSchema, parseGuardPolicy } from './content-guard.ts';
 
 describe('parseGuardPolicy', () => {
   test('returns the disabled default for empty or broken values', () => {
@@ -19,5 +19,17 @@ describe('parseGuardPolicy', () => {
   test('rejects unknown fields instead of silently accepting them', () => {
     expect(parseGuardPolicy({ enabled: true, onHit: 'block' })).toEqual(DEFAULT_GUARD_POLICY);
     expect(parseGuardPolicy({ enabled: true, mode: 'auto' })).toEqual(DEFAULT_GUARD_POLICY);
+  });
+});
+
+describe('GuardSkipReasonSchema', () => {
+  test('only accepts reasons the guard can actually record or report', () => {
+    expect(GuardSkipReasonSchema.options).toEqual([
+      'seam_off',
+      'no_model',
+      'budget',
+      'timeout',
+      'invalid',
+    ]);
   });
 });

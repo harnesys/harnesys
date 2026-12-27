@@ -1,4 +1,4 @@
-import { type ToolDefinition, tool } from '../../ports/tools.ts';
+import { type SideEffect, type ToolDefinition, tool } from '../../ports/tools.ts';
 import { runGuard } from '../issues/run-guard.ts';
 import type { AutomationToolsDeps } from './schemas.ts';
 import { withWorkspaceView } from './workspace.ts';
@@ -24,6 +24,10 @@ const ACTION_FIELDS: Record<AutomationLifecycleAction, readonly string[]> = {
   unarchive: ['instanceId'],
   delete: ['instanceId', 'confirm'],
 };
+
+function lifecycleSideEffect(action: unknown): SideEffect {
+  return action === 'delete' ? 'destructive' : 'write';
+}
 
 function hasLifecycleAction(value: unknown): value is AutomationLifecycleAction {
   return (
@@ -97,6 +101,8 @@ async function executeLifecycle(deps: AutomationToolsDeps, raw: unknown): Promis
 export function createAutomationLifecycleTool(deps: AutomationToolsDeps): ToolDefinition {
   return tool('automation_lifecycle', {
     group: 'automations',
+    sideEffect: 'destructive',
+    sideEffectFor: (input) => lifecycleSideEffect((input as LifecycleInput | undefined)?.action),
     description:
       'Manage the lifecycle of a trigger instance by action. action "set_enabled" (instanceId, enabled) pauses or resumes it; a paused instance keeps its config, target and scripts and fires nothing until resumed. action "archive" stops it, hides it from the live list and keeps its config, target, scripts and fire journal; reversible with action "unarchive", which returns it to the enabled/paused state it had before archiving (a one-shot instance stays one-shot; set once=false with automation_update to make it recurring). action "delete" removes it permanently (also works on archived rows) and requires confirm=true; archive first for an auditable, reversible stop. One-shot instances archive themselves after the first accepted fire.',
     input: {

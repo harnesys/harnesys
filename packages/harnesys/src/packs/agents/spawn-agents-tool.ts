@@ -110,12 +110,7 @@ export function legacySpawnAgentTool(deps: CreateAgentsToolsParams): ToolDefinit
                   maxSteps: {
                     type: 'number',
                     description:
-                      'Graph nodes executed (start node included); the last allowed step is the toolless closing report, so 3 buys one tool turn. This is the only limit an agent may set on a spawned child.',
-                  },
-                  policy: {
-                    type: 'string',
-                    enum: ['ask', 'error'],
-                    description: 'Accepted and ignored for sandboxed children.',
+                      'Graph nodes executed (start node included); the last allowed step is the toolless closing report, so 3 buys one tool turn. This is the only field allowed on a spawn budget; tokens, deadlineMs and policy are rejected.',
                   },
                 },
                 required: ['maxSteps'],

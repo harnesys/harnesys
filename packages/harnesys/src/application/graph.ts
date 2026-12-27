@@ -129,6 +129,7 @@ import {
 } from './graph-spawn.ts';
 import { applySteerMessages, type SteerMessage } from './graph-steer.ts';
 import { prepareWait, type WaitNodeSpec } from './graph-wait.ts';
+import { screenMemoryFactNotes } from './guard-notes.ts';
 import {
   emitHook,
   type HookEmitCtx,
@@ -1032,7 +1033,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         continue;
       }
       try {
-        out.push({ kind, notes: await provider(noteCtx) });
+        const notes = await provider(noteCtx);
+        out.push({ kind, notes: await screenMemoryFactNotes(opts.contentGuard, notes) });
       } catch (e) {
         contextNoteErrors.push(`${noteCtx.nodeId}: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -1941,7 +1943,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                   continue;
                 }
                 try {
-                  notes.push(...(await provider(noteCtx)));
+                  notes.push(
+                    ...(await screenMemoryFactNotes(opts.contentGuard, await provider(noteCtx))),
+                  );
                 } catch (e) {
                   notesErrors.push(`${cur}: ${e instanceof Error ? e.message : String(e)}`);
                 }
@@ -1952,7 +1956,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                     continue;
                   }
                   try {
-                    notes.push(...(await provider(noteCtx)));
+                    notes.push(
+                      ...(await screenMemoryFactNotes(opts.contentGuard, await provider(noteCtx))),
+                    );
                   } catch (e) {
                     notesErrors.push(`${cur}: ${e instanceof Error ? e.message : String(e)}`);
                   }

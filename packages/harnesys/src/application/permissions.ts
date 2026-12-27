@@ -16,6 +16,7 @@ function defaultGateForOperations(operations: readonly string[]): PermissionGate
 /**
  * Derived policy gate for a tool call when no explicit tool/action policy is stored.
  * Operation metadata wins when present; otherwise the resolved side effect decides.
+ * Tools without metadata derive `allow`; built-in packs declare metadata for every tool.
  */
 export function defaultGateForTool(def: ToolDefinition, input?: unknown): PermissionGate {
   const operations = toolOperationsFor(def, input);

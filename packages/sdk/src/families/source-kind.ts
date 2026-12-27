@@ -16,7 +16,6 @@ export interface SourceKindDescriptor {
    */
   mount?: 'cloud' | 'git';
   supportsRootMount?: boolean;
-  supportsSearch?: boolean;
   rootTitle?: string;
 }
 
@@ -26,7 +25,6 @@ export const SourceKindDescriptorSchema = z.object({
   connection: z.string().min(1).optional(),
   mount: z.enum(['cloud', 'git']).optional(),
   supportsRootMount: z.boolean().optional(),
-  supportsSearch: z.boolean().optional(),
   rootTitle: z.string().min(1).optional(),
 });
 

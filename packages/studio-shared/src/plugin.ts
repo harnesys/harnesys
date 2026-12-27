@@ -67,6 +67,7 @@ export interface PluginMutationResponse {
 export type PluginListItem = PluginMutationResponse;
 export interface InstallPluginRequest {
   source?: string;
+  subdirectory?: string;
   path?: string;
   ref?: string;
   registryId?: string;

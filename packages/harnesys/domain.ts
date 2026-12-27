@@ -1,4 +1,5 @@
 export { isDriver } from './src/adapters/models/binding.ts';
+export { DEFAULT_SHELL_TIMEOUT_MS, MAX_SHELL_TIMEOUT_MS } from './src/constants.ts';
 export type {
   AgentContextSettings,
   AgentGenerationSettings,

@@ -15,6 +15,7 @@ import {
   descriptionOf,
   EVAL_TARGET_KINDS,
   EVAL_TARGET_SCHEMA,
+  evalActionSideEffect,
   hasAction,
   invalidActionError,
   invalidTargetKindError,
@@ -31,6 +32,7 @@ export const EVAL_VARIANT_ACTIONS = [
   'promote',
   'compare',
 ] as const;
+export const EVAL_VARIANT_READ_ACTIONS = ['list', 'get', 'diff', 'compare'] as const;
 export type EvalVariantAction = (typeof EVAL_VARIANT_ACTIONS)[number];
 
 interface EvalVariantToolInput {
@@ -202,6 +204,7 @@ export function createEvalLabVariantTools(
   const scope = resolveScope;
   return [
     tool('eval_variant', {
+      ...evalActionSideEffect(EVAL_VARIANT_READ_ACTIONS),
       group: 'manager',
       description: descriptionOf('eval_variant'),
       input: {

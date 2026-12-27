@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { AgentGenerationSettingsSchema, AgentModelRefSchema } from './agent-model.ts';
+import { AgentConfigSchema } from './agent.ts';
+import {
+  AgentFallbackSchema,
+  AgentGenerationSettingsSchema,
+  AgentModelRefSchema,
+} from './agent-model.ts';
 
 describe('AgentGenerationSettingsSchema stall and structured output fields', () => {
   test('accepts the new optional fields within limits', () => {
@@ -51,5 +56,30 @@ describe('AgentGenerationSettingsSchema stall and structured output fields', () 
         },
       }).success,
     ).toBe(true);
+  });
+});
+
+describe('agent fallback config', () => {
+  test('AgentConfigSchema accepts fallbackJson provider/model entries and rejects extra fields', () => {
+    expect(
+      AgentConfigSchema.safeParse({
+        fallbackJson: [{ provider: 'openai', model: 'gpt-4.1' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      AgentConfigSchema.safeParse({
+        fallbackJson: [{ provider: 'openai', model: 'gpt-4.1', effort: 'high' }],
+      }).success,
+    ).toBe(false);
+    expect(AgentFallbackSchema.safeParse([]).success).toBe(true);
+    expect(AgentFallbackSchema.safeParse([{ provider: '', model: 'gpt-4.1' }]).success).toBe(false);
+  });
+
+  test('AgentConfigSchema caps the fallback list at 10 entries', () => {
+    const entries = Array.from({ length: 11 }, (_, index) => ({
+      provider: 'openai',
+      model: `model-${index}`,
+    }));
+    expect(AgentConfigSchema.safeParse({ fallbackJson: entries }).success).toBe(false);
   });
 });

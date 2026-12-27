@@ -119,7 +119,9 @@ describe('createImageTools', () => {
     const result = (await tool?.execute({ prompt: 'a cat' }, ctx)) as { error: string };
     expect(result.error).toContain('No endpoint found for model text-only/slug');
     expect(result.error).toContain("switch the Image model in this workspace's Image settings");
-    expect(result.error).toContain('attach a provider model of kind Image on the Models page');
+    expect(result.error).toContain(
+      'attach a provider model of kind Image in Settings → Integrations → Providers',
+    );
     expect(result.error).toContain('then retry');
   });
 

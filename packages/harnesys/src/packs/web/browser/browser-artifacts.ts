@@ -1,11 +1,11 @@
 import { mkdir, readdir, stat, unlink } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
+import { browserHome } from './browser-home.ts';
 
 export const BROWSER_ARTIFACT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-export function browserArtifactsDir(session: string): string {
-  return join(homedir(), '.harnesys', 'browser-artifacts', session);
+export function browserArtifactsDir(session: string, env: NodeJS.ProcessEnv = process.env): string {
+  return join(browserHome(env), 'browser-artifacts', session);
 }
 
 function defaultArtifactName(command: string, nowMs: number): string {

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { defaultGateForTool } from '../../application/permissions.ts';
 import { validateToolInput } from '../../application/tool-registry.ts';
 import { ctx, FakeAutomations, toolsOf } from './tools-test-fixtures.ts';
 
@@ -68,9 +69,12 @@ describe('automation_lifecycle', () => {
     ).toBe(false);
 
     expect(lifecycle.operations).toBeUndefined();
-    expect(lifecycle.sideEffect).toBeUndefined();
+    expect(lifecycle.sideEffect).toBe('destructive');
     expect(lifecycle.operationsFor).toBeUndefined();
-    expect(lifecycle.sideEffectFor).toBeUndefined();
+    expect(lifecycle.sideEffectFor?.({ action: 'delete' })).toBe('destructive');
+    expect(lifecycle.sideEffectFor?.({ action: 'archive' })).toBe('write');
+    expect(defaultGateForTool(lifecycle, { action: 'set_enabled' })).toBe('ask');
+    expect(defaultGateForTool(lifecycle, { action: 'delete' })).toBe('ask');
 
     const enabled = await lifecycle.execute(
       { action: 'set_enabled', instanceId: 'ti-1', enabled: false },

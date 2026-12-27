@@ -112,6 +112,7 @@ async function runLabelTool(deps: CreateIssueMetaToolsParams, raw: unknown): Pro
 export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefinition[] {
   return [
     tool('issue_board_list', {
+      sideEffect: 'read',
       group: 'issues',
       description:
         'List issue boards with their statuses (per-column run-cap override maxRunsPerStatus, the column concurrency limit maxConcurrentRuns and the current terminal-run attempts of the cards sitting in each column), the board-default run cap (maxRunsPerStatus) and board concurrency limit (maxConcurrentRuns), owning unit (departmentId), and automation rules (trigger/conditions/actions triples).',
@@ -123,6 +124,7 @@ export function createIssueMetaTools(deps: CreateIssueMetaToolsParams): ToolDefi
         }),
     }),
     tool('source_list', {
+      sideEffect: 'read',
       group: 'issues',
       description:
         'List sources an issue can bind to for its runs (issue_create/issue_update sourcePath). kind git means a git repository (defaultBranch given), folder means a plain directory. path is the absolute source root on this run host and is null when this host has no local copy. isDefault marks the organization default source, which is used when sourcePath is omitted; the issue location applies to every agent the issue is handed to.',

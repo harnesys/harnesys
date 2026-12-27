@@ -258,6 +258,24 @@ describe('prepareSpawn', () => {
     expect(() => spawn({ maxTokens: 200000 })).toThrow(/budget\.maxTokens/);
   });
 
+  test('rejects a spawn budget policy instead of silently ignoring it', () => {
+    const { parent } = wiredOpts();
+    expect(() =>
+      prepareSpawn(node(), parent, {
+        ...SLOTS,
+        state: {
+          spawns: [
+            {
+              agentId: CHILD.id,
+              input: 'task',
+              budget: { maxSteps: 10, policy: 'ask' },
+            },
+          ],
+        },
+      }),
+    ).toThrow(/budget\.policy is not allowed/);
+  });
+
   test('keeps user-configured definition limits while overriding maxSteps per call', () => {
     const limited: AgentDefinition = {
       ...CHILD,

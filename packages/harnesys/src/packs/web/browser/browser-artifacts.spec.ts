@@ -1,18 +1,41 @@
 import { describe, expect, test } from 'bun:test';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { browserToolsRoot } from './agent-browser-tool.ts';
 import {
   browserArtifactsDir,
   expiredArtifactPaths,
   outputPathArgIndex,
   withArtifactPaths,
 } from './browser-artifacts.ts';
+import { browserHome } from './browser-home.ts';
 
 const DIR = join(homedir(), '.harnesys', 'browser-artifacts', 'scope');
 
 describe('browserArtifactsDir', () => {
-  test('is under ~/.harnesys/browser-artifacts/<session>', () => {
-    expect(browserArtifactsDir('scope')).toBe(DIR);
+  test('defaults to ~/.harnesys/browser-artifacts/<session>', () => {
+    expect(browserArtifactsDir('scope', {})).toBe(DIR);
+  });
+  test('follows HARNESYS_HOME when set', () => {
+    expect(browserArtifactsDir('scope', { HARNESYS_HOME: '/srv/harnesys' })).toBe(
+      '/srv/harnesys/browser-artifacts/scope',
+    );
+  });
+  test('ignores a blank HARNESYS_HOME', () => {
+    expect(browserArtifactsDir('scope', { HARNESYS_HOME: '  ' })).toBe(DIR);
+  });
+});
+
+describe('browser cache roots', () => {
+  test('browserHome follows HARNESYS_HOME', () => {
+    expect(browserHome({ HARNESYS_HOME: '/srv/harnesys' })).toBe('/srv/harnesys');
+    expect(browserHome({})).toBe(join(homedir(), '.harnesys'));
+  });
+  test('tools root is <home>/tools without a nested .harnesys', () => {
+    expect(browserToolsRoot('/data')).toBe(join('/data', 'tools'));
+    expect(browserToolsRoot(join(homedir(), '.harnesys'))).toBe(
+      join(homedir(), '.harnesys', 'tools'),
+    );
   });
 });
 

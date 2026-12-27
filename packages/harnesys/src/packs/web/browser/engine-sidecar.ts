@@ -1,7 +1,7 @@
 import type { Dirent } from 'node:fs';
 import { chmod, mkdir, readdir, rm, stat } from 'node:fs/promises';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { browserHome } from './browser-home.ts';
 
 const socketHandler = {
   open(): void {},
@@ -41,7 +41,7 @@ const ROOT_UID = 0;
 function chromiumArgs(input: StartSidecarInput, port: number): string[] {
   const profile =
     input.headed === true
-      ? join(homedir(), '.harnesys', 'browser-profiles', input.engineId)
+      ? join(browserHome(), 'browser-profiles', input.engineId)
       : join('/tmp', 'harnesys-browser', `profile-${port}`);
   return [
     ...(input.headed === true ? [] : ['--headless=new']),

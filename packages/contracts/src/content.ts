@@ -59,6 +59,7 @@ export type ContentPathQuery = z.infer<typeof ContentPathQuerySchema>;
 export const ContentWriteBodySchema = z.object({
   content: z.string(),
   encoding: z.enum(['utf-8', 'base64']).default('utf-8'),
+  createOnly: z.boolean().optional(),
 });
 export type ContentWriteBody = z.infer<typeof ContentWriteBodySchema>;
 
