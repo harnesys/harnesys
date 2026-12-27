@@ -16,14 +16,15 @@
 # Asset naming (release matrix):
 #   <bin>-<os>-<arch>   with os darwin|linux and arch x64|arm64
 #   harnesys-assets-<os>-<arch>.tar.gz   bundled assets (presets, skills, add-ons, ripgrep) -> <execDir>/assets
-#   harnesys-SHA256SUMS                  optional checksums for every server asset
+#   client-dist.tar.gz                   built WebUI (dist/) -> <execDir>/web/dist
+#   harnesys-SHA256SUMS                  checksums for every server asset
 #
 # HARNESYS_LOCAL_DIR holds plain-named files: harnesys, harnesys-host,
-# harnesys-web, harnesys-assets-<os>-<arch>.tar.gz and optionally
-# harnesys-SHA256SUMS. Checksums are matched by release asset name.
+# harnesys-web, harnesys-assets-<os>-<arch>.tar.gz, client-dist.tar.gz and
+# optionally harnesys-SHA256SUMS. Checksums are matched by release asset name.
 #
 # Prefer the desktop app from Releases for day-to-day use. These binaries are
-# for headless/host installs. Stage 1 CLI is a thin stub (help/version only).
+# for headless/host installs.
 
 set -u
 
@@ -93,6 +94,7 @@ case "$(uname -m)" in
 esac
 
 ASSET_PAYLOAD="harnesys-assets-${os}-${arch}.tar.gz"
+CLIENT_DIST="client-dist.tar.gz"
 
 # curl -f fails on HTTP >= 400 (exit 22); wget fails on server errors (exit 8).
 fetch_to() {
@@ -193,6 +195,10 @@ if [ -n "$LOCAL_DIR" ]; then
     die "missing ${ASSET_PAYLOAD} in HARNESYS_LOCAL_DIR (${LOCAL_DIR})"
   fi
   cp "${LOCAL_DIR}/${ASSET_PAYLOAD}" "${tmp_dir}/assets.tar.gz" || die "cannot copy ${LOCAL_DIR}/${ASSET_PAYLOAD}"
+  if [ ! -f "${LOCAL_DIR}/${CLIENT_DIST}" ]; then
+    die "missing ${CLIENT_DIST} in HARNESYS_LOCAL_DIR (${LOCAL_DIR})"
+  fi
+  cp "${LOCAL_DIR}/${CLIENT_DIST}" "${tmp_dir}/client-dist.tar.gz" || die "cannot copy ${LOCAL_DIR}/${CLIENT_DIST}"
 else
   if fetch_optional "${tmp_dir}/${SUMS_NAME}" "${BASE_URL}/${SUMS_NAME}"; then
     SUMS_FILE="${tmp_dir}/${SUMS_NAME}"
@@ -213,12 +219,18 @@ else
     download_failed "$ASSET_PAYLOAD" "${BASE_URL}/${ASSET_PAYLOAD}"
     exit 1
   fi
+  say "downloading ${CLIENT_DIST} ..."
+  if ! fetch_to "${tmp_dir}/client-dist.tar.gz" "${BASE_URL}/${CLIENT_DIST}"; then
+    download_failed "$CLIENT_DIST" "${BASE_URL}/${CLIENT_DIST}"
+    exit 1
+  fi
 fi
 
 for bin in $BINARIES; do
   verify "${tmp_dir}/${bin}" "${bin}-${os}-${arch}"
 done
 verify "${tmp_dir}/assets.tar.gz" "$ASSET_PAYLOAD"
+verify "${tmp_dir}/client-dist.tar.gz" "$CLIENT_DIST"
 
 mkdir -p "${tmp_dir}/payload" || die "cannot prepare payload staging in $tmp_dir"
 if ! tar -xzf "${tmp_dir}/assets.tar.gz" -C "${tmp_dir}/payload"; then
@@ -226,6 +238,14 @@ if ! tar -xzf "${tmp_dir}/assets.tar.gz" -C "${tmp_dir}/payload"; then
 fi
 if [ ! -d "${tmp_dir}/payload/assets/add-ons" ]; then
   die "${ASSET_PAYLOAD} is malformed: no assets/add-ons/ inside — bundled add-ons would be missing"
+fi
+
+mkdir -p "${tmp_dir}/web" || die "cannot prepare web staging in $tmp_dir"
+if ! tar -xzf "${tmp_dir}/client-dist.tar.gz" -C "${tmp_dir}/web"; then
+  die "cannot extract ${CLIENT_DIST} — download corrupted or tar unavailable"
+fi
+if [ ! -f "${tmp_dir}/web/dist/index.html" ]; then
+  die "${CLIENT_DIST} is malformed: no dist/index.html inside — the WebUI would be missing"
 fi
 
 for bin in $BINARIES; do
@@ -239,6 +259,12 @@ if [ -d "${PREFIX}/assets" ]; then
 fi
 mv "${tmp_dir}/payload/assets" "${PREFIX}/assets" || die "cannot move assets into $PREFIX"
 say "installed ${PREFIX}/assets"
+
+if [ -d "${PREFIX}/web" ]; then
+  rm -rf "${PREFIX}/web"
+fi
+mv "${tmp_dir}/web" "${PREFIX}/web" || die "cannot move web UI into $PREFIX"
+say "installed ${PREFIX}/web/dist"
 
 if [ -n "$VERSION" ]; then
   data_home="${HARNESYS_HOME:-$HOME/.harnesys}"
@@ -272,7 +298,7 @@ if [ -n "$VERSION" ] && [ -z "$LOCAL_DIR" ]; then
 else
   say "done. binaries and bundled assets are in ${PREFIX}."
 fi
-say "  harnesys --version     # CLI stub in Stage 1"
+say "  harnesys --version     # print the CLI version"
 say "  harnesys-host          # API host (default :47474)"
-say "  harnesys-web           # static web + proxy (default :8080)"
+say "  harnesys-web           # WebUI + proxy (default :8080, static ${PREFIX}/web/dist)"
 say "Desktop builds: ${RELEASES_URL}"

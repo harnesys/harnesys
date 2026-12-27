@@ -9,7 +9,7 @@
 # Build context is the repo root:
 #   docker build -f deploy/dev/dev.Dockerfile .
 
-FROM oven/bun:1-slim
+FROM oven/bun:1.5.0-slim
 
 WORKDIR /app
 

@@ -103,7 +103,6 @@ Pin a release instead of `latest` (e.g. `ghcr.io/harnesys/harnesys:0.10.4`) to c
 | `OWNER_LOGIN` / `OWNER_NAME` | `owner` / `Owner` | optional first-owner overrides |
 | `HARNESYS_DATA_DIR` | `~/.harnesys` | host path bound to `/data` (compose only; with plain `docker run` pass your own `-v`) |
 | `HARNESYS_MASTER_KEY` | generated into `/data` | optional fixed master key |
-| `HARNESYS_GOOGLE_DEVICE_CLIENT_ID` / `..._SECRET` / `HARNESYS_GOOGLE_API_KEY` / `HARNESYS_GOOGLE_APP_ID` | — | optional Google device OAuth (Drive on a headless VPS) |
 
 ## Web search with SearXNG
 

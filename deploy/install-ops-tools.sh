@@ -8,7 +8,7 @@
 # client refuses to dump an 18 server. The PGDG suite name follows the base
 # image codename, so a base bump (bookworm/trixie/…) needs no edit here.
 #
-# Root only; idempotent. Installs curl itself: oven/bun:1-slim has none.
+# Root only; idempotent. Installs curl itself: oven/bun:1.5.0-slim has none.
 set -eu
 
 . /etc/os-release

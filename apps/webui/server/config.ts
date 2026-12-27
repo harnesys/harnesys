@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { normalizePreviewSubdomainPrefix } from '@harnesys/contracts';
 
 export interface WebConfig {
@@ -38,13 +39,27 @@ function resolvePreviewDomain(publicUrl: string, prefix: string): string {
   return prefix ? `${prefix}.${base}` : base;
 }
 
+function defaultStaticDir(): string {
+  const sourceDir = join(import.meta.dir, '..', 'dist');
+  if (!Bun.main.includes('$bunfs')) {
+    return sourceDir;
+  }
+  const execDir = dirname(process.execPath);
+  const installed = join(execDir, 'web', 'dist');
+  if (existsSync(installed)) {
+    return installed;
+  }
+  const legacy = join(execDir, 'dist');
+  return existsSync(legacy) ? legacy : installed;
+}
+
 export function loadConfig(): WebConfig {
   const apiPort = Number(firstEnv('SERVER_PORT') ?? 47474);
   const publicUrl = trimmedEnv('PUBLIC_URL') ?? '';
   const previewPrefix = normalizePreviewSubdomainPrefix(process.env.PREVIEW_SUBDOMAIN_PREFIX);
   return {
     port: Number(firstEnv('HARNESYS_WEB_PORT', 'WEB_PORT') ?? 8080),
-    staticDir: firstEnv('HARNESYS_WEB_STATIC', 'STATIC_DIR') ?? join(import.meta.dir, '..', 'dist'),
+    staticDir: firstEnv('HARNESYS_WEB_STATIC', 'STATIC_DIR') ?? defaultStaticDir(),
     upstreamOrigin: firstEnv('HARNESYS_UPSTREAM', 'UPSTREAM') ?? `http://127.0.0.1:${apiPort}`,
     previewDomain: resolvePreviewDomain(publicUrl, previewPrefix),
   };

@@ -1,14 +1,18 @@
 # harnesys — paste-ready compose for Dokploy (Compose service, Raw mode).
 # Uses prebuilt images from ghcr.io — no fork, no build on the target VPS.
+# The split host and web images are published for linux/amd64 and linux/arm64.
 #
 #   1. Dokploy → Create Service → Compose → Raw, paste this file.
-#   2. Environment tab: PUBLIC_URL=https://your-domain (optional
-#      PREVIEW_SUBDOMAIN_PREFIX, default `preview`; empty -> `<token>.<your-domain>`)
+#   2. Environment tab: PUBLIC_URL=https://your-domain, OWNER_PASSWORD=change-me
+#      (optional OWNER_LOGIN, OWNER_NAME; optional PREVIEW_SUBDOMAIN_PREFIX,
+#      default `preview`; empty -> `<token>.<your-domain>`)
 #   3. Domains tab: hostname → service `web`, port 8080, HTTPS on. For browser
 #      previews also route `*.<prefix>.<your-domain>` → `web:8080` with wildcard TLS
 #      (see docs/PREVIEW_GATEWAY.md).
-#   4. Deploy. First owner: Containers → `host` → Open Terminal →
-#      run the owner-init one-liner from deploy/DOKPLOY.md.
+#   4. Deploy — the first owner is created from OWNER_PASSWORD at boot (only
+#      while no users exist, then the variable is ignored). The web container
+#      reaches the host over the compose network, so use OWNER_PASSWORD for the
+#      first owner instead of the loopback-only signup screen.
 #
 # Storage: SQLite by default. External Postgres: set DATABASE_URL in the
 # Environment tab. STORAGE=sqlite always wins over DATABASE_URL.
@@ -28,6 +32,9 @@ services:
       HARNESYS_HOME: /data
       STORAGE: ${STORAGE:-}
       DATABASE_URL: ${DATABASE_URL:-}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
+      OWNER_LOGIN: ${OWNER_LOGIN:-}
+      OWNER_NAME: ${OWNER_NAME:-}
     expose:
       - "47474"
     volumes:

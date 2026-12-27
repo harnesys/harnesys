@@ -2,7 +2,7 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::HashMap;
 use std::fs;
 use std::hash::{Hash, Hasher};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -16,10 +16,12 @@ use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalSize, RunEvent, Theme, UserAttentionType,
     WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
-use tauri_plugin_shell::process::CommandChild;
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 const DEFAULT_HOST_PORT: u16 = 47474;
+const SIDECAR_LOG_FILE: &str = "host-sidecar.log";
+const DIAGNOSTIC_TAIL_BYTES: u64 = 16 * 1024;
 const ASSISTANT_WINDOW_PREFIX: &str = "assistant-";
 const MAIN_WINDOW_STATE_FILE: &str = "window-state.json";
 const MIN_WINDOW_WIDTH: f64 = 320.0;
@@ -40,26 +42,6 @@ fn host_port() -> u16 {
 fn host_addr() -> SocketAddr {
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, host_port()))
 }
-
-/// Vendor Google credentials baked at release-build time via `option_env!`.
-/// Desktop OAuth client id plus Picker key/project number; no secret is baked
-/// (loopback flow uses a public Desktop client). Dev builds set nothing and
-/// Drive flows report missing config.
-/// Values come from release-machine env (CI secrets) and are never committed.
-const VENDOR_GOOGLE_ENV: [(&str, Option<&str>); 3] = [
-    (
-        "HARNESYS_GOOGLE_CLIENT_ID",
-        option_env!("HARNESYS_GOOGLE_CLIENT_ID"),
-    ),
-    (
-        "HARNESYS_GOOGLE_API_KEY",
-        option_env!("HARNESYS_GOOGLE_API_KEY"),
-    ),
-    (
-        "HARNESYS_GOOGLE_APP_ID",
-        option_env!("HARNESYS_GOOGLE_APP_ID"),
-    ),
-];
 
 /// Bare TCP probe: is something occupying the host port (dev server, CLI-managed
 /// host, or a sidecar still booting)? Used only for the reuse-vs-spawn decision.
@@ -401,11 +383,83 @@ fn bundled_assets_env(app: &AppHandle) -> Option<PathBuf> {
     dir.is_dir().then_some(dir)
 }
 
+fn sidecar_log_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_log_dir()
+        .ok()
+        .or_else(|| app.path().app_config_dir().ok())
+        .map(|dir| dir.join(SIDECAR_LOG_FILE))
+}
+
+fn reset_sidecar_log(path: &Path, text: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, format!("{text}\n"));
+}
+
+fn append_sidecar_log(path: &Path, text: &str) {
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
+        let _ = file.write_all(text.as_bytes());
+        if !text.ends_with('\n') {
+            let _ = file.write_all(b"\n");
+        }
+    }
+}
+
+fn read_log_tail(path: &Path) -> Option<String> {
+    let mut file = fs::File::open(path).ok()?;
+    let length = file.metadata().ok()?.len();
+    if length > DIAGNOSTIC_TAIL_BYTES {
+        file.seek(SeekFrom::Start(length - DIAGNOSTIC_TAIL_BYTES))
+            .ok()?;
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DesktopDiagnostics {
+    log_path: Option<String>,
+    tail: String,
+}
+
+fn diagnostics_from_path(path: Option<PathBuf>) -> DesktopDiagnostics {
+    let tail = path.as_deref().and_then(read_log_tail).unwrap_or_default();
+    DesktopDiagnostics {
+        log_path: path.map(|value| value.to_string_lossy().into_owned()),
+        tail,
+    }
+}
+
+#[tauri::command]
+fn desktop_diagnostics(app: AppHandle) -> DesktopDiagnostics {
+    diagnostics_from_path(sidecar_log_path(&app))
+}
+
 /// Spawn the bundled host sidecar unless a host already listens on the port
 /// (dev server or CLI-managed host — the window talks to whichever is there).
 fn spawn_host(app: &AppHandle) -> Result<(), String> {
     if host_alive() {
+        if let Some(path) = sidecar_log_path(app) {
+            reset_sidecar_log(
+                &path,
+                &format!(
+                    "--- reusing host already listening on 127.0.0.1:{} ---",
+                    host_port()
+                ),
+            );
+        }
         return Ok(());
+    }
+    let log_path = sidecar_log_path(app);
+    if let Some(path) = &log_path {
+        reset_sidecar_log(path, "--- starting harnesys-host sidecar ---");
     }
     let mut command = app
         .shell()
@@ -413,15 +467,40 @@ fn spawn_host(app: &AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())?
         .env("SERVER_HOST", "127.0.0.1")
         .env("SERVER_PORT", host_port().to_string());
-    for (key, value) in VENDOR_GOOGLE_ENV {
-        if let Some(v) = value.filter(|v| !v.is_empty()) {
-            command = command.env(key, v);
-        }
-    }
     if let Some(dir) = bundled_assets_env(app) {
         command = command.env("HARNESYS_BUNDLED_ASSETS", dir.to_string_lossy().to_string());
     }
-    let (_rx, child) = command.spawn().map_err(|e| e.to_string())?;
+    let (mut rx, child) = command.spawn().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            let Some(path) = log_path.as_deref() else {
+                continue;
+            };
+            match event {
+                CommandEvent::Stdout(bytes) => {
+                    let line = String::from_utf8_lossy(&bytes);
+                    append_sidecar_log(path, &format!("[stdout] {line}"));
+                }
+                CommandEvent::Stderr(bytes) => {
+                    let line = String::from_utf8_lossy(&bytes);
+                    append_sidecar_log(path, &format!("[stderr] {line}"));
+                }
+                CommandEvent::Error(message) => {
+                    append_sidecar_log(path, &format!("[error] {message}"));
+                }
+                CommandEvent::Terminated(payload) => {
+                    append_sidecar_log(
+                        path,
+                        &format!(
+                            "--- harnesys-host sidecar exited (code {:?}, signal {:?}) ---",
+                            payload.code, payload.signal
+                        ),
+                    );
+                }
+                _ => {}
+            }
+        }
+    });
     app.state::<HostProcess>().0.lock().unwrap().replace(child);
     Ok(())
 }
@@ -870,6 +949,7 @@ pub fn run() {
             set_assistant_window_target,
             focus_main_window,
             open_agent_in_main,
+            desktop_diagnostics,
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::Resized(size) => {
@@ -934,6 +1014,14 @@ pub fn run() {
                 }
             }
             if let Err(e) = spawn_host(&handle) {
+                if let Some(path) = sidecar_log_path(&handle) {
+                    let message = format!("--- failed to start harnesys-host sidecar: {e} ---");
+                    if path.exists() {
+                        append_sidecar_log(&path, &message);
+                    } else {
+                        reset_sidecar_log(&path, &message);
+                    }
+                }
                 eprintln!("host sidecar: {e}");
             }
             if !start_minimized {
@@ -975,6 +1063,18 @@ mod tests {
             "harnesys-window-state-{name}-{}-{nanos}",
             std::process::id()
         ))
+    }
+
+    #[test]
+    fn read_log_tail_returns_the_last_bytes() {
+        let dir = temp_state_dir("log-tail");
+        let path = dir.join(SIDECAR_LOG_FILE);
+        reset_sidecar_log(&path, "first");
+        append_sidecar_log(&path, "middle\nlast");
+        let tail = read_log_tail(&path).expect("tail");
+        assert!(tail.contains("last"));
+        assert!(tail.contains("middle"));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]

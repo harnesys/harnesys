@@ -4,7 +4,7 @@
 # Runtime switch: HARNESYS_WEB_ENABLED=false runs the host API only (port 47474).
 # Default runs both behind one port 8080 (see deploy/start.sh).
 
-FROM oven/bun:1-alpine AS client-build
+FROM oven/bun:1.5.0-alpine AS client-build
 WORKDIR /app
 
 # Workspace layout must be complete BEFORE bun install: bun snapshots each
@@ -31,7 +31,7 @@ COPY apps/webui apps/webui
 RUN bun install --frozen-lockfile
 RUN cd apps/webui && bun run build
 
-FROM oven/bun:1-slim
+FROM oven/bun:1.5.0-slim
 WORKDIR /app
 
 ENV NODE_ENV=production

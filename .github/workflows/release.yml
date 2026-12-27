@@ -51,11 +51,11 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install
       - run: bun run build:client
-      - run: (cd apps/webui && zip -qr ../../client-dist.zip dist)
+      - run: tar -C apps/webui -czf client-dist.tar.gz dist
       - uses: actions/upload-artifact@v7
         with:
           name: client-dist
-          path: client-dist.zip
+          path: client-dist.tar.gz
 
   desktop:
     strategy:
@@ -176,6 +176,11 @@ jobs:
               if [ -f "$f" ]; then assets+=("$f"); fi
             done
           done
+          if [ ! -f client-dist.tar.gz ]; then
+            echo "no client-dist.tar.gz found in dist" >&2
+            exit 1
+          fi
+          assets+=("client-dist.tar.gz")
           if [ "${#assets[@]}" -eq 0 ]; then
             echo "no harnesys-* server assets found in dist" >&2
             exit 1

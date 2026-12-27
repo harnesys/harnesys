@@ -22,17 +22,19 @@ export class SystemClockAdapter extends ClockPort {
 @Injectable()
 export class PublicUrlsAdapter extends PublicUrlsPort {
   private readonly configured: string;
+  private readonly port: number;
 
   constructor(@Configuration() config: AppConfig) {
     super();
     this.configured = config.harnesys.publicUrl.trim();
+    this.port = config.server?.port ?? 47474;
   }
 
   baseUrl(): string {
     if (this.configured) {
       return trimSlash(this.configured);
     }
-    return `http://127.0.0.1:${process.env.SERVER_PORT ?? process.env.PORT ?? '47473'}`;
+    return `http://127.0.0.1:${this.port}`;
   }
 
   redirectUri(_orgId: string): string {

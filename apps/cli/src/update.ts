@@ -1,18 +1,24 @@
-import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import packageJson from '../package.json' with { type: 'json' };
 import {
   assetNameFor,
   assetsArchiveName,
+  CLIENT_DIST_ARCHIVE_NAME,
   extractAssetsPayload,
+  extractWebDistPayload,
   swapAssetsDir,
+  swapDirectory,
 } from './assets-payload.ts';
+import { checksumHexFor, checksumMatches } from './update-checksum.ts';
 
 export const CLI_VERSION: string = packageJson.version;
 export const DEFAULT_REPO = 'harnesys/harnesys';
+export const CHECKSUMS_NAME = 'harnesys-SHA256SUMS';
+export const UPDATE_BINARIES = ['harnesys', 'harnesys-host', 'harnesys-web'] as const;
+export { CLIENT_DIST_ARCHIVE_NAME };
+
 const GH_API = 'https://api.github.com';
-const BINARIES = ['harnesys-host', 'harnesys-web'] as const;
 const UNITS = ['harnesys-host.service', 'harnesys-web.service'] as const;
 
 interface ReleaseAsset {
@@ -31,6 +37,7 @@ function fail(message: string): never {
 }
 
 export { archSlug, assetNameFor, assetsArchiveName, platformSlug } from './assets-payload.ts';
+export { checksumHexFor, checksumMatches, sha256Hex } from './update-checksum.ts';
 
 /** Numeric semver triple of "v1.2.3" / "1.2.3"; null when it does not parse. */
 export function parseVersion(tag: string): [number, number, number] | null {
@@ -98,25 +105,6 @@ function findAsset(assets: ReleaseAsset[], name: string): ReleaseAsset {
     );
   }
   return asset;
-}
-
-export function sha256Hex(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
-function checksumMatches(bytes: Uint8Array, expectedHex: string): boolean {
-  return sha256Hex(bytes) === expectedHex.trim().toLowerCase();
-}
-
-/** "<hex>  <filename>" lines from a .sha256 asset -> hex for the given asset name. */
-export function checksumHexFor(sums: string, assetName: string): string | null {
-  for (const line of sums.split('\n')) {
-    const [hex, name] = line.trim().split(/\s+/);
-    if (hex && name === assetName) {
-      return hex.toLowerCase();
-    }
-  }
-  return null;
 }
 
 const PROGRESS_STEP = 0.25;
@@ -187,26 +175,37 @@ async function download(assetName: string, url: string): Promise<Uint8Array> {
   return readBodyWithProgress(assetName, response, total);
 }
 
-async function fetchChecksum(asset: ReleaseAsset): Promise<string | null> {
+async function fetchChecksumSums(release: Release): Promise<string> {
+  const asset = findAsset(release.assets, CHECKSUMS_NAME);
+  let response: Response;
   try {
-    const response = await fetch(`${asset.browser_download_url}.sha256`, {
+    response = await fetch(asset.browser_download_url, {
       headers: { 'user-agent': 'harnesys-cli' },
       signal: AbortSignal.timeout(15000),
     });
-    if (!response.ok) {
-      return null;
-    }
-    return checksumHexFor(await response.text(), asset.name);
-  } catch {
-    return null;
+  } catch (error) {
+    throw new Error(`cannot download ${CHECKSUMS_NAME}: ${String(error).slice(0, 120)}`);
   }
+  if (!response.ok) {
+    throw new Error(`${CHECKSUMS_NAME} download failed with HTTP ${response.status}`);
+  }
+  return response.text();
 }
 
-/** Download a release asset, verify its optional .sha256 checksum, write it to `staging`. */
-async function downloadVerified(asset: ReleaseAsset, staging: string): Promise<number> {
+/** Download a release asset, verify it against harnesys-SHA256SUMS, write it to `staging`. */
+async function downloadVerified(
+  asset: ReleaseAsset,
+  staging: string,
+  sums: string,
+): Promise<number> {
   const bytes = await download(asset.name, asset.browser_download_url);
-  const expected = await fetchChecksum(asset);
-  if (expected !== null && !checksumMatches(bytes, expected)) {
+  const expected = checksumHexFor(sums, asset.name);
+  if (expected === null) {
+    throw new Error(
+      `${CHECKSUMS_NAME} has no entry for ${asset.name} — refusing an unverified update`,
+    );
+  }
+  if (!checksumMatches(bytes, expected)) {
     throw new Error(`sha256 mismatch for ${asset.name} — download corrupted or tampered`);
   }
   writeFileSync(staging, bytes);
@@ -250,11 +249,11 @@ export async function commandUpdate(repoFlag: string | undefined): Promise<void>
       'not a compiled install — run `harnesys update` from the release binary or set HARNESYS_BIN_DIR',
     );
   }
-  const targets = BINARIES.map((bin) => ({ bin, target: join(binDir, bin) })).filter((item) =>
-    existsSync(item.target),
+  const targets = UPDATE_BINARIES.map((bin) => ({ bin, target: join(binDir, bin) })).filter(
+    (item) => existsSync(item.target),
   );
   if (targets.length === 0) {
-    return fail(`no ${BINARIES.join(' / ')} found in ${binDir} — nothing to update`);
+    return fail(`no ${UPDATE_BINARIES.join(' / ')} found in ${binDir} — nothing to update`);
   }
   const release = await fetchRelease(repo);
   if (!isNewerVersion(CLI_VERSION, release.tag_name)) {
@@ -265,13 +264,19 @@ export async function commandUpdate(repoFlag: string | undefined): Promise<void>
   const assetsTargetDir = join(binDir, 'assets');
   const assetsStagingArchive = join(binDir, `assets.update-${process.pid}.tar.gz`);
   const assetsStagingDir = join(binDir, `assets.update-${process.pid}`);
+  const webTargetDir = join(binDir, 'web');
+  const webStagingArchive = join(binDir, `web.update-${process.pid}.tar.gz`);
+  const webStagingDir = join(binDir, `web.update-${process.pid}`);
   let assetsAsset: ReleaseAsset | null = null;
   let assetsPayloadDir: string | null = null;
+  let webAsset: ReleaseAsset | null = null;
+  let webPayloadDir: string | null = null;
   try {
+    const sums = await fetchChecksumSums(release);
     for (const item of targets) {
       const asset = findAsset(release.assets, assetNameFor(item.bin));
       const staging = `${item.target}.update-${process.pid}`;
-      const size = await downloadVerified(asset, staging);
+      const size = await downloadVerified(asset, staging, sums);
       chmodSync(staging, 0o755);
       staged.push({
         assetName: asset.name,
@@ -281,18 +286,23 @@ export async function commandUpdate(repoFlag: string | undefined): Promise<void>
       });
     }
     assetsAsset = findAsset(release.assets, assetsArchiveName());
-    await downloadVerified(assetsAsset, assetsStagingArchive);
+    await downloadVerified(assetsAsset, assetsStagingArchive, sums);
     assetsPayloadDir = extractAssetsPayload(
       assetsStagingArchive,
       assetsStagingDir,
       assetsAsset.name,
     );
+    webAsset = findAsset(release.assets, CLIENT_DIST_ARCHIVE_NAME);
+    await downloadVerified(webAsset, webStagingArchive, sums);
+    webPayloadDir = extractWebDistPayload(webStagingArchive, webStagingDir, webAsset.name);
   } catch (error) {
     for (const item of staged) {
       rmSync(item.staging, { force: true });
     }
     rmSync(assetsStagingDir, { force: true, recursive: true });
     rmSync(assetsStagingArchive, { force: true });
+    rmSync(webStagingDir, { force: true, recursive: true });
+    rmSync(webStagingArchive, { force: true });
     return fail(`update aborted, binaries untouched: ${String(error).slice(0, 120)}`);
   }
   for (const item of staged) {
@@ -310,6 +320,15 @@ export async function commandUpdate(repoFlag: string | undefined): Promise<void>
   rmSync(assetsStagingDir, { force: true, recursive: true });
   rmSync(assetsStagingArchive, { force: true });
   process.stdout.write(`updated ${asset.name} → ${assetsTargetDir}\n`);
+  const distPayloadDir = webPayloadDir;
+  const distAsset = webAsset;
+  if (distPayloadDir === null || distAsset === null) {
+    return fail('update aborted: web UI payload was not staged');
+  }
+  swapDirectory(distPayloadDir, webTargetDir);
+  rmSync(webStagingDir, { force: true, recursive: true });
+  rmSync(webStagingArchive, { force: true });
+  process.stdout.write(`updated ${distAsset.name} → ${join(webTargetDir, 'dist')}\n`);
   const restarted = restartUnits();
   if (restarted.length > 0) {
     process.stdout.write(`restarted (systemd): ${restarted.join(', ')}\n`);

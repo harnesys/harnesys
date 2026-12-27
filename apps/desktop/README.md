@@ -21,7 +21,7 @@ Direct commands from `apps/desktop`: `bunx tauri dev`, `bunx tauri build`, `bunx
 ## How it works
 
 - **WebUI** — `tauri.conf.json` wires dev (`beforeDevCommand` + `devUrl :5173`) and build (`beforeBuildCommand` + `frontendDist` pointing at the webui build).
-- **Host sidecar** (`src-tauri/src/lib.rs`) — probes `127.0.0.1:47474` with a TCP connect (300 ms) to decide reuse-vs-spawn: a live host (dev server, CLI-managed) is reused, otherwise the bundled binary is spawned. Readiness is `GET /health/live` over the same TcpStream (500 ms timeouts), retried for up to 10 s; only a real `200` reveals the window. Vendor Google credentials (`HARNESYS_GOOGLE_CLIENT_ID`, `HARNESYS_GOOGLE_API_KEY`, `HARNESYS_GOOGLE_APP_ID`) are compiled in via `option_env!` and passed to the sidecar as env.
+- **Host sidecar** (`src-tauri/src/lib.rs`) — probes `127.0.0.1:47474` with a TCP connect (300 ms) to decide reuse-vs-spawn: a live host (dev server, CLI-managed) is reused, otherwise the bundled binary is spawned. Readiness is `GET /health/live` over the same TcpStream (500 ms timeouts), retried for up to 10 s; only a real `200` reveals the window. Sidecar stdout/stderr, exit status, and spawn errors are written to `host-sidecar.log` in the OS app log directory (reset on each spawn) and surfaced through the `desktop_diagnostics` command to the unreachable screen and Settings → Updates → Host log.
 - **Window & tray** — `main` window (1280×800 default, hidden until the host answers), close-to-tray, macOS reopen shows the window; theme-aware tray icon. The main window remembers its last non-maximized/minimized logical inner size in `window-state.json` under the app config directory, restores it before the window is shown (clamped to the current monitor work area), and flushes it on close-to-tray and quit. The tray `Agents` menu is populated by the main window with every organization and its agents; picking an agent opens (or focuses) a detached `assistant-<hash>` chat window bound to that `(orgId, agentId)` pair, so agents from different organizations can stay open in parallel. Assistant windows use the standard native title bar, restore geometry per agent and keep always-on-top toggles local to the window. The main window owns notifications, badges and session refresh; assistant windows request access tokens over the `harnesys://session-*` event bridge and keep their own org-scoped sync.
 - **Updater** — Tauri updater plugin with `latest.json` from GitHub releases (`releases/latest/download/latest.json`), minisign signatures, `stop_host` command so the NSIS installer can replace the running binary.
 
@@ -38,18 +38,9 @@ Direct commands from `apps/desktop`: `bunx tauri dev`, `bunx tauri build`, `bunx
 
 Versions across `package.json`, `tauri.conf.json`, `Cargo.toml`/`Cargo.lock`, and the other apps are bumped by `scripts/release.ts`.
 
-Release builds read the vendor Google variables from the environment at compile time — export them before building (never commit them):
-
-```bash
-export HARNESYS_GOOGLE_CLIENT_ID=... HARNESYS_GOOGLE_API_KEY=... HARNESYS_GOOGLE_APP_ID=...
-bun run build:desktop
-```
-
-Without them the app starts fine; Drive flows report a clear missing-configuration error.
-
 ## Limitations
 
-- The host port is hard-coded to `127.0.0.1:47474` — no env override.
+- The host port defaults to `127.0.0.1:47474`; `SERVER_PORT` overrides it for both the sidecar and the window target.
 - Dev health-wait hits `/health/live` (Brix core), while CLI probes use `/api/health` — both exist, do not mix them up.
 
 ## Layout

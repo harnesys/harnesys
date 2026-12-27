@@ -1,7 +1,7 @@
 # ghcr.io/harnesys/web — SPA + /api reverse proxy to host.
 # Build context is the repo root: `docker build -f deploy/web.Dockerfile .`
 
-FROM oven/bun:1-alpine AS client-build
+FROM oven/bun:1.5.0-alpine AS client-build
 WORKDIR /app
 
 # Workspace layout must be complete BEFORE bun install: bun snapshots each
@@ -27,7 +27,7 @@ COPY apps/webui apps/webui
 RUN bun install --frozen-lockfile
 RUN cd apps/webui && bun run build
 
-FROM oven/bun:1-alpine
+FROM oven/bun:1.5.0-alpine
 WORKDIR /app
 
 ENV NODE_ENV=production

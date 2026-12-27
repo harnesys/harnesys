@@ -47,7 +47,7 @@ All published ports (API, Vite, Postgres) bind to `127.0.0.1` only.
 
 | Piece | Where |
 |---|---|
-| Image | `deploy/dev/dev.Dockerfile` — `oven/bun:1-slim` plus the runtime toolchain of `deploy/unified.Dockerfile` |
+| Image | `deploy/dev/dev.Dockerfile` — `oven/bun:1.5.0-slim` plus the runtime toolchain of `deploy/unified.Dockerfile` |
 | Compose | `deploy/dev/docker-compose.yml` — one `dev` service, bundled `postgres`, optional `searxng` profile |
 | Repo mount | `${HARNESYS_REPO:-../..}:/app` |
 | Dependencies | named volume `dev-node-modules` at `/app/node_modules`, so Linux binaries never overwrite your host's macOS/Windows `node_modules` |

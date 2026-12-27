@@ -26,6 +26,7 @@ import { PreviewGateway } from './app/infra/preview/preview.gateway.ts';
 import { installPreviewHostDispatch } from './app/infra/preview/preview-host-dispatch.ts';
 import { seedSystemSkills } from './app/infra/skills/system-skills-seed.ts';
 import { registerTerminalWs } from './app/infra/terminal/terminal.ws';
+import { setTraceSink } from './app/libs/trace';
 import { AppConfigSchema } from './config.schema';
 import {
   APP_CONFIG_DIR_PATH,
@@ -51,6 +52,7 @@ const app = Brix.create(AppModule.forRoot(), {
 
 await app.init();
 
+setTraceSink(app.container.resolve<Logger>(Logger).child('trace'));
 const boundaryLogger = app.container.resolve<Logger>(Logger).child('process-boundary');
 process.on('unhandledRejection', (reason) => {
   if (isClientAbortError(reason)) {
@@ -78,7 +80,12 @@ try {
     appVersion: APP_VERSION,
   });
   seedLogger.info(
-    { synced: result.synced, added: result.added, removed: result.removed },
+    {
+      synced: result.synced,
+      added: result.added,
+      removed: result.removed,
+      drifted: result.drifted,
+    },
     'system skills seed complete',
   );
 } catch (error) {

@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLinkIcon } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { appMetaQuery } from '@/shared/api';
+import { type DesktopDiagnostics, getDesktopDiagnostics } from '@/shared/api/desktop-diagnostics';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
@@ -124,7 +125,41 @@ function DesktopUpdateSection() {
           ) : null}
         </div>
       </Field>
+      <DesktopHostLog />
     </FieldGroup>
+  );
+}
+
+function DesktopHostLog() {
+  const [diagnostics, setDiagnostics] = useState<DesktopDiagnostics | null>(null);
+  useEffect(() => {
+    void getDesktopDiagnostics().then(setDiagnostics);
+  }, []);
+  return (
+    <Field data-testid="desktop-host-log">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <FieldLabel>Host log</FieldLabel>
+          <FieldDescription>
+            {diagnostics?.logPath ?? 'Sidecar output is written to the app log directory.'}
+          </FieldDescription>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void getDesktopDiagnostics().then(setDiagnostics)}
+        >
+          Refresh
+        </Button>
+      </div>
+      {diagnostics?.tail ? (
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-xs">
+          {diagnostics.tail}
+        </pre>
+      ) : (
+        <FieldDescription>No sidecar output recorded.</FieldDescription>
+      )}
+    </Field>
   );
 }
 

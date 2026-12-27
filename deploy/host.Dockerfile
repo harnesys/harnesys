@@ -1,6 +1,6 @@
 # ghcr.io/harnesys/host — host API on Bun.
 # Build context is the repo root: `docker build -f deploy/host.Dockerfile .`
-FROM oven/bun:1-slim
+FROM oven/bun:1.5.0-slim
 WORKDIR /app
 
 ENV NODE_ENV=production

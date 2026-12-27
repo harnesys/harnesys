@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { dismissSplash } from '@/app/splash';
 import { EulaConsentScreen } from '@/features/eula/ui/eula-consent-screen';
 import { ApiError } from '@/shared/api/client';
+import { type DesktopDiagnostics, getDesktopDiagnostics } from '@/shared/api/desktop-diagnostics';
 import { type EulaStatus, getEulaStatus } from '@/shared/api/eula';
 import { Button } from '@/shared/ui/button';
 
@@ -37,6 +38,7 @@ async function getEulaStatusWhenHostReady(): Promise<EulaStatus> {
 export function EulaGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<GateState>('checking');
   const [status, setStatus] = useState<EulaStatus | null>(null);
+  const [diagnostics, setDiagnostics] = useState<DesktopDiagnostics | null>(null);
   const [_attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -44,6 +46,21 @@ export function EulaGate({ children }: { children: ReactNode }) {
       return;
     }
     dismissSplash();
+  }, [state]);
+
+  useEffect(() => {
+    if (state !== 'unreachable') {
+      return;
+    }
+    let cancelled = false;
+    void getDesktopDiagnostics().then((next) => {
+      if (!cancelled) {
+        setDiagnostics(next);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [state]);
 
   useEffect(() => {
@@ -81,6 +98,20 @@ export function EulaGate({ children }: { children: ReactNode }) {
         <p className="max-w-sm text-muted-foreground text-sm">
           The local service did not answer while checking the license agreement.
         </p>
+        {diagnostics?.logPath ? (
+          <div className="flex w-full max-w-2xl flex-col gap-2 text-left">
+            <p className="text-muted-foreground text-xs">
+              Host log: <code className="break-all font-mono">{diagnostics.logPath}</code>
+            </p>
+            {diagnostics.tail ? (
+              <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border bg-muted/30 p-3 text-left text-xs">
+                {diagnostics.tail}
+              </pre>
+            ) : (
+              <p className="text-muted-foreground text-xs">No host log output was recorded.</p>
+            )}
+          </div>
+        ) : null}
         <Button
           variant="outline"
           onClick={() => {
