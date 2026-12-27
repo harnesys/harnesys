@@ -13,6 +13,7 @@ export interface PlanBodyItem {
   description: string;
   subagentRole?: SubagentRole;
 }
+// Kept as suggested role hints for the schema description, never as a hard enum.
 export interface PlanItemUpdateEntry {
   itemId: string;
   status?: PlanItemStatus;
@@ -61,8 +62,7 @@ const PLAN_ITEM_PROPERTIES = {
   },
   subagentRole: {
     type: 'string',
-    enum: [...SUBAGENT_ROLES],
-    description: 'save: optional recommended subagent role',
+    description: `save: optional free-form executor label — a role hint (for example ${SUBAGENT_ROLES.join(', ')}) or the exact name of a subagent/agent that should handle the task.`,
   },
   ...PLAN_ITEM_UPDATE_PROPERTIES,
 };
@@ -136,21 +136,20 @@ function planBodyItem(raw: unknown, index: number): PlanBodyItem {
       `plan action "save" items[${index}].id must be a non-empty string from plan action "get" when updating an existing item.`,
     );
   }
-  if (
-    entry.subagentRole !== undefined &&
-    !(SUBAGENT_ROLES as readonly unknown[]).includes(entry.subagentRole)
-  ) {
-    throw new Error(
-      `Unknown subagentRole ${JSON.stringify(entry.subagentRole)} at items[${index}]. Valid roles: ${SUBAGENT_ROLES.join(', ')}.`,
-    );
+  let subagentRole: SubagentRole | undefined;
+  if (entry.subagentRole !== undefined) {
+    if (typeof entry.subagentRole !== 'string' || entry.subagentRole.trim() === '') {
+      throw new Error(
+        `plan action "save" items[${index}].subagentRole must be a non-empty string (a role hint or an agent/subagent name).`,
+      );
+    }
+    subagentRole = entry.subagentRole.trim();
   }
   return {
     ...(entry.id !== undefined ? { id: entry.id.trim() } : {}),
     title: entry.title,
     description: entry.description,
-    ...(entry.subagentRole !== undefined
-      ? { subagentRole: entry.subagentRole as SubagentRole }
-      : {}),
+    ...(subagentRole === undefined ? {} : { subagentRole }),
   };
 }
 export function planBodyInput(input: PlanToolInput): PlanBodyInput {

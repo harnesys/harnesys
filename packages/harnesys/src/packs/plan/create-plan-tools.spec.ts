@@ -151,6 +151,40 @@ describe('plan pack tool', () => {
     expect(badItem.error).toContain('title and description');
   });
 
+  test('action save accepts a free-form agent/subagent name as subagentRole', async () => {
+    let saved: { items: PlanSaveItemInput[] } | undefined;
+    const tool = toolOf(
+      makePort({
+        save: async (_scope, input) => {
+          saved = { items: input.items };
+          return PLAN;
+        },
+      }),
+    );
+    const result = await tool.execute(
+      {
+        action: 'save',
+        overview: 'Delegated plan',
+        items: [
+          { title: 'Review', description: 'Review the patch', subagentRole: '  Reviewer Bot  ' },
+          { title: 'Code', description: 'Implement it', subagentRole: 'coder' },
+        ],
+      },
+      CONTEXT,
+    );
+    expect(result).toMatchObject({ ok: true });
+    expect(saved?.items.map((item) => item.subagentRole)).toEqual(['Reviewer Bot', 'coder']);
+    const empty = (await tool.execute(
+      {
+        action: 'save',
+        overview: 'Bad role',
+        items: [{ title: 'Task', description: 'Do it', subagentRole: '   ' }],
+      },
+      CONTEXT,
+    )) as { error: string };
+    expect(empty.error).toContain('subagentRole must be a non-empty string');
+  });
+
   test('action get returns the plan or the inactive shape', async () => {
     let current: PlanSnapshot | null = PLAN;
     const tool = toolOf(makePort({ get: async () => current }));

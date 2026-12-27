@@ -56,9 +56,7 @@ function toPlanItemOrNull(entry: unknown): PlanItem | null {
 }
 
 function toSubagentRole(value: unknown): SubagentRole | null {
-  return value === 'explore' || value === 'coder' || value === 'verifier' || value === 'general'
-    ? value
-    : null;
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
 }
 
 function isPlanStatus(value: unknown): value is PlanStatus {

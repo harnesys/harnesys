@@ -187,3 +187,5 @@ Five causes, in rough order of frequency:
 3. The gate is `ask` and the run is a sandboxed subagent — the answer is `denied in subagent context`, since there is no interactive user. (`map` workers are text-only and cannot call tools at all.)
 4. The gate is `ask`, the owner declined, or a `PermissionRequest` hook blocked it.
 5. The tool writes shared state (`plan` actions `save`/`item_update`/`delete`, `pin` actions `set`/`remove`) from a child, which is always refused.
+
+Plan items may carry an optional free-form `subagentRole`: a role hint (`explore`, `coder`, `verifier`, `general`) or the exact agent/subagent name handling the task. It is metadata for the brief/Inspector, not a runtime binding.
