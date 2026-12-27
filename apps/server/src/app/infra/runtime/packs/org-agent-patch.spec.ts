@@ -58,6 +58,18 @@ describe('buildConfigPatch owner escapes', () => {
     ).toThrow(/owner-only/);
   });
 
+  test('names the real owner-only path for graph and capability config keys', () => {
+    expect(() => buildConfigPatch(agentOf(), { config: { graphJson: {} } })).toThrow(
+      'pass graph at creation with agents_create or edit it in the project UI',
+    );
+    expect(() => buildConfigPatch(agentOf(), { config: { toolsJson: [] } })).toThrow(
+      'use agent_change_set (changes.tools) or the project UI',
+    );
+    expect(() => buildConfigPatch(agentOf(), { config: { capabilitiesJson: {} } })).toThrow(
+      'use the project UI',
+    );
+  });
+
   test('stores a tools replacement as canonical toolsJson', () => {
     const patch = buildConfigPatch(agentOf(), { tools: ['read_file'] });
     expect(patch?.toolsJson).toEqual(['read_file']);

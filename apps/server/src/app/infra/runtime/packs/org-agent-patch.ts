@@ -120,7 +120,22 @@ function assertNoOwnerConfigKeys(config: Record<string, unknown>): void {
       `config.${offender} is owner-only; enable agent administration in the agent settings`,
     );
   }
+  if (field === 'graph') {
+    throw new Error(
+      `${field} is owner-only and cannot be set via config.${offender}; pass graph at creation with agents_create or edit it in the project UI`,
+    );
+  }
+  if (field === 'modes') {
+    throw new Error(
+      `${field} is owner-only and cannot be set via config.${offender}; edit modes in the project UI`,
+    );
+  }
+  if (field === 'tools' || field === 'budget' || field === 'exposure') {
+    throw new Error(
+      `${field} is owner-only and cannot be set via config.${offender}; use agent_change_set (changes.${field}) or the project UI`,
+    );
+  }
   throw new Error(
-    `${field} is owner-only and cannot be set via config.${offender}; use the ${field} field (agents_manage action "update") or the project UI`,
+    `${field} is owner-only and cannot be set via config.${offender}; use the project UI`,
   );
 }

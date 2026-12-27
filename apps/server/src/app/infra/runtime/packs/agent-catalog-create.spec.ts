@@ -176,6 +176,19 @@ describe('agentCatalogCreate model validation before write', () => {
     expect((await agents.list(ORG)).map((agent) => agent.name)).toEqual(['Creator']);
   });
 
+  test('an invalid graph is rejected before any agent row is written', async () => {
+    const { agents, createAgent } = fixture();
+    await agents.insert(agentRecord('creator', 'Creator'));
+    const invalid = JSON.parse(
+      '{"nodes":[{"id":"start","type":"not-a-real-node-type"}],"edges":[{"id":"e1","from":"start","to":"missing-node"}]}',
+    ) as AgentGraph;
+
+    await expect(createAgent({ ...base, graph: invalid }, scope())).rejects.toThrow(
+      'invalid agent graph',
+    );
+    expect((await agents.list(ORG)).map((agent) => agent.name)).toEqual(['Creator']);
+  });
+
   test('an unresolvable graph node model is reseeded before the row is written', async () => {
     const created = await create({ ...base, graph: legacyGraph });
     const graph = created.config.graphJson as AgentGraph;
@@ -203,8 +216,9 @@ describe('agentCatalogCreate model validation before write', () => {
       },
       edges: [
         { from: 'start', to: 'think' },
-        { from: 'think', to: 'end' },
         { from: 'think', to: 'route' },
+        { from: 'route', to: 'end', when: '$output.route = "done"' },
+        { from: 'route', to: 'end' },
       ],
       primary: 'think',
     };

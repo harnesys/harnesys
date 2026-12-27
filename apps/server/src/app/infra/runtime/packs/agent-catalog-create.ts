@@ -12,6 +12,7 @@ import {
 import { assertUniqueAgentName } from '../../../application/agents/agent.helpers.ts';
 import { validatePermissions } from '../../../application/agents/agent-change-input.ts';
 import {
+  assertValidGraphConfig,
   graphNeedsModelSeed,
   withSeededGraphModels,
 } from '../../../application/agents/agent-graph.ts';
@@ -181,6 +182,7 @@ async function buildCatalogConfig(
   if (input.permissions !== undefined) {
     config.permissionsJson = validatePermissions(input.permissions as PermissionMap);
   }
+  assertValidGraphConfig(config);
   if (input.color !== undefined) {
     config.color = input.color;
   }
