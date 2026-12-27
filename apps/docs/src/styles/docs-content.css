@@ -1,0 +1,294 @@
+/* ---- Main column ---------------------------------------------------------- */
+
+.main {
+  display: grid;
+  grid-template-columns: minmax(0, 820px) 216px;
+  gap: 44px;
+  align-items: start;
+  padding: 34px 40px 96px 38px;
+}
+
+.article {
+  min-width: 0;
+}
+
+.breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+.breadcrumb a {
+  color: var(--muted-foreground);
+  text-decoration: none;
+}
+
+.breadcrumb a:hover {
+  color: var(--live);
+}
+
+.crumb-sep {
+  opacity: 0.5;
+}
+
+.crumb-current {
+  color: color-mix(in oklab, var(--foreground) 65%, var(--muted-foreground));
+}
+
+.article-head {
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.article-head h1 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.article-desc {
+  margin: 10px 0 0;
+  color: var(--muted-foreground);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* Markdown body typography: same rules as the app, sized for reading. */
+.article .markdown {
+  padding-inline: 0;
+  font-size: 15px;
+  line-height: 1.65;
+  color: var(--foreground);
+}
+
+.article .markdown :is(h1, h2, h3, h4) {
+  scroll-margin-top: 76px;
+}
+
+.article .markdown h2 {
+  font-size: 1.32em;
+}
+
+.article .markdown h3 {
+  font-size: 1.12em;
+}
+
+.article .markdown p,
+.article .markdown li {
+  color: color-mix(in oklab, var(--foreground) 92%, var(--background));
+}
+
+.article .markdown :not(pre) > code {
+  padding: 1px 4px;
+  border-radius: calc(var(--radius) * 0.6);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 12.5px;
+}
+
+.article .markdown .markdown-code pre {
+  margin-block: 0;
+  padding: 10px 12px;
+  padding-inline-end: 3.2rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.8);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.article .markdown .markdown-code pre code {
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.markdown-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--card) 82%, transparent);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  opacity: 0;
+  transition:
+    opacity 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease;
+}
+
+.markdown-code:hover .markdown-copy,
+.markdown-copy:focus-visible,
+.markdown-copy[data-copied] {
+  opacity: 1;
+}
+
+.markdown-copy:hover {
+  border-color: var(--input);
+  color: var(--foreground);
+}
+
+.markdown-copy [data-copy-done] {
+  display: none;
+}
+
+.markdown-copy[data-copied] {
+  color: var(--status-ok);
+}
+
+.markdown-copy[data-copied] [data-copy-idle] {
+  display: none;
+}
+
+.markdown-copy[data-copied] [data-copy-done] {
+  display: inline;
+}
+
+.article .markdown hr {
+  border-top-color: var(--border);
+}
+
+.article .markdown table {
+  font-size: 13.5px;
+}
+
+.article .markdown img {
+  display: block;
+  height: auto;
+  border-radius: var(--radius);
+}
+
+.article .markdown .markdown-mermaid {
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--card) 70%, transparent);
+  text-align: center;
+}
+
+.article .markdown .markdown-mermaid svg {
+  margin: 0 auto;
+}
+
+/* ---- On this page --------------------------------------------------------- */
+
+.toc {
+  position: sticky;
+  top: 80px;
+  max-height: calc(100vh - 110px);
+  overflow-y: auto;
+  padding-top: 4px;
+  scrollbar-width: thin;
+}
+
+.toc-title {
+  margin-bottom: 10px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.toc-links {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  border-left: 1px solid var(--border);
+}
+
+.toc-link {
+  display: block;
+  padding: 3px 0 3px 12px;
+  margin-left: -1px;
+  border-left: 1px solid transparent;
+  color: var(--muted-foreground);
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-decoration: none;
+}
+
+.toc-link.toc-depth-3 {
+  padding-left: 24px;
+  font-size: 12px;
+}
+
+.toc-link:hover {
+  color: var(--foreground);
+}
+
+.toc-link.is-active {
+  border-left-color: var(--live);
+  color: var(--foreground);
+}
+
+/* ---- Pager ---------------------------------------------------------------- */
+
+.pager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 52px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border);
+}
+
+.pager-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: color-mix(in oklab, var(--card) 60%, transparent);
+  text-decoration: none;
+  transition:
+    border-color 120ms ease,
+    background-color 120ms ease;
+}
+
+.pager-card:hover {
+  border-color: color-mix(in oklab, var(--live) 55%, var(--border));
+  background: var(--card);
+}
+
+.pager-next {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.pager-label {
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.pager-title {
+  color: var(--foreground);
+  font-size: 13.5px;
+  font-weight: 500;
+}

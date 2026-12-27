@@ -1,0 +1,319 @@
+/* Documentation site chrome. Markdown styling itself comes from the webui
+   stylesheets concatenated after this file at build time. */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.55;
+  letter-spacing: -0.011em;
+  -webkit-font-smoothing: antialiased;
+  font-synthesis-weight: none;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 70% 45% at 50% -8%,
+    color-mix(in oklab, var(--live) 10%, transparent),
+    transparent 70%
+  );
+}
+
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.32;
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in oklab, var(--foreground) 9%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 18px 18px;
+}
+
+::selection {
+  background: color-mix(in oklab, var(--live) 28%, transparent);
+}
+
+a {
+  color: inherit;
+}
+
+button {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--live);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--live);
+  color: var(--primary-foreground);
+  text-decoration: none;
+  font-size: 13px;
+  transition: top 120ms ease;
+}
+
+.skip-link:focus {
+  top: 10px;
+}
+
+/* ---- Top bar -------------------------------------------------------------- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 86%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.top-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 56px;
+  max-width: 1500px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.brand:hover {
+  color: var(--live);
+}
+
+.brand-mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.brand-badge {
+  padding: 2px 6px;
+  border: 1px solid color-mix(in oklab, var(--live) 45%, var(--border));
+  border-radius: 5px;
+  color: var(--live);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  transform: translateY(1px);
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.top-link {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.top-link:hover {
+  color: var(--foreground);
+}
+
+.theme-toggle,
+.menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.theme-toggle:hover,
+.menu-toggle:hover {
+  border-color: var(--input);
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.menu-toggle {
+  display: none;
+}
+
+.theme-icon-dark,
+html.dark .theme-icon-light {
+  display: none;
+}
+
+html.dark .theme-icon-dark {
+  display: inline;
+}
+
+/* ---- Shell ---------------------------------------------------------------- */
+
+.shell {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  max-width: 1500px;
+  min-height: calc(100vh - 56px);
+  margin: 0 auto;
+}
+
+.sidebar {
+  position: sticky;
+  top: 56px;
+  align-self: start;
+  height: calc(100vh - 56px);
+  overflow-y: auto;
+  padding: 22px 12px 56px 18px;
+  border-right: 1px solid var(--border);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent) transparent;
+}
+
+.nav-section {
+  margin-bottom: 16px;
+}
+
+.nav-section-title {
+  display: block;
+  padding: 4px 10px;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-decoration: none;
+  text-transform: uppercase;
+}
+
+a.nav-section-title:hover {
+  color: var(--foreground);
+}
+
+.nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+}
+
+.nav-link {
+  display: block;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: color-mix(in oklab, var(--foreground) 74%, var(--muted-foreground));
+  font-size: 13px;
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.nav-link:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.nav-link.nav-active {
+  background: color-mix(in oklab, var(--live) 13%, transparent);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.nav-group {
+  margin: 4px 0 2px;
+}
+
+.nav-group > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  color: color-mix(in oklab, var(--foreground) 74%, var(--muted-foreground));
+  cursor: pointer;
+  font-size: 13px;
+  list-style: none;
+}
+
+.nav-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.nav-group > summary::before {
+  content: "›";
+  display: inline-block;
+  width: 8px;
+  color: var(--muted-foreground);
+  font-size: 14px;
+  transform: rotate(0deg);
+  transition: transform 120ms ease;
+}
+
+.nav-group[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.nav-group > summary:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.nav-group-links {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-left: 10px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border);
+}

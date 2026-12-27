@@ -1,0 +1,119 @@
+/* ---- Responsive ----------------------------------------------------------- */
+
+.nav-backdrop {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .main {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 900px;
+  }
+
+  .toc {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .menu-toggle {
+    display: inline-flex;
+  }
+
+  .top-link {
+    display: none;
+  }
+
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 56px;
+    left: 0;
+    bottom: 0;
+    z-index: 35;
+    width: min(310px, 86vw);
+    height: auto;
+    background: var(--background);
+    border-right: 1px solid var(--border);
+    transform: translateX(-102%);
+    transition: transform 160ms ease;
+  }
+
+  body.nav-open .sidebar {
+    transform: translateX(0);
+    box-shadow: 0 18px 50px rgb(0 0 0 / 0.35);
+  }
+
+  body.nav-open .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 56px 0 0;
+    z-index: 34;
+    background: rgb(0 0 0 / 0.42);
+  }
+
+  .main {
+    padding: 24px 20px 72px;
+  }
+}
+
+@media (max-width: 560px) {
+  .brand-badge {
+    display: none;
+  }
+
+  .pager {
+    grid-template-columns: 1fr;
+  }
+
+  .pager-next {
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .markdown-copy {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .sidebar,
+  .skip-link,
+  .pager-card,
+  .markdown-copy,
+  .nav-group > summary::before,
+  body::before,
+  body::after {
+    transition: none;
+    animation: none;
+  }
+}
+
+@media print {
+  .top,
+  .sidebar,
+  .toc,
+  .pager,
+  .nav-backdrop {
+    display: none;
+  }
+
+  .shell,
+  .main {
+    display: block;
+    max-width: none;
+    padding: 0;
+  }
+
+  body::before,
+  body::after {
+    display: none;
+  }
+}

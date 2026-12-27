@@ -20,6 +20,8 @@ jobs:
       - run: bun run typecheck
       - run: bun run check:compiler
       - run: bun run skills:check
+      - run: bun run docs:site
+      - run: bun run --cwd apps/docs build
       - name: Enable the Linux sandbox conformance tests
         run: |
           sudo apt-get update

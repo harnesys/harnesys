@@ -1,0 +1,79 @@
+---
+title: "Execution and placement"
+order: 6
+description: "Execution profiles, host selection, placement queues, concurrency, timeouts, and workspace selection for agent runs."
+---
+
+## Where agents run
+
+Every agent run is placed on one host through an execution profile. The profile decides which nodes are candidates and whether the run executes directly on the host or in a container.
+
+Profiles have:
+
+- an id — `local` is the built-in system profile (the relay host), other profiles are organization UUIDs;
+- a name and `system` flag;
+- a set of fleet node ids (the pool);
+- isolation `host` or `container`; container isolation requires a Docker image (`dockerImage is required when isolation is container`, default when omitted on placement is `node:22-bookworm`);
+- a default flag per organization.
+
+The organization has one default profile. If none is set, the local profile is used. System profiles cannot be renamed, deleted, or switched to container isolation; the local profile cannot be emptied while it is the default. A custom profile can be deleted only when it is not the organization default and not used by any agent or board rule (`ExecutionProfileInUseException`).
+
+## Host selection
+
+The agent's effective execution profile is resolved with this precedence (highest first):
+
+1. **thread** — a profile bound on the thread;
+2. **issue-rule** — a profile selected by an issue board rule;
+3. **agent** — the agent's `executionProfileId` override;
+4. **organization** — the organization default profile.
+
+The Execution pane shows **Effective execution profile**, its name, who selected it ("Selected by this agent" or "Inherited from organization", optionally "(none set)"), isolation, and host count. **Agent profile override** offers **Inherit from organization** or any profile by name (default marked). When the effective profile is `local`, the pane notes: "Local profile runs only on the relay. A file rule pinned to another node needs a profile that includes it."
+
+Placement evaluates nodes across the profile and presence list:
+
+- A candidate is eligible only if it is **in the profile** (and matches any pinned host affinity), is **online** (offline and draining nodes are excluded), has required **sources ready** when the run anchor is a source (or worktree host), and has Docker available when container isolation is requested (`docker_missing` otherwise).
+- Source constraints: an SSH source fails placement with `source-on-ssh-host`; a host-bound source pinned outside the profile fails with an explanation naming the source and host ("Attach a source on a profile node, add the required host to the profile, or switch the agent profile").
+- Among eligible nodes, the node with the fewest active claims wins; ties break by node id.
+
+The placement decision is appended to the thread as a `placement.decided` event with profile source, candidate list, reasons, and a human-readable summary. If no node is eligible, the run waits with a placement-unavailable reason rather than running elsewhere. See [Fleet](/fleet/fleet/), [Hosts](/fleet/hosts/), and [Execution profiles](/fleet/profiles/).
+
+## Execution profiles
+
+In the agent dialog the override is optional; profiles themselves are managed under Settings → Infrastructure → Execution. The profile editor sets name, isolation, Docker image, and member nodes. Node entries expose role (`relay` or `worker`) and status (`online`, `offline`, `draining`). Pushing profile changes emits a fleet event so connected nodes refresh.
+
+Validation rules in the API: names are trimmed non-empty; node ids must be unique; updates must include a `dockerImage` whenever isolation is `container`; unknown profile ids fail agent validation with `unknown executionProfileId: <id>`.
+
+## Pools and queues
+
+A profile is a pool of eligible nodes. Work can still wait in two queues:
+
+- **Placement queue.** Runs that cannot be placed yet (no eligible node, source not ready, snapshot not yet acknowledged by a remote node, or capacity unavailable) are stored as pending placements. `GET` placement queue views rows with run id, thread id, profile id, age, base priority (1–4), effective priority (issue-triggered rows increase with waiting time), trigger kind and id, last reason, attempt count, expiry, and per-candidate eligibility with reason and active claim count. Rows are sorted by queue ordering.
+- **Run capacity queue.** Before a run is placed or retried, admission checks concurrent run limits at four scopes: organization, agent (`config.maxConcurrentRuns`), board (`board.maxConcurrentRuns`), and board column (`status.maxConcurrentRuns`), plus extra scopes where applicable. If any scope is full, the run is not failed; it is queued with a reason such as `queued: 3 of 3 runs busy in agent X, position 2 in the waiting queue` and retried when capacity frees. See [Limits](/reference/limits/) and [Boards](/work/boards/).
+
+When a remote node is selected, the run is placed through a `RUN_PLACE` command carrying a task envelope and an organization execution snapshot revision; placement waits until the node acknowledges that revision. Work claims have a lease and epoch, and expired claims are reaped.
+
+## Concurrency, timeouts, and workspace
+
+The Execution pane also controls per-run runtime behavior:
+
+- **Concurrent runs** (`config.maxConcurrentRuns`) — positive integer or blank for unlimited. Caps how many runs of this agent execute at the same time, including chat runs. Validation: `maxConcurrentRuns must be a positive integer or null`.
+- **Stream idle timeout, ms** (`config.generation.streamIdleTimeoutMs`) — aborts the provider stream when no data arrives for this long. Placeholder `300000` ms (5 minutes). Must be a positive integer.
+- **Default workspace** — sets `defaultWorkspaceRef` for new threads started by this agent (Thread directory, a source root with optional subfolder, or a custom absolute folder). See [Access and file rules](/agents/access/) for workspace validation and root boundaries.
+
+Model-level retry, stall watchdog, context, and rate-limit settings live under [Models and context](/agents/context/). Budget limits live under [Budgets and limits](/agents/limits/).
+
+## Placement failures and waiting
+
+There is no automatic fallback to a different profile. A run either places inside its effective profile or waits; changing the agent override, thread setting, organization default, profile node list, node state, or source readiness lets the pending run place on a later retry. Common placement states and fixes:
+
+| Symptom | Cause and fix |
+| --- | --- |
+| `not-in-profile` | Node is not in the profile; add it to the profile or choose a profile that includes it. |
+| `offline` / `draining` | Node cannot accept work; bring it online or wait until draining completes. |
+| `source-not-ready` | Required source or worktree host has not materialized on any eligible node; prepare the source there. |
+| `docker_missing` | Container profile selected but the node has no Docker; enable Docker on the node or use host isolation. |
+| `host-bound source outside profile` | Add the source's host to the profile or move the source/profile. |
+| `source-on-ssh-host` | SSH-hosted source cannot run agents; register the host as a fleet node. |
+| `profile has no member nodes` | Add nodes to the execution profile. |
+
+Timed-out remote placement leases and attempts are recorded on the queue row; retries re-evaluate eligibility and capacity.

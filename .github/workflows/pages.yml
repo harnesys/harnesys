@@ -2,7 +2,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: ['landing/**']
+    paths: ['landing/**', 'apps/docs/**', 'apps/webui/src/styles/markdown.css', 'apps/webui/src/styles/syntax.css', 'apps/webui/src/styles/theme.css']
   workflow_dispatch:
 
 permissions:
@@ -22,6 +22,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build docs
+        run: bun run --cwd apps/docs build --base /harnesys/docs/
+      - name: Copy docs into the landing site
+        run: mkdir -p landing/docs && cp -R apps/docs/dist/. landing/docs/
       - uses: actions/upload-pages-artifact@v4
         with:
           path: landing

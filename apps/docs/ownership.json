@@ -1,0 +1,646 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "start-overview",
+      "docs": [
+        "index.md",
+        "start/index.md",
+        "start/why-harnesys.md",
+        "start/use-cases.md",
+        "start/how-it-works.md",
+        "start/key-concepts.md",
+        "start/faq.md"
+      ],
+      "sources": [
+        "packages/contracts/src/domains-*.ts",
+        "packages/contracts/src/agent.ts",
+        "packages/contracts/src/boards.ts",
+        "packages/contracts/src/thread.ts",
+        "apps/webui/src/shared/config/routes.ts",
+        "apps/webui/src/shared/config/settings-nav.ts",
+        "apps/cli/src/**",
+        "deploy/**",
+        "apps/desktop/src-tauri/src/**"
+      ],
+      "fingerprint": "ca06a098ba2d0460a953827887cd6b50a769aee59dd55cfbbe9c2e777f421835"
+    },
+    {
+      "id": "start-onboarding",
+      "docs": [
+        "start/quickstart.md",
+        "start/first-agent.md"
+      ],
+      "sources": [
+        "apps/webui/src/features/onboarding/**",
+        "apps/webui/src/pages/onboarding/**",
+        "apps/webui/src/features/manage-agent/**",
+        "apps/server/src/app/api/rest/agents.controller.ts",
+        "apps/server/src/app/application/agents/**",
+        "packages/contracts/src/agent.ts",
+        "packages/contracts/src/agent-preset-config.ts",
+        "packages/contracts/src/agent-bundle.ts"
+      ],
+      "fingerprint": "054d4fba85224662ba42997346d947cba9a7cf50b2f6b8abecbec2ee4be61474"
+    },
+    {
+      "id": "start-ai-agents",
+      "docs": [
+        "start/for-ai-agents.md"
+      ],
+      "sources": [
+        "apps/docs/build.tsx",
+        "apps/docs/ownership.json",
+        "apps/docs/README.md",
+        "scripts/check-doc-freshness.ts"
+      ],
+      "fingerprint": "1c08853f65e13dee51152e758651924dab6617a0e821872a0fd2d6b56df6373b"
+    },
+    {
+      "id": "install",
+      "docs": [
+        "install/**"
+      ],
+      "sources": [
+        "deploy/**",
+        "apps/desktop/src-tauri/src/**",
+        "apps/desktop/src-tauri/tauri.conf.json",
+        "apps/desktop/src-tauri/Cargo.toml",
+        "apps/desktop/package.json",
+        "apps/webui/public/**",
+        "apps/webui/src/features/pwa/**",
+        "apps/webui/src/features/app-update/**",
+        "apps/webui/src/features/desktop-shell/**",
+        "apps/server/src/config/**",
+        "apps/server/src/app/api/rest/health.controller.ts",
+        "apps/server/src/app/api/rest/org-backup.controller.ts",
+        "apps/server/src/app/application/backup/**",
+        "scripts/install.sh",
+        "scripts/release.ts",
+        "scripts/build-desktop.ts",
+        ".env.example"
+      ],
+      "fingerprint": "ab3c2f1d6cd5bfdf330a9492ef832a8a4c66892734267352b6199e1b7e9458cb"
+    },
+    {
+      "id": "desk",
+      "docs": [
+        "desk/**"
+      ],
+      "sources": [
+        "apps/webui/src/features/**",
+        "apps/webui/src/widgets/**",
+        "apps/webui/src/pages/desk/**",
+        "apps/webui/src/pages/settings/**",
+        "apps/webui/src/shared/config/**",
+        "apps/webui/src/shared/ui/markdown*.tsx",
+        "apps/webui/src/shared/ui/mermaid-theme.ts",
+        "apps/server/src/app/api/rest/inbox.controller.ts",
+        "apps/server/src/app/api/rest/notifications.controller.ts",
+        "apps/server/src/app/api/rest/notification-settings.controller.ts",
+        "apps/server/src/app/api/rest/events-watch.controller.ts",
+        "apps/server/src/app/application/notifications/**",
+        "packages/contracts/src/inbox.ts",
+        "packages/contracts/src/notifications.ts",
+        "packages/contracts/src/thread.ts"
+      ],
+      "fingerprint": "d4574a61b0019cf960a679a4867c7863907ee2b1b870b7ac3c3ee72ff79a2420"
+    },
+    {
+      "id": "threads",
+      "docs": [
+        "threads/**"
+      ],
+      "sources": [
+        "packages/harnesys/src/application/**",
+        "packages/harnesys/src/domain/**",
+        "packages/contracts/src/thread.ts",
+        "packages/contracts/src/compaction.ts",
+        "packages/contracts/src/agent-model.ts",
+        "apps/server/src/app/application/threads/**",
+        "apps/server/src/app/api/rest/threads.controller.ts",
+        "apps/webui/src/features/send-message/**",
+        "apps/webui/src/features/compact-thread/**",
+        "apps/webui/src/features/manage-thread-members/**"
+      ],
+      "fingerprint": "024291b0e7e37bb66475b26f696403e7d311608a1dbce2ed0fb1ef8a4be77ce6"
+    },
+    {
+      "id": "workspace-core",
+      "docs": [
+        "workspace/index.md",
+        "workspace/projects.md",
+        "workspace/files.md",
+        "workspace/editor.md",
+        "workspace/languages.md",
+        "workspace/terminal.md",
+        "workspace/source-control.md",
+        "workspace/previews.md",
+        "workspace/project-settings.md",
+        "workspace/project-extensions.md"
+      ],
+      "sources": [
+        "apps/webui/src/features/ide/**",
+        "apps/webui/src/features/attach-source/**",
+        "apps/webui/src/features/detach-source/**",
+        "apps/webui/src/features/relocate-source/**",
+        "apps/webui/src/features/move-project-files/**",
+        "apps/webui/src/features/open-file/**",
+        "apps/webui/src/features/find-in-files/**",
+        "apps/webui/src/features/source-control/**",
+        "apps/webui/src/features/git-branch/**",
+        "apps/webui/src/features/manage-vcs/**",
+        "apps/webui/src/features/manage-project-settings/**",
+        "apps/webui/src/features/manage-project-mcp/**",
+        "apps/webui/src/features/manage-project-skills/**",
+        "apps/webui/src/features/lsp-bridge/**",
+        "apps/webui/src/features/manage-editor-settings/**",
+        "apps/webui/src/features/manage-org-lsp/**",
+        "apps/webui/src/features/manage-org-toolchain/**",
+        "apps/webui/src/features/manage-org-packages/**",
+        "apps/webui/src/features/semantic-search/**",
+        "apps/webui/src/widgets/**",
+        "apps/webui/server/**",
+        "apps/server/src/app/api/rest/content.controller.ts",
+        "apps/server/src/app/api/rest/content-search.controller.ts",
+        "apps/server/src/app/api/rest/lsp.controller.ts",
+        "apps/server/src/app/api/rest/org-git.controller.ts",
+        "apps/server/src/app/api/rest/source-git.controller.ts",
+        "apps/server/src/app/api/rest/source-git-credential.controller.ts",
+        "apps/server/src/app/api/rest/preview.controller.ts",
+        "apps/server/src/app/api/rest/sources.controller.ts",
+        "apps/server/src/app/application/content/**",
+        "apps/server/src/app/application/lsp/**",
+        "apps/server/src/app/application/preview/**",
+        "apps/server/src/app/application/source/**",
+        "apps/server/src/app/application/terminal/**",
+        "packages/contracts/src/content.ts",
+        "packages/contracts/src/lsp.ts",
+        "packages/contracts/src/source.ts",
+        "packages/contracts/src/previews.ts",
+        "packages/harnesys/src/packs/files/**",
+        "packages/harnesys/src/packs/lsp/**",
+        "packages/harnesys/src/packs/sources/**"
+      ],
+      "fingerprint": "405b1a7cc8769d88b4a0ff114960e7e2badf185ebdf136eadaf37165ab106fb0"
+    },
+    {
+      "id": "workspace-dashboards",
+      "docs": [
+        "workspace/dashboards.md"
+      ],
+      "sources": [
+        "apps/webui/src/features/dashboards/**",
+        "apps/webui/src/widgets/dashboard-inspector/**",
+        "apps/server/src/app/api/rest/dashboards.controller.ts",
+        "apps/server/src/app/api/rest/dashboards.body.ts",
+        "apps/server/src/app/application/dashboards/**",
+        "packages/contracts/src/dashboards/**",
+        "packages/harnesys/src/packs/dashboards/**"
+      ],
+      "fingerprint": "b9f6716e68851ee5a72fe213945865b72b2cf15768acc6058bf339f529dfc47c"
+    },
+    {
+      "id": "workspace-eval",
+      "docs": [
+        "workspace/eval.md"
+      ],
+      "sources": [
+        "apps/webui/src/features/eval-bench/**",
+        "apps/webui/src/widgets/eval-inspector/**",
+        "apps/server/src/app/api/rest/eval-*.ts",
+        "apps/server/src/app/application/eval/**",
+        "packages/contracts/src/eval-*.ts"
+      ],
+      "fingerprint": "a5a8bfcfb791afe03986e95aa01277ce5571f1435c6819cea7e79165d578ec5d"
+    },
+    {
+      "id": "workspace-workflows-ui",
+      "docs": [
+        "workspace/workflows.md"
+      ],
+      "sources": [
+        "apps/webui/src/features/workflows/**",
+        "apps/server/src/app/api/rest/workflows.controller.ts",
+        "apps/server/src/app/api/rest/workflow-*.ts",
+        "apps/server/src/app/application/workflows/**",
+        "packages/contracts/src/workflows*.ts",
+        "packages/harnesys/src/packs/workflows/**"
+      ],
+      "fingerprint": "b376885d514caddc6fea0d2e2e6600b314ef805aecd15e5ab564f44ab661039e"
+    },
+    {
+      "id": "agents-core",
+      "docs": [
+        "agents/*.md"
+      ],
+      "sources": [
+        "apps/webui/src/features/manage-agent/**",
+        "apps/webui/src/features/manage-agent-memory/**",
+        "apps/webui/src/features/preset-marketplace/**",
+        "apps/webui/src/features/manage-org-mode-presets/**",
+        "apps/webui/src/features/manage-structure/**",
+        "apps/webui/src/features/manage-department/**",
+        "apps/server/src/app/api/rest/agents.controller.ts",
+        "apps/server/src/app/api/rest/agent-hooks.controller.ts",
+        "apps/server/src/app/api/rest/mode-presets.controller.ts",
+        "apps/server/src/app/api/rest/presets.controller.ts",
+        "apps/server/src/app/api/rest/prompts.controller.ts",
+        "apps/server/src/app/api/rest/memory.controller.ts",
+        "apps/server/src/app/api/rest/departments.controller.ts",
+        "apps/server/src/app/application/agents/**",
+        "apps/server/src/app/application/mode-presets/**",
+        "apps/server/src/app/application/presets/**",
+        "apps/server/src/app/application/prompts/**",
+        "apps/server/src/app/application/memory/**",
+        "apps/server/src/app/application/departments/**",
+        "packages/contracts/src/agent*.ts",
+        "packages/contracts/src/presets.ts",
+        "packages/contracts/src/mode-presets.ts",
+        "packages/harnesys/src/application/**",
+        "packages/harnesys/src/domain/**"
+      ],
+      "fingerprint": "cbd4d49c07f28a42994a2e3015b1d1f41b291b39d16369a9e412f0706f3c1813"
+    },
+    {
+      "id": "agents-graph",
+      "docs": [
+        "agents/graph/**"
+      ],
+      "sources": [
+        "apps/webui/src/features/manage-agent/model/agent-graph*.ts",
+        "apps/webui/src/features/manage-agent/ui/agent-graph*",
+        "packages/harnesys/src/application/graph*.ts",
+        "packages/harnesys/src/application/expr-eval.ts",
+        "packages/contracts/src/agent-bundle.ts"
+      ],
+      "fingerprint": "eb411abd55c8f023c0219efb9d39d21be0996fda96b87fc81f95fdd777565225"
+    },
+    {
+      "id": "skills",
+      "docs": [
+        "skills/**"
+      ],
+      "sources": [
+        "apps/webui/src/features/manage-org-skills/**",
+        "apps/webui/src/features/manage-project-skills/**",
+        "apps/server/src/app/api/rest/skills.controller.ts",
+        "apps/server/src/app/api/rest/skills-search.controller.ts",
+        "apps/server/src/app/api/rest/host-skills.controller.ts",
+        "apps/server/src/app/application/skills/**",
+        "apps/server/assets/skills/**",
+        "packages/contracts/src/skills.ts",
+        "packages/harnesys/src/packs/skills/**"
+      ],
+      "fingerprint": "388e354f825da218c81681e258c3d4da06af75d8fa89c41f87303364b4914a71"
+    },
+    {
+      "id": "tools",
+      "docs": [
+        "tools/**"
+      ],
+      "sources": [
+        "packages/harnesys/src/packs/**",
+        "packages/harnesys/src/application/**",
+        "packages/contracts/src/permission-grants.ts",
+        "packages/contracts/src/permission-rules.ts",
+        "packages/contracts/src/approvals.ts",
+        "packages/contracts/src/file-access.ts",
+        "packages/contracts/src/capabilities.ts",
+        "packages/contracts/src/events-catalog.ts",
+        "apps/server/src/app/api/rest/permission-rules.controller.ts",
+        "apps/server/src/app/api/rest/file-rules.controller.ts",
+        "apps/server/src/app/api/rest/approvals.controller.ts",
+        "apps/server/src/app/application/approvals/**",
+        "apps/server/src/app/application/file-access/**",
+        "apps/server/src/app/application/capabilities/**",
+        "apps/webui/src/features/manage-agent/model/operation-labels.ts"
+      ],
+      "fingerprint": "8e19dfe5130e8cc960a034413a95996ff0afc05b69bd66a9df27e28e6509048f"
+    },
+    {
+      "id": "knowledge",
+      "docs": [
+        "knowledge/**"
+      ],
+      "sources": [
+        "apps/server/src/app/api/rest/knowledge*.ts",
+        "apps/server/src/app/api/rest/memory.controller.ts",
+        "apps/server/src/app/api/rest/content-search.controller.ts",
+        "apps/server/src/app/application/knowledge/**",
+        "apps/server/src/app/application/memory/**",
+        "packages/harnesys/src/packs/memory/**",
+        "packages/harnesys/src/packs/memory/**",
+        "packages/harnesys/src/packs/memory/**",
+        "packages/contracts/src/memory*.ts",
+        "apps/webui/src/features/manage-knowledge-index/**",
+        "apps/webui/src/features/manage-knowledge-roots/**",
+        "apps/webui/src/features/manage-org-memory/**",
+        "apps/webui/src/features/semantic-search/**"
+      ],
+      "fingerprint": "3fb9e4f68d0052e51619211b0ad35c8ddce28f7cbd98874f7cb5c0128be0e78e"
+    },
+    {
+      "id": "models",
+      "docs": [
+        "models/**"
+      ],
+      "sources": [
+        "apps/server/src/app/api/rest/providers.controller.ts",
+        "apps/server/src/app/api/rest/provider-*.ts",
+        "apps/server/src/app/api/rest/model-*.ts",
+        "apps/server/src/app/application/providers/**",
+        "apps/server/src/app/application/model-execution/**",
+        "apps/server/src/app/application/usage/**",
+        "apps/server/src/app/application/capacity/**",
+        "apps/webui/src/features/manage-model/**",
+        "apps/webui/src/features/manage-usage/**",
+        "apps/webui/src/features/manage-limits/**",
+        "packages/contracts/src/capacity.ts",
+        "packages/contracts/src/usage.ts"
+      ],
+      "fingerprint": "fa4b2db919c48eeefdfcc4f6c9ad6007b7f1f55ab4c3afcc97a9a1cc02a3bd6f"
+    },
+    {
+      "id": "integrations-core",
+      "docs": [
+        "integrations/index.md",
+        "integrations/mcp.md",
+        "integrations/plugins.md",
+        "integrations/apps.md",
+        "integrations/browser.md"
+      ],
+      "sources": [
+        "apps/server/src/app/api/rest/apps*.ts",
+        "apps/server/src/app/api/rest/mcp.controller.ts",
+        "apps/server/src/app/api/rest/plugins.controller.ts",
+        "apps/server/src/app/api/rest/plugin-registries.controller.ts",
+        "apps/server/src/app/api/rest/browser.controller.ts",
+        "apps/server/src/app/api/rest/browser.schema.ts",
+        "apps/server/src/app/api/rest/integration-routes.controller.ts",
+        "apps/server/src/app/api/rest/identity-links.controller.ts",
+        "apps/server/src/app/application/apps/**",
+        "apps/server/src/app/application/mcp/**",
+        "apps/server/src/app/application/plugins/**",
+        "apps/server/src/app/application/browser-login/**",
+        "apps/webui/src/features/manage-apps/**",
+        "apps/webui/src/features/manage-org-plugins/**",
+        "apps/webui/src/features/manage-org-mcp/**",
+        "apps/webui/src/features/manage-org-browser/**",
+        "packages/contracts/src/apps.ts",
+        "packages/contracts/src/mcp.ts",
+        "packages/contracts/src/plugins.ts",
+        "packages/contracts/src/browser-credential.ts",
+        "packages/contracts/src/identity-links.ts"
+      ],
+      "fingerprint": "bfc0ff5381480286bea56c3f922d4284dc05883d39519fc27a8fccbfa8d7f9d4"
+    },
+    {
+      "id": "integrations-addons",
+      "docs": [
+        "integrations/addons/**"
+      ],
+      "sources": [
+        "add-ons/**",
+        "packages/contracts/src/addons-platform.ts",
+        "apps/server/src/app/application/addons/**",
+        "apps/server/src/app/api/rest/addons*.ts",
+        "apps/server/src/app/api/rest/capabilities.controller.ts",
+        "packages/create-addon/**",
+        "packages/sdk/**",
+        "templates/external-addon/**",
+        "apps/webui/src/features/manage-addons/**",
+        "scripts/addon*.ts",
+        "packages/contracts/src/platform-trigger.ts",
+        "packages/contracts/src/trigger-scripts.ts",
+        "packages/contracts/src/ui-visibility.ts"
+      ],
+      "fingerprint": "67a2aa670aef3d9b850a98866f0e86165326b9f1daa0b120394989b85827b709"
+    },
+    {
+      "id": "automation",
+      "docs": [
+        "automation/**"
+      ],
+      "sources": [
+        "apps/server/src/app/application/automations/**",
+        "apps/server/src/app/application/feeds/**",
+        "apps/server/src/app/application/workflows/**",
+        "apps/server/src/app/api/rest/automations.controller.ts",
+        "apps/server/src/app/api/rest/feeds.controller*.ts",
+        "apps/server/src/app/api/rest/workflows.controller.ts",
+        "apps/server/src/app/api/rest/workflow-*.ts",
+        "packages/contracts/src/automations.ts",
+        "packages/contracts/src/cron-expression.ts",
+        "packages/contracts/src/feeds.ts",
+        "packages/contracts/src/workflows*.ts",
+        "packages/harnesys/src/packs/automations/**",
+        "packages/harnesys/src/packs/feeds/**",
+        "packages/harnesys/src/packs/workflows/**",
+        "apps/webui/src/features/manage-automations/**",
+        "apps/webui/src/features/feeds/**",
+        "apps/webui/src/features/workflows/**"
+      ],
+      "fingerprint": "169f9c9adafba2babd53e34af53e6e8c3e16b1567dd6867aef74a28f2b597c81"
+    },
+    {
+      "id": "work",
+      "docs": [
+        "work/**"
+      ],
+      "sources": [
+        "apps/server/src/app/application/issues/**",
+        "apps/server/src/app/application/escalation/**",
+        "apps/server/src/app/api/rest/boards.controller.ts",
+        "apps/server/src/app/api/rest/issues.controller*.ts",
+        "apps/server/src/app/api/rest/labels.controller.ts",
+        "apps/server/src/app/api/rest/issue-*.ts",
+        "apps/server/src/app/api/rest/escalation-*.ts",
+        "packages/contracts/src/boards.ts",
+        "packages/contracts/src/board-*.ts",
+        "packages/contracts/src/issues.ts",
+        "packages/contracts/src/issue-*.ts",
+        "packages/contracts/src/escalation.ts",
+        "packages/harnesys/src/packs/issues/**",
+        "apps/webui/src/features/manage-issues/**",
+        "apps/webui/src/features/manage-structure/**"
+      ],
+      "fingerprint": "ae4842e4225f30c28d6c4c8039b0c87156555d57564f51591bcec8740e537f7c"
+    },
+    {
+      "id": "fleet",
+      "docs": [
+        "fleet/**"
+      ],
+      "sources": [
+        "apps/server/src/app/application/hosts/**",
+        "apps/server/src/app/application/host/**",
+        "apps/server/src/app/application/fleet/**",
+        "apps/server/src/app/application/execution-profile/**",
+        "apps/server/src/app/application/capacity/**",
+        "apps/server/src/app/application/backup/**",
+        "apps/server/src/app/api/rest/hosts.controller.ts",
+        "apps/server/src/app/api/rest/host-*.ts",
+        "apps/server/src/app/api/rest/fleet*.ts",
+        "apps/server/src/app/api/rest/connect*",
+        "packages/contracts/src/hosts.ts",
+        "packages/contracts/src/hosts-http.ts",
+        "packages/contracts/src/fleet.ts",
+        "packages/contracts/src/execution-profile.ts",
+        "packages/contracts/src/capacity.ts",
+        "apps/webui/src/features/manage-hosts/**",
+        "apps/webui/src/features/manage-fleet/**",
+        "apps/webui/src/features/relay-link/**",
+        "apps/cli/src/host-*.ts",
+        "apps/server/src/app/api/rest/connect.controller.ts"
+      ],
+      "fingerprint": "c77ab9ba5f1deabda65243ecc1c1c388fac009ad26d654097acb40266d0e3b5f"
+    },
+    {
+      "id": "security",
+      "docs": [
+        "security/**"
+      ],
+      "sources": [
+        "apps/server/src/app/application/identity/**",
+        "apps/server/src/app/application/vault/**",
+        "apps/server/src/app/application/content-guard/**",
+        "apps/server/src/app/application/eula/**",
+        "apps/server/src/app/application/departments/**",
+        "apps/server/src/app/application/org-machine/**",
+        "apps/server/src/app/application/teams/**",
+        "apps/server/src/app/application/file-access/**",
+        "apps/server/src/app/api/rest/accounts.controller.ts",
+        "apps/server/src/app/api/rest/session.controller.ts",
+        "apps/server/src/app/api/rest/members.controller.ts",
+        "apps/server/src/app/api/rest/orgs.controller.ts",
+        "apps/server/src/app/api/rest/departments.controller.ts",
+        "apps/server/src/app/api/rest/vault.controller.ts",
+        "apps/server/src/app/api/rest/audit.controller.ts",
+        "apps/server/src/app/api/rest/content-guard.controller.ts",
+        "apps/server/src/app/api/rest/eula.controller.ts",
+        "apps/webui/src/features/manage-account/**",
+        "apps/webui/src/features/manage-org-general/**",
+        "apps/webui/src/features/manage-members/**",
+        "apps/webui/src/features/manage-vault/**",
+        "apps/webui/src/features/manage-audit/**",
+        "apps/webui/src/features/manage-content-guard/**",
+        "apps/webui/src/features/eula/**",
+        "apps/webui/src/pages/sign-in.tsx",
+        "apps/webui/src/pages/sign-up.tsx",
+        "apps/webui/src/pages/accept-invite.tsx",
+        "packages/contracts/src/content-guard*.ts",
+        "packages/contracts/src/eula.ts",
+        "packages/contracts/src/department.ts",
+        "packages/contracts/src/org-settings.ts",
+        "packages/contracts/src/org-machine.ts",
+        "packages/contracts/src/vault.ts",
+        "packages/contracts/src/team-bootstrap.ts",
+        "packages/contracts/src/domains-org.ts"
+      ],
+      "fingerprint": "03500d88c6a50ed7ec97b16e765a2aac5e0b30d93bc6eae00f19f868fac2d1de"
+    },
+    {
+      "id": "cli",
+      "docs": [
+        "cli/**"
+      ],
+      "sources": [
+        "apps/cli/**",
+        "scripts/install.sh",
+        "scripts/release.ts"
+      ],
+      "fingerprint": "97e8fb8d9f5e5245045d1af02b71254ca198f36441e1a52b3f18d850a66e693f"
+    },
+    {
+      "id": "api",
+      "docs": [
+        "api/**"
+      ],
+      "sources": [
+        "apps/server/src/app/api/**",
+        "packages/contracts/src/**"
+      ],
+      "fingerprint": "6781a121251acde05cb028398c3e6272773a4ed0590846151c1720b48c5024f5"
+    },
+    {
+      "id": "reference",
+      "docs": [
+        "reference/**"
+      ],
+      "sources": [
+        "apps/server/src/config/**",
+        "packages/contracts/src/**",
+        "apps/server/src/app/api/rest/events-catalog.controller.ts",
+        "apps/server/src/app/api/rest/events-watch.controller.ts",
+        "apps/server/src/app/api/rest/health.controller.ts",
+        "apps/server/src/app/infra/**",
+        "apps/server/src/app/domain/**",
+        "apps/cli/src/paths.ts",
+        "apps/desktop/src-tauri/src/**",
+        "apps/desktop/src-tauri/tauri.conf.json",
+        ".env.example",
+        "deploy/**",
+        "scripts/release.ts",
+        "package.json",
+        "LICENSE",
+        "CLA.md",
+        "apps/webui/src/shared/**"
+      ],
+      "fingerprint": "fc30c1362c938f6ad2f7d8e5dbc3b21c7685b82419078546ca363499b232ee42"
+    },
+    {
+      "id": "troubleshooting",
+      "docs": [
+        "troubleshooting/**"
+      ],
+      "sources": [
+        "apps/server/src/app/infra/**",
+        "apps/server/src/app/api/rest/health.controller.ts",
+        "apps/server/src/app/api/rest/host-doctor.controller.ts",
+        "apps/server/src/app/application/host/**",
+        "apps/server/src/config/**",
+        "apps/cli/src/**",
+        "apps/desktop/src-tauri/src/**",
+        "deploy/**",
+        "apps/webui/src/features/support/**",
+        "packages/contracts/src/**"
+      ],
+      "fingerprint": "4fa408ce12f3f9c30dbf2c0e1b68f182b7a1ff920dec2e2781b4a38eeac37ff8"
+    },
+    {
+      "id": "meta-maintenance",
+      "docs": [
+        "meta/maintenance.md"
+      ],
+      "sources": [
+        "apps/docs/build.tsx",
+        "apps/docs/src/**",
+        "apps/docs/README.md",
+        "apps/docs/ownership.json",
+        "scripts/check-doc-freshness.ts",
+        ".github/workflows/pages.yml",
+        ".github/workflows/download-stats.yml",
+        "scripts/gates/gate-catalog.ts",
+        "apps/docs/assets/**"
+      ],
+      "fingerprint": "f599bc9f94d835bf5a0d28aaf7f505ba1349a4d68c5d2f8e7a15d0460f08984e"
+    },
+    {
+      "id": "meta-markdown-showcase",
+      "docs": [
+        "meta/markdown-showcase.md"
+      ],
+      "sources": [
+        "apps/docs/build.tsx",
+        "apps/docs/src/styles/**",
+        "apps/webui/src/styles/**",
+        "apps/webui/src/shared/ui/markdown.tsx",
+        "apps/webui/src/shared/ui/markdown-mermaid.tsx",
+        "apps/webui/src/shared/ui/mermaid-theme.ts",
+        "apps/docs/assets/**"
+      ],
+      "fingerprint": "191117b3b974952649d4ed631d372cc1e6bb401927ab38d32ec82529e0dc8447"
+    }
+  ]
+}

@@ -55,7 +55,7 @@ Host and web UI in two containers over one volume; an optional SearXNG profile k
 
 ### Server binaries and CLI
 
-`harnesys-host`, `harnesys-web`, and the `harnesys` CLI for Linux and macOS (x64, arm64) plus `client-dist.zip` are on the [Releases page](https://github.com/harnesys/harnesys/releases). Pair worker machines with the CLI:
+`harnesys-host`, `harnesys-web`, and the `harnesys` CLI for Linux and macOS (x64, arm64) plus `client-dist.tar.gz` are on the [Releases page](https://github.com/harnesys/harnesys/releases). Pair worker machines with the CLI:
 
 ```bash
 harnesys login <relayUrl>
@@ -107,6 +107,7 @@ harnesys update               # self-update host/web binaries from the latest re
 
 | Path | Contents |
 |---|---|
+| [`apps/docs`](apps/docs) | User documentation site (markdown in `apps/docs/content`) |
 | [`apps/server`](apps/server) | Host API: architecture, endpoints, configuration |
 | [`apps/webui`](apps/webui) | Desk SPA: layout, realtime, theming |
 | [`apps/cli`](apps/cli) | CLI: commands, session files |
@@ -117,7 +118,7 @@ harnesys update               # self-update host/web binaries from the latest re
 
 ## Development
 
-Requirements: [Bun](https://bun.sh) 1.3+, Rust (desktop builds only).
+Requirements: [Bun](https://bun.sh) 1.5+, Rust (desktop builds only).
 
 ```bash
 bun install

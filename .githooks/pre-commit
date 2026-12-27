@@ -1,0 +1,5 @@
+#!/bin/sh
+# Keep user docs in sync with the code areas they describe.
+# Install once with: bun run docs:site:hooks
+command -v bun >/dev/null 2>&1 || exit 0
+exec bun run docs:site
