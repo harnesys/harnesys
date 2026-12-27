@@ -43,7 +43,7 @@ export function SidebarSectionsConfig({ className }: { className?: string }) {
         <CogIcon />
         <span className="sr-only">Settings</span>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" side="top" className="min-w-56">
+      <DropdownMenuContent align="end" side="right" sideOffset={20} className="min-w-56">
         {QUICK_SETTINGS_GROUPS.map((group, index) => (
           <Fragment key={group.id}>
             {index > 0 ? <DropdownMenuSeparator /> : null}

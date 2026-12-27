@@ -102,6 +102,24 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       toast.add({ title: error instanceof Error ? error.message : 'Reset failed' }),
   });
 
+  const restoreAll = useMutation({
+    mutationFn: async (names: string[]) => {
+      for (const name of names) {
+        await restoreSystemSkill(name);
+      }
+      return names.length;
+    },
+    onSuccess: async (count) => {
+      await invalidate();
+      toast.add({
+        title: 'System skills reset to bundled',
+        description: `${count} skill${count === 1 ? '' : 's'}`,
+      });
+    },
+    onError: (error) =>
+      toast.add({ title: error instanceof Error ? error.message : 'Reset failed' }),
+  });
+
   const saveSettings = useMutation({
     mutationFn: (patch: {
       skillsSourceAutoLoad?: boolean;
@@ -155,6 +173,23 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       .then((ok) => {
         if (ok) {
           restore.mutate(name);
+        }
+      });
+  };
+
+  const resetAllSystemSkills = (names: string[]) => {
+    void alert
+      .confirm({
+        title: 'Reset all system skills to bundled?',
+        description:
+          'Any local edits to these system skills will be lost. The bundled copies from the app are restored.',
+        confirmText: 'Reset to bundled',
+        variant: 'destructive',
+        testId: 'reset-all-system-skills-confirm',
+      })
+      .then((ok) => {
+        if (ok) {
+          restoreAll.mutate(names);
         }
       });
   };
@@ -332,7 +367,19 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
             label="System"
             count={systemSkills.length}
             description="Bundled with the app, seeded on first start."
-          />
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-muted-foreground"
+              data-testid="reset-all-system-skills"
+              disabled={!orgId || restore.isPending || restoreAll.isPending}
+              onClick={() => resetAllSystemSkills(systemSkills.map((skill) => skill.name))}
+            >
+              <Undo2Icon />
+              Reset to bundled
+            </Button>
+          </RowHeader>
           <RowList>
             {systemSkills.map((skill) => (
               <SkillRow
@@ -346,7 +393,7 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
                       variant="ghost"
                       size="sm"
                       className="text-muted-foreground"
-                      disabled={restore.isPending}
+                      disabled={restore.isPending || restoreAll.isPending}
                       onClick={() => resetSystemSkill(skill.name)}
                     >
                       <Undo2Icon />

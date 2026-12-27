@@ -267,44 +267,46 @@ export function BoardSettingsDialog({
             testIdPrefix="board-settings-color"
           />
         </Field>
-        <Field data-invalid={concurrentRunsInvalid || undefined}>
-          <FieldLabel htmlFor="board-max-concurrent-runs">Concurrent runs</FieldLabel>
-          <Input
-            id="board-max-concurrent-runs"
-            inputMode="numeric"
-            placeholder="Unlimited"
-            className="max-w-40"
-            aria-invalid={concurrentRunsInvalid || undefined}
-            data-testid="board-settings-max-concurrent-runs"
-            value={maxConcurrentRuns}
-            onChange={(event) => setMaxConcurrentRuns(event.target.value)}
-          />
-          <p className="text-muted-foreground text-xs">
-            Applies to runs started on cards on this board. Blank means unlimited. Per-column limits
-            and automation live in Automation flow.
-          </p>
-          {concurrentRunsInvalid ? (
-            <FieldError>Enter a whole number of 1 or more</FieldError>
-          ) : null}
-        </Field>
-        <Field data-invalid={maxRunsInvalid || undefined}>
-          <FieldLabel htmlFor="board-max-runs-per-status">Column run cap</FieldLabel>
-          <Input
-            id="board-max-runs-per-status"
-            inputMode="numeric"
-            placeholder="10"
-            className="max-w-40"
-            aria-invalid={maxRunsInvalid || undefined}
-            data-testid="board-settings-max-runs-per-status"
-            value={maxRunsPerStatus}
-            onChange={(event) => setMaxRunsPerStatus(event.target.value)}
-          />
-          <p className="text-muted-foreground text-xs">
-            Terminal runs allowed in a column for all agents before automatic dispatch stops
-            (default 10). Columns can override it in Automation flow.
-          </p>
-          {maxRunsInvalid ? <FieldError>Enter a whole number of 1 or more</FieldError> : null}
-        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field className="min-w-0" data-invalid={concurrentRunsInvalid || undefined}>
+            <FieldLabel htmlFor="board-max-concurrent-runs">Concurrent runs</FieldLabel>
+            <Input
+              id="board-max-concurrent-runs"
+              inputMode="numeric"
+              placeholder="Unlimited"
+              className="w-full"
+              aria-invalid={concurrentRunsInvalid || undefined}
+              data-testid="board-settings-max-concurrent-runs"
+              value={maxConcurrentRuns}
+              onChange={(event) => setMaxConcurrentRuns(event.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              Applies to runs started on cards on this board. Blank means unlimited. Per-column
+              limits and automation live in Automation flow.
+            </p>
+            {concurrentRunsInvalid ? (
+              <FieldError>Enter a whole number of 1 or more</FieldError>
+            ) : null}
+          </Field>
+          <Field className="min-w-0" data-invalid={maxRunsInvalid || undefined}>
+            <FieldLabel htmlFor="board-max-runs-per-status">Column run cap</FieldLabel>
+            <Input
+              id="board-max-runs-per-status"
+              inputMode="numeric"
+              placeholder="10"
+              className="w-full"
+              aria-invalid={maxRunsInvalid || undefined}
+              data-testid="board-settings-max-runs-per-status"
+              value={maxRunsPerStatus}
+              onChange={(event) => setMaxRunsPerStatus(event.target.value)}
+            />
+            <p className="text-muted-foreground text-xs">
+              Terminal runs allowed in a column for all agents before automatic dispatch stops
+              (default 10). Columns can override it in Automation flow.
+            </p>
+            {maxRunsInvalid ? <FieldError>Enter a whole number of 1 or more</FieldError> : null}
+          </Field>
+        </div>
         <div className="space-y-2 border-t pt-4">
           <h4 className="flex items-center gap-2 font-medium text-sm">
             <TagIcon className="size-4 text-muted-foreground" />
