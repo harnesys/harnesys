@@ -207,7 +207,7 @@ This thread's execution plan. No permission gate. Adds the `active-plan` tail no
 
 | Tool | Does |
 |---|---|
-| `plan` | Manage the thread plan by `action`: `save` create or overwrite (overview + ordered `items`); `item_update` update item statuses by id, unique prefix or order with an optional `resultNote` (one `itemId`/`status` pair or an `items` batch); `get` read the current plan and item statuses; `delete` delete the thread plan and clear it from the inspector. |
+| `plan` | Manage the thread plan by `action`: `save` create or overwrite (overview + ordered `items`, optional free-form `subagentRole` — role hint or exact agent/subagent name); `item_update` update item statuses or note by id, unique prefix or order (one `itemId`/`status` pair or an `items` batch); `get` read the current plan and item statuses; `delete` delete the thread plan and clear it from the inspector. |
 
 ## Threads
 

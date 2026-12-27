@@ -154,6 +154,66 @@ describe('OrgPlanPort', () => {
     expect((await port.get(scope))?.items[0]?.status).toBe('pending');
   });
 
+  test('replan with ids keeps progress and appends new pending items', async () => {
+    const { port, scope } = setup();
+    const saved = await port.save(scope, {
+      overview: 'work',
+      items: [
+        { title: 'one', description: 'first item' },
+        { title: 'two', description: 'second item' },
+      ],
+    });
+    const firstId = saved.items[0]?.id ?? '';
+    const secondId = saved.items[1]?.id ?? '';
+    await port.updateItems(scope, {
+      planId: saved.id,
+      updates: [
+        { itemId: firstId, status: 'completed', resultNote: 'done' },
+        { itemId: secondId, status: 'failed', resultNote: 'blocked' },
+      ],
+    });
+    const replanned = await port.save(scope, {
+      overview: 'continued work',
+      items: [
+        { id: firstId, title: 'one updated', description: 'first item updated' },
+        { id: secondId, title: 'two', description: 'second item' },
+        { title: 'three', description: 'new item' },
+      ],
+    });
+    expect(replanned.id).not.toBe(saved.id);
+    expect(replanned.items.map((item) => item.id)).toEqual([firstId, secondId, expect.any(String)]);
+    expect(replanned.items.map((item) => item.status)).toEqual(['completed', 'failed', 'pending']);
+    expect(replanned.items.map((item) => item.resultNote)).toEqual(['done', 'blocked', null]);
+    expect(replanned.items[0]?.title).toBe('one updated');
+    expect(replanned.status).toBe('in_progress');
+    expect((await port.get(scope))?.items[0]?.status).toBe('completed');
+  });
+
+  test('replan with an unknown or duplicate existing id is rejected', async () => {
+    const { port, scope } = setup();
+    const saved = await port.save(scope, {
+      overview: 'work',
+      items: [{ title: 'one', description: 'first item' }],
+    });
+    const id = saved.items[0]?.id ?? '';
+    await expect(
+      port.save(scope, {
+        overview: 'bad',
+        items: [{ id: 'ghost-id', title: 'x', description: 'x' }],
+      }),
+    ).rejects.toThrow('Unknown plan item id');
+    await expect(
+      port.save(scope, {
+        overview: 'bad',
+        items: [
+          { id, title: 'one', description: 'one' },
+          { id, title: 'again', description: 'again' },
+        ],
+      }),
+    ).rejects.toThrow('Duplicate plan item id');
+    expect((await port.get(scope))?.overview).toBe('work');
+  });
+
   test('delete removes the plan', async () => {
     const { port, scope } = setup();
     await port.save(scope, {

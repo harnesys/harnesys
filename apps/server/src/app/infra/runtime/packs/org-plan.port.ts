@@ -25,7 +25,35 @@ export class OrgPlanPort implements PlanPort {
     input: { overview: string; items: PlanSaveItemInput[] },
   ): Promise<PlanSnapshot> {
     const now = new Date().toISOString();
-    const items = input.items.map((item, index) => toPlanItem(item, index));
+    const existing = await this.readSnapshot(scope);
+    const existingById = new Map((existing?.items ?? []).map((item) => [item.id, item]));
+    const seenIds = new Set<string>();
+    const items = input.items.map((item, index) => {
+      if (item.id === undefined) {
+        return toPlanItem(item, index);
+      }
+      if (seenIds.has(item.id)) {
+        throw new Error(
+          `Duplicate plan item id "${item.id}" in save; each existing item may appear once.`,
+        );
+      }
+      seenIds.add(item.id);
+      const previous = existingById.get(item.id);
+      if (previous === undefined) {
+        throw new Error(
+          `Unknown plan item id "${item.id}" in plan action "save". Use ids from plan action "get", or omit id to add a new item.`,
+        );
+      }
+      return {
+        id: previous.id,
+        order: index,
+        title: item.title,
+        description: item.description,
+        status: previous.status,
+        subagentRole: item.subagentRole ?? null,
+        resultNote: previous.resultNote ?? null,
+      };
+    });
     const snapshot: PlanSnapshot = {
       id: crypto.randomUUID(),
       status: derivePlanStatus(items),
@@ -110,7 +138,7 @@ export class OrgPlanPort implements PlanPort {
 
 function toPlanItem(item: PlanSaveItemInput, index: number): PlanItem {
   return {
-    id: crypto.randomUUID(),
+    id: item.id ?? crypto.randomUUID(),
     order: index,
     title: item.title,
     description: item.description,
@@ -126,6 +154,14 @@ export function derivePlanStatus(items: readonly { status: PlanItemStatus }[]): 
   }
   if (items.every((item) => item.status === 'completed' || item.status === 'cancelled')) {
     return 'completed';
+  }
+  if (
+    items.every(
+      (item) =>
+        item.status === 'completed' || item.status === 'cancelled' || item.status === 'failed',
+    )
+  ) {
+    return 'failed';
   }
   return 'in_progress';
 }

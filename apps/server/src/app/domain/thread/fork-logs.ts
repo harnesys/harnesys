@@ -1,6 +1,6 @@
 import { isMemoryUsagePurpose } from '@harnesys/contracts';
 import type { ContextEventKind, MessageSource, SessionEvent } from 'harnesys';
-import { sourceOfEvent, stampMessageSource } from 'harnesys';
+import { contextMessageOf, sourceOfEvent, stampMessageSource } from 'harnesys';
 
 export interface SeedMessage {
   role: 'user' | 'assistant';
@@ -90,9 +90,15 @@ export function seedMessagesFromEvents(events: SessionEvent[]): SeedMessage[] {
     }
     if (event.type === 'context') {
       flushRun();
+      const contextMessage = contextMessageOf({
+        kind: event.kind,
+        text: event.text,
+        hash: event.hash,
+        supersedes: event.supersedes === true,
+      });
       const message: SeedMessage = {
         role: 'user',
-        content: event.text,
+        content: contextMessage.content,
         kind: 'context',
         contextKind: event.kind,
         contextHash: event.hash,

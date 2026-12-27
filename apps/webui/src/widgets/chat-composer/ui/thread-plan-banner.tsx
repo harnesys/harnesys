@@ -101,7 +101,10 @@ export function ThreadPlanBanner({ threadId }: { threadId: string }) {
                   {item.title}
                 </span>
                 {item.subagentRole ? (
-                  <span className="shrink-0 pt-px font-mono text-[10px] text-muted-foreground">
+                  <span
+                    className="max-w-28 shrink-0 truncate pt-px font-mono text-[10px] text-muted-foreground"
+                    title={item.subagentRole}
+                  >
                     {item.subagentRole}
                   </span>
                 ) : null}

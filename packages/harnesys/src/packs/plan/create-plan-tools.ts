@@ -90,7 +90,18 @@ function resolvePlanItemUpdate(items: PlanItem[], rawEntry: unknown): PlanItemUp
     typeof rawEntry === 'object' && rawEntry !== null && !Array.isArray(rawEntry)
       ? (rawEntry as Partial<PlanItemUpdateEntry>)
       : {};
-  if (!(PLAN_ITEM_STATUSES as readonly string[]).includes(String(entry.status))) {
+  if (entry.resultNote !== undefined && typeof entry.resultNote !== 'string') {
+    throw new Error('plan item_update resultNote must be a string when provided.');
+  }
+  if (entry.status === undefined && entry.resultNote === undefined) {
+    throw new Error(
+      `Plan item status is required: pass status (${PLAN_ITEM_STATUSES.join(', ')}) or resultNote alone to update only the note for the current status.`,
+    );
+  }
+  if (
+    entry.status !== undefined &&
+    !(PLAN_ITEM_STATUSES as readonly string[]).includes(String(entry.status))
+  ) {
     throw new Error(
       `Unknown plan item status "${String(entry.status)}". Valid statuses: ${PLAN_ITEM_STATUSES.join(', ')}.`,
     );
@@ -99,9 +110,11 @@ function resolvePlanItemUpdate(items: PlanItem[], rawEntry: unknown): PlanItemUp
   if ('error' in resolved) {
     throw new Error(resolved.error);
   }
+  const item = items.find((candidate) => candidate.id === resolved.id);
+  const status = (entry.status ?? item?.status ?? 'pending') as PlanItemStatus;
   return {
     itemId: resolved.id,
-    status: entry.status as PlanItemStatus,
+    status,
     ...(entry.resultNote !== undefined ? { resultNote: entry.resultNote } : {}),
   };
 }
@@ -215,13 +228,15 @@ async function executeItemUpdate(
     }
     return updateMany(deps, scope, itemUpdateEntries(input.items));
   }
-  if (input.itemId === undefined || input.status === undefined) {
-    throw new Error('Provide itemId and status, or an items array');
+  if (input.itemId === undefined) {
+    throw new Error(
+      'Provide itemId plus status or resultNote, or an items array; call plan action "get" for valid item ids.',
+    );
   }
   return updateOne(deps, scope, {
     itemId: input.itemId,
-    status: input.status,
-    resultNote: input.resultNote,
+    ...(input.status === undefined ? {} : { status: input.status }),
+    ...(input.resultNote === undefined ? {} : { resultNote: input.resultNote }),
   });
 }
 async function executeAction(deps: CreatePlanToolsParams, input: PlanToolInput): Promise<unknown> {
@@ -246,7 +261,7 @@ export function createPlanTools(deps: CreatePlanToolsParams): ToolDefinition[] {
     tool('plan', {
       group: 'plan',
       description:
-        'Manage this thread\'s execution plan by action. action "save": create or overwrite the plan (one plan per thread; saving again replaces it) with overview and ordered items; write the plan before multi-step work. action "item_update": update task statuses — one itemId/status/resultNote or an items batch applied in a single plan write; prefer one batched call over one call per item. itemId accepts the id, a unique id prefix (8+ chars), or the order number from action "get"; pass the bare id without id: prefix, quotes or trailing punctuation. Call action "save" alone and wait for its result before action "item_update": parallel calls in one batch read a stale plan. action "get": read the current plan and item statuses. action "delete": delete the plan and clear it from the Inspector; use when the goal is abandoned, and prefer action "save" as the replan path when the goal continues with changes. Plan status derives from item states: draft while all items are pending, completed when all are completed or cancelled, in_progress otherwise.',
+        'Manage this thread\'s execution plan by action. action "save": create or overwrite the plan (one plan per thread; saving again replaces it; existing items passed with their id keep status and resultNote, omitted ids add new pending items) with overview and ordered items; optional subagentRole is a free-form role hint or the exact agent/subagent name; write the plan before multi-step work. action "item_update": update task statuses — one itemId/status/resultNote or an items batch applied in a single plan write; status is required unless resultNote alone updates the note; prefer one batched call over one call per item. itemId accepts the id, a unique id prefix (8+ chars), or the order number from action "get"; pass the bare id without id: prefix, quotes or trailing punctuation. Call action "save" alone and wait for its result before action "item_update": parallel calls in one batch read a stale plan. action "get": read the current plan and item statuses. action "delete": delete the plan and clear it from the Inspector; use when the goal is abandoned, and prefer action "save" as the replan path when the goal continues with changes. Plan status derives from item states: draft while all items are pending, completed when all are completed or cancelled, failed when all items are settled and at least one failed, in_progress otherwise.',
       input: PLAN_INPUT_SCHEMA,
       sideEffect: 'write',
       sideEffectFor: planSideEffect,

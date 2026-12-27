@@ -18,18 +18,26 @@ export interface LlmNoteContext {
   permissions?: PermissionMap;
   userText?: string;
 }
+export type LlmNoteRefresh = 'turn' | 'run';
 export type LlmNoteProvider = ((ctx: LlmNoteContext) => LlmNote[] | Promise<LlmNote[]>) & {
   /**
-   * When set, the provider feeds a persisted context event at turn start
-   * instead of a per-step runtime tail note.
+   * When set, the provider feeds a persisted context event instead of a
+   * per-step runtime tail note. By default it is evaluated at turn start;
+   * `contextRefresh: 'run'` also re-evaluates it before model calls so
+   * mid-run changes are persisted with supersedes.
    */
   contextKind?: ContextEventKind;
+  contextRefresh?: LlmNoteRefresh;
 };
 export function contextNoteProvider(
   kind: ContextEventKind,
   provider: (ctx: LlmNoteContext) => LlmNote[] | Promise<LlmNote[]>,
+  options?: { refresh?: LlmNoteRefresh },
 ): LlmNoteProvider {
-  return Object.assign(provider, { contextKind: kind });
+  return Object.assign(provider, {
+    contextKind: kind,
+    ...(options?.refresh === undefined ? {} : { contextRefresh: options.refresh }),
+  });
 }
 export function assembleNotes(notes: LlmNote[]): string {
   if (notes.length === 0) {
@@ -103,9 +111,13 @@ export function budgetNote(
   }
   const counter = parts.join(' · ');
   if (left.warn === 'last') {
+    const message =
+      left.warnCause === 'tokens' || left.warnCause === 'time'
+        ? 'budget is nearly exhausted: finish the current task and write your final report now.'
+        : 'this is your last step: write your final report now.';
     return {
       tag: 'budget',
-      text: `${origin}${counter} — this is your last step: write your final report now.`,
+      text: `${origin}${counter} — ${message}`,
     };
   }
   if (left.warn === 'soon') {
@@ -118,11 +130,44 @@ export function budgetNote(
   if (policy !== undefined) {
     policyText =
       policy.policy === 'ask'
-        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit).`
+        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit, with a minimum that keeps small step budgets workable).`
         : 'This budget is a hard limit — no more steps are granted after it.';
   }
   return {
     tag: 'budget',
     text: `${origin}${counter}. ${policyText} Plan the work to fit and wrap up before the last step.`,
+  };
+}
+
+export function budgetPolicyNote(
+  left: BudgetLeft,
+  source: BudgetSource = 'own',
+  policy?: BudgetPolicyNote,
+): LlmNote {
+  const limits: string[] = [];
+  if (left.stepsTotal !== undefined) {
+    limits.push(`${left.stepsTotal} steps`);
+  }
+  if (left.tokensTotal !== undefined) {
+    limits.push(`~${left.tokensTotal} tokens`);
+  }
+  if (left.msTotal !== undefined) {
+    limits.push(`~${Math.max(1, Math.ceil(left.msTotal / 60000))} min`);
+  }
+  const limitText = limits.length > 0 ? `Run budget: ${limits.join(' · ')}. ` : '';
+  const origin =
+    source === 'parent'
+      ? 'Budget was set by your parent agent for this run; it is independent of the parent budget and cannot be extended. '
+      : '';
+  let policyText = 'This budget is fixed for the whole run — no more steps are granted after it.';
+  if (policy !== undefined) {
+    policyText =
+      policy.policy === 'ask'
+        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit, with a minimum that keeps small step budgets workable).`
+        : 'This budget is a hard limit — no more steps are granted after it.';
+  }
+  return {
+    tag: 'budget',
+    text: `${origin}${limitText}${policyText} You will receive runtime warnings as steps, tokens or time run low; plan the work to fit and wrap up before the limit.`,
   };
 }

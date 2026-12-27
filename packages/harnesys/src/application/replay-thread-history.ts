@@ -3,6 +3,7 @@ import { RUN_STOP_CANCEL_REASON } from '../constants.ts';
 import type { CompactionMessage } from '../domain/compaction.ts';
 import { quoteBlockText } from '../domain/message-quote.ts';
 import type { SessionEvent } from '../ports/session.ts';
+import { contextMessageOf } from './context-events.ts';
 import type { MessageSource } from './message-source.ts';
 import { sourceOfEvent } from './message-source.ts';
 import {
@@ -164,9 +165,15 @@ export function rebuildThreadMessages(
     }
     if (event.type === 'context') {
       flushDeltasOfOthers(buffers, emit, runId);
+      const contextMessage = contextMessageOf({
+        kind: event.kind,
+        text: event.text,
+        hash: event.hash,
+        supersedes: event.supersedes === true,
+      });
       emit({
         role: 'user',
-        content: event.text,
+        content: contextMessage.content,
         kind: 'context',
         contextKind: event.kind,
         contextHash: event.hash,
@@ -181,9 +188,13 @@ export function rebuildThreadMessages(
       if (!event.summary) {
         continue;
       }
-      const dropped = applyCompactionAnchor(event, anchorPass);
+      const { dropped, preserved } = applyCompactionAnchor(event, anchorPass);
       buffers.clear();
       emit(toAnchorMessage(event, dropped));
+      for (const entry of preserved) {
+        out.push(entry.message);
+        sources.push(entry.source);
+      }
       continue;
     }
     if (event.type === 'user') {
@@ -341,16 +352,56 @@ interface AnchorPass {
   activeRunId: string | null;
 }
 
+interface PreservedContext {
+  message: unknown;
+  source: number;
+}
+
+function contextKindOf(message: unknown): string | undefined {
+  if (!message || typeof message !== 'object' || Array.isArray(message)) {
+    return undefined;
+  }
+  const rec = message as Record<string, unknown>;
+  return rec.kind === 'context' && typeof rec.contextKind === 'string'
+    ? rec.contextKind
+    : undefined;
+}
+
+function preservedContextsOf(
+  entries: ReadonlyArray<{ message: unknown; source: number }>,
+  retainedMessages: ReadonlyArray<unknown> = [],
+): PreservedContext[] {
+  const retainedKinds = new Set<string>();
+  for (const message of retainedMessages) {
+    const kind = contextKindOf(message);
+    if (kind !== undefined) {
+      retainedKinds.add(kind);
+    }
+  }
+  const latest = new Map<string, PreservedContext>();
+  for (const entry of entries) {
+    const kind = contextKindOf(entry.message);
+    if (kind === undefined || retainedKinds.has(kind)) {
+      continue;
+    }
+    latest.set(kind, {
+      message: { ...(entry.message as Record<string, unknown>) },
+      source: entry.source,
+    });
+  }
+  return [...latest.values()];
+}
+
 function applyCompactionAnchor(
   event: Extract<SessionEvent, { type: 'compaction' }>,
   pass: AnchorPass,
-): number {
+): { dropped: number; preserved: PreservedContext[] } {
   const { out, sources, boundaries } = pass;
   if (typeof event.coveredUntilThreadSeq === 'number') {
     return dropCoveredByCursor(event.coveredUntilThreadSeq, pass);
   }
   if (event.coveredUntilThreadSeq === null) {
-    return 0;
+    return { dropped: 0, preserved: [] };
   }
   const key =
     typeof event.coveredUntilRunId === 'string' && typeof event.coveredUntilSeq === 'number'
@@ -358,11 +409,15 @@ function applyCompactionAnchor(
       : null;
   const boundaryIndex = key !== null ? (boundaries.get(key) ?? -1) : -1;
   if (boundaryIndex < 0) {
+    const preserved = preservedContextsOf(
+      out.map((message, index) => ({ message, source: sources[index] ?? -1 })),
+    );
     const dropped = out.length;
     out.length = 0;
     sources.length = 0;
-    return dropped;
+    return { dropped, preserved };
   }
+  const droppedEntries: Array<{ message: unknown; source: number }> = [];
   let write = 0;
   for (let index = 0; index < out.length; index++) {
     const source = sources[index] ?? -1;
@@ -370,11 +425,16 @@ function applyCompactionAnchor(
       out[write] = out[index];
       sources[write] = source;
       write += 1;
+    } else {
+      droppedEntries.push({ message: out[index], source });
     }
   }
   out.length = write;
   sources.length = write;
-  return out.length - write;
+  return {
+    dropped: droppedEntries.length,
+    preserved: preservedContextsOf(droppedEntries, out),
+  };
 }
 
 /**
@@ -382,10 +442,13 @@ function applyCompactionAnchor(
  * at or before the covered-until thread cursor. Messages of the active run are
  * exempt (they are the working set the slice already forced through).
  */
-function dropCoveredByCursor(cursor: number, pass: AnchorPass): number {
+function dropCoveredByCursor(
+  cursor: number,
+  pass: AnchorPass,
+): { dropped: number; preserved: PreservedContext[] } {
   const { out, sources, events, activeRunId } = pass;
+  const droppedEntries: Array<{ message: unknown; source: number }> = [];
   let write = 0;
-  let dropped = 0;
   for (let index = 0; index < out.length; index++) {
     const source = sources[index] ?? -1;
     const src = source >= 0 && source < events.length ? events[source] : undefined;
@@ -395,7 +458,7 @@ function dropCoveredByCursor(cursor: number, pass: AnchorPass): number {
       typeof src.threadSeq === 'number' &&
       src.threadSeq <= cursor;
     if (covered) {
-      dropped += 1;
+      droppedEntries.push({ message: out[index], source });
       continue;
     }
     out[write] = out[index];
@@ -404,7 +467,10 @@ function dropCoveredByCursor(cursor: number, pass: AnchorPass): number {
   }
   out.length = write;
   sources.length = write;
-  return dropped;
+  return {
+    dropped: droppedEntries.length,
+    preserved: preservedContextsOf(droppedEntries, out),
+  };
 }
 
 function toAnchorMessage(

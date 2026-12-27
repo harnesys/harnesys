@@ -19,7 +19,8 @@ function planItemsBlock(
     status: string;
   }>,
 ): string {
-  return items
+  return [...items]
+    .sort((a, b) => a.order - b.order)
     .map((i) => `- [${i.status}] id:${i.id} order:${i.order} title:"${escapeXml(i.title)}"`)
     .join('\n');
 }
@@ -28,14 +29,12 @@ function activePlanText(
   nextItem: {
     id: string;
     title: string;
-    description: string;
   },
 ): string {
-  return `Plan overview: "${escapeXml(plan.overview)}"
-Tasks (use id, unique id prefix, or order from this list for plan action "item_update"):
+  return `Tasks (use id, unique id prefix, or order in plan action "item_update"):
 ${planItemsBlock(plan.items)}
-Next task: id:${nextItem.id} "${escapeXml(nextItem.title)}" — ${escapeXml(nextItem.description)}
-For each task: mark in_progress, implement, verify, then mark completed (or failed) with resultNote. Group status changes of one round into a single plan call with action "item_update" and the items array instead of one call per task. Do not invent ids — use one from the list above; if unsure call plan with action "get".`;
+Next task: id:${nextItem.id} "${escapeXml(nextItem.title)}"
+Mark the current task in_progress, implement, verify, then update it completed or failed with resultNote; batch one round of status changes in a single plan "item_update". Call plan action "get" for item descriptions and details. Do not invent ids — use one from the list above.`;
 }
 export const planCapability = definePack<PlanCapabilityPorts, Record<string, unknown>>({
   name: 'plan',
@@ -65,7 +64,12 @@ export const planCapability = definePack<PlanCapabilityPorts, Record<string, unk
       } catch {
         return [];
       }
-      if (!plan || plan.status === 'completed' || plan.status === 'cancelled') {
+      if (
+        !plan ||
+        plan.status === 'completed' ||
+        plan.status === 'cancelled' ||
+        plan.status === 'failed'
+      ) {
         return [];
       }
       const next =

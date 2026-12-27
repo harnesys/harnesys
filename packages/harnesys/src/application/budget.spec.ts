@@ -136,6 +136,22 @@ describe('budgetLeft', () => {
     ).toBeUndefined();
   });
 
+  test('warns when tokens or time run low', () => {
+    const tokensSoon = budgetLeft(stateOf({ budget: { maxTokens: 1000 }, tokens: 850 }), 2000);
+    expect(tokensSoon?.warn).toBe('soon');
+    expect(tokensSoon?.warnCause).toBe('tokens');
+    const tokensLast = budgetLeft(stateOf({ budget: { maxTokens: 1000 }, tokens: 970 }), 2000);
+    expect(tokensLast?.warn).toBe('last');
+    expect(tokensLast?.warnCause).toBe('tokens');
+    const timeSoon = budgetLeft(stateOf({ budget: { deadlineMs: 60000 } }), 55000);
+    expect(timeSoon?.warn).toBe('soon');
+    expect(timeSoon?.warnCause).toBe('time');
+    expect(timeSoon?.msTotal).toBe(60000);
+    const timeLast = budgetLeft(stateOf({ budget: { deadlineMs: 60000 } }), 60000);
+    expect(timeLast?.warn).toBe('last');
+    expect(timeLast?.warnCause).toBe('time');
+  });
+
   test('no limits means no note', () => {
     expect(budgetLeft(stateOf({}), 2000)).toBeUndefined();
   });
@@ -151,6 +167,10 @@ describe('defaultExtension', () => {
   test('never drops below one', () => {
     expect(defaultExtension(stateOf({ budget: { maxSteps: 2 } }), 'steps')).toBe(1);
     expect(defaultExtension(stateOf({ budget: {} }), 'steps')).toBe(1);
+    expect(defaultExtension(stateOf({ budget: { maxSteps: 10 } }), 'steps')).toBe(5);
+    expect(defaultExtension(stateOf({ budget: { maxSteps: 10, warnAtSteps: 1 } }), 'steps')).toBe(
+      3,
+    );
   });
 
   test('respects the agent percent knob', () => {

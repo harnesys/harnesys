@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { budgetNote } from './llm-notes.ts';
+import { budgetNote, budgetPolicyNote } from './llm-notes.ts';
 
 describe('budgetNote', () => {
   test('shows the remainder of the run', () => {
@@ -56,5 +56,37 @@ describe('budgetNote', () => {
   test('the closing note wins over the warning', () => {
     const note = budgetNote({ stepsLeft: 1, stepsTotal: 10, warn: 'last' }, true);
     expect(note.text).toContain('This is your last step and no tools are available.');
+  });
+
+  test('token and time exhaustion do not claim it is the literal last step', () => {
+    const note = budgetNote({
+      stepsLeft: 4,
+      stepsTotal: 10,
+      tokensLeft: 20,
+      tokensTotal: 1000,
+      warn: 'last',
+      warnCause: 'tokens',
+    });
+    expect(note.text).toContain('budget is nearly exhausted');
+    expect(note.text).not.toContain('this is your last step');
+  });
+
+  test('policy note carries limits and policy without per-call counters', () => {
+    const ask = budgetPolicyNote({ stepsTotal: 50, tokensTotal: 1000, msTotal: 600000 }, 'own', {
+      policy: 'ask',
+      extendDefaultPct: 25,
+    });
+    expect(ask.tag).toBe('budget');
+    expect(ask.text).toContain('50 steps');
+    expect(ask.text).toContain('~1000 tokens');
+    expect(ask.text).toContain('~10 min');
+    expect(ask.text).toContain('Budget policy: ask');
+    expect(ask.text).not.toContain('steps remaining');
+    const parent = budgetPolicyNote({ stepsTotal: 20 }, 'parent', {
+      policy: 'error',
+      extendDefaultPct: 25,
+    });
+    expect(parent.text).toContain('set by your parent agent');
+    expect(parent.text).toContain('hard limit');
   });
 });

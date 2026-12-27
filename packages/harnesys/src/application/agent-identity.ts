@@ -10,7 +10,7 @@ import type { ExplainEntry } from './capability-explain.ts';
 import { projectToolRegistry } from './capability-explain.ts';
 import type { CapabilitySet, CapabilityUniverse, RunRegistry } from './capability-set.ts';
 import { resolveCapabilitySet } from './capability-set.ts';
-import type { LlmNoteProvider } from './llm-notes.ts';
+import { contextNoteProvider, type LlmNoteProvider } from './llm-notes.ts';
 import type { PackRunMap, PackRunOutput } from './packs/pack-run.ts';
 import { effectiveSkillRegistry, selectPackOutputs } from './packs/pack-run.ts';
 import { createLoadSkillTool } from './skills/create-load-skill-tool.ts';
@@ -62,7 +62,13 @@ export function makeLoadSkillServiceTools(
   return [loadSkill, aliasTool(loadSkill, LOAD_SKILL_ALIAS)];
 }
 export function capabilityNoteProviders(set: CapabilitySet): LlmNoteProvider[] {
-  return [createCapabilityNoteProvider(set.explain, new Set(set.registry.keys()))];
+  return [
+    contextNoteProvider(
+      'capabilities',
+      createCapabilityNoteProvider(set.explain, new Set(set.registry.keys())),
+      { refresh: 'run' },
+    ),
+  ];
 }
 export function bindCapabilitySetTools(
   def: AgentDefinition,

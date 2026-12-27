@@ -8,13 +8,15 @@ import {
 export const PLAN_ACTIONS = ['save', 'get', 'delete', 'item_update'] as const;
 export type PlanAction = (typeof PLAN_ACTIONS)[number];
 export interface PlanBodyItem {
+  id?: string;
   title: string;
   description: string;
   subagentRole?: SubagentRole;
 }
+// Kept as suggested role hints for the schema description, never as a hard enum.
 export interface PlanItemUpdateEntry {
   itemId: string;
-  status: PlanItemStatus;
+  status?: PlanItemStatus;
   resultNote?: string;
 }
 export interface PlanToolInput {
@@ -38,7 +40,8 @@ const PLAN_ITEM_UPDATE_PROPERTIES = {
   status: {
     type: 'string',
     enum: [...PLAN_ITEM_STATUSES],
-    description: 'New status of the plan item',
+    description:
+      'New status of the plan item. Required for item_update unless resultNote is provided alone to update the note while keeping the current status.',
   },
   resultNote: {
     type: 'string',
@@ -47,6 +50,11 @@ const PLAN_ITEM_UPDATE_PROPERTIES = {
   },
 };
 const PLAN_ITEM_PROPERTIES = {
+  id: {
+    type: 'string',
+    description:
+      'save: optional existing item id from plan action "get". Matching items keep their id, status and resultNote during replan; omit id to add a new pending item.',
+  },
   title: { type: 'string', description: 'save: concise actionable title of the task' },
   description: {
     type: 'string',
@@ -54,8 +62,7 @@ const PLAN_ITEM_PROPERTIES = {
   },
   subagentRole: {
     type: 'string',
-    enum: [...SUBAGENT_ROLES],
-    description: 'save: optional recommended subagent role',
+    description: `save: optional free-form executor label — a role hint (for example ${SUBAGENT_ROLES.join(', ')}) or the exact name of a subagent/agent that should handle the task.`,
   },
   ...PLAN_ITEM_UPDATE_PROPERTIES,
 };
@@ -79,7 +86,7 @@ export const PLAN_INPUT_SCHEMA = {
         properties: PLAN_ITEM_PROPERTIES,
       },
       description:
-        'save: ordered tasks [{title, description, subagentRole?}] (at least one). item_update: batch form [{itemId, status, resultNote?}] applied in order and written once; reports {updated, failed, planStatus}, and a failed entry keeps its old status.',
+        'save: ordered tasks [{id?, title, description, subagentRole?}] (at least one); pass id from plan get to keep an existing item status/resultNote on replan. item_update: batch form [{itemId, status?, resultNote?}] applied in order and written once; status is required unless resultNote alone updates the note; reports {updated, failed, planStatus}, and a failed entry keeps its old status.',
     },
     itemId: {
       ...PLAN_ITEM_UPDATE_PROPERTIES.itemId,
@@ -124,20 +131,25 @@ function planBodyItem(raw: unknown, index: number): PlanBodyItem {
       `plan action "save" items[${index}] requires title and description (strings); call plan with action "save" and the ordered task list.`,
     );
   }
-  if (
-    entry.subagentRole !== undefined &&
-    !(SUBAGENT_ROLES as readonly unknown[]).includes(entry.subagentRole)
-  ) {
+  if (entry.id !== undefined && (typeof entry.id !== 'string' || entry.id.trim() === '')) {
     throw new Error(
-      `Unknown subagentRole ${JSON.stringify(entry.subagentRole)} at items[${index}]. Valid roles: ${SUBAGENT_ROLES.join(', ')}.`,
+      `plan action "save" items[${index}].id must be a non-empty string from plan action "get" when updating an existing item.`,
     );
   }
+  let subagentRole: SubagentRole | undefined;
+  if (entry.subagentRole !== undefined) {
+    if (typeof entry.subagentRole !== 'string' || entry.subagentRole.trim() === '') {
+      throw new Error(
+        `plan action "save" items[${index}].subagentRole must be a non-empty string (a role hint or an agent/subagent name).`,
+      );
+    }
+    subagentRole = entry.subagentRole.trim();
+  }
   return {
+    ...(entry.id !== undefined ? { id: entry.id.trim() } : {}),
     title: entry.title,
     description: entry.description,
-    ...(entry.subagentRole !== undefined
-      ? { subagentRole: entry.subagentRole as SubagentRole }
-      : {}),
+    ...(subagentRole === undefined ? {} : { subagentRole }),
   };
 }
 export function planBodyInput(input: PlanToolInput): PlanBodyInput {

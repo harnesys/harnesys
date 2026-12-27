@@ -78,7 +78,9 @@ import type { Plan } from './compile.ts';
 import {
   buildContextSnapshots,
   type ContextNoteSnapshot,
+  type ContextSnapshot,
   contextMessageOf,
+  contextNoteSnapshot,
   diffContextSnapshots,
 } from './context-events.ts';
 import type { Slots } from './expr-eval.ts';
@@ -138,7 +140,10 @@ import {
 import type { LiveCapabilitySource } from './live-capabilities.ts';
 import { isContextOverflowError, type LlmResult, runLlmGenerate } from './llm.ts';
 import {
+  type BudgetPolicyNote,
+  type BudgetSource,
   budgetNote,
+  budgetPolicyNote,
   type LlmNote,
   type LlmNoteContext,
   type LlmNoteProvider,
@@ -976,7 +981,42 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       userText: typeof input === 'string' ? input : latestUserMessageText(st.messages),
     };
   }
-  async function collectContextNotes(noteCtx: LlmNoteContext): Promise<ContextNoteSnapshot[]> {
+  function budgetSource(): BudgetSource {
+    return opts.sandbox === true ? 'parent' : 'own';
+  }
+  function budgetPolicyOf(): BudgetPolicyNote | undefined {
+    if (agent.budget === undefined) {
+      return undefined;
+    }
+    return {
+      policy: opts.sandbox === true ? 'error' : (agent.budget.policy ?? 'error'),
+      extendDefaultPct: agent.budget.extendDefaultPct ?? DEFAULT_EXTEND_PERCENT,
+    };
+  }
+  function builtinContextNotes(): ContextNoteSnapshot[] {
+    const out: ContextNoteSnapshot[] = [];
+    if (opts.channelFacts) {
+      out.push({ kind: 'channel', notes: [{ tag: 'channel', text: opts.channelFacts }] });
+    }
+    const left = budgetLeftForPrompt();
+    if (left) {
+      out.push({
+        kind: 'budget_policy',
+        notes: [budgetPolicyNote(left, budgetSource(), budgetPolicyOf())],
+      });
+    }
+    if (hookNotes.length > 0) {
+      out.push({
+        kind: 'hooks',
+        notes: [{ tag: 'hooks', text: hookNotes.map((note) => note.text).join('\n') }],
+      });
+    }
+    return out;
+  }
+  async function collectContextNotes(
+    noteCtx: LlmNoteContext,
+    refresh?: 'turn' | 'run',
+  ): Promise<ContextNoteSnapshot[]> {
     const providers = [
       ...(opts.notes ?? []),
       ...capabilityNotes,
@@ -988,6 +1028,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       if (kind === undefined) {
         continue;
       }
+      if (refresh === 'run' && provider.contextRefresh !== 'run') {
+        continue;
+      }
       try {
         out.push({ kind, notes: await provider(noteCtx) });
       } catch (e) {
@@ -996,35 +1039,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     }
     return out;
   }
-  async function* emitContextEvents(): AsyncGenerator<Event> {
-    const skillsPolicy = universe?.skillsPolicy;
-    const skillsEnabled = universe?.skillsEnabled !== false;
-    const openAccess = skillsPolicy === 'open';
-    const packOutputs = [
-      ...(capabilitySet?.packOutputs?.values() ?? opts.packOutputs?.values() ?? []),
-    ];
-    const registry =
-      skills === undefined
-        ? undefined
-        : effectiveSkillRegistry(agent, skills, packOutputs, { openAccess });
-    const contextNotes = await collectContextNotes(noteContextOf(cur));
-    const cwd = opts.paths?.cwd;
-    const snapshots = await buildContextSnapshots({
-      agent,
-      state: st,
-      ...(registry === undefined ? {} : { skills: registry }),
-      skillsEnabled,
-      toolRegistry,
-      contextNotes,
-      ...(cwd !== undefined && cwd.trim().length > 0
-        ? {
-            workingDirectory: {
-              path: cwd,
-              ...(opts.runtime === undefined ? {} : { kind: opts.runtime.primaryKind }),
-            },
-          }
-        : {}),
-    });
+  async function* commitContextChanges(
+    snapshots: readonly ContextSnapshot[],
+  ): AsyncGenerator<Event> {
     const messages = Array.isArray(st.messages) ? (st.messages as unknown[]) : [];
     if (!Array.isArray(st.messages)) {
       st.messages = messages;
@@ -1042,6 +1059,48 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       stampMessageSource(message, sourceOfEvent(ev));
       yield ev;
     }
+  }
+  async function* emitContextEvents(): AsyncGenerator<Event> {
+    const skillsPolicy = universe?.skillsPolicy;
+    const skillsEnabled = universe?.skillsEnabled !== false;
+    const openAccess = skillsPolicy === 'open';
+    const packOutputs = [
+      ...(capabilitySet?.packOutputs?.values() ?? opts.packOutputs?.values() ?? []),
+    ];
+    const registry =
+      skills === undefined
+        ? undefined
+        : effectiveSkillRegistry(agent, skills, packOutputs, { openAccess });
+    const contextNotes = [
+      ...(await collectContextNotes(noteContextOf(cur))),
+      ...builtinContextNotes(),
+    ];
+    const cwd = opts.paths?.cwd;
+    const snapshots = await buildContextSnapshots({
+      agent,
+      state: st,
+      ...(registry === undefined ? {} : { skills: registry }),
+      skillsEnabled,
+      toolRegistry,
+      contextNotes,
+      ...(cwd !== undefined && cwd.trim().length > 0
+        ? {
+            workingDirectory: {
+              path: cwd,
+              ...(opts.runtime === undefined ? {} : { kind: opts.runtime.primaryKind }),
+            },
+          }
+        : {}),
+    });
+    yield* commitContextChanges(snapshots);
+  }
+  async function* syncRunContextEvents(): AsyncGenerator<Event> {
+    const notes = [
+      ...(await collectContextNotes(noteContextOf(cur), 'run')),
+      ...builtinContextNotes(),
+    ];
+    const snapshots = notes.map((entry) => contextNoteSnapshot(entry.kind, entry.notes));
+    yield* commitContextChanges(snapshots);
   }
   async function budgetStop(over: BudgetOver): Promise<{ event: Event; stop: boolean }> {
     if (agent.budget?.closeOnExhaustion === true) {
@@ -1164,6 +1223,27 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   function budgetLeftForPrompt(): BudgetLeft | undefined {
     return budgetLeft(budgetState(), Date.now());
   }
+  function finishesAfterAnswer(nodeId: string): boolean {
+    if (output === null || typeof output !== 'object') {
+      return false;
+    }
+    const rec = output as { finishReason?: unknown; toolCalls?: unknown };
+    if (Array.isArray(rec.toolCalls) && rec.toolCalls.length > 0) {
+      return false;
+    }
+    if (rec.finishReason === 'tool-calls' || rec.finishReason === 'length') {
+      return false;
+    }
+    try {
+      const matched = matchOutgoingEdge(
+        plan.edgesByFrom.get(nodeId) ?? [],
+        graphSlots(opts, st, input, output),
+      );
+      return matched !== undefined && plan.nodes[matched.to]?.type === 'core:end';
+    } catch {
+      return false;
+    }
+  }
   async function refreshLiveCapabilities(): Promise<void> {
     const source = opts.liveCapabilities;
     if (source === undefined || opts.mapContext !== undefined) {
@@ -1224,6 +1304,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         interruptSource === 'budget' &&
         (opts.rejected === true || isApprovedFalse(opts.resumePayload))
       ) {
+        for (const ev of await repairBeforeExit()) {
+          yield ev;
+        }
         const e = await commit('cancelled', 'run.cancelled', 'recorded', {
           reason: 'budget_exceeded',
         });
@@ -1234,6 +1317,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         const kind = loaded?.cursor?.interrupt?.budgetKind ?? 'steps';
         const resume = budgetResumeOf(opts.resumePayload);
         if (resume.close) {
+          for (const ev of await repairBeforeExit()) {
+            yield ev;
+          }
           closingPhase = 'pending';
           const e = await commit('running', 'budget.closing', 'recorded', { kind });
           yield e;
@@ -1327,8 +1413,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         }
         cur = matched.to;
         delete st.$resume;
-        nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
-        steps += 1;
+        if (interruptSource !== 'budget') {
+          nodeSteps.set(cur, (nodeSteps.get(cur) ?? 0) + 1);
+          steps += 1;
+        }
         const over = overBudget();
         if (over && !suppressBudgetStop()) {
           const outcome = await budgetStop(over);
@@ -1815,21 +1903,6 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             usedModelId = currentBinding.model.id ?? '';
             startedAt = Date.now();
             const notes: LlmNote[] = [];
-            if (opts.channelFacts) {
-              notes.push({ tag: 'channel', text: opts.channelFacts });
-            }
-            const wrap = wrapDue();
-            const left = budgetLeftForPrompt();
-            if (left) {
-              notes.push(
-                budgetNote(left, wrap, opts.sandbox === true ? 'parent' : 'own', {
-                  policy: opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error'),
-                  extendDefaultPct: agent.budget?.extendDefaultPct ?? DEFAULT_EXTEND_PERCENT,
-                }),
-              );
-            } else if (wrap) {
-              notes.push(budgetNote({}, true, opts.sandbox === true ? 'parent' : 'own'));
-            }
             if (hooks) {
               for (const eff of hooks.bus.drainDeferred()) {
                 if (eff.kind === 'context') {
@@ -1837,7 +1910,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 }
               }
             }
-            notes.push(...hookNotes);
+            yield* syncRunContextEvents();
+            const wrap = wrapDue();
+            const left = budgetLeftForPrompt();
+            if (wrap) {
+              notes.push(budgetNote(left ?? {}, true, budgetSource(), budgetPolicyOf()));
+            } else if (left?.warn !== undefined) {
+              notes.push(budgetNote(left, false, budgetSource(), budgetPolicyOf()));
+            }
             if (compactionNote) {
               notes.push(compactionNote);
             }
@@ -3080,9 +3160,12 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       break;
     }
     const over = overBudget();
-    if (over && !suppressBudgetStop()) {
+    const finishesNow = node.type === 'llm:generate' && finishesAfterAnswer(cur);
+    if (over && !suppressBudgetStop() && !finishesNow) {
       const closing = agent.budget?.closeOnExhaustion === true;
-      if (!closing) {
+      const policy = opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error');
+      const parksForAsk = !closing && policy === 'ask';
+      if (!closing && !parksForAsk) {
         for (const ev of await repairBeforeExit()) {
           yield ev;
         }
