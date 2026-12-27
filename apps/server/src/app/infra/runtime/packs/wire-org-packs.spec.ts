@@ -212,13 +212,19 @@ describe('wireOrgPacks', () => {
         parentId: parent.id,
         graph: {
           nodes: {
+            start: { type: 'core:start' },
             think: {
               type: 'llm:generate',
               prompt: 'main',
+              messages: '$state.messages',
               model: { provider: 'p', model: 'm' },
             },
+            end: { type: 'core:end' },
           },
-          edges: [],
+          edges: [
+            { from: 'start', to: 'think' },
+            { from: 'think', to: 'end' },
+          ],
           primary: 'think',
         },
       },
