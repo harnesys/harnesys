@@ -68,4 +68,14 @@ describe('pendingHitl', () => {
   test('a closing event without a run id still closes everything after it', () => {
     expect(pendingHitl([parentAsk(), done()])).toBeNull();
   });
+
+  test('keeps budget metadata for the Continue extension control', () => {
+    const ask: AskEvent = {
+      ...parentAsk(),
+      source: 'budget',
+      prompt: 'Step budget of 10 reached',
+      budget: { kind: 'steps', limit: 10, used: 10, defaultExtend: 5 },
+    };
+    expect(pendingHitl([ask])).toEqual(ask);
+  });
 });

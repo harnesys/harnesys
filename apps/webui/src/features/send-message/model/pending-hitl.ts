@@ -1,4 +1,5 @@
 import type { SessionEvent } from '@harnesys/studio-shared';
+import type { AskBudget } from './budget-extend.ts';
 export interface PendingHitl {
   askId: string;
   runId?: string;
@@ -6,6 +7,7 @@ export interface PendingHitl {
   source: string;
   prompt?: string;
   agentName?: string;
+  budget?: AskBudget;
   tool?: {
     name: string;
     input: unknown;

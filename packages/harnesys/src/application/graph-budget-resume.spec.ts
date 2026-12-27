@@ -185,8 +185,10 @@ describe('budget pause and resume', () => {
     expect(resume.events.some((ev) => ev.type === 'run.completed')).toBe(true);
     expect(resume.bodies).toHaveLength(1);
     const tail = tailText(resume.bodies[0] ?? '');
-    expect(tail).toContain('steps remaining: 2/13');
+    expect(tail).toContain('Run budget: 15 steps');
     expect(tail).not.toContain('this is your last step');
+    const extended = resume.events.find((ev) => ev.type === 'budget.extended');
+    expect(meta(extended as Event)).toMatchObject({ kind: 'steps', amount: 5, limit: 15 });
   });
 
   test('a final answer at the budget boundary completes instead of parking', async () => {

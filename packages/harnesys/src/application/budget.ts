@@ -42,7 +42,7 @@ function ratioWarn(left: number, total: number): BudgetWarnLevel | undefined {
   if (ratio <= DEFAULT_LAST_RATIO) {
     return 'last';
   }
-  if (ratio <= DEFAULT_WARN_RATIO) {
+  if (ratio < DEFAULT_WARN_RATIO) {
     return 'soon';
   }
   return undefined;
@@ -170,7 +170,16 @@ export function defaultExtension(state: BudgetState, kind: BudgetLimitKind): num
     return 1;
   }
   const pct = state.budget?.extendDefaultPct ?? DEFAULT_EXTEND_PERCENT;
-  return Math.max(1, Math.ceil((limit * pct) / 100));
+  const byPercent = Math.max(1, Math.ceil((limit * pct) / 100));
+  if (kind !== 'steps') {
+    return byPercent;
+  }
+  // One ReAct turn can spend two graph steps (think + act), and the warn
+  // threshold fires when only a few steps remain. A 25% grant on a small step
+  // budget would otherwise re-enter the warning zone before any useful work.
+  const warnAt = state.budget?.warnAtSteps ?? DEFAULT_WARN_AT_STEPS;
+  const usefulMinimum = warnAt + 2;
+  return limit >= usefulMinimum ? Math.max(byPercent, usefulMinimum) : byPercent;
 }
 
 export function extendState(

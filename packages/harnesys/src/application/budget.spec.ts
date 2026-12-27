@@ -167,6 +167,10 @@ describe('defaultExtension', () => {
   test('never drops below one', () => {
     expect(defaultExtension(stateOf({ budget: { maxSteps: 2 } }), 'steps')).toBe(1);
     expect(defaultExtension(stateOf({ budget: {} }), 'steps')).toBe(1);
+    expect(defaultExtension(stateOf({ budget: { maxSteps: 10 } }), 'steps')).toBe(5);
+    expect(defaultExtension(stateOf({ budget: { maxSteps: 10, warnAtSteps: 1 } }), 'steps')).toBe(
+      3,
+    );
   });
 
   test('respects the agent percent knob', () => {

@@ -130,7 +130,7 @@ export function budgetNote(
   if (policy !== undefined) {
     policyText =
       policy.policy === 'ask'
-        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit).`
+        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit, with a minimum that keeps small step budgets workable).`
         : 'This budget is a hard limit — no more steps are granted after it.';
   }
   return {
@@ -163,7 +163,7 @@ export function budgetPolicyNote(
   if (policy !== undefined) {
     policyText =
       policy.policy === 'ask'
-        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit).`
+        ? `Budget policy: ask — when the limit is reached the run pauses and the user can extend it (default +${policy.extendDefaultPct}% of the limit, with a minimum that keeps small step budgets workable).`
         : 'This budget is a hard limit — no more steps are granted after it.';
   }
   return {

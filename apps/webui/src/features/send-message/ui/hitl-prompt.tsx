@@ -7,11 +7,13 @@ import { notifyApprovalRequested, useSelectedThread } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
+import { Input } from '@/shared/ui/input';
 import { InputGroupAddon, InputGroupTextarea } from '@/shared/ui/input-group';
 import { Label } from '@/shared/ui/label';
 import { Markdown } from '@/shared/ui/markdown';
 import { RadioGroup, RadioGroupItem } from '@/shared/ui/radio-group';
 import { toast } from '@/shared/ui/toast';
+import { budgetUnit, defaultBudgetAmount, extendPayloadOf } from '../model/budget-extend';
 import { rejectAsk, respondToAsk } from '../model/hitl-actions';
 import { type PendingHitl, pendingHitl } from '../model/pending-hitl';
 import { AgentChangePromptCard } from './agent-change-prompt-card';
@@ -62,7 +64,7 @@ export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = 
   if (pending.source === 'budget') {
     return (
       <div ref={shellRef} className="mx-auto w-full max-w-3xl px-4 pb-2" data-testid="hitl-prompt">
-        <BudgetCard pending={pending} threadId={threadId} />
+        <BudgetCard key={pending.askId} pending={pending} threadId={threadId} />
       </div>
     );
   }
@@ -85,15 +87,20 @@ export function HitlPrompt({ threadId: boundThreadId }: { threadId?: string } = 
 }
 
 function BudgetCard({ pending, threadId }: { pending: PendingHitl; threadId: string }) {
+  const budget = pending.budget;
+  const unit = budget ? budgetUnit(budget.kind) : 'steps';
+  const [amount, setAmount] = useState(() => (budget ? String(defaultBudgetAmount(budget)) : '1'));
   const [busy, setBusy] = useState(false);
+  const payload = budget ? extendPayloadOf(budget, amount) : { approved: true };
+  const canContinue = payload !== null;
   const decide = async (continueRun: boolean) => {
-    if (busy) {
+    if (busy || (continueRun && payload === null)) {
       return;
     }
     setBusy(true);
     try {
-      if (continueRun) {
-        await respondToAsk(threadId, pending, { approved: true });
+      if (continueRun && payload !== null) {
+        await respondToAsk(threadId, pending, payload);
       } else {
         await rejectAsk(threadId, pending);
       }
@@ -113,6 +120,28 @@ function BudgetCard({ pending, threadId }: { pending: PendingHitl; threadId: str
         {pending.prompt ? (
           <Markdown text={pending.prompt} className="px-0 text-[11px] text-muted-foreground" />
         ) : null}
+        {budget ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-muted-foreground">
+            <span>
+              used {budget.used} of {budget.limit} {unit}
+            </span>
+            <label htmlFor={`budget-extend-${pending.askId}`} className="ml-1">
+              Extend by
+            </label>
+            <Input
+              id={`budget-extend-${pending.askId}`}
+              value={amount}
+              inputMode="numeric"
+              disabled={busy}
+              onChange={(event) => {
+                setAmount(event.target.value);
+              }}
+              className="h-7 w-20 rounded-lg border-border/70 bg-background text-xs tabular-nums"
+              data-testid="budget-extend"
+            />
+            <span>{unit}</span>
+          </div>
+        ) : null}
       </div>
       <InputGroupAddon align="block-end" className="justify-end gap-1.5 px-2 pb-2">
         <Button
@@ -128,7 +157,7 @@ function BudgetCard({ pending, threadId }: { pending: PendingHitl; threadId: str
         <Button
           type="button"
           size="sm"
-          disabled={busy}
+          disabled={busy || !canContinue}
           className="h-7"
           onClick={() => void decide(true)}
         >

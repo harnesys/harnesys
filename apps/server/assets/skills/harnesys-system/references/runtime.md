@@ -24,7 +24,7 @@ After the prompt, the host appends short XML-tagged notes before each model call
 |---|---|
 | `budget` | Runtime budget warning only when steps, tokens or time run low (`soon`/`last`) or the closing step is due: remaining counters and what to do (finish, wrap up, final report). The full policy and limits are in the persisted `<budget>` context message. |
 | `loop` | Identical-call streak warning; one more identical call can stop the run. |
-| `active-plan` | Current plan, item ids and the next pending task (from the plan tool), recited fresh before every model call. |
+| `active-plan` | Current plan, item ids and the next pending task (from the plan tool), recited fresh before every model call. Completed/cancelled tasks are collapsed and large open lists are capped; call `plan` action `get` for the full plan. |
 | `compaction` | Context-compaction state: near-threshold warning, almost-full pressure, summary failure, paused automatic compaction (breaker), or compaction disabled. |
 | `map_worker` | Per-item framing inside a `map` worker pass. |
 
@@ -46,7 +46,7 @@ Notes are wrapped as `<tag>…</tag>` under a `Runtime notes (refreshed before t
 
 - Default graph for an agent without a custom `graph`: a ReAct think/act loop (`start → think → act → think … → end`, plus spawn/handoff nodes).
 - Default budget when `budget` is omitted on a ReAct agent: `{ maxSteps: 50, policy: "ask" }`.
-- `policy: "ask"`: on exhaustion the run parks with a budget interrupt and asks the owner to continue, extend or close.
+- `policy: "ask"`: on exhaustion the run parks with a budget interrupt and asks the owner to continue, extend or close. The Continue control shows the extension amount (default +25% of the limit); for small step budgets the default grants enough extra steps to leave the warning zone and do useful work. When the model already produced its final answer at the limit, the run completes instead of parking.
 - `policy: "error"`: on exhaustion the run fails. This is forced for sandboxed runs: `map` workers and spawned delegates.
 - `map` workers inherit the parent budget with the policy forced to `error` (or `{ maxSteps: 50, policy: "error" }` when the parent has none). A worker is a text-only model call: one item plus the shared instruction, no thread history, no tools; a tool call fails that item.
 - `agents_spawn` launches another agent in its own hidden child thread (normal thread durability, restart, history): `spawn` starts `agentId` with `text` and returns `{ ok, threadId, runId, agentId, agentName }`; the child runs in the background and when its thread goes quiet its result is posted into the parent thread as a steering message that wakes the parent run — never call `wait`, sleep or poll for it. `send` (`threadId`, `text`) messages that child thread (idle starts a new run with the full prior conversation; busy steers the active run), `retry` (`threadId`, `text`) replaces the child's last user message and starts a fresh run from the truncated history (stopping an active run first and dropping queued messages), `stop` (`threadId`) cancels its active run and drops queued messages, and `history` (`threadId`, `limit`) reads its transcript.
