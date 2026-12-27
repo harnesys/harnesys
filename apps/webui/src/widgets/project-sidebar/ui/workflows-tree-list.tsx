@@ -15,7 +15,6 @@ import {
 } from '@/features/workflows/library';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { cn } from '@/shared/lib/utils';
-import { Skeleton } from '@/shared/ui/skeleton';
 import { RowActivityTrailing, workflowRunActivity } from '../model/row-status';
 import { useWorkflowRunsCollapse } from '../model/workflows-runs-collapse.store';
 import {
@@ -29,13 +28,9 @@ import {
 import { SectionSearchEmpty } from './section-search';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
-import { SidebarEmpty } from './sidebar-empty';
 import { WorkflowSidebarRunRow } from './workflows-run-row';
 
 export interface WorkflowsTreeListProps {
-  loading: boolean;
-  error: boolean;
-  total: number;
   definitions: readonly WorkflowDefinition[];
   runs: readonly WorkflowRun[];
   query: string;
@@ -50,9 +45,6 @@ export interface WorkflowsTreeListProps {
 }
 
 export function WorkflowsTreeList({
-  loading,
-  error,
-  total,
   definitions,
   runs,
   query,
@@ -67,36 +59,6 @@ export function WorkflowsTreeList({
 }: WorkflowsTreeListProps) {
   const collapsedRunKeys = useWorkflowRunsCollapse((state) => state.collapsedKeys);
   const toggleRunsCollapsed = useWorkflowRunsCollapse((state) => state.toggleCollapsed);
-  if (loading) {
-    return (
-      <div className="flex flex-col gap-1 px-1">
-        <Skeleton className="h-9 w-full" />
-        <Skeleton className="h-9 w-full" />
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <SidebarEmpty icon={WorkflowIcon} title="Failed to load workflows" testId="workflows-error" />
-    );
-  }
-  if (total === 0) {
-    return archivedView ? (
-      <SidebarEmpty
-        title="No archived workflows"
-        hint="Archived workflows are kept here."
-        icon={WorkflowIcon}
-        testId="workflows-archived-empty"
-      />
-    ) : (
-      <SidebarEmpty
-        title="No workflows yet"
-        hint="Build a graph with agents, scripts and branching."
-        icon={WorkflowIcon}
-        testId="workflows-empty"
-      />
-    );
-  }
   const searchActive = isSearchableQuery(query);
   const fullTree = buildWorkflowTree(definitions);
   const view = buildWorkflowSidebarView(fullTree, runs, query, { includeArchived });

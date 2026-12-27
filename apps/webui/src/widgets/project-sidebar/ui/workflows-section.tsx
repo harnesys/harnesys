@@ -1,6 +1,7 @@
 import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LibraryIcon, PlusIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { DESK_QUERY_KEY } from '@/features/desk';
 import { useIdeStore } from '@/features/ide';
@@ -29,8 +30,10 @@ import {
 } from '../model/workflows-section-view';
 import { SectionSearch } from './section-search';
 import { SidebarCategory } from './sidebar-category';
+import { SidebarEmpty } from './sidebar-empty';
 import { SidebarGroup } from './sidebar-group';
 import { SidebarMenu, type SidebarMenuSection } from './sidebar-menu';
+import { SidebarSkeleton } from './sidebar-skeleton';
 import { WorkflowThreadsSection } from './workflow-threads-section';
 import { WorkflowsTreeList } from './workflows-tree-list';
 
@@ -136,24 +139,57 @@ export function WorkflowsSection({
     void navigate(studioPath.workflowRun(orgId, run.definitionId, run.id));
     onSelectDone();
   };
-  const treeList = (
-    <WorkflowsTreeList
-      loading={definitionsQuery.isPending}
-      error={definitionsQuery.isError}
-      total={definitions.length}
-      definitions={definitions}
-      runs={allRuns}
-      query={query}
-      activeWorkflowId={activeWorkflowId}
-      archivedView={archivedView}
-      includeArchived={includeArchivedWorkflows}
-      onClear={() => setQuery('workflows', '')}
-      onOpen={openDefinition}
-      onOpenRun={openRun}
-      onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
-      onToggleArchiveRun={(run) => void toggleRunArchive(run)}
-    />
-  );
+  const startCreation = () => {
+    void openWorkflowCreateDialog(orgId).then((definition) => {
+      if (!definition) {
+        return;
+      }
+      useIdeStore.getState().openWorkflow(orgId, definition.id);
+      void navigate(studioPath.workflow(orgId, definition.id));
+    });
+  };
+  let definitionsContent: ReactNode;
+  if (definitionsQuery.isPending) {
+    definitionsContent = <SidebarSkeleton rows={2} />;
+  } else if (definitionsQuery.isError) {
+    definitionsContent = (
+      <SidebarEmpty icon={WorkflowIcon} title="Failed to load workflows" testId="workflows-error" />
+    );
+  } else if (definitions.length === 0) {
+    definitionsContent = archivedView ? (
+      <SidebarEmpty
+        title="No archived workflows"
+        hint="Archived workflows are kept here."
+        icon={WorkflowIcon}
+        testId="workflows-archived-empty"
+      />
+    ) : (
+      <SidebarEmpty
+        title="No workflows yet"
+        hint="Build a graph with agents, scripts and branching."
+        icon={WorkflowIcon}
+        actionLabel="New workflow"
+        onAction={startCreation}
+        testId="workflows-empty"
+      />
+    );
+  } else {
+    definitionsContent = (
+      <WorkflowsTreeList
+        definitions={definitions}
+        runs={allRuns}
+        query={query}
+        activeWorkflowId={activeWorkflowId}
+        archivedView={archivedView}
+        includeArchived={includeArchivedWorkflows}
+        onClear={() => setQuery('workflows', '')}
+        onOpen={openDefinition}
+        onOpenRun={openRun}
+        onToggleArchiveDefinition={(definition) => void toggleDefinitionArchive(definition)}
+        onToggleArchiveRun={(run) => void toggleRunArchive(run)}
+      />
+    );
+  }
   return (
     <SidebarCategory testId="workflows-section">
       <SectionSearch
@@ -168,17 +204,21 @@ export function WorkflowsSection({
           Failed to load runs
         </p>
       ) : null}
-      <SidebarGroup
-        testId="workflows-definitions-section"
-        expanded={workflowsExpanded}
-        onToggle={toggleWorkflowsExpanded}
-        icon={<WorkflowIcon />}
-        label="Workflows"
-        count={definitions.length > 0 ? definitions.length : undefined}
-        toggleTestId="workflows-definitions-toggle"
-      >
-        {treeList}
-      </SidebarGroup>
+      {definitions.length === 0 ? (
+        definitionsContent
+      ) : (
+        <SidebarGroup
+          testId="workflows-definitions-section"
+          expanded={workflowsExpanded}
+          onToggle={toggleWorkflowsExpanded}
+          icon={<WorkflowIcon />}
+          label="Workflows"
+          count={definitions.length}
+          toggleTestId="workflows-definitions-toggle"
+        >
+          {definitionsContent}
+        </SidebarGroup>
+      )}
       <WorkflowThreadsSection activeThreadId={activeThreadId} onSelectDone={onSelectDone} />
     </SidebarCategory>
   );
