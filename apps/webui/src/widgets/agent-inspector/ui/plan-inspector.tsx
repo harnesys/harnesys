@@ -100,7 +100,10 @@ export function PlanInspector() {
                     {item.title}
                   </span>
                   {item.subagentRole ? (
-                    <span className="shrink-0 pt-px font-mono text-[10px] text-muted-foreground/60">
+                    <span
+                      className="max-w-24 shrink-0 truncate pt-px font-mono text-[10px] text-muted-foreground/60"
+                      title={item.subagentRole}
+                    >
                       {item.subagentRole}
                     </span>
                   ) : null}
