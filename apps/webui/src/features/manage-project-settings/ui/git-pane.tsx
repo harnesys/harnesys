@@ -1,21 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { GitBranchIcon } from 'lucide-react';
 import { getGitStatus, gitStatusQueryKey } from '@/shared/api/git';
+import { useGitDecorationsMode } from '@/shared/lib/git-decorations';
 import { Badge } from '@/shared/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { RowListSkeleton, SettingsField, SettingsSection } from '@/shared/ui/settings-kit';
 
-type DecorationsMode = 'auto' | 'on' | 'off';
-function getDecorationsMode(): DecorationsMode {
-  try {
-    const v = localStorage.getItem('git-decorations');
-    if (v === 'on' || v === 'off' || v === 'auto') {
-      return v;
-    }
-  } catch {}
-  return 'auto';
-}
 export function GitPane({ projectId }: { projectId: string }) {
+  const [decorationsMode, setDecorationsMode] = useGitDecorationsMode();
   const statusQuery = useQuery({
     queryKey: gitStatusQueryKey(projectId),
     queryFn: () => getGitStatus(projectId),
@@ -26,11 +18,6 @@ export function GitPane({ projectId }: { projectId: string }) {
   });
   const status = statusQuery.data;
   const isGit = status?.isGit === true;
-  const handleDecorationsChange = (value: string) => {
-    try {
-      localStorage.setItem('git-decorations', value);
-    } catch {}
-  };
   if (!projectId) {
     return (
       <SettingsSection label="Source Git" description="No source selected.">
@@ -111,8 +98,12 @@ export function GitPane({ projectId }: { projectId: string }) {
             description="Auto disables per-file colors when `git status` exceeds 800ms (large repo). Expand a folder to load lazily."
           >
             <Select
-              defaultValue={getDecorationsMode()}
-              onValueChange={(v: string | null) => handleDecorationsChange(v ?? 'auto')}
+              value={decorationsMode}
+              onValueChange={(v: string | null) => {
+                if (v === 'auto' || v === 'on' || v === 'off') {
+                  setDecorationsMode(v);
+                }
+              }}
             >
               <SelectTrigger id="git-decorations" className="w-48" size="sm">
                 <SelectValue />

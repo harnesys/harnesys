@@ -66,6 +66,7 @@ export interface RelocateSourceInput {
   mode: 'move' | 'adopt';
   destinationPath: string;
   hostId: string;
+  confirmAdopt?: boolean;
 }
 
 export interface PrepareGitSourceResponse {

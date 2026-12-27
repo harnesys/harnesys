@@ -52,6 +52,7 @@ const PREVIEW_META: Record<
 };
 interface TextEditorViewProps {
   projectId: string;
+  lspSourceId?: string;
   path: string;
   displayPath: string;
   modelPath: string;
@@ -69,6 +70,7 @@ interface TextEditorViewProps {
   cursor: EditorCursor;
   lspStatus: LspBridgeStatus;
   lspPulse: number;
+  lspStatusHint?: string;
   lspGap: LspGap | null;
   lspInstalling: boolean;
   beforeMount: (monaco: Monaco) => void;
@@ -81,6 +83,7 @@ interface TextEditorViewProps {
 }
 export function TextEditorView({
   projectId,
+  lspSourceId,
   path,
   displayPath,
   modelPath,
@@ -98,6 +101,7 @@ export function TextEditorView({
   cursor,
   lspStatus,
   lspPulse,
+  lspStatusHint,
   lspGap,
   lspInstalling,
   beforeMount,
@@ -214,6 +218,7 @@ export function TextEditorView({
       ) : (
         <EditorStatusBar
           projectId={projectId}
+          lspSourceId={lspSourceId}
           path={path}
           displayPath={displayPath}
           detectedLanguage={detectedLanguage}
@@ -221,6 +226,7 @@ export function TextEditorView({
           languageId={language}
           lspStatus={lspStatus}
           lspPulse={lspPulse}
+          lspStatusHint={lspStatusHint}
           lspGap={lspGap}
           lspInstalling={lspInstalling}
           dirty={dirty}

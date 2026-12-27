@@ -6,11 +6,12 @@ import {
   Loader2Icon,
   RotateCcwIcon,
 } from 'lucide-react';
+import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button, buttonVariants } from '@/shared/ui/button';
 import { ScrollArea } from '@/shared/ui/scroll-area';
 import { toast } from '@/shared/ui/toast';
-import { refLabel, statusColor, statusLabel } from '../model/source-control';
+import { refLabel, statusLabel } from '../model/source-control';
 import { SourceControlPatch } from './source-control-patch';
 
 interface SourceControlHistoryDetailProps {
@@ -35,6 +36,7 @@ export function SourceControlHistoryDetail({
   onBranchFrom,
 }: SourceControlHistoryDetailProps) {
   const { commit, files, body, truncated } = detail;
+  const colors = useGitStatusColors((state) => state.colors);
   const added = files.reduce((sum, file) => sum + file.added, 0);
   const deleted = files.reduce((sum, file) => sum + file.deleted, 0);
   const copySha = () => {
@@ -117,7 +119,10 @@ export function SourceControlHistoryDetail({
                     selectedFile === file.path ? 'bg-muted' : 'hover:bg-muted/60',
                   )}
                 >
-                  <span className={cn('w-3 font-mono text-[10px]', statusColor(file.status))}>
+                  <span
+                    className={cn('w-3 font-mono text-[10px]', gitStatusColorClass(file.status))}
+                    style={{ color: colors[file.status] }}
+                  >
                     {statusLabel(file.status)}
                   </span>
                   <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{file.path}</span>

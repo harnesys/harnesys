@@ -64,8 +64,10 @@ export function AppProviderPane({ orgId, providerId }: { orgId: string; provider
   const onError = (error: Error) => {
     setActionError(error.message);
     if (error instanceof ApiError) {
-      const body = error.body as { holders?: Holder[] } | undefined;
-      setHolders(body?.holders ?? []);
+      const body = error.body as
+        | { holders?: Holder[]; details?: { holders?: Holder[] } }
+        | undefined;
+      setHolders(body?.details?.holders ?? body?.holders ?? []);
     }
   };
   const verifyAppMutation = useMutation({

@@ -13,10 +13,11 @@ import type {
   AgentMode,
   ToolOutputSettings,
 } from '@harnesys/studio-shared';
-import type { PermissionMap } from 'harnesys';
+import type { AgentModelRef, PermissionMap } from 'harnesys';
 import { z } from 'zod';
 import { configuredAgentAvatarEmoji, configuredAgentAvatarMode } from '@/entities/agent';
 import { toolPermissionsOf } from '@/shared/lib/tool-policy';
+import { compactGeneration, compactToolOutput } from './agent-config-compact';
 import { generationSettingsOf } from './agent-generation-settings';
 import { agentModesSchema, fieldsToMode, modeToFields } from './agent-mode-fields';
 
@@ -92,6 +93,12 @@ export const agentFieldsSchema = z.object({
   avatar: z.string().nullable().optional(),
   avatarMode: AgentAvatarModeSchema,
   avatarEmoji: AgentAvatarEmojiSchema,
+  fallbackModels: z.array(
+    z.object({
+      provider: z.string().trim().min(1),
+      model: z.string().trim().min(1),
+    }),
+  ),
   memoryPolicy: z.record(z.string(), z.unknown()).nullable().optional(),
 });
 export type AgentFieldsInput = z.input<typeof agentFieldsSchema>;
@@ -153,6 +160,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     avatar: null,
     avatarMode: 'initials',
     avatarEmoji: 'cyclops',
+    fallbackModels: [],
     memoryPolicy: null,
   };
 }
@@ -163,6 +171,7 @@ export function agentFieldsFrom(agent: {
   role: string;
   instructions: string;
   generation?: AgentGenerationSettings | null;
+  fallbackModels?: AgentModelRef[];
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;
   budgetUsdDaily?: number | null;
@@ -200,6 +209,10 @@ export function agentFieldsFrom(agent: {
       avatarMode: agent.avatarMode ?? null,
     }),
     avatarEmoji: configuredAgentAvatarEmoji(agent.avatarEmoji ?? null),
+    fallbackModels: (agent.fallbackModels ?? []).map((ref) => ({
+      provider: ref.provider,
+      model: ref.model,
+    })),
     memoryPolicy: agent.memoryPolicy ?? null,
     temperature: '',
     topP: '',
@@ -243,6 +256,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   role: string;
   instructions: string;
   generation: AgentGenerationSettings | null;
+  fallbackModels: AgentModelRef[];
   toolOutput: ToolOutputSettings | null;
   budget: AgentBudget | null;
   budgetUsdDaily: number | null;
@@ -296,6 +310,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     executionProfileId: values.executionProfileId,
     modes: values.modes.map(fieldsToMode),
     generation,
+    fallbackModels: values.fallbackModels,
     toolOutput: compactToolOutput({
       maxChars: values.toolOutputMaxChars,
       headChars: values.toolOutputHeadChars,
@@ -314,35 +329,6 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     memoryPolicy: values.memoryPolicy ?? null,
     maxConcurrentRuns: values.maxConcurrentRuns ?? null,
   };
-}
-function compactGeneration(settings: AgentGenerationSettings): AgentGenerationSettings | null {
-  if (!settings) {
-    return null;
-  }
-  const out: AgentGenerationSettings = {};
-  let wrote = false;
-  for (const key of Object.keys(settings) as (keyof AgentGenerationSettings)[]) {
-    const value = settings[key];
-    if (value === undefined) {
-      continue;
-    }
-    (out as Record<string, unknown>)[key] = value;
-    wrote = true;
-  }
-  return wrote ? out : null;
-}
-function compactToolOutput(settings: ToolOutputSettings): ToolOutputSettings | null {
-  const out: ToolOutputSettings = {};
-  let wrote = false;
-  for (const key of Object.keys(settings) as (keyof ToolOutputSettings)[]) {
-    const value = settings[key];
-    if (value === undefined) {
-      continue;
-    }
-    (out as Record<string, unknown>)[key] = value;
-    wrote = true;
-  }
-  return wrote ? out : null;
 }
 function stringify(value: number | undefined): string {
   return value === undefined ? '' : String(value);

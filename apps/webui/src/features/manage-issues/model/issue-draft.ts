@@ -14,7 +14,8 @@ export interface IssueFormDraft {
   branch: string | null;
 }
 
-export const ISSUE_DRAFT_DEFAULT_PRIORITY = 2;
+/** Matches the REST/tool create default (Medium). */
+export const ISSUE_DRAFT_DEFAULT_PRIORITY = 3;
 export const ISSUE_DRAFT_DEFAULT_TYPE: IssueType = 'task';
 export const NEW_ISSUE_TITLE = 'New issue';
 

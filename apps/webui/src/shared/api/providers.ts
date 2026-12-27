@@ -16,6 +16,7 @@ export interface CreateProviderInput {
   driver: Driver;
   apiUrl?: string;
   apiKey?: string;
+  headers?: Record<string, string>;
   enabled?: boolean;
   maxConcurrent?: number | null;
   rateLimits?: ModelRateLimits | null;
@@ -25,6 +26,7 @@ export interface UpdateProviderInput {
   driver?: Driver;
   apiUrl?: string | null;
   apiKey?: string | null;
+  headers?: Record<string, string>;
   enabled?: boolean;
   maxConcurrent?: number | null;
   rateLimits?: ModelRateLimits | null;

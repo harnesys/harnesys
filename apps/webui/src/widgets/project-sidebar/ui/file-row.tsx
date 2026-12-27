@@ -103,29 +103,34 @@ function resolveGitDecoration({
   gitMap,
   colors,
   ignored,
+  enabled,
 }: {
   isDir: boolean;
   fullPath: string;
   gitMap: GitFileStatusMap | undefined;
   colors: Record<string, string>;
   ignored: boolean;
+  enabled: boolean;
 }): {
   status: GitFileStatus | undefined;
   color: string | undefined;
   decorationClass: string | undefined;
 } {
+  let status: GitFileStatus | undefined;
   if (ignored) {
-    return {
-      status: 'ignored',
-      color: colors.ignored,
-      decorationClass: gitStatusColorClass('ignored'),
-    };
+    status = 'ignored';
+  } else if (isDir) {
+    status = getDirAggregatedStatus(fullPath, gitMap);
+  } else {
+    status = gitMap?.[fullPath];
   }
-  const status = isDir ? getDirAggregatedStatus(fullPath, gitMap) : gitMap?.[fullPath];
+  if (!enabled || !status) {
+    return { status, color: undefined, decorationClass: undefined };
+  }
   return {
     status,
-    color: status ? colors[status] : undefined,
-    decorationClass: status ? gitStatusColorClass(status) : undefined,
+    color: colors[status],
+    decorationClass: gitStatusColorClass(status),
   };
 }
 
@@ -139,6 +144,7 @@ export const FileRow = memo(function FileRow({
   renamePath,
   gitMap,
   gitEnabled,
+  gitDecorationsEnabled = true,
   gitStagedPaths,
   onToggle,
   onSelect,
@@ -160,6 +166,7 @@ export const FileRow = memo(function FileRow({
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
   gitEnabled?: boolean;
+  gitDecorationsEnabled?: boolean;
   gitStagedPaths?: Set<string>;
   onToggle: (fullPath: string) => void;
   onSelect: (fullPath: string, event?: React.MouseEvent, isDir?: boolean) => void;
@@ -187,6 +194,7 @@ export const FileRow = memo(function FileRow({
     gitMap,
     colors: gitColors,
     ignored: entry.ignored === true,
+    enabled: gitDecorationsEnabled,
   });
   const openNewTerminal = useOpenNewTerminal();
   const entryActions = useEntryActions(projectId, worktreeId);

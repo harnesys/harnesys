@@ -105,6 +105,7 @@ export function SourceHostStatusMatrix({
         path: source.path,
         pathKind: source.pathKind,
         distributionKind: source.distribution.kind,
+        hasGit: source.vcs !== null,
         ...(source.distribution.kind === 'host-bound'
           ? { hostId: source.distribution.hostId }
           : {}),

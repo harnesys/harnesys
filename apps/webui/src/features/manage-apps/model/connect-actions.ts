@@ -35,8 +35,8 @@ export function failFromError(error: unknown, setters: ConnectSetters): void {
       setters.setFormError('Check the highlighted fields.');
       return;
     }
-    const body = error.body as { error?: string } | undefined;
-    const code = body?.error;
+    const body = error.body as { errorCode?: string; error?: string } | undefined;
+    const code = body?.errorCode ?? body?.error;
     if (code && code !== 'invalid_input' && code in ACCOUNT_ERROR_TEXT) {
       setters.dispatch({ type: 'failed', error: code as AccountErrorCode });
       return;

@@ -59,3 +59,12 @@ const SEVERITY_ORDER: Record<'error' | 'warning', number> = { error: 0, warning:
 export function sortIssues(issues: GraphIssue[]): GraphIssue[] {
   return [...issues].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]);
 }
+export function graphErrorCount(doc: StudioGraphDocument): number {
+  return graphIssues(doc).filter((issue) => issue.severity === 'error').length;
+}
+export function graphSaveBlockReason(doc: StudioGraphDocument): string | null {
+  const count = graphErrorCount(doc);
+  return count === 0
+    ? null
+    : `Fix ${count} graph ${count === 1 ? 'error' : 'errors'} before saving`;
+}

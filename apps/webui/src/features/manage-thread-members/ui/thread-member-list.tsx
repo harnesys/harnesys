@@ -107,8 +107,12 @@ export function ThreadMemberList({ thread }: { thread: Thread }) {
   const available = (actorsQuery.data?.items ?? []).filter(
     (actor) => actor.status === 'active' && !memberIds.has(actor.id),
   );
+  const chatHasUser = members.some((member) => member.actor.kind === 'user');
+  const chatHasAgent = members.some((member) => member.actor.kind === 'agent');
   const addable =
-    thread.kind === 'chat' ? available.filter((actor) => actor.kind === 'agent') : available;
+    thread.kind === 'chat'
+      ? available.filter((actor) => (actor.kind === 'user' ? !chatHasUser : !chatHasAgent))
+      : available;
   const changeRole = (actorId: string, role: ThreadMemberRole) =>
     void mutateThread(() => updateThreadMember(thread.id, actorId, role));
   return (
@@ -169,6 +173,11 @@ export function ThreadMemberList({ thread }: { thread: Thread }) {
       {thread.kind === 'direct' ? (
         <p className="text-[11px] text-muted-foreground leading-4">
           Direct messages keep their two people; membership cannot change.
+        </p>
+      ) : null}
+      {thread.kind === 'chat' ? (
+        <p className="text-[11px] text-muted-foreground leading-4">
+          A chat thread holds one person and one agent; create a group thread to add more.
         </p>
       ) : null}
       {canChangeMembers ? (

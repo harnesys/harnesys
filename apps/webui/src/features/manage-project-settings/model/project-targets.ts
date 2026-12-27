@@ -38,6 +38,7 @@ export function relocateTargetFor(project: Project) {
     distributionKind: project.driver ?? 'host-bound',
     ...(project.hostId ? { hostId: project.hostId } : {}),
     ...(project.connectionId ? { connectionId: project.connectionId } : {}),
+    hasGit: project.hasGit === true,
   };
 }
 

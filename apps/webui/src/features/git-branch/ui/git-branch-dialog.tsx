@@ -17,6 +17,7 @@ import { toast } from '@/shared/ui/toast';
 import {
   type CreateBranchInput,
   type CreateBranchOutput,
+  checkoutCreateFrom,
   createBranchSchema,
   emptyBranch,
 } from '../model/git-branch';
@@ -74,7 +75,7 @@ export function NewBranchDialog({
       }
       await switchWorktreeBranch(sourceId, checkout.target.id, {
         branch: values.name,
-        ...(data?.from ? { createFrom: data.from } : {}),
+        createFrom: checkoutCreateFrom(data?.from, checkout.currentBranch),
         ...(checkout.target.issueId ? { releaseIssue: true } : {}),
       });
     },

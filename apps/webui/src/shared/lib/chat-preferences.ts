@@ -64,12 +64,10 @@ function readStoredChatFont(): ChatFontSize {
 }
 applyChatFont(readStoredChatFont());
 export interface ChatPreferences {
-  detailedStats: boolean;
   chatFontSize: ChatFontSize;
   feedDetail: FeedDetailMode;
   toolDisplay: ToolDisplayRules;
   alwaysShowMessageActions: boolean;
-  setDetailedStats: (enabled: boolean) => void;
   setChatFontSize: (size: ChatFontSize) => void;
   setFeedDetail: (mode: FeedDetailMode) => void;
   setToolDisplayRule: (toolName: string, mode: ToolDisplayMode) => void;
@@ -79,12 +77,10 @@ export interface ChatPreferences {
 export const useChatPreferences = create<ChatPreferences>()(
   persist(
     (set) => ({
-      detailedStats: true,
       chatFontSize: DEFAULT_CHAT_FONT_SIZE,
       feedDetail: DEFAULT_FEED_DETAIL,
       toolDisplay: {},
       alwaysShowMessageActions: true,
-      setDetailedStats: (detailedStats) => set({ detailedStats }),
       setChatFontSize: (chatFontSize) => {
         applyChatFont(chatFontSize);
         set({ chatFontSize });
@@ -112,7 +108,7 @@ export const useChatPreferences = create<ChatPreferences>()(
     }),
     {
       name: CHAT_PREFERENCES_STORAGE_KEY,
-      version: 7,
+      version: 8,
       migrate: (persisted) => {
         const prev = persisted as Record<string, unknown>;
         const storedFeedDetail = isFeedDetailMode(
@@ -121,7 +117,6 @@ export const useChatPreferences = create<ChatPreferences>()(
           ? prev.feedDetail
           : undefined;
         const state = {
-          detailedStats: typeof prev.detailedStats === 'boolean' ? prev.detailedStats : true,
           chatFontSize: isChatFontSize(
             typeof prev.chatFontSize === 'string' ? prev.chatFontSize : null,
           )

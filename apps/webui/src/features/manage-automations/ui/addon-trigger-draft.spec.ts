@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   initialDraft,
   parseWorkflowArgs,
+  supportsNotifyTarget,
   targetOf,
   triggerCanSave,
   workflowBodyOf,
@@ -16,6 +17,14 @@ const DESCRIPTOR = {
   title: { default: 'Schedule' },
   configFields: [],
 } as never;
+
+describe('trigger target capabilities', () => {
+  test('notification targets are offered for addon triggers, not only platform subscriptions', () => {
+    expect(supportsNotifyTarget({ standard: {} })).toBe(true);
+    expect(supportsNotifyTarget({})).toBe(true);
+    expect(supportsNotifyTarget({ standard: { target: { disabled: true } } })).toBe(false);
+  });
+});
 
 describe('workflow target draft', () => {
   test('parses a stored workflow target into the draft fields', () => {

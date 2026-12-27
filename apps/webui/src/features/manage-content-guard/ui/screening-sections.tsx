@@ -63,7 +63,7 @@ export function ScreeningSection({
         id="content-guard-memory-fact"
         testId="content-guard-memory-fact"
         label="Memory facts"
-        description="Candidate facts before they are promoted into memory."
+        description="Memory facts projected into the agent's context."
         checked={policy.seams.memory_fact}
         onCheckedChange={(memory_fact) => update({ seams: { ...policy.seams, memory_fact } })}
       />
@@ -148,7 +148,7 @@ export function ModelSection({
           </Select>
           {decisionModels.length === 0 ? (
             <p className="text-muted-foreground text-xs">
-              No Decision-kind model attached yet — add one on the Models page.
+              No Decision-kind model attached yet — add one in Settings → Integrations → Providers.
             </p>
           ) : null}
         </div>

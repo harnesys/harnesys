@@ -2,11 +2,7 @@ import { AwardIcon, Settings2Icon } from 'lucide-react';
 import { Link } from 'react-router';
 import { type Agent, AgentRecordAvatar } from '@/entities/agent';
 import type { Thread } from '@/entities/thread';
-import {
-  openAgentConfigDialog,
-  updateAgent,
-  updateAgentCapabilities,
-} from '@/features/manage-agent';
+import { openAgentConfigDialog, updateAgent } from '@/features/manage-agent';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { studioPath } from '@/shared/config/routes';
 import { formatDayTime } from '@/shared/lib/format-clock';
@@ -42,8 +38,7 @@ export function InspectorSummary({
         return;
       }
       try {
-        await updateAgent(agent.orgId, agent.id, result.fields);
-        await updateAgentCapabilities(agent.orgId, agent.id, result.capabilities);
+        await updateAgent(agent.orgId, agent.id, result.fields, result.capabilities);
       } catch (error) {
         toast.add({
           title: error instanceof Error ? error.message : 'Could not save agent',

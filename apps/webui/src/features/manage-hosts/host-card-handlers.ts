@@ -7,6 +7,7 @@ export interface HostCardHandlers {
   onCheck: (host: HostView) => void;
   onRemove: (host: HostView) => void;
   onDisconnect: (host: HostView) => void;
+  onReconnect: (host: HostView) => void;
   onRotate: (host: HostView) => void;
   onLeave: (host: HostView) => void;
   onTerminal: (host: HostView) => void;

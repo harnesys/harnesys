@@ -166,6 +166,11 @@ function HostMenuItems({ host, isSelfNode, handlers }: HostMenuItemsProps) {
             <DropdownMenuItem onClick={() => handlers.onDisconnect(host)}>
               Disconnect
             </DropdownMenuItem>
+            {node.status === 'draining' ? (
+              <DropdownMenuItem onClick={() => handlers.onReconnect(host)}>
+                Reconnect
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem onClick={() => handlers.onRotate(host)}>
               Rotate token
             </DropdownMenuItem>

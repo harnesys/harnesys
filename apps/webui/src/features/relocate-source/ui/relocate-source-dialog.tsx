@@ -16,6 +16,7 @@ import { repositoryWorktreesQueryKey } from '@/shared/api/repository-worktrees';
 import { relocateSource, sourceHostStatusQueryKey } from '@/shared/api/sources';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
+import { Checkbox } from '@/shared/ui/checkbox';
 import { DialogFooter } from '@/shared/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsErrorBanner, SettingsWarnBanner } from '@/shared/ui/settings-kit';
@@ -26,7 +27,17 @@ function buildRelocateHostOptions(
   nodes: readonly FleetNode[],
   selfNodeId: string | null | undefined,
   anchorHostId: string,
+  ssh: boolean,
 ): HostOption[] {
+  if (!ssh) {
+    return [
+      {
+        value: 'this-machine',
+        label: 'This machine',
+        ...(selfNodeId ? { hostId: selfNodeId } : {}),
+      },
+    ];
+  }
   const built = buildHostOptions(nodes, [], selfNodeId);
   if (!anchorHostId || built.some((option) => option.hostId === anchorHostId)) {
     return built;
@@ -57,7 +68,7 @@ export function RelocateSourceDialog({
       ? hosts.find((host) => host.connection?.id === target.connectionId)
       : undefined;
   const anchorHostId = seed?.hostId ?? target?.hostId ?? linkedHost?.node?.id ?? '';
-  const hostOptions = buildRelocateHostOptions(nodes ?? [], selfNodeId, anchorHostId);
+  const hostOptions = buildRelocateHostOptions(nodes ?? [], selfNodeId, anchorHostId, ssh);
   const [hostValue, setHostValue] = useState(targetValueFor(anchorHostId, '', hostOptions));
   const linkedNodeId = linkedHost?.node?.id;
   useEffect(() => {
@@ -68,14 +79,18 @@ export function RelocateSourceDialog({
       targetValueFor(
         linkedNodeId,
         '',
-        buildRelocateHostOptions(nodes ?? [], selfNodeId, anchorHostId),
+        buildRelocateHostOptions(nodes ?? [], selfNodeId, anchorHostId, ssh),
       ),
     );
   }, [ssh, seed?.hostId, linkedNodeId, nodes, selfNodeId, anchorHostId]);
   const [mode, setMode] = useState<'move' | 'adopt'>(ssh ? 'adopt' : 'move');
   const [destination, setDestination] = useState('');
+  const [adoptConfirmed, setAdoptConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const route = selectionFor(hostValue, hostOptions);
+  const wrongHost =
+    !ssh && Boolean(target?.hostId) && Boolean(selfNodeId) && target?.hostId !== selfNodeId;
+  const needsAdoptConfirm = mode === 'adopt' && !ssh && target?.hasGit !== true;
   const mutation = useMutation({
     mutationFn: () => {
       if (!target) {
@@ -85,6 +100,7 @@ export function RelocateSourceDialog({
         mode,
         destinationPath: destination.trim(),
         hostId: route.hostId,
+        ...(needsAdoptConfirm && adoptConfirmed ? { confirmAdopt: true } : {}),
       });
     },
     onSuccess: async () => {
@@ -115,6 +131,8 @@ export function RelocateSourceDialog({
     destination.trim().length > 0 &&
     Boolean(route.hostId) &&
     (!ssh || Boolean(anchorHostId)) &&
+    !wrongHost &&
+    (!needsAdoptConfirm || adoptConfirmed) &&
     !mutation.isPending;
   return (
     <div className="flex flex-col gap-4">
@@ -154,6 +172,9 @@ export function RelocateSourceDialog({
       {ssh && !anchorHostId ? (
         <SettingsErrorBanner message="This SSH source is not linked to a fleet node. Relocation needs a fleet node on that host." />
       ) : null}
+      {wrongHost ? (
+        <SettingsErrorBanner message="Relocation only runs on the server host where this source is materialized. Open the source from that host to relocate it." />
+      ) : null}
       {hostOptions.length === 0 ? (
         <SettingsErrorBanner message="No host is available for relocation." />
       ) : (
@@ -177,13 +198,29 @@ export function RelocateSourceDialog({
           description={
             mode === 'adopt'
               ? 'Pick the folder that already contains the moved source on the host.'
-              : 'The folder must exist on the host. The source and its worktrees move there.'
+              : 'The destination folder must not exist yet or must be empty, and its parent folder must exist on the host. The source and its worktrees move there.'
           }
           invalid={destination.trim().length === 0}
           error={error}
           suggestDefault={false}
         />
       )}
+      {needsAdoptConfirm ? (
+        <div className="flex items-start gap-2">
+          <Checkbox
+            id="relocate-source-confirm-adopt"
+            checked={adoptConfirmed}
+            onCheckedChange={(value) => setAdoptConfirmed(value === true)}
+          />
+          <label htmlFor="relocate-source-confirm-adopt" className="flex flex-col gap-0.5 text-sm">
+            <span>Confirm adopting this folder</span>
+            <span className="text-muted-foreground text-xs">
+              Required for folder sources without a stored fingerprint. The folder contents are
+              adopted as they are.
+            </span>
+          </label>
+        </div>
+      ) : null}
       {ssh ? (
         <p className="text-muted-foreground text-xs">
           Current remote path: <span className="font-mono">{target.path ?? 'Unavailable'}</span>

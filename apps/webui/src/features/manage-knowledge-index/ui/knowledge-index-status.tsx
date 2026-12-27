@@ -146,11 +146,11 @@ function IndexNotes({ state, running, elapsed }: IndexNotesProps) {
       ) : null}
       {slowVector ? (
         <p className="text-amber-600 text-xs leading-snug">
-          Vector indexing runs locally via Ollama. First batch loads the model (~20s cold start),
-          subsequent batches are faster (keep_alive=10m). High CPU is expected. Large files are
-          split into many chunks (e.g. 1200 chars / 150 overlap) — consider adding the file to
-          .harnesysignore or using FTS backend. If &gt;2m without progress, check server logs with
-          SERVER_TRACE.
+          Vector indexing calls the embedding model configured for this source. The first batch
+          loads the model (local Ollama can take ~20s; later batches are faster with
+          keep_alive=10m). Large files are split into many chunks (e.g. 1200 chars / 150 overlap) —
+          consider adding the file to .harnesysignore or using the FTS backend. If &gt;2m without
+          progress, check server logs.
         </p>
       ) : null}
       {state?.stale && !running ? (

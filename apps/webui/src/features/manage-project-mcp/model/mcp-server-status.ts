@@ -44,7 +44,7 @@ export function serverSummary(
     return `${origin.status} · see plugin diagnostics`;
   }
   const reason = lastCheckFailureReason(server);
-  return `${server.toolCount} ${server.toolCount === 1 ? 'tool' : 'tools'}${live?.resources.length ? ` · ${live.resources.length} resources` : ''}${!server.enabled ? ' · disabled in .harnesys/mcp.json' : ''}${reason !== undefined ? ` · ${reason}` : ''}`;
+  return `${server.toolCount} ${server.toolCount === 1 ? 'tool' : 'tools'}${live?.resources.length ? ` · ${live.resources.length} resources` : ''}${!server.enabled ? ' · disabled in mcp.json' : ''}${reason !== undefined ? ` · ${reason}` : ''}`;
 }
 export function serverStatusHint(server: ProjectMcpConfigServer): string {
   if (server.disabledByUser) {

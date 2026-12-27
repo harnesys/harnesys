@@ -21,7 +21,7 @@ import type {
   PortRef,
   ToolOutputSettings,
 } from '@harnesys/studio-shared';
-import type { PermissionMap } from 'harnesys';
+import type { AgentModelRef, PermissionMap } from 'harnesys';
 export const AGENT_STATUSES = ['idle', 'running', 'waiting', 'error', 'offline'] as const;
 export type AgentStatus = (typeof AGENT_STATUSES)[number];
 export interface Agent {
@@ -35,6 +35,7 @@ export interface Agent {
   role: string;
   instructions: string;
   generation: AgentGenerationSettings | null;
+  fallbackModels: AgentModelRef[];
   toolOutput: ToolOutputSettings | null;
   budget: AgentBudget | null;
   budgetUsdDaily: number | null;
@@ -78,6 +79,7 @@ export interface AgentDraft {
   ownerActorId?: string | null;
   parentId?: string | null;
   generation?: AgentGenerationSettings | null;
+  fallbackModels?: AgentModelRef[];
   toolOutput?: ToolOutputSettings | null;
   budget?: AgentBudget | null;
   budgetUsdDaily?: number | null;
@@ -139,6 +141,7 @@ export interface AgentCapabilitiesPatch {
   capabilities?: Record<string, PackAssignment | null>;
   capabilitiesTouched?: boolean;
   compaction?: unknown;
+  tools?: string[] | null;
 }
 export function isTopLevelAgent(agent: { parentId?: string | null }): boolean {
   return !agent.parentId;

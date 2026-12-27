@@ -198,6 +198,18 @@ function HostFleetActions({
   }
   return (
     <div className="flex flex-wrap gap-1">
+      {node.status === 'draining' ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => handlers.onReconnect(host)}
+          data-testid="host-sheet-reconnect"
+        >
+          Reconnect
+        </Button>
+      ) : null}
       <Button
         type="button"
         variant="outline"

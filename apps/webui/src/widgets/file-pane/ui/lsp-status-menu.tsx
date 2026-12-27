@@ -6,9 +6,10 @@ import {
   type LspGap,
   type LspInstallCandidate,
   type LspSessionEntry,
+  mergeSourceLspList,
 } from '@/features/lsp-bridge';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { orgLspQuery } from '@/shared/api/org-lsp';
+import { orgLspQuery, sourceLspQuery } from '@/shared/api/org-lsp';
 import { cn } from '@/shared/lib/utils';
 import {
   DropdownMenu,
@@ -27,10 +28,12 @@ import {
 } from './lsp-status-display';
 
 interface LspStatusMenuProps {
+  sourceId?: string;
   path: string;
   languageId: string;
   status: LspBridgeStatus;
   pulse: number;
+  statusHint?: string;
   gap: LspGap | null;
   installing: boolean;
   sessions: LspSessionEntry[];
@@ -40,10 +43,12 @@ interface LspStatusMenuProps {
 }
 
 export function LspStatusMenu({
+  sourceId,
   path,
   languageId,
   status,
   pulse,
+  statusHint,
   gap,
   installing,
   sessions,
@@ -53,7 +58,14 @@ export function LspStatusMenu({
 }: LspStatusMenuProps) {
   const orgId = getActiveOrgId() ?? '';
   const lspQuery = useQuery(orgLspQuery(orgId));
-  const list = lspQuery.isSuccess ? lspQuery.data : undefined;
+  const sourceLspQueryResult = useQuery({
+    ...sourceLspQuery(orgId, sourceId ?? ''),
+    enabled: Boolean(orgId && sourceId),
+  });
+  let list = lspQuery.isSuccess ? lspQuery.data : undefined;
+  if (list && sourceId && sourceLspQueryResult.isSuccess && sourceLspQueryResult.data) {
+    list = mergeSourceLspList(list, sourceLspQueryResult.data);
+  }
   const serversLoaded = list !== undefined;
   const catalog = list?.catalog ?? [];
   const fileServers = list ? findServersForPath(list.servers, path) : [];
@@ -88,7 +100,7 @@ export function LspStatusMenu({
             <span className={cn('size-1.5 shrink-0 rounded-full', LSP_DOT[status])} />
             <span className="min-w-0 flex-1 truncate">{path}</span>
             <span className="shrink-0 text-muted-foreground">
-              {languageId} · {LSP_HINT[status]}
+              {languageId} · {statusHint ?? LSP_HINT[status]}
             </span>
             {gap?.candidate ? (
               <InstallButton

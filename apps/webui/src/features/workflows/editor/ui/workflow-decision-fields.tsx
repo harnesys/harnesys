@@ -81,7 +81,8 @@ function DecisionModelField({
       description={
         noModels ? (
           <span className="text-destructive">
-            No decision model is attached. Attach a model of kind Decision on the Models page.
+            No decision model is attached. Attach a model of kind Decision in Settings →
+            Integrations → Providers.
           </span>
         ) : (
           'Uses the org decision model unless pinned for this step.'

@@ -1,12 +1,7 @@
 import type { ActorPublic } from '@harnesys/contracts';
 import type { QueryClient } from '@tanstack/react-query';
 import { useAgentStore } from '@/entities/agent';
-import {
-  openAgentConfigDialog,
-  refreshOrgAgents,
-  updateAgent,
-  updateAgentCapabilities,
-} from '@/features/manage-agent';
+import { openAgentConfigDialog, refreshOrgAgents, updateAgent } from '@/features/manage-agent';
 import { orgActorsQueryKey } from '@/shared/api/actors';
 import { orgDepartmentsQueryKey } from '@/shared/api/departments';
 import { orgAgentCapabilitiesQueryKey } from '@/shared/api/org-capabilities';
@@ -40,8 +35,7 @@ export async function openAgentSettings(
     return;
   }
   try {
-    await updateAgent(orgId, agent.id, result.fields);
-    await updateAgentCapabilities(orgId, agent.id, result.capabilities);
+    await updateAgent(orgId, agent.id, result.fields, result.capabilities);
     await queryClient.invalidateQueries({
       queryKey: orgAgentCapabilitiesQueryKey(orgId, agent.id),
     });

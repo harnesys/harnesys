@@ -31,12 +31,12 @@ export function OrgTimezoneSection({ orgId }: { orgId: string }) {
   return (
     <SettingsSection
       label="Time zone"
-      description="Day boundary for the agent daily budget and the usage report."
+      description="Day boundary for the organization and agent daily budgets and the usage report."
       testId="org-general-timezone"
     >
       <SettingsField
         label="Time zone"
-        description="IANA zone, e.g. Europe/Moscow. It defines the end of the agent daily budget day."
+        description="IANA zone, e.g. Europe/Moscow. It defines the end of the daily budget day."
       >
         <Select
           value={current}

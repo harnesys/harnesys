@@ -1,5 +1,7 @@
+import type { AgentPublic, UpdateAgentBody } from '@harnesys/contracts';
 import type { AgentGraph } from '@harnesys/studio-shared';
 import {
+  type Agent,
   type AgentCapabilitiesPatch,
   type AgentDraft,
   toClientAgentFromPublic,
@@ -7,31 +9,36 @@ import {
 } from '@/entities/agent';
 import { useThreadStore } from '@/entities/thread';
 import { getOrgAgent, updateAgentInOrg } from '@/shared/api';
-import { mergeAgentConfigFromDraft, writeCapabilities } from './agent-config-payload';
+import { applyCapabilitiesToConfig, mergeAgentConfigFromDraft } from './agent-config-payload';
 import { updateAgentToolsPayload } from './agent-tools-payload';
 
-export async function updateAgent(orgId: string, agentId: string, draft: AgentDraft) {
-  const current = useAgentStore.getState().byId(agentId);
-  if (!current) {
-    return;
-  }
-  const generation = draft.generation !== undefined ? draft.generation : current.generation;
-  const toolOutput = draft.toolOutput !== undefined ? draft.toolOutput : current.toolOutput;
-  const budget = draft.budget !== undefined ? draft.budget : current.budget;
-  const existing = await getOrgAgent(orgId, agentId);
+function draftOr<T>(value: T | undefined, fallback: T): T {
+  return value !== undefined ? value : fallback;
+}
+
+export function buildUpdateAgentBody(input: {
+  existing: AgentPublic;
+  current: Agent;
+  draft: AgentDraft;
+  capabilities?: AgentCapabilitiesPatch;
+}): UpdateAgentBody {
+  const { existing, current, draft, capabilities } = input;
   const config = mergeAgentConfigFromDraft(existing.config, {
     ...draft,
-    generation,
-    toolOutput,
-    budget,
+    generation: draftOr(draft.generation, current.generation),
+    toolOutput: draftOr(draft.toolOutput, current.toolOutput),
+    budget: draftOr(draft.budget, current.budget),
     modes: draft.modes ?? [],
-    color: draft.color !== undefined ? draft.color : current.color,
-    avatar: draft.avatar !== undefined ? draft.avatar : current.avatar,
-    avatarMode: draft.avatarMode !== undefined ? draft.avatarMode : current.avatarMode,
-    avatarEmoji: draft.avatarEmoji !== undefined ? draft.avatarEmoji : current.avatarEmoji,
-    permissions: draft.permissions !== undefined ? draft.permissions : current.permissions,
+    color: draftOr(draft.color, current.color),
+    avatar: draftOr(draft.avatar, current.avatar),
+    avatarMode: draftOr(draft.avatarMode, current.avatarMode),
+    avatarEmoji: draftOr(draft.avatarEmoji, current.avatarEmoji),
+    permissions: draftOr(draft.permissions, current.permissions),
   });
-  const record = await updateAgentInOrg(orgId, agentId, {
+  applyCapabilitiesToConfig(config, existing.config, capabilities);
+  const enabledPlugins = capabilities?.enabledPlugins ?? draft.enabledPlugins;
+  const hooks = capabilities?.hooks ?? draft.hooks;
+  return {
     name: draft.name.trim() || current.name,
     ...(draft.ownerActorId !== undefined ? { ownerActorId: draft.ownerActorId } : {}),
     role: draft.role,
@@ -40,15 +47,35 @@ export async function updateAgent(orgId: string, agentId: string, draft: AgentDr
     defaultWorkspaceRef: draft.defaultWorkspaceRef ?? null,
     executionProfileId: draft.executionProfileId ?? null,
     selfAdministrationEnabled: draft.selfAdministrationEnabled ?? current.selfAdministrationEnabled,
-    enabledPlugins: draft.enabledPlugins,
+    ...(enabledPlugins !== undefined ? { enabledPlugins } : {}),
+    ...(capabilities?.skills !== undefined ? { skills: capabilities.skills } : {}),
+    ...(capabilities?.mcpServers !== undefined ? { mcpServers: capabilities.mcpServers } : {}),
     departmentId: draft.departmentId ?? null,
-    ...updateAgentToolsPayload(draft.tools),
+    ...updateAgentToolsPayload(draft.tools !== undefined ? draft.tools : capabilities?.tools),
     ...(draft.budgetUsdDaily !== undefined ? { budgetUsdDaily: draft.budgetUsdDaily } : {}),
     ...(draft.sharedSourceIds !== undefined ? { sharedSourceIds: draft.sharedSourceIds } : {}),
     ...(draft.sourceLevels !== undefined ? { sourceLevels: draft.sourceLevels } : {}),
-    ...(draft.hooks !== undefined ? { hooks: draft.hooks } : {}),
+    ...(hooks !== undefined ? { hooks } : {}),
     config,
-  });
+  };
+}
+
+export async function updateAgent(
+  orgId: string,
+  agentId: string,
+  draft: AgentDraft,
+  capabilities?: AgentCapabilitiesPatch,
+) {
+  const current = useAgentStore.getState().byId(agentId);
+  if (!current) {
+    return;
+  }
+  const existing = await getOrgAgent(orgId, agentId);
+  const record = await updateAgentInOrg(
+    orgId,
+    agentId,
+    buildUpdateAgentBody({ existing, current, draft, capabilities }),
+  );
   const next = toClientAgentFromPublic(record);
   useAgentStore.getState().upsert(next);
   if (next.name === current.name) {
@@ -110,12 +137,7 @@ export async function updateAgentCapabilities(
   }
   const existing = await getOrgAgent(orgId, agentId);
   const config = { ...(existing.config ?? {}) };
-  if (patch.capabilities !== undefined) {
-    writeCapabilities(config, existing.config, patch.capabilities, patch.capabilitiesTouched);
-  }
-  if (patch.compaction !== undefined) {
-    config.compactionJson = patch.compaction;
-  }
+  applyCapabilitiesToConfig(config, existing.config, patch);
   const record = await updateAgentInOrg(orgId, agentId, {
     skills: patch.skills,
     mcpServers: patch.mcpServers,

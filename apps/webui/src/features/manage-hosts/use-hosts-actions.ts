@@ -5,7 +5,13 @@ import { useNavigate } from 'react-router';
 import { openAddSourceDialog } from '@/features/attach-source';
 import { useOpenHostTerminal } from '@/features/ide/model/open-ide';
 import { useOrgStore } from '@/features/switch-org/org-context';
-import { disconnectNode, removeNode, rotateNode, selfNodeCached } from '@/shared/api/fleet';
+import {
+  disconnectNode,
+  reconnectNode,
+  removeNode,
+  rotateNode,
+  selfNodeCached,
+} from '@/shared/api/fleet';
 import { uninstallHostWorker } from '@/shared/api/host-jobs';
 import { checkHost, deleteHost, hostsQueryKey } from '@/shared/api/hosts';
 import { activateOrg, deleteOrg, listOrgs } from '@/shared/api/orgs';
@@ -45,14 +51,16 @@ export function useHostsActions({ orgId, relayUrl, localNodeId }: UseHostsAction
     void queryClient.invalidateQueries({ queryKey: ['fleet', 'nodes'] });
   };
 
-  const runAction = async (host: HostView, action: () => Promise<void>) => {
+  const runAction = async (host: HostView, action: () => Promise<void>): Promise<boolean> => {
     setActionBusyId(host.id);
     setError(null);
     try {
       await action();
       invalidate();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Host action failed');
+      return false;
     } finally {
       setActionBusyId(null);
     }
@@ -135,6 +143,18 @@ export function useHostsActions({ orgId, relayUrl, localNodeId }: UseHostsAction
     });
   };
 
+  const onReconnect = async (host: HostView) => {
+    if (!host.node) {
+      return;
+    }
+    const ok = await runAction(host, async () => {
+      await reconnectNode(orgId, host.node?.id ?? '');
+    });
+    if (ok) {
+      toast.add({ title: 'Reconnected', description: host.name });
+    }
+  };
+
   const onRotate = async (host: HostView) => {
     if (!host.node || !(await confirmRotateHostToken(host.name))) {
       return;
@@ -157,19 +177,17 @@ export function useHostsActions({ orgId, relayUrl, localNodeId }: UseHostsAction
       return;
     }
     const selfId = selfNodeCached() ?? localNodeId ?? host?.node?.id ?? null;
-    if (!selfId) {
+    if (entry?.role !== 'worker' && !selfId) {
       setError('This machine has no host id yet');
       return;
     }
     setLeaveBusy(true);
     setError(null);
     try {
-      await removeNode(orgId, selfId);
-      try {
-        await deleteOrg(orgId);
-      } catch {
-        setError(null);
+      if (entry?.role !== 'worker' && selfId) {
+        await removeNode(orgId, selfId);
       }
+      await deleteOrg(orgId);
       const response = await listOrgs();
       setOrgs(response.orgs);
       const nextId =
@@ -240,6 +258,9 @@ export function useHostsActions({ orgId, relayUrl, localNodeId }: UseHostsAction
     },
     onDisconnect: (host) => {
       void onDisconnect(host);
+    },
+    onReconnect: (host) => {
+      void onReconnect(host);
     },
     onRotate: (host) => {
       void onRotate(host);

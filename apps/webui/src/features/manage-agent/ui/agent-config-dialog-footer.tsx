@@ -11,6 +11,7 @@ interface AgentConfigDialogFooterProps {
   nameValue: string;
   canDelete: boolean;
   canSaveAsPreset: boolean;
+  saveBlockReason?: string | null;
   onCancel: () => void;
   onDelete: () => void;
   onCloseForLab: () => void;
@@ -23,17 +24,20 @@ export function AgentConfigDialogFooter({
   nameValue,
   canDelete,
   canSaveAsPreset,
+  saveBlockReason,
   onCancel,
   onDelete,
   onCloseForLab,
 }: AgentConfigDialogFooterProps) {
   const navigate = useNavigate();
+  const nameMissing = nameValue.trim().length === 0;
+  const blockedReason = nameMissing ? 'Name is required' : (saveBlockReason ?? undefined);
   return (
     <AgentConfigFooter
       canDelete={canDelete}
       canSaveAsPreset={canSaveAsPreset}
-      canSave={nameValue.trim().length > 0}
-      saveTitle={nameValue.trim().length === 0 ? 'Name is required' : undefined}
+      canSave={!nameMissing && saveBlockReason == null}
+      saveTitle={blockedReason}
       onCancel={onCancel}
       onOpenLab={
         labAgent

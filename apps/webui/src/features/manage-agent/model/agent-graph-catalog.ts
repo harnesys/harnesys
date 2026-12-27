@@ -103,7 +103,7 @@ export const GRAPH_NODE_SPECS: GraphNodeSpec[] = [
     label: 'Spawn',
     summary: 'Subcontract agents.',
     description:
-      'Starts child runs. calls evals to [{ agentId, input }]. From Tool call after agents_spawn_legacy: exists($state.spawns) && length($state.spawns) > 0, calls $state.spawns. Children run in background; each reports back into the thread when it settles. The node continues immediately; its output lists denied children only.',
+      'Starts child runs. calls evals to [{ agentId, input }]. Pass queued calls in state (default $state.spawns): exists($state.spawns) && length($state.spawns) > 0. Standard agents delegate with the agents_spawn tool; this node is for custom graphs that populate $state.spawns themselves. Children run in background; each reports back into the thread when it settles. The node continues immediately; its output lists denied children only.',
     inPalette: true,
     ports: { in: true, out: true },
     defaults: () => ({

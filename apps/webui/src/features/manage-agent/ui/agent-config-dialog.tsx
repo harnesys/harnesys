@@ -6,7 +6,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import type { Agent } from '@/entities/agent';
 import { useAgentStore } from '@/entities/agent';
 
-import { type DialogComponentProps, dialog, patchOverlayOptions } from '@/shared/services/overlay';
+import { type DialogComponentProps, patchOverlayOptions } from '@/shared/services/overlay';
 import { toast } from '@/shared/ui/toast';
 import type { AgentCapabilitiesDraft, AgentConfigResult } from '../model/agent-config';
 import {
@@ -18,11 +18,14 @@ import {
   toAgentDraft,
 } from '../model/agent-fields';
 import { defaultReactGraph, type StudioGraphDocument } from '../model/agent-graph-document';
+import { graphSaveBlockReason } from '../model/agent-graph-issues';
 
 import { deleteAgent } from '../model/delete-agent';
 import { AgentConfigCategoryPanes } from './agent-config-category-panes';
+import { DEFAULT_DIALOG_CLASS, GRAPH_DIALOG_CLASS } from './agent-config-dialog-constants';
 import { AgentConfigDialogFooter } from './agent-config-dialog-footer';
 import {
+  blockGraphSave,
   deletedConfigResult,
   initialCapabilities,
   mergeCapabilitiesDraft,
@@ -41,20 +44,6 @@ import { AgentDeleteConfirmDialog } from './agent-delete-confirm-dialog';
 
 export type { AgentConfigCategory } from './agent-config-nav';
 export { AGENT_CONFIG_CATEGORIES } from './agent-config-nav';
-
-const GRAPH_DIALOG_CLASS =
-  'flex min-h-0 h-[min(92dvh,768px)] max-h-[92dvh] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] sm:h-[min(90vh,768px)] sm:max-h-[90vh] sm:w-[min(90vw,1024px)] sm:max-w-[min(90vw,1024px)] overflow-hidden';
-const DEFAULT_DIALOG_CLASS =
-  'flex min-h-0 h-[min(92dvh,48rem)] max-h-[92dvh] w-[calc(100%-1rem)] max-w-[calc(100%-1rem)] sm:h-[min(78vh,48rem)] sm:max-h-[90vh] sm:w-full sm:max-w-3xl overflow-hidden';
-
-export function openAgentConfigDialog(agent: Agent | null, orgId: string) {
-  return dialog.open(AgentConfigDialog, {
-    title: agent ? `Configure ${agent.name}` : 'New agent',
-    className: DEFAULT_DIALOG_CLASS,
-    testId: 'agent-config-dialog',
-    data: { agent, orgId },
-  });
-}
 
 export function AgentConfigDialog({
   onResolve,
@@ -179,8 +168,15 @@ export function AgentConfigDialog({
       ...(graph !== undefined ? { graph } : {}),
     };
   }
+  const graphBlockReason =
+    graphTouchedRef.current || rootAgent?.id === '' || isPresetDraft
+      ? graphSaveBlockReason(graphDoc)
+      : null;
   function persistCurrent(): Promise<boolean> {
     if (!activeAgent || !orgId) {
+      return Promise.resolve(false);
+    }
+    if (blockGraphSave(graphBlockReason)) {
       return Promise.resolve(false);
     }
     const agentId = activeAgent.id;
@@ -276,6 +272,9 @@ export function AgentConfigDialog({
     <form
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 sm:gap-4"
       onSubmit={form.handleSubmit((values) => {
+        if (blockGraphSave(graphBlockReason)) {
+          return;
+        }
         if (!returnParentId) {
           onResolve?.(buildResult(values));
           return;
@@ -329,6 +328,7 @@ export function AgentConfigDialog({
         nameValue={nameValue}
         canDelete={canDelete}
         canSaveAsPreset={canSaveAsPreset}
+        saveBlockReason={graphBlockReason}
         onCancel={() => onResolve?.()}
         onCloseForLab={() => onResolve?.()}
         onDelete={() => {

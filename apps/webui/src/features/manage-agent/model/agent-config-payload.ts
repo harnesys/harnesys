@@ -1,5 +1,5 @@
 import type { PackAssignment } from '@harnesys/studio-shared';
-import type { AgentDraft } from '@/entities/agent';
+import type { AgentCapabilitiesPatch, AgentDraft } from '@/entities/agent';
 
 const CAPABILITIES_CONFIG_KEYS = ['capabilitiesJson', 'packs', 'capabilities'] as const;
 
@@ -10,6 +10,13 @@ export function mergeAgentConfigFromDraft(
   const config: Record<string, unknown> = { ...(existing ?? {}) };
   if (draft.generation !== undefined) {
     config.generation = draft.generation;
+  }
+  if (draft.fallbackModels !== undefined) {
+    if (draft.fallbackModels.length === 0) {
+      delete config.fallbackJson;
+    } else {
+      config.fallbackJson = draft.fallbackModels;
+    }
   }
   if (draft.toolOutput !== undefined) {
     config.toolOutput = draft.toolOutput;
@@ -51,6 +58,24 @@ export function mergeAgentConfigFromDraft(
     config.maxConcurrentRuns = draft.maxConcurrentRuns;
   }
   return stripUndefined(config);
+}
+
+export function applyCapabilitiesToConfig(
+  config: Record<string, unknown>,
+  existing: Record<string, unknown> | undefined,
+  capabilities: AgentCapabilitiesPatch | undefined,
+): void {
+  if (capabilities?.capabilities !== undefined) {
+    writeCapabilities(
+      config,
+      existing,
+      capabilities.capabilities,
+      capabilities.capabilitiesTouched,
+    );
+  }
+  if (capabilities?.compaction !== undefined) {
+    config.compactionJson = capabilities.compaction;
+  }
 }
 
 export function writeCapabilities(

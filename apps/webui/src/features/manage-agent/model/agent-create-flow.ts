@@ -6,7 +6,7 @@ import {
   type CreateAgentFromPresetResult,
   createAgentFromPreset,
 } from './create-agent-from-preset';
-import { updateAgent, updateAgentCapabilities } from './update-agent';
+import { updateAgent } from './update-agent';
 
 export async function createAgentFromPresetFlow(
   orgId: string,
@@ -40,10 +40,14 @@ async function createFromPreset(
     return null;
   }
   const instructions = result.fields.instructions.trim() || created.agent.instructions;
-  await updateAgent(orgId, created.agent.id, {
-    ...result.fields,
-    instructions,
-  });
-  await updateAgentCapabilities(orgId, created.agent.id, result.capabilities);
+  await updateAgent(
+    orgId,
+    created.agent.id,
+    {
+      ...result.fields,
+      instructions,
+    },
+    result.capabilities,
+  );
   return created;
 }

@@ -9,6 +9,7 @@ import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { issueCode, statusOf } from '../../model/board-columns';
+import { ISSUE_DRAFT_DEFAULT_PRIORITY } from '../../model/issue-draft';
 import { useIssueDrawerStore } from '../../model/issue-drawer.store';
 import { childTypeFor } from '../../model/issue-hierarchy';
 import {
@@ -125,7 +126,7 @@ function SubtaskCreateForm({
 }) {
   const [title, setTitle] = useState('');
   const [type, setType] = useState<IssueType>(childTypeFor(parent.type));
-  const [priority, setPriority] = useState(2);
+  const [priority, setPriority] = useState(ISSUE_DRAFT_DEFAULT_PRIORITY);
   const [pending, setPending] = useState(false);
 
   const handleCreate = async (): Promise<void> => {

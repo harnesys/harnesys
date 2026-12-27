@@ -56,7 +56,7 @@ export function ProfileDetail({
       await updateExecutionProfile(orgId, profile.id, {
         name: name.trim(),
         isolation,
-        dockerImage: isolation === 'container' ? dockerImage.trim() || undefined : null,
+        dockerImage: isolation === 'container' ? dockerImage.trim() || null : null,
       });
       await refresh();
       toast.add({ title: 'Profile saved', description: name.trim() });

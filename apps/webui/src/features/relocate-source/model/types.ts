@@ -6,4 +6,5 @@ export interface RelocateSourceTarget {
   distributionKind: 'host-bound' | 'addon-cloud' | 'ssh';
   hostId?: string;
   connectionId?: string;
+  hasGit: boolean;
 }

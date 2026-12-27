@@ -149,7 +149,7 @@ export function ModelCatalogNotice({
     return (
       <span className="text-muted-foreground text-xs">
         No chat models are attached in this organization. The base model stays inherited unless one
-        is attached in Project Settings → Models.
+        is attached in Settings → Integrations → Providers.
       </span>
     );
   }

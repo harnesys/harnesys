@@ -3,7 +3,6 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useOrgStore } from '@/features/switch-org/org-context';
-import { removeNode, selfNodeCached } from '@/shared/api/fleet';
 import {
   activateOrg,
   deleteOrg,
@@ -30,6 +29,7 @@ import { OrgArchiveRetentionSection } from './ui/org-archive-retention-section';
 import { OrgBackupSection } from './ui/org-backup-section';
 import { OrgColorField } from './ui/org-color-field';
 import { OrgConcurrencySection } from './ui/org-concurrency-section';
+import { OrgDailyBudgetSection } from './ui/org-daily-budget-section';
 import { OrgDeliverySection } from './ui/org-delivery-section';
 import { OrgTimezoneSection } from './ui/org-timezone-section';
 
@@ -110,16 +110,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
 
   const leaveMutation = useMutation({
     mutationFn: async () => {
-      const selfNodeId = selfNodeCached();
-      if (!selfNodeId) {
-        throw new Error('This machine has no host id yet');
-      }
-      await removeNode(entry.orgId, selfNodeId);
-      try {
-        await deleteOrg(entry.orgId);
-      } catch {
-        // NODE_REMOVED may already have cleared the local entry
-      }
+      await deleteOrg(entry.orgId);
       await refreshAfterExit({ setOrgs, setActiveOrgId, navigate });
     },
     onError: (err: unknown) => {
@@ -231,6 +222,7 @@ function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
       {canManageOrg ? (
         <>
           <OrgTimezoneSection orgId={entry.orgId} />
+          <OrgDailyBudgetSection orgId={entry.orgId} />
           <OrgDeliverySection orgId={entry.orgId} />
           <OrgConcurrencySection orgId={entry.orgId} />
           <OrgArchiveRetentionSection orgId={entry.orgId} />

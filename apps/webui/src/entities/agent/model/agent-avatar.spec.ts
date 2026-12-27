@@ -63,6 +63,7 @@ function agent(id: string, name: string, color: string | null = null): Agent {
     role: 'Operator',
     instructions: '',
     generation: null,
+    fallbackModels: [],
     toolOutput: null,
     budget: null,
     budgetUsdDaily: null,

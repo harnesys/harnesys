@@ -83,6 +83,13 @@ export function defaultShellScope(options: ShellScopeOption[]): ShellScopeOption
   );
 }
 
+export function shellScopeHint(scope: ShellScopeOption | null): string | null {
+  if (!scope) {
+    return null;
+  }
+  return `Always allow remembers: ${scope.label} (${scope.detail ?? scope.pattern})`;
+}
+
 export function shellScopeOptions(command: string): ShellScopeOption[] {
   const trimmed = command.trim();
   const options: ShellScopeOption[] = [];

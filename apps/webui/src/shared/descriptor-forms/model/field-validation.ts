@@ -102,12 +102,16 @@ export function fieldErrorsFromBody(body: unknown): FieldErrors {
   if (!body || typeof body !== 'object') {
     return {};
   }
-  const record = body as { fields?: Record<string, FieldErrorCode> };
-  if (!record.fields) {
+  const record = body as {
+    fields?: Record<string, FieldErrorCode>;
+    details?: { fields?: Record<string, FieldErrorCode> };
+  };
+  const fields = record.details?.fields ?? record.fields;
+  if (!fields) {
     return {};
   }
   const errors: FieldErrors = {};
-  for (const [key, code] of Object.entries(record.fields)) {
+  for (const [key, code] of Object.entries(fields)) {
     errors[key] = FIELD_ERROR_TEXT[code] ?? FIELD_ERROR_TEXT.unknown;
   }
   return errors;

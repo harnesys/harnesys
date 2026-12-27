@@ -18,6 +18,13 @@ import type {
   AddonTriggerTargetKind,
 } from '../model/addon-trigger';
 
+/** Notification targets are valid for every trigger kind the target block is shown for. */
+export function supportsNotifyTarget(
+  descriptor: Pick<AddonTriggerDescriptor, 'standard'>,
+): boolean {
+  return descriptor.standard?.target?.disabled !== true;
+}
+
 export interface TriggerTargetDraft {
   kind?: AddonTriggerTargetKind;
   threadId?: string;

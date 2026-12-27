@@ -11,7 +11,6 @@ export interface AddonSourceKind {
   accountIds: string[];
   attached: number;
   supportsRootMount?: boolean;
-  supportsSearch?: boolean;
   rootTitle?: string;
 }
 
@@ -46,6 +45,7 @@ export interface AttachAddonSourceBody {
   accountId?: string;
   destinationPath?: string;
   hostId?: string;
+  uiVisibility?: 'org' | 'host';
   operationId?: string;
 }
 

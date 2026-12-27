@@ -5,7 +5,6 @@ import { useRef, useState } from 'react';
 import { useActiveOrgStore } from '@/entities/org-machine';
 import { openAgentConfigDialog } from '@/features/manage-agent/model/agent-dialogs';
 import { createAgent } from '@/features/manage-agent/model/create-agent';
-import { updateAgentCapabilities } from '@/features/manage-agent/model/update-agent';
 import { importPresets, presetDetailsQuery } from '@/shared/api';
 import { orgActorsQueryKey } from '@/shared/api/actors';
 import { orgDepartmentsQueryKey } from '@/shared/api/departments';
@@ -95,11 +94,10 @@ function MarketplaceDialog({ data }: DialogComponentProps<void, MarketplaceOptio
       return;
     }
     try {
-      const created = await createAgent(orgId, result.fields);
+      const created = await createAgent(orgId, result.fields, result.capabilities);
       if (!created) {
         return;
       }
-      await updateAgentCapabilities(orgId, created.agent.id, result.capabilities);
       await queryClient.invalidateQueries({ queryKey: orgActorsQueryKey(orgId) });
       await queryClient.invalidateQueries({ queryKey: orgDepartmentsQueryKey(orgId) });
       data?.onCreated?.();

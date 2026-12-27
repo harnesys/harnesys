@@ -2,7 +2,7 @@ import type { InstallPluginRequest } from '@harnesys/studio-shared';
 import { z } from 'zod';
 export const installPluginFieldsSchema = z.object({
   source: z.string().trim().min(1, 'Source required'),
-  path: z.string().trim(),
+  subdirectory: z.string().trim(),
   ref: z.string().trim(),
 });
 export type InstallPluginFieldsInput = z.input<typeof installPluginFieldsSchema>;
@@ -10,14 +10,14 @@ export type InstallPluginFieldsOutput = z.output<typeof installPluginFieldsSchem
 export function emptyInstallPluginFields(): InstallPluginFieldsInput {
   return {
     source: '',
-    path: '',
+    subdirectory: '',
     ref: '',
   };
 }
 export function toInstallPluginRequest(values: InstallPluginFieldsOutput): InstallPluginRequest {
   return {
     source: values.source,
-    ...(values.path ? { path: values.path } : {}),
+    ...(values.subdirectory ? { subdirectory: values.subdirectory } : {}),
     ...(values.ref ? { ref: values.ref } : {}),
   };
 }

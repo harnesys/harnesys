@@ -44,7 +44,7 @@ export function InstallPluginDialog({
     defaultValues: {
       ...emptyInstallPluginFields(),
       source: prefill?.source ?? '',
-      path: prefill?.path ?? '',
+      subdirectory: prefill?.subdirectory ?? '',
       ref: prefill?.ref ?? '',
     },
   });

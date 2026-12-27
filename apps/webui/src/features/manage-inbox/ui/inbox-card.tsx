@@ -8,6 +8,7 @@ import {
   ruleOf,
   ShellCommandBlock,
   shellCommandOf,
+  shellScopeHint,
   shellScopeOptions,
 } from '@/entities/approval';
 import { orgScopedAgentsQuery } from '@/shared/api/agents';
@@ -192,6 +193,7 @@ function ShellInboxCard({
     contextTool?.inputPreview,
   );
   const selected = defaultShellScope(shellScopeOptions(view.command));
+  const scopeHint = shellScopeHint(selected);
   const canOnce = approval.options.includes('approve_once');
   const canRule = approval.options.includes('approve');
   const canDeny = approval.options.includes('deny');
@@ -212,6 +214,9 @@ function ShellInboxCard({
       <p className="text-sm leading-snug">{approval.question}</p>
       <ApprovalTargetLine approval={approval} />
       <ShellCommandBlock view={view} />
+      {scopeHint ? (
+        <p className="font-mono text-[11px] text-muted-foreground">{scopeHint}</p>
+      ) : null}
       {staleAction ? <StaleWarning /> : null}
       {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}
       {pending ? (

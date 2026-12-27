@@ -77,7 +77,7 @@ export function getEvalScorecard(orgId: string, scorecardId: string): Promise<Ev
 export function publishEvalScorecard(
   orgId: string,
   benchId: string,
-  body: PublishEvalScorecardBody = {},
+  body: PublishEvalScorecardBody,
 ): Promise<PublishEvalScorecardResponse> {
   return apiJson<PublishEvalScorecardResponse>(
     `${evalBase(orgId)}/${encodeURIComponent(benchId)}/publish`,

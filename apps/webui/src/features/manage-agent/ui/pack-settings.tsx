@@ -1,5 +1,6 @@
 import type { PackConfig } from '@harnesys/studio-shared';
 import type { PermissionGate } from 'harnesys';
+import { DEFAULT_SHELL_TIMEOUT_MS, MAX_SHELL_TIMEOUT_MS } from 'harnesys/domain';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Switch } from '@/shared/ui/switch';
@@ -9,7 +10,6 @@ import { ImagePackSettings } from './image-pack-settings';
 import { MemoryPackSettings } from './memory-pack-settings';
 import { WebPackSettings } from './web-pack-settings';
 export const PACKS_WITH_SETTINGS = new Set(['agents', 'files', 'shell', 'web']);
-const DEFAULT_SHELL_TIMEOUT_MS = 30000;
 const DEFAULT_FILES_BLOCKLIST = [
   '.env',
   '**/.env*',
@@ -218,7 +218,7 @@ function ShellSettings({
           id="pack-shell-timeout"
           type="number"
           min={1}
-          max={600000}
+          max={MAX_SHELL_TIMEOUT_MS}
           value={String(timeout)}
           onChange={(event) => {
             const raw = event.target.value.trim();
@@ -230,12 +230,13 @@ function ShellSettings({
             if (!Number.isFinite(next)) {
               return;
             }
-            patchSpec({ timeout: Math.min(600000, Math.max(1, Math.trunc(next))) });
+            patchSpec({ timeout: Math.min(MAX_SHELL_TIMEOUT_MS, Math.max(1, Math.trunc(next))) });
           }}
         />
         <FieldDescription className="text-[11px] leading-snug">
-          Used when the tool call omits `timeout_ms`. Cap 600000. Default 30000. Allow and deny
-          command patterns live in Access &amp; security → Rules.
+          Used when the tool call omits `timeout_ms`. Cap {MAX_SHELL_TIMEOUT_MS}. Default{' '}
+          {DEFAULT_SHELL_TIMEOUT_MS}. Allow and deny command patterns live in Access &amp; security
+          → Rules.
         </FieldDescription>
       </Field>
     </FieldGroup>

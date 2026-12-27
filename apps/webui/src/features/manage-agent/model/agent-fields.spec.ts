@@ -82,6 +82,23 @@ describe('context and tool output knobs', () => {
     expect(draft.maxConcurrentRuns).toBeNull();
   });
 
+  test('fallback models round-trip through the draft and drop non-provider fields', () => {
+    const fields = agentFieldsFrom({
+      name: 'Coder',
+      role: 'Operator',
+      instructions: '',
+      fallbackModels: [
+        { provider: 'openai', model: 'gpt-4.1', effort: 'high' } as never,
+        { provider: 'anthropic', model: 'claude-sonnet-4' },
+      ],
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(toAgentDraft(parsed).fallbackModels).toEqual([
+      { provider: 'openai', model: 'gpt-4.1' },
+      { provider: 'anthropic', model: 'claude-sonnet-4' },
+    ]);
+  });
+
   test('concurrent run limit round-trips through the draft', () => {
     const fields = agentFieldsFrom({
       name: 'Coder',

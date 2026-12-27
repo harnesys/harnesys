@@ -13,7 +13,7 @@ import {
   type PortRef,
   type ToolOutputSettings,
 } from '@harnesys/studio-shared';
-import type { Edge, Node, PermissionMap } from 'harnesys';
+import type { AgentModelRef, Edge, Node, PermissionMap } from 'harnesys';
 import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import {
   type Agent,
@@ -37,6 +37,7 @@ export function toClientAgent(record: AgentRecord): Agent {
     role: record.role,
     instructions: record.instructions,
     generation: record.generation ?? null,
+    fallbackModels: [],
     toolOutput: record.toolOutput ?? null,
     budget: record.budget ?? null,
     budgetUsdDaily: null,
@@ -87,6 +88,7 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     role: record.role,
     instructions: record.instructions,
     generation: asObject(config.generation) as AgentGenerationSettings | null,
+    fallbackModels: parseFallbackModels(config.fallbackJson ?? config.fallback),
     toolOutput: asObject(config.toolOutput) as ToolOutputSettings | null,
     budget: asObject(config.budgetJson) as AgentBudget | null,
     budgetUsdDaily: record.budgetUsdDaily ?? null,
@@ -214,6 +216,27 @@ function defaultsToLegacyPacks(raw: unknown): boolean {
     return false;
   }
   return Object.values(raw).every((value) => value === null || value === false);
+}
+
+function parseFallbackModels(value: unknown): AgentModelRef[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const out: AgentModelRef[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      continue;
+    }
+    const rec = entry as { provider?: unknown; model?: unknown };
+    if (typeof rec.provider !== 'string' || !rec.provider.trim()) {
+      continue;
+    }
+    if (typeof rec.model !== 'string' || !rec.model.trim()) {
+      continue;
+    }
+    out.push({ provider: rec.provider.trim(), model: rec.model.trim() });
+  }
+  return out;
 }
 
 function parsePermissions(value: unknown): PermissionMap | null {

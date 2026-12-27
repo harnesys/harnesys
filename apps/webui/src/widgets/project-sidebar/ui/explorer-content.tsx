@@ -8,6 +8,11 @@ import { sourceFilesTreeQueryKey } from '@/shared/api/files';
 import { getGitFileStatus, gitFileStatusQueryKey } from '@/shared/api/git';
 import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
 import { sourceHostStatusQuery, sourceHostStatusQueryKey } from '@/shared/api/sources';
+import {
+  gitDecorationsEnabled,
+  recordGitStatusDuration,
+  useGitDecorationsMode,
+} from '@/shared/lib/git-decorations';
 import { useSidebar } from '@/shared/ui/sidebar';
 import { SIDEBAR_FILE_ROW_HEIGHT, SIDEBAR_ROW_INDENT } from '@/shared/ui/sidebar-row';
 import { Spinner } from '@/shared/ui/spinner';
@@ -85,14 +90,21 @@ export function ExplorerContent({
       void qc.invalidateQueries({ queryKey: sourceHostStatusQueryKey(orgId, projectId) });
     });
   }, [orgId, projectId, qc]);
+  const [decorationsMode] = useGitDecorationsMode();
   const gitFileStatusQuery = useQuery({
     queryKey: gitFileStatusQueryKey(projectId),
-    queryFn: () => getGitFileStatus(projectId),
+    queryFn: async () => {
+      const startedAt = performance.now();
+      const result = await getGitFileStatus(projectId);
+      recordGitStatusDuration(projectId, performance.now() - startedAt);
+      return result;
+    },
     enabled: Boolean(projectId) && mayHaveGit,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const showGitDecorations = mayHaveGit && gitDecorationsEnabled(projectId, decorationsMode);
   const gitMap = useMemo(() => gitFileStatusQuery.data?.map ?? {}, [gitFileStatusQuery.data?.map]);
   const gitStagedPaths = useMemo(
     () => new Set(gitFileStatusQuery.data?.stagedPaths ?? []),
@@ -226,6 +238,7 @@ export function ExplorerContent({
       renamePath,
       gitMap,
       gitEnabled: mayHaveGit,
+      gitDecorationsEnabled: showGitDecorations,
       gitStagedPaths,
       resolveAddonIcon: addonIconFor,
       onToggle: toggleDir,
@@ -245,6 +258,7 @@ export function ExplorerContent({
       renamePath,
       gitMap,
       mayHaveGit,
+      showGitDecorations,
       gitStagedPaths,
       addonIconFor,
       toggleDir,

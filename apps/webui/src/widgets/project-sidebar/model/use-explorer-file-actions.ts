@@ -53,6 +53,12 @@ export function useExplorerFileActions({
       void refreshSourceTreeChanges(qc, projectId, [{ kind: 'create', path: result.path }]);
       invalidateGitStatus();
     },
+    onError: (error: unknown) => {
+      toast.add({
+        title: 'Create failed',
+        description: error instanceof Error ? error.message : undefined,
+      });
+    },
   });
   const deleteMutation = useMutation({
     mutationFn: (path: string) => deleteProjectFile(projectId, path),
@@ -92,11 +98,14 @@ export function useExplorerFileActions({
         cancelCreate();
         return;
       }
-      createFile({ path: relPath, kind: createDraft.kind });
       if (createDraft.kind === 'file') {
-        openFile({ source: 'project', projectId, path: relPath });
-      }
-      if (createDraft.kind === 'dir') {
+        void createFileAsync({ path: relPath, kind: 'file' })
+          .then(() => {
+            openFile({ source: 'project', projectId, path: relPath });
+          })
+          .catch(() => undefined);
+      } else {
+        createFile({ path: relPath, kind: 'dir' });
         ensureDirOpen(createDraft.parentPath);
       }
       cancelCreate();

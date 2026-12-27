@@ -12,7 +12,13 @@ import { limitText, parseOptionalLimit } from '@/shared/lib/limit-input';
 import { Field, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger } from '@/shared/ui/select';
+import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
+import {
+  formatProviderHeaders,
+  parseProviderHeaders,
+  providerHeadersEqual,
+} from '../model/provider-headers';
 import { DRIVER_ITEMS } from './driver-items';
 import { DriverLogo, DriverTriggerValue } from './driver-logos';
 import { hasUnresolvedEndpoint, ProviderEndpointFields } from './provider-endpoint';
@@ -22,6 +28,7 @@ interface ProviderPatch {
   driver?: Driver;
   apiUrl?: string | null;
   apiKey?: string;
+  headers?: Record<string, string>;
   maxConcurrent?: number | null;
   rateLimits?: ModelRateLimits | null;
 }
@@ -252,6 +259,36 @@ export function ProviderSettingsFields({
           apiKeySecretName={selected.apiKeySecretName}
           hasKey={selected.hasKey}
         />
+      </Field>
+      <Field className="sm:col-span-2">
+        <FieldLabel htmlFor="provider-headers">Headers</FieldLabel>
+        <Textarea
+          id="provider-headers"
+          key={`${selected.id}-headers-${formatProviderHeaders(selected.headers)}`}
+          defaultValue={formatProviderHeaders(selected.headers)}
+          placeholder={'X-Tenant: acme\nHTTP-Referer: https://example.com'}
+          className="min-h-16 resize-y font-mono text-xs leading-relaxed"
+          onBlur={(event) => {
+            const parsed = parseProviderHeaders(event.target.value);
+            if (!parsed.ok) {
+              event.target.value = formatProviderHeaders(selected.headers);
+              toast.add({
+                title: 'Invalid headers',
+                description: parsed.error,
+                type: 'error',
+              });
+              return;
+            }
+            if (providerHeadersEqual(parsed.headers, selected.headers)) {
+              return;
+            }
+            onUpdate({ id: selected.id, headers: parsed.headers });
+          }}
+        />
+        <p className="text-muted-foreground text-xs">
+          Optional Name: value lines sent with provider requests. An Authorization header overrides
+          the key-derived Bearer header for OpenAI-compatible drivers.
+        </p>
       </Field>
     </div>
   );

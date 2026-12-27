@@ -26,6 +26,7 @@ export {
   isSingleSegment,
   ruleOf,
   type ShellScopeOption,
+  shellScopeHint,
   shellScopeOptions,
 } from './model/approval-scope';
 export { applyApprovalFrame } from './model/patch-approval';

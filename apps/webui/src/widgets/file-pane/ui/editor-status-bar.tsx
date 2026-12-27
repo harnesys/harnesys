@@ -26,6 +26,7 @@ const AUTO_LANGUAGE = '__auto';
 const LANGUAGE_OPTIONS = editorLanguageOptions();
 export function EditorStatusBar({
   projectId,
+  lspSourceId,
   path,
   displayPath = path,
   detectedLanguage,
@@ -33,6 +34,7 @@ export function EditorStatusBar({
   languageId,
   lspStatus,
   lspPulse,
+  lspStatusHint,
   lspGap,
   lspInstalling,
   dirty,
@@ -44,6 +46,7 @@ export function EditorStatusBar({
   onInstallFileServer,
 }: {
   projectId: string;
+  lspSourceId?: string;
   path: string;
   displayPath?: string;
   detectedLanguage: string;
@@ -51,6 +54,7 @@ export function EditorStatusBar({
   languageId: string;
   lspStatus: LspBridgeStatus;
   lspPulse: number;
+  lspStatusHint?: string;
   lspGap: LspGap | null;
   lspInstalling: boolean;
   dirty: boolean;
@@ -111,10 +115,12 @@ export function EditorStatusBar({
           </span>
         ) : null}
         <LspStatusMenu
+          sourceId={lspSourceId}
           path={path}
           languageId={languageId}
           status={lspStatus}
           pulse={lspPulse}
+          statusHint={lspStatusHint}
           gap={lspGap}
           installing={lspInstalling}
           sessions={orderedSessions}

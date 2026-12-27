@@ -87,6 +87,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     role: draft.role.trim() || 'Operator',
     instructions: draft.instructions.trim(),
     generation: draft.generation ?? null,
+    fallbackModels: draft.fallbackModels ?? [],
     toolOutput: draft.toolOutput ?? null,
     budget: draft.budget ?? null,
     budgetUsdDaily: draft.budgetUsdDaily ?? null,

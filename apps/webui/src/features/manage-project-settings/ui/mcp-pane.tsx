@@ -190,7 +190,7 @@ export function McpPane({ projectId }: { projectId: string }) {
         (servers.length === 0 ? (
           <SettingsEmpty
             title="No MCP servers"
-            description="No servers in `.harnesys/mcp.json`. Add a server to connect tools."
+            description="No servers in the organization `mcp.json`. Add a server to connect tools."
           />
         ) : (
           <RowList>

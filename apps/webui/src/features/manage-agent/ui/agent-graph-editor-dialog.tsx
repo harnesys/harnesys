@@ -5,6 +5,7 @@ import { type DialogComponentProps, dialog } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/ui/toast';
 import type { StudioGraphDocument } from '../model/agent-graph-document';
+import { graphErrorCount } from '../model/agent-graph-issues';
 import { updateAgentGraph } from '../model/update-agent';
 import { AgentGraphPane } from './agent-graph-pane';
 
@@ -41,7 +42,14 @@ export function AgentGraphEditorDialog({
   if (!agent) {
     return null;
   }
+  const errorCount = graphErrorCount(graphDoc);
   const save = async () => {
+    if (errorCount > 0) {
+      toast.add({
+        title: `Fix ${errorCount} graph ${errorCount === 1 ? 'error' : 'errors'} before saving`,
+      });
+      return;
+    }
     setSaving(true);
     try {
       await updateAgentGraph(orgId, agent.id, graphDoc as AgentGraph);
@@ -66,6 +74,11 @@ export function AgentGraphEditorDialog({
         agentTools={agent.tools}
       />
       <div className="flex shrink-0 items-center justify-end gap-2">
+        {errorCount > 0 ? (
+          <span className="mr-auto text-destructive text-xs" role="status">
+            Fix {errorCount} graph {errorCount === 1 ? 'error' : 'errors'} before saving.
+          </span>
+        ) : null}
         <Button
           type="button"
           variant="ghost"
@@ -78,7 +91,12 @@ export function AgentGraphEditorDialog({
         <Button
           type="button"
           size="sm"
-          disabled={saving}
+          disabled={saving || errorCount > 0}
+          title={
+            errorCount > 0
+              ? `Fix ${errorCount} graph ${errorCount === 1 ? 'error' : 'errors'} before saving`
+              : undefined
+          }
           data-testid="agent-graph-editor-save"
           onClick={() => {
             void save();

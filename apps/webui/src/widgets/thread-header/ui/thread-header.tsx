@@ -5,11 +5,7 @@ import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, useThreadStore, viewerMutedIn } from '@/entities/thread';
 import { useAgentAnecdote } from '@/features/agent-anecdote';
 import { refreshThread, useDeskStore, useThreadWaiting } from '@/features/desk';
-import {
-  openAgentConfigDialog,
-  updateAgent,
-  updateAgentCapabilities,
-} from '@/features/manage-agent';
+import { openAgentConfigDialog, updateAgent } from '@/features/manage-agent';
 import { openPromptEditor } from '@/features/manage-prompts';
 import { mutateThread, useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useRunPhase } from '@/features/send-message';
@@ -83,8 +79,7 @@ export function ThreadHeader({
         return;
       }
       try {
-        await updateAgent(agentOrgId, agent.id, result.fields);
-        await updateAgentCapabilities(agentOrgId, agent.id, result.capabilities);
+        await updateAgent(agentOrgId, agent.id, result.fields, result.capabilities);
         toast.add({ title: 'Agent updated', description: agent.name });
       } catch (error) {
         toast.add({

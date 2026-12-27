@@ -86,6 +86,7 @@ export async function createProjectFile(
       sourceId: projectId,
       path: input.path,
       content: '',
+      createOnly: true,
       ...(input.worktreeId ? { worktreeId: input.worktreeId } : {}),
     });
   }

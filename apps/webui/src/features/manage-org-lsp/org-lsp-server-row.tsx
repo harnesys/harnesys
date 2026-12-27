@@ -149,7 +149,10 @@ export function OrgLspServerRow({
           value={[server.command, ...(server.args ?? [])].filter(Boolean).join(' ')}
         />
         <RowField label="Extensions" value={extensionList(server)} />
-        <RowField label="Source" value={isFile ? '.harnesys/lsp.json' : `plugin: ${pluginName}`} />
+        <RowField
+          label="Source"
+          value={isFile ? `orgs/${orgId}/lsp.json` : `plugin: ${pluginName}`}
+        />
         {problem && (
           <div className="flex flex-col gap-0.5 rounded-md border border-border bg-muted/40 px-2 py-1.5">
             <p className="text-xs">{problem.title}</p>

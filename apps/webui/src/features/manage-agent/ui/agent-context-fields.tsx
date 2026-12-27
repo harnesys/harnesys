@@ -3,7 +3,10 @@ import {
   DEFAULT_TOOL_OUTPUT_MAX_CHARS,
   DEFAULT_TOOL_OUTPUT_TAIL_CHARS,
 } from '@harnesys/studio-shared';
+import { useQuery } from '@tanstack/react-query';
 import { type Control, Controller } from 'react-hook-form';
+import { providersQuery } from '@/shared/api';
+import { Button } from '@/shared/ui/button';
 import {
   Field,
   FieldDescription,
@@ -15,6 +18,8 @@ import {
 import { Input } from '@/shared/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import { type AgentFieldsInput, type AgentFieldsOutput } from '../model/agent-fields';
+import { modelIdOfRef, refOfModelId } from '../model/agent-graph-model-ref';
+import { ModelSelect } from './model-select';
 
 type AgentFieldsControl = Control<AgentFieldsInput, unknown, AgentFieldsOutput>;
 const HINT_CLASS = 'text-[11px] text-muted-foreground leading-snug';
@@ -158,14 +163,17 @@ function RedactSecretsToggle({
 export function AgentContextFields({
   control,
   idPrefix = 'agent',
+  orgId,
   onCommit,
 }: {
   control: AgentFieldsControl;
   idPrefix?: string;
+  orgId?: string;
   onCommit?: () => void;
 }) {
   return (
     <>
+      {orgId ? <FallbackModelsField control={control} idPrefix={idPrefix} orgId={orgId} /> : null}
       <FieldSet className="gap-2.5">
         <FieldLegend variant="label" className="text-muted-foreground text-xs">
           Spawn results
@@ -249,7 +257,7 @@ export function AgentContextFields({
             control={control}
             name="providerRetryAttempts"
             label="Provider retry attempts"
-            description="Retries for transient provider errors (429, 5xx). 1 = no retries; blank = the full backoff schedule (6)."
+            description="Total attempts including the first request for transient provider errors (429, 5xx). 1 = no retries; blank = the full backoff schedule (6 retries)."
             placeholder="6"
             idPrefix={idPrefix}
             onCommit={onCommit}
@@ -304,4 +312,94 @@ export function AgentContextFields({
       </FieldSet>
     </>
   );
+}
+function FallbackModelsField({
+  control,
+  idPrefix,
+  orgId,
+}: {
+  control: AgentFieldsControl;
+  idPrefix: string;
+  orgId: string;
+}) {
+  const providers = useQuery(providersQuery(orgId)).data ?? [];
+  return (
+    <Controller
+      control={control}
+      name="fallbackModels"
+      render={({ field }) => {
+        const list = field.value ?? [];
+        return (
+          <FieldSet className="gap-2.5" data-testid={`${idPrefix}-fallback-models`}>
+            <FieldLegend variant="label" className="text-muted-foreground text-xs">
+              Model fallbacks
+            </FieldLegend>
+            <FieldDescription className={HINT_CLASS}>
+              Tried in order after the node model when a model call fails.
+            </FieldDescription>
+            {list.map((ref, index) => (
+              <div key={`${ref.provider}/${ref.model}`} className="flex items-center gap-1.5">
+                <div className="min-w-0 flex-1">
+                  <ModelSelect
+                    id={`${idPrefix}-fallback-${index}`}
+                    orgId={orgId}
+                    value={modelIdOfRef(ref, providers)}
+                    unmatchedLabel={`${ref.provider} / ${ref.model} — not attached`}
+                    onChange={(next) => {
+                      const mapped = next ? refOfModelId(next, providers) : undefined;
+                      if (!mapped) {
+                        return;
+                      }
+                      const updated = [...list];
+                      updated[index] = mapped;
+                      field.onChange(dedupeFallbacks(updated));
+                    }}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => field.onChange(list.filter((_, i) => i !== index))}
+                >
+                  Remove
+                </Button>
+              </div>
+            ))}
+            <ModelSelect
+              id={`${idPrefix}-fallback-add`}
+              orgId={orgId}
+              value={null}
+              disabled={list.length >= 10}
+              emptyLabel={
+                list.length >= 10 ? 'At most 10 fallback models' : 'Add fallback model...'
+              }
+              onChange={(next) => {
+                const mapped = next ? refOfModelId(next, providers) : undefined;
+                if (!mapped) {
+                  return;
+                }
+                field.onChange(dedupeFallbacks([...list, mapped]));
+              }}
+            />
+          </FieldSet>
+        );
+      }}
+    />
+  );
+}
+function dedupeFallbacks(
+  refs: Array<{ provider: string; model: string }>,
+): Array<{ provider: string; model: string }> {
+  const seen = new Set<string>();
+  const out: Array<{ provider: string; model: string }> = [];
+  for (const ref of refs) {
+    const key = `${ref.provider}\u0000${ref.model}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    out.push(ref);
+  }
+  return out;
 }

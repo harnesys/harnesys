@@ -5,6 +5,7 @@ import {
   ruleOf,
   ShellCommandBlock,
   shellCommandOf,
+  shellScopeHint,
   shellScopeOptions,
 } from '@/entities/approval';
 import { isOldPendingAction } from '../model/approval-presentation';
@@ -28,6 +29,7 @@ export function ApprovalShellDetail({
     contextTool?.inputPreview,
   );
   const selected = defaultShellScope(shellScopeOptions(view.command));
+  const scopeHint = shellScopeHint(selected);
   const canOnce = approval.options.includes('approve_once');
   const canRule = approval.options.includes('approve');
   const canDeny = approval.options.includes('deny');
@@ -71,6 +73,9 @@ export function ApprovalShellDetail({
           view={view}
           className="max-h-72 rounded-md bg-muted/30 px-2.5 py-2 text-[12px]"
         />
+        {scopeHint ? (
+          <p className="font-mono text-[11px] text-muted-foreground">{scopeHint}</p>
+        ) : null}
       </section>
       {staleAction ? <StaleWarning /> : null}
       {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}

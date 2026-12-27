@@ -293,6 +293,13 @@ export function disconnectNode(orgId: string, nodeId: string): Promise<void> {
   });
 }
 
+export function reconnectNode(orgId: string, nodeId: string): Promise<void> {
+  return apiJson(`/api/fleet/nodes/${encodeURIComponent(nodeId)}/reconnect`, {
+    method: 'POST',
+    orgId,
+  });
+}
+
 export function rotateNode(orgId: string, nodeId: string): Promise<RotateNodeTokenResponse> {
   return apiJson(`/api/fleet/nodes/${encodeURIComponent(nodeId)}/rotate`, {
     method: 'POST',

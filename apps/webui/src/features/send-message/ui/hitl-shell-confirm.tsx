@@ -10,6 +10,7 @@ import {
   ruleOf,
   ShellCommandBlock,
   shellCommandOf,
+  shellScopeHint,
   shellScopeOptions,
 } from '@/entities/approval';
 import { InputGroupAddon, InputGroupTextarea } from '@/shared/ui/input-group';
@@ -33,6 +34,7 @@ export function ShellConfirmCard({
   const [reason, setReason] = useState('');
   const view = shellCommandOf(pending.tool?.input);
   const selected = defaultShellScope(shellScopeOptions(view.command));
+  const scopeHint = shellScopeHint(selected);
   const scoped = pending.source === 'permission';
   const send = async (payload: Record<string, unknown>, title: string) => {
     if (busy) {
@@ -71,6 +73,9 @@ export function ShellConfirmCard({
           <p className="text-[11px] text-muted-foreground">Subagent · {pending.agentName}</p>
         ) : null}
         <ShellCommandBlock view={view} />
+        {scopeHint ? (
+          <p className="font-mono text-[11px] text-muted-foreground">{scopeHint}</p>
+        ) : null}
       </div>
       <InputGroupTextarea
         value={reason}

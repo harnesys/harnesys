@@ -26,7 +26,11 @@ import {
   saveEditorLanguages,
 } from '../model/editor-languages';
 import { createEditorOptions, editorThemeName } from '../model/editor-setup';
-import { editorModelPath, isBinaryContentError } from '../model/text-editor-target';
+import {
+  editorModelPath,
+  isBinaryContentError,
+  lspStatusHintFor,
+} from '../model/text-editor-target';
 import { useDocumentViewerMode } from '../model/use-document-viewer-mode';
 import { useEditorLspBridge } from '../model/use-editor-lsp-bridge';
 import { useFileDisplayPath } from '../model/use-file-display-path';
@@ -209,6 +213,7 @@ export function TextEditor({
     restartFileServer,
     installFileServer,
   } = useEditorLspBridge(projectId, project && !worktreeId ? activePath : null, language);
+  const lspStatusHint = lspStatusHintFor(project !== null, worktreeId);
   const hidden = previewKind !== null && mode === 'view';
   const inactive = !active;
   const editorMenus = useEditorMenus();
@@ -309,6 +314,7 @@ export function TextEditor({
     <>
       <TextEditorView
         projectId={scopeSource}
+        lspSourceId={project ? projectId : undefined}
         path={path}
         displayPath={displayPath}
         modelPath={editorModelPath(target)}
@@ -326,6 +332,7 @@ export function TextEditor({
         cursor={cursor}
         lspStatus={lspStatus}
         lspPulse={lspPulse}
+        lspStatusHint={lspStatusHint}
         lspGap={lspGap}
         lspInstalling={lspInstalling}
         beforeMount={handleBeforeMount}

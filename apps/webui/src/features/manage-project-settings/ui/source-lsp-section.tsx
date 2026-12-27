@@ -46,7 +46,7 @@ export function SourceLspSection({ projectId }: { projectId: string }) {
   return (
     <SettingsSection
       label="LSP override"
-      description="Optional per-source lsp_json override stored in org.db (not a sidecar file)."
+      description="Optional per-source language server override stored in org.db (not a sidecar file). Server entries here override organization lsp.json entries with the same id and add servers for this source."
       actions={
         <SettingsSave
           dirty={raw !== savedRaw}

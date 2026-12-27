@@ -58,7 +58,7 @@ const MARKETPLACE_EMPTY: AddonEmptyState = {
   testId: 'manage-addons-marketplace-empty',
   title: 'No add-ons found',
   description:
-    'Add-ons from the host directory appear here automatically. Use Reload after adding packages manually, or install one from a path or URL.',
+    'Add-ons from the host directory appear here automatically. Use Reload after adding packages manually, or install one from a host folder or uploaded .zip.',
 };
 
 export function ManageAddonsPane({ orgId }: { orgId: string }) {

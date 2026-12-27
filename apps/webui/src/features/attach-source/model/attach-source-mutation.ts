@@ -19,6 +19,7 @@ function attachAddonSource(
     ...(values.accountId ? { accountId: values.accountId } : {}),
     ...(destinationPath ? { destinationPath } : {}),
     ...(values.hostId ? { hostId: values.hostId } : {}),
+    uiVisibility: values.uiVisibility,
     operationId: sourceOperationId(),
   });
 }

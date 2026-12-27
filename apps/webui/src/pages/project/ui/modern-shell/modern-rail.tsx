@@ -18,6 +18,7 @@ import { RailSectionPanel } from '@/widgets/project-rail/ui/rail-section-panel';
 import {
   type SectionParts,
   type SidebarSectionId,
+  SidebarSectionsVisibility,
   useAccordionStore,
   useSectionDnd,
   useSectionSignals,
@@ -92,7 +93,10 @@ export function ModernRail({
   );
   const railContent = (
     <div className="no-scrollbar flex min-h-0 w-full flex-1 flex-col items-center gap-3 overflow-y-auto py-1">
-      {nav}
+      <div className="flex shrink-0 flex-col items-center gap-1.5">
+        {nav}
+        <SidebarSectionsVisibility className="size-7 justify-center p-0" />
+      </div>
       <RailFooter assistant labeled={labeled} />
     </div>
   );

@@ -129,6 +129,7 @@ export function removePlugin(orgId: string, name: string, body: RemovePluginRequ
 function toInstallBody(body: InstallPluginRequest): InstallPluginBody {
   return {
     ...(body.source !== undefined ? { source: body.source } : {}),
+    ...(body.subdirectory !== undefined ? { subdirectory: body.subdirectory } : {}),
     ...(body.path !== undefined ? { path: body.path } : {}),
     ...(body.ref !== undefined ? { ref: body.ref } : {}),
     ...(body.pluginName !== undefined ? { pluginName: body.pluginName } : {}),

@@ -17,6 +17,7 @@ import { Input } from '@/shared/ui/input';
 import { Textarea } from '@/shared/ui/textarea';
 import { toast } from '@/shared/ui/toast';
 import { BOARD_ICON_SUGGESTIONS, DEFAULT_BOARD_ICON } from '../model/board-icons';
+import { parseBoardRunCap } from '../model/board-run-cap';
 import { deleteIssueBoardCascade, updateIssueBoardRecord } from '../model/boards';
 import { errorMessage } from '../model/issue-errors';
 import { useIssueViewStore } from '../model/issue-view.store';
@@ -68,6 +69,9 @@ export function BoardSettingsDialog({
   const [icon, setIcon] = useState(board?.icon || DEFAULT_BOARD_ICON);
   const [departmentId, setDepartmentId] = useState(board?.departmentId ?? '');
   const [maxConcurrentRuns, setMaxConcurrentRuns] = useState(limitText(board?.maxConcurrentRuns));
+  const [maxRunsPerStatus, setMaxRunsPerStatus] = useState(
+    limitText(board?.maxRunsPerStatus ?? 10),
+  );
   const [saving, setSaving] = useState(false);
   const [transferring, setTransferring] = useState<'export' | 'preset' | null>(null);
 
@@ -85,12 +89,14 @@ export function BoardSettingsDialog({
   const unitGroups = actorPickerGroups([], unitOptions);
   const parsedConcurrentRuns = parseOptionalLimit(maxConcurrentRuns);
   const concurrentRunsInvalid = parsedConcurrentRuns === undefined;
-  const canSave = name.trim().length > 0 && !saving && !concurrentRunsInvalid;
+  const parsedMaxRuns = parseBoardRunCap(maxRunsPerStatus);
+  const maxRunsInvalid = !parsedMaxRuns.ok;
+  const canSave = name.trim().length > 0 && !saving && !concurrentRunsInvalid && !maxRunsInvalid;
   const submitLabel = creating ? 'Create board' : 'Save board';
   const busyLabel = creating ? 'Creating...' : 'Saving...';
 
   const save = async (): Promise<void> => {
-    if (!canSave) {
+    if (!canSave || !parsedMaxRuns.ok) {
       return;
     }
     const body: UpdateIssueBoardBody = {
@@ -99,6 +105,7 @@ export function BoardSettingsDialog({
       color: color ?? '',
       icon,
       departmentId: departmentId === '' ? null : departmentId,
+      maxRunsPerStatus: parsedMaxRuns.value,
       maxConcurrentRuns: parsedConcurrentRuns ?? null,
     };
     setSaving(true);
@@ -279,6 +286,24 @@ export function BoardSettingsDialog({
           {concurrentRunsInvalid ? (
             <FieldError>Enter a whole number of 1 or more</FieldError>
           ) : null}
+        </Field>
+        <Field data-invalid={maxRunsInvalid || undefined}>
+          <FieldLabel htmlFor="board-max-runs-per-status">Column run cap</FieldLabel>
+          <Input
+            id="board-max-runs-per-status"
+            inputMode="numeric"
+            placeholder="10"
+            className="max-w-40"
+            aria-invalid={maxRunsInvalid || undefined}
+            data-testid="board-settings-max-runs-per-status"
+            value={maxRunsPerStatus}
+            onChange={(event) => setMaxRunsPerStatus(event.target.value)}
+          />
+          <p className="text-muted-foreground text-xs">
+            Terminal runs allowed in a column for all agents before automatic dispatch stops
+            (default 10). Columns can override it in Automation flow.
+          </p>
+          {maxRunsInvalid ? <FieldError>Enter a whole number of 1 or more</FieldError> : null}
         </Field>
         <div className="space-y-2 border-t pt-4">
           <h4 className="flex items-center gap-2 font-medium text-sm">

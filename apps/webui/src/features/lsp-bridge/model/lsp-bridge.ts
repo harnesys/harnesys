@@ -2,6 +2,7 @@ import type * as monacoNs from 'monaco-editor';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import {
   getOrgLsp,
+  getSourceLsp,
   lspDefinition,
   lspHover,
   lspReferences,
@@ -18,7 +19,7 @@ import {
   toMonacoHover,
 } from './lsp-converters';
 import { attachLspDocumentSync, type LspDocumentSync } from './lsp-document-sync';
-import { type LspGap, resolveLspGap } from './lsp-gap';
+import { type LspGap, mergeSourceLspList, resolveLspGap } from './lsp-gap';
 
 export type LspBridgeStatus = 'starting' | 'live' | 'off' | 'error';
 export interface LspBridge {
@@ -61,8 +62,12 @@ function resumeBuiltinOnce(languageId: string): void {
   existing.restore();
 }
 
-async function checkServerForFile(orgId: string, path: string): Promise<LspGap> {
-  return resolveLspGap(await getOrgLsp(orgId), path);
+async function checkServerForFile(orgId: string, sourceId: string, path: string): Promise<LspGap> {
+  const [orgList, sourceList] = await Promise.all([
+    getOrgLsp(orgId),
+    getSourceLsp(orgId, sourceId),
+  ]);
+  return resolveLspGap(mergeSourceLspList(orgList, sourceList), path);
 }
 
 export function attachLspBridge(args: LspBridgeArgs): LspBridge {
@@ -196,7 +201,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     }
     startLsp();
   };
-  void checkServerForFile(orgId, path)
+  void checkServerForFile(orgId, sourceId, path)
     .then((gap) => {
       if (disposed) {
         return;

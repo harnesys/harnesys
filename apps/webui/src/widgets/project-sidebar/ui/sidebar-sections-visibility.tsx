@@ -1,4 +1,4 @@
-import { GalleryVertical } from 'lucide-react';
+import { MoreHorizontalIcon } from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import {
@@ -38,7 +38,7 @@ export function SidebarSectionsVisibility({ className }: { className?: string })
         }
       >
         <span className="relative inline-flex">
-          <GalleryVertical />
+          <MoreHorizontalIcon />
           {showAttention ? (
             <span
               className="absolute -top-0.5 -right-1 size-1.5 rounded-full bg-live"

@@ -7,6 +7,7 @@ import { getActiveOrgId } from '@/shared/api/active-org';
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { studioPath } from '@/shared/config/routes';
 import { toast } from '@/shared/ui/toast';
+import { setPendingReveal } from '@/widgets/file-pane/model/definition-reveal';
 import { openFile } from './open-ide';
 
 export function useFileLinkComponents(): Components {
@@ -16,7 +17,7 @@ export function useFileLinkComponents(): Components {
 
   return useMemo<Components>(() => {
     function intercepts(href: string | undefined): boolean {
-      return href !== undefined && hostPathOf(href) !== null;
+      return href !== undefined && hostHrefOf(href) !== null;
     }
 
     async function matchProjectRoot(
@@ -51,15 +52,18 @@ export function useFileLinkComponents(): Components {
     }
 
     async function openHostFile(href: string): Promise<void> {
-      const abs = hostPathOf(href);
+      const target = hostHrefOf(href);
       const orgId = getActiveOrgId();
-      if (!abs || !orgId) {
+      if (!target || !orgId) {
         return;
       }
-      const match = await matchProjectRoot(abs);
+      const match = await matchProjectRoot(target.path);
       if (!match) {
         toast.add({ title: 'File is outside connected sources' });
         return;
+      }
+      if (target.line !== undefined) {
+        setPendingReveal({ path: match.relPath, lineNumber: target.line, column: 1 });
       }
       openFile({ source: 'project', projectId: match.projectId, path: match.relPath });
       void navigate(studioPath.file(orgId, match.projectId, match.relPath));
@@ -85,17 +89,25 @@ export function useFileLinkComponents(): Components {
   }, [navigate, projects, queryClient]);
 }
 
-function hostPathOf(href: string): string | null {
-  const lineMatch = /:\d+$/.exec(href);
+function hostHrefOf(href: string): { path: string; line?: number } | null {
+  const lineMatch = /:(\d+)$/.exec(href);
   const raw = lineMatch ? href.slice(0, -lineMatch[0].length) : href;
+  const lineNumber = lineMatch ? Number(lineMatch[1]) : undefined;
+  const line = lineNumber !== undefined && lineNumber > 0 ? lineNumber : undefined;
   if (raw.startsWith('file://')) {
     try {
-      return decodeURIComponent(new URL(raw).pathname);
+      return {
+        path: decodeURIComponent(new URL(raw).pathname),
+        ...(line === undefined ? {} : { line }),
+      };
     } catch {
       return null;
     }
   }
-  return raw.startsWith('/') ? raw : null;
+  if (!raw.startsWith('/')) {
+    return null;
+  }
+  return { path: raw, ...(line === undefined ? {} : { line }) };
 }
 
 function insideRoot(abs: string, root: string): boolean {

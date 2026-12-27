@@ -195,7 +195,9 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
           <RowHeader
             label="Configured"
             count={fileServers.length}
-            description="Stored in .harnesys/lsp.json — the primary source of truth."
+            description={
+              'Stored in the organization lsp.json (orgs/<orgId>/lsp.json) — the primary source of truth.'
+            }
           />
           <RowList testId="lsp-file-servers">
             {fileServers.map((server) => (
@@ -260,13 +262,14 @@ export function OrgLspPane({ orgId }: { orgId: string }) {
         <CollapsibleTrigger className="group flex w-full items-center gap-1.5 rounded-md px-1 py-1.5 text-sm hover:bg-muted/50">
           <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-[panel-open]:rotate-90" />
           Raw config
-          <span className="text-[11px] text-muted-foreground">.harnesys/lsp.json</span>
+          <span className="text-[11px] text-muted-foreground">{'orgs/<orgId>/lsp.json'}</span>
         </CollapsibleTrigger>
         <CollapsibleContent>
           <div className="flex flex-col gap-2 pt-1">
             <p className="text-muted-foreground text-xs">
-              Edit .harnesys/lsp.json directly. Per-server role (intelligence or lint) and runtime
-              limits are supported here.
+              {
+                'Edit the organization lsp.json (orgs/<orgId>/lsp.json) directly. Per-server role (intelligence or lint) and runtime limits are supported here.'
+              }
             </p>
             <Textarea
               aria-label="Raw LSP config JSON"

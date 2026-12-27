@@ -94,7 +94,8 @@ export function HostPolicyDialog({ onResolve }: HostPolicyDialogProps) {
         <DialogHeader>
           <DialogTitle>Host source policy</DialogTitle>
           <DialogDescription>
-            Choose which add-on install sources this host allows.
+            Choose which add-on install sources this host allows. URL and registry sources stay
+            disabled until package signature verification ships.
           </DialogDescription>
         </DialogHeader>
         {error ? <SettingsErrorBanner message={error} /> : null}

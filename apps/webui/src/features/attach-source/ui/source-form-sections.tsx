@@ -11,7 +11,15 @@ import { GitSourceFields } from './git-source-fields';
 
 export type AddSourceForm = UseFormReturn<AddSourceFieldsInput, unknown, AddSourceFieldsOutput>;
 
-export function VisibilityField({ form }: { form: AddSourceForm }) {
+export function VisibilityField({
+  form,
+  restrictedToOrg,
+}: {
+  form: AddSourceForm;
+  restrictedToOrg?: string | null;
+}) {
+  const restricted = Boolean(restrictedToOrg);
+  const value = restricted ? 'org' : form.watch('uiVisibility');
   return (
     <Field>
       <FieldLabel htmlFor="add-source-visibility">Visibility</FieldLabel>
@@ -20,7 +28,8 @@ export function VisibilityField({ form }: { form: AddSourceForm }) {
           { value: 'org', label: 'Entire org' },
           { value: 'host', label: 'This host only' },
         ]}
-        value={form.watch('uiVisibility')}
+        value={value}
+        disabled={restricted}
         onValueChange={(next) => {
           if (next === 'org' || next === 'host') {
             form.setValue('uiVisibility', next);
@@ -36,7 +45,7 @@ export function VisibilityField({ form }: { form: AddSourceForm }) {
         </SelectContent>
       </Select>
       <FieldDescription>
-        Host-only hides this source from other machines in the org.
+        {restrictedToOrg ?? 'Host-only hides this source from other machines in the org.'}
       </FieldDescription>
     </Field>
   );

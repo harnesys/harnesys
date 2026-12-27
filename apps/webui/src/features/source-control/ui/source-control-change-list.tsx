@@ -6,6 +6,7 @@ import {
   Trash2Icon,
 } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
+import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { Checkbox } from '@/shared/ui/checkbox';
@@ -17,7 +18,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { RowListSkeleton } from '@/shared/ui/settings-kit';
 import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
-import { type FileEntry, statusColor, statusLabel } from '../model/source-control';
+import { type FileEntry, statusLabel } from '../model/source-control';
 
 interface SourceControlChangeListProps {
   files: FileEntry[];
@@ -203,12 +204,14 @@ function FileRow({
 }
 
 function StatusLetter({ status }: { status: GitFileStatus }) {
+  const colors = useGitStatusColors((state) => state.colors);
   return (
     <span
       className={cn(
         'w-3 shrink-0 text-center font-mono font-semibold text-[10px] uppercase',
-        statusColor(status),
+        gitStatusColorClass(status),
       )}
+      style={{ color: colors[status] }}
       title={status}
     >
       {statusLabel(status)}

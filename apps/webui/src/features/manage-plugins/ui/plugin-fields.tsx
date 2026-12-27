@@ -27,19 +27,20 @@ export function InstallPluginFields({ control }: { control: Control<InstallPlugi
       />
       <Controller
         control={control}
-        name="path"
+        name="subdirectory"
         render={({ field, fieldState }) => (
           <Field data-invalid={fieldState.invalid || undefined}>
-            <FieldLabel htmlFor="plugin-path">Subdirectory (optional)</FieldLabel>
+            <FieldLabel htmlFor="plugin-subdirectory">Subdirectory (optional)</FieldLabel>
             <Input
               {...field}
-              id="plugin-path"
+              id="plugin-subdirectory"
               className="font-mono"
               placeholder="plugins/my-plugin"
               aria-invalid={fieldState.invalid || undefined}
             />
             <FieldDescription>
-              When the plugin is not at the repo root. Example: `plugins/security-guidance`.
+              Path inside the cloned repository when the plugin is not at the repo root. Example:
+              `plugins/security-guidance`.
             </FieldDescription>
             {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
           </Field>

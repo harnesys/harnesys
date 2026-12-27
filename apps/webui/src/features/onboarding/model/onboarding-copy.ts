@@ -46,7 +46,8 @@ export const SIGN_IN_PANEL_BODY =
 export const SIGN_IN_LOGIN_LABEL = 'Login';
 export const SIGN_IN_LOGIN_HINT = 'Your Harnesys account login.';
 export const SIGN_IN_PASSWORD_LABEL = 'Password';
-export const SIGN_IN_PASSWORD_HINT = 'Forgotten passwords reset with a new owner init.';
+export const SIGN_IN_PASSWORD_HINT =
+  'Ask a member with member.manage to reset your password from Settings → Members.';
 export const SIGN_IN_SUBMIT = 'Sign in';
 
 export const SIGN_UP_PANEL_TITLE = 'Create the owner account';

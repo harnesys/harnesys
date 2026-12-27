@@ -134,7 +134,7 @@ export function MemoryRelevanceSection({ policy, patch, disabled }: PolicySectio
           id="agent-memory-relevance-min-chars"
           name="relevanceMinChars"
           label="Min query chars"
-          description="Min query length to trigger retrieval. Default 24."
+          description="Min query length to trigger retrieval. Default 1."
           value={policyNumber(policy, 'relevanceMinChars')}
           fallback={DEFAULT_MEMORY_POLICY.relevanceMinChars}
           disabled={disabled}

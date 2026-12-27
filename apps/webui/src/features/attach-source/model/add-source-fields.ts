@@ -83,6 +83,19 @@ export const addSourceFieldsSchema = z
         });
       }
     }
+    if (
+      values.uiVisibility === 'host' &&
+      (values.tab === 'addon-cloud' || values.tab === 'addon-git' || values.connectionId)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['uiVisibility'],
+        message:
+          values.tab === 'addon-cloud' || values.tab === 'addon-git'
+            ? 'Add-on sources are visible to the organization'
+            : 'SSH sources are visible to the organization',
+      });
+    }
     if (values.destinationPath.length > 0 && !values.destinationPath.startsWith('/')) {
       ctx.addIssue({
         code: 'custom',

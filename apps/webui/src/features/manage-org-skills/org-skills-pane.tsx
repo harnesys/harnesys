@@ -166,7 +166,7 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
       <SettingsPageHead
         title="Skills"
         count={skillsQuery.isPending ? undefined : skills.length}
-        description="System, host, organization, plugin and source skills, in load priority."
+        description="System, organization, host, plugin and source skills, in load priority."
         actions={
           <>
             <Button

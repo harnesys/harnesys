@@ -51,6 +51,12 @@ export const SLASH_COMMANDS: SlashCommand[] = [
         if (result.reason === 'hook-blocked') {
           return 'Compaction blocked by a PreCompact hook';
         }
+        if (result.reason === 'breaker-open') {
+          return 'Compaction paused: the last summary attempts failed repeatedly';
+        }
+        if (result.reason === 'rapid-refill') {
+          return 'Compaction paused: context refills immediately after each compaction';
+        }
         if (result.reason === 'empty-history') {
           return 'Nothing to compact: the thread has no messages';
         }

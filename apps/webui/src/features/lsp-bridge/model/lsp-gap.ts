@@ -26,6 +26,27 @@ export interface LspGap {
   candidate?: LspInstallCandidate;
 }
 
+export function mergeSourceLspList(
+  orgList: OrgLspListResponse,
+  sourceList: OrgLspListResponse,
+): OrgLspListResponse {
+  const sourceFileServers = sourceList.servers.filter((server) => server.origin === 'file');
+  if (sourceFileServers.length === 0) {
+    return orgList;
+  }
+  const sourceIds = new Set(sourceFileServers.map((server) => server.serverId));
+  return {
+    ...orgList,
+    servers: [
+      ...sourceFileServers,
+      ...orgList.servers.filter(
+        (server) => !(server.origin === 'file' && sourceIds.has(server.serverId)),
+      ),
+    ],
+    diagnostics: [...orgList.diagnostics, ...sourceList.diagnostics],
+  };
+}
+
 export function resolveLspGap(list: OrgLspListResponse, path: string): LspGap {
   const catalog = list.catalog ?? [];
   const matches = findServersForPath(list.servers, path);

@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
 import { STATUS_CATEGORY_OPTIONS, sortedStatuses } from '../model/board-columns';
+import { parseColumnRunCap } from '../model/board-run-cap';
 import type { RuleEditorContext } from './board-flow-panel-bits';
 import { BoardStatusMoveDialog } from './board-status-move-dialog';
 
@@ -28,6 +29,7 @@ export function ColumnSettings({
   const entryCount = context.statuses.filter((entry) => entry.isEntry).length;
   const [label, setLabel] = useState(status?.label ?? node.label);
   const [runs, setRuns] = useState(limitText(status?.maxConcurrentRuns));
+  const [runCap, setRunCap] = useState(limitText(status?.maxRunsPerStatus));
   const [removing, setRemoving] = useState(false);
   const [movingStatus, setMovingStatus] = useState<{ key: string; count: number } | null>(null);
   useEffect(() => {
@@ -36,6 +38,9 @@ export function ColumnSettings({
   useEffect(() => {
     setRuns(limitText(status?.maxConcurrentRuns));
   }, [status?.maxConcurrentRuns]);
+  useEffect(() => {
+    setRunCap(limitText(status?.maxRunsPerStatus));
+  }, [status?.maxRunsPerStatus]);
   const saveLabel = (): void => {
     if (status === undefined) {
       return;
@@ -77,6 +82,31 @@ export function ColumnSettings({
     void context.statusEditor.patchStatus(status, { maxConcurrentRuns: next }).then((ok) => {
       if (!ok) {
         setRuns(limitText(status.maxConcurrentRuns));
+      }
+    });
+  };
+  const saveRunCap = (): void => {
+    if (status === undefined) {
+      return;
+    }
+    const parsed = parseColumnRunCap(runCap);
+    if (!parsed.ok) {
+      setRunCap(limitText(status.maxRunsPerStatus));
+      toast.add({
+        title: 'Invalid run cap',
+        description: 'Enter a whole number of 1 or more, or leave the field blank.',
+        type: 'error',
+      });
+      return;
+    }
+    const next = parsed.value;
+    setRunCap(limitText(next));
+    if (next === (status.maxRunsPerStatus ?? null)) {
+      return;
+    }
+    void context.statusEditor.patchStatus(status, { maxRunsPerStatus: next }).then((ok) => {
+      if (!ok) {
+        setRunCap(limitText(status.maxRunsPerStatus));
       }
     });
   };
@@ -247,6 +277,31 @@ export function ColumnSettings({
             disabled={status === undefined}
             className="h-7 w-16 shrink-0 text-xs"
             data-testid={`board-flow-column-max-concurrent-${node.statusKey}`}
+          />
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="font-medium text-[11px] text-foreground">Run cap</div>
+            <div className="text-[10px] text-muted-foreground leading-snug">
+              Stop automatic dispatch after this many terminal runs in this column. Blank uses the
+              board default.
+            </div>
+          </div>
+          <Input
+            inputMode="numeric"
+            placeholder="Board default"
+            aria-label={`${node.label} run cap`}
+            value={runCap}
+            onChange={(event) => setRunCap(event.target.value)}
+            onBlur={saveRunCap}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.currentTarget.blur();
+              }
+            }}
+            disabled={status === undefined}
+            className="h-7 w-16 shrink-0 text-xs"
+            data-testid={`board-flow-column-max-runs-per-status-${node.statusKey}`}
           />
         </div>
         <div className="flex items-center justify-between gap-2">

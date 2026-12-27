@@ -1,11 +1,6 @@
 import type { CapacityEntry } from '@harnesys/contracts';
 import { type Agent, useAgentStore } from '@/entities/agent';
-import {
-  openAgentConfigDialog,
-  refreshOrgAgents,
-  updateAgent,
-  updateAgentCapabilities,
-} from '@/features/manage-agent';
+import { openAgentConfigDialog, refreshOrgAgents, updateAgent } from '@/features/manage-agent';
 import { studioPath } from '@/shared/config/routes';
 import { toast } from '@/shared/ui/toast';
 
@@ -60,8 +55,7 @@ export async function openAgentLimitEditor(orgId: string, agentId: string): Prom
     return;
   }
   try {
-    await updateAgent(orgId, agent.id, result.fields);
-    await updateAgentCapabilities(orgId, agent.id, result.capabilities);
+    await updateAgent(orgId, agent.id, result.fields, result.capabilities);
     toast.add({ title: 'Agent updated', description: agent.name });
   } catch (error) {
     toast.add({

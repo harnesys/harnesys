@@ -11,7 +11,7 @@ import { cn } from '@/shared/lib/utils';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
-import { Field, FieldLabel } from '@/shared/ui/field';
+import { Field, FieldDescription, FieldLabel } from '@/shared/ui/field';
 import { Input } from '@/shared/ui/input';
 import { SettingsErrorBanner } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
@@ -176,15 +176,19 @@ export function InstallAddonDialog({
             Browse folder on host
           </Button>
           <Field>
-            <FieldLabel htmlFor="install-addon-source">Package path or URL</FieldLabel>
+            <FieldLabel htmlFor="install-addon-source">Package path</FieldLabel>
             <Input
               id="install-addon-source"
               className="font-mono text-xs"
-              placeholder="/path/to/add-on or https://git.example.com/org/repo"
+              placeholder="/path/to/add-on or harnesys.example"
               value={source}
               onChange={(event) => setSource(event.target.value)}
               data-testid="install-addon-source"
             />
+            <FieldDescription>
+              Host folder path (or bundled add-on name). URL and registry installs are disabled
+              until package signature verification ships; upload a .zip instead.
+            </FieldDescription>
           </Field>
         </>
       )}

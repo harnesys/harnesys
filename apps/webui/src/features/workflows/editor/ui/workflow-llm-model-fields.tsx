@@ -245,8 +245,8 @@ export function LlmModelFields({
       </InspectorField>
       {noDefaultWarning ? (
         <p className="px-0.5 text-[10px] text-destructive leading-snug">
-          No project default model is selected. Pick one in Project Settings → Models or pin a model
-          here.
+          No project default model is selected. Pick one in Settings → Integrations → Providers or
+          pin a model here.
         </p>
       ) : null}
       {summaryParts.length > 0 ? (

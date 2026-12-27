@@ -19,7 +19,9 @@ export function SkillFields({ control }: { control: Control<SkillFieldsInput> })
               placeholder="writing-plans"
               aria-invalid={fieldState.invalid || undefined}
             />
-            <FieldDescription>Kebab-case folder name under `.harnesys/skills`.</FieldDescription>
+            <FieldDescription>
+              Kebab-case folder name under the organization skills directory.
+            </FieldDescription>
             {fieldState.error ? <FieldError>{fieldState.error.message}</FieldError> : null}
           </Field>
         )}

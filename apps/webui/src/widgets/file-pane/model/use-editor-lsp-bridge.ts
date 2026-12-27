@@ -6,7 +6,7 @@ import {
   type LspGap,
   lspInstallKey,
   offerLspInstall,
-  restartLspForActiveOrg,
+  restartLspForSource,
   runLspInstall,
   useLspInstallStore,
   useLspSessionsStore,
@@ -101,7 +101,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
     if (!path) {
       return;
     }
-    void restartLspForActiveOrg(path)
+    void restartLspForSource(orgId, projectId, path)
       .then(() => setAttachEpoch((n) => n + 1))
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : 'Unknown error';
@@ -120,7 +120,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
           timeout: 6000,
         });
       });
-  }, [path, projectId, languageId]);
+  }, [path, projectId, languageId, orgId]);
 
   const installFileServer = useCallback(() => {
     if (!gap?.candidate || !orgId) {

@@ -76,8 +76,8 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
       {status.isError ? <SettingsErrorBanner message={status.error.message} /> : null}
       {status.data !== undefined && status.data.decisionModel === null ? (
         <SettingsWarnBanner title="Screening is inactive: no Decision-kind model">
-          Attach a model of kind Decision on the Models page. Until then every scan is skipped and
-          recorded with reason no_model.
+          Attach a model of kind Decision in Settings → Integrations → Providers. Until then every
+          scan is skipped and recorded with reason no_model.
         </SettingsWarnBanner>
       ) : null}
       {status.data !== undefined ? (

@@ -9,7 +9,15 @@ import type { AgentCapabilitiesDraft, AgentConfigResult } from '../model/agent-c
 import { agentFieldsFrom, agentFieldsSchema, toAgentDraft } from '../model/agent-fields';
 import { mcpServerPluginOf, skillPluginOf } from '../model/capability-allowlist';
 import { packGrantsForDraft } from '../model/draft-overrides';
-import { updateAgent, updateAgentCapabilities } from '../model/update-agent';
+import { updateAgent } from '../model/update-agent';
+
+export function blockGraphSave(reason: string | null): boolean {
+  if (reason === null) {
+    return false;
+  }
+  toast.add({ title: reason });
+  return true;
+}
 
 export function deletedConfigResult(agent: Agent): AgentConfigResult {
   return {
@@ -68,8 +76,7 @@ export async function persistAgentConfigEdit(input: {
   successTitle?: string;
 }): Promise<boolean> {
   try {
-    await updateAgent(input.orgId, input.agentId, input.result.fields);
-    await updateAgentCapabilities(input.orgId, input.agentId, input.result.capabilities);
+    await updateAgent(input.orgId, input.agentId, input.result.fields, input.result.capabilities);
     await input.queryClient.invalidateQueries({
       queryKey: orgAgentCapabilitiesQueryKey(getActiveOrgId() ?? input.orgId, input.agentId),
     });

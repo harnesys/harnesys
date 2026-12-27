@@ -174,6 +174,7 @@ export interface WriteContentInput {
   path: string;
   content: string;
   ifMatch?: string | null;
+  createOnly?: boolean;
   worktreeId?: string;
 }
 
@@ -230,7 +231,11 @@ export async function writeContentFile(input: WriteContentInput): Promise<Conten
       method: 'PUT',
       orgId: input.orgId,
       headers,
-      body: JSON.stringify({ content: input.content, encoding: 'utf-8' }),
+      body: JSON.stringify({
+        content: input.content,
+        encoding: 'utf-8',
+        ...(input.createOnly === true ? { createOnly: true } : {}),
+      }),
     },
   );
   const body = await parseJsonBody(response);

@@ -308,14 +308,23 @@ function GeneralSection({
       <SettingsField
         label="Visibility"
         htmlFor="source-settings-visibility"
-        description="Host-only hides this source from other machines in the org."
+        description={
+          project.driver === 'host-bound'
+            ? 'Host-only hides this source from other machines in the org.'
+            : 'SSH and add-on sources are always visible to the organization.'
+        }
       >
         <Select
-          items={[
-            { value: 'org', label: 'Entire org' },
-            { value: 'host', label: 'This host only' },
-          ]}
-          value={visibility}
+          items={
+            project.driver === 'host-bound'
+              ? [
+                  { value: 'org', label: 'Entire org' },
+                  { value: 'host', label: 'This host only' },
+                ]
+              : [{ value: 'org', label: 'Entire org' }]
+          }
+          value={project.driver === 'host-bound' ? visibility : 'org'}
+          disabled={project.driver !== 'host-bound' || visibilityMutation.isPending}
           onValueChange={(next) => {
             if (next !== 'org' && next !== 'host') {
               return;

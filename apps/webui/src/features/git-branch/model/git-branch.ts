@@ -15,3 +15,7 @@ export type CreateBranchOutput = z.output<typeof createBranchSchema>;
 export function emptyBranch(from?: string): CreateBranchInput {
   return { name: '', checkout: true, ...(from ? { from } : {}) };
 }
+
+export function checkoutCreateFrom(from: string | undefined, currentBranch: string | null): string {
+  return from ?? currentBranch ?? 'HEAD';
+}

@@ -294,8 +294,8 @@ function EmptyFindings({
   if (!hasDecisionModel) {
     return (
       <SettingsWarnBanner title="No scans yet, because no Decision-kind model is attached">
-        Each scan needs a Decision model. Attach one on the Models page; skipped scans appear here
-        with reason no_model.
+        Each scan needs a Decision model. Attach one in Settings → Integrations → Providers; skipped
+        scans appear here with reason no_model.
       </SettingsWarnBanner>
     );
   }

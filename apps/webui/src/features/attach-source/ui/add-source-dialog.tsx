@@ -54,6 +54,16 @@ function hostModeForTab(tab: AddSourceTab): 'folder' | 'clone' | 'local' {
   return 'clone';
 }
 
+function visibilityRestriction(tab: AddSourceTab, sshSelected: boolean): string | null {
+  if (tab === 'addon-cloud' || tab === 'addon-git') {
+    return 'Add-on sources are always visible to the organization.';
+  }
+  if (sshSelected) {
+    return 'SSH sources are always visible to the organization.';
+  }
+  return null;
+}
+
 function selectHost(form: AddSourceForm, next: string, options: readonly HostOption[]): void {
   const selection = selectionFor(next, options);
   form.setValue('hostId', selection.hostId);
@@ -61,6 +71,7 @@ function selectHost(form: AddSourceForm, next: string, options: readonly HostOpt
   form.setValue('destinationPath', '');
   if (selection.connectionId) {
     form.setValue('tab', 'folder');
+    form.setValue('uiVisibility', 'org');
   }
 }
 
@@ -81,6 +92,9 @@ function applyTabSelection(
     return null;
   }
   form.setValue('tab', value);
+  if (value === 'addon-cloud' || value === 'addon-git') {
+    form.setValue('uiVisibility', 'org');
+  }
   if (value === 'addon-cloud') {
     const local = hostOptionsForMode(options, 'local')[0];
     if (local) {
@@ -155,6 +169,7 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
   const hostValue = targetValueFor(hostId, connectionId, allHostOptions);
   const route = selectionFor(hostValue, allHostOptions);
   const sshSelected = Boolean(route.connectionId);
+  const visibilityRestrictedToOrg = visibilityRestriction(tab, sshSelected);
   const hostOptions = hostOptionsForMode(allHostOptions, hostModeForTab(tab));
   const mutation = useAddSourceMutation(orgId, {
     onFailed: setFailed,
@@ -247,7 +262,7 @@ export function AddSourceDialog({ onResolve, data }: DialogComponentProps<boolea
               invalid={form.formState.errors.destinationPath !== undefined}
               error={form.formState.errors.destinationPath?.message ?? null}
             />
-            <VisibilityField form={form} />
+            <VisibilityField form={form} restrictedToOrg={visibilityRestrictedToOrg} />
             <TrustGuardField checked={trustGuard} onChange={setTrustGuard} />
           </FieldGroup>
           <TabsContent value="folder">

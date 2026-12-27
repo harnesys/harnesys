@@ -6,7 +6,7 @@ import { useStudioNavigation } from '@/shared/config/navigation';
 import { ShortcutsButton } from '@/shared/services/shortcuts';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 import { AssistantChatToggle } from '@/widgets/assistant-chat';
-import { SidebarSectionsConfig, SidebarSectionsVisibility } from '@/widgets/project-sidebar';
+import { SidebarSectionsConfig } from '@/widgets/project-sidebar';
 
 const FOOTER_ICON_CLASS = 'size-7 justify-center p-0';
 
@@ -26,7 +26,6 @@ export function RailFooter({
         <AssistantChatToggle className={`${FOOTER_ICON_CLASS} text-muted-foreground`} />
       ) : null}
       <ProductTourTrigger className={FOOTER_ICON_CLASS} />
-      <SidebarSectionsVisibility className={FOOTER_ICON_CLASS} />
       <SidebarSectionsConfig className={FOOTER_ICON_CLASS} />
       <ShortcutsButton />
       <AccountAvatarButton labeled={labeled} />

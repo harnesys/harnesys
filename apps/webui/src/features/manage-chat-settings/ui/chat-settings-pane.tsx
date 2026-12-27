@@ -14,8 +14,6 @@ import { ToolDisplaySettings } from './tool-display-settings';
 
 export function ChatSettingsPane() {
   const {
-    detailedStats,
-    setDetailedStats,
     chatFontSize,
     setChatFontSize,
     feedDetail,
@@ -27,7 +25,7 @@ export function ChatSettingsPane() {
     <div className="flex w-full flex-col gap-6" data-testid="chat-settings-pane">
       <SettingsPageHead
         title="Chat"
-        description="Message font size, feed detail, statistics, and voice audio for the agent chat on this machine."
+        description="Message font size, feed detail, tool display, and voice audio for the agent chat on this machine."
       />
       <SettingsSection label="Messages" description="How the agent chat renders on this machine.">
         <SettingsField
@@ -86,16 +84,6 @@ export function ChatSettingsPane() {
       </SettingsSection>
 
       <ToolDisplaySettings />
-
-      <SettingsSection label="Display & Metrics">
-        <SettingsToggle
-          id="detailed-stats"
-          label="Detailed statistics"
-          description="Show token counts, cache, reasoning, duration, and cost per model generation and turn."
-          checked={detailedStats}
-          onCheckedChange={setDetailedStats}
-        />
-      </SettingsSection>
 
       <AudioSettingsSection />
     </div>

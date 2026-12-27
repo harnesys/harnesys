@@ -208,9 +208,9 @@ export function AgentBudgetFields({
           <Field className="gap-1.5">
             <FieldLabel>Children budget</FieldLabel>
             <FieldDescription className={HINT_CLASS}>
-              Legacy spawn calls are capped by maxSteps only: agents_spawn_legacy rejects token and
-              deadline limits. Token and deadline limits configured on a child agent still apply to
-              its runs; child budgets are independent of this agent&apos;s budget.
+              Graph spawn calls are capped by maxSteps only: tokens, deadlines and policy are
+              rejected. Token and deadline limits configured on a child agent still apply to its
+              runs; child budgets are independent of this agent&apos;s budget.
             </FieldDescription>
           </Field>
         </FieldGroup>

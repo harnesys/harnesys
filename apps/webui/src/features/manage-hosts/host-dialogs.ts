@@ -4,7 +4,7 @@ export function confirmDisconnectHost(nodeName: string) {
   return alert.confirm({
     title: `Disconnect ${nodeName}?`,
     description:
-      'The worker stays in the fleet but stops accepting new work. Active runs may finish; reconnect restores capacity.',
+      'The worker stays in the fleet but stops accepting new work. Active runs may finish. Use Reconnect on the host to restore capacity.',
     confirmText: 'Disconnect',
     variant: 'destructive',
     testId: 'hosts-disconnect-dialog',

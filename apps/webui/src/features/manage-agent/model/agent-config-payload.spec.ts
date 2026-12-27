@@ -88,6 +88,24 @@ describe('agent config payload capabilities', () => {
     expect(config.avatar).toBe('data:image/webp;base64,AAA');
   });
 
+  test('fallback models are stored in fallbackJson and cleared cleanly', () => {
+    const config = mergeAgentConfigFromDraft(
+      {},
+      draft({
+        fallbackModels: [
+          { provider: 'openai', model: 'gpt-4.1-mini' },
+          { provider: 'anthropic', model: 'claude-sonnet-4' },
+        ],
+      }),
+    );
+    expect(config.fallbackJson).toEqual([
+      { provider: 'openai', model: 'gpt-4.1-mini' },
+      { provider: 'anthropic', model: 'claude-sonnet-4' },
+    ]);
+    const cleared = mergeAgentConfigFromDraft(config, draft({ fallbackModels: [] }));
+    expect(cleared.fallbackJson).toBeUndefined();
+  });
+
   test('tool and action permission keys are stored in permissionsJson', () => {
     const config = mergeAgentConfigFromDraft(
       {},

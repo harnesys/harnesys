@@ -17,12 +17,11 @@ export interface GuardFileCheckSeed {
 }
 
 const SKIP_TEXT: Record<GuardSkipReason, string> = {
-  off: 'The guard is disabled.',
-  seam_off: 'The tool_output seam is disabled.',
+  seam_off: 'The tool_output seam is disabled, so file checks are not screened.',
   no_model: 'No Decision-kind model is attached, so the check could not ask a model.',
   budget: 'The guard budget for today is exhausted.',
   timeout: 'The decision model did not answer before the timeout.',
-  invalid: 'The decision model returned an answer the guard could not read.',
+  invalid: 'The decision model failed or returned an answer the guard could not read.',
 };
 
 export function GuardFileCheckDialog({ data }: DialogComponentProps<null, GuardFileCheckSeed>) {

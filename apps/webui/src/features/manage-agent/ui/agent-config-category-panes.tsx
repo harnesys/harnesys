@@ -165,7 +165,7 @@ export function AgentConfigCategoryPanes({
           description="How oversized tool and subagent results are trimmed before entering the model context."
         >
           <div className="flex flex-col gap-4">
-            <AgentContextFields control={form.control} />
+            <AgentContextFields control={form.control} orgId={orgId} />
           </div>
         </Pane>
         <DraftCompaction
