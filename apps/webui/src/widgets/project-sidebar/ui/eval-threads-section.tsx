@@ -57,7 +57,7 @@ export function EvalThreadsSection({
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
   const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
-  const archivedView = useArchiveView((state) => state.view) === 'archived';
+  const archivedView = useArchiveView('evals') === 'archived';
   const expanded = useEvalsFilter((state) => state.threadsExpanded);
   const toggleExpanded = useEvalsFilter((state) => state.toggleThreadsExpanded);
   const displayMode = useAllSection((state) => state.displayModes.evals);

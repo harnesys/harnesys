@@ -49,7 +49,7 @@ export function WorkflowsSection({
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('workflows');
   const archivedView = archiveView === 'archived';
   const query = useSectionSearchStore((state) => state.queries.workflows);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
@@ -227,7 +227,7 @@ export function WorkflowsSection({
 export function WorkflowsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
-  const archivedView = useArchiveView((state) => state.view) === 'archived';
+  const archivedView = useArchiveView('workflows') === 'archived';
   const showArchivedWorkflows = useWorkflowsFilter((state) => state.showArchivedWorkflows);
   const showArchivedRuns = useWorkflowsFilter((state) => state.showArchivedRuns);
   const showArchivedThreads = useWorkflowsFilter((state) => state.showArchivedThreads);

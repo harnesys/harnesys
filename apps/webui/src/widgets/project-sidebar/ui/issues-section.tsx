@@ -57,7 +57,7 @@ export function IssuesSection({
 }) {
   const orgId = useOrgId() ?? '';
   const queryClient = useQueryClient();
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('issues');
   const archivedView = archiveView === 'archived';
   const storedBoards = useIssueBoardStore((state) => state.boards);
   const archivedBoardsQuery = useQuery({

@@ -36,7 +36,7 @@ export function WorkflowThreadsSection({
   onSelectDone,
 }: WorkflowThreadsSectionProps) {
   const orgId = useOrgId() ?? '';
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('workflows');
   const archivedView = archiveView === 'archived';
   const expanded = useWorkflowsFilter((state) => state.threadsExpanded);
   const showArchivedThreads = useWorkflowsFilter((state) => state.showArchivedThreads);

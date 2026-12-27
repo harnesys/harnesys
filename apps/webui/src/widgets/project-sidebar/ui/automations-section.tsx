@@ -76,7 +76,7 @@ export interface AutomationsSectionProps {
 
 export function AutomationsSection({ agents, onSelectDone }: AutomationsSectionProps) {
   const orgId = useOrgId() ?? '';
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('automations');
   const archivedView = archiveView === 'archived';
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
   const hiddenKinds = useAutomationsFilter((state) => state.hiddenKinds);

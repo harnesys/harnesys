@@ -8,7 +8,6 @@ import { useStudioLocation } from '@/shared/config/location';
 import { useAccordionStore } from './accordion.store';
 import { useAllSection } from './all-section.store';
 import { ALL_THREAD_KINDS, type AllThreadKind } from './all-threads-view';
-import { useArchiveView } from './archive-view.store';
 import { useEvalsFilter } from './evals-filter.store';
 import { type IssueThreadFilterState, resolveBoardId } from './issue-thread-filter';
 import { useIssueThreadsFilter } from './issue-threads-filter.store';
@@ -191,7 +190,6 @@ export function useThreadLoadOptions(): ListThreadsQueryOptions {
     })),
   );
   const boards = useIssueBoardStore((state) => state.boards);
-  const archivedView = useArchiveView((state) => state.view) === 'archived';
   const { focus } = useStudioLocation();
   const boardRoute = focus.kind === 'board';
   const activeBoardId = boardRoute ? focus.boardId : null;
@@ -213,11 +211,10 @@ export function useThreadLoadOptions(): ListThreadsQueryOptions {
         boardRoute,
         issueState,
         boards,
-        archivedView,
+        archivedView: false,
       }),
     [
       activeBoardId,
-      archivedView,
       boardRoute,
       boards,
       evalThreadsExpanded,

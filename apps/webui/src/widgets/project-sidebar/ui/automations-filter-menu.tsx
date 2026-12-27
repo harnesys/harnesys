@@ -18,7 +18,7 @@ interface KindOption {
 
 export function useAutomationsMenuSections(): SidebarMenuSection[] {
   const orgId = useOrgId() ?? '';
-  const archivedView = useArchiveView((state) => state.view) === 'archived';
+  const archivedView = useArchiveView('automations') === 'archived';
   const live = useAutomationsInProjects(orgId ? [orgId] : []);
   const hiddenKinds = useAutomationsFilter((state) => state.hiddenKinds);
   const onlyActive = useAutomationsFilter((state) => state.onlyActive);

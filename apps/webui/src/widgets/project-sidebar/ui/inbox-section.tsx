@@ -72,7 +72,7 @@ export function InboxSection({
   const query = useSectionSearchStore((state) => state.queries.inbox);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
   const orgId = useOrgId() ?? '';
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('inbox');
   const archivedView = archiveView === 'archived';
   const status = useInboxFilter((state) => state.status);
   const hiddenKinds = useInboxFilter((state) => state.hiddenKinds);

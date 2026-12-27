@@ -48,7 +48,7 @@ export function TerminalSection({
   const openTerminalTab = useOpenTerminalTab();
   const queryClient = useQueryClient();
   const routeOrgId = useOrgId();
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('terminal');
   const archivedView = archiveView === 'archived';
   const sessions = useOrgTerminals(archivedView);
   const rows = sessions

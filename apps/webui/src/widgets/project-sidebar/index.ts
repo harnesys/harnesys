@@ -2,11 +2,15 @@ export { migrateLegacySectionId, useAccordionStore } from './model/accordion.sto
 export {
   archiveViewLabel,
   filterByArchiveView,
+  getArchiveView,
+  isSidebarArchiveSection,
   matchesArchiveView,
   normalizeArchiveView,
   SIDEBAR_ARCHIVE_VIEW_DEFAULT,
+  type SidebarArchiveSection,
   type SidebarArchiveView,
   useArchiveView,
+  useArchiveViewStore,
 } from './model/archive-view.store';
 export {
   type SectionSignal,

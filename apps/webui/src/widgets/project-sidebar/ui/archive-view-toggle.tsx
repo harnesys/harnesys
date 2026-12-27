@@ -2,23 +2,29 @@ import { ArchiveIcon, ListIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { SEGMENTED_ACTIVE_CLASS, SEGMENTED_TRACK_CLASS } from '@/shared/ui/tabs';
-import { useArchiveView } from '../model/archive-view.store';
+import {
+  type SidebarArchiveSection,
+  useArchiveView,
+  useArchiveViewStore,
+} from '../model/archive-view.store';
 
 const TRACK_CLASS = `inline-flex shrink-0 cursor-pointer items-center ${SEGMENTED_TRACK_CLASS} p-[3px] text-muted-foreground text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-sidebar-ring`;
 
 const ACTIVE_SEGMENT_CLASS = SEGMENTED_ACTIVE_CLASS;
 
 export function ArchiveViewToggle({
+  section,
   className,
   iconOnly = false,
   stacked = false,
 }: {
+  section: SidebarArchiveSection;
   className?: string;
   iconOnly?: boolean;
   stacked?: boolean;
 }) {
-  const view = useArchiveView((state) => state.view);
-  const toggle = useArchiveView((state) => state.toggle);
+  const view = useArchiveView(section);
+  const toggle = useArchiveViewStore((state) => state.toggle);
   const archived = view === 'archived';
   const title = archived
     ? 'Archived / List — showing archived; switch to list'
@@ -31,8 +37,9 @@ export function ArchiveViewToggle({
       aria-label="Archived / List"
       title={title}
       data-testid="sidebar-archive-toggle"
+      data-section={section}
       data-view={view}
-      onClick={toggle}
+      onClick={() => toggle(section)}
       className={cn(
         TRACK_CLASS,
         stacked ? 'w-full flex-col gap-0.5' : 'h-8 w-full gap-0.5',

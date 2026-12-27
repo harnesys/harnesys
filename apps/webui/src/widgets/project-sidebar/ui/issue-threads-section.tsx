@@ -55,7 +55,7 @@ export function IssueThreadsSection({
   onSelectDone,
 }: IssueThreadsSectionProps) {
   const orgId = useOrgId() ?? '';
-  const archivedView = useArchiveView((state) => state.view) === 'archived';
+  const archivedView = useArchiveView('issues') === 'archived';
   const storedIssues = useIssueStore((state) => state.items);
   const archivedIssuesQuery = useQuery({
     ...deskIssuesQuery(orgId, true),

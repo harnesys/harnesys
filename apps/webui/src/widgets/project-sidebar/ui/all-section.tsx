@@ -60,7 +60,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const orgId = useOrgId() ?? '';
   const { focus } = useStudioLocation();
   const activeBoardId = focus.kind === 'board' ? focus.boardId : null;
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('threads');
   const archivedView = archiveView === 'archived';
   const storedThreads = useThreadStore(
     useShallow((state) =>

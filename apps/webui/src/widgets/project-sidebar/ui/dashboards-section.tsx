@@ -33,7 +33,7 @@ export function DashboardsSection({
 }) {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('dashboards');
   const archivedView = archiveView === 'archived';
   const invalidateDashboards = useDashboardsMutationInvalidator(orgId);
   const listQuery = useQuery(

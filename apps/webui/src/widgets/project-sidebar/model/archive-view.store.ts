@@ -4,12 +4,39 @@ import { SIDEBAR_ARCHIVE_VIEW_STORAGE_KEY } from '@/shared/config/constants';
 
 export type SidebarArchiveView = 'list' | 'archived';
 
+export type SidebarArchiveSection =
+  | 'inbox'
+  | 'threads'
+  | 'issues'
+  | 'dashboards'
+  | 'evals'
+  | 'workflows'
+  | 'automations'
+  | 'terminal';
+
+const SIDEBAR_ARCHIVE_SECTIONS: readonly SidebarArchiveSection[] = [
+  'inbox',
+  'threads',
+  'issues',
+  'dashboards',
+  'evals',
+  'workflows',
+  'automations',
+  'terminal',
+];
+
 export const SIDEBAR_ARCHIVE_VIEW_DEFAULT: SidebarArchiveView = 'list';
 
+export type SidebarArchiveViews = Partial<Record<SidebarArchiveSection, SidebarArchiveView>>;
+
+export function isSidebarArchiveSection(id: string): id is SidebarArchiveSection {
+  return (SIDEBAR_ARCHIVE_SECTIONS as readonly string[]).includes(id);
+}
+
 interface SidebarArchiveViewState {
-  view: SidebarArchiveView;
-  setView: (view: SidebarArchiveView) => void;
-  toggle: () => void;
+  views: SidebarArchiveViews;
+  setView: (section: SidebarArchiveSection, view: SidebarArchiveView) => void;
+  toggle: (section: SidebarArchiveSection) => void;
 }
 
 export function normalizeArchiveView(value: unknown): SidebarArchiveView {
@@ -18,6 +45,13 @@ export function normalizeArchiveView(value: unknown): SidebarArchiveView {
 
 export function archiveViewLabel(view: SidebarArchiveView): 'List' | 'Archived' {
   return view === 'archived' ? 'Archived' : 'List';
+}
+
+export function archiveViewFor(
+  views: SidebarArchiveViews,
+  section: SidebarArchiveSection,
+): SidebarArchiveView {
+  return normalizeArchiveView(views[section]);
 }
 
 export function matchesArchiveView(view: SidebarArchiveView, archived: boolean): boolean {
@@ -32,21 +66,35 @@ export function filterByArchiveView<T>(
   return items.filter((item) => matchesArchiveView(view, isArchived(item)));
 }
 
-export const useArchiveView = create<SidebarArchiveViewState>()(
+export const useArchiveViewStore = create<SidebarArchiveViewState>()(
   persist(
     (set) => ({
-      view: SIDEBAR_ARCHIVE_VIEW_DEFAULT,
-      setView: (view) => set({ view: normalizeArchiveView(view) }),
-      toggle: () => set((state) => ({ view: state.view === 'archived' ? 'list' : 'archived' })),
+      views: {},
+      setView: (section, view) =>
+        set((state) => ({
+          views: { ...state.views, [section]: normalizeArchiveView(view) },
+        })),
+      toggle: (section) =>
+        set((state) => ({
+          views: {
+            ...state.views,
+            [section]: archiveViewFor(state.views, section) === 'archived' ? 'list' : 'archived',
+          },
+        })),
     }),
     {
       name: SIDEBAR_ARCHIVE_VIEW_STORAGE_KEY,
-      version: 1,
-      migrate: (persisted) => {
-        const state = (persisted ?? {}) as { view?: unknown };
-        return { view: normalizeArchiveView(state.view) } as SidebarArchiveViewState;
-      },
-      partialize: (state) => ({ view: state.view }),
+      version: 2,
+      migrate: () => ({ views: {} }) as SidebarArchiveViewState,
+      partialize: (state) => ({ views: state.views }),
     },
   ),
 );
+
+export function useArchiveView(section: SidebarArchiveSection): SidebarArchiveView {
+  return useArchiveViewStore((state) => archiveViewFor(state.views, section));
+}
+
+export function getArchiveView(section: SidebarArchiveSection): SidebarArchiveView {
+  return archiveViewFor(useArchiveViewStore.getState().views, section);
+}

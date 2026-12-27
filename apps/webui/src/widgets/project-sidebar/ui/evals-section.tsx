@@ -173,7 +173,7 @@ export function EvalsSection({
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  const archiveView = useArchiveView((state) => state.view);
+  const archiveView = useArchiveView('evals');
   const archivedView = archiveView === 'archived';
   const benchesExpanded = useEvalsFilter((state) => state.benchesExpanded);
   const toggleBenchesExpanded = useEvalsFilter((state) => state.toggleBenchesExpanded);
