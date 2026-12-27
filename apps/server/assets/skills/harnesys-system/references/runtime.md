@@ -24,7 +24,7 @@ After the prompt, the host appends short XML-tagged notes before each model call
 |---|---|
 | `budget` | Runtime budget warning only when steps, tokens or time run low (`soon`/`last`) or the closing step is due: remaining counters and what to do (finish, wrap up, final report). The full policy and limits are in the persisted `<budget>` context message. |
 | `loop` | Identical-call streak warning; one more identical call can stop the run. |
-| `active-plan` | Current plan, item ids and the next pending task (from the plan tool), recited fresh before every model call. Completed/cancelled tasks are collapsed and large open lists are capped; call `plan` action `get` for the full plan. |
+| `active-plan` | The whole plan as a checklist of item id, order, title and status, recited fresh before every model call; the next task title follows below. Call `plan` action `get` when item descriptions or details are needed. |
 | `compaction` | Context-compaction state: near-threshold warning, almost-full pressure, summary failure, paused automatic compaction (breaker), or compaction disabled. |
 | `map_worker` | Per-item framing inside a `map` worker pass. |
 

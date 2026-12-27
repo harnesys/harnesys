@@ -63,7 +63,7 @@ async function activePlanNotes(plan: PlanSnapshot): Promise<string> {
 }
 
 describe('active plan note rendering', () => {
-  test('collapses completed tasks and caps large open task lists without losing the next task', async () => {
+  test('shows the whole plan as titles and statuses without descriptions or caps', async () => {
     type Status = 'completed' | 'in_progress' | 'pending';
     const items = Array.from({ length: 30 }, (_, index) => {
       let status: Status = 'pending';
@@ -83,22 +83,26 @@ describe('active plan note rendering', () => {
       };
     });
     const text = await activePlanNotes({ ...SMALL, id: 'large-plan', items });
-    expect(text).toContain(
-      'Next task: id:item-05 "Task number 5" — Detailed description for task 5',
-    );
-    expect(text).toContain('5 completed/cancelled tasks hidden');
-    expect(text).toContain('… +13 more open tasks');
-    expect(text).toContain('id:item-16');
-    expect(text).not.toContain('id:item-17');
-    expect(text.length).toBeLessThan(4000);
+    expect(text).toContain('- [completed] id:item-00 order:0 title:"Task number 0"');
+    expect(text).toContain('- [in_progress] id:item-05 order:5 title:"Task number 5"');
+    expect(text).toContain('- [pending] id:item-29 order:29 title:"Task number 29"');
+    expect(text).toContain('Next task: id:item-05 "Task number 5"');
+    expect(text).not.toContain('Detailed description');
+    expect(text).not.toContain('more open tasks');
+    expect(text).not.toContain('tasks hidden');
   });
 
-  test('small plans keep active and pending items visible with compact instructions', async () => {
+  test('small plans show every item title with status and omit descriptions', async () => {
     const text = await activePlanNotes(SMALL);
-    expect(text).toContain('- [in_progress] id:aaaaaaaa-1111-4111-8111-111111111111 order:0');
-    expect(text).toContain('- [pending] id:bbbbbbbb-2222-4222-8222-222222222222 order:1');
+    expect(text).toContain(
+      '- [in_progress] id:aaaaaaaa-1111-4111-8111-111111111111 order:0 title:"First"',
+    );
+    expect(text).toContain(
+      '- [pending] id:bbbbbbbb-2222-4222-8222-222222222222 order:1 title:"Second"',
+    );
     expect(text).toContain('Next task: id:aaaaaaaa-1111-4111-8111-111111111111 "First"');
-    expect(text).not.toContain('more open tasks');
-    expect(text).not.toContain('completed/cancelled tasks hidden');
+    expect(text).toContain('Call plan action "get" for item descriptions and details.');
+    expect(text).not.toContain('Do the first thing');
+    expect(text).not.toContain('Do the second thing');
   });
 });
