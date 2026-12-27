@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { AddonContext } from '@harnesys/sdk';
-import { type CommandMessage, handleCommand } from './commands.ts';
+import { type CommandMessage, commandNameOf, handleCommand } from './commands.ts';
 
 interface RunRow {
   runId: string;
@@ -166,6 +166,40 @@ function fakeCtx(services: FakeServices): FakeHarness {
 function command(text: string): CommandMessage {
   return { chatId: '100', topicId: null, text, channel: '100' };
 }
+
+describe('bot commands', () => {
+  test('commandNameOf strips the slash, bot mention and extra whitespace', () => {
+    expect(commandNameOf('  /START@HarnesysBot   ')).toBe('start');
+    expect(commandNameOf('/help@HarnesysBot')).toBe('help');
+    expect(commandNameOf('plain text')).toBe('plain');
+  });
+
+  test('/start, /help and /id reply with their documented output', async () => {
+    const start = fakeCtx({});
+    expect(await handleCommand(start.ctx, command('/start'))).toBe(true);
+    expect(start.sent[0]).toContain('This chat is paired with Harnesys.');
+
+    const help = fakeCtx({});
+    expect(await handleCommand(help.ctx, command('/help@HarnesysBot'))).toBe(true);
+    expect(help.sent[0]).toContain('/start - pair this chat with Harnesys');
+
+    const id = fakeCtx({});
+    expect(await handleCommand(id.ctx, command('/id'))).toBe(true);
+    expect(id.sent).toEqual(['chat: 100\nchannel: 100']);
+  });
+
+  test('/link replies that identity linking is unavailable', async () => {
+    const fake = fakeCtx({});
+    expect(await handleCommand(fake.ctx, command('/link'))).toBe(true);
+    expect(fake.sent).toEqual(['Identity linking is not available in this add-on yet.']);
+  });
+
+  test('unknown commands are left for normal message bridging', async () => {
+    const fake = fakeCtx({});
+    expect(await handleCommand(fake.ctx, command('/unknown'))).toBe(false);
+    expect(fake.sent).toEqual([]);
+  });
+});
 
 describe('thread commands', () => {
   test('replies that the chat has no bound thread', async () => {

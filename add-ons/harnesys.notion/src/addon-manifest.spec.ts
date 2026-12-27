@@ -13,7 +13,7 @@ describe('harnesys.notion manifest', () => {
 
   test('parses with the expected identity', () => {
     expect(manifest.id).toBe('harnesys.notion');
-    expect(manifest.version).toBe('1.0.2');
+    expect(manifest.version).toBe('1.0.3');
     expect(manifest.runtime).toEqual({ entry: 'dist/index.js', profile: 'trusted' });
     expect(manifest.activation).toBe('lazy');
     expect(manifest.connections).toEqual([]);

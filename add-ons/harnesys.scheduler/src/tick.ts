@@ -31,6 +31,7 @@ export const tick: JobHandler = async (_params, ctx: AddonContext) => {
     catchupWindowSec: CATCHUP_WINDOW_SEC,
     catchupBatch: CATCHUP_BATCH,
     dueAtOf: (row) => new Date(row.nextRunAt ?? now.toISOString()),
+    // The add-on only runs ticks while its host is online; overdue work is classified by age.
     onlineOf: () => true,
     missPolicyOf: (row) => row.missPolicy,
     scheduleIdOf: (row) => row.instanceId,
@@ -78,6 +79,7 @@ async function handlePlanned(
     instanceId: row.instanceId,
     runKey: decision.fireId ?? `schedule:${row.instanceId}:${scheduledFor.toISOString()}`,
     title: row.name,
+    // Legacy config.detail is the trigger body until migrated into the host-attached instructions.
     text: row.detail,
     fields: [
       { label: 'Schedule', value: row.cron },

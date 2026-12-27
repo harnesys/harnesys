@@ -163,7 +163,7 @@ const THREAD_COMMANDS: Record<string, ThreadCommand> = {
 
 export async function handleCommand(ctx: AddonContext, message: CommandMessage): Promise<boolean> {
   const command = commandNameOf(message.text);
-  if (command === '/start') {
+  if (command === 'start') {
     await reply(
       ctx,
       message,
@@ -171,11 +171,11 @@ export async function handleCommand(ctx: AddonContext, message: CommandMessage):
     );
     return true;
   }
-  if (command === '/help') {
+  if (command === 'help') {
     await reply(ctx, message, HELP);
     return true;
   }
-  if (command === '/id') {
+  if (command === 'id') {
     const parts = [`chat: ${message.chatId}`, `channel: ${message.channel}`];
     if (message.topicId !== null) {
       parts.push(`topic: ${message.topicId}`);

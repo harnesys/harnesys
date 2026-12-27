@@ -3,7 +3,7 @@ import { readTools } from './tools-read.ts';
 import { writeTools } from './tools-write.ts';
 
 const ADDON_ID = 'harnesys.notion';
-const ADDON_VERSION = '1.0.2';
+const ADDON_VERSION = '1.0.3';
 
 export const addon = defineAddon({ tools: { ...readTools, ...writeTools } });
 

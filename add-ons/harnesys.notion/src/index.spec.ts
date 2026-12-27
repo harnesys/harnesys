@@ -217,18 +217,33 @@ describe('harnesys.notion', () => {
     host.close();
   });
 
-  test('query_database passes raw filter through', async () => {
+  test('query_database passes raw filter through and returns rows without page content', async () => {
     let sentBody: unknown;
     const host = makeHost(
       fakeNotion((req) => {
         if (req.method === 'POST') {
           sentBody = JSON.parse(req.body ?? '{}');
-          return { status: 200, body: { results: [], has_more: false } };
+          return {
+            status: 200,
+            body: {
+              results: [
+                {
+                  object: 'page',
+                  id: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6',
+                  url: 'https://notion.so/row',
+                  properties: {
+                    Name: { type: 'title', title: [{ plain_text: 'Roadmap row' }] },
+                  },
+                },
+              ],
+              has_more: false,
+            },
+          };
         }
         return { status: 200, body: {} };
       }),
     );
-    await host.callTool('notion', 'query_database', {
+    const result = await host.callTool('notion', 'query_database', {
       databaseId: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6',
       filter: { property: 'Status', select: { equals: 'Done' } },
     });
@@ -236,6 +251,17 @@ describe('harnesys.notion', () => {
     expect(body.filter).toEqual({
       property: 'Status',
       select: { equals: 'Done' },
+    });
+    expect(result.output).toEqual({
+      rows: [
+        {
+          pageId: 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6',
+          title: 'Roadmap row',
+          url: 'https://notion.so/row',
+          properties: [{ name: 'Name', type: 'title', value: 'Roadmap row' }],
+        },
+      ],
+      hasMore: false,
     });
     host.close();
   });

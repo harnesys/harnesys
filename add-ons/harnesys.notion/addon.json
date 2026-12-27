@@ -1,6 +1,6 @@
 {
   "id": "harnesys.notion",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "platform": 1,
   "title": "Notion",
   "description": "Agent tools for Notion: search pages and databases, read page content, create and update pages, query databases and append content. Uses a Notion internal integration token stored in the add-on config.",
@@ -265,7 +265,7 @@
           },
           {
             "name": "query_database",
-            "description": "Query a database and get matching rows with their properties as plain text and a page-content preview. filter is a raw Notion filter object (e.g. {\"property\": \"Status\", \"select\": {\"equals\": \"Done\"}}) and sorts a raw Notion sorts array; ids and urls are returned for follow-up get_page calls.",
+            "description": "Query a database and get matching rows with their properties as plain text. Rows do not include page bodies; call get_page_content for a row's content. filter is a raw Notion filter object (e.g. {\"property\": \"Status\", \"select\": {\"equals\": \"Done\"}}) and sorts a raw Notion sorts array; ids and urls are returned for follow-up get_page and get_page_content calls.",
             "effect": "read",
             "idempotent": true,
             "inputSchema": {

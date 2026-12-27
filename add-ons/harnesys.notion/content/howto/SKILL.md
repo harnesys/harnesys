@@ -11,7 +11,7 @@ Call `notion_search` first. It returns every page and database shared with the i
 - `notion_get_page` — metadata and properties, including the title.
 - `notion_get_page_content` — page body as markdown (headings, lists, to-dos, code, quotes, dividers). Nested blocks are indented by depth; raise `maxDepth` for deep pages.
 - `notion_get_database` — schema: property names, types and select options. Call it before writing to a database so you know which properties exist.
-- `notion_query_database` — rows of a database. `filter` and `sorts` are raw Notion API objects, for example `{"property": "Status", "select": {"equals": "Done"}}` and `[{"property": "Date", "direction": "descending"}]`.
+- `notion_query_database` — rows of a database with their properties as plain text. Rows do not include page bodies; call `notion_get_page_content` with a row's `pageId` to read its content. `filter` and `sorts` are raw Notion API objects, for example `{"property": "Status", "select": {"equals": "Done"}}` and `[{"property": "Date", "direction": "descending"}]`.
 
 ## Writing
 
