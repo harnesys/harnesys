@@ -5,7 +5,7 @@ import { DesktopTraySync } from '@/features/desktop-shell';
 import { PresenceSync } from '@/features/presence';
 import { OrgBootstrap } from '@/features/switch-org/org-bootstrap';
 import { useOrgStore } from '@/features/switch-org/org-context';
-import { OrgScopeSync } from '@/features/switch-org/org-scope-sync';
+import { OnboardingOrgScopeSync, OrgScopeSync } from '@/features/switch-org/org-scope-sync';
 import { OrgTimeZoneProvider } from '@/features/switch-org/org-time-zone';
 import { ProjectPage } from '@/pages/project';
 import { useOrgId } from '@/shared/config/location';
@@ -155,9 +155,30 @@ export const routes: RouteObject[] = [
       { path: 'onboarding', element: <Navigate to="choose" replace /> },
       { path: 'onboarding/choose', element: <OnboardingChoosePage /> },
       { path: 'onboarding/create', element: <OnboardingCreatePage /> },
-      { path: 'onboarding/provider/:orgId', element: <OnboardingProviderPage /> },
-      { path: 'onboarding/models/:orgId', element: <OnboardingModelsPage /> },
-      { path: 'onboarding/presets/:orgId', element: <OnboardingPresetsPage /> },
+      {
+        path: 'onboarding/provider/:orgId',
+        element: (
+          <OnboardingOrgScopeSync>
+            <OnboardingProviderPage />
+          </OnboardingOrgScopeSync>
+        ),
+      },
+      {
+        path: 'onboarding/models/:orgId',
+        element: (
+          <OnboardingOrgScopeSync>
+            <OnboardingModelsPage />
+          </OnboardingOrgScopeSync>
+        ),
+      },
+      {
+        path: 'onboarding/presets/:orgId',
+        element: (
+          <OnboardingOrgScopeSync>
+            <OnboardingPresetsPage />
+          </OnboardingOrgScopeSync>
+        ),
+      },
       { path: 'onboarding/join', element: <OnboardingJoinPage /> },
       {
         path: 'o/:orgId',

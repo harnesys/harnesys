@@ -24,8 +24,12 @@ export function apiUrl(path: string): string {
   return `${env.localHostOrigin}${p}`;
 }
 
+function pathnameOf(path: string): string {
+  return /^https?:\/\//i.test(path) ? new URL(path).pathname : (path.split('?')[0] ?? path);
+}
+
 function isMachineOrgsPath(path: string): boolean {
-  const pathname = path.startsWith('http') ? new URL(path).pathname : (path.split('?')[0] ?? path);
+  const pathname = pathnameOf(path);
   return (
     pathname === '/api/orgs' ||
     /^\/api\/orgs\/[^/]+$/.test(pathname) ||
@@ -33,10 +37,42 @@ function isMachineOrgsPath(path: string): boolean {
   );
 }
 
+function pathOrgIdFromApiPath(path: string): string | null {
+  const match = /^\/api\/orgs\/([^/]+)\//.exec(pathnameOf(path));
+  const raw = match?.[1];
+  if (raw === undefined) {
+    return null;
+  }
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    decoded = raw;
+  }
+  if (!decoded || decoded === 'activate') {
+    return null;
+  }
+  return decoded;
+}
+
+/**
+ * The path org is authoritative for `/api/orgs/:orgId/...` endpoints; sending the
+ * active org from another window or an unfinished onboarding flow would trip the
+ * server's path/header scope guard.
+ */
+export function orgIdHeaderForPath(path: string, activeOrgId: string | null): string | null {
+  if (isMachineOrgsPath(path)) {
+    return null;
+  }
+  return pathOrgIdFromApiPath(path) ?? activeOrgId;
+}
+
 function applyAuthHeaders(headers: Headers, path: string): void {
-  const orgId = getActiveOrgId();
-  if (orgId && !headers.has('X-Org-Id') && !isMachineOrgsPath(path)) {
-    headers.set('X-Org-Id', orgId);
+  if (!headers.has('X-Org-Id')) {
+    const orgId = orgIdHeaderForPath(path, getActiveOrgId());
+    if (orgId) {
+      headers.set('X-Org-Id', orgId);
+    }
   }
   const surfaceHostId = selfNodeCached();
   if (surfaceHostId && !headers.has('X-Surface-Host-Id')) {

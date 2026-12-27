@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useOrgStore } from '@/features/switch-org/org-context';
 import { setCurrentOrgId } from '@/shared/api/active-org';
@@ -60,4 +60,13 @@ export function OrgScopeSync() {
   }, [ready, orgId, orgs, activeOrgId, navigate, setActiveOrgId]);
 
   return null;
+}
+
+/** Keeps the request-scope org aligned on onboarding routes, which mount outside OrgLayout. */
+export function OnboardingOrgScopeSync({ children }: { children: ReactNode }) {
+  const { orgId } = useParams();
+  useEffect(() => {
+    setCurrentOrgId(orgId ?? null);
+  }, [orgId]);
+  return <>{children}</>;
 }

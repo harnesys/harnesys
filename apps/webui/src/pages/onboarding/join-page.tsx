@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router';
 import { OnboardingJoinPanel } from '@/features/onboarding';
 import { useOrgStore } from '@/features/switch-org/org-context';
+import { setCurrentOrgId } from '@/shared/api/active-org';
 import { activateOrg } from '@/shared/api/orgs';
 import { studioPath } from '@/shared/config/routes';
 
@@ -20,6 +21,7 @@ export function OnboardingJoinPage() {
       onJoined={(entry) => {
         upsertOrg(entry);
         setActiveOrgId(entry.orgId);
+        setCurrentOrgId(entry.orgId);
         void activateOrg(entry.orgId)
           .catch(() => undefined)
           .finally(() => {
