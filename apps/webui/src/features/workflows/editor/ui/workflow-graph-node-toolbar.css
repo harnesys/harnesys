@@ -1,0 +1,57 @@
+/* Flat palette tiles: solid tinted fills, no gradients, blur or glow. */
+.workflow-palette-divider {
+  width: 1px;
+  height: 1.25rem;
+  flex-shrink: 0;
+  background: var(--border);
+}
+
+.workflow-palette-tile {
+  --palette-tint: var(--foreground);
+  color: color-mix(in oklab, var(--palette-tint) 82%, var(--foreground) 18%);
+  border: 1px solid transparent;
+  background-color: color-mix(in oklab, var(--palette-tint) 14%, var(--popover));
+  transition:
+    color 120ms ease,
+    background-color 120ms ease;
+}
+
+.workflow-palette-tile[data-tone="flow"] {
+  --palette-tint: var(--muted-foreground);
+}
+
+.workflow-palette-tile[data-tone="steps"] {
+  --palette-tint: var(--sidebar-ring);
+}
+
+.workflow-palette-tile[data-tone="control"] {
+  --palette-tint: var(--status-violet);
+}
+
+.workflow-palette-tile[data-tone="output"] {
+  --palette-tint: var(--status-ok);
+}
+
+.workflow-palette-tile[data-tone="danger"] {
+  --palette-tint: var(--destructive);
+}
+
+.workflow-palette-tile:hover {
+  color: color-mix(in oklab, var(--palette-tint) 88%, var(--foreground) 12%);
+  background-color: color-mix(in oklab, var(--palette-tint) 22%, var(--popover));
+}
+
+.workflow-palette-tile:focus-visible {
+  outline: 2px solid color-mix(in oklab, var(--palette-tint) 65%, transparent);
+  outline-offset: 2px;
+}
+
+.workflow-palette-tile:active {
+  background-color: color-mix(in oklab, var(--palette-tint) 28%, var(--popover));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workflow-palette-tile {
+    transition: none;
+  }
+}

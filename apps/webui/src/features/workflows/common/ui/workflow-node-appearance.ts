@@ -26,6 +26,7 @@ import {
 export interface WorkflowNodeAppearance {
   label: string;
   icon: LucideIcon;
+  tint: WorkflowNodeTint;
   iconWrap: string;
   handle: string;
   labelClass: string;
@@ -63,9 +64,12 @@ const TINTS = {
   },
 } as const;
 
-type TintKey = keyof typeof TINTS;
+export type WorkflowNodeTint = keyof typeof TINTS;
 
-const NODE_TYPES: Record<WorkflowNodeType, { label: string; icon: LucideIcon; tint: TintKey }> = {
+const NODE_TYPES: Record<
+  WorkflowNodeType,
+  { label: string; icon: LucideIcon; tint: WorkflowNodeTint }
+> = {
   start: { label: 'Start', icon: CirclePlayIcon, tint: 'flow' },
   end: { label: 'End', icon: FlagIcon, tint: 'flow' },
   agent: { label: 'Agent', icon: SparklesIcon, tint: 'steps' },
@@ -94,6 +98,7 @@ export function workflowNodeAppearance(type: WorkflowNodeType): WorkflowNodeAppe
   return {
     label: meta.label,
     icon: meta.icon,
+    tint: meta.tint,
     iconWrap: tint.iconWrap,
     handle: tint.handle,
     labelClass: tint.labelClass,

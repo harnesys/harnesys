@@ -11,6 +11,7 @@ import { workflowNodeAppearance } from '@/features/workflows/common';
 const DECISION_APPEARANCE: WorkflowNodeAppearance = {
   label: 'Decision',
   icon: ScaleIcon,
+  tint: 'steps',
   iconWrap:
     'bg-[color-mix(in_oklab,var(--sidebar-ring)_20%,transparent)] text-[color:var(--sidebar-ring)]',
   handle: '!bg-[color:var(--sidebar-ring)]',
