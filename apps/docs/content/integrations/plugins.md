@@ -41,7 +41,7 @@ The **Installed** tab also has a **Configure** action on each plugin. Its dialog
 
 ## Registries
 
-Marketplaces were previously named registries in the API; the only schema kind is `claude-marketplace`. The **Marketplaces** tab lists each marketplace with its name, kind, source, local path, revision, last sync/error and **Refresh** and remove actions. **Add** accepts a marketplace source:
+Marketplaces use the API schema kind `claude-marketplace`. The **Marketplaces** tab lists each marketplace with its name, kind, source, local path, revision, last sync/error and **Refresh** and remove actions. **Add** accepts a marketplace source:
 
 - `owner/repo` or a git URL — cloned to `$HARNESYS_HOME/marketplaces/<id>` and synced by pulling the checkout;
 - a URL ending in `marketplace.json` (with an optional query string) — downloaded to `marketplace.json` under the marketplace directory.
@@ -52,7 +52,7 @@ Removing a marketplace deletes the catalog source and its checkout, but already 
 
 ## Org vs project
 
-In the current server, plugin installation, grants, options, approvals, checkouts and data are **organization-scoped**. There is no separate project plugin directory or project-scoped install record. The UI entries that live in project settings (`PluginsInstalledTab`, `PluginsDiscoverTab`, `PluginsMarketplacesTab`) take the organization ID as their `projectId` and call the `/api/orgs/:orgId/plugins` and marketplace APIs. The settings navigation exposes the same surface under organization **Settings → Agent setup → Plugins**.
+Plugin installation, grants, options, approvals, checkouts and data are **organization-scoped**. There is no separate project plugin directory or project-scoped install record. The UI entries that live in project settings (`PluginsInstalledTab`, `PluginsDiscoverTab`, `PluginsMarketplacesTab`) take the organization ID as their `projectId` and call the `/api/orgs/:orgId/plugins` and marketplace APIs. The settings navigation exposes the same surface under organization **Settings → Agent setup → Plugins**.
 
 Plugin contributions are similarly merged at organization runtime level: all installed plugins are loaded into one organization bundle, and their native MCP servers are merged with the organization `mcp.json` (with plugin server IDs `plugin:<pluginName>:<serverId>`). Only the per-agent enablement described below is narrowed per agent.
 

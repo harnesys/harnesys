@@ -19,7 +19,7 @@ description: "Organization audit events, filters, pagination, CSV export, retent
 | `resource` | Resource | Resource id or name (host id, node id, run id, workflow id, source id, approval id). The UI strips a leading UUID prefix from resource display when it matches `<uuid>/`. |
 | `result` | Result badge | `ok`, `denied`, `failed`, `accepted`, `removed`, `ready`, `late`, `family_revoked`, or `indeterminate` as written by the producer. |
 
-Event families written to the organization audit journal in the current code:
+Event families written to the organization audit journal:
 
 - **Hosts and fleet**: `host.created`, `host.updated`, `host.deleted`, `host.doctor`, `host.key-trusted`, `host.key-changed`, `host.key-generated`, `host.terminal-opened`, `host.provision.started`, `host.provision.succeeded`, `host.provision.failed`, `host.update`, `host.restart`, `host.uninstall`, `node_enrolled`, `node_removed`, `node_rotated`.
 - **Runs**: `run_requested` — appended when a run is requested, with actor user or machine, trigger id as actor when no user started it, and `viaNodeId` when attributed to a node; result `accepted`.
@@ -71,7 +71,7 @@ There is no server-side export endpoint; the browser builds the CSV from paginat
 
 ## Retention
 
-No automatic pruning, retention setting, or cleanup job for `org_audit` exists in the current code. Audit rows remain in the organization database until the organization is deleted (or the database is removed by other operator action). The page's default 7-day filter only limits what is displayed; changing the range reveals older rows still stored. Organization backups and database exports include the audit table.
+No automatic pruning, retention setting, or cleanup job exists for `org_audit`. Audit rows remain in the organization database until the organization is deleted (or the database is removed by other operator action). The page's default 7-day filter only limits what is displayed; changing the range reveals older rows still stored. Organization backups and database exports include the audit table.
 
 Guard findings have their own retention (`retentionDays`, default 30 days, and `releaseDays`, default 365 days) and are separate from audit. See [Content guard](/security/guard/).
 

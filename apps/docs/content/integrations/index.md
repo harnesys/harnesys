@@ -27,7 +27,7 @@ Agents only see a subset of what an organization configures. Each agent carries 
 
 MCP servers expose tools and resources over the Model Context Protocol. The organization file `mcp.json` holds a map of server IDs to stdio commands or HTTP/SSE URLs; installed plugins can add servers with IDs prefixed `plugin:<pluginName>:<serverId>`. Every server is organization-wide, and every agent chooses which server IDs it grants through its `mcpServers` list. Server management is also available to agents through the `mcp` tool in the `mcp` pack (`action: list`, `connect`, `check`, `toggle`, `remove`), subject to the agent having that tool and the server grant.
 
-There is no per-project MCP file in the current server. The project-facing MCP dialogs write to the organization API; see [Project skills and MCP](/workspace/project-extensions/#project-mcp-servers). The MCP reference covers the file format, transports, tool naming, vault placeholders and the management permissions.
+There is no per-project MCP file. The project-facing MCP dialogs write to the organization API; see [Project skills and MCP](/workspace/project-extensions/#project-mcp-servers). The MCP reference covers the file format, transports, tool naming, vault placeholders and the management permissions.
 
 ## Plugins
 

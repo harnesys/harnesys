@@ -101,7 +101,7 @@ The planner uses a 3600-second catch-up window, a 120-second tick grace, and a b
 - `skip`: a schedule more than the grace window (120 seconds) overdue is stale, emits the missed event without opening an approval and advances; within grace it fires.
 - `escalate`: behaves like skip for staleness and also calls `ctx.approvals.request` for a thread-target schedule, creating a `question` approval with interrupt ID `schedule-miss:<instanceId>:<scheduledFor or none>`, question `Schedule "<name>" missed (stale|offline)`, options `approve`/`deny`, source `schedule`, note reason, and a tool preview `schedule.miss` with the cron. A script-target schedule has no `agentId`/`threadId`, so no inbox item is created; the log records that. The approval request is a warning-only path: failure is logged.
 
-The planner's `onlineOf` currently returns true, so `miss_offline` is not produced in this build; staleness is decided by age. The missed event is emitted through `ctx.events.emit('harnesys.scheduler:schedules:missed', { instanceId, label, cron, scheduledFor, action, missPolicy })`; event-emit failures are logged. The event descriptor's dedup config means event-subscription consumers key instances by `instanceId` + `scheduledFor`.
+The planner's `onlineOf` returns true, so `miss_offline` is not produced; staleness is decided by age. The missed event is emitted through `ctx.events.emit('harnesys.scheduler:schedules:missed', { instanceId, label, cron, scheduledFor, action, missPolicy })`; event-emit failures are logged. The event descriptor's dedup config means event-subscription consumers key instances by `instanceId` + `scheduledFor`.
 
 ### Trigger, jobs and config
 

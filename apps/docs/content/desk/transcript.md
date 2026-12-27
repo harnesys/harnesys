@@ -70,7 +70,7 @@ Tool visibility and default expansion are controlled by the per-tool **Tool disp
 
 The composer's context ring summarizes the latest generation's context usage for the active model. Clicking it opens the context usage card:
 
-- **Context** — tokens used / window, cache efficiency for the last request, percentage used and tokens remaining, plus a compaction threshold bar when compaction marks are available for the agent and model. A model with no context window metadata shows "Window unknown" and the composer blocks sending with a warning card.
+- **Context** — tokens used / window, cache efficiency for the last request (percentage rounded; 99.5% to below 100% shows one decimal, so 100% means a full hit), percentage used and tokens remaining, plus a compaction threshold bar when compaction marks are available for the agent and model. A model with no context window metadata shows "Window unknown" and the composer blocks sending with a warning card.
 - **Breakdown** — sections from the latest `model.stats` request plan (system, skills, tools, notes, history, free), with expandable branches and the note "Estimated from chars/4; provider totals may differ".
 - **Tools** — direct and deferred tool counts.
 - **Last step** — input cache-miss tokens, cache-hit tokens, cache-write tokens when nonzero, output text tokens, reasoning tokens, and inference speed (tokens/second).

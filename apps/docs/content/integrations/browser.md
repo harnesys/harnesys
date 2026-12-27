@@ -12,14 +12,14 @@ The organization default engine value is `auto` or an engine ID matching `^[a-z0
 
 ## Browser engines
 
-Engines are configured **per host**. The current server exposes the local host tab (`local`); engine installation is accepted only for the `local` host (`HOST_INSTALL_UNSUPPORTED` for any other). Each host card shows the allowlisted engines for that host, with actions:
+Engines are configured **per host**. The local host tab (`local`) is exposed; engine installation is accepted only for the `local` host (`HOST_INSTALL_UNSUPPORTED` for any other). Each host card shows the allowlisted engines for that host, with actions:
 
 - **Add engine** adds an engine ID to the host allowlist (writes it as enabled) so it can be configured; the menu lists catalog engines with an install recipe that are not yet on that host's list.
 - **Install** / **Update** / **Reinstall** opens the engine install dialog. It fetches the available versions for the engine and host architecture, preselects the recommended version, labels versions **recommended** or unsupported, and shows the integrity badge: **checksum verified** when the catalog has a pinned SHA-256 for the version, or **publisher checksum unavailable** when the publisher does not publish one (download then relies on HTTPS only). Installation streams progress over SSE: `progress` events with download byte counts and `done`/`error` events. The download is performed on the local host and the engine is stored under the host engine directory.
 - **Pause/Play** toggles the engine's enabled state in the host allowlist. An engine is usable only when it is on the host allowlist, installed and enabled, and not marked broken.
 - **Remove** removes it from the allowlist and deletes managed installs for engines that have an install recipe.
 
-The catalog in this build contains:
+The catalog contains:
 
 | Engine | Version | License | Capabilities | Approx. resources | Installation |
 | --- | --- | --- | --- | --- | --- |

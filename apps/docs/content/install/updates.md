@@ -74,7 +74,7 @@ The CLI exposes:
 harnesys update [--repo <owner/name>]
 ```
 
-Behavior as implemented in `apps/cli/src/update.ts`:
+The update flow:
 
 1. **Binary location.** It only runs from a compiled install (a Bun compiled binary, detected by
    `$bunfs` in `Bun.main`) or when `HARNESYS_BIN_DIR` is set; otherwise it exits with *not a
