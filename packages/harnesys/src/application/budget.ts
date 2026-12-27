@@ -16,6 +16,7 @@ export interface BudgetOver {
 }
 
 export type BudgetWarnLevel = 'soon' | 'last';
+export type BudgetWarnCause = 'steps' | 'tokens' | 'time';
 
 export interface BudgetLeft {
   stepsLeft?: number;
@@ -23,11 +24,29 @@ export interface BudgetLeft {
   tokensLeft?: number;
   tokensTotal?: number;
   msLeft?: number;
+  msTotal?: number;
   warn?: BudgetWarnLevel;
+  warnCause?: BudgetWarnCause;
 }
 
 export const DEFAULT_WARN_AT_STEPS = 3;
 export const DEFAULT_EXTEND_PERCENT = 25;
+export const DEFAULT_WARN_RATIO = 0.2;
+export const DEFAULT_LAST_RATIO = 0.05;
+
+function ratioWarn(left: number, total: number): BudgetWarnLevel | undefined {
+  if (total <= 0) {
+    return 'last';
+  }
+  const ratio = left / total;
+  if (ratio <= DEFAULT_LAST_RATIO) {
+    return 'last';
+  }
+  if (ratio <= DEFAULT_WARN_RATIO) {
+    return 'soon';
+  }
+  return undefined;
+}
 
 export function effectiveSteps(state: BudgetState): number | undefined {
   if (state.budget?.maxSteps === undefined) {
@@ -103,6 +122,7 @@ export function budgetLeft(state: BudgetState, now: number): BudgetLeft | undefi
     const warnAt = state.budget.warnAtSteps ?? DEFAULT_WARN_AT_STEPS;
     if (warnAt > 0 && out.stepsLeft <= warnAt) {
       out.warn = out.stepsLeft <= 1 ? 'last' : 'soon';
+      out.warnCause = 'steps';
     }
   }
   const maxTokens = effectiveTokens(state);
@@ -115,6 +135,21 @@ export function budgetLeft(state: BudgetState, now: number): BudgetLeft | undefi
   if (deadlineAt !== undefined) {
     any = true;
     out.msLeft = Math.max(0, deadlineAt - now);
+    out.msTotal = Math.max(0, deadlineAt - state.startedAt);
+  }
+  if (out.warn === undefined && out.tokensLeft !== undefined && out.tokensTotal !== undefined) {
+    const warn = ratioWarn(out.tokensLeft, out.tokensTotal);
+    if (warn !== undefined) {
+      out.warn = warn;
+      out.warnCause = 'tokens';
+    }
+  }
+  if (out.warn === undefined && out.msLeft !== undefined && out.msTotal !== undefined) {
+    const warn = ratioWarn(out.msLeft, out.msTotal);
+    if (warn !== undefined) {
+      out.warn = warn;
+      out.warnCause = 'time';
+    }
   }
   return any ? out : undefined;
 }

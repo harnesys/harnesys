@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { capabilityNoteProviders } from './agent-identity.ts';
 import { capabilityDigest, capabilityNote } from './capability-digest.ts';
 import type { ExplainEntry } from './capability-explain.ts';
+import type { CapabilitySet } from './capability-set.ts';
 
 function entry(partial: Partial<ExplainEntry> & { item: string }): ExplainEntry {
   return {
@@ -75,5 +77,34 @@ describe('capabilityDigest', () => {
   test('note is null when nothing is absent', () => {
     expect(capabilityNote([])).toBeNull();
     expect(capabilityNote(['wait — interactive tool'])?.tag).toBe('capabilities');
+  });
+
+  test('capability notes are persisted run-refresh context snapshots', async () => {
+    const set: CapabilitySet = {
+      registry: new Map(),
+      packOutputs: new Map(),
+      skills: [],
+      mcpServers: [],
+      subagents: [],
+      notes: [],
+      pathEntries: [],
+      explain: [entry({ item: 'wait', status: 'denied-by-universe', reason: 'interactive tool' })],
+      fatal: [],
+      boundaries: { packs: new Map(), tools: new Map(), skills: new Map() },
+      openSkills: false,
+    };
+    const [provider] = capabilityNoteProviders(set);
+    expect(provider?.contextKind).toBe('capabilities');
+    expect(provider?.contextRefresh).toBe('run');
+    const notes = await provider?.({
+      agentId: 'a',
+      runId: 'r',
+      sessionId: 's',
+      nodeId: 'think',
+      steps: 0,
+      state: {},
+    });
+    expect(notes?.[0]?.tag).toBe('capabilities');
+    expect(notes?.[0]?.text).toContain('wait — interactive tool');
   });
 });

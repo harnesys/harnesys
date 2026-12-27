@@ -76,10 +76,11 @@ describe('context events in graph transcript', () => {
     const state = new InMemoryRuntimeState('thread-context');
     const first = await runTurn(state, agentOf('Plan first.'), 'hello');
     const firstContext = first.filter((event) => event.type === 'context.event');
-    expect(firstContext).toHaveLength(2);
+    expect(firstContext).toHaveLength(3);
     expect(firstContext.map((event) => event.metadata?.kind)).toEqual([
       'working_directory',
       'mode_directive',
+      'budget_policy',
     ]);
     const modeContext = firstContext[1];
     expect(modeContext?.metadata?.text).toContain('FULL REVIEW BODY');

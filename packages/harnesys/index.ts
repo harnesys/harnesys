@@ -147,6 +147,7 @@ export type {
   LlmNote,
   LlmNoteContext,
   LlmNoteProvider,
+  LlmNoteRefresh,
 } from './src/application/llm-notes.ts';
 export { contextNoteProvider } from './src/application/llm-notes.ts';
 export type {

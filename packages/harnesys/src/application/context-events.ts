@@ -53,6 +53,10 @@ const SUPERSEDES_LABEL: Record<ContextEventKind, string> = {
   memory_semantic: 'Supersedes earlier memory context.',
   memory_pin: 'Supersedes earlier pinned rules context.',
   message_feedback: 'Supersedes earlier message feedback context.',
+  capabilities: 'Supersedes earlier unavailable capabilities context.',
+  channel: 'Supersedes earlier channel context.',
+  hooks: 'Supersedes earlier hook context.',
+  budget_policy: 'Supersedes earlier budget policy context.',
 };
 
 export function hashContext(text: string): string {
@@ -112,6 +116,10 @@ const CLEARED_TEXT: Record<ContextEventKind, string> = {
     'message-feedback',
     'No message feedback is currently projected.',
   ),
+  capabilities: clearedContextNote('capabilities', 'No tools are unavailable in this run.'),
+  channel: clearedContextNote('channel', 'No channel facts are available in this context.'),
+  hooks: clearedContextNote('hooks', 'No hook context is available in this run.'),
+  budget_policy: clearedContextNote('budget', 'No run budget policy is set.'),
 };
 
 /** Kinds emitted only when there is something to say; going empty emits nothing. */
@@ -225,7 +233,10 @@ function formatContextNote(note: LlmNote): string {
   return [`<${note.tag}>`, note.text, `</${note.tag}>`].join('\n');
 }
 
-function contextNoteSnapshot(kind: ContextEventKind, notes: readonly LlmNote[]): ContextSnapshot {
+export function contextNoteSnapshot(
+  kind: ContextEventKind,
+  notes: readonly LlmNote[],
+): ContextSnapshot {
   const active = notes.filter((note) => note.text.length > 0);
   const text = active.map(formatContextNote).join('\n');
   const hashInput = active
