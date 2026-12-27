@@ -54,7 +54,7 @@
         "apps/docs/README.md",
         "scripts/check-doc-freshness.ts"
       ],
-      "fingerprint": "1c08853f65e13dee51152e758651924dab6617a0e821872a0fd2d6b56df6373b"
+      "fingerprint": "4ed4f5fe404e212f87e4ca3ddd929cf0d3b15f4bd09e6c36e7eebbadd54e1330"
     },
     {
       "id": "install",
@@ -415,7 +415,7 @@
         "packages/contracts/src/trigger-scripts.ts",
         "packages/contracts/src/ui-visibility.ts"
       ],
-      "fingerprint": "67a2aa670aef3d9b850a98866f0e86165326b9f1daa0b120394989b85827b709"
+      "fingerprint": "47affd0cff863cbfa428e87666cc6ec03eb8ed25a9bd1686e07f115ef8ffe942"
     },
     {
       "id": "automation",
@@ -624,7 +624,7 @@
         "scripts/gates/gate-catalog.ts",
         "apps/docs/assets/**"
       ],
-      "fingerprint": "f599bc9f94d835bf5a0d28aaf7f505ba1349a4d68c5d2f8e7a15d0460f08984e"
+      "fingerprint": "b7ed994618458a500ae09210143a682d8b174f97d5ceb1bbb7a8bf03331775d9"
     },
     {
       "id": "meta-markdown-showcase",

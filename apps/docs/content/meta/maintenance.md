@@ -84,7 +84,9 @@ What `docs:site` checks:
 1. **Ownership coverage** — every markdown page belongs to exactly one ownership group, and every
    docs glob and source glob matches at least one file (deleted code areas are reported).
 2. **Freshness** — each group's source files are hashed; if the hash differs from the recorded
-   `fingerprint`, the check fails and lists the stale groups.
+   `fingerprint`, the check fails and lists the stale groups. Hashing only includes files visible
+   to git (tracked files plus untracked files that are not ignored), so generated ignored copies
+   such as `packages/create-addon/template` do not change fingerprints between local runs and CI.
 3. **Frontmatter and structure** — every page has `title`, `description`, `order`, and at least
    one level-2 heading.
 4. **Links** — every root-relative link and `#anchor` resolves to an existing page and heading

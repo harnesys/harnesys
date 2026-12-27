@@ -1,7 +1,7 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: docs ownership/freshness/link checker in one CLI entry
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 
 const ROOT = join(import.meta.dir, '..');
 const CONTENT = join(ROOT, 'apps/docs/content');
@@ -37,10 +37,40 @@ const only =
 const ownership = JSON.parse(readFileSync(OWNERSHIP_PATH, 'utf8')) as Ownership;
 const issues: Issue[] = [];
 
+let gitVisibleFiles: Set<string> | null | undefined;
+
+/**
+ * Files tracked by git plus untracked files that are not ignored. Generated
+ * ignored copies (for example packages/create-addon/template) exist only after
+ * a local build/test run and must not change ownership fingerprints.
+ */
+function visibleRepoFiles(): Set<string> | null {
+  if (gitVisibleFiles !== undefined) {
+    return gitVisibleFiles;
+  }
+  const result = Bun.spawnSync(
+    ['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
+    { cwd: ROOT, stdout: 'pipe', stderr: 'ignore' },
+  );
+  if (result.exitCode !== 0) {
+    gitVisibleFiles = null;
+    return null;
+  }
+  gitVisibleFiles = new Set(
+    new TextDecoder()
+      .decode(result.stdout)
+      .split('\0')
+      .filter((file) => file.length > 0),
+  );
+  return gitVisibleFiles;
+}
+
 function scan(pattern: string, cwd: string): string[] {
+  const visible = visibleRepoFiles();
   const files = new Bun.Glob(pattern).scanSync({ cwd, onlyFiles: true });
   return [...files]
     .filter((file) => !file.split('/').some((segment) => IGNORED.has(segment)))
+    .filter((file) => visible === null || visible.has(relative(ROOT, join(cwd, file))))
     .sort();
 }
 
