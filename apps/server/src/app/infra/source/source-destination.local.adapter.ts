@@ -1,7 +1,7 @@
 import type { Stats } from 'node:fs';
 import { lstat, mkdir, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, posix, win32 } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
@@ -25,17 +25,26 @@ import { SourcePathRegistryPort } from '../../domain/source/source-path-registry
 
 const DIRECTORY_MODE = 0o700;
 
-function assertPathShape(path: string): void {
-  if (!path.startsWith('/')) {
+interface PathFlavor {
+  readonly sep: string;
+  basename(path: string): string;
+  isAbsolute(path: string): boolean;
+}
+
+const PLATFORM_PATH: PathFlavor = process.platform === 'win32' ? win32 : posix;
+
+export function assertSourcePathShape(path: string, pathFlavor: PathFlavor = PLATFORM_PATH): void {
+  if (!pathFlavor.isAbsolute(path)) {
     throw new SourcePathInvalidException(`source path must be absolute: ${path}`);
   }
   if (path.includes('\0')) {
     throw new SourcePathInvalidException(`source path contains a NUL byte: ${path}`);
   }
-  if (path.split('/').includes('..')) {
+  const segments = path.split(pathFlavor.sep === '\\' ? /[\\/]/ : /\//);
+  if (segments.includes('..')) {
     throw new SourcePathInvalidException(`source path contains a parent segment: ${path}`);
   }
-  if (basename(path) === '') {
+  if (pathFlavor.basename(path) === '') {
     throw new SourcePathInvalidException(`source path has an empty basename: ${path}`);
   }
 }
@@ -108,7 +117,7 @@ export class SourceDestinationLocalAdapter extends SourceDestinationPort {
   }
 
   async validate(input: ValidateSourcePathInput): Promise<string> {
-    assertPathShape(input.path);
+    assertSourcePathShape(input.path);
     const parent = dirname(input.path);
     const parentInfo = await stat(parent).catch(() => null);
     if (!parentInfo?.isDirectory()) {

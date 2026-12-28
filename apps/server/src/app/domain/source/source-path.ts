@@ -49,7 +49,7 @@ export function safeFolderName(name: string): string {
 }
 
 export function sourcePathKey(path: string): string {
-  return path.normalize('NFC').toLowerCase();
+  return path.normalize('NFC').replace(/\\/g, '/').toLowerCase();
 }
 
 export interface WorktreePathInput {

@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { shouldDetachProcessGroup } from '../process-jobs/process-job-backend.ts';
 
 export type HookKillSource = 'timeout' | 'abort' | 'close';
 
@@ -115,7 +116,7 @@ function spawn(input: ShellProcessInput): Bun.Subprocess<'pipe', 'pipe', 'pipe'>
     stdout: 'pipe' as const,
     stderr: 'pipe' as const,
     stdin: 'pipe' as const,
-    detached: true,
+    detached: shouldDetachProcessGroup(),
   };
   if (input.argv !== undefined) {
     return spawnArgv(input.argv, base);

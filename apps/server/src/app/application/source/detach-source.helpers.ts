@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { resolve, sep } from 'node:path';
+import { resolve } from 'node:path';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
 import { SourcePathProtectedException } from '../../domain/source/source.error.ts';
@@ -92,7 +92,8 @@ export function assertNotProtected(layout: HostFsLayoutPort, orgId: string, path
   ].filter((root): root is string => typeof root === 'string' && root.length > 0);
   for (const root of roots) {
     const rootKey = sourcePathKey(resolve(root));
-    if (candidate === rootKey || rootKey.startsWith(`${candidate}${sep}`)) {
+    const candidatePrefix = candidate.endsWith('/') ? candidate : `${candidate}/`;
+    if (rootKey.startsWith(candidatePrefix)) {
       throw new SourcePathProtectedException(path);
     }
   }
@@ -101,5 +102,6 @@ export function assertNotProtected(layout: HostFsLayoutPort, orgId: string, path
 export function isUnder(candidate: string, root: string): boolean {
   const candidateKey = sourcePathKey(resolve(candidate));
   const rootKey = sourcePathKey(resolve(root));
-  return candidateKey === rootKey || candidateKey.startsWith(`${rootKey}${sep}`);
+  const rootPrefix = rootKey.endsWith('/') ? rootKey : `${rootKey}/`;
+  return candidateKey === rootKey || candidateKey.startsWith(rootPrefix);
 }

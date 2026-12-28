@@ -3,6 +3,7 @@ import {
   commandShell,
   killProcessGroup,
   shellCommandArgs,
+  shouldDetachProcessGroup,
 } from '../../application/process-jobs/process-job-backend.ts';
 export async function runOnHost(
   command: string,
@@ -22,7 +23,7 @@ export async function runOnHost(
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: 'ignore',
-    detached: true,
+    detached: shouldDetachProcessGroup(),
   });
   let timedOut = false;
   const stop = (): void => {

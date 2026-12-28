@@ -1,7 +1,7 @@
 import { readdir, stat, unlink } from 'node:fs/promises';
 import type { ProcessJobRecord } from '../../domain/process-job.ts';
 import type { ProcessSpawnBackend } from './process-job-backend.ts';
-import { pumpStream } from './process-job-backend.ts';
+import { pumpStream, shouldDetachProcessGroup } from './process-job-backend.ts';
 import {
   execArgs,
   masterArgs,
@@ -85,7 +85,7 @@ function spawnSsh(args: string[], cwd?: string): Bun.Subprocess<'pipe', 'pipe', 
       stdout: 'pipe',
       stderr: 'pipe',
       stdin: 'pipe',
-      detached: true,
+      detached: shouldDetachProcessGroup(),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -139,9 +139,11 @@ export function createSshProcessBackend(
         ...(env === undefined ? {} : { env }),
       });
       const proc = spawnSsh(args, input.record.cwd);
-      pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout'));
-      pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr'));
-      void proc.exited.then((code) => {
+      void Promise.all([
+        pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout')),
+        pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr')),
+        proc.exited,
+      ]).then(([, , code]) => {
         if (code === 255) {
           input.onData(`[harnesys] ssh exec failed (ssh exit 255)\n`, 'stderr');
         }

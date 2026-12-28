@@ -3,7 +3,7 @@ import type { ProcessJobTarget } from '../../domain/process-job.ts';
 import { shell } from '../../packs/shell/shell.ts';
 import { dockerProcessArgs } from './docker-process-backend.ts';
 import type { ProcessSpawnBackend } from './process-job-backend.ts';
-import { commandShell } from './process-job-backend.ts';
+import { commandShell, shouldDetachProcessGroup } from './process-job-backend.ts';
 import { createProcessJobRegistry } from './process-job-registry.ts';
 
 test('dockerProcessArgs builds exec argv with user and pidfile shim', () => {
@@ -130,6 +130,12 @@ test('shell pack rejects open_in_terminal in container mode', async () => {
   expect(result.error).toBe(
     'container mode does not support open_in_terminal (host profile required)',
   );
+});
+
+test('process groups are not detached on Windows', () => {
+  expect(shouldDetachProcessGroup('win32')).toBe(false);
+  expect(shouldDetachProcessGroup('darwin')).toBe(true);
+  expect(shouldDetachProcessGroup('linux')).toBe(true);
 });
 
 test('commandShell uses SHELL from the run environment before bash on PATH', () => {

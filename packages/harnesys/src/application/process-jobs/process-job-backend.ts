@@ -115,6 +115,9 @@ function shellPtyArgs(shell: string, command: string): string[] {
   }
   return interactive ? [shell, '-l'] : [shell, '-l', '-c', command];
 }
+export function shouldDetachProcessGroup(platform: NodeJS.Platform = process.platform): boolean {
+  return platform !== 'win32';
+}
 export function killProcessGroup(pid: number): void {
   if (process.platform === 'win32') {
     try {
@@ -140,13 +143,13 @@ export function killProcessGroup(pid: number): void {
 export function pumpStream(
   stream: ReadableStream<Uint8Array> | null | undefined,
   onChunk: (text: string) => void,
-): void {
+): Promise<void> {
   if (!stream) {
-    return;
+    return Promise.resolve();
   }
   const reader = stream.getReader();
   const decoder = new TextDecoder();
-  void (async () => {
+  return (async () => {
     try {
       for (;;) {
         const { done, value } = await reader.read();
@@ -185,6 +188,7 @@ function spawnHostPty(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
       COLORTERM: 'truecolor',
       ...input.env,
     },
+    detached: shouldDetachProcessGroup(),
     terminal: {
       cols: input.cols ?? 80,
       rows: input.rows ?? 24,
@@ -209,11 +213,13 @@ function spawnHostPipes(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
     stdout: 'pipe',
     stderr: 'pipe',
     stdin: 'pipe',
-    detached: true,
+    detached: shouldDetachProcessGroup(),
   });
-  pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout'));
-  pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr'));
-  void proc.exited.then((code) => {
+  void Promise.all([
+    pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout')),
+    pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr')),
+    proc.exited,
+  ]).then(([, , code]) => {
     input.onExit(typeof code === 'number' ? code : null);
   });
   return proc;

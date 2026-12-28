@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises';
+import { isAbsolute, sep, win32 } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import type { RepositoryWorktree } from '../../domain/source/repository-worktree.ts';
@@ -118,10 +119,10 @@ export class SourcePathResolver {
 
   private async normalize(absolutePath: string): Promise<{ path: string; key: string }> {
     const trimmed = absolutePath.trim();
-    if (!trimmed.startsWith('/')) {
+    if (!isAbsolute(trimmed) && !win32.isAbsolute(trimmed)) {
       throw new SourcePathInvalidException(`path must be absolute: ${absolutePath}`);
     }
-    const withoutTrailing = trimmed.length > 1 ? trimmed.replace(/\/+$/, '') : '/';
+    const withoutTrailing = stripTrailingSeparators(trimmed);
     let resolved = withoutTrailing.normalize('NFC');
     try {
       resolved = (await realpath(resolved)).normalize('NFC');
@@ -280,12 +281,30 @@ function pathMatches(key: string, localPath: string | null, layoutVersion: numbe
   );
 }
 
+function stripTrailingSeparators(value: string): string {
+  if (value === '/') {
+    return value;
+  }
+  const pattern =
+    sep === '\\' || /^[A-Za-z]:/.test(value) || value.startsWith('\\\\') ? /[\\/]+$/ : /\/+$/;
+  const stripped = value.replace(pattern, '');
+  if (stripped.length === 0) {
+    return value[0] ?? value;
+  }
+  if (/^[A-Za-z]:$/.test(stripped)) {
+    return `${stripped}${sep}`;
+  }
+  return stripped;
+}
+
 function relativeSubpath(path: string, key: string, candidate: SourcePathCandidate): string | null {
   if (key === candidate.pathKey) {
     return null;
   }
-  if (path.startsWith(`${candidate.path}/`)) {
-    return path.slice(candidate.path.length + 1);
+  for (const separator of ['/', '\\']) {
+    if (path.startsWith(`${candidate.path}${separator}`)) {
+      return path.slice(candidate.path.length + 1).replace(/\\/g, '/');
+    }
   }
   return key.slice(candidate.pathKey.length + 1);
 }

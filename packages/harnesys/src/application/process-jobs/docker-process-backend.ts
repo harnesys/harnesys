@@ -1,4 +1,8 @@
-import { type ProcessSpawnBackend, pumpStream } from './process-job-backend.ts';
+import {
+  type ProcessSpawnBackend,
+  pumpStream,
+  shouldDetachProcessGroup,
+} from './process-job-backend.ts';
 export interface DockerProcessArgsInput {
   containerId: string;
   cwd: string;
@@ -59,12 +63,14 @@ export const dockerProcessBackend: ProcessSpawnBackend = {
         stdout: 'pipe',
         stderr: 'pipe',
         stdin: 'pipe',
-        detached: true,
+        detached: shouldDetachProcessGroup(),
       },
     );
-    pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout'));
-    pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr'));
-    void proc.exited.then((code) => {
+    void Promise.all([
+      pumpStream(proc.stdout, (chunk) => input.onData(chunk, 'stdout')),
+      pumpStream(proc.stderr, (chunk) => input.onData(chunk, 'stderr')),
+      proc.exited,
+    ]).then(([, , code]) => {
       if (code !== null && DOCKER_EXEC_FAILURE_CODES.has(code)) {
         input.onData(`[harnesys] container exec failed (docker exit ${code})\n`, 'stderr');
       }
@@ -86,7 +92,7 @@ export const dockerProcessBackend: ProcessSpawnBackend = {
         '-c',
         `kill -KILL -"$(cat ${pid})" 2>/dev/null || kill -KILL "$(cat ${pid})" 2>/dev/null`,
       ],
-      { detached: true },
+      { detached: shouldDetachProcessGroup() },
     ).exited;
   },
 };
