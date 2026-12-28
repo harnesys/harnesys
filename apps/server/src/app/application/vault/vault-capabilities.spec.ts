@@ -10,7 +10,13 @@ import { PutVaultEntryUseCase } from './put-vault-entry.use-case.ts';
 const ORG_ID = '11111111-1111-4111-8111-111111111111';
 
 function principal(role: keyof typeof ROLE_PRESETS): Principal {
-  return { kind: 'user', userId: 'u-1', orgId: ORG_ID, capabilities: [...ROLE_PRESETS[role]] };
+  return {
+    kind: 'user',
+    userId: 'u-1',
+    orgId: ORG_ID,
+    capabilities: [...ROLE_PRESETS[role]],
+    isHostAdmin: false,
+  };
 }
 
 class MemorySecrets extends SecretStorePort {

@@ -133,7 +133,10 @@ export const webCapability = definePack<WebPackPorts, WebPackSpec>({
   },
   create: (ctx) => {
     const searchSpec = resolveWebSearchSpec(ctx.spec, ctx.ports?.orgSearchDefaults?.());
-    const tools = [webSearchTool(searchSpec), fetchTool()];
+    const tools = [
+      webSearchTool(searchSpec),
+      fetchTool({ allowPrivateNetwork: ctx.spec.allowPrivateNetwork === true }),
+    ];
     const hostEngines = ctx.ports?.engines?.() ?? [];
     const resolution = resolveBrowserEngine({
       override: ctx.spec.engine,

@@ -2,7 +2,12 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { Injectable } from '@harnesys/brix';
 import { transcribe } from 'ai';
 import type { ModelBinding } from 'harnesys';
-import { driverMechanism, resolveApiBaseUrl } from 'harnesys';
+import {
+  composeTimeoutSignal,
+  driverMechanism,
+  getExternalTimeouts,
+  resolveApiBaseUrl,
+} from 'harnesys';
 import { UnsupportedCapabilityException } from '../../domain/model-execution/model-execution.error.ts';
 import type {
   TranscriptionInput,
@@ -30,9 +35,14 @@ export class SdkTranscriptionAdapter extends TranscriptionPort {
     if (input.prompt) {
       options.prompt = input.prompt;
     }
+    const abortSignal = composeTimeoutSignal(
+      input.signal,
+      input.timeoutMs ?? getExternalTimeouts().mediaMs,
+    );
     const result = await transcribe({
       model: openai.transcription(binding.model.name),
       audio: input.audioBase64,
+      abortSignal,
       ...(Object.keys(options).length > 0 ? { providerOptions: { openai: options } } : {}),
     });
     return {

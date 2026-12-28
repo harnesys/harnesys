@@ -54,5 +54,7 @@ ENV HARNESYS_WEB_STATIC=/srv/dist \
     HARNESYS_UPSTREAM=http://host:47474 \
     HARNESYS_WEB_PORT=8080
 
+USER bun
+
 EXPOSE 8080
 CMD ["bun", "apps/webui/server/index.ts"]

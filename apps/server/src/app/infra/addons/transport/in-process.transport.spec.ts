@@ -78,7 +78,8 @@ function makeHostSide(): {
   return {
     received,
     send(line: string): void {
-      void startAddon.then(() => pair.hostSide.stdin.write(line));
+      const framed = line.endsWith('\n') ? line : `${line}\n`;
+      void startAddon.then(() => pair.hostSide.stdin.write(framed));
     },
     closeStdin(): void {
       pair.hostSide.stdin.end?.();

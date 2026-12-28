@@ -15,6 +15,8 @@ import type {
   GitStatusResponse,
   GitSummaryMeta,
 } from '../../../../../domain/source/git-vcs.types.ts';
+import { GitOperationException } from '../../../../../domain/source/source.error.ts';
+import { assertSafeGitRemoteUrl } from '../git-run.ts';
 import { getAheadBehind } from './git-ahead-behind.ts';
 import {
   checkoutBranch,
@@ -206,9 +208,13 @@ export class GitCliAdapter extends GitVcsPort {
 
   async setRemote(cwd: string, name: string, url: string): Promise<void> {
     const safeCwd = await this.resolveCwd(cwd);
-    const added = await execGit(safeCwd, ['remote', 'add', name, url]);
+    if (!name || name.startsWith('-') || !/^[a-zA-Z0-9._-]+$/.test(name)) {
+      throw new GitOperationException(`invalid remote name: ${name}`);
+    }
+    assertSafeGitRemoteUrl(url);
+    const added = await execGit(safeCwd, ['remote', 'add', '--', name, url]);
     if (added.code !== 0) {
-      const updated = await execGit(safeCwd, ['remote', 'set-url', name, url]);
+      const updated = await execGit(safeCwd, ['remote', 'set-url', '--', name, url]);
       if (updated.code !== 0) {
         throw new Error((updated.stderr + updated.stdout).trim() || 'git remote set-url failed');
       }

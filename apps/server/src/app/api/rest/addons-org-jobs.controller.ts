@@ -6,7 +6,10 @@ import { RunJobUseCase } from '../../application/addons/jobs/run-job.use-case.ts
 import { AddonJobScheduler } from '../../application/addons/jobs/schedule-jobs.service.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
 import { ContributionRegistryPort } from '../../domain/addons/ports/contribution-registry.port.ts';
-import { JobStateRepositoryPort } from '../../domain/addons/ports/job-state-repository.port.ts';
+import {
+  JobStateRepositoryPort,
+  type JobStateRow,
+} from '../../domain/addons/ports/job-state-repository.port.ts';
 import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { AddonOrgAdminGuard } from '../guards/addon-org-admin.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
@@ -36,22 +39,7 @@ export class AddonsOrgJobsController {
       if (!descriptor) {
         return [];
       }
-      return [
-        {
-          addonId: row.addonId,
-          jobId: row.jobId,
-          title:
-            typeof descriptor.title === 'string'
-              ? descriptor.title
-              : (descriptor.title.en ?? row.jobId),
-          schedule: descriptor.schedule as AddonJobScheduleView,
-          ...(descriptor.timezone === undefined ? {} : { timezone: descriptor.timezone }),
-          enabled: row.enabled,
-          nextRunAt: row.nextRunAt,
-          lastRunAt: row.lastRunAt,
-          lastStatus: row.lastStatus,
-        } satisfies AddonJobView,
-      ];
+      return [this.toJobView(row, descriptor)];
     });
     return { items };
   }
@@ -63,9 +51,18 @@ export class AddonsOrgJobsController {
     @Param('addonId') addonId: string,
     @Param('jobId') jobId: string,
     @Body(PatchBodySchema) body: z.infer<typeof PatchBodySchema>,
-  ): Promise<void> {
+  ): Promise<AddonJobView> {
     await this.assertRow(orgId, addonId);
+    const descriptor = this.descriptorsOf(orgId, addonId).get(jobId);
+    if (!descriptor) {
+      throw new AddonException('not_found', 404, `Job is not declared by the addon: ${jobId}`);
+    }
     await this.scheduler.patch(orgId, addonId, jobId, body.enabled);
+    const row = await this.jobs.find(orgId, addonId, jobId);
+    if (!row) {
+      throw new AddonException('not_found', 404, `Job state was not found: ${jobId}`);
+    }
+    return this.toJobView(row, descriptor);
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -77,6 +74,26 @@ export class AddonsOrgJobsController {
   ): Promise<{ status: string | null }> {
     await this.assertRow(orgId, addonId);
     return await this.runJob.execute({ orgId, addonId, jobId });
+  }
+
+  private toJobView(
+    row: JobStateRow,
+    descriptor: z.infer<typeof JobDescriptorSchema>,
+  ): AddonJobView {
+    return {
+      addonId: row.addonId,
+      jobId: row.jobId,
+      title:
+        typeof descriptor.title === 'string'
+          ? descriptor.title
+          : (descriptor.title.en ?? row.jobId),
+      schedule: descriptor.schedule as AddonJobScheduleView,
+      ...(descriptor.timezone === undefined ? {} : { timezone: descriptor.timezone }),
+      enabled: row.enabled,
+      nextRunAt: row.nextRunAt,
+      lastRunAt: row.lastRunAt,
+      lastStatus: row.lastStatus,
+    };
   }
 
   private descriptorsOf(

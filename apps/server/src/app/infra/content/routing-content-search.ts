@@ -9,6 +9,7 @@ import { proxyWorkerJson } from './worker-content-proxy.ts';
 
 export interface ProxySearchInput {
   proxy: FleetContentProxyPort;
+  orgId: string;
   hostId: string;
   sourceId: string;
   query: string;
@@ -19,6 +20,7 @@ export interface ProxySearchInput {
 
 export interface ProxyReplaceInput {
   proxy: FleetContentProxyPort;
+  orgId: string;
   hostId: string;
   sourceId: string;
   request: ContentReplaceRequest;
@@ -27,8 +29,8 @@ export interface ProxyReplaceInput {
 }
 
 export function proxySearch(input: ProxySearchInput): Promise<ContentSearchSourceResult> {
-  const { proxy, hostId, sourceId, query, options, paths, worktreeId } = input;
-  return proxyWorkerJson<ContentSearchSourceResult>(proxy, hostId, {
+  const { proxy, orgId, hostId, sourceId, query, options, paths, worktreeId } = input;
+  return proxyWorkerJson<ContentSearchSourceResult>(proxy, orgId, hostId, {
     op: 'search',
     sourceId,
     relPath: options.dir ?? '',
@@ -44,9 +46,9 @@ export function proxySearch(input: ProxySearchInput): Promise<ContentSearchSourc
 }
 
 export function proxyReplace(input: ProxyReplaceInput): Promise<ContentReplaceSourceResult> {
-  const { proxy, hostId, sourceId, request, paths, worktreeId } = input;
+  const { proxy, orgId, hostId, sourceId, request, paths, worktreeId } = input;
   const options = request.options;
-  return proxyWorkerJson<ContentReplaceSourceResult>(proxy, hostId, {
+  return proxyWorkerJson<ContentReplaceSourceResult>(proxy, orgId, hostId, {
     op: 'replace',
     sourceId,
     relPath: options.dir ?? '',

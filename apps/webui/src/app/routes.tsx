@@ -12,6 +12,7 @@ import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { OverlayProvider } from '@/shared/services/overlay';
 import { OrgShortcuts } from '@/shared/services/shortcuts';
+import { RouteErrorFallback } from '@/shared/ui/error-boundary';
 import { Spinner } from '@/shared/ui/spinner';
 import { AssistantChat } from '@/widgets/assistant-chat';
 
@@ -139,6 +140,7 @@ function OrgLayout() {
 export const routes: RouteObject[] = [
   {
     element: <AppFrame />,
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         path: '/',

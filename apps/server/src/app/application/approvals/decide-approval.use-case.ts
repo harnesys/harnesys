@@ -292,7 +292,7 @@ export class DecideApprovalUseCase {
       ...(note === undefined ? {} : { note }),
     };
     await this.commands.enqueue(orgId, nodeId, command);
-    await this.hub.routeCommand(nodeId, command);
+    await this.hub.routeCommand(orgId, nodeId, command);
   }
 
   private async resumeLocal(

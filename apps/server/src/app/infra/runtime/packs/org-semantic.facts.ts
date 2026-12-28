@@ -71,10 +71,14 @@ export async function findKeyedRow(
     .where('agent_name', '=', scopeId.agentName)
     .where('scope', '=', scope)
     .where('key', '=', key);
-  const row = await (scope === 'session'
-    ? query.where('thread_id', '=', threadId ?? null)
-    : query
-  ).executeTakeFirst();
+  let scoped = query;
+  if (scope === 'session') {
+    scoped =
+      threadId === undefined
+        ? query.where('thread_id', 'is', null)
+        : query.where('thread_id', '=', threadId);
+  }
+  const row = await scoped.executeTakeFirst();
   return row ?? null;
 }
 

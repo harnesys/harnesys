@@ -135,11 +135,7 @@ export class SendThreadRunUseCase {
       throw new ThreadNotFoundException(request.threadId);
     }
     await authorizeThreadSend(this.access, request, thread);
-    if (!(await this.runGate.canStartRun(request.orgId, thread.id))) {
-      throw new ThreadValidationException(
-        `thread ${thread.id} belongs to a closed issue; reopen the issue before starting a run`,
-      );
-    }
+    await this.assertThreadRunnable(request.orgId, thread);
     const roster = await loadThreadRoster(
       { members: this.threadMembers, actors: this.actors },
       request.orgId,
@@ -179,20 +175,13 @@ export class SendThreadRunUseCase {
       timezone: settings.timezone,
       orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
     });
-    const explicit = await workspaceIntentOf(
+    const intent = await workspaceIntentOf(
       { workspace: this.workspace },
       request.orgId,
       thread,
       request.body,
     );
-    const runEnvironmentDeps = this.runEnvironmentDeps(request.orgId);
-    const { decision, environment } = await this.prepareDispatch({
-      request,
-      thread,
-      agent,
-      intent: explicit,
-      runEnvironmentDeps,
-    });
+    const { decision, environment } = await this.prepareDispatch(request, thread, agent, intent);
     const resolvedAttachments = await resolveAttachmentsOf(
       this.attachments,
       request.orgId,
@@ -280,6 +269,19 @@ export class SendThreadRunUseCase {
     }
   }
 
+  private async assertThreadRunnable(orgId: string, thread: ThreadRecord): Promise<void> {
+    if ((thread.archivedAt ?? null) !== null) {
+      throw new ThreadValidationException(
+        `thread ${thread.id} is archived; restore the thread before starting a run`,
+      );
+    }
+    if (!(await this.runGate.canStartRun(orgId, thread.id))) {
+      throw new ThreadValidationException(
+        `thread ${thread.id} belongs to a closed or archived issue; reopen or restore the issue before starting a run`,
+      );
+    }
+  }
+
   private markSenderRead(request: SendThreadRunRequest): Promise<void> {
     return markThreadSenderRead({
       orgId: request.orgId,
@@ -290,9 +292,14 @@ export class SendThreadRunUseCase {
     });
   }
 
-  private runEnvironmentDeps(orgId: string): ResolveRunEnvironmentDeps {
-    return {
-      orgId,
+  private async prepareDispatch(
+    request: SendThreadRunRequest,
+    thread: ThreadRecord,
+    agent: AgentRecord,
+    intent: WorkspaceIntent,
+  ): Promise<{ decision: PlacementResult; environment: RunEnvironment }> {
+    const runEnvironmentDeps: ResolveRunEnvironmentDeps = {
+      orgId: request.orgId,
       threads: this.threads,
       agents: this.agents,
       sources: this.sources,
@@ -300,32 +307,19 @@ export class SendThreadRunUseCase {
       layout: this._layout,
       localHostId: this.machineConfig.get().id,
     };
-  }
-
-  private async prepareDispatch(input: {
-    request: SendThreadRunRequest;
-    thread: ThreadRecord;
-    agent: AgentRecord;
-    intent: WorkspaceIntent;
-    runEnvironmentDeps: ResolveRunEnvironmentDeps;
-  }): Promise<{ decision: PlacementResult; environment: RunEnvironment }> {
-    const { request, thread, agent, intent, runEnvironmentDeps } = input;
-    const explicit = intent.workspaceRef;
-    const issue = request.trigger?.kind === 'issue' || thread.kind === 'issue';
     const explicitBranch = intent.branch ?? request.branch;
     const environmentInput = {
       threadId: thread.id,
       agentId: agent.id,
-      ...(explicit !== undefined ? { explicit } : {}),
+      ...(intent.workspaceRef !== undefined ? { explicit: intent.workspaceRef } : {}),
       ...(explicitBranch !== undefined ? { branch: explicitBranch } : {}),
-      issue,
+      issue: request.trigger?.kind === 'issue' || thread.kind === 'issue',
       primaryAllows: request.workspacePrimaryAllows,
     };
     const preContainer = await resolveRunEnvironment(runEnvironmentDeps, environmentInput);
-    const runId = request.runId ?? randomUUID();
-    const placementInput = {
+    const decision = await resolveRunPlacement({
       orgId: request.orgId,
-      runId,
+      runId: request.runId ?? randomUUID(),
       threadProfileId: thread.runProfileId,
       agentProfileId: agent.executionProfileId,
       issueRuleProfileId: request.issueRuleProfileId,
@@ -336,15 +330,16 @@ export class SendThreadRunUseCase {
       worktrees: this.worktrees,
       materializations: this.materializations,
       sources: this.sources,
-    };
-    const decision = await resolveRunPlacement(placementInput);
+    });
     const resolved = await resolveRunEnvironment(runEnvironmentDeps, environmentInput);
     if (decision.request.isolation?.mode === 'container' && resolved.anchor === null) {
       throw new ThreadValidationException('container isolation requires a workspace anchor');
     }
-    const environment = decision.request.isolation
-      ? { ...resolved, isolation: decision.request.isolation }
-      : resolved;
-    return { decision, environment };
+    return {
+      decision,
+      environment: decision.request.isolation
+        ? { ...resolved, isolation: decision.request.isolation }
+        : resolved,
+    };
   }
 }

@@ -1,20 +1,23 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import { resetAllClientStores } from '@/features/desk/model/org-reset';
 import { OnboardingShell } from '@/features/onboarding';
 import { OnboardingField } from '@/features/onboarding/ui/onboarding-field';
+import { useOrgStore } from '@/features/switch-org/org-context';
 import { ApiError } from '@/shared/api/client';
+import { previewMemberInvite } from '@/shared/api/members';
 import {
-  type AcceptedMemberInvite,
-  acceptMemberInvite,
-  previewMemberInvite,
-} from '@/shared/api/members';
-import { sessionLogin } from '@/shared/api/session';
+  type AcceptedInviteSession,
+  SessionFailure,
+  sessionAcceptInvite,
+} from '@/shared/api/session';
 import { studioPath } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/button';
 import { Spinner } from '@/shared/ui/spinner';
 
 function describeFailure(err: unknown): string {
-  if (err instanceof ApiError) {
+  if (err instanceof ApiError || err instanceof SessionFailure) {
     if (err.status === 410) {
       return 'This invite link is invalid, expired, or already used. Ask the organization admin for a new invite link.';
     }
@@ -28,6 +31,8 @@ function describeFailure(err: unknown): string {
 
 export function AcceptInvitePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { reset: resetOrg } = useOrgStore();
   const [searchParams] = useSearchParams();
   const initialCode = (searchParams.get('code') ?? '').trim();
   const [code, setCode] = useState(initialCode);
@@ -72,12 +77,15 @@ export function AcceptInvitePage() {
     setBusy(true);
     setError(null);
     try {
-      const accepted: AcceptedMemberInvite = await acceptMemberInvite({
+      const accepted: AcceptedInviteSession = await sessionAcceptInvite({
         code: code.trim(),
         login: login.trim(),
         password,
       });
-      await sessionLogin(login.trim(), password);
+      // Reset cached org list and client stores so OrgBootstrap fetches the
+      // updated memberships including `accepted.orgId` instead of bouncing back.
+      resetOrg();
+      resetAllClientStores(queryClient);
       void navigate(studioPath.desk(accepted.orgId), { replace: true });
     } catch (err) {
       setError(describeFailure(err));

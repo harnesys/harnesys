@@ -125,6 +125,7 @@ function capDispatchInput(parts: {
   events: RecordingEvents;
   journal: MemoryIssueExecutionJournal;
   explicit?: boolean;
+  capGraceRuns?: number;
 }): Parameters<typeof dispatchIssueExecution>[0] {
   return {
     orgId: ORG,
@@ -135,6 +136,7 @@ function capDispatchInput(parts: {
     reason: 'rule',
     matchedLabelId: null,
     ...(parts.explicit === true ? { explicit: true } : {}),
+    ...(parts.capGraceRuns === undefined ? {} : { capGraceRuns: parts.capGraceRuns }),
     journal: parts.journal,
     executions: parts.executions,
     fire: parts.fire,
@@ -191,5 +193,26 @@ describe('dispatchIssueExecution run cap', () => {
     expect(result).toEqual({ kind: 'dispatched', runId: 'run-1', outcome: 'fired' });
     expect(parts.fire.requests).toHaveLength(1);
     expect(parts.issues.rows.get('issue-1')?.blockedReason).toBeNull();
+  });
+
+  test('capGraceRuns allows one extra dispatch at cap and blocks the next automatic attempt', async () => {
+    const atCap = capFixture();
+    const first = await dispatchIssueExecution(capDispatchInput({ ...atCap, capGraceRuns: 1 }));
+    expect(first).toEqual({ kind: 'dispatched', runId: 'run-1', outcome: 'fired' });
+
+    const pastGrace = capFixture();
+    pastGrace.journal = new MemoryIssueExecutionJournal([
+      executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
+      executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
+      executionRow({ id: 'exec-3', outcome: 'completed', settledAt: NOW, runId: 'run-3' }),
+    ]);
+    const second = await dispatchIssueExecution(
+      capDispatchInput({ ...pastGrace, capGraceRuns: 1 }),
+    );
+    expect(second).toEqual({
+      kind: 'cap-blocked',
+      notification: 'run cap reached: 3 runs in in_progress',
+    });
+    expect(pastGrace.fire.requests).toHaveLength(0);
   });
 });

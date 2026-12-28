@@ -117,6 +117,23 @@ export class NotificationPreferenceStore extends NotificationPreferenceStorePort
       'notification preference upsert',
     );
   }
+
+  override async deleteByActor(orgId: string, actorId: string): Promise<number> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const deleted = await writeExecutorFor(orgId)
+          .deleteFrom('notification_preferences')
+          .where('org_id', '=', orgId)
+          .where('actor_id', '=', actorId)
+          .returning('channel')
+          .execute();
+        return deleted.length;
+      },
+      'notification preference delete by actor',
+    );
+  }
 }
 
 function toRecord(row: PreferenceRow): NotificationPreferenceRecord {

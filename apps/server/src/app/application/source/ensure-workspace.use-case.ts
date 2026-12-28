@@ -47,18 +47,19 @@ export class EnsureWorkspaceUseCase {
   }
 
   private async ensure(orgId: string, hostId: string, operationId: string): Promise<boolean> {
+    const existing = await this.sources.findDefaultSource(orgId);
+    if (existing) {
+      await this.healExisting(orgId, hostId, existing.id, operationId);
+      return true;
+    }
+    const localPath = this.layout.ensureOrgWorkspaceSource(orgId);
+    chmodSync(localPath, 0o700);
+    const now = new Date().toISOString();
+    const id = randomUUID();
+    const pathKey = sourcePathKey(localPath);
+    await this.pathOwners.claim(pathKey, orgId, id, hostId);
     try {
-      return await this.transactions.runInTransaction(orgId, async () => {
-        const existing = await this.sources.findDefaultSource(orgId);
-        if (existing) {
-          await this.healExisting(orgId, hostId, existing.id, operationId);
-          return true;
-        }
-        const localPath = this.layout.ensureOrgWorkspaceSource(orgId);
-        chmodSync(localPath, 0o700);
-        const now = new Date().toISOString();
-        const id = randomUUID();
-        const pathKey = sourcePathKey(localPath);
+      await this.transactions.runInTransaction(orgId, async () => {
         await this.sources.insert({
           id,
           orgId,
@@ -97,18 +98,18 @@ export class EnsureWorkspaceUseCase {
           lastConflictPaths: [],
           refreshRequired: false,
         });
-        await this.pathOwners.claim(pathKey, orgId, id, hostId);
-        return true;
       });
-    } catch (error) {
-      if (!(error instanceof SourceAlreadyExistsException)) {
-        throw error;
-      }
-      const existing = await this.sources.findDefaultSource(orgId);
-      if (!existing) {
-        throw error;
-      }
       return true;
+    } catch (error) {
+      if (error instanceof SourceAlreadyExistsException) {
+        const winner = await this.sources.findDefaultSource(orgId);
+        if (winner) {
+          await this.pathOwners.claim(pathKey, orgId, winner.id, hostId);
+          return true;
+        }
+      }
+      await this.pathOwners.release(pathKey, hostId).catch(() => undefined);
+      throw error;
     }
   }
 
@@ -118,22 +119,37 @@ export class EnsureWorkspaceUseCase {
     sourceId: string,
     operationId: string,
   ): Promise<void> {
-    const materialization = await this.materializations.find(orgId, sourceId, hostId);
-    const projection = await this.materializations.findProjection(orgId, sourceId, hostId);
-    if (skipHeal(materialization, projection)) {
-      return;
-    }
-    const workspacePath = this.layout.orgWorkspaceSourcePath(orgId);
-    if (materialization !== null && materialization.localPath !== workspacePath) {
-      return;
-    }
-    const localPath = materialization?.localPath ?? projection?.localPath ?? workspacePath;
-    mkdirSync(localPath, { recursive: true, mode: 0o700 });
-    chmodSync(localPath, 0o700);
-    const now = new Date().toISOString();
-    const pathKey = sourcePathKey(localPath);
-    if (materialization?.state !== 'ready') {
-      await this.upsertReadyMaterialization({
+    const claimPathKey = await this.transactions.runInTransaction(orgId, async () => {
+      const materialization = await this.materializations.find(orgId, sourceId, hostId);
+      const projection = await this.materializations.findProjection(orgId, sourceId, hostId);
+      if (skipHeal(materialization, projection)) {
+        return null;
+      }
+      const workspacePath = this.layout.orgWorkspaceSourcePath(orgId);
+      if (materialization !== null && materialization.localPath !== workspacePath) {
+        return null;
+      }
+      const localPath = materialization?.localPath ?? projection?.localPath ?? workspacePath;
+      mkdirSync(localPath, { recursive: true, mode: 0o700 });
+      chmodSync(localPath, 0o700);
+      const now = new Date().toISOString();
+      const pathKey = sourcePathKey(localPath);
+      if (materialization?.state !== 'ready') {
+        await this.upsertReadyMaterialization({
+          orgId,
+          hostId,
+          sourceId,
+          localPath,
+          pathKey,
+          operationId,
+          materialization,
+          now,
+        });
+      }
+      if (projection?.state === 'ready' && (projection.layoutVersion ?? 1) >= 2) {
+        return pathKey;
+      }
+      await this.upsertReadyProjection({
         orgId,
         hostId,
         sourceId,
@@ -141,25 +157,14 @@ export class EnsureWorkspaceUseCase {
         pathKey,
         operationId,
         materialization,
+        projection,
         now,
       });
-    }
-    if (projection?.state === 'ready' && (projection.layoutVersion ?? 1) >= 2) {
-      await this.pathOwners.claim(pathKey, orgId, sourceId, hostId);
-      return;
-    }
-    await this.upsertReadyProjection({
-      orgId,
-      hostId,
-      sourceId,
-      localPath,
-      pathKey,
-      operationId,
-      materialization,
-      projection,
-      now,
+      return pathKey;
     });
-    await this.pathOwners.claim(pathKey, orgId, sourceId, hostId);
+    if (claimPathKey !== null) {
+      await this.pathOwners.claim(claimPathKey, orgId, sourceId, hostId);
+    }
   }
 
   private async upsertReadyMaterialization(input: {

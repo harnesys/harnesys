@@ -1,7 +1,7 @@
 import type { AddonContext, RouteHandler, RouteRequest } from '@harnesys/sdk';
 import { checkAuth } from './auth.ts';
 import type { HookConfig } from './config.ts';
-import { checkDedupe, type DedupKeys, type DedupSource, writeDedupe } from './dedupe.ts';
+import { claimDedupe, type DedupKeys, type DedupSource, finalizeDedupe } from './dedupe.ts';
 import {
   findByToken,
   markFailed,
@@ -97,6 +97,38 @@ function firedResponse(
   }
 }
 
+interface FireTriggerInput {
+  webhook: WebhookRecord;
+  source: DedupSource;
+  origin: 'hook' | 'test';
+  text: string;
+  keys: DedupKeys;
+}
+
+async function fireTriggerOrFail(
+  ctx: AddonContext,
+  input: FireTriggerInput,
+): Promise<Awaited<ReturnType<typeof ctx.triggers.fire>>> {
+  try {
+    return await ctx.triggers.fire({
+      instanceId: input.webhook.instanceId,
+      runKey: crypto.randomUUID(),
+      title: input.webhook.name,
+      text: input.text,
+      fields: [
+        { label: 'Method', value: input.source.method },
+        { label: 'Source', value: input.origin === 'hook' ? 'Webhook' : 'Test call' },
+      ],
+      ...(input.source.body === undefined ? {} : { payload: input.source.body }),
+    });
+  } catch (error) {
+    if (input.origin === 'hook') {
+      await finalizeDedupe(ctx, input.keys, 'failed').catch(() => undefined);
+    }
+    throw error;
+  }
+}
+
 export async function executeDelivery(
   ctx: AddonContext,
   webhook: WebhookRecord,
@@ -116,7 +148,7 @@ export async function executeDelivery(
 
   let keys: DedupKeys = { idemKey: '', hashKey: '', thrKey: '' };
   if (origin === 'hook') {
-    const dedupe = await checkDedupe(ctx, config, webhook.instanceId, source);
+    const dedupe = await claimDedupe(ctx, config, webhook.instanceId, source);
     keys = dedupe.keys;
     if (dedupe.rejection?.kind === 'replay') {
       return deliver(ctx, webhook, source, {
@@ -138,17 +170,7 @@ export async function executeDelivery(
 
   const text = extractText(config, source) || config.detail;
   const fireStartedAt = Date.now();
-  const result = await ctx.triggers.fire({
-    instanceId: webhook.instanceId,
-    runKey: crypto.randomUUID(),
-    title: webhook.name,
-    text,
-    fields: [
-      { label: 'Method', value: source.method },
-      { label: 'Source', value: origin === 'hook' ? 'Webhook' : 'Test call' },
-    ],
-    ...(source.body === undefined ? {} : { payload: source.body }),
-  });
+  const result = await fireTriggerOrFail(ctx, { webhook, source, origin, text, keys });
   const latencyMs = Date.now() - fireStartedAt;
   const runId = typeof result.runId === 'string' ? result.runId : null;
 
@@ -159,7 +181,7 @@ export async function executeDelivery(
     await markFailed(ctx, webhook.instanceId, 'dispatch failed');
   }
   if (origin === 'hook') {
-    await writeDedupe(ctx, keys, webhook.instanceId, reply.statusText);
+    await finalizeDedupe(ctx, keys, reply.statusText);
   }
   return deliver(ctx, webhook, source, {
     origin,

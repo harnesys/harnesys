@@ -21,7 +21,10 @@ import { AddonPackageCatalogPort } from '../../domain/addons/ports/addon-package
 import { AddonConfigReadPort } from '../../domain/addons/ports/addon-read-models.port.ts';
 import { BindingRepositoryPort } from '../../domain/addons/ports/binding-repository.port.ts';
 import { InstanceSupervisorPort } from '../../domain/addons/ports/instance-supervisor.port.ts';
-import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repository.port.ts';
+import {
+  OrgAddonRepositoryPort,
+  type OrgAddonRow,
+} from '../../domain/addons/ports/org-addon-repository.port.ts';
 import { PermissionDefinitionsPort } from '../../domain/addons/ports/permission-definitions.port.ts';
 import { AddonOrgAdminGuard } from '../guards/addon-org-admin.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
@@ -82,14 +85,7 @@ export class AddonsOrgController {
     }
     const row = await this.orgAddons.find(orgId, id);
     if (row) {
-      return orgAddonDetailOf({
-        deps: { definitions: this.definitions },
-        row,
-        pkg: this.catalog.find(id, row.version),
-        latest: this.catalog.find(id),
-        bindings: await this.accountBindings.list(orgId, id),
-        configValues: await this.configReadModel.values(orgId, id),
-      });
+      return this.detailFromRow(row);
     }
     const available = this.catalog.find(id);
     if (!available) {
@@ -112,20 +108,22 @@ export class AddonsOrgController {
     @Param('orgId') orgId: string,
     @Param('id') id: string,
     @Body(EnableBodySchema) body: z.infer<typeof EnableBodySchema>,
-  ) {
-    return await this.enableAddon.execute({
+  ): Promise<OrgAddonDetail> {
+    const row = await this.enableAddon.execute({
       orgId,
       addonId: id,
       ...(body.version === undefined ? {} : { version: body.version }),
       grants: body.grants,
       actor: { kind: 'user', id: 'admin' },
     });
+    return this.detailFromRow(row);
   }
 
   @UseGuards(AddonOrgAdminGuard)
   @Post(':id/disable')
-  async disable(@Param('orgId') orgId: string, @Param('id') id: string): Promise<void> {
+  async disable(@Param('orgId') orgId: string, @Param('id') id: string): Promise<OrgAddonDetail> {
     await this.disableAddon.execute({ orgId, addonId: id, actor: { kind: 'user', id: 'admin' } });
+    return this.detail(orgId, id);
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -134,14 +132,15 @@ export class AddonsOrgController {
     @Param('orgId') orgId: string,
     @Param('id') id: string,
     @Body(AddonUpdateBodySchema) body: z.infer<typeof AddonUpdateBodySchema>,
-  ) {
-    return await this.updateAddon.execute({
+  ): Promise<OrgAddonDetail> {
+    const row = await this.updateAddon.execute({
       orgId,
       addonId: id,
       version: body.version,
       ...(body.grants === undefined ? {} : { grants: body.grants }),
       actor: { kind: 'user', id: 'admin' },
     });
+    return this.detailFromRow(row);
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -150,13 +149,14 @@ export class AddonsOrgController {
     @Param('orgId') orgId: string,
     @Param('id') id: string,
     @Body(AddonRollbackBodySchema) body: z.infer<typeof AddonRollbackBodySchema>,
-  ) {
-    return await this.rollbackAddon.execute({
+  ): Promise<OrgAddonDetail> {
+    const row = await this.rollbackAddon.execute({
       orgId,
       addonId: id,
       version: body.version,
       actor: { kind: 'user', id: 'admin' },
     });
+    return this.detailFromRow(row);
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -165,13 +165,14 @@ export class AddonsOrgController {
     @Param('orgId') orgId: string,
     @Param('id') id: string,
     @Body(GrantsBodySchema) body: z.infer<typeof GrantsBodySchema>,
-  ) {
-    return await this.saveGrants.execute({
+  ): Promise<OrgAddonDetail> {
+    const row = await this.saveGrants.execute({
       orgId,
       addonId: id,
       grants: body.grants,
       actor: { kind: 'user', id: 'admin' },
     });
+    return this.detailFromRow(row);
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -195,14 +196,15 @@ export class AddonsOrgController {
     @Param('orgId') orgId: string,
     @Param('id') id: string,
     @Body(ConfigBodySchema) body: z.infer<typeof ConfigBodySchema>,
-  ) {
-    return await this.saveConfig.execute({
+  ): Promise<OrgAddonDetail> {
+    const row = await this.saveConfig.execute({
       orgId,
       addonId: id,
       values: body.values as Record<string, FieldValue>,
       ...(body.secrets === undefined ? {} : { secrets: body.secrets }),
       actor: { kind: 'user', id: 'admin' },
     });
+    return this.detailFromRow(row);
   }
 
   @UseGuards(AddonOrgAdminGuard)
@@ -212,13 +214,25 @@ export class AddonsOrgController {
     @Param('id') id: string,
     @Param('connectionId') connectionId: string,
     @Body(BindingsBodySchema) body: z.infer<typeof BindingsBodySchema>,
-  ) {
-    return await this.saveBindings.execute({
+  ): Promise<OrgAddonDetail> {
+    const row = await this.saveBindings.execute({
       orgId,
       addonId: id,
       connectionId,
       accountIds: body.accountIds,
       actor: { kind: 'user', id: 'admin' },
+    });
+    return this.detailFromRow(row);
+  }
+
+  private async detailFromRow(row: OrgAddonRow): Promise<OrgAddonDetail> {
+    return orgAddonDetailOf({
+      deps: { definitions: this.definitions },
+      row,
+      pkg: this.catalog.find(row.addonId, row.version),
+      latest: this.catalog.find(row.addonId),
+      bindings: await this.accountBindings.list(row.orgId, row.addonId),
+      configValues: await this.configReadModel.values(row.orgId, row.addonId),
     });
   }
 

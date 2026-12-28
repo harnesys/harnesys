@@ -4,17 +4,6 @@ export { catalogQuery, catalogQueryKey, getCatalog } from './catalog';
 export { ApiError, type ApiJsonOptions, apiJson } from './client';
 export * from './content-guard';
 export {
-  type DiscoveredHost,
-  type DiscoveryHostInfo,
-  discoveryScanQuery,
-  type PairResult,
-  type PairWithRelayInput,
-  pairWithRelay,
-  type ScanResult,
-  scanLan,
-  scanRemote,
-} from './discovery';
-export {
   watchApprovalEvents,
   watchDeskEvents,
   watchFeedsChanged,
@@ -54,6 +43,9 @@ export {
   listExecutionProfiles,
   listFleetInvites,
   listFleetNodes,
+  type PairBody,
+  type PairResult,
+  pairWithRelay,
   projectNodeCached,
   rememberProjectNode,
   rememberSelfNode,
@@ -228,17 +220,24 @@ export {
   updateProviderModel,
 } from './providers';
 export {
+  type AcceptedInviteSession,
+  type AcceptInviteInput,
   authenticatedFetch,
   clearAccess,
   getAccess,
+  getLastRefreshOutcome,
+  hasStoredRefresh,
   type LoginGrant,
   notifySessionDead,
+  type RefreshOutcome,
   SessionFailure,
+  sessionAcceptInvite,
   sessionLogin,
   sessionLogout,
   sessionRefresh,
   setAccess,
   subscribeSessionDead,
+  subscribeSessionReset,
 } from './session';
 export { readSse } from './sse-read';
 export {

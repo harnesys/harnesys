@@ -18,8 +18,6 @@ All file tools live in the `files` pack, group `files`. Path parameters resolve 
 | `grep` | `fs.read` | read | allow | read |
 | `attach_file` | `fs.read` | write | allow | read |
 | `write_file` | `fs.write` | write | ask | edit |
-| `write_xlsx` | `fs.write` | write | ask | edit |
-| `write_docx` | `fs.write` | write | ask | edit |
 | `edit_file` | `fs.write` | write | ask | edit |
 | `delete_file` | `fs.write` | destructive | ask | edit (no-follow) |
 | `move_file` | `fs.write` | write | ask | edit |
@@ -54,21 +52,13 @@ Deletes files by `path`, a `paths` array, or a `pattern` glob — exactly one mo
 
 Moves or renames by `from`/`to` pair or `moves` array of `{ from, to }`, with optional `overwrite` boolean; mixing forms is rejected. Creates the target parent directory; refuses to move a path into itself; refuses an existing target unless `overwrite: true`; refuses a target of a different kind (file vs directory); refuses the run workdir root. Single returns `{ from, to, moved: 1 }`; batch returns `{ moved, failed: [{ from, to, error }] }`.
 
-## `write_xlsx`
-
-Creates an `.xlsx` workbook atomically. Input: `path`, `overwrite` boolean, `sheets` non-empty array of `{ name, rows, columnWidths?, boldHeader? }`. `rows` is a 2D array of strings/numbers/booleans/null; the first row is bold unless `boldHeader: false`; `columnWidths` sets widths in characters. Requires at least one sheet; refuses existing file with `overwrite: false`; returns `{ path, bytes, sheets, created }` (and writes via a temp file then replaces).
-
-## `write_docx`
-
-Creates a `.docx` document from ordered `blocks` (non-empty required) and `path` (+ optional `overwrite`). Block types: `heading` (`text`, `level` 1–6), `paragraph` (`text`, optional `bold`), `bullet` (`text`), `table` (`rows` 2D string array, optional `headerRow` default true, optional `columnWidths` numbers), `pageBreak`. Requires at least one block; same overwrite rules; returns `{ path, bytes, blocks, created }`.
-
 ## `file_read_image`
 
 Reads a PNG, JPEG or WebP image and attaches it to the conversation so the model sees it in the next turn. Input: `path` (required). Returns `{ ok: true, path, mediaType, kind: 'image' }`. Files over `MAX_IMAGE_BYTES` (3,670,016 bytes) or with a long side over `MAX_IMAGE_DIMENSION` (1,568 px) are downscaled to JPEG (80% quality, repeated 0.7× downscale until within caps or the shorter side would drop below 256 px; failure `Image too large even after downscale (...)`). Files outside the thread directory are copied into `read-image/` under the thread dir; inside-thread files are attached in place. Errors: unsupported extension (`Unsupported image type (png, jpeg, webp are supported): ...`), missing thread directory, missing file, blocked path. Uses read file access.
 
 ## `extract_file_text`
 
-Extracts plain text/Markdown from a document. Input: `path` (required). Supported formats are detected by MIME and extension: PDF (`.pdf`, requires a text layer; scanned PDFs error `PDF has no text layer ... OCR is required`), Word (`.docx`; legacy `.doc` is unsupported with a clear error), Excel (`.xlsx`, `.xls`; every sheet rendered as a Markdown table), CSV (`.csv`; large CSVs row-limited with a clear note). Returns `{ fileName, format, content, truncated }`; extraction is capped at 200,000 characters (`MAX_TEXT_CHARS`). Unsupported formats suggest `read_file` or `file_read_image`.
+Extracts plain text/Markdown from a document. Input: `path` (required). Supported formats are detected by MIME and extension: PDF (`.pdf`, requires a text layer; scanned PDFs error `PDF has no text layer ... OCR is required`) and CSV (`.csv`). Word (`.docx`) and Excel (`.xlsx`, `.xls`) files are handled by the optional Documents add-on (`documents_word` and `documents_excel`); legacy `.doc` is unsupported. Returns `{ fileName, format, content, truncated }`; extraction is capped at 200,000 characters (`MAX_TEXT_CHARS`). Unsupported formats suggest `read_file` or `file_read_image`.
 
 ## `list_dir`
 

@@ -19,14 +19,34 @@ export interface ModelProviderFailure {
   body?: string;
 }
 
+export interface ModelProviderErrorDetails {
+  driver: string;
+  model: string;
+  status?: number;
+}
+
 export class ModelProviderException extends DomainException {
+  readonly driver: string;
+  readonly model: string;
+  readonly upstreamStatus?: number;
+  readonly upstreamBody?: string;
+
   constructor(failure: ModelProviderFailure) {
+    const details: ModelProviderErrorDetails = {
+      driver: failure.driver,
+      model: failure.model,
+      ...(failure.status === undefined ? {} : { status: failure.status }),
+    };
     super(
       'MODEL_PROVIDER_ERROR',
       modelProviderMessage(failure),
-      failure,
+      details,
       modelProviderStatus(failure.status),
     );
+    this.driver = failure.driver;
+    this.model = failure.model;
+    this.upstreamStatus = failure.status;
+    this.upstreamBody = failure.body;
   }
 }
 

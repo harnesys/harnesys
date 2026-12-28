@@ -32,7 +32,7 @@ export async function rejectAsk(threadId: string, ask: AskRef, note?: string): P
     askId: ask.askId,
     note,
     clientEventId: randomUUID(),
-  }).catch(() => {});
+  });
 }
 
 export async function retryRun(threadId: string, runId: string): Promise<void> {

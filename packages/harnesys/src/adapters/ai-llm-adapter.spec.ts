@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { abortableSleep } from './ai-llm-adapter.ts';
+import { abortableSleep, callModel } from './ai-llm-adapter.ts';
 
 describe('abortableSleep', () => {
   test('resolves after delay without signal', async () => {
@@ -22,5 +22,32 @@ describe('abortableSleep', () => {
     const start = Date.now();
     await abortableSleep(60_000, controller.signal);
     expect(Date.now() - start).toBeLessThan(5000);
+  });
+});
+
+describe('callModel pre-aborted signal', () => {
+  test('returns immediately without starting attempt 0 when signal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort(new Error('cancelled before start'));
+    let activityCalls = 0;
+    const chunks = [];
+    for await (const chunk of callModel({
+      binding: {
+        name: 'openai',
+        driver: 'openai',
+        model: { name: 'gpt-4o-mini' },
+      } as never,
+      prompt: 'hello',
+      messages: [],
+      toolNames: [],
+      signalOrRegistry: controller.signal,
+      onModelActivity: () => {
+        activityCalls += 1;
+      },
+    })) {
+      chunks.push(chunk);
+    }
+    expect(chunks).toEqual([]);
+    expect(activityCalls).toBe(0);
   });
 });

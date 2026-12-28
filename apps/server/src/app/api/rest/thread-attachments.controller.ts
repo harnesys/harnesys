@@ -1,17 +1,19 @@
-import { Controller, Ctx, Get, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
+import { BodyLimit, Controller, Ctx, Get, HttpCode, Param, Post, UseGuards } from '@harnesys/brix';
 import type { ListThreadAttachmentsResponse, ThreadAttachment } from '@harnesys/contracts';
 import type { Context } from 'hono';
 import { GetThreadAttachmentUseCase } from '../../application/threads/get-thread-attachment.use-case.ts';
 import { ListThreadAttachmentsUseCase } from '../../application/threads/list-thread-attachments.use-case.ts';
 import { UploadThreadAttachmentUseCase } from '../../application/threads/upload-thread-attachment.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import type { AttachmentRecord } from '../../domain/thread/attachment.ts';
+import { type AttachmentRecord, MAX_ATTACHMENT_BYTES } from '../../domain/thread/attachment.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { OrgIdFromRequest, OrgIdHeader } from '../org-id.ts';
 import { contentDisposition } from './content-disposition.ts';
+
+const THREAD_ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES = MAX_ATTACHMENT_BYTES + 1024 * 1024;
 
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('threads')
@@ -31,6 +33,7 @@ export class ThreadAttachmentsController {
     return { items: (await this.list.execute(orgId, threadId, principal)).map(toDto) };
   }
 
+  @BodyLimit(THREAD_ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES)
   @Post(':threadId/attachments')
   @HttpCode(201)
   async uploadAttachment(

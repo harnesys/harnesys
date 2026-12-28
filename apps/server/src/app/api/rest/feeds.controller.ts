@@ -1,5 +1,6 @@
 import {
   Body,
+  BodyLimit,
   Controller,
   Ctx,
   Delete,
@@ -59,8 +60,13 @@ import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
-import { contentDisposition } from './content-disposition.ts';
-import { canManageShared, canWrite, setFeedArchive } from './feeds.controller.helpers.ts';
+import {
+  canManageShared,
+  canWrite,
+  FEED_ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES,
+  feedAttachmentResponse,
+  setFeedArchive,
+} from './feeds.controller.helpers.ts';
 
 @Controller('orgs/:orgId/feeds')
 @UseGuards(OrgAccessGuard, DeskReadGuard)
@@ -139,6 +145,7 @@ export class FeedsController {
     });
   }
 
+  @BodyLimit(FEED_ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES)
   @Post('entries/:entryId/attachments')
   @HttpCode(201)
   async upload(
@@ -180,15 +187,7 @@ export class FeedsController {
       attachmentId,
       actorId: actor.actorId,
     });
-    return new Response(new Uint8Array(content.bytes), {
-      headers: {
-        'Content-Type': content.mediaType || 'application/octet-stream',
-        'Content-Disposition': contentDisposition(
-          content.meta.kind === 'image' ? 'inline' : 'attachment',
-          content.name,
-        ),
-      },
-    });
+    return feedAttachmentResponse(content);
   }
 
   @Delete('entries/:entryId/attachments/:attachmentId')
@@ -311,6 +310,7 @@ export class FeedsController {
       archived: true,
     });
   }
+
   @Patch(':feedId/unarchive')
   unarchive(
     @Param('orgId') orgId: string,

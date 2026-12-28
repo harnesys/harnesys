@@ -10,7 +10,9 @@ import { ProviderHttpFactoryPort } from '../../domain/apps/ports/provider-http.p
 import { ProviderRegistryPort } from '../../domain/apps/ports/provider-registry.port.ts';
 import { PublicUrlsPort } from '../../domain/apps/ports/public-urls.port.ts';
 import { SecretScopePort } from '../../domain/apps/ports/secret-scope.port.ts';
+import { HookHttpFetchPort } from '../../domain/http/hook-http-fetch.port.ts';
 import { MetricsPort } from '../../domain/metrics/metrics.port.ts';
+import { EgressHookHttpFetchAdapter } from '../http/hook-http-fetch.adapter.ts';
 import { ProviderHttpAdapter } from '../http/provider-http.adapter.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
 import { SecretModule } from '../secret/secret.module.ts';
@@ -45,6 +47,7 @@ import { ScopedSecretsAdapter } from './scoped-secrets.adapter.ts';
     { provide: AccountEventPort, useClass: InProcessAccountEvents },
     { provide: AccountHolderPort, useClass: AccountHolderRegistry },
     { provide: ProviderHttpFactoryPort, useClass: ProviderHttpAdapter },
+    { provide: HookHttpFetchPort, useClass: EgressHookHttpFetchAdapter },
     { provide: MtprotoLoginPort, useClass: TeleprotoMtprotoAdapter },
     ConnectReaper,
     AppsOrphanSweeper,
@@ -61,6 +64,7 @@ import { ScopedSecretsAdapter } from './scoped-secrets.adapter.ts';
     AccountEventPort,
     AccountHolderPort,
     ProviderHttpFactoryPort,
+    HookHttpFetchPort,
     MtprotoLoginPort,
   ],
 })

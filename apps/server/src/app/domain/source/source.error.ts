@@ -140,6 +140,7 @@ export class WorktreeBranchInUseException extends DomainException {
       'BRANCH_IN_USE',
       `Branch ${branch} is already checked out in worktree ${occupyingWorktreeId}`,
       { branch, worktreeId: occupyingWorktreeId },
+      409,
     );
   }
 }

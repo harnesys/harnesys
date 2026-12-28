@@ -228,26 +228,18 @@ function seedPeripherals(layout: HostFsLayoutPort): void {
       },
     ])
     .run();
+  const snapRow = (orgId: string, runId: string, tag: string, updatedAt: number) => ({
+    orgId,
+    runId,
+    sessionId: `session-${tag}`,
+    snapshot: `{"${tag}":${updatedAt}}`,
+    status: 'completed',
+    runtimeVersion: '1',
+    updatedAt,
+  });
   database
     .insert(runSnapshotsTable)
-    .values([
-      {
-        runId: RUN_A,
-        sessionId: 'session-a',
-        snapshot: '{"a":1}',
-        status: 'completed',
-        runtimeVersion: '1',
-        updatedAt: 1,
-      },
-      {
-        runId: RUN_B,
-        sessionId: 'session-b',
-        snapshot: '{"b":1}',
-        status: 'completed',
-        runtimeVersion: '1',
-        updatedAt: 2,
-      },
-    ])
+    .values([snapRow(ORG_A, RUN_A, 'a', 1), snapRow(ORG_B, RUN_B, 'b', 2)])
     .run();
   database
     .insert(threadPlansTable)

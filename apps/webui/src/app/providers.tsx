@@ -4,8 +4,10 @@ import { EulaGate } from '@/app/eula-gate';
 import { QueryProvider } from '@/app/query-provider';
 import { SessionGate } from '@/app/session-gate';
 import { AppUpdateCheck } from '@/features/app-update/app-update-check';
+import { resetAllClientStores } from '@/features/desk/model/org-reset';
 import { PwaToaster } from '@/features/pwa';
 import { OrgProvider } from '@/features/switch-org/org-context';
+import { subscribeSessionDead, subscribeSessionReset } from '@/shared/api/session';
 import { ShortcutsProvider } from '@/shared/services/shortcuts';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
 import { Toaster } from '@/shared/ui/toast';
@@ -24,6 +26,17 @@ export function Providers({
     };
     document.addEventListener('contextmenu', suppressNativeContextMenu);
     return () => document.removeEventListener('contextmenu', suppressNativeContextMenu);
+  }, []);
+  useEffect(() => {
+    const reset = () => {
+      resetAllClientStores();
+    };
+    const unsubDead = subscribeSessionDead(reset);
+    const unsubReset = subscribeSessionReset(reset);
+    return () => {
+      unsubDead();
+      unsubReset();
+    };
   }, []);
   return (
     <ShortcutsProvider>

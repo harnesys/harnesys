@@ -1,8 +1,18 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import { appRouter } from '@/app/router';
+import { SessionOfflineBanner } from '@/app/session-offline-banner';
+import {
+  bindUnauthenticatedRouterGuard,
+  type GateState,
+  resolveInitialGateState,
+  type SessionGateRouter,
+} from '@/app/session-redirect';
 import { dismissSplash } from '@/app/splash';
 import {
   getAccess,
+  getLastRefreshOutcome,
+  hasStoredRefresh,
+  notifySessionDead,
   sessionOwnerStatus,
   sessionRefresh,
   subscribeSessionDead,
@@ -10,11 +20,13 @@ import {
 } from '@/shared/api/session';
 import { isAssistantDesktopWindow } from '@/shared/lib/desktop-window';
 
-type GateState = 'checking' | 'login' | 'signup' | 'ready';
-
-const PUBLIC_PATHS = new Set(['/accept']);
-
-export function SessionGate({ children }: { children: ReactNode }) {
+export function SessionGate({
+  children,
+  router = appRouter,
+}: {
+  children: ReactNode;
+  router?: SessionGateRouter;
+}) {
   const assistantWindow = isAssistantDesktopWindow();
   const [state, setState] = useState<GateState>(() => (getAccess() ? 'ready' : 'checking'));
 
@@ -23,27 +35,17 @@ export function SessionGate({ children }: { children: ReactNode }) {
       return;
     }
     let cancelled = false;
-    const run = async () => {
-      const swapped = await sessionRefresh();
-      if (cancelled) {
-        return;
-      }
-      if (swapped) {
-        setState('ready');
-        return;
-      }
-      if (assistantWindow) {
-        if (!cancelled) {
-          setState('login');
-        }
-        return;
-      }
-      const ownerInitialized = await sessionOwnerStatus();
+    void resolveInitialGateState({
+      assistantWindow,
+      refresh: () => sessionRefresh(),
+      hasStoredRefresh,
+      getLastRefreshOutcome,
+      ownerStatus: sessionOwnerStatus,
+    }).then((nextState) => {
       if (!cancelled) {
-        setState(ownerInitialized ? 'login' : 'signup');
+        setState(nextState);
       }
-    };
-    void run();
+    });
     return () => {
       cancelled = true;
     };
@@ -66,25 +68,24 @@ export function SessionGate({ children }: { children: ReactNode }) {
   );
 
   useEffect(() => {
-    if (assistantWindow || state === 'checking') {
+    if (assistantWindow || (state !== 'login' && state !== 'signup')) {
       return;
     }
-    if (
-      state === 'login' &&
-      appRouter.state.location.pathname !== '/login' &&
-      !PUBLIC_PATHS.has(appRouter.state.location.pathname)
-    ) {
-      void appRouter.navigate('/login', { replace: true });
+    return bindUnauthenticatedRouterGuard(router, state);
+  }, [state, assistantWindow, router]);
+
+  useEffect(() => {
+    if (state !== 'offline' || typeof window === 'undefined') {
       return;
     }
-    if (
-      state === 'signup' &&
-      appRouter.state.location.pathname !== '/signup' &&
-      !PUBLIC_PATHS.has(appRouter.state.location.pathname)
-    ) {
-      void appRouter.navigate('/signup', { replace: true });
-    }
-  }, [state, assistantWindow]);
+    const handleOnline = () => {
+      setState('checking');
+    };
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [state]);
 
   // An assistant window waits for the main window to sign in / recover the
   // session. Retry periodically so a missed broadcast still recovers.
@@ -130,6 +131,18 @@ export function SessionGate({ children }: { children: ReactNode }) {
 
   if (state === 'checking') {
     return null;
+  }
+  if (state === 'offline') {
+    return (
+      <SessionOfflineBanner
+        onRetry={() => {
+          setState('checking');
+        }}
+        onSignInAgain={() => {
+          notifySessionDead();
+        }}
+      />
+    );
   }
   if (assistantWindow && (state === 'login' || state === 'signup')) {
     return <AssistantSignedOut />;

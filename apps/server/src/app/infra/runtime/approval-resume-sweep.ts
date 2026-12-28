@@ -95,13 +95,18 @@ async function sweepDecided(
       }
       after = { decidedAt: last.decidedAt, id: last.id };
     }
-    for (const approvalId of transientRetries.keys()) {
-      if (!seen.has(approvalId)) {
-        transientRetries.delete(approvalId);
-      }
-    }
+    pruneUnseen(transientRetries, seen);
+    pruneUnseen(enqueuedAt, seen);
   } catch (error) {
     deps.logger?.warn({ error, orgId: deps.orgId }, 'approval resume sweep failed');
+  }
+}
+
+function pruneUnseen<V>(map: Map<string, V>, seen: ReadonlySet<string>): void {
+  for (const key of map.keys()) {
+    if (!seen.has(key)) {
+      map.delete(key);
+    }
   }
 }
 
@@ -188,7 +193,7 @@ async function reenqueueResume(
     (entry) => entry.command.type === 'APPROVAL_RESUME' && entry.command.approvalId === approval.id,
   );
   if (queued !== undefined) {
-    await deps.hub?.routeCommand(nodeId, queued.command);
+    await deps.hub?.routeCommand(deps.orgId, nodeId, queued.command);
     enqueuedAt.set(approval.id, Date.now());
     return;
   }
@@ -204,7 +209,7 @@ async function reenqueueResume(
     ...(approval.context.note === undefined ? {} : { note: approval.context.note }),
   };
   await deps.commands.enqueue(deps.orgId, nodeId, command);
-  await deps.hub?.routeCommand(nodeId, command);
+  await deps.hub?.routeCommand(deps.orgId, nodeId, command);
   enqueuedAt.set(approval.id, Date.now());
   deps.logger?.info(
     { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, nodeId },

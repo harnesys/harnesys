@@ -31,6 +31,7 @@ export interface RunCapGateInput {
   reason: IssueFireReason;
   ruleId?: string | null;
   explicit?: boolean;
+  capGraceRuns?: number;
   journal?: IssueExecutionJournalPort;
   issues: IssueRepositoryPort;
   events: IssueEventsPort;
@@ -42,7 +43,13 @@ export async function enforceRunCap(input: RunCapGateInput): Promise<RunCapGateR
   if (input.explicit === true || input.journal === undefined) {
     return null;
   }
-  const cap = effectiveMaxRunsPerStatus(input.board, input.statusKey);
+  const grace =
+    typeof input.capGraceRuns === 'number' &&
+    Number.isFinite(input.capGraceRuns) &&
+    input.capGraceRuns > 0
+      ? Math.floor(input.capGraceRuns)
+      : 0;
+  const cap = effectiveMaxRunsPerStatus(input.board, input.statusKey) + grace;
   const attempts = await input.journal.getAttemptsSnapshot(
     input.orgId,
     input.issue.id,

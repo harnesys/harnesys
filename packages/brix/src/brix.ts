@@ -1,6 +1,5 @@
 import type { Server } from 'bun';
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { ConfigModule } from './config/config-module';
 import { CONFIG } from './config/config-tokens';
@@ -17,6 +16,7 @@ import type { HealthCheck } from './health/health';
 import { collectHealthChecks, registerHealthRoutes } from './health/health';
 import type { BrixEnv } from './http/context';
 import { getTraceId } from './http/context';
+import { type BrixCorsOptions, createCorsMiddleware, resolveCorsConfig } from './http/cors';
 import { buildHonoWithProviders, mapNotFound, resolveErrorMapper } from './http/hono-adapter';
 import {
   observabilityMiddleware,
@@ -24,19 +24,30 @@ import {
   traceMiddleware,
 } from './http/middleware';
 import { joinPaths } from './http/routes';
+import { stopServer } from './http/stop-server';
 import { Logger, logBootstrap, type MappedRoute } from './logging/logger';
 import { LoggingModule } from './logging/logging-module';
-import { MetricsRegistry, registerMetricsRoutes } from './metrics/metrics';
+import {
+  MetricsRegistry,
+  type MetricsRouteOptions,
+  registerMetricsRoutes,
+  resolveMetricsRouteOptions,
+} from './metrics/metrics';
 import {
   buildOpenApiDocument,
   type OpenApiDocument,
+  type OpenApiRouteOptions,
   openApiInfoFromConfig,
   registerOpenApiRoutes,
+  resolveOpenApiEnabled,
   SYSTEM_OPENAPI_PATHS,
 } from './openapi/openapi';
 
 export interface BrixOptions {
   config?: ConfigModuleOptions;
+  cors?: BrixCorsOptions;
+  metrics?: MetricsRouteOptions;
+  openApi?: OpenApiRouteOptions;
 }
 
 export interface BrixAppInit<TConfig> {
@@ -49,6 +60,8 @@ export interface BrixAppInit<TConfig> {
   mapError: ErrorMapper;
   healthChecks: HealthCheck[];
   metrics: MetricsRegistry;
+  metricsOptions?: MetricsRouteOptions;
+  openApiEnabled?: boolean;
   moduleNames: string[];
   openApiDocument: OpenApiDocument;
 }
@@ -75,39 +88,6 @@ interface SignalHandler {
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
 const DEFAULT_SIGNALS: ShutdownSignal[] = ['SIGTERM', 'SIGINT'];
-
-function cancellableDelay(ms: number): { promise: Promise<void>; cancel: () => void } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const promise = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms);
-  });
-  return {
-    promise,
-    cancel: () => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
-    },
-  };
-}
-
-async function stopServer(server: Server<unknown>, timeoutMs: number): Promise<void> {
-  let drained = false;
-  const stopping = server.stop().then(
-    () => {
-      drained = true;
-    },
-    () => {
-      drained = true;
-    },
-  );
-  const delay = cancellableDelay(timeoutMs);
-  await Promise.race([stopping, delay.promise]);
-  delay.cancel();
-  if (!drained) {
-    await server.stop(true);
-  }
-}
 
 export class BrixApp<TConfig = Record<string, unknown>> {
   readonly hono: Hono<BrixEnv>;
@@ -146,8 +126,10 @@ export class BrixApp<TConfig = Record<string, unknown>> {
       checks: this.healthChecks,
       shuttingDown: () => this.shuttingDown,
     });
-    registerMetricsRoutes(this.hono, this.metrics);
-    registerOpenApiRoutes(this.hono, this.openApiDocument);
+    registerMetricsRoutes(this.hono, this.metrics, args.metricsOptions);
+    if (args.openApiEnabled !== false) {
+      registerOpenApiRoutes(this.hono, this.openApiDocument);
+    }
     this.hono.notFound((c) => c.json(mapNotFound(c.req.path, getTraceId(c), this.mapError), 404));
     this.hono.onError((err, c) => {
       const body = this.mapError(err, {
@@ -176,9 +158,20 @@ export class BrixApp<TConfig = Record<string, unknown>> {
   }
 
   private mappedRoutes(): MappedRoute[] {
-    return this.hono.routes
-      .filter((route) => route.method !== 'ALL' && route.method !== '*')
-      .map((route) => ({ method: route.method, path: route.path }));
+    const seen = new Set<string>();
+    const routes: MappedRoute[] = [];
+    for (const route of this.hono.routes) {
+      if (route.method === 'ALL' || route.method === '*') {
+        continue;
+      }
+      const key = `${route.method} ${route.path}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      routes.push({ method: route.method, path: route.path });
+    }
+    return routes;
   }
 
   async serve(options: ServeOptions = {}): Promise<Server<unknown>> {
@@ -263,6 +256,17 @@ function registerModuleDefaults(container: Container, dynamic: DynamicModule): v
   }
 }
 
+function readEnvironment(config: unknown): string | undefined {
+  if (typeof config === 'object' && config !== null) {
+    const configured = (config as { environment?: unknown }).environment;
+    if (typeof configured === 'string' && configured.trim() !== '') {
+      return configured.trim();
+    }
+  }
+  const fromEnv = process.env.NODE_ENV;
+  return typeof fromEnv === 'string' && fromEnv.trim() !== '' ? fromEnv.trim() : undefined;
+}
+
 export class Brix {
   static create<TConfig = Record<string, unknown>>(
     module: DynamicModule,
@@ -282,17 +286,23 @@ export class Brix {
     const logger = container.resolveFrom<Logger>(rootRef, Logger);
     const metrics = container.resolveFrom<MetricsRegistry>(rootRef, MetricsRegistry);
 
+    const environment = readEnvironment(config);
+    const metricsOptions = resolveMetricsRouteOptions(environment, options.metrics);
+    const openApiEnabled = resolveOpenApiEnabled(environment, options.openApi);
+
     const hono = new Hono<BrixEnv>();
     hono.use('*', requestContextMiddleware());
     hono.use('*', traceMiddleware());
     hono.use('*', observabilityMiddleware(logger, metrics));
     hono.use(
       '*',
-      cors({
-        origin: (origin) => origin || undefined,
-        credentials: true,
-        maxAge: 600,
-      }),
+      createCorsMiddleware(
+        resolveCorsConfig({
+          binding,
+          environment,
+          options: options.cors,
+        }),
+      ),
     );
     const openApiDocument = buildOpenApiDocument({
       info: openApiInfoFromConfig(config),
@@ -310,6 +320,8 @@ export class Brix {
       mapError,
       healthChecks,
       metrics,
+      metricsOptions,
+      openApiEnabled,
       moduleNames: [ConfigModule.name, LoggingModule.name, ...built.moduleNames],
       openApiDocument,
     });

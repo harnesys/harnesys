@@ -7,9 +7,7 @@ import { listDirTool } from '../../packs/files/list-dir.ts';
 import { moveFileTool } from '../../packs/files/move-file.ts';
 import { readFileTool } from '../../packs/files/read-file.ts';
 import { readImageTool } from '../../packs/files/read-image.ts';
-import { writeDocxTool } from '../../packs/files/write-docx.ts';
 import { writeFileTool } from '../../packs/files/write-file.ts';
-import { writeXlsxTool } from '../../packs/files/write-xlsx.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import type { FilesOptions } from './files-options.ts';
 export function files(options: FilesOptions = {}): ToolDefinition[] {
@@ -18,8 +16,6 @@ export function files(options: FilesOptions = {}): ToolDefinition[] {
     extractFileTextTool(options),
     readImageTool(options),
     writeFileTool(options),
-    writeXlsxTool(options),
-    writeDocxTool(options),
     editFileTool(options),
     deleteFileTool(options),
     moveFileTool(options),

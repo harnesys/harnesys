@@ -98,7 +98,7 @@ The proxy serves `/healthz`, proxies `/api/*`, and routes preview-subdomain `Hos
 
 ### `deploy/docker-compose.yml` (host + web + bundled Postgres)
 
-Compose interpolation variables: `POSTGRES_PASSWORD` (required, URL-safe; embedded in `DATABASE_URL`), `WEB_PORT` (published web host port, default `8080`), `UPSTREAM` (default `http://host:47474`), `PUBLIC_URL`, `PREVIEW_SUBDOMAIN_PREFIX` (default `preview`), `STORAGE`, `HARNESYS_MASTER_KEY`, `OWNER_PASSWORD`, `OWNER_LOGIN`, `OWNER_NAME`, `SEARXNG_PORT` (default `8888`), `SEARXNG_SECRET` (default `harnesys-local`). The `searxng` service is behind the `search` profile. Containers receive `NODE_ENV=production`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=47474`, `PORT=47474`, `HARNESYS_HOME=/data`, `OWNER_*`, and their respective web variables.
+Compose interpolation variables: `POSTGRES_PASSWORD` (required, URL-safe; embedded in `DATABASE_URL`), `WEB_PORT` (published web host port, default `8080`), `UPSTREAM` (default `http://host:47474`), `PUBLIC_URL`, `PREVIEW_SUBDOMAIN_PREFIX` (default `preview`), `STORAGE`, `HARNESYS_MASTER_KEY`, `HARNESYS_METRICS_TOKEN`, `OWNER_PASSWORD`, `OWNER_LOGIN`, `OWNER_NAME`, `SEARXNG_PORT` (default `8888`), `SEARXNG_SECRET` (required when the `search` profile is enabled). The `searxng` service is behind the `search` profile. Containers receive `NODE_ENV=production`, `SERVER_HOST=0.0.0.0`, `SERVER_PORT=47474`, `PORT=47474`, `HARNESYS_HOME=/data`, `OWNER_*`, and their respective web variables.
 
 ### `deploy/docker-compose.host.yml` (host only)
 

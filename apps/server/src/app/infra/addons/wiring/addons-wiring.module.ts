@@ -34,6 +34,8 @@ import { ListTriggerScriptRunsUseCase } from '../../../application/addons/trigge
 import { ManageTriggerInstanceUseCase } from '../../../application/addons/triggers/manage-instance.use-case.ts';
 import { RunTriggerScriptsUseCase } from '../../../application/addons/triggers/run-trigger-scripts.use-case.ts';
 import { TestTriggerScriptUseCase } from '../../../application/addons/triggers/test-trigger-script.use-case.ts';
+import { TriggerRuntimeSync } from '../../../application/addons/triggers/trigger-runtime-sync.ts';
+import { TriggerScriptJobService } from '../../../application/addons/triggers/trigger-script-job.service.ts';
 import { TriggerScriptProcessPort } from '../../../application/addons/triggers/trigger-script-process.port.ts';
 import { ApprovalUseCaseModule } from '../../../application/approvals/approval.use-case.module.ts';
 import { AccountsFacadePort } from '../../../application/apps/accounts-facade.port.ts';
@@ -126,14 +128,7 @@ import {
   SupervisorNotifyAdapter,
   SupervisorRpcAdapter,
 } from './addon-notify.adapter.ts';
-import {
-  AddonConfigReadAdapter,
-  AddonDataExportAdapter,
-  AddonLogReaderAdapter,
-  PermissionDefinitionsPortAdapter,
-  RouteTablePortAdapter,
-  ViewerTablePortAdapter,
-} from './addon-read-models.adapter.ts';
+import { ADDON_READ_MODEL_PROVIDERS } from './addon-read-model-providers.ts';
 import { CompositeAddonSourceAdapter } from './addon-source-composite.adapter.ts';
 import { AddonSecretsAdapter, BindingsReaderAdapter } from './addon-storage-sinks.adapter.ts';
 import { AddonsLifecycleService } from './addons-lifecycle.service.ts';
@@ -221,42 +216,7 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
       useFactory: (hooks: WiredSupervisorHooks) => hooks,
       inject: [WiredSupervisorHooks],
     },
-    RouteTablePortAdapter,
-    PermissionDefinitionsPortAdapter,
-    ViewerTablePortAdapter,
-    AddonLogReaderAdapter,
-    AddonDataExportAdapter,
-    AddonConfigReadAdapter,
-    {
-      provide: AddonRouteTablePort,
-      useFactory: (a: RouteTablePortAdapter) => a,
-      inject: [RouteTablePortAdapter],
-    },
-    {
-      provide: AddonViewerTablePort,
-      useFactory: (a: ViewerTablePortAdapter) => a,
-      inject: [ViewerTablePortAdapter],
-    },
-    {
-      provide: PermissionDefinitionsPort,
-      useFactory: (a: PermissionDefinitionsPortAdapter) => a,
-      inject: [PermissionDefinitionsPortAdapter],
-    },
-    {
-      provide: AddonLogReaderPort,
-      useFactory: (a: AddonLogReaderAdapter) => a,
-      inject: [AddonLogReaderAdapter],
-    },
-    {
-      provide: AddonDataExportPort,
-      useFactory: (a: AddonDataExportAdapter) => a,
-      inject: [AddonDataExportAdapter],
-    },
-    {
-      provide: AddonConfigReadPort,
-      useFactory: (a: AddonConfigReadAdapter) => a,
-      inject: [AddonConfigReadAdapter],
-    },
+    ...ADDON_READ_MODEL_PROVIDERS,
   ],
   exports: [
     GrantPolicyPort,
@@ -283,7 +243,6 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
     AddonLogReaderPort,
     AddonDataExportPort,
     AddonConfigReadPort,
-    AddonAuditPort,
     SecretStorePort,
     ClockPort,
     MetricsPort,
@@ -347,6 +306,8 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
     RunJobUseCase,
     AddonReconciler,
     AddonJobScheduler,
+    TriggerRuntimeSync,
+    TriggerScriptJobService,
     TriggerScriptProcessPort,
     TriggerScriptRunRepositoryPort,
   ],

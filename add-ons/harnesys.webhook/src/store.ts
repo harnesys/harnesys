@@ -220,6 +220,44 @@ export async function dedupPut(
   );
 }
 
+export interface DedupClaimInput {
+  key: string;
+  instanceId: string;
+  outcome: string;
+  nowMs: number;
+  windowMs: number;
+}
+
+export async function dedupClaim(ctx: AddonContext, input: DedupClaimInput): Promise<boolean> {
+  const results = await ctx.db.batch([
+    {
+      sql: 'delete from dedup where key = ? and created_ms <= ?',
+      params: [input.key, input.nowMs - input.windowMs],
+    },
+    {
+      sql: 'insert or ignore into dedup (key, instance_id, outcome, created_ms) values (?, ?, ?, ?)',
+      params: [input.key, input.instanceId, input.outcome, input.nowMs],
+    },
+  ]);
+  return (results[1]?.changes ?? 0) > 0;
+}
+
+export async function dedupUpdateOutcome(
+  ctx: AddonContext,
+  key: string,
+  outcome: string,
+): Promise<void> {
+  await ctx.db.run('update dedup set outcome = ? where key = ?', [outcome, key]);
+}
+
+export async function dedupDeleteClaim(
+  ctx: AddonContext,
+  key: string,
+  createdMs: number,
+): Promise<void> {
+  await ctx.db.run('delete from dedup where key = ? and created_ms = ?', [key, createdMs]);
+}
+
 export async function dedupCleanup(ctx: AddonContext, cutoffMs: number): Promise<void> {
   await ctx.db.run('delete from dedup where created_ms < ?', [cutoffMs]);
 }

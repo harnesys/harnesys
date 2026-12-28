@@ -221,6 +221,11 @@ function AskCard({ pending, threadId }: { pending: PendingHitl; threadId: string
     setBusy(true);
     try {
       await rejectAsk(threadId, pending);
+    } catch (error) {
+      toast.add({
+        title: 'Could not cancel',
+        description: error instanceof Error ? error.message : 'Cancel failed',
+      });
     } finally {
       setBusy(false);
     }

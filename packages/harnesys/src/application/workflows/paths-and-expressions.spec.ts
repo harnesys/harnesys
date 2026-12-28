@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
   childNodePathKey,
+  composeSubflowStepPath,
   createExpressionContext,
   deriveExpressionContext,
   extractExpressionReferences,
@@ -50,6 +51,16 @@ describe('path keys', () => {
     expect(isPathKeyWithin('root', 'root/agent:a')).toBe(true);
     expect(subflowDepthFromPathKey('root/subflow:call/agent:x/subflow:inner')).toBe(2);
     expect(subflowDepthFromPathKey(null)).toBe(0);
+    expect(composeSubflowStepPath(null, 'root/subflow:call')).toBe('root/subflow:call');
+    expect(composeSubflowStepPath('root/subflow:call', 'root/subflow:call')).toBe(
+      'root/subflow:call/subflow:call',
+    );
+    expect(
+      composeSubflowStepPath('root/foreach:items[0]/subflow:outer', 'root/subflow:inner'),
+    ).toBe('root/foreach:items[0]/subflow:outer/subflow:inner');
+    expect(
+      subflowDepthFromPathKey(composeSubflowStepPath('root/subflow:call', 'root/subflow:call')),
+    ).toBe(2);
   });
 });
 

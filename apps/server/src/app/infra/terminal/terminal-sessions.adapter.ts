@@ -1,12 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import type { TerminalSessionRecord } from '@harnesys/studio-shared';
 import type { ProcessJobRegistry } from 'harnesys';
-import {
-  createProcessJobRegistry,
-  defaultShell,
-  type ProcessJobRecord,
-  sweepSshSockets,
-} from 'harnesys';
+import { createProcessJobRegistry, defaultShell, sweepSshSockets } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { TerminalNameConflictException } from '../../domain/terminal/terminal.error.ts';
 import { TerminalEventsPort } from '../../domain/terminal/terminal-events.port.ts';
@@ -24,50 +19,15 @@ import {
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
 import {
   archiveTerminalSession,
+  matchesOrg,
+  requireOrgId,
+  resolveHostId,
   type SessionMeta,
+  toSessionRecord,
   unarchiveTerminalSession,
 } from './terminal-session-archive.ts';
+import { TerminalSessionLifecycle } from './terminal-session-limits.ts';
 import { TerminalStreamSessions } from './terminal-stream-sessions.ts';
-
-function targetLabelOf(job: ProcessJobRecord | TerminalJobSnapshot): string {
-  const target = job.target as
-    | { kind?: string; host?: string; user?: string; port?: number; containerId?: string }
-    | undefined;
-  if (target === undefined || target.kind === undefined || target.kind === 'host') {
-    return 'host';
-  }
-  if (target.kind === 'container') {
-    return `container:${target.containerId ?? ''}`;
-  }
-  const userPart = target.user === undefined ? '' : `${target.user}@`;
-  const portPart = target.port === undefined || target.port === 22 ? '' : `:${String(target.port)}`;
-  return `ssh:${userPart}${target.host ?? ''}${portPart}`;
-}
-
-function resolveHostId(input: CreateTerminalSessionInput): string | undefined {
-  if (input.hostId !== undefined) {
-    return input.hostId;
-  }
-  return input.target?.kind === 'ssh' ? input.target.host : undefined;
-}
-
-function toSessionRecord(job: ProcessJobRecord, meta: SessionMeta): TerminalSessionRecord {
-  return {
-    id: job.id,
-    projectId: meta.projectId,
-    title: job.title,
-    cwd: job.cwd,
-    createdAt: job.createdAt,
-    archivedAt: meta.archivedAt,
-    exitCode: job.exitCode,
-    exited: job.status !== 'running',
-    origin: job.origin ?? 'user',
-    ...(meta.orgId === '' ? {} : { orgId: meta.orgId }),
-    ...(job.name === undefined ? {} : { name: job.name }),
-    ...(meta.hostId === undefined ? {} : { hostId: meta.hostId }),
-    target: targetLabelOf(job),
-  };
-}
 
 const SWEEP_SSH_SOCKET_MAX_AGE_MS = 11 * 60 * 1000;
 
@@ -75,6 +35,7 @@ const SWEEP_SSH_SOCKET_MAX_AGE_MS = 11 * 60 * 1000;
 export class TerminalSessionsAdapter extends TerminalSessionsPort {
   private readonly jobs: ProcessJobRegistry;
   private readonly streams: TerminalStreamSessions;
+  private readonly lifecycle: TerminalSessionLifecycle;
   private readonly metaBySession = new Map<string, SessionMeta>();
   private readonly titleIndexByProject = new Map<string, number>();
   private readonly exitWatched = new Set<string>();
@@ -92,7 +53,21 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
       onChanged: (sessionId) => this.emitChanged(sessionId),
       onRemoved: (orgId, sessionId) => this.events.emit(orgId, { type: 'removed', sessionId }),
     });
+    this.lifecycle = new TerminalSessionLifecycle(
+      this.jobs,
+      () => this.metaBySession.keys(),
+      (sessionId) => this.emitChanged(sessionId),
+    );
     this.sweepSshSockets();
+  }
+
+  onModuleDestroy(): void {
+    this.lifecycle.destroy();
+    this.streams.stopAll();
+  }
+
+  reapIdleSessions(nowMs = Date.now()): number {
+    return this.lifecycle.reapIdleSessions(nowMs);
   }
 
   private sweepSshSockets(): void {
@@ -102,7 +77,7 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   list(projectId: string, options: TerminalSessionListOptions = {}): TerminalSessionRecord[] {
-    return this.listAll(undefined, options).filter((record) => record.projectId === projectId);
+    return this.listAll(options.orgId, options).filter((record) => record.projectId === projectId);
   }
 
   listAll(orgId?: string, options: TerminalSessionListOptions = {}): TerminalSessionRecord[] {
@@ -114,7 +89,7 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
         this.metaBySession.delete(sessionId);
         continue;
       }
-      if (orgId !== undefined && meta.orgId !== orgId) {
+      if (orgId !== undefined && (!meta.orgId || meta.orgId !== orgId)) {
         continue;
       }
       if (!includeArchived && meta.archivedAt !== null) {
@@ -126,28 +101,31 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  get(sessionId: string): TerminalSessionRecord | null {
+  get(sessionId: string, orgId?: string): TerminalSessionRecord | null {
     const stream = this.streams.get(sessionId);
     if (stream !== null) {
-      return stream;
+      return matchesOrg(stream, orgId) ? stream : null;
     }
     const job = this.jobs.get(sessionId);
     const meta = this.metaBySession.get(sessionId);
     if (!job || meta === undefined) {
       return null;
     }
-    return toSessionRecord(job, meta);
+    const record = toSessionRecord(job, meta);
+    return matchesOrg(record, orgId) ? record : null;
   }
 
   create(input: CreateTerminalSessionInput): TerminalSessionRecord {
-    const resolution = input.orgId === undefined ? undefined : this.toolchain.resolve(input.orgId);
+    const orgId = requireOrgId(input.orgId, 'create');
+    this.lifecycle.assertPtyCapacity(orgId);
+    const resolution = this.toolchain.resolve(orgId);
     const job = this.jobs.start({
       cwd: input.cwd,
       mode: 'pty',
       command: input.command ?? input.shell ?? resolution?.shell ?? defaultShell(),
-      title: this.resolveTitle(input.projectId, input.title),
+      title: this.resolveTitle(orgId, input.projectId, input.title),
       origin: 'user',
-      ...(input.orgId === undefined ? {} : { orgId: input.orgId }),
+      orgId,
       ...(input.target === undefined ? {} : { process: input.target }),
       ...(resolution === undefined
         ? {}
@@ -161,27 +139,30 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     const hostId = resolveHostId(input);
     const meta: SessionMeta = {
       projectId: input.projectId,
-      orgId: input.orgId ?? '',
+      orgId,
       ...(hostId === undefined ? {} : { hostId }),
       archivedAt: null,
     };
     this.metaBySession.set(job.id, meta);
+    this.lifecycle.touch(job.id);
     this.watchExit(job.id);
     this.emitChanged(job.id);
     return toSessionRecord(job, meta);
   }
 
   openStream(input: OpenTerminalStreamInput): TerminalStreamHandle {
-    return this.streams.open(input);
+    const orgId = requireOrgId(input.orgId, 'openStream');
+    return this.streams.open({ ...input, orgId });
   }
 
-  private resolveTitle(projectId: string, title: string | undefined): string {
+  private resolveTitle(orgId: string, projectId: string, title: string | undefined): string {
     if (title === undefined || title.trim() === '') {
-      const titleIndex = (this.titleIndexByProject.get(projectId) ?? 0) + 1;
-      this.titleIndexByProject.set(projectId, titleIndex);
+      const key = `${orgId}\u0000${projectId}`;
+      const titleIndex = (this.titleIndexByProject.get(key) ?? 0) + 1;
+      this.titleIndexByProject.set(key, titleIndex);
       return titleIndex === 1 ? 'Terminal' : `Terminal ${titleIndex}`;
     }
-    const taken = new Set(this.list(projectId).map((record) => record.title));
+    const taken = new Set(this.list(projectId, { orgId }).map((record) => record.title));
     let candidate = title.trim();
     let suffix = 2;
     while (taken.has(candidate)) {
@@ -204,10 +185,11 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
   }
 
   upsertExternal(job: TerminalJobSnapshot): void {
+    const orgId = requireOrgId(job.orgId, 'upsertExternal');
     const existing = this.metaBySession.get(job.id);
     const meta: SessionMeta = {
       projectId: '',
-      orgId: job.orgId ?? '',
+      orgId,
       archivedAt: existing?.archivedAt ?? null,
     };
     this.metaBySession.set(job.id, meta);
@@ -223,10 +205,17 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     if (this.streams.has(sessionId)) {
       return false;
     }
-    return this.jobs.write(sessionId, data);
+    const ok = this.jobs.write(sessionId, data);
+    if (ok) {
+      this.lifecycle.touch(sessionId);
+    }
+    return ok;
   }
 
-  rename(sessionId: string, title: string): TerminalSessionRecord | null {
+  rename(sessionId: string, title: string, orgId?: string): TerminalSessionRecord | null {
+    if (orgId !== undefined && this.get(sessionId, orgId) === null) {
+      return null;
+    }
     const streamRenamed = this.streams.rename(sessionId, title);
     if (streamRenamed !== null) {
       return streamRenamed ? this.get(sessionId) : null;
@@ -247,7 +236,11 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     if (this.streams.has(sessionId)) {
       return false;
     }
-    return this.jobs.resize(sessionId, cols, rows);
+    const ok = this.jobs.resize(sessionId, cols, rows);
+    if (ok) {
+      this.lifecycle.touch(sessionId);
+    }
+    return ok;
   }
 
   subscribe(
@@ -259,7 +252,8 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     if (streamSubscription !== null) {
       return streamSubscription;
     }
-    return this.jobs.subscribe(sessionId, onData, onExit);
+    const unsubscribe = this.jobs.subscribe(sessionId, onData, onExit);
+    return unsubscribe === null ? null : this.lifecycle.trackSubscriber(sessionId, unsubscribe);
   }
 
   scrollback(sessionId: string): TerminalScrollback | null {
@@ -274,7 +268,10 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     return { text: result.text, truncated: result.truncated };
   }
 
-  stop(sessionId: string): boolean {
+  stop(sessionId: string, orgId?: string): boolean {
+    if (orgId !== undefined && this.get(sessionId, orgId) === null) {
+      return false;
+    }
     const streamStopped = this.streams.stop(sessionId);
     if (streamStopped !== null) {
       return streamStopped;
@@ -282,7 +279,10 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     return this.jobs.kill(sessionId);
   }
 
-  delete(sessionId: string): boolean {
+  delete(sessionId: string, orgId?: string): boolean {
+    if (orgId !== undefined && this.get(sessionId, orgId) === null) {
+      return false;
+    }
     const streamDeleted = this.streams.delete(sessionId);
     if (streamDeleted !== null) {
       return streamDeleted;
@@ -292,16 +292,23 @@ export class TerminalSessionsAdapter extends TerminalSessionsPort {
     if (removed) {
       this.metaBySession.delete(sessionId);
       this.exitWatched.delete(sessionId);
+      this.lifecycle.forget(sessionId);
       this.events.emit(meta?.orgId ?? '', { type: 'removed', sessionId });
     }
     return removed;
   }
 
-  archive(sessionId: string): TerminalSessionRecord | null {
+  archive(sessionId: string, orgId?: string): TerminalSessionRecord | null {
+    if (orgId !== undefined && this.get(sessionId, orgId) === null) {
+      return null;
+    }
     return archiveTerminalSession(this.archiveContext(), sessionId);
   }
 
-  unarchive(sessionId: string): TerminalSessionRecord | null {
+  unarchive(sessionId: string, orgId?: string): TerminalSessionRecord | null {
+    if (orgId !== undefined && this.get(sessionId, orgId) === null) {
+      return null;
+    }
     return unarchiveTerminalSession(this.archiveContext(), sessionId);
   }
 

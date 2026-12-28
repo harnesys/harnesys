@@ -4,7 +4,7 @@ import type { ThreadRepositoryPort } from '../../domain/thread/thread-repository
 
 export interface BootRunRecoveryDeps {
   orgs: Pick<OrgMachineStore, 'list'>;
-  threads: Pick<ThreadRepositoryPort, 'listActiveRuns'>;
+  threads: Pick<ThreadRepositoryPort, 'hasNonTerminalRuns'>;
   ensureRuntime: (orgId: string) => Promise<unknown>;
   logger: Pick<Logger, 'warn'>;
 }
@@ -12,8 +12,8 @@ export interface BootRunRecoveryDeps {
 export async function recoverOrphanedRunsOnBoot(deps: BootRunRecoveryDeps): Promise<void> {
   for (const entry of deps.orgs.list()) {
     try {
-      const active = await deps.threads.listActiveRuns(entry.orgId);
-      if (active.length === 0) {
+      const hasPending = await deps.threads.hasNonTerminalRuns(entry.orgId);
+      if (!hasPending) {
         continue;
       }
       await deps.ensureRuntime(entry.orgId);

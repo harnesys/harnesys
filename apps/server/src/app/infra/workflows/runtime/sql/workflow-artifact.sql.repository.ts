@@ -2,7 +2,10 @@ import { Injectable } from '@harnesys/brix';
 import { OrgMachineStore } from '../../../../domain/machine/org-machine-store.port.ts';
 import { OrgTransactionPort } from '../../../../domain/persistence/org-transaction.port.ts';
 import { WorkflowArtifactRepositoryPort } from '../../../../domain/workflow/run/workflow-artifact-repository.port.ts';
-import { workflowArtifactExpiredAt } from '../../../../domain/workflow/run/workflow-artifact-retention.ts';
+import {
+  workflowArtifactExpiredAt,
+  workflowArtifactRetentionMs,
+} from '../../../../domain/workflow/run/workflow-artifact-retention.ts';
 import type { WorkflowArtifactRecord } from '../../../../domain/workflow/run/workflow-run.ts';
 import { PersistenceProvider } from '../../../persistence/persistence-provider.ts';
 import {
@@ -69,17 +72,53 @@ export class WorkflowArtifactSqlRepository extends WorkflowArtifactRepositoryPor
   }
 
   override async listExpired(nowIso: string, limit = 100): Promise<WorkflowArtifactRecord[]> {
+    const nowMs = Date.parse(nowIso);
+    if (!Number.isFinite(nowMs) || limit <= 0) {
+      return [];
+    }
     const expired: WorkflowArtifactRecord[] = [];
     for (const entry of this.orgs.list()) {
-      if (expired.length >= limit) {
+      const remaining = limit - expired.length;
+      if (remaining <= 0) {
         break;
       }
       const rows = await readWorkflowSql(this.provider, entry.orgId, async (executor) => {
+        const retentionRows = await executor
+          .selectFrom('workflow_artifacts')
+          .select('retention')
+          .distinct()
+          .where('org_id', '=', entry.orgId)
+          .execute();
+        const clauses: Array<{ retention: string; cutoffIso: string }> = [];
+        for (const row of retentionRows) {
+          const retentionMs = workflowArtifactRetentionMs(row.retention);
+          if (retentionMs === null) {
+            continue;
+          }
+          clauses.push({
+            retention: row.retention,
+            cutoffIso: new Date(nowMs - retentionMs).toISOString(),
+          });
+        }
+        if (clauses.length === 0) {
+          return [];
+        }
         return await executor
           .selectFrom('workflow_artifacts')
           .selectAll()
           .where('org_id', '=', entry.orgId)
+          .where((eb) =>
+            eb.or(
+              clauses.map((clause) =>
+                eb.and([
+                  eb('retention', '=', clause.retention),
+                  eb('created_at', '<=', clause.cutoffIso),
+                ]),
+              ),
+            ),
+          )
           .orderBy('created_at', 'asc')
+          .limit(remaining)
           .execute();
       });
       for (const row of rows) {

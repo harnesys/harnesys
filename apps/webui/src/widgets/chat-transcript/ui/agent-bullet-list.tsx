@@ -94,7 +94,7 @@ export function AgentBulletList({
                 <button
                   type="button"
                   onClick={() => {
-                    void sendMessage({ threadId, content: bullet });
+                    void sendMessage({ threadId, content: bullet }).catch(() => {});
                   }}
                   className="w-full whitespace-pre-line px-3 py-2.5 pr-14 text-left text-sm leading-snug"
                 >

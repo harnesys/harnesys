@@ -55,6 +55,7 @@ import {
   budgetUsedOf,
   DEFAULT_EXTEND_PERCENT,
   defaultExtension,
+  effectiveTokens,
   extendState,
 } from './budget.ts';
 import type { CapabilitySet, CapabilityUniverse } from './capability-set.ts';
@@ -85,6 +86,7 @@ import {
 } from './context-events.ts';
 import type { Slots } from './expr-eval.ts';
 import { evalExpr } from './expr-eval.ts';
+import { composeTimeoutSignal, getExternalTimeouts } from './external-timeouts.ts';
 import {
   appendAssistantNote,
   appendMapResultsMessage,
@@ -97,7 +99,7 @@ import {
   droppedControlQueueNote,
 } from './graph-agent-controls.ts';
 import { isSkippedEntry, matchOutgoingEdge } from './graph-edges.ts';
-import { type HandoffNodeSpec, prepareHandoff } from './graph-handoff.ts';
+import { type HandoffNodeSpec, prepareHandoff, STATE_HANDOFF_HOPS_KEY } from './graph-handoff.ts';
 import {
   applyReducer,
   findBind,
@@ -1104,9 +1106,40 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     const snapshots = notes.map((entry) => contextNoteSnapshot(entry.kind, entry.notes));
     yield* commitContextChanges(snapshots);
   }
+  function usageTokensOf(usage: unknown): number {
+    if (!usage || typeof usage !== 'object') {
+      return 0;
+    }
+    const u = usage as Record<string, unknown>;
+    if (typeof u.totalTokens === 'number' && Number.isFinite(u.totalTokens)) {
+      return u.totalTokens;
+    }
+    const inputTokens =
+      typeof u.inputTokens === 'number' && Number.isFinite(u.inputTokens) ? u.inputTokens : 0;
+    const outputTokens =
+      typeof u.outputTokens === 'number' && Number.isFinite(u.outputTokens) ? u.outputTokens : 0;
+    return inputTokens + outputTokens;
+  }
   async function budgetStop(over: BudgetOver): Promise<{ event: Event; stop: boolean }> {
-    if (agent.budget?.closeOnExhaustion === true) {
+    if (closingPhase === 'pending') {
+      return {
+        event: await commit('budget_exceeded', 'run.failed', 'recorded', {
+          code: 'budget_exceeded',
+          message: `budget exhausted: ${over.kind} limit ${over.limit}, used ${over.used}`,
+          kind: over.kind,
+          limit: over.limit,
+          used: over.used,
+        }),
+        stop: true,
+      };
+    }
+    if (
+      agent.budget?.closeOnExhaustion === true &&
+      closingPhase === 'none' &&
+      Object.values(plan.nodes).some((n) => n.type === 'llm:generate')
+    ) {
       closingPhase = 'pending';
+      closingSuppressions = 0;
       return {
         event: await commit('running', 'budget.closing', 'recorded', {
           kind: over.kind,
@@ -1187,8 +1220,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     }
     return out;
   }
+  const MAX_CLOSING_SUPPRESSIONS = 2;
   let closingArmed = false;
   let wrapSuppressions = 0;
+  let closingSuppressions = 0;
   let closingPhase: 'none' | 'pending' | 'done' = 'none';
   let closingReason: 'budget' | 'length' = 'budget';
   let closingReport = '';
@@ -1205,6 +1240,10 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   }
   function suppressBudgetStop(): boolean {
     if (closingPhase === 'pending') {
+      if (closingSuppressions >= MAX_CLOSING_SUPPRESSIONS) {
+        return false;
+      }
+      closingSuppressions += 1;
       return true;
     }
     return isSandboxWrap();
@@ -1323,6 +1362,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             yield ev;
           }
           closingPhase = 'pending';
+          closingSuppressions = 0;
           const e = await commit('running', 'budget.closing', 'recorded', { kind });
           yield e;
         } else {
@@ -1889,6 +1929,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       const stallBudget = new StallRestartBudget(stallMaxRestarts);
       let repairAttempts = 0;
       let repairMessages: unknown[] | undefined;
+      let budgetStoppedDuringLlm = false;
       bindingsLoop: for (let attempt = 0; attempt < bindingsToTry.length; attempt++) {
         const currentBinding = bindingsToTry[attempt];
         if (!currentBinding) {
@@ -2063,6 +2104,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               );
             }
             if (ln.output !== undefined && res.structuredError !== undefined) {
+              tokens += usageTokensOf(res.usage);
               if (repairAttempts >= repairLimit) {
                 throw codedRunError(
                   'structured_output_invalid',
@@ -2094,6 +2136,15 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
                 ...(res.structuredIssues === undefined ? {} : { issues: res.structuredIssues }),
               });
               steps += 1;
+              const overRepair = overBudget();
+              if (overRepair && !suppressBudgetStop()) {
+                const outcome = await budgetStop(overRepair);
+                yield outcome.event;
+                if (outcome.stop) {
+                  budgetStoppedDuringLlm = true;
+                  break bindingsLoop;
+                }
+              }
               continue;
             }
             lastError = undefined;
@@ -2140,6 +2191,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           }
         }
       }
+      if (budgetStoppedDuringLlm) {
+        break;
+      }
       if (lastError) {
         throw lastError;
       }
@@ -2174,15 +2228,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           arr.push(assistantMsg);
         }
       }
-      if (res.usage && typeof res.usage === 'object') {
-        const u = res.usage as Record<string, unknown>;
-        const total =
-          typeof u.totalTokens === 'number' && Number.isFinite(u.totalTokens)
-            ? u.totalTokens
-            : (typeof u.inputTokens === 'number' ? u.inputTokens : 0) +
-              (typeof u.outputTokens === 'number' ? u.outputTokens : 0);
-        tokens += total;
-      }
+      tokens += usageTokensOf(res.usage);
       if (closingPhase === 'pending' || (closingPhase === 'none' && closingArmed)) {
         closingPhase = 'done';
         closingReport = res.text ?? '';
@@ -2230,6 +2276,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         if (lengthCuts > lengthCutLimit) {
           closingReason = 'length';
           closingPhase = 'pending';
+          closingSuppressions = 0;
           yield await commit('running', 'model.closing', 'recorded', { reason: 'length_cuts' });
         } else {
           pushContinuationMessage(st, lastMsg);
@@ -2519,7 +2566,11 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             const result = await evaluateDecision(
               binding,
               { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
-              { signal: opts.signal ?? new AbortController().signal, gate: opts.modelGate },
+              {
+                signal: opts.signal,
+                gate: opts.modelGate,
+                timeoutMs: getExternalTimeouts().decisionMs,
+              },
             );
             const usage = result.usage;
             routeUsage = {
@@ -2542,12 +2593,13 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               });
             }
           } else {
+            const routeSignal = composeTimeoutSignal(opts.signal, getExternalTimeouts().decisionMs);
             const stream = callModel({
               binding,
               prompt: routeInstruction(rn, routeSlots),
               messages: [{ role: 'user', content: routeState }],
               toolNames: [],
-              signalOrRegistry: opts.signal ?? new AbortController().signal,
+              signalOrRegistry: routeSignal,
               outputSchema: routeOutputSchema(rn.routes),
               settings: { effort: routeRef?.effort, generation: routeRef?.generation },
               gate: opts.modelGate,
@@ -2900,6 +2952,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           node as HandoffNodeSpec,
           { ...opts, agent, plan, input, toolRegistry, agents: handoffAgents, universe, skills },
           slots,
+          budgetState(),
         );
       } catch (err) {
         const code =
@@ -2926,6 +2979,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       agent = prepared.agent;
       plan = prepared.plan;
       input = prepared.input;
+      extend = prepared.extend;
+      deadlineAt = prepared.deadlineAt;
+      st[STATE_HANDOFF_HOPS_KEY] = prepared.nextHops;
       toolRegistry = prepared.toolRegistry;
       capabilitySet = prepared.capabilitySet;
       universe = prepared.universe;
@@ -2977,11 +3033,15 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       continue;
     } else if (node.type === 'control:map') {
       try {
+        const maxTokensLimit = effectiveTokens(budgetState());
+        const remainingTokens =
+          maxTokensLimit === undefined ? undefined : Math.max(1, maxTokensLimit - tokens);
         const prepared = prepareMap(
           node as MapNodeSpec,
           { ...opts, agent, plan, input, toolRegistry, universe, skills },
           slots,
           cur,
+          remainingTokens,
         );
         yield await commit('running', 'map.started', 'recorded', {
           nodeId: cur,
@@ -2993,6 +3053,9 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           { ...opts, agent, plan, input, toolRegistry, capabilitySet, universe, skills, hooks },
           st,
           startGraph,
+          (delta) => {
+            tokens += delta;
+          },
         );
         let mapStep = await mapIter.next();
         while (!mapStep.done) {
@@ -3168,9 +3231,12 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     const over = overBudget();
     const finishesNow = node.type === 'llm:generate' && finishesAfterAnswer(cur);
     if (over && !suppressBudgetStop() && !finishesNow) {
-      const closing = agent.budget?.closeOnExhaustion === true;
+      const closing =
+        agent.budget?.closeOnExhaustion === true &&
+        closingPhase === 'none' &&
+        Object.values(plan.nodes).some((n) => n.type === 'llm:generate');
       const policy = opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error');
-      const parksForAsk = !closing && policy === 'ask';
+      const parksForAsk = closingPhase === 'none' && !closing && policy === 'ask';
       if (!closing && !parksForAsk) {
         for (const ev of await repairBeforeExit()) {
           yield ev;

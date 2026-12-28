@@ -62,10 +62,13 @@ export class RemoveFleetNodeUseCase {
     }
     await this.profiles.removeNodeFromAll(input.orgId, input.nodeId);
     await this.failPendingForNode(input.orgId, input.nodeId);
-    if (this.hub.hasPeer(input.nodeId)) {
-      await this.hub.routeCommand(input.nodeId, { type: 'NODE_REMOVED', orgId: input.orgId });
+    if (this.hub.hasPeer(input.orgId, input.nodeId)) {
+      await this.hub.routeCommand(input.orgId, input.nodeId, {
+        type: 'NODE_REMOVED',
+        orgId: input.orgId,
+      });
     }
-    this.hub.detachPeer(input.nodeId);
+    this.hub.closePeer(input.orgId, input.nodeId);
     await this.nodes.updateRoleAndToken(input.orgId, input.nodeId, {
       role: node.role,
       tokenHash: null,

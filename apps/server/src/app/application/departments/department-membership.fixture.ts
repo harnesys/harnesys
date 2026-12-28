@@ -31,7 +31,7 @@ export const ORG_ID = 'org-1';
 export const NOW = '2026-01-01T00:00:00.000Z';
 
 export function principal(capabilities: string[]): Principal {
-  return { kind: 'user', userId: 'user-1', orgId: ORG_ID, capabilities };
+  return { kind: 'user', userId: 'user-1', orgId: ORG_ID, capabilities, isHostAdmin: false };
 }
 
 export function agentRecord(id: string): AgentRecord {

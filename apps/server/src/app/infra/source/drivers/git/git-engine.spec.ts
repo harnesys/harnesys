@@ -3,12 +3,15 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  assertSafeBranch,
+  createBranchRef,
   ensureMaterialized,
   observeWorktreeGit,
   refreshWorktree,
+  resolveStartPoint,
   switchWorktreeBranch,
 } from './git-engine.ts';
-import { sanitizeGitText } from './git-run.ts';
+import { assertSafeGitRemoteUrl, sanitizeGitText } from './git-run.ts';
 import { createStandaloneWorktree, removeStandaloneWorktree } from './git-standalone-worktree.ts';
 
 const roots: string[] = [];
@@ -65,11 +68,14 @@ describe('git-engine', () => {
     const { remoteUrl } = await createRemoteFixture();
     const root = tempDir('harnesys-git-precreate-');
     const sourcePath = join(root, 'my-repo');
-    const result = await ensureMaterialized({
-      sourcePath,
-      url: remoteUrl,
-      operationId: 'op-1',
-    });
+    const result = await ensureMaterialized(
+      {
+        sourcePath,
+        url: remoteUrl,
+        operationId: 'op-1',
+      },
+      { allowLocalFileProtocol: true },
+    );
     expect(result.branch).toBe('main');
     expect(result.head).toHaveLength(40);
     expect(existsSync(join(sourcePath, '.git'))).toBe(true);
@@ -81,8 +87,14 @@ describe('git-engine', () => {
     const { remoteUrl } = await createRemoteFixture();
     const root = tempDir('harnesys-git-existing-');
     const sourcePath = join(root, 'my-repo');
-    const first = await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
-    const second = await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-2' });
+    const first = await ensureMaterialized(
+      { sourcePath, url: remoteUrl, operationId: 'op-1' },
+      { allowLocalFileProtocol: true },
+    );
+    const second = await ensureMaterialized(
+      { sourcePath, url: remoteUrl, operationId: 'op-2' },
+      { allowLocalFileProtocol: true },
+    );
     expect(second).toEqual(first);
   }, 20_000);
 
@@ -92,7 +104,10 @@ describe('git-engine', () => {
     const sourcePath = join(root, 'my-repo');
     writeFileSync(join(root, 'my-repo'), 'occupied\n');
     await expect(
-      ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' }),
+      ensureMaterialized(
+        { sourcePath, url: remoteUrl, operationId: 'op-1' },
+        { allowLocalFileProtocol: true },
+      ),
     ).rejects.toThrow(/not a git working tree/);
   }, 20_000);
 
@@ -106,7 +121,10 @@ describe('git-engine', () => {
     const { remoteUrl } = await createRemoteFixture();
     const root = tempDir('harnesys-git-switch-');
     const sourcePath = join(root, 'my-repo');
-    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    await ensureMaterialized(
+      { sourcePath, url: remoteUrl, operationId: 'op-1' },
+      { allowLocalFileProtocol: true },
+    );
     const switched = await switchWorktreeBranch({
       repoPath: sourcePath,
       worktreePath: sourcePath,
@@ -120,7 +138,10 @@ describe('git-engine', () => {
     const { remoteUrl } = await createRemoteFixture();
     const root = tempDir('harnesys-git-dirty-');
     const sourcePath = join(root, 'my-repo');
-    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    await ensureMaterialized(
+      { sourcePath, url: remoteUrl, operationId: 'op-1' },
+      { allowLocalFileProtocol: true },
+    );
     writeFileSync(join(sourcePath, 'readme.md'), 'dirty\n');
     await expect(
       switchWorktreeBranch({ repoPath: sourcePath, worktreePath: sourcePath, branch: 'feature' }),
@@ -131,19 +152,25 @@ describe('git-engine', () => {
     const { remoteUrl, remoteDir } = await createRemoteFixture();
     const root = tempDir('harnesys-git-refresh-');
     const sourcePath = join(root, 'my-repo');
-    const materialized = await ensureMaterialized({
-      sourcePath,
-      url: remoteUrl,
-      operationId: 'op-1',
-    });
+    const materialized = await ensureMaterialized(
+      {
+        sourcePath,
+        url: remoteUrl,
+        operationId: 'op-1',
+      },
+      { allowLocalFileProtocol: true },
+    );
     writeFileSync(join(remoteDir, 'readme.md'), 'main-v2\n');
     await run(['add', 'readme.md'], remoteDir);
     await run(['commit', '-m', 'main v2'], remoteDir);
-    await refreshWorktree({
-      repoPath: sourcePath,
-      worktreePath: sourcePath,
-      branch: materialized.branch,
-    });
+    await refreshWorktree(
+      {
+        repoPath: sourcePath,
+        worktreePath: sourcePath,
+        branch: materialized.branch,
+      },
+      { allowLocalFileProtocol: true },
+    );
     expect(readFileSync(join(sourcePath, 'readme.md'), 'utf8')).toBe('main-v2\n');
   }, 20_000);
 
@@ -152,7 +179,10 @@ describe('git-engine', () => {
     const root = tempDir('harnesys-git-worktree-');
     const sourcePath = join(root, 'my-repo');
     const worktreePath = join(root, 'my-repo.feature');
-    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    await ensureMaterialized(
+      { sourcePath, url: remoteUrl, operationId: 'op-1' },
+      { allowLocalFileProtocol: true },
+    );
     const created = await createStandaloneWorktree({
       repoPath: sourcePath,
       worktreePath,
@@ -173,10 +203,70 @@ describe('git-engine', () => {
     const root = tempDir('harnesys-git-taken-');
     const sourcePath = join(root, 'my-repo');
     const worktreePath = join(root, 'my-repo.feature');
-    await ensureMaterialized({ sourcePath, url: remoteUrl, operationId: 'op-1' });
+    await ensureMaterialized(
+      { sourcePath, url: remoteUrl, operationId: 'op-1' },
+      { allowLocalFileProtocol: true },
+    );
     writeFileSync(worktreePath, 'occupied\n');
     await expect(
       createStandaloneWorktree({ repoPath: sourcePath, worktreePath, branch: 'feature' }),
     ).rejects.toThrow(/already taken/);
+  }, 20_000);
+
+  test('assertSafeGitRemoteUrl allows safe remotes and blocks file://, ext::, private http, flags, and control chars', async () => {
+    for (const safe of [
+      'https://github.com/org/repo.git',
+      'ssh://git@github.com/org/repo.git',
+      'git@github.com:org/repo.git',
+      'http://example.com/org/repo.git',
+    ]) {
+      expect(() => assertSafeGitRemoteUrl(safe)).not.toThrow();
+    }
+    const root = tempDir('harnesys-git-reject-');
+    for (const bad of [
+      'file:///etc/passwd',
+      '/tmp/local-repo',
+      'ext::sh -c id',
+      'EXT::sh -c id',
+      '--upload-pack=sh',
+      '-u/bin/sh',
+      'http://127.0.0.1/repo.git',
+      'http://localhost/repo.git',
+      'http://169.254.169.254/latest/meta-data/',
+      'http://10.0.0.1/repo.git',
+      'http://[::1]/repo.git',
+      'http://[::ffff:127.0.0.1]/repo.git',
+      '-evil@github.com:org/repo.git',
+      'git@-evil.com:org/repo.git',
+      'https://github.com/org/repo.git\n--upload-pack=id',
+    ]) {
+      expect(() => assertSafeGitRemoteUrl(bad)).toThrow(/unsafe git remote URL/);
+      await expect(
+        ensureMaterialized({
+          sourcePath: join(root, 'repo'),
+          url: bad,
+          operationId: 'op-sec',
+        }),
+      ).rejects.toThrow(/unsafe git remote URL/);
+    }
+  });
+
+  test('rejects leading-dash branches and start points', async () => {
+    const { remoteUrl } = await createRemoteFixture();
+    const root = tempDir('harnesys-git-branch-sec-');
+    const sourcePath = join(root, 'my-repo');
+    await ensureMaterialized(
+      { sourcePath, url: remoteUrl, operationId: 'op-1' },
+      { allowLocalFileProtocol: true },
+    );
+    expect(() => assertSafeBranch('--orphan')).toThrow(/invalid branch name/);
+    expect(() => assertSafeBranch('main\nfoo')).toThrow(/invalid branch name/);
+    await expect(resolveStartPoint(sourcePath, '--all')).rejects.toThrow(/invalid start point/);
+    await expect(
+      createBranchRef({ repoPath: sourcePath, name: '-D', from: 'main' }),
+    ).rejects.toThrow(/invalid branch name/);
+    await expect(
+      createBranchRef({ repoPath: sourcePath, name: 'safe-branch', from: '--track' }),
+    ).rejects.toThrow(/invalid start point/);
   }, 20_000);
 });

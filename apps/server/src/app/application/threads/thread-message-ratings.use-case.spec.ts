@@ -144,12 +144,14 @@ const ALICE: Principal = {
   userId: 'alice',
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 const BOB: Principal = {
   kind: 'user',
   userId: 'bob',
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 
 describe('thread message ratings', () => {

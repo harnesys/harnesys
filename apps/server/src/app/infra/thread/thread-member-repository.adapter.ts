@@ -11,6 +11,7 @@ import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ThreadMembersTable } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 
 type ThreadMemberRow = Selectable<ThreadMembersTable>;
 
@@ -39,13 +40,20 @@ export class ThreadMemberRepositoryAdapter extends ThreadMemberRepositoryPort {
       return [];
     }
     const session = await this.provider.openOrg(orgId);
-    const rows = await kyselyExecutorFor(orgId, session)
-      .selectFrom('thread_members')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('thread_id', 'in', threadIds)
-      .orderBy('joined_at', 'asc')
-      .execute();
+    const executor = kyselyExecutorFor(orgId, session);
+    const rows: ThreadMemberRow[] = [];
+    for (const batch of chunkSqlValues([...new Set(threadIds)])) {
+      rows.push(
+        ...(await executor
+          .selectFrom('thread_members')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('thread_id', 'in', batch)
+          .orderBy('joined_at', 'asc')
+          .execute()),
+      );
+    }
+    rows.sort((left, right) => left.joined_at.localeCompare(right.joined_at));
     return rows.map(toRecord);
   }
 

@@ -8,7 +8,7 @@ import {
 import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 
 export class StubFleetHub extends FleetHubPort {
-  readonly routed: Array<{ nodeId: string; command: WorkerCommand }> = [];
+  readonly routed: Array<{ orgId: string; nodeId: string; command: WorkerCommand }> = [];
 
   async listPresence(): Promise<FleetPresenceNode[]> {
     return [];
@@ -24,7 +24,9 @@ export class StubFleetHub extends FleetHubPort {
 
   stop(): void {}
 
-  attachPeer(): void {}
+  attachPeer(): string {
+    return 'conn';
+  }
 
   detachPeer(): void {}
 
@@ -44,13 +46,19 @@ export class StubFleetHub extends FleetHubPort {
     return false;
   }
 
-  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
-    this.routed.push({ nodeId, command });
+  async routeCommand(orgId: string, nodeId: string, command: WorkerCommand): Promise<void> {
+    this.routed.push({ orgId, nodeId, command });
   }
 
-  requestHttpProxy(_nodeId: string, _input: ProxyHttpRequest): Promise<ProxyHttpResult> {
+  requestHttpProxy(
+    _orgId: string,
+    _nodeId: string,
+    _input: ProxyHttpRequest,
+  ): Promise<ProxyHttpResult> {
     return Promise.reject(new Error('not used'));
   }
 
-  resolveProxyResult(): void {}
+  resolveProxyResult(): boolean {
+    return false;
+  }
 }

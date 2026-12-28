@@ -29,6 +29,7 @@ import type { BackgroundReportInput, BackgroundSpawnHandle, ChildRunner } from '
 import type { SteerMessage } from './graph-steer.ts';
 import type { HookRunReport } from './hooks/bus.ts';
 import type { HookEmitCtx } from './hooks/emit-hook.ts';
+import type { HookHttpFetch } from './hooks/executors.ts';
 import type { LiveCapabilitySource } from './live-capabilities.ts';
 import type { LlmNoteProvider } from './llm-notes.ts';
 export interface DeliverySettings {
@@ -56,6 +57,7 @@ export interface RunEngineDeps {
   skills?: SkillRegistry;
   agents: AgentsResolve;
   hooks?: HookBinding[];
+  hookHttpFetch?: HookHttpFetch;
   childRunner?: ChildRunner;
   delegatedApprovals?: DelegatedApprovalPort;
   harness?: HarnessRuntimePort;

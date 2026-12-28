@@ -125,7 +125,13 @@ describe('workflow recovery and fail-fast', () => {
         runId: run.id,
         pathKey: 'root/script:effect',
         body: {},
-        principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+        principal: {
+          kind: 'user',
+          userId: h.userId,
+          capabilities: ['desk.write'],
+          orgId: h.orgId,
+          isHostAdmin: false,
+        },
       }),
     ).rejects.toThrow(/idempotencyKey/);
     await expect(
@@ -134,7 +140,13 @@ describe('workflow recovery and fail-fast', () => {
         runId: run.id,
         pathKey: 'root/script:effect',
         body: { restart: true },
-        principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+        principal: {
+          kind: 'user',
+          userId: h.userId,
+          capabilities: ['desk.write'],
+          orgId: h.orgId,
+          isHostAdmin: false,
+        },
       }),
     ).rejects.toThrow(/idempotencyKey/);
     await h.retryStep.execute({
@@ -142,7 +154,13 @@ describe('workflow recovery and fail-fast', () => {
       runId: run.id,
       pathKey: 'root/script:effect',
       body: { idempotencyKey: 'explicit-retry-1' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
     expect((await h.run(run.id)).status).toBe('completed');

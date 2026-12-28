@@ -38,8 +38,9 @@ export class EvalLabPrincipalResolver {
     return {
       kind: 'user',
       userId,
-      capabilities: [...membership.capabilities],
+      capabilities: membership.capabilities.filter((capability) => capability !== 'host.promote'),
       orgId: scope.orgId,
+      isHostAdmin: false,
     };
   }
 

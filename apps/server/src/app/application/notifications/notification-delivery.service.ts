@@ -19,6 +19,7 @@ export const NOTIFICATION_ORG_NOTICE_DELIVERY_MAX_RECIPIENTS = 100;
 interface EnqueueActorInput {
   orgId: string;
   actorId: string;
+  actor?: ActorRecord | null;
   deliveryKey: string;
   notificationId: string | null;
   snapshot: NotificationDeliverySnapshot;
@@ -106,6 +107,7 @@ export class NotificationDeliveryService extends NotificationDeliveryEnqueuerPor
       const actorEntries = await this.enqueueActor({
         orgId,
         actorId: actor.id,
+        actor,
         deliveryKey,
         notificationId: notification.id,
         snapshot: this.notificationSnapshot(orgId, notification, actor.id),
@@ -136,6 +138,11 @@ export class NotificationDeliveryService extends NotificationDeliveryEnqueuerPor
 
   private async enqueueActor(input: EnqueueActorInput): Promise<NotificationDeliveryQueueEntry[]> {
     const { orgId, actorId, deliveryKey, notificationId, snapshot, nextAttemptAt } = input;
+    const actor =
+      input.actor !== undefined ? input.actor : await this.actors.findById(orgId, actorId);
+    if (!isActivePerson(actor)) {
+      return [];
+    }
     const preferences = await this.preferences.listForActor(orgId, actorId);
     const matching = preferences.filter((preference) =>
       preference.enabledKinds.includes(snapshot.kind),

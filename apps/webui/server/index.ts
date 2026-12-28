@@ -8,6 +8,7 @@ import {
   proxyPreviewRequest,
   upstreamWsUrl,
 } from './proxy.ts';
+import { registerGracefulShutdown } from './shutdown.ts';
 
 interface ProxySocketData {
   upstream: WebSocket | null;
@@ -19,8 +20,9 @@ interface ProxySocketData {
 
 const config = loadConfig();
 const app = createApp(config);
+const activeSockets = new Set<ServerWebSocket<ProxySocketData>>();
 
-Bun.serve<ProxySocketData>({
+const server = Bun.serve<ProxySocketData>({
   port: config.port,
   idleTimeout: 255,
   fetch(request, srv) {
@@ -68,6 +70,7 @@ Bun.serve<ProxySocketData>({
   },
   websocket: {
     open(ws) {
+      activeSockets.add(ws);
       openUpstream(ws);
     },
     message(ws, message) {
@@ -82,6 +85,7 @@ Bun.serve<ProxySocketData>({
       upstream.send(message);
     },
     close(ws) {
+      activeSockets.delete(ws);
       const upstream = ws.data.upstream;
       ws.data.upstream = null;
       ws.data.pending.length = 0;
@@ -89,6 +93,23 @@ Bun.serve<ProxySocketData>({
         upstream.close();
       }
     },
+  },
+});
+
+registerGracefulShutdown(server, {
+  onClose: () => {
+    for (const ws of [...activeSockets]) {
+      activeSockets.delete(ws);
+      const upstream = ws.data.upstream;
+      ws.data.upstream = null;
+      ws.data.pending.length = 0;
+      if (upstream && upstream.readyState < WebSocket.CLOSING) {
+        upstream.close(1001, 'server shutting down');
+      }
+      if (ws.readyState < WebSocket.CLOSING) {
+        ws.close(1001, 'server shutting down');
+      }
+    }
   },
 });
 

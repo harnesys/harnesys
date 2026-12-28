@@ -40,10 +40,10 @@ export class DisconnectFleetNodeUseCase {
       throw new CannotRemoveRelayException();
     }
     await this.nodes.setStatus(input.orgId, input.nodeId, 'draining');
-    if (this.hub.hasPeer(input.nodeId)) {
-      await this.hub.routeCommand(input.nodeId, { type: 'NODE_DRAIN' });
+    if (this.hub.hasPeer(input.orgId, input.nodeId)) {
+      await this.hub.routeCommand(input.orgId, input.nodeId, { type: 'NODE_DRAIN' });
     }
-    this.hub.closePeer(input.nodeId);
+    this.hub.closePeer(input.orgId, input.nodeId);
     this.events.emit(input.orgId);
   }
 }

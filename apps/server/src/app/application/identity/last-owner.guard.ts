@@ -2,6 +2,7 @@ import { ConflictException } from '@harnesys/brix';
 import type { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 
 const ORG_DELETE = 'org.delete';
+export const ORG_OWNER_ADVISORY_LOCK_NAMESPACE = 'harnesys_org_owners';
 
 export interface LastOwnerGuardInput {
   orgId: string;

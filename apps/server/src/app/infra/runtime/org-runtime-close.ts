@@ -11,6 +11,7 @@ export interface OrgRuntimeCloserDeps {
   targetCache: TargetCache;
   sessionRequested: Map<string, string[]>;
   sessionRequestedModes: Map<string, string | undefined>;
+  delegatedApprovals?: { close(): void };
   drainRunEvents?: () => Promise<void> | void;
   logger?: Logger;
 }
@@ -45,6 +46,7 @@ export function createOrgRuntimeCloser(deps: OrgRuntimeCloserDeps): OrgRuntimeCl
   return {
     async close() {
       deps.claimerOf()?.stop();
+      deps.delegatedApprovals?.close();
       deps.engine.stop();
       try {
         await dispose();
@@ -54,6 +56,7 @@ export function createOrgRuntimeCloser(deps: OrgRuntimeCloserDeps): OrgRuntimeCl
     },
     closeWhenIdle() {
       deps.claimerOf()?.halt();
+      deps.delegatedApprovals?.close();
       const idle = deps.engine.whenIdle().then(async () => {
         deps.engine.stop();
         await dispose();

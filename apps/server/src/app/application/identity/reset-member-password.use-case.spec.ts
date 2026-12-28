@@ -58,7 +58,13 @@ class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
   async insert(user: InsertUserInput): Promise<void> {
-    this.rows.push({ ...user, avatar: null, color: null, updatedAt: user.createdAt });
+    this.rows.push({
+      ...user,
+      avatar: null,
+      color: null,
+      updatedAt: user.createdAt,
+      isHostAdmin: user.isHostAdmin ?? false,
+    });
   }
 
   async findByLogin(login: string): Promise<UserRecord | null> {
@@ -177,7 +183,7 @@ class FakeHasher extends PasswordHasher {
 }
 
 function user(userId: string, capabilities: string[]): Principal {
-  return { kind: 'user', userId, capabilities, orgId: 'org-1' };
+  return { kind: 'user', userId, capabilities, orgId: 'org-1', isHostAdmin: false };
 }
 
 async function build() {

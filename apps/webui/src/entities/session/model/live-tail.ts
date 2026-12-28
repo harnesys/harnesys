@@ -91,6 +91,14 @@ export function clearLiveTails(threadIds: string[]): void {
     notify(id);
   }
 }
+export function clearAllLiveTails(): void {
+  const ids = [...new Set([...tails.keys(), ...sealed.keys()])];
+  tails.clear();
+  sealed.clear();
+  for (const id of ids) {
+    notify(id);
+  }
+}
 export function useLiveTail(threadId: string | undefined): LiveTail {
   return useSyncExternalStore(
     (onStoreChange) => subscribeLiveTail(threadId, onStoreChange),

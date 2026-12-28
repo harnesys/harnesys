@@ -6,33 +6,41 @@ import {
   PROFILE_NAME_MAX_LENGTH,
 } from '../../domain/identity/profile-rules.ts';
 
+export const AUTH_LOGIN_MAX_LENGTH = 1024;
+export const AUTH_PASSWORD_MAX_LENGTH = 256;
+export const AUTH_NAME_MAX_LENGTH = 256;
+export const AUTH_FAMILY_ID_MAX_LENGTH = 128;
+export const AUTH_NODE_ID_MAX_LENGTH = 128;
+export const AUTH_ACTION_MAX_LENGTH = 128;
+export const AUTH_REFRESH_TOKEN_MAX_LENGTH = 1024;
+
 export const SessionLoginBodySchema = z.object({
-  login: z.string().min(1),
-  password: z.string().min(1),
+  login: z.string().min(1).max(AUTH_LOGIN_MAX_LENGTH),
+  password: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
 });
 export type SessionLoginBody = z.infer<typeof SessionLoginBodySchema>;
 
 export const SessionOwnerInitBodySchema = z.object({
-  login: z.string().min(1),
-  name: z.string().min(1),
-  password: z.string().min(1),
+  login: z.string().min(1).max(AUTH_LOGIN_MAX_LENGTH),
+  name: z.string().min(1).max(AUTH_NAME_MAX_LENGTH),
+  password: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
 });
 export type SessionOwnerInitBody = z.infer<typeof SessionOwnerInitBodySchema>;
 
 export const SessionTicketBodySchema = z.object({
-  nodeId: z.string().min(1).optional(),
-  actions: z.array(z.string().min(1)).min(1),
+  nodeId: z.string().min(1).max(AUTH_NODE_ID_MAX_LENGTH).optional(),
+  actions: z.array(z.string().min(1).max(AUTH_ACTION_MAX_LENGTH)).min(1),
 });
 export type SessionTicketBody = z.infer<typeof SessionTicketBodySchema>;
 
 export const SessionChangePasswordBodySchema = z.object({
-  currentPassword: z.string().min(1),
-  newPassword: z.string().min(1),
+  currentPassword: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
+  newPassword: z.string().min(1).max(AUTH_PASSWORD_MAX_LENGTH),
 });
 export type SessionChangePasswordBody = z.infer<typeof SessionChangePasswordBodySchema>;
 
 export const SessionRevokeBodySchema = z.object({
-  familyId: z.string().min(1),
+  familyId: z.string().min(1).max(AUTH_FAMILY_ID_MAX_LENGTH),
 });
 export type SessionRevokeBody = z.infer<typeof SessionRevokeBodySchema>;
 

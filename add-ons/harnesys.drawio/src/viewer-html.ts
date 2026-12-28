@@ -50,7 +50,7 @@ export const VIEWER_HTML = `<!doctype html>
   var frameEl = document.getElementById('frame');
   frameEl.addEventListener('load', function () { frameEl.hidden = false; spinnerEl.hidden = true; });
 
-  function post(message) { window.parent.postMessage(message, window.location.origin); }
+  function post(message) { window.parent.postMessage(message, '*'); }
 
   function setStatus(text) { statusEl.textContent = text; }
 

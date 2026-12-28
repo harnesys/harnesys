@@ -160,10 +160,20 @@ export const test = base.extend<E2eFixtures>({
   },
   authedPage: async ({ browser, e2eState }, use) => {
     const context = await browser.newContext({ baseURL: e2eState.uiUrl });
+    const loginRes = await context.request.post('/api/session/web/login', {
+      data: {
+        login: e2eState.owner.login,
+        password: e2eState.owner.password,
+      },
+    });
+    if (!loginRes.ok()) {
+      const body = await loginRes.text();
+      await context.close();
+      throw new Error(`E2E web cookie login failed (${loginRes.status()}): ${body}`);
+    }
     await context.addInitScript(
-      ({ refreshToken, orgId }) => {
+      ({ orgId }) => {
         try {
-          window.localStorage.setItem('harnesys.refresh', refreshToken);
           // The first-run product tour would block clicks in unrelated flows.
           window.localStorage.setItem(
             'harnesys.tour.v1',
@@ -173,7 +183,7 @@ export const test = base.extend<E2eFixtures>({
           // localStorage is not available on non-page origins
         }
       },
-      { refreshToken: e2eState.refreshToken, orgId: e2eState.orgId },
+      { orgId: e2eState.orgId },
     );
     const page = await context.newPage();
     await use(page);

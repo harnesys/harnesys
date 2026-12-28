@@ -65,8 +65,8 @@ class FakeNodes extends NodeRepository {
 }
 
 class FakeHub extends FleetHubPort {
-  detached: string[] = [];
-  commands: Array<{ nodeId: string; command: WorkerCommand }> = [];
+  detached: Array<{ orgId: string; nodeId: string }> = [];
+  commands: Array<{ orgId: string; nodeId: string; command: WorkerCommand }> = [];
   constructor(private readonly online: Set<string> = new Set()) {
     super();
   }
@@ -79,12 +79,14 @@ class FakeHub extends FleetHubPort {
   async sweepOffline(): Promise<void> {}
   start(): void {}
   stop(): void {}
-  attachPeer(): void {}
-  detachPeer(nodeId: string): void {
-    this.detached.push(nodeId);
+  attachPeer(): string {
+    return 'conn';
   }
-  hasPeer(nodeId: string): boolean {
-    return this.online.has(nodeId);
+  detachPeer(orgId: string, nodeId: string): void {
+    this.detached.push({ orgId, nodeId });
+  }
+  hasPeer(orgId: string, nodeId: string): boolean {
+    return this.online.has(`${orgId}:${nodeId}`);
   }
   peerNodeIds(): string[] {
     return [...this.online];
@@ -95,13 +97,15 @@ class FakeHub extends FleetHubPort {
   sendToPeer(): boolean {
     return false;
   }
-  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
-    this.commands.push({ nodeId, command });
+  async routeCommand(orgId: string, nodeId: string, command: WorkerCommand): Promise<void> {
+    this.commands.push({ orgId, nodeId, command });
   }
   requestHttpProxy(): Promise<{ status: number; body: string; contentType: string | null }> {
     return Promise.resolve({ status: 0, body: '', contentType: null });
   }
-  resolveProxyResult(): void {}
+  resolveProxyResult(): boolean {
+    return false;
+  }
 }
 
 class FakeEvents extends FleetEventsPort {
@@ -137,7 +141,7 @@ function workerNode(overrides: Partial<NodeRecord> = {}): NodeRecord {
 describe('DisconnectFleetNodeUseCase', () => {
   test('sets draining and detaches peer', async () => {
     const nodes = new FakeNodes(workerNode());
-    const hub = new FakeHub(new Set(['worker-1']));
+    const hub = new FakeHub(new Set(['org-1:worker-1']));
     const useCase = new DisconnectFleetNodeUseCase(
       new FakeStore([relayOrg]),
       nodes,
@@ -146,8 +150,10 @@ describe('DisconnectFleetNodeUseCase', () => {
     );
     await useCase.execute({ orgId: 'org-1', nodeId: 'worker-1' });
     expect(nodes.statuses.get('worker-1')).toBe('draining');
-    expect(hub.detached).toEqual(['worker-1']);
-    expect(hub.commands).toEqual([{ nodeId: 'worker-1', command: { type: 'NODE_DRAIN' } }]);
+    expect(hub.detached).toEqual([{ orgId: 'org-1', nodeId: 'worker-1' }]);
+    expect(hub.commands).toEqual([
+      { orgId: 'org-1', nodeId: 'worker-1', command: { type: 'NODE_DRAIN' } },
+    ]);
   });
 
   test('cannot disconnect relay node', async () => {
@@ -166,7 +172,7 @@ describe('DisconnectFleetNodeUseCase', () => {
 describe('ReconnectFleetNodeUseCase', () => {
   test('clears draining and sends NODE_RESUME to a connected worker', async () => {
     const nodes = new FakeNodes(workerNode({ status: 'draining' }));
-    const hub = new FakeHub(new Set(['worker-1']));
+    const hub = new FakeHub(new Set(['org-1:worker-1']));
     const useCase = new ReconnectFleetNodeUseCase(
       new FakeStore([relayOrg]),
       nodes,
@@ -175,7 +181,9 @@ describe('ReconnectFleetNodeUseCase', () => {
     );
     await useCase.execute({ orgId: 'org-1', nodeId: 'worker-1' });
     expect(nodes.statuses.get('worker-1')).toBe('online');
-    expect(hub.commands).toEqual([{ nodeId: 'worker-1', command: { type: 'NODE_RESUME' } }]);
+    expect(hub.commands).toEqual([
+      { orgId: 'org-1', nodeId: 'worker-1', command: { type: 'NODE_RESUME' } },
+    ]);
   });
 
   test('clears draining while the worker is offline without queueing a command', async () => {

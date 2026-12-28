@@ -19,6 +19,7 @@ const PRINCIPAL: Principal = {
   userId: 'owner',
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write', 'member.manage'],
+  isHostAdmin: false,
 };
 
 function actor(id: string, kind: ActorKind): ActorRecord {

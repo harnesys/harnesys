@@ -283,3 +283,22 @@ export function queueSourceTreeChange(
   };
   queuedSourceChanges.set(projectId, queued);
 }
+
+export function clearSourceTreeCache(): void {
+  for (const timer of pendingPersists.values()) {
+    clearTimeout(timer);
+  }
+  pendingPersists.clear();
+  for (const queued of queuedSourceChanges.values()) {
+    clearTimeout(queued.timer);
+  }
+  queuedSourceChanges.clear();
+  if (!storageAvailable()) {
+    return;
+  }
+  for (const key of storedTreeKeys()) {
+    try {
+      localStorage.removeItem(key);
+    } catch {}
+  }
+}

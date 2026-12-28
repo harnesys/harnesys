@@ -1,5 +1,6 @@
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { subscribeSessionDead, subscribeSessionReset } from '@/shared/api/session';
 import { hydrateSourceTreeCache } from '@/shared/api/source-tree-cache';
 import { setActiveQueryClient } from '@/shared/lib/query-client';
 import { toast } from '@/shared/ui/toast';
@@ -22,5 +23,16 @@ export function QueryProvider({ children }: { children: ReactNode }) {
     hydrateSourceTreeCache(client);
     return client;
   });
+  useEffect(() => {
+    const clear = () => {
+      queryClient.clear();
+    };
+    const unsubDead = subscribeSessionDead(clear);
+    const unsubReset = subscribeSessionReset(clear);
+    return () => {
+      unsubDead();
+      unsubReset();
+    };
+  }, [queryClient]);
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

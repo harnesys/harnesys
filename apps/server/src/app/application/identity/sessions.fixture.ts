@@ -28,7 +28,13 @@ class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
   async insert(user: InsertUserInput): Promise<void> {
-    this.rows.push({ ...user, avatar: null, color: null, updatedAt: user.createdAt });
+    this.rows.push({
+      ...user,
+      avatar: null,
+      color: null,
+      isHostAdmin: user.isHostAdmin ?? false,
+      updatedAt: user.createdAt,
+    });
   }
 
   async findByLogin(login: string): Promise<UserRecord | null> {

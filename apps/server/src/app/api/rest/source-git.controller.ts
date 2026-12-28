@@ -21,7 +21,6 @@ import {
 } from '../../application/source/get-git-log.use-case.ts';
 import { GetGitShowUseCase } from '../../application/source/get-git-show.use-case.ts';
 import { GetGitStatusUseCase } from '../../application/source/get-git-status.use-case.ts';
-import { InitGitUseCase } from '../../application/source/init-git.use-case.ts';
 import { MergeGitBranchUseCase } from '../../application/source/merge-git-branch.use-case.ts';
 import { PullGitUseCase } from '../../application/source/pull-git.use-case.ts';
 import { PushGitUseCase } from '../../application/source/push-git.use-case.ts';
@@ -61,7 +60,6 @@ export class SourceGitController {
     private readonly fetchGit: FetchGitUseCase,
     private readonly mergeGitBranch: MergeGitBranchUseCase,
     private readonly createGitBranch: CreateGitBranchUseCase,
-    private readonly initGit: InitGitUseCase,
   ) {}
 
   @Get('status')
@@ -332,15 +330,5 @@ export class SourceGitController {
       name: body.name,
       from: body.from,
     });
-  }
-
-  @UseGuards(SourceWriteGuard)
-  @Post('init')
-  init(
-    @Param('orgId') orgId: string,
-    @Param('sourceId') sourceId: string,
-    @Body(gitSchema.GitHostQuerySchema) body: gitSchema.GitHostQuery,
-  ): Promise<{ ok: true }> {
-    return this.initGit.execute({ orgId, sourceId, hostId: body.hostId });
   }
 }

@@ -5,11 +5,15 @@ import {
   createTraceId,
   getContextValue,
   getRequestContext,
+  getRequestLogContext,
   getTraceId,
   runWithRequestContext,
   setContextValue,
+  setRequestContextActor,
   TRACE_ID_KEY,
 } from './context';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function source(vars: Record<string, unknown>, header?: string) {
   return {
@@ -39,18 +43,42 @@ describe('getTraceId', () => {
   test('returns undefined when neither the context nor the header carries an id', () => {
     expect(getTraceId(source({}))).toBeUndefined();
   });
+
+  test('ignores an invalid x-request-id header fallback', () => {
+    expect(getTraceId(source({}, 'bad\ninjected'))).toBeUndefined();
+  });
 });
 
 describe('createTraceId', () => {
-  test('keeps the incoming header value', () => {
+  test('keeps valid incoming header values', () => {
     expect(createTraceId('abc')).toBe('abc');
+    expect(createTraceId('t-1')).toBe('t-1');
+    expect(createTraceId('req_123.abc-XYZ')).toBe('req_123.abc-XYZ');
+    const uuid = '550e8400-e29b-41d4-a716-446655440000';
+    expect(createTraceId(uuid)).toBe(uuid);
+    expect(createTraceId('a'.repeat(128))).toBe('a'.repeat(128));
   });
 
   test('generates a fresh id when the header is missing', () => {
     const first = createTraceId(undefined);
-    expect(typeof first).toBe('string');
-    expect(first.length).toBeGreaterThan(0);
+    expect(first).toMatch(UUID_RE);
     expect(createTraceId(undefined)).not.toBe(first);
+  });
+
+  test('replaces invalid, control-char, or overlong headers with a fresh UUID', () => {
+    for (const invalid of [
+      '',
+      'line1\nline2',
+      'line1\r\nFAKE',
+      'ctrl\x00char',
+      'with space',
+      'bad/slash',
+      'a'.repeat(129),
+    ]) {
+      const generated = createTraceId(invalid);
+      expect(generated).toMatch(UUID_RE);
+      expect(generated).not.toBe(invalid);
+    }
   });
 });
 
@@ -102,5 +130,23 @@ describe('request context', () => {
 
   test('setContextValue throws outside of a request context', () => {
     expect(() => setContextValue<string>('orgId', 'org-1')).toThrow('outside of a request context');
+  });
+
+  test('setRequestContextActor binds userId and orgId and safely no-ops outside context', () => {
+    expect(() => setRequestContextActor({ userId: 'u-0', orgId: 'o-0' })).not.toThrow();
+    expect(getRequestLogContext()).toEqual({});
+
+    const vars: Record<string, unknown> = { [TRACE_ID_KEY]: 't-actor' };
+    runWithRequestContext(
+      createRequestContext(new Request('http://localhost'), storeOf(vars)),
+      () => {
+        setRequestContextActor({ userId: 'u-1', orgId: 'o-1' });
+        expect(getRequestLogContext()).toEqual({
+          traceId: 't-actor',
+          userId: 'u-1',
+          orgId: 'o-1',
+        });
+      },
+    );
   });
 });

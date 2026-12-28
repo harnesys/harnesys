@@ -56,6 +56,7 @@ import {
   FakeJobStateRepository,
   FakeOrgAddonRepository,
   FakeTriggerInstanceRepository,
+  FakeWorkerLeasePort,
 } from './repo-fakes.ts';
 import { FakePackageCatalog } from './run-fakes.ts';
 
@@ -113,7 +114,13 @@ export function buildFamilyBundle(): FamilyBundle {
     catalog,
     new FakeAutomationActivity(),
   );
-  const jobScheduler = new AddonJobScheduler(jobState, calls, new BundleClock(), logger);
+  const jobScheduler = new AddonJobScheduler(
+    jobState,
+    calls,
+    new BundleClock(),
+    new FakeWorkerLeasePort(),
+    logger,
+  );
   const workerStore = new WorkerDescriptorStore();
   const workerReports = new WorkerReportService(workerStore, calls, logger);
   const routeTable = new AddonRouteTable();

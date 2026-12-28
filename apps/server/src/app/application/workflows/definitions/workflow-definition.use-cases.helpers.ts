@@ -27,6 +27,7 @@ export const principal: UserPrincipal = {
   userId: TEST_USER_ID,
   orgId: TEST_ORG_ID,
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 
 export function setup() {

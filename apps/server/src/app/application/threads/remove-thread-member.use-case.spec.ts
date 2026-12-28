@@ -184,6 +184,7 @@ const USER: Principal = {
   userId: 'admin',
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write', 'member.manage'],
+  isHostAdmin: false,
 };
 
 function stubAssembler(): ThreadSummaryAssembler {
@@ -264,6 +265,7 @@ describe('RemoveThreadMemberUseCase owner rules', () => {
       userId: 'owner',
       orgId: ORG,
       capabilities: ['desk.read'],
+      isHostAdmin: false,
     };
     await expect(
       useCase.execute({
@@ -292,6 +294,7 @@ describe('RemoveThreadMemberUseCase owner rules', () => {
       userId: 'owner',
       orgId: ORG,
       capabilities: ['desk.read'],
+      isHostAdmin: false,
     };
     expect(await actors.findByRef(ORG, 'user', 'owner')).not.toBeNull();
     expect((await access.resolveUserActor(ORG, ownerPrincipal))?.id).toBe('owner');

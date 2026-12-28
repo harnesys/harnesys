@@ -70,7 +70,11 @@ export class ThreadExportReaderAdapter extends ThreadExportReaderPort {
     const session = await this.provider.openOrg(orgId);
     const rows = await kyselyExecutorFor(orgId, session)
       .selectFrom('run_snapshots as snapshot')
-      .innerJoin('runs', 'runs.run_id', 'snapshot.run_id')
+      .innerJoin('runs', (join) =>
+        join
+          .onRef('runs.run_id', '=', 'snapshot.run_id')
+          .onRef('runs.org_id', '=', 'snapshot.org_id'),
+      )
       .select([
         'snapshot.run_id',
         'snapshot.session_id',

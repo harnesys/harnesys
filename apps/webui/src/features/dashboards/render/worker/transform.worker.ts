@@ -6,6 +6,7 @@ import type {
   TransformWorkerInbound,
   TransformWorkerOutbound,
 } from '../types';
+import { blockedGlobal, lockNetworkGlobals } from './sandbox';
 
 /**
  * The worker IS the sandbox: user transform source runs via `new Function`
@@ -16,55 +17,21 @@ import type {
 
 const MAX_STACK_LINES = 4;
 
-const LOCKED_NETWORK_GLOBALS = [
-  'fetch',
-  'XMLHttpRequest',
-  'WebSocket',
-  'EventSource',
-  'importScripts',
-  'BroadcastChannel',
-] as const;
-
 let rpcNextId = 1;
 const rpcPending = new Map<
   number,
   { resolve: (value: unknown) => void; reject: (error: Error) => void }
 >();
 
-function blockedGlobal(name: string): () => never {
-  return () => {
-    throw new Error(`${name} is not available in widget transform code; use bridge instead`);
-  };
-}
+// Capture raw postMessage before locking `postMessage` on `self`/`globalThis`.
+const postToMain: (message: TransformWorkerOutbound) => void = self.postMessage.bind(self);
 
-/**
- * Replaces every network global with a throwing stub, once, at module init.
- * `writable: false, configurable: false` means neither user code nor anything
- * loaded later can restore the real primitive. In a worker `self` and
- * `globalThis` are the same object; the Set keeps them from being defined twice.
- */
-function lockNetworkGlobals(): void {
-  const targets = new Set<object>([self, globalThis]);
-  for (const name of LOCKED_NETWORK_GLOBALS) {
-    for (const target of targets) {
-      if (Object.getOwnPropertyDescriptor(target, name)?.configurable === false) {
-        continue;
-      }
-      Object.defineProperty(target, name, {
-        value: blockedGlobal(name),
-        writable: false,
-        configurable: false,
-      });
-    }
-  }
-}
-
-lockNetworkGlobals();
+lockNetworkGlobals([self, globalThis]);
 
 function sendRpc(id: number, message: TransformWorkerOutbound): Promise<unknown> {
   return new Promise((resolve, reject) => {
     try {
-      self.postMessage(message);
+      postToMain(message);
     } catch (error) {
       reject(error instanceof Error ? error : new Error(String(error)));
       return;
@@ -189,7 +156,7 @@ function postRunError(id: number, error: unknown): void {
     message: err.message,
     stack,
   };
-  self.postMessage(message);
+  postToMain(message);
 }
 
 function postRunNode(id: number, raw: unknown): boolean {
@@ -201,7 +168,7 @@ function postRunNode(id: number, raw: unknown): boolean {
     );
     return true;
   }
-  self.postMessage({
+  postToMain({
     kind: 'run-result',
     id,
     ok: true,
@@ -220,7 +187,7 @@ function postRunData(id: number, data: unknown): void {
     data: data ?? null,
   };
   try {
-    self.postMessage(message);
+    postToMain(message);
   } catch {
     postRunError(
       id,
@@ -249,6 +216,11 @@ async function handleRun(msg: Extract<TransformWorkerInbound, { kind: 'run' }>):
       'WebSocket',
       'EventSource',
       'XMLHttpRequest',
+      'Worker',
+      'SharedWorker',
+      'caches',
+      'indexedDB',
+      'postMessage',
       `"use strict";\n${msg.code}`,
     );
     const raw: unknown = await fn(
@@ -260,6 +232,11 @@ async function handleRun(msg: Extract<TransformWorkerInbound, { kind: 'run' }>):
       blockedGlobal('WebSocket'),
       blockedGlobal('EventSource'),
       blockedGlobal('XMLHttpRequest'),
+      blockedGlobal('Worker'),
+      blockedGlobal('SharedWorker'),
+      blockedGlobal('caches'),
+      blockedGlobal('indexedDB'),
+      blockedGlobal('postMessage'),
     );
     if (isNodeLike(raw)) {
       postRunNode(msg.id, raw);

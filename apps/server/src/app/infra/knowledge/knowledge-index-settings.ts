@@ -236,6 +236,25 @@ export async function bumpProcessed(
     .execute();
 }
 
+export async function resetRunningIndexStates(
+  executor: OrgExecutor,
+  orgId: string,
+  finishedAt: string,
+): Promise<number> {
+  const updated = await executor
+    .updateTable('knowledge_index_state')
+    .set({
+      status: 'idle',
+      phase: null,
+      finished_at: finishedAt,
+    })
+    .where('org_id', '=', orgId)
+    .where('status', '=', 'running')
+    .returning('source_id')
+    .execute();
+  return updated.length;
+}
+
 function toSettings(row: {
   source_id: string;
   entire_source: boolean | number;

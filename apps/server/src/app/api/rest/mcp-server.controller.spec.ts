@@ -383,6 +383,7 @@ describe('McpTokenAdminController', () => {
         userId: 'user-1',
         orgId: 'org-1',
         capabilities: ['desk.read', 'desk.write'],
+        isHostAdmin: false,
       };
       const body = IssueMcpTokenBodySchema.parse({
         agentId: 'agent-1',

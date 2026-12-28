@@ -21,7 +21,7 @@ import {
   IssueNotFoundException,
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
-import type { IssueInsert, IssueRecord } from '../../domain/issue/issue.ts';
+import type { IssueRecord } from '../../domain/issue/issue.ts';
 import { IssueDependencyRepositoryPort } from '../../domain/issue/issue-dependency-repository.port.ts';
 import { IssueEventsPort } from '../../domain/issue/issue-events.port.ts';
 import { IssueExecutionPort } from '../../domain/issue/issue-execution.port.ts';
@@ -42,13 +42,13 @@ import { assignmentTargetFromInput } from './assignment-input.ts';
 import { BoardScriptRunService } from './board-script-run.service.ts';
 import { BoardWorkflowRunService } from './board-workflow-run.service.ts';
 import { fireCreatedIssueRules } from './create-issue-fire.ts';
+import { buildIssueInsertRecord } from './create-issue-record.ts';
 import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts';
 import { insertIssueDependencies } from './insert-issue-dependencies.ts';
 import { resolveIssueDates } from './issue-date-input.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { type IssueFireResult } from './issue-rule-fire.ts';
 import { boardStatusIsClosed } from './issue-rule-support.ts';
-import { validateWorkspaceSubpath } from './issue-subpath.ts';
 import { resolveIssueLabels } from './resolve-issue-labels.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 import { RuleNotifier } from './rule-notifier.ts';
@@ -162,51 +162,41 @@ export class CreateIssueUseCase {
   ): Promise<IssueRecord> {
     const { orgId, body } = request;
     const { board, labels, assignmentTarget, startDate, dueDate } = validated;
-    const statusKey = this.initialStatusKey(board, body);
-    const now = new Date().toISOString();
-    const closed = boardStatusIsClosed(board, statusKey);
-    const record: IssueInsert = {
-      id: crypto.randomUUID(),
+    const record = buildIssueInsertRecord({
       orgId,
-      boardId: body.boardId,
-      title: body.title,
-      description: body.description ?? '',
-      statusKey,
-      priority: body.priority ?? 3,
-      type: body.type ?? 'task',
-      createdByActorId: byActorId,
+      body,
+      board,
+      statusKey: this.initialStatusKey(board, body),
       labels,
-      parentIssueId: body.parentIssueId ?? null,
       startDate,
       dueDate,
-      closedAt: closed ? now : null,
-      fireTrail: [],
-      sourceId: body.sourceId ?? null,
-      workspaceSubpath:
-        body.workspaceSubpath === undefined
-          ? null
-          : validateWorkspaceSubpath(body.workspaceSubpath),
-      branch: body.branch ?? null,
-      worktreeOnStatus: body.worktreeOnStatus ?? null,
-      clientKey: body.clientKey ?? null,
-      archivedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    };
-    let issue = await this.issues.insert(record);
-    const dependencyEntries = body.dependencies ?? [];
-    await insertIssueDependencies(this.issues, this.dependencies, orgId, issue, dependencyEntries);
-    if (assignmentTarget !== undefined && assignmentTarget !== null) {
-      const assigned = await this.assignments.assign({
-        orgId,
-        issueId: issue.id,
-        target: assignmentTarget,
-        byActorId,
-        reason: 'create',
-      });
-      issue = assigned.issue;
-    }
-    return issue;
+      byActorId,
+    });
+    return await this.transactions.runInTransaction(
+      orgId,
+      async () => {
+        let issue = await this.issues.insert(record);
+        await insertIssueDependencies(
+          this.issues,
+          this.dependencies,
+          orgId,
+          issue,
+          body.dependencies ?? [],
+        );
+        if (assignmentTarget !== undefined && assignmentTarget !== null) {
+          const assigned = await this.assignments.assign({
+            orgId,
+            issueId: issue.id,
+            target: assignmentTarget,
+            byActorId,
+            reason: 'create',
+          });
+          issue = assigned.issue;
+        }
+        return issue;
+      },
+      'issue create',
+    );
   }
   private actingActorId(request: CreateIssueRequest): Promise<string | null> {
     return this.actingActors.resolve({

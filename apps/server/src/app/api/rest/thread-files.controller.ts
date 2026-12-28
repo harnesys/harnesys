@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@harnesys/brix';
+import { Body, BodyLimit, Controller, Get, Param, Put, Query, UseGuards } from '@harnesys/brix';
 import {
   type ContentWriteBody,
   ContentWriteBodySchema,
@@ -16,6 +16,8 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
+
+const THREAD_FILE_WRITE_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
 
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/threads/:threadId/files')
@@ -57,6 +59,7 @@ export class ThreadFilesController {
     });
   }
 
+  @BodyLimit(THREAD_FILE_WRITE_BODY_LIMIT_BYTES)
   @Put('content')
   writeContent(
     @Param('orgId') orgId: string,

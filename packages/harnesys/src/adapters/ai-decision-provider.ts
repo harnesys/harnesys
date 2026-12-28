@@ -7,6 +7,7 @@ import { createTypeSafeAi } from '@ai-sdk/typesafe-ai';
 import { createOpenRouter, type OpenRouterProvider } from '@openrouter/ai-sdk-provider';
 import type { Experimental_DecisionStatePart } from 'ai';
 import { experimental_decide as decide } from 'ai';
+import { composeTimeoutSignal, getExternalTimeouts } from '../application/external-timeouts.ts';
 import { CHARS_PER_TOKEN_ESTIMATE } from '../constants.ts';
 import {
   type DecisionAnswer,
@@ -37,6 +38,7 @@ export interface EvaluateDecisionOptions {
   signal?: AbortSignal;
   gate?: ModelGatePorts;
   maxRetries?: number;
+  timeoutMs?: number;
 }
 
 function decisionsBaseUrlOf(apiUrl: string | undefined): string | undefined {
@@ -284,15 +286,18 @@ export async function evaluateDecision(
   options: EvaluateDecisionOptions = {},
 ): Promise<DecisionResult> {
   const model = decisionModelFor(binding);
+  const timeoutMs = options.timeoutMs ?? getExternalTimeouts().decisionMs;
+  const effectiveSignal = composeTimeoutSignal(options.signal, timeoutMs);
+  const effectiveOptions: EvaluateDecisionOptions = { ...options, signal: effectiveSignal };
   const lease = await acquireDecisionLease(
     binding,
     Math.ceil(estimateStateChars(request) / CHARS_PER_TOKEN_ESTIMATE),
     options.gate,
-    options.signal,
+    effectiveSignal,
   );
   const usage: DecisionUsage = {};
   try {
-    const attempt = await runAttempt(model, request, options);
+    const attempt = await runAttempt(model, request, effectiveOptions);
     Object.assign(usage, attempt.usage);
     return {
       answers: attempt.answers,

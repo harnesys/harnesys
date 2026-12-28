@@ -20,6 +20,7 @@ const PRINCIPAL: Principal = {
   userId: 'user-1',
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 
 async function harness() {
@@ -72,6 +73,7 @@ const VIEWER: Principal = {
   userId: 'user-1',
   orgId: ORG,
   capabilities: ['desk.read'],
+  isHostAdmin: false,
 };
 
 describe('ThreadAccessService write 403', () => {
@@ -142,6 +144,7 @@ describe('ThreadAccessService subagent child threads', () => {
       userId: 'user-1',
       orgId: ORG,
       capabilities: ['desk.read', 'desk.write'],
+      isHostAdmin: false,
     };
     await expect(access.assertRead(ORG, child, user)).resolves.toBeDefined();
     await expect(access.assertWrite(ORG, child, user)).resolves.toBeDefined();
@@ -150,6 +153,7 @@ describe('ThreadAccessService subagent child threads', () => {
       userId: 'user-2',
       orgId: ORG,
       capabilities: ['desk.read'],
+      isHostAdmin: false,
     };
     await expect(access.assertRead(ORG, child, viewer)).resolves.toBeDefined();
     await expect(access.assertWrite(ORG, child, viewer)).rejects.toBeInstanceOf(ForbiddenException);

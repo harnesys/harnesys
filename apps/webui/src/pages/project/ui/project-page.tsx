@@ -14,6 +14,7 @@ import { useStudioLocation } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { AppBackground } from '@/shared/ui/app-background';
+import { SurfaceErrorBoundary } from '@/shared/ui/error-boundary';
 import { SidebarProvider } from '@/shared/ui/sidebar';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { AgentInspector } from '@/widgets/agent-inspector';
@@ -192,7 +193,18 @@ function ProjectShell({
         inspectorOpen={inspectorOpen}
         inspectorWidth={inspectorWidth}
         inspector={
-          showInspector && activeTab ? <InspectorView activeTab={activeTab} orgId={orgId} /> : null
+          showInspector && activeTab ? (
+            <SurfaceErrorBoundary
+              surface="Inspector"
+              resetKey={`${orgId ?? ''}:${activeTab.id}`}
+              onBackToDesk={() => {
+                useDeskStore.getState().setInspectorOpen(false);
+              }}
+              testId="inspector-error-boundary"
+            >
+              <InspectorView activeTab={activeTab} orgId={orgId} />
+            </SurfaceErrorBoundary>
+          ) : null
         }
         inspectorDragging={dragging}
         onInspectorResizeStart={onResizeStart}

@@ -54,6 +54,7 @@ export async function resolveActingActor(
       userId: resolved.refId,
       orgId: context.orgId,
       capabilities: ['desk.write'],
+      isHostAdmin: false,
     },
     actorId: resolved.id,
   };

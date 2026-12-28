@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { WorkflowSpec } from '@harnesys/contracts';
+import { WORKFLOW_SUBFLOW_MAX_DEPTH, type WorkflowSpec } from '@harnesys/contracts';
 import { agentState } from './workflow-runtime.fakes.ts';
 import { createRuntimeHarness } from './workflow-runtime.fixture.ts';
 import {
@@ -202,7 +202,13 @@ describe('workflow container subflows', () => {
       orgId: h.orgId,
       taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved' } },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     await h.driveUntil(async () => (await h.run(parent.id)).status === 'failed');
     const settled = await h.run(parent.id);
@@ -210,5 +216,133 @@ describe('workflow container subflows', () => {
     expect(settled.error?.code).toBe('policy_denied');
     expect(settled.stopReason).toBe('policy-denied');
     expect(await h.runs.listChildRuns(h.orgId, parent.id)).toHaveLength(0);
+  });
+
+  test('nested subflow chain accumulates parentStepPath and terminates at MAX_DEPTH + 1 with subflow_depth_exceeded', async () => {
+    const h = createRuntimeHarness();
+    const chainIds = Array.from(
+      { length: WORKFLOW_SUBFLOW_MAX_DEPTH + 2 },
+      (_, idx) => `55555555-5555-4555-8555-${String(idx).padStart(12, '0')}`,
+    );
+    const leafId = chainIds[WORKFLOW_SUBFLOW_MAX_DEPTH + 1] as string;
+    const deepestCallerId = chainIds[WORKFLOW_SUBFLOW_MAX_DEPTH] as string;
+    const leafSpec = makeSpec({
+      name: 'Leaf',
+      inputs: { type: 'object' },
+      nodes: [
+        startNode(),
+        { id: 'noop', type: 'transform', code: 'return { ok: true };' },
+        endNode('end', { ok: '{{ steps.noop.output.ok }}' }),
+      ],
+      edges: [edge('start', 'noop'), edge('noop', 'end')],
+    });
+    const callerSpec = (targetId: string, name: string): WorkflowSpec =>
+      makeSpec({
+        name,
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'call', type: 'subflow', workflowId: targetId, inputs: {} },
+          endNode('end', { ok: '{{ steps.call.output.ok }}' }),
+        ],
+        edges: [edge('start', 'call'), edge('call', 'end')],
+      });
+
+    // Register depth 0..MAX_DEPTH chain so root preflight is at the exact allowed limit.
+    h.registerWorkflow(leafId, leafSpec);
+    h.registerWorkflow(deepestCallerId, leafSpec);
+    for (let i = WORKFLOW_SUBFLOW_MAX_DEPTH - 1; i >= 0; i -= 1) {
+      h.registerWorkflow(
+        chainIds[i] as string,
+        callerSpec(chainIds[i + 1] as string, `Level ${i}`),
+      );
+    }
+    const rootRun = await h.start(chainIds[0] as string, {});
+    // Republish the depth-MAX_DEPTH workflow to call one level deeper (depth MAX_DEPTH + 1).
+    h.registerWorkflow(deepestCallerId, callerSpec(leafId, 'Deepest caller'));
+    await h.driveUntil(async () => (await h.run(rootRun.id)).status === 'failed', {
+      maxTicks: 200,
+    });
+
+    const settledRoot = await h.run(rootRun.id);
+    expect(settledRoot.status).toBe('failed');
+    expect(settledRoot.error?.code).toBe('subflow_failed');
+
+    let current = settledRoot;
+    let depth = 0;
+    while (true) {
+      const children = await h.runs.listChildRuns(h.orgId, current.id);
+      if (children.length === 0) {
+        break;
+      }
+      expect(children).toHaveLength(1);
+      const child = children[0];
+      if (child === undefined) {
+        throw new Error('expected child');
+      }
+      depth += 1;
+      const expectedPath = `root/${Array.from({ length: depth }, () => 'subflow:call').join('/')}`;
+      expect(child.parentStepPath).toBe(expectedPath);
+      current = child;
+    }
+    expect(depth).toBe(WORKFLOW_SUBFLOW_MAX_DEPTH);
+    expect(current.status).toBe('failed');
+    expect(current.error?.code).toBe('subflow_depth_exceeded');
+    expect(current.error?.details).toMatchObject({
+      parentDepth: WORKFLOW_SUBFLOW_MAX_DEPTH,
+      nextDepth: WORKFLOW_SUBFLOW_MAX_DEPTH + 1,
+      maxDepth: WORKFLOW_SUBFLOW_MAX_DEPTH,
+    });
+  });
+
+  test('ancestor parentRunId chain enforces subflow depth even when parentStepPath is null', async () => {
+    const h = createRuntimeHarness();
+    h.registerWorkflow(
+      CHILD_ID,
+      makeSpec({
+        name: 'Leaf',
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'noop', type: 'transform', code: 'return { ok: true };' },
+          endNode(),
+        ],
+        edges: [edge('start', 'noop'), edge('noop', 'end')],
+      }),
+    );
+    h.registerWorkflow(
+      WORKFLOW_ID,
+      makeSpec({
+        name: 'Caller with corrupted path',
+        inputs: { type: 'object' },
+        nodes: [
+          startNode(),
+          { id: 'call', type: 'subflow', workflowId: CHILD_ID, inputs: {} },
+          endNode(),
+        ],
+        edges: [edge('start', 'call'), edge('call', 'end')],
+      }),
+    );
+
+    // Create a chain of WORKFLOW_SUBFLOW_MAX_DEPTH + 1 runs with null parentStepPath
+    let parentId: string | undefined;
+    for (let i = 0; i <= WORKFLOW_SUBFLOW_MAX_DEPTH; i += 1) {
+      const run = await h.start(
+        WORKFLOW_ID,
+        {},
+        parentId === undefined ? {} : { parentRunId: parentId },
+      );
+      expect(run.parentStepPath).toBeNull();
+      parentId = run.id;
+    }
+    if (parentId === undefined) {
+      throw new Error('expected deepest run');
+    }
+    const deepestId = parentId;
+    await h.driveUntil(async () => (await h.run(deepestId)).status === 'failed', { maxTicks: 50 });
+    const settled = await h.run(deepestId);
+    expect(settled.status).toBe('failed');
+    expect(settled.error?.code).toBe('subflow_depth_exceeded');
+    expect(await h.runs.listChildRuns(h.orgId, deepestId)).toHaveLength(0);
   });
 });

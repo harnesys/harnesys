@@ -5,6 +5,8 @@ export interface TranscriptionInput {
   mimeType?: string;
   language?: string;
   prompt?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface TranscriptionResult {

@@ -1,5 +1,6 @@
 import {
   Body,
+  BodyLimit,
   Controller,
   Ctx,
   Get,
@@ -19,6 +20,7 @@ import { ExportOrgBackupUseCase } from '../../application/org-machine/export-org
 import { ExportOrgDbUseCase } from '../../application/org-machine/export-org-db.use-case.ts';
 import { ImportOrgBackupUseCase } from '../../application/org-machine/import-org-backup.use-case.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
+import { HostAdminGuard } from '../guards/host-admin.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
@@ -37,6 +39,8 @@ const BackupSourceUpdatesSchema = z.object({
 type BackupSourceUpdatesBody = z.infer<typeof BackupSourceUpdatesSchema>;
 
 const ExternalRemapSchema = z.array(z.object({ from: z.string().min(1), to: z.string().min(1) }));
+
+const ORG_BACKUP_UPLOAD_BODY_LIMIT_BYTES = 64 * 1024 * 1024;
 
 @Controller('orgs')
 export class OrgBackupController {
@@ -89,6 +93,8 @@ export class OrgBackupController {
     });
   }
 
+  @UseGuards(HostAdminGuard)
+  @BodyLimit(ORG_BACKUP_UPLOAD_BODY_LIMIT_BYTES)
   @Post('restore')
   @HttpCode(201)
   async restore(

@@ -1,5 +1,6 @@
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { browserHome } from './browser-home.ts';
 
 const GET_SUBCOMMANDS = new Set(['title', 'text', 'url', 'count']);
 const IS_SUBCOMMANDS = new Set(['visible', 'enabled', 'checked']);
@@ -67,6 +68,7 @@ export function assertBrowserCommandAllowed(command: string, args: readonly stri
     }
     if (command === 'is') {
       assertSubcommand(command, args, IS_SUBCOMMANDS);
+      assertFlagsAllowed(command, args);
       return;
     }
     throw new BrowserCommandNotAllowedError(command, 'command is not on the allowlist');
@@ -74,21 +76,6 @@ export function assertBrowserCommandAllowed(command: string, args: readonly stri
   assertFlagsAllowed(command, args);
   assertNavigationTarget(command, args);
 }
-
-const DANGEROUS_SCHEMES = new Set([
-  'file',
-  'javascript',
-  'data',
-  'blob',
-  'chrome',
-  'chrome-extension',
-  'about',
-  'view-source',
-  'vbscript',
-  'ftp',
-  'ws',
-  'wss',
-]);
 
 function assertNavigationTarget(command: string, args: readonly string[]): void {
   if (command === 'open') {
@@ -101,15 +88,34 @@ function assertNavigationTarget(command: string, args: readonly string[]): void 
 }
 
 function assertSafeTargets(command: string, tokens: readonly string[]): void {
-  for (const token of tokens) {
-    if (token.startsWith('-')) {
-      continue;
-    }
-    const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(token)?.[1]?.toLowerCase();
-    if (scheme !== undefined && DANGEROUS_SCHEMES.has(scheme)) {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const raw = tokens[index] ?? '';
+    const token = raw.trim();
+    if (token.length === 0) {
       throw new BrowserCommandNotAllowedError(
         command,
-        'local, script, and extension URLs are blocked in credentialed sessions',
+        'only http:// and https:// URLs are allowed in credentialed sessions',
+      );
+    }
+    if (token.startsWith('-')) {
+      if (VALUE_FLAGS.has(token)) {
+        index += 1;
+      }
+      continue;
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(token);
+    } catch {
+      throw new BrowserCommandNotAllowedError(
+        command,
+        'only http:// and https:// URLs are allowed in credentialed sessions',
+      );
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      throw new BrowserCommandNotAllowedError(
+        command,
+        'only http:// and https:// URLs are allowed in credentialed sessions',
       );
     }
   }
@@ -160,9 +166,9 @@ function assertFlagsAllowed(command: string, args: readonly string[]): void {
   }
 }
 
-const POLICY_DIR = join('/tmp', 'harnesys-browser');
-const POLICY_FILE = join(POLICY_DIR, 'action-policy.json');
-const LOGIN_POLICY_FILE = join(POLICY_DIR, 'login-action-policy.json');
+function policyDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(browserHome(env), 'browser-policy');
+}
 
 const POLICY_DENY = [
   'evaluate',
@@ -199,22 +205,32 @@ const POLICY_DENY = [
 
 const LOGIN_POLICY_DENY = POLICY_DENY.filter((action) => action !== 'cookies_set');
 
-let policyPathCache: string | null = null;
-let loginPolicyPathCache: string | null = null;
+const policyPathCache = new Map<string, string>();
 
-async function writePolicy(path: string, deny: readonly string[]): Promise<string> {
-  await mkdir(POLICY_DIR, { recursive: true });
-  await writeFile(path, JSON.stringify({ default: 'allow', deny }), { mode: 0o600 });
-  await chmod(path, 0o600).catch(() => {});
-  return path;
+async function writePolicy(
+  dir: string,
+  filename: string,
+  deny: readonly string[],
+): Promise<string> {
+  const filePath = join(dir, filename);
+  const cached = policyPathCache.get(filePath);
+  if (cached !== undefined) {
+    return cached;
+  }
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await chmod(dir, 0o700).catch(() => {});
+  await writeFile(filePath, JSON.stringify({ default: 'allow', deny }), { mode: 0o600 });
+  await chmod(filePath, 0o600).catch(() => {});
+  policyPathCache.set(filePath, filePath);
+  return filePath;
 }
 
-export async function hardenedActionPolicyPath(): Promise<string> {
-  policyPathCache ??= await writePolicy(POLICY_FILE, POLICY_DENY);
-  return policyPathCache;
+export async function hardenedActionPolicyPath(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<string> {
+  return writePolicy(policyDir(env), 'action-policy.json', POLICY_DENY);
 }
 
-export async function loginActionPolicyPath(): Promise<string> {
-  loginPolicyPathCache ??= await writePolicy(LOGIN_POLICY_FILE, LOGIN_POLICY_DENY);
-  return loginPolicyPathCache;
+export async function loginActionPolicyPath(env: NodeJS.ProcessEnv = process.env): Promise<string> {
+  return writePolicy(policyDir(env), 'login-action-policy.json', LOGIN_POLICY_DENY);
 }

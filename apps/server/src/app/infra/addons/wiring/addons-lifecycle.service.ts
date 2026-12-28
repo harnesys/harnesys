@@ -10,7 +10,10 @@ import { AddonReconciler } from '../../../application/addons/reconcile/reconcile
 import type { OwnerKey } from '../../../domain/addons/owner.ts';
 import { AddonPackageCatalogPort } from '../../../domain/addons/ports/addon-package-catalog.port.ts';
 import { ContributionRegistryPort } from '../../../domain/addons/ports/contribution-registry.port.ts';
+import { InstanceSupervisorPort } from '../../../domain/addons/ports/instance-supervisor.port.ts';
 import { OrgAddonRepositoryPort } from '../../../domain/addons/ports/org-addon-repository.port.ts';
+import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
+import { registerOrgTeardownHook } from '../../org-sqlite/org-sqlite-session.ts';
 import { AccountsChangedForwarder } from '../apps-bridge/accounts-changed.forwarder.ts';
 import { AddonDbAccessAdapter } from './addon-db-access.adapter.ts';
 import { AddonEventForwarder } from './addon-event-forwarder.ts';
@@ -33,6 +36,7 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
 @Injectable()
 export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
+  private teardownRegistered = false;
 
   constructor(
     private readonly hooks: WiredSupervisorHooks,
@@ -46,7 +50,9 @@ export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook
     private readonly events: AddonEventForwarder,
     private readonly reconciler: AddonReconciler,
     private readonly jobs: AddonJobScheduler,
+    private readonly supervisor: InstanceSupervisorPort,
     private readonly databases: AddonDbAccessAdapter,
+    private readonly layout: HostFsLayoutPort,
     private readonly orgAddons: OrgAddonRepositoryPort,
     private readonly catalog: AddonPackageCatalogPort,
     private readonly registry: ContributionRegistryPort,
@@ -64,6 +70,20 @@ export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook
       reasonsToLive: this.reasonsToLive,
     });
     this.forwarder.setSink(this.accountsChangedSink);
+    if (!this.teardownRegistered) {
+      this.teardownRegistered = true;
+      registerOrgTeardownHook(this.layout, {
+        drain: async (orgId) => {
+          this.registry.deactivateOrg(orgId);
+          this.events.removeOrg(orgId);
+          await this.supervisor.stopOrg(orgId, 'org_teardown');
+          this.databases.closeOrg(orgId);
+        },
+        evict: (orgId) => {
+          this.databases.closeOrg(orgId);
+        },
+      });
+    }
     await this.jobs.start();
     await this.bootRegisterContributions();
     await this.events.syncOrgs();
@@ -74,6 +94,7 @@ export class AddonsLifecycleService implements ModuleInitHook, ModuleDestroyHook
     this.reconciler.stop();
     await this.jobs.stop();
     this.events.stop();
+    await this.supervisor.stopAll('host_shutdown');
     this.databases.closeAll();
   }
 

@@ -66,6 +66,14 @@ export class InviteRateLimitedException extends ValidationException {
   }
 }
 
+export class EnrollRateLimitedException extends HttpException {
+  constructor(retryAfterSec: number) {
+    super(429, 'ENROLL_RATE_LIMITED', `Too many enrollment attempts; retry in ${retryAfterSec}s`, {
+      retryAfterSec,
+    });
+  }
+}
+
 export class CannotRemoveRelayException extends HttpException {
   constructor() {
     super(400, 'CANNOT_REMOVE_RELAY', 'Cannot disconnect or remove the relay node');

@@ -40,9 +40,9 @@ function mcpServerClass(component: PluginComponent): GrantClass {
   return spec.config.type === 'stdio' ? 'process' : 'network';
 }
 
-function hookGrantClass(component: PluginComponent, ir: PluginIr): GrantClass | undefined {
+function hookGrantClass(component: PluginComponent, ir: PluginIr): GrantClass {
   if (!('binding' in component.spec)) {
-    return undefined;
+    return 'process';
   }
   const handler = component.spec.binding.handler;
   switch (handler.type) {
@@ -55,22 +55,44 @@ function hookGrantClass(component: PluginComponent, ir: PluginIr): GrantClass | 
     case 'mcp_tool':
       return addressedServerClass(handler.server, ir);
     default:
-      return undefined;
+      return 'process';
   }
 }
 
-function addressedServerClass(server: string, ir: PluginIr): GrantClass | undefined {
-  const serverId = server.split(':').at(-1) ?? '';
-  for (const component of ir.components) {
-    if (component.kind !== 'mcp-server' || component.status !== 'native') {
-      continue;
-    }
-    const spec = component.spec as McpServerSpec;
-    if (spec.serverId === serverId) {
-      return mcpServerClass(component);
-    }
+function localServerIdOf(server: string, pluginName: string): string | undefined {
+  const trimmed = server.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  if (!trimmed.includes(':')) {
+    return trimmed;
+  }
+  const canonicalPrefix = `plugin:${pluginName}:`;
+  if (trimmed.startsWith(canonicalPrefix)) {
+    return trimmed.slice(canonicalPrefix.length);
+  }
+  const shortPrefix = `${pluginName}:`;
+  if (trimmed.startsWith(shortPrefix)) {
+    return trimmed.slice(shortPrefix.length);
   }
   return undefined;
+}
+
+function addressedServerClass(server: string, ir: PluginIr): GrantClass {
+  const serverId = localServerIdOf(server, ir.identity.name);
+  if (serverId !== undefined && serverId.length > 0) {
+    for (const component of ir.components) {
+      if (component.kind !== 'mcp-server' || component.status !== 'native') {
+        continue;
+      }
+      const spec = component.spec as McpServerSpec;
+      if (spec.serverId === serverId) {
+        return mcpServerClass(component);
+      }
+    }
+  }
+  // Fail closed when an mcp_tool hook targets an external, unknown, or non-native MCP server.
+  return 'process';
 }
 
 export function applyGrantGating(

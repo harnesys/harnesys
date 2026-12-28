@@ -9,18 +9,29 @@ import type {
   ThreadPatch,
   ThreadRecord,
 } from '../../domain/thread/thread.ts';
-import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import {
+  type ThreadListFilter,
+  ThreadRepositoryPort,
+} from '../../domain/thread/thread-repository.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 import { mapThreadConstraintError } from './thread-constraint-error.ts';
 import { lockThreadRowsForDeletion } from './thread-deletion-lock.query.ts';
+import { deleteThreadsByAgent, listFilteredThreads } from './thread-list.query.ts';
 import { findLatestChatWithAgentRow, findThreadByDmKeyRow } from './thread-lookup.queries.ts';
 import { threadPatchUpdates } from './thread-patch-updates.ts';
 import { toThread } from './thread-row-mapping.ts';
 import { threadHasRunsRow } from './thread-run-existence.query.ts';
-import { findActiveRun, listActiveRuns, threadIdsWithRuns } from './thread-run-lookup.query.ts';
+import {
+  findActiveRun,
+  hasNonTerminalRuns,
+  listActiveRuns,
+  threadIdsWithRuns,
+  threadIdsWithRunsForThreads,
+} from './thread-run-lookup.query.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -83,6 +94,11 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
       .orderBy('updated_at', 'asc')
       .execute();
     return rows.map((row) => toThread(row));
+  }
+
+  override async listFiltered(orgId: string, filter: ThreadListFilter): Promise<ThreadRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    return await listFilteredThreads(this.readExecutor(orgId, session), orgId, filter);
   }
 
   async findById(orgId: string, id: string): Promise<ThreadRecord | undefined> {
@@ -225,38 +241,20 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     if (ids.length === 0) {
       return;
     }
-    await this.write(orgId, 'thread delete many', (executor) =>
-      executor.deleteFrom('threads').where('org_id', '=', orgId).where('id', 'in', ids).execute(),
-    );
+    await this.write(orgId, 'thread delete many', async (executor) => {
+      for (const batch of chunkSqlValues([...new Set(ids)])) {
+        await executor
+          .deleteFrom('threads')
+          .where('org_id', '=', orgId)
+          .where('id', 'in', batch)
+          .execute();
+      }
+    });
   }
 
   async deleteByAgent(orgId: string, agentId: string): Promise<void> {
     await this.write(orgId, 'thread delete by agent', (executor) =>
-      executor
-        .deleteFrom('threads')
-        .where('org_id', '=', orgId)
-        .where('kind', '!=', 'group')
-        .where('id', 'in', (eb) =>
-          eb
-            .selectFrom('thread_members')
-            .innerJoin('actors', (join) =>
-              join
-                .onRef('actors.id', '=', 'thread_members.actor_id')
-                .onRef('actors.org_id', '=', 'thread_members.org_id'),
-            )
-            .innerJoin('threads as memberThread', (join) =>
-              join
-                .onRef('memberThread.id', '=', 'thread_members.thread_id')
-                .onRef('memberThread.org_id', '=', 'thread_members.org_id'),
-            )
-            .select('thread_members.thread_id')
-            .where('thread_members.org_id', '=', orgId)
-            .where('actors.kind', '=', 'agent')
-            .where('actors.ref_id', '=', agentId)
-            .where('memberThread.org_id', '=', orgId)
-            .where('memberThread.kind', '!=', 'group'),
-        )
-        .execute(),
+      deleteThreadsByAgent(executor, orgId, agentId),
     );
   }
 
@@ -308,6 +306,14 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
     return threadIdsWithRuns(this.readExecutor(orgId, session), orgId);
   }
 
+  override async threadIdsWithRunsForThreads(
+    orgId: string,
+    threadIds: readonly string[],
+  ): Promise<Set<string>> {
+    const session = await this.provider.openOrg(orgId);
+    return threadIdsWithRunsForThreads(this.readExecutor(orgId, session), orgId, threadIds);
+  }
+
   async threadHasRuns(orgId: string, threadId: string): Promise<boolean> {
     const session = await this.provider.openOrg(orgId);
     return threadHasRunsRow(this.readExecutor(orgId, session), orgId, threadId);
@@ -320,6 +326,11 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   async listActiveRuns(orgId: string): Promise<ThreadActiveRun[]> {
     const session = await this.provider.openOrg(orgId);
     return listActiveRuns(this.readExecutor(orgId, session), orgId);
+  }
+
+  override async hasNonTerminalRuns(orgId: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    return hasNonTerminalRuns(this.readExecutor(orgId, session), orgId);
   }
 
   async findActiveRun(orgId: string, threadId: string): Promise<ThreadActiveRun | undefined> {

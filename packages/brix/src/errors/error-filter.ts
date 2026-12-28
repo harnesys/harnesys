@@ -1,6 +1,7 @@
 import { ZodError } from 'zod';
 import { Inject } from '../di/inject';
 import { Injectable } from '../di/injectable';
+import { getRequestContext, getRequestLogContext } from '../http/context';
 import { Logger } from '../logging/logger';
 import { CLIENT_ABORTED_STATUS, isClientAbortError } from './client-abort';
 import { DomainException } from './domain-exception';
@@ -21,6 +22,9 @@ export interface ErrorResponse {
 export interface ErrorMappingArgs {
   path: string;
   traceId?: string;
+  method?: string;
+  userId?: string;
+  orgId?: string;
 }
 
 export type ErrorMapper = (err: unknown, args: ErrorMappingArgs) => ErrorResponse;
@@ -160,9 +164,35 @@ export class DefaultErrorFilter extends ErrorFilter {
   }
 
   map(err: unknown, args: ErrorMappingArgs): ErrorResponse {
-    if (!isMappedError(err)) {
-      this.logger.error({ err, path: args.path, traceId: args.traceId }, 'Unhandled error');
+    const response = mapToErrorResponse(err, args);
+    if (response.statusCode >= 500) {
+      const reqCtx = getRequestContext();
+      const logCtx = getRequestLogContext();
+      const method = args.method ?? reqCtx?.request.method;
+      const traceId = args.traceId ?? logCtx.traceId;
+      const userId = args.userId ?? logCtx.userId;
+      const orgId = args.orgId ?? logCtx.orgId;
+      const fields: Record<string, unknown> = {
+        err,
+        path: args.path,
+        statusCode: response.statusCode,
+        errorCode: response.errorCode,
+      };
+      if (method !== undefined) {
+        fields.method = method;
+      }
+      if (traceId !== undefined) {
+        fields.traceId = traceId;
+      }
+      if (userId !== undefined) {
+        fields.userId = userId;
+      }
+      if (orgId !== undefined) {
+        fields.orgId = orgId;
+      }
+      const message = isMappedError(err) ? 'Server error' : 'Unhandled error';
+      this.logger.error(fields, message);
     }
-    return mapToErrorResponse(err, args);
+    return response;
   }
 }

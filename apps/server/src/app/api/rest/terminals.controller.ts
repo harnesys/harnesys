@@ -62,11 +62,12 @@ export class TerminalsController {
 
   @Get()
   list(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Query(ListTerminalsQuerySchema) query: ListTerminalsQuery,
   ): TerminalSessionRecord[] {
     return this.listSessions.execute({
+      orgId,
       projectId: sourceId,
       includeArchived: query.includeArchived === 'true',
     });
@@ -86,54 +87,59 @@ export class TerminalsController {
   @UseGuards(TerminalOpenGuard)
   @Patch(':sessionId/archive')
   archive(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Param('sessionId') sessionId: string,
   ): TerminalSessionRecord {
-    return this.archiveSession.execute({ projectId: sourceId, sessionId });
+    return this.archiveSession.execute({ orgId, projectId: sourceId, sessionId });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Patch(':sessionId/unarchive')
   unarchive(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Param('sessionId') sessionId: string,
   ): TerminalSessionRecord {
-    return this.unarchiveSession.execute({ projectId: sourceId, sessionId });
+    return this.unarchiveSession.execute({ orgId, projectId: sourceId, sessionId });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Patch(':sessionId')
   rename(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Param('sessionId') sessionId: string,
     @Body(RenameTerminalBodySchema) body: RenameTerminalBody,
   ): TerminalSessionRecord {
-    return this.renameSession.execute({ projectId: sourceId, sessionId, title: body.title });
+    return this.renameSession.execute({
+      orgId,
+      projectId: sourceId,
+      sessionId,
+      title: body.title,
+    });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Post(':sessionId/stop')
   @HttpCode(204)
   stop(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Param('sessionId') sessionId: string,
   ): void {
-    this.stopSession.execute({ projectId: sourceId, sessionId });
+    this.stopSession.execute({ orgId, projectId: sourceId, sessionId });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Delete(':sessionId')
   @HttpCode(204)
   delete(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Param('sessionId') sessionId: string,
   ): void {
-    this.deleteSession.execute({ projectId: sourceId, sessionId });
+    this.deleteSession.execute({ orgId, projectId: sourceId, sessionId });
   }
 }
 
@@ -180,41 +186,42 @@ export class OrgTerminalsController {
   @UseGuards(TerminalOpenGuard)
   @Patch(':sessionId/archive')
   archive(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sessionId') sessionId: string,
   ): TerminalSessionRecord {
-    return this.archiveSession.execute({ sessionId });
+    return this.archiveSession.execute({ orgId, sessionId });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Patch(':sessionId/unarchive')
   unarchive(
-    @Param('orgId') _orgId: string,
+    @Param('orgId') orgId: string,
     @Param('sessionId') sessionId: string,
   ): TerminalSessionRecord {
-    return this.unarchiveSession.execute({ sessionId });
+    return this.unarchiveSession.execute({ orgId, sessionId });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Patch(':sessionId')
   rename(
+    @Param('orgId') orgId: string,
     @Param('sessionId') sessionId: string,
     @Body(RenameTerminalBodySchema) body: RenameTerminalBody,
   ): TerminalSessionRecord {
-    return this.renameSession.execute({ sessionId, title: body.title });
+    return this.renameSession.execute({ orgId, sessionId, title: body.title });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Post(':sessionId/stop')
   @HttpCode(204)
-  stop(@Param('orgId') _orgId: string, @Param('sessionId') sessionId: string): void {
-    this.stopSession.execute({ sessionId });
+  stop(@Param('orgId') orgId: string, @Param('sessionId') sessionId: string): void {
+    this.stopSession.execute({ orgId, sessionId });
   }
 
   @UseGuards(TerminalOpenGuard)
   @Delete(':sessionId')
   @HttpCode(204)
-  delete(@Param('orgId') _orgId: string, @Param('sessionId') sessionId: string): void {
-    this.deleteSession.execute({ sessionId });
+  delete(@Param('orgId') orgId: string, @Param('sessionId') sessionId: string): void {
+    this.deleteSession.execute({ orgId, sessionId });
   }
 }

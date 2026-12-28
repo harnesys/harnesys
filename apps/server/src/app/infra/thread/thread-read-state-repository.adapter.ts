@@ -7,6 +7,7 @@ import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { ThreadReadStatesTable } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 
 type ThreadReadStateRow = Selectable<ThreadReadStatesTable>;
 
@@ -47,12 +48,18 @@ export class ThreadReadStateRepositoryAdapter extends ThreadReadStateRepositoryP
       return [];
     }
     const session = await this.provider.openOrg(orgId);
-    const rows = await kyselyExecutorFor(orgId, session)
-      .selectFrom('thread_read_states')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('thread_id', 'in', threadIds)
-      .execute();
+    const executor = kyselyExecutorFor(orgId, session);
+    const rows: ThreadReadStateRow[] = [];
+    for (const batch of chunkSqlValues([...new Set(threadIds)])) {
+      rows.push(
+        ...(await executor
+          .selectFrom('thread_read_states')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('thread_id', 'in', batch)
+          .execute()),
+      );
+    }
     return rows.map(toRecord);
   }
 

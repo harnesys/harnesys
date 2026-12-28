@@ -9,6 +9,7 @@ import { throwFromProxyBody } from './proxy-error.ts';
 
 export async function proxyWorkerJson<T>(
   proxy: FleetContentProxyPort,
+  orgId: string,
   hostId: string,
   req: WorkerContentRequest,
 ): Promise<T> {
@@ -20,7 +21,7 @@ export async function proxyWorkerJson<T>(
   };
   let response: Response;
   try {
-    response = await proxy.requestProxy(hostId, request);
+    response = await proxy.requestProxy(orgId, hostId, request);
   } catch (err) {
     if (err instanceof HostOfflineException) {
       throw err;

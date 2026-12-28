@@ -24,6 +24,7 @@ import { GetAppUseCase, ListAppsUseCase } from '../../application/apps/apps/list
 import { UpdateAppUseCase } from '../../application/apps/apps/update-app.use-case.ts';
 import { VerifyAppUseCase } from '../../application/apps/apps/verify-app.use-case.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import { appsResponse } from './apps-response.ts';
 
 @UseGuards(OrgAccessGuard)
@@ -46,6 +47,7 @@ export class AppsController {
     return this.listApps.execute({ orgId, kind: query.kind });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post()
   create(@Param('orgId') orgId: string, @Body(CreateAppBodySchema) body: CreateAppBody) {
     return appsResponse(() => this.createApp.execute({ orgId, ...body }));
@@ -59,6 +61,7 @@ export class AppsController {
     return appsResponse(() => this.getApp.execute({ orgId, appId }));
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Patch(':appId')
   update(
     @Param('orgId') orgId: string,
@@ -68,12 +71,14 @@ export class AppsController {
     return appsResponse(() => this.updateApp.execute({ orgId, appId, ...body }));
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete(':appId')
   @HttpCode(204)
   remove(@Param('orgId') orgId: string, @Param('appId') appId: string) {
     return appsResponse(() => this.deleteApp.execute({ orgId, appId }));
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':appId/verify')
   @HttpCode(200)
   verify(@Param('orgId') orgId: string, @Param('appId') appId: string) {

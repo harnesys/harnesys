@@ -169,7 +169,7 @@ export class BuildOrgExecutionSnapshotUseCase {
 
   async pushToNode(orgId: string, nodeId: string): Promise<OrgExecutionSnapshot> {
     const snapshot = await this.execute(orgId);
-    this.hub.sendToPeer(nodeId, JSON.stringify({ kind: 'SNAPSHOT', snapshot }));
+    this.hub.sendToPeer(orgId, nodeId, JSON.stringify({ kind: 'SNAPSHOT', snapshot }));
     return snapshot;
   }
 }

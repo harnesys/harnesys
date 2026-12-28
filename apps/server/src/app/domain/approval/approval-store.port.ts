@@ -24,6 +24,11 @@ export abstract class ApprovalStorePort {
     runId: string,
     interruptId: string,
   ): Promise<ApprovalRecord | null>;
+  findLatestByRunInterrupt?(
+    orgId: string,
+    runId: string,
+    interruptId: string,
+  ): Promise<ApprovalRecord | null>;
   abstract markRunCancelled(orgId: string, runId: string): Promise<ApprovalRecord[]>;
   cancel(_orgId: string, approvalId: string): Promise<ApprovalRecord | null> {
     return Promise.reject(new Error(`approval store cannot cancel approvals: ${approvalId}`));

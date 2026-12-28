@@ -1,16 +1,17 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { chmod, copyFile, lstat, mkdir, readdir, readlink, rename, rm } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
-import { promisify } from 'node:util';
 import type { Logger } from '@harnesys/brix';
 import { OrgBackupInvalidException } from '../../domain/org/org.error.ts';
 import { SourcePathTakenException } from '../../domain/source/source-path.error.ts';
-import { isInside, pathExists } from './org-data-pack.paths.ts';
+import {
+  DEFAULT_RESTORE_ARCHIVE_LIMITS,
+  extractSafeTarGz,
+  type RestoreArchiveLimits,
+} from './org-data-pack.archive.ts';
+import { pathExists } from './org-data-pack.paths.ts';
 import { LEGACY_SOURCES_DIR, LEGACY_WORKSPACE_DIR, RESTORE_SUFFIX } from './org-data-pack.types.ts';
-
-const execFileAsync = promisify(execFile);
 
 export async function copyOrdinaryData(
   source: string,
@@ -74,36 +75,12 @@ export async function copyTree(source: string, dest: string): Promise<void> {
   }
 }
 
-export async function extractArchive(archivePath: string, dest: string): Promise<void> {
-  const listing = await execFileAsync('tar', ['-tzf', archivePath]);
-  for (const rawLine of listing.stdout.split('\n')) {
-    const line = rawLine.trim().replace(/^\.\//, '');
-    if (line === '') {
-      continue;
-    }
-    if (isAbsolute(line) || line.split('/').includes('..') || line.includes('\0')) {
-      throw new OrgBackupInvalidException(`archive contains an unsafe path: ${line}`);
-    }
-  }
-  await execFileAsync('tar', ['-xzf', archivePath, '-C', dest]);
-  await assertNoEscapingSymlinks(dest, dest);
-}
-
-async function assertNoEscapingSymlinks(root: string, current: string): Promise<void> {
-  for (const entry of await readdir(current, { withFileTypes: true })) {
-    const path = join(current, entry.name);
-    const info = await lstat(path);
-    if (info.isSymbolicLink()) {
-      const target = resolve(dirname(path), await readlink(path));
-      if (!isInside(root, target)) {
-        throw new OrgBackupInvalidException(`archive contains a symlink escape: ${path}`);
-      }
-      continue;
-    }
-    if (info.isDirectory()) {
-      await assertNoEscapingSymlinks(root, path);
-    }
-  }
+export async function extractArchive(
+  archivePath: string,
+  dest: string,
+  limits: RestoreArchiveLimits = DEFAULT_RESTORE_ARCHIVE_LIMITS,
+): Promise<void> {
+  await extractSafeTarGz(archivePath, dest, limits);
 }
 
 export async function assertEmptyTarget(path: string): Promise<void> {

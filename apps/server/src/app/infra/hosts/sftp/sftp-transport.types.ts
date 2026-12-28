@@ -4,6 +4,7 @@ import type { SftpResponse, SftpVersionResponse } from './sftp-codec.ts';
 export interface SftpTransportOptions {
   controlPath: string;
   destination: string;
+  port?: number;
   requestTimeoutMs?: number;
 }
 

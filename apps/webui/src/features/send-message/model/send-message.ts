@@ -83,7 +83,8 @@ export async function sendMessage(options: SendMessageOptions) {
         return;
       }
     }
-    reportSendFailure(threadId, startedHere, error, onFailure);
+    reportSendFailure(threadId, clientEventId, startedHere, error, onFailure);
+    throw error;
   }
 }
 
@@ -182,6 +183,7 @@ async function queueWhileBusy(queued: QueuedSend, onFailure?: () => void): Promi
       code: 'send_failed',
       message: error instanceof Error ? error.message : 'Queue failed',
     });
+    throw error;
   }
 }
 
@@ -203,16 +205,19 @@ async function queueAsFallback(queued: QueuedSend, startedHere: boolean): Promis
 
 function reportSendFailure(
   threadId: string,
+  clientEventId: string,
   startedHere: boolean,
   error: unknown,
   onFailure?: () => void,
 ): void {
   trace('client', 'send failed', error instanceof Error ? error.message : error);
+  const store = useSessionStore.getState();
+  store.removeEventByClientEventId(threadId, clientEventId);
   onFailure?.();
   if (startedHere) {
-    useSessionStore.getState().finishRun(threadId);
+    store.finishRun(threadId);
   }
-  useSessionStore.getState().appendEvent(threadId, {
+  store.appendEvent(threadId, {
     type: 'error',
     code: 'send_failed',
     message: error instanceof Error ? error.message : 'Send failed',

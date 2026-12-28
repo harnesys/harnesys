@@ -15,10 +15,12 @@ import { effectiveToolPolicyGate } from './permissions.ts';
 import { redactSecrets } from './redact-secrets.ts';
 import {
   clearCheckpoint,
+  isGranted,
   loadCheckpoint,
   recordCompleted,
   recordDenied,
   recordGranted,
+  toolCallGrantHash,
   validCheckpointEntries,
 } from './tool-approve-checkpoint.ts';
 import { ensureAskInterruptId, isAskResumeForCall, isWaitResumeForCall } from './tool-ask.ts';
@@ -39,6 +41,7 @@ import {
 import { runBatchWorkerPool } from './tool-pool.ts';
 import { validateToolInput } from './tool-registry.ts';
 import { loadedToolsOf } from './tools/exposure.ts';
+import { canonicalJson } from './workflows/canonical-json.ts';
 export interface ToolCallBatchOutcome {
   results: ToolCallResult[];
   toolMessages: (ToolMessage | undefined)[];
@@ -79,8 +82,10 @@ async function applyHookAsk(
   ctx: ToolCallContext,
   idx: number,
   reason: string,
+  requireExactGrant = false,
 ): Promise<SingleToolCallDone | null> {
-  if (loadCheckpoint(ctx.state, ctx.nodeId)?.granted?.[call.id]) {
+  const grantHash = toolCallGrantHash(call.name, call.args);
+  if (isGranted(ctx.state, ctx.nodeId, call.id, grantHash, requireExactGrant)) {
     return null;
   }
   if (ctx.sandbox) {
@@ -112,7 +117,7 @@ async function applyHookAsk(
     ctx.resumePayload = undefined;
     return { result: skipped.result, message: skipped.message };
   }
-  recordGranted(ctx.state, ctx.nodeId, call.id);
+  recordGranted(ctx.state, ctx.nodeId, call.id, grantHash);
   ctx.resumePayload = undefined;
   return null;
 }
@@ -164,6 +169,8 @@ export async function runSingleToolCall(
       message: message(content),
     };
   }
+  const batchApprovedBeforeCall = ctx.resumeInterruptId === `batch/${ctx.nodeExecutionId}/${idx}`;
+  const grantedBeforeCall = loadCheckpoint(ctx.state, ctx.nodeId)?.granted?.[call.id] !== undefined;
   const gateAllowedByRule = callGate?.decision === 'allow';
   const approvals: string[] = [];
   const policy = effectiveToolPolicyGate(def, call.args, ctx.permissions);
@@ -235,14 +242,87 @@ export async function runSingleToolCall(
         message: message(preBlocked),
       };
     }
+    const updatedInput = hookUpdateInputOf(pre);
+    execArgs = updatedInput ?? call.args;
+    const inputMutated =
+      updatedInput !== undefined && canonicalJson(execArgs) !== canonicalJson(call.args);
+    const execCall: PreparedToolCall = inputMutated
+      ? { id: call.id, name: call.name, args: execArgs }
+      : call;
+    let execGate: Awaited<ReturnType<NonNullable<typeof def.gate>>> | undefined;
+    let execPolicy: ReturnType<typeof effectiveToolPolicyGate> | undefined;
+    if (inputMutated) {
+      if (ctx.sandbox && isSandboxDeniedStateCall(call.name, execArgs)) {
+        const content = sandboxSharedStateDenyText(call.name);
+        return {
+          result: { id: call.id, name: call.name, result: content, isError: true },
+          message: message(content),
+        };
+      }
+      const execValidation = validateToolInput(def.input, execArgs);
+      if (!execValidation.ok) {
+        return {
+          result: { id: call.id, name: call.name, result: execValidation.errors, isError: true },
+          message: message(await presentCallOutput(ctx, execCall, execValidation.errors)),
+        };
+      }
+      execGate = await def.gate?.(execArgs, {
+        cwd: ctx.paths?.cwd ?? '',
+        paths: { threadDir: ctx.paths?.threadDir },
+        fileAccess: ctx.fileAccess,
+      });
+      if (execGate?.decision === 'deny') {
+        const content = execGate.reason;
+        recordDenied(ctx.state, call.id, { tool: call.name, reason: content });
+        return {
+          result: { id: call.id, name: call.name, result: content, isError: true },
+          message: message(content),
+        };
+      }
+      execPolicy = effectiveToolPolicyGate(def, execArgs, ctx.permissions);
+      if (execPolicy.gate === 'deny') {
+        const content = `permission denied: ${execPolicy.key}`;
+        await emitHook(ctx.hooks, 'PermissionDenied', {
+          tool_name: call.name,
+          tool_input: execArgs,
+          tool_use_id: call.id,
+          reason: content,
+        });
+        return {
+          result: { id: call.id, name: call.name, result: content, isError: true },
+          message: message(content),
+        };
+      }
+    }
     const askReason = hookAskReason(pre);
     if (askReason !== undefined) {
-      const parked = await applyHookAsk(call, ctx, idx, askReason);
+      const parked = await applyHookAsk(execCall, ctx, idx, askReason, inputMutated);
       if (parked) {
         return parked;
       }
     }
-    execArgs = hookUpdateInputOf(pre) ?? call.args;
+    if (inputMutated && execPolicy !== undefined) {
+      const execGateAllowedByRule = execGate?.decision === 'allow';
+      const execExplicitPolicy = ctx.permissions?.[execPolicy.key] !== undefined;
+      const execNeedsPolicyAsk =
+        execPolicy.gate === 'ask' && !(execGateAllowedByRule && !execExplicitPolicy);
+      const execNeedsGateAsk = execGate?.decision === 'ask';
+      const hadPriorApproval = approvals.length > 0 || grantedBeforeCall || batchApprovedBeforeCall;
+      if (execNeedsPolicyAsk || execNeedsGateAsk || hadPriorApproval) {
+        const outcome = await applyPermissionGate({
+          call: execCall,
+          ctx,
+          idx,
+          operation: execPolicy.key,
+          ...(execGate?.decision === 'ask' ? { subject: execGate.subject } : {}),
+          requireExactGrant: true,
+        });
+        if (isPermissionGateDone(outcome)) {
+          return outcome;
+        }
+        recordApproval(approvals, outcome);
+      }
+    }
     const toolCtx = {
       cwd: ctx.paths.cwd,
       paths: {
@@ -515,6 +595,8 @@ export async function executeApproveBatch(
         recordCompleted(ctx.state, ctx.nodeId, callIdx, skipped.result);
       }
       ctx.resumePayload = undefined;
+    } else if (permissionResumeMatches(ctx, callIdx)) {
+      await runCall(callIdx);
     } else {
       throw new AskUserInterrupt({
         prompt: approve.reason,

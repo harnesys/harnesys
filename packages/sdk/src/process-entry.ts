@@ -5,6 +5,7 @@ import {
   decodeMessage,
   encodeMessage,
   errorResponse,
+  MAX_MESSAGE_BYTES,
   request,
   response,
 } from './protocol/envelope.ts';
@@ -32,6 +33,63 @@ function stdinSource(stdin: StdioWiringStdin): AsyncIterable<Uint8Array> {
     return stdin.values();
   }
   return stdin as AsyncIterable<Uint8Array>;
+}
+
+function dispatchNdjsonLine(
+  rawLine: string,
+  encoder: TextEncoder,
+  onLine: (trimmed: string) => void,
+  onOversize: () => void,
+): void {
+  const trimmed = rawLine.trim();
+  if (trimmed.length === 0) {
+    return;
+  }
+  if (encoder.encode(trimmed).length > MAX_MESSAGE_BYTES) {
+    onOversize();
+    return;
+  }
+  onLine(trimmed);
+}
+
+async function pumpNdjsonLines(
+  stdin: StdioWiringStdin,
+  onLine: (trimmed: string) => void,
+  onOversize: () => void,
+): Promise<void> {
+  const decoder = new TextDecoder();
+  const encoder = new TextEncoder();
+  let buffer = '';
+  let discardingOversizeLine = false;
+
+  for await (const chunk of stdinSource(stdin)) {
+    buffer += decoder.decode(chunk, { stream: true });
+    for (;;) {
+      const index = buffer.indexOf('\n');
+      if (index === -1) {
+        break;
+      }
+      const rawLine = buffer.slice(0, index);
+      buffer = buffer.slice(index + 1);
+      if (discardingOversizeLine) {
+        discardingOversizeLine = false;
+        continue;
+      }
+      dispatchNdjsonLine(rawLine, encoder, onLine, onOversize);
+    }
+    if (discardingOversizeLine) {
+      buffer = '';
+    } else if (encoder.encode(buffer).length > MAX_MESSAGE_BYTES) {
+      discardingOversizeLine = true;
+      buffer = '';
+      onOversize();
+    }
+  }
+
+  const tail = buffer + decoder.decode();
+  if (!discardingOversizeLine && tail.length > 0) {
+    dispatchNdjsonLine(tail, encoder, onLine, onOversize);
+  }
 }
 
 export interface StartAddonProcessOptions {
@@ -194,16 +252,20 @@ export async function startAddonProcess(options: StartAddonProcessOptions): Prom
     }
   }
 
-  for await (const chunk of stdinSource(wiring.stdin)) {
-    const text = new TextDecoder().decode(chunk);
-    for (const line of text.split('\n')) {
-      const trimmed = line.trim();
-      if (trimmed.length === 0) {
-        continue;
-      }
+  await pumpNdjsonLines(
+    wiring.stdin,
+    (trimmed) => {
       void handleLine(trimmed).catch((error: unknown) => {
         replyError(null, error);
       });
-    }
-  }
+    },
+    () => {
+      replyError(
+        null,
+        new AddonError('invalid_params', {
+          detail: `message exceeds the ${MAX_MESSAGE_BYTES} byte protocol cap`,
+        }),
+      );
+    },
+  );
 }

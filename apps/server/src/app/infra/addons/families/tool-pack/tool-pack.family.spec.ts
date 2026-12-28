@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ToolDescriptor, ToolPackDescriptor } from '@harnesys/sdk';
-import type { ToolDefinition } from 'harnesys';
+import { defaultGateForTool, type ToolDefinition } from 'harnesys';
 import type {
   AddonCallOptions,
   ToolCallParams,
@@ -12,12 +12,14 @@ import { ToolPackFamilyModule } from './tool-pack.family.ts';
 
 class ResultCallPort extends FakeAddonCallPort {
   result: ToolCallResult = { output: { ok: true } };
+  lastParams: ToolCallParams | null = null;
   override async callTool(
     _orgId: string,
     _addonId: string,
-    _params: ToolCallParams,
+    params: ToolCallParams,
     _opts?: AddonCallOptions,
   ): Promise<ToolCallResult> {
+    this.lastParams = params;
     return this.result;
   }
 }
@@ -109,6 +111,81 @@ describe('ToolPackFamilyModule tool descriptors', () => {
     await expect(fallback.tool.execute({}, {} as never)).rejects.toMatchObject({
       reason: 'invalid_response',
       message: expect.stringContaining('result exceeds 256 KiB'),
+    });
+  });
+
+  test('derives per-action operationsFor, sideEffectFor, and file-access gate from operations metadata', async () => {
+    const harness = registerTool({
+      name: 'excel',
+      description: 'Read or write Excel workbooks',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          action: { type: 'string', enum: ['read', 'write'] },
+          path: { type: 'string' },
+        },
+        required: ['action', 'path'],
+      },
+      effect: 'write',
+      operations: {
+        read: ['fs.read'],
+        write: ['fs.write'],
+      },
+      pathField: 'path',
+    });
+
+    expect(harness.tool.operations).toEqual(['fs.read', 'fs.write']);
+    expect(harness.tool.operationsFor?.({ action: 'read', path: 'a.xlsx' })).toEqual(['fs.read']);
+    expect(harness.tool.operationsFor?.({ action: 'write', path: 'a.xlsx' })).toEqual(['fs.write']);
+    expect(harness.tool.operationsFor?.({ action: 'unknown', path: 'a.xlsx' })).toEqual([
+      'fs.read',
+      'fs.write',
+    ]);
+
+    expect(harness.tool.sideEffectFor?.({ action: 'read', path: 'a.xlsx' })).toBe('read');
+    expect(harness.tool.sideEffectFor?.({ action: 'write', path: 'a.xlsx' })).toBe('write');
+
+    expect(defaultGateForTool(harness.tool, { action: 'read', path: 'a.xlsx' })).toBe('allow');
+    expect(defaultGateForTool(harness.tool, { action: 'write', path: 'a.xlsx' })).toBe('ask');
+
+    const observed: Array<{ path: string; action: 'read' | 'edit' }> = [];
+    const gateCtx = {
+      cwd: '/workspace/project',
+      paths: { allow: [], threadDir: '/workspace/thread' },
+      fileAccess: (req: { path: string; action: 'read' | 'edit' }) => {
+        observed.push(req);
+        if (req.path.includes('secret')) {
+          return { decision: 'deny' as const, reason: 'blocked path' };
+        }
+        return req.action === 'edit'
+          ? { decision: 'ask' as const }
+          : { decision: 'allow' as const };
+      },
+    };
+
+    expect(await harness.tool.gate?.({ action: 'read', path: 'budget.xlsx' }, gateCtx)).toEqual({
+      decision: 'allow',
+    });
+    expect(await harness.tool.gate?.({ action: 'write', path: 'budget.xlsx' }, gateCtx)).toEqual({
+      decision: 'ask',
+    });
+    expect(
+      await harness.tool.gate?.({ action: 'read', path: 'secret/keys.xlsx' }, gateCtx),
+    ).toEqual({
+      decision: 'deny',
+      reason: 'blocked path',
+    });
+    expect(observed).toEqual([
+      { path: '/workspace/project/budget.xlsx', action: 'read' },
+      { path: '/workspace/project/budget.xlsx', action: 'edit' },
+      { path: '/workspace/project/secret/keys.xlsx', action: 'read' },
+    ]);
+
+    // execute resolves relative path against ctx.cwd so gate and FilesHostService align.
+    await harness.tool.execute({ action: 'read', path: 'budget.xlsx' }, gateCtx);
+    expect(harness.calls.lastParams?.input).toEqual({
+      action: 'read',
+      path: '/workspace/project/budget.xlsx',
     });
   });
 });

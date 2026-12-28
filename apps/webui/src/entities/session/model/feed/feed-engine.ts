@@ -35,6 +35,10 @@ export function feedDrop(threadIds: string[]): void {
   }
 }
 
+export function feedClearAll(): void {
+  folds.clear();
+}
+
 export function feedHasFold(threadId: string): boolean {
   return folds.has(threadId);
 }

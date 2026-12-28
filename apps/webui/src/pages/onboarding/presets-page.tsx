@@ -1,4 +1,4 @@
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { OnboardingPresetsStep } from '@/features/onboarding';
 import { WIZARD_STEP_HINTS } from '@/features/onboarding/model/onboarding-copy';
 import { wizardRail } from '@/features/onboarding/model/onboarding-steps';
@@ -10,7 +10,9 @@ import { studioPath } from '@/shared/config/routes';
 
 export function OnboardingPresetsPage() {
   const { orgId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const fromBack = (location.state as { fromBack?: boolean } | null)?.fromBack === true;
   const { setActiveOrgId } = useOrgStore();
   const wizard = useOnboardingWizard(orgId);
 
@@ -30,7 +32,7 @@ export function OnboardingPresetsPage() {
       });
   };
 
-  if (wizard.ready && wizard.wizard.agents) {
+  if (!fromBack && wizard.ready && wizard.wizard.agents) {
     return <Navigate to={studioPath.desk(orgId)} replace />;
   }
   const rail = wizardRail(wizard.ready ? wizard.wizard : null, 'agents');
@@ -46,7 +48,10 @@ export function OnboardingPresetsPage() {
         <OnboardingPresetsStep
           orgId={orgId}
           onBack={() => {
-            void navigate(studioPath.onboardingModels(orgId), { replace: true });
+            void navigate(studioPath.onboardingModels(orgId), {
+              replace: true,
+              state: { fromBack: true },
+            });
           }}
           onDone={enterOrg}
         />

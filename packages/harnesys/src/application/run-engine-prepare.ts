@@ -141,14 +141,22 @@ export async function prepareExecuteGraphOpts(
     backgroundSpawns,
     backgroundReport,
   } = args;
-  const answer = await findLastAnswer(deps, runId);
-  if (answer === null) {
-    const snap = await opts.state.load();
+  const rawAnswer = await findLastAnswer(deps, runId);
+  let snap = await opts.state.load();
+  const isActiveResumeAnswer = (
+    candidate: HitlAnswer | null,
+    snapshot: typeof snap,
+  ): candidate is HitlAnswer =>
+    candidate !== null &&
+    snapshot?.cursor.interrupt !== undefined &&
+    candidate.interruptId === snapshot.cursor.interrupt.interruptId;
+  if (!isActiveResumeAnswer(rawAnswer, snap)) {
     const foreign =
       snap !== null && snap.runId !== runId ? await findLastAnswer(deps, snap.runId) : null;
     await abandonForeignSnapshot(opts.state, runId, decisionTextOf(foreign));
+    snap = await opts.state.load();
   }
-  const snap = await opts.state.load();
+  const answer = isActiveResumeAnswer(rawAnswer, snap) ? rawAnswer : null;
   const firstUser = await findFirstUser(deps, runId);
   const user = answer === null ? firstUser : null;
   const agent = opts.agent;

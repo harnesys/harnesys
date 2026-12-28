@@ -26,13 +26,15 @@ import { getTraceId } from './context';
 import type { ParamDef } from './params';
 import { collapseQueryParams } from './params';
 import type { RouteDef } from './routes';
-import { getRouteTable, joinPaths } from './routes';
+import { assertUniqueRoutes, compareRouteSpecificity, getRouteTable, joinPaths } from './routes';
+
+export { DuplicateRouteException } from './routes';
 
 export type NotFoundBody = ErrorResponse;
 
 export type ForbiddenBody = ErrorResponse;
 
-const MAX_REQUEST_BODY_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_MAX_REQUEST_BODY_BYTES = 1 * 1024 * 1024;
 
 export function mapForbidden(
   path: string,
@@ -61,12 +63,21 @@ export function resolveErrorMapper(container: Container): ErrorMapper {
 type Handler = (...args: unknown[]) => unknown;
 
 async function readBody(c: BrixContext): Promise<unknown> {
+  let raw: string;
   try {
-    return await c.req.json();
+    raw = await c.req.text();
   } catch (error) {
     if (isClientAbortError(error)) {
       throw error;
     }
+    throw new BadRequestException('Invalid JSON body', { issues: [] });
+  }
+  if (raw.trim().length === 0) {
+    return undefined;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
     throw new BadRequestException('Invalid JSON body', { issues: [] });
   }
 }
@@ -190,41 +201,6 @@ function hasProtectedRoute(controllers: UnknownClass[]): boolean {
   return false;
 }
 
-function segmentRank(segment: string): 0 | 1 | 2 {
-  if (segment.startsWith(':')) {
-    return 1;
-  }
-  if (segment.startsWith('*')) {
-    return 2;
-  }
-  return 0;
-}
-
-/**
- * Orders routes so static segments win over params at the first differing
- * segment (`orgs/:orgId/addons/events` must shadow `orgs/:orgId/addons/:id`).
- * Ties keep declaration order (stable sort).
- */
-function compareRouteSpecificity(left: string, right: string): number {
-  const leftSegments = left.split('/').filter(Boolean);
-  const rightSegments = right.split('/').filter(Boolean);
-  const length = Math.min(leftSegments.length, rightSegments.length);
-  for (let index = 0; index < length; index += 1) {
-    const leftRank = segmentRank(leftSegments[index] as string);
-    const rightRank = segmentRank(rightSegments[index] as string);
-    if (leftRank !== rightRank) {
-      return leftRank - rightRank;
-    }
-  }
-  return 0;
-}
-
-interface PendingRoute {
-  controller: UnknownClass;
-  moduleRef: UnknownClass;
-  route: RouteDef;
-}
-
 function registerRoutes(
   app: Hono<BrixEnv>,
   options: {
@@ -254,7 +230,17 @@ function registerRoutes(
             ...options.globalGuards,
             ...resolveRouteGuards(options.container, entry.controller, handlerName),
           ];
-    app.on(route.method, joinPaths(route.path), async (c) => {
+    const limitMiddleware = bodyLimit({
+      maxSize: route.bodyLimitBytes ?? DEFAULT_MAX_REQUEST_BODY_BYTES,
+      onError: (c) => {
+        const body = options.mapError(
+          new HttpException(413, 'PAYLOAD_TOO_LARGE', 'Request body exceeds the size limit'),
+          { path: c.req.path, traceId: getTraceId(c) },
+        );
+        return c.json(body, body.statusCode as ContentfulStatusCode);
+      },
+    });
+    app.on(route.method, joinPaths(route.path), limitMiddleware, async (c) => {
       const traceId = getTraceId(c);
       try {
         const target = instance[handlerName];
@@ -296,18 +282,6 @@ export function buildHonoWithProviders(args: {
   container: Container;
 }): HonoBuild {
   const app = new Hono<BrixEnv>();
-  app.use(
-    bodyLimit({
-      maxSize: MAX_REQUEST_BODY_BYTES,
-      onError: (c) => {
-        const body = mapToErrorResponse(
-          new HttpException(413, 'PAYLOAD_TOO_LARGE', 'Request body exceeds the size limit'),
-          { path: c.req.path, traceId: getTraceId(c) },
-        );
-        return c.json(body, body.statusCode as ContentfulStatusCode);
-      },
-    }),
-  );
   const graph = buildModuleGraph(args.modules, { multi: [APP_GUARD, HEALTH_CHECK] });
   args.container.registerModules(graph);
   const mapError = resolveErrorMapper(args.container);
@@ -328,6 +302,7 @@ export function buildHonoWithProviders(args: {
       }
     }
   }
+  assertUniqueRoutes(pending);
   pending.sort((left, right) => compareRouteSpecificity(left.route.path, right.route.path));
   registerRoutes(app, {
     container: args.container,

@@ -51,7 +51,13 @@ describe('workflow control restart restrictions', () => {
         runId: run.id,
         pathKey: 'root/agent:work',
         body: { restart: true },
-        principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+        principal: {
+          kind: 'user',
+          userId: h.userId,
+          capabilities: ['desk.write'],
+          orgId: h.orgId,
+          isHostAdmin: false,
+        },
       })
       .catch((error: unknown) => error);
     expect(conflict).toBeInstanceOf(WorkflowRunConflictException);
@@ -73,6 +79,7 @@ describe('workflow control restart restrictions', () => {
         userId: h2.userId,
         capabilities: ['desk.write'],
         orgId: h2.orgId,
+        isHostAdmin: false,
       },
     });
     expect((await h2.run(live.id)).status).toBe('cancelled');
@@ -88,6 +95,7 @@ describe('workflow control restart restrictions', () => {
           userId: h2.userId,
           capabilities: ['desk.write'],
           orgId: h2.orgId,
+          isHostAdmin: false,
         },
       })
       .catch((error: unknown) => error);

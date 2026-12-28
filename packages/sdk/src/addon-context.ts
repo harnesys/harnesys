@@ -1,13 +1,4 @@
 import type { AddonTriggerTarget } from './addon-trigger-scripts.ts';
-
-export type {
-  AddonTriggerScriptTarget,
-  AddonTriggerTarget,
-  AddonTriggerThreadTarget,
-  AddonTriggerWorkflowTarget,
-  AddonTriggerWorkspace,
-} from './addon-trigger-scripts.ts';
-
 import type { CallMeta } from './protocol/meta.ts';
 import type { AddonRunSummary } from './protocol/org-service-methods.ts';
 import type { AppCredentials, BridgeInboundOutcome, FireOutcome } from './protocol/shared.ts';
@@ -19,6 +10,11 @@ export type {
   AddonTriggerScript,
   AddonTriggerScriptShell,
   AddonTriggerScripts,
+  AddonTriggerScriptTarget,
+  AddonTriggerTarget,
+  AddonTriggerThreadTarget,
+  AddonTriggerWorkflowTarget,
+  AddonTriggerWorkspace,
 } from './addon-trigger-scripts.ts';
 
 export type DbRow = Record<string, unknown>;
@@ -87,6 +83,9 @@ export interface AddonHttp {
   }>;
 }
 
+export type AddonFileEncoding = 'utf8' | 'base64';
+export type AddonFileScope = 'thread' | 'workspace';
+
 export interface AddonFileStat {
   path: string;
   name: string;
@@ -100,6 +99,7 @@ export interface AddonFileChunk {
   eof: boolean;
   size: number;
   mediaType: string;
+  encoding?: AddonFileEncoding;
 }
 
 export interface AddonFileWriteResult {
@@ -107,12 +107,20 @@ export interface AddonFileWriteResult {
   size: number;
 }
 
-export type AddonFileScope = 'thread' | 'workspace';
-
 export interface AddonFiles {
   stat(path: string): Promise<AddonFileStat>;
-  read(params: { path: string; offset?: number; length?: number }): Promise<AddonFileChunk>;
-  write(params: { path: string; data: string; append?: boolean }): Promise<AddonFileWriteResult>;
+  read(params: {
+    path: string;
+    offset?: number;
+    length?: number;
+    encoding?: AddonFileEncoding;
+  }): Promise<AddonFileChunk>;
+  write(params: {
+    path: string;
+    data: string;
+    append?: boolean;
+    encoding?: AddonFileEncoding;
+  }): Promise<AddonFileWriteResult>;
   locate(params: { scope: AddonFileScope }): Promise<{ path: string }>;
 }
 

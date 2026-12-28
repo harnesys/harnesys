@@ -1,6 +1,5 @@
 import { EVAL_LAB_PARITY_TABLES } from './postgres-eval-lab-parity.fixtures.ts';
 import { WORKFLOW_PARITY_TABLES } from './postgres-workflows-parity.fixtures.ts';
-
 export const WAVE1_VERSIONS = [
   '0042_actors',
   '0043_structure',
@@ -50,8 +49,8 @@ export const WAVE1_VERSIONS = [
   '0099_feeds_user_prefs',
   '0100_thread_message_ratings',
   '0101_feeds_archive',
+  '0102_partial_unique_indexes',
 ] as const;
-
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
   prompts: [
     'org_id',

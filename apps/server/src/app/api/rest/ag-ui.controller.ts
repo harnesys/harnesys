@@ -21,7 +21,7 @@ import {
   type AgUiRunAgentInput,
   AgUiRunAgentInputSchema,
 } from '../../infra/ag-ui/ag-ui.types.ts';
-import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { DeskWriteGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { streamAgUiSse, streamImmediateAgUi } from './ag-ui-sse.ts';
@@ -36,7 +36,7 @@ interface ResumeAction {
   fromSeq: number;
 }
 
-@UseGuards(OrgAccessGuard, DeskReadGuard)
+@UseGuards(OrgAccessGuard, DeskWriteGuard)
 @Controller('orgs/:orgId/ag-ui')
 export class AgUiController {
   constructor(

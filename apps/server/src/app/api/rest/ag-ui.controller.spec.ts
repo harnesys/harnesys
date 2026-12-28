@@ -18,6 +18,7 @@ const PRINCIPAL: Principal = {
   userId: 'user-1',
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 
 function runRecord(overrides: Partial<RunRecord>): RunRecord {
@@ -35,7 +36,6 @@ function runRecord(overrides: Partial<RunRecord>): RunRecord {
     ...overrides,
   };
 }
-
 function fakeLifecycle(input: {
   active?: RunRecord | null;
   byId?: RunRecord | null;

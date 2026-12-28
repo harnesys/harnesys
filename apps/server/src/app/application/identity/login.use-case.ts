@@ -26,13 +26,54 @@ import {
   type SessionTokens,
 } from './session-tokens.ts';
 
-const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
-const LOCKOUT_FAILURE_LIMIT = 5;
-const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
-const IP_FAILURE_LIMIT = 30;
+export const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
+export const LOCKOUT_FAILURE_LIMIT = 5;
+export const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
+export const IP_FAILURE_LIMIT = 30;
 const TIMING_PARITY_HASH_INPUT = 'harnesys-unknown-login';
 
 let timingParityHash: string | null = null;
+
+export function ipAttemptKey(ip: string | undefined): string | null {
+  return ip ? `ip:${ip}` : null;
+}
+
+function limitedRetryAfterSec(
+  failures: LoginAttemptRow[],
+  limit: number,
+  nowMs: number,
+): number | null {
+  if (failures.length < limit) {
+    return null;
+  }
+  const lastFailureMs = Date.parse((failures[failures.length - 1] as LoginAttemptRow).at);
+  const unlockAtMs = lastFailureMs + LOCKOUT_DURATION_MS;
+  if (unlockAtMs <= nowMs) {
+    return null;
+  }
+  return Math.ceil((unlockAtMs - nowMs) / 1000);
+}
+
+export async function accountLockException(
+  attempts: LoginAttemptStore,
+  login: string,
+  nowMs: number,
+): Promise<AccountLockedException | null> {
+  const failures = await attempts.listSince(login, isoAt(nowMs - LOCKOUT_WINDOW_MS));
+  const retryAfterSec = limitedRetryAfterSec(failures, LOCKOUT_FAILURE_LIMIT, nowMs);
+  return retryAfterSec === null ? null : new AccountLockedException(retryAfterSec);
+}
+
+export async function sourceLimitException(
+  attempts: LoginAttemptStore,
+  key: string,
+  nowMs: number,
+  limit = IP_FAILURE_LIMIT,
+): Promise<LoginRateLimitedException | null> {
+  const failures = await attempts.listSince(key, isoAt(nowMs - LOCKOUT_WINDOW_MS));
+  const retryAfterSec = limitedRetryAfterSec(failures, limit, nowMs);
+  return retryAfterSec === null ? null : new LoginRateLimitedException(retryAfterSec);
+}
 
 export interface LoginInput {
   login: string;
@@ -55,9 +96,9 @@ export class LoginUseCase {
   async execute(input: LoginInput): Promise<SessionTokens> {
     const now = input.now ?? new Date().toISOString();
     const nowMs = Date.parse(now);
-    const ipKey = input.ip ? `ip:${input.ip}` : null;
+    const ipKey = ipAttemptKey(input.ip);
     if (ipKey !== null) {
-      const ipLocked = await this.sourceLimitException(ipKey, IP_FAILURE_LIMIT, nowMs);
+      const ipLocked = await sourceLimitException(this.attempts, ipKey, nowMs, IP_FAILURE_LIMIT);
       if (ipLocked) {
         await this.audit.append(
           identityAuditRow(now, {
@@ -71,7 +112,7 @@ export class LoginUseCase {
         throw ipLocked;
       }
     }
-    const locked = await this.lockException(input.login, nowMs);
+    const locked = await accountLockException(this.attempts, input.login, nowMs);
     if (locked) {
       await this.audit.append(
         identityAuditRow(now, {
@@ -103,9 +144,7 @@ export class LoginUseCase {
     }
     const tokens = await this.startSession(user.id, now, nowMs);
     await this.attempts.clear(input.login);
-    if (ipKey !== null) {
-      await this.attempts.clear(ipKey);
-    }
+    // Keep ipKey attempts to decay by window so one valid account cannot reset IP rate limits.
     await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
@@ -117,41 +156,6 @@ export class LoginUseCase {
     );
     await this.actorDirectory.afterSessionCreated(user.id);
     return tokens;
-  }
-
-  private async lockException(
-    login: string,
-    nowMs: number,
-  ): Promise<AccountLockedException | null> {
-    const failures = await this.attempts.listSince(login, isoAt(nowMs - LOCKOUT_WINDOW_MS));
-    const limited = this.limitedException(failures, LOCKOUT_FAILURE_LIMIT, nowMs);
-    return limited === null ? null : new AccountLockedException(limited.retryAfterSec);
-  }
-
-  private async sourceLimitException(
-    key: string,
-    limit: number,
-    nowMs: number,
-  ): Promise<LoginRateLimitedException | null> {
-    const failures = await this.attempts.listSince(key, isoAt(nowMs - LOCKOUT_WINDOW_MS));
-    const limited = this.limitedException(failures, limit, nowMs);
-    return limited === null ? null : new LoginRateLimitedException(limited.retryAfterSec);
-  }
-
-  private limitedException(
-    failures: LoginAttemptRow[],
-    limit: number,
-    nowMs: number,
-  ): { retryAfterSec: number } | null {
-    if (failures.length < limit) {
-      return null;
-    }
-    const lastFailureMs = Date.parse((failures[failures.length - 1] as LoginAttemptRow).at);
-    const unlockAtMs = lastFailureMs + LOCKOUT_DURATION_MS;
-    if (unlockAtMs <= nowMs) {
-      return null;
-    }
-    return { retryAfterSec: Math.ceil((unlockAtMs - nowMs) / 1000) };
   }
 
   private async authenticate(login: string, password: string): Promise<UserRecord | null> {

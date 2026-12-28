@@ -29,12 +29,44 @@ export function assetsArchiveName(): string {
   return `${assetNameFor(ASSETS_ARCHIVE_BASE)}.tar.gz`;
 }
 
+/** Inspect a tar.gz archive before extraction and reject absolute paths or parent traversal. */
+export function assertSafeTarArchive(archivePath: string, archiveName: string): void {
+  const list = Bun.spawnSync(['tar', '-tzf', archivePath], {
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  if (list.exitCode !== 0) {
+    throw new Error(
+      `cannot inspect ${archiveName}: ${list.stderr.toString().trim().slice(0, 120)}`,
+    );
+  }
+  const lines = list.stdout
+    .toString()
+    .split(/\r?\n/)
+    .filter((entry) => entry.length > 0);
+  for (const entry of lines) {
+    if (
+      entry.includes('\0') ||
+      entry.startsWith('/') ||
+      entry.startsWith('\\') ||
+      /^[A-Za-z]:/.test(entry)
+    ) {
+      throw new Error(`unsafe archive entry in ${archiveName}: absolute path "${entry}"`);
+    }
+    const segments = entry.split(/[\\/]/);
+    if (segments.includes('..')) {
+      throw new Error(`unsafe archive entry in ${archiveName}: path traversal "${entry}"`);
+    }
+  }
+}
+
 /** Extract a harnesys-assets tarball (top-level "assets/") into stagingDir, return the payload dir. */
 export function extractAssetsPayload(
   archivePath: string,
   stagingDir: string,
   archiveName: string,
 ): string {
+  assertSafeTarArchive(archivePath, archiveName);
   mkdirSync(stagingDir, { recursive: true });
   const run = Bun.spawnSync(['tar', '-xzf', archivePath, '-C', stagingDir], {
     stdout: 'ignore',
@@ -56,6 +88,7 @@ export function extractWebDistPayload(
   stagingDir: string,
   archiveName: string,
 ): string {
+  assertSafeTarArchive(archivePath, archiveName);
   mkdirSync(stagingDir, { recursive: true });
   const run = Bun.spawnSync(['tar', '-xzf', archivePath, '-C', stagingDir], {
     stdout: 'ignore',

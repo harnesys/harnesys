@@ -12,7 +12,50 @@ export const SSH_COMMON_OPTS = [
   '-o',
   'StrictHostKeyChecking=accept-new',
 ] as const;
+
+const SSH_HOSTNAME_RE = /^[a-zA-Z0-9](?:[a-zA-Z0-9._-]{0,251}[a-zA-Z0-9])?$/;
+const SSH_IPV6_RE = /^\[?[0-9a-fA-F:.]+\]?$/;
+const SSH_USER_RE = /^[a-zA-Z0-9._-]+$/;
+const ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function isValidSshHost(host: string): boolean {
+  if (host.length === 0 || host.length > 253 || host.startsWith('-')) {
+    return false;
+  }
+  if (/[\s'"`\\;$|&<>(){}!*?~#\0\r\n]/.test(host)) {
+    return false;
+  }
+  if (host.includes(':')) {
+    const bare = host.startsWith('[') && host.endsWith(']') ? host.slice(1, -1) : host;
+    if (bare.length === 0 || bare.startsWith('-') || !bare.includes(':')) {
+      return false;
+    }
+    return SSH_IPV6_RE.test(host);
+  }
+  return SSH_HOSTNAME_RE.test(host);
+}
+
+export function isValidSshUser(user: string): boolean {
+  return user.length > 0 && !user.startsWith('-') && SSH_USER_RE.test(user);
+}
+
+export function assertValidSshTarget(target: SshEndpointInput): void {
+  if (!isValidSshHost(target.host)) {
+    throw new Error(`invalid ssh host: ${target.host}`);
+  }
+  if (target.user !== undefined && !isValidSshUser(target.user)) {
+    throw new Error(`invalid ssh user: ${target.user}`);
+  }
+  if (
+    target.port !== undefined &&
+    (!Number.isInteger(target.port) || target.port < 1 || target.port > 65535)
+  ) {
+    throw new Error(`invalid ssh port: ${String(target.port)}`);
+  }
+}
+
 export function sshDestination(target: SshEndpointInput): string {
+  assertValidSshTarget(target);
   return target.user === undefined ? target.host : `${target.user}@${target.host}`;
 }
 export function escapeShSingleQuoted(value: string): string {
@@ -41,11 +84,12 @@ export function masterArgs(target: SshEndpointInput, socketPath: string): string
     'ConnectTimeout=10',
     ...SSH_COMMON_OPTS,
     ...portArgs(target.port),
+    '--',
     sshDestination(target),
   ];
 }
 export function masterCheckArgs(target: SshEndpointInput, socketPath: string): string[] {
-  return ['ssh', '-S', socketPath, '-O', 'check', ...SSH_COMMON_OPTS, sshDestination(target)];
+  return ['ssh', '-S', socketPath, '-O', 'check', ...SSH_COMMON_OPTS, '--', sshDestination(target)];
 }
 function remoteScript(command: string, pidFile: string | undefined): string {
   const prefix = pidFile === undefined ? '' : `mkdir -p ${REMOTE_JOBS_DIR}; echo $$ > ${pidFile}; `;
@@ -64,6 +108,7 @@ function execBaseArgs(target: SshEndpointInput, socketPath: string, tty: boolean
     '-S',
     socketPath,
     ...SSH_COMMON_OPTS,
+    '--',
     sshDestination(target),
   ];
 }
@@ -71,7 +116,12 @@ export function remoteEnvPrefix(env: Record<string, string> | undefined): string
   if (env === undefined) {
     return '';
   }
-  const parts = Object.entries(env).map(([key, value]) => `${key}=${escapeShSingleQuoted(value)}`);
+  const parts = Object.entries(env).map(([key, value]) => {
+    if (!ENV_KEY_RE.test(key)) {
+      throw new Error(`invalid remote env variable name: ${key}`);
+    }
+    return `${key}=${escapeShSingleQuoted(value)}`;
+  });
   return parts.length === 0 ? '' : `env ${parts.join(' ')} `;
 }
 export function execArgs(input: {
@@ -94,7 +144,15 @@ export function ptyExecArgs(input: {
   env?: Record<string, string>;
 }): string[] {
   if (input.command.trim() === '') {
-    return ['ssh', '-tt', '-S', input.socketPath, ...SSH_COMMON_OPTS, sshDestination(input.target)];
+    return [
+      'ssh',
+      '-tt',
+      '-S',
+      input.socketPath,
+      ...SSH_COMMON_OPTS,
+      '--',
+      sshDestination(input.target),
+    ];
   }
   const inner = remoteCommandLine(input.command, input.env);
   return [...execBaseArgs(input.target, input.socketPath, true), remoteScriptArg(inner)];
@@ -115,7 +173,7 @@ export interface RemoteCopyLocal {
   kind: RemoteCopyLocalKind;
 }
 function sshCopyPipe(target: SshEndpointInput, socketPath: string): string {
-  return `ssh -S ${socketPath} ${SSH_COMMON_OPTS.join(' ')} ${sshDestination(target)}`;
+  return `ssh -S ${escapeShSingleQuoted(socketPath)} ${SSH_COMMON_OPTS.join(' ')} -- ${escapeShSingleQuoted(sshDestination(target))}`;
 }
 function pushSource(local: RemoteCopyLocal): string {
   if (local.kind === 'missing') {
@@ -180,6 +238,7 @@ export function portForwardArgs(input: {
     flag,
     input.spec,
     ...SSH_COMMON_OPTS,
+    '--',
     sshDestination(input.target),
   ];
 }

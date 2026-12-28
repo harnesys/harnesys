@@ -28,20 +28,24 @@ function pickActiveOrgId(response: OrgsListResponse): string | null {
 export function OrgBootstrap({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { ready, orgs, setOrgs, setActiveOrgId, setReady } = useOrgStore();
+  const { ready, orgs, resetVersion, setOrgs, setActiveOrgId, setReady } = useOrgStore();
   const [error, setError] = useState<string | null>(null);
   const [showChoose, setShowChoose] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const bootstrappedRef = useRef(ready && orgs.length > 0);
   bootstrappedRef.current = ready && orgs.length > 0;
+  const lastResetVersionRef = useRef(resetVersion);
 
   useEffect(() => {
-    // reset the store the first instance already filled: flipping ready to
-    // false unmounts every org sync and re-fetches the whole desk.
-    if (reloadKey === 0 && bootstrappedRef.current) {
+    const resetTriggered = lastResetVersionRef.current !== resetVersion;
+    lastResetVersionRef.current = resetVersion;
+    // Do not reset the store a previous OrgBootstrap already filled unless an
+    // explicit reload or session/org reset occurred.
+    if (reloadKey === 0 && !resetTriggered && bootstrappedRef.current) {
       return;
     }
     const bootstrapGeneration = reloadKey;
+    const bootstrapResetVersion = resetVersion;
     let cancelled = false;
     setReady(false);
     setError(null);
@@ -71,12 +75,20 @@ export function OrgBootstrap({ children }: { children: ReactNode }) {
 
     void listOrgs()
       .then((response) => {
-        if (!cancelled && bootstrapGeneration === reloadKey) {
+        if (
+          !cancelled &&
+          bootstrapGeneration === reloadKey &&
+          bootstrapResetVersion === resetVersion
+        ) {
           acceptOrgs(response);
         }
       })
       .catch((err: unknown) => {
-        if (cancelled || bootstrapGeneration !== reloadKey) {
+        if (
+          cancelled ||
+          bootstrapGeneration !== reloadKey ||
+          bootstrapResetVersion !== resetVersion
+        ) {
           return;
         }
         if (isAuthFailure(err)) {
@@ -94,7 +106,7 @@ export function OrgBootstrap({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, navigate, setActiveOrgId, setOrgs, setReady]);
+  }, [reloadKey, resetVersion, navigate, setActiveOrgId, setOrgs, setReady]);
 
   if (error) {
     return (

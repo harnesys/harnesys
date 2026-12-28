@@ -7,10 +7,11 @@ import { EventBusPort } from '../../domain/events/event-bus.port.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import {
+  ThreadConflictException,
   ThreadNotFoundException,
   ThreadValidationException,
 } from '../../domain/thread/thread.error.ts';
-import { dmKeyOf } from '../../domain/thread/thread.ts';
+import { dmKeyOf, type ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
@@ -67,38 +68,49 @@ export class CreateDirectThreadUseCase {
     }
     const now = new Date().toISOString();
     const threadId = crypto.randomUUID();
-    const thread = await this.transactions.runInTransaction(request.orgId, async () => {
-      const created = await this.threads.insert({
-        id: threadId,
-        orgId: request.orgId,
-        title: request.body.title?.trim() || target.displayName,
-        kind: 'direct',
-        visibility: 'members',
-        dmKey,
-        policy: { version: 2, responderMode: 'auto' },
-        lastThreadSeq: 0,
-        conversationCount: 0,
-        parentThreadId: null,
-        forkAt: null,
-        inheritedEventCount: 0,
-        metadata: {},
-        runProfileId: null,
-        workspaceRef: null,
-        createdAt: now,
-        updatedAt: now,
-      });
-      for (const actor of [caller, target]) {
-        await this.members.ensure({
+    let thread: ThreadRecord;
+    try {
+      thread = await this.transactions.runInTransaction(request.orgId, async () => {
+        const created = await this.threads.insert({
+          id: threadId,
           orgId: request.orgId,
-          threadId: created.id,
-          actorId: actor.id,
-          role: 'member',
-          joinedAt: now,
+          title: request.body.title?.trim() || target.displayName,
+          kind: 'direct',
+          visibility: 'members',
+          dmKey,
+          policy: { version: 2, responderMode: 'auto' },
+          lastThreadSeq: 0,
+          conversationCount: 0,
+          parentThreadId: null,
+          forkAt: null,
+          inheritedEventCount: 0,
+          metadata: {},
+          runProfileId: null,
+          workspaceRef: null,
+          createdAt: now,
+          updatedAt: now,
         });
+        for (const actor of [caller, target]) {
+          await this.members.ensure({
+            orgId: request.orgId,
+            threadId: created.id,
+            actorId: actor.id,
+            role: 'member',
+            joinedAt: now,
+          });
+        }
+        await this.readStates.markRead(request.orgId, created.id, caller.id, now);
+        return created;
+      });
+    } catch (error) {
+      if (error instanceof ThreadConflictException) {
+        const raced = await this.threads.findByDmKey(request.orgId, dmKey);
+        if (raced !== undefined) {
+          return this.publicOf(request.orgId, raced.id, caller.id);
+        }
       }
-      await this.readStates.markRead(request.orgId, created.id, caller.id, now);
-      return created;
-    });
+      throw error;
+    }
     this.events.publish(request.orgId, 'platform:threads:created', {
       orgId: request.orgId,
       threadId: thread.id,

@@ -203,4 +203,27 @@ describe('self-sufficient shell job control', () => {
     expect(JSON.stringify(result, null, 2).length).toBeLessThanOrEqual(30000);
     expect(readFileSync(result.outputFile ?? '', 'utf8')).toBe(payload);
   });
+
+  test('gate evaluates deny before sshHostApproved so unapproved hosts cannot downgrade deny to ask', async () => {
+    const definition = shell(
+      { allowlist: ['git *'], blocklist: ['git push --force'] },
+      { sshHostApproved: () => false },
+    );
+    const sshTarget = { kind: 'ssh' as const, host: 'unapproved.example.com' };
+    const floorDenied = await definition.gate?.(
+      { command: 'rm -rf /', target: sshTarget },
+      { cwd: '/run' },
+    );
+    expect(floorDenied?.decision).toBe('deny');
+    const blockDenied = await definition.gate?.(
+      { command: 'git push --force', target: sshTarget },
+      { cwd: '/run' },
+    );
+    expect(blockDenied?.decision).toBe('deny');
+    const allowedCmdUnapprovedHost = await definition.gate?.(
+      { command: 'git status', target: sshTarget },
+      { cwd: '/run' },
+    );
+    expect(allowedCmdUnapprovedHost).toEqual({ decision: 'ask' });
+  });
 });

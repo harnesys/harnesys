@@ -73,9 +73,24 @@ describe('isPrivateAddress', () => {
     }
   });
 
-  test('denies IPv4-mapped private ranges', () => {
+  test('denies IPv4-mapped private ranges and extended reserved ranges', () => {
     expect(isPrivateAddress('::ffff:127.0.0.1')).toBe(true);
+    expect(isPrivateAddress('::ffff:169.254.169.254')).toBe(true);
+    expect(isPrivateAddress('::ffff:10.0.0.1')).toBe(true);
+    expect(isPrivateAddress('::ffff:7f00:1')).toBe(true);
+    expect(isPrivateAddress('[::ffff:127.0.0.1]')).toBe(true);
+    expect(isPrivateAddress('0:0:0:0:0:0:0:1')).toBe(true);
+    expect(isPrivateAddress('fe80::1%en0')).toBe(true);
+    expect(isPrivateAddress('[fe80::1%25eth0]')).toBe(true);
+    expect(isPrivateAddress('ff02::1')).toBe(true);
+    expect(isPrivateAddress('64:ff9b::127.0.0.1')).toBe(true);
+    expect(isPrivateAddress('64:ff9b::8.8.8.8')).toBe(true);
+    expect(isPrivateAddress('198.18.0.1')).toBe(true);
+    expect(isPrivateAddress('198.19.255.254')).toBe(true);
+    expect(isPrivateAddress('224.0.0.1')).toBe(true);
+    expect(isPrivateAddress('255.255.255.255')).toBe(true);
     expect(isPrivateAddress('::ffff:8.8.8.8')).toBe(false);
+    expect(isPrivateAddress('2606:4700:4700::1111')).toBe(false);
   });
 });
 

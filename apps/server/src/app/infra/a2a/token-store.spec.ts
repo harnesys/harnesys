@@ -38,6 +38,7 @@ describe('A2A token store and verifier', () => {
         userId: 'user-1',
         orgId: 'org-1',
         capabilities: ['desk.read', 'desk.write'],
+        isHostAdmin: false,
       });
       assertA2ACapability(auth, 'desk.write');
 

@@ -164,6 +164,7 @@ describe('WorkflowArtifactsController', () => {
         userId: h.userId,
         capabilities: ['desk.read'],
         orgId: h.orgId,
+        isHostAdmin: false,
       };
       const response = await controller.content(h.orgId, artifactId, principal);
       expect(response.headers.get('content-type')).toBe('application/json');
@@ -227,6 +228,7 @@ describe('WorkflowArtifactsController', () => {
           userId: h.userId,
           capabilities: ['desk.read'],
           orgId: h.orgId,
+          isHostAdmin: false,
         }),
       ).rejects.toMatchObject({ errorCode: 'ENTITY_NOT_FOUND' });
     } finally {

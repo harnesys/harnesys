@@ -71,6 +71,7 @@ export const TEST_AUTH: A2ARequestAuth = {
     userId: 'user-1',
     orgId: 'org-1',
     capabilities: ['desk.read', 'desk.write'],
+    isHostAdmin: false,
   },
 };
 

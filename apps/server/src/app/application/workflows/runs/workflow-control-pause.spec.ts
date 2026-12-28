@@ -25,7 +25,13 @@ describe('workflow control pause of waiting runs', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'pause', reason: 'hold on' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     expect(paused.run).toMatchObject({
       status: 'paused',
@@ -52,7 +58,13 @@ describe('workflow control pause of waiting runs', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'resume', reason: 'continue' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     expect(resumed.run.status).toBe('queued');
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');

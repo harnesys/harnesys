@@ -52,6 +52,7 @@ export class A2ATokenVerifier {
       userId: token.subjectUserId,
       orgId: token.orgId,
       capabilities: [...token.capabilities],
+      isHostAdmin: false,
     };
     return {
       token,

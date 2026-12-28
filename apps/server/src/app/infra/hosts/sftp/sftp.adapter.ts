@@ -153,6 +153,7 @@ export class SftpAdapter extends SftpPort {
     const client = new SftpClientSession({
       controlPath: info.controlPath,
       destination: info.destination,
+      port: info.port,
     });
     try {
       await client.start();

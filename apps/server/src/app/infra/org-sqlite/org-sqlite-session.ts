@@ -53,7 +53,7 @@ export class OrgTeardownInProgressError extends Error {
 }
 
 const orgHandles = new Map<string, OrgSqliteHandle>();
-const handleClosers = new WeakMap<OrgSqliteHandle, (strict: boolean) => void>();
+const handleClosers = new WeakMap<OrgSqliteHandle, (strict: boolean) => boolean>();
 const ensuredOrgPaths = new Set<string>();
 const teardownsByLayout = new WeakMap<HostFsLayoutPort, Map<string, Promise<unknown>>>();
 const tearingDownByLayout = new WeakMap<HostFsLayoutPort, Set<string>>();
@@ -112,7 +112,7 @@ function createHandle(path: string, sqlite: Database): OrgSqliteHandle {
   };
   handleClosers.set(handle, (strict) => {
     if (closed) {
-      return;
+      return false;
     }
     void handle.kysely.destroy();
     void kyselyReader?.destroy();
@@ -120,8 +120,18 @@ function createHandle(path: string, sqlite: Database): OrgSqliteHandle {
     if (strict) {
       Bun.gc(true);
     }
+    let checkpointed = false;
+    try {
+      const row = sqlite.query('PRAGMA wal_checkpoint(TRUNCATE)').get() as {
+        busy?: number;
+      } | null;
+      checkpointed = row !== null && row.busy === 0;
+    } catch {
+      checkpointed = false;
+    }
     sqlite.close(strict);
     closed = true;
+    return checkpointed;
   });
   return handle;
 }
@@ -214,18 +224,31 @@ export function teardownOrgSqlite<T>(
   orgId: string,
   work?: () => T | Promise<T>,
 ): Promise<T | undefined> {
-  const pending = teardownsByLayout.get(layout)?.get(orgId);
-  if (pending !== undefined) {
-    return pending as Promise<T | undefined>;
+  const runs = teardownRunsOf(layout);
+  const pending = runs.get(orgId);
+  if (pending !== undefined && work === undefined) {
+    return pending.then(() => undefined);
   }
   const tearingDown = tearingDownByLayout.get(layout) ?? new Set<string>();
   tearingDown.add(orgId);
   tearingDownByLayout.set(layout, tearingDown);
-  const run = runOrgTeardown(layout, orgId, work).finally(() => {
-    teardownRunsOf(layout).delete(orgId);
-    tearingDown.delete(orgId);
+  const start =
+    pending === undefined
+      ? () => runOrgTeardown(layout, orgId, work)
+      : () =>
+          pending
+            .then(
+              () => undefined,
+              () => undefined,
+            )
+            .then(() => runOrgTeardown(layout, orgId, work));
+  const run = start().finally(() => {
+    if (runs.get(orgId) === run) {
+      runs.delete(orgId);
+      tearingDown.delete(orgId);
+    }
   });
-  teardownRunsOf(layout).set(orgId, run);
+  runs.set(orgId, run);
   return run as Promise<T | undefined>;
 }
 
@@ -238,13 +261,16 @@ function teardownRunsOf(layout: HostFsLayoutPort): Map<string, Promise<unknown>>
 function closeOrgSqlite(layout: HostFsLayoutPort, orgId: string, strict: boolean): void {
   const path = layout.orgDbPath(orgId);
   const handle = orgHandles.get(path);
-  if (handle !== undefined) {
-    handleClosers.get(handle)?.(strict);
-    orgHandles.delete(path);
-  }
   ensuredOrgPaths.delete(path);
-  rmSync(`${path}-wal`, { force: true });
-  rmSync(`${path}-shm`, { force: true });
+  if (handle === undefined) {
+    return;
+  }
+  const checkpointed = handleClosers.get(handle)?.(strict) === true;
+  orgHandles.delete(path);
+  if (checkpointed) {
+    rmSync(`${path}-wal`, { force: true });
+    rmSync(`${path}-shm`, { force: true });
+  }
 }
 
 async function runOrgTeardown<T>(

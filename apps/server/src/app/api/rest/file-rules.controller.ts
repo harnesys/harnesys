@@ -9,6 +9,7 @@ import { CreateFileAccessRuleUseCase } from '../../application/file-access/creat
 import { DeleteFileRuleUseCase } from '../../application/file-access/delete-file-rule.use-case.ts';
 import { ListFileRulesUseCase } from '../../application/file-access/list-file-rules.use-case.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 
 @UseGuards(OrgAccessGuard)
 @Controller('orgs/:orgId/file-rules')
@@ -24,6 +25,7 @@ export class FileRulesController {
     return await this.listRules.execute({ orgId });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post()
   @HttpCode(201)
   async create(
@@ -33,6 +35,7 @@ export class FileRulesController {
     return await this.createRule.execute({ orgId, body });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete(':ruleId')
   @HttpCode(204)
   async remove(@Param('orgId') orgId: string, @Param('ruleId') ruleId: string): Promise<void> {

@@ -89,11 +89,15 @@ export function BackgroundAgentsStrip({
   projectId: string;
   parentAgentId: string;
 }) {
-  const [stoppedIds, setStoppedIds] = useState<string[]>([]);
+  const [stoppedAt, setStoppedAt] = useState<Record<string, number | null>>({});
   const [open, setOpen] = useState(false);
-  const running = useFeedSpawns(threadId).filter(
-    (spawn) => spawn.status === 'running' && !stoppedIds.includes(spawn.spawnId),
-  );
+  const running = useFeedSpawns(threadId).filter((spawn) => {
+    if (spawn.status !== 'running') {
+      return false;
+    }
+    const marker = spawn.spawnedAt ?? null;
+    return !(spawn.spawnId in stoppedAt) || stoppedAt[spawn.spawnId] !== marker;
+  });
   const agents = useAgentStore((state) => state.items);
   const openSpawnTab = useOpenSpawnTab();
   const openThreadTab = useOpenThreadTab();
@@ -118,15 +122,17 @@ export function BackgroundAgentsStrip({
   const names = running.map(nameOf);
   const stop = (spawn: SpawnInfo): void => {
     setStoppingId(spawn.spawnId);
+    const marker = spawn.spawnedAt ?? null;
+    const markStopped = () => setStoppedAt((current) => ({ ...current, [spawn.spawnId]: marker }));
     const request =
       spawn.delegated === true
         ? stopDelegateThread(activeThreadId, spawn.spawnId)
         : cancelRun(activeThreadId, spawn.spawnId);
     request
-      .then(() => setStoppedIds((ids) => [...ids, spawn.spawnId]))
+      .then(markStopped)
       .catch((error) => {
         if (error instanceof ApiError && error.message.includes('has no active run to stop')) {
-          setStoppedIds((ids) => [...ids, spawn.spawnId]);
+          markStopped();
           return;
         }
         toast.add({

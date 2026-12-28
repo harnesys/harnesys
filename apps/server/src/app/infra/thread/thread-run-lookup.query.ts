@@ -1,9 +1,21 @@
 import type { Kysely, Transaction } from 'kysely';
 import type { ThreadActiveRun } from '../../domain/thread/thread.ts';
 import type { OrgDB } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 import { ACTIVE_RUN_STATUSES, toActiveRun } from './thread-active-run.mapping.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
+
+export async function hasNonTerminalRuns(executor: OrgExecutor, orgId: string): Promise<boolean> {
+  const row = await executor
+    .selectFrom('runs')
+    .select('run_id')
+    .where('org_id', '=', orgId)
+    .where('status', 'in', [...ACTIVE_RUN_STATUSES])
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
 
 export async function listActiveRuns(
   executor: OrgExecutor,
@@ -42,6 +54,30 @@ export async function threadIdsWithRuns(
     .where('runs.org_id', '=', orgId)
     .execute();
   return new Set(rows.map((row) => row.thread_id));
+}
+
+export async function threadIdsWithRunsForThreads(
+  executor: OrgExecutor,
+  orgId: string,
+  threadIds: readonly string[],
+): Promise<Set<string>> {
+  if (threadIds.length === 0) {
+    return new Set();
+  }
+  const result = new Set<string>();
+  for (const batch of chunkSqlValues([...new Set(threadIds)])) {
+    const rows = await executor
+      .selectFrom('runs')
+      .select('runs.thread_id')
+      .distinct()
+      .where('runs.org_id', '=', orgId)
+      .where('runs.thread_id', 'in', batch)
+      .execute();
+    for (const row of rows) {
+      result.add(row.thread_id);
+    }
+  }
+  return result;
 }
 
 export async function findActiveRun(

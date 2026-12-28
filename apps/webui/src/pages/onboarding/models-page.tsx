@@ -5,7 +5,7 @@ import type {
 } from '@harnesys/studio-shared';
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { mergeFields, resolveModelKind } from '@/features/manage-model';
 import { OnboardingProviderModels } from '@/features/onboarding';
 import { WIZARD_STEP_HINTS } from '@/features/onboarding/model/onboarding-copy';
@@ -21,7 +21,9 @@ import { Spinner } from '@/shared/ui/spinner';
 
 export function OnboardingModelsPage() {
   const { orgId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const fromBack = (location.state as { fromBack?: boolean } | null)?.fromBack === true;
   const queryClient = useQueryClient();
   const wizard = useOnboardingWizard(orgId);
   const [entryWasComplete, setEntryWasComplete] = useState<boolean | null>(null);
@@ -97,7 +99,7 @@ export function OnboardingModelsPage() {
   if (!orgId) {
     return <Navigate to={studioPath.onboardingChoose} replace />;
   }
-  if (entryWasComplete) {
+  if (!fromBack && entryWasComplete) {
     return <Navigate to={nextWizardRoute(orgId, wizard.wizard, 'models')} replace />;
   }
   if (wizard.ready && !provider) {
@@ -141,7 +143,10 @@ export function OnboardingModelsPage() {
           onAttachFound={(item) => void attachFound(item)}
           onAttachManual={() => void attachManual()}
           onBack={() => {
-            void navigate(studioPath.onboardingProvider(orgId), { replace: true });
+            void navigate(studioPath.onboardingProvider(orgId), {
+              replace: true,
+              state: { fromBack: true },
+            });
           }}
           onContinue={() => {
             void navigate(studioPath.onboardingPresets(orgId), { replace: true });

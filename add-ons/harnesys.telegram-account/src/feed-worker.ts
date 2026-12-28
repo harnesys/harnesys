@@ -1,5 +1,4 @@
-import type { AddonContext, WorkerPair } from '@harnesys/sdk';
-import { AddonError } from '@harnesys/sdk';
+import { type AddonContext, AddonError, type WorkerPair } from '@harnesys/sdk';
 import { type FeedCredentials, feedCredentials } from './credentials.ts';
 import { postFieldsOf } from './feed-prompt.ts';
 import {
@@ -12,7 +11,7 @@ import {
 import { listInstances, type StoredInstance } from './feed-trigger.ts';
 import { channelsOf, filterOf, matchesFilter, parseList } from './filter.ts';
 import { openFeedClient } from './mtproto.ts';
-import { createSingleFlight } from './single-flight.ts';
+import { createKeyedSingleFlight } from './single-flight.ts';
 import type { FeedClient, RawPost, ResolvedPeer } from './telegram-types.ts';
 import { withSharedClient } from './tool-client.ts';
 
@@ -30,20 +29,21 @@ interface FeedTarget {
   creds: FeedCredentials;
   channels: string[];
 }
-
 interface PollConfig extends FeedTarget {
   pollSec: number;
   backfill: number;
 }
 
-let controller: AbortController | null = null;
+const controllers = new Map<string, AbortController>();
+const orgKeyOf = (ctx: AddonContext): string => ctx.meta.orgId ?? 'default';
+const clamp = (value: number, min: number, max: number): number =>
+  Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), min), max) : min;
 
-function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal.aborted) {
-      resolve();
-      return;
-    }
+async function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return;
+  }
+  await new Promise<void>((resolve) => {
     const timer = setTimeout(resolve, ms);
     signal.addEventListener(
       'abort',
@@ -54,10 +54,6 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
       { once: true },
     );
   });
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Number.isFinite(value) ? Math.min(Math.max(Math.trunc(value), min), max) : min;
 }
 
 async function configuredChannels(ctx: AddonContext): Promise<string[]> {
@@ -114,7 +110,7 @@ async function runSourceSync(ctx: AddonContext): Promise<void> {
   });
 }
 
-export const syncSourcesOnce = createSingleFlight(runSourceSync);
+export const syncSourcesOnce = createKeyedSingleFlight(orgKeyOf, runSourceSync);
 
 interface FireInput {
   peer: string;
@@ -173,17 +169,7 @@ async function fireInstances(ctx: AddonContext, input: FireInput): Promise<void>
   }
 }
 
-function isAcceptedFire(
-  outcome:
-    | 'fired'
-    | 'suppressed'
-    | 'busy'
-    | 'failed'
-    | 'script-only'
-    | 'script-running'
-    | 'queued'
-    | 'notified',
-): boolean {
+function isAcceptedFire(outcome: string): boolean {
   return (
     outcome === 'fired' ||
     outcome === 'script-only' ||
@@ -317,28 +303,42 @@ async function run(ctx: AddonContext, signal: AbortSignal): Promise<void> {
   await state.client?.close().catch(() => undefined);
 }
 
+function releaseController(orgKey: string, controller: AbortController): void {
+  if (controllers.get(orgKey) === controller) {
+    controllers.delete(orgKey);
+  }
+}
+
 export const feedWorker: WorkerPair = {
   start: async (_params, ctx: AddonContext) => {
-    if (controller !== null) {
+    const orgKey = orgKeyOf(ctx);
+    if (controllers.has(orgKey)) {
       return;
     }
-    controller = new AbortController();
-    const signal = controller.signal;
-    await ctx.workers.report(WORKER_ID, 'running');
-    void run(ctx, signal)
+    const controller = new AbortController();
+    controllers.set(orgKey, controller);
+    try {
+      await ctx.workers.report(WORKER_ID, 'running');
+    } catch (error) {
+      releaseController(orgKey, controller);
+      throw error;
+    }
+    if (controller.signal.aborted) {
+      return;
+    }
+    void run(ctx, controller.signal)
       .catch(async (error: unknown) => {
         await ctx.log.error('telegram feed worker crashed', {
           detail: error instanceof Error ? error.message : String(error),
         });
         await ctx.workers.report(WORKER_ID, 'failed', 'feed_worker_crashed');
       })
-      .finally(() => {
-        controller = null;
-      });
+      .finally(() => releaseController(orgKey, controller));
   },
   stop: async (_params, ctx: AddonContext) => {
-    controller?.abort();
-    controller = null;
+    const orgKey = orgKeyOf(ctx);
+    controllers.get(orgKey)?.abort();
+    controllers.delete(orgKey);
     await ctx.workers.release(WORKER_ID);
     await ctx.workers.report(WORKER_ID, 'stopped');
   },

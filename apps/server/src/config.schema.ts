@@ -1,9 +1,17 @@
-import { ServerBindingSchema } from '@harnesys/brix';
+import {
+  isLoopbackHost,
+  normalizeOrigin,
+  parseCorsOriginsList,
+  type ServerBinding,
+  ServerBindingSchema,
+  type ServerCorsBinding,
+} from '@harnesys/brix';
 import {
   DEFAULT_PREVIEW_SUBDOMAIN_PREFIX,
   normalizePreviewSubdomainPrefix,
 } from '@harnesys/contracts';
 import { z } from 'zod';
+import { isValidTrustedProxiesConfig } from './app/api/rest/trusted-proxy.ts';
 import type { ResolvedStorageConfig } from './config/storage-config.ts';
 import { StorageConfigSchema } from './config/storage-config.ts';
 
@@ -37,6 +45,11 @@ export const HarnesysPathsConfigSchema = z.object({
     message: 'Invalid master key length: expected base64-encoded 32 bytes',
   }),
   publicUrl: EmptyableString.default(''),
+  corsOrigins: EmptyableString.optional(),
+  trustedProxies: EmptyableString.refine(isValidTrustedProxiesConfig, {
+    message:
+      'Invalid HARNESYS_TRUSTED_PROXIES entry: expected comma-separated IP addresses or CIDRs',
+  }).optional(),
   previewSubdomainPrefix: z
     .string()
     .default(DEFAULT_PREVIEW_SUBDOMAIN_PREFIX)
@@ -65,29 +78,74 @@ const AppSectionSchema = z.object({
   version: z.string(),
 });
 
-export const AppConfigSchema = z.object({
-  environment: z.string().default('local'),
-  server: ServerBindingSchema,
-  app: AppSectionSchema,
-  harnesys: HarnesysPathsConfigSchema.default({
-    home: '',
-    masterKey: '',
-    publicUrl: '',
-    previewSubdomainPrefix: DEFAULT_PREVIEW_SUBDOMAIN_PREFIX,
-  }),
-  githubApp: GithubAppConfigSchema.default({
-    appId: '',
-    privateKey: '',
-    clientId: '',
-    clientSecret: '',
-    webhookSecret: '',
-    appSlug: '',
-  }),
-  storage: StorageConfigSchema,
-});
+const DESKTOP_BUNDLED_ASSETS_ENV = 'HARNESYS_BUNDLED_ASSETS';
+
+export function resolveAppCorsBinding(args: {
+  existing?: ServerCorsBinding;
+  publicUrl: string;
+  corsOrigins?: string;
+  host: string;
+  environment: string;
+  isDesktop: boolean;
+}): ServerCorsBinding {
+  const candidates: string[] = [...(args.existing?.allowedOrigins ?? [])];
+  const publicOrigin = normalizeOrigin(args.publicUrl);
+  if (publicOrigin !== null) {
+    candidates.push(publicOrigin);
+  }
+  candidates.push(...parseCorsOriginsList(args.corsOrigins));
+
+  return {
+    allowedOrigins: parseCorsOriginsList(candidates),
+    allowTauriOrigins:
+      args.existing?.allowTauriOrigins ?? (isLoopbackHost(args.host) || args.isDesktop),
+    allowLocalDevOrigins:
+      args.existing?.allowLocalDevOrigins ?? args.environment.trim().toLowerCase() !== 'production',
+    maxAge: args.existing?.maxAge ?? 600,
+  };
+}
+
+export const AppConfigSchema = z
+  .object({
+    environment: z.string().default('local'),
+    server: ServerBindingSchema,
+    app: AppSectionSchema,
+    harnesys: HarnesysPathsConfigSchema.default({
+      home: '',
+      masterKey: '',
+      publicUrl: '',
+      corsOrigins: '',
+      trustedProxies: '',
+      previewSubdomainPrefix: DEFAULT_PREVIEW_SUBDOMAIN_PREFIX,
+    }),
+    githubApp: GithubAppConfigSchema.default({
+      appId: '',
+      privateKey: '',
+      clientId: '',
+      clientSecret: '',
+      webhookSecret: '',
+      appSlug: '',
+    }),
+    storage: StorageConfigSchema,
+  })
+  .transform((parsed) => ({
+    ...parsed,
+    server: {
+      ...parsed.server,
+      cors: resolveAppCorsBinding({
+        existing: parsed.server.cors,
+        publicUrl: parsed.harnesys.publicUrl,
+        corsOrigins: parsed.harnesys.corsOrigins,
+        host: parsed.server.host,
+        environment: parsed.environment,
+        isDesktop: (process.env[DESKTOP_BUNDLED_ASSETS_ENV] ?? '').trim() !== '',
+      }),
+    },
+  }));
 
 type ParsedAppConfig = z.infer<typeof AppConfigSchema>;
 
-export type AppConfig = Omit<ParsedAppConfig, 'storage'> & {
+export type AppConfig = Omit<ParsedAppConfig, 'storage' | 'server'> & {
+  server: ServerBinding;
   storage?: ResolvedStorageConfig;
 };

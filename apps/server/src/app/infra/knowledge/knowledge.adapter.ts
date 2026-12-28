@@ -87,7 +87,27 @@ export class KnowledgeAdapter
   }
 
   async onModuleInit(): Promise<void> {
+    await this.resetStuckIndexStates();
     await this.watches.restore();
+  }
+
+  private async resetStuckIndexStates(): Promise<void> {
+    if (!this.orgs) {
+      return;
+    }
+    const finishedAt = new Date().toISOString();
+    const log = this.logger.child('knowledge');
+    for (const org of this.orgs.list()) {
+      try {
+        const count = await (await this.repoOf(org.orgId)).resetRunningStates(finishedAt);
+        if (count > 0) {
+          log.warn({ orgId: org.orgId, count }, 'reset stuck running knowledge index states');
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        log.warn({ orgId: org.orgId, error: message }, 'failed to reset stuck knowledge states');
+      }
+    }
   }
 
   private async stopOrgWork(orgId: string): Promise<void> {

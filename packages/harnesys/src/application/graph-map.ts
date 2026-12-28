@@ -64,6 +64,7 @@ export interface MapNodeOutcome {
   results: MapResultItem[];
   emissions: MapEmission[];
   timedOut: boolean;
+  tokens: number;
 }
 export interface MapSlots {
   input: unknown;
@@ -152,6 +153,23 @@ function errorCodeOf(err: unknown): string {
 
 function errorMessageOf(err: unknown): string {
   return err instanceof Error && err.message ? err.message : 'map worker failed';
+}
+
+function workerTokensOf(snap: Snapshot | null): number {
+  const budgetTokens = snap?.cursor?.budget?.tokens;
+  if (typeof budgetTokens === 'number' && Number.isFinite(budgetTokens) && budgetTokens > 0) {
+    return budgetTokens;
+  }
+  const usageTokens = (snap as { usage?: { tokens?: unknown } } | null)?.usage?.tokens;
+  if (typeof usageTokens === 'number' && Number.isFinite(usageTokens) && usageTokens > 0) {
+    return usageTokens;
+  }
+  return 0;
+}
+
+interface OneWorkerOutcome {
+  result: MapResultItem;
+  tokens: number;
 }
 
 interface SeedWorkerArgs {
@@ -247,7 +265,7 @@ interface RunWorkerArgs {
   instruction?: MapInstruction;
   maxTokensPerItem?: MapMaxTokensPerItem;
 }
-async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
+async function runOneWorker(args: RunWorkerArgs): Promise<OneWorkerOutcome> {
   const {
     parent,
     index,
@@ -295,10 +313,13 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     const error = { code: errorCodeOf(err), message: errorMessageOf(err) };
     failChild(error);
     return {
-      index,
-      item,
-      output: null,
-      error,
+      result: {
+        index,
+        item,
+        output: null,
+        error,
+      },
+      tokens: 0,
     };
   }
   const workerPackOutputs: PackRunMap = new Map(
@@ -348,14 +369,19 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
   } catch (err) {
     const error = { code: errorCodeOf(err), message: errorMessageOf(err) };
     failChild(error);
+    const failedSnap = await Promise.resolve(child.load()).catch(() => null);
     return {
-      index,
-      item,
-      output: null,
-      error,
+      result: {
+        index,
+        item,
+        output: null,
+        error,
+      },
+      tokens: workerTokensOf(failedSnap),
     };
   }
   const snap = await child.load();
+  const tokens = workerTokensOf(snap);
   const rec = (snap?.state as Record<string, unknown>) ?? {};
   const status = snap?.status ?? 'failed';
   if (status === 'completed') {
@@ -363,36 +389,45 @@ async function runOneWorker(args: RunWorkerArgs): Promise<MapResultItem> {
     const invalid = validateWorkerOutput(out);
     if (invalid) {
       failChild(invalid);
-      return { index, item, output: null, error: invalid };
+      return { result: { index, item, output: null, error: invalid }, tokens };
     }
     if (maxTokensPerItem !== undefined) {
       const recOut = out as Record<string, unknown>;
       const content = recOut.content as string;
       return {
-        index,
-        item,
-        output: { ...recOut, content: truncateToMaxTokens(content, maxTokensPerItem) },
+        result: {
+          index,
+          item,
+          output: { ...recOut, content: truncateToMaxTokens(content, maxTokensPerItem) },
+        },
+        tokens,
       };
     }
-    return { index, item, output: out };
+    return { result: { index, item, output: out }, tokens };
   }
   if (status === 'cancelled' || signal.aborted) {
     const error = { code: 'timeout', message: 'map worker aborted' };
     failChild(error);
     return {
-      index,
-      item,
-      output: null,
-      error,
+      result: {
+        index,
+        item,
+        output: null,
+        error,
+      },
+      tokens,
     };
   }
   const error = { code: status, message: `map worker ended with status ${status}` };
   failChild(error);
   return {
-    index,
-    item,
-    output: null,
-    error,
+    result: {
+      index,
+      item,
+      output: null,
+      error,
+    },
+    tokens,
   };
 }
 export interface PreparedMap {
@@ -411,6 +446,7 @@ export function prepareMap(
   parent: GraphOpts,
   slots: MapSlots,
   nodeId: string,
+  remainingTokens?: number,
 ): PreparedMap {
   if (node.barrier !== undefined && node.barrier.policy !== 'all') {
     throw codedRunError('barrier_policy', 'barrier.policy must be "all"');
@@ -434,12 +470,25 @@ export function prepareMap(
       ? stateMaxTokens
       : node.maxTokensPerItem;
   const graph = buildWorkerGraph(parent.agent.graph, node.enter, node.body);
+  const cappedMaxTokens =
+    remainingTokens !== undefined && Number.isFinite(remainingTokens)
+      ? Math.max(1, Math.floor(remainingTokens))
+      : parent.agent.budget?.maxTokens;
+  const workerBudget = parent.agent.budget
+    ? {
+        ...parent.agent.budget,
+        ...(cappedMaxTokens === undefined ? {} : { maxTokens: cappedMaxTokens }),
+        policy: 'error' as const,
+      }
+    : {
+        maxSteps: 50,
+        ...(cappedMaxTokens === undefined ? {} : { maxTokens: cappedMaxTokens }),
+        policy: 'error' as const,
+      };
   const workerDef: AgentDefinition = {
     ...parent.agent,
     graph,
-    budget: parent.agent.budget
-      ? { ...parent.agent.budget, policy: 'error' }
-      : { maxSteps: 50, policy: 'error' },
+    budget: workerBudget,
   };
   const workerPlan = compileOrThrow(workerDef, parent.logger);
   const onTimeout = node.onTimeout ?? 'fail';
@@ -460,6 +509,7 @@ export async function* executeMap(
   parent: GraphOpts,
   parentState: Record<string, unknown>,
   runChild: ChildRunner,
+  onWorkerTokens?: (delta: number) => void,
 ): AsyncGenerator<MapEmission, MapNodeOutcome, void> {
   const {
     items,
@@ -474,7 +524,7 @@ export async function* executeMap(
   } = prepared;
   const results: MapResultItem[] = new Array(items.length);
   if (items.length === 0) {
-    return { results: [], emissions: [], timedOut: false };
+    return { results: [], emissions: [], timedOut: false, tokens: 0 };
   }
   const workerIds = items.map(() => crypto.randomUUID());
   for (let i = 0; i < items.length; i += 1) {
@@ -494,7 +544,14 @@ export async function* executeMap(
       ac.abort('map_timeout');
     }, timeoutMs);
   }
-  const runIdx = (index: number): Promise<MapResultItem> =>
+  let totalTokens = 0;
+  const recordTokens = (delta: number): void => {
+    if (delta > 0) {
+      totalTokens += delta;
+      onWorkerTokens?.(delta);
+    }
+  };
+  const runIdx = (index: number): Promise<OneWorkerOutcome> =>
     runOneWorker({
       parent,
       index,
@@ -545,8 +602,10 @@ export async function* executeMap(
           }
           break;
         }
-        results[i] = await runIdx(i);
-        const emission = emissionOf(results[i] as MapResultItem);
+        const workerOutcome = await runIdx(i);
+        recordTokens(workerOutcome.tokens);
+        results[i] = workerOutcome.result;
+        const emission = emissionOf(workerOutcome.result);
         emissions.push(emission);
         yield emission;
       }
@@ -554,9 +613,10 @@ export async function* executeMap(
       const pending = new Map(
         items.map((_, i) => [
           i,
-          runIdx(i).then((result) => {
-            results[i] = result;
-            return result;
+          runIdx(i).then((workerOutcome) => {
+            recordTokens(workerOutcome.tokens);
+            results[i] = workerOutcome.result;
+            return workerOutcome.result;
           }),
         ]),
       );
@@ -581,5 +641,5 @@ export async function* executeMap(
   if (timedOut && onTimeout === 'fail') {
     throw codedRunError('map_timeout', `map timed out after ${timeoutMs}ms`);
   }
-  return { results: results.filter(Boolean), emissions, timedOut };
+  return { results: results.filter(Boolean), emissions, timedOut, tokens: totalTokens };
 }

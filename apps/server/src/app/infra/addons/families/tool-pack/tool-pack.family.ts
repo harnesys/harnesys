@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@harnesys/brix';
 import type { AddonManifest, ToolDescriptor, ToolPackDescriptor, Violation } from '@harnesys/sdk';
 import { AddonError, schemaValueIssues, ToolPackDescriptorSchema } from '@harnesys/sdk';
-import type { JsonSchema, PackRegistration, PackSkill } from 'harnesys';
+import type { JsonSchema, PackRegistration, PackSkill, ToolContext } from 'harnesys';
 import type { z } from 'zod';
 import { AddonManifestInvalidException } from '../../../../domain/addons/errors.ts';
 import { exposedToolName } from '../../../../domain/addons/exposed-tool-name.ts';
@@ -15,6 +15,7 @@ import { getHostToolScope } from '../../../runtime/host-tool-scope.ts';
 import { AddonContentRegistry } from '../content/content.family.ts';
 import { loadAddonSkill, locateSkillSource } from '../content/skill-source.ts';
 import { l10nText } from '../shared.ts';
+import { buildToolOperationBindings, resolveToolInputPath } from './tool-pack-operations.ts';
 
 type ToolPackSchema = z.infer<typeof ToolPackDescriptorSchema>;
 type ToolEntry = ToolDescriptor;
@@ -201,22 +202,36 @@ export class ToolPackFamilyModule implements FamilyModule<ToolPackSchema> {
 
   private buildTool(owner: OwnerKey, d: ToolPackSchema, tool: ToolEntry) {
     const exposedName = exposedToolName(d.name, tool.name);
+    const opBindings = buildToolOperationBindings(tool);
     return {
       name: exposedName,
       description: l10nText(tool.description),
       input: tool.inputSchema as JsonSchema,
       ...(tool.outputSchema === undefined ? {} : { outputSchema: tool.outputSchema as JsonSchema }),
       sideEffect: tool.effect,
+      ...(opBindings.operations === undefined ? {} : { operations: opBindings.operations }),
+      ...(opBindings.operationsFor === undefined
+        ? {}
+        : { operationsFor: opBindings.operationsFor }),
+      ...(opBindings.sideEffectFor === undefined
+        ? {}
+        : { sideEffectFor: opBindings.sideEffectFor }),
+      ...(opBindings.gate === undefined ? {} : { gate: opBindings.gate }),
       ...(tool.idempotent === undefined ? {} : { idempotent: tool.idempotent }),
-      execute: async (input: unknown): Promise<ToolCallResult> => {
+      execute: async (input: unknown, toolCtx?: ToolContext): Promise<ToolCallResult> => {
         const scope = getHostToolScope();
+        const forwardedInput = await resolveToolInputPath(
+          (input ?? {}) as Record<string, unknown>,
+          opBindings.filePathField,
+          toolCtx,
+        );
         const result = await this.calls.callTool(
           owner.orgId,
           owner.addonId,
           {
             pack: d.name,
             tool: tool.name,
-            input: (input ?? {}) as Record<string, unknown>,
+            input: forwardedInput,
           },
           {
             timeoutMs: Math.min(

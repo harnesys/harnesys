@@ -135,6 +135,7 @@ export class FakeSourcePathLocks extends SourcePathLockPort {
 export class FakePathOwners extends SourcePathOwnerPort {
   async claim(): Promise<void> {}
   async release(): Promise<void> {}
+  async releaseByOrg(): Promise<void> {}
   async findOwner(): Promise<null> {
     return null;
   }

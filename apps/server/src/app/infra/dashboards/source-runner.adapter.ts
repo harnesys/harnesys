@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { Expr, ExternalSource, SourceParamValues } from '@harnesys/contracts';
 import { substituteParams } from '@harnesys/contracts';
+import { ResponseTooLargeError, readBoundedBytes } from 'harnesys';
 import { DashboardWidgetValidationException } from '../../domain/dashboards/dashboard.error.ts';
 import type {
   SourceHttpMethod,
@@ -12,7 +13,7 @@ import { applyVaultRefs, collectVaultRefs } from '../../domain/dashboards/vault-
 import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { vaultStorageKey } from '../../domain/secret/vault-keys.ts';
 import type { EgressRule } from '../http/egress-guard.ts';
-import { checkEgress } from '../http/egress-guard.ts';
+import { checkEgress, EgressBlockedError, fetchWithEgress } from '../http/egress-guard.ts';
 import { cacheKeyOf, TtlCache } from './source-cache.ts';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
@@ -52,11 +53,8 @@ export class SourceRunnerAdapter extends SourceRunnerPort {
       return { ok: false, error: 'secret_ref_unresolved' };
     }
     const target = withQuery(source.url, resolved.query);
-    const verdict = await checkEgress(egressRuleFor(source.url), null, target);
-    if (!verdict.allowed) {
-      return { ok: false, error: 'egress_blocked' };
-    }
-    const result = await this.fetch(verdict.url, source.method, resolved.headers, values.body);
+    const rule = egressRuleFor(source.url);
+    const result = await this.fetch(target, rule, source.method, resolved.headers, values.body);
     if (cacheable && result.ok) {
       this.cache.set(cacheKey, result, ttl);
     }
@@ -122,7 +120,8 @@ export class SourceRunnerAdapter extends SourceRunnerPort {
   }
 
   private async fetch(
-    url: URL,
+    target: string,
+    rule: EgressRule,
     method: SourceHttpMethod,
     headers: Record<string, string> | undefined,
     body: unknown,
@@ -130,20 +129,23 @@ export class SourceRunnerAdapter extends SourceRunnerPort {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
     try {
-      const response = await fetch(url, {
-        method,
-        headers: {
-          ...(headers ?? {}),
-          ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      const response = await fetchWithEgress(
+        target,
+        {
+          method,
+          headers: {
+            ...(headers ?? {}),
+            ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+          redirect: 'manual',
+          signal: controller.signal,
         },
-        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-        redirect: 'manual',
-        signal: controller.signal,
-      });
-      const bytes = await readCapped(response);
-      if (bytes === null) {
-        return { ok: false, error: 'too_large' };
-      }
+        {
+          validate: (url) => checkEgress(rule, null, url.toString()),
+        },
+      );
+      const bytes = await readBoundedBytes(response, MAX_RESPONSE_BYTES);
       const text = new TextDecoder().decode(bytes);
       const json = parseJson(text);
       const fetchedAt = new Date().toISOString();
@@ -152,15 +154,33 @@ export class SourceRunnerAdapter extends SourceRunnerPort {
       }
       return { ok: false, status: response.status, error: 'http_error' };
     } catch (error) {
-      const aborted = error instanceof Error && error.name === 'AbortError';
-      this.logger.warn(
-        { host: url.host, outcome: aborted ? 'timeout' : 'network_error' },
-        'dashboard source fetch failed',
-      );
-      return { ok: false, error: aborted ? 'timeout' : 'network_error' };
+      return this.mapFetchError(target, error);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private mapFetchError(target: string, error: unknown): SourceRunResult {
+    if (error instanceof EgressBlockedError) {
+      return { ok: false, error: 'egress_blocked' };
+    }
+    if (error instanceof ResponseTooLargeError) {
+      return { ok: false, error: 'too_large' };
+    }
+    const aborted = error instanceof Error && error.name === 'AbortError';
+    this.logger.warn(
+      { host: hostOfTarget(target), outcome: aborted ? 'timeout' : 'network_error' },
+      'dashboard source fetch failed',
+    );
+    return { ok: false, error: aborted ? 'timeout' : 'network_error' };
+  }
+}
+
+function hostOfTarget(target: string): string {
+  try {
+    return new URL(target).host;
+  } catch {
+    return target;
   }
 }
 
@@ -242,37 +262,6 @@ function withQuery(url: string, query: Record<string, string> | undefined): stri
     target.searchParams.set(key, value);
   }
   return target.toString();
-}
-
-/** Stream-read the response body and abort as soon as the byte cap is exceeded. */
-async function readCapped(response: Response): Promise<Uint8Array | null> {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    return new Uint8Array(await response.arrayBuffer());
-  }
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    if (value) {
-      total += value.byteLength;
-      if (total > MAX_RESPONSE_BYTES) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
 }
 
 function parseJson(text: string): unknown | null {

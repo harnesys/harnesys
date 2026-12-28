@@ -2,13 +2,14 @@ import 'reflect-metadata';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Brix, isClientAbortError, Logger, parseConfigYaml } from '@harnesys/brix';
+import { installServerSecurityHeaders } from './app/api/security-headers.ts';
 import { AppModule } from './app/app.module';
 import { ReconcileActorsUseCase } from './app/application/actors/reconcile-actors.use-case.ts';
 import { RepairDeparturesUseCase } from './app/application/actors/repair-departures.use-case.ts';
 import { BackfillLegacyAgentOwnersUseCase } from './app/application/agents/backfill-legacy-agent-owners.use-case.ts';
 import { InitOwnerUseCase } from './app/application/identity/init-owner.use-case.ts';
 import { RefreshAllSourceVcsUseCase } from './app/application/source/refresh-all-source-vcs.use-case.ts';
-import { OwnerAlreadyInitializedException } from './app/domain/identity/identity.error.ts';
+import { UserRepository } from './app/domain/identity/user-repository.port.ts';
 import { HostFsLayoutPort } from './app/domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from './app/domain/machine/machine-config.port.ts';
 import { OrgMachineStore } from './app/domain/machine/org-machine-store.port.ts';
@@ -34,6 +35,7 @@ import {
   bundledAssetsRoot,
   EMBEDDED_APP_CONFIG_YML,
 } from './const';
+import { runOwnerBootstrap } from './owner-bootstrap';
 import { scrubSecretEnv } from './process-secrets';
 
 if (await runCredentialPluginMode(process.argv)) {
@@ -135,24 +137,23 @@ registerTerminalWs(app.hono, app.container);
 const ownerPassword = process.env.OWNER_PASSWORD;
 const ownerLogin = process.env.OWNER_LOGIN || 'owner';
 const ownerName = process.env.OWNER_NAME || 'Owner';
+const webEnabled = process.env.HARNESYS_WEB_ENABLED !== 'false';
 const scrubbedEnv = scrubSecretEnv();
 boundaryLogger.info({ removed: scrubbedEnv }, 'platform secrets removed from process environment');
-if (ownerPassword) {
-  const ownerLogger = app.container.resolve<Logger>(Logger).child('owner-bootstrap');
-  try {
-    const result = await app.container.resolve<InitOwnerUseCase>(InitOwnerUseCase).execute({
-      login: ownerLogin,
-      name: ownerName,
-      password: ownerPassword,
-    });
-    ownerLogger.info({ userId: result.userId }, 'owner created from env');
-  } catch (error) {
-    if (error instanceof OwnerAlreadyInitializedException) {
-      ownerLogger.info({}, 'users already exist, OWNER_PASSWORD ignored');
-    } else {
-      ownerLogger.warn({ error }, 'owner bootstrap failed');
-    }
-  }
+const ownerBootstrapped = await runOwnerBootstrap({
+  webEnabled,
+  ownerPassword,
+  ownerLogin,
+  ownerName,
+  isProduction:
+    (app.config as { environment?: string }).environment?.trim().toLowerCase() === 'production',
+  initOwner: app.container.resolve<InitOwnerUseCase>(InitOwnerUseCase),
+  users: app.container.resolve<UserRepository>(UserRepository),
+  logger: app.container.resolve<Logger>(Logger).child('owner-bootstrap'),
+});
+if (!ownerBootstrapped) {
+  await app.close();
+  process.exit(1);
 }
 
 const actorReconcileLogger = app.container.resolve<Logger>(Logger).child('actor-reconcile');
@@ -184,6 +185,7 @@ try {
 }
 
 const previewGateway = app.container.resolve<PreviewGateway>(PreviewGateway);
+installServerSecurityHeaders(app.hono);
 installPreviewHostDispatch(app.hono, previewGateway);
 await app.serve({ idleTimeout: 120, websocket: fleetWorkerWebsocket as object });
 void app.container

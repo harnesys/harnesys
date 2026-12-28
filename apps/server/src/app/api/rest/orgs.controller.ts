@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@harnesys/brix';
 import {
   type CreateOrgBody,
   CreateOrgBodySchema,
@@ -20,6 +30,7 @@ import { SetOrgSettingsUseCase } from '../../application/org-machine/set-org-set
 import { UpdateOrgUseCase } from '../../application/org-machine/update-org.use-case.ts';
 import { type UserPrincipal } from '../../domain/identity/principal.ts';
 import { serverVersion } from '../../domain/release/server-version.ts';
+import { HostAdminGuard } from '../guards/host-admin.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
 @Controller('orgs')
@@ -51,6 +62,7 @@ export class OrgsController {
     return await this.listOrgs.execute({ userId: principal.userId });
   }
 
+  @UseGuards(HostAdminGuard)
   @Post()
   @HttpCode(201)
   async create(

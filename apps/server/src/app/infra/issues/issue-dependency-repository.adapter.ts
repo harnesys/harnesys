@@ -9,6 +9,7 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssueDependenciesTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type DependencyRow = IssueDependenciesTable;
@@ -27,6 +28,29 @@ export class IssueDependencyRepositoryAdapter extends IssueDependencyRepositoryP
       .where('org_id', '=', orgId)
       .where('issue_id', '=', issueId)
       .execute();
+    return rows.map(toDependency);
+  }
+
+  override async listByIssues(
+    orgId: string,
+    issueIds: readonly string[],
+  ): Promise<IssueDependencyRecord[]> {
+    if (issueIds.length === 0) {
+      return [];
+    }
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const rows: DependencyRow[] = [];
+    for (const batch of chunkSqlValues([...new Set(issueIds)])) {
+      rows.push(
+        ...(await executor
+          .selectFrom('issue_dependencies')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('issue_id', 'in', batch)
+          .execute()),
+      );
+    }
     return rows.map(toDependency);
   }
 

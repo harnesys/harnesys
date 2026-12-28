@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { IssueBoardRecord, IssueRecord } from '@harnesys/studio-shared';
 import type { Principal } from '../../domain/identity/principal.ts';
-import type { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type { ThreadActiveRun, ThreadReadStateRecord } from '../../domain/thread/thread.ts';
 import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { MemoryActorStore } from '../actors/actor-directory.fixture.ts';
@@ -19,6 +18,7 @@ const PRINCIPAL: Principal = {
   userId: 'user-1',
   orgId: ORG,
   capabilities: ['desk.read'],
+  isHostAdmin: false,
 };
 
 class StubReadStates extends ThreadReadStateRepositoryPort {
@@ -35,11 +35,6 @@ class StubReadStates extends ThreadReadStateRepositoryPort {
     throw new Error('not used');
   }
 }
-
-const TRANSACTIONS: OrgTransactionPort = {
-  runInTransaction: async <T>(_orgId: string, work: () => T | Promise<T>) => work(),
-  afterCommit: () => {},
-};
 
 function build(
   input: {
@@ -89,7 +84,6 @@ function build(
     actors,
     {} as never,
     {} as never,
-    TRANSACTIONS,
     issues,
     boards,
   );

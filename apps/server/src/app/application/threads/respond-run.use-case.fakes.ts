@@ -8,7 +8,6 @@ import type {
   McpServerInfo,
   RunEventStore,
   RunLifecycleStore,
-  RunRecord,
   SessionEvent,
   SessionHandle,
   TruncateThreadResult,
@@ -34,6 +33,7 @@ import type {
   ModePresetRecord,
 } from '../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import type {
   CompactThreadResult,
   SendLocalRunInput,
@@ -55,7 +55,14 @@ import {
   StubMachineConfig,
   StubSourceLocation,
 } from '../approvals/approval-fakes.ts';
-import { makeRunRecord, makeThread, RUN_ID, THREAD_ID } from './respond-run.use-case.fixtures.ts';
+import {
+  makeThread,
+  StubLifecycle,
+  StubOrgTransactions,
+  StubRunEventStore,
+  StubSession,
+  THREAD_ID,
+} from './respond-run.use-case.fixtures.ts';
 import { RespondRunUseCase } from './respond-run.use-case.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
 
@@ -65,68 +72,9 @@ export {
   makeApproval,
   ORG,
   RUN_ID,
+  StubOrgTransactions,
   THREAD_ID,
 } from './respond-run.use-case.fixtures.ts';
-
-class StubLifecycle implements RunLifecycleStore {
-  async get(id: string): Promise<RunRecord | null> {
-    return id === RUN_ID ? makeRunRecord() : null;
-  }
-  create(): Promise<RunRecord> {
-    return Promise.resolve(makeRunRecord());
-  }
-  activeByThread(): Promise<RunRecord | null> {
-    return Promise.resolve(null);
-  }
-  listActiveByAgent(): Promise<RunRecord[]> {
-    return Promise.resolve([]);
-  }
-  listActiveByThreads(): Promise<RunRecord[]> {
-    return Promise.resolve([]);
-  }
-  childrenByParent(): Promise<RunRecord[]> {
-    return Promise.resolve([]);
-  }
-  claim(): Promise<RunRecord | null> {
-    return Promise.resolve(null);
-  }
-  transition(): Promise<RunRecord> {
-    return Promise.resolve(makeRunRecord());
-  }
-  renewLease(): Promise<boolean> {
-    return Promise.resolve(false);
-  }
-  listClaimable(): Promise<RunRecord[]> {
-    return Promise.resolve([]);
-  }
-  listDueTimers(): Promise<RunRecord[]> {
-    return Promise.resolve([]);
-  }
-  listWaitingAwait(): Promise<RunRecord[]> {
-    return Promise.resolve([]);
-  }
-  listStaleRunning(): Promise<RunRecord[]> {
-    return Promise.resolve([]);
-  }
-}
-
-class StubSession implements SessionHandle {
-  send(): Promise<{ runId: string }> {
-    return Promise.resolve({ runId: RUN_ID });
-  }
-  async respond(): Promise<void> {}
-  async reject(): Promise<void> {}
-  async cancel(): Promise<void> {}
-  subscribe(): AsyncIterable<SessionEvent> {
-    return (async function* () {})();
-  }
-  runOf(): Promise<RunRecord | null> {
-    return Promise.resolve(null);
-  }
-  activeRun(): Promise<RunRecord | null> {
-    return Promise.resolve(null);
-  }
-}
 
 class StubThreads extends ThreadRepositoryPort {
   async findById(_orgId: string, id: string): Promise<ThreadRecord | undefined> {
@@ -180,15 +128,30 @@ class StubThreads extends ThreadRepositoryPort {
 }
 export class StubExecutor extends LocalExecutorPort {
   readonly sessionCalls: { threadId: string; agentId: string }[] = [];
+  readonly respondCalls: { threadId: string; agentId: string }[] = [];
+  readonly rejectCalls: { threadId: string; agentId: string }[] = [];
+  runEvents: SessionEvent[] = [];
+  respondHandler?: () => Promise<void> | void;
+  rejectHandler?: () => Promise<void> | void;
+
   async lifecycle(): Promise<RunLifecycleStore> {
     return new StubLifecycle();
   }
   async sessionFor(_orgId: string, threadId: string, agentId: string): Promise<SessionHandle> {
     this.sessionCalls.push({ threadId, agentId });
-    return new StubSession();
+    return new StubSession(
+      async () => {
+        this.respondCalls.push({ threadId, agentId });
+        await this.respondHandler?.();
+      },
+      async () => {
+        this.rejectCalls.push({ threadId, agentId });
+        await this.rejectHandler?.();
+      },
+    );
   }
-  events(): Promise<RunEventStore> {
-    return Promise.reject(new Error('not used'));
+  async events(): Promise<RunEventStore> {
+    return new StubRunEventStore(this.runEvents);
   }
   send(_input: SendLocalRunInput): Promise<RunAcceptedResponse> {
     throw new Error('not used');
@@ -265,7 +228,9 @@ class StubHub extends FleetHubPort {
   async sweepOffline(): Promise<void> {}
   start(): void {}
   stop(): void {}
-  attachPeer(): void {}
+  attachPeer(): string {
+    return 'conn';
+  }
   detachPeer(): void {}
   hasPeer(): boolean {
     return false;
@@ -279,11 +244,13 @@ class StubHub extends FleetHubPort {
   sendToPeer(): boolean {
     return false;
   }
-  async routeCommand(_nodeId: string, _command: WorkerCommand): Promise<void> {}
+  async routeCommand(_orgId: string, _nodeId: string, _command: WorkerCommand): Promise<void> {}
   requestHttpProxy(): Promise<ProxyHttpResult> {
     return Promise.reject(new Error('not used'));
   }
-  resolveProxyResult(): void {}
+  resolveProxyResult(): boolean {
+    return false;
+  }
 }
 class StubAgents extends AgentRegistryPort {
   async list(): Promise<AgentRecord[]> {
@@ -320,6 +287,37 @@ class StubModes extends ModePresetRegistryPort {
   async ensureSeeded(): Promise<void> {}
 }
 
+export interface BuildRespondRunOptions {
+  executor?: StubExecutor;
+  rules?: MemoryPermissionRules;
+  authority?: ApprovalAuthorityPort;
+  transactions?: OrgTransactionPort;
+}
+
+export function buildUseCaseWith(
+  store: MemoryApprovalStore,
+  events: MemoryApprovalEvents,
+  opts: BuildRespondRunOptions = {},
+) {
+  return new RespondRunUseCase(
+    new StubThreads(),
+    opts.executor ?? new StubExecutor(),
+    new StubClaims(),
+    new StubHub(),
+    new StubAgents(),
+    new StubModes(),
+    store,
+    events,
+    opts.authority ?? new StubApprovalAuthority(),
+    opts.rules ?? new MemoryPermissionRules(),
+    new StubFileRules(),
+    new StubMachineConfig(),
+    new StubSourceLocation(),
+    Object.create(ThreadAccessService.prototype) as ThreadAccessService,
+    opts.transactions ?? new StubOrgTransactions(),
+  );
+}
+
 export function buildUseCase(
   store: MemoryApprovalStore,
   events: MemoryApprovalEvents,
@@ -327,20 +325,5 @@ export function buildUseCase(
   rules: MemoryPermissionRules = new MemoryPermissionRules(),
   authority: ApprovalAuthorityPort = new StubApprovalAuthority(),
 ) {
-  return new RespondRunUseCase(
-    new StubThreads(),
-    executor,
-    new StubClaims(),
-    new StubHub(),
-    new StubAgents(),
-    new StubModes(),
-    store,
-    events,
-    authority,
-    rules,
-    new StubFileRules(),
-    new StubMachineConfig(),
-    new StubSourceLocation(),
-    Object.create(ThreadAccessService.prototype) as ThreadAccessService,
-  );
+  return buildUseCaseWith(store, events, { executor, rules, authority });
 }

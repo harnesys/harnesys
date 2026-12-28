@@ -7,6 +7,7 @@ const user = (capabilities: string[], orgId = 'org-1') => ({
   userId: 'u-1',
   capabilities,
   orgId,
+  isHostAdmin: false,
 });
 
 const node = (orgId = 'org-1') => ({ kind: 'node' as const, nodeId: 'n-1', orgId });

@@ -17,8 +17,23 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+export const WEB_CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https:",
+  "media-src 'self' data: blob: https:",
+  "font-src 'self' data:",
+  "connect-src 'self' ws: wss: https:",
+  "worker-src 'self' blob:",
+  "frame-src 'self' blob: https: http://127.0.0.1:* http://localhost:*",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
 const SECURITY_HEADERS: Record<string, string> = {
-  'content-security-policy': "frame-ancestors 'none'",
+  'content-security-policy': WEB_CONTENT_SECURITY_POLICY,
   'referrer-policy': 'strict-origin-when-cross-origin',
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
@@ -46,11 +61,11 @@ export function createStaticHandler(staticDir: string): StaticHandler {
     try {
       relative = decodeURIComponent(pathname);
     } catch {
-      return new Response('bad request', { status: 400 });
+      return new Response('bad request', { status: 400, headers: SECURITY_HEADERS });
     }
     const candidate = normalize(join(root, relative));
     if (candidate !== root && !candidate.startsWith(root + sep)) {
-      return new Response('forbidden', { status: 403 });
+      return new Response('forbidden', { status: 403, headers: SECURITY_HEADERS });
     }
     let target = candidate;
     if (statSync(target, { throwIfNoEntry: false })?.isDirectory()) {

@@ -4,9 +4,10 @@ import type {
   ProcessJobStatus,
   ProcessJobTarget,
 } from '../../domain/process-job.ts';
-import type { SideEffect, ToolContext, ToolDefinition } from '../../ports/tools.ts';
+import type { SideEffect, ToolContext, ToolDefinition, ToolGate } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
 import { watchJobExit } from './job-exit-watch.ts';
+import { gateShellCommand } from './shell-gate.ts';
 import { jobOutputDir } from './shell-output.ts';
 import {
   READ_TIMEOUT_MAX_MS,
@@ -166,13 +167,33 @@ async function executeSpawn(
   watchJobExit(ports.jobs, ports.reportJobExit, record.id);
   return toResult(record);
 }
-export function terminalTools(ports: TerminalSessionPorts): ToolDefinition[] {
-  const spawnGate = (input: unknown) => {
+export interface TerminalToolsOptions {
+  allowlist?: readonly string[];
+  blocklist?: readonly string[];
+}
+export function terminalTools(
+  ports: TerminalSessionPorts,
+  options: TerminalToolsOptions = {},
+): ToolDefinition[] {
+  const allowlist = options.allowlist ?? [];
+  const blocklist = options.blocklist ?? [];
+  const spawnGate: ToolGate = async (input, scope) => {
     const parsed = (input ?? {}) as Partial<TerminalInput>;
     if (parsed.action !== 'spawn') {
       return undefined;
     }
-    return sshAskGate(sshHostOf(parsed.target), ports);
+    const shellGate = gateShellCommand(parsed, allowlist, blocklist, {
+      cwd: scope?.cwd,
+      paths: { threadDir: scope?.paths?.threadDir },
+    });
+    if (shellGate?.decision === 'deny') {
+      return shellGate;
+    }
+    const sshGate = await sshAskGate(sshHostOf(parsed.target), ports);
+    if (sshGate !== undefined) {
+      return sshGate;
+    }
+    return shellGate;
   };
   return [
     tool('terminal', {

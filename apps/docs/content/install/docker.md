@@ -10,7 +10,7 @@ order: 3
 
 The release workflow (`docker-publish.yml`) builds three images for `linux/amd64` and
 `linux/arm64` and publishes each with `latest` and the semver version tag without the leading `v`
-(for example `0.41.5`):
+(for example `0.41.3`):
 
 - `ghcr.io/harnesys/harnesys` — unified image (`deploy/unified.Dockerfile`)
 - `ghcr.io/harnesys/host` — host API only (`deploy/host.Dockerfile`)
@@ -115,9 +115,10 @@ does the same on the host and uses `~/.harnesys-dev` (override with `DEV_HARNEYS
 - otherwise: starts the host and web processes together, traps `TERM`/`INT`, and exits non-zero
   if either child exits, which lets Docker restart the container.
 
-The container exposes `8080` (web) and `47474` (host). Its built-in health check probes
-`http://127.0.0.1:8080/healthz` when web is enabled, or
-`http://127.0.0.1:47474/health/live` when `HARNESYS_WEB_ENABLED=false`. The host connects to
+The container exposes `8080` (web) and `47474` (host) and runs as the non-root `harnesys` user
+(UID `1000`, GID `1000`). Its built-in health check probes both `http://127.0.0.1:8080/healthz` and
+`http://127.0.0.1:47474/health/ready` when web is enabled, or
+`http://127.0.0.1:47474/health/ready` when `HARNESYS_WEB_ENABLED=false`. The host connects to
 Postgres through the bundled service name `postgres:5432` when using the Compose files.
 
 ## Host and web split
@@ -159,6 +160,15 @@ Set `HARNESYS_DATA_DIR` to an absolute path in production so the bind mount is u
 Postgres mode keeps files, add-on `data.db` files, toolchain installs, logs, `master.key`, and
 `push-vapid.json` under `/data`; only identity/machine/org tables move to Postgres.
 
+### Single-node control plane
+
+Harnesys runs as a **single-node control plane**. Do not run multiple `harnesys-host` (or
+unified `app`) replicas against the same Postgres database or `/data` volume — horizontal
+multi-replica scaling of the control plane is not supported because in-memory run orchestration,
+SSE event buses, fleet WebSocket hub state, and local workspace/add-on files belong to one host
+instance. To scale execution across machines, pair remote worker nodes to the single relay host
+instead.
+
 ## Environment variables
 
 Compose interpolation and container variables used by the shipped files:
@@ -190,13 +200,14 @@ The unified image's ops toolchain is controlled at build time with
 | Service | Check | Interval / timeout / retries / start period |
 | --- | --- | --- |
 | `postgres` | `pg_isready -U harnesys -d harnesys` | 10s / 5s / 10 / 10s |
-| `host` (split/host files) | `fetch('http://127.0.0.1:47474/health/live')` ok | 10s / 5s / 6 / 20s |
+| `host` (split/host files) | `fetch('http://127.0.0.1:47474/health/ready')` ok | 10s / 5s / 6 / 20s |
 | `web` (split/image files) | `fetch('http://127.0.0.1:8080/healthz')` ok | 10s / 5s / 6 / 10s |
-| `app` (unified image) | `fetch` of `8080/healthz` or `47474/health/live` | 10s / 5s / 6 / 30s |
+| `app` (unified image) | `fetch` of both `8080/healthz` and `47474/health/ready` (or `47474/health/ready` when web is disabled) | 10s / 5s / 6 / 30s |
 | `searxng` | `wget -qO- http://localhost:8080/healthz` | 30s / 10s / 3 / 15s |
 
-Host routes: `/health/live` and `/health/ready` (Brix core), `/metrics` (Prometheus text),
-`/openapi.json`, and `/api/health` (JSON status with storage capabilities). Web: `/healthz`.
+Host routes: `/health/live` (dependency-free liveness) and `/health/ready` (readiness with a
+`SELECT 1` storage check), `/metrics` (Prometheus text), `/openapi.json`, and `/api/health`
+(JSON status with storage capabilities). Web: `/healthz`.
 If host readiness fails, the web container does not start (`depends_on: condition:
 service_healthy`).
 
@@ -204,7 +215,21 @@ service_healthy`).
 
 1. Back up first: download an organization archive from the UI or snapshot the data volume /
    run `pg_dump` for Postgres. See [Backup and restore](/install/backup/).
-2. Pull the new image and recreate:
+2. **One-time `/data` ownership migration (upgrading from root containers):** The `host` and
+   unified (`app`) images run as non-root user `harnesys` (UID `1000`, GID `1000`), and the `web`
+   image runs as non-root `bun` with `read_only: true`. All shipped Compose services drop Linux
+   capabilities (`cap_drop: [ALL]`), enable `no-new-privileges:true`, and set
+   `stop_grace_period: 20s`. If your existing `/data` bind mount or volume was created by an
+   older root container, fix ownership once before starting the upgraded container:
+
+   ```bash
+   # Bind mount (replace with your HARNESYS_DATA_DIR):
+   chown -R 1000:1000 /path/to/harnesys-data
+
+   # Docker named volume:
+   docker run --rm -v harnesys-data:/data alpine chown -R 1000:1000 /data
+   ```
+3. Pull the new image and recreate:
 
    ```bash
    docker compose -f deploy/docker-compose.unified.yml pull
@@ -213,13 +238,13 @@ service_healthy`).
 
    For source-built split stack: `docker compose -f deploy/docker-compose.yml build --pull && docker compose -f deploy/docker-compose.yml up -d`.
    For the host-only file (built locally): `docker compose -f deploy/docker-compose.host.yml build --pull && docker compose -f deploy/docker-compose.host.yml up -d`.
-3. Pin a semver tag (for example `ghcr.io/harnesys/harnesys:0.41.5`) instead of `:latest` when
+4. Pin a semver tag (for example `ghcr.io/harnesys/harnesys:0.41.5`) instead of `:latest` when
    you want upgrades to be explicit; the unified compose file sets `pull_policy: always`, so a
    redeploy pulls the tag you specify.
-4. Migrations run at host startup. SQLite org migrations create `.bak-<timestamp>` backups in the
+5. Migrations run at host startup. SQLite org migrations create `.bak-<timestamp>` backups in the
    org directory and keep the three newest; Postgres migrations are recorded in a ledger. Downgrade
    migrations are not implemented — restore a pre-upgrade backup if you must return to an older
    version.
-5. The `SERVER_PORT`/ports and volume paths stay stable across upgrades; keep the same `/data`
+6. The `SERVER_PORT`/ports and volume paths stay stable across upgrades; keep the same `/data`
    mount and Postgres volume, and preserve `master.key` (or `HARNESYS_MASTER_KEY`) or vault
    secrets will not decrypt.

@@ -20,11 +20,23 @@ import {
   SkillConflictException,
   SkillValidationException,
 } from '../../domain/skills/skills.error.ts';
+import type { ClonePluginRequest, PluginRevision } from '../../domain/skills/skills-git.port.ts';
+import { SkillsGitPort } from '../../domain/skills/skills-git.port.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
+import { clonePlugin, resolveGitSource } from '../plugins/plugin-git.ts';
 import { FakeEvents, FakePluginRuntime } from './install-repo-skills.fakes.ts';
 import { OrgSkillsAdapter } from './org-skills.adapter.ts';
-import { SkillsGitAdapter } from './skills-git.adapter.ts';
 import { SkillsWalkAdapter } from './skills-walk.adapter.ts';
+
+class LocalTestSkillsGitAdapter extends SkillsGitPort {
+  override resolveGitSource(source: string): string {
+    return resolveGitSource(source, { allowLocalFile: true });
+  }
+
+  override clonePlugin(request: ClonePluginRequest): Promise<PluginRevision> {
+    return clonePlugin({ ...request, allowLocalFile: true });
+  }
+}
 
 const ORG = 'o1';
 
@@ -45,7 +57,7 @@ beforeEach(() => {
   skills = new OrgSkillsAdapter(layout);
   events = new FakeEvents();
   runtime = new FakePluginRuntime(layout);
-  const git = new SkillsGitAdapter();
+  const git = new LocalTestSkillsGitAdapter();
   const walk = new SkillsWalkAdapter();
   discover = new DiscoverRepoSkillsUseCase(layout, git, walk);
   install = new InstallRepoSkillsUseCase(layout, skills, runtime, events, git, walk);

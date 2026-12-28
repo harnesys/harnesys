@@ -273,7 +273,11 @@ export class FakeWorkerSink extends WorkerReportSink {
 export class FakeFetch extends AddonHttpFetchPort {
   readonly inits: Array<{ url: string; headers: Record<string, string> }> = [];
   status = 200;
-  override fetch(url: URL, init: RequestInit): Promise<Response> {
+  override fetch(
+    url: URL,
+    init: RequestInit,
+    _pinnedAddresses?: readonly string[],
+  ): Promise<Response> {
     this.inits.push({
       url: url.toString(),
       headers: (init.headers ?? {}) as Record<string, string>,

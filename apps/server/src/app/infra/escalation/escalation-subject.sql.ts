@@ -1,5 +1,8 @@
+import type { EscalationSubjectKind } from '@harnesys/contracts';
 import { type RawBuilder, sql } from 'kysely';
+import type { EscalationSubjectQuery } from '../../domain/escalation/escalation.port.ts';
 import type { EscalationUnitFilter } from '../../domain/escalation/escalation.ts';
+import { ESCALATION_STALE_CLAIM_MS } from '../../domain/escalation/escalation-policy.ts';
 
 export interface EscalationSubjectRow {
   subject_id: string;
@@ -14,6 +17,32 @@ export interface OverdueSubjectRow {
   due_date: string;
   owning_department_id: string | null;
   assignee_actor_id: string | null;
+}
+
+export function staleBeforeOf(query: Pick<EscalationSubjectQuery, 'now' | 'staleBefore'>): string {
+  if (query.staleBefore !== undefined) {
+    return query.staleBefore;
+  }
+  return new Date(Date.parse(query.now) - ESCALATION_STALE_CLAIM_MS).toISOString();
+}
+
+export function notEscalatedClause(input: {
+  orgId: string;
+  stepId: string;
+  subjectKind: EscalationSubjectKind;
+  subjectIdExpr: RawBuilder<unknown>;
+  anchorAtExpr: RawBuilder<unknown>;
+  staleBefore: string;
+}): RawBuilder<unknown> {
+  return sql`NOT EXISTS (
+    SELECT 1 FROM escalation_events ev
+    WHERE ev.org_id = ${input.orgId}
+      AND ev.step_id = ${input.stepId}
+      AND ev.subject_kind = ${input.subjectKind}
+      AND ev.subject_id = ${input.subjectIdExpr}
+      AND ev.anchor_at = ${input.anchorAtExpr}
+      AND (ev.state <> 'claimed' OR ev.claimed_at > ${input.staleBefore})
+  )`;
 }
 
 export function unitFilterClause(filter: EscalationUnitFilter): RawBuilder<unknown> {

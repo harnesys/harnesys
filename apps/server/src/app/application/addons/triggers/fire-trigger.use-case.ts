@@ -10,6 +10,7 @@ import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch
 import { MetricsPort } from '../../../domain/metrics/metrics.port.ts';
 import { INBOX_CHANNEL } from '../../../domain/notifications/notification.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
+import { ThreadRepositoryPort } from '../../../domain/thread/thread-repository.port.ts';
 import { TriggerWorkspacePort } from '../../../domain/thread/trigger-workspace.port.ts';
 import { NotificationTargetResolver } from '../../notifications/notification-target.resolver.ts';
 import { RunDispatchPort } from '../run-dispatch.port.ts';
@@ -18,7 +19,7 @@ import { prepareFire } from './fire-prepare.ts';
 import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-script-context.ts';
 import { notifyTargetOf } from './fire-target.ts';
 import { dispatchTriggerAgent } from './fire-trigger.dispatch.ts';
-import { applyTriggerWorkspace, resolveTriggerLimits } from './fire-trigger.runtime.ts';
+import { applyTriggerWorkspace, resolveFireSuppression } from './fire-trigger.runtime.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
 import { FireWindowTracker } from './trigger-limits.ts';
 import { TriggerOnceService } from './trigger-once.service.ts';
@@ -70,6 +71,7 @@ export class FireTriggerUseCase {
     private readonly once: TriggerOnceService,
     @Inject(Logger) logger: Logger,
     private readonly workflow: WorkflowTriggerStartPort = new UnavailableWorkflowTriggerStartAdapter(),
+    private readonly threads?: ThreadRepositoryPort,
   ) {
     this.logger = logger.child('addons-fire-trigger');
   }
@@ -102,16 +104,18 @@ export class FireTriggerUseCase {
     if (!(await this.triggers.recordFire(resolved.instanceId, resolved.runKey, now))) {
       return this.refused(resolved, 'dedup');
     }
-    const limits = resolveTriggerLimits({
+    const suppressedReason = await resolveFireSuppression({
+      threads: this.threads,
       registry: this.registry,
+      tracker: this.tracker,
+      once: this.once,
       orgId: resolved.orgId,
       instance,
+      isNotify: notifyTarget !== null,
+      now,
     });
-    if (!this.tracker.allow(resolved.instanceId, limits, now)) {
-      return await this.suppressed(resolved, 'limits');
-    }
-    if (instance.once && !(await this.once.claim(instance))) {
-      return await this.suppressed(resolved, 'already-fired');
+    if (suppressedReason !== null) {
+      return await this.suppressed(resolved, suppressedReason);
     }
     if (notifyTarget !== null) {
       const outcome = await deliverNotify(this.notify, {

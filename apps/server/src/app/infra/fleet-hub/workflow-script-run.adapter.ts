@@ -36,11 +36,11 @@ export class WorkflowScriptRunHubAdapter extends WorkflowScriptRunPort {
       type: 'WORK_SCRIPT_RUN' as const,
       ...input.request,
     };
-    await this.hub.routeCommand(input.nodeId, command);
+    await this.hub.routeCommand(input.orgId, input.nodeId, command);
   }
 
   override async cancel(input: WorkflowScriptCancelInput): Promise<void> {
-    await this.hub.routeCommand(input.nodeId, {
+    await this.hub.routeCommand(input.orgId, input.nodeId, {
       type: 'WORK_SCRIPT_CANCEL',
       scriptId: input.scriptId,
       ...(input.reason === undefined ? {} : { reason: input.reason }),

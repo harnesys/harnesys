@@ -6,11 +6,12 @@ import type { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
 import type { HookEmitCtx } from './hooks/emit-hook.ts';
 import { emitHook, hookBlockedReason } from './hooks/emit-hook.ts';
 import {
-  loadCheckpoint,
+  isGranted,
   loadRunOpGrant,
   recordDenied,
   recordGranted,
   recordRunOpGrant,
+  toolCallGrantHash,
 } from './tool-approve-checkpoint.ts';
 import type { ToolCallResult } from './tool-call.ts';
 import { buildToolMessage, type ToolMessage } from './tool-message.ts';
@@ -184,25 +185,27 @@ export async function applyPermissionGate(input: {
   idx: number;
   operation: string | undefined;
   subject?: ToolAskSubject;
+  requireExactGrant?: boolean;
 }): Promise<PermissionGateOutcome> {
-  const { call, ctx, idx, operation } = input;
+  const { call, ctx, idx, operation, requireExactGrant = false } = input;
+  const grantHash = toolCallGrantHash(call.name, call.args);
   const runGrantKey =
     input.subject?.file === undefined
       ? operation
       : `file:${input.subject.file.action}:${input.subject.file.path}`;
-  if (loadCheckpoint(ctx.state, ctx.nodeId)?.granted?.[call.id]) {
+  if (isGranted(ctx.state, ctx.nodeId, call.id, grantHash, requireExactGrant)) {
     return {};
   }
-  if (runGrantKey !== undefined && loadRunOpGrant(ctx.state, runGrantKey)) {
+  if (!requireExactGrant && runGrantKey !== undefined && loadRunOpGrant(ctx.state, runGrantKey)) {
     return {};
   }
-  if (operation !== undefined && ctx.permissionGrants !== undefined) {
+  if (!requireExactGrant && operation !== undefined && ctx.permissionGrants !== undefined) {
     const durable = await ctx.permissionGrants.granted(ctx.agentId ?? '', operation);
     if (durable) {
       if (permissionResumeMatches(ctx, idx)) {
         ctx.resumePayload = undefined;
       }
-      recordGranted(ctx.state, ctx.nodeId, call.id);
+      recordGranted(ctx.state, ctx.nodeId, call.id, grantHash);
       return {};
     }
   }
@@ -221,7 +224,7 @@ export async function applyPermissionGate(input: {
       return skipped;
     }
     ctx.resumePayload = undefined;
-    recordGranted(ctx.state, ctx.nodeId, call.id);
+    recordGranted(ctx.state, ctx.nodeId, call.id, grantHash);
     if (runGrantKey !== undefined && scope !== 'once') {
       recordRunOpGrant(ctx.state, runGrantKey);
     }

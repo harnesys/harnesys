@@ -4,7 +4,6 @@ import { toClientAgentFromPublic, useAgentStore } from '@/entities/agent';
 import { toClientThread, useThreadStore } from '@/entities/thread';
 import { type IdeTab, useIdeStore } from '@/features/ide';
 import { BoardSurface } from '@/features/manage-issues';
-import { type FileRef, fileRefKey, fileRefKind, isTextFileRef } from '@/features/open-file';
 import { HitlPrompt } from '@/features/send-message';
 import {
   SourceControlDiffPage,
@@ -16,17 +15,19 @@ import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { TabPauseBoundary } from '@/shared/lib/tab-pause';
 import { AppBackground } from '@/shared/ui/app-background';
+import { SurfaceErrorBoundary } from '@/shared/ui/error-boundary';
 import { Spinner } from '@/shared/ui/spinner';
 import { useTheme } from '@/shared/ui/theme-provider';
 import { ChatComposer } from '@/widgets/chat-composer';
 import { SpawnView, ThreadPanel, useThreadHistoryPrefetch } from '@/widgets/chat-transcript';
-import { AddonViewerFrame, FileRefPreview, TextEditor, useAddonViewer } from '@/widgets/file-pane';
 import { IdeHome } from '@/widgets/ide-home';
 import { PreviewTabContent } from '@/widgets/preview-pane';
 import { ThreadDock } from '@/widgets/thread-dock';
 import { ThreadHeader } from '@/widgets/thread-header';
 import { JournalComposer, ThreadJournal } from '@/widgets/thread-journal';
+import { FileTabContent } from './file-tab-content';
 import { MobileTabPageHeader } from './mobile-tab-page-header';
+import { ThreadLoadFallback } from './thread-load-fallback';
 
 const DashboardSurface = lazy(() =>
   import('@/features/dashboards/ui/dashboard-surface').then((module) => ({
@@ -135,23 +136,13 @@ function ThreadTabContent({
     }
   }, [agentQuery.data]);
   if (!thread) {
-    if (isMissing) {
-      return (
-        <div
-          className="flex flex-1 items-center justify-center text-muted-foreground text-sm"
-          data-testid="ide-thread-missing"
-        >
-          Thread not found
-        </div>
-      );
-    }
     return (
-      <div
-        className="flex flex-1 items-center justify-center text-muted-foreground text-sm"
-        data-testid="ide-thread-loading"
-      >
-        Loading…
-      </div>
+      <ThreadLoadFallback
+        isMissing={isMissing}
+        isError={threadQuery.isError}
+        error={threadQuery.error}
+        onRetry={() => void threadQuery.refetch()}
+      />
     );
   }
   if (thread.kind === 'workflow') {
@@ -241,47 +232,11 @@ function AgentUnavailableNotice() {
   );
 }
 
-function FileTabContent({
-  target,
-  dirty,
-  active,
-}: {
-  target: FileRef;
-  dirty: boolean;
-  active: boolean;
-}) {
-  const orgId = useOrgId();
-  const project = target.source === 'project' ? target : null;
-  const viewer = useAddonViewer(orgId, project?.path ?? '');
-  if (orgId && project && viewer) {
-    return (
-      <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-file">
-        <AddonViewerFrame
-          key={project.path}
-          orgId={orgId}
-          projectId={project.projectId}
-          path={project.path}
-          viewer={viewer}
-        />
-      </div>
-    );
-  }
-  const kind = fileRefKind(target);
-  return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-file">
-      {isTextFileRef(target) ? (
-        <TextEditor key={fileRefKey(target)} target={target} dirty={dirty} active={active} />
-      ) : (
-        <FileRefPreview target={target} kind={kind} />
-      )}
-    </div>
-  );
-}
-
 export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab: IdeTab | null }) {
   // Mount each tab on first activation and keep it mounted (hidden) while it
   // stays open, so switching tabs preserves component state and avoids
   // re-fetching/rebuilding the page.
+  const { openDesk } = useStudioNavigation();
   const activeTabId = activeTab?.id ?? null;
   const [mountedIds, setMountedIds] = useState<Set<string>>(
     () => new Set(activeTabId ? [activeTabId] : []),
@@ -310,9 +265,24 @@ export function IdeGroupContent({ tabs, activeTab }: { tabs: IdeTab[]; activeTab
             className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}
             aria-hidden={active ? undefined : true}
           >
-            <TabPauseBoundary paused={!active}>
-              <IdeTabContent tab={tab} projectId={tab.projectId} active={active} />
-            </TabPauseBoundary>
+            <SurfaceErrorBoundary
+              surface="Tab"
+              resetKey={tab.id}
+              onBackToDesk={openDesk}
+              onCloseTab={() => {
+                const { workspace, closeTab } = useIdeStore.getState();
+                const wasActive = workspace.activeId === tab.id;
+                closeTab(tab.id);
+                if (wasActive) {
+                  openDesk();
+                }
+              }}
+              testId={`tab-error-boundary-${tab.id}`}
+            >
+              <TabPauseBoundary paused={!active}>
+                <IdeTabContent tab={tab} projectId={tab.projectId} active={active} />
+              </TabPauseBoundary>
+            </SurfaceErrorBoundary>
           </div>
         );
       })}

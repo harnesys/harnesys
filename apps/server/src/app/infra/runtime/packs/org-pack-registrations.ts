@@ -215,8 +215,16 @@ function shellRegistration(ctx: WireOrgPackContext) {
       ),
       ...(resolveSshTarget === undefined ? {} : { resolveSshTarget }),
       ...(listRemoteHosts === undefined ? {} : { listRemoteHosts }),
-      onPtyJob: (record) => ctx.deps.terminalSessions?.upsertExternal(record),
-      onSessionSpawned: (record) => ctx.deps.terminalSessions?.upsertExternal(record),
+      onPtyJob: (record) =>
+        ctx.deps.terminalSessions?.upsertExternal({
+          ...record,
+          orgId: record.orgId?.trim() || ctx.deps.orgId,
+        }),
+      onSessionSpawned: (record) =>
+        ctx.deps.terminalSessions?.upsertExternal({
+          ...record,
+          orgId: record.orgId?.trim() || ctx.deps.orgId,
+        }),
       ...(ctx.deps.reportJobExit === undefined ? {} : { reportJobExit: ctx.deps.reportJobExit }),
     },
     resolveScope: ctx.stubScope,

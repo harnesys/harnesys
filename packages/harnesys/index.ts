@@ -1,6 +1,11 @@
+export { fileAccessGate } from './src/adapters/actions/file-guard.ts';
 export { askUser, fetch, files, mapTool, shell, wait } from './src/adapters/actions/index.ts';
 export { isPathBlocked } from './src/adapters/actions/path-blocklist.ts';
-export { canonicalizePath, displayPath } from './src/adapters/actions/path-resolve.ts';
+export {
+  canonicalizePath,
+  canonicalizePathAsync,
+  displayPath,
+} from './src/adapters/actions/path-resolve.ts';
 export {
   type EvaluateDecisionOptions,
   evaluateDecision,
@@ -12,6 +17,14 @@ export { InMemoryModelQuota } from './src/adapters/in-memory-model-quota.ts';
 export { InMemoryRunEventStore } from './src/adapters/in-memory-run-event-store.ts';
 export { InMemoryRunLifecycleStore } from './src/adapters/in-memory-run-lifecycle-store.ts';
 export { InMemoryRuntimeState } from './src/adapters/in-memory-runtime-state.ts';
+export {
+  AiSdkMcpConnection,
+  type AiSdkMcpTimeouts,
+} from './src/adapters/mcp/ai-sdk-mcp-connection.ts';
+export {
+  AiSdkMcpConnector,
+  type AiSdkMcpConnectorOptions,
+} from './src/adapters/mcp/ai-sdk-mcp-connector.ts';
 export { McpRegistry } from './src/adapters/mcp-registry.ts';
 export {
   bindingOf,
@@ -92,6 +105,21 @@ export {
   latestContextHashes,
 } from './src/application/context-events.ts';
 export { createRuntime } from './src/application/create-runtime.ts';
+export {
+  composeTimeoutSignal,
+  configureExternalTimeouts,
+  DECISION_TIMEOUT_MS,
+  DEFAULT_EXTERNAL_TIMEOUTS,
+  EMBEDDINGS_TIMEOUT_MS,
+  type ExternalTimeoutsConfig,
+  getExternalTimeouts,
+  MCP_CALL_TOOL_TIMEOUT_MS,
+  MCP_CONNECT_TIMEOUT_MS,
+  MCP_LIST_TOOLS_TIMEOUT_MS,
+  MCP_RESOURCE_TIMEOUT_MS,
+  MEDIA_TIMEOUT_MS,
+  resetExternalTimeouts,
+} from './src/application/external-timeouts.ts';
 export type { AttachmentReadFn } from './src/application/fold-attachments.ts';
 export {
   foldAttachments,
@@ -120,6 +148,7 @@ export type { HookEmitCtx } from './src/application/hooks/emit-hook.ts';
 export type {
   HookHandlerResult,
   HookHandlerVars,
+  HookHttpFetch,
   HookProcessEntry,
   HookProcessRegistry,
 } from './src/application/hooks/executors.ts';
@@ -131,6 +160,11 @@ export type {
   ShellProcessShell,
 } from './src/application/hooks/shell-process.ts';
 export { runShellProcess } from './src/application/hooks/shell-process.ts';
+export {
+  ResponseTooLargeError,
+  readBoundedBytes,
+  readBoundedText,
+} from './src/application/http/bounded-body.ts';
 export { sortIssueRecords } from './src/application/issue-list-order.ts';
 export type {
   LiveCapabilities,
@@ -178,7 +212,11 @@ export {
   stallMaxRestartsOf,
   stallWindowMsOf,
 } from './src/application/llm-stall-watchdog.ts';
-export type { McpConnection, McpConnector } from './src/application/mcp/mcp-connector.port.ts';
+export type {
+  McpCallOptions,
+  McpConnection,
+  McpConnector,
+} from './src/application/mcp/mcp-connector.port.ts';
 export type { MessageSource, SourcedMessage } from './src/application/message-source.ts';
 export {
   messageSourceOf,
@@ -1430,6 +1468,7 @@ export type {
   ToolContext,
   ToolDefinition,
   ToolExposure,
+  ToolGate,
   ToolState,
 } from './src/ports/tools.ts';
 export { tool } from './src/ports/tools.ts';
