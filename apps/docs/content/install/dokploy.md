@@ -127,7 +127,8 @@ available on the unified/searxng stacks for worker/relay nodes without the web U
 | `HARNESYS_WEB_ENABLED` | No | Unified image only; default `true`; `false` runs API on `47474` only. |
 | `STORAGE` | No | Empty (Postgres if `DATABASE_URL` is set), `sqlite`, or `postgres`. |
 | `HARNESYS_DATA_DIR` | No | Host directory bound to `/data` in unified/searxng; default `~/.harnesys`. Use an absolute path in production. |
-| `SEARXNG_SECRET` | No | SearXNG secret in the searxng stack; defaults to `harnesys-local` (change it). |
+| `SEARXNG_SECRET` | Yes on `docker-compose.searxng.yml` | Required SearXNG secret (`openssl rand -hex 24`); no built-in default. |
+| `HARNESYS_METRICS_TOKEN` | No | Bearer token required for `GET /metrics` when `NODE_ENV=production`. |
 | `HARNESYS_MASTER_KEY` | No | Base64 32-byte vault key for split/host compose files; unified bind mount stores `master.key` in `/data`. |
 | `PORT` | No | Host-only Compose published port, default `47474`. |
 

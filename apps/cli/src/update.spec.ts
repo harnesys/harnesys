@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { extractWebDistPayload } from './assets-payload.ts';
+import { assertSafeTarArchive, extractWebDistPayload } from './assets-payload.ts';
+import { isInsecureRemoteLoginUrl } from './login.ts';
+import { writeSession } from './session-store.ts';
 import {
+  assertHttpsDownloadUrl,
   assetNameFor,
   assetsArchiveName,
   CHECKSUMS_NAME,
@@ -14,6 +17,7 @@ import {
   parseVersion,
   sha256Hex,
   UPDATE_BINARIES,
+  validateUpdateRepo,
 } from './update.ts';
 
 describe('assetNameFor', () => {
@@ -146,6 +150,90 @@ describe('extractWebDistPayload', () => {
       );
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('CLI update and login hardening', () => {
+  test('validateUpdateRepo allows owner/repo and rejects unsafe values', () => {
+    expect(validateUpdateRepo('harnesys/harnesys')).toBe('harnesys/harnesys');
+    expect(validateUpdateRepo('my-org_1/repo.name')).toBe('my-org_1/repo.name');
+    expect(() => validateUpdateRepo('https://evil.com/a/b')).toThrow('invalid update repository');
+    expect(() => validateUpdateRepo('owner/repo/extra')).toThrow('invalid update repository');
+    expect(() => validateUpdateRepo('../evil')).toThrow('invalid update repository');
+    expect(() => validateUpdateRepo('owner/repo?foo=bar')).toThrow('invalid update repository');
+    expect(() => validateUpdateRepo('')).toThrow('invalid update repository');
+  });
+
+  test('assertHttpsDownloadUrl requires https scheme', () => {
+    expect(assertHttpsDownloadUrl('https://github.com/harnesys/harnesys/releases/a', 'asset')).toBe(
+      'https://github.com/harnesys/harnesys/releases/a',
+    );
+    expect(() => assertHttpsDownloadUrl('http://github.com/a', 'asset')).toThrow(
+      'refusing non-HTTPS',
+    );
+    expect(() => assertHttpsDownloadUrl('file:///etc/passwd', 'asset')).toThrow(
+      'refusing non-HTTPS',
+    );
+    expect(() => assertHttpsDownloadUrl('not-a-url', 'asset')).toThrow('invalid download URL');
+  });
+
+  test('assertSafeTarArchive rejects parent traversal and absolute entries before extraction', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'harnesys-tar-guard-'));
+    try {
+      // Craft a minimal tar.gz with a path traversal entry using python3 tarfile (portable across BSD/GNU tar).
+      const traversalArchive = join(dir, 'traversal.tar.gz');
+      const absArchive = join(dir, 'abs.tar.gz');
+      const py = Bun.spawnSync([
+        'python3',
+        '-c',
+        `
+import io, tarfile, sys
+for out, name in [(sys.argv[1], '../escape.txt'), (sys.argv[2], '/etc/escape.txt')]:
+    with tarfile.open(out, 'w:gz') as tf:
+        data = b'x'
+        info = tarfile.TarInfo(name=name)
+        info.size = len(data)
+        tf.addfile(info, io.BytesIO(data))
+`,
+        traversalArchive,
+        absArchive,
+      ]);
+      expect(py.exitCode).toBe(0);
+      expect(() => assertSafeTarArchive(traversalArchive, 'traversal.tar.gz')).toThrow(
+        'path traversal',
+      );
+      expect(() => assertSafeTarArchive(absArchive, 'abs.tar.gz')).toThrow('absolute path');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('isInsecureRemoteLoginUrl flags non-loopback http URLs only', () => {
+    expect(isInsecureRemoteLoginUrl('http://relay.example.com:47474')).toBe(true);
+    expect(isInsecureRemoteLoginUrl('http://10.0.0.5:47474')).toBe(true);
+    expect(isInsecureRemoteLoginUrl('https://relay.example.com:47474')).toBe(false);
+    expect(isInsecureRemoteLoginUrl('http://localhost:47474')).toBe(false);
+    expect(isInsecureRemoteLoginUrl('http://127.0.0.1:47474')).toBe(false);
+    expect(isInsecureRemoteLoginUrl('http://[::1]:47474')).toBe(false);
+  });
+
+  test('writeSession creates the home directory with 0700 and session file with 0600', () => {
+    const parent = mkdtempSync(join(tmpdir(), 'harnesys-session-dir-'));
+    const home = join(parent, 'home');
+    try {
+      writeSession(home, {
+        relayUrl: 'https://relay.example.com',
+        accessToken: 'a',
+        accessExpiresAt: '2099-01-01T00:00:00.000Z',
+        refreshToken: 'r',
+      });
+      if (process.platform !== 'win32') {
+        expect(statSync(home).mode & 0o777).toBe(0o700);
+        expect(statSync(join(home, 'session.json')).mode & 0o777).toBe(0o600);
+      }
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
     }
   });
 });

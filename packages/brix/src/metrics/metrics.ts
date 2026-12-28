@@ -1,6 +1,27 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Hono } from 'hono';
 import { Injectable } from '../di/injectable';
 import type { BrixEnv } from '../http/context';
+
+export interface MetricsRouteOptions {
+  requireAuth?: boolean;
+  bearerToken?: string;
+}
+
+function constantTimeTokenMatch(expected: string, actual: string): boolean {
+  const expectedDigest = createHash('sha256').update(expected, 'utf8').digest();
+  const actualDigest = createHash('sha256').update(actual, 'utf8').digest();
+  return timingSafeEqual(expectedDigest, actualDigest);
+}
+
+function extractBearerToken(authorization: string | undefined): string | null {
+  if (authorization === undefined) {
+    return null;
+  }
+  const match = /^Bearer\s+(.+)$/i.exec(authorization.trim());
+  const token = match?.[1]?.trim();
+  return token && token.length > 0 ? token : null;
+}
 
 export interface RequestMetric {
   method: string;
@@ -122,8 +143,37 @@ export class MetricsRegistry {
   }
 }
 
-export function registerMetricsRoutes(app: Hono<BrixEnv>, registry: MetricsRegistry): void {
-  app.get('/metrics', (c) =>
-    c.text(registry.render(), 200, { 'content-type': 'text/plain; version=0.0.4; charset=utf-8' }),
-  );
+export function resolveMetricsRouteOptions(
+  environment: string | undefined,
+  options?: MetricsRouteOptions,
+): MetricsRouteOptions {
+  const isProduction = environment?.toLowerCase() === 'production';
+  return {
+    requireAuth: options?.requireAuth ?? isProduction,
+    bearerToken: options?.bearerToken ?? (process.env.HARNESYS_METRICS_TOKEN?.trim() || undefined),
+  };
+}
+
+export function registerMetricsRoutes(
+  app: Hono<BrixEnv>,
+  registry: MetricsRegistry,
+  options: MetricsRouteOptions = {},
+): void {
+  const requireAuth = options.requireAuth === true;
+  const expectedToken = options.bearerToken?.trim() || undefined;
+  app.get('/metrics', (c) => {
+    if (requireAuth) {
+      const provided = extractBearerToken(c.req.header('authorization'));
+      if (
+        expectedToken === undefined ||
+        provided === null ||
+        !constantTimeTokenMatch(expectedToken, provided)
+      ) {
+        return c.json({ error: 'Unauthorized' }, 401, { 'www-authenticate': 'Bearer' });
+      }
+    }
+    return c.text(registry.render(), 200, {
+      'content-type': 'text/plain; version=0.0.4; charset=utf-8',
+    });
+  });
 }

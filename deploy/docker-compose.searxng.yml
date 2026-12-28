@@ -3,9 +3,11 @@
 # plus an internal-only SearXNG, reachable only inside the compose network.
 #
 #   1. Dokploy → Create Service → Compose → Raw, paste this file.
-#   2. Environment tab: PUBLIC_URL=https://your-domain, OWNER_PASSWORD=change-me,
-#      POSTGRES_PASSWORD=<openssl rand -hex 24>. The password must be URL-safe:
-#      use hex, not base64. Optionally SEARXNG_SECRET=<openssl rand -hex 24>.
+#   2. Environment tab: PUBLIC_URL=https://your-domain,
+#      OWNER_PASSWORD=<strong-password-12+-chars>,
+#      POSTGRES_PASSWORD=<openssl rand -hex 24>,
+#      SEARXNG_SECRET=<openssl rand -hex 24>. Passwords embedded in URLs must
+#      be URL-safe: use hex, not base64.
 #   3. Domains tab: hostname → service `app`, port 8080, HTTPS on. For browser
 #      previews also route `*.<prefix>.<your-domain>` → `app:8080` with wildcard
 #      TLS (`PREVIEW_SUBDOMAIN_PREFIX`, default `preview`; empty -> `*.<your-domain>`).
@@ -47,6 +49,7 @@ services:
       PREVIEW_SUBDOMAIN_PREFIX: "${PREVIEW_SUBDOMAIN_PREFIX-preview}"
       HARNESYS_HOME: /data
       HARNESYS_MASTER_KEY: ${HARNESYS_MASTER_KEY:-}
+      HARNESYS_METRICS_TOKEN: ${HARNESYS_METRICS_TOKEN:-}
       HARNESYS_WEB_ENABLED: ${HARNESYS_WEB_ENABLED:-true}
       OWNER_PASSWORD: ${OWNER_PASSWORD:-}
       OWNER_LOGIN: ${OWNER_LOGIN:-}
@@ -75,7 +78,7 @@ services:
     image: searxng/searxng:latest
     environment:
       SEARXNG_BASE_URL: http://searxng:8080/
-      SEARXNG_SECRET: ${SEARXNG_SECRET:-harnesys-local}
+      SEARXNG_SECRET: "${SEARXNG_SECRET:?generate SEARXNG_SECRET with openssl rand -hex 24}"
     configs:
       - source: searxng-settings
         target: /etc/searxng/settings.yml
@@ -95,7 +98,7 @@ configs:
       use_default_settings: true
 
       server:
-        secret_key: "${SEARXNG_SECRET:-harnesys-local}"
+        secret_key: "${SEARXNG_SECRET:?generate SEARXNG_SECRET with openssl rand -hex 24}"
         # The limiter blocks bot-like clients without cookies — exactly what
         # the tool-side JSON client looks like.
         limiter: false

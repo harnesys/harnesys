@@ -141,22 +141,6 @@ export function refreshGitSource(
   );
 }
 
-export function switchGitBranch(
-  orgId: string,
-  sourceId: string,
-  branch: string,
-  hostId: string,
-  worktreeId: string,
-): Promise<Source> {
-  return apiJson(
-    `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/git/branch`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ branch, hostId, worktreeId }),
-    },
-  );
-}
-
 export function deleteGitBranch(
   orgId: string,
   sourceId: string,

@@ -3,11 +3,31 @@ import { promptLine, promptSecret } from './prompt.ts';
 import { failHttp, refreshCookieValue } from './session-client.ts';
 import { sessionPath, writeSession } from './session-store.ts';
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+export function isInsecureRemoteLoginUrl(relayUrl: string): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(relayUrl);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== 'http:') {
+    return false;
+  }
+  return !LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+}
+
 export async function commandLogin(options: { relayUrl?: string }): Promise<void> {
   const relayUrl = (options.relayUrl ?? '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\//.test(relayUrl)) {
     fail(
       `login requires a relayUrl starting with http:// or https://, got "${options.relayUrl ?? ''}"`,
+    );
+  }
+  if (isInsecureRemoteLoginUrl(relayUrl)) {
+    process.stderr.write(
+      `harnesys: warning: logging in over unencrypted http:// (${relayUrl}); credentials will be transmitted in cleartext. Use https:// for non-loopback servers.\n`,
     );
   }
   const login = (await promptLine('login: ')).trim();

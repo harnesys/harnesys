@@ -121,6 +121,11 @@ export function BrowserLoginCard({
     setBusy(true);
     try {
       await rejectAsk(threadId, pending, 'website login cancelled');
+    } catch (error) {
+      toast.add({
+        title: 'Could not cancel login',
+        description: error instanceof Error ? error.message : 'Cancel failed',
+      });
     } finally {
       setBusy(false);
     }

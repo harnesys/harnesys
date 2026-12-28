@@ -10,12 +10,7 @@ import { useSessionStore } from '@/entities/session';
 import { useThreadStore, useThreadWorktreeStore } from '@/entities/thread';
 import { useIdeStore } from '@/features/ide/model/ide.store';
 import { workspaceFromPersisted } from '@/features/ide/model/ide-persist';
-import {
-  orgAgentsQueryKey,
-  orgAssignmentsQueryKey,
-  orgSummaryQueryKey,
-  projectQueryKey,
-} from '@/shared/api';
+import { projectQueryKey } from '@/shared/api';
 import { setCurrentOrgId } from '@/shared/api/active-org';
 import { clearSourceTreeCache } from '@/shared/api/source-tree-cache';
 import { getActiveQueryClient } from '@/shared/lib/query-client';
@@ -61,9 +56,6 @@ export function resetOrgState(nextOrgId: string, queryClient: QueryClient): void
     focusedThreadId: null,
   });
   queryClient.removeQueries({ queryKey: projectQueryKey });
-  queryClient.removeQueries({ queryKey: orgAgentsQueryKey });
-  queryClient.removeQueries({ queryKey: orgSummaryQueryKey });
-  queryClient.removeQueries({ queryKey: orgAssignmentsQueryKey });
 }
 
 /**

@@ -23,7 +23,7 @@
         "deploy/**",
         "apps/desktop/src-tauri/src/**"
       ],
-      "fingerprint": "7611918c7df7b316db8eb7e188ec4ab8f27b571f8a839bf20cfcfea943bccf0a"
+      "fingerprint": "8366006425e7b5eb8ce9b9dea2a596cd05b18de839855d63a861a530bec8cec5"
     },
     {
       "id": "start-onboarding",
@@ -41,7 +41,7 @@
         "packages/contracts/src/agent-preset-config.ts",
         "packages/contracts/src/agent-bundle.ts"
       ],
-      "fingerprint": "928107a2728d45a6cc0439a7d8fb545657af1ef7e63ce0478345e25cc5882eb4"
+      "fingerprint": "37e64c58c5be2c551dbf30cd54b9a279b7fbf47a5baa76ff6a10b5e4d0f4dabc"
     },
     {
       "id": "start-ai-agents",
@@ -80,7 +80,7 @@
         "scripts/build-desktop.ts",
         ".env.example"
       ],
-      "fingerprint": "b79899869c581ce1e3c509819fdf01d7ae0726946daca2f33ace114cae6bf93b"
+      "fingerprint": "cb7596ebecc0be48c96971fcd582f1da83029a61bfee34974fd616093a11d872"
     },
     {
       "id": "desk",
@@ -104,7 +104,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "caebb122396534d07ba51d9e27015f7dcf4e5847dfdf97830817f739e40a7488"
+      "fingerprint": "3a1752767ec013477782d254a1ef7ee0d989c028c4ccf1f4680acfd448151ab6"
     },
     {
       "id": "threads",
@@ -123,7 +123,7 @@
         "apps/webui/src/features/compact-thread/**",
         "apps/webui/src/features/manage-thread-members/**"
       ],
-      "fingerprint": "cf051be9d46a74623ab98a65247ba4d2ebbe4ec0597796113a7015048144df1f"
+      "fingerprint": "52021be1312753fad16b3afccc069f85f48139deebcd666046c58c33282e3c68"
     },
     {
       "id": "workspace-core",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "289023182dfc743ff82608e9c99aa77e3cf4136d4ec1bc702ebef09f2c0efdbe"
+      "fingerprint": "36c32eff645e9d83256ab35e4fa8ac57415b79d3d6280266d70a115d4da094d6"
     },
     {
       "id": "workspace-dashboards",
@@ -415,7 +415,7 @@
         "packages/contracts/src/trigger-scripts.ts",
         "packages/contracts/src/ui-visibility.ts"
       ],
-      "fingerprint": "8d954d2f12106242d2a273f75ddf169005c017a76984331043b1008f173ebeab"
+      "fingerprint": "160f49cd399c67c0a34c5956193dc6d925a9e70675ea52ff2792351c162838ce"
     },
     {
       "id": "automation",
@@ -494,7 +494,7 @@
         "apps/cli/src/host-*.ts",
         "apps/server/src/app/api/rest/connect.controller.ts"
       ],
-      "fingerprint": "2b8209aebc49607848596106161930c8c9ebf41b36b29615a2f995369b3d732c"
+      "fingerprint": "bacd4bb829f57b5a9536a79ee806253ed91fb9e373b2acde7a9a0e26a7e42260"
     },
     {
       "id": "security",
@@ -550,7 +550,7 @@
         "scripts/install.sh",
         "scripts/release.ts"
       ],
-      "fingerprint": "a689ff1c85de7f76083a1c9af3ca783fee191acd33a393baef19ab295c04ba09"
+      "fingerprint": "770e076ff6c0d6cb9189689d87c8858cda138b0c758d75c91279e38ca6501553"
     },
     {
       "id": "api",
@@ -561,7 +561,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "c04d441c8de4308f607026d23613b79480ce065dda4ca21970330992e81da1d8"
+      "fingerprint": "8dcebe93e2ad9bb3db6bccc4d113a23a1d1c24c84ff5d7bd2615769677a031e4"
     },
     {
       "id": "reference",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "3c1bb6a5470fb20c69b852fa793fb1658e8dbb7206007f48cbf261bdde62dd87"
+      "fingerprint": "f5fbfda7b7af12c404bced5420a6a3925392943c9de70d12a119978e6d067a62"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "6bdf713c2cdf49131b86c0c370be3a23134e77a11854786e7e7129e7f85ebbdd"
+      "fingerprint": "6cfaca4bf9781cc317acf2d89614960872d102b03d74df9c480fd24b0261eefc"
     },
     {
       "id": "meta-maintenance",

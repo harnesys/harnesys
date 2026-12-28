@@ -292,6 +292,21 @@ export function buildOpenApiDocument(args: BuildOpenApiArgs): OpenApiDocument {
   };
 }
 
+export interface OpenApiRouteOptions {
+  enabled?: boolean;
+}
+
+export function resolveOpenApiEnabled(
+  environment: string | undefined,
+  options?: OpenApiRouteOptions,
+): boolean {
+  if (options?.enabled !== undefined) {
+    return options.enabled;
+  }
+  const isProduction = environment?.toLowerCase() === 'production';
+  return !isProduction || process.env.HARNESYS_OPENAPI_ENABLED?.trim().toLowerCase() === 'true';
+}
+
 export function registerOpenApiRoutes(app: Hono<BrixEnv>, document: OpenApiDocument): void {
   app.get('/openapi.json', (c) => c.json(document));
 }

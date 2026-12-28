@@ -7,20 +7,8 @@ import type {
   HookTestResponse,
   ListAgentsResponse,
   UpdateAgentBody,
-  WorkspaceRef,
 } from '@harnesys/contracts';
-import type {
-  AgentBudget,
-  AgentGenerationSettings,
-  AgentGraph,
-  AgentMode,
-  AgentRecord,
-  PackAssignment,
-  PortRef,
-  ToolOutputSettings,
-} from '@harnesys/studio-shared';
 import { queryOptions } from '@tanstack/react-query';
-import type { PermissionMap } from 'harnesys';
 import { apiJson } from './client';
 import type { DepartureEscalationStepRef, DepartureUnitRef } from './members';
 
@@ -108,82 +96,5 @@ export function orgScopedAgentsQuery(orgId: string) {
     queryKey: orgScopedAgentsQueryKeyFor(orgId),
     queryFn: () => fetchOrgAgents(orgId),
     enabled: Boolean(orgId),
-  });
-}
-
-export interface CreateAgentInput {
-  name: string;
-  parentId?: string | null;
-  role?: string;
-  instructions?: string;
-  generation?: AgentGenerationSettings | null;
-  toolOutput?: ToolOutputSettings | null;
-  budget?: AgentBudget | null;
-  compaction?: PortRef;
-  skills?: string[];
-  mcpServers?: string[];
-  graph?: AgentGraph;
-  capabilities?: Record<string, PackAssignment | null>;
-  permissions?: PermissionMap | null;
-  color?: string | null;
-  hooks?: AgentHook[];
-  enabledPlugins?: Record<string, boolean>;
-  defaultModeId?: string | null;
-  defaultWorkspaceRef?: WorkspaceRef | null;
-  modes?: AgentMode[];
-}
-export interface UpdateAgentInput {
-  name?: string;
-  role?: string;
-  instructions?: string;
-  generation?: AgentGenerationSettings | null;
-  toolOutput?: ToolOutputSettings | null;
-  budget?: AgentBudget | null;
-  compaction?: PortRef;
-  skills?: string[];
-  mcpServers?: string[];
-  graph?: AgentGraph;
-  capabilities?: Record<string, PackAssignment | null>;
-  permissions?: PermissionMap | null;
-  color?: string | null;
-  hooks?: AgentHook[];
-  enabledPlugins?: Record<string, boolean>;
-  defaultModeId?: string | null;
-  defaultWorkspaceRef?: WorkspaceRef | null;
-  modes?: AgentMode[];
-}
-export function listAgents(_projectId: string): Promise<AgentRecord[]> {
-  return Promise.resolve([]);
-}
-export function createAgentRecord(projectId: string, body: CreateAgentInput) {
-  return apiJson<AgentRecord>(`/api/projects/${projectId}/agents`, {
-    method: 'POST',
-    body: JSON.stringify(body),
-  });
-}
-export function createAgentFromPresetRecord(
-  projectId: string,
-  presetId: string,
-  options?: {
-    parentId?: string | null;
-  },
-) {
-  return apiJson<AgentRecord>(`/api/projects/${projectId}/agents/from-preset`, {
-    method: 'POST',
-    body: JSON.stringify({
-      presetId,
-      ...(options?.parentId ? { parentId: options.parentId } : {}),
-    }),
-  });
-}
-export function updateAgentRecord(projectId: string, agentId: string, body: UpdateAgentInput) {
-  return apiJson<AgentRecord>(`/api/projects/${projectId}/agents/${agentId}`, {
-    method: 'PATCH',
-    body: JSON.stringify(body),
-  });
-}
-export function deleteAgentRecord(projectId: string, agentId: string) {
-  return apiJson<void>(`/api/projects/${projectId}/agents/${agentId}`, {
-    method: 'DELETE',
   });
 }

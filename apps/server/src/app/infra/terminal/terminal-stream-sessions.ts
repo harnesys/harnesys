@@ -189,6 +189,19 @@ export class TerminalStreamSessions {
     return true;
   }
 
+  stopAll(): void {
+    for (const [sessionId, stream] of [...this.streams.entries()]) {
+      if (!stream.settled) {
+        try {
+          stream.onStop?.();
+        } catch {}
+      }
+      stream.dataListeners.clear();
+      stream.exitListeners.clear();
+      this.streams.delete(sessionId);
+    }
+  }
+
   delete(sessionId: string): boolean | null {
     const stream = this.streams.get(sessionId);
     if (stream === undefined) {

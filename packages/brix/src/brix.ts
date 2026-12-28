@@ -24,20 +24,30 @@ import {
   traceMiddleware,
 } from './http/middleware';
 import { joinPaths } from './http/routes';
+import { stopServer } from './http/stop-server';
 import { Logger, logBootstrap, type MappedRoute } from './logging/logger';
 import { LoggingModule } from './logging/logging-module';
-import { MetricsRegistry, registerMetricsRoutes } from './metrics/metrics';
+import {
+  MetricsRegistry,
+  type MetricsRouteOptions,
+  registerMetricsRoutes,
+  resolveMetricsRouteOptions,
+} from './metrics/metrics';
 import {
   buildOpenApiDocument,
   type OpenApiDocument,
+  type OpenApiRouteOptions,
   openApiInfoFromConfig,
   registerOpenApiRoutes,
+  resolveOpenApiEnabled,
   SYSTEM_OPENAPI_PATHS,
 } from './openapi/openapi';
 
 export interface BrixOptions {
   config?: ConfigModuleOptions;
   cors?: BrixCorsOptions;
+  metrics?: MetricsRouteOptions;
+  openApi?: OpenApiRouteOptions;
 }
 
 export interface BrixAppInit<TConfig> {
@@ -50,6 +60,8 @@ export interface BrixAppInit<TConfig> {
   mapError: ErrorMapper;
   healthChecks: HealthCheck[];
   metrics: MetricsRegistry;
+  metricsOptions?: MetricsRouteOptions;
+  openApiEnabled?: boolean;
   moduleNames: string[];
   openApiDocument: OpenApiDocument;
 }
@@ -76,39 +88,6 @@ interface SignalHandler {
 
 const DEFAULT_SHUTDOWN_TIMEOUT_MS = 10_000;
 const DEFAULT_SIGNALS: ShutdownSignal[] = ['SIGTERM', 'SIGINT'];
-
-function cancellableDelay(ms: number): { promise: Promise<void>; cancel: () => void } {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const promise = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, ms);
-  });
-  return {
-    promise,
-    cancel: () => {
-      if (timer !== undefined) {
-        clearTimeout(timer);
-      }
-    },
-  };
-}
-
-async function stopServer(server: Server<unknown>, timeoutMs: number): Promise<void> {
-  let drained = false;
-  const stopping = server.stop().then(
-    () => {
-      drained = true;
-    },
-    () => {
-      drained = true;
-    },
-  );
-  const delay = cancellableDelay(timeoutMs);
-  await Promise.race([stopping, delay.promise]);
-  delay.cancel();
-  if (!drained) {
-    await server.stop(true);
-  }
-}
 
 export class BrixApp<TConfig = Record<string, unknown>> {
   readonly hono: Hono<BrixEnv>;
@@ -147,8 +126,10 @@ export class BrixApp<TConfig = Record<string, unknown>> {
       checks: this.healthChecks,
       shuttingDown: () => this.shuttingDown,
     });
-    registerMetricsRoutes(this.hono, this.metrics);
-    registerOpenApiRoutes(this.hono, this.openApiDocument);
+    registerMetricsRoutes(this.hono, this.metrics, args.metricsOptions);
+    if (args.openApiEnabled !== false) {
+      registerOpenApiRoutes(this.hono, this.openApiDocument);
+    }
     this.hono.notFound((c) => c.json(mapNotFound(c.req.path, getTraceId(c), this.mapError), 404));
     this.hono.onError((err, c) => {
       const body = this.mapError(err, {
@@ -305,6 +286,10 @@ export class Brix {
     const logger = container.resolveFrom<Logger>(rootRef, Logger);
     const metrics = container.resolveFrom<MetricsRegistry>(rootRef, MetricsRegistry);
 
+    const environment = readEnvironment(config);
+    const metricsOptions = resolveMetricsRouteOptions(environment, options.metrics);
+    const openApiEnabled = resolveOpenApiEnabled(environment, options.openApi);
+
     const hono = new Hono<BrixEnv>();
     hono.use('*', requestContextMiddleware());
     hono.use('*', traceMiddleware());
@@ -314,7 +299,7 @@ export class Brix {
       createCorsMiddleware(
         resolveCorsConfig({
           binding,
-          environment: readEnvironment(config),
+          environment,
           options: options.cors,
         }),
       ),
@@ -335,6 +320,8 @@ export class Brix {
       mapError,
       healthChecks,
       metrics,
+      metricsOptions,
+      openApiEnabled,
       moduleNames: [ConfigModule.name, LoggingModule.name, ...built.moduleNames],
       openApiDocument,
     });

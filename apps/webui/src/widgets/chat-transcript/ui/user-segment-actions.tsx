@@ -89,7 +89,12 @@ export function UserSegmentActions({
         }
         if (clientEventId) {
           deleteOptimisticUserMessage(threadId, clientEventId);
-          void sendMessage({ threadId, content: rawText, ...sendInput });
+          void sendMessage({ threadId, content: rawText, ...sendInput }).catch((error) => {
+            toast.add({
+              title: 'Could not resend',
+              description: error instanceof Error ? error.message : 'Send failed',
+            });
+          });
         }
       }}
       onBranch={

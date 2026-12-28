@@ -9,6 +9,7 @@ export interface StoredSession {
 }
 
 const SESSION_FILE = 'session.json';
+const SESSION_DIR_MODE = 0o700;
 const SESSION_MODE = 0o600;
 
 export function sessionPath(home: string): string {
@@ -47,7 +48,7 @@ export function readSession(home: string): StoredSession | undefined {
 }
 
 export function writeSession(home: string, session: StoredSession): void {
-  mkdirSync(home, { recursive: true });
+  mkdirSync(home, { recursive: true, mode: SESSION_DIR_MODE });
   const path = sessionPath(home);
   writeFileSync(path, `${JSON.stringify(session, null, 2)}\n`, { mode: SESSION_MODE });
   chmodSync(path, SESSION_MODE);

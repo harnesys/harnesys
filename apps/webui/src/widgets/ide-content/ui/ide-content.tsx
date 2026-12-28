@@ -27,6 +27,7 @@ import { ThreadHeader } from '@/widgets/thread-header';
 import { JournalComposer, ThreadJournal } from '@/widgets/thread-journal';
 import { FileTabContent } from './file-tab-content';
 import { MobileTabPageHeader } from './mobile-tab-page-header';
+import { ThreadLoadFallback } from './thread-load-fallback';
 
 const DashboardSurface = lazy(() =>
   import('@/features/dashboards/ui/dashboard-surface').then((module) => ({
@@ -135,23 +136,13 @@ function ThreadTabContent({
     }
   }, [agentQuery.data]);
   if (!thread) {
-    if (isMissing) {
-      return (
-        <div
-          className="flex flex-1 items-center justify-center text-muted-foreground text-sm"
-          data-testid="ide-thread-missing"
-        >
-          Thread not found
-        </div>
-      );
-    }
     return (
-      <div
-        className="flex flex-1 items-center justify-center text-muted-foreground text-sm"
-        data-testid="ide-thread-loading"
-      >
-        Loading…
-      </div>
+      <ThreadLoadFallback
+        isMissing={isMissing}
+        isError={threadQuery.isError}
+        error={threadQuery.error}
+        onRetry={() => void threadQuery.refetch()}
+      />
     );
   }
   if (thread.kind === 'workflow') {

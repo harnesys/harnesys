@@ -145,6 +145,8 @@ const ownerBootstrapped = await runOwnerBootstrap({
   ownerPassword,
   ownerLogin,
   ownerName,
+  isProduction:
+    (app.config as { environment?: string }).environment?.trim().toLowerCase() === 'production',
   initOwner: app.container.resolve<InitOwnerUseCase>(InitOwnerUseCase),
   users: app.container.resolve<UserRepository>(UserRepository),
   logger: app.container.resolve<Logger>(Logger).child('owner-bootstrap'),

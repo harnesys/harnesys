@@ -1,7 +1,7 @@
 import type { Driver } from '@harnesys/studio-shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams } from 'react-router';
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import {
   hasUnresolvedEndpoint,
   persistedApiUrl,
@@ -18,7 +18,9 @@ import { studioPath } from '@/shared/config/routes';
 
 export function OnboardingProviderPage() {
   const { orgId } = useParams();
+  const location = useLocation();
   const navigate = useNavigate();
+  const fromBack = (location.state as { fromBack?: boolean } | null)?.fromBack === true;
   const queryClient = useQueryClient();
   const catalog = useQuery(catalogQuery).data;
   const wizard = useOnboardingWizard(orgId);
@@ -35,7 +37,7 @@ export function OnboardingProviderPage() {
   if (!orgId) {
     return <Navigate to={studioPath.onboardingChoose} replace />;
   }
-  if (wizard.ready && wizard.wizard.provider) {
+  if (!fromBack && wizard.ready && wizard.wizard.provider) {
     return <Navigate to={nextWizardRoute(orgId, wizard.wizard, 'provider')} replace />;
   }
   const rail = wizardRail(wizard.ready ? wizard.wizard : null, 'provider');
@@ -94,8 +96,18 @@ export function OnboardingProviderPage() {
           onChange={(patch) => setDraft((current) => ({ ...current, ...patch }))}
           onSubmit={() => void connect()}
           onBack={() => {
-            void navigate(studioPath.onboardingChoose, { replace: true });
+            void navigate(studioPath.onboardingChoose, {
+              replace: true,
+              state: { fromBack: true },
+            });
           }}
+          onContinue={
+            wizard.ready && wizard.wizard.provider
+              ? () => {
+                  void navigate(studioPath.onboardingModels(orgId), { replace: true });
+                }
+              : undefined
+          }
         />
       </div>
     </OnboardingShell>
