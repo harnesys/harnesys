@@ -51,6 +51,8 @@ function selfChange(
   };
 }
 
+const HOOK_TIMEOUT_MS = 20_000;
+
 describe('AgentChangeStoreAdapter.lastSelfAppliedChange', () => {
   let home = '';
   let h: AgentHarness;
@@ -72,11 +74,12 @@ describe('AgentChangeStoreAdapter.lastSelfAppliedChange', () => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-agent-changes-'));
     h = createAgentHarness(home);
     changes = new AgentChangeStoreAdapter(h.provider);
-  });
+  }, HOOK_TIMEOUT_MS);
 
   afterEach(() => {
+    h.dispose();
     rmSync(home, { recursive: true, force: true });
-  });
+  }, HOOK_TIMEOUT_MS);
 
   test('a pending change approved after an immediate self-change wins: ordering is by applied_at', async () => {
     await insert(

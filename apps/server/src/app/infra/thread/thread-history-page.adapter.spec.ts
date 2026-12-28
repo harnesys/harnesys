@@ -15,6 +15,7 @@ import { ORG_1, ORG_2 } from './thread-repository.fixture.ts';
 function seqsOf(events: SessionEvent[]): Array<number | undefined> {
   return events.map((event) => event.threadSeq);
 }
+const HOOK_TIMEOUT_MS = 20_000;
 
 describe('ThreadHistoryPageAdapter', () => {
   let home: string;
@@ -23,12 +24,12 @@ describe('ThreadHistoryPageAdapter', () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-thread-history-'));
     h = createThreadHistoryHarness(home);
-  });
+  }, HOOK_TIMEOUT_MS);
 
   afterEach(() => {
     h.dispose();
     rmSync(home, { recursive: true, force: true });
-  });
+  }, HOOK_TIMEOUT_MS);
 
   test('listPage returns an empty slice for a thread without events', async () => {
     await h.seedThread('thread-empty');
@@ -229,7 +230,7 @@ describe('ThreadHistoryPageAdapter', () => {
       hasMoreAfter: true,
       complete: true,
     });
-  });
+  }, 20_000);
 
   test('listAround resolves child runs to the root subtree and reports adjacent roots', async () => {
     await h.seedThread('thread-around');

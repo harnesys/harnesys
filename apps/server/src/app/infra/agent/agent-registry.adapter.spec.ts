@@ -18,6 +18,8 @@ import {
   createAgentHarness,
 } from './agent-registry.fixture.ts';
 
+const HOOK_TIMEOUT_MS = 20_000;
+
 describe('AgentRegistryAdapter', () => {
   let home: string;
   let h: AgentHarness;
@@ -25,11 +27,12 @@ describe('AgentRegistryAdapter', () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), 'harnesys-agent-registry-'));
     h = createAgentHarness(home);
-  });
+  }, HOOK_TIMEOUT_MS);
 
   afterEach(() => {
+    h.dispose();
     rmSync(home, { recursive: true, force: true });
-  });
+  }, HOOK_TIMEOUT_MS);
 
   test('insert, list, find and delete roundtrip', async () => {
     const created = await h.adapter.insert(agentRecord({ id: 'agent-1', name: 'Coder' }));

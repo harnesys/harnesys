@@ -9,7 +9,7 @@ import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.
 import { sourceMaterializations, sources } from '../org-sqlite/org.schema.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import type { OrgSqliteDb } from '../org-sqlite/org-sqlite-session.ts';
-import { openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
+import { invalidateOrgSqliteCache, openOrgSqlite } from '../org-sqlite/org-sqlite-session.ts';
 import { type AgentRow, agentsTable } from '../org-sqlite/schema/index.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
@@ -41,6 +41,7 @@ export interface AgentHarness {
   db(orgId?: string): OrgSqliteDb;
   rawAgent(id: string): AgentRow | undefined;
   seedSource(orgId: string, id: string, localPath: string): void;
+  dispose(): void;
 }
 
 function createLayout(home: string): HostFsLayoutPort {
@@ -142,6 +143,10 @@ export function createAgentHarness(home: string): AgentHarness {
           updatedAt: AGENT_T0,
         })
         .run();
+    },
+    dispose: () => {
+      invalidateOrgSqliteCache(layout, AGENT_ORG_1);
+      invalidateOrgSqliteCache(layout, AGENT_ORG_2);
     },
   };
 }
