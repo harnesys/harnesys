@@ -4,6 +4,7 @@ import { createReadStream, renameSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { Injectable } from '@harnesys/brix';
 import { OrgBackupArchivePort } from '../../domain/machine/org-backup-archive.port.ts';
+import { extractArchive } from './org-data-pack.fs.ts';
 
 const execFileAsync = promisify(execFile);
 const HASH_CHUNK_BYTES = 1024 * 1024;
@@ -16,7 +17,7 @@ export class OrgBackupArchiveAdapter extends OrgBackupArchivePort {
   }
 
   async extract(archivePath: string, destDir: string): Promise<void> {
-    await execFileAsync('tar', ['-xzf', archivePath, '-C', destDir]);
+    await extractArchive(archivePath, destDir);
   }
 
   async hashFile(path: string): Promise<string> {
