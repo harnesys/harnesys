@@ -2,7 +2,7 @@ import { LinkIcon, PaperclipIcon } from 'lucide-react';
 import { useEffect } from 'react';
 import { Button } from '@/shared/ui/button';
 import type { ComposerDropPrompt } from '../model/drop-prompt';
-import { promptLinksReady } from '../model/drop-prompt';
+import { promptAttachReady, promptLinksReady } from '../model/drop-prompt';
 
 export interface ComposerDropOverlayProps {
   prompt: ComposerDropPrompt;
@@ -18,7 +18,7 @@ export function ComposerDropOverlay({
   onCancel,
 }: ComposerDropOverlayProps) {
   const canLink = promptLinksReady(prompt);
-  const canAttach = prompt.files.length > 0 || prompt.entries.length > 0;
+  const canAttach = promptAttachReady(prompt);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {

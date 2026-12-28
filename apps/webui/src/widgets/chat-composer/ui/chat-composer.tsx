@@ -26,7 +26,13 @@ import type { ComposerPayload } from '../model/composer-doc';
 import { readComposerDraft } from '../model/composer-drafts';
 import { type ComposerMode, composerModeItems, resolveComposerMode } from '../model/composer-mode';
 import { handleComposerDropEvent } from '../model/drop-handler';
-import { type ComposerDropPrompt, filesFromPrompt, resolvePromptLinks } from '../model/drop-prompt';
+import {
+  type ComposerDropPrompt,
+  filesFromPrompt,
+  promptAttachReady,
+  promptLinksReady,
+  resolvePromptLinks,
+} from '../model/drop-prompt';
 import { runEditorSlashCommand, submitEditorComposer } from '../model/editor-submit';
 import { useComposerFileOptions } from '../model/file-source';
 import { threadMentionOptions } from '../model/mention-source';
@@ -222,7 +228,11 @@ function ChatComposerInner({
             event.preventDefault();
           }}
           onDrop={(event) =>
-            handleComposerDropEvent({ event, editor: editorRef.current, setDropPrompt })
+            handleComposerDropEvent({
+              event,
+              editor: editorRef.current,
+              setDropPrompt: queueDropPrompt,
+            })
           }
           onPaste={(event) => {
             consumeComposerPaste(event, pendingNames, addFiles);
@@ -307,11 +317,25 @@ function ChatComposerInner({
     setPendingTokens((prev) => (sameTokens(prev, next.attachments) ? prev : [...next.attachments]));
     prunePendingFiles(next.attachments);
   }
-  function linkDropPrompt() {
-    if (!dropPrompt) {
+  function queueDropPrompt(prompt: ComposerDropPrompt | null) {
+    if (prompt) {
+      const canLink = promptLinksReady(prompt);
+      const canAttach = promptAttachReady(prompt);
+      if (canLink !== canAttach) {
+        if (canLink) {
+          linkDropPrompt(prompt);
+        } else {
+          attachDropPrompt(prompt);
+        }
+        return;
+      }
+    }
+    setDropPrompt(prompt);
+  }
+  function linkDropPrompt(captured = dropPrompt) {
+    if (!captured) {
       return;
     }
-    const captured = dropPrompt;
     setDropPrompt(null);
     void resolvePromptLinks(captured, fetchSourceRoot)
       .then((links) => {
@@ -334,11 +358,10 @@ function ChatComposerInner({
         return location.path;
       });
   }
-  function attachDropPrompt() {
-    if (!dropPrompt) {
+  function attachDropPrompt(captured = dropPrompt) {
+    if (!captured) {
       return;
     }
-    const captured = dropPrompt;
     setDropPrompt(null);
     void filesFromPrompt(captured).then(addFiles);
   }

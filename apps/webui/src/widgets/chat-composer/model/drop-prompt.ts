@@ -73,6 +73,10 @@ export function promptLinksReady(prompt: ComposerDropPrompt): boolean {
   );
 }
 
+export function promptAttachReady(prompt: ComposerDropPrompt): boolean {
+  return prompt.files.length > 0 || prompt.entries.length > 0;
+}
+
 export function linksFromPrompt(prompt: ComposerDropPrompt): DropLink[] {
   return prompt.targets.map((target) => ({
     ref: target.label ?? (target.abs ? basename(target.abs) : target.name),
