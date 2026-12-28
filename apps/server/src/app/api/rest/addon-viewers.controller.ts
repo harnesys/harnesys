@@ -10,6 +10,7 @@ export interface AddonViewerView {
   extensions: string[];
   route: string;
   mode: 'view' | 'edit';
+  encoding?: 'utf8' | 'base64';
   create: boolean;
   createLabel?: string;
   icon?: string;
@@ -34,6 +35,7 @@ export class AddonViewersController {
         extensions: [...entry.extensions],
         route: entry.route,
         mode: entry.mode,
+        ...(entry.encoding === undefined ? {} : { encoding: entry.encoding }),
         create: entry.create,
         ...(entry.createLabel === undefined
           ? {}

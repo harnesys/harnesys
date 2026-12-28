@@ -6,17 +6,33 @@ function extensionOf(path: string): string {
   return dot === -1 ? '' : path.slice(dot).toLowerCase();
 }
 
+export interface AddonViewerState {
+  viewer: AddonViewerView | undefined;
+  isPending: boolean;
+}
+
+export function useAddonViewerState(
+  orgId: string | null | undefined,
+  path: string,
+): AddonViewerState {
+  const extension = extensionOf(path);
+  const enabled = Boolean(orgId) && extension !== '';
+  const viewersQuery = useQuery({
+    ...addonViewersQuery(orgId ?? ''),
+    enabled,
+  });
+  if (!enabled) {
+    return { viewer: undefined, isPending: false };
+  }
+  return {
+    viewer: viewersQuery.data?.viewers.find((entry) => entry.extensions.includes(extension)),
+    isPending: viewersQuery.isPending,
+  };
+}
+
 export function useAddonViewer(
   orgId: string | null | undefined,
   path: string,
 ): AddonViewerView | undefined {
-  const extension = extensionOf(path);
-  const viewersQuery = useQuery({
-    ...addonViewersQuery(orgId ?? ''),
-    enabled: Boolean(orgId) && extension !== '',
-  });
-  if (!orgId || extension === '') {
-    return undefined;
-  }
-  return viewersQuery.data?.viewers.find((entry) => entry.extensions.includes(extension));
+  return useAddonViewerState(orgId, path).viewer;
 }

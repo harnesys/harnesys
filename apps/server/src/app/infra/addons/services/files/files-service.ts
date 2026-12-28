@@ -100,10 +100,17 @@ export class FilesHostService implements HostServiceModule {
 
   private async read(
     ctx: HostCallContext,
-    params: { path: string; offset?: number; length?: number },
-  ): Promise<{ data: string; eof: boolean; size: number; mediaType: string }> {
+    params: { path: string; offset?: number; length?: number; encoding?: 'utf8' | 'base64' },
+  ): Promise<{
+    data: string;
+    eof: boolean;
+    size: number;
+    mediaType: string;
+    encoding: 'utf8' | 'base64';
+  }> {
     const target = await this.resolve(ctx, params.path);
     const info = await fileInfo(target.absolute, params.path);
+    const encoding = params.encoding ?? 'base64';
     const offset = Math.min(params.offset ?? 0, info.size);
     const requested = Math.min(params.length ?? MAX_CHUNK_BYTES, MAX_CHUNK_BYTES);
     const length = Math.max(0, Math.min(requested, info.size - offset));
@@ -113,10 +120,11 @@ export class FilesHostService implements HostServiceModule {
       const result = await handle.read(buffer, 0, length, offset);
       const data = result.bytesRead === length ? buffer : buffer.subarray(0, result.bytesRead);
       return {
-        data: data.toString('base64'),
+        data: data.toString(encoding),
         eof: offset + result.bytesRead >= info.size,
         size: info.size,
         mediaType: mediaTypeOf(target.absolute),
+        encoding,
       };
     } finally {
       await handle.close();
@@ -125,10 +133,11 @@ export class FilesHostService implements HostServiceModule {
 
   private async write(
     ctx: HostCallContext,
-    params: { path: string; data: string; append?: boolean },
+    params: { path: string; data: string; append?: boolean; encoding?: 'utf8' | 'base64' },
   ): Promise<{ path: string; size: number }> {
     const target = await this.resolve(ctx, params.path);
-    const bytes = Buffer.from(params.data, 'base64');
+    const encoding = params.encoding ?? 'base64';
+    const bytes = Buffer.from(params.data, encoding);
     if (bytes.byteLength > MAX_CHUNK_BYTES) {
       throw new AddonError('invalid_params', {
         detail: `write chunk exceeds ${MAX_CHUNK_BYTES} bytes`,

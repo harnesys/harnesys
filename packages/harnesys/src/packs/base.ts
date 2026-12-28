@@ -83,22 +83,12 @@ export const filesCapability = definePack<FilesPackPorts, FilesPackSpec>({
       {
         name: 'extract_file_text',
         description:
-          'Extract text from PDF (text layer), DOCX, XLSX/XLS (sheets as Markdown tables) and CSV documents. Clear error for scanned PDFs and unsupported formats.',
+          'Extract text from PDF (text layer) and CSV files. Word (.docx) and Excel (.xlsx, .xls) files are handled by the optional Documents add-on (documents_word / documents_excel).',
       },
       {
         name: 'write_file',
         description:
           'Write or create text files: one path/content pair or a files batch (per-entry overwrite). content is written verbatim; strip read_file `N: ` prefixes before writing it back.',
-      },
-      {
-        name: 'write_xlsx',
-        description:
-          'Create an Excel workbook (.xlsx) with multiple sheets, bold headers and column widths.',
-      },
-      {
-        name: 'write_docx',
-        description:
-          'Create a Word document (.docx) from blocks: headings, paragraphs, bullets, tables, page breaks.',
       },
       {
         name: 'edit_file',

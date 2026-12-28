@@ -1,12 +1,10 @@
-export type OpenFileKind = 'text' | 'image' | 'video' | 'audio' | 'pdf' | 'docx' | 'xlsx' | 'dxf';
+export type OpenFileKind = 'text' | 'image' | 'video' | 'audio' | 'pdf' | 'dxf';
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp']);
 const SVG_EXTS = new Set(['svg']);
 const VIDEO_EXTS = new Set(['mp4', 'webm', 'mov', 'm4v']);
 const AUDIO_EXTS = new Set(['mp3', 'wav', 'ogg', 'm4a', 'flac']);
 const DXF_EXTS = new Set(['dxf']);
 const PDF_EXTS = new Set(['pdf']);
-const DOCX_EXTS = new Set(['docx']);
-const XLSX_EXTS = new Set(['xlsx', 'xls']);
 const CSV_EXTS = new Set(['csv', 'tsv']);
 const MARKDOWN_EXTS = new Set(['md', 'mdx', 'markdown']);
 const HTML_EXTS = new Set(['html', 'htm']);
@@ -41,12 +39,6 @@ export function openFileKind(path: string): OpenFileKind {
   }
   if (PDF_EXTS.has(ext)) {
     return 'pdf';
-  }
-  if (DOCX_EXTS.has(ext)) {
-    return 'docx';
-  }
-  if (XLSX_EXTS.has(ext)) {
-    return 'xlsx';
   }
   if (DXF_EXTS.has(ext)) {
     return 'dxf';

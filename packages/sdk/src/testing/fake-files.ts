@@ -81,7 +81,9 @@ function writeFile(
   params: Record<string, unknown>,
   writes: Array<{ path: string; size: number }>,
 ): unknown {
-  const data = decode(String(params.data));
+  const encoding = params.encoding === 'utf8' ? 'utf8' : 'base64';
+  const data =
+    encoding === 'utf8' ? Buffer.from(String(params.data), 'utf8') : decode(String(params.data));
   if (data.byteLength > MAX_CHUNK_BYTES) {
     throw new AddonError('invalid_params', {
       detail: `write chunk exceeds ${MAX_CHUNK_BYTES} bytes`,
@@ -108,15 +110,17 @@ function statOf(path: string, stored: string, context: FakeFilesContext): unknow
 
 function readChunk(path: string, stored: string, params: Record<string, unknown>): unknown {
   const bytes = decode(stored);
+  const encoding = params.encoding === 'utf8' ? 'utf8' : 'base64';
   const offset = Number(params.offset ?? 0);
   const requested = Math.min(Number(params.length ?? MAX_CHUNK_BYTES), MAX_CHUNK_BYTES);
   const length = Math.max(0, Math.min(requested, bytes.byteLength - offset));
   const chunk = bytes.subarray(offset, offset + length);
   return {
-    data: chunk.toString('base64'),
+    data: chunk.toString(encoding),
     eof: offset + length >= bytes.byteLength,
     size: bytes.byteLength,
     mediaType: mediaTypeOf(path),
+    encoding,
   };
 }
 

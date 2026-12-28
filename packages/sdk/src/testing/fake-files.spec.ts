@@ -43,4 +43,33 @@ describe('fake host files service', () => {
     expect(located.path).toBe('/fake-host/threads/t-9');
     host.close();
   });
+
+  test('files.read and files.write support explicit base64 and utf8 encodings', async () => {
+    const host = filesHost();
+    const binary = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x99]);
+    await host.service('files.write', {
+      path: 'bin/doc.docx',
+      data: binary.toString('base64'),
+      encoding: 'base64',
+    });
+    const binRead = (await host.service('files.read', {
+      path: 'bin/doc.docx',
+      encoding: 'base64',
+    })) as { data: string; encoding: string };
+    expect(binRead.encoding).toBe('base64');
+    expect(Buffer.from(binRead.data, 'base64')).toEqual(binary);
+
+    await host.service('files.write', {
+      path: 'txt/hello.txt',
+      data: 'hello utf8',
+      encoding: 'utf8',
+    });
+    const textRead = (await host.service('files.read', {
+      path: 'txt/hello.txt',
+      encoding: 'utf8',
+    })) as { data: string; encoding: string };
+    expect(textRead.encoding).toBe('utf8');
+    expect(textRead.data).toBe('hello utf8');
+    host.close();
+  });
 });

@@ -8,6 +8,7 @@ export interface AddonViewerView {
   extensions: string[];
   route: string;
   mode: 'view' | 'edit';
+  encoding?: 'utf8' | 'base64';
   create: boolean;
   /** Full label of the "create file" entry, e.g. "New Draw.io". */
   createLabel?: string;

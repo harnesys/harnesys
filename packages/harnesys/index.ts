@@ -1,6 +1,11 @@
+export { fileAccessGate } from './src/adapters/actions/file-guard.ts';
 export { askUser, fetch, files, mapTool, shell, wait } from './src/adapters/actions/index.ts';
 export { isPathBlocked } from './src/adapters/actions/path-blocklist.ts';
-export { canonicalizePath, displayPath } from './src/adapters/actions/path-resolve.ts';
+export {
+  canonicalizePath,
+  canonicalizePathAsync,
+  displayPath,
+} from './src/adapters/actions/path-resolve.ts';
 export {
   type EvaluateDecisionOptions,
   evaluateDecision,
@@ -1455,6 +1460,7 @@ export type {
   ToolContext,
   ToolDefinition,
   ToolExposure,
+  ToolGate,
   ToolState,
 } from './src/ports/tools.ts';
 export { tool } from './src/ports/tools.ts';

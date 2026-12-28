@@ -8,6 +8,7 @@ import { ToolPackDescriptorSchema } from './tool-pack.ts';
 import { TransportDescriptorSchema } from './transport.ts';
 import { TriggerDescriptorSchema } from './trigger.ts';
 import { ViewDescriptorSchema } from './view.ts';
+import { ViewerDescriptorSchema } from './viewer.ts';
 
 describe('descriptor schemas', () => {
   test('tool-pack accepts a valid pack and rejects a bad effect', () => {
@@ -27,6 +28,34 @@ describe('descriptor schemas', () => {
     expect(ToolPackDescriptorSchema.safeParse(pack).success).toBe(true);
     const broken = { ...pack, tools: [{ ...pack.tools[0], effect: 'side-effect' }] };
     expect(ToolPackDescriptorSchema.safeParse(broken).success).toBe(false);
+
+    const withActionOps = {
+      ...pack,
+      tools: [
+        {
+          ...pack.tools[0],
+          operations: { read: ['fs.read'], write: ['fs.write'] },
+          pathField: 'path',
+        },
+      ],
+    };
+    expect(ToolPackDescriptorSchema.safeParse(withActionOps).success).toBe(true);
+    const badOps = {
+      ...pack,
+      tools: [{ ...pack.tools[0], operations: { read: ['invalid.op'] } }],
+    };
+    expect(ToolPackDescriptorSchema.safeParse(badOps).success).toBe(false);
+
+    expect(
+      ViewerDescriptorSchema.safeParse({
+        id: 'documents',
+        title: 'Documents',
+        extensions: ['.docx', '.xlsx'],
+        route: '/viewer',
+        mode: 'view',
+        encoding: 'base64',
+      }).success,
+    ).toBe(true);
   });
 
   test('tool-pack rejects external $ref in tool input schemas', () => {

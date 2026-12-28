@@ -8,21 +8,12 @@ import { FileTypeIcon } from '@/shared/ui/icons';
 import { MonacoBoundary } from '@/shared/ui/monaco-boundary';
 import { Spinner } from '@/shared/ui/spinner';
 import { useTheme } from '@/shared/ui/theme-provider';
-import { DocumentPreview } from '@/widgets/ide-content/ui/document-preview';
 import { PreviewHint } from '@/widgets/ide-content/ui/preview-hint';
 import { editorThemeName } from '../model/editor-setup';
 import { ImageViewer } from './image-viewer';
 import { defineAppThemes } from './monaco-themes';
 
-export type FilePreviewKind =
-  | 'image'
-  | 'video'
-  | 'audio'
-  | 'pdf'
-  | 'docx'
-  | 'xlsx'
-  | 'dxf'
-  | 'text';
+export type FilePreviewKind = 'image' | 'video' | 'audio' | 'pdf' | 'dxf' | 'text';
 
 export function FilePreview({
   url,
@@ -68,9 +59,6 @@ export function FilePreview({
         </FileViewerStatusBar>
       </div>
     );
-  }
-  if (kind === 'docx' || kind === 'xlsx') {
-    return <DocumentPreview name={filePath} displayPath={displayPath} url={url} />;
   }
   if (kind === 'video') {
     return (

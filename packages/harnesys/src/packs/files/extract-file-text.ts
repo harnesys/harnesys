@@ -5,30 +5,34 @@ import type { FilesOptions } from '../../adapters/actions/files-options.ts';
 import { firstBlockingPattern } from '../../adapters/actions/path-blocklist.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
-import { LARGE_CSV_CHARS, largeCsvRows } from './csv-records.ts';
+import { largeCsvRows } from './csv-records.ts';
 import { CWD_PATH_HINT } from './path-hint.ts';
 
 const MAX_TEXT_CHARS = 200_000;
 
 const FORMAT_BY_MIME: Record<string, string> = {
   'application/pdf': 'pdf',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-  'application/vnd.ms-excel': 'xls',
   'text/csv': 'csv',
 };
 
 const FORMAT_BY_EXTENSION: Record<string, string> = {
   '.pdf': 'pdf',
-  '.docx': 'docx',
-  '.xlsx': 'xlsx',
-  '.xls': 'xls',
   '.csv': 'csv',
 };
 
-const SUPPORTED_FORMATS = 'PDF (.pdf), Word (.docx), Excel (.xlsx, .xls), CSV (.csv)';
+const DOCUMENTS_ADDON_MIMES = new Set([
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+]);
+
+const DOCUMENTS_ADDON_EXTENSIONS = new Set(['.docx', '.xlsx', '.xls']);
+
+const SUPPORTED_FORMATS = 'PDF (.pdf), CSV (.csv)';
+const DOCUMENTS_ADDON_HINT =
+  'Word (.docx) and Excel (.xlsx, .xls) files are handled by the optional Documents add-on (tools: documents_word, documents_excel). Enable the Documents add-on for this organization to work with Office documents.';
 const UNSUPPORTED_HINT =
-  'Use read_file for text/code files or file_read_image for images. Legacy Word .doc is not supported: save as .docx first.';
+  'Use read_file for text/code files or file_read_image for images. Legacy Word .doc is not supported: save as .docx and use the Documents add-on.';
 
 export interface ExtractFileTextOutput {
   fileName: string;
@@ -37,23 +41,36 @@ export interface ExtractFileTextOutput {
   truncated: boolean;
 }
 
+function extensionOf(fileName: string): string | undefined {
+  const dot = fileName.lastIndexOf('.');
+  if (dot < 0) {
+    return undefined;
+  }
+  return fileName.slice(dot).toLowerCase();
+}
+
 export function detectDocumentFormat(mimeType: string, fileName: string): string | undefined {
   const byMime = FORMAT_BY_MIME[mimeType];
   if (byMime) {
     return byMime;
   }
-  const dot = fileName.lastIndexOf('.');
-  if (dot < 0) {
-    return undefined;
+  const ext = extensionOf(fileName);
+  return ext === undefined ? undefined : FORMAT_BY_EXTENSION[ext];
+}
+
+function isDocumentsAddonFormat(mimeType: string, fileName: string): boolean {
+  if (DOCUMENTS_ADDON_MIMES.has(mimeType)) {
+    return true;
   }
-  return FORMAT_BY_EXTENSION[fileName.slice(dot).toLowerCase()];
+  const ext = extensionOf(fileName);
+  return ext !== undefined && DOCUMENTS_ADDON_EXTENSIONS.has(ext);
 }
 
 export function extractFileTextTool(options: FilesOptions = {}): ToolDefinition {
   const blocklist = options.blocklist ?? DEFAULT_PATH_BLOCKLIST;
   return tool('extract_file_text', {
     group: 'files',
-    description: `Extract text from a document file. Supports PDF (text layer), Word (.docx), Excel (.xlsx, .xls; every sheet as a Markdown table) and CSV. Returns plain text or Markdown. Fails with a clear error for scanned PDFs without a text layer and for unsupported formats. Use read_file for text/code files and file_read_image for images. ${CWD_PATH_HINT}`,
+    description: `Extract text from PDF (text layer) and CSV files. Returns plain text or Markdown. Word (.docx) and Excel (.xlsx, .xls) files are handled by the optional Documents add-on (documents_word / documents_excel). Fails with a clear error for scanned PDFs without a text layer and for unsupported formats. Use read_file for text/code files and file_read_image for images. ${CWD_PATH_HINT}`,
     operations: ['fs.read'],
     sideEffect: 'read',
     input: {
@@ -74,6 +91,11 @@ export function extractFileTextTool(options: FilesOptions = {}): ToolDefinition 
       const file = Bun.file(absolute);
       if (!(await file.exists())) {
         throw new Error(`File not found: ${parsed.path}`);
+      }
+      if (isDocumentsAddonFormat(file.type, parsed.path)) {
+        throw new Error(
+          `"${parsed.path}" is not supported by extract_file_text. ${DOCUMENTS_ADDON_HINT}`,
+        );
       }
       const format = detectDocumentFormat(file.type, parsed.path);
       if (!format) {
@@ -99,11 +121,6 @@ async function extractText(format: string, buffer: Buffer): Promise<string> {
   switch (format) {
     case 'pdf':
       return extractPdf(buffer);
-    case 'docx':
-      return extractDocx(buffer);
-    case 'xlsx':
-    case 'xls':
-      return extractSpreadsheet(buffer);
     case 'csv':
       return extractCsv(buffer);
     default:
@@ -130,86 +147,6 @@ async function extractPdf(buffer: Buffer): Promise<string> {
   }
 }
 
-async function extractDocx(buffer: Buffer): Promise<string> {
-  const mammoth = await import('mammoth');
-  const result = await mammoth.convertToHtml({ buffer });
-  const text = htmlTablesToMarkdown(result.value);
-  const trimmed = text.trim();
-  if (trimmed === '') {
-    throw new Error('DOCX contains no text content.');
-  }
-  return text;
-}
-
-const ENTITIES: Record<string, string> = {
-  '&amp;': '&',
-  '&lt;': '<',
-  '&gt;': '>',
-  '&quot;': '"',
-  '&#39;': "'",
-};
-
-function decodeEntities(text: string): string {
-  return text.replace(/&(?:amp|lt|gt|quot|#39);/g, (match) => ENTITIES[match] ?? match);
-}
-
-export function htmlTablesToMarkdown(html: string): string {
-  const withTables = html.replace(/<table[\s\S]*?<\/table>/gi, (table) => {
-    const rows = [...table.matchAll(/<tr[\s\S]*?<\/tr>/gi)].map((row) =>
-      [...row[0].matchAll(/<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((cell) =>
-        decodeEntities((cell[1] ?? '').replace(/<[^>]+>/g, ''))
-          .replace(/\s+/g, ' ')
-          .trim(),
-      ),
-    );
-    if (rows.length === 0 || !rows[0]) {
-      return '';
-    }
-    const header = rows[0];
-    const body = rows.slice(1);
-    const escapeCell = (value: string) => value.replace(/\|/g, '\\|');
-    const lines = [
-      `| ${header.map(escapeCell).join(' | ')} |`,
-      `| ${header.map(() => '---').join(' | ')} |`,
-      ...body.map((row) => `| ${header.map((_, i) => escapeCell(row[i] ?? '')).join(' | ')} |`),
-    ];
-    return `\n${lines.join('\n')}\n\n`;
-  });
-  const withBullets = withTables
-    .replace(/<li[^>]*\sid="[^"]*"[^>]*>/gi, '\n')
-    .replace(/<(ul|ol)[^>]*>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '- ')
-    .replace(/<\/li>/gi, '\n');
-  const withBreaks = withBullets.replace(/<\/(p|h[1-6]|blockquote|tr|table|ul|ol)>/gi, '\n\n');
-  return decodeEntities(withBreaks.replace(/<[^>]+>/g, ''))
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n');
-}
-
-async function extractSpreadsheet(buffer: Buffer): Promise<string> {
-  const XLSX = await import('xlsx');
-  const workbook = XLSX.read(buffer, { type: 'buffer' });
-  await yieldToEventLoop();
-  const parts: string[] = [];
-  for (const sheetName of workbook.SheetNames) {
-    const sheet = workbook.Sheets[sheetName];
-    if (!sheet) {
-      continue;
-    }
-    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-      defval: '',
-      raw: false,
-    });
-    parts.push(`## Sheet: ${sheetName}\n\n${await toMarkdownTable(rows)}`);
-    await yieldToEventLoop();
-  }
-  const text = parts.join('\n\n').trim();
-  if (text === '') {
-    throw new Error('Spreadsheet contains no data.');
-  }
-  return text;
-}
-
 async function toMarkdownTable(rows: Record<string, unknown>[]): Promise<string> {
   if (rows.length === 0) {
     return '(empty sheet)';
@@ -234,7 +171,7 @@ async function toMarkdownTable(rows: Record<string, unknown>[]): Promise<string>
   return lines.join('\n');
 }
 
-function decodeCsvText(buffer: Buffer): string | undefined {
+function decodeCsvText(buffer: Buffer): string {
   try {
     if (buffer.length >= 3 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf) {
       return buffer.subarray(3).toString('utf8');
@@ -249,34 +186,11 @@ function decodeCsvText(buffer: Buffer): string | undefined {
     }
     return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
   } catch {
-    return undefined;
+    return new TextDecoder('latin1').decode(buffer);
   }
 }
 
 async function extractCsv(buffer: Buffer): Promise<string> {
   const text = decodeCsvText(buffer);
-  if (text !== undefined && text.length >= LARGE_CSV_CHARS) {
-    return await toMarkdownTable(await largeCsvRows(text));
-  }
-  const XLSX = await import('xlsx');
-  const workbook =
-    text === undefined
-      ? XLSX.read(buffer, { type: 'buffer' })
-      : XLSX.read(text, { type: 'string' });
-  const sheetName = workbook.SheetNames[0];
-  if (!sheetName) {
-    throw new Error('CSV contains no data.');
-  }
-  const sheet = workbook.Sheets[sheetName];
-  if (!sheet) {
-    throw new Error('CSV contains no data.');
-  }
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, {
-    defval: '',
-    raw: false,
-  });
-  if (rows.length === 0) {
-    throw new Error('CSV contains no data.');
-  }
-  return await toMarkdownTable(rows);
+  return await toMarkdownTable(await largeCsvRows(text));
 }

@@ -70,6 +70,7 @@ export class ViewerTablePortAdapter extends AddonViewerTablePort {
         extensions: [...entry.extensions],
         route: entry.route,
         mode: entry.mode,
+        ...(entry.encoding === undefined ? {} : { encoding: entry.encoding }),
         create: entry.create,
         ...(entry.createLabel === undefined ? {} : { createLabel: entry.createLabel }),
         ...(icon === undefined ? {} : { icon }),

@@ -13,12 +13,23 @@ export const TOOL_PACK_SCHEMA_VERSION = 1;
 
 export type ToolEffect = 'read' | 'write' | 'destructive';
 
+export const ToolOperationSchema = z.enum(['fs.read', 'fs.write', 'read', 'write', 'network']);
+export type ToolOperation = z.infer<typeof ToolOperationSchema>;
+
+export const ToolOperationsSpecSchema = z.union([
+  z.array(ToolOperationSchema).min(1),
+  z.record(z.string().min(1), z.array(ToolOperationSchema).min(1)),
+]);
+export type ToolOperationsSpec = z.infer<typeof ToolOperationsSpecSchema>;
+
 export interface ToolDescriptor {
   name: string;
   description: L10n;
   inputSchema: JsonSchemaSubset;
   outputSchema?: JsonSchemaSubset;
   effect: ToolEffect;
+  operations?: ToolOperationsSpec;
+  pathField?: string;
   idempotent?: boolean;
   timeoutSec?: number;
   maxResultKb?: number;
@@ -62,6 +73,8 @@ export const ToolDescriptorSchema = z.object({
   inputSchema: JsonSchemaSubsetSchema,
   outputSchema: JsonSchemaSubsetSchema.optional(),
   effect: z.enum(['read', 'write', 'destructive']),
+  operations: ToolOperationsSpecSchema.optional(),
+  pathField: z.string().min(1).optional(),
   idempotent: z.boolean().optional(),
   timeoutSec: z.number().int().positive().optional(),
   maxResultKb: z.number().int().positive().optional(),

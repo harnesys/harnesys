@@ -6,7 +6,13 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { AddonViewerView } from '@/shared/api/addon-viewers';
 import { sourceFileContentQueryKey } from '@/shared/api/files';
-import { ADDON_VIEWER_SANDBOX, AddonViewerFrame, AddonViewerSurface } from './addon-viewer-frame';
+import {
+  ADDON_VIEWER_SANDBOX,
+  AddonViewerFrame,
+  AddonViewerSurface,
+  buildViewerInitMessage,
+} from './addon-viewer-frame';
+import { DisabledAddonViewerHint, optionalAddonViewerHint } from './disabled-addon-viewer-hint';
 
 const VIEWER: AddonViewerView = {
   addonId: 'harnesys.drawio',
@@ -129,5 +135,104 @@ describe('AddonViewerFrame sandbox and error states', () => {
     const source = readFileSync(drawioViewerPath, 'utf8');
     expect(source).toContain("window.parent.postMessage(message, '*')");
     expect(source).not.toContain('window.parent.postMessage(message, window.location.origin)');
+  });
+
+  test('buildViewerInitMessage includes encoding only for binary viewers and renders binary viewers sandboxed', () => {
+    const theme = { dark: true, colors: { '--background': '#000' } };
+    expect(
+      buildViewerInitMessage({ path: 'diagram.drawio', content: '<mxfile />', theme }),
+    ).toEqual({
+      type: 'viewer.init',
+      path: 'diagram.drawio',
+      content: '<mxfile />',
+      theme,
+    });
+    expect(
+      buildViewerInitMessage({
+        path: 'report.docx',
+        content: 'UEsDBAo=',
+        encoding: 'base64',
+        theme,
+      }),
+    ).toEqual({
+      type: 'viewer.init',
+      path: 'report.docx',
+      content: 'UEsDBAo=',
+      encoding: 'base64',
+      theme,
+    });
+
+    const binaryViewer: AddonViewerView = {
+      addonId: 'harnesys.documents',
+      id: 'documents-viewer',
+      title: 'Documents',
+      extensions: ['.docx', '.xlsx', '.xls'],
+      route: '/viewer',
+      mode: 'view',
+      encoding: 'base64',
+      create: false,
+    };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(
+      ['addon-viewer-document', 'org-1', binaryViewer.addonId, binaryViewer.route],
+      '<!doctype html><html><body>Documents Viewer</body></html>',
+    );
+    client.setQueryData(['addon-viewer-binary', 'proj-1', 'report.docx'], 'UEsDBAo=');
+
+    const html = renderToStaticMarkup(
+      <QueryClientProvider client={client}>
+        <AddonViewerFrame
+          orgId="org-1"
+          projectId="proj-1"
+          path="report.docx"
+          viewer={binaryViewer}
+        />
+      </QueryClientProvider>,
+    );
+    expect(html).toContain('data-testid="addon-viewer-pane"');
+    expect(html).toContain('srcDoc=');
+    expect(html).not.toContain('allow-same-origin');
+    expect(html).toContain(`sandbox="${ADDON_VIEWER_SANDBOX}"`);
+  });
+
+  test('renders clear enable-Documents-addon hint when Documents add-on is disabled', () => {
+    const docxHint = optionalAddonViewerHint({
+      source: 'project',
+      projectId: 'proj-1',
+      path: 'contracts/msa.docx',
+    });
+    expect(docxHint).toEqual({
+      addonId: 'harnesys.documents',
+      addonTitle: 'Documents',
+      formatLabel: 'Word (.docx)',
+    });
+
+    const xlsxHint = optionalAddonViewerHint({
+      source: 'project',
+      projectId: 'proj-1',
+      path: 'finance/q4.xlsx',
+    });
+    expect(xlsxHint?.addonId).toBe('harnesys.documents');
+    expect(xlsxHint?.formatLabel).toBe('Excel (.xlsx)');
+
+    expect(
+      optionalAddonViewerHint({
+        source: 'project',
+        projectId: 'proj-1',
+        path: 'docs/report.pdf',
+      }),
+    ).toBeNull();
+
+    expect(docxHint).not.toBeNull();
+    const html = renderToStaticMarkup(
+      <DisabledAddonViewerHint
+        hint={docxHint ?? { addonId: '', addonTitle: '', formatLabel: '' }}
+        path="contracts/msa.docx"
+      />,
+    );
+    expect(html).toContain('data-testid="disabled-addon-viewer-hint"');
+    expect(html).toContain('Enable the Documents add-on');
+    expect(html).toContain('harnesys.documents');
+    expect(html).toContain('contracts/msa.docx');
   });
 });
