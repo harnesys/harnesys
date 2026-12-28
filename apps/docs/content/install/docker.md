@@ -159,6 +159,15 @@ Set `HARNESYS_DATA_DIR` to an absolute path in production so the bind mount is u
 Postgres mode keeps files, add-on `data.db` files, toolchain installs, logs, `master.key`, and
 `push-vapid.json` under `/data`; only identity/machine/org tables move to Postgres.
 
+### Single-node control plane
+
+Harnesys runs as a **single-node control plane**. Do not run multiple `harnesys-host` (or
+unified `app`) replicas against the same Postgres database or `/data` volume — horizontal
+multi-replica scaling of the control plane is not supported because in-memory run orchestration,
+SSE event buses, fleet WebSocket hub state, and local workspace/add-on files belong to one host
+instance. To scale execution across machines, pair remote worker nodes to the single relay host
+instead.
+
 ## Environment variables
 
 Compose interpolation and container variables used by the shipped files:

@@ -8,6 +8,25 @@ const THREAD_MESSAGE_QUEUE_TARGET_INDEX_SQL = `CREATE UNIQUE INDEX IF NOT EXISTS
   ON thread_message_queue(org_id, thread_id, thread_seq, target_agent_id)
   WHERE thread_seq IS NOT NULL AND target_agent_id IS NOT NULL`;
 
+export const THREAD_MESSAGE_QUEUE_CLIENT_INDEX_SQL = `CREATE UNIQUE INDEX IF NOT EXISTS thread_message_queue_client_idx
+  ON thread_message_queue(org_id, thread_id, client_event_id)
+  WHERE client_event_id IS NOT NULL`;
+
+export const DEDUPE_THREAD_MESSAGE_QUEUE_CLIENT_SQL = `UPDATE thread_message_queue
+SET client_event_id = NULL
+WHERE item_id IN (
+  SELECT item_id FROM (
+    SELECT item_id, ROW_NUMBER() OVER (
+      PARTITION BY org_id, thread_id, client_event_id
+      ORDER BY CASE WHEN delivered_at IS NOT NULL THEN 0 ELSE 1 END,
+        queued_at ASC, item_id ASC
+    ) AS dup_rank
+    FROM thread_message_queue
+    WHERE client_event_id IS NOT NULL
+  )
+  WHERE dup_rank > 1
+)`;
+
 export const CREATE_THREAD_MESSAGE_QUEUE_SQL = `
 CREATE TABLE IF NOT EXISTS thread_message_queue (
   item_id TEXT PRIMARY KEY NOT NULL,
@@ -30,7 +49,33 @@ CREATE TABLE IF NOT EXISTS thread_message_queue (
 );
 ${THREAD_MESSAGE_QUEUE_THREAD_INDEX_SQL};
 ${THREAD_MESSAGE_QUEUE_TARGET_INDEX_SQL};
+${THREAD_MESSAGE_QUEUE_CLIENT_INDEX_SQL};
 `;
+
+export function dedupeThreadMessageQueueClientEventId(
+  exec: (sql: string) => void,
+  all?: (sql: string) => ColumnInfo[],
+): void {
+  if (!all) {
+    return;
+  }
+  const columns = all('PRAGMA table_info(thread_message_queue)');
+  if (columns.length === 0) {
+    return;
+  }
+  const names = new Set(columns.map((column) => column.name));
+  if (
+    !names.has('item_id') ||
+    !names.has('org_id') ||
+    !names.has('thread_id') ||
+    !names.has('client_event_id') ||
+    !names.has('delivered_at') ||
+    !names.has('queued_at')
+  ) {
+    return;
+  }
+  exec(DEDUPE_THREAD_MESSAGE_QUEUE_CLIENT_SQL);
+}
 
 export function migrateThreadMessageQueueOrgId(
   exec: (sql: string) => void,
@@ -52,6 +97,7 @@ export function migrateThreadMessageQueueOrgId(
       `UPDATE thread_message_queue SET org_id = ${sqlLiteral(orgId)} WHERE org_id = '' OR org_id IS NULL`,
     );
   }
+  dedupeThreadMessageQueueClientEventId(exec, all);
   replaceOrgIndex(
     exec,
     all,
@@ -63,6 +109,12 @@ export function migrateThreadMessageQueueOrgId(
     all,
     'thread_message_queue_target_idx',
     THREAD_MESSAGE_QUEUE_TARGET_INDEX_SQL,
+  );
+  replaceOrgIndex(
+    exec,
+    all,
+    'thread_message_queue_client_idx',
+    THREAD_MESSAGE_QUEUE_CLIENT_INDEX_SQL,
   );
 }
 

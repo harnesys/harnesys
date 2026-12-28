@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { rmSync } from 'node:fs';
 import { sql } from 'kysely';
 import { OrgBackupInvalidException, OrgNotFoundException } from '../../domain/org/org.error.ts';
+import { runOrgMigrations } from '../org-sqlite/org-migrations.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import type { OrgArtifactExportReport, OrgArtifactTableReport } from './org-artifact.types.ts';
 import { postgresValueToSqlite } from './org-artifact-codec.ts';
@@ -24,7 +25,12 @@ export async function writeOrgArtifact(
   rmSync(outPath, { force: true });
   const artifact = new Database(outPath, { create: true });
   try {
-    ensureOrgSchema((statement) => artifact.exec(statement), undefined, orgId);
+    ensureOrgSchema(
+      (statement) => artifact.exec(statement),
+      (statement) => artifact.query(statement).all() as { name: string }[],
+      orgId,
+    );
+    runOrgMigrations(artifact, orgId, []);
     artifact.exec('PRAGMA foreign_keys = OFF');
     const sqlite = loadSqliteArtifactCatalog(artifact);
     const postgres = await loadPostgresOrgCatalog(executor, new Set(sqlite.keys()));

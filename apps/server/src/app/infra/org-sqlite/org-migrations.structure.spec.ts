@@ -227,6 +227,7 @@ describe('0043_structure migration', () => {
         { version: '0099_feeds_user_prefs' },
         { version: '0100_thread_message_ratings' },
         { version: '0101_feeds_archive' },
+        { version: '0102_partial_unique_indexes' },
       ]);
     } finally {
       sqlite.close();

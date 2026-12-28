@@ -13,7 +13,6 @@ import {
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
-import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import { type OrgSession, PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { rowLocked } from '../persistence/row-lock.query.ts';
 import type { HostJobsTable, OrgDB } from '../persistence/schema/org-db.ts';
@@ -64,29 +63,30 @@ export class HostJobStoreAdapter extends HostJobStorePort {
     executor: OrgExecutor,
     input: ClaimHostJobInput,
   ): Promise<HostJobClaim> {
-    try {
-      await executor.insertInto('host_jobs').values(toHostJobRow(input)).execute();
-    } catch (error) {
-      if (!isUniqueViolation(error)) {
-        throw error;
-      }
-      const running = await executor
-        .selectFrom('host_jobs')
-        .selectAll()
-        .where('org_id', '=', input.orgId)
-        .where('host_id', '=', input.hostId)
-        .where('state', '=', 'running')
-        .executeTakeFirst();
-      if (running === undefined) {
-        throw error;
-      }
-      return { job: toJob(running), active: true, resumed: false };
+    const inserted = await executor
+      .insertInto('host_jobs')
+      .values(toHostJobRow(input))
+      .onConflict((oc) => oc.doNothing())
+      .returningAll()
+      .executeTakeFirst();
+    if (inserted !== undefined) {
+      return {
+        job: toJob(inserted),
+        active: false,
+        resumed: false,
+      };
     }
-    return {
-      job: toJob(await this.readRequiredRow(executor, input.orgId, input.id)),
-      active: false,
-      resumed: false,
-    };
+    const running = await executor
+      .selectFrom('host_jobs')
+      .selectAll()
+      .where('org_id', '=', input.orgId)
+      .where('host_id', '=', input.hostId)
+      .where('state', '=', 'running')
+      .executeTakeFirst();
+    if (running === undefined) {
+      throw new HostJobNotFoundException(input.id);
+    }
+    return { job: toJob(running), active: true, resumed: false };
   }
 
   async create(orgId: string, input: CreateHostJobInput): Promise<HostJob> {

@@ -100,7 +100,11 @@ import {
   assertRunsAgentSnapshot,
 } from './org-sql-guards.ts';
 import { CREATE_HOOK_RUNS_SQL } from './org-sql-hooks.ts';
-import { CREATE_HOST_CONNECTIONS_SQL, CREATE_HOST_JOBS_SQL } from './org-sql-hosts.ts';
+import {
+  CREATE_HOST_CONNECTIONS_SQL,
+  CREATE_HOST_JOBS_SQL,
+  dedupeRunningHostJobs,
+} from './org-sql-hosts.ts';
 import {
   CREATE_INTEGRATION_EVENTS_DELIVERY_IDX_SQL,
   CREATE_INTEGRATION_EVENTS_SQL,
@@ -148,6 +152,7 @@ import {
   CREATE_ORG_SETTINGS_SQL,
   migrateOrgSettingsContentGuardColumn,
 } from './org-sql-settings.ts';
+import { dedupeThreadMessageQueueClientEventId } from './org-sql-thread-message-queue.ts';
 import { ensureThreadsSchema } from './org-sql-thread-schema.ts';
 import {
   CREATE_WORKFLOWS_SQL,
@@ -256,6 +261,7 @@ export function ensureOrgSchema(
   migrateThreadLogDeletionsClosedRange(exec);
   exec(CREATE_RUN_SNAPSHOTS_SQL);
   exec(CREATE_ATTACHMENTS_SQL);
+  dedupeThreadMessageQueueClientEventId(exec, all);
   exec(CREATE_THREAD_MESSAGE_QUEUE_SQL);
   exec(CREATE_COMPACTION_REQUESTS_SQL);
   ensureBrowserSchema(exec, all, orgId);
@@ -315,6 +321,7 @@ export function ensureOrgSchema(
   exec(CREATE_MODEL_CONCURRENCY_LEASES_SQL);
   ensureFleetSchema(exec, all);
   exec(CREATE_HOST_CONNECTIONS_SQL);
+  dedupeRunningHostJobs(exec, all);
   exec(CREATE_HOST_JOBS_SQL);
   migratePendingRunEventsAttributionColumns(exec, all);
   if (all) {

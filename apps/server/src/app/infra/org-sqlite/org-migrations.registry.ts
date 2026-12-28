@@ -106,31 +106,14 @@ import {
   applyNotificationsMigration,
   NOTIFICATIONS_MIGRATION_VERSION,
 } from './org-migrations.notifications.ts';
-import { applyPromptsMigration, PROMPTS_MIGRATION_VERSION } from './org-migrations.prompts.ts';
-import {
-  applyProviderRateLimitsMigration,
-  PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
-} from './org-migrations.provider-rate-limits.ts';
-import {
-  applyRuleTargetsMigration,
-  RULE_TARGETS_MIGRATION_VERSION,
-} from './org-migrations.rules.ts';
-import {
-  applyRunConcurrencyMigration,
-  RUN_CONCURRENCY_MIGRATION_VERSION,
-} from './org-migrations.run-concurrency.ts';
-import {
-  applyRunThreadLocatorsMigration,
-  RUN_THREAD_LOCATORS_MIGRATION_VERSION,
-} from './org-migrations.run-locators.ts';
-import {
-  applyRunStartedAtMigration,
-  RUN_STARTED_AT_MIGRATION_VERSION,
-} from './org-migrations.run-started-at.ts';
-import {
-  applySidebarArchiveMigration,
-  SIDEBAR_ARCHIVE_MIGRATION_VERSION,
-} from './org-migrations.sidebar-archive.ts';
+import * as pui from './org-migrations.partial-unique-indexes.ts';
+import * as prompts from './org-migrations.prompts.ts';
+import * as prl from './org-migrations.provider-rate-limits.ts';
+import * as rules from './org-migrations.rules.ts';
+import * as rc from './org-migrations.run-concurrency.ts';
+import * as rl from './org-migrations.run-locators.ts';
+import * as rsa from './org-migrations.run-started-at.ts';
+import * as sa from './org-migrations.sidebar-archive.ts';
 import {
   applyStructureMigration,
   prepareStructureMigration,
@@ -201,10 +184,7 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ESCALATIONS_MIGRATION_VERSION,
     run: applyEscalationsMigration,
   },
-  {
-    version: RULE_TARGETS_MIGRATION_VERSION,
-    run: applyRuleTargetsMigration,
-  },
+  { version: rules.RULE_TARGETS_MIGRATION_VERSION, run: rules.applyRuleTargetsMigration },
   {
     version: THREADS_MIGRATION_VERSION,
     destructive: true,
@@ -246,10 +226,7 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: THREAD_ORIGIN_MIGRATION_VERSION,
     run: applyThreadOriginMigration,
   },
-  {
-    version: RUN_THREAD_LOCATORS_MIGRATION_VERSION,
-    run: applyRunThreadLocatorsMigration,
-  },
+  { version: rl.RUN_THREAD_LOCATORS_MIGRATION_VERSION, run: rl.applyRunThreadLocatorsMigration },
   {
     version: DROP_DELTA_EVENTS_MIGRATION_VERSION,
     run: applyDropDeltaEventsMigration,
@@ -276,10 +253,7 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: ISSUE_VERDICT_MIGRATION_VERSION,
     run: applyIssueVerdictMigration,
   },
-  {
-    version: RUN_CONCURRENCY_MIGRATION_VERSION,
-    run: applyRunConcurrencyMigration,
-  },
+  { version: rc.RUN_CONCURRENCY_MIGRATION_VERSION, run: rc.applyRunConcurrencyMigration },
   {
     version: MODEL_CONCURRENCY_MIGRATION_VERSION,
     run: (sqlite, { orgId }) => {
@@ -290,17 +264,14 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: MODEL_CONCURRENCY_OWNER_MIGRATION_VERSION,
     run: applyModelConcurrencyOwnerMigration,
   },
-  {
-    version: RUN_STARTED_AT_MIGRATION_VERSION,
-    run: applyRunStartedAtMigration,
-  },
+  { version: rsa.RUN_STARTED_AT_MIGRATION_VERSION, run: rsa.applyRunStartedAtMigration },
   {
     version: ISSUE_EXECUTION_UNIQUE_MIGRATION_VERSION,
     run: applyIssueExecutionUniqueMigration,
   },
   {
-    version: PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
-    run: applyProviderRateLimitsMigration,
+    version: prl.PROVIDER_RATE_LIMITS_MIGRATION_VERSION,
+    run: prl.applyProviderRateLimitsMigration,
   },
   { version: NOTIFICATION_DELIVERY_MIGRATION_VERSION, run: applyNotificationDeliveryMigration },
   {
@@ -332,11 +303,8 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
     version: WORKFLOW_STEPS_PENDING_IDEMPOTENCY_MIGRATION_VERSION,
     run: applyWorkflowStepsPendingIdempotencyMigration,
   },
-  {
-    version: SIDEBAR_ARCHIVE_MIGRATION_VERSION,
-    run: applySidebarArchiveMigration,
-  },
-  { version: PROMPTS_MIGRATION_VERSION, run: applyPromptsMigration },
+  { version: sa.SIDEBAR_ARCHIVE_MIGRATION_VERSION, run: sa.applySidebarArchiveMigration },
+  { version: prompts.PROMPTS_MIGRATION_VERSION, run: prompts.applyPromptsMigration },
   { version: MEMORY_PROMOTED_MIGRATION_VERSION, run: applyMemoryPromotedMigration },
   { version: MEMORY_PROMOTED_BACKFILL_VERSION, run: applyMemoryPromotedBackfill },
   { version: '0097_memory_triage_rubric_reset', run: applyMemoryTriageRubricReset },
@@ -344,6 +312,10 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   { version: prefs.FEEDS_USER_PREFS_MIGRATION_VERSION, run: prefs.applyFeedsUserPrefsMigration },
   { version: tmr.THREAD_MESSAGE_RATINGS_VERSION, run: tmr.applyThreadMessageRatingsMigration },
   { version: FEEDS_ARCHIVE_MIGRATION_VERSION, run: applyFeedsArchiveMigration },
+  {
+    version: pui.PARTIAL_UNIQUE_INDEXES_MIGRATION_VERSION,
+    run: pui.applyPartialUniqueIndexesMigration,
+  },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(
   (migration) => migration.version,
