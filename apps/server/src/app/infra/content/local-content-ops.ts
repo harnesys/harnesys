@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { basename, dirname, isAbsolute } from 'node:path';
+import { basename, dirname, isAbsolute, sep } from 'node:path';
 import { MAX_DOWNLOAD_BYTES } from '@harnesys/contracts';
 import {
   ContentAlreadyExistsException,
@@ -24,27 +24,57 @@ export async function revealContent(fs: ContentFs, root: string, relPath: string
   spawn('xdg-open', [dirname(abs)], { stdio: 'ignore', detached: true }).unref();
 }
 
+export interface ImportContentOptions {
+  allowedSourceRoot?: string;
+  assertSourceAllowed?: (canonicalFromAbs: string) => Promise<void> | void;
+}
+
 export async function importContent(
   fs: ContentFs,
   root: string,
   fromAbs: string,
   toRel: string,
+  options?: ImportContentOptions,
 ): Promise<void> {
   if (!toRel || toRel === '.') {
     throw new ContentPathEscapeException('cannot import into source root');
   }
-  if (!isAbsolute(fromAbs)) {
+  if (!isAbsolute(fromAbs) || fromAbs.includes('\0')) {
     throw new ContentPathEscapeException('fromAbs must be an absolute path');
   }
   const toAbs = await resolveSafe(fs, root, toRel);
-  if ((await fs.stat(fromAbs)) === null) {
+  const fromStat = await fs.stat(fromAbs);
+  if (fromStat === null) {
     throw new ContentNotFoundException(fromAbs);
+  }
+  let fromReal: string;
+  let rootReal: string;
+  try {
+    fromReal = await fs.realpath(fromAbs);
+    rootReal = await fs.realpath(root);
+  } catch {
+    throw new ContentPathEscapeException('unable to resolve real path for import');
+  }
+  if (options?.assertSourceAllowed !== undefined) {
+    await options.assertSourceAllowed(fromReal);
+  }
+  const fromPrefix = fromReal.endsWith(sep) ? fromReal : `${fromReal}${sep}`;
+  if (toAbs === fromReal || toAbs.startsWith(fromPrefix)) {
+    throw new ContentPathEscapeException('cannot import a directory into itself');
   }
   if ((await fs.stat(toAbs)) !== null) {
     throw new ContentAlreadyExistsException(toRel);
   }
   await fs.mkdir(dirname(toAbs), { recursive: true, mode: 0o700 });
-  await copyTree(fs, fromAbs, toAbs);
+  try {
+    await copyTree(fs, fromReal, toAbs, {
+      allowedSourceRoot: options?.allowedSourceRoot ?? fromReal,
+      destRoot: rootReal,
+    });
+  } catch (err) {
+    await fs.remove(toAbs, { recursive: true }).catch(() => undefined);
+    throw err;
+  }
 }
 
 export async function downloadLocalDirectory(
