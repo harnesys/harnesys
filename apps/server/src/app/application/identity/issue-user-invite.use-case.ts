@@ -8,6 +8,7 @@ import { areKnownCapabilities } from './capability-filter.ts';
 import { hashToken } from './hash-token.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 import { mintOpaqueToken } from './mint-token.ts';
+import { assertGrantableCapabilities } from './privilege-ceiling.ts';
 
 const USER_INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -37,6 +38,7 @@ export class IssueUserInviteUseCase {
     if (!areKnownCapabilities(input.capabilities)) {
       throw new ValidationException('capabilities must be non-empty known capability strings');
     }
+    assertGrantableCapabilities(input.capabilities, input.principal);
     const now = input.now ?? new Date().toISOString();
     const code = mintOpaqueToken();
     const inviteId = randomUUID();
