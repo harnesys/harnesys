@@ -25,6 +25,7 @@ import {
 import { UpdateAccountUseCase } from '../../application/apps/accounts/update-account.use-case.ts';
 import { VerifyAccountUseCase } from '../../application/apps/accounts/verify-account.use-case.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import { appsResponse } from './apps-response.ts';
 
 @UseGuards(OrgAccessGuard)
@@ -63,6 +64,7 @@ export class AccountsController {
     return appsResponse(() => this.getAccount.execute({ orgId, accountId }));
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Patch(':accountId')
   update(
     @Param('orgId') orgId: string,
@@ -72,12 +74,14 @@ export class AccountsController {
     return appsResponse(() => this.updateAccount.execute({ orgId, accountId, ...body }));
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete(':accountId')
   @HttpCode(204)
   remove(@Param('orgId') orgId: string, @Param('accountId') accountId: string) {
     return appsResponse(() => this.deleteAccount.execute({ orgId, accountId }));
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post(':accountId/verify')
   @HttpCode(200)
   verify(@Param('orgId') orgId: string, @Param('accountId') accountId: string) {

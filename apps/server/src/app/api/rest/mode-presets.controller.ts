@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   CreateModePresetBody,
   ListModePresetsResponse,
@@ -10,7 +20,11 @@ import { CreateModePresetUseCase } from '../../application/mode-presets/create-m
 import { DeleteModePresetUseCase } from '../../application/mode-presets/delete-mode-preset.use-case.ts';
 import { ListModePresetsUseCase } from '../../application/mode-presets/list-mode-presets.use-case.ts';
 import { UpdateModePresetUseCase } from '../../application/mode-presets/update-mode-preset.use-case.ts';
+import { DeskReadGuard } from '../guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { AgentManageGuard } from '../guards/org-capability.guard.ts';
 
+@UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/mode-presets')
 export class ModePresetsController {
   constructor(
@@ -25,6 +39,7 @@ export class ModePresetsController {
     return this.listPresets.execute({ orgId });
   }
 
+  @UseGuards(AgentManageGuard)
   @Post()
   @HttpCode(201)
   create(
@@ -34,6 +49,7 @@ export class ModePresetsController {
     return this.createPreset.execute({ orgId, body });
   }
 
+  @UseGuards(AgentManageGuard)
   @Patch(':id')
   update(
     @Param('orgId') orgId: string,
@@ -43,6 +59,7 @@ export class ModePresetsController {
     return this.updatePreset.execute({ orgId, id, body });
   }
 
+  @UseGuards(AgentManageGuard)
   @Delete(':id')
   @HttpCode(204)
   remove(@Param('orgId') orgId: string, @Param('id') id: string): Promise<void> {
