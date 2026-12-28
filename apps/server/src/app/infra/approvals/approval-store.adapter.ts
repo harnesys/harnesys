@@ -25,6 +25,9 @@ import {
   approvalStatusOf,
   contextForDecision,
   findApprovalRow,
+  findLatestApprovalForInterrupt,
+  findPendingApprovalForInterrupt,
+  listResumableApprovalRows,
   rowToRecord,
 } from './approval-row.ts';
 import { setApprovalArchived } from './approval-store.archive.ts';
@@ -199,15 +202,28 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     interruptId: string,
   ): Promise<ApprovalRecord | null> {
     const session = await this.provider.openOrg(orgId);
-    const row = await this.readExecutor(orgId, session)
-      .selectFrom('approvals')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('run_id', '=', runId)
-      .where('interrupt_id', '=', interruptId)
-      .where('status', '=', 'pending')
-      .executeTakeFirst();
-    return row === undefined ? null : rowToRecord(row);
+    const row = await findPendingApprovalForInterrupt(
+      this.readExecutor(orgId, session),
+      orgId,
+      runId,
+      interruptId,
+    );
+    return row === null ? null : rowToRecord(row);
+  }
+
+  override async findLatestByRunInterrupt(
+    orgId: string,
+    runId: string,
+    interruptId: string,
+  ): Promise<ApprovalRecord | null> {
+    const session = await this.provider.openOrg(orgId);
+    const row = await findLatestApprovalForInterrupt(
+      this.readExecutor(orgId, session),
+      orgId,
+      runId,
+      interruptId,
+    );
+    return row === null ? null : rowToRecord(row);
   }
 
   async markRunCancelled(orgId: string, runId: string): Promise<ApprovalRecord[]> {
@@ -261,27 +277,13 @@ export class ApprovalStoreAdapter extends ApprovalStorePort {
     after?: ApprovalResumeCursor,
   ): Promise<ApprovalRecord[]> {
     const session = await this.provider.openOrg(orgId);
-    let query = this.readExecutor(orgId, session)
-      .selectFrom('approvals')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('resume_state', '=', 'decided')
-      .where('status', 'in', ['approved', 'denied'])
-      .where('kind', 'in', [...RUN_SCOPED_APPROVAL_KINDS])
-      .where('decided_at', '<=', olderThan);
-    if (after !== undefined) {
-      query = query.where((eb) =>
-        eb.or([
-          eb('decided_at', '>', after.decidedAt),
-          eb.and([eb('decided_at', '=', after.decidedAt), eb('id', '>', after.id)]),
-        ]),
-      );
-    }
-    const rows = await query
-      .orderBy('decided_at', 'asc')
-      .orderBy('id', 'asc')
-      .limit(limit)
-      .execute();
+    const rows = await listResumableApprovalRows(
+      this.readExecutor(orgId, session),
+      orgId,
+      olderThan,
+      limit,
+      after,
+    );
     return rows.map(rowToRecord);
   }
 

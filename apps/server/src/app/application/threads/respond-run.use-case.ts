@@ -1,23 +1,22 @@
 import { Injectable } from '@harnesys/brix';
-import {
-  type ApprovalDecisionScope,
-  type ApprovalRule,
-  ApprovalRuleSchema,
-  type RejectRunBody,
-  type RespondRunBody,
-  type RespondRunResponse,
+import type {
+  ApprovalOption,
+  RejectRunBody,
+  RespondRunBody,
+  RespondRunResponse,
 } from '@harnesys/contracts';
 import type { RunRecord } from 'harnesys';
-import type { ActorRecord } from '../../domain/actor/actor.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type {
   ActingActor,
   ApprovalRecord,
+  ApprovalResumePlan,
   ApprovalSurface,
 } from '../../domain/approval/approval.ts';
 import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
 import { ApprovalEventsPort } from '../../domain/approval/approval-events.port.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
+import { APPROVAL_PARK_SOURCE_SET } from '../../domain/approval/park-observer.ts';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import { EventClaimPort } from '../../domain/fleet/event-claim.port.ts';
 import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
@@ -26,6 +25,7 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
+import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import {
@@ -37,15 +37,13 @@ import {
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import {
-  persistFileDecision,
-  persistShellDecision,
-  scopePersistsRule,
-} from '../approvals/persist-decision.ts';
-import { recordOperationRules } from '../approvals/record-operation-rules.ts';
-import {
-  closeApprovalFromReject,
-  closeApprovalFromRespond,
-  isRecord,
+  type ApprovalDecision,
+  assertResumableApprovalRow,
+  mapRespondRunError,
+  persistRespondApprovedRule,
+  requireRunAgent,
+  resolveDecisionFromPayload,
+  resumePlanForRespond,
 } from './respond-run-approval.ts';
 import { assertRunResumable } from './run-resume-guard.ts';
 import { ThreadAccessService } from './thread-access.service.ts';
@@ -87,14 +85,29 @@ export class RespondRunUseCase {
     private readonly machineConfig: MachineConfigPort,
     private readonly sourceLocation: SourceLocationPort,
     private readonly access: ThreadAccessService,
+    private readonly transactions: OrgTransactionPort,
   ) {}
 
   async execute(request: RespondRunRequest): Promise<RespondRunResponse> {
     const asserted = await this.assertRun(request);
     const agentId = requireRunAgent(asserted.rec);
     const decision = await this.authorizeApproval(request);
-    assertResumableApproval(decision);
-    await this.persistApprovedRule(agentId, request, decision?.row ?? null);
+    let decidedApproval: ApprovalRecord | null = null;
+    if (decision !== null) {
+      const resolved = resolveDecisionFromPayload(request.body.payload, decision.row.kind);
+      if (resolved === null) {
+        throw new ThreadValidationException('approval decision payload is invalid');
+      }
+      decidedApproval = await this.commitApprovalDecision({
+        request,
+        agentId,
+        decision,
+        resolved,
+        resume: resumePlanForRespond(resolved, request.body.payload),
+        persistRules: true,
+      });
+      this.approvalEvents.emit(request.orgId, { type: 'decided', approval: decidedApproval });
+    }
     if (
       await this.routeRemote(request.orgId, request.runId, asserted.rec, {
         askId: request.body.askId,
@@ -103,13 +116,6 @@ export class RespondRunUseCase {
         clientEventId: request.body.clientEventId,
       })
     ) {
-      await closeApprovalFromRespond(
-        { store: this.approvalStore, events: this.approvalEvents },
-        request.orgId,
-        decision,
-        request.body.payload,
-        request.surface,
-      );
       return { ok: true };
     }
     const session = await this.executor.sessionFor(request.orgId, request.threadId, agentId);
@@ -118,15 +124,11 @@ export class RespondRunUseCase {
         clientEventId: request.body.clientEventId,
       });
     } catch (error) {
-      throw mapRunError(request.runId, error);
+      throw mapRespondRunError(request.runId, error);
     }
-    await closeApprovalFromRespond(
-      { store: this.approvalStore, events: this.approvalEvents },
-      request.orgId,
-      decision,
-      request.body.payload,
-      request.surface,
-    );
+    if (decidedApproval !== null) {
+      await this.approvalStore.markResumeApplied(request.orgId, decidedApproval.id);
+    }
     return { ok: true };
   }
 
@@ -134,7 +136,19 @@ export class RespondRunUseCase {
     const asserted = await this.assertRun(request);
     const agentId = requireRunAgent(asserted.rec);
     const decision = await this.authorizeApproval(request);
-    assertResumableApproval(decision);
+    let decidedApproval: ApprovalRecord | null = null;
+    if (decision !== null) {
+      decidedApproval = await this.commitApprovalDecision({
+        request,
+        agentId,
+        decision,
+        resolved: 'deny',
+        resume: { decision: 'deny' },
+        persistRules: false,
+        ...(request.body.note === undefined ? {} : { note: request.body.note }),
+      });
+      this.approvalEvents.emit(request.orgId, { type: 'decided', approval: decidedApproval });
+    }
     if (
       await this.routeRemote(request.orgId, request.runId, asserted.rec, {
         askId: request.body.askId,
@@ -143,12 +157,6 @@ export class RespondRunUseCase {
         clientEventId: request.body.clientEventId,
       })
     ) {
-      await closeApprovalFromReject(
-        { store: this.approvalStore, events: this.approvalEvents },
-        request.orgId,
-        decision,
-        request.surface,
-      );
       return { ok: true };
     }
     const session = await this.executor.sessionFor(request.orgId, request.threadId, agentId);
@@ -158,30 +166,130 @@ export class RespondRunUseCase {
         clientEventId: request.body.clientEventId,
       });
     } catch (error) {
-      throw mapRunError(request.runId, error);
+      throw mapRespondRunError(request.runId, error);
     }
-    await closeApprovalFromReject(
-      { store: this.approvalStore, events: this.approvalEvents },
-      request.orgId,
-      decision,
-      request.surface,
-    );
+    if (decidedApproval !== null) {
+      await this.approvalStore.markResumeApplied(request.orgId, decidedApproval.id);
+    }
     return { ok: true };
+  }
+
+  private async inspectInterruptSource(
+    orgId: string,
+    runId: string,
+    askId: string,
+  ): Promise<string | null> {
+    const store = await this.executor.events(orgId);
+    const events = await store.listByRun(runId);
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const event = events[i];
+      if (event !== undefined && event.type === 'ask' && event.askId === askId) {
+        return event.source;
+      }
+    }
+    return null;
   }
 
   private async authorizeApproval(
     request: RespondRunRequest | RejectRunRequest,
-  ): Promise<{ row: ApprovalRecord; actor: ActorRecord } | null> {
+  ): Promise<ApprovalDecision | null> {
+    const interruptSource = await this.inspectInterruptSource(
+      request.orgId,
+      request.runId,
+      request.body.askId,
+    );
+    if (interruptSource === 'agent_change') {
+      throw new ThreadValidationException(
+        'this run is parked for a capability change decision; decide it from the approval card',
+      );
+    }
     const row = await this.approvalStore.getByRunInterrupt(
       request.orgId,
       request.runId,
       request.body.askId,
     );
     if (row === null) {
+      const existing =
+        (await this.approvalStore.findLatestByRunInterrupt?.(
+          request.orgId,
+          request.runId,
+          request.body.askId,
+        )) ?? null;
+      if (existing !== null) {
+        assertResumableApprovalRow(existing);
+        throw new RunConflictException(
+          `approval for interrupt ${request.body.askId} is already ${existing.status}`,
+          { runId: request.runId, pendingAskId: request.body.askId },
+        );
+      }
+      if (interruptSource !== null && APPROVAL_PARK_SOURCE_SET.has(interruptSource)) {
+        throw new RunConflictException(
+          `approval for interrupt ${request.body.askId} is not pending yet`,
+          { runId: request.runId, pendingAskId: request.body.askId },
+        );
+      }
       return null;
     }
+    assertResumableApprovalRow(row);
     const actor = await this.authority.requireDecisionActor(request.orgId, request.acting, row);
     return { row, actor };
+  }
+
+  private async commitApprovalDecision(input: {
+    request: RespondRunRequest | RejectRunRequest;
+    agentId: string;
+    decision: ApprovalDecision;
+    resolved: ApprovalOption;
+    resume: ApprovalResumePlan;
+    persistRules: boolean;
+    note?: string;
+  }): Promise<ApprovalRecord> {
+    const { request, agentId, decision, resolved, resume, persistRules, note } = input;
+    const outcome = await this.transactions.runInTransaction(
+      request.orgId,
+      async () => {
+        const result = await this.approvalStore.decide(request.orgId, {
+          approvalId: decision.row.id,
+          decision: resolved,
+          surface: request.surface,
+          decidedByActorId: decision.actor.id,
+          resume,
+          ...(note === undefined ? {} : { note }),
+        });
+        if (!result.winner) {
+          return { winner: false as const, status: result.status };
+        }
+        const decided =
+          (await this.approvalStore.get(request.orgId, decision.row.id)) ?? decision.row;
+        if (persistRules) {
+          await persistRespondApprovedRule(
+            {
+              orgId: request.orgId,
+              agents: this.agents,
+              modes: this.modes,
+              fileRules: this.fileRules,
+              rules: this.rules,
+              machineConfig: this.machineConfig,
+              sourceLocation: this.sourceLocation,
+            },
+            {
+              runAgentId: agentId,
+              payload: (request as RespondRunRequest).body.payload,
+              row: decided,
+            },
+          );
+        }
+        return { winner: true as const, approval: decided };
+      },
+      'respond run approval decision',
+    );
+    if (!outcome.winner) {
+      throw new RunConflictException(
+        `approval for interrupt ${request.body.askId} is already ${outcome.status}`,
+        { runId: request.runId, pendingAskId: request.body.askId },
+      );
+    }
+    return outcome.approval;
   }
 
   private async assertRun(
@@ -201,57 +309,6 @@ export class RespondRunUseCase {
     }
     assertRunResumable(rec, request.runId);
     return { thread, rec };
-  }
-
-  private async persistApprovedRule(
-    runAgentId: string,
-    request: RespondRunRequest,
-    row: ApprovalRecord | null,
-  ): Promise<void> {
-    const payload = request.body.payload;
-    if (!isRecord(payload)) {
-      return;
-    }
-    const blockPath = payload.approved === false && payload.blockPath === true;
-    if (payload.approved !== true && !blockPath) {
-      return;
-    }
-    const parsed = ApprovalRuleSchema.safeParse(payload.rule);
-    const rule: ApprovalRule | undefined = parsed.success ? parsed.data : undefined;
-    const scope = decisionScopeOf(payload.scope);
-    if (!scopePersistsRule(scope, rule)) {
-      return;
-    }
-    const orgId = request.orgId;
-    const deps = {
-      orgId,
-      agents: this.agents,
-      modes: this.modes,
-      fileRules: this.fileRules,
-      rules: this.rules,
-      machineConfig: this.machineConfig,
-      sourceLocation: this.sourceLocation,
-    };
-    const file = row?.kind === 'file_access' ? row.context.file : undefined;
-    if (file) {
-      await persistFileDecision(deps, { agentId: runAgentId, file, blockPath, rule, scope });
-      return;
-    }
-    if (payload.approved !== true) {
-      return;
-    }
-    const ops = row?.context.ops;
-    if (!rule && ops !== undefined && ops.length > 0) {
-      await recordOperationRules(this.rules, orgId, {
-        agentId: runAgentId,
-        ops,
-        decidedBy: 'web',
-      });
-      return;
-    }
-    if (rule && rule.kind !== 'file-path') {
-      await persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
-    }
   }
 
   private async routeRemote(
@@ -285,43 +342,4 @@ export class RespondRunUseCase {
     await this.hub.routeCommand(orgId, claim.nodeId, command);
     return true;
   }
-}
-
-function requireRunAgent(rec: RunRecord): string {
-  if (!rec.agentId) {
-    throw new RunConflictException('run has no agent', { runId: rec.runId });
-  }
-  return rec.agentId;
-}
-
-function assertResumableApproval(
-  decision: { row: ApprovalRecord; actor: ActorRecord } | null,
-): void {
-  if (decision?.row.kind === 'agent_change') {
-    throw new ThreadValidationException(
-      'this run is parked for a capability change decision; decide it from the approval card',
-    );
-  }
-}
-
-const DECISION_SCOPES: ReadonlySet<string> = new Set(['once', 'run', 'always']);
-
-function decisionScopeOf(value: unknown): ApprovalDecisionScope | undefined {
-  return typeof value === 'string' && DECISION_SCOPES.has(value)
-    ? (value as ApprovalDecisionScope)
-    : undefined;
-}
-
-function mapRunError(runId: string, error: unknown): Error {
-  const code = (error as { code?: string } | null)?.code;
-  if (code === 'unknown_run' || code === 'unknown_interrupt') {
-    return new RunNotFoundException(runId);
-  }
-  if (code === 'already_resumed' || code === 'run_terminal' || code === 'lease_stale') {
-    return new RunConflictException((error as Error).message, { runId });
-  }
-  if (code === 'resume_validation_failed') {
-    return new ThreadValidationException((error as Error).message);
-  }
-  return error instanceof Error ? error : new RunConflictException('resume failed', { runId });
 }

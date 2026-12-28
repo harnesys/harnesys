@@ -28,15 +28,12 @@ import {
 
 export class StubFileRules extends FileAccessRulePort {
   readonly inserted: FileRuleInsert[] = [];
-
   async list(): Promise<FileRuleRecord[]> {
     return [];
   }
-
   async listForAgent(): Promise<FileRuleRecord[]> {
     return [];
   }
-
   async insert(rule: FileRuleInsert): Promise<FileRuleRecord> {
     this.inserted.push(rule);
     return {
@@ -46,7 +43,6 @@ export class StubFileRules extends FileAccessRulePort {
       updatedAt: new Date(0).toISOString(),
     };
   }
-
   async remove(): Promise<void> {}
 }
 
@@ -54,7 +50,6 @@ export class StubMachineConfig extends MachineConfigPort {
   get(): HostConfig {
     return { id: 'host-1', name: 'Host', listen: '', token: '' };
   }
-
   set(): void {}
 }
 
@@ -66,11 +61,9 @@ export class StubSourceLocation extends SourceLocationPort {
 
 export class MemoryApprovalEvents extends ApprovalEventsPort {
   readonly emitted: ApprovalEvent[] = [];
-
   subscribe(): () => void {
     return () => {};
   }
-
   emit(_orgId: string, event: ApprovalEvent): void {
     this.emitted.push(event);
   }
@@ -144,6 +137,18 @@ export class MemoryApprovalStore extends ApprovalStorePort {
     return null;
   }
 
+  override async findLatestByRunInterrupt(
+    _orgId: string,
+    runId: string,
+    interruptId: string,
+  ): Promise<ApprovalRecord | null> {
+    return (
+      [...this.rows.values()]
+        .filter((row) => row.runId === runId && row.interruptId === interruptId)
+        .at(-1) ?? null
+    );
+  }
+
   async markRunCancelled(_orgId: string, runId: string): Promise<ApprovalRecord[]> {
     const closed: ApprovalRecord[] = [];
     for (const row of this.rows.values()) {
@@ -213,31 +218,24 @@ export class StubEventClaims extends EventClaimPort {
   async grant(): Promise<never> {
     throw new Error('not used');
   }
-
   async findByRun(): Promise<null> {
     return null;
   }
-
   async findActiveByNode(): Promise<[]> {
     return [];
   }
-
   async countActiveByNode(): Promise<0> {
     return 0;
   }
-
   async renew(): Promise<false> {
     return false;
   }
-
   async markDone(): Promise<false> {
     return false;
   }
-
   async findExpired(): Promise<[]> {
     return [];
   }
-
   async releaseExpired(): Promise<0> {
     return 0;
   }

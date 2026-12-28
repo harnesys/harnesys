@@ -124,7 +124,7 @@ async function runRuleRedispatch(
     ruleId: redispatch.ruleId,
     issueRuleProfileId: null,
     profileId: effective.profileId,
-    explicit: true,
+    capGraceRuns: 1,
     ...(deps.journal !== undefined ? { journal: deps.journal } : {}),
     scripts: deps.scripts,
     workflows: deps.workflows,
@@ -141,11 +141,20 @@ async function runRuleRedispatch(
     logger: deps.log,
   });
   if (result.kind === 'cap-blocked') {
+    const latest = (await deps.issues.findById(orgId, issue.id)) ?? issue;
+    if (
+      issue.blockedReason !== result.notification &&
+      latest.blockedReason === result.notification
+    ) {
+      return latest;
+    }
     return await persistSuppressedRedispatch(deps.issues, {
       orgId,
-      issue,
+      issue: latest,
       agentId,
       ruleId: redispatch.ruleId,
+      error: result.notification,
+      reasonCode: 'cap-reached',
     });
   }
   await applyDispatchResult(

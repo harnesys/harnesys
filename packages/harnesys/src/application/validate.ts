@@ -8,12 +8,32 @@ import { isValidRouteKey } from './graph-route.ts';
 
 function hasCycle(nodes: Record<string, Node>, edges: Edge[]): boolean {
   const adj = new Map<string, string[]>();
-  for (const e of edges) {
-    const arr = adj.get(e.from);
+  const addEdge = (from: string, to: string): void => {
+    const arr = adj.get(from);
     if (arr) {
-      arr.push(e.to);
+      arr.push(to);
     } else {
-      adj.set(e.from, [e.to]);
+      adj.set(from, [to]);
+    }
+  };
+  for (const e of edges) {
+    addEdge(e.from, e.to);
+  }
+  for (const [id, n] of Object.entries(nodes)) {
+    if (n.type !== 'control:goto' || typeof n.target !== 'string' || n.target.trim().length === 0) {
+      continue;
+    }
+    let ast: Ast;
+    try {
+      ast = parseExpr(n.target);
+    } catch {
+      continue;
+    }
+    if (ast.type === 'literal' && typeof ast.value === 'string') {
+      addEdge(id, ast.value);
+    } else {
+      // Dynamic goto targets can jump backward at runtime and must carry a budget.
+      return true;
     }
   }
   const visiting = new Set<string>();

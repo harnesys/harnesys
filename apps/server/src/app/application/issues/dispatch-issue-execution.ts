@@ -39,6 +39,7 @@ export interface DispatchIssueExecutionInput {
   issueRuleProfileId?: string | null;
   profileId?: string | null;
   explicit?: boolean;
+  capGraceRuns?: number;
   journal?: IssueExecutionJournalPort;
   onReserved?: () => void | Promise<void>;
   executions: IssueExecutionPort;

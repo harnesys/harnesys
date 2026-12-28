@@ -235,6 +235,9 @@ describe('ApprovalStoreAdapter decisionSeq fencing', () => {
     });
     const found = await store.getByRunInterrupt(orgId, runId, 'perm/1/0');
     expect(found).toBeNull();
+    const latest = await store.findLatestByRunInterrupt(orgId, runId, 'perm/1/0');
+    expect(latest?.id).toBe(id);
+    expect(latest?.status).toBe('denied');
   });
 
   test('markRunCancelled closes only pending rows of the run', async () => {

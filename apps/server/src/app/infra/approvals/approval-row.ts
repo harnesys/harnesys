@@ -5,9 +5,11 @@ import type {
   ApprovalContext,
   ApprovalDecideInput,
   ApprovalRecord,
+  ApprovalResumeCursor,
   ApprovalResumeState,
   ApprovalStatus,
 } from '../../domain/approval/approval.ts';
+import { RUN_SCOPED_APPROVAL_KINDS } from '../../domain/approval/approval.ts';
 import type { ApprovalsTable, OrgDB } from '../persistence/schema/org-db.ts';
 
 export type ApprovalRow = Selectable<ApprovalsTable>;
@@ -26,6 +28,67 @@ export async function findApprovalRow(
     .where('id', '=', approvalId)
     .executeTakeFirst();
   return row ?? null;
+}
+
+export async function findPendingApprovalForInterrupt(
+  executor: OrgExecutor,
+  orgId: string,
+  runId: string,
+  interruptId: string,
+): Promise<ApprovalRow | null> {
+  const row = await executor
+    .selectFrom('approvals')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .where('interrupt_id', '=', interruptId)
+    .where('status', '=', 'pending')
+    .executeTakeFirst();
+  return row ?? null;
+}
+
+export async function findLatestApprovalForInterrupt(
+  executor: OrgExecutor,
+  orgId: string,
+  runId: string,
+  interruptId: string,
+): Promise<ApprovalRow | null> {
+  const row = await executor
+    .selectFrom('approvals')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('run_id', '=', runId)
+    .where('interrupt_id', '=', interruptId)
+    .orderBy('created_at', 'desc')
+    .orderBy('id', 'desc')
+    .executeTakeFirst();
+  return row ?? null;
+}
+
+export async function listResumableApprovalRows(
+  executor: OrgExecutor,
+  orgId: string,
+  olderThan: string,
+  limit: number,
+  after?: ApprovalResumeCursor,
+): Promise<ApprovalRow[]> {
+  let query = executor
+    .selectFrom('approvals')
+    .selectAll()
+    .where('org_id', '=', orgId)
+    .where('resume_state', '=', 'decided')
+    .where('status', 'in', ['approved', 'denied'])
+    .where('kind', 'in', [...RUN_SCOPED_APPROVAL_KINDS])
+    .where('decided_at', '<=', olderThan);
+  if (after !== undefined) {
+    query = query.where((eb) =>
+      eb.or([
+        eb('decided_at', '>', after.decidedAt),
+        eb.and([eb('decided_at', '=', after.decidedAt), eb('id', '>', after.id)]),
+      ]),
+    );
+  }
+  return query.orderBy('decided_at', 'asc').orderBy('id', 'asc').limit(limit).execute();
 }
 
 export async function approvalStatusOf(
