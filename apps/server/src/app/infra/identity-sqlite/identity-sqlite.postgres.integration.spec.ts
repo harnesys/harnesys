@@ -32,6 +32,7 @@ describePostgres('identity store on Postgres', () => {
     expect(ledger.rows.map((row) => row.version)).toEqual([
       '0001_identity',
       '0002_identity_singleton',
+      '0003_identity_host_admin',
     ]);
 
     const tables = await sql<{ table_name: string }>`
@@ -87,7 +88,7 @@ describePostgres('identity store on Postgres', () => {
       const applied = await sql<{ version: string }>`
         SELECT version FROM identity_schema_migrations
       `.execute(session.kysely);
-      expect(applied.rows).toHaveLength(2);
+      expect(applied.rows).toHaveLength(3);
     } finally {
       await second.onModuleDestroy();
     }

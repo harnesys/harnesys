@@ -1,28 +1,9 @@
-import {
-  CanActivate,
-  ForbiddenException,
-  type GuardContext,
-  Injectable,
-  UnauthorizedException,
-} from '@harnesys/brix';
-import type { Principal } from '../../domain/identity/principal.ts';
-import { PRINCIPAL_CONTEXT_KEY } from './session.guard.ts';
+import { Injectable } from '@harnesys/brix';
+import { HostAdminGuard } from './host-admin.guard.ts';
 
 /**
- * Host-wide addon administration (package install, host policy). There is no
- * dedicated HostAdminGuard in the codebase yet; `host.promote` is the closest
- * existing host-level capability and is held by owner role presets.
+ * Host-wide addon administration (package install, host policy).
+ * Enforces host-admin status backed by user.isHostAdmin rather than org roles.
  */
 @Injectable()
-export class AddonHostAdminGuard extends CanActivate {
-  canActivate(ctx: GuardContext): boolean {
-    const principal = ctx.get<Principal>(PRINCIPAL_CONTEXT_KEY);
-    if (principal?.kind !== 'user') {
-      throw new UnauthorizedException('No session principal resolved');
-    }
-    if (!principal.capabilities.includes('host.promote')) {
-      throw new ForbiddenException('Host admin role required');
-    }
-    return true;
-  }
-}
+export class AddonHostAdminGuard extends HostAdminGuard {}

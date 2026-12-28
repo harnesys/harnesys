@@ -3,6 +3,7 @@ export interface UserPrincipal {
   userId: string;
   capabilities: string[];
   orgId: string;
+  isHostAdmin: boolean;
 }
 
 export interface NodePrincipal {

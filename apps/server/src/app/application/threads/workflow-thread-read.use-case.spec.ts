@@ -20,6 +20,7 @@ const READER: Principal = {
   userId: 'user-1',
   orgId: ORG,
   capabilities: ['desk.read'],
+  isHostAdmin: false,
 };
 const NO_READ: Principal = { ...READER, capabilities: [] };
 

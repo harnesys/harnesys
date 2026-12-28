@@ -18,6 +18,7 @@ const PRINCIPAL: UserPrincipal = {
   userId: USER_ID,
   orgId: ORG_ID,
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 
 function createHarness() {
@@ -39,6 +40,7 @@ function createHarness() {
     passwordHash: 'hash',
     createdAt: '2026-12-03T00:00:00.000Z',
     updatedAt: '2026-12-03T00:00:00.000Z',
+    isHostAdmin: false,
   });
   const adapter = new WorkflowActorAdapter(actors.directory, actors.actors);
   return { actors, adapter };

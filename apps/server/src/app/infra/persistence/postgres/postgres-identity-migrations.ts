@@ -109,9 +109,23 @@ const IDENTITY_SINGLETON_MIGRATION: PostgresMigration = {
   ],
 };
 
+const IDENTITY_HOST_ADMIN_MIGRATION: PostgresMigration = {
+  version: '0003_identity_host_admin',
+  statements: [
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS is_host_admin integer NOT NULL DEFAULT 0',
+    `UPDATE users
+SET is_host_admin = 1
+WHERE id = (
+  SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1
+)
+  AND NOT EXISTS (SELECT 1 FROM users WHERE is_host_admin = 1)`,
+  ],
+};
+
 const IDENTITY_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   IDENTITY_SCHEMA_MIGRATION,
   IDENTITY_SINGLETON_MIGRATION,
+  IDENTITY_HOST_ADMIN_MIGRATION,
 ];
 
 export async function migrateIdentitySchema(database: Kysely<IdentityDB>): Promise<void> {

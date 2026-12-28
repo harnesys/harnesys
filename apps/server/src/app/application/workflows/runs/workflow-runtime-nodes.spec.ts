@@ -55,14 +55,19 @@ describe('workflow runtime nodes', () => {
       orgId: h.orgId,
       taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved', note: 'lgtm' } },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     expect(answered.task.status).toBe('answered');
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
     expect((await h.run(run.id)).outputs).toEqual({ decision: 'approved' });
-    const events = (await h.runEvents(run.id)).map((event) => event.type);
-    expect(events).toContain('human.requested');
-    expect(events).toContain('human.responded');
+    const types = (await h.runEvents(run.id)).map((e) => e.type);
+    expect(types).toEqual(expect.arrayContaining(['human.requested', 'human.responded']));
   });
 
   test('human task renders title, prompt and options templates once at creation', async () => {
@@ -326,10 +331,7 @@ describe('workflow runtime nodes', () => {
     ).toHaveLength(0);
 
     const accepted = createRuntimeHarness();
-    const alibaba = accepted.providers.add(accepted.orgId, {
-      name: 'Alibaba',
-      driver: 'alibaba',
-    });
+    const alibaba = accepted.providers.add(accepted.orgId, { name: 'Alibaba', driver: 'alibaba' });
     accepted.models.add(accepted.orgId, {
       providerId: alibaba.id,
       name: 'qwen-vl',

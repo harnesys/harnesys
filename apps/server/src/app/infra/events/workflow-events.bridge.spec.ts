@@ -104,7 +104,13 @@ describe('workflow events bridge and watch publisher', () => {
       orgId: h.orgId,
       taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved' } },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
     const definition = {

@@ -6,6 +6,7 @@ CREATE TABLE IF NOT EXISTS users (
   avatar TEXT,
   color TEXT,
   password_hash TEXT NOT NULL,
+  is_host_admin INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -123,6 +124,24 @@ export function migrateUserProfileColumns(
   }
 }
 
+export function migrateUserHostAdminColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => Array<{ name: string }>,
+): void {
+  const present = new Set(all('PRAGMA table_info(users)').map((column) => column.name));
+  if (!present.has('is_host_admin')) {
+    exec('ALTER TABLE users ADD COLUMN is_host_admin INTEGER NOT NULL DEFAULT 0');
+    exec(`
+      UPDATE users
+      SET is_host_admin = 1
+      WHERE id = (
+        SELECT id FROM users ORDER BY created_at ASC, id ASC LIMIT 1
+      )
+        AND NOT EXISTS (SELECT 1 FROM users WHERE is_host_admin = 1)
+    `);
+  }
+}
+
 export function migrateUserInviteColumns(
   exec: (sql: string) => void,
   all: (sql: string) => Array<{ name: string }>,
@@ -175,6 +194,7 @@ export function ensureIdentitySchema(
   exec(CREATE_IDENTITY_LINKS_SQL);
   if (all) {
     migrateUserProfileColumns(exec, all);
+    migrateUserHostAdminColumn(exec, all);
     migrateUserInviteColumns(exec, all);
     migrateIdentityLinkProfileColumns(exec, all);
   }

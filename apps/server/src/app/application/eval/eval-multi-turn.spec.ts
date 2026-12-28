@@ -124,6 +124,7 @@ describe('multi-turn case adaptation', () => {
       userId: 'user-1',
       capabilities: ['desk.write'],
       orgId: ORG_ID,
+      isHostAdmin: false,
     };
     const request = runStartRequestOf(
       { bench, participants: [participant], runs: [run], lastEventSeq: 0 },

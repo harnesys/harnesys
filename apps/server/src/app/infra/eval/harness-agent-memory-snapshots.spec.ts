@@ -136,6 +136,7 @@ function request() {
       userId: 'user-1',
       capabilities: ['desk.write'],
       orgId: ORG_ID,
+      isHostAdmin: false,
     },
     target: { kind: 'agent' as const, agentId: 'agent-1' },
     label: 'Agent',

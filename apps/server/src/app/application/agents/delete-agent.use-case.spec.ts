@@ -22,6 +22,7 @@ function viewer(): UserPrincipal {
     userId: 'viewer-1',
     orgId: ORG,
     capabilities: [...ROLE_PRESETS.viewer],
+    isHostAdmin: false,
   };
 }
 

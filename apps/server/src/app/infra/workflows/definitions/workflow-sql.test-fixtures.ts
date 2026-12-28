@@ -77,6 +77,7 @@ export function testPrincipal(orgId: string): UserPrincipal {
     userId: 'user-1',
     orgId,
     capabilities: ['desk.read', 'desk.write'],
+    isHostAdmin: false,
   };
 }
 

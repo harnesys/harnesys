@@ -52,7 +52,7 @@ class MemoryMemberships extends MembershipRepository {
 }
 
 function principal(capabilities: string[]): Principal {
-  return { kind: 'user', userId: 'admin-session', orgId: ORG, capabilities };
+  return { kind: 'user', userId: 'admin-session', orgId: ORG, capabilities, isHostAdmin: false };
 }
 
 function updateCase(rows: MembershipRecord[], audit: IdentityAuditRow[] = []) {

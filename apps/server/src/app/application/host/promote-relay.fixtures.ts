@@ -1,4 +1,4 @@
-import type { MachineOrgEntry } from '@harnesys/contracts';
+import type { MachineOrgEntry, OrgNodeIdentity } from '@harnesys/contracts';
 import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.ts';
 import type { NodeRecord } from '../../domain/fleet/node-repository.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
@@ -174,23 +174,25 @@ export class FakeNodes extends NodeRepository {
 
 export class FakeIdentities extends NodeIdentityStore {
   readonly removed: string[] = [];
-
-  read(): null {
-    return null;
+  readonly records = new Map<string, OrgNodeIdentity>();
+  read(orgId: string): OrgNodeIdentity | null {
+    return this.records.get(orgId) ?? null;
   }
-  write(): void {}
+  write(identity: OrgNodeIdentity): void {
+    this.records.set(identity.orgId, identity);
+  }
   async remove(orgId: string): Promise<void> {
     this.removed.push(orgId);
+    this.records.delete(orgId);
   }
-  list(): never[] {
-    return [];
+  list(): OrgNodeIdentity[] {
+    return [...this.records.values()];
   }
 }
 
 export class FakeStore extends OrgMachineStore {
   entry: MachineOrgEntry | undefined;
   readonly upserted: MachineOrgEntry[] = [];
-
   list(): MachineOrgEntry[] {
     return this.entry ? [this.entry] : [];
   }
@@ -220,7 +222,6 @@ export class FakeMachineConfig extends MachineConfigPort {
 
 export class FakeDataPack extends OrgDataPackPort {
   readonly unpacked: string[] = [];
-
   async pack(
     _input: { orgId: string; includeSourceIds: ReadonlySet<string> },
     _outPath: string,
@@ -251,7 +252,6 @@ export class FakeSources extends SourceRegistryPort {
   async findDefaultSource(): Promise<null> {
     return null;
   }
-
   async setDefaultSource(): Promise<void> {}
   async insert(): Promise<void> {}
   async updateVisibility(): Promise<void> {}
@@ -315,7 +315,7 @@ export class FakeTransactions extends OrgTransactionPort {
   afterCommit(): void {}
 }
 
-export function userRecord(id: string, updatedAt: string): UserRecord {
+export function userRecord(id: string, updatedAt: string, isHostAdmin = false): UserRecord {
   return {
     id,
     login: `${id}@login`,
@@ -323,6 +323,7 @@ export function userRecord(id: string, updatedAt: string): UserRecord {
     avatar: null,
     color: null,
     passwordHash: `hash-${id}`,
+    isHostAdmin,
     createdAt: '2026-10-01T00:00:00.000Z',
     updatedAt,
   };

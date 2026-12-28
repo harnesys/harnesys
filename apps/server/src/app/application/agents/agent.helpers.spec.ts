@@ -133,7 +133,13 @@ describe('assertAgentWriteAccess', () => {
   const orgId = crypto.randomUUID();
 
   function principal(capabilities: string[], principalOrgId: string = orgId): UserPrincipal {
-    return { kind: 'user', userId: 'user-1', orgId: principalOrgId, capabilities };
+    return {
+      kind: 'user',
+      userId: 'user-1',
+      orgId: principalOrgId,
+      capabilities,
+      isHostAdmin: false,
+    };
   }
 
   test('trusts internal callers without a principal', () => {

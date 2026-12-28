@@ -45,6 +45,7 @@ describe('workflow amendments', () => {
       userId: h.userId,
       capabilities: ['desk.write'],
       orgId: h.orgId,
+      isHostAdmin: false,
     };
 
     const lockedDerived = normalized(
@@ -140,6 +141,7 @@ describe('workflow amendments', () => {
       userId: h.userId,
       capabilities: ['desk.write'],
       orgId: h.orgId,
+      isHostAdmin: false,
     };
     const derived = normalized(workflowSpec('return { value: 42 };'));
     await expect(

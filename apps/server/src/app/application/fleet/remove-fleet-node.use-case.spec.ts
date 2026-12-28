@@ -317,6 +317,7 @@ describe('RemoveFleetNodeUseCase', () => {
         userId: 'user-1',
         orgId: 'org-1',
         capabilities: ['fleet.manage'],
+        isHostAdmin: false,
       },
       orgId: 'org-1',
       nodeId: 'worker-1',

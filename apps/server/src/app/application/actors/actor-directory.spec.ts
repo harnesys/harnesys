@@ -41,6 +41,7 @@ function userRecord(overrides: Partial<UserRecord> & Pick<UserRecord, 'id' | 'lo
     avatar: null,
     color: null,
     passwordHash: 'hash',
+    isHostAdmin: false,
     createdAt: now,
     updatedAt: now,
     ...overrides,

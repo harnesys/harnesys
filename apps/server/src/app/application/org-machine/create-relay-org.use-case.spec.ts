@@ -130,6 +130,7 @@ describe('CreateRelayOrgUseCase', () => {
         userId: 'user-1',
         orgId: entry.orgId,
         capabilities: ['org.delete'],
+        isHostAdmin: false,
       },
     });
 

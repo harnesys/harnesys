@@ -6,12 +6,14 @@ import {
   Injectable,
   UnauthorizedException,
 } from '@harnesys/brix';
+import { PAIR_TOKEN_HEADER } from '../../application/fleet/pair-bootstrap-token.service.ts';
 import { hashToken } from '../../application/identity/hash-token.ts';
 import { ACCESS_TTL_SEC } from '../../application/identity/session-tokens.ts';
 import { SessionExpiredException } from '../../domain/identity/identity.error.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import { type SessionRecord, SessionStore } from '../../domain/identity/session-store.port.ts';
+import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import {
   extractBearerToken,
   ORG_ID_HEADER,
@@ -116,11 +118,22 @@ export function sessionPrincipalOf(context: { get(key: string): unknown }): Prin
   return isUserPrincipal(stored) ? stored : null;
 }
 
+const PAIR_BOOTSTRAP_ROUTE = { method: 'POST', pathname: '/api/discovery/pair' } as const;
+
+export function hasPairBootstrapCredential(request: Request, pathname: string): boolean {
+  return (
+    request.method === PAIR_BOOTSTRAP_ROUTE.method &&
+    pathname === PAIR_BOOTSTRAP_ROUTE.pathname &&
+    (request.headers.get(PAIR_TOKEN_HEADER)?.trim() ?? '') !== ''
+  );
+}
+
 @Injectable()
 export class SessionGuard extends CanActivate {
   constructor(
     private readonly sessions: SessionStore,
     private readonly memberships: MembershipRepository,
+    private readonly users: UserRepository,
   ) {
     super();
   }
@@ -130,14 +143,7 @@ export class SessionGuard extends CanActivate {
     const scope = orgScopeFromRequest(url, ctx.request.headers.get(ORG_ID_HEADER));
     const accessToken = extractBearerToken(ctx.request.headers.get('Authorization'));
     if (!accessToken) {
-      const credential = localOpsCredentialParam(url.pathname, ctx.request.method);
-      if (credential !== null && hasLocalOpsCredential(ctx.request, credential)) {
-        if (scope.mismatch) {
-          throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
-        }
-        return true;
-      }
-      throw new SessionExpiredException();
+      return this.allowUnauthenticatedCredential(ctx.request, url.pathname, scope.mismatch);
     }
     const session = await this.sessions.findByAccessHash(await hashToken(accessToken));
     if (!isAlive(session)) {
@@ -146,18 +152,51 @@ export class SessionGuard extends CanActivate {
     if (scope.mismatch) {
       throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
     }
-    const orgId = scope.orgId ?? '';
+    const principal = await this.resolvePrincipal(session, scope.orgId ?? '');
+    ctx.set(PRINCIPAL_CONTEXT_KEY, principal);
+    return true;
+  }
+
+  private allowUnauthenticatedCredential(
+    request: Request,
+    pathname: string,
+    scopeMismatch: boolean,
+  ): boolean {
+    const credential = localOpsCredentialParam(pathname, request.method);
+    if (credential !== null && hasLocalOpsCredential(request, credential)) {
+      if (scopeMismatch) {
+        throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
+      }
+      return true;
+    }
+    if (hasPairBootstrapCredential(request, pathname)) {
+      return true;
+    }
+    throw new SessionExpiredException();
+  }
+
+  private async resolvePrincipal(session: SessionRecord, orgId: string): Promise<Principal> {
+    const user = await this.users.findById(session.userId);
+    if (!user) {
+      throw new SessionExpiredException();
+    }
     const membership = orgId
       ? await this.memberships.findByUserAndOrg(session.userId, orgId)
       : null;
-    const principal: Principal = {
+    const isHostAdmin = user.isHostAdmin === true;
+    const membershipCapabilities = (membership ? membership.capabilities : []).filter(
+      (capability) => capability !== 'host.promote',
+    );
+    const capabilities = isHostAdmin
+      ? [...membershipCapabilities, 'host.promote']
+      : membershipCapabilities;
+    return {
       kind: 'user',
       userId: session.userId,
       orgId,
-      capabilities: membership ? [...membership.capabilities] : [],
+      capabilities,
+      isHostAdmin,
     };
-    ctx.set(PRINCIPAL_CONTEXT_KEY, principal);
-    return true;
   }
 }
 

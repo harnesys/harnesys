@@ -7,18 +7,29 @@ import {
 import type { Principal } from '../../domain/identity/principal.ts';
 import { ROLE_PRESETS } from '../../domain/identity/role-presets.ts';
 import { type SessionRecord, SessionStore } from '../../domain/identity/session-store.port.ts';
+import {
+  type InsertUserInput,
+  type UserRecord,
+  UserRepository,
+} from '../../domain/identity/user-repository.port.ts';
 import { PRINCIPAL_CONTEXT_KEY } from './session.guard.ts';
 
 export const USER_ID = 'user-1';
 export const ORG_A = '11111111-1111-4111-8111-111111111111';
 export const ORG_B = '22222222-2222-4222-8222-222222222222';
 
-export function principal(orgId: string, role: keyof typeof ROLE_PRESETS = 'owner'): Principal {
+export function principal(
+  orgId: string,
+  role: keyof typeof ROLE_PRESETS = 'owner',
+  isHostAdmin = false,
+): Principal {
+  const base = [...ROLE_PRESETS[role]];
   return {
     kind: 'user',
     userId: USER_ID,
     orgId,
-    capabilities: [...ROLE_PRESETS[role]],
+    capabilities: isHostAdmin ? [...base, 'host.promote'] : base,
+    isHostAdmin,
   };
 }
 
@@ -29,13 +40,17 @@ export function context(
     headers?: Headers | Record<string, string>;
     orgId?: string;
     role?: keyof typeof ROLE_PRESETS;
+    isHostAdmin?: boolean;
   } = {},
 ): GuardContext {
   const ctx = createGuardContext(
     new Request(`http://localhost${path}`, { method: init.method, headers: init.headers }),
   );
   if (init.orgId !== undefined) {
-    ctx.set(PRINCIPAL_CONTEXT_KEY, principal(init.orgId, init.role ?? 'owner'));
+    ctx.set(
+      PRINCIPAL_CONTEXT_KEY,
+      principal(init.orgId, init.role ?? 'owner', init.isHostAdmin ?? false),
+    );
   }
   return ctx;
 }
@@ -151,4 +166,56 @@ export class FakeSessions extends SessionStore {
   }
 
   async replaceAccessHash(): Promise<void> {}
+}
+
+class FakeUsers extends UserRepository {
+  constructor(private readonly records: UserRecord[]) {
+    super();
+  }
+
+  async insert(user: InsertUserInput): Promise<void> {
+    this.records.push({
+      ...user,
+      avatar: null,
+      color: null,
+      isHostAdmin: user.isHostAdmin ?? false,
+      updatedAt: user.createdAt,
+    });
+  }
+
+  async findByLogin(login: string): Promise<UserRecord | null> {
+    return this.records.find((record) => record.login === login) ?? null;
+  }
+
+  async findById(id: string): Promise<UserRecord | null> {
+    return this.records.find((record) => record.id === id) ?? null;
+  }
+
+  async updatePasswordHash(): Promise<void> {}
+
+  async updateProfile(): Promise<void> {}
+
+  async count(): Promise<number> {
+    return this.records.length;
+  }
+
+  async upsertSync(): Promise<void> {}
+}
+
+export function userRecord(id = USER_ID, isHostAdmin = false): UserRecord {
+  return {
+    id,
+    login: `${id}@example.test`,
+    name: id,
+    avatar: null,
+    color: null,
+    passwordHash: 'hash',
+    isHostAdmin,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+}
+
+export function usersFor(records: UserRecord[]): UserRepository {
+  return new FakeUsers(records);
 }

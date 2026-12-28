@@ -7,7 +7,7 @@ const ORG = 'org-1';
 const NOW = '2026-01-01T00:00:00.000Z';
 
 function principal(capabilities: string[]): Principal {
-  return { kind: 'user', userId: 'admin-session', orgId: ORG, capabilities };
+  return { kind: 'user', userId: 'admin-session', orgId: ORG, capabilities, isHostAdmin: false };
 }
 
 function policy() {

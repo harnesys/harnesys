@@ -19,6 +19,7 @@ const PRINCIPAL: Principal = {
   userId: 'user-1',
   orgId: ORG,
   capabilities: ['desk.read'],
+  isHostAdmin: false,
 };
 
 class StubReadStates extends ThreadReadStateRepositoryPort {

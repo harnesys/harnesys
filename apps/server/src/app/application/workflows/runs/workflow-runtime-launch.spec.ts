@@ -169,6 +169,7 @@ describe('workflow runtime launch and policy', () => {
       userId: h.userId,
       capabilities: ['desk.write'],
       orgId: h.orgId,
+      isHostAdmin: false,
     };
     await expect(h.start(WORKFLOW_ID, {}, { confirm: false })).rejects.toMatchObject({
       errorCode: 'confirmation_required',

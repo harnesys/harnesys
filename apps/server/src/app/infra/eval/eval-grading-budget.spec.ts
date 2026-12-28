@@ -197,6 +197,7 @@ describe('budget_exceeded grading', () => {
         userId: 'user-1',
         capabilities: ['desk.write'],
         orgId: TEST_ORG_ID,
+        isHostAdmin: false,
       },
       target: { kind: 'agent', agentId: AGENT_ID },
       label: 'Agent',

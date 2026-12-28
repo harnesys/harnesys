@@ -371,6 +371,7 @@ describe('crash recovery and indeterminate effects (SR-RUN in-memory harness)', 
       userId: h.userId,
       capabilities: ['desk.write'],
       orgId: h.orgId,
+      isHostAdmin: false,
     };
     await expect(
       h.retryStep.execute({

@@ -280,6 +280,7 @@ async function addUser(
     passwordHash: 'hash',
     createdAt: NOW,
     updatedAt: NOW,
+    isHostAdmin: false,
   });
   harness.memberships.items.push({
     userId: id,
@@ -332,5 +333,5 @@ export async function setup(): Promise<InboxHarness> {
 }
 
 export function principal(userId: string, capabilities: string[]): UserPrincipal {
-  return { kind: 'user', userId, orgId: ORG, capabilities };
+  return { kind: 'user', userId, orgId: ORG, capabilities, isHostAdmin: false };
 }

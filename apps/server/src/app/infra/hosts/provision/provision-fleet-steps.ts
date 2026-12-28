@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { posix } from 'node:path';
 import type { PairBody } from '@harnesys/contracts';
+import { PAIR_TOKEN_HEADER } from '../../../application/fleet/pair-bootstrap-token.service.ts';
 import type { WorkerCommand } from '../../../domain/fleet/worker-command.ts';
 import type {
+  ConfigureStep,
   LinkStep,
   MigrateSourcesStep,
   PairStep,
   ProvisionStep,
   TunnelStep,
 } from '../../../domain/host/provision-plan.ts';
+import { hostDataHome } from '../../../domain/host/service-units.ts';
 import { sourcePathKey } from '../../../domain/source/source-path.ts';
 import {
   ensureMaster,
@@ -19,7 +23,9 @@ import {
 import { beginStep, finishStep, runStepCommand, skipStep, waitForPeer } from './provision-exec.ts';
 
 const PAIR_TIMEOUT_MS = 60_000;
+const PAIR_TOKEN_READ_TIMEOUT_MS = 15_000;
 const INVITE_TTL_MIN = 15;
+const PAIR_TOKEN_PATTERN = /^[A-Za-z0-9._-]+$/;
 
 export async function runTunnel(step: TunnelStep, context: ProvisionStepContext): Promise<void> {
   const link = context.plan.find((candidate): candidate is LinkStep => candidate.kind === 'link');
@@ -59,6 +65,7 @@ export async function runPair(
     nodeName: context.connection.name,
     orgId: context.orgId,
   };
+  const pairToken = await readRemotePairToken(step, context);
   const result = await runStepCommand({
     orgId: context.orgId,
     hostId: context.hostId,
@@ -75,6 +82,8 @@ export async function runPair(
         step.endpoint,
         '-H',
         'content-type: application/json',
+        '-H',
+        `${PAIR_TOKEN_HEADER}: ${pairToken}`,
         '--data',
         '@-',
       ],
@@ -216,6 +225,38 @@ export async function runMigrateSources(
     step.id,
     `Moved ${sources.length} SSH source${sources.length === 1 ? '' : 's'} to node ${nodeId}.`,
   );
+}
+
+function remoteDataHomeOf(context: ProvisionStepContext): string {
+  const configure = context.plan.find(
+    (candidate): candidate is ConfigureStep => candidate.kind === 'configure',
+  );
+  return configure?.dataHome ?? hostDataHome(context.facts.home);
+}
+
+async function readRemotePairToken(step: PairStep, context: ProvisionStepContext): Promise<string> {
+  const tokenPath = posix.join(remoteDataHomeOf(context), 'run', 'pair.token');
+  const script = [
+    'i=0',
+    'while [ ! -s "$1" ] && [ "$i" -lt 20 ]; do',
+    '  sleep 0.5',
+    '  i=$((i + 1))',
+    'done',
+    'cat -- "$1"',
+  ].join('\n');
+  const result = await context.exec.run(context.orgId, context.hostId, {
+    argv: ['/bin/sh', '-c', script, '_', tokenPath],
+    timeoutMs: PAIR_TOKEN_READ_TIMEOUT_MS,
+  });
+  const token = result.stdout.trim();
+  if (result.code !== 0 || !PAIR_TOKEN_PATTERN.test(token)) {
+    return await failStep(
+      context,
+      step.id,
+      `Could not read the worker pair bootstrap token from ${tokenPath}.`,
+    );
+  }
+  return token;
 }
 
 function nodeIdOf(stdout: string): string | null {

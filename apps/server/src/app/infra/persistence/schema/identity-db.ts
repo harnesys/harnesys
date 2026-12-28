@@ -5,6 +5,7 @@ export interface UsersTable {
   avatar: string | null;
   color: string | null;
   password_hash: string;
+  is_host_admin: number;
   created_at: string;
   updated_at: string;
 }

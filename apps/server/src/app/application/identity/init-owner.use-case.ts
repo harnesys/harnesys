@@ -62,6 +62,7 @@ export class InitOwnerUseCase {
       login: input.login,
       name: input.name,
       passwordHash: await this.hasher.hash(input.password),
+      isHostAdmin: true,
       createdAt: now,
     });
     await this.audit.append(

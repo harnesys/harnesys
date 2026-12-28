@@ -27,6 +27,7 @@ const PRINCIPAL: Principal = {
   userId: 'user-1',
   orgId: 'org-fifo',
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 
 function seedAgentMember(

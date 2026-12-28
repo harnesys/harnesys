@@ -276,6 +276,7 @@ describe('ManageTriggerInstanceUseCase notify validation', () => {
       passwordHash: 'hash',
       createdAt: 't0',
       updatedAt: 't0',
+      isHostAdmin: false,
     });
     targets.memberships.items.push({
       userId: 'alice',

@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@harnesys/brix';
 import type {
   ImportPresetsResponse,
@@ -27,6 +28,7 @@ import { ImportPresetsUseCase } from '../../application/presets/import-presets.u
 import { ListPresetsUseCase } from '../../application/presets/list-presets.use-case.ts';
 import { SavePresetUseCase } from '../../application/presets/save-preset.use-case.ts';
 import { PresetValidationException } from '../../domain/presets/preset.error.ts';
+import { HostAdminGuard } from '../guards/host-admin.guard.ts';
 
 @Controller('presets')
 export class PresetsController {
@@ -55,12 +57,14 @@ export class PresetsController {
     return this.getPreset.execute({ kind, id: `${owner}/${name}` });
   }
 
+  @UseGuards(HostAdminGuard)
   @Post()
   @HttpCode(201)
   async save(@Body(SavePresetBodySchema) body: SavePresetBody): Promise<PresetDetail> {
     return this.savePreset.execute({ body });
   }
 
+  @UseGuards(HostAdminGuard)
   @Patch(':kind/:owner/:name')
   async replace(
     @Param('kind') kind: string,
@@ -71,6 +75,7 @@ export class PresetsController {
     return this.savePreset.execute({ body, path: { kind, id: `${owner}/${name}` } });
   }
 
+  @UseGuards(HostAdminGuard)
   @Delete(':kind/:owner/:name')
   @HttpCode(204)
   async remove(
@@ -96,6 +101,7 @@ export class PresetsController {
     });
   }
 
+  @UseGuards(HostAdminGuard)
   @Post('import')
   async importFile(@Ctx() ctx: Context): Promise<ImportPresetsResponse> {
     const contentType = ctx.req.header('content-type') ?? '';

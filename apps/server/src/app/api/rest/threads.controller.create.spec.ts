@@ -12,6 +12,7 @@ const PRINCIPAL: Principal = {
   userId: 'user-1',
   orgId: ORG,
   capabilities: ['desk.read', 'desk.write'],
+  isHostAdmin: false,
 };
 
 function untrustedCreateThreadBody(value: Record<string, unknown>): CreateThreadBody {
