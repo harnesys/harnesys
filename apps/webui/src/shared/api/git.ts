@@ -96,7 +96,7 @@ export function invalidateGitQueries(
   options?: { tree?: boolean },
 ): void {
   const orgId = getActiveOrgId();
-  for (const view of ['diff', 'log', 'show'] as const) {
+  for (const view of ['diff', 'log', 'show', 'status', 'file-status'] as const) {
     void qc.invalidateQueries({ queryKey: ['sources', sourceId, 'git', view], exact: false });
   }
   if (options?.tree !== false) {

@@ -161,8 +161,15 @@ export function GitActiveRepoMenuItems({
     handleAddSelected,
     handleNewBranch,
   } = useGitActions(projectId);
-  const localBranches = status.branches?.local ?? [];
-  const recentBranches = status.branches?.recent ?? [];
+  const currentBranch = status.branch ?? null;
+  const localBranches = (status.branches?.local ?? []).map((b) => ({
+    ...b,
+    current: b.name === currentBranch,
+  }));
+  const recentBranches = (status.branches?.recent ?? []).map((b) => ({
+    ...b,
+    current: b.name === currentBranch,
+  }));
   const filterQuery = filter.trim().toLowerCase();
   const filteredLocal = filterQuery
     ? localBranches.filter((b) => b.name.toLowerCase().includes(filterQuery))
