@@ -80,7 +80,7 @@
         "scripts/build-desktop.ts",
         ".env.example"
       ],
-      "fingerprint": "263b02157825d31c301f13293ef8d91a0c1e6696f5858b7ebade54d907c45794"
+      "fingerprint": "ed4a1f2b1f5f66f4405bd475283e9cb4bb459bea50b030f167b0dc3ec40dfcd7"
     },
     {
       "id": "desk",
@@ -104,7 +104,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "b530d1ca137b79e18e7027c3facf5cb629f6002c536648bda97aafc1238a4267"
+      "fingerprint": "dda364ae3e11822ea8b08ac2147888a78700950a7d3d413a2dab8c970bc3d167"
     },
     {
       "id": "threads",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "36605415c922e34e9de92dfdaecc9907f407d4241e4bd2032ebb6fd870f13b4c"
+      "fingerprint": "d9b8ec4441b5e93d6393a84a1c2e993b448137b04334829161862d2defb2c29e"
     },
     {
       "id": "workspace-dashboards",
@@ -198,7 +198,7 @@
         "packages/contracts/src/dashboards/**",
         "packages/harnesys/src/packs/dashboards/**"
       ],
-      "fingerprint": "b9f6716e68851ee5a72fe213945865b72b2cf15768acc6058bf339f529dfc47c"
+      "fingerprint": "63ccc5172cee55e5c54f2fd97777f093b1a11de3ab22a4390e6aefd01b9457a0"
     },
     {
       "id": "workspace-eval",
@@ -260,7 +260,7 @@
         "packages/harnesys/src/application/**",
         "packages/harnesys/src/domain/**"
       ],
-      "fingerprint": "5f798d6b40d34f47ab285dca7179e379923d35d2ffc2679b22e31e137674abb5"
+      "fingerprint": "0e5ddca6ff5ac9e0a22ec7e859b2ea3ab68b0c3c5d0087cb7199a5c22120379a"
     },
     {
       "id": "agents-graph",
@@ -415,7 +415,7 @@
         "packages/contracts/src/trigger-scripts.ts",
         "packages/contracts/src/ui-visibility.ts"
       ],
-      "fingerprint": "e512393d377c2bcb0fcda50442888db27c543f6a09145f357fd10d279183b9a0"
+      "fingerprint": "593ee700106a3f3c3cde896403539f1e4bff89bf715ec8c4fe8c0d8346930a04"
     },
     {
       "id": "automation",
@@ -441,7 +441,7 @@
         "apps/webui/src/features/feeds/**",
         "apps/webui/src/features/workflows/**"
       ],
-      "fingerprint": "f3423b90d70856348df5faccd2209fc77262f697cdb4844589e487dc6ba8ad40"
+      "fingerprint": "ecdd11f625f3ba4ba758b44c59468ca387ea21f5d75afd411e344e47a4c93742"
     },
     {
       "id": "work",
@@ -465,7 +465,7 @@
         "apps/webui/src/features/manage-issues/**",
         "apps/webui/src/features/manage-structure/**"
       ],
-      "fingerprint": "f092aa2a02c15ed45590d8d034591278bfe13f96d6ed27d88f118c0ad0c0bc6d"
+      "fingerprint": "1d673f4b52a520f1d73797f5a5f70d348bcac2fba11437abae8f04bbe4239173"
     },
     {
       "id": "fleet",
@@ -538,7 +538,7 @@
         "packages/contracts/src/team-bootstrap.ts",
         "packages/contracts/src/domains-org.ts"
       ],
-      "fingerprint": "60f97a82b38ce602a003780f143270c5c36f709070e98d51239d1869774c419e"
+      "fingerprint": "1ac4e6ca4f9dc8319121320c7fd784378bb965d11dc6b866e01b7424f879f1e4"
     },
     {
       "id": "cli",
@@ -561,7 +561,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "280a52e337cd22da4ec6e11a95250a9d2f04f305b510ed148560212504a4b5f0"
+      "fingerprint": "12abe4a3ca4eb6a0aaa59b7ad7ab2119d6f4b4654a9dc45f0d6dd665b58f9af4"
     },
     {
       "id": "reference",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "38891ef241626d99aa9fa10ba6fc904fa8d4a45310fe6cb8ee3047562b4f10f4"
+      "fingerprint": "5a9dd1328391f1119a0a57eeba84662df66d948ce532dfa13796a3001c8ff47f"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "1d05d1426dfe12b1d6256d5453c44f727e55e4ba4e3d4bd3f92a9bb7d173e55d"
+      "fingerprint": "13df872adeee21268198182bfcd92a1e8513f079868fc8968c9e993def305acc"
     },
     {
       "id": "meta-maintenance",
