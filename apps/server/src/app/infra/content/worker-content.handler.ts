@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { DomainException, HttpException, Injectable } from '@harnesys/brix';
+import { DomainException, HttpException, Inject, Injectable, Logger } from '@harnesys/brix';
 import { MAX_SEARCH_MATCHES, type SourceVcs } from '@harnesys/contracts';
 import type { ContentFs } from '../../domain/content/content-fs.ts';
 import {
+  WORKER_CONTENT_PATH,
   type WorkerHostBrowseRequest,
   type WorkerRequest,
   WorkerRequestSchema,
@@ -55,6 +56,7 @@ export class WorkerContentHandler {
     private readonly driver: SourceDriverPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly layout: HostFsLayoutPort,
+    @Inject(Logger) private readonly logger?: Logger,
   ) {}
 
   async handle(orgId: string, rawBody: string | null | undefined): Promise<ProxyHttpResult> {
@@ -90,23 +92,35 @@ export class WorkerContentHandler {
         headers: null,
       };
     } catch (err) {
-      if (err instanceof HttpException) {
-        return errorResult(err.status, err.errorCode, err.message, err.details);
-      }
-      if (err instanceof DomainException) {
-        return errorResult(
-          err.status ?? DOMAIN_STATUS[err.errorCode] ?? 500,
-          err.errorCode,
-          err.message,
-          err.details,
+      return this.mapError(err, scopedOrgId, body.data.op);
+    }
+  }
+
+  private mapError(err: unknown, orgId: string, op: string): ProxyHttpResult {
+    if (err instanceof HttpException) {
+      if (err.status >= 500) {
+        this.logger?.error(
+          { err, orgId, op, statusCode: err.status, errorCode: err.errorCode },
+          'Worker content HTTP error',
         );
       }
-      return errorResult(
-        500,
-        'INTERNAL_ERROR',
-        err instanceof Error ? err.message : 'worker content failed',
-      );
+      return errorResult(err.status, err.errorCode, err.message, err.details);
     }
+    if (err instanceof DomainException) {
+      const status = err.status ?? DOMAIN_STATUS[err.errorCode] ?? 500;
+      if (status >= 500) {
+        this.logger?.error(
+          { err, orgId, op, statusCode: status, errorCode: err.errorCode },
+          'Worker content domain error',
+        );
+      }
+      return errorResult(status, err.errorCode, err.message, err.details);
+    }
+    this.logger?.error(
+      { err, orgId, op, statusCode: 500, errorCode: 'INTERNAL_ERROR' },
+      'Unhandled worker content error',
+    );
+    return errorResult(500, 'INTERNAL_ERROR', 'Internal Server Error');
   }
 }
 
@@ -245,12 +259,19 @@ function errorResult(
   message: string,
   details?: unknown,
 ): ProxyHttpResult {
+  const payload: Record<string, unknown> = {
+    statusCode: status,
+    errorCode,
+    message,
+    path: WORKER_CONTENT_PATH,
+    timestamp: new Date().toISOString(),
+  };
+  if (details !== undefined) {
+    payload.details = details;
+  }
   return {
     status,
-    body: Buffer.from(
-      JSON.stringify({ statusCode: status, errorCode, message, details }),
-      'utf8',
-    ).toString('base64'),
+    body: Buffer.from(JSON.stringify(payload), 'utf8').toString('base64'),
     contentType: 'application/json',
     headers: null,
   };

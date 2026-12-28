@@ -82,6 +82,22 @@ export function toModelPublic(model: LlmModel, _driver: string): ProviderModelPu
   };
 }
 
+export const REDACTED_HEADER_VALUE = '***';
+
+export function maskProviderHeaders(provider: ProviderPublic): ProviderPublic {
+  if (!provider.headers) {
+    return provider;
+  }
+  const masked: Record<string, string> = {};
+  for (const key of Object.keys(provider.headers)) {
+    masked[key] = REDACTED_HEADER_VALUE;
+  }
+  return {
+    ...provider,
+    headers: masked,
+  };
+}
+
 export function toProviderPublic(
   provider: LlmProvider,
   models: LlmModel[],
