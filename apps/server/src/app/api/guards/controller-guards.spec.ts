@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { getGuardClasses, isPublic } from '@harnesys/brix';
+import { getGuardClasses, getRouteTable, isPublic } from '@harnesys/brix';
 import { AccountsController } from '../rest/accounts.controller.ts';
 import { AddonsPackagesController } from '../rest/addons-packages.controller.ts';
 import { AgentHooksController } from '../rest/agent-hooks.controller.ts';
@@ -119,6 +119,15 @@ describe('controller guard audit', () => {
     expect(guards(FleetController, 'startPromote')).toContain(HostPromoteGuard.name);
     expect(guards(FleetNodesController, 'remove')).toContain(FleetManageGuard.name);
     expect(guards(PlacementQueueController, 'profileQueue')).toContain(FleetReadGuard.name);
+  });
+
+  test('POST /fleet/proxy/:nodeId is not registered on FleetController', () => {
+    const routes = getRouteTable(FleetController);
+    expect(
+      routes.some((route) => route.method === 'POST' && route.path === '/fleet/proxy/:nodeId'),
+    ).toBe(false);
+    expect(routes.some((route) => route.path.includes('/proxy'))).toBe(false);
+    expect('proxy' in FleetController.prototype).toBe(false);
   });
 
   test('host-admin endpoints require HostAdminGuard or AddonHostAdminGuard and discovery pair is not public', () => {

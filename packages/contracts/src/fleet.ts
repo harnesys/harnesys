@@ -209,7 +209,7 @@ export const PromoteCompleteResponseSchema = z.object({
 export type PromoteCompleteResponse = z.infer<typeof PromoteCompleteResponseSchema>;
 
 export const ProxyRequestSchema = z.object({
-  method: z.string().min(1),
+  method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),
   path: z.string().min(1),
   body: z.string().nullable().optional(),
   contentType: z.string().nullable().optional(),

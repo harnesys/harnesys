@@ -44,8 +44,6 @@ import {
   type PromoteStartBody,
   PromoteStartBodySchema,
   type PromoteStartResponse,
-  type ProxyRequest,
-  ProxyRequestSchema,
   type ResolveFleetSecretsBody,
   ResolveFleetSecretsBodySchema,
   type ResolveFleetSecretsResponse,
@@ -78,7 +76,6 @@ import { ListInvitesUseCase } from '../../application/fleet/list-invites.use-cas
 import { ResolveFleetSecretsUseCase } from '../../application/fleet/resolve-fleet-secrets.use-case.ts';
 import { RevokeInviteUseCase } from '../../application/fleet/revoke-invite.use-case.ts';
 import { PromoteRelayUseCase } from '../../application/host/promote-relay.use-case.ts';
-import { FleetContentProxyPort } from '../../domain/fleet/fleet-content-proxy.port.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import {
   FleetInviteGuard,
@@ -101,7 +98,6 @@ export class FleetController {
     private readonly promote: PromoteRelayUseCase,
     private readonly resolveSecrets: ResolveFleetSecretsUseCase,
     private readonly claimWork: ClaimWorkUseCase,
-    private readonly contentProxy: FleetContentProxyPort,
     private readonly listProfiles: ListExecutionProfilesUseCase,
     private readonly getProfile: GetExecutionProfileUseCase,
     private readonly createProfileUseCase: CreateExecutionProfileUseCase,
@@ -301,14 +297,6 @@ export class FleetController {
     @Body(PromoteCompleteBodySchema) body: PromoteCompleteBody,
   ): Promise<PromoteCompleteResponse> {
     return await this.promote.complete(body);
-  }
-
-  @Post('proxy/:nodeId')
-  proxy(
-    @Param('nodeId') nodeId: string,
-    @Body(ProxyRequestSchema) body: ProxyRequest,
-  ): Promise<Response> {
-    return this.contentProxy.requestProxy(nodeId, body);
   }
 
   @Public()

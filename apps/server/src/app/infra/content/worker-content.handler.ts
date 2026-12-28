@@ -1,26 +1,30 @@
 import { existsSync, mkdirSync, statSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { DomainException, HttpException, Injectable } from '@harnesys/brix';
 import { MAX_SEARCH_MATCHES, type SourceVcs } from '@harnesys/contracts';
 import type { ContentFs } from '../../domain/content/content-fs.ts';
 import {
-  type WorkerContentRequest,
   type WorkerHostBrowseRequest,
   type WorkerRequest,
   WorkerRequestSchema,
 } from '../../domain/content/worker-content.protocol.ts';
 import type { ProxyHttpResult } from '../../domain/fleet/fleet-hub.port.ts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { decideSourceVcsUpdate } from '../../domain/source/decide-source-vcs.ts';
 import type { VcsProbeRaw } from '../../domain/source/git-vcs.port.ts';
 import { GitVcsPort } from '../../domain/source/git-vcs.port.ts';
-import {
-  SourcePathNotFoundException,
-  SourcePathNotLocalException,
-} from '../../domain/source/source-path.error.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
+import { SourceDriverPort } from '../../domain/source/source-driver.port.ts';
+import { SourceMaterializationPort } from '../../domain/source/source-materialization.port.ts';
 import { type ContentEngine, createContentEngine } from './content-engine.ts';
 import { listHostDirectories } from './list-host-directories.ts';
 import { LocalContentFs } from './local-content-fs.ts';
 import { downloadLocalDirectory, revealContent } from './local-content-ops.ts';
+import { resolveRegisteredContentRoot } from './worker-content-containment.ts';
+import {
+  filterHostDirectoryListing,
+  resolveAllowedHostOpPath,
+} from './worker-host-op-containment.ts';
 
 const DOMAIN_STATUS: Record<string, number> = {
   ENTITY_NOT_FOUND: 404,
@@ -44,9 +48,20 @@ export class WorkerContentHandler {
     zipDirectory: (root, relPath) => downloadLocalDirectory(this.fs, root, relPath),
   });
 
-  constructor(private readonly git: GitVcsPort) {}
+  constructor(
+    private readonly git: GitVcsPort,
+    private readonly materializations: SourceMaterializationPort,
+    private readonly worktrees: RepositoryWorktreePort,
+    private readonly driver: SourceDriverPort,
+    private readonly machineConfig: MachineConfigPort,
+    private readonly layout: HostFsLayoutPort,
+  ) {}
 
-  async handle(_orgId: string, rawBody: string | null | undefined): Promise<ProxyHttpResult> {
+  async handle(orgId: string, rawBody: string | null | undefined): Promise<ProxyHttpResult> {
+    const scopedOrgId = orgId.trim();
+    if (scopedOrgId.length === 0) {
+      return errorResult(403, 'FORBIDDEN', 'organization scope is required');
+    }
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawBody ?? '');
@@ -58,10 +73,15 @@ export class WorkerContentHandler {
       return errorResult(400, 'VALIDATION_ERROR', 'invalid worker content request');
     }
     try {
-      const payload = await executeOp(body.data, {
+      const payload = await executeOp(scopedOrgId, body.data, {
         engine: this.engine,
         fs: this.fs,
         git: this.git,
+        materializations: this.materializations,
+        worktrees: this.worktrees,
+        driver: this.driver,
+        machineConfig: this.machineConfig,
+        layout: this.layout,
       });
       return {
         status: 200,
@@ -94,13 +114,18 @@ interface ContentOpDeps {
   engine: ContentEngine;
   fs: ContentFs;
   git: GitVcsPort;
+  materializations: SourceMaterializationPort;
+  worktrees: RepositoryWorktreePort;
+  driver: SourceDriverPort;
+  machineConfig: MachineConfigPort;
+  layout: HostFsLayoutPort;
 }
 
-async function executeOp(req: WorkerRequest, deps: ContentOpDeps): Promise<unknown> {
+async function executeOp(orgId: string, req: WorkerRequest, deps: ContentOpDeps): Promise<unknown> {
   if (isHostBrowseRequest(req)) {
-    return executeHostOp(req, deps.git);
+    return executeHostOp(orgId, req, deps.git, deps.layout);
   }
-  const root = contentRootOf(req);
+  const root = await resolveRegisteredContentRoot(orgId, req, deps);
   switch (req.op) {
     case 'tree':
       return await deps.engine.tree(root, req.relPath, {
@@ -168,22 +193,6 @@ async function executeOp(req: WorkerRequest, deps: ContentOpDeps): Promise<unkno
   }
 }
 
-function contentRootOf(req: WorkerContentRequest): string {
-  if (req.worktreeId !== undefined) {
-    if (req.worktreePath === undefined) {
-      throw new SourcePathNotLocalException(req.worktreeId);
-    }
-    if (!existsSync(req.worktreePath) || !statSync(req.worktreePath).isDirectory()) {
-      throw new SourcePathNotFoundException(req.worktreePath);
-    }
-    return req.worktreePath;
-  }
-  if (req.sourcePath === undefined) {
-    throw new SourcePathNotLocalException(req.sourceId);
-  }
-  return req.sourcePath;
-}
-
 function maskList(mask: string | undefined): string[] {
   return (mask ?? '')
     .split(',')
@@ -195,11 +204,7 @@ function isHostBrowseRequest(req: WorkerRequest): req is WorkerHostBrowseRequest
   return req.op === 'list-dirs' || req.op === 'assert-dir' || req.op === 'mkdir-dir';
 }
 
-function mkdirHostDir(rawPath: string): unknown {
-  if (rawPath.trim().length === 0) {
-    throw new HttpException(400, 'SOURCE_PATH_INVALID', 'absolutePath is required');
-  }
-  const resolved = resolve(rawPath);
+function mkdirHostDir(resolved: string): unknown {
   try {
     mkdirSync(resolved, { recursive: true });
   } catch {
@@ -208,17 +213,19 @@ function mkdirHostDir(rawPath: string): unknown {
   return { ok: true, absolutePath: resolved };
 }
 
-async function executeHostOp(req: WorkerHostBrowseRequest, git: GitVcsPort): Promise<unknown> {
+async function executeHostOp(
+  orgId: string,
+  req: WorkerHostBrowseRequest,
+  git: GitVcsPort,
+  layout: HostFsLayoutPort,
+): Promise<unknown> {
+  const resolved = resolveAllowedHostOpPath(orgId, req, layout);
   if (req.op === 'list-dirs') {
-    return listHostDirectories(req.absolutePath);
+    return filterHostDirectoryListing(orgId, listHostDirectories(resolved), layout);
   }
   if (req.op === 'mkdir-dir') {
-    return mkdirHostDir(req.absolutePath);
+    return mkdirHostDir(resolved);
   }
-  if (req.absolutePath.trim().length === 0) {
-    throw new HttpException(400, 'SOURCE_PATH_INVALID', 'absolutePath is required');
-  }
-  const resolved = resolve(req.absolutePath);
   if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
     throw new HttpException(400, 'SOURCE_PATH_INVALID', `path is not a directory: ${resolved}`);
   }
