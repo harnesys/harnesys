@@ -2,7 +2,7 @@ import type { SessionEvent } from '@harnesys/studio-shared';
 export interface ToolCaption {
   title: string;
   hint: string;
-  kind: 'terminal' | 'file' | 'search' | 'globe' | 'pencil' | 'question';
+  kind: 'terminal' | 'file' | 'search' | 'globe' | 'pencil' | 'question' | 'agent';
 }
 interface CaptionSpec {
   kind: ToolCaptionKind;
@@ -12,7 +12,14 @@ interface CaptionSpec {
   batch?: { field: string; unit: string };
 }
 
-type ToolCaptionKind = 'terminal' | 'file' | 'search' | 'globe' | 'pencil' | 'question';
+type ToolCaptionKind =
+  | 'terminal'
+  | 'file'
+  | 'search'
+  | 'globe'
+  | 'pencil'
+  | 'question'
+  | 'agent';
 
 const CAPTION_SPECS: Record<string, CaptionSpec> = {
   shell: { kind: 'terminal', title: 'Shell', fields: ['command'] },
@@ -34,6 +41,8 @@ const CAPTION_SPECS: Record<string, CaptionSpec> = {
   http: { kind: 'globe', title: 'Fetch', fields: ['url'] },
   fetch: { kind: 'globe', title: 'Fetch', fields: ['url'] },
   ask_user: { kind: 'question', title: 'Question', fields: ['prompt'] },
+  agents_spawn: { kind: 'agent', title: 'Agents Spawn' },
+  agents_spawn_legacy: { kind: 'agent', title: 'Agents Spawn Legacy' },
   load_skill: { kind: 'file', title: 'Skill', fields: ['name'] },
   wait: { kind: 'question', title: 'Wait', fields: ['delayMs'], transform: 'ms' },
   threads: { kind: 'search', title: 'Threads', fields: ['action', 'threadId'] },

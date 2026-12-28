@@ -8,6 +8,7 @@ import {
   PencilIcon,
   SearchIcon,
   SquareTerminalIcon,
+  WaypointsIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { memo, useState } from 'react';
@@ -136,6 +137,7 @@ const ICONS = {
   globe: GlobeIcon,
   pencil: PencilIcon,
   question: MessageCircleQuestionIcon,
+  agent: WaypointsIcon,
 } as const;
 function mapBadgesFor(map: MapInfo | undefined): ActivityBadge[] {
   if (!map) {
