@@ -47,6 +47,7 @@ import { ModelCatalog } from '../runtime/model-catalog.ts';
 import { type OrgPluginRuntimeSource, type OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { createOrgAgentPaths } from '../runtime/packs/org-agents-paths.ts';
 import type { OrgKnowledgeDeps } from '../runtime/packs/org-knowledge.port.ts';
+import { createSourceHostNames } from '../runtime/packs/org-sources.pack.port.ts';
 import { packToolsDeps } from '../runtime/packs/pack-tools-deps.ts';
 import { sourcesToolsDeps } from '../runtime/packs/sources-tools.holder.ts';
 import {
@@ -166,13 +167,11 @@ export function placedWireDeps(
       }
     },
   };
-  const hostNames = {
-    hosts: async (id: string) =>
-      new Map((await nodes.list(id)).map((node) => [node.id, node.name] as const)),
-    connections: async (id: string) =>
-      new Map((await connections.list(id)).map((row) => [row.id, row.name] as const)),
-    findHostId: async (id: string, name: string) => (await nodes.findByName(id, name))?.id ?? null,
-  };
+  const hostNames = createSourceHostNames({
+    machineConfig: deps.machineConfig,
+    nodes,
+    connections,
+  });
   return {
     orgId,
     logger: deps.logger,

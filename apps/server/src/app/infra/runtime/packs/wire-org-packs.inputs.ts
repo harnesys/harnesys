@@ -7,7 +7,11 @@ import type { OrgRuntimeDeps } from '../org-runtime.types.ts';
 import type { PendingThreadReports } from '../pending-thread-reports.ts';
 import { hostAgentWrites } from './org-agent-writes.ts';
 import { createOrgAgentPaths } from './org-agents-paths.ts';
-import type { OrgSourcesDeps, SourceHostNames } from './org-sources.pack.port.ts';
+import {
+  createSourceHostNames,
+  type OrgSourcesDeps,
+  type SourceHostNames,
+} from './org-sources.pack.port.ts';
 import { terminalExitReportOf } from './terminal-exit-report.ts';
 import type { WireOrgPacksDeps } from './wire-org-packs.ts';
 
@@ -91,13 +95,11 @@ export function sourceHostNamesOf(deps: OrgRuntimeDeps): SourceHostNames | undef
   if (nodes === undefined || connections === undefined) {
     return undefined;
   }
-  return {
-    hosts: async (orgId) =>
-      new Map((await nodes.list(orgId)).map((node) => [node.id, node.name] as const)),
-    connections: async (orgId) =>
-      new Map((await connections.list(orgId)).map((row) => [row.id, row.name] as const)),
-    findHostId: async (orgId, name) => (await nodes.findByName(orgId, name))?.id ?? null,
-  };
+  return createSourceHostNames({
+    machineConfig: deps.machineConfig,
+    nodes,
+    connections,
+  });
 }
 
 export function sourcesPackOf(deps: OrgRuntimeDeps): { sourcesPack?: OrgSourcesDeps } {

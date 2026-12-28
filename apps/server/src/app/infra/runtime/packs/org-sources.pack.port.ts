@@ -15,6 +15,9 @@ import { AttachLocalFolderUseCase } from '../../../application/source/attach-loc
 import { ListSourcesUseCase } from '../../../application/source/list-sources.use-case.ts';
 import { RenameSourceUseCase } from '../../../application/source/rename-source.use-case.ts';
 import { SetSourceVisibilityUseCase } from '../../../application/source/set-source-visibility.use-case.ts';
+import type { NodeRepository } from '../../../domain/fleet/node-repository.port.ts';
+import type { HostConnectionRepositoryPort } from '../../../domain/host/host-connection-repository.port.ts';
+import type { MachineConfigPort } from '../../../domain/machine/machine-config.port.ts';
 import {
   RunHostUnknownException,
   SourceMutationUnsupportedException,
@@ -24,6 +27,34 @@ export interface SourceHostNames {
   hosts(orgId: string): Promise<ReadonlyMap<string, string>>;
   connections(orgId: string): Promise<ReadonlyMap<string, string>>;
   findHostId(orgId: string, name: string): Promise<string | null>;
+}
+
+export interface SourceHostNamesSources {
+  machineConfig: Pick<MachineConfigPort, 'get'>;
+  nodes: Pick<NodeRepository, 'list' | 'findByName'>;
+  connections: Pick<HostConnectionRepositoryPort, 'list'>;
+}
+
+export function createSourceHostNames(sources: SourceHostNamesSources): SourceHostNames {
+  return {
+    hosts: async (orgId) => {
+      const names = new Map<string, string>(
+        (await sources.nodes.list(orgId)).map((node) => [node.id, node.name] as const),
+      );
+      const local = sources.machineConfig.get();
+      names.set(local.id, local.name);
+      return names;
+    },
+    connections: async (orgId) =>
+      new Map((await sources.connections.list(orgId)).map((row) => [row.id, row.name] as const)),
+    findHostId: async (orgId, name) => {
+      const local = sources.machineConfig.get();
+      if (local.name === name) {
+        return local.id;
+      }
+      return (await sources.nodes.findByName(orgId, name))?.id ?? null;
+    },
+  };
 }
 
 export interface OrgSourcesDeps {
