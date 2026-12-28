@@ -15,7 +15,7 @@ import { SIGKILL } from '../transport/stdio-wiring.ts';
 import type { TransportFactory } from '../transport/transport-factory.ts';
 import { AddonHandlersMismatchError, AddonIdentityMismatchError } from './handshake-errors.ts';
 import type { LaunchTarget } from './launch-target.ts';
-import type { SupervisorSettings } from './supervisor.config.ts';
+import { isBunBinaryAvailable, type SupervisorSettings } from './supervisor.config.ts';
 import type { SupervisorHooks, SupervisorTimers } from './supervisor-deps.ts';
 import type { RpcCallMeta } from './transport-rpc-client.ts';
 import { TransportRpcClient } from './transport-rpc-client.ts';
@@ -118,6 +118,7 @@ export class InstanceRuntime {
         osSandboxAvailable: this.deps.osLauncher.available(),
         allowUnsandboxedExternal: this.deps.grantPolicy.read().allowUnsandboxedExternal ?? false,
         inProcessEnabled: this.deps.settings.config.inProcessEnabled,
+        bunAvailable: isBunBinaryAvailable(),
       });
       await this.launch(plan.mode === 'in-process');
       await this.handshake();

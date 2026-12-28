@@ -56,7 +56,7 @@ function pickOsLauncher(
       inject: [LauncherMacosAdapter, LauncherLinuxAdapter, LauncherNoneAdapter],
     },
     { provide: SupervisorTimers, useClass: SystemSupervisorTimers },
-    { provide: SupervisorSettings, useValue: new SupervisorSettings() },
+    { provide: SupervisorSettings, useFactory: () => new SupervisorSettings() },
     AddonInstanceSupervisor,
     {
       provide: InstanceSupervisorPort,

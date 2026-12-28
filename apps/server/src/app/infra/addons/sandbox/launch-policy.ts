@@ -17,6 +17,7 @@ export interface LaunchPlanInput {
   readonly osSandboxAvailable: boolean;
   readonly allowUnsandboxedExternal: boolean;
   readonly inProcessEnabled: boolean;
+  readonly bunAvailable?: boolean;
 }
 
 export class AddonSandboxUnavailableError extends Error {
@@ -27,15 +28,21 @@ export class AddonSandboxUnavailableError extends Error {
 }
 
 export function resolveLaunchPlan(input: LaunchPlanInput): LaunchPlan {
-  const inProcess =
-    input.inProcessEnabled &&
-    input.profile === 'trusted' &&
-    (input.trust === 'builtin' || input.trust === 'local');
-  if (inProcess) {
+  const trustedLocal =
+    input.profile === 'trusted' && (input.trust === 'builtin' || input.trust === 'local');
+  const bunAvailable = input.bunAvailable ?? true;
+  if (trustedLocal && input.inProcessEnabled) {
     return {
       mode: 'in-process',
       launcher: 'none',
       reason: 'trusted builtin/local addon runs in-process',
+    };
+  }
+  if (trustedLocal && !bunAvailable) {
+    return {
+      mode: 'in-process',
+      launcher: 'none',
+      reason: 'trusted builtin/local addon runs in-process because bun binary is unavailable',
     };
   }
   if (input.profile === 'trusted') {

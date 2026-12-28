@@ -18,6 +18,38 @@ export interface SupervisorConfig {
 }
 
 export const MIB = 1024 * 1024;
+export const ADDONS_IN_PROCESS_ENV = 'HARNESYS_ADDONS_IN_PROCESS';
+
+export interface InProcessPolicyOptions {
+  readonly nodeEnv?: string;
+  readonly inProcessOverride?: string;
+  readonly bunAvailable?: boolean;
+}
+
+export function isBunBinaryAvailable(): boolean {
+  return Bun.which('bun') !== null;
+}
+
+export function resolveDefaultInProcessEnabled(options: InProcessPolicyOptions = {}): boolean {
+  const rawOverride =
+    options.inProcessOverride !== undefined
+      ? options.inProcessOverride
+      : process.env[ADDONS_IN_PROCESS_ENV];
+  const override = rawOverride?.trim().toLowerCase();
+  if (override === 'true' || override === '1') {
+    return true;
+  }
+  if (override === 'false' || override === '0') {
+    return false;
+  }
+  const rawEnv = options.nodeEnv !== undefined ? options.nodeEnv : process.env.NODE_ENV;
+  const nodeEnv = rawEnv?.trim().toLowerCase();
+  if (nodeEnv !== 'production') {
+    return true;
+  }
+  const bunAvailable = options.bunAvailable ?? isBunBinaryAvailable();
+  return !bunAvailable;
+}
 
 export const DEFAULT_SUPERVISOR_CONFIG: SupervisorConfig = {
   hostVersion: '0.0.0',
@@ -42,6 +74,7 @@ export class SupervisorSettings {
   readonly config: SupervisorConfig;
 
   constructor(config?: Partial<SupervisorConfig>) {
-    this.config = { ...DEFAULT_SUPERVISOR_CONFIG, ...config };
+    const inProcessEnabled = config?.inProcessEnabled ?? resolveDefaultInProcessEnabled();
+    this.config = { ...DEFAULT_SUPERVISOR_CONFIG, ...config, inProcessEnabled };
   }
 }

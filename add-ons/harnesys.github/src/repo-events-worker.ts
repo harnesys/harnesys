@@ -15,7 +15,11 @@ const POLL_SEC_MAX = 3600;
 const PRUNE_INTERVAL_MS = 60 * 60_000;
 const CLAIM_KEEP_DAYS = 90;
 
-let controller: AbortController | null = null;
+const controllers = new Map<string, AbortController>();
+
+function orgKeyOf(ctx: AddonContext): string {
+  return ctx.meta.orgId ?? 'default';
+}
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
@@ -109,12 +113,24 @@ async function waitAfterFailure(ctx: AddonContext, error: unknown): Promise<numb
 
 export const repoEventsWorker: WorkerPair = {
   start: async (_params, ctx: AddonContext) => {
-    if (controller !== null) {
+    const orgKey = orgKeyOf(ctx);
+    if (controllers.has(orgKey)) {
       return;
     }
-    controller = new AbortController();
+    const controller = new AbortController();
+    controllers.set(orgKey, controller);
     const signal = controller.signal;
-    await ctx.workers.report(WORKER_ID, 'running');
+    try {
+      await ctx.workers.report(WORKER_ID, 'running');
+    } catch (error) {
+      if (controllers.get(orgKey) === controller) {
+        controllers.delete(orgKey);
+      }
+      throw error;
+    }
+    if (signal.aborted) {
+      return;
+    }
     void run(ctx, signal)
       .catch(async (error: unknown) => {
         await ctx.log.error('github repo poller crashed', {
@@ -123,12 +139,16 @@ export const repoEventsWorker: WorkerPair = {
         await ctx.workers.report(WORKER_ID, 'failed', 'repo_poller_crashed');
       })
       .finally(() => {
-        controller = null;
+        if (controllers.get(orgKey) === controller) {
+          controllers.delete(orgKey);
+        }
       });
   },
   stop: async (_params, ctx: AddonContext) => {
+    const orgKey = orgKeyOf(ctx);
+    const controller = controllers.get(orgKey);
     controller?.abort();
-    controller = null;
+    controllers.delete(orgKey);
     await ctx.workers.release(WORKER_ID);
     await ctx.workers.report(WORKER_ID, 'stopped');
   },
