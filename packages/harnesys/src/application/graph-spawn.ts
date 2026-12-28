@@ -150,6 +150,7 @@ export interface BackgroundSpawnRegistry {
   abortRun(runId: string, reason?: unknown): void;
   abortSpawn(spawnId: string, reason?: unknown): boolean;
   abortAll(reason?: unknown): void;
+  compact?(runId: string, spawnId: string): void;
 }
 export interface BackgroundReportInput {
   runId: string;

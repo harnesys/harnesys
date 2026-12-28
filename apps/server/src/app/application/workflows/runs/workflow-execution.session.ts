@@ -44,6 +44,7 @@ export class WorkflowExecutionSession {
     private readonly clock: WorkflowClockPort,
     initialSteps: WorkflowStepRecord[],
     private readonly lease?: { owner: string; epoch: number },
+    readonly signal?: AbortSignal,
   ) {
     for (const step of initialSteps) {
       this.stepCache.set(step.pathKey, step);
@@ -164,6 +165,9 @@ export class WorkflowExecutionSession {
   }
 
   private async applyRunUpdate(patch: WorkflowRunPatch): Promise<WorkflowRunRecord> {
+    if (this.signal?.aborted) {
+      throw new WorkflowLeaseLostError(this.run.id);
+    }
     const updated =
       this.lease === undefined
         ? await this.runs.update(this.run.orgId, this.run.id, patch)
@@ -213,6 +217,9 @@ export class WorkflowExecutionSession {
   }
 
   async assertActiveRun(): Promise<void> {
+    if (this.signal?.aborted) {
+      throw new WorkflowLeaseLostError(this.run.id);
+    }
     this.run = await requireActiveLease({
       runs: this.runs,
       run: this.run,

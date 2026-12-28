@@ -60,7 +60,7 @@ describe('run event feed subscribe', () => {
   test('delivers events published after an idle backstop timeout', async () => {
     const bus = createRunEventBus();
     let closed = false;
-    const feed = makeFeed(bus, () => (closed ? 'failed' : null));
+    const feed = makeFeed(bus, () => (closed ? 'failed' : 'running'));
     const it = feed.subscribe('r1', 0)[Symbol.asyncIterator]();
     const first = it.next();
     await sleep(IDLE_MS * 3);
@@ -137,5 +137,51 @@ describe('run event feed subscribe', () => {
     });
     bus.publish('t1', 'r1', [retryEvent(1)]);
     expect(seen).toEqual([{ threadId: 't1', runId: 'r1', count: 1 }]);
+  });
+  test('exits cleanly on idle backstop when the run has been deleted', async () => {
+    const bus = createRunEventBus();
+    let deleted = false;
+    const feed = makeFeed(bus, () => (deleted ? null : 'running'));
+    const it = feed.subscribe('r1', 0)[Symbol.asyncIterator]();
+    const pending = it.next();
+    await sleep(IDLE_MS * 2);
+    deleted = true;
+    expect((await pending).done).toBe(true);
+  });
+  test('clears idle backstop timers when events arrive before timeout', async () => {
+    const bus = createRunEventBus();
+    const feed = createRunEventFeed({
+      ...makeDeps(() => 'running'),
+      bus,
+      idleMs: 60_000,
+    });
+    const activeTimers = new Set<ReturnType<typeof setTimeout>>();
+    const origSetTimeout = globalThis.setTimeout;
+    const origClearTimeout = globalThis.clearTimeout;
+    globalThis.setTimeout = ((...args: Parameters<typeof setTimeout>) => {
+      const handle = origSetTimeout(...args);
+      activeTimers.add(handle);
+      return handle;
+    }) as typeof setTimeout;
+    globalThis.clearTimeout = ((handle?: ReturnType<typeof setTimeout>) => {
+      if (handle !== undefined) {
+        activeTimers.delete(handle);
+      }
+      return origClearTimeout(handle);
+    }) as typeof clearTimeout;
+
+    try {
+      const it = feed.subscribe('r1', 0)[Symbol.asyncIterator]();
+      for (let i = 1; i <= 10; i += 1) {
+        const next = it.next();
+        bus.publish('t1', 'r1', [retryEvent(i)]);
+        expect((await next).value.seq).toBe(10 + i);
+      }
+      expect(activeTimers.size).toBe(0);
+      await it.return?.(undefined);
+    } finally {
+      globalThis.setTimeout = origSetTimeout;
+      globalThis.clearTimeout = origClearTimeout;
+    }
   });
 });

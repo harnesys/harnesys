@@ -18,6 +18,7 @@ const ARTIFACT_SWEEP_EVERY_TICKS = 60;
 export class WorkflowRunTickerService implements ModuleInitHook, ModuleDestroyHook {
   private timer: ReturnType<typeof setInterval> | null = null;
   private ticks = 0;
+  private ticking = false;
   private readonly logger: Logger;
 
   constructor(
@@ -48,21 +49,36 @@ export class WorkflowRunTickerService implements ModuleInitHook, ModuleDestroyHo
   }
 
   async tick(): Promise<void> {
-    this.ticks += 1;
-    const sweepArtifacts = this.ticks % ARTIFACT_SWEEP_EVERY_TICKS === 0;
-    for (const org of this.orgs.list()) {
-      try {
-        await this.humanTasks.expireDue(org.orgId);
-        await this.coordinator.tickOrg(org.orgId);
-        if (sweepArtifacts) {
-          await this.artifacts.sweepExpired();
+    if (this.ticking) {
+      return;
+    }
+    this.ticking = true;
+    try {
+      this.ticks += 1;
+      const sweepArtifacts = this.ticks % ARTIFACT_SWEEP_EVERY_TICKS === 0;
+      for (const org of this.orgs.list()) {
+        try {
+          await this.humanTasks.expireDue(org.orgId);
+          await this.coordinator.tickOrg(org.orgId);
+        } catch (error) {
+          this.logger.warn(
+            { orgId: org.orgId, error: error instanceof Error ? error.message : String(error) },
+            'workflow run tick failed',
+          );
         }
-      } catch (error) {
-        this.logger.warn(
-          { orgId: org.orgId, error: error instanceof Error ? error.message : String(error) },
-          'workflow run tick failed',
-        );
       }
+      if (sweepArtifacts) {
+        try {
+          await this.artifacts.sweepExpired();
+        } catch (error) {
+          this.logger.warn(
+            { error: error instanceof Error ? error.message : String(error) },
+            'workflow artifact sweep failed',
+          );
+        }
+      }
+    } finally {
+      this.ticking = false;
     }
   }
 }

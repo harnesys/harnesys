@@ -344,6 +344,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     targetCache,
     sessionRequested,
     sessionRequestedModes,
+    ...(delegatedApprovals === undefined ? {} : { delegatedApprovals }),
     drainRunEvents: () => runEvents.close(),
     ...(deps.logger === undefined ? {} : { logger: deps.logger }),
   });

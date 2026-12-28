@@ -33,7 +33,10 @@ export interface RunEventStoreOptions {
   observe?: RunEventObserver;
   prepare?: RunEventPreparer;
   onAppend?: RunEventAppendListener;
+  maxCachedRuns?: number;
 }
+
+const DEFAULT_MAX_SEQ_BY_RUN = 2_000;
 
 export interface RunEventStoreDeps extends RunEventStoreOptions {
   session: RunStoreSession;
@@ -44,9 +47,11 @@ export interface RunEventStoreDeps extends RunEventStoreOptions {
 
 export class SqliteRunEventStore implements RunEventStore {
   private readonly seqByRun = new Map<string, number>();
+  private readonly maxCachedRuns: number;
   private readonly committer: RunEventGroupCommit;
 
   constructor(protected readonly deps: RunEventStoreDeps) {
+    this.maxCachedRuns = Math.max(1, deps.maxCachedRuns ?? DEFAULT_MAX_SEQ_BY_RUN);
     this.committer = new RunEventGroupCommit({
       orgId: deps.orgId,
       session: deps.session,
@@ -63,6 +68,8 @@ export class SqliteRunEventStore implements RunEventStore {
   private lastSeqSync(runId: string): number {
     const known = this.seqByRun.get(runId);
     if (known !== undefined) {
+      this.seqByRun.delete(runId);
+      this.seqByRun.set(runId, known);
       return known;
     }
     const seq = this.deps.session.runEvents.lastSeq(runId);
@@ -72,8 +79,18 @@ export class SqliteRunEventStore implements RunEventStore {
 
   private bump(runId: string, seq: number): void {
     const known = this.seqByRun.get(runId);
-    if (known === undefined || seq > known) {
-      this.seqByRun.set(runId, seq);
+    if (known !== undefined) {
+      this.seqByRun.delete(runId);
+      this.seqByRun.set(runId, seq > known ? seq : known);
+      return;
+    }
+    this.seqByRun.set(runId, seq);
+    while (this.seqByRun.size > this.maxCachedRuns) {
+      const oldest = this.seqByRun.keys().next().value;
+      if (oldest === undefined) {
+        break;
+      }
+      this.seqByRun.delete(oldest);
     }
   }
 

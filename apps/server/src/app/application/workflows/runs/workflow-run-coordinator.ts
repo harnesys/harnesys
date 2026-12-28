@@ -18,6 +18,7 @@ import { WorkflowRunTransitions } from './workflow-run-transitions.ts';
 
 const LEASE_TTL_MS = 30_000;
 const LEASE_RENEW_MS = 10_000;
+const DEFAULT_SEEN_RUNS_MAX = 2_000;
 
 interface RegistrableKicker {
   register(handler: (orgId: string, runId: string) => Promise<void>): void;
@@ -42,12 +43,16 @@ export interface WorkflowRunCoordinatorDeps {
   kicker: WorkflowRunKickPort;
   clock: WorkflowClockPort;
   canceller: WorkflowRunCanceller;
+  leaseRenewMs?: number;
+  seenRunsMax?: number;
 }
 
 export class WorkflowRunCoordinator {
   private readonly ownerId: string;
   private readonly logger: Logger;
   private readonly seenRuns = new Set<string>();
+  private readonly leaseRenewMs: number;
+  private readonly seenRunsMax: number;
   private readonly budgetAsk: WorkflowBudgetAskService;
   private readonly transitions: WorkflowRunTransitions;
 
@@ -57,6 +62,8 @@ export class WorkflowRunCoordinator {
   ) {
     this.ownerId = `workflow-coordinator:${deps.clock.newId()}`;
     this.logger = logger.child('workflow-coordinator');
+    this.leaseRenewMs = Math.max(1, deps.leaseRenewMs ?? LEASE_RENEW_MS);
+    this.seenRunsMax = Math.max(1, deps.seenRunsMax ?? DEFAULT_SEEN_RUNS_MAX);
     this.budgetAsk = new WorkflowBudgetAskService({
       humanTasks: deps.humanTasks,
       humanTaskService: deps.humanTaskService,
@@ -74,6 +81,24 @@ export class WorkflowRunCoordinator {
     }
   }
 
+  private markSeenRun(runId: string): boolean {
+    const alreadySeen = this.seenRuns.has(runId);
+    if (alreadySeen) {
+      this.seenRuns.delete(runId);
+      this.seenRuns.add(runId);
+      return false;
+    }
+    this.seenRuns.add(runId);
+    while (this.seenRuns.size > this.seenRunsMax) {
+      const oldest = this.seenRuns.values().next().value;
+      if (oldest === undefined) {
+        break;
+      }
+      this.seenRuns.delete(oldest);
+    }
+    return true;
+  }
+
   async tickOrg(orgId: string, limit = 100): Promise<number> {
     const recoverable = await this.deps.runs.listRecoverable(orgId, limit);
     let processed = 0;
@@ -84,14 +109,55 @@ export class WorkflowRunCoordinator {
     return processed;
   }
 
+  private startLeaseHeartbeat(
+    orgId: string,
+    runId: string,
+    lease: { owner: string; epoch: number },
+    leaseAbort: AbortController,
+  ): ReturnType<typeof setInterval> {
+    let renewing = false;
+    return setInterval(() => {
+      if (renewing || leaseAbort.signal.aborted) {
+        return;
+      }
+      renewing = true;
+      void this.deps.runs
+        .renewLease({
+          orgId,
+          runId,
+          owner: lease.owner,
+          epoch: lease.epoch,
+          expiresAt: new Date(this.deps.clock.nowMs() + LEASE_TTL_MS).toISOString(),
+        })
+        .then((renewed) => {
+          if (!renewed) {
+            this.logger.warn({ orgId, runId }, 'workflow coordinator lease renewal returned false');
+            leaseAbort.abort(new WorkflowLeaseLostError(runId));
+          }
+        })
+        .catch(() => false)
+        .finally(() => {
+          renewing = false;
+        });
+    }, this.leaseRenewMs);
+  }
+
+  private async loadAndPruneSeen(
+    orgId: string,
+    runId: string,
+  ): Promise<WorkflowRunRecord | undefined> {
+    const updated = await this.deps.runs.find(orgId, runId);
+    if (updated === undefined || !isActiveForCoordinator(updated)) {
+      this.seenRuns.delete(runId);
+    }
+    return updated;
+  }
+
   async tickRun(orgId: string, runId: string): Promise<WorkflowRunRecord | undefined> {
     const nowMs = this.deps.clock.nowMs();
     const nowIso = new Date(nowMs).toISOString();
-    const initial = await this.deps.runs.find(orgId, runId);
-    if (initial === undefined) {
-      return undefined;
-    }
-    if (!isActiveForCoordinator(initial)) {
+    const initial = await this.loadAndPruneSeen(orgId, runId);
+    if (initial === undefined || !isActiveForCoordinator(initial)) {
       return initial;
     }
     const claim = await this.deps.runs.claimLease({
@@ -105,25 +171,15 @@ export class WorkflowRunCoordinator {
       return initial;
     }
     const lease = { owner: this.ownerId, epoch: claim.leaseEpoch };
-    let heartbeat: ReturnType<typeof setInterval> | undefined;
+    const leaseAbort = new AbortController();
+    const heartbeat = this.startLeaseHeartbeat(orgId, runId, lease, leaseAbort);
     try {
-      heartbeat = setInterval(() => {
-        void this.deps.runs
-          .renewLease({
-            orgId,
-            runId,
-            owner: lease.owner,
-            epoch: lease.epoch,
-            expiresAt: new Date(this.deps.clock.nowMs() + LEASE_TTL_MS).toISOString(),
-          })
-          .catch(() => false);
-      }, LEASE_RENEW_MS);
-      await this.tickLeased(orgId, runId, lease);
-      return await this.deps.runs.find(orgId, runId);
+      await this.runWithLeaseAbort(orgId, runId, lease, leaseAbort.signal);
+      return await this.loadAndPruneSeen(orgId, runId);
     } catch (error) {
       if (error instanceof WorkflowLeaseLostError) {
         this.logger.warn({ orgId, runId }, 'workflow coordinator lease lost during tick');
-        return await this.deps.runs.find(orgId, runId);
+        return await this.loadAndPruneSeen(orgId, runId);
       }
       this.logger.error(
         { orgId, runId, error: error instanceof Error ? error.message : String(error) },
@@ -131,9 +187,7 @@ export class WorkflowRunCoordinator {
       );
       throw error;
     } finally {
-      if (heartbeat !== undefined) {
-        clearInterval(heartbeat);
-      }
+      clearInterval(heartbeat);
       await this.deps.runs
         .releaseLease({
           orgId,
@@ -146,13 +200,43 @@ export class WorkflowRunCoordinator {
     }
   }
 
+  private async runWithLeaseAbort(
+    orgId: string,
+    runId: string,
+    lease: { owner: string; epoch: number },
+    signal: AbortSignal,
+  ): Promise<void> {
+    const tickPromise = this.tickLeased(orgId, runId, lease, signal);
+    if (signal.aborted) {
+      void tickPromise.catch(() => {});
+      throw new WorkflowLeaseLostError(runId);
+    }
+    let onAbort: (() => void) | undefined;
+    const abortPromise = new Promise<never>((_resolve, reject) => {
+      onAbort = () => {
+        void tickPromise.catch(() => {});
+        reject(new WorkflowLeaseLostError(runId));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
+    try {
+      await Promise.race([tickPromise, abortPromise]);
+    } finally {
+      if (onAbort !== undefined) {
+        signal.removeEventListener('abort', onAbort);
+      }
+    }
+  }
+
   private async tickLeased(
     orgId: string,
     runId: string,
     lease: { owner: string; epoch: number },
+    leaseSignal: AbortSignal,
   ): Promise<void> {
     const run = await this.deps.runs.find(orgId, runId);
     if (run === undefined || !isActiveForCoordinator(run)) {
+      this.seenRuns.delete(runId);
       return;
     }
     let loaded: LoadedWorkflowSpec;
@@ -171,6 +255,7 @@ export class WorkflowRunCoordinator {
         },
         lease,
       });
+      this.seenRuns.delete(runId);
       return;
     }
     const settings = await this.deps.settings.load(orgId);
@@ -186,9 +271,9 @@ export class WorkflowRunCoordinator {
       this.deps.clock,
       initialSteps,
       lease,
+      leaseSignal,
     );
-    if (!this.seenRuns.has(run.id)) {
-      this.seenRuns.add(run.id);
+    if (this.markSeenRun(run.id)) {
       if (run.startedAt !== null) {
         await session.record('run.recovered', {
           status: run.status,
