@@ -75,13 +75,12 @@ Fleet routes use `X-Org-Id` to identify the organization. Public node-facing rou
 | GET | `/fleet/promote/:token/org-data.tgz` | **Public** | — | gzip org-data archive, or `404` when no data exists |
 | GET | `/fleet/promote/:token/identity-slice` | **Public** | — | `{ users[], memberships[] }` |
 | POST | `/fleet/promote/complete` | **Public** | `promoteToken`, `ticketKey` | `{ ok: true, orgId, role: "worker", relayUrl }` |
-| POST | `/fleet/proxy/:nodeId` | Session | `{ method, path, body?, contentType? }` | Proxied worker response stream |
 | POST | `/fleet/secrets/resolve` | **Public** node token | `X-Org-Id`, bearer token, `ResolveFleetSecretsBody` | Resolved secrets for the node |
 | POST | `/fleet/work/claim` | **Public** node token | `X-Org-Id`, bearer token, claim body | `ClaimWorkResponse` (task envelope or empty) |
 | POST | `/fleet/worker/org-operation` | **Public** node token | `X-Org-Id`, bearer token, operation body | `WorkerOrgOperationResponse` |
 | POST | `/fleet/runs/attachments/fetch` | **Public** node token | `X-Org-Id`, bearer token, attachment fetch body | Attachment bytes with original media type and filename |
 
-`POST /fleet/proxy/:nodeId` forwards content requests to a worker node using `ProxyRequest` (`method`, `path`, optional `body` and `contentType`). Node-token routes authorize the node against the org header and bearer token inside their use cases (`heartbeat`, `work.claim`, `run.execute`, or secret allowlists); an invalid token returns the corresponding auth error.
+Node-token routes authorize the node against the org header and bearer token inside their use cases (`heartbeat`, `work.claim`, `run.execute`, or secret allowlists); an invalid token returns the corresponding auth error.
 
 ## Profiles and placement
 

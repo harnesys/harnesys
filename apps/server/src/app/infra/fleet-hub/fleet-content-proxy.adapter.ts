@@ -1,5 +1,5 @@
 import { HttpException, Injectable } from '@harnesys/brix';
-import type { ProxyRequest } from '@harnesys/contracts';
+import { type ProxyRequest, ProxyRequestSchema } from '@harnesys/contracts';
 import { HostOfflineException } from '../../domain/content/content.error.ts';
 import {
   isWorkerContentPath,
@@ -15,7 +15,8 @@ export class FleetContentProxyAdapter extends FleetContentProxyPort {
   }
 
   async requestProxy(nodeId: string, request: ProxyRequest): Promise<Response> {
-    if (!isWorkerContentPath(request.path) && !isAllowlistedContentApi(request.path)) {
+    const validRequest = parseProxyRequest(request);
+    if (!isWorkerContentPath(validRequest.path) && !isAllowlistedContentApi(validRequest.path)) {
       throw new HttpException(403, 'PROXY_PATH_DENIED', 'proxy path is not allowlisted');
     }
     if (!this.hub.hasPeer(nodeId)) {
@@ -25,41 +26,68 @@ export class FleetContentProxyAdapter extends FleetContentProxyPort {
       const result = await this.hub.requestHttpProxy(
         nodeId,
         {
-          method: request.method,
-          path: request.path,
-          body: request.body ?? null,
-          contentType: request.contentType ?? null,
+          method: validRequest.method,
+          path: validRequest.path,
+          body: validRequest.body ?? null,
+          contentType: validRequest.contentType ?? null,
         },
         PROXY_CONTENT_TIMEOUT_MS,
       );
-      const bytes = Buffer.from(result.body, 'base64');
-      const headers = new Headers();
-      headers.set('x-relayed-for', nodeId);
-      if (result.contentType) {
-        headers.set('Content-Type', result.contentType);
-      }
-      for (const [name, value] of Object.entries(result.headers ?? {})) {
-        headers.set(name, value);
-      }
-      return new Response(bytes, { status: result.status, headers });
+      return buildProxyResponse(nodeId, result);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'proxy_failed';
-      if (message === 'proxy_offline') {
-        throw new HostOfflineException(nodeId);
-      }
-      if (message === 'proxy_timeout') {
-        throw new HttpException(504, 'PROXY_TIMEOUT', `content proxy timed out for ${nodeId}`);
-      }
-      throw new HttpException(502, 'PROXY_FAILED', message);
+      throw mapProxyError(nodeId, err);
     }
   }
 }
 
-function isAllowlistedContentApi(path: string): boolean {
+function parseProxyRequest(request: ProxyRequest): ProxyRequest {
+  const parsed = ProxyRequestSchema.safeParse(request);
+  if (!parsed.success) {
+    throw new HttpException(400, 'VALIDATION_ERROR', 'invalid proxy request');
+  }
+  return parsed.data;
+}
+
+function buildProxyResponse(
+  nodeId: string,
+  result: {
+    status: number;
+    body: string;
+    contentType: string | null;
+    headers?: Record<string, string> | null;
+  },
+): Response {
+  const bytes = Buffer.from(result.body, 'base64');
+  const headers = new Headers();
+  headers.set('x-relayed-for', nodeId);
+  if (result.contentType) {
+    headers.set('Content-Type', result.contentType);
+  }
+  for (const [name, value] of Object.entries(result.headers ?? {})) {
+    headers.set(name, value);
+  }
+  return new Response(bytes, { status: result.status, headers });
+}
+
+function mapProxyError(nodeId: string, err: unknown): Error {
+  const message = err instanceof Error ? err.message : 'proxy_failed';
+  if (message === 'proxy_offline') {
+    return new HostOfflineException(nodeId);
+  }
+  if (message === 'proxy_timeout') {
+    return new HttpException(504, 'PROXY_TIMEOUT', `content proxy timed out for ${nodeId}`);
+  }
+  return new HttpException(502, 'PROXY_FAILED', message);
+}
+
+export function isAllowlistedContentApi(path: string): boolean {
   const pathname = path.includes('?') ? path.slice(0, path.indexOf('?')) : path;
+  if (pathname.includes('..') || pathname.includes('\0') || pathname.includes('\\')) {
+    return false;
+  }
   return (
-    /\/api\/orgs\/[^/]+\/sources\/[^/]+\/content\/(tree|read|write|mkdir|remove|stat)$/.test(
+    /^\/api\/orgs\/[^/]+\/sources\/[^/]+\/content\/(tree|read|write|mkdir|remove|stat)$/.test(
       pathname,
-    ) || /\/api\/orgs\/[^/]+\/sources\/[^/]+\/worktrees$/.test(pathname)
+    ) || /^\/api\/orgs\/[^/]+\/sources\/[^/]+\/worktrees$/.test(pathname)
   );
 }
