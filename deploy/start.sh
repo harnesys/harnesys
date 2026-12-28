@@ -40,11 +40,37 @@ shutdown() {
   exit 0
 }
 
+scrub_secret_env() {
+  unset DATABASE_URL \
+    NPM_TOKEN \
+    OWNER_PASSWORD \
+    POSTGRES_PASSWORD \
+    TAURI_SIGNING_PRIVATE_KEY \
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+    TELEGRAM_API_HASH
+  for key in $(env | sed -n 's/^\(HARNESYS_[A-Z0-9_]*\)=.*/\1/p'); do
+    case "$key" in
+      *_KEY|*_SECRET|*_TOKEN|*_PASSWORD)
+        unset "$key"
+        ;;
+    esac
+  done
+}
+
 trap 'shutdown' TERM INT
 
 bun apps/server/src/main.ts &
 HOST_PID=$!
-bun apps/webui/server/index.ts &
+scrub_secret_env
+env -u DATABASE_URL \
+  -u NPM_TOKEN \
+  -u OWNER_PASSWORD \
+  -u POSTGRES_PASSWORD \
+  -u TAURI_SIGNING_PRIVATE_KEY \
+  -u TAURI_SIGNING_PRIVATE_KEY_PASSWORD \
+  -u TELEGRAM_API_HASH \
+  -u HARNESYS_MASTER_KEY \
+  bun apps/webui/server/index.ts &
 WEB_PID=$!
 
 while [ "$STOPPING" -eq 0 ] && kill -0 "$HOST_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do

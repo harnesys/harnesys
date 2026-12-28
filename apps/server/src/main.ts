@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { Brix, isClientAbortError, Logger, parseConfigYaml } from '@harnesys/brix';
+import { installServerSecurityHeaders } from './app/api/security-headers.ts';
 import { AppModule } from './app/app.module';
 import { ReconcileActorsUseCase } from './app/application/actors/reconcile-actors.use-case.ts';
 import { RepairDeparturesUseCase } from './app/application/actors/repair-departures.use-case.ts';
@@ -182,6 +183,7 @@ try {
 }
 
 const previewGateway = app.container.resolve<PreviewGateway>(PreviewGateway);
+installServerSecurityHeaders(app.hono);
 installPreviewHostDispatch(app.hono, previewGateway);
 await app.serve({ idleTimeout: 120, websocket: fleetWorkerWebsocket as object });
 void app.container

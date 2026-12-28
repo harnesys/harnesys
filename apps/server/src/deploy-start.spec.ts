@@ -194,4 +194,92 @@ exit 0
     expect(exitCode).toBe(0);
     expect(readFileSync(join(stateDir, 'exec.arg'), 'utf8').trim()).toBe('apps/server/src/main.ts');
   });
+
+  test('scrubs secret env vars from WEB_PID environment while preserving non-secret vars', async () => {
+    writeMockBun(
+      binDir,
+      `
+case "$1" in
+  apps/server/src/main.ts)
+    trap 'exit 0' TERM
+    env > "${stateDir}/host.env"
+    echo $$ > "${stateDir}/host.ready"
+    sleep 30 &
+    wait $!
+    ;;
+  apps/webui/server/index.ts)
+    trap 'exit 0' TERM
+    env > "${stateDir}/web.env"
+    echo $$ > "${stateDir}/web.ready"
+    sleep 30 &
+    wait $!
+    ;;
+  *)
+    exit 99
+    ;;
+esac
+`,
+    );
+
+    const proc = Bun.spawn(['/bin/sh', START_SCRIPT], {
+      cwd: REPO_ROOT,
+      env: {
+        ...process.env,
+        PATH: `${binDir}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+        HARNESYS_WEB_ENABLED: 'true',
+        PUBLIC_URL: 'https://harnesys.example.com',
+        DATABASE_URL: 'postgres://harnesys:supersecret@postgres:5432/harnesys',
+        POSTGRES_PASSWORD: 'pg-secret-password',
+        OWNER_PASSWORD: 'owner-secret-password',
+        HARNESYS_MASTER_KEY: 'master-key-secret',
+        HARNESYS_VAPID_PRIVATE_KEY: 'vapid-private-secret',
+        HARNESYS_GITHUB_APP_WEBHOOK_SECRET: 'webhook-secret',
+        NPM_TOKEN: 'npm-secret-token',
+        TELEGRAM_API_HASH: 'tg-secret-hash',
+      },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+
+    try {
+      await waitForFile(join(stateDir, 'host.ready'), 3_000);
+      await waitForFile(join(stateDir, 'web.ready'), 3_000);
+
+      proc.kill('SIGTERM');
+      const exitCode = await Promise.race([
+        proc.exited,
+        Bun.sleep(5_000).then(() => {
+          proc.kill('SIGKILL');
+          return -1;
+        }),
+      ]);
+      expect(exitCode).toBe(0);
+
+      const webEnv = readFileSync(join(stateDir, 'web.env'), 'utf8');
+      expect(webEnv).toContain('PUBLIC_URL=https://harnesys.example.com');
+      for (const secretKey of [
+        'DATABASE_URL=',
+        'POSTGRES_PASSWORD=',
+        'OWNER_PASSWORD=',
+        'HARNESYS_MASTER_KEY=',
+        'HARNESYS_VAPID_PRIVATE_KEY=',
+        'HARNESYS_GITHUB_APP_WEBHOOK_SECRET=',
+        'NPM_TOKEN=',
+        'TELEGRAM_API_HASH=',
+      ]) {
+        expect(webEnv).not.toContain(secretKey);
+      }
+
+      const hostEnv = readFileSync(join(stateDir, 'host.env'), 'utf8');
+      expect(hostEnv).toContain(
+        'DATABASE_URL=postgres://harnesys:supersecret@postgres:5432/harnesys',
+      );
+      expect(hostEnv).toContain('HARNESYS_MASTER_KEY=master-key-secret');
+    } finally {
+      if (proc.exitCode === null) {
+        proc.kill('SIGKILL');
+        await proc.exited;
+      }
+    }
+  });
 });

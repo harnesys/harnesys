@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { WebConfig } from './config.ts';
 import {
+  forwardedProto,
   logProxyError,
   type ProxyOptions,
   proxyApiRequest,
@@ -8,6 +9,14 @@ import {
   resolveRequestId,
 } from './proxy.ts';
 import { createStaticHandler } from './static.ts';
+
+export const WEB_HSTS_HEADER = 'max-age=31536000';
+
+const BASE_SECURITY_HEADERS: ReadonlyArray<readonly [string, string]> = [
+  ['x-content-type-options', 'nosniff'],
+  ['x-frame-options', 'DENY'],
+  ['referrer-policy', 'strict-origin-when-cross-origin'],
+];
 
 export interface WebAppEnv {
   Variables: {
@@ -19,6 +28,43 @@ export interface CreateAppOptions {
   proxy?: ProxyOptions;
 }
 
+function applyResponseHeaders(
+  response: Response,
+  entries: ReadonlyArray<readonly [string, string]>,
+): Response {
+  const pending = entries.filter(([key, value]) => response.headers.get(key) !== value);
+  if (pending.length === 0) {
+    return response;
+  }
+  try {
+    for (const [key, value] of pending) {
+      response.headers.set(key, value);
+    }
+    return response;
+  } catch {
+    const headers = new Headers(response.headers);
+    for (const [key, value] of pending) {
+      headers.set(key, value);
+    }
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+}
+
+function securityHeadersFor(request: Request, traceId: string): Array<readonly [string, string]> {
+  const headers: Array<readonly [string, string]> = [
+    [REQUEST_ID_HEADER, traceId],
+    ...BASE_SECURITY_HEADERS,
+  ];
+  if (forwardedProto(request) === 'https') {
+    headers.push(['strict-transport-security', WEB_HSTS_HEADER]);
+  }
+  return headers;
+}
+
 export function createApp(config: WebConfig, options?: CreateAppOptions): Hono<WebAppEnv> {
   const app = new Hono<WebAppEnv>();
   const serveStatic = createStaticHandler(config.staticDir);
@@ -26,19 +72,7 @@ export function createApp(config: WebConfig, options?: CreateAppOptions): Hono<W
     const traceId = resolveRequestId(c.req.header(REQUEST_ID_HEADER));
     c.set('traceId', traceId);
     await next();
-    if (c.res.headers.get(REQUEST_ID_HEADER) !== traceId) {
-      try {
-        c.res.headers.set(REQUEST_ID_HEADER, traceId);
-      } catch {
-        const headers = new Headers(c.res.headers);
-        headers.set(REQUEST_ID_HEADER, traceId);
-        c.res = new Response(c.res.body, {
-          status: c.res.status,
-          statusText: c.res.statusText,
-          headers,
-        });
-      }
-    }
+    c.res = applyResponseHeaders(c.res, securityHeadersFor(c.req.raw, traceId));
   });
   app.onError((err, c) => {
     const traceId = resolveRequestId(c.get('traceId') ?? c.req.header(REQUEST_ID_HEADER));
@@ -51,7 +85,7 @@ export function createApp(config: WebConfig, options?: CreateAppOptions): Hono<W
       statusCode: 500,
       err,
     });
-    return Response.json(
+    const response = Response.json(
       {
         statusCode: 500,
         errorCode: 'INTERNAL_ERROR',
@@ -64,6 +98,7 @@ export function createApp(config: WebConfig, options?: CreateAppOptions): Hono<W
         headers: { [REQUEST_ID_HEADER]: traceId },
       },
     );
+    return applyResponseHeaders(response, securityHeadersFor(c.req.raw, traceId));
   });
   app.get('/healthz', (c) => c.json({ ok: true }));
   app.all('/api/*', (c) => proxyApiRequest(c, config, options?.proxy));
