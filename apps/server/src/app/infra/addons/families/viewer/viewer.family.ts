@@ -10,6 +10,7 @@ import { ownerKeyId } from '../../../../domain/addons/owner.ts';
 type ViewerSchema = z.infer<typeof ViewerDescriptorSchema>;
 
 export type ViewerMode = 'view' | 'edit';
+export type ViewerEncoding = 'utf8' | 'base64';
 
 export interface AddonViewerEntry {
   owner: OwnerKey;
@@ -18,6 +19,7 @@ export interface AddonViewerEntry {
   extensions: readonly string[];
   route: string;
   mode: ViewerMode;
+  encoding?: ViewerEncoding;
   create: boolean;
   createLabel?: L10n;
   icon?: string;
@@ -36,6 +38,7 @@ export class AddonViewerTable {
       extensions: [...d.extensions],
       route: d.route,
       mode: d.mode,
+      ...(d.encoding === undefined ? {} : { encoding: d.encoding }),
       create: d.create === true,
       ...(d.createLabel === undefined ? {} : { createLabel: d.createLabel }),
       ...(d.icon === undefined ? {} : { icon: d.icon }),

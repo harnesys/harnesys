@@ -40,12 +40,12 @@ The pack also injects instructions on when to use `map`, `wait`, `ask_user` and 
 
 ## Files
 
-`name: "files"` — project file operations. Tools: `read_file`, `file_read_image`, `extract_file_text`, `write_file`, `write_xlsx`, `write_docx`, `edit_file`, `delete_file`, `move_file`, `list_dir`, `glob`, `grep`, plus `attach_file` when the host wires thread attachments and links. Settings:
+`name: "files"` — project file operations. Tools: `read_file`, `file_read_image`, `extract_file_text`, `write_file`, `edit_file`, `delete_file`, `move_file`, `list_dir`, `glob`, `grep`, plus `attach_file` when the host wires thread attachments and links. Settings:
 
 | Spec field | Type | Default / meaning |
 | --- | --- | --- |
 | `root` | string | Empty inherits the project/thread workdir; non-empty overrides the root for this pack instance. |
-| `blocklist` | string[] | One glob per pattern. Empty uses each tool's built-in default: `read_file` blocks only `HARD_PATH_BLOCKLIST` (VCS/build directories: `.git`, `.harnesys-mirror`, `.svn`, `.hg`, `node_modules`, `dist`), while write/edit/delete/move tools, `write_xlsx`, `write_docx`, `file_read_image`, `extract_file_text`, `attach_file`, `list_dir`, `glob` and `grep` use `DEFAULT_PATH_BLOCKLIST` (sensitive paths such as `.env*`, `.ssh/**`, `.gnupg/**`, `.aws/**`, keys, `.pem`, `.p12`, `.pfx`, `.npmrc`, `.netrc`, `.git-credentials`, `.kube/config`, `.docker/config.json` plus the hard-blocked directories). Sensitive text files read through `read_file` ask for approval and are masked; other file tools reject blocklisted paths, and `list_dir`/`glob`/`grep` filter them from results. |
+| `blocklist` | string[] | One glob per pattern. Empty uses each tool's built-in default: `read_file` blocks only `HARD_PATH_BLOCKLIST` (VCS/build directories: `.git`, `.harnesys-mirror`, `.svn`, `.hg`, `node_modules`, `dist`), while write/edit/delete/move tools, `file_read_image`, `extract_file_text`, `attach_file`, `list_dir`, `glob` and `grep` use `DEFAULT_PATH_BLOCKLIST` (sensitive paths such as `.env*`, `.ssh/**`, `.gnupg/**`, `.aws/**`, keys, `.pem`, `.p12`, `.pfx`, `.npmrc`, `.netrc`, `.git-credentials`, `.kube/config`, `.docker/config.json` plus the hard-blocked directories). Sensitive text files read through `read_file` ask for approval and are masked; other file tools reject blocklisted paths, and `list_dir`/`glob`/`grep` filter them from results. |
 
 Read tools (`read_file`, `file_read_image`, `extract_file_text`, `list_dir`, `glob`, `grep`, `attach_file`) have operations `fs.read` and default `allow`; `attach_file` has side effect `write` but operations `fs.read`, so its derived gate is still `allow`. Write tools have operations `fs.write` and default `ask`; `delete_file` is `destructive`. All are `direct`. File tools apply the file access gate and blocklist before execution.
 

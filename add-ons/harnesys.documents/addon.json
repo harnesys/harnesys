@@ -1,0 +1,176 @@
+{
+  "id": "harnesys.documents",
+  "version": "0.1.0",
+  "platform": 1,
+  "title": "Documents",
+  "description": "Read, create, and preview Microsoft Word (.docx) and Excel (.xlsx, .xls) documents. Adds documents_word and documents_excel agent tools and a sandboxed read-only viewer for .docx, .xlsx, and .xls files.",
+  "runtime": {
+    "entry": "dist/index.js",
+    "profile": "trusted"
+  },
+  "activation": "lazy",
+  "connections": [],
+  "permissions": [
+    {
+      "id": "files.read",
+      "reason": "Read .docx, .xlsx, and .xls files in the workspace"
+    },
+    {
+      "id": "files.write",
+      "reason": "Create and overwrite .docx and .xlsx files in the workspace"
+    }
+  ],
+  "contributions": [
+    {
+      "id": "documents",
+      "family": "tool-pack",
+      "descriptor": {
+        "name": "documents",
+        "title": "Documents",
+        "description": "Read and create Word (.docx) and Excel (.xlsx, .xls) documents",
+        "icon": "assets/icon.svg",
+        "tools": [
+          {
+            "name": "excel",
+            "description": "Read or create Excel (.xlsx, .xls) spreadsheets. Use action 'read' to extract sheets as Markdown tables (with optional sheet filter) or action 'write' to create a multi-sheet .xlsx workbook with optional bold headers and column widths.",
+            "effect": "write",
+            "operations": {
+              "read": ["fs.read"],
+              "write": ["fs.write"]
+            },
+            "pathField": "path",
+            "timeoutSec": 120,
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": ["read", "write"],
+                  "description": "Operation to perform: 'read' extracts sheets to Markdown tables, 'write' creates an .xlsx workbook."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Target file path (relative to working directory or allowed absolute path)."
+                },
+                "sheet": {
+                  "type": "string",
+                  "description": "Optional sheet name to extract when action is 'read'. Omit to read all sheets."
+                },
+                "overwrite": {
+                  "type": "boolean",
+                  "description": "When action is 'write', allow overwriting an existing file (default true)."
+                },
+                "sheets": {
+                  "type": "array",
+                  "description": "Sheets to write when action is 'write'.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": { "type": "string" },
+                      "rows": {
+                        "type": "array",
+                        "items": { "type": "array" }
+                      },
+                      "columnWidths": {
+                        "type": "array",
+                        "items": { "type": "number" }
+                      },
+                      "boldHeader": { "type": "boolean" }
+                    },
+                    "required": ["name", "rows"]
+                  }
+                }
+              },
+              "required": ["action", "path"],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "word",
+            "description": "Read or create Microsoft Word (.docx) documents. Use action 'read' to extract text and Markdown tables from a .docx file or action 'write' to create a .docx document from structured blocks (headings, paragraphs, bullets, tables, page breaks).",
+            "effect": "write",
+            "operations": {
+              "read": ["fs.read"],
+              "write": ["fs.write"]
+            },
+            "pathField": "path",
+            "timeoutSec": 120,
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": ["read", "write"],
+                  "description": "Operation to perform: 'read' extracts text/Markdown from .docx, 'write' creates a .docx file."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Target file path (relative to working directory or allowed absolute path)."
+                },
+                "overwrite": {
+                  "type": "boolean",
+                  "description": "When action is 'write', allow overwriting an existing file (default true)."
+                },
+                "blocks": {
+                  "type": "array",
+                  "description": "Ordered document blocks when action is 'write'.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": ["heading", "paragraph", "bullet", "table", "pageBreak"]
+                      },
+                      "text": { "type": "string" },
+                      "level": { "type": "integer", "minimum": 1, "maximum": 6 },
+                      "bold": { "type": "boolean" },
+                      "rows": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "items": { "type": "string" }
+                        }
+                      },
+                      "headerRow": { "type": "boolean" },
+                      "columnWidths": {
+                        "type": "array",
+                        "items": { "type": "number" }
+                      }
+                    },
+                    "required": ["type"]
+                  }
+                }
+              },
+              "required": ["action", "path"],
+              "additionalProperties": false
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "documents-viewer",
+      "family": "viewer",
+      "descriptor": {
+        "id": "documents-viewer",
+        "title": "Documents",
+        "extensions": [".docx", ".xlsx", ".xls"],
+        "route": "/viewer",
+        "mode": "view",
+        "encoding": "base64",
+        "icon": "assets/icon.svg"
+      }
+    },
+    {
+      "id": "viewer",
+      "family": "route",
+      "descriptor": {
+        "id": "viewer",
+        "method": "GET",
+        "path": "/viewer"
+      }
+    }
+  ],
+  "icon": "assets/icon.svg",
+  "color": "#2B579A"
+}

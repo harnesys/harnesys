@@ -5,6 +5,10 @@ import { L10nSchema } from '../manifest/l10n.ts';
 
 export const VIEWER_SCHEMA_VERSION = 1;
 
+export type ViewerEncoding = 'utf8' | 'base64';
+
+export const ViewerEncodingSchema = z.enum(['utf8', 'base64']);
+
 export interface ViewerDescriptor {
   id: string;
   title: L10n;
@@ -13,6 +17,8 @@ export interface ViewerDescriptor {
   /** Add-on route (GET) that serves the editor/preview HTML document. */
   route: string;
   mode: 'view' | 'edit';
+  /** Content encoding passed via viewer.init (default 'utf8'). */
+  encoding?: ViewerEncoding;
   /** Host offers a "create file" entry in the sources tree when true. */
   create?: boolean;
   /**
@@ -39,6 +45,7 @@ export const ViewerDescriptorSchema = z.object({
     .string()
     .regex(/^\/[A-Za-z0-9/_:.-]*$/, 'route must start with / and use :param segments'),
   mode: z.enum(['view', 'edit']),
+  encoding: ViewerEncodingSchema.optional(),
   create: z.boolean().optional(),
   createLabel: L10nSchema.optional(),
   icon: AddonIconRefSchema.optional(),

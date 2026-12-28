@@ -283,10 +283,14 @@ export const FileStatResultSchema = z.object({
   modifiedAt: z.string().min(1),
 });
 
+export const FileEncodingSchema = z.enum(['utf8', 'base64']);
+export type FileEncoding = z.infer<typeof FileEncodingSchema>;
+
 export const FileReadParamsSchema = z.object({
   path: z.string().min(1),
   offset: z.number().int().nonnegative().optional(),
   length: z.number().int().positive().optional(),
+  encoding: FileEncodingSchema.optional(),
 });
 
 export const FileReadResultSchema = z.object({
@@ -294,12 +298,14 @@ export const FileReadResultSchema = z.object({
   eof: z.boolean(),
   size: z.number().int().nonnegative(),
   mediaType: z.string().min(1),
+  encoding: FileEncodingSchema.optional(),
 });
 
 export const FileWriteParamsSchema = z.object({
   path: z.string().min(1),
   data: z.string(),
   append: z.boolean().optional(),
+  encoding: FileEncodingSchema.optional(),
 });
 
 export const FileWriteResultSchema = z.object({

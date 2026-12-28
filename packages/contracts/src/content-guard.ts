@@ -153,8 +153,6 @@ export const DEFAULT_GUARD_SKIP_TOOLS = [
   'move_file',
   'attach_file',
   'issue_attachment_add',
-  'write_docx',
-  'write_xlsx',
 ] as const;
 
 export const DEFAULT_GUARD_POLICY: GuardPolicy = {

@@ -25,6 +25,7 @@ export type {
   AddonDb,
   AddonEvents,
   AddonFileChunk,
+  AddonFileEncoding,
   AddonFileScope,
   AddonFileStat,
   AddonFiles,
