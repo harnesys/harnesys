@@ -9,6 +9,21 @@ import { StorageConfigSchema } from './config/storage-config.ts';
 
 const EmptyableString = z.preprocess((value) => value ?? '', z.string());
 
+function isValidMasterKey(value: string): boolean {
+  const trimmed = value.trim();
+  if (trimmed === '') {
+    return true;
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) {
+    return false;
+  }
+  const bytes = Buffer.from(trimmed, 'base64');
+  if (bytes.length !== 32) {
+    return false;
+  }
+  return bytes.toString('base64').replace(/=+$/, '') === trimmed.replace(/=+$/, '');
+}
+
 export const PushConfigSchema = z.object({
   subject: EmptyableString.default(''),
   publicKey: EmptyableString.default(''),
@@ -18,7 +33,9 @@ export type PushConfig = z.infer<typeof PushConfigSchema>;
 
 export const HarnesysPathsConfigSchema = z.object({
   home: EmptyableString.default(''),
-  masterKey: EmptyableString.default(''),
+  masterKey: EmptyableString.default('').refine(isValidMasterKey, {
+    message: 'Invalid master key length: expected base64-encoded 32 bytes',
+  }),
   publicUrl: EmptyableString.default(''),
   previewSubdomainPrefix: z
     .string()

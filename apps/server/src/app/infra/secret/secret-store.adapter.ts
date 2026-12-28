@@ -1,4 +1,4 @@
-import { Configuration, Injectable } from '@harnesys/brix';
+import { Configuration, Injectable, type ModuleInitHook } from '@harnesys/brix';
 import type { AppConfig } from '../../../config.schema.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { orgTransactions } from '../../domain/persistence/transaction-context.ts';
@@ -16,7 +16,7 @@ import { loadOrCreateMasterKey, type SecretKeyMaterial } from './master-key.ts';
 const MAX_SECRET_VALUE_BYTES = 64 * 1024;
 
 @Injectable()
-export class SecretStoreAdapter extends SecretStorePort {
+export class SecretStoreAdapter extends SecretStorePort implements ModuleInitHook {
   private masterKey: SecretKeyMaterial | null = null;
   private readonly masterKeyFromConfig: string;
 
@@ -27,6 +27,10 @@ export class SecretStoreAdapter extends SecretStorePort {
   ) {
     super();
     this.masterKeyFromConfig = config.harnesys.masterKey;
+  }
+
+  onModuleInit(): void {
+    this.requireKey();
   }
 
   async get(orgId: string, key: string): Promise<string | null> {

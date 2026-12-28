@@ -68,6 +68,28 @@ describe('AppConfigSchema storage', () => {
     ).toThrow('Unknown STORAGE value');
   });
 
+  test('accepts empty or 32-byte base64 harnesys.masterKey', () => {
+    const validKey = Buffer.alloc(32, 7).toString('base64');
+    expect(AppConfigSchema.parse(minimalConfig()).harnesys.masterKey).toBe('');
+    expect(
+      AppConfigSchema.parse({
+        ...minimalConfig(),
+        harnesys: { masterKey: validKey },
+      }).harnesys.masterKey,
+    ).toBe(validKey);
+  });
+
+  test('rejects invalid or wrong-length harnesys.masterKey', () => {
+    for (const masterKey of ['not-base64!', Buffer.alloc(31).toString('base64'), 'AA==']) {
+      expect(() =>
+        AppConfigSchema.parse({
+          ...minimalConfig(),
+          harnesys: { masterKey },
+        }),
+      ).toThrow('Invalid master key length');
+    }
+  });
+
   test('keeps harnesys.push optional with empty string defaults', () => {
     const absent = AppConfigSchema.parse(minimalConfig());
     expect(absent.harnesys.push).toBeUndefined();

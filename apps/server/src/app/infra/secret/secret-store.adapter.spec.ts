@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AppConfig, HarnesysPathsConfig } from '../../../config.schema.ts';
@@ -128,6 +128,22 @@ describe('SecretStoreAdapter', () => {
 
   afterEach(() => {
     unbindOrgTransactions();
+  });
+
+  test('onModuleInit fails closed on corrupt master key', () => {
+    const corruptHome = mkdtempSync(join(tmpdir(), 'harnesys-secret-corrupt-'));
+    try {
+      writeFileSync(join(corruptHome, 'master.key'), 'corrupt');
+      const layout = createLayout(corruptHome);
+      const store = new SecretStoreAdapter(
+        layout,
+        new SqlitePersistenceProvider(layout),
+        testAppConfig(),
+      );
+      expect(() => store.onModuleInit()).toThrow(SecretLockedException);
+    } finally {
+      rmSync(corruptHome, { recursive: true, force: true });
+    }
   });
 
   test('roundtrip set then get', async () => {
