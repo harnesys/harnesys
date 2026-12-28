@@ -1,4 +1,5 @@
 import {
+  BodyLimit,
   type BrixContext,
   Controller,
   Ctx,
@@ -23,7 +24,11 @@ import { addonRequestHeaders, routeResponse } from './addon-route-response.ts';
 
 export type RouteHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
+// Add-on routes enforce their own per-route bodyLimitKb (e.g. OpenAPI spec upload uses 4096 KiB).
+const ADDON_ROUTE_MAX_BODY_BYTES = 8 * 1024 * 1024;
+
 @UseGuards(OrgAccessGuard)
+@BodyLimit(ADDON_ROUTE_MAX_BODY_BYTES)
 @Controller('orgs/:orgId/addons/:addonId/r')
 export class AddonRoutesController {
   constructor(

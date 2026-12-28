@@ -1,5 +1,6 @@
 import {
   Body,
+  BodyLimit,
   Controller,
   Ctx,
   Delete,
@@ -70,6 +71,7 @@ import { UpdateIssueStatusUseCase } from '../../application/issues/update-issue-
 import { UploadIssueAttachmentUseCase } from '../../application/issues/upload-issue-attachment.use-case.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
+import { MAX_ISSUE_ATTACHMENT_BYTES } from '../../domain/issue/issue-attachment.ts';
 import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
@@ -77,6 +79,8 @@ import {
   issueAttachmentResponse,
   parseIssueAttachmentUpload,
 } from './issues.controller.attachments.ts';
+
+const ISSUE_ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES = MAX_ISSUE_ATTACHMENT_BYTES + 1024 * 1024;
 
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/issues')
@@ -296,6 +300,7 @@ export class IssuesController {
   }
 
   @UseGuards(DeskWriteGuard)
+  @BodyLimit(ISSUE_ATTACHMENT_UPLOAD_BODY_LIMIT_BYTES)
   @Post(':issueId/attachments')
   @HttpCode(201)
   async upload(

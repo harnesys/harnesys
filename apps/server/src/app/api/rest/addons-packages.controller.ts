@@ -1,4 +1,15 @@
-import { Body, Controller, Ctx, Delete, Get, Param, Post, Put, UseGuards } from '@harnesys/brix';
+import {
+  Body,
+  BodyLimit,
+  Controller,
+  Ctx,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Put,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   AddonPackageView,
   AddonPolicyView,
@@ -14,7 +25,10 @@ import type { PruneResult } from '../../application/addons/packages/prune.use-ca
 import { PrunePackagesUseCase } from '../../application/addons/packages/prune.use-case.ts';
 import { RemovePackageUseCase } from '../../application/addons/packages/remove-package.use-case.ts';
 import { RescanPackagesUseCase } from '../../application/addons/packages/rescan-packages.use-case.ts';
-import { UploadInstallArchiveUseCase } from '../../application/addons/packages/upload-install-archive.use-case.ts';
+import {
+  MAX_UPLOAD_ARCHIVE_BYTES,
+  UploadInstallArchiveUseCase,
+} from '../../application/addons/packages/upload-install-archive.use-case.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
 import type { AddonHostPolicy } from '../../domain/addons/permissions.ts';
 import type { InstalledAddonPackage } from '../../domain/addons/ports/addon-package-catalog.port.ts';
@@ -32,6 +46,8 @@ const PolicyBodySchema = z.object({
   allowedSources: z.array(z.string()).optional(),
   allowUnsandboxedExternal: z.boolean().optional(),
 });
+
+const ADDON_PACKAGE_UPLOAD_BODY_LIMIT_BYTES = MAX_UPLOAD_ARCHIVE_BYTES + 1024 * 1024;
 
 @UseGuards(AddonHostAdminGuard)
 @Controller('addons')
@@ -69,6 +85,7 @@ export class AddonsPackagesController {
     });
   }
 
+  @BodyLimit(ADDON_PACKAGE_UPLOAD_BODY_LIMIT_BYTES)
   @Post('packages/upload')
   async upload(
     @SessionPrincipal() principal: UserPrincipal,

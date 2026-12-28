@@ -23,6 +23,7 @@ export * from './guards/decorators';
 export * from './health/health';
 export * from './http/context';
 export * from './http/controller';
+export * from './http/cors';
 export * from './http/hono-adapter';
 export * from './http/params';
 export * from './http/routes';

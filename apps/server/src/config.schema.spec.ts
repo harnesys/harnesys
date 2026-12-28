@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { parseConfigYaml } from '@harnesys/brix';
 import { StorageConfigurationException } from './config/storage-config.ts';
-import { AppConfigSchema } from './config.schema.ts';
+import { AppConfigSchema, resolveAppCorsBinding } from './config.schema.ts';
+import { EMBEDDED_APP_CONFIG_YML } from './const.ts';
 
 const POSTGRES_URL = 'postgres://harnesys:secret@postgres:5432/harnesys';
 
@@ -113,5 +115,78 @@ describe('AppConfigSchema storage', () => {
       publicKey: 'pub',
       privateKey: 'priv',
     });
+  });
+});
+
+describe('AppConfigSchema CORS wiring', () => {
+  test('combines normalized PUBLIC_URL and HARNESYS_CORS_ORIGINS into server.cors', () => {
+    const parsed = resolveAppCorsBinding({
+      publicUrl: 'https://APP.Example.com/harnesys/',
+      corsOrigins: ' https://admin.example.com:8443/path , *, https://app.example.com ',
+      host: '0.0.0.0',
+      environment: 'production',
+      isDesktop: false,
+    });
+
+    expect(parsed).toEqual({
+      allowedOrigins: ['https://app.example.com', 'https://admin.example.com:8443'],
+      allowTauriOrigins: false,
+      allowLocalDevOrigins: false,
+      maxAge: 600,
+    });
+  });
+
+  test('enables Tauri origins only on loopback host or desktop mode', () => {
+    const loopback = resolveAppCorsBinding({
+      publicUrl: '',
+      corsOrigins: '',
+      host: '127.0.0.1',
+      environment: 'production',
+      isDesktop: false,
+    });
+    expect(loopback.allowTauriOrigins).toBe(true);
+    expect(loopback.allowLocalDevOrigins).toBe(false);
+
+    const desktop = resolveAppCorsBinding({
+      publicUrl: '',
+      corsOrigins: '',
+      host: '0.0.0.0',
+      environment: 'production',
+      isDesktop: true,
+    });
+    expect(desktop.allowTauriOrigins).toBe(true);
+    expect(desktop.allowLocalDevOrigins).toBe(false);
+
+    const nonLoopbackServer = resolveAppCorsBinding({
+      publicUrl: '',
+      corsOrigins: '',
+      host: '0.0.0.0',
+      environment: 'local',
+      isDesktop: false,
+    });
+    expect(nonLoopbackServer.allowTauriOrigins).toBe(false);
+    expect(nonLoopbackServer.allowLocalDevOrigins).toBe(true);
+  });
+
+  test('AppConfigSchema parses application.yml with HARNESYS_CORS_ORIGINS and is idempotent', () => {
+    const raw = parseConfigYaml(EMBEDDED_APP_CONFIG_YML, {
+      NODE_ENV: 'production',
+      SERVER_HOST: '0.0.0.0',
+      PUBLIC_URL: 'https://studio.example.com/app',
+      HARNESYS_CORS_ORIGINS: 'https://console.example.com, https://ops.example.com:8443/',
+    });
+    const first = AppConfigSchema.parse(raw);
+    const second = AppConfigSchema.parse(first);
+
+    expect(first.harnesys.corsOrigins).toBe(
+      'https://console.example.com, https://ops.example.com:8443/',
+    );
+    expect(first.server.cors?.allowedOrigins).toEqual([
+      'https://studio.example.com',
+      'https://console.example.com',
+      'https://ops.example.com:8443',
+    ]);
+    expect(first.server.cors?.allowLocalDevOrigins).toBe(false);
+    expect(second.server.cors).toEqual(first.server.cors);
   });
 });

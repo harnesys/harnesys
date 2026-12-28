@@ -1,6 +1,5 @@
 import type { Server } from 'bun';
 import { Hono } from 'hono';
-import { cors } from 'hono/cors';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { ConfigModule } from './config/config-module';
 import { CONFIG } from './config/config-tokens';
@@ -17,6 +16,7 @@ import type { HealthCheck } from './health/health';
 import { collectHealthChecks, registerHealthRoutes } from './health/health';
 import type { BrixEnv } from './http/context';
 import { getTraceId } from './http/context';
+import { type BrixCorsOptions, createCorsMiddleware, resolveCorsConfig } from './http/cors';
 import { buildHonoWithProviders, mapNotFound, resolveErrorMapper } from './http/hono-adapter';
 import {
   observabilityMiddleware,
@@ -37,6 +37,7 @@ import {
 
 export interface BrixOptions {
   config?: ConfigModuleOptions;
+  cors?: BrixCorsOptions;
 }
 
 export interface BrixAppInit<TConfig> {
@@ -176,9 +177,20 @@ export class BrixApp<TConfig = Record<string, unknown>> {
   }
 
   private mappedRoutes(): MappedRoute[] {
-    return this.hono.routes
-      .filter((route) => route.method !== 'ALL' && route.method !== '*')
-      .map((route) => ({ method: route.method, path: route.path }));
+    const seen = new Set<string>();
+    const routes: MappedRoute[] = [];
+    for (const route of this.hono.routes) {
+      if (route.method === 'ALL' || route.method === '*') {
+        continue;
+      }
+      const key = `${route.method} ${route.path}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      routes.push({ method: route.method, path: route.path });
+    }
+    return routes;
   }
 
   async serve(options: ServeOptions = {}): Promise<Server<unknown>> {
@@ -263,6 +275,17 @@ function registerModuleDefaults(container: Container, dynamic: DynamicModule): v
   }
 }
 
+function readEnvironment(config: unknown): string | undefined {
+  if (typeof config === 'object' && config !== null) {
+    const configured = (config as { environment?: unknown }).environment;
+    if (typeof configured === 'string' && configured.trim() !== '') {
+      return configured.trim();
+    }
+  }
+  const fromEnv = process.env.NODE_ENV;
+  return typeof fromEnv === 'string' && fromEnv.trim() !== '' ? fromEnv.trim() : undefined;
+}
+
 export class Brix {
   static create<TConfig = Record<string, unknown>>(
     module: DynamicModule,
@@ -288,11 +311,13 @@ export class Brix {
     hono.use('*', observabilityMiddleware(logger, metrics));
     hono.use(
       '*',
-      cors({
-        origin: (origin) => origin || undefined,
-        credentials: true,
-        maxAge: 600,
-      }),
+      createCorsMiddleware(
+        resolveCorsConfig({
+          binding,
+          environment: readEnvironment(config),
+          options: options.cors,
+        }),
+      ),
     );
     const openApiDocument = buildOpenApiDocument({
       info: openApiInfoFromConfig(config),

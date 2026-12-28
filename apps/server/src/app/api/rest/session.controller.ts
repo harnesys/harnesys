@@ -9,6 +9,8 @@ import {
   Patch,
   Post,
   Public,
+  parseCorsRequestOrigin,
+  TAURI_ORIGINS,
   UnauthorizedException,
 } from '@harnesys/brix';
 import { getConnInfo } from 'hono/bun';
@@ -93,6 +95,34 @@ export function isSecureRequest(
     return true;
   }
   return protocol === 'https:';
+}
+
+const LOOPBACK_ORIGIN_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export function hasForwardedHeader(headers: Headers): boolean {
+  return headers.has('x-forwarded-for') || headers.has('forwarded');
+}
+
+export function isAllowedOwnerInitOrigin(origin: string | null): boolean {
+  if (origin === null) {
+    return true;
+  }
+  const normalized = parseCorsRequestOrigin(origin);
+  if (normalized === null) {
+    return false;
+  }
+  if (TAURI_ORIGINS.has(normalized)) {
+    return true;
+  }
+  try {
+    const parsed = new URL(normalized);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      LOOPBACK_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase())
+    );
+  } catch {
+    return false;
+  }
 }
 
 function isLoopbackPeer(ctx: BrixContext): boolean {
@@ -306,6 +336,12 @@ export class SessionController {
   ): Promise<InitOwnerResult> {
     if (!isLoopbackPeer(ctx)) {
       throw new ForbiddenException('Owner init is loopback-only');
+    }
+    if (hasForwardedHeader(ctx.req.raw.headers)) {
+      throw new ForbiddenException('Forwarded headers are not allowed for owner init');
+    }
+    if (!isAllowedOwnerInitOrigin(ctx.req.raw.headers.get('origin'))) {
+      throw new ForbiddenException('Owner init is restricted to loopback origins');
     }
     return await this.sessionOwnerInit.execute(body);
   }
