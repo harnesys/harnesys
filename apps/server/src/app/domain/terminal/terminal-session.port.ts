@@ -23,7 +23,7 @@ export interface TerminalStreamHandle {
 export interface CreateTerminalSessionInput {
   projectId: string;
   cwd: string;
-  orgId?: string;
+  orgId: string;
   shell?: string;
   target?: ProcessJobTarget;
   command?: string;
@@ -45,24 +45,25 @@ export interface TerminalJobSnapshot {
   exitCode: number | null;
   origin?: 'user' | 'agent';
   name?: string;
-  orgId?: string;
+  orgId: string;
   target?: unknown;
 }
 
 export interface TerminalSessionListOptions {
+  orgId?: string;
   includeArchived?: boolean;
 }
 
 export abstract class TerminalSessionsPort {
   abstract list(projectId: string, options?: TerminalSessionListOptions): TerminalSessionRecord[];
   abstract listAll(orgId?: string, options?: TerminalSessionListOptions): TerminalSessionRecord[];
-  abstract get(sessionId: string): TerminalSessionRecord | null;
+  abstract get(sessionId: string, orgId?: string): TerminalSessionRecord | null;
   abstract create(input: CreateTerminalSessionInput): TerminalSessionRecord;
   abstract openStream(input: OpenTerminalStreamInput): TerminalStreamHandle;
   abstract upsertExternal(job: TerminalJobSnapshot): void;
   abstract jobRegistry(): ProcessJobRegistry;
   abstract write(sessionId: string, data: string): boolean;
-  abstract rename(sessionId: string, title: string): TerminalSessionRecord | null;
+  abstract rename(sessionId: string, title: string, orgId?: string): TerminalSessionRecord | null;
   abstract resize(sessionId: string, cols: number, rows: number): boolean;
   abstract subscribe(
     sessionId: string,
@@ -70,10 +71,10 @@ export abstract class TerminalSessionsPort {
     onExit?: TerminalExitListener,
   ): (() => void) | null;
   abstract scrollback(sessionId: string): TerminalScrollback | null;
-  abstract stop(sessionId: string): boolean;
-  abstract delete(sessionId: string): boolean;
-  abstract archive(sessionId: string): TerminalSessionRecord | null;
-  abstract unarchive(sessionId: string): TerminalSessionRecord | null;
+  abstract stop(sessionId: string, orgId?: string): boolean;
+  abstract delete(sessionId: string, orgId?: string): boolean;
+  abstract archive(sessionId: string, orgId?: string): TerminalSessionRecord | null;
+  abstract unarchive(sessionId: string, orgId?: string): TerminalSessionRecord | null;
   abstract listArchived(orgId?: string): TerminalSessionRecord[];
   abstract deleteArchivedBefore(cutoff: string, orgId?: string): number;
 }

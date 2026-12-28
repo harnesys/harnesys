@@ -35,6 +35,8 @@ type ClientMessage =
       rows: number;
     };
 
+const TERMINAL_WS_TICKET_PROTOCOL_PREFIX = 'harnesys-ticket.';
+
 interface TerminalSocketHooks {
   onOpen: () => void;
   onMessage: (data: unknown) => void;
@@ -42,11 +44,12 @@ interface TerminalSocketHooks {
 }
 function createTerminalSocket(
   url: string,
+  protocols: string[],
   isDisposed: () => boolean,
   isExited: () => boolean,
   hooks: TerminalSocketHooks,
 ): WebSocket {
-  const ws = new WebSocket(url);
+  const ws = new WebSocket(url, protocols);
   ws.onopen = () => {
     if (isDisposed()) {
       return;
@@ -188,7 +191,9 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
       setError(null);
       fit.fit();
       setDims({ cols: term.cols, rows: term.rows });
-      send({ type: 'resize', cols: term.cols, rows: term.rows });
+      if (!readonly) {
+        send({ type: 'resize', cols: term.cols, rows: term.rows });
+      }
     };
     const onSocketMessage = (data: unknown): void => {
       applyServerMessage(term, data, { onProcessExit, onTruncated: () => setTruncated(true) });
@@ -217,9 +222,10 @@ export function TerminalView({ sessionId, projectId }: { sessionId: string; proj
         term.options.cursorBlink = false;
       }
       const ro = readonly ? '&ro=1' : '';
-      const url = `${hostWsBase()}/api/terminals/${encodeURIComponent(sessionId)}?cols=${term.cols || 80}&rows=${term.rows || 24}${ro}&ticket=${encodeURIComponent(access.ticket)}`;
+      const url = `${hostWsBase()}/api/terminals/${encodeURIComponent(sessionId)}?cols=${term.cols || 80}&rows=${term.rows || 24}${ro}`;
       ws = createTerminalSocket(
         url,
+        [`${TERMINAL_WS_TICKET_PROTOCOL_PREFIX}${access.ticket}`],
         () => disposed,
         () => exited,
         {
