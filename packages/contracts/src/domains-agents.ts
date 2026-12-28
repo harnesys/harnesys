@@ -10,6 +10,8 @@ export {
   type AgentAvatarMode,
   AgentAvatarModeSchema,
   AgentConfigSchema,
+  type AgentEngineRef,
+  AgentEngineSchema,
   type AgentLevel,
   AgentLevelSchema,
   AgentMaxConcurrentRunsSchema,

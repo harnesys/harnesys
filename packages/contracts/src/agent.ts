@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: public agent contract schemas stay together
 import { z } from 'zod';
 import { ActorRefSchema } from './actor.ts';
 import { AgentHooksSchema } from './agent-hooks.ts';
@@ -12,6 +13,20 @@ import { WorkspaceRefSchema } from './workspace-ref.ts';
 const COMPACTION_CONFIG_KEYS = ['compaction', 'compactionJson'] as const;
 const OBSERVABILITY_CONFIG_KEYS = ['observability', 'observabilityJson'] as const;
 const FALLBACK_CONFIG_KEYS = ['fallback', 'fallbackJson'] as const;
+const ENGINE_CONFIG_KEYS = ['engine', 'engineJson'] as const;
+
+export const AgentEngineSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('graph') }),
+  z.object({
+    kind: z.literal('harness'),
+    driver: z.string().trim().min(1),
+    model: z.string().trim().min(1).optional(),
+    effort: z.string().trim().min(1).optional(),
+    mode: z.string().trim().min(1).optional(),
+    options: z.record(z.string(), z.unknown()).optional(),
+  }),
+]);
+export type AgentEngineRef = z.infer<typeof AgentEngineSchema>;
 export const AGENT_FALLBACK_CONFIG_KEY = 'fallbackJson';
 const RAW_REQUEST_MODES = ['meta', 'full', 'off'] as const;
 
@@ -180,6 +195,27 @@ function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementC
     });
   }
   validateFallbackConfig(config, ctx);
+  validateEngineConfig(config, ctx);
+}
+
+function validateEngineConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  for (const key of ENGINE_CONFIG_KEYS) {
+    const raw = config[key];
+    if (raw === undefined || raw === null) {
+      continue;
+    }
+    const result = AgentEngineSchema.safeParse(raw);
+    if (result.success) {
+      continue;
+    }
+    for (const issue of result.error.issues) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key, ...issue.path],
+        message: issue.message,
+      });
+    }
+  }
 }
 
 function validateFallbackConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {

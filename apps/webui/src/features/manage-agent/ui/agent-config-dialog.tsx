@@ -88,6 +88,7 @@ export function AgentConfigDialog({
     defaultValues: rootAgent ? agentFieldsFrom(rootAgent) : emptyAgentFields(),
   });
   const nameValue = useWatch({ control: form.control, name: 'name' }) ?? '';
+  const engineKind = useWatch({ control: form.control, name: 'engineKind' }) ?? 'graph';
   const storeFocus = useAgentStore((state) =>
     focusAgentId ? (state.byId(focusAgentId) ?? null) : null,
   );
@@ -169,7 +170,7 @@ export function AgentConfigDialog({
     };
   }
   const graphBlockReason =
-    graphTouchedRef.current || rootAgent?.id === '' || isPresetDraft
+    engineKind !== 'harness' && (graphTouchedRef.current || rootAgent?.id === '' || isPresetDraft)
       ? graphSaveBlockReason(graphDoc)
       : null;
   function persistCurrent(): Promise<boolean> {

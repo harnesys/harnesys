@@ -1068,6 +1068,14 @@ export type {
   GoogleYoutubeVideoSummary,
 } from './src/ports/google-youtube.ts';
 export type {
+  HarnessResumeAnswer,
+  HarnessRunHandle,
+  HarnessRunInput,
+  HarnessRuntimePort,
+  HarnessStreamEvent,
+  HarnessTurnInput,
+} from './src/ports/harness.ts';
+export type {
   GeneratedImageArtifact,
   ImageGenerationRequest,
 } from './src/ports/image-generation.ts';

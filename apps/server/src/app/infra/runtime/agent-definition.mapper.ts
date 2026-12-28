@@ -1,4 +1,7 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: agent config to AgentDefinition mapping stays in one place
 import {
+  type AgentEngineRef,
+  AgentEngineSchema,
   type AgentHook,
   AgentHookSchema,
   CompactionConfigSchema,
@@ -71,6 +74,7 @@ export function toAgentDefinition(
   onWarning?: (reason: string) => void,
 ): AgentDefinition {
   const graph = graphFromConfig(agent.config);
+  const engine = engineFromConfig(agent.config, onWarning);
   const primaryModel = primaryModelRefOfGraph(graph);
   const fallback = fallbackFromConfig(agent.config, onWarning);
   const budget = budgetFromConfig(agent.config);
@@ -88,6 +92,7 @@ export function toAgentDefinition(
     name: agent.name,
     prompts: { main: { instructions: agent.instructions } },
     level: agent.level,
+    ...(engine ? { engine } : {}),
     ...(primaryModel ? { model: primaryModel } : {}),
     ...(fallback && fallback.length > 0 ? { fallback } : {}),
     ...(generation ? { generation } : {}),
@@ -128,6 +133,26 @@ function observabilityFromConfig(config: Record<string, unknown>): AgentObservab
     out.graphTrace = true;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+function engineFromConfig(
+  config: Record<string, unknown>,
+  onWarning?: (reason: string) => void,
+): AgentEngineRef | undefined {
+  const raw = config.engineJson !== undefined ? config.engineJson : config.engine;
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  const parsed = AgentEngineSchema.safeParse(raw);
+  if (!parsed.success || parsed.data.kind === 'graph') {
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const where = issue?.path.length ? `${issue.path.join('.')}: ` : '';
+      onWarning?.(`engine config ignored: ${where}${issue?.message ?? 'invalid engine'}`);
+    }
+    return undefined;
+  }
+  return parsed.data;
 }
 
 function graphFromConfig(config: Record<string, unknown>): AgentGraph {

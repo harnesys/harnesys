@@ -16,6 +16,7 @@ import { AgentContextFields } from './agent-context-fields';
 import { AgentExecutionPane } from './agent-execution-pane';
 import { AgentGraphPane } from './agent-graph-pane';
 import { AgentHooksPane } from './agent-hooks-pane';
+import { AgentIntegrationsPane } from './agent-integrations-pane';
 import { AgentModesPane } from './agent-modes-pane';
 import { AgentRulesPane } from './agent-rules-pane';
 import { AgentSourcesPane } from './agent-sources-pane';
@@ -203,8 +204,14 @@ export function AgentConfigCategoryPanes({
         label="Execution"
         description="Where this agent runs."
       >
-        <AgentExecutionPane form={form} activeAgent={activeAgent} />
+        <AgentExecutionPane
+          form={form}
+          activeAgent={activeAgent}
+          capabilities={capabilities.capabilities ?? {}}
+          tools={capabilities.tools}
+        />
       </Pane>
+      <IntegrationsSection category={category} orgId={orgId} activeAgent={activeAgent} />
       <AgentSubagentsSection
         category={category}
         orgId={orgId}
@@ -235,6 +242,35 @@ export function AgentConfigCategoryPanes({
         </Pane>
       ) : null}
     </div>
+  );
+}
+
+function IntegrationsSection({
+  category,
+  orgId,
+  activeAgent,
+}: {
+  category: AgentConfigCategory;
+  orgId: string;
+  activeAgent: Agent | null;
+}) {
+  if (category !== 'integrations') {
+    return null;
+  }
+  if (!activeAgent || activeAgent.id === '' || !orgId) {
+    return <UnsavedAgentHint text="Save the agent to manage MCP and A2A integrations." />;
+  }
+  return (
+    <Pane
+      label="Integrations"
+      description="Connect external MCP and A2A clients with scoped bearer tokens."
+    >
+      <AgentIntegrationsPane
+        key={`integrations-${activeAgent.id}`}
+        orgId={orgId}
+        agentId={activeAgent.id}
+      />
+    </Pane>
   );
 }
 

@@ -54,6 +54,7 @@ import { UsageUseCaseModule } from '../application/usage/usage.use-case.module.t
 import { BrowserUseCaseModule } from '../application/use-cases/browser/browser.use-case.module.ts';
 import { VaultUseCaseModule } from '../application/vault/vault.use-case.module.ts';
 import { WorkflowDefinitionsUseCaseModule } from '../application/workflows/definitions/workflow-definitions.use-case.module.ts';
+import { A2AInfraModule } from '../infra/a2a/a2a.module.ts';
 import { ActorModule } from '../infra/actor/actor.module.ts';
 import { AddonWiringModule } from '../infra/addons/wiring/addons-wiring.module.ts';
 import { AgentChangeModule } from '../infra/agent/agent-change.module.ts';
@@ -73,6 +74,7 @@ import { FeedDigestInfraModule } from '../infra/feeds/feed-digest.module.ts';
 import { FeedsInfraModule } from '../infra/feeds/feeds.module.ts';
 import { FleetHubModule } from '../infra/fleet-hub/fleet-hub.module.ts';
 import { FleetWorkerModule } from '../infra/fleet-hub/fleet-worker.module.ts';
+import { HarnessInfraModule } from '../infra/harness/harness.module.ts';
 import { HostsModule } from '../infra/hosts/hosts.module.ts';
 import { HostsProvisionModule } from '../infra/hosts/provision/provision.module.ts';
 import { SftpModule } from '../infra/hosts/sftp/sftp.module.ts';
@@ -83,6 +85,8 @@ import { IssueReconcilerModule } from '../infra/issues/issue-reconciler.module.t
 import { LegacyPortsModule } from '../infra/legacy-ports/legacy-ports.module.ts';
 import { MachineHomeModule } from '../infra/machine-home/machine-home.module.ts';
 import { ManagerInfraModule } from '../infra/manager/manager.module.ts';
+import { McpServerModule } from '../infra/mcp-server/mcp-server.module.ts';
+import { McpOrgToolHostPort } from '../infra/mcp-server/tool-host.types.ts';
 import { AudioModule } from '../infra/model-execution/audio.module.ts';
 import { ImageModule } from '../infra/model-execution/image.module.ts';
 import { ProbeModule } from '../infra/model-execution/probe.module.ts';
@@ -97,6 +101,7 @@ import { PreviewModule } from '../infra/preview/preview.module.ts';
 import { PromptsModule } from '../infra/prompts/prompts.module.ts';
 import { ReleaseModule } from '../infra/release/release.module.ts';
 import { RunAdmissionModule } from '../infra/run-admission/run-admission.module.ts';
+import { RuntimeMcpOrgToolHostPort } from '../infra/runtime/mcp-org-tool-host.port.ts';
 import { AgentDeletionToolsModule } from '../infra/runtime/packs/agent-deletion-tools.module.ts';
 import { OrgWorkflowsToolsModule } from '../infra/runtime/packs/workflows/org-workflows-tools.module.ts';
 import { RuntimeModule } from '../infra/runtime/runtime.module.ts';
@@ -137,6 +142,10 @@ import { SessionGuard } from './guards/session.guard.ts';
     ContentGuardUseCaseModule,
     ContentGuardModule,
     ActorModule,
+    A2AInfraModule,
+    McpServerModule.register({
+      toolHostPort: { provide: McpOrgToolHostPort, useClass: RuntimeMcpOrgToolHostPort },
+    }),
     AutomationsModule,
     CloudSyncBackModule,
     ContentModule,
@@ -149,6 +158,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     ModelConcurrencyModule,
     ExecutionProfileModule,
     FleetWorkerModule,
+    HarnessInfraModule,
     HostsModule,
     HostDoctorUseCaseModule,
     HostsUseCaseModule,
