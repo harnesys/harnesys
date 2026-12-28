@@ -162,6 +162,13 @@ async function assertThreadTarget(
       `target.threadId not found: thread ${target.threadId} no longer exists; retarget the automation to an existing thread (automation_update threadId) or switch it to notify (targetKind "notify"), or delete it`,
     );
   }
+  if ((thread.archivedAt ?? null) !== null) {
+    throw new AddonException(
+      'invalid_params',
+      422,
+      `target.threadId is archived: thread ${target.threadId} is archived; restore the thread or retarget the automation to an active thread (automation_update threadId)`,
+    );
+  }
   if (target.workspace !== undefined && (thread.kind === 'issue' || thread.kind === 'group')) {
     throw new AddonException(
       'invalid_params',

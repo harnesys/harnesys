@@ -8,6 +8,7 @@ import type {
   EscalationPolicyRecord,
   EscalationSubjectCandidate,
 } from '../../domain/escalation/escalation.ts';
+import { ESCALATION_STALE_CLAIM_MS } from '../../domain/escalation/escalation-policy.ts';
 import { RecordingLogger } from '../../infra/persistence/sqlite/persistence-session.fixture.ts';
 import { FireEscalationsUseCase } from './fire-escalations.use-case.ts';
 
@@ -76,8 +77,13 @@ function sweep(input: {
   policies: EscalationPolicyRecord[];
   departments: DepartmentRecord[];
   subjects: EscalationSubjectCandidate[];
-}): { useCase: FireEscalationsUseCase; claims: EscalationClaimInput[] } {
+}): {
+  useCase: FireEscalationsUseCase;
+  claims: EscalationClaimInput[];
+  queries: EscalationSubjectQuery[];
+} {
   const claims: EscalationClaimInput[] = [];
+  const queries: EscalationSubjectQuery[] = [];
   const useCase = new FireEscalationsUseCase(
     {
       listWithDefaults: async () => input.policies,
@@ -113,12 +119,14 @@ function sweep(input: {
     } as never,
     {
       forEvent: () => ({
-        listDue: async (query: EscalationSubjectQuery) =>
-          input.subjects.filter((subject) =>
+        listDue: async (query: EscalationSubjectQuery) => {
+          queries.push(query);
+          return input.subjects.filter((subject) =>
             query.boardId === null || query.boardId === undefined
               ? true
               : subject.boardId === query.boardId,
-          ),
+          );
+        },
       }),
     } as never,
     {
@@ -140,7 +148,7 @@ function sweep(input: {
     } as never,
     new RecordingLogger(),
   );
-  return { useCase, claims };
+  return { useCase, claims, queries };
 }
 
 describe('FireEscalationsUseCase status_aged winner', () => {
@@ -185,5 +193,22 @@ describe('FireEscalationsUseCase status_aged winner', () => {
 
     expect(claims).toEqual([]);
     expect(summary.claimed).toBe(0);
+  });
+
+  test('passes step and staleBefore window to subject providers', async () => {
+    const policy = statusAgedPolicy({ id: 'policy-stale', statusKeys: ['blocked'] });
+    const { useCase, queries } = sweep({
+      policies: [policy],
+      departments: [],
+      subjects: [],
+    });
+
+    await useCase.execute({ orgId: 'org-1', now: NOW });
+
+    expect(queries).toHaveLength(1);
+    expect(queries[0]?.step.id).toBe('policy-stale-step');
+    expect(queries[0]?.staleBefore).toBe(
+      new Date(Date.parse(NOW) - ESCALATION_STALE_CLAIM_MS).toISOString(),
+    );
   });
 });
