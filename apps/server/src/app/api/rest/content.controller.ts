@@ -1,7 +1,9 @@
 import {
   Body,
   BodyLimit,
+  type BrixContext,
   Controller,
+  Ctx,
   Delete,
   Get,
   HttpCode,
@@ -33,6 +35,7 @@ import {
   ContentWriteBodySchema,
   type ContentWriteResponse,
 } from '@harnesys/contracts';
+import { getConnInfo } from 'hono/bun';
 import { CopyPathsUseCase } from '../../application/content/copy-paths.use-case.ts';
 import { DownloadPathUseCase } from '../../application/content/download-path.use-case.ts';
 import { DuplicatePathUseCase } from '../../application/content/duplicate-path.use-case.ts';
@@ -45,11 +48,26 @@ import { RemovePathUseCase } from '../../application/content/remove-path.use-cas
 import { RevealPathUseCase } from '../../application/content/reveal-path.use-case.ts';
 import { StatPathUseCase } from '../../application/content/stat-path.use-case.ts';
 import { WriteFileUseCase } from '../../application/content/write-file.use-case.ts';
+import { type Principal } from '../../domain/identity/principal.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SourceReadGuard, SourceWriteGuard } from '../guards/org-capability.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 import { IfMatchHeader } from '../surface-host.ts';
 
 const CONTENT_WRITE_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
+const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+function isDirectLoopback(ctx: BrixContext): boolean {
+  if (ctx.req.raw.headers.has('x-forwarded-for') || ctx.req.raw.headers.has('forwarded')) {
+    return false;
+  }
+  try {
+    const address = getConnInfo(ctx).remote.address;
+    return typeof address === 'string' && LOOPBACK_ADDRESSES.has(address);
+  } catch {
+    return false;
+  }
+}
 
 @UseGuards(OrgAccessGuard, SourceReadGuard)
 @Controller('orgs/:orgId/sources/:sourceId/content')
@@ -185,12 +203,16 @@ export class ContentController {
     @Param('orgId') orgId: string,
     @Param('sourceId') sourceId: string,
     @Body(ContentImportBodySchema) body: ContentImportBody,
+    @SessionPrincipal() principal: Principal,
+    @Ctx() ctx: BrixContext,
   ): Promise<ContentImportResponse> {
     return this.importPaths.execute({
       orgId,
       sourceId,
       items: body.items,
       worktreeId: body.worktreeId,
+      principal,
+      isLoopback: isDirectLoopback(ctx),
     });
   }
 

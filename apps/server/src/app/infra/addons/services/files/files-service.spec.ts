@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HostCallContext } from '../../../../domain/addons/host-service.ts';
+import {
+  type HostConfig,
+  MachineConfigPort,
+} from '../../../../domain/machine/machine-config.port.ts';
+import { sourcePathKey } from '../../../../domain/source/source-path.ts';
+import {
+  type SourcePathEntry,
+  SourcePathRegistryPort,
+} from '../../../../domain/source/source-path-registry.port.ts';
 import type { ThreadRunEvent } from '../../../../domain/thread/thread-events.port.ts';
 import { ThreadEventsPort } from '../../../../domain/thread/thread-events.port.ts';
 import { FakeLayout } from '../../catalog/fake-layout.ts';
@@ -17,18 +27,51 @@ class RecordingThreadEvents extends ThreadEventsPort {
   }
 }
 
+class StubMachineConfig extends MachineConfigPort {
+  private host: HostConfig = {
+    id: 'host-local',
+    name: 'Local Host',
+    listen: '127.0.0.1:47474',
+    token: 'tok',
+  };
+  override get(): HostConfig {
+    return this.host;
+  }
+  override set(host: HostConfig): void {
+    this.host = host;
+  }
+}
+
+class StubSourcePathRegistry extends SourcePathRegistryPort {
+  readonly entries = new Map<string, SourcePathEntry[]>();
+  override async listPaths(orgId: string): Promise<SourcePathEntry[]> {
+    return this.entries.get(orgId) ?? [];
+  }
+  override async assertAvailable(): Promise<void> {}
+}
+
 const layout = new FakeLayout();
 const events = new RecordingThreadEvents();
-const service = new FilesHostService(layout, events);
+const sourcePaths = new StubSourcePathRegistry();
+const machineConfig = new StubMachineConfig();
+const service = new FilesHostService(layout, events, sourcePaths, machineConfig);
 const read = service.methods.find((method) => method.name === 'files.read');
 const stat = service.methods.find((method) => method.name === 'files.stat');
 const write = service.methods.find((method) => method.name === 'files.write');
 const locate = service.methods.find((method) => method.name === 'files.locate');
 
 const threadId = 't-1';
+const cleanupPaths: string[] = [];
 
 afterEach(() => {
+  sourcePaths.entries.clear();
   rmSync(join(layout.root, 'orgs', 'org1', 'threads', threadId), { recursive: true, force: true });
+  rmSync(join(layout.root, 'orgs', 'org2'), { recursive: true, force: true });
+  rmSync(layout.orgWorkspaceSourcePath('org1'), { recursive: true, force: true });
+  rmSync(layout.orgWorkspaceSourcePath('org2'), { recursive: true, force: true });
+  for (const dir of cleanupPaths.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 function ctxWithThread(): HostCallContext {
@@ -56,6 +99,13 @@ function seedThreadFile(relative: string, content: string): string {
   mkdirSync(join(absolute, '..'), { recursive: true });
   writeFileSync(absolute, content);
   return absolute;
+}
+
+function makeTempDir(prefix: string): string {
+  const base = existsSync('/tmp') ? '/tmp' : tmpdir();
+  const dir = mkdtempSync(join(base, prefix));
+  cleanupPaths.push(dir);
+  return dir;
 }
 
 describe('files service anchors', () => {
@@ -157,5 +207,143 @@ describe('files service anchors', () => {
     expect(changed).toHaveLength(1);
     expect(changed[0]?.threadId).toBe(threadId);
     expect(changed[0]?.roots).toEqual(['thread']);
+  });
+});
+
+describe('files service root confinement and symlink protection', () => {
+  test('rejects absolute paths outside org workspace, thread dir, and registered sources', async () => {
+    const outsideDir = makeTempDir('files-outside-');
+    const outsideFile = join(outsideDir, 'outside.txt');
+    writeFileSync(outsideFile, 'secret');
+
+    const siblingWorkspace = layout.ensureOrgWorkspaceSource('org2');
+    const siblingFile = join(siblingWorkspace, 'other.txt');
+    writeFileSync(siblingFile, 'org2-secret');
+
+    layout.ensureHome();
+    writeFileSync(layout.identityDbPath(), 'identity-db');
+
+    const otherThreadFile = join(layout.threadDir('org1', 't-other'), 'sandbox', 'note.txt');
+    mkdirSync(join(otherThreadFile, '..'), { recursive: true });
+    writeFileSync(otherThreadFile, 'other-thread');
+
+    const ownThreadFile = seedThreadFile('sandbox/t1.txt', 't1-data');
+
+    for (const target of [
+      outsideFile,
+      siblingFile,
+      layout.identityDbPath(),
+      otherThreadFile,
+      '/etc/passwd',
+    ]) {
+      const payload = { path: target, data: Buffer.from('x').toString('base64') };
+      await expect(read?.handle(ctxWithThread(), { path: target })).rejects.toMatchObject({
+        reason: 'invalid_params',
+      });
+      await expect(write?.handle(ctxWithThread(), payload)).rejects.toMatchObject({
+        reason: 'invalid_params',
+      });
+    }
+
+    // Without a thread context, even org1's own threadDir is not accessible.
+    await expect(read?.handle(ctxWithoutThread(), { path: ownThreadFile })).rejects.toMatchObject({
+      reason: 'invalid_params',
+    });
+  });
+
+  test('rejects symlinks inside workspace pointing outside or to blocked paths (read and write)', async () => {
+    const workspace = layout.ensureOrgWorkspaceSource('org1');
+    const outsideDir = makeTempDir('files-symlink-out-');
+    const outsideFile = join(outsideDir, 'secret.txt');
+    writeFileSync(outsideFile, 'outside-secret');
+
+    const linkOutside = join(workspace, 'escape-read.txt');
+    symlinkSync(outsideFile, linkOutside);
+
+    const danglingOutside = join(workspace, 'escape-write.txt');
+    symlinkSync(join(outsideDir, 'pwned.txt'), danglingOutside);
+
+    const blockedTarget = join(workspace, 'id_ed25519');
+    writeFileSync(blockedTarget, 'private-key');
+    const linkToBlocked = join(workspace, 'innocent-name.txt');
+    symlinkSync(blockedTarget, linkToBlocked);
+
+    const danglingBlocked = join(workspace, 'innocent-write.txt');
+    symlinkSync(join(workspace, '.env'), danglingBlocked);
+
+    for (const path of [linkOutside, 'escape-read.txt', linkToBlocked, 'innocent-name.txt']) {
+      await expect(read?.handle(ctxWithoutThread(), { path })).rejects.toMatchObject({
+        reason: 'invalid_params',
+      });
+    }
+
+    for (const path of [
+      danglingOutside,
+      'escape-write.txt',
+      danglingBlocked,
+      'innocent-write.txt',
+    ]) {
+      await expect(
+        write?.handle(ctxWithoutThread(), {
+          path,
+          data: Buffer.from('overwrite').toString('base64'),
+        }),
+      ).rejects.toMatchObject({
+        reason: 'invalid_params',
+      });
+    }
+    expect(existsSync(join(outsideDir, 'pwned.txt'))).toBe(false);
+    expect(existsSync(join(workspace, '.env'))).toBe(false);
+  });
+
+  test('allows legitimate absolute paths inside org workspace, threadDir, and registered org source roots', async () => {
+    const workspace = layout.ensureOrgWorkspaceSource('org1');
+    const wsFile = join(workspace, 'docs', 'spec.md');
+    mkdirSync(join(wsFile, '..'), { recursive: true });
+    writeFileSync(wsFile, 'ws-content');
+
+    const registeredSource = makeTempDir('files-org-src-');
+    const siblingPrefixDir = `${registeredSource}-evil`;
+    mkdirSync(siblingPrefixDir, { recursive: true });
+    cleanupPaths.push(siblingPrefixDir);
+    writeFileSync(join(registeredSource, 'index.ts'), 'export const ok = 1;');
+    writeFileSync(join(siblingPrefixDir, 'secret.ts'), 'nope');
+
+    sourcePaths.entries.set('org1', [
+      {
+        path: registeredSource,
+        pathKey: sourcePathKey(registeredSource),
+        kind: 'source',
+        sourceId: 'src-1',
+        worktreeId: null,
+        state: 'ready',
+      },
+    ]);
+
+    const wsRead = (await read?.handle(ctxWithoutThread(), { path: wsFile })) as { data: string };
+    expect(Buffer.from(wsRead.data, 'base64').toString('utf8')).toBe('ws-content');
+
+    const threadFile = seedThreadFile('sandbox/ok.txt', 'thread-ok');
+    const threadRead = (await read?.handle(ctxWithThread(), { path: threadFile })) as {
+      data: string;
+    };
+    expect(Buffer.from(threadRead.data, 'base64').toString('utf8')).toBe('thread-ok');
+
+    const srcRead = (await read?.handle(ctxWithoutThread(), {
+      path: join(registeredSource, 'index.ts'),
+    })) as { data: string };
+    expect(Buffer.from(srcRead.data, 'base64').toString('utf8')).toBe('export const ok = 1;');
+
+    const srcWriteTarget = join(registeredSource, 'generated', 'out.txt');
+    await write?.handle(ctxWithoutThread(), {
+      path: srcWriteTarget,
+      data: Buffer.from('written').toString('base64'),
+    });
+    expect(await Bun.file(srcWriteTarget).text()).toBe('written');
+
+    // Sibling prefix directory must still be rejected.
+    await expect(
+      read?.handle(ctxWithoutThread(), { path: join(siblingPrefixDir, 'secret.ts') }),
+    ).rejects.toMatchObject({ reason: 'invalid_params' });
   });
 });

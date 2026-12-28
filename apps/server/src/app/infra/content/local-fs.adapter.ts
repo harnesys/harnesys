@@ -5,6 +5,11 @@ import type {
   ContentStat,
   ContentTreeResult,
 } from '@harnesys/contracts';
+import {
+  assertImportPathNotProtected,
+  isPathWithinRoot,
+  resolveOrgImportRoots,
+} from '../../application/content/import-path-guard.ts';
 import type { ContentFs } from '../../domain/content/content-fs.ts';
 import {
   type ContentDownload,
@@ -14,10 +19,12 @@ import {
   type ContentWriteResult,
   OrgContentPort,
 } from '../../domain/content/org-content.port.ts';
+import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import { WorktreeNotFoundException } from '../../domain/source/source.error.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
+import { SourcePathRegistryPort } from '../../domain/source/source-path-registry.port.ts';
 import { createContentEngine } from './content-engine.ts';
 import { LocalContentFs } from './local-content-fs.ts';
 import { downloadLocalDirectory, importContent, revealContent } from './local-content-ops.ts';
@@ -33,6 +40,8 @@ export class LocalFsContentAdapter extends OrgContentPort {
     private readonly sourceLocation: SourceLocationPort,
     private readonly machineConfig: MachineConfigPort,
     private readonly worktrees: RepositoryWorktreePort,
+    private readonly layout: HostFsLayoutPort,
+    private readonly sourcePaths: SourcePathRegistryPort,
   ) {
     super();
   }
@@ -121,12 +130,21 @@ export class LocalFsContentAdapter extends OrgContentPort {
     toRel: string,
     worktreeId?: string,
   ): Promise<void> {
-    await importContent(
-      this.fs,
-      await this.contentRoot(orgId, sourceId, worktreeId),
-      fromAbs,
-      toRel,
+    const destRoot = await this.contentRoot(orgId, sourceId, worktreeId);
+    const orgRoots = await resolveOrgImportRoots(
+      orgId,
+      this.machineConfig.get().id,
+      this.sourcePaths,
+      this.layout,
     );
+    await importContent(this.fs, destRoot, fromAbs, toRel, {
+      assertSourceAllowed: async (fromReal) => {
+        if (orgRoots.some((root) => isPathWithinRoot(root, fromReal))) {
+          return;
+        }
+        await assertImportPathNotProtected(fromReal, fromAbs, this.layout, orgId);
+      },
+    });
   }
 
   async stat(
