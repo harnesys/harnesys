@@ -17,8 +17,9 @@ const TOAST_ID = 'server-update';
 export function ServerUpdateToaster() {
   const { activeOrgId } = useOrgStore();
   const queryClient = useQueryClient();
+  const desktop = isDesktop();
   const meta = useQuery(appMetaQuery(activeOrgId));
-  const latest = useQuery(releasesQuery);
+  const latest = useQuery({ ...releasesQuery, enabled: !desktop });
   const current = meta.data?.version;
   const available = latest.data?.[0];
 

@@ -177,4 +177,37 @@ describe('workflow threads in sidebar views', () => {
     ]);
     expect(tree.map((node) => node.thread.id)).toEqual(['chat-2']);
   });
+
+  test('allThreadsView sorts by active, pinned, and ISO-8601 updatedAt descending', () => {
+    const items = [
+      thread({ id: 'old', kind: 'chat', updatedAt: '2026-01-01T00:00:00.000Z' }),
+      thread({ id: 'pinned', kind: 'chat', pinned: true, updatedAt: '2026-01-02T00:00:00.000Z' }),
+      thread({ id: 'newest', kind: 'chat', updatedAt: '2026-01-05T00:00:00.000Z' }),
+      thread({ id: 'active-old', kind: 'chat', updatedAt: '2026-01-01T00:00:01.000Z' }),
+    ];
+    const folded = allThreadsView(
+      viewInput(items, {
+        isActive: (item) => item.id === 'active-old',
+      }),
+    );
+    expect(folded.kindGroups[0]?.threads.map((item) => item.id)).toEqual([
+      'active-old',
+      'pinned',
+      'newest',
+      'old',
+    ]);
+
+    const flat = allThreadsView(
+      viewInput(items, {
+        displayModes: { ...DEFAULT_DISPLAY_MODES, agents: 'flat' },
+        flatSort: 'time',
+      }),
+    );
+    expect(flat.kindGroups[0]?.threads.map((item) => item.id)).toEqual([
+      'newest',
+      'pinned',
+      'active-old',
+      'old',
+    ]);
+  });
 });

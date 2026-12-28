@@ -59,7 +59,7 @@ export function useSectionSignals(enabledSections?: readonly SidebarSectionId[])
   const errored = useErroredThreads(scopeIds);
   const terminals = useOrgTerminals();
   const automations = useAutomationsInProjects(orgId ? [orgId] : []);
-  const gitChanges = useGitChanges();
+  const gitChanges = useGitChanges({ includeWorktrees: false });
   const evalBenches =
     useQuery({
       ...evalBenchesQuery(orgId ?? ''),

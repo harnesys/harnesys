@@ -19,9 +19,14 @@ function isPermanentOpenFailure(status: number): boolean {
   return status >= 400 && status < 500 && status !== 408 && status !== 429;
 }
 
+export interface WatchEventSourceOpenInfo {
+  isReconnect: boolean;
+}
+
 interface Subscription {
   onData: (data: string) => void;
-  onOpen?: () => void;
+  onOpen?: (info: WatchEventSourceOpenInfo) => void;
+  onReconnect?: () => void;
   onError?: () => void;
 }
 
@@ -33,6 +38,7 @@ interface FetchSseConnection {
   listeners: Map<string, Set<Subscription>>;
   abort: AbortController;
   open: boolean;
+  hasOpened: boolean;
   lastId?: string;
 }
 
@@ -43,7 +49,8 @@ const connections = new Map<string, FetchSseConnection>();
 const pendingListeners = new Map<string, Map<string, Set<Subscription>>>();
 
 export interface WatchEventSourceOptions {
-  onOpen?: () => void;
+  onOpen?: (info: WatchEventSourceOpenInfo) => void;
+  onReconnect?: () => void;
   onError?: () => void;
   orgId?: string;
 }
@@ -61,7 +68,12 @@ export function watchEventSource(
   onData: (data: string) => void,
   options?: WatchEventSourceOptions,
 ): () => void {
-  const sub: Subscription = { onData, onOpen: options?.onOpen, onError: options?.onError };
+  const sub: Subscription = {
+    onData,
+    onOpen: options?.onOpen,
+    onReconnect: options?.onReconnect,
+    onError: options?.onError,
+  };
   const orgId = options?.orgId ?? getActiveOrgId();
   if (orgId) {
     attach(url, orgId, event, sub);
@@ -119,7 +131,7 @@ function attach(url: string, orgId: string, event: string, sub: Subscription): v
   let conn = connections.get(key);
   if (!conn) {
     const abort = new AbortController();
-    conn = { key, url, orgId, refs: 0, listeners: new Map(), abort, open: false };
+    conn = { key, url, orgId, refs: 0, listeners: new Map(), abort, open: false, hasOpened: false };
     connections.set(key, conn);
     void maintainConnection(key);
   }
@@ -131,7 +143,7 @@ function attach(url: string, orgId: string, event: string, sub: Subscription): v
   }
   set.add(sub);
   if (conn.open) {
-    sub.onOpen?.();
+    sub.onOpen?.({ isReconnect: false });
   }
 }
 
@@ -267,10 +279,15 @@ async function openSseOnce(conn: FetchSseConnection): Promise<void> {
     }
     throw new Error(`sse open failed ${response.status}`);
   }
+  const isReconnect = conn.hasOpened;
+  conn.hasOpened = true;
   conn.open = true;
   for (const set of conn.listeners.values()) {
     for (const sub of set) {
-      sub.onOpen?.();
+      sub.onOpen?.({ isReconnect });
+      if (isReconnect) {
+        sub.onReconnect?.();
+      }
     }
   }
   try {

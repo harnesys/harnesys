@@ -3,11 +3,6 @@
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
-/* The transition is scoped to the app tree: it must not reach Base UI portals,
-   otherwise closing popups wait 700ms and flash after the exit animation. */
-#root * {
-  transition: scrollbar-color 700ms ease;
-}
 [data-scrolling] {
   scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
 }
