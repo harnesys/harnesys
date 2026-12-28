@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { AgentRefAvatar, useAgentStore } from '@/entities/agent';
 import { formatDuration, type SpawnInfo, useFeedSpawns } from '@/entities/session';
 import { useOpenSpawnTab, useOpenThreadTab } from '@/features/ide';
-import { cancelRun, stopDelegateThread } from '@/shared/api';
+import { ApiError, cancelRun, stopDelegateThread } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
 import { InputGroupAddon } from '@/shared/ui/input-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
@@ -125,6 +125,10 @@ export function BackgroundAgentsStrip({
     request
       .then(() => setStoppedIds((ids) => [...ids, spawn.spawnId]))
       .catch((error) => {
+        if (error instanceof ApiError && error.message.includes('has no active run to stop')) {
+          setStoppedIds((ids) => [...ids, spawn.spawnId]);
+          return;
+        }
         toast.add({
           title: 'Stop failed',
           description: error instanceof Error ? error.message : 'Could not stop the subagent',

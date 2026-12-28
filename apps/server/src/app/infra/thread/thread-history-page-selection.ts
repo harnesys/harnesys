@@ -56,6 +56,13 @@ function arrayBytes(sizes: readonly number[]): number {
 interface EventGroup {
   items: SizedEvent[];
   bytes: number;
+  pinnedBytes: number;
+}
+
+const PINNED_HISTORY_TYPES = new Set(['agent.spawned', 'agent.completed', 'agent.failed']);
+
+function isPinnedHistoryEvent(event: SessionEvent): boolean {
+  return PINNED_HISTORY_TYPES.has(event.type);
 }
 
 function groupSizedEvents(sized: readonly SizedEvent[]): EventGroup[] {
@@ -64,11 +71,14 @@ function groupSizedEvents(sized: readonly SizedEvent[]): EventGroup[] {
     const key = item.event.runId ?? `threadSeq:${item.event.threadSeq ?? 0}`;
     let group = groups.get(key);
     if (group === undefined) {
-      group = { items: [], bytes: 0 };
+      group = { items: [], bytes: 0, pinnedBytes: 0 };
       groups.set(key, group);
     }
     group.items.push(item);
     group.bytes += item.size + 1;
+    if (isPinnedHistoryEvent(item.event)) {
+      group.pinnedBytes += item.size + 1;
+    }
   }
   return [...groups.values()];
 }
@@ -84,10 +94,15 @@ function removeLeadingGroups(
   while (remaining > maxBytes && groups.length - groupAt > 1) {
     const group = groups[groupAt];
     if (group !== undefined) {
+      // Subagent lifecycle markers can carry a run id older than the events
+      // around them; trimming that run must not erase the spawn/complete pair,
+      // otherwise the parent feed stays stuck showing an active subagent.
       for (const item of group.items) {
-        removed.add(item);
+        if (!isPinnedHistoryEvent(item.event)) {
+          removed.add(item);
+        }
       }
-      remaining -= group.bytes;
+      remaining -= group.bytes - group.pinnedBytes;
     }
     groupAt += 1;
   }

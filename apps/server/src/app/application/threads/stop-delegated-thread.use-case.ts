@@ -39,7 +39,15 @@ export class StopDelegatedThreadUseCase {
     }
     const stopped = await this.executor.stopDelegatedThread(request.orgId, parent.id, child.id);
     if (!stopped) {
-      throw new ThreadValidationException(`delegated thread ${child.id} has no active run to stop`);
+      const active = await this.executor
+        .lifecycle(request.orgId)
+        .then((lifecycle) => lifecycle.activeByThread(child.id))
+        .catch(() => null);
+      if (active !== null) {
+        throw new ThreadValidationException(
+          `delegated thread ${child.id} has no active run to stop`,
+        );
+      }
     }
     return { ok: true };
   }
