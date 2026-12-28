@@ -81,6 +81,18 @@ export class UserInviteRepositoryAdapter extends UserInviteStore {
       return removed.length > 0;
     });
   }
+
+  async removePendingByOrg(orgId: string): Promise<number> {
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const removed = await executor
+        .deleteFrom('user_invites')
+        .where('org_id', '=', orgId)
+        .where('used_at', 'is', null)
+        .returning('id')
+        .execute();
+      return removed.length;
+    });
+  }
 }
 
 function mapInvite(row: UserInvitesTable): UserInviteRecord {

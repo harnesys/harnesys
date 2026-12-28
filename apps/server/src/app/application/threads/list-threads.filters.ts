@@ -3,9 +3,13 @@ import type { IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueRecord } from '../../domain/issue/issue.ts';
 import {
   isHiddenThreadKind,
+  SUBAGENT_THREAD_KIND,
   type ThreadActiveRun,
+  type ThreadKind,
   type ThreadRecord,
+  WORKFLOW_THREAD_KIND,
 } from '../../domain/thread/thread.ts';
+import type { ThreadListFilter } from '../../domain/thread/thread-repository.port.ts';
 import { originOf } from './thread-origin.ts';
 
 const LIVE_RUN_STATUSES = new Set(['queued', 'running', 'waiting', 'needs_input']);
@@ -14,10 +18,54 @@ export interface ListThreadsFilterInput {
   includeArchived?: boolean;
   includeWorkflows?: boolean;
   categories?: readonly ThreadCategory[];
+  issueId?: string;
   issueBoardId?: string;
   excludeIssueStatusKeys?: readonly string[];
   onlyActive?: boolean;
   excludeFinished?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export function sqlThreadListFilterOf(input: ListThreadsFilterInput): ThreadListFilter {
+  const filter: ThreadListFilter = {
+    includeArchived: input.includeArchived === true,
+    ...(input.issueId === undefined ? {} : { issueId: input.issueId }),
+    ...(input.issueBoardId === undefined ? {} : { issueBoardId: input.issueBoardId }),
+    ...(input.limit === undefined ? {} : { limit: input.limit }),
+    ...(input.offset === undefined ? {} : { offset: input.offset }),
+  };
+  if (input.categories !== undefined) {
+    const kinds = new Set<ThreadKind>();
+    for (const category of input.categories) {
+      switch (category) {
+        case 'workflows':
+          kinds.add(WORKFLOW_THREAD_KIND);
+          break;
+        case 'issues':
+          kinds.add('issue');
+          break;
+        case 'people':
+          kinds.add('direct');
+          break;
+        case 'groups':
+          kinds.add('group');
+          break;
+        case 'agents':
+        case 'runs':
+        case 'evals':
+          kinds.add('chat');
+          break;
+      }
+    }
+    filter.kinds = [...kinds];
+  } else {
+    filter.excludeKinds =
+      input.includeWorkflows === true
+        ? [SUBAGENT_THREAD_KIND]
+        : [WORKFLOW_THREAD_KIND, SUBAGENT_THREAD_KIND];
+  }
+  return filter;
 }
 
 export interface ListThreadsFilterContext {

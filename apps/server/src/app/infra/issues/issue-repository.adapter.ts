@@ -13,7 +13,10 @@ import type {
   IssueRecord,
 } from '../../domain/issue/issue.ts';
 import { statusEnteredAtForPatch } from '../../domain/issue/issue.ts';
-import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
+import {
+  type IssueListFilter,
+  IssueRepositoryPort,
+} from '../../domain/issue/issue-repository.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { writeExecutorFor } from '../org-sqlite/org-executor.ts';
 import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
@@ -21,6 +24,12 @@ import { isUniqueViolation } from '../persistence/db-constraint.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssuesTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
+import {
+  selectFilteredIssues,
+  selectIssuesByBoard,
+  selectIssuesByIds,
+} from './issue-repository.queries.ts';
 import {
   type ActorIndexEntry,
   issuePatchUpdates,
@@ -50,6 +59,27 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
       .where('org_id', '=', orgId)
       .execute();
     return await this.mapRows(orgId, rows, executor);
+  }
+
+  override async listByBoard(orgId: string, boardId: string): Promise<IssueRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    return await this.mapRows(orgId, await selectIssuesByBoard(executor, orgId, boardId), executor);
+  }
+
+  override async listByIds(orgId: string, ids: readonly string[]): Promise<IssueRecord[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    return await this.mapRows(orgId, await selectIssuesByIds(executor, orgId, ids), executor);
+  }
+
+  override async listFiltered(orgId: string, filter: IssueListFilter): Promise<IssueRecord[]> {
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    return await this.mapRows(orgId, await selectFilteredIssues(executor, orgId, filter), executor);
   }
 
   async listByBoardWindow(
@@ -278,25 +308,27 @@ export class IssueRepositoryAdapter extends IssueRepositoryPort {
     }
     const actors = new Map<string, ActorIndexEntry>();
     if (actorIds.size > 0) {
-      const actorRows = await executor
-        .selectFrom('actors')
-        .selectAll()
-        .where('org_id', '=', orgId)
-        .where('id', 'in', [...actorIds])
-        .execute();
-      for (const actor of actorRows) {
-        actors.set(actor.id, {
-          ref: {
-            id: actor.id,
-            kind: actor.kind as ActorKind,
-            displayName: actor.display_name,
-            handle: actor.handle,
-            avatar: actor.avatar,
-            color: actor.color,
-            status: actor.status as ActorStatus,
-          },
-          refId: actor.ref_id,
-        });
+      for (const batch of chunkSqlValues([...actorIds])) {
+        const actorRows = await executor
+          .selectFrom('actors')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('id', 'in', batch)
+          .execute();
+        for (const actor of actorRows) {
+          actors.set(actor.id, {
+            ref: {
+              id: actor.id,
+              kind: actor.kind as ActorKind,
+              displayName: actor.display_name,
+              handle: actor.handle,
+              avatar: actor.avatar,
+              color: actor.color,
+              status: actor.status as ActorStatus,
+            },
+            refId: actor.ref_id,
+          });
+        }
       }
     }
     return rows.map((row) => toIssue(row, actors));

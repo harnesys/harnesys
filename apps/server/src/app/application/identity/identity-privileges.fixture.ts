@@ -145,6 +145,18 @@ export class MemoryInvites extends UserInviteStore {
     this.rows.splice(index, 1);
     return true;
   }
+
+  async removePendingByOrg(orgId: string): Promise<number> {
+    let removed = 0;
+    for (let i = this.rows.length - 1; i >= 0; i -= 1) {
+      const row = this.rows[i];
+      if (row !== undefined && row.orgId === orgId && row.usedAt === null) {
+        this.rows.splice(i, 1);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
 }
 
 export class MemorySessions extends SessionStore {

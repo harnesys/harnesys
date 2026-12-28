@@ -40,6 +40,14 @@ export abstract class UserRepository {
   abstract insert(user: InsertUserInput): Promise<void>;
   abstract findByLogin(login: string): Promise<UserRecord | null>;
   abstract findById(id: string): Promise<UserRecord | null>;
+  async findByIds(userIds: readonly string[]): Promise<UserRecord[]> {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) {
+      return [];
+    }
+    const found = await Promise.all(unique.map((id) => this.findById(id)));
+    return found.filter((user): user is UserRecord => user !== null);
+  }
   abstract updatePasswordHash(id: string, passwordHash: string, updatedAt: string): Promise<void>;
   abstract updateProfile(input: UpdateUserProfileInput): Promise<void>;
   abstract count(): Promise<number>;

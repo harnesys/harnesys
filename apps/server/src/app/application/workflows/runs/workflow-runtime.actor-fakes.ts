@@ -57,6 +57,7 @@ class FakeActorDirectory extends ActorDirectory {
         insert: async () => {},
         findByLogin: async () => null,
         findById: async () => null,
+        findByIds: async () => [],
         updatePasswordHash: async () => {},
         updateProfile: async () => {},
         count: async () => 0,

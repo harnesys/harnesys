@@ -17,6 +17,12 @@ export class ThreadValidationException extends ValidationException {
   }
 }
 
+export class ThreadConflictException extends ConflictException {
+  constructor(message: string) {
+    super(message);
+  }
+}
+
 export class ThreadForbidden extends DomainException {
   constructor(threadId: string) {
     super(

@@ -10,6 +10,7 @@ import {
 } from '../../domain/identity/user-repository.port.ts';
 import { IdentityPersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { UsersTable } from '../persistence/schema/identity-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 import {
   runIdentityTransaction,
   withIdentityExecutor,
@@ -59,6 +60,22 @@ export class UserRepositoryAdapter extends UserRepository {
         .where('id', '=', id)
         .executeTakeFirst();
       return row ? mapUser(row) : null;
+    });
+  }
+
+  override async findByIds(userIds: readonly string[]): Promise<UserRecord[]> {
+    const unique = [...new Set(userIds)];
+    if (unique.length === 0) {
+      return [];
+    }
+    return withIdentityExecutor(this.identity, async (executor) => {
+      const rows: UsersTable[] = [];
+      for (const batch of chunkSqlValues(unique)) {
+        rows.push(
+          ...(await executor.selectFrom('users').selectAll().where('id', 'in', batch).execute()),
+        );
+      }
+      return rows.map(mapUser);
     });
   }
 

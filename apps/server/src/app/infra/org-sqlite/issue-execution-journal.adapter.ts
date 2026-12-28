@@ -12,6 +12,7 @@ import { orgTransactions } from '../../domain/persistence/transaction-context.ts
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssueExecutionsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 import { writeExecutorFor } from './org-executor.ts';
 import { kyselyExecutorFor } from './org-sqlite-session.ts';
 
@@ -85,14 +86,24 @@ export class IssueExecutionJournalAdapter extends IssueExecutionJournalPort {
       return [];
     }
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
-      .selectFrom('issue_executions')
-      .selectAll()
-      .where('org_id', '=', orgId)
-      .where('issue_id', 'in', [...issueIds])
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
-      .execute();
+    const executor = this.readExecutor(orgId, session);
+    const rows: ExecutionRow[] = [];
+    for (const batch of chunkSqlValues([...new Set(issueIds)])) {
+      rows.push(
+        ...(await executor
+          .selectFrom('issue_executions')
+          .selectAll()
+          .where('org_id', '=', orgId)
+          .where('issue_id', 'in', batch)
+          .orderBy('created_at', 'desc')
+          .orderBy('id', 'desc')
+          .execute()),
+      );
+    }
+    rows.sort(
+      (left, right) =>
+        right.created_at.localeCompare(left.created_at) || right.id.localeCompare(left.id),
+    );
     return rows.map(mapRow);
   }
 

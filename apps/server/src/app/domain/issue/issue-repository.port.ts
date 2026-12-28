@@ -6,8 +6,48 @@ import type {
   IssueRecord,
 } from './issue.ts';
 
+export interface IssueListFilter {
+  boardId?: string;
+  statusKey?: string;
+  includeArchived?: boolean;
+  assigneeActorId?: string;
+  assigneeKind?: 'user' | 'agent' | 'none';
+}
+
 export abstract class IssueRepositoryPort {
   abstract listByOrg(orgId: string): Promise<IssueRecord[]>;
+  async listByBoard(orgId: string, boardId: string): Promise<IssueRecord[]> {
+    return (await this.listByOrg(orgId)).filter((issue) => issue.boardId === boardId);
+  }
+  async listByIds(orgId: string, ids: readonly string[]): Promise<IssueRecord[]> {
+    if (ids.length === 0) {
+      return [];
+    }
+    const idSet = new Set(ids);
+    return (await this.listByOrg(orgId)).filter((issue) => idSet.has(issue.id));
+  }
+  async listFiltered(orgId: string, filter: IssueListFilter): Promise<IssueRecord[]> {
+    return (await this.listByOrg(orgId))
+      .filter((issue) => (filter.includeArchived ? true : issue.archivedAt === null))
+      .filter((issue) => (filter.boardId !== undefined ? issue.boardId === filter.boardId : true))
+      .filter((issue) =>
+        filter.statusKey !== undefined ? issue.statusKey === filter.statusKey : true,
+      )
+      .filter((issue) =>
+        filter.assigneeActorId !== undefined
+          ? issue.assigneeActorId === filter.assigneeActorId
+          : true,
+      )
+      .filter((issue) => {
+        if (filter.assigneeKind === undefined) {
+          return true;
+        }
+        if (filter.assigneeKind === 'none') {
+          return issue.assignee === null;
+        }
+        return issue.assignee?.kind === filter.assigneeKind;
+      });
+  }
   abstract listByBoardWindow(
     orgId: string,
     input: IssueBoardWindowQuery,

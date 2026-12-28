@@ -181,14 +181,13 @@ async function buildGroupedUsageReport(
 }
 
 async function memberNames(deps: UsageReportDeps): Promise<UsageMemberNameRow[]> {
-  const rows: UsageMemberNameRow[] = [];
-  for (const membership of await deps.memberships.listByOrg(deps.orgId)) {
-    const user = await deps.users.findById(membership.userId);
-    if (user) {
-      rows.push({ userId: user.id, name: user.name });
-    }
+  const memberships = await deps.memberships.listByOrg(deps.orgId);
+  const userIds = [...new Set(memberships.map((membership) => membership.userId))];
+  if (userIds.length === 0) {
+    return [];
   }
-  return rows;
+  const users = await deps.users.findByIds(userIds);
+  return users.map((user) => ({ userId: user.id, name: user.name }));
 }
 
 async function threadLabels(

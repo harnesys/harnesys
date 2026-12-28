@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
@@ -168,5 +168,48 @@ describe('org sqlite session', () => {
     expect(result).toBe(42);
     const reopened = open(ORG_ID);
     expect(reopened.sqlite.query('SELECT name FROM orgs').get()).toBeNull();
+  });
+
+  test('concurrent teardownOrgSqlite calls with work serialize without dropping workB', async () => {
+    const handle = open(ORG_ID);
+    writeOrgName(handle, 'Before');
+    const order: string[] = [];
+    let releaseWorkA = (): void => {};
+    const gateA = new Promise<void>((resolve) => {
+      releaseWorkA = resolve;
+    });
+
+    const first = teardownOrgSqlite(layout, ORG_ID, async () => {
+      order.push('workA:start');
+      await gateA;
+      order.push('workA:end');
+      return 'result-A';
+    });
+    const second = teardownOrgSqlite(layout, ORG_ID, async () => {
+      order.push('workB:run');
+      expect(() => openOrgSqlite(layout, ORG_ID)).toThrow(OrgTeardownInProgressError);
+      return 'result-B';
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toEqual(['workA:start']);
+    releaseWorkA();
+
+    const [resA, resB] = await Promise.all([first, second]);
+    expect(resA).toBe('result-A');
+    expect(resB).toBe('result-B');
+    expect(order).toEqual(['workA:start', 'workA:end', 'workB:run']);
+  });
+
+  test('closeOrgSqlite does not unlink WAL/SHM when no cached handle exists', () => {
+    layout.ensureOrgDir(ORG_ID);
+    const dbPath = layout.orgDbPath(ORG_ID);
+    writeFileSync(`${dbPath}-wal`, 'uncheckpointed-wal-bytes');
+    writeFileSync(`${dbPath}-shm`, 'shm-bytes');
+
+    invalidateOrgSqliteCache(layout, ORG_ID);
+
+    expect(existsSync(`${dbPath}-wal`)).toBe(true);
+    expect(existsSync(`${dbPath}-shm`)).toBe(true);
   });
 });

@@ -35,6 +35,7 @@ import {
   ExternalPathRemapRequiredException,
   LegacyBackupUnsupportedException,
 } from '../../domain/source/source-path.error.ts';
+import { SourcePathOwnerPort } from '../../domain/source/source-path-owner.port.ts';
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { EnsureWorkspaceUseCase } from '../source/ensure-workspace.use-case.ts';
 import { reindexVectorSourcesAfterRestore } from './reindex-restored-org.ts';
@@ -70,6 +71,7 @@ export class ImportOrgBackupUseCase {
     private readonly storage: DeploymentStoragePort,
     private readonly orgSettings: OrgSettingsPort,
     @Inject(Logger) logger: Logger,
+    private readonly pathOwners?: SourcePathOwnerPort,
   ) {
     this.logger = logger.child('org-import');
   }
@@ -237,9 +239,12 @@ export class ImportOrgBackupUseCase {
   private async discardRestored(orgId: string): Promise<void> {
     await this.orgDb.remove(orgId);
     await this.orgDb.teardown(orgId, () => {
+      this.store.remove(orgId);
       this.layout.removeOrgDir(orgId);
       this.layout.removeOrgDataDir(orgId);
     });
+    this.orgSettings.evict(orgId);
+    await this.pathOwners?.releaseByOrg(orgId);
   }
 }
 

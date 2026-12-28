@@ -12,6 +12,7 @@ import { kyselyExecutorFor } from '../org-sqlite/org-sqlite-session.ts';
 import type { OrgSession } from '../persistence/persistence-provider.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import type { IssueCommentsTable, OrgDB } from '../persistence/schema/org-db.ts';
+import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type CommentRow = IssueCommentsTable;
@@ -45,6 +46,30 @@ export class IssueCommentRepositoryAdapter extends IssueCommentRepositoryPort {
       .orderBy('issue_id')
       .execute();
     return rows.map((row) => ({ issueId: row.issue_id, count: Number(row.count) }));
+  }
+
+  override async countsByIssues(
+    orgId: string,
+    issueIds: readonly string[],
+  ): Promise<IssueCommentCount[]> {
+    if (issueIds.length === 0) {
+      return [];
+    }
+    const session = await this.provider.openOrg(orgId);
+    const executor = this.readExecutor(orgId, session);
+    const counts: IssueCommentCount[] = [];
+    for (const batch of chunkSqlValues([...new Set(issueIds)])) {
+      const rows = await executor
+        .selectFrom('issue_comments')
+        .select(['issue_id', sql<number | string>`count(*)`.as('count')])
+        .where('org_id', '=', orgId)
+        .where('issue_id', 'in', batch)
+        .groupBy('issue_id')
+        .orderBy('issue_id')
+        .execute();
+      counts.push(...rows.map((row) => ({ issueId: row.issue_id, count: Number(row.count) })));
+    }
+    return counts;
   }
 
   async insert(rec: IssueCommentInsert): Promise<IssueCommentRecord> {
