@@ -3,6 +3,7 @@ import type { PluginDiagnostic } from '../../domain/plugin-diagnostics.ts';
 import type { Logger } from '../../ports/logger.ts';
 import {
   type HookHandlerResult,
+  type HookHttpFetch,
   type HookProcessEntry,
   type HookProcessRegistry,
   runHookHandler,
@@ -33,6 +34,7 @@ export interface HookRuntimeCtx {
   delegateAgent?: (agentId: string, prompt: string) => Promise<string>;
   report?: (report: HookRunReport) => void;
   renameSession?: (title: string) => void;
+  httpFetch?: HookHttpFetch;
   logger?: Logger;
 }
 export interface HookOutcome {
@@ -149,6 +151,7 @@ export function createHookBus(input: { bindings: HookBinding[]; ctx: HookRuntime
         projectDir: ctx.projectDir,
         registry: processRegistry,
         signal,
+        ...(ctx.httpFetch !== undefined ? { httpFetch: ctx.httpFetch } : {}),
       });
     } catch (error) {
       return {

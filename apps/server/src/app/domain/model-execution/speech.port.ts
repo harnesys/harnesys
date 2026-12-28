@@ -3,6 +3,8 @@ import type { ModelBinding } from 'harnesys';
 export interface SpeechSynthesisInput {
   text: string;
   voice?: string;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface SpeechSynthesisResult {

@@ -1,11 +1,13 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { AddonError } from '@harnesys/sdk';
+import { ResponseTooLargeError, readBoundedBytes } from 'harnesys';
 import { AccountsFacadePort } from '../../../../application/apps/accounts-facade.port.ts';
 import type {
   HostCallContext,
   HostMethodSpec,
   HostServiceModule,
 } from '../../../../domain/addons/host-service.ts';
+import { DEFAULT_MAX_REDIRECTS } from '../../../http/egress-guard.ts';
 import { PermissionEngine } from '../../dispatcher/permission-engine.ts';
 import { resolveBoundAccountId } from '../account-binding.ts';
 import { serviceMethod } from '../method.ts';
@@ -15,6 +17,7 @@ import { AddonHttpFetchPort } from './addon-fetch.port.ts';
 
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const HTTP_LIMITS = { timeoutMs: 30000, maxResultKb: 8192 };
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 interface HttpAuthRequest {
   connection: string;
@@ -25,9 +28,11 @@ interface HttpAuthRequest {
   placeholder?: string;
 }
 
+type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
+
 interface HttpFetchParams {
   url: string;
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
+  method?: HttpMethod;
   headers?: Record<string, string>;
   body?: string;
   bodyBase64?: string;
@@ -63,51 +68,83 @@ export class HttpHostService implements HostServiceModule {
     body: string | null;
     bodyBase64?: string;
   }> {
-    const url =
+    const initialUrl =
       params.auth?.scheme === 'path'
         ? await this.urlWithPathCredential(ctx, params.url, params.auth)
         : new URL(params.url);
-    await this.checkEgress(url, this.allowedHosts(ctx), this.egressOptions(ctx));
     const authHeader =
       params.auth && params.auth.scheme !== 'path'
         ? await this.buildAuthHeader(ctx, params.auth)
         : null;
-    const headers: Record<string, string> = { ...(params.headers ?? {}) };
+    const initialHeaders: Record<string, string> = { ...(params.headers ?? {}) };
     if (authHeader) {
-      headers.authorization = authHeader.value;
+      initialHeaders.authorization = authHeader.value;
     }
-    const response = await this.fetcher.fetch(url, {
+    const response = await this.executeWithRedirects(ctx, {
+      url: initialUrl,
       method: params.method ?? 'GET',
-      headers,
+      headers: initialHeaders,
       body: requestBody(params),
-      signal: ctx.signal,
-      redirect: 'manual',
     });
     await this.reportAuthFailure(ctx, params.auth, response.status);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > MAX_RESPONSE_BYTES) {
-      throw new AddonError('invalid_response', { detail: 'response exceeds 8 MiB' });
+    const bytes = await readAddonResponseBytes(response);
+    return formatAddonHttpResponse(response, bytes, params.responseEncoding);
+  }
+
+  private async executeWithRedirects(
+    ctx: HostCallContext,
+    initial: {
+      url: URL;
+      method: HttpMethod;
+      headers: Record<string, string>;
+      body: string | Uint8Array | undefined;
+    },
+  ): Promise<Response> {
+    const allowedHosts = this.allowedHosts(ctx);
+    const egressOptions = this.egressOptions(ctx);
+    let currentUrl = initial.url;
+    let addresses = await this.checkEgress(currentUrl, allowedHosts, egressOptions);
+    let headers = initial.headers;
+    let method = initial.method;
+    let body = initial.body;
+
+    for (let hop = 0; hop <= DEFAULT_MAX_REDIRECTS; hop += 1) {
+      const response = await this.fetcher.fetch(
+        currentUrl,
+        { method, headers, body, signal: ctx.signal, redirect: 'manual' },
+        addresses,
+      );
+      const location = addonRedirectLocationOf(response);
+      if (location === null) {
+        return response;
+      }
+      await response.body?.cancel().catch(() => undefined);
+      if (hop === DEFAULT_MAX_REDIRECTS) {
+        throw new AddonError('invalid_response', {
+          detail: `too many redirects (max ${DEFAULT_MAX_REDIRECTS})`,
+        });
+      }
+      const nextUrl = new URL(location, currentUrl);
+      addresses = await this.checkEgress(nextUrl, allowedHosts, egressOptions);
+      if (nextUrl.origin !== currentUrl.origin) {
+        headers = stripSensitiveHeaders(headers);
+      }
+      if (shouldSwitchRedirectToGet(response.status, method)) {
+        method = 'GET';
+        body = undefined;
+      }
+      currentUrl = nextUrl;
     }
-    if (params.responseEncoding === 'base64') {
-      return {
-        status: response.status,
-        headers: Object.fromEntries(response.headers.entries()),
-        body: null,
-        bodyBase64: bytes.byteLength === 0 ? '' : Buffer.from(bytes).toString('base64'),
-      };
-    }
-    return {
-      status: response.status,
-      headers: Object.fromEntries(response.headers.entries()),
-      body: bytes.byteLength === 0 ? null : new TextDecoder().decode(bytes),
-    };
+    throw new AddonError('invalid_response', {
+      detail: `too many redirects (max ${DEFAULT_MAX_REDIRECTS})`,
+    });
   }
 
   protected checkEgress(
     url: URL,
     allowedHosts: readonly string[] | null,
     options: AddonEgressOptions = {},
-  ): Promise<void> {
+  ): Promise<string[]> {
     return resolveAddonEgress(url, allowedHosts, options);
   }
 
@@ -215,6 +252,67 @@ function assertPathCredential(value: string): void {
       detail: 'credential contains characters that are not safe in a URL path',
     });
   }
+}
+
+function addonRedirectLocationOf(response: Response): string | null {
+  if (!REDIRECT_STATUSES.has(response.status)) {
+    return null;
+  }
+  const location = response.headers.get('location');
+  return location !== null && location.trim() !== '' ? location : null;
+}
+
+function shouldSwitchRedirectToGet(status: number, method: HttpMethod): boolean {
+  return status === 303 || ((status === 301 || status === 302) && method === 'POST');
+}
+
+async function readAddonResponseBytes(response: Response): Promise<Uint8Array> {
+  try {
+    return await readBoundedBytes(response, MAX_RESPONSE_BYTES);
+  } catch (error) {
+    if (error instanceof ResponseTooLargeError) {
+      throw new AddonError('invalid_response', { detail: 'response exceeds 8 MiB' });
+    }
+    throw error;
+  }
+}
+
+function formatAddonHttpResponse(
+  response: Response,
+  bytes: Uint8Array,
+  encoding: 'text' | 'base64' | undefined,
+): {
+  status: number;
+  headers: Record<string, string>;
+  body: string | null;
+  bodyBase64?: string;
+} {
+  const headers = Object.fromEntries(response.headers.entries());
+  if (encoding === 'base64') {
+    return {
+      status: response.status,
+      headers,
+      body: null,
+      bodyBase64: bytes.byteLength === 0 ? '' : Buffer.from(bytes).toString('base64'),
+    };
+  }
+  return {
+    status: response.status,
+    headers,
+    body: bytes.byteLength === 0 ? null : new TextDecoder().decode(bytes),
+  };
+}
+
+function stripSensitiveHeaders(headers: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (lower === 'authorization' || lower === 'cookie' || lower === 'proxy-authorization') {
+      continue;
+    }
+    out[key] = value;
+  }
+  return out;
 }
 
 function requestBody(params: HttpFetchParams): string | Uint8Array | undefined {

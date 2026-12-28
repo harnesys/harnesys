@@ -14,12 +14,12 @@ export function createMcpResourceTools(params: CreateMcpResourceToolsParams): To
       description: `List MCP resources from server ${serverId}`,
       operations: ['mcp'],
       input: { type: 'object', properties: { cursor: { type: 'string' } } },
-      async execute(input) {
+      async execute(input, ctx) {
         const parsed = input as {
           cursor?: string;
         };
         try {
-          return await conn.listResources(parsed.cursor);
+          return await conn.listResources(parsed.cursor, { signal: ctx.signal });
         } catch (error) {
           return {
             code: 'MCP_RESOURCES_FAILED',
@@ -37,12 +37,12 @@ export function createMcpResourceTools(params: CreateMcpResourceToolsParams): To
         properties: { uri: { type: 'string' } },
         required: ['uri'],
       },
-      async execute(input) {
+      async execute(input, ctx) {
         const parsed = input as {
           uri: string;
         };
         try {
-          return await conn.readResource(parsed.uri);
+          return await conn.readResource(parsed.uri, { signal: ctx.signal });
         } catch (error) {
           return {
             code: 'MCP_RESOURCES_FAILED',

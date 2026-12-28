@@ -3,7 +3,13 @@ import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { Injectable } from '@harnesys/brix';
 import { generateImage } from 'ai';
 import type { CapabilityMechanism, ModelBinding } from 'harnesys';
-import { driverMechanism, imageCapabilities, resolveApiBaseUrl } from 'harnesys';
+import {
+  composeTimeoutSignal,
+  driverMechanism,
+  getExternalTimeouts,
+  imageCapabilities,
+  resolveApiBaseUrl,
+} from 'harnesys';
 import type {
   ImageGenerationInput,
   ImageGenerationResult,
@@ -42,9 +48,14 @@ export class SdkImageAdapter extends ImagePort {
       return generateDashScopeImage(binding, input);
     }
     const model = this.resolveImageModel(binding, mechanism);
+    const abortSignal = composeTimeoutSignal(
+      input.signal,
+      input.timeoutMs ?? getExternalTimeouts().mediaMs,
+    );
     const result = await generateImage({
       model,
       prompt: input.prompt,
+      abortSignal,
       ...sizeOption(input.size),
     });
     return {

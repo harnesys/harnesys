@@ -1,8 +1,9 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import { ResponseTooLargeError, readBoundedBytes } from 'harnesys';
 import type { EgressPolicy } from '../../domain/apps/egress.ts';
 import { ProviderHttpFactoryPort } from '../../domain/apps/ports/provider-http.port.ts';
 import type { HttpOutcome, HttpRequest, ProviderHttp } from '../../domain/apps/provider-module.ts';
-import { checkEgress } from './egress-guard.ts';
+import { checkEgress, EgressBlockedError, fetchWithEgress } from './egress-guard.ts';
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 const MAX_TIMEOUT_MS = 10_000;
@@ -29,27 +30,26 @@ export class ProviderHttpAdapter extends ProviderHttpFactoryPort {
     request: HttpRequest,
   ): Promise<HttpOutcome> {
     const target = withQuery(request.url, request.query);
-    const verdict = await checkEgress(policy, userHost, target);
-    if (!verdict.allowed) {
-      return { kind: 'blocked' };
-    }
     const controller = new AbortController();
     const timer = setTimeout(
       () => controller.abort(),
       Math.min(request.timeoutMs ?? DEFAULT_TIMEOUT_MS, MAX_TIMEOUT_MS),
     );
     try {
-      const response = await fetch(verdict.url, {
-        method: request.method,
-        headers: buildHeaders(request),
-        body: buildBody(request),
-        redirect: 'manual',
-        signal: controller.signal,
-      });
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.byteLength > MAX_RESPONSE_BYTES) {
-        return { kind: 'too_large' };
-      }
+      const response = await fetchWithEgress(
+        target,
+        {
+          method: request.method,
+          headers: buildHeaders(request),
+          body: buildBody(request),
+          redirect: 'manual',
+          signal: controller.signal,
+        },
+        {
+          validate: (url) => checkEgress(policy, userHost, url.toString()),
+        },
+      );
+      const bytes = await readBoundedBytes(response, MAX_RESPONSE_BYTES);
       const text = new TextDecoder().decode(bytes);
       return {
         kind: response.status >= 200 && response.status < 300 ? 'ok' : 'http_error',
@@ -59,15 +59,33 @@ export class ProviderHttpAdapter extends ProviderHttpFactoryPort {
         json: parseJson(text),
       };
     } catch (error) {
-      const aborted = error instanceof Error && error.name === 'AbortError';
-      this.logger.warn(
-        { host: verdict.url.host, outcome: aborted ? 'timeout' : 'network_error' },
-        'provider http request failed',
-      );
-      return { kind: aborted ? 'timeout' : 'network_error' };
+      return this.mapSendError(target, error);
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  private mapSendError(target: string, error: unknown): HttpOutcome {
+    if (error instanceof EgressBlockedError) {
+      return { kind: 'blocked' };
+    }
+    if (error instanceof ResponseTooLargeError) {
+      return { kind: 'too_large' };
+    }
+    const aborted = error instanceof Error && error.name === 'AbortError';
+    this.logger.warn(
+      { host: hostOfUrl(target), outcome: aborted ? 'timeout' : 'network_error' },
+      'provider http request failed',
+    );
+    return { kind: aborted ? 'timeout' : 'network_error' };
+  }
+}
+
+function hostOfUrl(target: string): string {
+  try {
+    return new URL(target).host;
+  } catch {
+    return target;
   }
 }
 

@@ -1,10 +1,12 @@
 import { Injectable } from '@harnesys/brix';
+import { ResponseTooLargeError, readBoundedBytes } from 'harnesys';
 import {
   WorkflowHttpExecutorPort,
   type WorkflowHttpRequestInput,
   type WorkflowHttpRunOutcome,
 } from '../../../domain/workflow/run/workflow-integration.port.ts';
 import { resolveAddonEgress } from '../../addons/services/http/addon-egress.ts';
+import { EgressBlockedError, fetchWithEgress } from '../../http/egress-guard.ts';
 
 const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 
@@ -67,13 +69,18 @@ async function responseOutcome(
   response: Response,
   startedAt: number,
 ): Promise<WorkflowHttpRunOutcome> {
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > MAX_RESPONSE_BYTES) {
-    return failedOutcome({
-      message: `http response exceeds ${MAX_RESPONSE_BYTES} bytes`,
-      details: { code: 'response_too_large', maxBytes: MAX_RESPONSE_BYTES },
-      startedAt,
-    });
+  let bytes: Uint8Array;
+  try {
+    bytes = await readBoundedBytes(response, MAX_RESPONSE_BYTES);
+  } catch (error) {
+    if (error instanceof ResponseTooLargeError) {
+      return failedOutcome({
+        message: `http response exceeds ${MAX_RESPONSE_BYTES} bytes`,
+        details: { code: 'response_too_large', maxBytes: MAX_RESPONSE_BYTES },
+        startedAt,
+      });
+    }
+    throw error;
   }
   const text = bytes.byteLength === 0 ? null : new TextDecoder().decode(bytes);
   const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
@@ -89,7 +96,7 @@ async function responseOutcome(
 
 @Injectable()
 export class LocalWorkflowHttpExecutor extends WorkflowHttpExecutorPort {
-  constructor(private readonly fetchImpl: FetchLike = (url, init) => fetch(url, init)) {
+  constructor(private readonly fetchImpl?: FetchLike) {
     super();
   }
 
@@ -98,18 +105,6 @@ export class LocalWorkflowHttpExecutor extends WorkflowHttpExecutorPort {
     const target = requestUrlOf(input);
     if (!(target instanceof URL)) {
       return target;
-    }
-    try {
-      await resolveAddonEgress(target, null, {
-        allowHttp: false,
-        insecureDetail: 'only https URLs are allowed for workflow http steps',
-      });
-    } catch (error) {
-      return failedOutcome({
-        message: error instanceof Error ? error.message : String(error),
-        details: { code: 'egress_blocked' },
-        startedAt,
-      });
     }
     const controller = new AbortController();
     let timedOut = false;
@@ -130,15 +125,45 @@ export class LocalWorkflowHttpExecutor extends WorkflowHttpExecutorPort {
     }
     try {
       const bodyAllowed = input.method !== 'GET' && input.method !== 'HEAD';
-      const response = await this.fetchImpl(target, {
-        method: input.method,
-        headers: input.headers,
-        body: bodyAllowed ? input.body : undefined,
-        signal: controller.signal,
-        redirect: 'manual',
-      });
+      const customFetch = this.fetchImpl;
+      const response = await fetchWithEgress(
+        target,
+        {
+          method: input.method,
+          headers: input.headers,
+          body: bodyAllowed ? input.body : undefined,
+          signal: controller.signal,
+          redirect: 'manual',
+        },
+        {
+          validate: async (url) => {
+            try {
+              const addresses = await resolveAddonEgress(url, null, {
+                allowHttp: false,
+                insecureDetail: 'only https URLs are allowed for workflow http steps',
+              });
+              return { allowed: true, url, addresses };
+            } catch (error) {
+              return {
+                allowed: false,
+                reason: error instanceof Error ? error.message : String(error),
+              };
+            }
+          },
+          ...(customFetch !== undefined
+            ? { fetchImpl: (url: URL, init: RequestInit) => customFetch(url, init) }
+            : {}),
+        },
+      );
       return await responseOutcome(response, startedAt);
     } catch (error) {
+      if (error instanceof EgressBlockedError) {
+        return failedOutcome({
+          message: error.reason,
+          details: { code: 'egress_blocked' },
+          startedAt,
+        });
+      }
       return errorOutcome({
         error,
         input,

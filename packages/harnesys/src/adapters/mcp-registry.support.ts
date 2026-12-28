@@ -21,10 +21,10 @@ export function createLeasedConnection(
   let closed = false;
   return {
     serverId: underlying.serverId,
-    listTools: () => underlying.listTools(),
-    callTool: (name, input) => underlying.callTool(name, input),
-    listResources: (cursor) => underlying.listResources(cursor),
-    readResource: (uri) => underlying.readResource(uri),
+    listTools: (options) => underlying.listTools(options),
+    callTool: (name, input, options) => underlying.callTool(name, input, options),
+    listResources: (cursor, options) => underlying.listResources(cursor, options),
+    readResource: (uri, options) => underlying.readResource(uri, options),
     close: async () => {
       if (closed) {
         return;

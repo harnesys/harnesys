@@ -9,9 +9,13 @@ import type {
   SpeechVoice,
 } from 'harnesys';
 import {
+  composeTimeoutSignal,
   DEFAULT_SPEECH_SAMPLE_RATE,
   DEFAULT_SPEECH_VOICE_PARAM,
   driverMechanism,
+  getExternalTimeouts,
+  readBoundedBytes,
+  readBoundedText,
   resolveApiBaseUrl,
 } from 'harnesys';
 import {
@@ -68,12 +72,16 @@ const AUDIO_CONTENT_TYPES: Record<string, SpeechResponseFormat> = {
   'audio/flac': 'flac',
 };
 
+const MAX_SPEECH_RESPONSE_BYTES = 25 * 1024 * 1024;
+const MAX_SPEECH_ERROR_BYTES = 64 * 1024;
+
 interface SpeechContext {
   binding: ModelBinding;
   input: SpeechSynthesisInput;
   config: SpeechConfig;
   requestedFormat: SpeechResponseFormat | undefined;
   voice: SpeechVoice | undefined;
+  signal: AbortSignal;
 }
 
 interface SynthesizedAudio {
@@ -96,7 +104,11 @@ export class SdkSpeechAdapter extends SpeechPort {
     const config = binding.model.speech ?? {};
     const requestedFormat = config.responseFormat ?? DEFAULT_RESPONSE_FORMAT[mechanism];
     const voice = resolveVoice(input.voice, config.voices);
-    const context: SpeechContext = { binding, input, config, requestedFormat, voice };
+    const signal = composeTimeoutSignal(
+      input.signal,
+      input.timeoutMs ?? getExternalTimeouts().mediaMs,
+    );
+    const context: SpeechContext = { binding, input, config, requestedFormat, voice, signal };
     const result =
       mechanism === 'sdk'
         ? await synthesizeViaSdk(context)
@@ -159,6 +171,7 @@ async function synthesizeViaSdk(context: SpeechContext): Promise<SynthesizedAudi
     const result = await generateSpeech({
       model: openai.speech(binding.model.name),
       text: input.text,
+      abortSignal: context.signal,
       ...(voice ? { voice: voice.id } : {}),
       ...(requestedFormat ? { outputFormat: requestedFormat } : {}),
     });
@@ -180,6 +193,7 @@ async function synthesizeViaFetch(
       method: 'POST',
       headers: authHeaders(binding),
       body: JSON.stringify(buildRequestBody(context, mechanism)),
+      signal: context.signal,
     });
   } catch (error) {
     throw new ModelProviderException({
@@ -193,12 +207,14 @@ async function synthesizeViaFetch(
       driver: binding.driver,
       model: binding.model.name,
       status: response.status,
-      body: await response.text(),
+      body: await readBoundedText(response, MAX_SPEECH_ERROR_BYTES).catch(
+        () => 'speech error response exceeded size limit',
+      ),
     });
   }
   const contentType = response.headers.get('content-type');
   if (mechanism === 'mistral') {
-    const raw = await response.text();
+    const raw = await readBoundedText(response, MAX_SPEECH_RESPONSE_BYTES);
     const audioData = mistralAudioData(raw);
     if (audioData === undefined) {
       throw new ModelProviderException({
@@ -214,7 +230,7 @@ async function synthesizeViaFetch(
     };
   }
   return {
-    audio: new Uint8Array(await response.arrayBuffer()),
+    audio: await readBoundedBytes(response, MAX_SPEECH_RESPONSE_BYTES),
     format: responseFormat(contentType) ?? context.requestedFormat ?? 'mp3',
     sampleRate: contentTypeSampleRate(contentType),
   };

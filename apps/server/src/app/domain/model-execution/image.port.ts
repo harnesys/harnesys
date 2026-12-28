@@ -5,6 +5,8 @@ export interface ImageGenerationInput {
   size?: string;
   negativePrompt?: string;
   seed?: number;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export interface ImageGenerationResult {

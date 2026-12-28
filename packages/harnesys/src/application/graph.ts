@@ -85,6 +85,7 @@ import {
 } from './context-events.ts';
 import type { Slots } from './expr-eval.ts';
 import { evalExpr } from './expr-eval.ts';
+import { composeTimeoutSignal, getExternalTimeouts } from './external-timeouts.ts';
 import {
   appendAssistantNote,
   appendMapResultsMessage,
@@ -2519,7 +2520,11 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
             const result = await evaluateDecision(
               binding,
               { state: routeState, questions: routeDecisionQuestions(rn, routeSlots) },
-              { signal: opts.signal ?? new AbortController().signal, gate: opts.modelGate },
+              {
+                signal: opts.signal,
+                gate: opts.modelGate,
+                timeoutMs: getExternalTimeouts().decisionMs,
+              },
             );
             const usage = result.usage;
             routeUsage = {
@@ -2542,12 +2547,13 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
               });
             }
           } else {
+            const routeSignal = composeTimeoutSignal(opts.signal, getExternalTimeouts().decisionMs);
             const stream = callModel({
               binding,
               prompt: routeInstruction(rn, routeSlots),
               messages: [{ role: 'user', content: routeState }],
               toolNames: [],
-              signalOrRegistry: opts.signal ?? new AbortController().signal,
+              signalOrRegistry: routeSignal,
               outputSchema: routeOutputSchema(rn.routes),
               settings: { effort: routeRef?.effort, generation: routeRef?.generation },
               gate: opts.modelGate,

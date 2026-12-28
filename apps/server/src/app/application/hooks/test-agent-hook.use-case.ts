@@ -7,7 +7,7 @@ import type {
   HookTestRequest,
   HookTestResponse,
 } from '@harnesys/contracts';
-import type { HookPayload, HookRuntimeCtx, PermissionMap } from 'harnesys';
+import type { HookHttpFetch, HookPayload, HookRuntimeCtx, PermissionMap } from 'harnesys';
 import {
   callModel,
   hookGateStatus,
@@ -18,6 +18,7 @@ import {
 import { AgentValidationException } from '../../domain/agent/agent.error.ts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { HookHttpFetchPort } from '../../domain/http/hook-http-fetch.port.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.ts';
@@ -55,6 +56,7 @@ export class TestAgentHookUseCase {
     private readonly sourceLocation: SourceLocationPort,
     private readonly ledger: ModelCallLedgerPort,
     private readonly modelGateFactory?: ModelGateFactoryPort,
+    private readonly hookHttp?: HookHttpFetchPort,
   ) {}
 
   async execute(request: TestAgentHookRequest): Promise<HookTestResponse> {
@@ -88,11 +90,13 @@ export class TestAgentHookUseCase {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutS * 1000);
     try {
+      const httpFetch = this.hookHttpFetch();
       const result = await runHookHandler(hook.handler, payload, ctx, {
         pluginRoot: cwd,
         pluginData: cwd,
         projectDir: cwd,
         signal: controller.signal,
+        ...(httpFetch !== undefined ? { httpFetch } : {}),
       });
       const durationMs = Date.now() - startedAt;
       return {
@@ -105,6 +109,10 @@ export class TestAgentHookUseCase {
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  protected hookHttpFetch(): HookHttpFetch | undefined {
+    return this.hookHttp?.fetch();
   }
 
   private async resolveCwd(orgId: string): Promise<string> {

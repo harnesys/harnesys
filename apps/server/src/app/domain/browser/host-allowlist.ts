@@ -1,7 +1,12 @@
 const IPV4_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
+export function stripHostBrackets(host: string): string {
+  const trimmed = host.trim().toLowerCase().replace(/\.$/, '');
+  return trimmed.startsWith('[') && trimmed.endsWith(']') ? trimmed.slice(1, -1) : trimmed;
+}
+
 export function normalizeHost(host: string): string {
-  return host.trim().toLowerCase().replace(/\.$/, '');
+  return stripHostBrackets(host);
 }
 
 export function hostMatches(host: string, allowlistEntry: string): boolean {
@@ -22,7 +27,11 @@ export function hostAllowed(host: string, allowlist: readonly string[]): boolean
 }
 
 export function isIpLiteral(host: string): boolean {
-  return IPV4_RE.test(normalizeHost(host)) || normalizeHost(host).includes(':');
+  const normalized = normalizeHost(host);
+  const withoutZone = normalized.includes('%')
+    ? normalized.slice(0, normalized.indexOf('%'))
+    : normalized;
+  return IPV4_RE.test(withoutZone) || withoutZone.includes(':');
 }
 
 function isPrivateV4(octets: readonly number[]): boolean {
@@ -42,6 +51,10 @@ function isPrivateV4(octets: readonly number[]): boolean {
 
 export function isPrivateAddress(ip: string): boolean {
   const value = normalizeHost(ip);
+  // RFC 4007 zone IDs are strictly non-global (link-local / scoped).
+  if (value.includes('%')) {
+    return true;
+  }
   const v4 = value.match(IPV4_RE);
   if (v4) {
     const octets = v4.slice(1).map((part) => Number.parseInt(part, 10));
@@ -54,14 +67,28 @@ export function isPrivateAddress(ip: string): boolean {
   if (expanded === null) {
     return true;
   }
+  // Unspecified (::), loopback (::1), and deprecated IPv4-compatible (::/96).
+  if (expanded.startsWith('000000000000000000000000')) {
+    return true;
+  }
+  // IPv4-mapped (::ffff:0:0/96) and IPv4-translated (::ffff:0:0:0/96).
   if (
-    expanded === '00000000000000000000000000000000' ||
-    expanded === '00000000000000000000000000000001'
+    expanded.startsWith('00000000000000000000ffff') ||
+    expanded.startsWith('0000000000000000ffff0000')
+  ) {
+    return isPrivateAddress(v4FromHex(expanded.slice(-8)));
+  }
+  // NAT64 well-known (64:ff9b::/96), local-use NAT64 (64:ff9b:1::/48), and discard (100::/64).
+  if (
+    expanded.startsWith('0064ff9b0000000000000000') ||
+    expanded.startsWith('0064ff9b0001') ||
+    expanded.startsWith('0100000000000000')
   ) {
     return true;
   }
-  if (expanded.startsWith('00000000000000000000ffff')) {
-    return isPrivateAddress(v4FromMapped(expanded));
+  // 6to4 (2002::/16): inspect embedded IPv4 address.
+  if (expanded.startsWith('2002')) {
+    return isPrivateAddress(v4FromHex(expanded.slice(4, 12)));
   }
   const firstByte = expanded.slice(0, 2);
   const secondByte = expanded.slice(2, 4);
@@ -73,9 +100,8 @@ export function isPrivateAddress(ip: string): boolean {
   );
 }
 
-function v4FromMapped(expanded: string): string {
-  const tail = expanded.slice(-8);
-  const bytes = [0, 2, 4, 6].map((offset) => Number.parseInt(tail.slice(offset, offset + 2), 16));
+function v4FromHex(hex8: string): string {
+  const bytes = [0, 2, 4, 6].map((offset) => Number.parseInt(hex8.slice(offset, offset + 2), 16));
   return bytes.join('.');
 }
 

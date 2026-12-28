@@ -11,6 +11,7 @@ import {
   type RuntimeHandle,
   type SessionHandle,
 } from 'harnesys';
+import { createHookHttpFetch } from '../http/egress-guard.ts';
 import { type ApprovalResumeSweep, createApprovalResumeSweep } from './approval-resume-sweep.ts';
 import { createBranchSeed } from './branch-state-seed.ts';
 import { createDelegatedApprovalHub, delegatedResolveHook } from './delegated-approval-hub.ts';
@@ -123,6 +124,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     toolRegistry: new Map(),
     toolMessages: 'ordered',
     agents: agentsResolve,
+    hookHttpFetch: createHookHttpFetch(),
     ...(modelGate ? { modelGate } : {}),
     logger: CONSOLE_LOGGER,
     backgroundReport: createTrackedBackgroundReportFn({
