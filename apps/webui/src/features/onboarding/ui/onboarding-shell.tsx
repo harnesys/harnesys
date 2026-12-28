@@ -1,6 +1,6 @@
 import { CheckIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
+import { useDesktopTitlebarMode } from '@/shared/lib/use-desktop-titlebar';
 import { AppBackground } from '@/shared/ui/app-background';
 import { AppLogo } from '@/shared/ui/app-logo.tsx';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -32,7 +32,7 @@ export function OnboardingShell({
   width?: keyof typeof WIDTH_CLASS;
 }) {
   const { background } = useTheme();
-  useMacTitlebarMode('integrated');
+  useDesktopTitlebarMode('integrated');
   return (
     <div
       className="relative flex min-h-svh flex-col overflow-hidden bg-background text-foreground"

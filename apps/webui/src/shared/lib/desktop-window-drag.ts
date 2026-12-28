@@ -18,10 +18,10 @@ const INTERACTIVE_SELECTOR = [
 ].join(',');
 
 /**
- * Makes free space inside `[data-window-drag-region]` drag the macOS desktop
- * window (and double-click zoom it), while leaving controls clickable.
+ * Makes free space inside `[data-window-drag-region]` drag the desktop window
+ * (and double-click maximize it), while leaving controls clickable.
  */
-export function installMacWindowDragRegion(): () => void {
+export function installDesktopWindowDragRegion(): () => void {
   const onMouseDown = (event: MouseEvent) => {
     if (event.button !== 0 || event.defaultPrevented) {
       return;

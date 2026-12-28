@@ -4,7 +4,7 @@ import { type ReactNode, useState } from 'react';
 import { AgreementText } from '@/features/eula/ui/agreement-text';
 import { acceptEula } from '@/shared/api/eula';
 import { env } from '@/shared/config/env';
-import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
+import { useDesktopTitlebarMode } from '@/shared/lib/use-desktop-titlebar';
 import { AppBackground } from '@/shared/ui/app-background';
 import { AppLogo } from '@/shared/ui/app-logo';
 import { Badge } from '@/shared/ui/badge';
@@ -25,7 +25,7 @@ export function EulaConsentScreen({ agreementId, version, onAccepted }: EulaCons
   const [accepting, setAccepting] = useState(false);
   const [acceptError, setAcceptError] = useState(false);
   const [declined, setDeclined] = useState(false);
-  useMacTitlebarMode(declined ? null : 'integrated');
+  useDesktopTitlebarMode(declined ? null : 'integrated');
 
   if (declined) {
     return <DeclinedScreen onReview={() => setDeclined(false)} />;

@@ -769,6 +769,10 @@ fn open_agent_window_inner(app: &AppHandle, org_id: &str, agent_id: &str) -> Res
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(14.0, 20.25));
     }
+    #[cfg(target_os = "windows")]
+    {
+        builder = builder.decorations(false);
+    }
     let built = builder.build();
     match built {
         Ok(window) => {
@@ -991,6 +995,10 @@ pub fn run() {
             let start_minimized = std::env::args().any(|arg| arg == "--minimized");
             app.manage(HostProcess(Mutex::new(None)));
             app.manage(DesktopState::default());
+            #[cfg(target_os = "windows")]
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.set_decorations(false);
+            }
             init_window_state(&handle);
             build_tray(&handle)?;
 

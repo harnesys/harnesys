@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { Providers } from '@/app/providers';
 import { AppRouter } from '@/app/router';
 import { startPwaRuntime } from '@/features/pwa';
-import { isMacDesktopShell } from '@/features/pwa/model/pwa';
+import { isMacDesktopShell, isWindowsDesktopShell } from '@/features/pwa/model/pwa';
 import { installDesktopSessionBridge } from '@/shared/api/session';
 import { isAssistantDesktopWindow } from '@/shared/lib/desktop-window';
 import { preventPinchZoom } from '@/shared/lib/prevent-pinch-zoom';
@@ -13,13 +13,18 @@ preventPinchZoom();
 const assistantWindow = isAssistantDesktopWindow();
 startPwaRuntime();
 
-if (isMacDesktopShell()) {
+const macDesktop = isMacDesktopShell();
+const windowsDesktop = isWindowsDesktopShell();
+if (macDesktop) {
   document.documentElement.setAttribute('data-tauri-macos', 'true');
 }
+if (windowsDesktop) {
+  document.documentElement.setAttribute('data-tauri-windows', 'true');
+}
 document.documentElement.setAttribute('data-window-kind', assistantWindow ? 'assistant' : 'main');
-if (isMacDesktopShell()) {
-  void import('@/shared/lib/mac-window-drag').then(({ installMacWindowDragRegion }) => {
-    installMacWindowDragRegion();
+if (macDesktop || windowsDesktop) {
+  void import('@/shared/lib/desktop-window-drag').then(({ installDesktopWindowDragRegion }) => {
+    installDesktopWindowDragRegion();
   });
 }
 void installDesktopSessionBridge();

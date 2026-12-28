@@ -28,6 +28,13 @@ export function isMacDesktopShell(): boolean {
   return /Mac/.test(navigator.platform) || /Macintosh|Mac OS X/i.test(navigator.userAgent);
 }
 
+export function isWindowsDesktopShell(): boolean {
+  if (!isTauriShell() || typeof navigator === 'undefined') {
+    return false;
+  }
+  return /Win/.test(navigator.platform) || /Windows/i.test(navigator.userAgent);
+}
+
 export function isSecurePwaContext(): boolean {
   return typeof window !== 'undefined' && window.isSecureContext && 'serviceWorker' in navigator;
 }

@@ -5,7 +5,7 @@ import { EvalOverlays } from '@/features/eval-bench';
 import { useOrgStore } from '@/features/switch-org/org-context';
 import { orgBackgroundPalette } from '@/shared/lib/org-background';
 import { orgColorHex } from '@/shared/lib/org-color';
-import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
+import { useDesktopTitlebarMode } from '@/shared/lib/use-desktop-titlebar';
 import { Button } from '@/shared/ui/button';
 import { PageHeaderChromeProvider } from '@/shared/ui/page-header-chrome';
 import { Resizer } from '@/shared/ui/resizer';
@@ -54,7 +54,7 @@ export function ModernProjectShell({
   const palette = orgBackgroundPalette(orgColor);
   const sidebarExpanded = isMobile ? openMobile : sidebarOpen;
   const desktopInspector = Boolean(inspector) && !isMobile;
-  useMacTitlebarMode('modern');
+  useDesktopTitlebarMode('modern');
   const mobileChrome = isMobile
     ? {
         leading: <SidebarTrigger className="text-muted-foreground" />,

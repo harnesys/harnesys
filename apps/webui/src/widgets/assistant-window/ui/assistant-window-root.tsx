@@ -6,8 +6,9 @@ import {
   focusMainWindow,
   rebindAssistantWindow,
 } from '@/features/desktop-shell';
-import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
+import { useDesktopTitlebarMode } from '@/shared/lib/use-desktop-titlebar';
 import { OverlayProvider } from '@/shared/services/overlay';
+import { WindowControls } from '@/shared/ui/window-controls';
 import { AssistantWindowPage } from './assistant-window-page';
 
 type LoadState =
@@ -16,7 +17,7 @@ type LoadState =
   | { status: 'error'; message: string };
 
 export function AssistantWindowRoot() {
-  useMacTitlebarMode('modern');
+  useDesktopTitlebarMode('modern');
   const [state, setState] = useState<LoadState>({ status: 'loading' });
 
   useEffect(() => {
@@ -60,11 +61,16 @@ export function AssistantWindowRoot() {
   }, []);
 
   if (state.status === 'loading') {
-    return <div className="h-svh w-full bg-background" />;
+    return (
+      <div className="h-svh w-full bg-background">
+        <WindowControls />
+      </div>
+    );
   }
   if (state.status === 'error') {
     return (
       <div className="flex h-svh w-full flex-col items-center justify-center gap-3 bg-background px-6 text-center text-foreground">
+        <WindowControls />
         <p className="font-medium">Agent window unavailable</p>
         <p className="text-muted-foreground text-sm">{state.message}</p>
         <button

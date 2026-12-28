@@ -9,6 +9,7 @@ import { OrgProvider } from '@/features/switch-org/org-context';
 import { ShortcutsProvider } from '@/shared/services/shortcuts';
 import { ThemeProvider } from '@/shared/ui/theme-provider';
 import { Toaster } from '@/shared/ui/toast';
+import { WindowControls } from '@/shared/ui/window-controls';
 
 export function Providers({
   children,
@@ -27,7 +28,8 @@ export function Providers({
   return (
     <ShortcutsProvider>
       <ThemeProvider defaultTheme="dark">
-        <div className="mac-titlebar" data-window-drag-region="" aria-hidden="true" />
+        <div className="desktop-titlebar" data-window-drag-region="" aria-hidden="true" />
+        <WindowControls />
         <QueryProvider>
           <EulaGate>
             <SessionGate>

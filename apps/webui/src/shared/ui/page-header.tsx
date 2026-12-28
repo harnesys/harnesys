@@ -16,6 +16,13 @@ export type {
   PageHeaderSegmentOption,
 } from '@/shared/ui/page-header-toolbar';
 
+function mobileChromeHeaderProps(mobileChrome: ReturnType<typeof usePageHeaderChrome>) {
+  if (!mobileChrome) {
+    return {};
+  }
+  return { 'data-mobile-chrome': 'true', 'data-window-drag-region': '' };
+}
+
 interface PageHeaderProps {
   icon?: ReactNode;
   titlePrefix?: ReactNode;
@@ -61,6 +68,7 @@ export function PageHeader({
         nowrap ? 'flex-nowrap' : 'flex-wrap md:flex-nowrap',
         className,
       )}
+      {...mobileChromeHeaderProps(mobileChrome)}
     >
       {mobileChrome?.leading}
       {icon}

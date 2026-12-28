@@ -10,7 +10,7 @@ import {
   type WindowSettingsCategory,
 } from '@/shared/config/routes';
 import { findSettingsGroupLabel, findSettingsItem } from '@/shared/config/settings-nav';
-import { useMacTitlebarMode } from '@/shared/lib/use-mac-titlebar';
+import { useDesktopTitlebarMode } from '@/shared/lib/use-desktop-titlebar';
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -181,7 +181,7 @@ export function SettingsPage() {
   const meta = findSettingsItem(active);
   const groupLabel = findSettingsGroupLabel(active);
   const [navOpen, setNavOpen] = useState(false);
-  useMacTitlebarMode('integrated');
+  useDesktopTitlebarMode('integrated');
 
   if (!orgId) {
     return null;

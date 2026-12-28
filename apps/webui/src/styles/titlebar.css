@@ -1,8 +1,15 @@
-/* macOS desktop uses an overlay titlebar: the WebView fills the window while the
-   native traffic lights stay above it. The New UI shell puts them in its topbar;
-   every other screen reserves a slim draggable title strip instead. */
+/* Desktop shells use an overlay/frameless titlebar: the WebView fills the
+   window. macOS keeps its native traffic lights on the left; Windows uses
+   custom minimize / maximize / close controls on the right. The New UI shell
+   hosts them in its topbar; every other screen reserves a slim draggable title
+   strip instead. */
 :root {
   --mac-titlebar-height: 36px;
+  --windows-titlebar-height: 36px;
+  --desktop-titlebar-height: 36px;
+  --window-controls-width: 138px;
+  --window-control-width: 46px;
+  --window-controls-height: 44px;
 }
 
 html[data-tauri-macos] body {
@@ -50,22 +57,175 @@ html[data-tauri-macos][data-mac-titlebar="integrated"] .min-h-dvh {
   min-height: 100dvh;
 }
 
-.mac-titlebar {
+html[data-tauri-windows] body {
+  padding-top: var(--windows-titlebar-height);
+}
+
+html[data-tauri-windows] .h-svh {
+  height: calc(100svh - var(--windows-titlebar-height));
+}
+
+html[data-tauri-windows] .min-h-svh {
+  min-height: calc(100svh - var(--windows-titlebar-height));
+}
+
+html[data-tauri-windows] .h-dvh {
+  height: calc(100dvh - var(--windows-titlebar-height));
+}
+
+html[data-tauri-windows] .min-h-dvh {
+  min-height: calc(100dvh - var(--windows-titlebar-height));
+}
+
+html[data-tauri-windows][data-windows-titlebar="modern"] body,
+html[data-tauri-windows][data-windows-titlebar="integrated"] body {
+  padding-top: 0;
+}
+
+html[data-tauri-windows][data-windows-titlebar="modern"] .h-svh,
+html[data-tauri-windows][data-windows-titlebar="integrated"] .h-svh {
+  height: 100svh;
+}
+
+html[data-tauri-windows][data-windows-titlebar="modern"] .min-h-svh,
+html[data-tauri-windows][data-windows-titlebar="integrated"] .min-h-svh {
+  min-height: 100svh;
+}
+
+html[data-tauri-windows][data-windows-titlebar="modern"] .h-dvh,
+html[data-tauri-windows][data-windows-titlebar="integrated"] .h-dvh {
+  height: 100dvh;
+}
+
+html[data-tauri-windows][data-windows-titlebar="modern"] .min-h-dvh,
+html[data-tauri-windows][data-windows-titlebar="integrated"] .min-h-dvh {
+  min-height: 100dvh;
+}
+
+.desktop-titlebar {
   display: none;
 }
 
 html[data-tauri-macos]:not([data-mac-titlebar="modern"]):not([data-mac-titlebar="integrated"])
-  .mac-titlebar {
+  .desktop-titlebar,
+html[data-tauri-windows]:not([data-windows-titlebar="modern"]):not(
+    [data-windows-titlebar="integrated"]
+  )
+  .desktop-titlebar {
   position: fixed;
   top: 0;
   right: 0;
   left: 0;
   z-index: 40;
   display: block;
-  height: var(--mac-titlebar-height);
+  height: var(--desktop-titlebar-height);
   background: var(--background);
   -webkit-user-select: none;
   user-select: none;
+}
+
+/* Windows custom window controls sit in the top-right corner, over the
+   screen's own header row. */
+html[data-tauri-windows] {
+  --window-controls-height: 44px;
+}
+
+html[data-tauri-windows][data-windows-titlebar="integrated"] {
+  --window-controls-height: 48px;
+}
+
+html[data-tauri-windows]:not([data-windows-titlebar="modern"]):not(
+    [data-windows-titlebar="integrated"]
+  ) {
+  --window-controls-height: var(--windows-titlebar-height);
+}
+
+.window-controls {
+  display: none;
+}
+
+html[data-tauri-windows] .window-controls {
+  position: fixed;
+  top: 0;
+  right: 0;
+  z-index: 1000;
+  display: flex;
+  flex-shrink: 0;
+  height: var(--window-controls-height);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+html[data-tauri-windows] .window-control-button {
+  display: flex;
+  width: var(--window-control-width);
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  outline: none;
+  transition:
+    background-color 120ms ease,
+    color 120ms ease;
+}
+
+html[data-tauri-windows] .window-control-button:hover {
+  background: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+
+html[data-tauri-windows] .window-control-button:active {
+  background: color-mix(in oklab, var(--foreground) 14%, transparent);
+}
+
+html[data-tauri-windows] .window-control-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+html[data-tauri-windows] .window-control-button[data-close]:hover {
+  background: #c42b1c;
+  color: #fff;
+}
+
+html[data-tauri-windows] .window-control-button[data-close]:active {
+  background: #b0271a;
+  color: #fff;
+}
+
+/* Windows headers reserve the right side for the window controls, mirroring
+   the macOS padding reserved for the traffic lights. */
+html[data-tauri-windows] .modern-shell .modern-topbar {
+  padding-right: calc(var(--window-controls-width) + var(--modern-gutter));
+}
+
+html[data-tauri-windows] .modern-shell .modern-topbar-actions {
+  right: calc(var(--window-controls-width) + var(--modern-gutter));
+}
+
+html[data-tauri-windows] .settings-main-header {
+  padding-right: calc(var(--window-controls-width) + 12px);
+}
+
+@media (min-width: 768px) {
+  html[data-tauri-windows] .settings-main-header {
+    padding-right: calc(var(--window-controls-width) + 32px);
+  }
+}
+
+html[data-tauri-windows] .mac-chrome-header {
+  padding-right: calc(var(--window-controls-width) + 24px);
+}
+
+html[data-tauri-windows] [data-testid="assistant-window-header"] {
+  padding-right: calc(var(--window-controls-width) + 8px);
+}
+
+html[data-tauri-windows] header[data-mobile-chrome] {
+  padding-right: calc(var(--window-controls-width) + 12px);
 }
 
 /* Onboarding/auth screens host the traffic lights in their own header row. */
@@ -90,7 +250,13 @@ html[data-tauri-macos] .settings-nav-header {
 html[data-tauri-macos] .modern-topbar,
 html[data-tauri-macos] .mac-chrome-header,
 html[data-tauri-macos] .settings-nav-header,
-html[data-tauri-macos] .mac-titlebar {
+html[data-tauri-macos] .desktop-titlebar,
+html[data-tauri-windows] .modern-topbar,
+html[data-tauri-windows] .mac-chrome-header,
+html[data-tauri-windows] .settings-main-header,
+html[data-tauri-windows] .settings-nav-header,
+html[data-tauri-windows] [data-testid="assistant-window-header"],
+html[data-tauri-windows] .desktop-titlebar {
   -webkit-user-select: none;
   user-select: none;
 }
@@ -120,6 +286,6 @@ html[data-tauri-macos][data-window-kind="assistant"] .min-h-dvh {
 html[data-tauri-macos][data-window-kind="assistant"]:not([data-mac-titlebar="modern"]):not(
     [data-mac-titlebar="integrated"]
   )
-  .mac-titlebar {
+  .desktop-titlebar {
   display: none;
 }
