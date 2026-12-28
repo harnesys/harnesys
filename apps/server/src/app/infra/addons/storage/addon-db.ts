@@ -2,7 +2,7 @@ import { Database, type Statement } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { AddonException } from '../../../domain/addons/errors.ts';
-import { assertAddonSqlAllowed } from './sql-guard.ts';
+import { assertAddonSqlAllowed, tokenizeAddonSqlStatements } from './sql-guard.ts';
 
 export const ADDON_DB_RESULT_CAP_BYTES = 8 * 1024 * 1024;
 export const ADDON_DB_STATEMENT_TIMEOUT_MS = 5_000;
@@ -31,7 +31,25 @@ function normalizeRowid(value: string | number | bigint): string | number {
 }
 
 export function isSizeReducingSql(sql: string): boolean {
-  return /^\s*(delete|drop|vacuum)\b/i.test(sql);
+  try {
+    const statements = tokenizeAddonSqlStatements(sql);
+    if (statements.length === 0) {
+      return false;
+    }
+    return statements.every((tokens) => {
+      const first = tokens[0];
+      if (first?.kind !== 'word') {
+        return false;
+      }
+      const head = first.value.toLowerCase();
+      if (head === 'delete' || head === 'drop') {
+        return true;
+      }
+      return head === 'vacuum' && tokens.length === 1;
+    });
+  } catch {
+    return false;
+  }
 }
 
 export class AddonDb {
@@ -43,19 +61,21 @@ export class AddonDb {
   constructor(path: string, options: AddonDbOptions = {}) {
     mkdirSync(dirname(path), { recursive: true });
     this.sqlite = new Database(path, { create: true });
+    this.sqlite.exec('PRAGMA trusted_schema = OFF;');
     this.sqlite.exec('PRAGMA journal_mode = WAL;');
     this.sqlite.exec('PRAGMA foreign_keys = ON;');
     this.quotaBytes = options.quotaMb && options.quotaMb > 0 ? options.quotaMb * 1024 * 1024 : null;
   }
 
   exec(sql: string): void {
+    assertAddonSqlAllowed(sql);
     this.assertWritable(sql);
-    this.prepare(sql);
-    this.sqlite.exec(sql);
+    this.withTimeout(sql, () => this.sqlite.exec(sql));
     this.enforceQuota();
   }
 
   run(sql: string, params: unknown[] = []): AddonDbRunResult {
+    assertAddonSqlAllowed(sql);
     this.assertWritable(sql);
     const statement = this.prepare(sql);
     const result = this.withTimeout(sql, () => statement.run(...params));
@@ -91,6 +111,7 @@ export class AddonDb {
       );
     }
     for (const item of items) {
+      assertAddonSqlAllowed(item.sql);
       this.assertWritable(item.sql);
       this.prepare(item.sql);
     }
@@ -122,6 +143,13 @@ export class AddonDb {
 
   quotaReached(): boolean {
     return this.quotaExceeded;
+  }
+
+  trustedSchema(): number {
+    const row = this.sqlite.query('PRAGMA trusted_schema').get() as {
+      trusted_schema: number;
+    } | null;
+    return row?.trusted_schema ?? 0;
   }
 
   close(): void {
