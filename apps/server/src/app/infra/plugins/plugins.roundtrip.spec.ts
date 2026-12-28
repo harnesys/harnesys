@@ -7,6 +7,7 @@ import { InstallPluginUseCase } from '../../application/plugins/install-plugin.u
 import { InvalidatePluginsUseCase } from '../../application/plugins/invalidate-plugins.use-case.ts';
 import { ListPluginsUseCase } from '../../application/plugins/list-plugins.use-case.ts';
 import { RemovePluginUseCase } from '../../application/plugins/remove-plugin.use-case.ts';
+import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { PluginRegistriesPort } from '../../domain/plugin/plugin-registries.port.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
@@ -14,6 +15,14 @@ import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixtu
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
 import { PluginRegistryAdapter } from './plugin-registry.adapter.ts';
+
+const hostAdminPrincipal: UserPrincipal = {
+  kind: 'user',
+  userId: 'u-host-admin',
+  capabilities: ['org.update', 'host.promote'],
+  orgId: 'org-1',
+  isHostAdmin: true,
+};
 
 describe('plugins install/list/remove', () => {
   const dirs: string[] = [];
@@ -24,7 +33,7 @@ describe('plugins install/list/remove', () => {
     }
   });
 
-  test('list empty; install from path; remove cascades', async () => {
+  test('list empty; install from path as host admin; remove cascades', async () => {
     const home = mkdtempSync(join(tmpdir(), 'harnesys-plugins-'));
     dirs.push(home);
     const orgId = 'org-1';
@@ -38,7 +47,7 @@ describe('plugins install/list/remove', () => {
     );
     const list = new ListPluginsUseCase(registry);
     const install = new InstallPluginUseCase(registry, fakeRegistries(), layout, fakeInvalidate());
-    const remove = new RemovePluginUseCase(registry, fakeInvalidate());
+    const remove = new RemovePluginUseCase(registry, layout, fakeInvalidate());
 
     expect(await list.execute({ orgId })).toEqual([]);
 
@@ -57,6 +66,7 @@ describe('plugins install/list/remove', () => {
     const installed = await install.execute({
       orgId,
       body: { path: fixture, pluginName: 'demo-plugin' },
+      principal: hostAdminPrincipal,
     });
     expect(installed.plugin.name).toBe('demo-plugin');
     expect(installed.plugin.path.startsWith(layout.pluginsDir(orgId))).toBe(true);
@@ -107,6 +117,7 @@ describe('plugins install/list/remove', () => {
     const installed = await install.execute({
       orgId,
       body: { source: repo, subdirectory: 'plugins/demo' },
+      allowLocalGit: true,
     });
     expect(installed.plugin.name).toBe('demo-plugin');
     expect(installed.plugin.path).toBe(

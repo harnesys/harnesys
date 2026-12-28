@@ -62,7 +62,7 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
   private readonly versionByOrg = new Map<string, PluginRuntimeVersions>();
   private readonly baseBundles = new Map<string, CachedBaseBundle>();
   private readonly skillRegistries = new Map<string, CachedSkillsRegistry>();
-  private readonly irCache = new Map<string, PluginIr>();
+  private readonly irCache = new Map<string, Map<string, PluginIr>>();
 
   constructor(
     private readonly plugins: PluginRegistryPort,
@@ -98,7 +98,7 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
     });
     this.baseBundles.delete(orgId);
     this.skillRegistries.delete(orgId);
-    this.irCache.clear();
+    this.irCache.delete(orgId);
   }
 
   override invalidateSkills(orgId: string): void {
@@ -115,7 +115,7 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
     this.versionByOrg.delete(orgId);
     this.baseBundles.delete(orgId);
     this.skillRegistries.delete(orgId);
-    this.irCache.clear();
+    this.irCache.delete(orgId);
   }
 
   override restartMcp(orgId: string): void {
@@ -247,8 +247,9 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
   }
 
   private async loadIr(record: PluginInstallRecord): Promise<PluginIr | undefined> {
-    const key = `${record.name}@${record.revision}`;
-    const cached = this.irCache.get(key);
+    const key = `${record.orgId}:${record.path}:${record.name}@${record.revision}`;
+    const orgCache = this.irCache.get(record.orgId);
+    const cached = orgCache?.get(key);
     if (cached) {
       return cached;
     }
@@ -257,7 +258,11 @@ export class PluginRuntimeAdapter extends PluginRuntimePort {
         root: record.path,
         pluginData: record.dataPath,
       });
-      this.irCache.set(key, result.ir);
+      if (orgCache) {
+        orgCache.set(key, result.ir);
+      } else {
+        this.irCache.set(record.orgId, new Map([[key, result.ir]]));
+      }
       return result.ir;
     } catch {
       return undefined;

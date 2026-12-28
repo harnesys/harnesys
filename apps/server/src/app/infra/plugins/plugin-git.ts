@@ -2,17 +2,30 @@ import { existsSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import {
+  isIpLiteral,
+  isPrivateAddress,
+  stripHostBrackets,
+} from '../../domain/browser/host-allowlist.ts';
+import {
   PluginConflictException,
   PluginValidationException,
 } from '../../domain/plugin/plugin.error.ts';
 
 const PLUGIN_GIT_TIMEOUT_MS = 120_000;
-const GITHUB_SHORTHAND_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const GITHUB_SHORTHAND_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+const SCHEME_PREFIX_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
+
+export interface ResolveGitSourceOptions {
+  /** Internal test-only opt-in to allow local filesystem git repositories. */
+  allowLocalFile?: boolean;
+}
 
 export interface ClonePluginRequest {
   source: string;
   dest: string;
   ref?: string;
+  /** Internal test-only opt-in to allow cloning local filesystem git repositories. */
+  allowLocalFile?: boolean;
 }
 
 export interface PluginRevision {
@@ -30,34 +43,144 @@ interface SpawnGitResult {
   stderr: string;
 }
 
-export function resolveGitSource(source: string): string {
-  const trimmed = source.trim();
-  if (trimmed.length === 0) {
-    throw new PluginValidationException('source is required');
+function hasControlChar(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
   }
-  if (GITHUB_SHORTHAND_RE.test(trimmed)) {
-    const withoutGit = trimmed.endsWith('.git') ? trimmed.slice(0, -4) : trimmed;
-    return `https://github.com/${withoutGit}.git`;
+  return false;
+}
+
+export function assertHttpsGitUrl(source: string): string {
+  const trimmed = source.trim();
+  if (
+    trimmed.length === 0 ||
+    hasControlChar(trimmed) ||
+    /\s/.test(trimmed) ||
+    trimmed.startsWith('-') ||
+    /^ext::/i.test(trimmed)
+  ) {
+    throw new PluginValidationException(`unsafe git source URL: ${trimmed}`);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new PluginValidationException(`git source must be a valid https:// URL: ${trimmed}`);
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new PluginValidationException(
+      `unsupported git protocol "${parsed.protocol}" — only https:// is allowed`,
+    );
+  }
+  const bareHost = stripHostBrackets(parsed.hostname);
+  if (!bareHost || bareHost.startsWith('-')) {
+    throw new PluginValidationException(`invalid git remote host: ${trimmed}`);
+  }
+  if (
+    bareHost === 'localhost' ||
+    bareHost.endsWith('.localhost') ||
+    (isIpLiteral(bareHost) && isPrivateAddress(bareHost))
+  ) {
+    throw new PluginValidationException(`private or loopback git host is blocked: ${bareHost}`);
   }
   return trimmed;
 }
 
-const GITHUB_CLONE_RE = /^https:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?$/i;
+function assertLocalGitSource(source: string): string {
+  const trimmed = source.trim();
+  if (
+    trimmed.length === 0 ||
+    hasControlChar(trimmed) ||
+    trimmed.startsWith('-') ||
+    /^ext::/i.test(trimmed) ||
+    /^git@/i.test(trimmed)
+  ) {
+    throw new PluginValidationException(`unsafe git source: ${trimmed}`);
+  }
+  if (SCHEME_PREFIX_RE.test(trimmed)) {
+    return assertHttpsGitUrl(trimmed);
+  }
+  return trimmed;
+}
+
+export function resolveGitSource(source: string, options?: ResolveGitSourceOptions): string {
+  const trimmed = source.trim();
+  if (trimmed.length === 0) {
+    throw new PluginValidationException('source is required');
+  }
+  if (hasControlChar(trimmed) || trimmed.startsWith('-') || /^ext::/i.test(trimmed)) {
+    throw new PluginValidationException(`unsafe git source: ${trimmed}`);
+  }
+  if (GITHUB_SHORTHAND_RE.test(trimmed) && !trimmed.includes('..')) {
+    const withoutGit = trimmed.endsWith('.git') ? trimmed.slice(0, -4) : trimmed;
+    return `https://github.com/${withoutGit}.git`;
+  }
+  if (
+    options?.allowLocalFile === true &&
+    !SCHEME_PREFIX_RE.test(trimmed) &&
+    !/^git@/i.test(trimmed)
+  ) {
+    return assertLocalGitSource(trimmed);
+  }
+  return assertHttpsGitUrl(trimmed);
+}
+
+export function buildPluginGitArgs(
+  args: readonly string[],
+  options?: { allowLocalFile?: boolean },
+): string[] {
+  const prefix: string[] = [];
+  if (options?.allowLocalFile !== true) {
+    prefix.push('-c', 'protocol.file.allow=never');
+  }
+  prefix.push(
+    '-c',
+    'protocol.ext.allow=never',
+    '-c',
+    'core.hooksPath=/dev/null',
+    '-c',
+    'core.fsmonitor=false',
+  );
+  return [...prefix, ...args];
+}
+
+export function buildPluginCloneArgs(
+  request: Pick<ClonePluginRequest, 'source' | 'dest'>,
+): string[] {
+  return ['clone', '--depth', '1', '--no-recurse-submodules', '--', request.source, request.dest];
+}
+
+const GITHUB_CLONE_RE = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?$/i;
 
 export async function clonePlugin(request: ClonePluginRequest): Promise<PluginRevision> {
+  const allowLocalFile = request.allowLocalFile === true;
+  const source = allowLocalFile
+    ? assertLocalGitSource(request.source)
+    : assertHttpsGitUrl(request.source);
   const dest = request.dest;
   if (existsSync(dest)) {
     throw new PluginConflictException(`plugin path exists: ${dest}`);
   }
-  await assertGithubRepoVisible(request.source);
-  await mkdir(dirname(dest), { recursive: true });
-  await runGit(dirname(dest), ['clone', '--depth', '1', '--', request.source, dest]);
   if (request.ref !== undefined && request.ref.length > 0) {
     assertGitRef(request.ref);
-    await runGit(dest, ['fetch', '--depth', '1', 'origin', request.ref]);
-    await runGit(dest, ['checkout', '--force', 'FETCH_HEAD']);
   }
-  const revision = await runGit(dest, ['rev-parse', 'HEAD']);
+  await assertGithubRepoVisible(source);
+  await mkdir(dirname(dest), { recursive: true });
+  await runGit(dirname(dest), buildPluginCloneArgs({ source, dest }), { allowLocalFile });
+  if (request.ref !== undefined && request.ref.length > 0) {
+    await runGit(
+      dest,
+      ['fetch', '--depth', '1', '--no-recurse-submodules', 'origin', request.ref],
+      {
+        allowLocalFile,
+      },
+    );
+    await runGit(dest, ['checkout', '--force', 'FETCH_HEAD'], { allowLocalFile });
+  }
+  const revision = await runGit(dest, ['rev-parse', 'HEAD'], { allowLocalFile });
   return { revision };
 }
 
@@ -68,12 +191,18 @@ async function assertGithubRepoVisible(source: string): Promise<void> {
   }
   const owner = match[1] as string;
   const repo = match[2] as string;
+  if (owner === '.' || owner === '..' || repo === '.' || repo === '..') {
+    return;
+  }
   let response: Response;
   try {
-    response = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
-      headers: { accept: 'application/vnd.github+json' },
-      signal: AbortSignal.timeout(10_000),
-    });
+    response = await fetch(
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+      {
+        headers: { accept: 'application/vnd.github+json' },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
   } catch {
     return;
   }
@@ -94,8 +223,8 @@ export function slugFromSource(source: string): string {
     .trim()
     .replace(/\/+$/, '')
     .replace(/\.git$/i, '');
-  if (GITHUB_SHORTHAND_RE.test(trimmed)) {
-    return trimmed.replace(/\//g, '-').toLowerCase();
+  if (GITHUB_SHORTHAND_RE.test(trimmed) && !trimmed.includes('..')) {
+    return sanitizeSlug(trimmed.replace(/\//g, '-'));
   }
   try {
     const url = new URL(trimmed);
@@ -103,13 +232,22 @@ export function slugFromSource(source: string): string {
     const last = parts.at(-1)?.replace(/\.json$/i, '') ?? 'marketplace';
     const owner = parts.at(-2);
     if (owner && last) {
-      return `${owner}-${last}`.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+      return sanitizeSlug(`${owner}-${last}`);
     }
-    return last.toLowerCase().replace(/[^a-z0-9._-]+/g, '-') || 'marketplace';
+    return sanitizeSlug(last);
   } catch {
     const segment = trimmed.split(/[/:]/).filter(Boolean).at(-1) ?? 'marketplace';
-    return segment.toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+    return sanitizeSlug(segment);
   }
+}
+
+function sanitizeSlug(raw: string): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/\.\.+/g, '-')
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[._-]+/, '');
+  return cleaned || 'marketplace';
 }
 
 export async function updatePluginCheckout(
@@ -118,10 +256,10 @@ export async function updatePluginCheckout(
   const cwd = request.path;
   if (request.ref !== undefined) {
     assertGitRef(request.ref);
-    await runGit(cwd, ['fetch', '--depth', '1', 'origin', request.ref]);
+    await runGit(cwd, ['fetch', '--depth', '1', '--no-recurse-submodules', 'origin', request.ref]);
     await runGit(cwd, ['checkout', '--force', 'FETCH_HEAD']);
   } else {
-    await runGit(cwd, ['fetch', '--depth', '1', 'origin']);
+    await runGit(cwd, ['fetch', '--depth', '1', '--no-recurse-submodules', 'origin']);
     await runGit(cwd, ['reset', '--hard', 'FETCH_HEAD']);
   }
   const revision = await runGit(cwd, ['rev-parse', 'HEAD']);
@@ -133,13 +271,17 @@ export async function removePluginPath(path: string): Promise<void> {
 }
 
 function assertGitRef(ref: string): void {
-  if (ref.length === 0 || ref.startsWith('-') || ref.includes('\0') || ref.includes('\n')) {
+  if (ref.length === 0 || ref.startsWith('-') || hasControlChar(ref) || /\s/.test(ref)) {
     throw new PluginValidationException('invalid ref');
   }
 }
 
-async function runGit(cwd: string, args: string[]): Promise<string> {
-  const res = await spawnGit({ cwd, args });
+async function runGit(
+  cwd: string,
+  args: string[],
+  options?: { allowLocalFile?: boolean },
+): Promise<string> {
+  const res = await spawnGit({ cwd, args, allowLocalFile: options?.allowLocalFile });
   if (res.code !== 0) {
     const detail = (res.stderr || res.stdout).trim();
     throw new Error(detail || `git ${args[0] ?? ''} failed (${res.code})`);
@@ -151,11 +293,13 @@ async function spawnGit(request: {
   cwd: string;
   args: string[];
   timeoutMs?: number;
+  allowLocalFile?: boolean;
 }): Promise<SpawnGitResult> {
   const timeoutMs = request.timeoutMs ?? PLUGIN_GIT_TIMEOUT_MS;
+  const fullArgs = buildPluginGitArgs(request.args, { allowLocalFile: request.allowLocalFile });
   let proc: ReturnType<typeof Bun.spawn> | undefined;
   try {
-    proc = Bun.spawn(['git', ...request.args], {
+    proc = Bun.spawn(['git', ...fullArgs], {
       cwd: request.cwd,
       stdin: 'ignore',
       stdout: 'pipe',
