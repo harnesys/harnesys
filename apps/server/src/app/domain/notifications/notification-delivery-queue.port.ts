@@ -29,4 +29,6 @@ export abstract class NotificationDeliveryQueuePort {
   ): Promise<boolean>;
 
   abstract drop(orgId: string, id: string, claimToken: string, reason: string): Promise<boolean>;
+
+  abstract deleteByActor(orgId: string, actorId: string): Promise<number>;
 }

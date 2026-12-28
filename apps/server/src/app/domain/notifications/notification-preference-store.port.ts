@@ -23,4 +23,6 @@ export abstract class NotificationPreferenceStorePort {
     actorId: string,
     input: NotificationPreferenceUpsertInput,
   ): Promise<void>;
+
+  abstract deleteByActor(orgId: string, actorId: string): Promise<number>;
 }

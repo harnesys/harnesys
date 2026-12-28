@@ -124,6 +124,23 @@ export class PushSubscriptionStore extends PushSubscriptionStorePort {
     );
   }
 
+  override async deleteByActor(orgId: string, actorId: string): Promise<number> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const deleted = await writeExecutorFor(orgId)
+          .deleteFrom('push_subscriptions')
+          .where('org_id', '=', orgId)
+          .where('actor_id', '=', actorId)
+          .returning('id')
+          .execute();
+        return deleted.length;
+      },
+      'push subscription delete by actor',
+    );
+  }
+
   override async rotateByTokenHash(
     orgId: string,
     oldHash: string,

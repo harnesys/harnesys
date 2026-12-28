@@ -134,6 +134,9 @@ describe('RepairDeparturesUseCase', () => {
       } as never,
       members,
       service,
+      { deleteByActor: async () => 0 } as never,
+      { deleteByActor: async () => 0 } as never,
+      { deleteByActor: async () => 0 } as never,
       { warn: () => {} } as never,
     );
 
@@ -161,6 +164,9 @@ describe('RepairDeparturesUseCase', () => {
       { departActor: async () => ({ issueIds: [] }) } as never,
       members,
       service,
+      { deleteByActor: async () => 0 } as never,
+      { deleteByActor: async () => 0 } as never,
+      { deleteByActor: async () => 0 } as never,
       { warn: () => {} } as never,
     );
 
@@ -170,5 +176,58 @@ describe('RepairDeparturesUseCase', () => {
     const rows = await members.listByThread(ORG, 'group-1');
     expect(rows.find((row) => row.actorId === 'user-1')).toBeUndefined();
     expect(rows.find((row) => row.actorId === 'user-2')?.role).toBe('owner');
+  });
+
+  test('cleans leftover push subscriptions, preferences, and queued deliveries for departed actors', async () => {
+    const { members, actors, service } = build();
+    actors.rows.set(
+      'user-departed',
+      actor({ id: 'user-departed', kind: 'user', status: 'departed' }),
+    );
+    actors.rows.set('user-active', actor({ id: 'user-active', kind: 'user', status: 'active' }));
+    const cleaned: string[] = [];
+    const repair = new RepairDeparturesUseCase(
+      { list: () => [{ orgId: ORG }] } as never,
+      actors,
+      { listByActor: async () => [] } as never,
+      { removeActor: async () => 0 } as never,
+      { listByOrg: async () => [] } as never,
+      { departActor: async () => ({ issueIds: [] }) } as never,
+      members,
+      service,
+      {
+        deleteByActor: async (orgId: string, actorId: string) => {
+          cleaned.push(`push:${orgId}:${actorId}`);
+          return 2;
+        },
+      } as never,
+      {
+        deleteByActor: async (orgId: string, actorId: string) => {
+          cleaned.push(`prefs:${orgId}:${actorId}`);
+          return 1;
+        },
+      } as never,
+      {
+        deleteByActor: async (orgId: string, actorId: string) => {
+          cleaned.push(`queue:${orgId}:${actorId}`);
+          return 3;
+        },
+      } as never,
+      { warn: () => {} } as never,
+    );
+
+    const summary = await repair.execute();
+
+    expect(cleaned).toEqual([
+      `push:${ORG}:user-departed`,
+      `prefs:${ORG}:user-departed`,
+      `queue:${ORG}:user-departed`,
+    ]);
+    expect(summary).toMatchObject({
+      actors: 1,
+      pushSubscriptions: 2,
+      notificationPreferences: 1,
+      notificationDeliveries: 3,
+    });
   });
 });

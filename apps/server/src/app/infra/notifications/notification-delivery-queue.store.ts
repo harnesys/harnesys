@@ -242,6 +242,23 @@ export class NotificationDeliveryQueueStore extends NotificationDeliveryQueuePor
       'notification delivery drop',
     );
   }
+
+  override async deleteByActor(orgId: string, actorId: string): Promise<number> {
+    return await orgTransactions().runInTransaction(
+      orgId,
+      async () => {
+        await this.provider.openOrg(orgId);
+        const deleted = await writeExecutorFor(orgId)
+          .deleteFrom('notification_delivery_queue')
+          .where('org_id', '=', orgId)
+          .where('actor_id', '=', actorId)
+          .returning('id')
+          .execute();
+        return deleted.length;
+      },
+      'notification delivery delete by actor',
+    );
+  }
 }
 
 function boundLimit(limit: number): number {

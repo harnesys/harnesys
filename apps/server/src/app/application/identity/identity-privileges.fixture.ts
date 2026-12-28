@@ -295,6 +295,9 @@ export function makeRemoveUseCase(memberships: MemoryMemberships) {
         escalationSteps: [],
       }),
     } as never,
+    { deleteByActor: async () => 0 } as never,
+    { deleteByActor: async () => 0 } as never,
+    { deleteByActor: async () => 0 } as never,
     { child: () => ({ warn: () => {} }) } as never,
   );
 }

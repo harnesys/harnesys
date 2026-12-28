@@ -11,6 +11,9 @@ import { IdentityAudit } from '../../domain/identity/identity-audit.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import { SessionStore } from '../../domain/identity/session-store.port.ts';
+import { NotificationDeliveryQueuePort } from '../../domain/notifications/notification-delivery-queue.port.ts';
+import { NotificationPreferenceStorePort } from '../../domain/notifications/notification-preference-store.port.ts';
+import { PushSubscriptionStorePort } from '../../domain/notifications/push-subscription-store.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import { AssignmentService } from '../issues/assignment.service.ts';
@@ -45,6 +48,9 @@ export class RemoveMembershipUseCase {
     private readonly assignments: AssignmentService,
     private readonly threadDepartures: ThreadDepartureService,
     private readonly departureImpact: MemberDepartureImpactUseCase,
+    private readonly pushSubscriptions: PushSubscriptionStorePort,
+    private readonly notificationPreferences: NotificationPreferenceStorePort,
+    private readonly notificationQueue: NotificationDeliveryQueuePort,
     private readonly logger: Logger,
   ) {}
 
@@ -104,6 +110,9 @@ export class RemoveMembershipUseCase {
           'thread membership departure cleanup failed',
         );
       }
+      await this.pushSubscriptions.deleteByActor(input.orgId, actor.id);
+      await this.notificationPreferences.deleteByActor(input.orgId, actor.id);
+      await this.notificationQueue.deleteByActor(input.orgId, actor.id);
     }
   }
 

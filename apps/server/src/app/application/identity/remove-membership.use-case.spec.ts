@@ -83,6 +83,24 @@ function build(overrides: {
     {
       compute: async () => impact,
     } as never,
+    {
+      deleteByActor: async (orgId: string, actorId: string) => {
+        calls.push(`push.delete:${orgId}:${actorId}`);
+        return 1;
+      },
+    } as never,
+    {
+      deleteByActor: async (orgId: string, actorId: string) => {
+        calls.push(`prefs.delete:${orgId}:${actorId}`);
+        return 1;
+      },
+    } as never,
+    {
+      deleteByActor: async (orgId: string, actorId: string) => {
+        calls.push(`queue.delete:${orgId}:${actorId}`);
+        return 1;
+      },
+    } as never,
     { child: () => ({ warn: () => {} }) } as never,
   );
   return { useCase, calls };
@@ -98,6 +116,9 @@ describe('RemoveMembershipUseCase', () => {
       'assignments.depart:org-1:actor-user',
       'units.remove',
       'threads.depart:org-1:actor-user',
+      'push.delete:org-1:actor-user',
+      'prefs.delete:org-1:actor-user',
+      'queue.delete:org-1:actor-user',
     ]);
   });
 
