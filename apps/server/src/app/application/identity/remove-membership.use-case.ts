@@ -22,6 +22,7 @@ import {
   MemberDepartureImpactUseCase,
 } from './member-departure-impact.use-case.ts';
 import { membershipAuditActor } from './membership-audit-actor.ts';
+import { assertCanManageTargetCapabilities } from './privilege-ceiling.ts';
 
 export interface RemoveMembershipInput {
   principal?: Principal;
@@ -58,6 +59,7 @@ export class RemoveMembershipUseCase {
     if (!membership) {
       throw new EntityNotFoundException(`Membership not found: ${input.userId}`);
     }
+    assertCanManageTargetCapabilities(input.principal, membership.capabilities);
     const auditActor = membershipAuditActor(input);
     await assertOwnerRemains(this.memberships, {
       orgId: input.orgId,

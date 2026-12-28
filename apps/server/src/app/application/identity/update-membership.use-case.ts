@@ -16,6 +16,10 @@ import { areKnownCapabilities } from './capability-filter.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 import { assertOwnerRemains } from './last-owner.guard.ts';
 import { membershipAuditActor } from './membership-audit-actor.ts';
+import {
+  assertCanManageTargetCapabilities,
+  assertGrantableCapabilities,
+} from './privilege-ceiling.ts';
 
 export interface UpdateMembershipInput {
   principal?: Principal;
@@ -44,10 +48,12 @@ export class UpdateMembershipUseCase {
     if (!areKnownCapabilities(input.capabilities)) {
       throw new ValidationException('capabilities must be non-empty known capability strings');
     }
+    assertGrantableCapabilities(input.capabilities, input.principal);
     const membership = await this.memberships.findByUserAndOrg(input.userId, input.orgId);
     if (!membership) {
       throw new EntityNotFoundException(`Membership not found: ${input.userId}`);
     }
+    assertCanManageTargetCapabilities(input.principal, membership.capabilities);
     const actor = membershipAuditActor(input);
     await assertOwnerRemains(this.memberships, {
       orgId: input.orgId,

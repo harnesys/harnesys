@@ -8,6 +8,7 @@ import { SessionStore } from '../../domain/identity/session-store.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
 import { generateOneTimePassword } from './one-time-password.ts';
+import { assertCanManageTargetCapabilities } from './privilege-ceiling.ts';
 
 export interface ResetMemberPasswordInput {
   principal: Principal;
@@ -42,6 +43,19 @@ export class ResetMemberPasswordUseCase {
     const user = await this.users.findById(input.userId);
     if (!user) {
       throw new EntityNotFoundException(`User not found: ${input.userId}`);
+    }
+    if (input.principal.kind === 'user') {
+      if (user.isHostAdmin === true && input.principal.isHostAdmin !== true) {
+        throw new ForbiddenException('Only a host admin can reset the password of a host admin');
+      }
+      const userMemberships = await this.memberships.listByUser(input.userId);
+      const orgIds = new Set(userMemberships.map((row) => row.orgId));
+      if (orgIds.size > 1 && input.principal.isHostAdmin !== true) {
+        throw new ForbiddenException(
+          'Only a host admin can reset the password of a member belonging to multiple organizations',
+        );
+      }
+      assertCanManageTargetCapabilities(input.principal, membership.capabilities);
     }
     const now = input.now ?? new Date().toISOString();
     const temporaryPassword = generateOneTimePassword();

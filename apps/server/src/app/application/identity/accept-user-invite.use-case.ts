@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Injectable } from '@harnesys/brix';
+import { ConflictException, Injectable } from '@harnesys/brix';
 import {
   InvalidCredentialsException,
   UserInviteInvalidException,
@@ -11,8 +11,10 @@ import { PasswordHasher } from '../../domain/identity/password-hasher.port.ts';
 import { UserInviteStore } from '../../domain/identity/user-invite-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
+import { areKnownCapabilities } from './capability-filter.ts';
 import { hashToken } from './hash-token.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
+import { stripHostPromote } from './privilege-ceiling.ts';
 
 export interface AcceptUserInviteInput {
   code: string;
@@ -65,14 +67,22 @@ export class AcceptUserInviteUseCase {
     if (!invite || invite.usedAt !== null || Date.parse(invite.expiresAt) <= Date.parse(now)) {
       return { kind: 'invalid' };
     }
+    const capabilities = stripHostPromote(invite.capabilities);
+    if (!areKnownCapabilities(capabilities)) {
+      return { kind: 'invalid' };
+    }
     if (!(await this.invites.markUsed(invite.id, now))) {
       return { kind: 'invalid' };
     }
     const userId = await this.accountId(input, now);
+    const existingMembership = await this.memberships.findByUserAndOrg(userId, invite.orgId);
+    if (existingMembership !== null) {
+      throw new ConflictException('User is already a member of this organization');
+    }
     await this.memberships.upsert({
       userId,
       orgId: invite.orgId,
-      capabilities: invite.capabilities,
+      capabilities,
       updatedAt: now,
     });
     await this.audit.append(

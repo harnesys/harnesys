@@ -105,13 +105,17 @@ function ownerRow(userId: string): MembershipRecord {
   return { userId, orgId: ORG, capabilities: ['org.delete', 'member.manage'], updatedAt: NOW };
 }
 
+function adminRow(userId: string): MembershipRecord {
+  return { userId, orgId: ORG, capabilities: ['member.manage'], updatedAt: NOW };
+}
+
 describe('last-owner guard', () => {
   test('refuses demoting the only owner and leaves the membership intact', async () => {
     const rows = [ownerRow(OWNER)];
     const useCase = updateCase(rows);
     await expect(
       useCase.execute({
-        principal: principal(['member.manage']),
+        principal: principal(['org.delete', 'member.manage']),
         orgId: ORG,
         userId: OWNER,
         capabilities: ['member.manage'],
@@ -124,7 +128,7 @@ describe('last-owner guard', () => {
     const rows = [ownerRow(OWNER), ownerRow(ADMIN)];
     const useCase = updateCase(rows);
     await useCase.execute({
-      principal: principal(['member.manage']),
+      principal: principal(['org.delete', 'member.manage']),
       orgId: ORG,
       userId: OWNER,
       capabilities: ['member.manage'],
@@ -136,7 +140,7 @@ describe('last-owner guard', () => {
     const { useCase } = removeCase([ownerRow(OWNER)]);
     await expect(
       useCase.execute({
-        principal: principal(['member.manage']),
+        principal: principal(['org.delete', 'member.manage']),
         orgId: ORG,
         userId: OWNER,
       }),
@@ -144,7 +148,7 @@ describe('last-owner guard', () => {
   });
 
   test('allows removing a non-owner', async () => {
-    const rows = [ownerRow(OWNER), ownerRow(ADMIN)];
+    const rows = [ownerRow(OWNER), adminRow(ADMIN)];
     const { useCase } = removeCase(rows);
     await useCase.execute({
       principal: principal(['member.manage']),
