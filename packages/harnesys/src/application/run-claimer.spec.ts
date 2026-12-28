@@ -256,4 +256,44 @@ describe('run claimer', () => {
     expect(lifecycle.failures).toEqual(['child-running']);
     expect(lifecycle.record.status).toBe('running');
   });
+
+  test('kick() during an active sweep triggers an immediate re-sweep without waiting for interval', async () => {
+    const lifecycle = new FakeLifecycle();
+    lifecycle.record = runRecord('completed');
+    let releaseFirstSweep!: () => void;
+    const firstSweepGate = new Promise<void>((resolve) => {
+      releaseFirstSweep = resolve;
+    });
+    let sweepCount = 0;
+    const engineCalls: string[] = [];
+    const target = { state: {} } as RunTarget;
+    const claimer = createRunClaimer({
+      lifecycle,
+      targets: { resolve: () => Promise.resolve(target) },
+      engine: engineOf(engineCalls),
+      instanceId: 'i1',
+      sweepMs: 3_600_000,
+      onSweep: async () => {
+        sweepCount += 1;
+        if (sweepCount === 1) {
+          await firstSweepGate;
+        }
+      },
+    });
+
+    // Start the first sweep and pause inside onSweep.
+    claimer.kick();
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    expect(sweepCount).toBe(1);
+
+    // Queue new work and kick while the first sweep is still active.
+    lifecycle.record = runRecord('queued');
+    claimer.kick();
+    releaseFirstSweep();
+
+    await settle();
+    claimer.halt();
+    expect(sweepCount).toBeGreaterThanOrEqual(2);
+    expect(engineCalls).toEqual(['execute']);
+  });
 });

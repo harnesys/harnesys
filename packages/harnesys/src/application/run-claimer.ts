@@ -30,6 +30,7 @@ export function createRunClaimer(deps: {
   const sweepMs = deps.sweepMs ?? DEFAULT_CLAIMER_SWEEP_MS;
   let stopped = false;
   let sweeping = false;
+  let kickRequested = false;
   let timer: ReturnType<typeof setInterval> | null = null;
   const executing = new Set<string>();
   function finishWith(record: RunRecord): void {
@@ -98,8 +99,18 @@ export function createRunClaimer(deps: {
             }
           })
           .catch(() => {});
-        void sweep().catch(() => undefined);
+        requestSweep();
       });
+  }
+  function requestSweep(): void {
+    if (stopped) {
+      return;
+    }
+    if (sweeping) {
+      kickRequested = true;
+      return;
+    }
+    void sweep().catch(() => undefined);
   }
   async function sweep(): Promise<void> {
     if (stopped || sweeping) {
@@ -118,6 +129,10 @@ export function createRunClaimer(deps: {
       }
     } finally {
       sweeping = false;
+      if (kickRequested && !stopped) {
+        kickRequested = false;
+        void sweep().catch(() => undefined);
+      }
     }
   }
   const CHILD_REAP_MESSAGE = 'parent run reaped';
@@ -191,10 +206,11 @@ export function createRunClaimer(deps: {
   }, sweepMs);
   return {
     kick() {
-      void sweep().catch(() => undefined);
+      requestSweep();
     },
     halt() {
       stopped = true;
+      kickRequested = false;
       if (timer !== null) {
         clearInterval(timer);
         timer = null;

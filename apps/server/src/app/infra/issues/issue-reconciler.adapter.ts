@@ -1,5 +1,4 @@
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
-import { Cron } from 'croner';
 import { worktreeAutoCreateFailedText } from '../../application/issues/issue-dispatch-support.ts';
 import { ReconcileIssueUseCase } from '../../application/issues/reconcile-issue.use-case.ts';
 import { IssueBoardRepositoryPort } from '../../domain/issue/board-repository.port.ts';
@@ -12,6 +11,8 @@ import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts'
 import type { WorktreeSettledEvent } from '../../domain/source/worktree-events.port.ts';
 import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 
+export const ISSUE_RECONCILER_SWEEP_INTERVAL_MS = 300_000;
+
 @Injectable()
 export class IssueReconcilerAdapter
   extends IssueReconcilerPort
@@ -22,7 +23,7 @@ export class IssueReconcilerAdapter
   private readonly pending = new Set<string>();
   private readonly notifiedFailures = new Set<string>();
   private sweeping = false;
-  private job: Cron | null = null;
+  private timer: ReturnType<typeof setInterval> | null = null;
   private unsubscribe: (() => void) | null = null;
   private unsubscribeWorktrees: (() => void) | null = null;
 
@@ -41,9 +42,9 @@ export class IssueReconcilerAdapter
   }
 
   onModuleInit(): void {
-    this.job = new Cron('*/30 * * * * *', () => {
+    this.timer = setInterval(() => {
       void this.sweepAll();
-    });
+    }, ISSUE_RECONCILER_SWEEP_INTERVAL_MS);
     this.unsubscribe = this.events.subscribe((orgId, event) => {
       if (event.type === 'issue') {
         void this.reconcileIssue(orgId, event.issue.id);
@@ -69,12 +70,14 @@ export class IssueReconcilerAdapter
         );
       });
     });
-    this.log.info({ tick: '*/30 * * * * *' }, 'issue reconciler armed');
+    this.log.info({ intervalMs: ISSUE_RECONCILER_SWEEP_INTERVAL_MS }, 'issue reconciler armed');
   }
 
   onModuleDestroy(): void {
-    this.job?.stop();
-    this.job = null;
+    if (this.timer !== null) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
     this.unsubscribe?.();
     this.unsubscribe = null;
     this.unsubscribeWorktrees?.();
