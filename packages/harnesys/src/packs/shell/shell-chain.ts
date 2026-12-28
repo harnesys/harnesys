@@ -1,3 +1,12 @@
+import {
+  argvSuffixCandidatesFromTokens,
+  buildNormalizedDenyCandidates,
+  effectiveCommandSlice,
+  isTaintedCommandSlice,
+} from './shell-normalize.ts';
+
+export { stripBinPrefix, unquoteToken } from './shell-normalize.ts';
+
 interface ScanCursor {
   text: string;
   index: number;
@@ -5,37 +14,47 @@ interface ScanCursor {
 
 type Push = (value: string) => void;
 
-export function segmentCommand(command: string): string[] {
+const SHELL_C_FLAG_RE =
+  /(?:^|[\s/])(?:sh|bash|zsh|dash|ksh|fish)(?:\s+-[a-zA-Z]+)*\s+(?:-[a-zA-Z]*c|--command)\b/;
+
+function splitWithOperators(command: string): Array<{ kind: 'segment' | 'op'; value: string }> {
   const cursor: ScanCursor = { text: command, index: 0 };
-  const segments: string[] = [];
+  const parts: Array<{ kind: 'segment' | 'op'; value: string }> = [];
   let current = '';
-  const push = (): void => {
+  const flush = (): void => {
     const trimmed = current.trim();
     if (trimmed.length > 0) {
-      segments.push(trimmed);
+      parts.push({ kind: 'segment', value: trimmed });
     }
     current = '';
   };
   while (cursor.index < cursor.text.length) {
-    const quoted = takeQuoted(cursor);
-    if (quoted !== null) {
-      current += quoted;
+    const chunk = takeQuoted(cursor) ?? takeEscaped(cursor);
+    if (chunk !== null) {
+      current += chunk;
       continue;
     }
-    const escaped = takeEscaped(cursor);
-    if (escaped !== null) {
-      current += escaped;
+    if (takeClobberRedirect(cursor)) {
+      current += '>|';
       continue;
     }
-    if (takeOperator(cursor)) {
-      push();
+    const op = takeOperator(cursor);
+    if (op !== null) {
+      flush();
+      parts.push({ kind: 'op', value: op });
       continue;
     }
     current += peek(cursor);
     cursor.index += 1;
   }
-  push();
-  return segments;
+  flush();
+  return parts;
+}
+
+export function segmentCommand(command: string): string[] {
+  return splitWithOperators(command)
+    .filter((part) => part.kind === 'segment')
+    .map((part) => part.value);
 }
 
 export function extractNested(command: string): string[] {
@@ -53,19 +72,18 @@ export function extractNested(command: string): string[] {
 }
 
 export function isTainted(segment: string): boolean {
-  if (segment.includes('$(') || segment.includes('`') || segment.includes('<(')) {
+  if (
+    segment.includes('$(') ||
+    segment.includes('`') ||
+    segment.includes('<(') ||
+    segment.includes('>(')
+  ) {
     return true;
   }
-  if (/\beval\b/.test(segment)) {
+  if (/\beval\b/.test(segment) || /\bxargs\b/.test(segment) || SHELL_C_FLAG_RE.test(segment)) {
     return true;
   }
-  if (/\b(?:sh|bash)\s+-[a-z]*c\b/.test(segment)) {
-    return true;
-  }
-  if (/\bxargs\b/.test(segment)) {
-    return true;
-  }
-  return false;
+  return isTaintedCommandSlice(effectiveCommandSlice(tokenizeArgv(segment)));
 }
 
 export function programOf(segment: string): string {
@@ -75,6 +93,14 @@ export function programOf(segment: string): string {
 
 function peek(cursor: ScanCursor): string {
   return cursor.text[cursor.index] ?? '';
+}
+
+function takeClobberRedirect(cursor: ScanCursor): boolean {
+  if (peek(cursor) === '>' && (cursor.text[cursor.index + 1] ?? '') === '|') {
+    cursor.index += 2;
+    return true;
+  }
+  return false;
 }
 
 function takeQuoted(cursor: ScanCursor): string | null {
@@ -110,28 +136,62 @@ function takeEscaped(cursor: ScanCursor): string | null {
   return out;
 }
 
-function takeOperator(cursor: ScanCursor): boolean {
+function takeOperator(cursor: ScanCursor): string | null {
   const char = peek(cursor);
   const following = cursor.text[cursor.index + 1] ?? '';
   if (isDoubleOperator(char, following)) {
     cursor.index += 2;
-    return true;
+    return char + following;
   }
   if (char === ';' || char === '|' || char === '&' || char === '\n') {
     cursor.index += 1;
-    return true;
+    return char === '\n' ? ';' : char;
   }
-  return false;
+  return null;
 }
 
 function isDoubleOperator(char: string, following: string): boolean {
   return (char === '&' && following === '&') || (char === '|' && following === '|');
 }
 
+function takeSingleQuoted(cursor: ScanCursor): string | null {
+  if (peek(cursor) !== "'") {
+    return null;
+  }
+  let out = "'";
+  cursor.index += 1;
+  while (cursor.index < cursor.text.length) {
+    const inner = peek(cursor);
+    out += inner;
+    cursor.index += 1;
+    if (inner === "'") {
+      return out;
+    }
+  }
+  return out;
+}
+
+interface QuoteState {
+  inDoubleQuote: boolean;
+}
+
+function advanceOutsideSingleQuotes(cursor: ScanCursor, state: QuoteState): boolean {
+  if (!state.inDoubleQuote && takeSingleQuoted(cursor) !== null) {
+    return true;
+  }
+  if (peek(cursor) === '"') {
+    state.inDoubleQuote = !state.inDoubleQuote;
+    cursor.index += 1;
+    return true;
+  }
+  return takeEscaped(cursor) !== null;
+}
+
 function collectSubstitutions(command: string, push: Push): void {
   const cursor: ScanCursor = { text: command, index: 0 };
+  const state: QuoteState = { inDoubleQuote: false };
   while (cursor.index < cursor.text.length) {
-    if (takeQuoted(cursor) !== null || takeEscaped(cursor) !== null) {
+    if (advanceOutsideSingleQuotes(cursor, state)) {
       continue;
     }
     if (peek(cursor) === '$' && (cursor.text[cursor.index + 1] ?? '') === '(') {
@@ -175,8 +235,9 @@ function parenDelta(char: string): number {
 
 function collectBackticks(command: string, push: Push): void {
   const cursor: ScanCursor = { text: command, index: 0 };
+  const state: QuoteState = { inDoubleQuote: false };
   while (cursor.index < cursor.text.length) {
-    if (takeQuoted(cursor) !== null || takeEscaped(cursor) !== null) {
+    if (advanceOutsideSingleQuotes(cursor, state)) {
       continue;
     }
     if (peek(cursor) !== '`') {
@@ -207,7 +268,8 @@ function findClosingBacktick(command: string, start: number): number | null {
 }
 
 function collectFlagPayloads(command: string, push: Push): void {
-  const shellFlag = /(?:^|[\s;&|(`])(?:sh|bash)\s+-[a-z]*c\s+("[^"]*"|'[^']*'|\S+)/g;
+  const shellFlag =
+    /(?:^|[\s;&|(`])(?:\/(?:usr\/local\/|usr\/)?s?bin\/)?(?:sh|bash|zsh|dash|ksh|fish)(?:\s+-[a-zA-Z]+)*\s+(?:-[a-zA-Z]*c|--command)\s+("[^"]*"|'[^']*'|\S+)/g;
   const evalFlag = /\beval\s+("[^"]*"|'[^']*'|\S+)/g;
   const xargsFlag = /\bxargs\s+([^;&|]+)/g;
   for (const pattern of [shellFlag, evalFlag, xargsFlag]) {
@@ -270,25 +332,17 @@ export function tokenizeArgv(segment: string): string[] {
 }
 
 export function argvSuffixCandidates(segment: string): string[] {
-  const tokens = tokenizeArgv(segment);
-  const found: string[] = [];
-  for (let start = 0; start < tokens.length; start += 1) {
-    pushCandidate(found, tokens.slice(start).join(' '));
-    pushCandidate(found, tokens.slice(start).map(stripFlagValue).join(' '));
-  }
-  return found;
+  return argvSuffixCandidatesFromTokens(tokenizeArgv(segment));
 }
 
-function pushCandidate(found: string[], value: string): void {
-  const trimmed = value.trim();
-  if (trimmed.length > 0 && !found.includes(trimmed)) {
-    found.push(trimmed);
-  }
-}
-
-function stripFlagValue(token: string): string {
-  if (token.startsWith('-') && token.includes('=')) {
-    return token.slice(0, token.indexOf('='));
-  }
-  return token;
+export function normalizedDenyCandidates(
+  command: string,
+  segments: readonly string[],
+  nested: readonly string[],
+): string[] {
+  return buildNormalizedDenyCandidates(command, segments, nested, {
+    tokenize: tokenizeArgv,
+    segment: segmentCommand,
+    splitWithOperators,
+  });
 }

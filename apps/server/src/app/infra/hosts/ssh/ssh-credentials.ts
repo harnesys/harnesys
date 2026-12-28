@@ -12,18 +12,15 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { SshTransport } from '@harnesys/contracts';
 import { HostConnectionException } from '../../../domain/host/host.error.ts';
-import { classifySshError, sanitizeSshText } from '../../../domain/host/ssh-error.ts';
 import type { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
 import type { SecretStorePort } from '../../../domain/secret/secret-store.port.ts';
 import { parseVaultRef, vaultStorageKey } from '../../../domain/secret/vault-keys.ts';
 import type { SshAuthMaterial } from './ssh-argv.ts';
-import { runSshProcess } from './ssh-process.ts';
 import { safeRandomName } from './ssh-random.ts';
 
 export const ASKPASS_PASSWORD_ENV = 'HARNESYS_SSH_PASSWORD_FILE';
 
 const ASKPASS_SCRIPT = '#!/bin/sh\ncat "$HARNESYS_SSH_PASSWORD_FILE"\n';
-const PASS_PHRASE_STRIP_TIMEOUT_MS = 10_000;
 
 export interface SshCredentialContext {
   auth: SshAuthMaterial;
@@ -31,8 +28,8 @@ export interface SshCredentialContext {
 }
 
 export interface SshCredentialSource {
-  layout: HostFsLayoutPort;
-  secrets: SecretStorePort;
+  layout: Pick<HostFsLayoutPort, 'ensureRunDir'>;
+  secrets: Pick<SecretStorePort, 'get'>;
 }
 
 export function expandHomePath(value: string): string {
@@ -95,38 +92,29 @@ async function readSecret(
   return value;
 }
 
-async function stripPassphrase(path: string, passphrase: string): Promise<void> {
-  const result = await runSshProcess(['ssh-keygen', '-p', '-P', passphrase, '-N', '', '-f', path], {
-    timeoutMs: PASS_PHRASE_STRIP_TIMEOUT_MS,
-  });
-  if (result.code === 0) {
-    return;
-  }
-  const classified = classifySshError(result.stderr, result.code);
-  if (classified === 'PASSPHRASE_WRONG') {
-    throw new HostConnectionException(
-      'PASSPHRASE_WRONG',
-      'The private key passphrase is incorrect.',
-    );
-  }
-  throw new HostConnectionException(
-    classified === 'UNKNOWN' ? 'KEY_INVALID' : classified,
-    `The private key could not be read: ${sanitizeSshText(result.stderr.trim()) || `exit ${result.code}`}`,
-  );
-}
-
-async function copyKeyWithOptionalPassphrase(
-  sourcePath: string,
+function createAskpass(
   dir: string,
   created: string[],
-  passphrase: string | null,
-): Promise<string> {
+  label: string,
+  secret: string,
+): { askpassPath: string; env: Record<string, string> } {
+  const secretPath = writeSecretFile(dir, created, label, secret, 0o600);
+  const askpassPath = writeSecretFile(dir, created, 'askpass', ASKPASS_SCRIPT, 0o700);
+  return {
+    askpassPath,
+    env: {
+      SSH_ASKPASS: askpassPath,
+      SSH_ASKPASS_REQUIRE: 'force',
+      DISPLAY: ':0',
+      [ASKPASS_PASSWORD_ENV]: secretPath,
+    },
+  };
+}
+
+function copyKeyFile(sourcePath: string, dir: string, created: string[]): string {
   const copy = tempFile(dir, created, 'key', 0o600);
   copyFileSync(sourcePath, copy);
   chmodSync(copy, 0o600);
-  if (passphrase !== null) {
-    await stripPassphrase(copy, passphrase);
-  }
   return copy;
 }
 
@@ -154,16 +142,10 @@ async function materialize(
   }
   if (auth.method === 'password') {
     const password = await readSecret(source, orgId, auth.passwordRef);
-    const passwordPath = writeSecretFile(dir, created, 'password', password, 0o600);
-    const askpassPath = writeSecretFile(dir, created, 'askpass', ASKPASS_SCRIPT, 0o700);
+    const { askpassPath, env } = createAskpass(dir, created, 'password', password);
     return {
       auth: { method: 'password', askpassPath },
-      env: {
-        SSH_ASKPASS: askpassPath,
-        SSH_ASKPASS_REQUIRE: 'force',
-        DISPLAY: ':0',
-        [ASKPASS_PASSWORD_ENV]: passwordPath,
-      },
+      env,
     };
   }
   if (auth.method === 'key') {
@@ -174,15 +156,19 @@ async function materialize(
     if (passphrase === null) {
       return { auth: { method: 'key', keyPath }, env: {} };
     }
-    const stripped = await copyKeyWithOptionalPassphrase(keyPath, dir, created, passphrase);
-    return { auth: { method: 'key', keyPath: stripped }, env: {} };
+    const { askpassPath, env } = createAskpass(dir, created, 'passphrase', passphrase);
+    return { auth: { method: 'key', keyPath, askpassPath }, env };
   }
   const expanded = expandHomePath(auth.path);
   assertReadableKeyFile(expanded);
   const passphrase =
     auth.passphraseRef === undefined ? null : await readSecret(source, orgId, auth.passphraseRef);
-  const keyPath = await copyKeyWithOptionalPassphrase(expanded, dir, created, passphrase);
-  return { auth: { method: 'key', keyPath }, env: {} };
+  const keyPath = copyKeyFile(expanded, dir, created);
+  if (passphrase === null) {
+    return { auth: { method: 'key', keyPath }, env: {} };
+  }
+  const { askpassPath, env } = createAskpass(dir, created, 'passphrase', passphrase);
+  return { auth: { method: 'key', keyPath, askpassPath }, env };
 }
 
 export async function withMaterializedCredentials<T>(

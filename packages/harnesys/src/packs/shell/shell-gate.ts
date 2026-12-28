@@ -1,14 +1,20 @@
 import path from 'node:path';
 import type { ToolCallGate } from '../../ports/tools.ts';
 import { firstMatchingCommandPattern, matchProgram } from './command-glob.ts';
-import { argvSuffixCandidates, extractNested, isTainted, segmentCommand } from './shell-chain.ts';
+import {
+  argvSuffixCandidates,
+  extractNested,
+  isTainted,
+  normalizedDenyCandidates,
+  segmentCommand,
+} from './shell-chain.ts';
 import { SHELL_FLOOR_PATTERNS } from './shell-floor.ts';
 
 interface ShellGateScope {
   cwd?: string;
   paths?: { threadDir?: string };
 }
-const REDIRECT_TARGET_RE = /(?:\d+&|&)?>{1,2}\s*(?:"([^"]+)"|'([^']+)'|([^\s;&|>]+))/g;
+const REDIRECT_TARGET_RE = /(?:\d+&|&)?(?:>>|>\||>)\s*(?:"([^"]+)"|'([^']+)'|([^\s;&|>]+))/g;
 function redirectTargetsOf(segment: string): string[] {
   const out: string[] = [];
   for (const m of segment.matchAll(REDIRECT_TARGET_RE)) {
@@ -37,7 +43,7 @@ function writesOutsideRoots(
     return true;
   }
   return targets.some((target) => {
-    if (target.startsWith('~')) {
+    if (target.startsWith('~') || target.includes('$')) {
       return true;
     }
     const abs = path.isAbsolute(target)
@@ -125,7 +131,8 @@ export function evaluateShellCommand(
       suffixes,
     };
   }
-  const denyCandidates = [normalized, ...segments, ...nested, ...suffixes];
+  const normalizedCandidates = normalizedDenyCandidates(normalized, segments, nested);
+  const denyCandidates = [normalized, ...segments, ...nested, ...suffixes, ...normalizedCandidates];
   const deny =
     firstDenyMatch(denyCandidates, SHELL_FLOOR_PATTERNS, 'floor') ??
     firstDenyMatch(denyCandidates, blocklist, 'blocklist');

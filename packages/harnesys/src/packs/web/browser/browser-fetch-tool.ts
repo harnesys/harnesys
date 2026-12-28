@@ -15,6 +15,23 @@ export function supportsOneShotFetch(runtime: BrowserEngineRuntime): boolean {
   return runtime.spec.capabilities.oneShotFetch === true;
 }
 
+export function assertBrowserFetchUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0 || trimmed.startsWith('-')) {
+    throw new Error(`browser_fetch: invalid URL: ${raw}`);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error(`browser_fetch: invalid URL: ${raw}`);
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error(`browser_fetch: only http/https URLs are allowed, got ${parsed.protocol}`);
+  }
+  return parsed.toString();
+}
+
 export function browserFetchTool(runtime: BrowserEngineRuntime): ToolDefinition {
   return tool('browser_fetch', {
     group: 'browser',
@@ -31,7 +48,7 @@ export function browserFetchTool(runtime: BrowserEngineRuntime): ToolDefinition 
     },
     async execute(raw) {
       const input = (raw ?? {}) as { url?: string; max_bytes?: number };
-      const url = String(input.url ?? '');
+      const url = assertBrowserFetchUrl(String(input.url ?? ''));
       const baseArgs = buildFetchArgs(runtime, url, input.max_bytes);
       const attempt = await runFetch(runtime, baseArgs);
       const canWaitForIdle = runtime.engineId !== 'lightpanda';

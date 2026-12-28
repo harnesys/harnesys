@@ -1,7 +1,12 @@
 import { describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   assertBrowserCommandAllowed,
   BrowserCommandNotAllowedError,
+  hardenedActionPolicyPath,
+  loginActionPolicyPath,
 } from './browser-command-allowlist.ts';
 import { cookieOriginAllowed, matchesSuccessUrl, sameOrigin } from './login-origin.ts';
 
@@ -63,10 +68,34 @@ describe('browser command allowlist', () => {
     expect(denied('open', ['-p', 'stealth', 'https://example.com'])).toBe(true);
     expect(denied('open', ['https://example.com', '-s', 'evil'])).toBe(false);
     expect(denied('wait', ['--text', '-loading-'])).toBe(false);
+    expect(denied('is', ['visible', '#app', '--cdp', '9222'])).toBe(true);
+    expect(denied('is', ['enabled', '#app', '--action-policy', '/tmp/allow.json'])).toBe(true);
+    expect(denied('is', ['checked', '#app', '--proxy', 'http://127.0.0.1:8080'])).toBe(true);
     expect(denied('open', ['file:///etc/passwd'])).toBe(true);
+    expect(denied('open', ['  file:///etc/passwd'])).toBe(true);
     expect(denied('open', ['javascript:alert(1)'])).toBe(true);
+    expect(denied('open', ['  javascript:alert(1)'])).toBe(true);
+    expect(denied('open', ['data:text/html,<script>1</script>'])).toBe(true);
+    expect(denied('open', ['custom-scheme:foo'])).toBe(true);
     expect(denied('tab', ['new', 'file:///etc/passwd'])).toBe(true);
-    expect(denied('open', ['example.com'])).toBe(false);
+    expect(denied('tab', ['new', '  file:///etc/passwd'])).toBe(true);
+    expect(denied('tab', ['new', 'example.com'])).toBe(true);
+    expect(denied('open', ['example.com'])).toBe(true);
+  });
+  test('writes action policies inside browserHome()/browser-policy with 0700 dir and 0600 file permissions', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'harnesys-browser-policy-'));
+    try {
+      const hardened = await hardenedActionPolicyPath({ HARNESYS_HOME: home });
+      const login = await loginActionPolicyPath({ HARNESYS_HOME: home });
+      const expectedDir = join(home, 'browser-policy');
+      expect(hardened).toBe(join(expectedDir, 'action-policy.json'));
+      expect(login).toBe(join(expectedDir, 'login-action-policy.json'));
+      expect(statSync(expectedDir).mode & 0o777).toBe(0o700);
+      expect(statSync(hardened).mode & 0o777).toBe(0o600);
+      expect(statSync(login).mode & 0o777).toBe(0o600);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });
 

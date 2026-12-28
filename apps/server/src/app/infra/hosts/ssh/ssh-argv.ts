@@ -10,7 +10,7 @@ export interface SshDestination {
 
 export type SshAuthMaterial =
   | { method: 'agent' }
-  | { method: 'key'; keyPath: string }
+  | { method: 'key'; keyPath: string; askpassPath?: string }
   | { method: 'password'; askpassPath: string };
 
 export interface SshTunnelSpec {
@@ -46,11 +46,40 @@ export function toSshDestination(transport: SshTransport): SshDestination {
   };
 }
 
+export const CHILD_SSH_SAFETY_OPTS = [
+  '-o',
+  'ControlMaster=no',
+  '-o',
+  'ControlPersist=no',
+  '-o',
+  'BatchMode=yes',
+  '-o',
+  'StrictHostKeyChecking=yes',
+  '-o',
+  'UserKnownHostsFile=/dev/null',
+] as const;
+
 export function credentialArgs(auth: SshAuthMaterial): string[] {
   if (auth.method === 'agent') {
     return ['-o', 'BatchMode=yes'];
   }
   if (auth.method === 'key') {
+    if (auth.askpassPath !== undefined) {
+      return [
+        '-i',
+        auth.keyPath,
+        '-o',
+        'IdentitiesOnly=yes',
+        '-o',
+        'BatchMode=no',
+        '-o',
+        'PreferredAuthentications=publickey',
+        '-o',
+        'PasswordAuthentication=no',
+        '-o',
+        'KbdInteractiveAuthentication=no',
+      ];
+    }
     return ['-i', auth.keyPath, '-o', 'IdentitiesOnly=yes', '-o', 'BatchMode=yes'];
   }
   return [
@@ -108,6 +137,7 @@ export function masterArgs(input: SshMasterArgsInput): string[] {
     ...tunnelArgs(input.tunnel),
     ...connectionOptionArgs(input.destination, input.knownHostsPath),
     ...credentialArgs(input.auth),
+    '--',
     sshDestination(input.destination),
   ];
 }
@@ -125,12 +155,22 @@ export function masterControlArgs(
     command,
     '-p',
     String(destination.port),
+    '--',
     sshDestination(destination),
   ];
 }
 
 export function masterExecPrefix(controlPath: string, destination: SshDestination): string[] {
-  return ['ssh', '-S', controlPath, '-p', String(destination.port), sshDestination(destination)];
+  return [
+    'ssh',
+    '-S',
+    controlPath,
+    ...CHILD_SSH_SAFETY_OPTS,
+    '-p',
+    String(destination.port),
+    '--',
+    sshDestination(destination),
+  ];
 }
 
 export function masterScriptArgs(controlPath: string, destination: SshDestination): string[] {

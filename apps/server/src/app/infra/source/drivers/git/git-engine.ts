@@ -17,56 +17,47 @@ import type {
 } from '../../../../domain/source/source-driver.port.ts';
 import { credentialHelperScript } from './git-credential-helper.ts';
 import { parseWorktreePorcelain } from './git-porcelain.ts';
-import { runGit } from './git-run.ts';
+import {
+  assertSafeBranch,
+  assertSafeGitRemoteUrl,
+  assertSafeLocalGitUrl,
+  buildGitCloneArgs,
+  hasControlChar,
+  runGit,
+} from './git-run.ts';
+
+export { assertSafeBranch } from './git-run.ts';
+
+export interface GitEngineInternalOptions {
+  allowLocalFileProtocol?: boolean;
+}
 
 const PARTIAL_SUFFIX = '.harnesys-partial-';
 const INSIDE_WORK_TREE = 'true';
 
 async function pathExists(path: string): Promise<boolean> {
-  try {
-    await stat(path);
-    return true;
-  } catch {
-    return false;
-  }
+  return stat(path).then(
+    () => true,
+    () => false,
+  );
 }
 
 async function isDirectory(path: string): Promise<boolean> {
-  try {
-    return (await stat(path)).isDirectory();
-  } catch {
-    return false;
-  }
+  return stat(path).then(
+    (s) => s.isDirectory(),
+    () => false,
+  );
 }
 
 async function isEmptyDirectory(path: string): Promise<boolean> {
-  if (!(await isDirectory(path))) {
-    return false;
-  }
-  return (await readdir(path)).length === 0;
-}
-
-export function assertSafeBranch(branch: string): void {
-  const trimmed = branch.trim();
-  if (
-    !trimmed ||
-    trimmed.startsWith('-') ||
-    trimmed.includes('..') ||
-    trimmed.startsWith('/') ||
-    trimmed.includes('\\') ||
-    trimmed.includes('\0')
-  ) {
-    throw new GitOperationException(`invalid branch name: ${branch}`);
-  }
+  return (await isDirectory(path)) && (await readdir(path)).length === 0;
 }
 
 export async function refExists(cwd: string, ref: string): Promise<boolean> {
-  try {
-    await runGit(['show-ref', '--verify', '--quiet', ref], cwd);
-    return true;
-  } catch {
-    return false;
-  }
+  return runGit(['show-ref', '--verify', '--quiet', ref], cwd).then(
+    () => true,
+    () => false,
+  );
 }
 
 async function readHead(repoPath: string): Promise<string> {
@@ -123,8 +114,15 @@ async function tryObserveClone(repoPath: string): Promise<EnsureMaterializedResu
 
 export async function ensureMaterialized(
   input: EnsureMaterializedInput,
+  options?: GitEngineInternalOptions,
 ): Promise<EnsureMaterializedResult> {
   const sourcePath = resolve(input.sourcePath);
+  const allowLocalFile = options?.allowLocalFileProtocol === true;
+  if (allowLocalFile) {
+    assertSafeLocalGitUrl(input.url);
+  } else {
+    assertSafeGitRemoteUrl(input.url);
+  }
   if (input.branch) {
     assertSafeBranch(input.branch);
   }
@@ -145,13 +143,15 @@ export async function ensureMaterialized(
   await rm(partialPath, { recursive: true, force: true });
   await mkdir(dirname(sourcePath), { recursive: true });
   try {
-    const args = input.credentialUrl
-      ? ['-c', `credential.helper=${credentialHelperScript(input.credentialUrl)}`, 'clone']
-      : ['clone'];
-    if (input.branch) {
-      args.push('--branch', input.branch);
-    }
-    args.push(input.url, partialPath);
+    const args = buildGitCloneArgs({
+      url: input.url,
+      partialPath,
+      branch: input.branch,
+      credentialHelper: input.credentialUrl
+        ? credentialHelperScript(input.credentialUrl)
+        : undefined,
+      allowLocalFile,
+    });
     await runGit(args);
     await rename(partialPath, sourcePath);
   } catch (err) {
@@ -169,34 +169,39 @@ async function hasOriginRemote(repoPath: string): Promise<boolean> {
     .includes('origin');
 }
 
-export async function refreshWorktree(input: GitRefreshInput): Promise<void> {
+export async function refreshWorktree(
+  input: GitRefreshInput,
+  options?: GitEngineInternalOptions,
+): Promise<void> {
   assertSafeBranch(input.branch);
   await assertCloneRoot(input.repoPath);
   await assertWorkingTree(input.worktreePath);
   const branch = await currentBranch(input.worktreePath);
   if (branch !== input.branch) {
     throw new GitOperationException(
-      `worktree ${input.worktreePath} is on ${branch ?? 'a detached HEAD'}, ` +
-        `expected ${input.branch}`,
+      `worktree ${input.worktreePath} is on ${branch ?? 'a detached HEAD'}, expected ${input.branch}`,
     );
   }
   if (!(await hasOriginRemote(input.repoPath))) {
     throw new GitOperationException(`origin remote is missing: ${input.repoPath}`);
   }
-  await runGit(['fetch', 'origin', '--prune'], input.repoPath);
+  const fetchArgs =
+    options?.allowLocalFileProtocol === true
+      ? ['fetch', 'origin', '--prune']
+      : ['-c', 'protocol.file.allow=never', 'fetch', 'origin', '--prune'];
+  await runGit(fetchArgs, input.repoPath);
   try {
     await runGit(['merge', '--ff-only', `refs/remotes/origin/${input.branch}`], input.worktreePath);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     throw new GitOperationException(
-      `fast-forward failed for branch ${input.branch}: ${message}. ` +
-        'Resolve diverged history manually.',
+      `fast-forward failed for branch ${input.branch}: ${message}. Resolve diverged history manually.`,
     );
   }
 }
 
 async function resolveCommit(repoPath: string, ref: string): Promise<string> {
-  if (ref.startsWith('-')) {
+  if (ref.startsWith('-') || hasControlChar(ref)) {
     throw new GitOperationException(`invalid start point: ${ref}`);
   }
   const resolved = await runGit(
@@ -213,6 +218,9 @@ export async function resolveStartPoint(repoPath: string, from?: string): Promis
   const trimmed = from?.trim();
   if (!trimmed) {
     return null;
+  }
+  if (trimmed.startsWith('-') || hasControlChar(trimmed)) {
+    throw new GitOperationException(`invalid start point: ${trimmed}`);
   }
   if (await refExists(repoPath, `refs/heads/${trimmed}`)) {
     return trimmed;
@@ -271,7 +279,7 @@ export async function createBranchRef(input: GitCreateBranchInput): Promise<GitC
     throw new GitOperationException(`branch already exists: ${input.name}`);
   }
   const startPoint = await resolveStartPoint(input.repoPath, input.from);
-  const args = ['branch', input.name];
+  const args = ['branch', '--', input.name];
   if (startPoint) {
     args.push(startPoint);
   }
@@ -301,17 +309,12 @@ export async function listCheckedOutBranches(repoPath: string): Promise<GitCheck
 }
 
 async function countUnpushed(worktreePath: string): Promise<number> {
-  try {
-    const counts = await runGit(
-      ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'],
-      worktreePath,
-    );
-    const parts = counts.trim().split(/\s+/);
-    const ahead = Number(parts[1] ?? 0);
-    return Number.isFinite(ahead) ? ahead : 0;
-  } catch {
-    return 0;
-  }
+  const counts = await runGit(
+    ['rev-list', '--left-right', '--count', '@{upstream}...HEAD'],
+    worktreePath,
+  ).catch(() => '');
+  const ahead = Number(counts.trim().split(/\s+/)[1] ?? 0);
+  return Number.isFinite(ahead) ? ahead : 0;
 }
 
 export async function observeWorktreeGit(worktreePath: string): Promise<WorktreeGitObservation> {
@@ -322,13 +325,11 @@ export async function observeWorktreeGit(worktreePath: string): Promise<Worktree
     ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=no'],
     worktreePath,
   ).catch(() => '');
-  const branch = await currentBranch(worktreePath);
-  const head = await readHead(worktreePath).catch(() => '');
   return {
     dirty: status.trim().length > 0,
     unpushed: (await countUnpushed(worktreePath)) > 0,
-    branch,
-    head: head || null,
+    branch: await currentBranch(worktreePath),
+    head: (await readHead(worktreePath).catch(() => '')) || null,
   };
 }
 
@@ -343,5 +344,5 @@ export async function deleteLocalBranch(repoPath: string, branch: string): Promi
   if (occupied) {
     throw new GitOperationException(`branch is checked out at ${occupied.path}: ${branch}`);
   }
-  await runGit(['branch', '-D', branch], repoPath);
+  await runGit(['branch', '-D', '--', branch], repoPath);
 }

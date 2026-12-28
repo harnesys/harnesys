@@ -10,6 +10,9 @@ import {
   probeJobStartup,
 } from '../../application/process-jobs/job-wait.ts';
 import {
+  assertValidSshTarget,
+  isValidSshHost,
+  isValidSshUser,
   type RemoteCopyDirection,
   type RemoteCopyLocal,
   remoteCopyCommand,
@@ -159,6 +162,7 @@ async function prepareRemoteCopy(
   }
   try {
     const target = await copyTargetOf(parsed, ports.resolveSshTarget);
+    assertValidSshTarget(target);
     const local = await resolveCopyLocal(ctx, parsed.local_path, parsed.direction);
     const command = remoteCopyCommand({
       target,
@@ -176,9 +180,26 @@ export function forwardTools(
   ports: TerminalSessionPorts,
   options: ForwardToolsOptions = {},
 ): ToolDefinition[] {
-  const copyAskGate: ToolGate = (input) => {
-    const host = (input as TerminalCopyInput).host;
-    return sshAskGate(typeof host === 'string' && host !== '' ? host : undefined, ports);
+  const copyAskGate: ToolGate = async (input) => {
+    const parsed = input as Partial<TerminalCopyInput>;
+    if (
+      parsed.user !== undefined &&
+      (typeof parsed.user !== 'string' || !isValidSshUser(parsed.user))
+    ) {
+      return { decision: 'deny', reason: `invalid ssh user: ${String(parsed.user)}` };
+    }
+    const host = parsed.host;
+    if (typeof host === 'string' && host !== '') {
+      const approved = await ports.sshHostApproved?.(host);
+      if (approved) {
+        return undefined;
+      }
+      if (!isValidSshHost(host.trim())) {
+        return { decision: 'deny', reason: `invalid ssh host: ${host}` };
+      }
+      return { decision: 'ask' as const };
+    }
+    return sshAskGate(undefined, ports);
   };
   const copyFileGate: ToolGate = (input, ctx) =>
     fileAccessGate(

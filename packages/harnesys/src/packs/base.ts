@@ -201,24 +201,33 @@ export const shellCapability = definePack<ShellPackPorts, ShellPackSpec>({
     skills: [],
     hasSettings: true,
   },
-  create: (ctx) => ({
-    tools: [
-      shell(shellOptionsFromSpec(ctx.spec), ctx.ports),
-      shellCheckTool(shellOptionsFromSpec(ctx.spec)),
-      ...terminalTools({
-        jobs: ctx.ports.jobs,
-        resolveOrgId: ctx.ports.resolveOrgId,
-        resolveThreadId: ctx.ports.resolveThreadId,
-        sshHostApproved: ctx.ports.sshHostApproved,
-        resolveSshTarget: ctx.ports.resolveSshTarget,
-        onSessionSpawned: ctx.ports.onSessionSpawned,
-        ...(ctx.ports.reportJobExit === undefined
-          ? {}
-          : { reportJobExit: ctx.ports.reportJobExit }),
-      }),
-      ...(ctx.ports.listRemoteHosts === undefined
-        ? []
-        : [hostsListTool(ctx.ports.listRemoteHosts)]),
-    ],
-  }),
+  create: (ctx) => {
+    const shellOptions = shellOptionsFromSpec(ctx.spec);
+    return {
+      tools: [
+        shell(shellOptions, ctx.ports),
+        shellCheckTool(shellOptions),
+        ...terminalTools(
+          {
+            jobs: ctx.ports.jobs,
+            resolveOrgId: ctx.ports.resolveOrgId,
+            resolveThreadId: ctx.ports.resolveThreadId,
+            sshHostApproved: ctx.ports.sshHostApproved,
+            resolveSshTarget: ctx.ports.resolveSshTarget,
+            onSessionSpawned: ctx.ports.onSessionSpawned,
+            ...(ctx.ports.reportJobExit === undefined
+              ? {}
+              : { reportJobExit: ctx.ports.reportJobExit }),
+          },
+          {
+            allowlist: shellOptions.allowlist,
+            blocklist: shellOptions.blocklist,
+          },
+        ),
+        ...(ctx.ports.listRemoteHosts === undefined
+          ? []
+          : [hostsListTool(ctx.ports.listRemoteHosts)]),
+      ],
+    };
+  },
 });

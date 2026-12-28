@@ -1,5 +1,5 @@
 import { mkdir, readdir, stat, unlink } from 'node:fs/promises';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { browserHome } from './browser-home.ts';
 
 export const BROWSER_ARTIFACT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -34,6 +34,18 @@ export function outputPathArgIndex(command: string, args: readonly string[]): nu
   return null;
 }
 
+function confineArtifactPath(target: string, dir: string): string {
+  if (target.includes('\0') || isAbsolute(target)) {
+    throw new Error(`browser artifact path must stay inside the artifacts directory: ${target}`);
+  }
+  const root = resolve(dir);
+  const resolved = resolve(root, target);
+  if (resolved === root || !resolved.startsWith(`${root}${sep}`)) {
+    throw new Error(`browser artifact path escapes the artifacts directory: ${target}`);
+  }
+  return resolved;
+}
+
 export function withArtifactPaths(
   command: string,
   args: readonly string[],
@@ -52,9 +64,7 @@ export function withArtifactPaths(
     }
     return next;
   }
-  if (!isAbsolute(current)) {
-    next[index] = join(dir, current);
-  }
+  next[index] = confineArtifactPath(current, dir);
   return next;
 }
 

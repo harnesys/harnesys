@@ -3,6 +3,7 @@ import {
   credentialArgs,
   masterArgs,
   masterControlArgs,
+  masterExecPrefix,
   masterScriptArgs,
   type SshDestination,
   toSshDestination,
@@ -33,6 +34,21 @@ describe('credentialArgs', () => {
     expect(args[args.indexOf('-i') + 1]).toBe('/tmp/key');
     expect(args).toContain('IdentitiesOnly=yes');
     expect(args).toContain('BatchMode=yes');
+  });
+
+  test('key with passphrase enables askpass with publickey-only auth', () => {
+    const args = credentialArgs({
+      method: 'key',
+      keyPath: '/tmp/key',
+      askpassPath: '/tmp/askpass.sh',
+    });
+    expect(args).toContain('-i');
+    expect(args[args.indexOf('-i') + 1]).toBe('/tmp/key');
+    expect(args).toContain('IdentitiesOnly=yes');
+    expect(args).toContain('BatchMode=no');
+    expect(args).toContain('PreferredAuthentications=publickey');
+    expect(args).toContain('PasswordAuthentication=no');
+    expect(args).toContain('KbdInteractiveAuthentication=no');
   });
 
   test('password disables pubkey, batch mode and retries', () => {
@@ -84,7 +100,7 @@ describe('masterArgs', () => {
 });
 
 describe('master control and exec argv', () => {
-  test('control commands include the destination', () => {
+  test('control commands include -- and the destination', () => {
     expect(masterControlArgs(base.controlPath, destination, 'check')).toEqual([
       'ssh',
       '-S',
@@ -93,14 +109,46 @@ describe('master control and exec argv', () => {
       'check',
       '-p',
       '2222',
+      '--',
       'deploy@box.example.com',
     ]);
     expect(masterControlArgs(base.controlPath, destination, 'exit')).toContain('exit');
   });
 
-  test('script executes through the master stdin', () => {
+  test('masterExecPrefix prevents fallback connections with strict child safety options', () => {
+    const argv = masterExecPrefix(base.controlPath, destination);
+    expect(argv).toEqual([
+      'ssh',
+      '-S',
+      base.controlPath,
+      '-o',
+      'ControlMaster=no',
+      '-o',
+      'ControlPersist=no',
+      '-o',
+      'BatchMode=yes',
+      '-o',
+      'StrictHostKeyChecking=yes',
+      '-o',
+      'UserKnownHostsFile=/dev/null',
+      '-p',
+      '2222',
+      '--',
+      'deploy@box.example.com',
+    ]);
+  });
+
+  test('script executes through the master stdin with child safety options', () => {
     const argv = masterScriptArgs(base.controlPath, destination);
-    expect(argv.slice(0, 5)).toEqual(['ssh', '-S', base.controlPath, '-p', '2222']);
+    expect(argv.slice(0, 3)).toEqual(['ssh', '-S', base.controlPath]);
+    expect(argv).toContain('ControlMaster=no');
+    expect(argv).toContain('ControlPersist=no');
+    expect(argv).toContain('BatchMode=yes');
+    expect(argv).toContain('StrictHostKeyChecking=yes');
+    expect(argv).toContain('UserKnownHostsFile=/dev/null');
+    expect(argv[argv.indexOf('-p') + 1]).toBe('2222');
+    expect(argv.at(-4)).toBe('--');
+    expect(argv.at(-3)).toBe('deploy@box.example.com');
     expect(argv.at(-2)).toBe('/bin/sh');
     expect(argv.at(-1)).toBe('-s');
   });
