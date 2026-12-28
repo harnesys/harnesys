@@ -226,6 +226,8 @@ export {
   updateProviderModel,
 } from './providers';
 export {
+  type AcceptedInviteSession,
+  type AcceptInviteInput,
   authenticatedFetch,
   clearAccess,
   getAccess,
@@ -235,6 +237,7 @@ export {
   notifySessionDead,
   type RefreshOutcome,
   SessionFailure,
+  sessionAcceptInvite,
   sessionLogin,
   sessionLogout,
   sessionRefresh,

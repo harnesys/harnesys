@@ -13,6 +13,7 @@ import {
   PlainHasher,
   RollbackTransaction,
 } from '../../application/identity/identity-privileges.fixture.ts';
+import { LoginUseCase } from '../../application/identity/login.use-case.ts';
 import { PreviewUserInviteUseCase } from '../../application/identity/preview-user-invite.use-case.ts';
 import { ROLE_PRESETS } from '../../domain/identity/role-presets.ts';
 import {
@@ -24,6 +25,7 @@ import {
   INVITE_PREVIEW_RATE_LIMIT,
   InvitesController,
 } from './members.controller.ts';
+import { CSRF_COOKIE, REFRESH_COOKIE } from './web-session-auth.ts';
 
 class MemoryAttempts extends LoginAttemptStore {
   readonly rows: LoginAttemptRow[] = [];
@@ -84,6 +86,7 @@ async function setupInvitesApp(trustedProxies = '') {
     harnesys: { trustedProxies },
   });
 
+  const loginCalls: unknown[] = [];
   const app = buildHono({
     modules: [
       {
@@ -92,6 +95,20 @@ async function setupInvitesApp(trustedProxies = '') {
         providers: [
           { provide: PreviewUserInviteUseCase, useValue: previewUseCase },
           { provide: AcceptUserInviteUseCase, useValue: acceptUseCase },
+          {
+            provide: LoginUseCase,
+            useValue: {
+              execute: async (input: unknown) => {
+                loginCalls.push(input);
+                return {
+                  accessToken: 'invite-acc-1',
+                  accessExpiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+                  refreshToken: 'invite-ref-1',
+                  refreshExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+                };
+              },
+            },
+          },
           { provide: CONFIG, useValue: config },
         ],
       },
@@ -99,7 +116,7 @@ async function setupInvitesApp(trustedProxies = '') {
     container: new Container(),
   });
 
-  return { app, invites, attempts };
+  return { app, invites, attempts, loginCalls };
 }
 
 describe('InvitesController hardening', () => {
@@ -256,5 +273,70 @@ describe('InvitesController hardening', () => {
     expect(((await longPreviewCode.json()) as { errorCode?: string }).errorCode).toBe(
       'VALIDATION_ERROR',
     );
+  });
+
+  test('POST /invites/web/accept sets HttpOnly refresh cookie + CSRF cookie and omits refreshToken from JSON', async () => {
+    const { app, loginCalls } = await setupInvitesApp();
+
+    const res = await app.fetch(
+      new Request('https://app.example.com/invites/web/accept', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          code: 'valid-code',
+          login: 'bob',
+          password: 'bob-password-123',
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(201);
+    expect(loginCalls).toHaveLength(1);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.orgId).toBe(ORG_A);
+    expect(typeof body.userId).toBe('string');
+    expect(body.accessToken).toBe('invite-acc-1');
+    expect(typeof body.accessExpiresAt).toBe('string');
+    expect('refreshToken' in body).toBe(false);
+    expect('refreshExpiresAt' in body).toBe(false);
+
+    const setCookies = res.headers.getSetCookie();
+    const refreshCookie = setCookies.find((entry) => entry.startsWith(`${REFRESH_COOKIE}=`));
+    const csrfCookie = setCookies.find((entry) => entry.startsWith(`${CSRF_COOKIE}=`));
+    expect(refreshCookie).toContain(`${REFRESH_COOKIE}=invite-ref-1;`);
+    expect(refreshCookie).toContain('HttpOnly');
+    expect(refreshCookie).toContain('SameSite=Strict');
+    expect(refreshCookie).toContain('Path=/api/session');
+    expect(refreshCookie).toContain('Secure');
+    expect(csrfCookie).toBeDefined();
+    expect(csrfCookie).toContain('Path=/');
+    expect(csrfCookie).not.toContain('HttpOnly');
+    expect(csrfCookie).toContain('SameSite=Strict');
+    expect(csrfCookie).toContain('Secure');
+  });
+
+  test('POST /invites/accept stays backward-compatible and does not set session cookies', async () => {
+    const { app, loginCalls } = await setupInvitesApp();
+
+    const res = await app.fetch(
+      new Request('http://127.0.0.1/invites/accept', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          code: 'valid-code',
+          login: 'carol',
+          password: 'carol-password-123',
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(201);
+    expect(loginCalls).toHaveLength(0);
+    const body = (await res.json()) as Record<string, unknown>;
+    expect(body.orgId).toBe(ORG_A);
+    expect(typeof body.userId).toBe('string');
+    expect('accessToken' in body).toBe(false);
+    expect('refreshToken' in body).toBe(false);
+    expect(res.headers.getSetCookie()).toEqual([]);
   });
 });

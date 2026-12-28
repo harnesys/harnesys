@@ -4,18 +4,12 @@ import {
   Configuration,
   Controller,
   Ctx,
-  ForbiddenException,
   Get,
   HttpCode,
   Patch,
   Post,
   Public,
-  parseCorsRequestOrigin,
-  TAURI_ORIGINS,
-  UnauthorizedException,
 } from '@harnesys/brix';
-import { getConnInfo } from 'hono/bun';
-import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import type { AppConfig } from '../../../config.schema.ts';
 import { ChangePasswordUseCase } from '../../application/identity/change-password.use-case.ts';
 import {
@@ -51,9 +45,7 @@ import {
 } from '../../domain/identity/identity.error.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
-import { extractBearerToken } from '../guards/worker-desk-proxy.ts';
 import {
-  AUTH_REFRESH_TOKEN_MAX_LENGTH,
   type SessionChangePasswordBody,
   SessionChangePasswordBodySchema,
   type SessionLoginBody,
@@ -67,121 +59,44 @@ import {
   type SessionUpdateProfileBody,
   SessionUpdateProfileBodySchema,
 } from './session.schema.ts';
+import { parseTrustedProxies, type TrustedProxyMatcher } from './trusted-proxy.ts';
 import {
-  DEFAULT_TRUSTED_PROXIES,
-  parseTrustedProxies,
-  resolveClientIp,
-  type TrustedProxyMatcher,
-} from './trusted-proxy.ts';
+  assertOwnerInitGuards,
+  assertWebSessionCsrf,
+  bearerOfContext,
+  type ClientSource,
+  clearRefreshCookie,
+  clearWebSessionCookies,
+  clientSourceOf,
+  cookieRefreshToken,
+  hasForwardedHeader,
+  isAllowedOwnerInitOrigin,
+  isSecureRequest,
+  presentedRefreshToken,
+  type SessionAccessTokens,
+  setRefreshCookie,
+  setWebSessionCookies,
+  toAccessTokens,
+  toWebAccessTokens,
+  type WebInitOwnerResult,
+  type WebSessionAccessTokens,
+} from './web-session-auth.ts';
 
-const REFRESH_COOKIE = 'harnesys.refresh';
-const REFRESH_COOKIE_PATH = '/api/session';
-const REFRESH_TOKEN_HEADER = 'x-refresh-token';
-const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-const LOOPBACK_ORIGIN_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-export type SessionAccessTokens = Pick<
-  SessionTokens,
-  'accessToken' | 'accessExpiresAt' | 'refreshToken' | 'refreshExpiresAt'
->;
-
-function toAccessTokens(tokens: SessionTokens): SessionAccessTokens {
-  const { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt } = tokens;
-  return { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt };
-}
-
-export function isSecureRequest(
-  protocol: string,
-  forwardedProto: string | null | undefined,
-): boolean {
-  const forwarded = forwardedProto?.split(',')[0]?.trim().toLowerCase();
-  return forwarded === 'https' || protocol === 'https:';
-}
-
-export function hasForwardedHeader(headers: Headers): boolean {
-  return headers.has('x-forwarded-for') || headers.has('forwarded');
-}
-
-export function isAllowedOwnerInitOrigin(origin: string | null): boolean {
-  if (origin === null) {
-    return true;
-  }
-  const normalized = parseCorsRequestOrigin(origin);
-  if (normalized === null) {
-    return false;
-  }
-  if (TAURI_ORIGINS.has(normalized)) {
-    return true;
-  }
-  try {
-    const parsed = new URL(normalized);
-    return (
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      LOOPBACK_ORIGIN_HOSTS.has(parsed.hostname.toLowerCase())
-    );
-  } catch {
-    return false;
-  }
-}
-
-function isLoopbackPeer(ctx: BrixContext): boolean {
-  try {
-    const address = getConnInfo(ctx).remote.address;
-    return typeof address === 'string' && LOOPBACK_ADDRESSES.has(address);
-  } catch {
-    return false;
-  }
-}
-
-export interface ClientSource {
-  ip?: string;
-}
-
-export function clientSourceOf(
-  ctx: BrixContext,
-  trustedProxies: TrustedProxyMatcher | string = DEFAULT_TRUSTED_PROXIES,
-): ClientSource {
-  const ip = resolveClientIp(ctx, trustedProxies);
-  return ip === undefined ? {} : { ip };
-}
-
-function setRefreshCookie(ctx: BrixContext, value: string, expiresAt: string): void {
-  setCookie(ctx, REFRESH_COOKIE, value, {
-    path: REFRESH_COOKIE_PATH,
-    httpOnly: true,
-    sameSite: 'Strict',
-    secure: isSecureRequest(new URL(ctx.req.raw.url).protocol, ctx.req.header('x-forwarded-proto')),
-    maxAge: Math.max(0, Math.round((Date.parse(expiresAt) - Date.now()) / 1000)),
-  });
-}
-
-function presentedRefreshToken(ctx: BrixContext): string | undefined {
-  const header = ctx.req.header(REFRESH_TOKEN_HEADER);
-  if (typeof header === 'string' && header !== '') {
-    return header.length <= AUTH_REFRESH_TOKEN_MAX_LENGTH ? header : undefined;
-  }
-  const cookie = getCookie(ctx, REFRESH_COOKIE);
-  if (typeof cookie === 'string' && cookie !== '') {
-    return cookie.length <= AUTH_REFRESH_TOKEN_MAX_LENGTH ? cookie : undefined;
-  }
-  return undefined;
-}
-
-function clearRefreshCookie(ctx: BrixContext): void {
-  deleteCookie(ctx, REFRESH_COOKIE, { path: REFRESH_COOKIE_PATH });
-}
-
-function bearerOfContext(ctx: BrixContext): string {
-  const token = extractBearerToken(ctx.req.raw.headers.get('Authorization'));
-  if (token === null) {
-    throw new UnauthorizedException('A bearer access token is required');
-  }
-  return token;
-}
+export {
+  type ClientSource,
+  clientSourceOf,
+  hasForwardedHeader,
+  isAllowedOwnerInitOrigin,
+  isSecureRequest,
+  type SessionAccessTokens,
+  type WebInitOwnerResult,
+  type WebSessionAccessTokens,
+};
 
 @Controller('session')
 export class SessionController {
   private readonly trustedProxies: TrustedProxyMatcher;
+  private readonly csrfAllowedOrigins: ReadonlySet<string>;
 
   constructor(
     private readonly sessionLogin: LoginUseCase,
@@ -199,6 +114,7 @@ export class SessionController {
     @Configuration() config: AppConfig,
   ) {
     this.trustedProxies = parseTrustedProxies(config.harnesys.trustedProxies);
+    this.csrfAllowedOrigins = new Set(config.server.cors?.allowedOrigins ?? []);
   }
 
   @Public()
@@ -331,20 +247,92 @@ export class SessionController {
   }
 
   @Public()
+  @Post('web/login')
+  @HttpCode(200)
+  async webLogin(
+    @Body(SessionLoginBodySchema) body: SessionLoginBody,
+    @Ctx() ctx: BrixContext,
+  ): Promise<WebSessionAccessTokens> {
+    const source = clientSourceOf(ctx, this.trustedProxies);
+    const tokens = await this.sessionLogin.execute({
+      login: body.login,
+      password: body.password,
+      ip: source.ip,
+    });
+    setWebSessionCookies(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
+    return toWebAccessTokens(tokens);
+  }
+
+  @Public()
+  @Post('web/refresh')
+  @HttpCode(200)
+  async webRefresh(@Ctx() ctx: BrixContext): Promise<WebSessionAccessTokens> {
+    assertWebSessionCsrf(ctx, {
+      allowedOrigins: this.csrfAllowedOrigins,
+      trustedProxies: this.trustedProxies,
+    });
+    const token = cookieRefreshToken(ctx);
+    if (token === undefined) {
+      clearWebSessionCookies(ctx);
+      throw new SessionExpiredException();
+    }
+    let tokens: SessionTokens;
+    try {
+      tokens = await this.sessionRefresh.execute({ refreshToken: token });
+    } catch (err) {
+      if (err instanceof SessionReuseException || err instanceof SessionExpiredException) {
+        clearWebSessionCookies(ctx);
+      }
+      throw err;
+    }
+    setWebSessionCookies(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
+    return toWebAccessTokens(tokens);
+  }
+
+  @Public()
+  @Post('web/logout')
+  @HttpCode(204)
+  async webLogout(@Ctx() ctx: BrixContext): Promise<void> {
+    assertWebSessionCsrf(ctx, {
+      allowedOrigins: this.csrfAllowedOrigins,
+      trustedProxies: this.trustedProxies,
+    });
+    const token = cookieRefreshToken(ctx);
+    if (token !== undefined) {
+      await this.sessionLogout.execute({ refreshToken: token });
+    }
+    clearWebSessionCookies(ctx);
+  }
+
+  @Public()
   @Post('owner/init')
   async initOwner(
     @Body(SessionOwnerInitBodySchema) body: SessionOwnerInitBody,
     @Ctx() ctx: BrixContext,
   ): Promise<InitOwnerResult> {
-    if (!isLoopbackPeer(ctx)) {
-      throw new ForbiddenException('Owner init is loopback-only');
-    }
-    if (hasForwardedHeader(ctx.req.raw.headers)) {
-      throw new ForbiddenException('Forwarded headers are not allowed for owner init');
-    }
-    if (!isAllowedOwnerInitOrigin(ctx.req.raw.headers.get('origin'))) {
-      throw new ForbiddenException('Owner init is restricted to loopback origins');
-    }
+    assertOwnerInitGuards(ctx);
     return await this.sessionOwnerInit.execute(body);
+  }
+
+  @Public()
+  @Post('web/owner/init')
+  @HttpCode(201)
+  async webInitOwner(
+    @Body(SessionOwnerInitBodySchema) body: SessionOwnerInitBody,
+    @Ctx() ctx: BrixContext,
+  ): Promise<WebInitOwnerResult> {
+    assertOwnerInitGuards(ctx);
+    const owner = await this.sessionOwnerInit.execute(body);
+    const source = clientSourceOf(ctx, this.trustedProxies);
+    const tokens = await this.sessionLogin.execute({
+      login: body.login,
+      password: body.password,
+      ip: source.ip,
+    });
+    setWebSessionCookies(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
+    return {
+      userId: owner.userId,
+      ...toWebAccessTokens(tokens),
+    };
   }
 }

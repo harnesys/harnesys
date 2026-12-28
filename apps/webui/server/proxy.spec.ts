@@ -171,4 +171,75 @@ describe('webui proxy request ID propagation and 502 logging', () => {
       err: { message: 'upstream preview unreachable' },
     });
   });
+
+  test('forwards Cookie header upstream and preserves multiple Set-Cookie headers', async () => {
+    const logger = new MemoryProxyLogger();
+    let receivedCookie: string | null = null;
+    const mockFetch: ProxyFetch = async (req) => {
+      receivedCookie = req.headers.get('cookie');
+      const headers = new Headers({ 'content-type': 'application/json' });
+      headers.append(
+        'set-cookie',
+        'harnesys.refresh=ref-1; Max-Age=3600; Path=/api/session; HttpOnly; SameSite=Strict',
+      );
+      headers.append('set-cookie', 'harnesys.csrf=csrf-1; Max-Age=3600; Path=/; SameSite=Strict');
+      return new Response(JSON.stringify({ accessToken: 'acc-1' }), { status: 200, headers });
+    };
+
+    const app = createApp(testConfig(), { proxy: { logger, fetch: mockFetch } });
+    const res = await app.fetch(
+      new Request('http://localhost:8080/api/session/web/refresh', {
+        method: 'POST',
+        headers: {
+          cookie: 'harnesys.refresh=ref-0; harnesys.csrf=csrf-0',
+          'x-csrf-token': 'csrf-0',
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(receivedCookie === 'harnesys.refresh=ref-0; harnesys.csrf=csrf-0').toBe(true);
+    const setCookies = res.headers.getSetCookie();
+    expect(setCookies).toHaveLength(2);
+    expect(setCookies.some((c) => c.startsWith('harnesys.refresh=ref-1;'))).toBe(true);
+    expect(setCookies.some((c) => c.startsWith('harnesys.csrf=csrf-1;'))).toBe(true);
+  });
+
+  test('preserves multiple Set-Cookie headers across a live HTTP upstream hop', async () => {
+    const upstream = Bun.serve({
+      port: 0,
+      fetch(req) {
+        const headers = new Headers({ 'content-type': 'application/json' });
+        headers.append(
+          'set-cookie',
+          'harnesys.refresh=live-ref; Max-Age=3600; Path=/api/session; HttpOnly; SameSite=Strict',
+        );
+        headers.append(
+          'set-cookie',
+          'harnesys.csrf=live-csrf; Max-Age=3600; Path=/; SameSite=Strict',
+        );
+        return new Response(JSON.stringify({ cookie: req.headers.get('cookie') }), {
+          status: 200,
+          headers,
+        });
+      },
+    });
+    const app = createApp(testConfig(`http://127.0.0.1:${upstream.port}`));
+    const web = Bun.serve({ port: 0, fetch: app.fetch });
+    try {
+      const res = await fetch(`http://127.0.0.1:${web.port}/api/session/web/login`, {
+        method: 'POST',
+        headers: { cookie: 'harnesys.csrf=prev' },
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ cookie: 'harnesys.csrf=prev' });
+      const setCookies = res.headers.getSetCookie();
+      expect(setCookies).toHaveLength(2);
+      expect(setCookies.some((c) => c.startsWith('harnesys.refresh=live-ref;'))).toBe(true);
+      expect(setCookies.some((c) => c.startsWith('harnesys.csrf=live-csrf;'))).toBe(true);
+    } finally {
+      await web.stop(true);
+      await upstream.stop(true);
+    }
+  });
 });
