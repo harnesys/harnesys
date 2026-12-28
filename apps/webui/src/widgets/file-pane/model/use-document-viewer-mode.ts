@@ -23,10 +23,11 @@ function previewKindOf(path: string | null): DocumentPreviewKind | null {
   return null;
 }
 
-export function useDocumentViewerMode(path: string | null) {
+export function useDocumentViewerMode(path: string | null, empty = false) {
   const [modes, setModes] = useState<Record<string, DocumentViewerMode>>({});
   const previewKind = previewKindOf(path);
-  const mode: DocumentViewerMode = previewKind && path ? (modes[path] ?? 'view') : 'edit';
+  const fallback = previewKind === 'html' || empty ? 'edit' : 'view';
+  const mode: DocumentViewerMode = previewKind && path ? (modes[path] ?? fallback) : 'edit';
   const selectMode = (targetPath: string, next: DocumentViewerMode) => {
     setModes((prev) => ({ ...prev, [targetPath]: next }));
   };

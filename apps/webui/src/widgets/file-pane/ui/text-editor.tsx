@@ -204,7 +204,10 @@ export function TextEditor({
     ? (langOverrides[editorLanguageKey(scopeSource, path)] ?? null)
     : null;
   const language = languageOverride ?? detectedLanguage;
-  const { previewKind, mode, selectMode } = useDocumentViewerMode(activePath ? path : null);
+  const { previewKind, mode, selectMode } = useDocumentViewerMode(
+    activePath ? path : null,
+    value === '',
+  );
   const {
     status: lspStatus,
     pulse: lspPulse,
