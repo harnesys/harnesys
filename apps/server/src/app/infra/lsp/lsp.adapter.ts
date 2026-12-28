@@ -177,6 +177,7 @@ export class LspAdapter extends LspPort {
 
   override invalidateServer(orgId: string, serverId: string): void {
     this.pool.invalidateServer(orgId, serverId);
+    this.hub.clearServer(orgId, serverId);
   }
 
   async onModuleDestroy(): Promise<void> {

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { languageBadge, moduleLabelForPath } from '../model/hover-info';
 import {
+  collectHoverDiagnostics,
   type HoverPeekAnchor,
   type HoverPeekDiagnostic,
   type HoverPeekDiagnosticSeverity,
@@ -44,6 +45,13 @@ export function HoverPeek({
     }
     let active = true;
     const cancellation = createQueryCancellation();
+    const diagnostics = collectHoverDiagnostics(request.monaco, request.model, request.position);
+    if (diagnostics.length > 0) {
+      setState({
+        request,
+        result: { kind: 'symbol', markdown: '', word: request.word, diagnostics },
+      });
+    }
     void queryHoverPeek({
       monaco: request.monaco,
       model: request.model,
@@ -52,14 +60,23 @@ export function HoverPeek({
       token: cancellation.token,
     })
       .then((result) => {
-        if (active) {
-          setState({ request, result });
+        if (!active) {
+          return;
         }
+        setState((prev) => {
+          if (result) {
+            return { request, result };
+          }
+          return prev.request === request && prev.result ? prev : { request, result: null };
+        });
       })
       .catch(() => {
-        if (active) {
-          setState({ request, result: null });
+        if (!active) {
+          return;
         }
+        setState((prev) =>
+          prev.request === request && prev.result ? prev : { request, result: null },
+        );
       });
     return () => {
       active = false;

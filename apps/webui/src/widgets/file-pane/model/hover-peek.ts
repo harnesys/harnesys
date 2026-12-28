@@ -62,7 +62,7 @@ export interface QueryHoverPeekArgs {
 }
 
 export async function queryHoverPeek(args: QueryHoverPeekArgs): Promise<HoverPeekResult | null> {
-  const diagnostics = collectDiagnostics(args.monaco, args.model, args.position);
+  const diagnostics = collectHoverDiagnostics(args.monaco, args.model, args.position);
   const [{ StandaloneServices }, { ILanguageFeaturesService }] = await Promise.all([
     import('monaco-editor/editor/standalone/browser/standaloneServices.js'),
     import('monaco-editor/editor/common/services/languageFeatures.js'),
@@ -140,7 +140,7 @@ const DIAGNOSTIC_ORDER: Record<HoverPeekDiagnosticSeverity, number> = {
   hint: 3,
 };
 
-function collectDiagnostics(
+export function collectHoverDiagnostics(
   monaco: Monaco,
   model: monacoNs.editor.ITextModel,
   position: monacoNs.IPosition,

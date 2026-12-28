@@ -217,8 +217,9 @@ export class LspSessionPool {
       }
     }
     trimSlots(state, maxSessions - 1);
+    let created: SessionSlot | undefined;
     const onMessage = (message: Record<string, unknown>): void => {
-      if (token.cancelled || this.orgs.get(orgId) !== state) {
+      if (token.cancelled || created?.retired || this.orgs.get(orgId) !== state) {
         return;
       }
       this.options.onMessage(orgId, cwd, server.serverId, message);
@@ -249,6 +250,7 @@ export class LspSessionPool {
       retired: false,
       exitHandled: false,
     };
+    created = slot;
     this.pin(slot);
     state.slots.set(key, slot);
     trimSlots(state, maxSessions, key);

@@ -69,6 +69,7 @@ export function LspStatusMenu({
   const serversLoaded = list !== undefined;
   const catalog = list?.catalog ?? [];
   const fileServers = list ? findServersForPath(list.servers, path) : [];
+  const activeFileServers = fileServers.filter((server) => !server.disabled);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -185,8 +186,8 @@ export function LspStatusMenu({
                 <span className={cn('size-1.5 shrink-0 rounded-full', LSP_DOT[session.status])} />
                 <span className="min-w-0 flex-1 truncate">{session.path}</span>
                 <span className="shrink-0 text-muted-foreground">
-                  {session.path === path && fileServers.length > 0
-                    ? `${session.languageId} · ${fileServers.length} ${fileServers.length === 1 ? 'server' : 'servers'}`
+                  {session.path === path && activeFileServers.length > 0
+                    ? `${session.languageId} · ${activeFileServers.length} ${activeFileServers.length === 1 ? 'server' : 'servers'}`
                     : session.languageId}
                 </span>
               </div>

@@ -41,18 +41,37 @@ export class LspDiagnosticsHub {
       return;
     }
     this.latestFrames.set(key, frame);
+    this.emit(frame);
+  }
+
+  clearOrg(orgId: string): void {
+    this.clearMatching((frame) => frame.orgId === orgId);
+  }
+
+  clearServer(orgId: string, serverId: string): void {
+    const ids = new Set([serverId, `file:${serverId}`]);
+    this.clearMatching((frame) => frame.orgId === orgId && ids.has(frame.serverId));
+  }
+
+  private clearMatching(matches: (frame: OrgDiagnosticsFrame) => boolean): void {
+    const cleared: OrgDiagnosticsFrame[] = [];
+    for (const [key, frame] of [...this.latestFrames]) {
+      if (!matches(frame)) {
+        continue;
+      }
+      this.latestFrames.delete(key);
+      cleared.push({ ...frame, diagnostics: [] });
+    }
+    for (const frame of cleared) {
+      this.emit(frame);
+    }
+  }
+
+  private emit(frame: OrgDiagnosticsFrame): void {
     for (const listener of [...this.listeners]) {
       try {
         listener(frame);
       } catch {}
-    }
-  }
-
-  clearOrg(orgId: string): void {
-    for (const [key, frame] of [...this.latestFrames]) {
-      if (frame.orgId === orgId) {
-        this.latestFrames.delete(key);
-      }
     }
   }
 }
