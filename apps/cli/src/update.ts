@@ -11,6 +11,11 @@ import {
   swapDirectory,
 } from './assets-payload.ts';
 import { checksumHexFor, checksumMatches } from './update-checksum.ts';
+import {
+  assertHttpsDownloadUrl,
+  restartActiveSystemdUnits,
+  validateUpdateRepo,
+} from './update-validation.ts';
 
 export const CLI_VERSION: string = packageJson.version;
 export const DEFAULT_REPO = 'harnesys/harnesys';
@@ -19,7 +24,8 @@ export const UPDATE_BINARIES = ['harnesys', 'harnesys-host', 'harnesys-web'] as 
 export { CLIENT_DIST_ARCHIVE_NAME };
 
 const GH_API = 'https://api.github.com';
-const UNITS = ['harnesys-host.service', 'harnesys-web.service'] as const;
+
+export { assertHttpsDownloadUrl, validateUpdateRepo } from './update-validation.ts';
 
 interface ReleaseAsset {
   name: string;
@@ -75,9 +81,10 @@ export function resolveBinDir(): string | null {
 }
 
 async function fetchRelease(repo: string): Promise<Release> {
+  const safeRepo = validateUpdateRepo(repo);
   let response: Response;
   try {
-    response = await fetch(`${GH_API}/repos/${repo}/releases/latest`, {
+    response = await fetch(`${GH_API}/repos/${safeRepo}/releases/latest`, {
       headers: { accept: 'application/vnd.github+json', 'user-agent': 'harnesys-cli' },
       signal: AbortSignal.timeout(15000),
     });
@@ -85,14 +92,14 @@ async function fetchRelease(repo: string): Promise<Release> {
     return fail(`cannot reach ${GH_API}: ${String(error).slice(0, 120)}`);
   }
   if (response.status === 404) {
-    return fail(`no releases published in ${repo} yet`);
+    return fail(`no releases published in ${safeRepo} yet`);
   }
   if (!response.ok) {
-    return fail(`GitHub API error ${response.status} for ${repo}`);
+    return fail(`GitHub API error ${response.status} for ${safeRepo}`);
   }
   const body = (await response.json()) as Partial<Release>;
   if (!Array.isArray(body.assets) || typeof body.tag_name !== 'string') {
-    return fail(`release in ${repo} has no assets`);
+    return fail(`release in ${safeRepo} has no assets`);
   }
   return { tag_name: body.tag_name, assets: body.assets };
 }
@@ -163,7 +170,8 @@ async function readBodyWithProgress(
 }
 
 async function download(assetName: string, url: string): Promise<Uint8Array> {
-  const response = await fetch(url, {
+  const safeUrl = assertHttpsDownloadUrl(url, assetName);
+  const response = await fetch(safeUrl, {
     headers: { 'user-agent': 'harnesys-cli' },
     signal: AbortSignal.timeout(120000),
   });
@@ -177,9 +185,10 @@ async function download(assetName: string, url: string): Promise<Uint8Array> {
 
 async function fetchChecksumSums(release: Release): Promise<string> {
   const asset = findAsset(release.assets, CHECKSUMS_NAME);
+  const safeUrl = assertHttpsDownloadUrl(asset.browser_download_url, CHECKSUMS_NAME);
   let response: Response;
   try {
-    response = await fetch(asset.browser_download_url, {
+    response = await fetch(safeUrl, {
       headers: { 'user-agent': 'harnesys-cli' },
       signal: AbortSignal.timeout(15000),
     });
@@ -212,37 +221,17 @@ async function downloadVerified(
   return bytes.length;
 }
 
-function isUnitActive(unit: string): boolean {
-  if (process.platform !== 'linux' || !Bun.which('systemctl')) {
-    return false;
+function resolveUpdateRepo(repoFlag: string | undefined): string {
+  const rawRepo = repoFlag?.trim() || process.env.HARNESYS_REPO?.trim() || DEFAULT_REPO;
+  try {
+    return validateUpdateRepo(rawRepo);
+  } catch (error) {
+    return fail(error instanceof Error ? error.message : String(error));
   }
-  const probe = Bun.spawnSync(['systemctl', '--user', 'is-active', unit], {
-    stdin: 'ignore',
-    stdout: 'pipe',
-    stderr: 'ignore',
-  });
-  return probe.exitCode === 0 && probe.stdout.toString().trim() === 'active';
-}
-
-function restartUnits(): string[] {
-  const restarted: string[] = [];
-  for (const unit of UNITS) {
-    if (!isUnitActive(unit)) {
-      continue;
-    }
-    const run = Bun.spawnSync(['systemctl', '--user', 'restart', unit], {
-      stdio: ['ignore', 'inherit', 'inherit'],
-    });
-    if (run.exitCode !== 0) {
-      fail(`systemctl --user restart ${unit} failed — restart it manually`);
-    }
-    restarted.push(unit);
-  }
-  return restarted;
 }
 
 export async function commandUpdate(repoFlag: string | undefined): Promise<void> {
-  const repo = repoFlag?.trim() || process.env.HARNESYS_REPO?.trim() || DEFAULT_REPO;
+  const repo = resolveUpdateRepo(repoFlag);
   const binDir = resolveBinDir();
   if (!binDir) {
     return fail(
@@ -329,7 +318,7 @@ export async function commandUpdate(repoFlag: string | undefined): Promise<void>
   rmSync(webStagingDir, { force: true, recursive: true });
   rmSync(webStagingArchive, { force: true });
   process.stdout.write(`updated ${distAsset.name} → ${join(webTargetDir, 'dist')}\n`);
-  const restarted = restartUnits();
+  const restarted = restartActiveSystemdUnits(fail);
   if (restarted.length > 0) {
     process.stdout.write(`restarted (systemd): ${restarted.join(', ')}\n`);
     return;

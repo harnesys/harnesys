@@ -1,6 +1,10 @@
-import { useEffect, useRef } from 'react';
-import { fetchAddonRoute } from '@/shared/api/addons';
+import { useQuery } from '@tanstack/react-query';
+import { Loader2Icon } from 'lucide-react';
+import { type RefObject, useEffect, useRef } from 'react';
+import { fetchAddonRoute, orgAddonRouteUrl } from '@/shared/api/addons';
 import { apiUrl } from '@/shared/api/client';
+import { authenticatedFetch } from '@/shared/api/session';
+import { Button } from '@/shared/ui/button';
 
 interface HostRequestBody {
   type?: unknown;
@@ -33,6 +37,29 @@ export function isHostRequestAllowed(data: unknown, source: Window | null): bool
   );
 }
 
+export async function loadAddonFrameDocument(
+  orgId: string,
+  addonId: string,
+  route: string,
+): Promise<string> {
+  const url = apiUrl(orgAddonRouteUrl(orgId, addonId, route));
+  const response = await authenticatedFetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to load add-on view (${String(response.status)})`);
+  }
+  const text = await response.text();
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!contentType.includes('json')) {
+    return text;
+  }
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === 'string' ? parsed : text;
+  } catch {
+    return text;
+  }
+}
+
 export function AddonFrameBridge({
   orgId,
   addonId,
@@ -45,6 +72,14 @@ export function AddonFrameBridge({
   height?: number;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
+
+  const docQuery = useQuery({
+    queryKey: ['addon-frame-document', orgId, addonId, route],
+    queryFn: () => loadAddonFrameDocument(orgId, addonId, route),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
 
   useEffect(() => {
     const listener = (event: MessageEvent) => {
@@ -89,14 +124,82 @@ export function AddonFrameBridge({
     };
   }, [addonId, orgId]);
 
-  const src = apiUrl(
-    `/api/orgs/${encodeURIComponent(orgId)}/addons/${encodeURIComponent(addonId)}/r${route.startsWith('/') ? route : `/${route}`}`,
+  const errorMessage = formatFrameError(docQuery.isError, docQuery.error);
+
+  return (
+    <AddonFrameSurface
+      frameRef={frameRef}
+      addonId={addonId}
+      height={height}
+      html={docQuery.data ?? null}
+      error={errorMessage}
+      onRetry={() => void docQuery.refetch()}
+    />
   );
+}
+
+function formatFrameError(isError: boolean, error: unknown): string | null {
+  if (!isError) {
+    return null;
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return 'Failed to load add-on view';
+}
+
+export function AddonFrameSurface({
+  frameRef,
+  addonId,
+  height = 320,
+  html,
+  error,
+  onRetry,
+}: {
+  frameRef?: RefObject<HTMLIFrameElement | null>;
+  addonId: string;
+  height?: number;
+  html: string | null;
+  error: string | null;
+  onRetry: () => void;
+}) {
+  if (error !== null) {
+    return (
+      <div
+        className="flex w-full flex-col items-center justify-center gap-3 rounded-md border bg-background px-4 text-center text-muted-foreground text-sm"
+        style={{ height }}
+        data-testid={`addon-frame-error-${addonId}`}
+      >
+        <p>{error}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onRetry}
+          data-testid={`addon-frame-retry-${addonId}`}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  if (html === null) {
+    return (
+      <div
+        className="flex w-full items-center justify-center rounded-md border bg-background text-muted-foreground"
+        style={{ height }}
+        data-testid={`addon-frame-loading-${addonId}`}
+      >
+        <Loader2Icon className="size-4 animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <iframe
       ref={frameRef}
-      src={src}
+      srcDoc={html}
       sandbox="allow-scripts"
       title={`${addonId} embedded view`}
       className="w-full rounded-md border bg-background"
@@ -107,21 +210,5 @@ export function AddonFrameBridge({
 }
 
 function respond(frame: HTMLIFrameElement, response: HostResponse): void {
-  const targetOrigin = frameOrigin(frame);
-  if (targetOrigin === null) {
-    return;
-  }
-  frame.contentWindow?.postMessage(response, targetOrigin);
-}
-
-function frameOrigin(frame: HTMLIFrameElement): string | null {
-  const src = frame.getAttribute('src');
-  if (src === null || src === '') {
-    return null;
-  }
-  try {
-    return new URL(src, window.location.href).origin;
-  } catch {
-    return null;
-  }
+  frame.contentWindow?.postMessage(response, '*');
 }

@@ -3,7 +3,7 @@ import { EntityColorOrHexSchema } from './entity-colors.ts';
 import { OrgIdSchema } from './org-machine.ts';
 
 export const INVITE_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-export const INVITE_CODE_LENGTH = 8;
+export const INVITE_CODE_LENGTH = 12;
 export const INVITE_TTL_MIN_DEFAULT = 15;
 export const INVITE_TTL_MIN_MAX = 1440;
 export const PRESENCE_OFFLINE_AFTER_MS = 90_000;

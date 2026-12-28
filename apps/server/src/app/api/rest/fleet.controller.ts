@@ -3,7 +3,10 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   Body,
+  type BrixContext,
+  Configuration,
   Controller,
+  Ctx,
   Delete,
   Get,
   HttpCode,
@@ -57,6 +60,7 @@ import {
   WorkerOrgOperationBodySchema,
   type WorkerOrgOperationResponse,
 } from '@harnesys/contracts';
+import type { AppConfig } from '../../../config.schema.ts';
 import { CreateExecutionProfileUseCase } from '../../application/execution-profile/create-execution-profile.use-case.ts';
 import { DeleteExecutionProfileUseCase } from '../../application/execution-profile/delete-execution-profile.use-case.ts';
 import { GetExecutionProfileUseCase } from '../../application/execution-profile/get-execution-profile.use-case.ts';
@@ -70,12 +74,19 @@ import { EnrollOnRelayUseCase } from '../../application/fleet/enroll-on-relay.us
 import { ExecuteWorkerOrgOperationUseCase } from '../../application/fleet/execute-worker-org-operation.use-case.ts';
 import { FetchRunAttachmentUseCase } from '../../application/fleet/fetch-run-attachment.use-case.ts';
 import { HeartbeatUseCase } from '../../application/fleet/heartbeat.use-case.ts';
+import {
+  ENROLL_RATE_LIMIT_PER_IP,
+  ENROLL_RATE_LIMIT_PER_ORG,
+  ENROLL_RATE_WINDOW_MS,
+  FixedWindowRateLimiter,
+} from '../../application/fleet/invite-rate-limit.ts';
 import { IssueInviteUseCase } from '../../application/fleet/issue-invite.use-case.ts';
 import { ListFleetNodesUseCase } from '../../application/fleet/list-fleet-nodes.use-case.ts';
 import { ListInvitesUseCase } from '../../application/fleet/list-invites.use-case.ts';
 import { ResolveFleetSecretsUseCase } from '../../application/fleet/resolve-fleet-secrets.use-case.ts';
 import { RevokeInviteUseCase } from '../../application/fleet/revoke-invite.use-case.ts';
 import { PromoteRelayUseCase } from '../../application/host/promote-relay.use-case.ts';
+import { EnrollRateLimitedException } from '../../domain/fleet/fleet.error.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import {
   FleetInviteGuard,
@@ -84,9 +95,20 @@ import {
   HostPromoteGuard,
 } from '../guards/org-capability.guard.ts';
 import { BearerToken, OrgIdHeader } from '../org-id.ts';
+import { parseTrustedProxies, resolveClientIp, type TrustedProxyMatcher } from './trusted-proxy.ts';
 
 @Controller('fleet')
 export class FleetController {
+  private readonly trustedProxies: TrustedProxyMatcher;
+  private readonly enrollIpLimiter = new FixedWindowRateLimiter(
+    ENROLL_RATE_LIMIT_PER_IP,
+    ENROLL_RATE_WINDOW_MS,
+  );
+  private readonly enrollOrgLimiter = new FixedWindowRateLimiter(
+    ENROLL_RATE_LIMIT_PER_ORG,
+    ENROLL_RATE_WINDOW_MS,
+  );
+
   constructor(
     private readonly issueInvite: IssueInviteUseCase,
     private readonly listInvites: ListInvitesUseCase,
@@ -107,7 +129,10 @@ export class FleetController {
     private readonly deleteProfileUseCase: DeleteExecutionProfileUseCase,
     private readonly orgOperation: ExecuteWorkerOrgOperationUseCase,
     private readonly fetchAttachment: FetchRunAttachmentUseCase,
-  ) {}
+    @Configuration() config: AppConfig,
+  ) {
+    this.trustedProxies = parseTrustedProxies(config.harnesys.trustedProxies);
+  }
 
   @UseGuards(OrgAccessGuard, FleetReadGuard)
   @Get('nodes')
@@ -216,7 +241,17 @@ export class FleetController {
   enroll(
     @OrgIdHeader() orgId: string,
     @Body(EnrollBodySchema) body: EnrollBody,
+    @Ctx() ctx: BrixContext,
   ): Promise<EnrollResponse> {
+    const ip = resolveClientIp(ctx, this.trustedProxies) ?? 'unknown';
+    const ipCheck = this.enrollIpLimiter.take(ip);
+    if (!ipCheck.allowed) {
+      throw new EnrollRateLimitedException(ipCheck.retryAfterSec);
+    }
+    const orgCheck = this.enrollOrgLimiter.take(orgId);
+    if (!orgCheck.allowed) {
+      throw new EnrollRateLimitedException(orgCheck.retryAfterSec);
+    }
     return this.enrollOnRelay.execute({ orgId, ...body });
   }
 

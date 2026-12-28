@@ -35,6 +35,7 @@ x-host-environment: &host-environment
   PREVIEW_SUBDOMAIN_PREFIX: "${PREVIEW_SUBDOMAIN_PREFIX-preview}"
   HARNESYS_HOME: /data
   HARNESYS_MASTER_KEY: ${HARNESYS_MASTER_KEY:-}
+  HARNESYS_METRICS_TOKEN: ${HARNESYS_METRICS_TOKEN:-}
   STORAGE: ${STORAGE:-}
   DATABASE_URL: "postgres://harnesys:${POSTGRES_PASSWORD:?generate POSTGRES_PASSWORD with openssl rand -hex 24}@postgres:5432/harnesys"
   OWNER_PASSWORD: ${OWNER_PASSWORD:-}
@@ -124,7 +125,7 @@ services:
     image: searxng/searxng:latest
     environment:
       SEARXNG_BASE_URL: http://localhost:${SEARXNG_PORT:-8888}/
-      SEARXNG_SECRET: ${SEARXNG_SECRET:-harnesys-local}
+      SEARXNG_SECRET: "${SEARXNG_SECRET:?generate SEARXNG_SECRET with openssl rand -hex 24}"
     volumes:
       - ./searxng:/etc/searxng:ro
     ports:

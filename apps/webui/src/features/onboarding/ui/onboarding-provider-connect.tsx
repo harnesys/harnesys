@@ -33,6 +33,7 @@ export function OnboardingProviderConnect({
   onChange,
   onSubmit,
   onBack,
+  onContinue,
 }: {
   catalog: StudioCatalog | undefined;
   draft: ProviderConnectDraft;
@@ -41,6 +42,7 @@ export function OnboardingProviderConnect({
   onChange: (patch: Partial<ProviderConnectDraft>) => void;
   onSubmit: () => void;
   onBack: () => void;
+  onContinue?: () => void;
 }) {
   const selected = catalog?.drivers.find((item) => item.id === draft.driver);
   return (
@@ -133,6 +135,18 @@ export function OnboardingProviderConnect({
         >
           {busy ? 'Connecting…' : PROVIDER_CONNECT_SUBMIT}
         </Button>
+        {onContinue ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={busy}
+            onClick={onContinue}
+            data-testid="onboarding-provider-continue"
+          >
+            Continue
+          </Button>
+        ) : null}
       </form>
     </>
   );

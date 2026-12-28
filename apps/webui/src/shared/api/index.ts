@@ -4,17 +4,6 @@ export { catalogQuery, catalogQueryKey, getCatalog } from './catalog';
 export { ApiError, type ApiJsonOptions, apiJson } from './client';
 export * from './content-guard';
 export {
-  type DiscoveredHost,
-  type DiscoveryHostInfo,
-  discoveryScanQuery,
-  type PairResult,
-  type PairWithRelayInput,
-  pairWithRelay,
-  type ScanResult,
-  scanLan,
-  scanRemote,
-} from './discovery';
-export {
   watchApprovalEvents,
   watchDeskEvents,
   watchFeedsChanged,
@@ -54,6 +43,9 @@ export {
   listExecutionProfiles,
   listFleetInvites,
   listFleetNodes,
+  type PairBody,
+  type PairResult,
+  pairWithRelay,
   projectNodeCached,
   rememberProjectNode,
   rememberSelfNode,

@@ -67,6 +67,7 @@ function setup() {
   });
   const sessions = new TerminalSessionsAdapter(events, toolchain, layout);
   cleanups.push(() => {
+    sessions.onModuleDestroy();
     for (const session of sessions.listAll(undefined, { includeArchived: true })) {
       sessions.delete(session.id);
     }

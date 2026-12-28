@@ -1,54 +1,46 @@
-import type { FleetNode, RotateNodeTokenResponse } from '@harnesys/contracts';
-import {
-  type ExecutionProfile,
-  type ExecutionProfileDetail,
-  type ExecutionProfilesResponse,
-  LOCAL_EXECUTION_PROFILE_ID,
-  type UpdateExecutionProfileBody,
+import type {
+  ActiveInvite,
+  ConnectInfo,
+  ExecutionProfile,
+  ExecutionProfileDetail,
+  ExecutionProfilesResponse,
+  IssuedInvite,
+  IssueInviteBody,
+  PairBody,
+  PairResponse,
+  PromoteAcceptBody,
+  PromoteAcceptResponse,
+  PromoteStartBody,
+  PromoteStartResponse,
+  RotateNodeTokenResponse,
+  UpdateExecutionProfileBody,
 } from '@harnesys/contracts';
+import { type FleetNode, LOCAL_EXECUTION_PROFILE_ID } from '@harnesys/contracts';
 import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { apiUrl } from './client';
 import { authenticatedFetch } from './session';
 
-export type { ExecutionProfile, ExecutionProfileDetail, ExecutionProfilesResponse, FleetNode };
+export type {
+  ActiveInvite,
+  ConnectInfo,
+  ExecutionProfile,
+  ExecutionProfileDetail,
+  ExecutionProfilesResponse,
+  FleetNode,
+  IssuedInvite,
+  IssueInviteBody,
+  PairBody,
+  PairResponse,
+  PromoteAcceptBody,
+  PromoteAcceptResponse,
+  PromoteStartBody,
+  PromoteStartResponse,
+};
 export { LOCAL_EXECUTION_PROFILE_ID };
 
-export interface ActiveInvite {
-  inviteId: string;
-  code: string;
-  nodeName: string;
-  expiresAt: string;
-  createdAt: string;
-}
-
-export interface IssuedInvite {
-  inviteId: string;
-  code: string;
-  expiresAt: string;
-  relayUrlHint: string | null;
-}
-
-export interface ConnectInfo {
-  port: number;
-  publicOrigin: string | null;
-  lanAddresses: string[];
-  relayUrlHint: string;
-}
-
-export interface PairResult {
-  ok: true;
-  nodeId: string;
-  orgId: string;
-  orgName: string;
-}
-
-export interface PromoteStartResult {
-  promoteToken: string;
-  orgId: string;
-  expiresAt: string;
-  newRelayUrl: string;
-}
+export type PairResult = PairResponse;
+export type PromoteStartResult = PromoteStartResponse;
 
 async function apiJson<T>(path: string, init?: RequestInit & { orgId?: string }): Promise<T> {
   const headers = new Headers(init?.headers);
@@ -148,10 +140,7 @@ export function listInvites(orgId: string): Promise<ActiveInvite[]> {
   return apiJson('/api/fleet/invites', { orgId });
 }
 
-export function issueInvite(
-  orgId: string,
-  input: { nodeName: string; ttlMin?: number },
-): Promise<IssuedInvite> {
+export function issueInvite(orgId: string, input: IssueInviteBody): Promise<IssuedInvite> {
   return apiJson('/api/fleet/invites', {
     method: 'POST',
     orgId,
@@ -170,22 +159,14 @@ export function fetchConnectInfo(): Promise<ConnectInfo> {
   return apiJson('/api/fleet/connect-info');
 }
 
-export function pairWithRelay(input: {
-  relayUrl: string;
-  inviteCode: string;
-  nodeName: string;
-  orgId: string;
-}): Promise<PairResult> {
+export function pairWithRelay(input: PairBody): Promise<PairResult> {
   return apiJson('/api/discovery/pair', {
     method: 'POST',
     body: JSON.stringify(input),
   });
 }
 
-export function startPromote(
-  orgId: string,
-  input: { targetNodeId: string; newRelayUrl: string },
-): Promise<PromoteStartResult> {
+export function startPromote(orgId: string, input: PromoteStartBody): Promise<PromoteStartResult> {
   return apiJson('/api/fleet/promote', {
     method: 'POST',
     orgId,
@@ -193,11 +174,7 @@ export function startPromote(
   });
 }
 
-export function acceptPromote(input: {
-  orgId: string;
-  sourceRelayUrl: string;
-  promoteToken: string;
-}): Promise<{ ok: true; orgId: string; role: 'relay' }> {
+export function acceptPromote(input: PromoteAcceptBody): Promise<PromoteAcceptResponse> {
   return apiJson('/api/discovery/promote/accept', {
     method: 'POST',
     body: JSON.stringify(input),
@@ -206,10 +183,7 @@ export function acceptPromote(input: {
 
 export type FleetInvite = ActiveInvite;
 export type IssuedFleetInvite = IssuedInvite;
-export interface IssueFleetInviteInput {
-  nodeName: string;
-  ttlMin?: number;
-}
+export type IssueFleetInviteInput = IssueInviteBody;
 export type FleetConnectInfo = ConnectInfo;
 
 export const fleetNodesQuery = queryOptions({
