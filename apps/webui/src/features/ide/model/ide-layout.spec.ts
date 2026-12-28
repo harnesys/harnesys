@@ -5,6 +5,7 @@ import {
   type IdeSplitNode,
   type IdeWorkspaceState,
   splitGroupState,
+  upsertTabState,
 } from './ide-layout';
 
 const tab: IdeTab = { id: 'thread:p1:t1', kind: 'thread', projectId: 'p1', threadId: 't1' };
@@ -59,5 +60,31 @@ describe('split group orientation', () => {
     expect(layout.orientation).toBe('column');
     expect(groupId(layout.first)).toBe('new-group');
     expect(groupId(layout.second)).toBe(anchorId);
+  });
+});
+
+describe('upsert tab replacement', () => {
+  const page: IdeTab = { id: 'page:p1:p', kind: 'page', projectId: 'p1' };
+  const nextTab: IdeTab = { id: 'preview:p1:preview', kind: 'preview', projectId: 'p1' };
+
+  test('replaces an active page tab in place', () => {
+    const ws = createWorkspaceWithTab(page);
+    const next = upsertTabState(ws, nextTab, page.id);
+    expect(next?.tabs.map((item) => item.id)).toEqual([nextTab.id]);
+    expect(next?.groups[0]?.tabIds).toEqual([nextTab.id]);
+    expect(next?.activeId).toBe(nextTab.id);
+    expect(next?.groups[0]?.activeId).toBe(nextTab.id);
+  });
+
+  test('closes the page tab and activates an already open target', () => {
+    const ws = createWorkspaceWithTab(tab);
+    const withPage = upsertTabState(ws, page);
+    if (!withPage) {
+      throw new Error('open page failed');
+    }
+    const next = upsertTabState(withPage, tab, page.id);
+    expect(next?.tabs.map((item) => item.id)).toEqual([tab.id]);
+    expect(next?.activeId).toBe(tab.id);
+    expect(next?.groups).toHaveLength(1);
   });
 });

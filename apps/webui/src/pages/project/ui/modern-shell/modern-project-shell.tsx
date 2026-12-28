@@ -91,7 +91,7 @@ export function ModernProjectShell({
             '--modern-tabbar-right-offset': desktopInspector
               ? `calc(${inspectorWidth}px + var(--modern-gutter))`
               : '0px',
-            '--modern-tabbar-actions-pad': desktopInspector ? '0px' : '102px',
+            '--modern-tabbar-actions-pad': desktopInspector ? '0px' : '62px',
             '--modern-org-color': orgColor,
             '--modern-glow-primary': palette.primary,
             '--modern-glow-secondary': palette.secondary,

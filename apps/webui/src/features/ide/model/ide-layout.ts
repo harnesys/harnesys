@@ -41,7 +41,41 @@ export function findGroup(ws: IdeWorkspaceState, groupId: string): IdeGroup | nu
 export function groupOfTab(ws: IdeWorkspaceState, tabId: string): IdeGroup | null {
   return ws.groups.find((g) => g.tabIds.includes(tabId)) ?? null;
 }
-export function upsertTabState(ws: IdeWorkspaceState, tab: IdeTab): IdeWorkspaceState | null {
+function replacePageTabState(
+  ws: IdeWorkspaceState,
+  pageTabId: string,
+  tab: IdeTab,
+): IdeWorkspaceState | null {
+  const pageTab = ws.tabs.find((t) => t.id === pageTabId && t.kind === 'page');
+  if (!pageTab) {
+    return null;
+  }
+  if (ws.tabs.some((t) => t.id === tab.id)) {
+    const closed = closeTabState(ws, pageTabId) ?? ws;
+    return withActiveTabState(closed, tab.id) ?? closed;
+  }
+  return {
+    ...ws,
+    tabs: ws.tabs.map((t) => (t.id === pageTabId ? tab : t)),
+    groups: ws.groups.map((group) => ({
+      ...group,
+      tabIds: group.tabIds.map((id) => (id === pageTabId ? tab.id : id)),
+      activeId: group.activeId === pageTabId ? tab.id : group.activeId,
+    })),
+    activeId: ws.activeId === pageTabId ? tab.id : ws.activeId,
+  };
+}
+export function upsertTabState(
+  ws: IdeWorkspaceState,
+  tab: IdeTab,
+  replaceTabId?: string,
+): IdeWorkspaceState | null {
+  if (replaceTabId && replaceTabId !== tab.id) {
+    const replaced = replacePageTabState(ws, replaceTabId, tab);
+    if (replaced) {
+      return replaced;
+    }
+  }
   const existing = ws.tabs.find((t) => t.id === tab.id);
   if (existing) {
     const agentChanged =

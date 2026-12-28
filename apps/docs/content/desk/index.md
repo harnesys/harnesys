@@ -73,6 +73,7 @@ For joining an existing relay, the **Join with invite** panel asks for the relay
 
 Every tab lives in the same shell, whether it belongs to the organization or to a project. A project route is scoped as `/o/:orgId/:projectId/...`; organization-level routes omit the project segment. Tabs can be dragged to reorder, dragged into another split group, and arranged with the group menu:
 
+- **New page** opens the desk home surface as a tab; opening a thread, board, or browser from that page replaces the page tab with the opened item.
 - **Split Left**, **Split Right**, **Split Up**, **Split Down** split the current group and move or duplicate the target tab into the new group.
 - **Close Tab**, **Close Group**, and **Close All** close the corresponding scope. Closing the last tab returns to the desk home.
 

@@ -278,6 +278,9 @@ export function useTabLabel(tab: IdeTab): string {
     const session = terminals.find((item) => item.id === tab.terminalSessionId);
     return session?.title ?? 'Terminal';
   }
+  if (tab.kind === 'page') {
+    return 'New page';
+  }
   if (tab.kind === 'preview') {
     return previewTabLabel(tab);
   }

@@ -9,6 +9,8 @@ import { fileTabFromTarget, fileTabId } from './ide-file-tab';
 import {
   closeGroupState,
   closeTabState,
+  createWorkspaceWithTab,
+  findGroup,
   groupOfTab,
   type IdeGroup,
   type IdeSplitSide,
@@ -35,6 +37,7 @@ import { normalizeIdeFilePath, tabIdFor } from './ide-tab-id';
 export type IdeTabKind =
   | 'thread'
   | 'file'
+  | 'page'
   | 'spawn'
   | 'diff'
   | 'terminal'
@@ -86,7 +89,13 @@ interface IdeState {
   workspace: IdeWorkspaceState;
 }
 type IdeStore = IdeState & {
-  openThread: (projectId: string, agentId: string | null, threadId: string) => void;
+  openPage: (projectId: string, groupId?: string, afterTabId?: string) => void;
+  openThread: (
+    projectId: string,
+    agentId: string | null,
+    threadId: string,
+    replaceTabId?: string,
+  ) => void;
   openSpawn: (
     projectId: string,
     agentId: string | null,
@@ -96,7 +105,7 @@ type IdeStore = IdeState & {
   ) => void;
   openFile: (target: FileRef) => void;
   openDiff: (projectId: string, path: string) => void;
-  openBoard: (projectId: string, boardId: string) => void;
+  openBoard: (projectId: string, boardId: string, replaceTabId?: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
   openFeed: (projectId: string, feedId: string) => void;
   openAutomation: (projectId: string, automationId: string) => void;
@@ -104,7 +113,7 @@ type IdeStore = IdeState & {
   openWorkflows: (projectId: string) => void;
   openWorkflow: (projectId: string, workflowId: string, options?: { runId?: string }) => void;
   openTerminal: (projectId: string, sessionId: string) => void;
-  openPreview: (projectId: string, options?: PreviewTabOptions) => void;
+  openPreview: (projectId: string, options?: PreviewTabOptions, replaceTabId?: string) => void;
   openGitHistory: (projectId: string) => void;
   setPreviewPort: (tabId: string, port: number | null) => void;
   setPreviewUrl: (tabId: string, url: string | null) => void;
@@ -135,7 +144,37 @@ function withWs(
 }
 export const useIdeStore = create<IdeStore>((set) => ({
   workspace: loadPersisted(),
-  openThread: (projectId, agentId, threadId) =>
+  openPage: (projectId, groupId, afterTabId) =>
+    set((state) => {
+      const ws = state.workspace;
+      const group =
+        (groupId ? findGroup(ws, groupId) : null) ??
+        findGroup(ws, ws.activeGroupId ?? '') ??
+        ws.groups[0];
+      const tab: IdeTab = {
+        id: tabIdFor('page', projectId, randomUUID()),
+        kind: 'page',
+        projectId,
+      };
+      if (!group) {
+        return { workspace: createWorkspaceWithTab(tab) };
+      }
+      const anchorIdx = afterTabId ? group.tabIds.indexOf(afterTabId) : -1;
+      const tabIds = [...group.tabIds];
+      tabIds.splice(anchorIdx === -1 ? tabIds.length : anchorIdx + 1, 0, tab.id);
+      return {
+        workspace: {
+          ...ws,
+          tabs: [...ws.tabs, tab],
+          activeId: tab.id,
+          activeGroupId: group.id,
+          groups: ws.groups.map((entry) =>
+            entry.id === group.id ? { ...entry, tabIds, activeId: tab.id } : entry,
+          ),
+        },
+      };
+    }),
+  openThread: (projectId, agentId, threadId, replaceTabId) =>
     set((state) => {
       const id = tabIdFor('thread', projectId, threadId);
       const tab: IdeTab = {
@@ -145,7 +184,7 @@ export const useIdeStore = create<IdeStore>((set) => ({
         ...(agentId ? { agentId } : {}),
         threadId,
       };
-      return withWs(state, upsertTabState(state.workspace, tab));
+      return withWs(state, upsertTabState(state.workspace, tab, replaceTabId));
     }),
   openSpawn: (projectId, agentId, threadId, spawnId, spawnAgentId) =>
     set((state) => {
@@ -175,11 +214,11 @@ export const useIdeStore = create<IdeStore>((set) => ({
       const tab: IdeTab = { id, kind: 'diff', projectId, path: normalized };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
-  openBoard: (projectId, boardId) =>
+  openBoard: (projectId, boardId, replaceTabId) =>
     set((state) => {
       const id = tabIdFor('board', projectId, boardId);
       const tab: IdeTab = { id, kind: 'board', projectId, boardId };
-      return withWs(state, upsertTabState(state.workspace, tab));
+      return withWs(state, upsertTabState(state.workspace, tab, replaceTabId));
     }),
   openDashboard: (projectId, dashboardId) =>
     set((state) => {
@@ -234,7 +273,7 @@ export const useIdeStore = create<IdeStore>((set) => ({
       };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
-  openPreview: (projectId, options) =>
+  openPreview: (projectId, options, replaceTabId) =>
     set((state) => {
       const id = tabIdFor('preview', projectId, options?.key ?? randomUUID());
       const tab = previewTabFromOptions(
@@ -244,7 +283,7 @@ export const useIdeStore = create<IdeStore>((set) => ({
         normalizePreviewPath,
         normalizePreviewUrl,
       );
-      return withWs(state, upsertTabState(state.workspace, tab));
+      return withWs(state, upsertTabState(state.workspace, tab, replaceTabId));
     }),
   openGitHistory: (projectId) =>
     set((state) => {

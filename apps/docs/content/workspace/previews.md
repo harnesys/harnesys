@@ -6,7 +6,7 @@ description: "The in-workspace preview pane, preview session kinds, port detecti
 
 ## Preview pane
 
-The preview pane is an IDE tab (kind `preview`) opened with the globe **Open preview** button in the IDE tab bar or top bar, or with **Open browser** on the IDE home screen. A fresh tab shows an **Open preview** form with two ways to start:
+The preview pane is an IDE tab (kind `preview`) opened with **Open browser** on the IDE home screen or a **New page** tab. A fresh tab shows an **Open preview** form with two ways to start:
 
 - **Running servers** lists TCP ports detected on this machine (see below). Clicking one sets the preview port. **Port** accepts `1`–`65535` (default placeholder `5173`); submitting an invalid or out-of-range number shows `Enter a port between 1 and 65535.` and **Open preview** creates a proxy session.
 - **Website** accepts an `http://` or `https://` address (or a bare host, which is treated as `https://`) and **Open website** creates an external website session. The request fails with `Enter a website address.` if the field is empty.

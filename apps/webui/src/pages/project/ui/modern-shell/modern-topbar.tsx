@@ -1,5 +1,4 @@
-import { GlobeIcon, PanelRightIcon } from 'lucide-react';
-import { useParams } from 'react-router';
+import { PanelRightIcon } from 'lucide-react';
 import {
   type IdeSplitNode,
   lastGroupOfLayout,
@@ -29,8 +28,7 @@ export function ModernTopbar({
 }) {
   const workspace = useIdeTabs();
   const { isMobile } = useSidebar();
-  const { projectId: routeProjectId } = useParams();
-  const { orgId, closeTab } = useIdeTabNavigation();
+  const { closeTab } = useIdeTabNavigation();
   const { openDesk } = useStudioNavigation();
   const activeGroupId = workspace.activeGroupId ?? workspace.groups[0]?.id ?? null;
   const activeGroup = activeGroupId
@@ -41,20 +39,11 @@ export function ModernTopbar({
     : (activeGroupId ?? null);
   const trailingGroup =
     workspace.groups.find((group) => group.id === trailingGroupId) ?? activeGroup;
-  const activeTab = workspace.tabs.find((tab) => tab.id === workspace.activeId) ?? null;
-  const previewProjectId = routeProjectId ?? activeTab?.projectId ?? orgId;
   let tabs = <div className="flex-1" />;
   if (workspace.layout) {
     tabs = <TopbarTabTree node={workspace.layout} trailing />;
   } else if (activeGroup) {
-    tabs = (
-      <IdeGroupTabs
-        key={activeGroup.id}
-        groupId={activeGroup.id}
-        showPreview={false}
-        showGroupMenu={false}
-      />
-    );
+    tabs = <IdeGroupTabs key={activeGroup.id} groupId={activeGroup.id} showGroupMenu={false} />;
   }
   const closeGroup = (groupId: string) => {
     useIdeStore.getState().closeGroup(groupId);
@@ -67,42 +56,22 @@ export function ModernTopbar({
     openDesk();
   };
   const actionButtons = (
-    <>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-testid="open-preview"
-        title="Open preview"
-        aria-label="Open preview"
-        disabled={!previewProjectId}
-        className="modern-preview-toggle text-muted-foreground"
-        onClick={() => {
-          if (!previewProjectId) {
-            return;
-          }
-          useIdeStore.getState().openPreview(previewProjectId);
-          openDesk();
-        }}
-      >
-        <GlobeIcon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        data-testid="toggle-inspector"
-        title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-        aria-pressed={inspectorOpen}
-        disabled={!hasActiveTab}
-        className={cn(
-          'modern-inspector-toggle text-muted-foreground',
-          inspectorOpen && 'bg-muted text-foreground',
-        )}
-        onClick={onToggleInspector}
-      >
-        <PanelRightIcon />
-        <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
-      </Button>
-    </>
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      data-testid="toggle-inspector"
+      title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
+      aria-pressed={inspectorOpen}
+      disabled={!hasActiveTab}
+      className={cn(
+        'modern-inspector-toggle text-muted-foreground',
+        inspectorOpen && 'bg-muted text-foreground',
+      )}
+      onClick={onToggleInspector}
+    >
+      <PanelRightIcon />
+      <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
+    </Button>
   );
   if (isMobile) {
     return (
@@ -163,9 +132,9 @@ function TopbarTabTree({
     const paddingLeft = padLeft ? TOPBAR_DIVIDER_PAD : undefined;
     let paddingRight: string | number | undefined;
     if (trailing && padRight) {
-      paddingRight = `calc(var(--modern-tabbar-actions-pad, 102px) + ${TOPBAR_DIVIDER_PAD}px)`;
+      paddingRight = `calc(var(--modern-tabbar-actions-pad, 62px) + ${TOPBAR_DIVIDER_PAD}px)`;
     } else if (trailing) {
-      paddingRight = 'var(--modern-tabbar-actions-pad, 102px)';
+      paddingRight = 'var(--modern-tabbar-actions-pad, 62px)';
     } else if (padRight) {
       paddingRight = TOPBAR_DIVIDER_PAD;
     }
@@ -175,12 +144,7 @@ function TopbarTabTree({
         style={{ paddingLeft, paddingRight }}
         data-testid={`ide-topbar-group-${node.groupId}`}
       >
-        <IdeGroupTabs
-          key={node.groupId}
-          groupId={node.groupId}
-          showPreview={false}
-          showGroupMenu={!trailing}
-        />
+        <IdeGroupTabs key={node.groupId} groupId={node.groupId} showGroupMenu={!trailing} />
       </div>
     );
   }

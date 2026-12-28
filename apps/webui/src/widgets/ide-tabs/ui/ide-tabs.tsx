@@ -1,4 +1,4 @@
-import { EllipsisIcon, GlobeIcon, PanelRightIcon, XIcon } from 'lucide-react';
+import { EllipsisIcon, PanelRightIcon, XIcon } from 'lucide-react';
 import {
   type ReactNode,
   type RefObject,
@@ -7,7 +7,6 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useParams } from 'react-router';
 import { useDeskStore } from '@/features/desk';
 import {
   type IdeTab,
@@ -31,19 +30,16 @@ export function IdeGroupTabs({
   groupId,
   leading = false,
   trailing = false,
-  showPreview = true,
   showGroupMenu = true,
 }: {
   groupId: string;
   leading?: boolean;
   trailing?: boolean;
-  showPreview?: boolean;
   showGroupMenu?: boolean;
 }) {
   const group = useIdeGroup(groupId);
   const ws = useIdeTabs();
-  const { projectId: routeProjectId } = useParams();
-  const { orgId, selectTab, closeTab } = useIdeTabNavigation();
+  const { selectTab, closeTab } = useIdeTabNavigation();
   const { openDesk } = useStudioNavigation();
   const inspectorOpen = useDeskStore((state) => state.inspectorOpen);
   const activeRef = useRef<HTMLDivElement | null>(null);
@@ -82,9 +78,6 @@ export function IdeGroupTabs({
   const activeGroupId = ws.activeGroupId ?? ws.groups[0]?.id ?? null;
   const groupActive = activeGroupId === groupId;
   const hasActiveTab = ws.tabs.some((t) => t.id === ws.activeId);
-  const tabProjectId =
-    tabs.find((tab) => tab.id === activeId)?.projectId ?? tabs[0]?.projectId ?? null;
-  const previewProjectId = routeProjectId ?? tabProjectId ?? orgId;
   return (
     <div
       role="tablist"
@@ -145,26 +138,6 @@ export function IdeGroupTabs({
           onCloseGroup={handleCloseGroup}
           onCloseAll={handleCloseAll}
         />
-      ) : null}
-      {showPreview ? (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          data-testid="open-preview"
-          title="Open preview"
-          aria-label="Open preview"
-          disabled={!previewProjectId}
-          className="shrink-0 text-muted-foreground"
-          onClick={() => {
-            if (!previewProjectId) {
-              return;
-            }
-            useIdeStore.getState().openPreview(previewProjectId);
-            openDesk();
-          }}
-        >
-          <GlobeIcon />
-        </Button>
       ) : null}
       {trailing ? (
         <Button

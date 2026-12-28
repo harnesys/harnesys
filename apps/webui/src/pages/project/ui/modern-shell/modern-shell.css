@@ -129,7 +129,6 @@ html[data-tauri-macos] .modern-shell .modern-topbar-left {
   transform: translateY(-50%);
 }
 
-.modern-shell .modern-preview-toggle,
 .modern-shell .modern-inspector-toggle {
   flex-shrink: 0;
 }

@@ -50,7 +50,7 @@ export function pathForIdeTab(orgId: string, projectId: string, tab: IdeTab): st
   if (tab.kind === 'terminal' && tab.terminalSessionId) {
     return studioPath.terminal(orgId, projectId, tab.terminalSessionId);
   }
-  if (tab.kind === 'preview') {
+  if (tab.kind === 'page' || tab.kind === 'preview') {
     return orgId ? studioPath.desk(orgId) : null;
   }
   if (tab.kind === 'git-history') {

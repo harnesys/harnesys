@@ -47,7 +47,7 @@ const SETUP_HINTS: Record<OnboardingWizardStepId, { title: string; body: string 
   },
 };
 
-export function IdeHome() {
+export function IdeHome({ replaceTabId }: { replaceTabId?: string } = {}) {
   const urlOrgId = useOrgId();
   const storeOrgId = useActiveOrgStore((state) => state.orgId);
   const orgId = urlOrgId ?? storeOrgId ?? '';
@@ -85,6 +85,7 @@ export function IdeHome() {
       return;
     }
     void startCreateIssue(orgId, { boardId, statusKey: entryStatus.key });
+    useIdeStore.getState().openBoard(orgId, boardId, replaceTabId);
     openBoard(boardId);
   };
 
@@ -140,7 +141,9 @@ export function IdeHome() {
                 if (!thread?.orgId) {
                   return;
                 }
-                useIdeStore.getState().openThread(thread.orgId, thread.agentId, thread.id);
+                useIdeStore
+                  .getState()
+                  .openThread(thread.orgId, thread.agentId, thread.id, replaceTabId);
                 useDeskStore.getState().setFocusedThreadId(thread.id);
                 setActiveThreadId(thread.agentId, thread.id);
                 openThread(thread.orgId, thread.id);
@@ -163,7 +166,7 @@ export function IdeHome() {
               if (!orgId) {
                 return;
               }
-              useIdeStore.getState().openPreview(orgId);
+              useIdeStore.getState().openPreview(orgId, undefined, replaceTabId);
               openDesk();
             }}
           />

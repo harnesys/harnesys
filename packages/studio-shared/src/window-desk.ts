@@ -26,6 +26,7 @@ export interface ProjectRecord {
 export type IdeTabKind =
   | 'thread'
   | 'file'
+  | 'page'
   | 'spawn'
   | 'diff'
   | 'schedule'

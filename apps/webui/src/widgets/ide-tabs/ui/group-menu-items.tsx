@@ -3,10 +3,13 @@ import {
   PanelLeftIcon,
   PanelRightIcon,
   PanelTopIcon,
+  PlusIcon,
   Trash2Icon,
   XIcon,
 } from 'lucide-react';
 import { type IdeSplitSide, useIdeStore, useIdeTabs } from '@/features/ide';
+import { getActiveOrgId } from '@/shared/api/active-org';
+import { useStudioNavigation } from '@/shared/config/navigation';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 
 export function GroupMenuItems({
@@ -23,11 +26,26 @@ export function GroupMenuItems({
   onCloseAll: () => void;
 }) {
   const ws = useIdeTabs();
+  const { openDesk } = useStudioNavigation();
+  const group = ws.groups.find((entry) => entry.id === groupId);
+  const anchorTabId = targetTabId ?? group?.activeId ?? group?.tabIds[0] ?? null;
+  const anchorTab = anchorTabId ? ws.tabs.find((tab) => tab.id === anchorTabId) : undefined;
   const split = (side: IdeSplitSide) => {
     useIdeStore.getState().splitGroup(groupId, side, targetTabId ?? undefined);
   };
   return (
     <>
+      <DropdownMenuItem
+        data-testid="new-page"
+        onClick={() => {
+          const projectId = anchorTab?.projectId ?? ws.tabs[0]?.projectId ?? getActiveOrgId() ?? '';
+          useIdeStore.getState().openPage(projectId, groupId, anchorTabId ?? undefined);
+          openDesk();
+        }}
+      >
+        <PlusIcon /> New page
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <DropdownMenuItem
         data-testid="split-left"
         disabled={!targetTabId}

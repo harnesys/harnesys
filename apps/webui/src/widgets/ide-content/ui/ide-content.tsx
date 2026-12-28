@@ -17,6 +17,7 @@ import { useTheme } from '@/shared/ui/theme-provider';
 import { ChatComposer } from '@/widgets/chat-composer';
 import { SpawnView, ThreadPanel, useThreadHistoryPrefetch } from '@/widgets/chat-transcript';
 import { AddonViewerFrame, FileRefPreview, TextEditor, useAddonViewer } from '@/widgets/file-pane';
+import { IdeHome } from '@/widgets/ide-home';
 import { PreviewTabContent } from '@/widgets/preview-pane';
 import { ThreadDock } from '@/widgets/thread-dock';
 import { ThreadHeader } from '@/widgets/thread-header';
@@ -420,6 +421,16 @@ export function IdeTabContent({
           <Suspense fallback={<SurfaceFallback />}>
             <TerminalView projectId={projectId} sessionId={tab.terminalSessionId} />
           </Suspense>
+        </div>
+      </div>
+    );
+  }
+  if (tab.kind === 'page') {
+    return (
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="ide-page">
+        <AppBackground variant={background} />
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col">
+          <IdeHome replaceTabId={tab.id} />
         </div>
       </div>
     );
