@@ -29,10 +29,14 @@ import { ImportProvidersUseCase } from '../../application/providers/import-provi
 import { ListProvidersUseCase } from '../../application/providers/list-providers.use-case.ts';
 import { OllamaModelInfoUseCase } from '../../application/providers/ollama-model-info.use-case.ts';
 import { ProbeProviderModelUseCase } from '../../application/providers/probe-provider-model.use-case.ts';
+import { maskProviderHeaders } from '../../application/providers/provider.helpers.ts';
 import { UpdateProviderUseCase } from '../../application/providers/update-provider.use-case.ts';
 import { UpdateProviderModelUseCase } from '../../application/providers/update-provider-model.use-case.ts';
+import { authorize } from '../../domain/identity/authorize.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 import {
   createProviderBody,
   createProviderModelBody,
@@ -62,8 +66,12 @@ export class ProvidersController {
   ) {}
 
   @Get()
-  list(@Param('orgId') orgId: string): Promise<ProviderPublic[]> {
-    return this.listProviders.execute({ orgId });
+  async list(
+    @Param('orgId') orgId: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<ProviderPublic[]> {
+    const items = await this.listProviders.execute({ orgId });
+    return canReadProviderSecrets(principal, orgId) ? items : items.map(maskProviderHeaders);
   }
 
   @UseGuards(OrgUpdateGuard)
@@ -87,6 +95,7 @@ export class ProvidersController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Get('export')
   export(@Param('orgId') orgId: string): Promise<ProviderExportBundle> {
     return this.exportProviders.execute({ orgId });
@@ -102,8 +111,13 @@ export class ProvidersController {
   }
 
   @Get(':id')
-  get(@Param('orgId') orgId: string, @Param('id') id: string): Promise<ProviderPublic> {
-    return this.getProvider.execute({ orgId, id });
+  async get(
+    @Param('orgId') orgId: string,
+    @Param('id') id: string,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<ProviderPublic> {
+    const item = await this.getProvider.execute({ orgId, id });
+    return canReadProviderSecrets(principal, orgId) ? item : maskProviderHeaders(item);
   }
 
   @UseGuards(OrgUpdateGuard)
@@ -204,4 +218,10 @@ export class ProvidersController {
   ): Promise<void> {
     return this.deleteModel.execute({ orgId, providerId: id, modelId });
   }
+}
+
+function canReadProviderSecrets(principal: Principal, orgId: string): boolean {
+  return (
+    authorize(principal, 'org.update', { orgId }) || authorize(principal, 'secret.read', { orgId })
+  );
 }

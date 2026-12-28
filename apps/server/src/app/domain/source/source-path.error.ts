@@ -20,15 +20,12 @@ export class SourcePathProtectedException extends DomainException {
 export class SourcePathOwnedByOtherOrgException extends DomainException {
   constructor(
     readonly path: string,
-    readonly orgId: string,
+    readonly ownerOrgId: string,
   ) {
     super(
       'SOURCE_PATH_OWNED_BY_OTHER_ORG',
       `Source path is owned by another org: ${path}`,
-      {
-        path,
-        orgId,
-      },
+      { path },
       403,
     );
   }

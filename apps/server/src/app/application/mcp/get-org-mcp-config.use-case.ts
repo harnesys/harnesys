@@ -16,8 +16,11 @@ import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { componentGrantClass } from '../plugins/plugin-grant-gate.ts';
 
+export const REDACTED_MCP_SECRET = '***';
+
 export interface GetOrgMcpConfigRequest {
   orgId: string;
+  includeSecrets?: boolean;
 }
 
 @Injectable()
@@ -39,15 +42,35 @@ export class GetOrgMcpConfigUseCase {
         server,
       ]),
     );
+    const servers = [
+      ...org.servers.map((server) => withLive(server, live.get(server.serverId))),
+      ...bundle.entries
+        .toSorted((a, b) => a.record.name.localeCompare(b.record.name))
+        .flatMap((entry) => pluginServersOf(entry, bundle, disabled, live)),
+    ];
     return {
-      servers: [
-        ...org.servers.map((server) => withLive(server, live.get(server.serverId))),
-        ...bundle.entries
-          .toSorted((a, b) => a.record.name.localeCompare(b.record.name))
-          .flatMap((entry) => pluginServersOf(entry, bundle, disabled, live)),
-      ],
+      servers: request.includeSecrets === false ? servers.map(maskMcpServerSecrets) : servers,
     };
   }
+}
+
+function maskMcpServerSecrets(server: McpConfigServer): McpConfigServer {
+  if (!server.env && !server.headers) {
+    return server;
+  }
+  return {
+    ...server,
+    ...(server.env ? { env: maskRecordValues(server.env) } : {}),
+    ...(server.headers ? { headers: maskRecordValues(server.headers) } : {}),
+  };
+}
+
+function maskRecordValues(values: Record<string, string>): Record<string, string> {
+  const masked: Record<string, string> = {};
+  for (const key of Object.keys(values)) {
+    masked[key] = REDACTED_MCP_SECRET;
+  }
+  return masked;
 }
 
 function pluginServerKeys(disabled: PluginServerDisable[]): Set<string> {
