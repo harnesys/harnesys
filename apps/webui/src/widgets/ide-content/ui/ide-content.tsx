@@ -7,9 +7,9 @@ import { BoardSurface } from '@/features/manage-issues';
 import { type FileRef, fileRefKey, fileRefKind, isTextFileRef } from '@/features/open-file';
 import { HitlPrompt } from '@/features/send-message';
 import {
-  gitHistoryCheckout,
   SourceControlDiffPage,
   SourceControlHistoryPage,
+  tabCheckout,
 } from '@/features/source-control';
 import { ApiError, getOrgAgent, getThreadSummary } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
@@ -404,7 +404,7 @@ export function IdeTabContent({
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-diff">
         <MobileTabPageHeader tab={tab} />
-        <SourceControlDiffPage projectId={projectId} path={tab.path} />
+        <SourceControlDiffPage projectId={projectId} path={tab.path} checkout={tabCheckout(tab)} />
       </div>
     );
   }
@@ -412,7 +412,7 @@ export function IdeTabContent({
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-git-history">
         <MobileTabPageHeader tab={tab} />
-        <SourceControlHistoryPage projectId={projectId} checkout={gitHistoryCheckout(tab)} />
+        <SourceControlHistoryPage projectId={projectId} checkout={tabCheckout(tab)} />
       </div>
     );
   }

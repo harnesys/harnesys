@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
-import { getGitHeadMessage } from '@/shared/api/git';
+import { type GitCheckoutScope, getGitHeadMessage } from '@/shared/api/git';
 import { toast } from '@/shared/ui/toast';
 import { useCommitDraftStore } from './commit-draft.store';
 
 interface UseAmendHeadOptions {
   projectId: string;
+  scope?: GitCheckoutScope;
+  draftKey?: string;
   headSha: string | null;
   message: string;
   onChangeMessage: (value: string) => void;
@@ -12,6 +14,8 @@ interface UseAmendHeadOptions {
 
 export function useAmendHead({
   projectId,
+  scope,
+  draftKey = projectId,
   headSha,
   message,
   onChangeMessage,
@@ -35,7 +39,7 @@ export function useAmendHead({
     if (!value) {
       setAmend(false);
       setAmendPending(false);
-      const draft = useCommitDraftStore.getState().messages[projectId] ?? '';
+      const draft = useCommitDraftStore.getState().messages[draftKey] ?? '';
       if (baselineRef.current !== null && headMessage !== null && draft === headMessage) {
         onChangeMessage(baselineRef.current);
       }
@@ -50,7 +54,7 @@ export function useAmendHead({
     setAmend(true);
     setHeadMessage(null);
     setAmendPending(true);
-    void getGitHeadMessage(projectId)
+    void getGitHeadMessage(projectId, scope)
       .then((head) => {
         if (requestId !== requestRef.current) {
           return;
@@ -58,7 +62,7 @@ export function useAmendHead({
         if (!head) {
           return;
         }
-        const draft = useCommitDraftStore.getState().messages[projectId] ?? '';
+        const draft = useCommitDraftStore.getState().messages[draftKey] ?? '';
         if (draft === baselineRef.current) {
           onChangeMessage(head.message);
         }

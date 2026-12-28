@@ -226,10 +226,14 @@ export class LspController {
   @Get('orgs/:orgId/lsp/events')
   async events(
     @Param('orgId') orgId: string,
-    @Query(LspEventsQuerySchema) query: { sourceId: string },
+    @Query(LspEventsQuerySchema) query: { sourceId: string; worktreeId?: string },
   ): Promise<Response> {
     const lsp = this.lsp;
-    const sourceRoot = await this.lspQuery.sourceRoot({ orgId, sourceId: query.sourceId });
+    const sourceRoot = await this.lspQuery.sourceRoot({
+      orgId,
+      sourceId: query.sourceId,
+      worktreeId: query.worktreeId,
+    });
     const encoder = new TextEncoder();
     let keepAlive: ReturnType<typeof setInterval> | undefined;
     let unsubscribe: (() => void) | undefined;

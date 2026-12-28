@@ -16,8 +16,7 @@ import { sourceFilesTreeQueryOptions } from '@/shared/api/source-tree-cache';
 import { cn } from '@/shared/lib/utils';
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/shared/ui/context-menu';
 import { useSidebar } from '@/shared/ui/sidebar';
-import { SIDEBAR_FILE_ROW_HEIGHT, SIDEBAR_ROW_INDENT, SidebarRow } from '@/shared/ui/sidebar-row';
-import { Spinner } from '@/shared/ui/spinner';
+import { SidebarRow } from '@/shared/ui/sidebar-row';
 import { useAddonFileIcon } from '../model/addon-file-icon';
 import { useExplorerExpandStore } from '../model/explorer-expand.store';
 import { useExplorerHiddenStore } from '../model/explorer-hidden.store';
@@ -25,12 +24,12 @@ import { createLazyChildrenState, ensurePrunedChildren } from '../model/explorer
 import { useFileSelectionStore } from '../model/file-selection.store';
 import { type FlatTreeRow, flattenFileTree, indexFileTree } from '../model/file-tree-index';
 import { useWorktreeFileActions, type WorktreeDraft } from '../model/use-worktree-file-actions';
+import { useWorktreeGitDecorations } from '../model/use-worktree-git-decorations';
 import { BranchFolderLabel } from './branch-folder-label';
 import { worktreeBranchKey } from './branch-keys';
 import { type FileTreeRowHandlers, renderFileTreeRow } from './file-row-render';
-import { FileTreeWindow } from './file-tree-window';
-import { InlineCreateInput } from './inline-create-input';
 import { WorktreeRootMenu, WorktreeRootMenuItems } from './worktree-root-menu';
+import { WorktreeTreeContent } from './worktree-tree-content';
 import { worktreeFilesTreeQueryKey } from './worktree-tree-key';
 
 export function WorktreeSection({
@@ -67,6 +66,11 @@ export function WorktreeSection({
     }),
     enabled: expanded,
   });
+  const { gitMap, gitStagedPaths, showGitDecorations } = useWorktreeGitDecorations(
+    projectId,
+    worktree,
+    expanded,
+  );
   const selectionProjectId = useFileSelectionStore((s) => s.projectId);
   const selectionScope = useFileSelectionStore((s) => s.scopeWorktreeId);
   const setVisiblePaths = useFileSelectionStore((s) => s.setVisiblePaths);
@@ -220,8 +224,13 @@ export function WorktreeSection({
     () => ({
       projectId,
       worktreeId: worktree.id,
+      worktreeHostId: worktree.hostId,
       expandedDirs,
       renamePath,
+      gitMap,
+      gitEnabled: true,
+      gitDecorationsEnabled: showGitDecorations,
+      gitStagedPaths,
       resolveAddonIcon: addonIconFor,
       onToggle: toggleDir,
       onSelect: handleSelect,
@@ -237,8 +246,12 @@ export function WorktreeSection({
     [
       projectId,
       worktree.id,
+      worktree.hostId,
       expandedDirs,
       renamePath,
+      gitMap,
+      showGitDecorations,
+      gitStagedPaths,
       addonIconFor,
       toggleDir,
       handleSelect,
@@ -309,39 +322,15 @@ export function WorktreeSection({
         </ContextMenuContent>
       </ContextMenu>
       {expanded ? (
-        <div className="flex min-h-full flex-col gap-0.5">
-          {treeQuery.isPending ? (
-            <div
-              className="flex items-center gap-1.5 text-muted-foreground"
-              style={{
-                paddingLeft: `${(depthOffset + 1) * SIDEBAR_ROW_INDENT + 22}px`,
-                height: SIDEBAR_FILE_ROW_HEIGHT,
-              }}
-            >
-              <Spinner className="size-4" />
-              <span className="text-[11px]">Loading tree…</span>
-            </div>
-          ) : null}
-          {draft && draft.parentPath === '' ? (
-            <InlineCreateInput kind={draft.kind} onFinish={finishCreate} depth={depthOffset + 1} />
-          ) : null}
-          <FileTreeWindow
-            rows={rows}
-            renderRow={renderRow}
-            testId={`explorer-rows-${worktree.id}`}
-          />
-          {!treeQuery.isPending && rows.length === 0 ? (
-            <p
-              className="flex items-center text-[11px] text-muted-foreground"
-              style={{
-                paddingLeft: `${(depthOffset + 1) * SIDEBAR_ROW_INDENT + 6}px`,
-                height: SIDEBAR_FILE_ROW_HEIGHT,
-              }}
-            >
-              Empty worktree.
-            </p>
-          ) : null}
-        </div>
+        <WorktreeTreeContent
+          worktreeId={worktree.id}
+          depthOffset={depthOffset}
+          pending={treeQuery.isPending}
+          draft={draft}
+          rows={rows}
+          renderRow={renderRow}
+          onCreateFinish={finishCreate}
+        />
       ) : null}
     </div>
   );

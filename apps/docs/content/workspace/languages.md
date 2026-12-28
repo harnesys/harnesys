@@ -115,7 +115,7 @@ Other fixed limits and timings:
 | Editor query timeout | 10 seconds client-side, aborted on cancellation |
 | Crash restarts | `restartOnCrash` defaults enabled; up to 3 restarts (`maxRestarts` default 3) per session key before `restart limit reached (3)`; a server that exits during startup fails that request |
 | Document sync | Client debounce 250 ms, retry backoff up to 8 s; server keeps at most 256 synced documents and accepts up to 1,000 changes per sync; diagnostics refresh debounced 200 ms |
-| Diagnostics push | SSE `/api/orgs/:orgId/lsp/events?sourceId=...` replays latest frames and sends keep-alives; client reconnects with exponential backoff capped at 30 s and resyncs the document after reconnect |
+| Diagnostics push | SSE `/api/orgs/:orgId/lsp/events?sourceId=...&worktreeId=...` replays latest frames for that source/worktree root and sends keep-alives; client reconnects with exponential backoff capped at 30 s and resyncs the document after reconnect |
 | Binary install | 300 seconds timeout |
 
 The same servers also power the agent `lsp` tool (`diagnostics`, `definition`, `references`, `hover` with 0-based line/character; see [Packs](/tools/packs/)).

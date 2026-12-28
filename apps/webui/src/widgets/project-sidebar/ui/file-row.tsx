@@ -140,6 +140,7 @@ export const FileRow = memo(function FileRow({
   depth,
   projectId,
   worktreeId,
+  worktreeHostId,
   isExpanded,
   renamePath,
   gitMap,
@@ -162,6 +163,7 @@ export const FileRow = memo(function FileRow({
   depth: number;
   projectId: string;
   worktreeId?: string;
+  worktreeHostId?: string;
   isExpanded: boolean;
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
@@ -269,10 +271,11 @@ export const FileRow = memo(function FileRow({
   const menuProps: FileRowMenuProps = {
     projectId,
     worktreeId,
+    worktreeHostId,
     entry,
     fullPath,
     isDir,
-    gitEnabled: Boolean(gitEnabled && !worktreeId && git.status !== 'ignored'),
+    gitEnabled: Boolean(gitEnabled && git.status !== 'ignored'),
     gitStatus: git.status,
     gitStaged: Boolean(git.status && (gitStagedPaths?.has(fullPath) || isStagedStatus(git.status))),
     openNewTerminal,

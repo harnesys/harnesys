@@ -1,6 +1,11 @@
 import { GitBranchIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { type GitProjectChanges, useGitChanges, useGitPanelStore } from '@/features/source-control';
+import {
+  type GitProjectChanges,
+  gitEntryKey,
+  useGitChanges,
+  useGitPanelStore,
+} from '@/features/source-control';
 import { isSearchableQuery } from '@/shared/lib/searchable-query';
 import { matchesSectionSearch, useSectionSearchStore } from '../model/section-search.store';
 import { GitSectionMenu } from './git-menu';
@@ -14,7 +19,10 @@ function filterEntry(entry: GitProjectChanges, query: string): GitProjectChanges
   if (!isSearchableQuery(query)) {
     return entry;
   }
-  if (matchesSectionSearch(query, entry.project.name)) {
+  if (
+    matchesSectionSearch(query, entry.project.name) ||
+    (entry.worktree && matchesSectionSearch(query, entry.worktree.branch))
+  ) {
     return entry;
   }
   const files = entry.files.filter((file) => matchesSectionSearch(query, file.path));
@@ -38,22 +46,25 @@ export function GitSection() {
     if (!focusRequest) {
       return;
     }
+    const targetKey = focusRequest.worktreeId
+      ? `${focusRequest.projectId}:${focusRequest.worktreeId}`
+      : focusRequest.projectId;
     setExpanded((prev) => {
-      if (prev.has(focusRequest.projectId)) {
+      if (prev.has(targetKey)) {
         return prev;
       }
       const next = new Set(prev);
-      next.add(focusRequest.projectId);
+      next.add(targetKey);
       return next;
     });
   }, [focusRequest]);
-  const toggleExpanded = (projectId: string) => {
+  const toggleExpanded = (key: string) => {
     setExpanded((prev) => {
       const next = new Set(prev);
-      if (next.has(projectId)) {
-        next.delete(projectId);
+      if (next.has(key)) {
+        next.delete(key);
       } else {
-        next.add(projectId);
+        next.add(key);
       }
       return next;
     });
@@ -81,19 +92,31 @@ export function GitSection() {
           ) : null}
           {showSections
             ? visibleChanges.map((entry) => {
-                const open = expanded.has(entry.project.id);
+                const key = gitEntryKey(entry);
+                const open = expanded.has(key);
+                const testId = entry.worktree
+                  ? `git-worktree-${entry.worktree.id}`
+                  : `git-project-${entry.project.id}`;
                 return (
                   <SidebarGroup
-                    key={entry.project.id}
-                    testId={`git-project-${entry.project.id}`}
+                    key={key}
+                    testId={testId}
                     fill={open}
                     expanded={open}
-                    onToggle={() => toggleExpanded(entry.project.id)}
+                    onToggle={() => toggleExpanded(key)}
                     icon={<GitBranchIcon />}
-                    label={entry.project.name}
+                    label={
+                      entry.worktree
+                        ? `${entry.project.name} · ${entry.worktree.branch}`
+                        : entry.project.name
+                    }
                     meta={<GitRepoMeta entry={entry} />}
-                    actions={<GitSectionMenu projectId={entry.project.id} />}
-                    toggleTestId={`git-project-toggle-${entry.project.id}`}
+                    actions={<GitSectionMenu projectId={entry.project.id} scope={entry.scope} />}
+                    toggleTestId={
+                      entry.worktree
+                        ? `git-worktree-toggle-${entry.worktree.id}`
+                        : `git-project-toggle-${entry.project.id}`
+                    }
                   >
                     <GitProjectPanel entry={entry} />
                   </SidebarGroup>
@@ -101,7 +124,7 @@ export function GitSection() {
               })
             : visibleChanges.map((entry) => (
                 <div
-                  key={entry.project.id}
+                  key={gitEntryKey(entry)}
                   data-testid={`git-project-${entry.project.id}`}
                   className="flex h-full min-h-0 min-w-0 flex-1 flex-col"
                 >

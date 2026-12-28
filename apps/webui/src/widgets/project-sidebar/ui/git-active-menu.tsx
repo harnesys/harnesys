@@ -133,7 +133,6 @@ export function GitActiveRepoMenuItems({
   onRemoteRefresh,
   remoteRefreshPending,
   scope,
-  onCommit,
 }: {
   projectId: string;
   status: GitStatus;
@@ -142,7 +141,6 @@ export function GitActiveRepoMenuItems({
   onRemoteRefresh?: () => void;
   remoteRefreshPending?: boolean;
   scope?: GitCheckoutScope;
-  onCommit?: () => void;
 }) {
   const [filter, setFilter] = useState('');
   const selectionProjectId = useFileSelectionStore((s) => s.projectId);
@@ -196,7 +194,7 @@ export function GitActiveRepoMenuItems({
     <>
       <DropdownMenuGroup>
         <DropdownMenuItem
-          onClick={() => (onCommit ? onCommit() : focusGitComposer(projectId))}
+          onClick={() => focusGitComposer(projectId, scope?.worktreeId)}
           disabled={!dirty}
         >
           <GitCommitVerticalIcon className="size-3" />

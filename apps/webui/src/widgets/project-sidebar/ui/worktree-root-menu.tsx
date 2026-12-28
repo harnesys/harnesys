@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ClipboardIcon, MoreHorizontalIcon, ScanSearchIcon, Trash2Icon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useIdeStore } from '@/features/ide';
-import { openWorktreeCommitDialog, useGitStatus } from '@/features/source-control';
+import { useGitStatus } from '@/features/source-control';
 import { revealProjectEntry } from '@/shared/api/files';
 import { invalidateGitQueries } from '@/shared/api/git';
 import {
@@ -146,17 +146,6 @@ export function WorktreeRootMenuItems({
           status={status}
           refresh={refresh}
           scope={scope}
-          onCommit={() =>
-            void openWorktreeCommitDialog({
-              sourceId: projectId,
-              scope,
-              canPush: Boolean(status.remote),
-            }).then((committed) => {
-              if (committed) {
-                onDone?.();
-              }
-            })
-          }
         />
       ) : (
         <DropdownMenuItem disabled>Loading git status...</DropdownMenuItem>

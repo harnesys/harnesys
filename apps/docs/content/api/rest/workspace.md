@@ -152,14 +152,14 @@ LSP routes are mounted at `/orgs/:orgId/lsp` and `/orgs/:orgId/sources/:sourceId
 | POST | `/orgs/:orgId/lsp/:serverId/enable` | — | `OrgLspListResponse` (`disabled: false`) |
 | GET | `/orgs/:orgId/sources/:sourceId/lsp` | — | `OrgLspListResponse` scoped to the source |
 | PUT | `/orgs/:orgId/sources/:sourceId/lsp` | Raw body | `OrgLspListResponse` |
-| POST | `/orgs/:orgId/lsp/documents` | `LspDocumentSyncBody` schema | `202` sync result |
-| POST | `/orgs/:orgId/lsp/diagnostics` | `LspQueryBody` schema | Diagnostics result |
+| POST | `/orgs/:orgId/lsp/documents` | `LspDocumentSyncBody` schema (`worktreeId` optional) | `202` sync result |
+| POST | `/orgs/:orgId/lsp/diagnostics` | `LspQueryBody` schema (`worktreeId` optional) | Diagnostics result |
 | POST | `/orgs/:orgId/lsp/hover` | `LspQueryBody` | Hover result |
 | POST | `/orgs/:orgId/lsp/definition` | `LspQueryBody` | Definition result |
 | POST | `/orgs/:orgId/lsp/references` | `LspQueryBody` | References result |
 | POST | `/orgs/:orgId/lsp/completion` | `LspCompletionQueryBody` | Completion list |
 | POST | `/orgs/:orgId/lsp/completion-resolve` | `LspCompletionResolveQueryBody` | Resolved completion item |
-| GET | `/orgs/:orgId/lsp/events` | Query `sourceId` | SSE stream (`data: <json>`) of diagnostics frames whose working directory matches the source root, with keep-alives |
+| GET | `/orgs/:orgId/lsp/events` | Query `sourceId`, optional `worktreeId` | SSE stream (`data: <json>`) of diagnostics frames whose working directory matches the source or worktree root, with keep-alives |
 
 Language server configuration is described in [Languages](/workspace/languages/).
 

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: editor wiring stays with the component
 import type { OnMount } from '@monaco-editor/react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
@@ -62,6 +63,7 @@ export function TextEditor({
   const projectId = project?.projectId ?? '';
   const worktreeId = project?.worktreeId;
   const scopeSource = project ? project.projectId : fileRefKey(target);
+  const lspScopeSource = worktreeId ? `${scopeSource}:${worktreeId}` : scopeSource;
   const { theme } = useTheme();
   const prefs = useEditorPreferences();
   const autoSaveModeRef = useRef(prefs.autoSaveMode);
@@ -215,8 +217,8 @@ export function TextEditor({
     installing: lspInstalling,
     restartFileServer,
     installFileServer,
-  } = useEditorLspBridge(projectId, project && !worktreeId ? activePath : null, language);
-  const lspStatusHint = lspStatusHintFor(project !== null, worktreeId);
+  } = useEditorLspBridge(projectId, project && activePath ? path : null, language, worktreeId);
+  const lspStatusHint = lspStatusHintFor(project !== null);
   const hidden = previewKind !== null && mode === 'view';
   const inactive = !active;
   const editorMenus = useEditorMenus();
@@ -316,7 +318,7 @@ export function TextEditor({
   return (
     <>
       <TextEditorView
-        projectId={scopeSource}
+        projectId={lspScopeSource}
         lspSourceId={project ? projectId : undefined}
         path={path}
         displayPath={displayPath}

@@ -59,6 +59,7 @@ export async function toOpenableLocations(
   raw: unknown,
   monaco: MonacoApi,
   sourceId: string,
+  worktreeId?: string,
 ): Promise<monacoNs.languages.Location[]> {
-  return ensureLocationModels(monaco, toMonacoLocations(raw, monaco), sourceId);
+  return ensureLocationModels(monaco, toMonacoLocations(raw, monaco), sourceId, worktreeId);
 }

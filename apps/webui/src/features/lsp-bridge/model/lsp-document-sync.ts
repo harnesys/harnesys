@@ -7,6 +7,7 @@ const MAX_RETRY_MS = 8000;
 export interface LspDocumentSyncArgs {
   orgId: string;
   sourceId: string;
+  worktreeId?: string;
   path: string;
   model: monacoNs.editor.ITextModel;
   onSynced?: () => void;
@@ -22,7 +23,7 @@ export interface LspDocumentSync {
 type StepOutcome = 'continue' | 'stop' | 'retry';
 
 export function attachLspDocumentSync(args: LspDocumentSyncArgs): LspDocumentSync {
-  const { orgId, sourceId, path, model, onSynced, onError } = args;
+  const { orgId, sourceId, worktreeId, path, model, onSynced, onError } = args;
   let disposed = false;
   let snapshotNeeded = true;
   let pendingChanges: LspDocumentChange[] = [];
@@ -65,6 +66,7 @@ export function attachLspDocumentSync(args: LspDocumentSyncArgs): LspDocumentSyn
       {
         sourceId,
         path,
+        ...(worktreeId ? { worktreeId } : {}),
         version: input.version,
         ...(input.baseVersion !== undefined ? { baseVersion: input.baseVersion } : {}),
         ...(input.text !== undefined ? { text: input.text } : {}),

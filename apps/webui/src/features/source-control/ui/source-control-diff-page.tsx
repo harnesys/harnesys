@@ -1,6 +1,7 @@
 import { ExternalLinkIcon, Loader2Icon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { useOpenFile } from '@/features/ide';
+import type { GitCheckoutScope } from '@/shared/api/git';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { badgeColor, statusLabel } from '../model/source-control';
@@ -9,12 +10,20 @@ import { useGitFileChanges } from '../model/use-git-changes';
 import { useGitDiscard } from '../model/use-git-discard';
 import { SourceControlDiffView } from './source-control-diff-view';
 
-export function SourceControlDiffPage({ projectId, path }: { projectId: string; path: string }) {
+export function SourceControlDiffPage({
+  projectId,
+  path,
+  checkout,
+}: {
+  projectId: string;
+  path: string;
+  checkout?: GitCheckoutScope;
+}) {
   const [sideBySide, setSideBySide] = useState(true);
-  const { files } = useGitFileChanges(projectId);
+  const { files } = useGitFileChanges(projectId, checkout);
   const entry = files.find((file) => file.path === path) ?? null;
-  const { stageMutation, unstageMutation } = useGitActions(projectId);
-  const { discard, isPending: discardPending } = useGitDiscard();
+  const { stageMutation, unstageMutation } = useGitActions(projectId, checkout);
+  const { discard, isPending: discardPending } = useGitDiscard(checkout);
   const openFile = useOpenFile();
   const canOpenFile = entry !== null && entry.status !== 'deleted';
   return (
@@ -84,7 +93,14 @@ export function SourceControlDiffPage({ projectId, path }: { projectId: string; 
                   type="button"
                   variant="ghost"
                   size="xs"
-                  onClick={() => openFile({ source: 'project', projectId, path })}
+                  onClick={() =>
+                    openFile({
+                      source: 'project',
+                      projectId,
+                      path,
+                      ...(checkout ? { worktreeId: checkout.worktreeId } : {}),
+                    })
+                  }
                   title="Open file in editor"
                 >
                   <ExternalLinkIcon />
@@ -106,6 +122,7 @@ export function SourceControlDiffPage({ projectId, path }: { projectId: string; 
       <SourceControlDiffView
         projectId={projectId}
         path={path}
+        checkout={checkout}
         sideBySide={sideBySide}
         showHeader={false}
       />

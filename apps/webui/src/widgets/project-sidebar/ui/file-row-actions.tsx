@@ -42,6 +42,7 @@ type EntryActions = ReturnType<typeof useEntryActions>;
 export interface FileRowMenuProps {
   projectId: string;
   worktreeId?: string;
+  worktreeHostId?: string;
   entry: ProjectFileEntry;
   fullPath: string;
   isDir: boolean;
@@ -59,6 +60,7 @@ export interface FileRowMenuProps {
 export function FileRowMenuItems({
   projectId,
   worktreeId,
+  worktreeHostId,
   entry,
   fullPath,
   isDir,
@@ -74,10 +76,11 @@ export function FileRowMenuItems({
 }: FileRowMenuProps) {
   const start = useExplorerDraftStore((state) => state.start);
   const viewerCreates = useViewerCreates();
-  const { stageMutation, unstageMutation } = useGitActions(projectId);
-  const { discard, isPending: discardPending } = useGitDiscard();
+  const scope = worktreeId && worktreeHostId ? { hostId: worktreeHostId, worktreeId } : undefined;
+  const { stageMutation, unstageMutation } = useGitActions(projectId, scope);
+  const { discard, isPending: discardPending } = useGitDiscard(scope);
   const openDiff = useOpenGitDiff();
-  const showGitActions = Boolean(gitEnabled && !worktreeId && gitStatus && gitStatus !== 'ignored');
+  const showGitActions = Boolean(gitEnabled && gitStatus && gitStatus !== 'ignored');
   const templateItems = viewerCreates.map((template) => (
     <DropdownMenuItem
       key={template.viewerId}
@@ -184,7 +187,7 @@ export function FileRowMenuItems({
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             {!isDir ? (
-              <DropdownMenuItem onClick={() => openDiff(projectId, fullPath)}>
+              <DropdownMenuItem onClick={() => openDiff(projectId, fullPath, scope)}>
                 <FileDiffIcon className="size-3.5" />
                 Show Diff
               </DropdownMenuItem>

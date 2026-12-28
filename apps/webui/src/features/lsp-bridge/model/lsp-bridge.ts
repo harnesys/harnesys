@@ -28,6 +28,7 @@ export interface LspBridge {
 export interface LspBridgeArgs {
   orgId: string;
   sourceId: string;
+  worktreeId?: string;
   path: string;
   monaco: typeof monacoNs;
   onStatus: (status: LspBridgeStatus, message?: string) => void;
@@ -71,7 +72,7 @@ async function checkServerForFile(orgId: string, sourceId: string, path: string)
 }
 
 export function attachLspBridge(args: LspBridgeArgs): LspBridge {
-  const { monaco, onStatus, onGap, onActivity, orgId, sourceId, path } = args;
+  const { monaco, onStatus, onGap, onActivity, orgId, sourceId, worktreeId, path } = args;
   const modelUri = `file:///${path.replace(/^\/+/, '')}`;
   const model = monaco.editor.getModel(monaco.Uri.parse(modelUri));
   if (!model) {
@@ -96,7 +97,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     onStatus(next);
   };
   setStatus('starting');
-  const query = { sourceId, path };
+  const query = { sourceId, path, ...(worktreeId ? { worktreeId } : {}) };
   let serverForIntelligence = false;
   let builtinSuspended = false;
   const applyMergedDiagnostics = (): void => {
@@ -152,6 +153,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     documentSync = attachLspDocumentSync({
       orgId,
       sourceId,
+      worktreeId,
       path,
       model,
       onSynced: () => {
@@ -169,29 +171,34 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
         onStatus('error', error instanceof Error ? error.message : 'document sync failed');
       },
     });
-    closeSse = openOrgLspEvents(orgId, sourceId, {
-      onFrame: (frame: OrgLspDiagnosticsFrame) => {
-        if (disposed) {
-          return;
-        }
-        if (frame.path !== undefined && frame.path !== path) {
-          return;
-        }
-        diagnosticsByServer.set(frame.serverId, frameDiagnostics(frame, path));
-        applyMergedDiagnostics();
-        setStatus('live');
-        onActivity?.();
+    closeSse = openOrgLspEvents(
+      orgId,
+      sourceId,
+      {
+        onFrame: (frame: OrgLspDiagnosticsFrame) => {
+          if (disposed) {
+            return;
+          }
+          if (frame.path !== undefined && frame.path !== path) {
+            return;
+          }
+          diagnosticsByServer.set(frame.serverId, frameDiagnostics(frame, path));
+          applyMergedDiagnostics();
+          setStatus('live');
+          onActivity?.();
+        },
+        onOpen: () => {
+          if (disposed) {
+            return;
+          }
+          if (sseConnectedOnce) {
+            documentSync?.resync();
+          }
+          sseConnectedOnce = true;
+        },
       },
-      onOpen: () => {
-        if (disposed) {
-          return;
-        }
-        if (sseConnectedOnce) {
-          documentSync?.resync();
-        }
-        sseConnectedOnce = true;
-      },
-    });
+      worktreeId,
+    );
   };
   const enableServer = (intelligence: boolean): void => {
     serverForIntelligence = intelligence;
@@ -242,6 +249,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
           await queryPosition('definition', position, token),
           monaco,
           sourceId,
+          worktreeId,
         );
       } catch {
         return null;
@@ -258,6 +266,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
           await queryPosition('references', position, token),
           monaco,
           sourceId,
+          worktreeId,
         );
       } catch {
         return null;
@@ -269,6 +278,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     languageId,
     orgId,
     sourceId,
+    worktreeId,
     path,
     isReady: () => serverForIntelligence,
     isDisposed: () => disposed,

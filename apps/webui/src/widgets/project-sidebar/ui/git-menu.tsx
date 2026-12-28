@@ -7,8 +7,13 @@ import {
   useGitStatus,
   useOrgGitSummaries,
 } from '@/features/source-control';
-import { invalidateGitQueries } from '@/shared/api/git';
-import { DropdownMenuGroup, DropdownMenuItem } from '@/shared/ui/dropdown-menu';
+import { type GitCheckoutScope, invalidateGitQueries } from '@/shared/api/git';
+import {
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+} from '@/shared/ui/dropdown-menu';
 import { GitActiveRepoMenuItems } from './git-active-menu';
 import { SidebarMenu } from './sidebar-menu';
 
@@ -59,16 +64,30 @@ export function GitRepoMenuItems({
   includeRemoteRefresh,
   onRemoteRefresh,
   remoteRefreshPending,
+  scope,
 }: {
   projectId: string;
   includeRemoteRefresh?: boolean;
   onRemoteRefresh?: () => void;
   remoteRefreshPending?: boolean;
+  scope?: GitCheckoutScope;
 }) {
   const qc = useQueryClient();
-  const status = useGitStatus(projectId);
+  const status = useGitStatus(projectId, scope);
   const refresh = () => invalidateGitQueries(qc, projectId);
   if (!status) {
+    if (scope) {
+      return (
+        <>
+          <DropdownMenuLabel>Branches</DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            <DropdownMenuItem disabled>Loading git status...</DropdownMenuItem>
+            <DropdownMenuItem onClick={refresh}>Refresh</DropdownMenuItem>
+          </DropdownMenuGroup>
+        </>
+      );
+    }
     return (
       <GitInitMenuItems
         projectId={projectId}
@@ -133,12 +152,20 @@ function GitInitMenuItems({
   );
 }
 
-export function GitSectionMenu({ projectId }: { projectId: string }) {
+export function GitSectionMenu({
+  projectId,
+  scope,
+}: {
+  projectId: string;
+  scope?: GitCheckoutScope;
+}) {
   return (
     <SidebarMenu
       config={{
         trigger: { label: 'Git actions' },
-        sections: [{ id: 'repository', render: <GitRepoMenuItems projectId={projectId} /> }],
+        sections: [
+          { id: 'repository', render: <GitRepoMenuItems projectId={projectId} scope={scope} /> },
+        ],
       }}
     />
   );

@@ -20,14 +20,15 @@ export function openOrgLspEvents(
   orgId: string,
   sourceId: string,
   handlers: OrgLspEventHandlers,
+  worktreeId?: string,
 ): () => void {
-  const key = `${orgId}\0${sourceId}`;
+  const key = `${orgId}\0${sourceId}\0${worktreeId ?? ''}`;
   let hub = lspEventHubs.get(key);
   if (hub === undefined) {
     const controller = new AbortController();
     hub = { controller, handlers: new Set(), latestFrames: new Map() };
     lspEventHubs.set(key, hub);
-    void lspEventStream(orgId, sourceId, hub, controller);
+    void lspEventStream(orgId, sourceId, worktreeId, hub, controller);
   }
   hub.handlers.add(handlers);
   for (const frame of hub.latestFrames.values()) {
@@ -69,13 +70,16 @@ function dispatchFrame(hub: LspEventHub, data: string): void {
 async function lspEventStream(
   orgId: string,
   sourceId: string,
+  worktreeId: string | undefined,
   hub: LspEventHub,
   controller: AbortController,
 ): Promise<void> {
   let attempt = 0;
-  const url = apiUrl(
-    `/api/orgs/${encodeURIComponent(orgId)}/lsp/events?sourceId=${encodeURIComponent(sourceId)}`,
-  );
+  const q = new URLSearchParams({ sourceId });
+  if (worktreeId) {
+    q.set('worktreeId', worktreeId);
+  }
+  const url = apiUrl(`/api/orgs/${encodeURIComponent(orgId)}/lsp/events?${q.toString()}`);
   while (!controller.signal.aborted) {
     try {
       const response = await authenticatedFetch(url, {

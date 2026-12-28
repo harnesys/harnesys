@@ -6,13 +6,17 @@ import { LspQueryUseCase } from './lsp-query.use-case.ts';
 export const LspQuerySchema = z.object({
   sourceId: z.string().min(1),
   path: z.string().min(1),
+  worktreeId: z.string().min(1).optional(),
   line: z.number().int().min(0).optional(),
   character: z.number().int().min(0).optional(),
   text: z.string().optional(),
 });
 export type LspQueryBody = z.infer<typeof LspQuerySchema>;
 
-export const LspEventsQuerySchema = z.object({ sourceId: z.string().min(1) });
+export const LspEventsQuerySchema = z.object({
+  sourceId: z.string().min(1),
+  worktreeId: z.string().min(1).optional(),
+});
 
 const LspDocumentPositionSchema = z.object({
   line: z.number().int().min(0),
@@ -32,6 +36,7 @@ export const LspDocumentChangeSchema = z.object({
 export const LspDocumentSyncSchema = z.object({
   sourceId: z.string().min(1),
   path: z.string().min(1),
+  worktreeId: z.string().min(1).optional(),
   version: z.number().int().min(0),
   baseVersion: z.number().int().min(0).optional(),
   text: z.string().optional(),
@@ -85,6 +90,7 @@ export type LspCompletionQueryBody = z.infer<typeof LspCompletionQuerySchema>;
 export const LspCompletionResolveQuerySchema = z.object({
   sourceId: z.string().min(1),
   path: z.string().min(1),
+  worktreeId: z.string().min(1).optional(),
   item: LspCompletionItemSchema,
 });
 export type LspCompletionResolveQueryBody = z.infer<typeof LspCompletionResolveQuerySchema>;

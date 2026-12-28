@@ -159,6 +159,7 @@ export function putSourceLsp(orgId: string, sourceId: string, body: unknown) {
 export interface LspQueryInput {
   sourceId: string;
   path: string;
+  worktreeId?: string;
   line?: number;
   character?: number;
   text?: string;
@@ -182,6 +183,7 @@ export interface LspDocumentChange {
 export interface LspDocumentSyncInput {
   sourceId: string;
   path: string;
+  worktreeId?: string;
   version: number;
   baseVersion?: number;
   text?: string;

@@ -8,9 +8,12 @@ import {
   LspPort,
 } from '../../domain/lsp/lsp.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
+import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.port.ts';
 import {
   SourceCapabilityUnavailableException,
   SourceNotFoundException,
+  WorktreeNotFoundException,
+  WorktreeSourceNotReadyException,
 } from '../../domain/source/source.error.ts';
 import {
   sourceCapabilities,
@@ -23,6 +26,7 @@ export interface LspSourceQuery {
   orgId: string;
   sourceId: string;
   path: string;
+  worktreeId?: string;
   line?: number;
   character?: number;
   text?: string;
@@ -39,6 +43,7 @@ export interface LspCompletionResolveQuery {
   orgId: string;
   sourceId: string;
   path: string;
+  worktreeId?: string;
   item: LspCompletionItem;
 }
 
@@ -46,6 +51,7 @@ export interface LspDocumentSyncQuery {
   orgId: string;
   sourceId: string;
   path: string;
+  worktreeId?: string;
   version: number;
   baseVersion?: number;
   text?: string;
@@ -58,6 +64,7 @@ export class LspQueryUseCase {
     private readonly lsp: LspPort,
     private readonly sources: SourceRegistryPort,
     private readonly sourceLocation: SourceLocationPort,
+    private readonly worktrees: RepositoryWorktreePort,
     private readonly machine: MachineConfigPort,
     private readonly connections: HostConnectionRepositoryPort,
   ) {}
@@ -145,13 +152,16 @@ export class LspQueryUseCase {
     });
   }
 
-  async sourceRoot(query: Pick<LspSourceQuery, 'orgId' | 'sourceId'>): Promise<string> {
+  async sourceRoot(
+    query: Pick<LspSourceQuery, 'orgId' | 'sourceId' | 'worktreeId'>,
+  ): Promise<string> {
     const source = await this.sources.findById(query.orgId, query.sourceId);
     if (source === null) {
       throw new SourceNotFoundException(query.sourceId);
     }
+    const hostId = this.machine.get().id;
     const capabilities = sourceCapabilities(source.distribution, {
-      localHostId: this.machine.get().id,
+      localHostId: hostId,
       vcs: source.vcs,
     });
     if (!capabilities.lsp) {
@@ -166,11 +176,29 @@ export class LspQueryUseCase {
         sourceCapabilityRemedy(source.distribution, 'lsp', name),
       );
     }
+    const worktreeId = query.worktreeId?.trim();
+    if (worktreeId) {
+      const worktree = await this.worktrees.findById(query.orgId, worktreeId);
+      if (!worktree || worktree.sourceId !== query.sourceId) {
+        throw new WorktreeNotFoundException(worktreeId);
+      }
+      if (worktree.state !== 'ready') {
+        throw new WorktreeSourceNotReadyException(query.sourceId, worktree.hostId);
+      }
+      if (worktree.hostId !== hostId) {
+        throw new SourceCapabilityUnavailableException(
+          query.sourceId,
+          'lsp',
+          `worktree ${worktreeId} is on another host`,
+        );
+      }
+      return worktree.path;
+    }
     return (
       await this.sourceLocation.resolve({
         orgId: query.orgId,
         sourceId: query.sourceId,
-        hostId: this.machine.get().id,
+        hostId,
       })
     ).absoluteRoot;
   }

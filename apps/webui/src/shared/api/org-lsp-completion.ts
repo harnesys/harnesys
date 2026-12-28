@@ -75,6 +75,7 @@ export interface LspCompletionQueryInput extends LspQueryInput {
 export interface LspCompletionResolveInput {
   sourceId: string;
   path: string;
+  worktreeId?: string;
   item: LspCompletionItem;
 }
 

@@ -20,6 +20,11 @@ import {
   gitFileStatusQueryKey,
   gitStatusQueryKey,
 } from '@/shared/api/git';
+import {
+  listRepositoryWorktrees,
+  type RepositoryWorktree,
+  repositoryWorktreesQueryKey,
+} from '@/shared/api/repository-worktrees';
 import { useStudioLocation } from '@/shared/config/location';
 import { deriveFileEntries, type FileEntry } from './source-control';
 
@@ -37,6 +42,8 @@ export interface GitFileChanges {
 
 export interface GitProjectChanges {
   project: Project;
+  worktree: RepositoryWorktree | null;
+  scope?: GitCheckoutScope;
   files: FileEntry[];
   counts: GitStatusCounts;
   branch: string | null;
@@ -44,6 +51,10 @@ export interface GitProjectChanges {
   ahead: number;
   behind: number;
   remote: boolean;
+}
+
+export function gitEntryKey(entry: GitProjectChanges): string {
+  return entry.worktree ? `${entry.project.id}:${entry.worktree.id}` : entry.project.id;
 }
 
 export function gitDirtyFileCount(changes: GitProjectChanges[]): number {
@@ -99,6 +110,9 @@ export function useGitFileChanges(projectId: string, scope?: GitCheckoutScope): 
 }
 
 export function useGitChanges(): GitProjectChanges[] {
+  const { orgId: routeOrgId } = useStudioLocation();
+  const storeOrgId = useActiveOrgStore((state) => state.orgId);
+  const orgId = routeOrgId ?? storeOrgId;
   const projects = useProjects().data ?? [];
   const gitProjects = projects.filter((project) => project.hasGit);
   const results = useQueries({
@@ -108,8 +122,61 @@ export function useGitChanges(): GitProjectChanges[] {
       enabled: false,
     })),
   });
+  const worktreeResults = useQueries({
+    queries: gitProjects.map((project) => ({
+      queryKey: repositoryWorktreesQueryKey(orgId ?? '', project.id),
+      queryFn: () => listRepositoryWorktrees(orgId ?? '', project.id),
+      enabled: Boolean(orgId),
+      staleTime: 15000,
+    })),
+  });
+  const worktreeCheckouts: Array<{
+    project: Project;
+    worktree: RepositoryWorktree;
+    scope: GitCheckoutScope;
+  }> = [];
+  gitProjects.forEach((project, index) => {
+    const worktrees = worktreeResults[index]?.data?.worktrees ?? [];
+    for (const worktree of worktrees) {
+      if (worktree.state !== 'ready' || worktree.isPrimary) {
+        continue;
+      }
+      worktreeCheckouts.push({
+        project,
+        worktree,
+        scope: { hostId: worktree.hostId, worktreeId: worktree.id },
+      });
+    }
+  });
+  const worktreeStatusResults = useQueries({
+    queries: worktreeCheckouts.map(({ project, scope }) => ({
+      queryKey: checkoutGitStatusQueryKey(project.id, scope.worktreeId),
+      queryFn: () => getCheckoutGitStatus(project.id, scope),
+      staleTime: 10000,
+      refetchInterval: 15000,
+      refetchOnWindowFocus: true,
+    })),
+  });
+  const worktreeFileResults = useQueries({
+    queries: worktreeCheckouts.map(({ project, scope }) => ({
+      queryKey: checkoutGitFileStatusQueryKey(project.id, scope.worktreeId),
+      queryFn: () => getCheckoutGitFileStatus(project.id, scope),
+      staleTime: 10000,
+      refetchInterval: 15000,
+      refetchOnWindowFocus: true,
+    })),
+  });
   const summaries = useOrgGitSummaries() ?? [];
   const bySource = new Map(summaries.map((summary) => [summary.sourceId, summary]));
+  const worktreesByProject = new Map<
+    string,
+    Array<{ index: number; worktree: RepositoryWorktree; scope: GitCheckoutScope }>
+  >();
+  worktreeCheckouts.forEach((checkout, index) => {
+    const list = worktreesByProject.get(checkout.project.id) ?? [];
+    list.push({ index, worktree: checkout.worktree, scope: checkout.scope });
+    worktreesByProject.set(checkout.project.id, list);
+  });
   const changes: GitProjectChanges[] = [];
   gitProjects.forEach((project, index) => {
     const response: GitFileStatusResponse | undefined = results[index]?.data;
@@ -118,6 +185,7 @@ export function useGitChanges(): GitProjectChanges[] {
     const isGit = summary?.isGit ?? false;
     changes.push({
       project,
+      worktree: null,
       files: deriveFileEntries(response),
       counts: countGitFileStatuses(map),
       branch: isGit ? (summary?.branch ?? null) : null,
@@ -126,6 +194,23 @@ export function useGitChanges(): GitProjectChanges[] {
       behind: isGit ? (summary?.behind ?? 0) : 0,
       remote: isGit ? (summary?.remote ?? false) : false,
     });
+    for (const item of worktreesByProject.get(project.id) ?? []) {
+      const status = worktreeStatusResults[item.index]?.data;
+      const fileStatus = worktreeFileResults[item.index]?.data;
+      const statusGit = status?.isGit ? status : null;
+      changes.push({
+        project,
+        worktree: item.worktree,
+        scope: item.scope,
+        files: deriveFileEntries(fileStatus),
+        counts: countGitFileStatuses(fileStatus?.map ?? {}),
+        branch: statusGit?.branch ?? item.worktree.branch,
+        head: statusGit?.head ?? item.worktree.baseCommit?.slice(0, 7) ?? null,
+        ahead: statusGit?.ahead ?? 0,
+        behind: statusGit?.behind ?? 0,
+        remote: Boolean(statusGit?.remote),
+      });
+    }
   });
   return changes;
 }

@@ -4,6 +4,7 @@ import {
   type FileEntry,
   type GitDiscardTarget,
   type GitProjectChanges,
+  gitEntryKey,
   SourceControlChangeList,
   SourceControlComposer,
   SourceControlHeader,
@@ -20,11 +21,14 @@ import { Button } from '@/shared/ui/button';
 
 export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
   const projectId = entry.project.id;
+  const scope = entry.scope;
+  const worktreeId = entry.worktree?.id;
+  const draftKey = entry.worktree ? gitEntryKey(entry) : projectId;
   const { files } = entry;
   const openDiff = useOpenGitDiff();
   const openHistory = useOpenGitHistory();
   const { checkedPaths, toggleChecked, toggleAll } = useCommitSelection(files);
-  const message = useCommitDraftStore((state) => state.messages[projectId] ?? '');
+  const message = useCommitDraftStore((state) => state.messages[draftKey] ?? '');
   const setMessage = useCommitDraftStore((state) => state.setMessage);
   const clearMessage = useCommitDraftStore((state) => state.clearMessage);
   const {
@@ -35,9 +39,11 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
     resetAmend,
   } = useAmendHead({
     projectId,
+    scope,
+    draftKey,
     headSha: entry.head,
     message,
-    onChangeMessage: (value) => setMessage(projectId, value),
+    onChangeMessage: (value) => setMessage(draftKey, value),
   });
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [focusSignal, setFocusSignal] = useState(0);
@@ -50,15 +56,19 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
     fetchMutation,
     pullMutation,
     pushMutation,
-  } = useGitActions(projectId);
-  const { discard, isPending: discardPending } = useGitDiscard();
+  } = useGitActions(projectId, scope);
+  const { discard, isPending: discardPending } = useGitDiscard(scope);
   useEffect(() => {
-    if (!focusRequest || focusRequest.projectId !== projectId) {
+    if (
+      !focusRequest ||
+      focusRequest.projectId !== projectId ||
+      (focusRequest.worktreeId ?? null) !== (worktreeId ?? null)
+    ) {
       return;
     }
     setFocusSignal(focusRequest.nonce);
     useGitPanelStore.getState().clearCommitFocus(focusRequest.nonce);
-  }, [focusRequest, projectId]);
+  }, [focusRequest, projectId, worktreeId]);
   useEffect(() => {
     setSelectedPaths((prev) => {
       const visible = new Set(files.map((file) => file.path));
@@ -80,7 +90,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       return;
     }
     setSelectedPaths(new Set([path]));
-    openDiff(projectId, path);
+    openDiff(projectId, path, scope);
   };
   const discardFiles = async (entries: FileEntry[]) => {
     const target: GitDiscardTarget = { projectId, files: entries };
@@ -109,7 +119,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       { message: trimmedMessage, paths: [...checkedPaths], amend },
       {
         onSuccess: () => {
-          clearMessage(projectId);
+          clearMessage(draftKey);
           resetAmend();
           setSelectedPaths(new Set());
           if (push) {
@@ -122,6 +132,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
   const branchBar = (
     <SourceControlHeader
       sourceId={projectId}
+      worktreeId={worktreeId}
       branch={entry.branch}
       detached={entry.branch === null && entry.head !== null}
       ahead={entry.ahead}
@@ -131,13 +142,13 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       onFetch={() => fetchMutation.mutate()}
       onPull={() => pullMutation.mutate()}
       onPush={() => pushMutation.mutate()}
-      onHistory={() => openHistory(projectId)}
+      onHistory={() => openHistory(projectId, scope)}
     />
   );
   return (
     <div
       className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-0.5 overflow-hidden"
-      data-testid={`git-panel-${projectId}`}
+      data-testid={worktreeId ? `git-panel-${projectId}-${worktreeId}` : `git-panel-${projectId}`}
     >
       {selectedPaths.size > 0 ? (
         <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 py-1 pl-1">
@@ -183,19 +194,19 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       />
       <SourceControlComposer
         message={message}
-        onMessageChange={(value) => setMessage(projectId, value)}
+        onMessageChange={(value) => setMessage(draftKey, value)}
         onGenerate={() => {
           let accumulated = '';
-          setMessage(projectId, '');
+          setMessage(draftKey, '');
           generateMutation.mutate(
             {
               paths: [...checkedPaths],
               onDelta: (text) => {
                 accumulated += text;
-                setMessage(projectId, accumulated);
+                setMessage(draftKey, accumulated);
               },
             },
-            { onSuccess: (result) => setMessage(projectId, result.message) },
+            { onSuccess: (result) => setMessage(draftKey, result.message) },
           );
         }}
         generatePending={generateMutation.isPending}

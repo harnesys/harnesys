@@ -8,6 +8,7 @@ import { InlineCreateInput } from './inline-create-input';
 export interface FileTreeRowHandlers {
   projectId: string;
   worktreeId?: string;
+  worktreeHostId?: string;
   expandedDirs: Set<string>;
   renamePath: string | null;
   gitMap?: GitFileStatusMap;
@@ -63,6 +64,7 @@ export function renderFileTreeRow(row: FlatTreeRow, h: FileTreeRowHandlers): Rea
       depth={row.depth}
       projectId={h.projectId}
       worktreeId={h.worktreeId}
+      worktreeHostId={h.worktreeHostId}
       isExpanded={h.expandedDirs.has(row.fullPath)}
       renamePath={h.renamePath}
       gitMap={h.gitMap}

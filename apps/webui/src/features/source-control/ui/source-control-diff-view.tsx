@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getGitDiff, gitDiffQueryKey } from '@/shared/api/git';
+import { type GitCheckoutScope, getGitDiff, gitDiffQueryKey } from '@/shared/api/git';
 import { detectLanguage, monacoLanguageId } from '@/shared/lib/editor-languages';
 import { ensureMonaco } from '@/shared/lib/monaco';
 import { useTheme } from '@/shared/ui/theme-provider';
@@ -17,18 +17,20 @@ let monacoPromise: Promise<unknown> | null = null;
 export function SourceControlDiffView({
   projectId,
   path,
+  checkout,
   sideBySide = true,
   showHeader = true,
 }: {
   projectId: string;
   path: string | null;
+  checkout?: GitCheckoutScope;
   sideBySide?: boolean;
   showHeader?: boolean;
 }) {
   const { theme } = useTheme();
   const diffQuery = useQuery({
-    queryKey: path ? gitDiffQueryKey(projectId, path) : ['git-diff-none'],
-    queryFn: () => getGitDiff(projectId, path as string),
+    queryKey: path ? gitDiffQueryKey(projectId, path, checkout?.worktreeId) : ['git-diff-none'],
+    queryFn: () => getGitDiff(projectId, path as string, checkout),
     enabled: Boolean(projectId && path),
     staleTime: 10000,
     refetchOnWindowFocus: false,

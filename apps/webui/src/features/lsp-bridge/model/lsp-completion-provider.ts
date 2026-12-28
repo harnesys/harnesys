@@ -12,6 +12,7 @@ export interface LspCompletionProviderArgs {
   languageId: string;
   orgId: string;
   sourceId: string;
+  worktreeId?: string;
   path: string;
   isReady: () => boolean;
   isDisposed: () => boolean;
@@ -50,6 +51,7 @@ export function registerLspCompletionProvider(
     languageId,
     orgId,
     sourceId,
+    worktreeId,
     path,
     isReady,
     isDisposed,
@@ -78,6 +80,7 @@ export function registerLspCompletionProvider(
           {
             sourceId,
             path,
+            ...(worktreeId ? { worktreeId } : {}),
             line,
             character,
             triggerKind: context.triggerKind,
@@ -97,7 +100,15 @@ export function registerLspCompletionProvider(
     if (!isReady()) {
       return Promise.resolve(null);
     }
-    return track((signal) => lspCompletionResolve(orgId, { sourceId, path, item }, signal), token);
+    return track(
+      (signal) =>
+        lspCompletionResolve(
+          orgId,
+          { sourceId, path, ...(worktreeId ? { worktreeId } : {}), item },
+          signal,
+        ),
+      token,
+    );
   };
   return monaco.languages.registerCompletionItemProvider(languageId, {
     triggerCharacters: COMPLETION_TRIGGER_CHARACTERS,

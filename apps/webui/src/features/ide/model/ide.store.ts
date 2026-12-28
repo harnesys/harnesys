@@ -105,7 +105,11 @@ type IdeStore = IdeState & {
     spawnAgentId?: string,
   ) => void;
   openFile: (target: FileRef) => void;
-  openDiff: (projectId: string, path: string) => void;
+  openDiff: (
+    projectId: string,
+    path: string,
+    checkout?: { worktreeId: string; hostId: string },
+  ) => void;
   openBoard: (projectId: string, boardId: string, replaceTabId?: string) => void;
   openDashboard: (projectId: string, dashboardId: string) => void;
   openFeed: (projectId: string, feedId: string) => void;
@@ -208,11 +212,18 @@ export const useIdeStore = create<IdeStore>((set) => ({
         upsertTabState(state.workspace, fileTabFromTarget(target, getActiveOrgId() ?? '', false)),
       ),
     ),
-  openDiff: (projectId, path) =>
+  openDiff: (projectId, path, checkout) =>
     set((state) => {
       const normalized = normalizeIdeFilePath(path);
-      const id = tabIdFor('diff', projectId, normalized);
-      const tab: IdeTab = { id, kind: 'diff', projectId, path: normalized };
+      const key = checkout ? `wt:${checkout.worktreeId}:${normalized}` : normalized;
+      const id = tabIdFor('diff', projectId, key);
+      const tab: IdeTab = {
+        id,
+        kind: 'diff',
+        projectId,
+        path: normalized,
+        ...(checkout ? { worktreeId: checkout.worktreeId, worktreeHostId: checkout.hostId } : {}),
+      };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   openBoard: (projectId, boardId, replaceTabId) =>

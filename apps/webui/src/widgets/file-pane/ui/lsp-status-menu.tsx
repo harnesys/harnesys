@@ -94,7 +94,7 @@ export function LspStatusMenu({
         side="top"
         align="end"
         sideOffset={8}
-        className="w-72"
+        className="w-max max-w-[min(32rem,var(--available-width))]"
         data-testid="lsp-popup"
       >
         <DropdownMenuGroup>

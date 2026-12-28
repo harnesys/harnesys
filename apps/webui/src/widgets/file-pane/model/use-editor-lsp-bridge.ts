@@ -17,7 +17,13 @@ import { ensureMonaco, type Monaco } from '@/shared/lib/monaco';
 import { toast } from '@/shared/ui/toast';
 import { toModelPath } from './editor-setup';
 
-export function useEditorLspBridge(projectId: string, path: string | null, languageId: string) {
+export function useEditorLspBridge(
+  projectId: string,
+  path: string | null,
+  languageId: string,
+  worktreeId?: string,
+) {
+  const sessionKey = worktreeId ? `${projectId}:${worktreeId}` : projectId;
   const [status, setStatus] = useState<LspBridgeStatus>('off');
   const [pulse, setPulse] = useState(0);
   const [gap, setGap] = useState<LspGap | null>(null);
@@ -45,7 +51,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
     let monacoNs: Monaco | null = null;
     const report = (next: LspBridgeStatus, message?: string) => {
       setStatus(next);
-      useLspSessionsStore.getState().upsert(projectId, {
+      useLspSessionsStore.getState().upsert(sessionKey, {
         path,
         languageId,
         status: next,
@@ -63,6 +69,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
         bridge = attachLspBridge({
           orgId,
           sourceId: projectId,
+          ...(worktreeId ? { worktreeId } : {}),
           path,
           monaco: monacoNs,
           onStatus: report,
@@ -88,10 +95,20 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
         clearTimeout(retryTimer);
       }
       bridge?.dispose();
-      useLspSessionsStore.getState().remove(projectId, path);
+      useLspSessionsStore.getState().remove(sessionKey, path);
       setStatus('off');
     };
-  }, [projectId, path, languageId, attachEpoch, installVersion, serversVersion, orgId]);
+  }, [
+    projectId,
+    sessionKey,
+    worktreeId,
+    path,
+    languageId,
+    attachEpoch,
+    installVersion,
+    serversVersion,
+    orgId,
+  ]);
 
   useEffect(() => {
     if (!gap || gap.usable || !gap.candidate || !orgId) {
@@ -109,7 +126,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
       .catch((error: unknown) => {
         const message = error instanceof Error ? error.message : 'Unknown error';
         setStatus('error');
-        useLspSessionsStore.getState().upsert(projectId, {
+        useLspSessionsStore.getState().upsert(sessionKey, {
           path,
           languageId,
           status: 'error',
@@ -123,7 +140,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
           timeout: 6000,
         });
       });
-  }, [path, projectId, languageId, orgId]);
+  }, [path, projectId, sessionKey, languageId, orgId]);
 
   const installFileServer = useCallback(() => {
     if (!gap?.candidate || !orgId) {

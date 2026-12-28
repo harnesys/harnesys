@@ -6,11 +6,13 @@ export function useOpenGitHistory() {
   const { openGitHistory } = useStudioNavigation();
   return (projectId: string, scope?: GitCheckoutScope) => {
     useIdeStore.getState().openGitHistory(projectId, scope);
-    openGitHistory(projectId);
+    if (!scope) {
+      openGitHistory(projectId);
+    }
   };
 }
 
-export function gitHistoryCheckout(tab: {
+export function tabCheckout(tab: {
   worktreeId?: string;
   worktreeHostId?: string;
 }): GitCheckoutScope | undefined {

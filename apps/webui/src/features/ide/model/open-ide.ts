@@ -19,7 +19,7 @@ export function pathForIdeTab(orgId: string, projectId: string, tab: IdeTab): st
     return pathForFileRef(orgId, tab.target, projectId);
   }
   if (tab.kind === 'diff' && tab.path) {
-    return studioPath.diff(orgId, projectId, tab.path);
+    return tab.worktreeId ? null : studioPath.diff(orgId, projectId, tab.path);
   }
   if (tab.kind === 'board' && tab.boardId) {
     return studioPath.board(orgId, tab.boardId);
