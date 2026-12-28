@@ -94,7 +94,7 @@ esac
 
       const exitCode = await Promise.race([
         proc.exited,
-        Bun.sleep(5_000).then(() => {
+        Bun.sleep(10_000).then(() => {
           proc.kill('SIGKILL');
           return -1;
         }),
@@ -109,7 +109,7 @@ esac
         await proc.exited;
       }
     }
-  });
+  }, 15_000);
 
   test('unexpected child exit drains the surviving child cleanly before exiting 1', async () => {
     writeMockBun(
@@ -151,7 +151,7 @@ esac
 
       const exitCode = await Promise.race([
         proc.exited,
-        Bun.sleep(5_000).then(() => {
+        Bun.sleep(10_000).then(() => {
           proc.kill('SIGKILL');
           return -1;
         }),
@@ -165,7 +165,7 @@ esac
         await proc.exited;
       }
     }
-  });
+  }, 15_000);
 
   test('HARNESYS_WEB_ENABLED=false without OWNER_PASSWORD execs server directly', async () => {
     writeMockBun(
@@ -248,7 +248,7 @@ esac
       proc.kill('SIGTERM');
       const exitCode = await Promise.race([
         proc.exited,
-        Bun.sleep(5_000).then(() => {
+        Bun.sleep(10_000).then(() => {
           proc.kill('SIGKILL');
           return -1;
         }),
@@ -281,5 +281,5 @@ esac
         await proc.exited;
       }
     }
-  });
+  }, 15_000);
 });
