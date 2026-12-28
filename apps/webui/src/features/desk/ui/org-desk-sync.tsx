@@ -5,9 +5,14 @@ import { workspaceFromPersisted } from '@/features/ide/model/ide-persist';
 import { useOrgId } from '@/shared/config/location';
 import { hydrateDeskChrome } from '../model/desk-chrome';
 import { useDeskStoreSync } from '../model/desk-store-sync';
-import { resetOrgState } from '../model/org-reset';
+import {
+  getSyncedOrgId,
+  resetOrgState,
+  resetSyncedOrgId,
+  setSyncedOrgId,
+} from '../model/org-reset';
 
-let syncedOrgId: string | null = null;
+export { resetSyncedOrgId };
 
 export function OrgDeskSync() {
   const orgId = useOrgId();
@@ -17,8 +22,9 @@ export function OrgDeskSync() {
     if (!orgId) {
       return;
     }
-    const switched = syncedOrgId !== null && syncedOrgId !== orgId;
-    syncedOrgId = orgId;
+    const previousOrgId = getSyncedOrgId();
+    const switched = previousOrgId !== null && previousOrgId !== orgId;
+    setSyncedOrgId(orgId);
     if (switched) {
       resetOrgState(orgId, queryClient);
       useIdeStore.setState({ workspace: workspaceFromPersisted(null) });

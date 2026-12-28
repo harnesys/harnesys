@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useRef } from 'react';
 import { useIdeStore } from '@/features/ide';
 import { isHostRequestAllowed } from '@/features/manage-addons/frame-bridge';
 import type { AddonViewerView } from '@/shared/api/addon-viewers';
@@ -12,6 +12,10 @@ import {
   writeProjectFileContent,
 } from '@/shared/api/files';
 import { authenticatedFetch } from '@/shared/api/session';
+import { Button } from '@/shared/ui/button';
+
+export const ADDON_VIEWER_SANDBOX =
+  'allow-scripts allow-forms allow-modals allow-popups allow-downloads';
 
 interface ViewerMessage {
   type?: unknown;
@@ -86,10 +90,16 @@ export function AddonViewerFrame({
 }) {
   const queryClient = useQueryClient();
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [docUrl, setDocUrl] = useState<string | null>(null);
-  const [docError, setDocError] = useState<string | null>(null);
   const readyRef = useRef(false);
   const initedRef = useRef(false);
+
+  const docQuery = useQuery({
+    queryKey: ['addon-viewer-document', orgId, viewer.addonId, viewer.route],
+    queryFn: () => loadViewerDocument(orgId, viewer),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  });
 
   const contentQuery = useQuery({
     queryKey: sourceFileContentQueryKey(projectId, path),
@@ -98,22 +108,12 @@ export function AddonViewerFrame({
     refetchOnReconnect: false,
   });
 
+  const viewerDocKey = `${orgId}:${viewer.addonId}:${viewer.route}:${projectId}:${path}`;
   useEffect(() => {
-    let url: string | null = null;
-    void loadViewerDocument(orgId, viewer)
-      .then((html) => {
-        url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-        setDocUrl(url);
-      })
-      .catch((error: unknown) => {
-        setDocError(error instanceof Error ? error.message : String(error));
-      });
-    return () => {
-      if (url !== null) {
-        URL.revokeObjectURL(url);
-      }
-    };
-  }, [orgId, viewer]);
+    void viewerDocKey;
+    readyRef.current = false;
+    initedRef.current = false;
+  }, [viewerDocKey]);
 
   const sendInit = useCallback((): void => {
     const content = contentQuery.data;
@@ -123,7 +123,7 @@ export function AddonViewerFrame({
     initedRef.current = true;
     frameRef.current?.contentWindow?.postMessage(
       { type: 'viewer.init', path, content, theme: readViewerTheme() },
-      window.location.origin,
+      '*',
     );
   }, [contentQuery.data, path]);
 
@@ -138,7 +138,7 @@ export function AddonViewerFrame({
     const observer = new MutationObserver(() => {
       frameRef.current?.contentWindow?.postMessage(
         { type: 'viewer.theme', theme: readViewerTheme() },
-        window.location.origin,
+        '*',
       );
     });
     observer.observe(document.documentElement, {
@@ -152,7 +152,7 @@ export function AddonViewerFrame({
 
   useEffect(() => {
     const sendToFrame = (message: Record<string, unknown>): void => {
-      frameRef.current?.contentWindow?.postMessage(message, window.location.origin);
+      frameRef.current?.contentWindow?.postMessage(message, '*');
     };
     const listener = (event: MessageEvent) => {
       if (
@@ -226,14 +226,90 @@ export function AddonViewerFrame({
     };
   }, [orgId, projectId, path, viewer.addonId, queryClient, sendInit]);
 
+  const docError = docQuery.isError ? formatQueryError(docQuery.error) : null;
+  const contentError = contentQuery.isError
+    ? formatQueryError(contentQuery.error, 'Failed to read file content')
+    : null;
+  return (
+    <AddonViewerSurface
+      frameRef={frameRef}
+      title={viewer.title}
+      html={docQuery.data ?? null}
+      docError={docError}
+      contentError={contentError}
+      onRetryDoc={() => {
+        void docQuery.refetch();
+      }}
+      onRetryContent={() => {
+        void contentQuery.refetch();
+      }}
+    />
+  );
+}
+
+function formatQueryError(error: unknown, fallback?: string): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback ?? String(error);
+}
+
+export function AddonViewerSurface({
+  frameRef,
+  title,
+  html,
+  docError,
+  contentError,
+  onRetryDoc,
+  onRetryContent,
+}: {
+  frameRef?: RefObject<HTMLIFrameElement | null>;
+  title: string;
+  html: string | null;
+  docError: string | null;
+  contentError: string | null;
+  onRetryDoc: () => void;
+  onRetryContent: () => void;
+}) {
   if (docError !== null) {
     return (
-      <div className="flex flex-1 items-center justify-center px-4 text-muted-foreground text-sm">
-        Viewer failed to load: {docError}
+      <div
+        className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center text-muted-foreground text-sm"
+        data-testid="addon-viewer-doc-error"
+      >
+        <p>Viewer failed to load: {docError}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid="addon-viewer-doc-retry"
+          onClick={onRetryDoc}
+        >
+          Retry
+        </Button>
       </div>
     );
   }
-  if (contentQuery.isError || docUrl === null) {
+  if (contentError !== null) {
+    return (
+      <div
+        className="flex flex-1 flex-col items-center justify-center gap-3 px-4 text-center text-muted-foreground text-sm"
+        data-testid="addon-viewer-content-error"
+      >
+        <p>Could not load file: {contentError}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid="addon-viewer-retry"
+          onClick={onRetryContent}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+  if (html === null) {
     return (
       <div className="flex flex-1 items-center justify-center text-muted-foreground">
         <Loader2Icon className="size-4 animate-spin" />
@@ -244,10 +320,10 @@ export function AddonViewerFrame({
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid="addon-viewer-pane">
       <iframe
         ref={frameRef}
-        src={docUrl}
-        title={viewer.title}
+        srcDoc={html}
+        title={title}
         className="min-h-0 w-full flex-1 border-0 bg-background"
-        sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
+        sandbox={ADDON_VIEWER_SANDBOX}
       />
     </section>
   );

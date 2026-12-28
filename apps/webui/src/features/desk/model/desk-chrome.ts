@@ -93,6 +93,19 @@ async function loadDesks(): Promise<void> {
   }
   desksLoaded = true;
 }
+export function resetDeskChromeState(): void {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+  }
+  hydratePromises.clear();
+  desksCache = {};
+  desksLoaded = false;
+  loadPromise = null;
+  activeOrgId = null;
+  ready = false;
+  hydratedOrgId = null;
+}
 if (typeof window !== 'undefined') {
   window.addEventListener('pagehide', () => flushPersistDeskChrome());
 }

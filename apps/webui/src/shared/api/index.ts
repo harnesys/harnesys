@@ -229,14 +229,18 @@ export {
   authenticatedFetch,
   clearAccess,
   getAccess,
+  getLastRefreshOutcome,
+  hasStoredRefresh,
   type LoginGrant,
   notifySessionDead,
+  type RefreshOutcome,
   SessionFailure,
   sessionLogin,
   sessionLogout,
   sessionRefresh,
   setAccess,
   subscribeSessionDead,
+  subscribeSessionReset,
 } from './session';
 export { readSse } from './sse-read';
 export {
