@@ -10,7 +10,7 @@ The rail is the narrow vertical strip at the left edge of the shell. It is not a
 
 Each rail button has a tooltip with the section name and, when present, a status line such as "working now" or a count of waiting items. A live dot marks sections with activity; a badge shows the attention count or failure count. The active section uses its tint color. The rail remembers the last selected section in `harnesys.sidebar-rail-section`; if that section is hidden, it falls back to Threads, then to the first visible section.
 
-Rail buttons can be dragged to reorder when more than one section is visible. The sections visibility menu in the rail (the sections visibility icon just above the rail footer) toggles each section on or off; hidden sections still keep their state, and the menu shows an attention dot if a hidden section needs attention. The rail footer contains, from top to bottom:
+Rail buttons can be dragged to reorder when more than one section is visible. The sections visibility menu in the rail (the sections visibility icon just above the rail footer) toggles each section on or off; hidden sections still keep their state, and the menu shows an attention badge if a hidden section needs attention, and each hidden section with activity shows its indicator in the menu list. The rail footer contains, from top to bottom:
 
 - The assistant toggle (opens the floating assistant chat).
 - The product tour trigger.

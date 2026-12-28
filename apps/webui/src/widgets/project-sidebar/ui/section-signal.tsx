@@ -9,7 +9,13 @@ export function SectionLiveDot({ className }: { className?: string }) {
   );
 }
 
-export function SectionSignalBadge({ signal }: { signal: SectionSignal }) {
+export function SectionSignalBadge({
+  signal,
+  className,
+}: {
+  signal: SectionSignal;
+  className?: string;
+}) {
   if (signal.attention <= 0) {
     return null;
   }
@@ -18,6 +24,7 @@ export function SectionSignalBadge({ signal }: { signal: SectionSignal }) {
       className={cn(
         'flex h-3 min-w-3 items-center justify-center rounded-full px-0.5 font-medium text-[8px] tabular-nums leading-none ring-2 ring-sidebar',
         signal.critical ? 'bg-destructive text-white' : 'bg-sidebar-foreground text-sidebar',
+        className,
       )}
     >
       {signal.attention > 99 ? '99+' : signal.attention}
