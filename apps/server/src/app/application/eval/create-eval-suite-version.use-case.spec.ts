@@ -116,6 +116,7 @@ async function run(sourceKind: EvalSuiteSourceKind) {
       userId: 'user-1',
       orgId: 'org-1',
       capabilities: [],
+      isHostAdmin: false,
     },
     baseVersion: 1,
     definition: definitionWithCommand(),

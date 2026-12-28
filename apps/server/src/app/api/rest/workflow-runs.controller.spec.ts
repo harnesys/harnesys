@@ -66,6 +66,7 @@ describe('WorkflowRunsController', () => {
       userId: h.userId,
       capabilities: ['desk.write'],
       orgId: h.orgId,
+      isHostAdmin: false,
     };
     const amendment = await h.createAmendment.execute({
       orgId: h.orgId,
@@ -152,6 +153,7 @@ describe('WorkflowRunsController', () => {
       userId: h.userId,
       capabilities: ['desk.write'],
       orgId: h.orgId,
+      isHostAdmin: false,
     };
     const archived = await controller.archive(h.orgId, run.id, principal);
     expect(archived.run.archivedAt).not.toBeNull();

@@ -248,6 +248,7 @@ export async function addUser(harness: NotificationTargetHarness, id: string): P
     passwordHash: 'hash',
     createdAt: NOW,
     updatedAt: NOW,
+    isHostAdmin: false,
   });
   harness.memberships.items.push({
     userId: id,

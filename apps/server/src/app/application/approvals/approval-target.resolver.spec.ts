@@ -39,6 +39,7 @@ function userRecord(id: string, createdAt: string) {
     passwordHash: 'hash',
     createdAt,
     updatedAt: NOW,
+    isHostAdmin: false,
   };
 }
 

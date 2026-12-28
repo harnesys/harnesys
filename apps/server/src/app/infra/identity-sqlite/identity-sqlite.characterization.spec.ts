@@ -45,6 +45,7 @@ describe('users', () => {
       avatar: null,
       color: null,
       passwordHash: 'hash-ann',
+      isHostAdmin: false,
       createdAt: T0,
       updatedAt: T0,
     };
@@ -73,6 +74,7 @@ describe('users', () => {
       avatar: null,
       color: null,
       passwordHash: 'hash-2',
+      isHostAdmin: false,
       createdAt: T0,
       updatedAt: T1,
     });
@@ -91,6 +93,7 @@ describe('users', () => {
       avatar: 'https://example.test/avatar.png',
       color: 'blue',
       passwordHash: 'hash-2',
+      isHostAdmin: false,
       createdAt: T0,
       updatedAt: T2,
     });
@@ -123,7 +126,7 @@ describe('users', () => {
     expect(await users.findById('other')).toBeNull();
   });
 
-  test('upsertSync inserts, updates only newer rows and keeps equal timestamps', async () => {
+  test('upsertSync inserts, updates only newer rows, and preserves credentials and host-admin flag', async () => {
     const users = new UserRepositoryAdapter(fixture.provider);
     const synced = {
       id: USER_A,
@@ -132,20 +135,24 @@ describe('users', () => {
       avatar: 'https://example.test/a.png',
       color: 'green' as const,
       passwordHash: 'hash-1',
+      isHostAdmin: false,
       createdAt: T0,
       updatedAt: T1,
     };
 
-    await users.upsertSync(synced);
+    await users.upsertSync({ ...synced, isHostAdmin: true });
     expect(await users.findById(USER_A)).toEqual(synced);
-
     await users.upsertSync({ ...synced, name: 'Stale', updatedAt: T0 });
     expect(await users.findById(USER_A)).toEqual(synced);
-
     await users.upsertSync({ ...synced, name: 'Equal', updatedAt: T1 });
     expect(await users.findById(USER_A)).toEqual(synced);
-
-    await users.upsertSync({ ...synced, name: 'Newer', updatedAt: T2 });
+    await users.upsertSync({
+      ...synced,
+      name: 'Newer',
+      passwordHash: 'overwritten-hash',
+      isHostAdmin: true,
+      updatedAt: T2,
+    });
     expect(await users.findById(USER_A)).toEqual({ ...synced, name: 'Newer', updatedAt: T2 });
   });
 });

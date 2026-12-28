@@ -9,6 +9,7 @@ const PRINCIPAL = {
   userId: 'user-1',
   capabilities: ['desk.write'],
   orgId: 'org-1',
+  isHostAdmin: false,
 };
 
 describe('workflow human tasks and start adapters', () => {

@@ -86,7 +86,7 @@ describe('PromoteRelayUseCase identity slice', () => {
     ]);
     expect(slice.users.map((user) => user.id)).toEqual(['u1', 'u2']);
 
-    await useCase.importIdentitySlice(slice);
+    await useCase.importIdentitySlice('org-1', slice);
     expect((await users.findById('u1'))?.id).toBe('u1');
     expect(sessions.rows.find((row) => row.id === 's-1')?.revokedReason).toBe('promote');
     expect(sessions.rows.find((row) => row.id === 's-1')?.revokedAt).not.toBeNull();
@@ -220,6 +220,15 @@ export function promotionHarness(mode: 'sqlite' | 'postgres'): PromotionHarness 
     relayUrl: 'https://old-relay',
   };
   const identities = new FakeIdentities();
+  identities.write({
+    orgId: 'org-1',
+    nodeId: 'relay-node',
+    nodeName: 'relay-node',
+    role: 'worker',
+    relayUrl: 'https://old-relay',
+    token: 'worker-token',
+    ticketKey: 'ticket-key',
+  });
   const dataPack = new FakeDataPack();
   const orgDb = new FakeOrgDb();
   const sessions = new FakePromoteSessions();

@@ -23,6 +23,7 @@ const OWNER: Principal = {
   userId: 'user-owner',
   orgId: ORG_ID,
   capabilities: ['org.delete', 'org.update', 'org.read'],
+  isHostAdmin: false,
 };
 
 function identityFakes(rows: MembershipRecord[] = []) {
@@ -178,7 +179,13 @@ describe('DeleteOrgUseCase', () => {
     await expect(
       useCase.execute({
         orgId: ORG_ID,
-        principal: { kind: 'user', userId: 'intruder', orgId: ORG_ID, capabilities: ['org.read'] },
+        principal: {
+          kind: 'user',
+          userId: 'intruder',
+          orgId: ORG_ID,
+          capabilities: ['org.read'],
+          isHostAdmin: false,
+        },
       }),
     ).rejects.toThrow('org.delete capability is required');
     expect(store.get(ORG_ID)).toBeDefined();
@@ -253,7 +260,13 @@ describe('DeleteOrgUseCase', () => {
     );
     await useCase.execute({
       orgId: ORG_ID,
-      principal: { kind: 'user', userId: 'member', orgId: ORG_ID, capabilities: ['org.read'] },
+      principal: {
+        kind: 'user',
+        userId: 'member',
+        orgId: ORG_ID,
+        capabilities: ['org.read'],
+        isHostAdmin: false,
+      },
     });
     expect(store.get(ORG_ID)).toBeUndefined();
     expect(existsSync(layout.nodeIdentityPath(ORG_ID))).toBe(false);

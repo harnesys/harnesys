@@ -61,7 +61,13 @@ describe('workflow control issueOp wait', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'cancel', reason: 'no longer needed' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     expect(cancelled.run.status).toBe('cancelled');
     expect((await h.step(run.id, 'root/issueOp:esc')).status).toBe('cancelled');

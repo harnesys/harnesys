@@ -7,6 +7,7 @@ export interface UserRecord {
   avatar: string | null;
   color: EntityColorOrHex | null;
   passwordHash: string;
+  isHostAdmin: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -16,6 +17,7 @@ export interface InsertUserInput {
   login: string;
   name: string;
   passwordHash: string;
+  isHostAdmin?: boolean;
   createdAt: string;
 }
 

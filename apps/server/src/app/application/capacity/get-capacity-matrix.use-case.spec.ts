@@ -25,6 +25,7 @@ const reader: Principal = {
   userId: 'user-1',
   orgId: ORG_ID,
   capabilities: ['org.read'],
+  isHostAdmin: false,
 };
 
 function useCase(input: {
@@ -155,7 +156,13 @@ describe('capacity matrix', () => {
     await expect(
       matrix.execute({
         orgId: ORG_ID,
-        principal: { kind: 'user', userId: 'user-2', orgId: ORG_ID, capabilities: [] },
+        principal: {
+          kind: 'user',
+          userId: 'user-2',
+          orgId: ORG_ID,
+          capabilities: [],
+          isHostAdmin: false,
+        },
       }),
     ).rejects.toThrow('org.read capability is required');
   });

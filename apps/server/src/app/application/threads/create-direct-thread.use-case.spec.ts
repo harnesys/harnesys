@@ -66,6 +66,7 @@ describe('CreateDirectThreadUseCase agent chat', () => {
       userId: USER,
       orgId: ORG,
       capabilities: ['desk.read', 'desk.write'],
+      isHostAdmin: false,
     };
 
     await useCase.execute({ orgId: ORG, principal, body: { actorId: AGENT_ACTOR } });

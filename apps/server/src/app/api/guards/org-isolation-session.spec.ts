@@ -13,6 +13,8 @@ import {
   ORG_A,
   ORG_B,
   USER_ID,
+  userRecord,
+  usersFor,
 } from './org-isolation.fixtures.ts';
 import { PRINCIPAL_CONTEXT_KEY, SessionGuard, TICKET_HEADER_NAME } from './session.guard.ts';
 import { ORG_SCOPE_MISMATCH_MESSAGE } from './worker-desk-proxy.ts';
@@ -41,7 +43,11 @@ describe('SessionGuard org isolation', () => {
       [membership(ORG_A, 'owner'), membership(ORG_B, 'viewer')],
       membershipCalls,
     );
-    const guard = new SessionGuard(new FakeSessions(session), memberships);
+    const guard = new SessionGuard(
+      new FakeSessions(session),
+      memberships,
+      usersFor([userRecord(USER_ID, false)]),
+    );
 
     const matchedCtx = context(`/api/orgs/${ORG_B}/workflows`, {
       headers: { Authorization: `Bearer ${token}`, 'x-org-id': ORG_B },
@@ -83,7 +89,7 @@ describe('SessionGuard org isolation', () => {
   });
 
   test('local ops ticket routes reject mismatched header and accept path org', async () => {
-    const guard = new SessionGuard(new FakeSessions(null), membershipsFor([]));
+    const guard = new SessionGuard(new FakeSessions(null), membershipsFor([]), usersFor([]));
     const ticketHeaders = { [TICKET_HEADER_NAME]: 'local-ticket' };
     expect(
       await guard.canActivate(
@@ -136,6 +142,7 @@ describe('SessionGuard access-token window', () => {
     const guard = new SessionGuard(
       new FakeSessions(session),
       membershipsFor([membership(ORG_A, 'owner')]),
+      usersFor([userRecord(USER_ID, false)]),
     );
     await expect(
       guard.canActivate(

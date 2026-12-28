@@ -146,12 +146,14 @@ const READER: Principal = {
   userId: 'reader',
   orgId: ORG,
   capabilities: ['desk.read'],
+  isHostAdmin: false,
 };
 const OTHER: Principal = {
   kind: 'user',
   userId: 'other',
   orgId: ORG,
   capabilities: ['desk.read'],
+  isHostAdmin: false,
 };
 
 describe('UpdateThreadReadStateUseCase on an org thread', () => {

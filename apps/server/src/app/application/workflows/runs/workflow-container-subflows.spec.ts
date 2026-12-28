@@ -202,7 +202,13 @@ describe('workflow container subflows', () => {
       orgId: h.orgId,
       taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved' } },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     await h.driveUntil(async () => (await h.run(parent.id)).status === 'failed');
     const settled = await h.run(parent.id);

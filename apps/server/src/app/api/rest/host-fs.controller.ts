@@ -1,4 +1,4 @@
-import { Body, Controller, Post } from '@harnesys/brix';
+import { Body, Controller, Post, UseGuards } from '@harnesys/brix';
 import { z } from 'zod';
 import { BrowseHostDirsUseCase } from '../../application/source/browse-host-dirs.use-case.ts';
 import {
@@ -6,16 +6,16 @@ import {
   CreateHostDirUseCase,
 } from '../../application/source/create-host-dir.use-case.ts';
 import type { HostDirectoryListing } from '../../domain/content/host-directory.ts';
+import { HostAdminGuard } from '../guards/host-admin.guard.ts';
 
-// Folders of this machine belong to no organization, so only a session is
-// required (the global SessionGuard): the same signed-in user can create an
-// organization, become its owner and pick or create the very same folders.
+// Browsing and creating host directories is restricted to host admins.
 const BrowseHostDirsBodySchema = z.object({ path: z.string().optional() });
 type BrowseHostDirsBody = z.infer<typeof BrowseHostDirsBodySchema>;
 
 const CreateHostDirBodySchema = z.object({ path: z.string().min(1) });
 type CreateHostDirBody = z.infer<typeof CreateHostDirBodySchema>;
 
+@UseGuards(HostAdminGuard)
 @Controller('host')
 export class HostFsController {
   constructor(

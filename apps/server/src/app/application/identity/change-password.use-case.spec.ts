@@ -19,13 +19,25 @@ import { hashToken } from './hash-token.ts';
 import { shapeSessionViews } from './list-sessions.use-case.ts';
 
 const NOW = '2026-10-15T12:00:00.000Z';
-const PRINCIPAL: Principal = { kind: 'user', userId: 'u-1', orgId: '', capabilities: [] };
+const PRINCIPAL: Principal = {
+  kind: 'user',
+  userId: 'u-1',
+  orgId: '',
+  capabilities: [],
+  isHostAdmin: false,
+};
 
 class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
 
   async insert(user: InsertUserInput): Promise<void> {
-    this.rows.push({ ...user, avatar: null, color: null, updatedAt: user.createdAt });
+    this.rows.push({
+      ...user,
+      avatar: null,
+      color: null,
+      updatedAt: user.createdAt,
+      isHostAdmin: user.isHostAdmin ?? false,
+    });
   }
 
   async findByLogin(login: string): Promise<UserRecord | null> {

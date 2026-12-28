@@ -1,4 +1,14 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query } from '@harnesys/brix';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@harnesys/brix';
 import type {
   AddPluginRegistryBody,
   ListPluginCatalogQuery,
@@ -11,6 +21,7 @@ import { ListPluginCatalogUseCase } from '../../application/plugins/list-plugin-
 import { ListPluginMarketplacesUseCase } from '../../application/plugins/list-plugin-marketplaces.use-case.ts';
 import { RemovePluginMarketplaceUseCase } from '../../application/plugins/remove-plugin-marketplace.use-case.ts';
 import { SyncPluginMarketplaceUseCase } from '../../application/plugins/sync-plugin-marketplace.use-case.ts';
+import { HostAdminGuard } from '../guards/host-admin.guard.ts';
 
 @Controller('plugin-registries')
 export class PluginRegistriesController {
@@ -26,6 +37,7 @@ export class PluginRegistriesController {
     return this.listRegistries.execute();
   }
 
+  @UseGuards(HostAdminGuard)
   @Post()
   @HttpCode(201)
   add(
@@ -34,11 +46,13 @@ export class PluginRegistriesController {
     return this.addRegistry.execute(body);
   }
 
+  @UseGuards(HostAdminGuard)
   @Post(':id/refresh')
   refresh(@Param('id') id: string): Promise<PluginRegistrySummary> {
     return this.syncRegistry.execute(id);
   }
 
+  @UseGuards(HostAdminGuard)
   @Delete(':id')
   @HttpCode(204)
   remove(@Param('id') id: string): Promise<void> {

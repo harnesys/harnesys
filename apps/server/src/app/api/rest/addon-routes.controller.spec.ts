@@ -110,6 +110,7 @@ describe('AddonRoutesController request forwarding', () => {
       userId: 'user-1',
       orgId: 'org-1',
       capabilities: [],
+      isHostAdmin: false,
     };
     const controller = new AddonRoutesController(
       new FakeRouteTable({

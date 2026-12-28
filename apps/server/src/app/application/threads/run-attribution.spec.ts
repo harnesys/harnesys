@@ -7,7 +7,13 @@ import {
   recordOwnerOnWrite,
 } from './run-attribution.ts';
 
-const user: Principal = { kind: 'user', userId: 'u1', capabilities: [], orgId: 'o1' };
+const user: Principal = {
+  kind: 'user',
+  userId: 'u1',
+  capabilities: [],
+  orgId: 'o1',
+  isHostAdmin: false,
+};
 const node: Principal = { kind: 'node', nodeId: 'n1', orgId: 'o1' };
 
 describe('mechanical run attribution', () => {

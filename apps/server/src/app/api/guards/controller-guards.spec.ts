@@ -1,21 +1,31 @@
 import { describe, expect, test } from 'bun:test';
-import { getGuardClasses } from '@harnesys/brix';
+import { getGuardClasses, isPublic } from '@harnesys/brix';
 import { AccountsController } from '../rest/accounts.controller.ts';
+import { AddonsPackagesController } from '../rest/addons-packages.controller.ts';
 import { AgentHooksController } from '../rest/agent-hooks.controller.ts';
 import { AuditController } from '../rest/audit.controller.ts';
 import { BrowserController } from '../rest/browser.controller.ts';
 import { ContentController } from '../rest/content.controller.ts';
 import { ContentGuardController } from '../rest/content-guard.controller.ts';
+import { DiscoveryController } from '../rest/discovery.controller.ts';
 import { FileRulesController } from '../rest/file-rules.controller.ts';
 import { FleetController } from '../rest/fleet.controller.ts';
 import { FleetNodesController } from '../rest/fleet-nodes.controller.ts';
+import { HostFsController } from '../rest/host-fs.controller.ts';
 import { KnowledgeController } from '../rest/knowledge.controller.ts';
 import { LspController } from '../rest/lsp.controller.ts';
 import { McpController } from '../rest/mcp.controller.ts';
 import { MemoryController, MemoryStatusController } from '../rest/memory.controller.ts';
+import { OrgBackupController } from '../rest/org-backup.controller.ts';
+import { OrgsController } from '../rest/orgs.controller.ts';
 import { PermissionRulesController } from '../rest/permission-rules.controller.ts';
 import { PlacementQueueController } from '../rest/placement-queue.controller.ts';
+import {
+  PluginCatalogController,
+  PluginRegistriesController,
+} from '../rest/plugin-registries.controller.ts';
 import { PluginsController } from '../rest/plugins.controller.ts';
+import { PresetsController } from '../rest/presets.controller.ts';
 import { PromptsController } from '../rest/prompts.controller.ts';
 import { ProvidersController } from '../rest/providers.controller.ts';
 import { SkillsController } from '../rest/skills.controller.ts';
@@ -23,7 +33,9 @@ import { OrgTerminalsController, TerminalsController } from '../rest/terminals.c
 import { ToolchainController } from '../rest/toolchain.controller.ts';
 import { UsageController } from '../rest/usage.controller.ts';
 import { VaultController } from '../rest/vault.controller.ts';
+import { AddonHostAdminGuard } from './addon-host-admin.guard.ts';
 import { DeskReadGuard, DeskWriteGuard } from './desk-access.guard.ts';
+import { HostAdminGuard } from './host-admin.guard.ts';
 import { OrgAccessGuard } from './org-access.guard.ts';
 import {
   AgentManageGuard,
@@ -107,5 +119,49 @@ describe('controller guard audit', () => {
     expect(guards(FleetController, 'startPromote')).toContain(HostPromoteGuard.name);
     expect(guards(FleetNodesController, 'remove')).toContain(FleetManageGuard.name);
     expect(guards(PlacementQueueController, 'profileQueue')).toContain(FleetReadGuard.name);
+  });
+
+  test('host-admin endpoints require HostAdminGuard or AddonHostAdminGuard and discovery pair is not public', () => {
+    const hostAdminRoutes: Array<[ControllerClass, string]> = [
+      [OrgsController, 'create'],
+      [OrgBackupController, 'restore'],
+      [HostFsController, 'browse'],
+      [HostFsController, 'createDir'],
+      [PluginRegistriesController, 'add'],
+      [PluginRegistriesController, 'refresh'],
+      [PluginRegistriesController, 'remove'],
+      [PresetsController, 'save'],
+      [PresetsController, 'replace'],
+      [PresetsController, 'remove'],
+      [PresetsController, 'importFile'],
+      [DiscoveryController, 'retargetOrg'],
+      [DiscoveryController, 'acceptPromote'],
+    ];
+    for (const [controller, method] of hostAdminRoutes) {
+      expect(guards(controller, method)).toContain(HostAdminGuard.name);
+    }
+
+    for (const method of [
+      'list',
+      'rescan',
+      'plan',
+      'upload',
+      'confirm',
+      'remove',
+      'prune',
+      'readPolicy',
+      'writePolicy',
+    ]) {
+      expect(guards(AddonsPackagesController, method)).toContain(AddonHostAdminGuard.name);
+    }
+
+    expect(isPublic(DiscoveryController, 'pair')).toBe(false);
+
+    // Read-only registry and preset endpoints stay readable for authenticated users.
+    expect(guards(PluginRegistriesController, 'list')).not.toContain(HostAdminGuard.name);
+    expect(guards(PluginCatalogController, 'catalog')).not.toContain(HostAdminGuard.name);
+    expect(guards(PresetsController, 'list')).not.toContain(HostAdminGuard.name);
+    expect(guards(PresetsController, 'get')).not.toContain(HostAdminGuard.name);
+    expect(guards(PresetsController, 'download')).not.toContain(HostAdminGuard.name);
   });
 });

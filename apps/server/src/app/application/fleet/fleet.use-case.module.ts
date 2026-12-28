@@ -23,6 +23,7 @@ import { ListFleetNodesUseCase } from './list-fleet-nodes.use-case.ts';
 import { ListInvitesUseCase } from './list-invites.use-case.ts';
 import { ListPlacementQueueUseCase } from './list-placement-queue.use-case.ts';
 import { OrgSnapshotPushWatcher } from './org-snapshot-push-watcher.ts';
+import { PairBootstrapTokenService } from './pair-bootstrap-token.service.ts';
 import { PairWithRelayUseCase } from './pair-with-relay.use-case.ts';
 import { PlacePendingRunUseCase } from './place-pending-run.use-case.ts';
 import { PlacementQueueWatcher } from './placement-queue-watcher.ts';
@@ -45,6 +46,7 @@ import { RunAdmissionReconciler } from './run-admission-reconciler.ts';
     ListInvitesUseCase,
     RevokeInviteUseCase,
     EnrollOnRelayUseCase,
+    PairBootstrapTokenService,
     PairWithRelayUseCase,
     HeartbeatUseCase,
     ListFleetNodesUseCase,
@@ -79,6 +81,7 @@ import { RunAdmissionReconciler } from './run-admission-reconciler.ts';
     ListInvitesUseCase,
     RevokeInviteUseCase,
     EnrollOnRelayUseCase,
+    PairBootstrapTokenService,
     PairWithRelayUseCase,
     HeartbeatUseCase,
     ListFleetNodesUseCase,

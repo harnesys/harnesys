@@ -19,7 +19,7 @@ const BODY: CreateApprovalBody = {
 };
 
 function principal(capabilities: string[], orgId = ORG_ID): Principal {
-  return { kind: 'user', userId: 'user-1', orgId, capabilities };
+  return { kind: 'user', userId: 'user-1', orgId, capabilities, isHostAdmin: false };
 }
 
 function approval(): ApprovalRecord {

@@ -53,6 +53,7 @@ describe('UpdateOrgUseCase', () => {
     userId: 'user-1',
     orgId: 'org-1',
     capabilities: ['org.update', 'org.read'],
+    isHostAdmin: false,
   };
   test('description persists on store', async () => {
     const store = new FakeStore([{ orgId: 'org-1', name: 'Org', description: '', role: 'relay' }]);

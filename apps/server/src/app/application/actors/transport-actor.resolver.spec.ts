@@ -73,6 +73,7 @@ async function addUser(
     passwordHash: 'hash',
     createdAt: NOW,
     updatedAt: NOW,
+    isHostAdmin: false,
   });
   harness.memberships.items.push({ userId: id, orgId: ORG, capabilities, updatedAt: NOW });
   const actor = await harness.directory.ensureUserActor(ORG, id);

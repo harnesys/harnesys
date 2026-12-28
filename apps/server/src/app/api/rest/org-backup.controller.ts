@@ -19,6 +19,7 @@ import { ExportOrgBackupUseCase } from '../../application/org-machine/export-org
 import { ExportOrgDbUseCase } from '../../application/org-machine/export-org-db.use-case.ts';
 import { ImportOrgBackupUseCase } from '../../application/org-machine/import-org-backup.use-case.ts';
 import type { UserPrincipal } from '../../domain/identity/principal.ts';
+import { HostAdminGuard } from '../guards/host-admin.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
@@ -89,6 +90,7 @@ export class OrgBackupController {
     });
   }
 
+  @UseGuards(HostAdminGuard)
   @Post('restore')
   @HttpCode(201)
   async restore(

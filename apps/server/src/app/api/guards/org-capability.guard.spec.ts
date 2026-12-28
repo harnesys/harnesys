@@ -36,7 +36,12 @@ describe('org capability guards', () => {
     expectForbidden(() => new FleetInviteGuard().canActivate(as('viewer')));
 
     expectForbidden(() => new HostPromoteGuard().canActivate(as('admin')));
-    expect(new HostPromoteGuard().canActivate(as('owner'))).toBe(true);
+    expectForbidden(() => new HostPromoteGuard().canActivate(as('owner')));
+    expect(
+      new HostPromoteGuard().canActivate(
+        context(orgPath, { orgId: ORG_A, role: 'owner', isHostAdmin: true }),
+      ),
+    ).toBe(true);
 
     expect(new AgentManageGuard().canActivate(as('operator'))).toBe(true);
     expectForbidden(() => new AgentManageGuard().canActivate(as('viewer')));

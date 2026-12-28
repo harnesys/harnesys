@@ -22,7 +22,13 @@ describe('workflow soft-stop on waiting and queued runs', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'soft-stop' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     expect(stopped.run.status).toBe('cancelled');
     expect(stopped.run.outcome).toBe('cancelled');
@@ -68,7 +74,13 @@ describe('workflow soft-stop on waiting and queued runs', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'soft-stop', reason: 'no longer needed' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     expect(stopped.run.status).toBe('cancelled');
     expect(stopped.run.stopReason).toBe('user-stop');
@@ -95,7 +107,13 @@ describe('workflow soft-stop on waiting and queued runs', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'soft-stop' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     expect(stopped.run.status).toBe('cancelled');
     expect(stopped.run.stopReason).toBe('user-stop');

@@ -60,6 +60,7 @@ function baseRequest(overrides: Partial<EvalRunnerStartRequest> = {}): EvalRunne
       userId: 'user-1',
       capabilities: ['desk.write'],
       orgId: ORG_ID,
+      isHostAdmin: false,
     },
     target: { kind: 'agent', agentId: SOURCE_AGENT_ID },
     label: 'Agent',

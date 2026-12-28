@@ -10,6 +10,16 @@ import {
   WORKFLOW_ID,
 } from './workflow-spec.fixtures.ts';
 
+function writePrincipal(h: { userId: string; orgId: string }) {
+  return {
+    kind: 'user' as const,
+    userId: h.userId,
+    capabilities: ['desk.write'],
+    orgId: h.orgId,
+    isHostAdmin: false,
+  };
+}
+
 function agentSpec(id = 'work'): ReturnType<typeof makeSpec> {
   return makeSpec({
     inputs: { type: 'object' },
@@ -45,7 +55,7 @@ describe('workflow control and retry', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'pause', reason: 'hold on' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: writePrincipal(h),
     });
     expect(paused.run.status).toBe('paused');
     h.agentSteps.setState(
@@ -63,7 +73,7 @@ describe('workflow control and retry', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'resume' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: writePrincipal(h),
     });
     expect(resumed.run.status).toBe('queued');
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
@@ -81,7 +91,7 @@ describe('workflow control and retry', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'stop', reason: 'enough' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: writePrincipal(h),
     });
     expect(stopped.run.status).toBe('cancelled');
     expect(stopped.run.outcome).toBe('cancelled');
@@ -117,7 +127,7 @@ describe('workflow control and retry', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'soft-stop' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: writePrincipal(h),
     });
     expect(h.agentSteps.requests).toHaveLength(1);
     h.agentSteps.setState(
@@ -209,7 +219,7 @@ describe('workflow control and retry', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { reason: 'try again' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: writePrincipal(h),
     });
     expect(retried.run.status).toBe('queued');
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
@@ -242,7 +252,7 @@ describe('workflow control and retry', () => {
       runId: live.id,
       pathKey: 'root/agent:work',
       body: { restart: true, reason: 'stuck' },
-      principal: { kind: 'user', userId: h2.userId, capabilities: ['desk.write'], orgId: h2.orgId },
+      principal: writePrincipal(h2),
     });
     expect(restarted.step.status).toBe('queued');
     expect(h2.agentSteps.cancels).toHaveLength(1);
@@ -281,7 +291,7 @@ describe('workflow control and retry', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'pause' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: writePrincipal(h),
     });
     h.agentSteps.setState(
       `child-${run.id}-1`,
@@ -297,7 +307,7 @@ describe('workflow control and retry', () => {
       orgId: h.orgId,
       runId: run.id,
       body: { action: 'resume' },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: writePrincipal(h),
     });
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
     const prepStep = await h.step(run.id, 'root/transform:prep');

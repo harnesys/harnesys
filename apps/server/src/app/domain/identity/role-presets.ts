@@ -12,7 +12,6 @@ const OWNER: Capability[] = [
   'fleet.read',
   'fleet.invite',
   'fleet.manage',
-  'host.promote',
   'desk.read',
   'desk.write',
   'run.start',
@@ -79,7 +78,8 @@ export type AccountRole = OrgRole | 'custom';
 const ROLE_ORDER: readonly OrgRole[] = ['owner', 'admin', 'operator', 'viewer'];
 
 export function roleFromCapabilities(capabilities: string[]): AccountRole {
-  const present = new Set(capabilities);
+  // host.promote is derived from user.isHostAdmin rather than org role presets.
+  const present = new Set(capabilities.filter((capability) => capability !== 'host.promote'));
   for (const role of ROLE_ORDER) {
     const preset = ROLE_PRESETS[role];
     if (preset.length === present.size && preset.every((capability) => present.has(capability))) {

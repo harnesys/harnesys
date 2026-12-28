@@ -10,7 +10,6 @@ import type {
   PromoteIdentitySliceResponse,
   PromoteStartResponse,
 } from '@harnesys/contracts';
-import { PromoteIdentitySliceResponseSchema } from '@harnesys/contracts';
 import {
   NodeNotFoundException,
   NotRelayOrgException,
@@ -20,7 +19,6 @@ import {
 import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { PromoteSessionStore } from '../../domain/fleet/promote-session.port.ts';
-import type { MembershipRecord } from '../../domain/identity/membership-repository.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { SessionStore } from '../../domain/identity/session-store.port.ts';
 import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
@@ -37,7 +35,11 @@ import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts'
 import { hashNodeToken } from '../fleet/hash-node-token.ts';
 import {
   acceptPostgresPromotion,
+  applyIdentitySlice,
+  fetchAndApplyIdentitySlice,
+  type IdentitySlice,
   importPromoteDataArchive,
+  normalizeRelayUrl,
   notifyPromoteComplete,
   type PromoteTransferDeps,
   shouldImportDataArchive,
@@ -45,6 +47,7 @@ import {
 
 const PROMOTE_TTL_MS = 15 * 60_000;
 
+export type { IdentitySlice } from './promote-relay.transfer.ts';
 export { shouldImportDataArchive };
 
 export interface PromoteStartInput {
@@ -57,11 +60,6 @@ export interface PromoteAcceptInput {
   orgId: string;
   sourceRelayUrl: string;
   promoteToken: string;
-}
-
-export interface IdentitySlice {
-  users: UserRecord[];
-  memberships: MembershipRecord[];
 }
 
 @Injectable()
@@ -202,14 +200,16 @@ export class PromoteRelayUseCase {
     return { users, memberships };
   }
 
-  async importIdentitySlice(slice: IdentitySlice): Promise<void> {
-    for (const user of slice.users) {
-      await this.users.upsertSync(user);
-      await this.identitySessions.revokeUserFamilies(user.id, new Date().toISOString(), 'promote');
-    }
-    for (const membership of slice.memberships) {
-      await this.memberships.upsertSync(membership);
-    }
+  async importIdentitySlice(orgId: string, slice: IdentitySlice): Promise<void> {
+    await applyIdentitySlice(
+      {
+        users: this.users,
+        memberships: this.memberships,
+        identitySessions: this.identitySessions,
+      },
+      orgId,
+      slice,
+    );
   }
 
   async exportIdentitySliceForPromote(token: string): Promise<PromoteIdentitySliceResponse> {
@@ -221,28 +221,11 @@ export class PromoteRelayUseCase {
     return { users: slice.users, memberships: slice.memberships };
   }
 
-  private async importIdentitySliceTransfer(
-    sourceRelayUrl: string,
-    promoteToken: string,
-  ): Promise<void> {
-    let response: Response;
-    try {
-      response = await fetch(
-        `${sourceRelayUrl}/api/fleet/promote/${encodeURIComponent(promoteToken)}/identity-slice`,
-        { method: 'GET', signal: AbortSignal.timeout(60_000) },
-      );
-    } catch {
-      throw new ValidationException('identity slice transfer failed: source relay not reachable');
-    }
-    if (!response.ok) {
-      throw new PromoteInvalidException();
-    }
-    const slice = PromoteIdentitySliceResponseSchema.parse(await response.json());
-    await this.importIdentitySlice(slice);
-  }
-
   async accept(input: PromoteAcceptInput): Promise<PromoteAcceptResponse> {
-    const sourceRelayUrl = input.sourceRelayUrl.trim().replace(/\/+$/, '');
+    const sourceRelayUrl = normalizeRelayUrl(input.sourceRelayUrl);
+    if (!/^https?:\/\//.test(sourceRelayUrl)) {
+      throw new ValidationException('sourceRelayUrl must start with http:// or https://');
+    }
     const entry = this.store.get(input.orgId);
     if (!entry) {
       throw new OrgNotFoundException(input.orgId);
@@ -250,8 +233,18 @@ export class PromoteRelayUseCase {
     if (entry.role !== 'worker') {
       throw new NotWorkerOrgException(input.orgId);
     }
+    const persistedRelayUrl = this.identities.read(input.orgId)?.relayUrl;
+    if (!persistedRelayUrl || normalizeRelayUrl(persistedRelayUrl) !== sourceRelayUrl) {
+      throw new ValidationException(
+        'sourceRelayUrl does not match the persisted relay for this organization',
+      );
+    }
     if (this.storage.mode() === 'postgres') {
-      return await acceptPostgresPromotion(this.transferDeps(), input, entry);
+      return await acceptPostgresPromotion(
+        this.transferDeps(),
+        { ...input, sourceRelayUrl },
+        entry,
+      );
     }
     let dbResponse: Response;
     try {
@@ -269,7 +262,12 @@ export class PromoteRelayUseCase {
     await this.orgDb.teardown(input.orgId, async () => {
       await this.nodes.importDbBytes(input.orgId, bytes);
     });
-    await this.importIdentitySliceTransfer(sourceRelayUrl, input.promoteToken);
+    await fetchAndApplyIdentitySlice(
+      { users: this.users, memberships: this.memberships, identitySessions: this.identitySessions },
+      input.orgId,
+      sourceRelayUrl,
+      input.promoteToken,
+    );
     await importPromoteDataArchive(
       this.transferDeps(),
       input.orgId,

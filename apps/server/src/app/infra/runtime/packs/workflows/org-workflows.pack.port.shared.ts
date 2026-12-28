@@ -116,6 +116,7 @@ export async function ownerPrincipal(
     userId: owner.refId,
     orgId: scope.orgId,
     capabilities: ['desk.read', 'desk.write'],
+    isHostAdmin: false,
   };
 }
 
@@ -135,5 +136,6 @@ export async function principalFor(
     userId: scope.agentId,
     orgId: scope.orgId,
     capabilities: ['desk.read', 'desk.write'],
+    isHostAdmin: false,
   };
 }

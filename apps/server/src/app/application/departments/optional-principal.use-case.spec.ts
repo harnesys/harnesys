@@ -69,7 +69,7 @@ class EmptyMemberships extends DepartmentMembershipPort {
 }
 
 function principal(capabilities: string[]): Principal {
-  return { kind: 'user', userId: 'admin-session', orgId: ORG, capabilities };
+  return { kind: 'user', userId: 'admin-session', orgId: ORG, capabilities, isHostAdmin: false };
 }
 
 function listCase() {

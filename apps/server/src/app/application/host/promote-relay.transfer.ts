@@ -4,11 +4,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { ValidationException } from '@harnesys/brix';
-import type { MachineOrgEntry, PromoteAcceptResponse } from '@harnesys/contracts';
+import type { EntityColorOrHex, MachineOrgEntry, PromoteAcceptResponse } from '@harnesys/contracts';
+import { PromoteIdentitySliceResponseSchema } from '@harnesys/contracts';
 import { PromoteInvalidException } from '../../domain/fleet/fleet.error.ts';
 import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
+import type {
+  MembershipRecord,
+  MembershipRepository,
+} from '../../domain/identity/membership-repository.port.ts';
+import type { SessionStore } from '../../domain/identity/session-store.port.ts';
 import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
+import type { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import type { OrgBackupSourceEntry } from '../../domain/machine/org-data-pack.port.ts';
 import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
@@ -21,6 +28,96 @@ interface PromotePackManifest {
   originHostId: string;
   originDataDir: string;
   sources: OrgBackupSourceEntry[];
+}
+
+export interface IdentitySliceUser {
+  id: string;
+  login: string;
+  name: string;
+  avatar: string | null;
+  color: EntityColorOrHex | null;
+  passwordHash: string;
+  createdAt: string;
+  updatedAt: string;
+  isHostAdmin?: boolean;
+}
+
+export interface IdentitySlice {
+  users: IdentitySliceUser[];
+  memberships: MembershipRecord[];
+}
+
+export function normalizeRelayUrl(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  try {
+    const parsed = new URL(trimmed);
+    const pathname = parsed.pathname.replace(/\/+$/, '');
+    return `${parsed.protocol}//${parsed.host}${pathname}`;
+  } catch {
+    return trimmed;
+  }
+}
+
+export async function applyIdentitySlice(
+  deps: {
+    users: UserRepository;
+    memberships: MembershipRepository;
+    identitySessions: SessionStore;
+  },
+  orgId: string,
+  slice: IdentitySlice,
+): Promise<void> {
+  for (const membership of slice.memberships) {
+    if (membership.orgId !== orgId) {
+      throw new ValidationException(
+        `identity slice contains membership for foreign org ${membership.orgId}`,
+      );
+    }
+  }
+  for (const user of slice.users) {
+    const existing = await deps.users.findById(user.id);
+    await deps.users.upsertSync({
+      id: user.id,
+      login: user.login,
+      name: user.name,
+      avatar: user.avatar,
+      color: user.color,
+      passwordHash: existing ? existing.passwordHash : user.passwordHash,
+      isHostAdmin: existing ? existing.isHostAdmin : false,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    });
+    await deps.identitySessions.revokeUserFamilies(user.id, new Date().toISOString(), 'promote');
+  }
+  for (const membership of slice.memberships) {
+    await deps.memberships.upsertSync(membership);
+  }
+}
+
+export async function fetchAndApplyIdentitySlice(
+  deps: {
+    users: UserRepository;
+    memberships: MembershipRepository;
+    identitySessions: SessionStore;
+  },
+  orgId: string,
+  sourceRelayUrl: string,
+  promoteToken: string,
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(
+      `${sourceRelayUrl}/api/fleet/promote/${encodeURIComponent(promoteToken)}/identity-slice`,
+      { method: 'GET', signal: AbortSignal.timeout(60_000) },
+    );
+  } catch {
+    throw new ValidationException('identity slice transfer failed: source relay not reachable');
+  }
+  if (!response.ok) {
+    throw new PromoteInvalidException();
+  }
+  const slice = PromoteIdentitySliceResponseSchema.parse(await response.json());
+  await applyIdentitySlice(deps, orgId, slice);
 }
 
 export function shouldImportDataArchive(status: number): boolean {

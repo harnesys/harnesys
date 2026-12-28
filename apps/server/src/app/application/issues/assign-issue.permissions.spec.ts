@@ -87,7 +87,13 @@ describe('AssignIssueUseCase permissions', () => {
       useCase.execute({
         orgId: 'org-1',
         issueId: 'issue-1',
-        principal: { kind: 'user', userId: 'user-1', orgId: 'org-1', capabilities: ['desk.read'] },
+        principal: {
+          kind: 'user',
+          userId: 'user-1',
+          orgId: 'org-1',
+          capabilities: ['desk.read'],
+          isHostAdmin: false,
+        },
         body: { target: { kind: 'actor', actorId: 'actor-user-1' } },
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);

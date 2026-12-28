@@ -70,7 +70,13 @@ describe('workflow budgets, limits, capacity and artifacts', () => {
       orgId: h.orgId,
       taskId: task.id,
       body: { response: { kind: 'approval', decision: 'approved' } },
-      principal: { kind: 'user', userId: h.userId, capabilities: ['desk.write'], orgId: h.orgId },
+      principal: {
+        kind: 'user',
+        userId: h.userId,
+        capabilities: ['desk.write'],
+        orgId: h.orgId,
+        isHostAdmin: false,
+      },
     });
     await h.driveUntil(async () => (await h.run(run.id)).status === 'completed');
     expect((await h.run(run.id)).outputs).toEqual({ second: true });

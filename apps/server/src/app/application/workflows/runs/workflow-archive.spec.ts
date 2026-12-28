@@ -41,6 +41,7 @@ function principalFor(h: ReturnType<typeof createRuntimeHarness>) {
     userId: h.userId,
     capabilities: ['desk.read', 'desk.write'],
     orgId: h.orgId,
+    isHostAdmin: false,
   };
 }
 
