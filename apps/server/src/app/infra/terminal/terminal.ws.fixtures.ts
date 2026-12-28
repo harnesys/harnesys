@@ -239,6 +239,7 @@ export function startWsServer(
   container.register({ provide: NodeTicketAccess, useValue: tickets });
   registerTerminalWs(app, container);
   const server = Bun.serve({
+    hostname: '127.0.0.1',
     port: 0,
     fetch: (req, srv) => app.fetch(req, srv),
     websocket: bunWebsocket,
