@@ -52,6 +52,7 @@ export interface SessionStoreState {
 }
 export interface SessionStoreActions {
   eventsOf: (threadId: string) => SessionEvent[];
+  hasTerminalEvent: (threadId: string, runId: string) => boolean;
   replaceEvents: (threadId: string, events: SessionEvent[]) => void;
   applyFullSnapshot: (threadId: string, record: ThreadLogSnapshot) => void;
   applyThreadSync: (
