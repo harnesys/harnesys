@@ -130,7 +130,7 @@ The chat feed does not have a separate "follow mode" switch. The equivalent cont
 Threads move through these states and actions:
 
 - **Active** — shown in the Threads sidebar and openable as a tab. Unread state is tracked per user actor; opening the thread at the end marks it read.
-- **Running / waiting** — indicated by the header status badge (`Running`, `Queued`, `Waiting`, `Error`, `Idle`) and by activity dots on tabs and sidebar rows. A parked run shows **Waiting** and a HITL prompt card.
+- **Running / waiting** — indicated by the header status badge (`Running`, `Queued`, `Waiting`, `Error`, `Idle`) and by activity dots on tabs and sidebar rows. A parked run shows **Waiting** and a HITL prompt card. When the event stream reconnects, active and open threads are reconciled against the server, and a late summary for a run that already sent its terminal event does not re-arm the running state.
 - **Muted** — per-thread, per-user; suppresses unread badges and most toasts; direct mentions still notify.
 - **Archived** — archived threads are removed from active lists and appear in the Archived view of the thread list and Inbox; restore returns them. Archiving is distinct from deleting.
 - **Forked / branched** — **Branch from here** on a message creates a child thread with `parentThreadId` and `forkAt`; child threads show **Forked from here** with **Open parent** at the top and inherit parent history up to the fork point (the parent journal shows a branch-point badge linking to children). Forking group threads is not supported.
