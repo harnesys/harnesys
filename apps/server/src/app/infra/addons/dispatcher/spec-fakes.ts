@@ -13,6 +13,7 @@ import { ClockPort } from '../../../domain/apps/ports/clock.port.ts';
 import type { OrgAuditRow } from '../../../domain/fleet/org-audit.port.ts';
 import { OrgAudit } from '../../../domain/fleet/org-audit.port.ts';
 import { MetricsPort } from '../../../domain/metrics/metrics.port.ts';
+import { NullLogger } from '../services/spec-fakes.ts';
 import { HostDispatcher } from './host-dispatcher.ts';
 import { InMemoryHostServiceRegistry } from './host-service-registry.adapter.ts';
 import { InstanceGenerationPort } from './instance-generation.port.ts';
@@ -179,6 +180,7 @@ export function buildDispatcher(
     new TokenBucketRateLimiter(clock),
     new FixedGeneration(generation),
     new FakeGrantPolicy(),
+    new NullLogger(),
   );
   return { dispatcher, metrics, audit, registry, repo };
 }

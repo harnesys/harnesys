@@ -164,25 +164,37 @@ function scheduleClose(conn: FetchSseConnection): void {
   });
 }
 
+function releaseConnection(key: string, conn: FetchSseConnection): void {
+  if (connections.get(key) === conn) {
+    connections.delete(key);
+  }
+}
+
 async function maintainConnection(key: string): Promise<void> {
   let attempt = 0;
   while (true) {
     const conn = connections.get(key);
     if (!conn || conn.abort.signal.aborted) {
+      if (conn) {
+        releaseConnection(key, conn);
+      }
       return;
     }
     const openedAt = Date.now();
     const failure = await runAttempt(conn);
     if (conn.abort.signal.aborted || (failure !== null && isAbortError(failure))) {
+      releaseConnection(key, conn);
       return;
     }
     if (failure instanceof SsePermanentError) {
       trace('sse', `giving up after permanent ${failure.status}`);
       notifyError(conn);
+      releaseConnection(key, conn);
       return;
     }
     const current = connections.get(key);
-    if (!current) {
+    if (!current || current !== conn) {
+      releaseConnection(key, conn);
       return;
     }
     const stable = Date.now() - openedAt >= SSE_STABLE_MS;

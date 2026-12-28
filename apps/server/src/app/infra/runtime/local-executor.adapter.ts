@@ -318,7 +318,11 @@ export class LocalExecutorAdapter
       persistence: this.persistence,
       ...(browserLogin !== undefined ? { browserLogin } : {}),
     });
-    pending.then((runtime) => mcp.attach(runtime)).catch(() => {});
+    pending
+      .then((runtime) => mcp.attach(runtime))
+      .catch((error) => {
+        this.log.warn({ error, orgId }, 'mcp runtime attach failed');
+      });
     storeRuntime(this.runtimes, orgId, pending);
     return pending;
   }
