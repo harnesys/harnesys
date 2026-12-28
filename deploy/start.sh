@@ -1,28 +1,65 @@
 #!/bin/sh
 # PID-1 supervisor for the unified image.
 # HARNESYS_WEB_ENABLED=false -> host API only; otherwise host + web together.
-# If either child exits, the container exits and Docker restarts it.
+# On SIGTERM/SIGINT, forward SIGTERM to both children, wait for clean drain, and exit 0.
+# If either child exits unexpectedly, stop and wait for the survivor, then exit 1 so Docker restarts cleanly.
 
 set -eu
 
 if [ "${HARNESYS_WEB_ENABLED:-true}" = "false" ]; then
-  if [ -z "${OWNER_PASSWORD:-}" ]; then
-    echo "OWNER_PASSWORD is required when HARNESYS_WEB_ENABLED=false: the first owner is created from it at boot (no exec needed)" >&2
-    exit 1
-  fi
   exec bun apps/server/src/main.ts
 fi
+
+STOPPING=0
+HOST_PID=""
+WEB_PID=""
+SLEEP_PID=""
+
+shutdown() {
+  if [ "$STOPPING" -eq 1 ]; then
+    return
+  fi
+  STOPPING=1
+  trap '' TERM INT
+  if [ -n "$SLEEP_PID" ]; then
+    kill "$SLEEP_PID" 2>/dev/null || true
+    wait "$SLEEP_PID" 2>/dev/null || true
+  fi
+  if [ -n "$WEB_PID" ]; then
+    kill -TERM "$WEB_PID" 2>/dev/null || true
+  fi
+  if [ -n "$HOST_PID" ]; then
+    kill -TERM "$HOST_PID" 2>/dev/null || true
+  fi
+  if [ -n "$WEB_PID" ]; then
+    wait "$WEB_PID" 2>/dev/null || true
+  fi
+  if [ -n "$HOST_PID" ]; then
+    wait "$HOST_PID" 2>/dev/null || true
+  fi
+  exit 0
+}
+
+trap 'shutdown' TERM INT
 
 bun apps/server/src/main.ts &
 HOST_PID=$!
 bun apps/webui/server/index.ts &
 WEB_PID=$!
 
-trap 'kill "$HOST_PID" "$WEB_PID" 2>/dev/null || true' TERM INT
-
-while kill -0 "$HOST_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do
-  sleep 1
+while [ "$STOPPING" -eq 0 ] && kill -0 "$HOST_PID" 2>/dev/null && kill -0 "$WEB_PID" 2>/dev/null; do
+  sleep 1 &
+  SLEEP_PID=$!
+  wait "$SLEEP_PID" 2>/dev/null || true
+  SLEEP_PID=""
 done
 
-kill "$HOST_PID" "$WEB_PID" 2>/dev/null || true
+if [ "$STOPPING" -eq 1 ]; then
+  exit 0
+fi
+
+trap '' TERM INT
+kill -TERM "$WEB_PID" "$HOST_PID" 2>/dev/null || true
+wait "$WEB_PID" 2>/dev/null || true
+wait "$HOST_PID" 2>/dev/null || true
 exit 1
