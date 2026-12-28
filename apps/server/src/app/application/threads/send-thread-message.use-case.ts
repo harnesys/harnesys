@@ -57,9 +57,14 @@ export class SendThreadMessageUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
+    if ((thread.archivedAt ?? null) !== null) {
+      throw new ThreadValidationException(
+        `thread ${thread.id} is archived; restore the thread before sending a message`,
+      );
+    }
     if (!(await this.runGate.canStartRun(request.orgId, thread.id))) {
       throw new ThreadValidationException(
-        `thread ${thread.id} belongs to a closed issue; reopen the issue before starting a run`,
+        `thread ${thread.id} belongs to a closed or archived issue; reopen or restore the issue before starting a run`,
       );
     }
     const enqueued = await this.queue.enqueue(request.orgId, queueInputOf(request));

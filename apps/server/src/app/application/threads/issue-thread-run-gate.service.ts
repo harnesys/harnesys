@@ -16,14 +16,20 @@ export class IssueThreadRunGateService extends IssueThreadRunGatePort {
 
   async canStartRun(orgId: string, threadId: string): Promise<boolean> {
     const thread = await this.threads.findById(orgId, threadId);
-    if (!thread || thread.issueId === null || thread.issueId === undefined) {
+    if (!thread) {
+      return true;
+    }
+    if ((thread.archivedAt ?? null) !== null) {
+      return false;
+    }
+    if (thread.issueId === null || thread.issueId === undefined) {
       return true;
     }
     const issue = await this.issues.findById(orgId, thread.issueId);
     if (!issue) {
       return true;
     }
-    if (issue.closedAt !== null) {
+    if (issue.archivedAt !== null || issue.closedAt !== null) {
       return false;
     }
     const board = await this.boards.findById(orgId, issue.boardId);

@@ -14,6 +14,8 @@ import {
   ISSUE_OWNING_DEPARTMENT_SQL,
   LATEST_BLOCKER_CLOSED_AT_SQL,
   NO_OPEN_BLOCKERS_SQL,
+  notEscalatedClause,
+  staleBeforeOf,
   unitFilterClause,
 } from './escalation-subject.sql.ts';
 
@@ -76,6 +78,14 @@ export class IssueStatusAgedSubjectProvider extends EscalationSubjectProviderPor
       WHERE candidate.anchor_at <= ${query.cutoffAt}
         AND candidate.anchor_at >= ${query.effectiveFrom}
         AND ${unitFilterClause(query.unitFilter)}
+        AND ${notEscalatedClause({
+          orgId: query.orgId,
+          stepId: query.step.id,
+          subjectKind: 'issue',
+          subjectIdExpr: sql`candidate.subject_id`,
+          anchorAtExpr: sql`candidate.anchor_at`,
+          staleBefore: staleBeforeOf(query),
+        })}
       ORDER BY candidate.anchor_at ASC, candidate.subject_id ASC
       LIMIT ${query.limit}
     `.execute(kyselyExecutorFor(query.orgId, session));

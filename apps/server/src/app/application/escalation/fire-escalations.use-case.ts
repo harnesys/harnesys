@@ -12,6 +12,7 @@ import type {
 } from '../../domain/escalation/escalation.ts';
 import {
   ESCALATION_PROVIDER_LIMIT,
+  ESCALATION_STALE_CLAIM_MS,
   escalationUnitFilterForPolicy,
   isEscalationStepDue,
   winningEscalationPolicy,
@@ -113,6 +114,7 @@ export class FireEscalationsUseCase {
     const cutoffAt = new Date(
       Date.parse(input.now) - input.step.afterMinutes * 60_000,
     ).toISOString();
+    const staleBefore = new Date(Date.parse(input.now) - ESCALATION_STALE_CLAIM_MS).toISOString();
     let subjects: EscalationSubjectCandidate[];
     try {
       subjects = await provider.listDue({
@@ -120,6 +122,7 @@ export class FireEscalationsUseCase {
         step: input.step,
         now: input.now,
         cutoffAt,
+        staleBefore,
         effectiveFrom: input.policy.effectiveFrom,
         unitFilter: input.unitFilter,
         limit: ESCALATION_PROVIDER_LIMIT,

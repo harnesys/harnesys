@@ -11,6 +11,8 @@ import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import {
   APPROVAL_OWNING_DEPARTMENT_SQL,
   type EscalationSubjectRow,
+  notEscalatedClause,
+  staleBeforeOf,
   unitFilterClause,
 } from './escalation-subject.sql.ts';
 
@@ -41,6 +43,14 @@ export class ApprovalPendingSubjectProvider extends EscalationSubjectProviderPor
           AND ap.created_at >= ${query.effectiveFrom}
       ) candidate
       WHERE ${unitFilterClause(query.unitFilter)}
+        AND ${notEscalatedClause({
+          orgId: query.orgId,
+          stepId: query.step.id,
+          subjectKind: 'approval',
+          subjectIdExpr: sql`candidate.subject_id`,
+          anchorAtExpr: sql`candidate.anchor_at`,
+          staleBefore: staleBeforeOf(query),
+        })}
       ORDER BY candidate.anchor_at ASC, candidate.subject_id ASC
       LIMIT ${query.limit}
     `.execute(kyselyExecutorFor(query.orgId, session));

@@ -94,6 +94,7 @@ export interface EscalationSubjectQuery {
   step: EscalationStepRecord;
   now: string;
   cutoffAt: string;
+  staleBefore?: string;
   effectiveFrom: string;
   unitFilter: EscalationUnitFilter;
   limit: number;
