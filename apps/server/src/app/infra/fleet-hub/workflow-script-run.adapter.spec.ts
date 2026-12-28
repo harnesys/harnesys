@@ -8,9 +8,9 @@ import {
 import { WorkflowScriptRunHubAdapter } from './workflow-script-run.adapter.ts';
 
 class FakeHub extends FleetHubPort {
-  commands: Array<{ nodeId: string; command: WorkerCommand }> = [];
-  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
-    this.commands.push({ nodeId, command });
+  commands: Array<{ orgId: string; nodeId: string; command: WorkerCommand }> = [];
+  async routeCommand(orgId: string, nodeId: string, command: WorkerCommand): Promise<void> {
+    this.commands.push({ orgId, nodeId, command });
   }
   listPresence(): Promise<never[]> {
     return Promise.resolve([]);
@@ -21,7 +21,9 @@ class FakeHub extends FleetHubPort {
   async sweepOffline(): Promise<void> {}
   start(): void {}
   stop(): void {}
-  attachPeer(): void {}
+  attachPeer(): string {
+    return 'conn';
+  }
   detachPeer(): void {}
   hasPeer(): boolean {
     return false;
@@ -38,7 +40,9 @@ class FakeHub extends FleetHubPort {
   requestHttpProxy(): Promise<never> {
     throw new Error('not used');
   }
-  resolveProxyResult(): void {}
+  resolveProxyResult(): boolean {
+    return false;
+  }
 }
 
 function scriptEvent(scriptId: string, seq: number, phase: string, extra: object = {}) {

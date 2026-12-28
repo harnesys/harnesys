@@ -45,7 +45,7 @@ export async function dispatchRemotePrepare(params: {
   commands: NodeCommandQueuePort;
   hub: FleetHubPort;
 }): Promise<PrepareGitSourceResult> {
-  if (!params.hub.hasPeer(params.input.hostId)) {
+  if (!params.hub.hasPeer(params.input.orgId, params.input.hostId)) {
     throw new HostOfflineException(params.input.hostId);
   }
   if (params.row.vcs?.credRef) {
@@ -71,7 +71,7 @@ export async function dispatchRemotePrepare(params: {
     ...(params.row.vcs?.credRef ? { credential: params.row.vcs.credRef } : {}),
   };
   await params.commands.enqueue(params.input.orgId, params.input.hostId, command);
-  await params.hub.routeCommand(params.input.hostId, command);
+  await params.hub.routeCommand(params.input.orgId, params.input.hostId, command);
   return {
     sourceId: params.input.sourceId,
     hostId: params.input.hostId,

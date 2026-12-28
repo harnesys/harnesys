@@ -48,7 +48,10 @@ export class DeleteOrgUseCase {
     if (existing.role === 'relay') {
       for (const nodeId of this.hub.peerNodeIds(input.orgId)) {
         try {
-          await this.hub.routeCommand(nodeId, { type: 'ORG_DELETED', orgId: input.orgId });
+          await this.hub.routeCommand(input.orgId, nodeId, {
+            type: 'ORG_DELETED',
+            orgId: input.orgId,
+          });
         } catch {
           // best-effort notify
         }

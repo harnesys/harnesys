@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { ProxyHttpRequest, ProxyHttpResult } from '../../domain/fleet/fleet-hub.port.ts';
+import type {
+  PeerRef,
+  ProxyHttpRequest,
+  ProxyHttpResult,
+} from '../../domain/fleet/fleet-hub.port.ts';
 
 interface Pending {
+  owner: PeerRef;
   resolve(result: ProxyHttpResult): void;
   reject(err: Error): void;
   timer: ReturnType<typeof setTimeout>;
@@ -11,6 +16,7 @@ export class ProxyRequestTracker {
   private readonly pending = new Map<string, Pending>();
 
   request(
+    owner: PeerRef,
     lookupSend: () => ((data: string) => void) | undefined,
     input: ProxyHttpRequest,
     timeoutMs: number,
@@ -25,7 +31,7 @@ export class ProxyRequestTracker {
         this.pending.delete(requestId);
         reject(new Error('proxy_timeout'));
       }, timeoutMs);
-      this.pending.set(requestId, { resolve, reject, timer });
+      this.pending.set(requestId, { owner, resolve, reject, timer });
       try {
         send(
           JSON.stringify({
@@ -49,14 +55,18 @@ export class ProxyRequestTracker {
     });
   }
 
-  resolve(requestId: string, result: ProxyHttpResult): void {
+  resolve(requestId: string, result: ProxyHttpResult, sender: PeerRef): boolean {
     const entry = this.pending.get(requestId);
     if (!entry) {
-      return;
+      return false;
+    }
+    if (entry.owner.orgId !== sender.orgId || entry.owner.nodeId !== sender.nodeId) {
+      return false;
     }
     this.pending.delete(requestId);
     clearTimeout(entry.timer);
     entry.resolve(result);
+    return true;
   }
 
   failAll(err: Error): void {

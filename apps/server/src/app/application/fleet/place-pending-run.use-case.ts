@@ -149,7 +149,7 @@ export class PlacePendingRunUseCase {
     if (await this.snapshotAcks.isReadyForRevision(input.orgId, input.decision.nodeId, revision)) {
       return true;
     }
-    if (this.hub.hasPeer(input.decision.nodeId)) {
+    if (this.hub.hasPeer(input.orgId, input.decision.nodeId)) {
       await this.buildSnapshot.pushToNode(input.orgId, input.decision.nodeId);
     }
     return false;
@@ -187,7 +187,7 @@ export class PlacePendingRunUseCase {
     });
     const command = { type: 'RUN_PLACE' as const, envelope };
     await this.commands.enqueue(input.orgId, input.decision.nodeId, command);
-    await this.hub.routeCommand(input.decision.nodeId, command);
+    await this.hub.routeCommand(input.orgId, input.decision.nodeId, command);
     await this.pending.removeClaimed(input.orgId, input.pending.runId, owner);
     this.events.emit(input.orgId);
     return 'placed';

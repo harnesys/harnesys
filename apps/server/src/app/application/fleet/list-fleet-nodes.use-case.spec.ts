@@ -50,7 +50,9 @@ class FakeFleetHubPort extends FleetHubPort {
 
   stop(): void {}
 
-  attachPeer(): void {}
+  attachPeer(): string {
+    return 'conn';
+  }
 
   detachPeer(): void {}
 
@@ -76,7 +78,9 @@ class FakeFleetHubPort extends FleetHubPort {
     return Promise.resolve({ status: 0, body: '', contentType: null });
   }
 
-  resolveProxyResult(): void {}
+  resolveProxyResult(): boolean {
+    return false;
+  }
 }
 
 class FakeEventClaimPort extends EventClaimPort {

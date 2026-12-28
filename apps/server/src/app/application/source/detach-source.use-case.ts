@@ -235,7 +235,7 @@ export class DetachSourceUseCase {
         assertNotProtected(this.layout, input.orgId, path);
       }
       await this.assertDeleteConfirmed(input, allPaths);
-      this.assertHostsOnline(hostPaths, localHostId);
+      this.assertHostsOnline(input.orgId, hostPaths, localHostId);
       await journalRemovalPaths(this.locks, input.orgId, hostPaths, operationIds);
       await this.releaseHosts(input, hostPaths, operationIds, localHostId, true);
       await this.deleteLocalPaths(hostPaths, worktreeRows, localHostId);
@@ -260,9 +260,13 @@ export class DetachSourceUseCase {
     }
   }
 
-  private assertHostsOnline(hostPaths: Map<string, HostPaths>, localHostId: string): void {
+  private assertHostsOnline(
+    orgId: string,
+    hostPaths: Map<string, HostPaths>,
+    localHostId: string,
+  ): void {
     for (const entry of hostPaths.values()) {
-      if (entry.hostId !== localHostId && !this.hub.hasPeer(entry.hostId)) {
+      if (entry.hostId !== localHostId && !this.hub.hasPeer(orgId, entry.hostId)) {
         throw new HostOfflineException(entry.hostId);
       }
     }
@@ -309,7 +313,7 @@ export class DetachSourceUseCase {
     deleteFiles: boolean,
   ): Promise<void> {
     for (const entry of hostPaths.values()) {
-      if (entry.hostId === localHostId || !this.hub.hasPeer(entry.hostId)) {
+      if (entry.hostId === localHostId || !this.hub.hasPeer(input.orgId, entry.hostId)) {
         continue;
       }
       const operationId = operationIds.get(entry.hostId) ?? randomUUID();
@@ -320,7 +324,7 @@ export class DetachSourceUseCase {
         deleteFiles,
       };
       await this.commands.enqueue(input.orgId, entry.hostId, command);
-      await this.hub.routeCommand(entry.hostId, command);
+      await this.hub.routeCommand(input.orgId, entry.hostId, command);
     }
   }
 

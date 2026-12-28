@@ -14,16 +14,17 @@ export class FleetContentProxyAdapter extends FleetContentProxyPort {
     super();
   }
 
-  async requestProxy(nodeId: string, request: ProxyRequest): Promise<Response> {
+  async requestProxy(orgId: string, nodeId: string, request: ProxyRequest): Promise<Response> {
     const validRequest = parseProxyRequest(request);
     if (!isWorkerContentPath(validRequest.path) && !isAllowlistedContentApi(validRequest.path)) {
       throw new HttpException(403, 'PROXY_PATH_DENIED', 'proxy path is not allowlisted');
     }
-    if (!this.hub.hasPeer(nodeId)) {
+    if (!this.hub.hasPeer(orgId, nodeId)) {
       throw new HostOfflineException(nodeId);
     }
     try {
       const result = await this.hub.requestHttpProxy(
+        orgId,
         nodeId,
         {
           method: validRequest.method,

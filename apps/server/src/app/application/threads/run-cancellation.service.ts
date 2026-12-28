@@ -96,7 +96,7 @@ export class RunCancellationService {
     try {
       const command = { type: 'WORK_CANCEL', runId, reason } as const;
       await this.commands.removeByRunPlace(orgId, claim.nodeId, runId);
-      await this.hub.routeCommand(claim.nodeId, command);
+      await this.hub.routeCommand(orgId, claim.nodeId, command);
       await this.claims.markDone(orgId, runId, claim.nodeId, new Date().toISOString());
     } catch (error) {
       this.log.warn(

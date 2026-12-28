@@ -6,6 +6,7 @@ import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import {
   FleetHubPort,
   type FleetPresenceNode,
+  type PeerRef,
   type PresencePingInput,
   type ProxyHttpRequest,
   type ProxyHttpResult,
@@ -18,12 +19,22 @@ import { ProxyRequestTracker } from './proxy-requests.ts';
 
 const SWEEP_INTERVAL_MS = 30_000;
 
+interface PeerEntry {
+  orgId: string;
+  nodeId: string;
+  connectionId: string;
+  send: (data: string) => void;
+  close?: () => void;
+}
+
+function peerKey(orgId: string, nodeId: string): string {
+  return `${orgId}:${nodeId}`;
+}
+
 @Injectable()
 export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, ModuleDestroyHook {
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly peers = new Map<string, (data: string) => void>();
-  private readonly peerClosers = new Map<string, () => void>();
-  private readonly peerOrgs = new Map<string, string>();
+  private readonly peers = new Map<string, PeerEntry>();
   private readonly proxy = new ProxyRequestTracker();
 
   constructor(
@@ -60,8 +71,6 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
       this.sweepTimer = null;
     }
     this.peers.clear();
-    this.peerClosers.clear();
-    this.peerOrgs.clear();
     this.proxy.failAll(new Error('proxy_failed'));
   }
 
@@ -70,31 +79,46 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
     nodeId: string,
     send: (data: string) => void,
     close?: () => void,
-  ): void {
-    this.peers.set(nodeId, send);
-    if (close === undefined) {
-      this.peerClosers.delete(nodeId);
-    } else {
-      this.peerClosers.set(nodeId, close);
+  ): string {
+    const key = peerKey(orgId, nodeId);
+    const previous = this.peers.get(key);
+    const connectionId = randomUUID();
+    const entry: PeerEntry =
+      close === undefined
+        ? { orgId, nodeId, connectionId, send }
+        : { orgId, nodeId, connectionId, send, close };
+    this.peers.set(key, entry);
+    if (previous?.close !== undefined) {
+      try {
+        previous.close();
+      } catch {
+        // superseded socket already closed
+      }
     }
-    this.peerOrgs.set(nodeId, orgId);
-    void this.drainQueued(orgId, nodeId).catch((error: unknown) => {
+    void this.drainQueued(orgId, nodeId, connectionId).catch((error: unknown) => {
       CONSOLE_LOGGER.error(`fleet command drain failed: ${String(error)}`);
     });
+    return connectionId;
   }
 
-  private async drainQueued(orgId: string, nodeId: string): Promise<void> {
+  private async drainQueued(orgId: string, nodeId: string, connectionId: string): Promise<void> {
+    const key = peerKey(orgId, nodeId);
     for (const row of await this.commands.list(orgId, nodeId)) {
-      const peer = this.peers.get(nodeId);
-      if (!peer) {
+      const peer = this.peers.get(key);
+      if (!peer || peer.connectionId !== connectionId) {
         return;
       }
       const command = await this.commands.claim(orgId, nodeId, row.id);
       if (command === null) {
         continue;
       }
+      const active = this.peers.get(key);
+      if (!active || active.connectionId !== connectionId) {
+        await this.commands.release(orgId, row.id);
+        return;
+      }
       try {
-        peer(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
+        active.send(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
       } catch {
         await this.commands.release(orgId, row.id);
         return;
@@ -107,31 +131,41 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
     }
   }
 
-  detachPeer(nodeId: string): void {
-    this.peers.delete(nodeId);
-    this.peerClosers.delete(nodeId);
-    this.peerOrgs.delete(nodeId);
+  detachPeer(orgId: string, nodeId: string, connectionId?: string): void {
+    const key = peerKey(orgId, nodeId);
+    const current = this.peers.get(key);
+    if (!current) {
+      return;
+    }
+    if (connectionId !== undefined && current.connectionId !== connectionId) {
+      return;
+    }
+    this.peers.delete(key);
   }
 
-  override closePeer(nodeId: string): void {
-    const close = this.peerClosers.get(nodeId);
-    this.detachPeer(nodeId);
+  override closePeer(orgId: string, nodeId: string): void {
+    const key = peerKey(orgId, nodeId);
+    const current = this.peers.get(key);
+    if (!current) {
+      return;
+    }
+    this.peers.delete(key);
     try {
-      close?.();
+      current.close?.();
     } catch {
       // socket already closed
     }
   }
 
-  hasPeer(nodeId: string): boolean {
-    return this.peers.has(nodeId);
+  hasPeer(orgId: string, nodeId: string): boolean {
+    return this.peers.has(peerKey(orgId, nodeId));
   }
 
   peerNodeIds(orgId: string): string[] {
     const ids: string[] = [];
-    for (const [nodeId, peerOrgId] of this.peerOrgs) {
-      if (peerOrgId === orgId && this.peers.has(nodeId)) {
-        ids.push(nodeId);
+    for (const peer of this.peers.values()) {
+      if (peer.orgId === orgId) {
+        ids.push(peer.nodeId);
       }
     }
     return ids;
@@ -140,46 +174,46 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
   broadcastToOrg(orgId: string, payload: string): number {
     let sent = 0;
     for (const nodeId of this.peerNodeIds(orgId)) {
-      if (this.sendToPeer(nodeId, payload)) {
+      if (this.sendToPeer(orgId, nodeId, payload)) {
         sent += 1;
       }
     }
     return sent;
   }
 
-  sendToPeer(nodeId: string, payload: string): boolean {
-    const send = this.peers.get(nodeId);
-    if (!send) {
+  sendToPeer(orgId: string, nodeId: string, payload: string): boolean {
+    const peer = this.peers.get(peerKey(orgId, nodeId));
+    if (!peer) {
       return false;
     }
     try {
-      send(payload);
+      peer.send(payload);
       return true;
     } catch {
       return false;
     }
   }
 
-  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
-    const send = this.peers.get(nodeId);
-    if (send) {
+  async routeCommand(orgId: string, nodeId: string, command: WorkerCommand): Promise<void> {
+    const peer = this.peers.get(peerKey(orgId, nodeId));
+    if (peer) {
       try {
-        send(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
+        peer.send(JSON.stringify({ kind: 'COMMAND', commandId: randomUUID(), command }));
       } catch {
         // socket closed between attach and send: keep the durable queue path
-        await this.enqueueCommand(nodeId, command);
+        await this.enqueueCommand(orgId, nodeId, command);
         return;
       }
       return;
     }
-    await this.enqueueCommand(nodeId, command);
+    await this.enqueueCommand(orgId, nodeId, command);
   }
 
-  private async enqueueCommand(nodeId: string, command: WorkerCommand): Promise<void> {
-    const orgId = this.peerOrgs.get(nodeId) ?? (await this.orgIdForNode(nodeId));
-    if (!orgId) {
-      return;
-    }
+  private async enqueueCommand(
+    orgId: string,
+    nodeId: string,
+    command: WorkerCommand,
+  ): Promise<void> {
     if (command.type === 'RUN_PLACE' && (await this.hasQueuedRunPlace(orgId, nodeId, command))) {
       return;
     }
@@ -200,15 +234,17 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
   }
 
   requestHttpProxy(
+    orgId: string,
     nodeId: string,
     input: ProxyHttpRequest,
     timeoutMs: number,
   ): Promise<ProxyHttpResult> {
-    return this.proxy.request(() => this.peers.get(nodeId), input, timeoutMs);
+    const key = peerKey(orgId, nodeId);
+    return this.proxy.request({ orgId, nodeId }, () => this.peers.get(key)?.send, input, timeoutMs);
   }
 
-  resolveProxyResult(requestId: string, result: ProxyHttpResult): void {
-    this.proxy.resolve(requestId, result);
+  resolveProxyResult(requestId: string, result: ProxyHttpResult, sender: PeerRef): boolean {
+    return this.proxy.resolve(requestId, result, sender);
   }
 
   async listPresence(orgId: string): Promise<FleetPresenceNode[]> {
@@ -257,15 +293,6 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
         await this.sweepOrgWorkers(entry.orgId, nowMs);
       }
     }
-  }
-
-  private async orgIdForNode(nodeId: string): Promise<string | null> {
-    for (const entry of this.store.list()) {
-      if (await this.nodes.findById(entry.orgId, nodeId)) {
-        return entry.orgId;
-      }
-    }
-    return null;
   }
 
   private async sweepOrgWorkers(orgId: string, nowMs: number): Promise<void> {

@@ -260,7 +260,7 @@ export class CreateRepositoryWorktreeUseCase {
     input: CreateRepositoryWorktreeInput,
     creating: RepositoryWorktree,
   ): Promise<PublicWorktree> {
-    if (!this.hub.hasPeer(input.hostId)) {
+    if (!this.hub.hasPeer(input.orgId, input.hostId)) {
       await this.settle(creating, 'HOST_OFFLINE');
       await this.locks.release(input.orgId, input.hostId, input.operationId).catch(() => undefined);
       throw new HostOfflineException(input.hostId);
@@ -285,7 +285,7 @@ export class CreateRepositoryWorktreeUseCase {
     };
     try {
       await this.commands.enqueue(input.orgId, input.hostId, command);
-      await this.hub.routeCommand(input.hostId, command);
+      await this.hub.routeCommand(input.orgId, input.hostId, command);
     } catch (err) {
       await this.locks.release(input.orgId, input.hostId, input.operationId).catch(() => undefined);
       throw err;

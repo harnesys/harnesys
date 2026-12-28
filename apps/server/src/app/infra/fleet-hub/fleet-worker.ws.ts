@@ -15,14 +15,9 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { bunWebsocket, upgradeWebSocket } from '../ws/bun-websocket.ts';
 import type { SourceFrameDeps } from './fleet-worker.source-frames.ts';
-import { handleFrame } from './fleet-worker.ws-frames.ts';
+import { handleFrame, type PeerConnection, type PeerLink } from './fleet-worker.ws-frames.ts';
 
 export { bunWebsocket as fleetWorkerWebsocket };
-
-interface PeerLink {
-  get(): { orgId: string; nodeId: string } | null;
-  set(value: { orgId: string; nodeId: string } | null): void;
-}
 
 interface HonoLike {
   get(path: string, handler: unknown): unknown;
@@ -57,12 +52,14 @@ export function registerFleetWorkerWs(app: HonoLike, container: Container): void
   app.get(
     '/api/fleet/worker',
     upgradeWebSocket(() => {
-      let linked: { orgId: string; nodeId: string } | null = null;
+      let linked: PeerConnection | null = null;
+      let closed = false;
       const link: PeerLink = {
         get: () => linked,
         set: (value) => {
           linked = value;
         },
+        isClosed: () => closed,
       };
       return {
         onMessage: async (evt, ws) => {
@@ -82,10 +79,11 @@ export function registerFleetWorkerWs(app: HonoLike, container: Container): void
           });
         },
         onClose: () => {
+          closed = true;
           const current = link.get();
           link.set(null);
           if (current !== null) {
-            hub.detachPeer(current.nodeId);
+            hub.detachPeer(current.orgId, current.nodeId, current.connectionId);
           }
         },
       };

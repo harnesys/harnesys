@@ -24,12 +24,20 @@ import {
 import { readDockerAvailable, readProxyResult } from './fleet-worker.ws-readers.ts';
 import { acknowledgeQueuedRunPlace, readRunPlaceAck } from './run-place-queue.ts';
 
+export interface PeerConnection {
+  orgId: string;
+  nodeId: string;
+  connectionId: string;
+}
+
 export interface FrameLink {
   get(): { orgId: string; nodeId: string } | null;
 }
 
-interface PeerLink extends FrameLink {
-  set(value: { orgId: string; nodeId: string } | null): void;
+export interface PeerLink {
+  get(): PeerConnection | null;
+  set(value: PeerConnection | null): void;
+  isClosed?(): boolean;
 }
 
 interface FrameHandlers {
@@ -164,6 +172,10 @@ async function handleConnect(
   link: PeerLink,
   input: FrameHandlers,
 ): Promise<void> {
+  if (link.get() !== null) {
+    ws.close(1008, 'already connected');
+    return;
+  }
   if (
     typeof frame.orgId !== 'string' ||
     typeof frame.nodeId !== 'string' ||
@@ -177,8 +189,10 @@ async function handleConnect(
     ws.close(1008, 'node unauthorized');
     return;
   }
-  link.set({ orgId: frame.orgId, nodeId: row.id });
-  input.hub.attachPeer(
+  if (link.isClosed?.()) {
+    return;
+  }
+  const connectionId = input.hub.attachPeer(
     frame.orgId,
     row.id,
     (payload) => {
@@ -189,12 +203,16 @@ async function handleConnect(
     },
     () => ws.close(1000, 'disconnected by relay'),
   );
+  link.set({ orgId: frame.orgId, nodeId: row.id, connectionId });
   await input.hub.notePing({
     orgId: frame.orgId,
     nodeId: row.id,
     dockerAvailable: readDockerAvailable(frame.dockerAvailable),
   });
   const snapshot = await input.buildSnapshot.execute(frame.orgId);
+  if (link.isClosed?.()) {
+    return;
+  }
   ws.send(JSON.stringify({ kind: 'CONNECTED', nodeId: row.id, snapshot }));
   input.fleetEvents.emit(frame.orgId);
 }
@@ -251,7 +269,10 @@ function handleProxyResult(
   if (!result) {
     return;
   }
-  hub.resolveProxyResult(frame.requestId, result);
+  hub.resolveProxyResult(frame.requestId, result, {
+    orgId: current.orgId,
+    nodeId: current.nodeId,
+  });
 }
 
 async function handleRunEvent(

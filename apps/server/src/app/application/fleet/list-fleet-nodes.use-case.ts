@@ -62,7 +62,7 @@ async function enrichNode(input: EnrichNodeInput): Promise<FleetNode> {
   const sync = resolveNodeConfigSync({
     role: node.role,
     status: node.status,
-    peerConnected: hub.hasPeer(node.id),
+    peerConnected: hub.hasPeer(orgId, node.id),
     targetRevision,
     ack: await snapshotAcks.find(orgId, node.id),
   });
