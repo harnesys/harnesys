@@ -55,6 +55,7 @@ interface AllSectionProps {
 }
 
 const EMPTY_DEPARTMENTS: readonly ConversationDepartment[] = [];
+const EMPTY_RUNNING_IDS: readonly string[] = [];
 
 export function AllSection({ activeThreadId, onSelectDone, loading = false }: AllSectionProps) {
   const orgId = useOrgId() ?? '';
@@ -84,20 +85,16 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
   const viewerActorId = useThreadStore((state) => state.viewerActorId);
   const actorDepartments = useActorDepartments();
   const runningIds = useSessionStore(useShallow((state) => Object.keys(state.activeRuns)));
-  const waitingIds = new Set(useWaitingThreads(orgId ? [orgId] : []).map((thread) => thread.id));
-  const unitScopes = useAllSection((state) => state.unitScopes);
-  const views = useAllSection((state) => state.views);
+  const runningIdSet = useMemo(() => new Set(runningIds), [runningIds]);
+  const orgScopeIds = useMemo(() => (orgId ? [orgId] : []), [orgId]);
+  const waitingThreads = useWaitingThreads(orgScopeIds);
+  const waitingIds = useMemo(
+    () => new Set(waitingThreads.map((thread) => thread.id)),
+    [waitingThreads],
+  );
+  const section = useAllSection();
   const query = useSectionSearchStore((state) => state.queries.threads);
   const setQuery = useSectionSearchStore((state) => state.setQuery);
-  const kindOrder = useAllSection((state) => state.kindOrder);
-  const hiddenKinds = useAllSection((state) => state.hiddenKinds);
-  const collapsedKinds = useAllSection((state) => state.collapsedKinds);
-  const archivedCollapsedKinds = useAllSection((state) => state.archivedCollapsedKinds);
-  const expandedAgents = useAllSection((state) => state.expandedAgents);
-  const expandedIssues = useAllSection((state) => state.expandedIssues);
-  const displayModes = useAllSection((state) => state.displayModes);
-  const archivedDisplayModes = useAllSection((state) => state.archivedDisplayModes);
-  const flatSort = useAllSection((state) => state.flatSort);
   const issueFilterState = useIssueThreadsFilter(
     useShallow((state) => ({
       boardScope: state.boardScope,
@@ -106,16 +103,10 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     })),
   );
   const showFinished = useIssueThreadsFilter((state) => state.showFinished);
-  const toggleKindCollapsed = useAllSection((state) => state.toggleKindCollapsed);
-  const toggleArchivedKindCollapsed = useAllSection((state) => state.toggleArchivedKindCollapsed);
-  const toggleAgentExpanded = useAllSection((state) => state.toggleAgentExpanded);
-  const toggleIssueExpanded = useAllSection((state) => state.toggleIssueExpanded);
-  const resetFilters = useAllSection((state) => state.resetFilters);
-  const resetSections = useAllSection((state) => state.resetSections);
   const startChat = useStartChat();
-  const showWorkflows = !hiddenKinds.includes('workflows');
+  const showWorkflows = !section.hiddenKinds.includes('workflows');
   const visibleCategories = ALL_THREAD_KINDS.filter(
-    (kind) => kind !== 'workflows' && !hiddenKinds.includes(kind),
+    (kind) => kind !== 'workflows' && !section.hiddenKinds.includes(kind),
   );
   const showIssues = visibleCategories.includes('issues');
   const archivedIssueOptions = useIssueThreadQueryOptions(activeBoardId, true);
@@ -174,54 +165,84 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
     showWorkflows,
     storedThreads,
   ]);
-  const agentById = new Map(agents.map((agent) => [agent.id, agent]));
-  const departmentById = new Map(departments.map((department) => [department.id, department]));
-  const issueById = new Map(issues.map((issue) => [issue.id, issue]));
-  const boardById = new Map(boards.map((board) => [board.id, board]));
-  const effectiveScopes = unitScopes.filter(
-    (scope) => scope === ALL_SCOPE_ORG || scope === ALL_SCOPE_MINE || departmentById.has(scope),
+  const agentById = useMemo(() => new Map(agents.map((agent) => [agent.id, agent])), [agents]);
+  const departmentById = useMemo(
+    () => new Map(departments.map((department) => [department.id, department])),
+    [departments],
   );
-  const scopes = effectiveScopes.length > 0 ? effectiveScopes : [ALL_SCOPE_ORG];
-  const departmentsOf = (thread: Thread): string[] => threadDepartments(thread, actorDepartments);
-  const isActive = (thread: Thread): boolean =>
-    isThreadActive(thread, runningIds) || waitingIds.has(thread.id);
+  const issueById = useMemo(() => new Map(issues.map((issue) => [issue.id, issue])), [issues]);
+  const boardById = useMemo(() => new Map(boards.map((board) => [board.id, board])), [boards]);
   const activityOf = (thread: Thread): RowActivity | null =>
-    threadActivity(thread, runningIds.includes(thread.id), waitingIds.has(thread.id));
-  const issueFilter = createIssueThreadFilter({
-    threads,
-    issues,
-    boards,
-    state: { ...issueFilterState, archivedView },
+    threadActivity(thread, runningIdSet.has(thread.id), waitingIds.has(thread.id));
+  const view = useMemo(() => {
+    const effectiveScopes = section.unitScopes.filter(
+      (scope) => scope === ALL_SCOPE_ORG || scope === ALL_SCOPE_MINE || departmentById.has(scope),
+    );
+    const scopes = effectiveScopes.length > 0 ? effectiveScopes : [ALL_SCOPE_ORG];
+    const departmentsOf = (thread: Thread): string[] => threadDepartments(thread, actorDepartments);
+    const isActive = (thread: Thread): boolean =>
+      runningIdSet.has(thread.id) ||
+      waitingIds.has(thread.id) ||
+      isThreadActive(thread, EMPTY_RUNNING_IDS);
+    const issueFilter = createIssueThreadFilter({
+      threads,
+      issues,
+      boards,
+      state: { ...issueFilterState, archivedView },
+      activeBoardId,
+      isActive,
+    });
+    const issueThreadVisible = (thread: Thread): boolean =>
+      issueFilter.matches(thread) &&
+      (archivedView || showFinished || !issueFilter.finishedIds.has(thread.id));
+    const isArchivedThread = (thread: Thread): boolean =>
+      (thread.archivedAt ?? null) !== null ||
+      (thread.issueId ? (issueById.get(thread.issueId)?.archivedAt ?? null) !== null : false);
+    return allThreadsView({
+      threads,
+      viewerActorId,
+      departmentsOf,
+      unitScopes: scopes,
+      views: section.views,
+      query,
+      kindOrder: section.kindOrder,
+      hiddenKinds: section.hiddenKinds,
+      archivedView,
+      isArchived: isArchivedThread,
+      isActive,
+      displayModes: section.displayModes,
+      archivedDisplayModes: section.archivedDisplayModes,
+      flatSort: section.flatSort,
+      agentNameOf: (thread) => {
+        const agentId = threadAgentId(thread);
+        return agentId ? (agentById.get(agentId)?.name ?? null) : null;
+      },
+      issueThreadVisible,
+    });
+  }, [
     activeBoardId,
-    isActive,
-  });
-  const issueThreadVisible = (thread: Thread): boolean =>
-    issueFilter.matches(thread) &&
-    (archivedView || showFinished || !issueFilter.finishedIds.has(thread.id));
-  const isArchivedThread = (thread: Thread): boolean =>
-    (thread.archivedAt ?? null) !== null ||
-    (thread.issueId ? (issueById.get(thread.issueId)?.archivedAt ?? null) !== null : false);
-  const view = allThreadsView({
+    actorDepartments,
+    agentById,
+    archivedView,
+    boards,
+    departmentById,
+    issueById,
+    issueFilterState,
+    issues,
+    query,
+    runningIdSet,
+    section.archivedDisplayModes,
+    section.displayModes,
+    section.flatSort,
+    section.hiddenKinds,
+    section.kindOrder,
+    section.unitScopes,
+    section.views,
+    showFinished,
     threads,
     viewerActorId,
-    departmentsOf,
-    unitScopes: scopes,
-    views,
-    query,
-    kindOrder,
-    hiddenKinds,
-    archivedView,
-    isArchived: isArchivedThread,
-    isActive,
-    displayModes,
-    archivedDisplayModes,
-    flatSort,
-    agentNameOf: (thread) => {
-      const agentId = threadAgentId(thread);
-      return agentId ? (agentById.get(agentId)?.name ?? null) : null;
-    },
-    issueThreadVisible,
-  });
+    waitingIds,
+  ]);
   const renderRow = (thread: Thread, options: ConversationRowOptions = {}) => (
     <ConversationRow
       key={thread.id}
@@ -239,11 +260,18 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       key={group.kind}
       group={group}
       collapsed={
-        archived ? archivedCollapsedKinds.includes(group.kind) : collapsedKinds.includes(group.kind)
+        archived
+          ? section.archivedCollapsedKinds.includes(group.kind)
+          : section.collapsedKinds.includes(group.kind)
       }
-      mode={displayModeForKind(group.kind, archived ? archivedDisplayModes : displayModes)}
+      mode={displayModeForKind(
+        group.kind,
+        archived ? section.archivedDisplayModes : section.displayModes,
+      )}
       onToggle={() =>
-        archived ? toggleArchivedKindCollapsed(group.kind) : toggleKindCollapsed(group.kind)
+        archived
+          ? section.toggleArchivedKindCollapsed(group.kind)
+          : section.toggleKindCollapsed(group.kind)
       }
       renderRow={renderRow}
       agentById={agentById}
@@ -251,17 +279,17 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       issueById={issueById}
       boardById={boardById}
       boards={boards}
-      expandedAgents={expandedAgents}
-      expandedIssues={expandedIssues}
-      onToggleAgent={toggleAgentExpanded}
-      onToggleIssue={toggleIssueExpanded}
+      expandedAgents={section.expandedAgents}
+      expandedIssues={section.expandedIssues}
+      onToggleAgent={section.toggleAgentExpanded}
+      onToggleIssue={section.toggleIssueExpanded}
       activityOf={activityOf}
       scope={archived ? 'archived' : 'active'}
     />
   );
   const resetAll = () => {
-    resetFilters();
-    resetSections();
+    section.resetFilters();
+    section.resetSections();
     setQuery('threads', '');
   };
   let content: ReactNode;

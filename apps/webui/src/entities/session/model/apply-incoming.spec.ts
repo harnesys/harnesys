@@ -144,4 +144,42 @@ describe('dedupe fast path', () => {
 
     expect(log.events).toHaveLength(2);
   });
+
+  test('reusing an earlier snapshot does not corrupt its identity lookup', () => {
+    const base = applyIncomingEvents(
+      empty(),
+      [{ type: 'user', text: 'first', clientEventId: 'ce-1', threadSeq: 1 }],
+      1,
+    );
+    const branchA = applyIncomingEvents(
+      base,
+      [{ type: 'user', text: 'branch-a', clientEventId: 'ce-2', threadSeq: 2 }],
+      2,
+    );
+    const branchB = applyIncomingEvents(
+      base,
+      [{ type: 'user', text: 'branch-b', clientEventId: 'ce-2', threadSeq: 3 }],
+      3,
+    );
+    expect(branchA.events).toHaveLength(2);
+    expect(branchB.events).toHaveLength(2);
+    expect(branchB.events[1]).toMatchObject({ text: 'branch-b', threadSeq: 3 });
+  });
+
+  test('stream push followed by deduped non-stream echo keeps indices accurate', () => {
+    let log = applyIncomingEvents(
+      empty(),
+      [{ type: 'user', text: 'prompt', clientEventId: 'ce-1' }],
+      1,
+    );
+    log = applyIncomingEvents(log, [delta(1, 'hello '), delta(2, 'world')], 2);
+    log = applyIncomingEvents(
+      log,
+      [{ type: 'user', text: 'prompt', clientEventId: 'ce-1', threadSeq: 10 }],
+      3,
+    );
+    expect(log.events).toHaveLength(2);
+    expect(log.events[0]).toMatchObject({ clientEventId: 'ce-1', threadSeq: 10 });
+    expect(log.events[1]).toMatchObject({ type: 'text-delta', text: 'hello world' });
+  });
 });

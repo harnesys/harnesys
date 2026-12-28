@@ -96,6 +96,7 @@ CREATE INDEX IF NOT EXISTS usage_ts_idx ON usage(ts);
 CREATE INDEX IF NOT EXISTS usage_agent_idx ON usage(agent_id);
 CREATE INDEX IF NOT EXISTS usage_project_idx ON usage(project_id);
 CREATE INDEX IF NOT EXISTS usage_org_ts_idx ON usage(org_id, ts);
+CREATE INDEX IF NOT EXISTS usage_org_run_idx ON usage(org_id, run_id);
 CREATE INDEX IF NOT EXISTS usage_org_agent_ts_idx ON usage(org_id, agent_id, ts);
 CREATE INDEX IF NOT EXISTS usage_org_model_ts_idx ON usage(org_id, model, ts);
 CREATE INDEX IF NOT EXISTS usage_org_thread_ts_idx ON usage(org_id, thread_id, ts);

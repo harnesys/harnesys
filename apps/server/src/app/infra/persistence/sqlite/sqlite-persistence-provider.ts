@@ -63,6 +63,9 @@ export class SqlitePersistenceProvider
     return {
       dialect: 'sqlite',
       kysely: handle.kysely,
+      get kyselyReader() {
+        return handle.kyselyReader;
+      },
     };
   }
 

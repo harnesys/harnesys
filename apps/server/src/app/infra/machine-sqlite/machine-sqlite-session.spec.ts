@@ -29,12 +29,21 @@ describe('machine sqlite session', () => {
     rmSync(home, { recursive: true, force: true });
   });
 
-  test('the same machine path returns the identical session twice', () => {
-    const first = machineSqliteHandle(layout).session;
-    const second = machineSqliteHandle(layout).session;
+  test('the same machine path returns the identical session twice without repeating ensureHome', () => {
+    let ensureHomeCalls = 0;
+    const countedLayout = {
+      machineDbPath: () => join(home, 'machine.db'),
+      ensureHome: () => {
+        ensureHomeCalls += 1;
+        mkdirSync(home, { recursive: true });
+      },
+    } as HostFsLayoutPort;
+    const first = machineSqliteHandle(countedLayout).session;
+    const second = machineSqliteHandle(countedLayout).session;
 
     expect(second).toBe(first);
     expect(first.dialect).toBe('sqlite');
+    expect(ensureHomeCalls).toBe(1);
   });
 
   test('opens the five global machine tables without org scope', async () => {

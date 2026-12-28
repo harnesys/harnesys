@@ -21,6 +21,7 @@ export * from './errors/http-exception';
 export * from './guards/can-activate';
 export * from './guards/decorators';
 export * from './health/health';
+export * from './http/compression';
 export * from './http/context';
 export * from './http/controller';
 export * from './http/cors';

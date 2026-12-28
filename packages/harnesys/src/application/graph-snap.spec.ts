@@ -3,7 +3,8 @@ import { InMemoryRuntimeState } from '../adapters/in-memory-runtime-state.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import type { Snapshot } from '../domain/snapshot.ts';
 import { RUNTIME_VERSION } from '../domain/snapshot.ts';
-import { abandonForeignSnapshot, decisionTextOf } from './graph-snap.ts';
+import { hashStr } from './graph-helpers.ts';
+import { abandonForeignSnapshot, decisionTextOf, mkSnap, type SnapCtx } from './graph-snap.ts';
 import { SYNTHETIC_TOOL_RESULT_ABANDONED, type ToolMessage } from './tool-message.ts';
 
 function snapOf(runId: string, status: string, messages: unknown[]): Snapshot {
@@ -123,5 +124,38 @@ describe('abandonForeignSnapshot', () => {
     state.hydrate(snapOf('run-2', 'needs_input', []));
     await abandonForeignSnapshot(state, 'run-2', { content: 'denied by user' });
     expect((await state.load())?.status).toBe('needs_input');
+  });
+});
+
+describe('mkSnap hash caching', () => {
+  test('produces identical hashes across repeated calls and respects precomputed hashes', () => {
+    const baseCtx: SnapCtx = {
+      sessionId: 'session-1',
+      runId: 'run-1',
+      seq: 1,
+      agentJson: '{"id":"agent-cache-test","nodes":[]}',
+      orderJson: '["start","act"]',
+      input: null,
+      state: {},
+      cur: 'act',
+      steps: 1,
+      tokens: 0,
+      startedAt: 1,
+      nodeStep: 0,
+      stops: 0,
+    };
+    const first = mkSnap(baseCtx, 'running');
+    const second = mkSnap({ ...baseCtx, seq: 2 }, 'running');
+    expect(first.definitionHash).toBe(hashStr(baseCtx.agentJson));
+    expect(first.planHash).toBe(hashStr(baseCtx.orderJson));
+    expect(second.definitionHash).toBe(first.definitionHash);
+    expect(second.planHash).toBe(first.planHash);
+
+    const precomputed = mkSnap(
+      { ...baseCtx, definitionHash: 'custom-def', planHash: 'custom-plan' },
+      'running',
+    );
+    expect(precomputed.definitionHash).toBe('custom-def');
+    expect(precomputed.planHash).toBe('custom-plan');
   });
 });

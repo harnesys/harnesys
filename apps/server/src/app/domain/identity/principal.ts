@@ -4,6 +4,7 @@ export interface UserPrincipal {
   capabilities: string[];
   orgId: string;
   isHostAdmin: boolean;
+  hasMembership?: boolean;
 }
 
 export interface NodePrincipal {

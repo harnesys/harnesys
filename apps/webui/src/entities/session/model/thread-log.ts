@@ -3,10 +3,11 @@ import type { SessionEvent } from '@harnesys/studio-shared';
 import type { ThreadSeqBounds } from './apply-deletions';
 import { dropDeletedEvents, threadSeqBounds, withoutSentSkills } from './apply-deletions';
 import { ceilFromEvents, fillSeenAt, stableKeys } from './event-keys';
-import { feedUpdate } from './feed/feed-engine';
+import { feedDrop, feedUpdate } from './feed/feed-engine';
 import { applyStableLog, applyTailAppend } from './incremental-log';
+import { clearLiveTails } from './live-tail';
 import { normalizeThreadEvents } from './normalize-events';
-import { takePending } from './pending-appends';
+import { dropPendingThreads, takePending } from './pending-appends';
 import { mergeSeqCeil, reconcileSnapshot, sameThreadLog } from './reconcile-snapshot';
 import { applyBatches } from './session-batches';
 import {
@@ -22,6 +23,7 @@ import { withoutThreads } from './without-threads';
 export interface HistoryTrimResult {
   state: SessionStoreState;
   evicted: string | undefined;
+  evictedIds: string[];
 }
 
 const NO_THREAD_SEQ = Number.MAX_SAFE_INTEGER;
@@ -32,20 +34,17 @@ function byThreadSeq(left: SessionEvent, right: SessionEvent): number {
 
 function dedupeBySeq(events: SessionEvent[]): SessionEvent[] {
   const seen = new Set<number>();
-  const out: SessionEvent[] = [];
-  for (const event of events) {
+  return events.filter((event) => {
     const seq = event.threadSeq;
     if (seq === undefined) {
-      out.push(event);
-      continue;
+      return true;
     }
     if (seen.has(seq)) {
-      continue;
+      return false;
     }
     seen.add(seq);
-    out.push(event);
-  }
-  return out;
+    return true;
+  });
 }
 
 export function clearThreadLog(state: SessionStoreState, threadId: string): SessionStoreState {
@@ -319,19 +318,31 @@ export function trimHistoryCache(
   state: SessionStoreState,
   protectedThreadIds: readonly string[],
 ): HistoryTrimResult {
-  if (historyEventCount(state) <= HISTORY_EVENTS_BUDGET) {
-    return { state, evicted: undefined };
+  let total = historyEventCount(state);
+  if (total <= HISTORY_EVENTS_BUDGET) {
+    return { state, evicted: undefined, evictedIds: [] };
   }
   const blocked = new Set(protectedThreadIds);
   const oldestFirst = Object.entries(state.touchedAt).sort(([, left], [, right]) => left - right);
+  let current = state;
+  const evictedIds: string[] = [];
   for (const [threadId] of oldestFirst) {
-    if (blocked.has(threadId)) {
+    if (total <= HISTORY_EVENTS_BUDGET) {
+      break;
+    }
+    const hasHistory = current.history[threadId] !== undefined;
+    if (blocked.has(threadId) || (!hasHistory && current.events[threadId] === undefined)) {
       continue;
     }
-    if (state.history[threadId] === undefined && state.events[threadId] === undefined) {
-      continue;
-    }
-    return { state: dropThreadHistory(state, threadId), evicted: threadId };
+    total -= hasHistory ? (current.events[threadId]?.length ?? 0) : 0;
+    current = dropThreadHistory(current, threadId);
+    evictedIds.push(threadId);
   }
-  return { state, evicted: undefined };
+  if (evictedIds.length > 1) {
+    const extra = evictedIds.slice(1);
+    dropPendingThreads(extra);
+    clearLiveTails(extra);
+    feedDrop(extra);
+  }
+  return { state: current, evicted: evictedIds[0], evictedIds };
 }

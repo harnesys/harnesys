@@ -51,6 +51,7 @@ import {
   minMaxThreadSeqOf,
   trimEventsToBytes,
 } from './thread-history-page-selection.ts';
+import { findActiveRun } from './thread-run-lookup.query.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -95,7 +96,7 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
 
   async waitingForProfileId(orgId: string, threadId: string): Promise<string | undefined> {
     const executor = await this.readerOf(orgId);
-    return waitingForProfileIdOf(executor, orgId, threadId);
+    return activeWaitingProfileIdOf(executor, orgId, threadId);
   }
 
   async listPage(
@@ -129,10 +130,16 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
       looseSeqsInRangeOf(executor, orgId, threadId, baseMin, baseMax),
       before === null ? looseSeqsAfterOf(executor, orgId, threadId, baseMax) : [],
     ]);
-    const loose = [...boundary, ...inRangeLoose, ...afterLoose];
+    const boundarySet = new Set(boundary);
+    const extraLoose = dedupe([...inRangeLoose, ...afterLoose]).filter(
+      (seq) => !boundarySet.has(seq),
+    );
     const rows =
-      loose.length > 0
-        ? await pageRowsOf(executor, orgId, threadId, runIds, dedupe(loose))
+      extraLoose.length > 0
+        ? mergeRowsByThreadSeq([
+            baseRows,
+            await pageRowsOf(executor, orgId, threadId, [], extraLoose),
+          ])
         : baseRows;
     const rawEvents = rowsToSessionEvents(rows);
     const projectedEvents = projectThreadEvents(rawEvents) as SessionEvent[];
@@ -145,7 +152,7 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
         roots.length > limit ? true : hasEventsBeforeOf(executor, orgId, threadId, minThreadSeq),
         hiddenRunsBeforeOf(executor, orgId, threadId, minThreadSeq),
         firstUserThreadSeqOf(executor, orgId, threadId),
-        waitingForProfileIdOf(executor, orgId, threadId),
+        activeWaitingProfileIdOf(executor, orgId, threadId),
       ]);
     return {
       events,
@@ -171,7 +178,7 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
       eventRowsInRangeOf(executor, orgId, threadId, fromThreadSeq, toThreadSeq),
       straddlesRangeOf(executor, orgId, threadId, fromThreadSeq, toThreadSeq),
       firstUserThreadSeqOf(executor, orgId, threadId),
-      waitingForProfileIdOf(executor, orgId, threadId),
+      activeWaitingProfileIdOf(executor, orgId, threadId),
     ]);
     const { minThreadSeq, maxThreadSeq } = minMaxThreadSeqOf(rows);
     return {
@@ -216,7 +223,7 @@ export class ThreadHistoryPageAdapter extends ThreadHistoryPagePort {
         hiddenRunsBeforeOf(executor, orgId, threadId, minThreadSeq),
         hasRootStartAfterOf(executor, orgId, threadId, maxThreadSeq),
         firstUserThreadSeqOf(executor, orgId, threadId),
-        waitingForProfileIdOf(executor, orgId, threadId),
+        activeWaitingProfileIdOf(executor, orgId, threadId),
       ]);
     return {
       events: projectThreadEvents(rowsToSessionEvents(rows)) as SessionEvent[],
@@ -262,6 +269,18 @@ function mergeRowsByThreadSeq(groups: readonly RunEventRow[][]): RunEventRow[] {
   return [...bySeq.values()].sort((left, right) => left.thread_seq - right.thread_seq);
 }
 
+async function activeWaitingProfileIdOf(
+  executor: OrgExecutor,
+  orgId: string,
+  threadId: string,
+): Promise<string | undefined> {
+  const activeRun = await findActiveRun(executor, orgId, threadId);
+  if (activeRun?.status !== 'waiting') {
+    return undefined;
+  }
+  return waitingForProfileIdOf(executor, orgId, threadId);
+}
+
 async function emptySliceOf(
   executor: OrgExecutor,
   orgId: string,
@@ -269,7 +288,7 @@ async function emptySliceOf(
 ): Promise<ThreadHistorySlice> {
   return emptySlice(
     await firstUserThreadSeqOf(executor, orgId, threadId),
-    await waitingForProfileIdOf(executor, orgId, threadId),
+    await activeWaitingProfileIdOf(executor, orgId, threadId),
   );
 }
 
@@ -294,7 +313,7 @@ async function loosePageSlice(
     : minMaxThreadSeqOf(rows);
   const [firstUserThreadSeq, waitingForProfileId] = await Promise.all([
     firstUserThreadSeqOf(executor, orgId, threadId),
-    waitingForProfileIdOf(executor, orgId, threadId),
+    activeWaitingProfileIdOf(executor, orgId, threadId),
   ]);
   return {
     events,

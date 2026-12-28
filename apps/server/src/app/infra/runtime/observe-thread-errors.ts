@@ -11,6 +11,15 @@ export interface ThreadErrorSession {
   readonly kyselyReader: Kysely<OrgDB>;
 }
 
+const OBSERVED_THREAD_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'run.failed',
+  'run.completed',
+  'run.cancelled',
+  'done',
+  'ask',
+  'run.started',
+]);
+
 export async function observeThreadErrors(
   session: ThreadErrorSession,
   orgId: string,
@@ -18,6 +27,9 @@ export async function observeThreadErrors(
   runId: string,
   events: SessionEvent[],
 ): Promise<ThreadRunEvent[]> {
+  if (!events.some((event) => OBSERVED_THREAD_EVENT_TYPES.has(event.type))) {
+    return [];
+  }
   if (await isChildRun(session, orgId, runId)) {
     return [];
   }

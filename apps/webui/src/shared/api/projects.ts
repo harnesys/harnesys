@@ -8,12 +8,19 @@ import type {
   ProjectTool,
   UpsertProjectMcpServerRequest,
 } from '@harnesys/studio-shared';
-import { queryOptions } from '@tanstack/react-query';
+import { type QueryClient, queryOptions } from '@tanstack/react-query';
+import { getActiveQueryClient } from '@/shared/lib/query-client';
 import { getActiveOrgId } from './active-org';
 import { ApiError } from './client';
 import { projectQueryKey, resolveOrgId } from './project-base';
 import type { Source, SourceCapabilities, SourceDistributionKind } from './sources';
-import { detachSource, listSources, renameSource, sourceBoundHostId } from './sources';
+import {
+  detachSource,
+  listSources,
+  listSourcesQuery,
+  renameSource,
+  sourceBoundHostId,
+} from './sources';
 
 export * from './project-mcp';
 export * from './project-skills';
@@ -70,13 +77,26 @@ function toBridgedProject(source: Source): BridgedProject {
   };
 }
 
-export async function listProjects(): Promise<BridgedProject[]> {
+async function fetchBridgedProjects(client?: QueryClient): Promise<BridgedProject[]> {
   const orgId = getActiveOrgId();
   if (!orgId) {
     throw new ApiError(503, 'Organization is not activated yet');
   }
-  const { sources } = await listSources(orgId);
+  const queryClient = client ?? getActiveQueryClient();
+  if (!queryClient) {
+    const { sources } = await listSources(orgId);
+    return sources.map((source) => toBridgedProject(source));
+  }
+  const baseQuery = listSourcesQuery(orgId);
+  const projectState = queryClient.getQueryState(projectQueryKey);
+  const { sources } = await queryClient.fetchQuery(
+    projectState?.isInvalidated ? { ...baseQuery, staleTime: 0 } : baseQuery,
+  );
   return sources.map((source) => toBridgedProject(source));
+}
+
+export async function listProjects(): Promise<BridgedProject[]> {
+  return fetchBridgedProjects();
 }
 
 export function pickProjectFolder(): Promise<{ path: string } | undefined> {
@@ -117,7 +137,7 @@ export async function wipeProject(
 }
 export const projectQuery = queryOptions({
   queryKey: projectQueryKey,
-  queryFn: listProjects,
+  queryFn: ({ client }) => fetchBridgedProjects(client),
 });
 export function projectToolsQueryKey(projectId: string) {
   return [...projectQueryKey, projectId, 'tools'] as const;

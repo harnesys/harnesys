@@ -1,23 +1,20 @@
 import type { Logger } from '@harnesys/brix';
 import type { OrgSettings } from '@harnesys/contracts';
-import type {
-  McpConnector,
-  McpServerInfo,
-  PackRegistration,
-  SkillRegistry,
-  StdioEntry,
-  ToolDefinition,
-  UrlEntry,
-} from 'harnesys';
 import {
   aliasTool,
   CONSOLE_LOGGER,
   createLoadSkillTool,
+  type McpConnector,
   McpRegistry as McpRegistryClass,
+  type McpServerInfo,
+  type PackRegistration,
+  type SkillRegistry,
+  type StdioEntry,
+  type ToolDefinition,
+  type UrlEntry,
 } from 'harnesys';
 import type { PackRegistryPort } from '../../../domain/capabilities/pack-registry.port.ts';
 import type {
-  PluginRuntimeBundle,
   PluginRuntimePort,
   PluginRuntimeSnapshot,
 } from '../../../domain/plugin/plugin-runtime.port.ts';
@@ -62,7 +59,6 @@ export interface CapabilityHostDeps {
 }
 
 interface RefreshFlags {
-  first: boolean;
   pluginChanged: boolean;
   skillsChanged: boolean;
   packsChanged: boolean;
@@ -83,7 +79,6 @@ export class CapabilityHost {
     packs: 0,
     settings: 'none',
   };
-  private bundle?: PluginRuntimeBundle;
   private view?: OrgPluginView;
   private skillsRegistry?: SkillRegistry;
   private baseRegistry: Map<string, ToolDefinition> = new Map();
@@ -92,10 +87,9 @@ export class CapabilityHost {
   private settings: OrgSettings | undefined;
   private state?: CapabilityHostState;
   private operations: Promise<void> = Promise.resolve();
+  private pendingOps = 0;
   private closing?: Promise<void>;
-  private lastPackRevision = -1;
-  private lastHostGeneration = -1;
-  private lastMcpVersion = -1;
+  private last = { packs: -1, host: -1, mcp: -1, settings: undefined as number | undefined };
   private closed = false;
   private readonly mcpRegistry: McpRegistryClass;
   private readonly liveSkills: SkillRegistry;
@@ -107,27 +101,31 @@ export class CapabilityHost {
     this.mcpRegistry = new McpRegistryClass(deps.connector, CONSOLE_LOGGER);
     this.liveSkills = new LiveSkillRegistry(
       () => this.rawSkills(),
-      () => this.ensureFresh(),
+      () => this.current(),
     );
   }
 
   attachHostPacks(registrations: PackRegistration[]): void {
-    if (this.closed) {
-      return;
+    if (!this.closed) {
+      this.hostPacks = registrations;
+      this.hostGeneration += 1;
     }
-    this.hostPacks = registrations;
-    this.hostGeneration += 1;
   }
 
   current(): Promise<CapabilityHostState> {
-    return this.ensureFresh();
+    if (this.pendingOps === 0 && !this.closed && this.closing === undefined && this.isFresh()) {
+      return Promise.resolve(this.state as CapabilityHostState);
+    }
+    return this.serialize(() => {
+      this.assertOpen();
+      return this.refreshState();
+    });
   }
 
   listMcp(): Promise<McpServerInfo[]> {
     return this.serialize(async () => {
       this.assertOpen();
       await this.refreshState();
-      this.assertOpen();
       return await this.mcpRegistry.list();
     });
   }
@@ -136,7 +134,6 @@ export class CapabilityHost {
     return this.serialize(async () => {
       this.assertOpen();
       await this.refreshState();
-      this.assertOpen();
       await this.mcpRegistry.applyServer(serverId, entry);
       if (this.closed) {
         await this.mcpRegistry.closeAll().catch(() => undefined);
@@ -154,22 +151,22 @@ export class CapabilityHost {
       return this.closing;
     }
     this.closing = this.serialize(async () => {
-      if (this.closed) {
-        return;
+      if (!this.closed) {
+        this.closed = true;
+        await this.mcpRegistry.closeAll().catch(() => undefined);
+        this.state = undefined;
       }
-      this.closed = true;
-      await this.mcpRegistry.closeAll().catch(() => undefined);
-      this.state = undefined;
     });
     return this.closing;
   }
 
   private serialize<T>(work: () => Promise<T>): Promise<T> {
+    this.pendingOps += 1;
     const run = this.operations.then(work, work);
-    this.operations = run.then(
-      () => undefined,
-      () => undefined,
-    );
+    const done = () => {
+      this.pendingOps -= 1;
+    };
+    this.operations = run.then(done, done);
     return run;
   }
 
@@ -179,100 +176,109 @@ export class CapabilityHost {
     }
   }
 
-  private ensureFresh(): Promise<CapabilityHostState> {
-    return this.serialize(() => {
-      this.assertOpen();
-      return this.refreshState();
-    });
+  private isFresh(): boolean {
+    if (this.state === undefined) {
+      return false;
+    }
+    const sv = this.deps.orgSettings.version?.(this.orgId);
+    const pr = this.deps.packRegistry?.revision() ?? 0;
+    const pv = this.deps.plugins.versions(this.orgId);
+    return (
+      sv !== undefined &&
+      sv === this.last.settings &&
+      pr === this.last.packs &&
+      this.hostGeneration === this.last.host &&
+      pv.plugins === this.versions.plugins &&
+      pv.skills === this.versions.skills &&
+      (pv.mcp ?? 0) === this.last.mcp
+    );
   }
 
   private async refreshState(): Promise<CapabilityHostState> {
-    const pluginSnapshot = await this.deps.plugins.snapshot(this.orgId);
-    this.assertOpen();
-    const packRevision = this.deps.packRegistry?.revision() ?? 0;
-    const settings = this.settingsOf();
-    const settingsKey = hashString(JSON.stringify(settings ?? null));
-    const flags = this.refreshFlagsOf(pluginSnapshot, packRevision, settingsKey);
-    if (!flags.any) {
+    if (this.isFresh()) {
       return this.state as CapabilityHostState;
     }
-    await this.applyRefresh(pluginSnapshot, packRevision, settings, settingsKey, flags);
+    const snap = await this.deps.plugins.snapshot(this.orgId);
     this.assertOpen();
+    const packRev = this.deps.packRegistry?.revision() ?? 0;
+    const sv = this.deps.orgSettings.version?.(this.orgId);
+    const reuse = this.state !== undefined && sv !== undefined && sv === this.last.settings;
+    const settings = reuse ? this.settings : this.settingsOf();
+    const settingsKey = reuse
+      ? this.versions.settings
+      : hashString(JSON.stringify(settings ?? null));
+    const flags = this.refreshFlagsOf(snap, packRev, settingsKey);
+    if (!flags.any) {
+      this.last.settings = sv;
+      return this.state as CapabilityHostState;
+    }
+    await this.applyRefresh(snap, packRev, settings, settingsKey, flags);
+    this.assertOpen();
+    this.last.settings = sv;
     this.revision += 1;
     return this.publishState();
   }
 
-  private refreshFlagsOf(
-    pluginSnapshot: PluginRuntimeSnapshot,
-    packRevision: number,
-    settingsKey: string,
-  ) {
+  private refreshFlagsOf(snap: PluginRuntimeSnapshot, packRev: number, key: string): RefreshFlags {
     const first = this.state === undefined;
-    const pluginChanged = first || this.versions.plugins !== pluginSnapshot.versions.plugins;
-    const skillsChanged =
-      first || pluginChanged || this.versions.skills !== pluginSnapshot.versions.skills;
-    const hostChanged = this.hostGeneration !== this.lastHostGeneration;
-    const packsChanged = first || this.lastPackRevision !== packRevision || hostChanged;
-    const settingsChanged = first || this.versions.settings !== settingsKey;
-    const pluginMcpVersion = pluginSnapshot.versions.mcp ?? 0;
-    const mcpReloadRequested = !first && this.lastMcpVersion !== pluginMcpVersion;
+    const pluginChanged = first || this.versions.plugins !== snap.versions.plugins;
+    const skillsChanged = first || pluginChanged || this.versions.skills !== snap.versions.skills;
+    const packsChanged =
+      first || this.last.packs !== packRev || this.hostGeneration !== this.last.host;
+    const settingsChanged = first || this.versions.settings !== key;
+    const pluginMcpVersion = snap.versions.mcp ?? 0;
+    const mcpReloadRequested = !first && this.last.mcp !== pluginMcpVersion;
+    const any =
+      pluginChanged || skillsChanged || packsChanged || settingsChanged || mcpReloadRequested;
     return {
-      first,
       pluginChanged,
       skillsChanged,
       packsChanged,
       settingsChanged,
       pluginMcpVersion,
       mcpReloadRequested,
-      any: pluginChanged || skillsChanged || packsChanged || settingsChanged || mcpReloadRequested,
+      any,
     };
   }
 
   private async applyRefresh(
-    pluginSnapshot: PluginRuntimeSnapshot,
-    packRevision: number,
+    snap: PluginRuntimeSnapshot,
+    packRev: number,
     settings: OrgSettings | undefined,
     settingsKey: string,
     flags: RefreshFlags,
   ): Promise<void> {
+    const next = { ...this.versions };
+    const forceReload = flags.mcpReloadRequested;
     if (flags.pluginChanged) {
-      const { bundle } = pluginSnapshot;
-      this.bundle = bundle;
-      this.view = createOrgPluginView(bundle);
-      this.skillsRegistry = bundle.skills;
-      await this.mcpRegistry.reconcile(bundle.mcpJson, {
-        forceReload: flags.mcpReloadRequested,
-      });
+      this.view = createOrgPluginView(snap.bundle);
+      await this.mcpRegistry.reconcile(snap.bundle.mcpJson, { forceReload });
       this.rebuildBaseTools();
-      this.versions = {
-        ...this.versions,
-        plugins: pluginSnapshot.versions.plugins,
-        mcp: this.versions.mcp + 1,
-      };
-      this.lastHostGeneration = this.hostGeneration;
-      this.lastMcpVersion = flags.pluginMcpVersion;
-    } else if (flags.skillsChanged) {
-      this.skillsRegistry = pluginSnapshot.bundle.skills;
-    }
-    if (!flags.pluginChanged && flags.mcpReloadRequested) {
+      next.plugins = snap.versions.plugins;
+      next.mcp += 1;
+      this.last.host = this.hostGeneration;
+      this.last.mcp = flags.pluginMcpVersion;
+    } else if (forceReload) {
       await this.mcpRegistry.reload();
       this.rebuildBaseTools();
-      this.versions = { ...this.versions, mcp: this.versions.mcp + 1 };
-      this.lastMcpVersion = flags.pluginMcpVersion;
+      next.mcp += 1;
+      this.last.mcp = flags.pluginMcpVersion;
     }
     if (flags.skillsChanged) {
-      this.versions = { ...this.versions, skills: pluginSnapshot.versions.skills };
+      this.skillsRegistry = snap.bundle.skills;
+      next.skills = snap.versions.skills;
     }
     if (flags.packsChanged) {
       this.packRegistrations = this.packRegistrationsOf();
-      this.versions = { ...this.versions, packs: packRevision };
-      this.lastPackRevision = packRevision;
-      this.lastHostGeneration = this.hostGeneration;
+      next.packs = packRev;
+      this.last.packs = packRev;
+      this.last.host = this.hostGeneration;
     }
     if (flags.settingsChanged) {
       this.settings = settings;
-      this.versions = { ...this.versions, settings: settingsKey };
+      next.settings = settingsKey;
     }
+    this.versions = next;
   }
 
   baseRegistrySnapshot(): Map<string, ToolDefinition> {
@@ -280,17 +286,16 @@ export class CapabilityHost {
   }
 
   private async rawSkills(): Promise<SkillRegistry> {
-    await this.ensureFresh();
+    await this.current();
     return this.skillsRegistry ?? emptySkillsRegistry();
   }
 
   private publishState(): CapabilityHostState {
     const view = this.view ?? createOrgPluginView(emptyBundle());
-    const versions = { ...this.versions };
-    const baseRegistry = this.baseRegistry;
-    const baseTools = this.baseTools;
-    const packRegistrations = this.packRegistrations;
-    const settings = this.settings;
+    const { baseRegistry, baseTools, packRegistrations, settings } = this;
+    const listMcp = () => this.listMcp();
+    const applyMcp = (serverId: string, entry: StdioEntry | UrlEntry | null) =>
+      this.applyMcp(serverId, entry);
     const plugin: OrgPluginWiring = {
       view,
       skills: this.liveSkills,
@@ -303,40 +308,33 @@ export class CapabilityHost {
         });
         return [loadSkill, aliasTool(loadSkill, 'Skill')];
       },
-      listMcp: () => this.listMcp(),
-      applyMcp: (serverId, entry) => this.applyMcp(serverId, entry),
+      listMcp,
+      applyMcp,
       close: async () => {},
     };
-    const state: CapabilityHostState = {
+    this.state = {
       orgId: this.orgId,
       revision: this.revision,
-      versions,
+      versions: { ...this.versions },
       ...(settings === undefined ? {} : { settings }),
       plugin,
       skills: this.liveSkills,
       baseRegistry,
       packRegistrations,
-      listMcp: () => this.listMcp(),
-      applyMcp: (serverId, entry) => this.applyMcp(serverId, entry),
+      listMcp,
+      applyMcp,
     };
-    this.state = state;
-    return state;
+    return this.state;
   }
 
   private rebuildBaseTools(): void {
-    const tools = this.mcpRegistry.tools();
-    this.baseTools = tools;
-    this.baseRegistry = new Map(tools.map((tool) => [tool.name, tool] as const));
+    this.baseTools = this.mcpRegistry.tools();
+    this.baseRegistry = new Map(this.baseTools.map((tool) => [tool.name, tool] as const));
   }
 
   private packRegistrationsOf(): PackRegistration[] {
-    const registry = this.deps.packRegistry;
-    if (registry === undefined) {
-      return [...this.hostPacks];
-    }
-    const addons = registry
-      .registrations()
-      .filter((registration) => !isHostWired(registration.pack.name));
+    const addons =
+      this.deps.packRegistry?.registrations().filter((r) => !isHostWired(r.pack.name)) ?? [];
     return [...this.hostPacks, ...addons];
   }
 

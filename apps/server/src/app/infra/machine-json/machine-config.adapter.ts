@@ -1,4 +1,12 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  type Stats,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname } from 'node:path';
 import { Configuration, Injectable } from '@harnesys/brix';
@@ -8,9 +16,20 @@ import { type HostConfig, MachineConfigPort } from '../../domain/machine/machine
 
 const FILE_MODE = 0o600;
 
+interface CachedHostConfig {
+  path: string;
+  mtimeMs: number;
+  size: number;
+  ino: number;
+  listen: string;
+  publicOrigin: string | undefined;
+  host: HostConfig;
+}
+
 @Injectable()
 export class MachineConfigAdapter extends MachineConfigPort {
   private memoryDefaults: HostConfig | null = null;
+  private cache: CachedHostConfig | null = null;
 
   constructor(
     private readonly layout: HostFsLayoutPort,
@@ -21,18 +40,44 @@ export class MachineConfigAdapter extends MachineConfigPort {
 
   get(): HostConfig {
     const path = this.layout.configPath();
-    if (!existsSync(path)) {
+    const stat = statFileOrNull(path);
+    if (stat === null) {
+      this.cache = null;
       const created = this.defaults();
       this.persist(created);
-      return created;
+      return { ...created };
+    }
+    const listen = this.listen();
+    const publicOrigin = this.configuredPublicOrigin();
+    if (
+      this.cache !== null &&
+      this.cache.path === path &&
+      this.cache.mtimeMs === stat.mtimeMs &&
+      this.cache.size === stat.size &&
+      this.cache.ino === stat.ino &&
+      this.cache.listen === listen &&
+      this.cache.publicOrigin === publicOrigin
+    ) {
+      return { ...this.cache.host };
     }
     try {
       const raw: unknown = JSON.parse(readFileSync(path, 'utf8'));
-      return this.normalize(raw);
+      const normalized = this.normalize(raw);
+      this.cache = {
+        path,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+        ino: stat.ino,
+        listen,
+        publicOrigin,
+        host: { ...normalized },
+      };
+      return normalized;
     } catch {
+      this.cache = null;
       const created = this.defaults();
       this.persist(created);
-      return created;
+      return { ...created };
     }
   }
 
@@ -96,10 +141,37 @@ export class MachineConfigAdapter extends MachineConfigPort {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const payload = { host };
     const tmp = `${path}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { mode: FILE_MODE });
-    renameSync(tmp, path);
-    chmodSync(path, FILE_MODE);
-    this.memoryDefaults = null;
+    try {
+      writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, { mode: FILE_MODE });
+      renameSync(tmp, path);
+      chmodSync(path, FILE_MODE);
+      const stat = statSync(path);
+      const normalized = this.normalize(payload);
+      this.cache = {
+        path,
+        mtimeMs: stat.mtimeMs,
+        size: stat.size,
+        ino: stat.ino,
+        listen: this.listen(),
+        publicOrigin: this.configuredPublicOrigin(),
+        host: { ...normalized },
+      };
+      this.memoryDefaults = null;
+    } catch (error) {
+      this.cache = null;
+      throw error;
+    }
+  }
+}
+
+function statFileOrNull(path: string): Stats | null {
+  try {
+    return statSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return null;
+    }
+    throw error;
   }
 }
 

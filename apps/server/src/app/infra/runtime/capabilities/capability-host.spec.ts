@@ -147,4 +147,41 @@ describe('CapabilityHost live reconciliation', () => {
     expect([...removed.baseRegistry.keys()]).not.toContain('beta__echo');
     expect(connector.closes).toEqual(['beta']);
   });
+
+  test('fast-paths current() without calling plugins.snapshot when versions and settings version match', async () => {
+    const { plugins, settings, packs, hosts } = setup();
+    let settingsVer = 1;
+    settings.version = () => settingsVer;
+
+    let snapshotCalls = 0;
+    const originalSnapshot = plugins.snapshot.bind(plugins);
+    plugins.snapshot = async (orgId: string) => {
+      snapshotCalls += 1;
+      return originalSnapshot(orgId);
+    };
+
+    const first = await hosts.current(ORG);
+    expect(snapshotCalls).toBe(1);
+
+    // Repeated current() calls hit the synchronous fast-path.
+    const second = await hosts.current(ORG);
+    const third = await hosts.current(ORG);
+    expect(second).toBe(first);
+    expect(third).toBe(first);
+    expect(snapshotCalls).toBe(1);
+
+    // Settings version bump invalidates the fast-path and refreshes state.
+    await settings.set(ORG, { timezone: 'America/New_York' });
+    settingsVer += 1;
+    const afterSettings = await hosts.current(ORG);
+    expect(snapshotCalls).toBe(2);
+    expect(afterSettings.revision).toBeGreaterThan(first.revision);
+    expect(afterSettings.settings?.timezone).toBe('America/New_York');
+
+    // Pack revision bump also invalidates the fast-path.
+    packs.register('fast.pack', packOf('fast.pack'));
+    const afterPack = await hosts.current(ORG);
+    expect(snapshotCalls).toBe(3);
+    expect(afterPack.revision).toBeGreaterThan(afterSettings.revision);
+  });
 });

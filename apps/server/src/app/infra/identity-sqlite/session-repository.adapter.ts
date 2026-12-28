@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { SessionRotationLostException } from '../../domain/identity/identity.error.ts';
 import {
+  type ActiveAuthContext,
   type ActiveUserSessionRow,
   type ConsumedRefreshRecord,
   type CreateFamilyInput,
@@ -13,6 +14,7 @@ import type { ConsumedRefreshesTable, SessionsTable } from '../persistence/schem
 import {
   runIdentityTransaction,
   withIdentityExecutor,
+  withIdentityReader,
 } from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
@@ -159,7 +161,7 @@ export class SessionStoreAdapter extends SessionStore {
   }
 
   async findByAccessHash(accessHash: string): Promise<SessionRecord | null> {
-    return withIdentityExecutor(this.identity, async (executor) => {
+    return withIdentityReader(this.identity, async (executor) => {
       const row = await executor
         .selectFrom('sessions')
         .selectAll()
@@ -167,6 +169,50 @@ export class SessionStoreAdapter extends SessionStore {
         .limit(1)
         .executeTakeFirst();
       return row ? mapSession(row) : null;
+    });
+  }
+
+  override async findActiveAuthContext(
+    accessHash: string,
+    orgId: string,
+  ): Promise<ActiveAuthContext | null> {
+    return withIdentityReader(this.identity, async (executor) => {
+      const row = await executor
+        .selectFrom('sessions')
+        .innerJoin('users', 'users.id', 'sessions.user_id')
+        .leftJoin('memberships', (join) =>
+          join.onRef('memberships.user_id', '=', 'users.id').on('memberships.org_id', '=', orgId),
+        )
+        .select([
+          'sessions.id',
+          'sessions.family_id',
+          'sessions.user_id',
+          'sessions.org_id',
+          'sessions.refresh_hash',
+          'sessions.access_hash',
+          'sessions.created_at',
+          'sessions.last_used_at',
+          'sessions.expires_at',
+          'sessions.absolute_expires_at',
+          'sessions.revoked_at',
+          'sessions.revoked_reason',
+          'users.is_host_admin',
+          'memberships.capabilities_json as membership_capabilities_json',
+        ])
+        .where('sessions.access_hash', '=', accessHash)
+        .limit(1)
+        .executeTakeFirst();
+      if (!row) {
+        return null;
+      }
+      return {
+        session: mapSession(row),
+        userIsHostAdmin: row.is_host_admin !== 0,
+        membershipCapabilities:
+          orgId !== '' && row.membership_capabilities_json !== null
+            ? parseCapabilities(row.membership_capabilities_json)
+            : null,
+      };
     });
   }
 
@@ -228,4 +274,12 @@ function mapConsumed(row: ConsumedRefreshesTable): ConsumedRefreshRecord {
     familyId: row.family_id,
     consumedAt: row.consumed_at,
   };
+}
+
+function parseCapabilities(json: string): string[] {
+  const parsed: unknown = JSON.parse(json);
+  if (!Array.isArray(parsed)) {
+    return [];
+  }
+  return parsed.filter((entry): entry is string => typeof entry === 'string');
 }

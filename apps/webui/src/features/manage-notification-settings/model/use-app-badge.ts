@@ -50,7 +50,13 @@ export function useAppBadge(orgId: string | null): void {
     if (!orgId) {
       return;
     }
+    let lastInvalidatedAt = 0;
     const refresh = () => {
+      const now = Date.now();
+      if (now - lastInvalidatedAt < 1000) {
+        return;
+      }
+      lastInvalidatedAt = now;
       void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
     };
     const onVisibility = () => {

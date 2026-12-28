@@ -14,6 +14,7 @@ import type { ErrorMapper } from './errors/error-filter';
 import { APP_FILTER, DefaultErrorFilter } from './errors/error-filter';
 import type { HealthCheck } from './health/health';
 import { collectHealthChecks, registerHealthRoutes } from './health/health';
+import { type BrixCompressionOptions, createCompressionMiddleware } from './http/compression';
 import type { BrixEnv } from './http/context';
 import { getTraceId } from './http/context';
 import { type BrixCorsOptions, createCorsMiddleware, resolveCorsConfig } from './http/cors';
@@ -45,6 +46,7 @@ import {
 
 export interface BrixOptions {
   config?: ConfigModuleOptions;
+  compression?: BrixCompressionOptions;
   cors?: BrixCorsOptions;
   metrics?: MetricsRouteOptions;
   openApi?: OpenApiRouteOptions;
@@ -294,6 +296,9 @@ export class Brix {
     hono.use('*', requestContextMiddleware());
     hono.use('*', traceMiddleware());
     hono.use('*', observabilityMiddleware(logger, metrics));
+    if (options.compression?.enabled !== false) {
+      hono.use('*', createCompressionMiddleware());
+    }
     hono.use(
       '*',
       createCorsMiddleware(

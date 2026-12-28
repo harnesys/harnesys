@@ -178,6 +178,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS workflow_step_attempts_step_attempt_unique
   ON workflow_step_attempts(step_id, attempt);
 CREATE INDEX IF NOT EXISTS workflow_step_attempts_org_step_idx
   ON workflow_step_attempts(org_id, step_id);
+CREATE INDEX IF NOT EXISTS workflow_step_attempts_org_child_run_idx
+  ON workflow_step_attempts(org_id, child_run_id) WHERE child_run_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS workflow_step_attempts_org_child_thread_idx
+  ON workflow_step_attempts(org_id, child_thread_id) WHERE child_thread_id IS NOT NULL;
 `;
 
 export const CREATE_WORKFLOW_RUN_AMENDMENTS_SQL = `

@@ -1,4 +1,4 @@
-const SPLASH_MIN_MS = 1200;
+const SPLASH_MIN_MS = 0;
 const SPLASH_MAX_MS = 2000;
 const SPLASH_FADE_MS = 400;
 const splashShownAt = performance.now();

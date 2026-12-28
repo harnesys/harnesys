@@ -16,12 +16,12 @@ const machineHandles = new Map<string, MachineSqliteHandle>();
 
 export function machineSqliteHandle(layout: HostFsLayoutPort): MachineSqliteHandle {
   assertSqliteStorage('The machine.db file');
-  layout.ensureHome();
   const path = layout.machineDbPath();
   const cached = machineHandles.get(path);
   if (cached !== undefined) {
     return cached;
   }
+  layout.ensureHome();
   const sqlite = new Database(path, { create: true });
   configureSqlite(sqlite);
   ensureMachineSchema((sql) => {

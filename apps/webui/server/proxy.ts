@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import { proxy } from 'hono/proxy';
 import { isPreviewHost, type WebConfig } from './config.ts';
+import { compressHttpResponse } from './response-compression.ts';
 
 export const REQUEST_ID_HEADER = 'x-request-id';
 
@@ -145,6 +146,7 @@ export async function proxyApiRequest(
   const traceId = resolveRequestId(
     typeof existingTraceId === 'string' ? existingTraceId : c.req.header(REQUEST_ID_HEADER),
   );
+  const acceptEncoding = c.req.header('accept-encoding') ?? null;
   const headers = new Headers(c.req.raw.headers);
   headers.delete('host');
   headers.set(REQUEST_ID_HEADER, traceId);
@@ -178,7 +180,11 @@ export async function proxyApiRequest(
   if (contentLength !== null) {
     response.headers.set('x-upstream-content-length', contentLength);
   }
-  return ensureRequestIdHeader(response, traceId);
+  const traced = ensureRequestIdHeader(response, traceId);
+  return compressHttpResponse(traced, {
+    method: c.req.method,
+    acceptEncoding,
+  });
 }
 
 export function previewHostOf(request: Request, config: WebConfig): string | null {

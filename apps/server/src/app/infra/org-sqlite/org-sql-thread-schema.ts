@@ -3,6 +3,7 @@ import {
   CREATE_THREAD_MEMBERS_SQL,
   CREATE_THREAD_PARTICIPANTS_SQL,
   CREATE_THREAD_READ_STATES_SQL,
+  CREATE_THREADS_ACTIVE_UPDATED_IDX_SQL,
   CREATE_THREADS_ISSUE_IDX_SQL,
   CREATE_THREADS_SQL,
   migrateThreadsDmKeyIndex,
@@ -34,6 +35,7 @@ export function ensureThreadsSchema(
     migrateThreadsWorkspaceRefColumn(exec, all);
     migrateThreadsArchiveColumn(exec, all);
   }
+  exec(CREATE_THREADS_ACTIVE_UPDATED_IDX_SQL);
   assertThreadsThreadSeq(all);
   exec(CREATE_THREAD_MEMBERS_SQL);
   exec(CREATE_THREAD_READ_STATES_SQL);

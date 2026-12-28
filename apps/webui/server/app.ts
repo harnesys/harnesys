@@ -103,7 +103,11 @@ export function createApp(config: WebConfig, options?: CreateAppOptions): Hono<W
   app.get('/healthz', (c) => c.json({ ok: true }));
   app.all('/api/*', (c) => proxyApiRequest(c, config, options?.proxy));
   app.get('*', async (c) =>
-    serveStatic(new URL(c.req.url).pathname, c.req.header('accept-encoding') ?? null),
+    serveStatic(
+      new URL(c.req.url).pathname,
+      c.req.header('accept-encoding') ?? null,
+      c.req.header('if-none-match') ?? null,
+    ),
   );
   return app;
 }

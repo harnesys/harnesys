@@ -53,6 +53,12 @@ export interface ActiveUserSessionRow {
   absoluteExpiresAt: string;
 }
 
+export interface ActiveAuthContext {
+  session: SessionRecord;
+  userIsHostAdmin: boolean;
+  membershipCapabilities: string[] | null;
+}
+
 export abstract class SessionStore {
   abstract createFamily(input: CreateFamilyInput): Promise<void>;
   abstract rotate(session: RotatedSessionInput, oldRefreshHash: string): Promise<void>;
@@ -67,6 +73,7 @@ export abstract class SessionStore {
   ): Promise<void>;
   abstract listActiveByUser(userId: string): Promise<ActiveUserSessionRow[]>;
   abstract findByAccessHash(accessHash: string): Promise<SessionRecord | null>;
+  findActiveAuthContext?(accessHash: string, orgId: string): Promise<ActiveAuthContext | null>;
   abstract findByRefreshHash(refreshHash: string): Promise<SessionRecord | null>;
   abstract findConsumedRefresh(refreshHash: string): Promise<ConsumedRefreshRecord | null>;
   abstract replaceAccessHash(sessionId: string, accessHash: string): Promise<void>;

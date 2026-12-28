@@ -67,7 +67,7 @@ export function useWaitingThreads(orgIds: string[]) {
           (item.archivedAt ?? null) === null &&
           (item.activeRun?.status === 'waiting' ||
             item.activeRun?.status === 'needs_input' ||
-            isWaiting(state.events[item.id] ?? [])),
+            isWaiting(state.events[item.id] ?? EMPTY_EVENTS)),
       ),
     ),
   );

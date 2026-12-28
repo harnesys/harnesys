@@ -5,7 +5,12 @@ import type { WorkflowRunRecord } from '../../../domain/workflow/run/workflow-ru
 import type { WorkflowHumanTaskService } from '../human/workflow-human-task.service.ts';
 import type { WorkflowArtifactService } from './workflow-artifact.service.ts';
 import { WorkflowRunCoordinator } from './workflow-run-coordinator.ts';
-import { WorkflowRunTickerService } from './workflow-run-ticker.service.ts';
+import { WorkflowRunKicker } from './workflow-run-kicker.ts';
+import {
+  WORKFLOW_RUN_IDLE_MAX_INTERVAL_MS,
+  WORKFLOW_RUN_TICK_INTERVAL_MS,
+  WorkflowRunTickerService,
+} from './workflow-run-ticker.service.ts';
 
 class NullLogger extends Logger {
   child(): Logger {
@@ -101,6 +106,103 @@ describe('WorkflowRunTickerService', () => {
     }
     expect(orgTicks).toBe(240);
     expect(sweepCalls).toBe(1);
+  });
+
+  test('backs off exponentially while idle up to 30s and resets to 1s when work is found', async () => {
+    let activeWork = 0;
+    const orgs: OrgMachineStore = {
+      list: () => [{ orgId: 'org-1', name: 'Org 1', description: '', role: 'relay' as const }],
+    } as never;
+    const coordinator: WorkflowRunCoordinator = {
+      tickOrg: async () => activeWork,
+    } as never;
+    const humanTasks: WorkflowHumanTaskService = {
+      expireDue: async () => 0,
+    } as never;
+    const artifacts: WorkflowArtifactService = {
+      sweepExpired: async () => 0,
+    } as never;
+
+    const ticker = new WorkflowRunTickerService(
+      orgs,
+      coordinator,
+      humanTasks,
+      artifacts,
+      new NullLogger(),
+    );
+
+    expect(ticker.currentIntervalMs()).toBe(WORKFLOW_RUN_TICK_INTERVAL_MS);
+    await ticker.tick();
+    expect(ticker.currentIntervalMs()).toBe(2_000);
+    await ticker.tick();
+    expect(ticker.currentIntervalMs()).toBe(4_000);
+    await ticker.tick();
+    expect(ticker.currentIntervalMs()).toBe(8_000);
+    await ticker.tick();
+    expect(ticker.currentIntervalMs()).toBe(16_000);
+    await ticker.tick();
+    expect(ticker.currentIntervalMs()).toBe(WORKFLOW_RUN_IDLE_MAX_INTERVAL_MS);
+    await ticker.tick();
+    expect(ticker.currentIntervalMs()).toBe(WORKFLOW_RUN_IDLE_MAX_INTERVAL_MS);
+
+    // Finding active work immediately resets interval to 1s.
+    activeWork = 1;
+    await ticker.tick();
+    expect(ticker.currentIntervalMs()).toBe(WORKFLOW_RUN_TICK_INTERVAL_MS);
+  });
+
+  test('wakes immediately on kick() and WorkflowRunKickPort.kick() while backed off', async () => {
+    let tickCount = 0;
+    const orgs: OrgMachineStore = {
+      list: () => [{ orgId: 'org-1', name: 'Org 1', description: '', role: 'relay' as const }],
+    } as never;
+    const coordinator: WorkflowRunCoordinator = {
+      tickOrg: async () => {
+        tickCount += 1;
+        return 0;
+      },
+    } as never;
+    const humanTasks: WorkflowHumanTaskService = {
+      expireDue: async () => 0,
+    } as never;
+    const artifacts: WorkflowArtifactService = {
+      sweepExpired: async () => 0,
+    } as never;
+    const kicker = new WorkflowRunKicker();
+    const kickedRuns: string[] = [];
+    kicker.register((_orgId, runId) => {
+      kickedRuns.push(runId);
+    });
+
+    const ticker = new WorkflowRunTickerService(
+      orgs,
+      coordinator,
+      humanTasks,
+      artifacts,
+      new NullLogger(),
+      kicker,
+    );
+
+    try {
+      ticker.onModuleInit();
+      await new Promise<void>((resolve) => setTimeout(resolve, 15));
+      expect(tickCount).toBe(1);
+      expect(ticker.currentIntervalMs()).toBe(2_000);
+
+      // Direct kick() wakes immediately instead of waiting for backoff timer.
+      ticker.kick();
+      await new Promise<void>((resolve) => setTimeout(resolve, 15));
+      expect(tickCount).toBe(2);
+
+      // WorkflowRunKickPort.kick() also wakes the ticker and still forwards to coordinator handler.
+      kicker.kick('org-1', 'run-wake');
+      await new Promise<void>((resolve) => setTimeout(resolve, 15));
+      await kicker.idle();
+      expect(tickCount).toBe(3);
+      expect(kickedRuns).toEqual(['run-wake']);
+    } finally {
+      ticker.onModuleDestroy();
+    }
   });
 });
 
