@@ -66,13 +66,13 @@ function intersectFileAccess(child: FileAccessPolicy, parent: FileAccessPolicy):
     if (parentGate.decision === 'deny') {
       return parentGate;
     }
-    if (parentGate.decision === 'allow') {
+    if (childGate.decision === 'allow' && parentGate.decision === 'allow') {
       return { decision: 'allow' };
     }
-    if (childGate.decision === 'allow') {
-      return parentGate;
+    if (childGate.decision === 'ask') {
+      return childGate;
     }
-    return childGate.decision === 'ask' ? childGate : parentGate;
+    return parentGate;
   };
 }
 

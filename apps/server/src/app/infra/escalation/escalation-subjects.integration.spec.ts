@@ -269,4 +269,21 @@ describe('escalation subject providers', () => {
     expect(rows[0]?.responsibleAgentId).toBe('agent-1');
     expect(rows[0]?.owningDepartmentId).toBeNull();
   });
+
+  test('approval.pending ignores archived approvals', async () => {
+    const session = await harness.provider.openOrg(orgId);
+    await sql`
+      INSERT INTO approvals
+        (id, org_id, run_id, agent_id, interrupt_id, kind, question, options, status, created_at, archived_at)
+      VALUES
+        ('approval-archived', ${orgId}, 'run-2', 'agent-1', 'ask-2', 'tool', 'Proceed?', '[]', 'pending', ${OLD}, ${NOW})
+    `.execute(session.kysely);
+    const provider = new ApprovalPendingSubjectProvider(harness.provider);
+    const rows = await provider.listDue(query(step('approval-archived')));
+    expect(rows.map((row) => row.subjectId)).toEqual(['approval-1']);
+    await expect(provider.findSubject(orgId, 'approval-archived')).resolves.toBeNull();
+    await expect(provider.findSubject(orgId, 'approval-1')).resolves.toMatchObject({
+      subjectId: 'approval-1',
+    });
+  });
 });

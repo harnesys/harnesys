@@ -36,9 +36,11 @@ const OnboardingPresetsPage = lazy(() =>
 const OnboardingProviderPage = lazy(() =>
   import('@/pages/onboarding').then((module) => ({ default: module.OnboardingProviderPage })),
 );
-const ScrollProbePage = lazy(() =>
-  import('@/pages/scroll-probe').then((module) => ({ default: module.ScrollProbePage })),
-);
+const ScrollProbePage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/scroll-probe').then((module) => ({ default: module.ScrollProbePage })),
+    )
+  : null;
 const SettingsPage = lazy(() =>
   import('@/pages/settings/settings-page').then((module) => ({ default: module.SettingsPage })),
 );
@@ -227,7 +229,9 @@ export const routes: RouteObject[] = [
           },
         ],
       },
-      { path: 'scroll-probe', element: <ScrollProbePage /> },
+      ...(import.meta.env.DEV && ScrollProbePage !== null
+        ? [{ path: 'scroll-probe', element: <ScrollProbePage /> }]
+        : []),
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

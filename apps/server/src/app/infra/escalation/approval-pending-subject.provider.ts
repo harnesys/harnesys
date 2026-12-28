@@ -36,6 +36,7 @@ export class ApprovalPendingSubjectProvider extends EscalationSubjectProviderPor
         FROM approvals ap
         WHERE ap.org_id = ${query.orgId}
           AND ap.status = 'pending'
+          AND ap.archived_at IS NULL
           AND ap.created_at <= ${query.cutoffAt}
           AND ap.created_at >= ${query.effectiveFrom}
       ) candidate
@@ -58,6 +59,7 @@ export class ApprovalPendingSubjectProvider extends EscalationSubjectProviderPor
       WHERE ap.org_id = ${orgId}
         AND ap.id = ${subjectId}
         AND ap.status = 'pending'
+        AND ap.archived_at IS NULL
     `.execute(kyselyExecutorFor(orgId, session));
     const candidate = row.rows[0];
     return candidate === undefined ? null : toCandidate(candidate);

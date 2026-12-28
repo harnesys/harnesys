@@ -178,22 +178,25 @@ function assertWorkspaceAllowed(
   parentCwd: string,
   threadDir: string,
 ): void {
+  const workspaceCwd = canonicalExistingDirectory(workspace.cwd);
+  const canonicalParentCwd = canonicalExistingDirectory(parentCwd);
+  const canonicalThreadDir = canonicalExistingDirectory(threadDir);
   if (
     parent.process?.kind === 'container' &&
-    !isInsideDirectory(workspace.cwd, parentCwd) &&
-    !isInsideDirectory(workspace.cwd, threadDir)
+    !isInsideDirectory(workspaceCwd, canonicalParentCwd) &&
+    !isInsideDirectory(workspaceCwd, canonicalThreadDir)
   ) {
     throw codedRunError(
       'spawn_workspace_container_unsupported',
-      `container-isolated parent cannot mount workspace override ${workspace.cwd}: v1 supports only its primary directory ${parentCwd} or thread directory ${threadDir}`,
+      `container-isolated parent cannot mount workspace override ${workspaceCwd}: v1 supports only its primary directory ${canonicalParentCwd} or thread directory ${canonicalThreadDir}`,
     );
   }
-  const gate = parent.fileAccess({ path: workspace.cwd, action: 'read' });
-  if (isInsideDirectory(workspace.cwd, threadDir)) {
+  const gate = parent.fileAccess({ path: workspaceCwd, action: 'read' });
+  if (isInsideDirectory(workspaceCwd, canonicalThreadDir)) {
     if (gate.decision === 'deny') {
       throw codedRunError(
         'spawn_workspace_denied',
-        `parent cannot read workspace override ${workspace.cwd}: ${gate.reason}`,
+        `parent cannot read workspace override ${workspaceCwd}: ${gate.reason}`,
       );
     }
     return;
@@ -201,7 +204,7 @@ function assertWorkspaceAllowed(
   if (gate.decision === 'deny') {
     throw codedRunError(
       'spawn_workspace_denied',
-      `parent cannot read workspace override ${workspace.cwd}: ${gate.reason}`,
+      `parent cannot read workspace override ${workspaceCwd}: ${gate.reason}`,
     );
   }
 }
