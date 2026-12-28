@@ -40,8 +40,10 @@ import { RemovePluginUseCase } from '../../application/plugins/remove-plugin.use
 import { SetPluginGrantsUseCase } from '../../application/plugins/set-plugin-grants.use-case.ts';
 import { SetPluginOptionUseCase } from '../../application/plugins/set-plugin-option.use-case.ts';
 import { UpdatePluginUseCase } from '../../application/plugins/update-plugin.use-case.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 
 const RemovePluginQuerySchema = z.object({
   deleteData: z.enum(['true', '1', 'false', '0']).optional(),
@@ -84,8 +86,9 @@ export class PluginsController {
   install(
     @Param('orgId') orgId: string,
     @Body(InstallPluginBodySchema) body: InstallPluginBody,
+    @SessionPrincipal() principal: Principal,
   ): Promise<PluginMutationResponse> {
-    return this.installPlugin.execute({ orgId, body });
+    return this.installPlugin.execute({ orgId, body, principal });
   }
 
   @UseGuards(OrgUpdateGuard)
@@ -94,8 +97,9 @@ export class PluginsController {
     @Param('orgId') orgId: string,
     @Param('name') name: string,
     @Body(UpdatePluginBodySchema) body: UpdatePluginBody,
+    @SessionPrincipal() principal: Principal,
   ): Promise<PluginMutationResponse> {
-    return this.updatePlugin.execute({ orgId, name, body });
+    return this.updatePlugin.execute({ orgId, name, body, principal });
   }
 
   @UseGuards(OrgUpdateGuard)
