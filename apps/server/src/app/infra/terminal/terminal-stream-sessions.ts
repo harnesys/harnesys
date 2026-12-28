@@ -40,19 +40,23 @@ export class TerminalStreamSessions {
   constructor(private readonly callbacks: TerminalStreamCallbacks) {}
 
   open(input: OpenTerminalStreamInput): TerminalStreamHandle {
-    this.pruneSettled(input.orgId);
+    const orgId = input.orgId.trim();
+    if (orgId === '') {
+      throw new Error('Terminal stream session requires a non-empty orgId');
+    }
+    this.pruneSettled(orgId);
     const id = crypto.randomUUID();
     const record: TerminalSessionRecord = {
       id,
       projectId: '',
-      title: this.resolveTitle(input.orgId, input.title),
+      title: this.resolveTitle(orgId, input.title),
       cwd: input.cwd,
       createdAt: new Date().toISOString(),
       archivedAt: null,
       exitCode: null,
       exited: false,
       origin: input.origin,
-      orgId: input.orgId,
+      orgId,
       ...(input.readOnly === false ? {} : { readOnly: true }),
     };
     const stream: StreamSession = {
@@ -77,7 +81,7 @@ export class TerminalStreamSessions {
     const includeArchived = options.includeArchived === true;
     const records: TerminalSessionRecord[] = [];
     for (const stream of this.streams.values()) {
-      if (orgId !== undefined && stream.record.orgId !== orgId) {
+      if (orgId !== undefined && (!stream.record.orgId || stream.record.orgId !== orgId)) {
         continue;
       }
       if (!includeArchived && stream.record.archivedAt !== null) {

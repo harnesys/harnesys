@@ -228,7 +228,7 @@ describe('TerminalSessionsAdapter archive', () => {
     expect(sessions.listAll(ORG).map((row) => row.id)).toEqual([handle.id]);
   });
 
-  test('archive and unarchive use cases honor the project guard', () => {
+  test('archive and unarchive use cases honor the project and org guards', () => {
     const { layout, sessions } = setup();
     const created = sessions.create({
       projectId: PROJECT,
@@ -240,18 +240,84 @@ describe('TerminalSessionsAdapter archive', () => {
     const archive = new ArchiveTerminalSessionUseCase(sessions);
     const unarchive = new UnarchiveTerminalSessionUseCase(sessions);
 
-    expect(() => archive.execute({ projectId: 'other', sessionId: created.id })).toThrow(
-      TerminalSessionNotFoundException,
-    );
-    expect(archive.execute({ projectId: PROJECT, sessionId: created.id }).archivedAt).toEqual(
-      expect.any(String),
-    );
-    expect(list.execute({ projectId: PROJECT })).toEqual([]);
-    expect(list.execute({ projectId: PROJECT, includeArchived: true })).toHaveLength(1);
-    expect(() => unarchive.execute({ projectId: 'other', sessionId: created.id })).toThrow(
-      TerminalSessionNotFoundException,
-    );
-    expect(unarchive.execute({ projectId: PROJECT, sessionId: created.id }).archivedAt).toBeNull();
-    expect(list.execute({ projectId: PROJECT })).toHaveLength(1);
+    expect(() =>
+      archive.execute({ orgId: ORG, projectId: 'other', sessionId: created.id }),
+    ).toThrow(TerminalSessionNotFoundException);
+    expect(() =>
+      archive.execute({ orgId: 'org-2', projectId: PROJECT, sessionId: created.id }),
+    ).toThrow(TerminalSessionNotFoundException);
+    expect(list.execute({ orgId: 'org-2', projectId: PROJECT })).toEqual([]);
+    expect(
+      archive.execute({ orgId: ORG, projectId: PROJECT, sessionId: created.id }).archivedAt,
+    ).toEqual(expect.any(String));
+    expect(list.execute({ orgId: ORG, projectId: PROJECT })).toEqual([]);
+    expect(list.execute({ orgId: ORG, projectId: PROJECT, includeArchived: true })).toHaveLength(1);
+    expect(list.execute({ orgId: 'org-2', projectId: PROJECT, includeArchived: true })).toEqual([]);
+    expect(() =>
+      unarchive.execute({ orgId: ORG, projectId: 'other', sessionId: created.id }),
+    ).toThrow(TerminalSessionNotFoundException);
+    expect(() =>
+      unarchive.execute({ orgId: 'org-2', projectId: PROJECT, sessionId: created.id }),
+    ).toThrow(TerminalSessionNotFoundException);
+    expect(
+      unarchive.execute({ orgId: ORG, projectId: PROJECT, sessionId: created.id }).archivedAt,
+    ).toBeNull();
+    expect(list.execute({ orgId: ORG, projectId: PROJECT })).toHaveLength(1);
+  });
+
+  test('requires non-empty orgId on create, openStream, and upsertExternal and isolates by orgId', () => {
+    const { layout, sessions } = setup();
+    expect(() =>
+      sessions.create({
+        projectId: PROJECT,
+        orgId: '',
+        cwd: layout.root,
+        command: 'sleep 30',
+      }),
+    ).toThrow();
+    expect(() =>
+      sessions.openStream({
+        orgId: '   ',
+        cwd: layout.root,
+        title: 'Stream',
+        origin: 'automation',
+      }),
+    ).toThrow();
+    expect(() =>
+      sessions.upsertExternal({
+        id: 'ext-1',
+        title: 'Agent job',
+        cwd: layout.root,
+        createdAt: new Date().toISOString(),
+        status: 'running',
+        exitCode: null,
+        orgId: '',
+      }),
+    ).toThrow();
+
+    const org1Session = sessions.create({
+      projectId: PROJECT,
+      orgId: ORG,
+      cwd: layout.root,
+      command: 'sleep 30',
+    });
+    const org2Session = sessions.create({
+      projectId: PROJECT,
+      orgId: 'org-2',
+      cwd: layout.root,
+      command: 'sleep 30',
+    });
+
+    expect(sessions.list(PROJECT, { orgId: ORG }).map((row) => row.id)).toEqual([org1Session.id]);
+    expect(sessions.list(PROJECT, { orgId: 'org-2' }).map((row) => row.id)).toEqual([
+      org2Session.id,
+    ]);
+    expect(sessions.get(org2Session.id, ORG)).toBeNull();
+    expect(sessions.rename(org2Session.id, 'Hijacked', ORG)).toBeNull();
+    expect(sessions.archive(org2Session.id, ORG)).toBeNull();
+    expect(sessions.unarchive(org2Session.id, ORG)).toBeNull();
+    expect(sessions.stop(org2Session.id, ORG)).toBe(false);
+    expect(sessions.delete(org2Session.id, ORG)).toBe(false);
+    expect(sessions.get(org2Session.id, 'org-2')?.id).toBe(org2Session.id);
   });
 });

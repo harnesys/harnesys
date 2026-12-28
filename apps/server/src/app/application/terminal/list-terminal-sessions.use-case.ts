@@ -3,8 +3,8 @@ import type { TerminalSessionRecord } from '@harnesys/studio-shared';
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
 
 export interface ListTerminalSessionsInput {
+  orgId: string;
   projectId?: string;
-  orgId?: string;
   includeArchived?: boolean;
 }
 
@@ -15,7 +15,7 @@ export class ListTerminalSessionsUseCase {
   execute(input: ListTerminalSessionsInput): TerminalSessionRecord[] {
     const options = { includeArchived: input.includeArchived === true };
     if (input.projectId) {
-      return this.sessions.list(input.projectId, options);
+      return this.sessions.list(input.projectId, { ...options, orgId: input.orgId });
     }
     return this.sessions.listAll(input.orgId, options);
   }
