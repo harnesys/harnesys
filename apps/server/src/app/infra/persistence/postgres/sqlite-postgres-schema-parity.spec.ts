@@ -142,6 +142,17 @@ describe('SQLite <-> Postgres full schema parity', () => {
     expect(sqlite.indexes.get('thread_message_queue_client_idx')).toEqual(
       postgres.indexes.get('thread_message_queue_client_idx'),
     );
+    for (const indexName of [
+      'run_events_org_thread_type_seq_idx',
+      'threads_org_active_updated_idx',
+      'actors_org_created_id_idx',
+      'usage_org_run_idx',
+      'workflow_step_attempts_org_child_run_idx',
+      'workflow_step_attempts_org_child_thread_idx',
+    ]) {
+      expect(sqlite.indexes.get(indexName), indexName).toBeDefined();
+      expect(sqlite.indexes.get(indexName), indexName).toEqual(postgres.indexes.get(indexName));
+    }
   });
 
   test('inMemoryArtifactCatalog covers every transferable Postgres org table and zero identity/machine tables', async () => {

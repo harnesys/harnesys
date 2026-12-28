@@ -7,6 +7,7 @@ import type { MembershipsTable } from '../persistence/schema/identity-db.ts';
 import {
   runIdentityTransaction,
   withIdentityExecutor,
+  withIdentityReader,
 } from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
@@ -37,7 +38,7 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
   }
 
   async findByUserAndOrg(userId: string, orgId: string): Promise<MembershipRecord | null> {
-    return withIdentityExecutor(this.identity, async (executor) => {
+    return withIdentityReader(this.identity, async (executor) => {
       const row = await executor
         .selectFrom('memberships')
         .selectAll()
@@ -49,7 +50,7 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
   }
 
   async listByUser(userId: string): Promise<MembershipRecord[]> {
-    return withIdentityExecutor(this.identity, async (executor) => {
+    return withIdentityReader(this.identity, async (executor) => {
       const rows = await executor
         .selectFrom('memberships')
         .selectAll()
@@ -60,7 +61,7 @@ export class MembershipRepositoryAdapter extends MembershipRepository {
   }
 
   async listByOrg(orgId: string): Promise<MembershipRecord[]> {
-    return withIdentityExecutor(this.identity, async (executor) => {
+    return withIdentityReader(this.identity, async (executor) => {
       const rows = await executor
         .selectFrom('memberships')
         .selectAll()

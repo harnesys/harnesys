@@ -37,6 +37,12 @@ export class OrgAccessGuard extends CanActivate {
     if (!orgId) {
       throw new OrgIdRequiredException();
     }
+    if (principal.orgId === orgId && principal.hasMembership !== undefined) {
+      if (!principal.hasMembership) {
+        throw new ForbiddenException('No membership for the requested organization');
+      }
+      return true;
+    }
     if (!(await this.memberships.findByUserAndOrg(principal.userId, orgId))) {
       throw new ForbiddenException('No membership for the requested organization');
     }

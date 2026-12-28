@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS actors (
 );
 CREATE INDEX IF NOT EXISTS actors_org_kind_status_idx ON actors(org_id, kind, status);
 CREATE INDEX IF NOT EXISTS actors_org_display_idx ON actors(org_id, display_name);
+CREATE INDEX IF NOT EXISTS actors_org_created_id_idx ON actors(org_id, created_at, id);
 `;
 
 export function applyActorsMigration(
