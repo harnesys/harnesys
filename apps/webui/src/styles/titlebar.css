@@ -135,8 +135,8 @@ html[data-tauri-windows][data-windows-titlebar="integrated"] {
 }
 
 html[data-tauri-windows]:not([data-windows-titlebar="modern"]):not(
-    [data-windows-titlebar="integrated"]
-  ) {
+  [data-windows-titlebar="integrated"]
+) {
   --window-controls-height: var(--windows-titlebar-height);
 }
 
