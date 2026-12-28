@@ -1,4 +1,4 @@
-import type { AgentHook, AgentLevel, MemoryPolicy } from '@harnesys/contracts';
+import type { AgentEngineRef, AgentHook, AgentLevel, MemoryPolicy } from '@harnesys/contracts';
 import { validateStructural } from '../application/validate.ts';
 import type { ModelRateLimits } from '../ports/models.ts';
 import type { PermissionMap } from '../ports/permissions.ts';
@@ -147,6 +147,8 @@ export interface AgentDefinition {
   version?: string;
   level?: AgentLevel;
   prompts: AgentPrompts;
+  /** Execution backend. Missing means the built-in graph engine. */
+  engine?: AgentEngineRef;
   model?: AgentModelRef;
   models?: Record<string, AgentModelRef>;
   fallback?: AgentModelRef[];

@@ -147,6 +147,56 @@ describe('context and tool output knobs', () => {
     expect(draft.avatarEmoji).toBe('orbit');
   });
 
+  test('harness engine effort and options round-trip and prune empty values', () => {
+    const fields = agentFieldsFrom({
+      name: 'Harness Coder',
+      role: 'Operator',
+      instructions: '',
+      engine: {
+        kind: 'harness',
+        driver: 'claude',
+        model: 'claude-sonnet-4',
+        effort: 'high',
+        mode: 'plan',
+        options: {
+          sandbox: true,
+          empty: '  ',
+          list: ['a', ' b '],
+          blankList: [],
+        },
+      },
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(parsed.engineEffort).toBe('high');
+    expect(parsed.engineOptions).toEqual({
+      sandbox: true,
+      empty: '  ',
+      list: ['a', ' b '],
+      blankList: [],
+    });
+    expect(toAgentDraft(parsed).engine).toEqual({
+      kind: 'harness',
+      driver: 'claude',
+      model: 'claude-sonnet-4',
+      effort: 'high',
+      mode: 'plan',
+      options: { sandbox: true, list: ['a', 'b'] },
+    });
+  });
+
+  test('empty harness engine overrides are omitted from the draft', () => {
+    const fields = agentFieldsFrom({
+      name: 'Harness Coder',
+      role: 'Operator',
+      instructions: '',
+      engine: { kind: 'harness', driver: 'codex', model: '', effort: '', mode: '' },
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(parsed.engineEffort).toBe('');
+    expect(parsed.engineOptions).toEqual({});
+    expect(toAgentDraft(parsed).engine).toEqual({ kind: 'harness', driver: 'codex' });
+  });
+
   test('legacy agents without explicit avatar fields default to initials and the first mascot', () => {
     const fields = agentFieldsFrom({
       name: 'Coder',

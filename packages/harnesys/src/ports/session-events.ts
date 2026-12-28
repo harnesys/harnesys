@@ -222,6 +222,7 @@ export type SessionEvent = SessionEventScope &
         runId?: string;
       }
     | { type: 'run.resumed'; message: string; seq?: number; runId?: string }
+    | { type: 'run.notice'; code: string; message: string; seq?: number; runId?: string }
     | {
         type: 'hook';
         hookId: string;

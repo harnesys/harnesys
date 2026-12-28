@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: run response routing, approval persistence and remote forwarding stay together
 import { Injectable } from '@harnesys/brix';
 import {
   type ApprovalDecisionScope,
@@ -203,6 +204,7 @@ export class RespondRunUseCase {
     return { thread, rec };
   }
 
+  // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: approval rules cover file, shell, operation and harness tool grants
   private async persistApprovedRule(
     runAgentId: string,
     request: RespondRunRequest,
@@ -251,7 +253,38 @@ export class RespondRunUseCase {
     }
     if (rule && rule.kind !== 'file-path') {
       await persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
+      return;
     }
+    if (scope === 'always') {
+      const toolName = await this.permissionAskToolName(request);
+      const operation = toolName === undefined ? undefined : toolOperationRuleOf(toolName);
+      if (operation !== undefined) {
+        await recordOperationRules(this.rules, orgId, {
+          agentId: runAgentId,
+          ops: [operation],
+          decidedBy: 'web',
+        });
+      }
+    }
+  }
+
+  private async permissionAskToolName(request: RespondRunRequest): Promise<string | undefined> {
+    try {
+      const events = await this.executor.events(request.orgId);
+      const list = await events.listByRun(request.runId);
+      for (let index = list.length - 1; index >= 0; index -= 1) {
+        const event = list[index] as Record<string, unknown> | undefined;
+        if (event?.type !== 'ask' || event.askId !== request.body.askId) {
+          continue;
+        }
+        const tool = isRecord(event.tool) ? event.tool : undefined;
+        const name = tool?.name;
+        return typeof name === 'string' && name.length > 0 ? name : undefined;
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
   }
 
   private async routeRemote(
@@ -324,4 +357,16 @@ function mapRunError(runId: string, error: unknown): Error {
     return new ThreadValidationException((error as Error).message);
   }
   return error instanceof Error ? error : new RunConflictException('resume failed', { runId });
+}
+
+function toolOperationRuleOf(toolName: string): string | undefined {
+  if (toolName.startsWith('mcp__harnesys__')) {
+    const inner = toolName.slice('mcp__harnesys__'.length);
+    return inner.length > 0 ? `tool:${inner}` : undefined;
+  }
+  if (toolName.startsWith('harnesys.')) {
+    const inner = toolName.slice('harnesys.'.length);
+    return inner.length > 0 ? `tool:${inner}` : undefined;
+  }
+  return `tool:${toolName}`;
 }

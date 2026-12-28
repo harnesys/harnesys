@@ -17,6 +17,7 @@ import {
   applyPrimaryModelToConfig,
   assertSnapshotConfigValid,
   assertSnapshotRunnable,
+  harnessEngineOfConfig,
   variantGraphOfConfig,
 } from './eval-variant-config.ts';
 
@@ -319,6 +320,23 @@ export function diffEvalVariantSnapshots(
 }
 
 function primaryModelFieldOf(snapshot: EvalVariantSnapshot): EvalJsonValue {
+  const harness = harnessEngineOfConfig(snapshot.config);
+  if (harness !== null) {
+    if (harness.model === undefined) {
+      return null;
+    }
+    const [baseRaw, effort] = harness.model.split('#', 2);
+    const base = baseRaw ?? harness.model;
+    const slash = base.indexOf('/');
+    if (slash <= 0 || slash >= base.length - 1) {
+      return null;
+    }
+    return parseField({
+      provider: base.slice(0, slash),
+      model: base.slice(slash + 1),
+      ...(effort !== undefined && effort.length > 0 ? { effort } : {}),
+    });
+  }
   const ref = primaryModelRefOfGraph(variantGraphOfConfig(snapshot.config));
   return ref === undefined ? null : parseField(ref);
 }

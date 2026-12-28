@@ -9,6 +9,7 @@ import {
   GaugeIcon,
   LayersIcon,
   type LucideIcon,
+  PlugIcon,
   ServerIcon,
   SlidersHorizontalIcon,
   UserRoundIcon,
@@ -25,6 +26,7 @@ export type AgentConfigCategory =
   | 'compaction'
   | 'memory'
   | 'execution'
+  | 'integrations'
   | 'hooks'
   | 'graph'
   | 'limits'
@@ -39,6 +41,7 @@ export const AGENT_CONFIG_CATEGORIES: AgentConfigNavItem[] = [
   { id: 'capabilities', label: 'Capabilities', icon: LayersIcon },
   { id: 'access', label: 'Access', icon: FolderKeyIcon },
   { id: 'execution', label: 'Execution', icon: ServerIcon },
+  { id: 'integrations', label: 'Integrations', icon: PlugIcon },
   { id: 'limits', label: 'Limits', icon: GaugeIcon },
   { id: 'compaction', label: 'Context', icon: FoldVerticalIcon },
   { id: 'memory', label: 'Memory', icon: BrainIcon },

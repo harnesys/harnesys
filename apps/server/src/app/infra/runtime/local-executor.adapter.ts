@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: local runtime composition root wires executor, harness and MCP bridge
 import { Injectable, Logger, type ModuleDestroyHook, type ModuleInitHook } from '@harnesys/brix';
 import type { RunAcceptedResponse } from '@harnesys/contracts';
 import type { SessionHandle } from 'harnesys';
@@ -72,6 +73,14 @@ import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-part
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
 import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts';
 import { ToolchainPort } from '../../domain/toolchain/toolchain.port.ts';
+import { AcpDriver } from '../harness/drivers/acp-driver.ts';
+import { ClaudeDriver } from '../harness/drivers/claude-driver.ts';
+import { CodexDriver } from '../harness/drivers/codex-driver.ts';
+import { OpencodeDriver } from '../harness/drivers/opencode-driver.ts';
+import { HarnessRegistry } from '../harness/registry.ts';
+import { HarnessRuntimeService } from '../harness/runtime.ts';
+import { HarnessSessionStore } from '../harness/session-store.ts';
+import { ScopedTokenStore } from '../mcp-server/scoped-token.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { browserLoginDepsOf, engineSnapshotDepsOf } from './browser-login-runtime.deps.ts';
 import { CapabilityHosts } from './capabilities/capability-hosts.ts';
@@ -99,6 +108,7 @@ export class LocalExecutorAdapter
 {
   protected readonly runtimes: OrgRuntimeCache = new Map();
   protected readonly capabilities: CapabilityHosts;
+  protected readonly harnessRuntimeService: HarnessRuntimeService;
   constructor(
     private readonly layout: HostFsLayoutPort,
     private readonly machineConfig: MachineConfigPort,
@@ -180,6 +190,21 @@ export class LocalExecutorAdapter
       orgSettings: this.orgSettings,
       logger: this.log,
     });
+    const mcpOrigin = harnessMcpOrigin(this.machineConfig.get());
+    this.harnessRuntimeService = new HarnessRuntimeService({
+      registry: new HarnessRegistry([
+        new OpencodeDriver(),
+        new ClaudeDriver(),
+        new CodexDriver(),
+        new AcpDriver(),
+      ]),
+      store: new HarnessSessionStore(this.layout),
+      layout: this.layout,
+      toolchain: this.toolchain,
+      ...(mcpOrigin === null
+        ? {}
+        : { mcpServer: { origin: mcpOrigin, tokenStore: new ScopedTokenStore(this.layout) } }),
+    });
     registerRuntimeTeardown(this.layout, this.runtimes, async (orgId) => {
       if (this.runtimes.has(orgId)) {
         return;
@@ -197,7 +222,8 @@ export class LocalExecutorAdapter
       logger: this.log,
     });
   };
-  onModuleDestroy = (): Promise<void> => this.disposeRuntimes();
+  onModuleDestroy = (): Promise<void> =>
+    this.disposeRuntimes().finally(() => this.harnessRuntimeService.closeAll());
   protected detachedRunObservers(): DetachedRunObserverAccessors {
     return {
       logger: this.log,
@@ -316,6 +342,7 @@ export class LocalExecutorAdapter
       ...(this.lsp ? { lsp: this.lsp } : {}),
       transactions: this.transactions,
       persistence: this.persistence,
+      harnessRuntime: this.harnessRuntimeService,
       ...(browserLogin !== undefined ? { browserLogin } : {}),
     });
     pending
@@ -341,4 +368,22 @@ export class LocalExecutorAdapter
   ): Promise<CompactThreadResult> {
     return (await this.ensure(orgId)).compact(threadId, signal, onRun);
   }
+}
+
+function harnessMcpOrigin(config: { publicOrigin?: string; listen: string }): string | null {
+  if (config.publicOrigin !== undefined && config.publicOrigin.trim().length > 0) {
+    return config.publicOrigin.trim().replace(/\/$/, '');
+  }
+  const listen = config.listen.trim();
+  const separator = listen.lastIndexOf(':');
+  if (separator < 0) {
+    return null;
+  }
+  const rawHost = listen.slice(0, separator).replace(/^\[/, '').replace(/\]$/, '');
+  const port = listen.slice(separator + 1);
+  if (!/^\d+$/.test(port)) {
+    return null;
+  }
+  const host = rawHost === '' || rawHost === '0.0.0.0' || rawHost === '::' ? '127.0.0.1' : rawHost;
+  return `http://${host}:${port}`;
 }

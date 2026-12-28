@@ -86,6 +86,14 @@ export class AgentSessionEventMapper {
         return [
           { type: 'run.notice', code: 'run.resumed', message: sanitizeCliErrorText(event.message) },
         ];
+      case 'run.notice':
+        return [
+          {
+            type: 'run.notice',
+            code: nonEmptyCode(event.code, 'notice'),
+            message: sanitizeCliErrorText(event.message),
+          },
+        ];
       default:
         return [];
     }

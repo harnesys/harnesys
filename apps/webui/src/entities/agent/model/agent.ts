@@ -6,6 +6,7 @@ import {
   AgentAvatarEmojiSchema,
   type AgentAvatarMode,
   AgentAvatarModeSchema,
+  type AgentEngineRef,
   type AgentHook,
   type AgentPrimaryModel,
   type AgentSourceLevel,
@@ -46,6 +47,7 @@ export interface Agent {
   mcpServers: string[];
   tools?: string[];
   graph: AgentGraph;
+  engine?: AgentEngineRef | null;
   capabilities: Record<string, PackAssignment | null>;
   capabilitiesExplicit?: boolean;
   capabilitiesDefaulted?: boolean;
@@ -90,6 +92,7 @@ export interface AgentDraft {
   capabilities?: Record<string, PackAssignment | null>;
   tools?: string[] | null;
   graph?: AgentGraph;
+  engine?: AgentEngineRef | null;
   permissions?: PermissionMap | null;
   sharedSourceIds?: string[];
   sourceLevels?: Record<string, AgentSourceLevel>;

@@ -42,6 +42,7 @@ export type SessionEventType =
   | 'run.cancelled'
   | 'run.failed'
   | 'run.resumed'
+  | 'run.notice'
   | 'done'
   | 'guard'
   | 'error'

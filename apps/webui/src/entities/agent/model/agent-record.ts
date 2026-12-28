@@ -1,4 +1,5 @@
-import type { AgentPublic, AgentSourceLevel } from '@harnesys/contracts';
+import type { AgentEngineRef, AgentPublic, AgentSourceLevel } from '@harnesys/contracts';
+import { AgentEngineSchema } from '@harnesys/contracts';
 import {
   type AgentBudget,
   type AgentGenerationSettings,
@@ -47,6 +48,7 @@ export function toClientAgent(record: AgentRecord): Agent {
     skills: record.skills ?? [],
     mcpServers: record.mcpServers ?? [],
     graph,
+    engine: null,
     capabilities: record.capabilities ?? {},
     permissions: record.permissions ?? null,
     sharedSourceIds: [],
@@ -99,6 +101,7 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     mcpServers: record.mcpServers ?? [],
     ...(record.tools !== undefined ? { tools: record.tools } : {}),
     graph: parseGraph(config.graphJson),
+    engine: parseEngine(config.engineJson ?? config.engine),
     capabilities: capabilities.value,
     capabilitiesExplicit: capabilities.explicit,
     capabilitiesDefaulted: capabilities.defaulted,
@@ -138,6 +141,14 @@ function graphTraceFromConfig(config: Record<string, unknown>): boolean {
     return false;
   }
   return (raw as Record<string, unknown>).graphTrace === true;
+}
+
+function parseEngine(value: unknown): AgentEngineRef | null {
+  const parsed = AgentEngineSchema.safeParse(value);
+  if (!parsed.success || parsed.data.kind !== 'harness') {
+    return null;
+  }
+  return parsed.data;
 }
 
 function parseModes(modes: unknown): AgentMode[] {
