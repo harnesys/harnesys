@@ -1,6 +1,6 @@
 import type { MessageQuote } from '@harnesys/contracts';
 import type { ThreadAttachment } from '@harnesys/studio-shared';
-import { TERMINAL_EVENT_TYPES, useSessionStore } from '@/entities/session';
+import { useSessionStore } from '@/entities/session';
 import { useThreadStore, useThreadWorktreeStore } from '@/entities/thread';
 import { useThreadQueueStore } from '@/features/message-queue';
 import { ApiError, cancelRun, sendThreadRun } from '@/shared/api';
@@ -103,17 +103,7 @@ function trackAcceptedRun(threadId: string, runId: string): void {
 }
 
 function runAlreadyTerminal(threadId: string, runId: string): boolean {
-  const events = useSessionStore.getState().eventsOf(threadId);
-  for (let index = events.length - 1; index >= 0; index -= 1) {
-    const event = events[index];
-    if (event?.runId !== runId) {
-      continue;
-    }
-    if (TERMINAL_EVENT_TYPES.has(event.type)) {
-      return true;
-    }
-  }
-  return false;
+  return useSessionStore.getState().hasTerminalEvent(threadId, runId);
 }
 
 function appendUserEvent(queued: QueuedSend): void {

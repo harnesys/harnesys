@@ -32,7 +32,7 @@ interface HitlAnswer {
   rejected?: boolean;
   note?: string;
 }
-function composeRunEnv(
+export function composeRunEnv(
   binDirs: string[] | undefined,
   pathDirs: string[] | undefined,
   extraEnv: Record<string, string> | undefined,

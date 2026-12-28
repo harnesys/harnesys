@@ -33,6 +33,13 @@ export function mergeAgentConfigFromDraft(
   if (draft.graph !== undefined) {
     config.graphJson = draft.graph;
   }
+  if (draft.engine !== undefined) {
+    if (draft.engine === null || draft.engine.kind === 'graph') {
+      delete config.engineJson;
+    } else {
+      config.engineJson = draft.engine;
+    }
+  }
   if (draft.capabilities !== undefined) {
     writeCapabilities(config, existing, draft.capabilities);
   }

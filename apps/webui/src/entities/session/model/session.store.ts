@@ -18,11 +18,13 @@ import {
   dropPendingThreads,
   enqueuePending,
   hasPending,
+  pendingEventsFor,
   scheduleEpochFlush,
   takePending,
 } from './pending-appends';
 import { applyBatches, isStreamDeltaType } from './session-batches';
 import { EMPTY_EVENTS, type SessionStoreActions, type SessionStoreState } from './session-types';
+import { hasTerminalRunEvent } from './terminal-run';
 import { clearThreadLog, installFullSnapshot } from './thread-log';
 import { withoutThreads } from './without-threads';
 
@@ -83,6 +85,12 @@ const useSessionStoreImpl = create<SessionStore>((set, get, api) => {
     focusedThreadId: null,
     eventsOf(threadId: string) {
       return get().events[threadId] ?? EMPTY_EVENTS;
+    },
+    hasTerminalEvent(threadId, runId) {
+      return (
+        hasTerminalRunEvent(pendingEventsFor(threadId), runId) ||
+        hasTerminalRunEvent(get().events[threadId] ?? EMPTY_EVENTS, runId)
+      );
     },
     replaceEvents(threadId, events) {
       get().applyFullSnapshot(threadId, { events });

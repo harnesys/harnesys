@@ -88,11 +88,47 @@ export function resumePlanForRespond(
   };
 }
 
+export function toolOperationRuleOf(toolName: string): string | undefined {
+  if (toolName.startsWith('mcp__harnesys__')) {
+    const inner = toolName.slice('mcp__harnesys__'.length);
+    return inner.length > 0 ? `tool:${inner}` : undefined;
+  }
+  if (toolName.startsWith('harnesys.')) {
+    const inner = toolName.slice('harnesys.'.length);
+    return inner.length > 0 ? `tool:${inner}` : undefined;
+  }
+  return `tool:${toolName}`;
+}
+
+async function persistAlwaysToolRule(
+  deps: ApprovalPersistDeps,
+  runAgentId: string,
+  permissionAskToolName: (() => Promise<string | undefined>) | undefined,
+): Promise<void> {
+  if (permissionAskToolName === undefined) {
+    return;
+  }
+  const toolName = await permissionAskToolName();
+  const operation = toolName === undefined ? undefined : toolOperationRuleOf(toolName);
+  if (operation !== undefined) {
+    await recordOperationRules(deps.rules, deps.orgId, {
+      agentId: runAgentId,
+      ops: [operation],
+      decidedBy: 'web',
+    });
+  }
+}
+
 export async function persistRespondApprovedRule(
   deps: ApprovalPersistDeps,
-  input: { runAgentId: string; payload: unknown; row: ApprovalRecord | null },
+  input: {
+    runAgentId: string;
+    payload: unknown;
+    row: ApprovalRecord | null;
+    permissionAskToolName?: () => Promise<string | undefined>;
+  },
 ): Promise<void> {
-  const { payload, runAgentId, row } = input;
+  const { payload, runAgentId, row, permissionAskToolName } = input;
   if (!isRecord(payload)) {
     return;
   }
@@ -125,6 +161,10 @@ export async function persistRespondApprovedRule(
   }
   if (rule && rule.kind !== 'file-path') {
     await persistShellDecision(deps, { agentId: runAgentId, rule, decidedBy: 'web' });
+    return;
+  }
+  if (scope === 'always') {
+    await persistAlwaysToolRule(deps, runAgentId, permissionAskToolName);
   }
 }
 

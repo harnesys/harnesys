@@ -8,6 +8,15 @@ export function syncRunStateFromThread(threadId: string, activeRun: ThreadActive
   const tracked = session.activeRuns[threadId];
 
   if (activeRun !== null && !TERMINAL_STATUSES.has(activeRun.status)) {
+    // A summary fetched before the run finished can arrive after its terminal
+    // frame; never re-arm a run that already settled locally (including events
+    // still waiting in the coalesced frame buffer).
+    if (activeRun.runId && session.hasTerminalEvent(threadId, activeRun.runId)) {
+      if (tracked?.runId === activeRun.runId) {
+        session.finishRun(threadId, activeRun.runId);
+      }
+      return;
+    }
     if (!tracked || tracked.runId !== activeRun.runId) {
       session.startRun(threadId, new AbortController(), activeRun.runId);
     }

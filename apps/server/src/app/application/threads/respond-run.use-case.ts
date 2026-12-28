@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: run response routing, approval persistence and remote forwarding stay together
 import { Injectable } from '@harnesys/brix';
 import type {
   ApprovalOption,
@@ -39,6 +40,7 @@ import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port
 import {
   type ApprovalDecision,
   assertResumableApprovalRow,
+  isRecord,
   mapRespondRunError,
   persistRespondApprovedRule,
   requireRunAgent,
@@ -276,6 +278,7 @@ export class RespondRunUseCase {
               runAgentId: agentId,
               payload: (request as RespondRunRequest).body.payload,
               row: decided,
+              permissionAskToolName: () => this.permissionAskToolName(request as RespondRunRequest),
             },
           );
         }
@@ -309,6 +312,25 @@ export class RespondRunUseCase {
     }
     assertRunResumable(rec, request.runId);
     return { thread, rec };
+  }
+
+  private async permissionAskToolName(request: RespondRunRequest): Promise<string | undefined> {
+    try {
+      const events = await this.executor.events(request.orgId);
+      const list = await events.listByRun(request.runId);
+      for (let index = list.length - 1; index >= 0; index -= 1) {
+        const event = list[index] as Record<string, unknown> | undefined;
+        if (event?.type !== 'ask' || event.askId !== request.body.askId) {
+          continue;
+        }
+        const tool = isRecord(event.tool) ? event.tool : undefined;
+        const name = tool?.name;
+        return typeof name === 'string' && name.length > 0 ? name : undefined;
+      }
+    } catch {
+      return undefined;
+    }
+    return undefined;
   }
 
   private async routeRemote(

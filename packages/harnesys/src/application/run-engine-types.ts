@@ -8,6 +8,7 @@ import type { AgentsResolve } from '../ports/create-runtime.ts';
 import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
 import type { DelegatedApprovalPort } from '../ports/delegated-approval.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
+import type { HarnessRuntimePort } from '../ports/harness.ts';
 import type { ContextFileRunEntry } from '../ports/llm-plan.ts';
 import type { Logger } from '../ports/logger.ts';
 import type { ModelGatePorts } from '../ports/model-concurrency.ts';
@@ -59,6 +60,7 @@ export interface RunEngineDeps {
   hookHttpFetch?: HookHttpFetch;
   childRunner?: ChildRunner;
   delegatedApprovals?: DelegatedApprovalPort;
+  harness?: HarnessRuntimePort;
   backgroundReport?: (input: BackgroundReportInput) => void;
   logger?: Logger;
 }
@@ -91,6 +93,7 @@ export interface RunTargetOpts {
   delegatedAccessFor?: DelegatedAccessResolver;
   permissionGrants?: PermissionGrantsPort;
   runtime?: RuntimePromptInfo;
+  scope?: unknown;
   steerMessages?: () => Promise<SteerMessage[]>;
   steerFor?: (runId: string) => Promise<SteerMessage[]>;
   ackSteerMessages?: (itemIds: string[]) => Promise<void>;

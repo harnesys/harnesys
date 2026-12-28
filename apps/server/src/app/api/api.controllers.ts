@@ -1,3 +1,5 @@
+import { A2AController } from './rest/a2a.controller.ts';
+import { A2AAdminController } from './rest/a2a-admin.controller.ts';
 import { AccountsController } from './rest/accounts.controller.ts';
 import { ActorsController } from './rest/actors.controller.ts';
 import { AddonPublicRoutesController } from './rest/addon-public-routes.controller.ts';
@@ -10,6 +12,7 @@ import { AddonsOrgJobsController } from './rest/addons-org-jobs.controller.ts';
 import { AddonsOrgSourcesController } from './rest/addons-org-sources.controller.ts';
 import { AddonsOrgTriggersController } from './rest/addons-org-triggers.controller.ts';
 import { AddonsPackagesController } from './rest/addons-packages.controller.ts';
+import { AgUiController } from './rest/ag-ui.controller.ts';
 import { AgentHooksController } from './rest/agent-hooks.controller.ts';
 import { AgentsController } from './rest/agents.controller.ts';
 import { ApprovalsController } from './rest/approvals.controller.ts';
@@ -48,6 +51,7 @@ import { FeedsController } from './rest/feeds.controller.ts';
 import { FileRulesController } from './rest/file-rules.controller.ts';
 import { FleetController } from './rest/fleet.controller.ts';
 import { FleetNodesController } from './rest/fleet-nodes.controller.ts';
+import { HarnessController } from './rest/harness.controller.ts';
 import { HealthController } from './rest/health.controller.ts';
 import { HostBrowseController } from './rest/host-browse.controller.ts';
 import { HostDoctorController } from './rest/host-doctor.controller.ts';
@@ -66,6 +70,7 @@ import { KnowledgeOrgController } from './rest/knowledge-org.controller.ts';
 import { LabelsController } from './rest/labels.controller.ts';
 import { LspController } from './rest/lsp.controller.ts';
 import { McpController } from './rest/mcp.controller.ts';
+import { McpServerController, McpTokenAdminController } from './rest/mcp-server.controller.ts';
 import { InvitesController, MembersController } from './rest/members.controller.ts';
 import { MemoryController, MemoryStatusController } from './rest/memory.controller.ts';
 import { ModePresetsController } from './rest/mode-presets.controller.ts';
@@ -129,6 +134,12 @@ import { WorkspaceController } from './rest/workspace.controller.ts';
 
 export const API_CONTROLLERS = [
   HealthController,
+  HarnessController,
+  AgUiController,
+  A2AController,
+  A2AAdminController,
+  McpServerController,
+  McpTokenAdminController,
   EulaController,
   AgentHooksController,
   OrgsController,

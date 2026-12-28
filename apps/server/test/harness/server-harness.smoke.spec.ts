@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { orgHeaders, startTestServer, type TestServer } from './index.ts';
 
 describe('server test harness', () => {
@@ -96,6 +98,76 @@ describe('server test harness', () => {
     });
     const installedModel = detail.models.find((model) => model.id === installed.modelId);
     expect(installedModel?.contextWindow).toBe(128000);
+  });
+
+  test('runs MCP tools in the thread workspace directory', async () => {
+    const auth = await server.login();
+    const org = await server.createOrg(auth, 'MCP Workspace Org');
+    const orgH = orgHeaders(auth, org.orgId);
+    const stub = await server.installStubModelProvider({
+      orgId: org.orgId,
+      auth,
+      providerName: 'mcp-ws-stub',
+      modelName: 'mcp-ws-model',
+    });
+    const settings = await server.api(`/orgs/${org.orgId}/settings`, {
+      method: 'PATCH',
+      headers: orgH,
+      body: { defaultModelId: stub.modelId },
+    });
+    expect(settings).toBeDefined();
+    const agent = await server.api<{ id: string }>(`/orgs/${org.orgId}/agents`, {
+      method: 'POST',
+      headers: orgH,
+      body: { name: 'MCP Workspace Agent' },
+    });
+    const thread = await server.api<{ id: string }>(`/orgs/${org.orgId}/threads`, {
+      method: 'POST',
+      headers: orgH,
+      body: { agentId: agent.id, title: 'MCP workspace thread' },
+    });
+    const workspace = mkdtempSync(join('/tmp', 'harnesys-mcp-ws-'));
+    try {
+      writeFileSync(join(workspace, 'package.json'), '{"name":"mcp-ws-check"}');
+      const binding = await server.request(
+        `/orgs/${org.orgId}/threads/${thread.id}/binding`,
+        {
+          method: 'PATCH',
+          headers: orgH,
+          body: JSON.stringify({ workspaceRef: { kind: 'folder', path: workspace } }),
+        },
+      );
+      expect(binding.status).toBe(200);
+      const issued = await server.api<{ token: string }>(`/orgs/${org.orgId}/mcp-tokens`, {
+        method: 'POST',
+        headers: orgH,
+        body: { agentId: agent.id, threadId: thread.id, label: 'workspace-check' },
+      });
+      const response = await server.request(`/api/mcp/${org.orgId}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${issued.token}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: { name: 'list_dir', arguments: { path: '.' } },
+        }),
+      });
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as {
+        result?: { content?: Array<{ text?: string }>; isError?: boolean };
+      };
+      expect(body.result?.isError).toBe(false);
+      const payload = JSON.parse(body.result?.content?.[0]?.text ?? '{}') as {
+        entries?: Array<{ name: string }>;
+      };
+      expect(payload.entries?.map((entry) => entry.name)).toContain('package.json');
+    } finally {
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 
   test('seeds bundled system skills into the harness home', async () => {

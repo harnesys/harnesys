@@ -1,5 +1,6 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: runtime composition root wires engine, queue, delegation and closer
 import {
+  type CapabilityScope,
   CONSOLE_LOGGER,
   createRunClaimer,
   createRunEngine,
@@ -32,12 +33,15 @@ import { createCompactionChannel } from './org-runtime-compaction-channel.ts';
 import { createOrgDelegationControl, type DelegationControl } from './org-runtime-delegate.ts';
 import { createOrgRuntimeModelsPort } from './org-runtime-models.ts';
 import { recoverOrgRuntimeOnOpen } from './org-runtime-open-recovery.ts';
+import { runTargetPermissionGrants } from './org-runtime-permission-rules.ts';
 import { createOrgEventPublisher } from './org-runtime-publish.ts';
 import { createSteeringChannel, drainThreadQueueSoon, wireOrgQueue } from './org-runtime-queue.ts';
 import { createOrgRunControl, emitSpawnFailure } from './org-runtime-run-control.ts';
 import { createRunTargetResolver } from './org-runtime-run-target.ts';
 import { cancelThreadRun, retryThreadRun, sendThreadMessage } from './org-runtime-runs.ts';
 import { createRuntimeSessionFor } from './org-runtime-session-for.ts';
+import { prepareSessionTarget } from './org-runtime-session-target.ts';
+import { resolveInitiatorWorkflowTools } from './org-runtime-tool-scope.ts';
 import { createOrgToolInvoker } from './org-runtime-tools.ts';
 import { createOrgWaitTicker } from './org-runtime-wait.ts';
 import { orgPackInputs, wireOrgPacks } from './packs/wire-org-packs.ts';
@@ -55,6 +59,30 @@ import {
 } from './truncate-thread-state.ts';
 import type { ThreadSessionRef } from './wait-ticker.ts';
 import { reconcileWorkspaces } from './workspace-target.ts';
+
+async function resolveMcpWorkspace(
+  deps: OrgRuntimeDeps,
+  input: { agentId: string; threadId?: string },
+  targetCache: TargetCache,
+): Promise<{ cwd: string; threadDir?: string }> {
+  const fallback = { cwd: deps.layout.orgDir(deps.orgId) };
+  if (input.threadId === undefined) {
+    return fallback;
+  }
+  try {
+    const prepared = await prepareSessionTarget(deps, input.threadId, input.agentId, targetCache);
+    if (prepared === null) {
+      return fallback;
+    }
+    return { cwd: prepared.paths.cwd, threadDir: prepared.threadDir };
+  } catch (error) {
+    deps.logger.warn(
+      { error, threadId: input.threadId, agentId: input.agentId },
+      'MCP tool scope workspace unresolved; using org directory',
+    );
+    return fallback;
+  }
+}
 
 export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> {
   await deps.catalog.refresh();
@@ -125,6 +153,7 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
     toolMessages: 'ordered',
     agents: agentsResolve,
     hookHttpFetch: createHookHttpFetch(),
+    ...(deps.harnessRuntime === undefined ? {} : { harness: deps.harnessRuntime }),
     ...(modelGate ? { modelGate } : {}),
     logger: CONSOLE_LOGGER,
     backgroundReport: createTrackedBackgroundReportFn({
@@ -391,6 +420,48 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
         plugin: state.plugin,
         packRegistrations: state.packRegistrations,
       })(request);
+    },
+    resolveToolScope: async (input) => {
+      const state = await deps.capabilities.current(deps.orgId);
+      deps.layout.ensureOrgDir(deps.orgId);
+      const agent = await deps.agents.findById(deps.orgId, input.agentId);
+      const threadId = input.threadId ?? `mcp:${input.agentId}`;
+      const { cwd, threadDir } = await resolveMcpWorkspace(deps, input, targetCache);
+      const scope: CapabilityScope = {
+        orgId: deps.orgId,
+        agentId: input.agentId,
+        hostId: deps.machineConfig.get().id,
+        sourceIds: agent?.sharedSourceIds ?? [],
+        threadId,
+        ...(agent?.name === undefined ? {} : { agentName: agent.name }),
+        ...(input.runId === undefined ? {} : { runId: input.runId }),
+      };
+      // Pack factories (files/shell/etc.) read the active host tool scope.
+      const resolved = await runInHostToolScope(scope, () =>
+        resolveInitiatorWorkflowTools({
+          orgId: deps.orgId,
+          threadId,
+          agentId: input.agentId,
+          deps,
+          plugin: state.plugin,
+          packRegistrations: state.packRegistrations,
+          includeWorkflowPolicy: false,
+        }),
+      );
+      if (!resolved.ok) {
+        return null;
+      }
+      const permissionGrants = runTargetPermissionGrants(deps.permissionRules, deps.orgId);
+      return {
+        registry: resolved.registry,
+        cwd,
+        ...(threadDir === undefined ? {} : { threadDir }),
+        permissions: resolved.permissions,
+        exposure: resolved.exposure,
+        ...(permissionGrants === undefined ? {} : { permissionGrants }),
+        skills: state.plugin.skills,
+        ...(input.runId === undefined ? {} : { runId: input.runId }),
+      };
     },
     delegatedApprovals,
     ...closer,

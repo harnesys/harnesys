@@ -41,6 +41,7 @@ import {
   type RunEngineDeps,
   type RunTargetOpts,
 } from './run-engine-types.ts';
+import { runHarnessTurn } from './run-harness-segment.ts';
 
 export type { DeliverySettings, RunEngine, RunEngineDeps, RunTargetOpts };
 
@@ -584,49 +585,71 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
             });
           });
       };
-      let graphOpts: GraphOpts;
+      let graphOpts: GraphOpts | undefined;
       if (hookCache.size >= HOOK_CACHE_PRUNE_THRESHOLD) {
         pruneTerminalHookCache();
       }
-      try {
-        graphOpts = await prepareExecuteGraphOpts({
-          deps,
-          opts,
-          runId,
-          signal,
-          hookCache,
-          runLogger,
-          childJournal,
-          ensureChildRun,
-          childAborts,
-          backgroundSpawns,
-          ...(deps.backgroundReport === undefined ? {} : { backgroundReport: reportBackground }),
-        });
-      } catch (err) {
-        if (
-          env.isLeaseLost() ||
-          (
-            err as {
-              code?: string;
-            }
-          ).code === 'lease_stale'
-        ) {
+      if (opts.agent.engine?.kind === 'harness') {
+        try {
+          await runHarnessTurn({ deps, opts, runId, signal, env, logger: runLogger });
+        } catch (err) {
+          if (
+            env.isLeaseLost() ||
+            (
+              err as {
+                code?: string;
+              }
+            ).code === 'lease_stale'
+          ) {
+            return;
+          }
+          await guardedTransition(env, runId, epoch, {
+            from: 'running',
+            to: 'failed',
+            events: [runFailedEvent(failMessageOf(err))],
+          });
+        }
+      } else {
+        try {
+          graphOpts = await prepareExecuteGraphOpts({
+            deps,
+            opts,
+            runId,
+            signal,
+            hookCache,
+            runLogger,
+            childJournal,
+            ensureChildRun,
+            childAborts,
+            backgroundSpawns,
+            ...(deps.backgroundReport === undefined ? {} : { backgroundReport: reportBackground }),
+          });
+        } catch (err) {
+          if (
+            env.isLeaseLost() ||
+            (
+              err as {
+                code?: string;
+              }
+            ).code === 'lease_stale'
+          ) {
+            return;
+          }
+          await guardedTransition(env, runId, epoch, {
+            from: 'running',
+            to: 'failed',
+            events: [runFailedEvent(failMessageOf(err))],
+          });
           return;
         }
-        await guardedTransition(env, runId, epoch, {
-          from: 'running',
-          to: 'failed',
-          events: [runFailedEvent(failMessageOf(err))],
-        });
-        return;
+        await runSegment(env, runId, epoch, graphOpts);
       }
-      await runSegment(env, runId, epoch, graphOpts);
       const terminal = await deps.lifecycle
         .get(runId)
         .then((rec) => rec !== null && !RUN_NON_TERMINAL.includes(rec.status))
         .catch(() => false);
       if (terminal) {
-        const hooks = opts.hooksEmit ?? hookCache.get(runId) ?? graphOpts.hooks;
+        const hooks = opts.hooksEmit ?? hookCache.get(runId) ?? graphOpts?.hooks;
         if (hooks !== undefined) {
           hookCache.delete(runId);
           await hooks.bus.close();

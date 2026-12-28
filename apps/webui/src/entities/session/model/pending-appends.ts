@@ -14,6 +14,9 @@ export function enqueuePending(threadId: string, event: SessionEvent): void {
     pendingKeys.add(key);
   }
 }
+export function pendingEventsFor(threadId: string): readonly SessionEvent[] {
+  return pendingByThread.get(threadId) ?? [];
+}
 export function hasPendingAppend(
   threadId: string,
   runId: string | undefined,
