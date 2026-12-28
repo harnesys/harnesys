@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { type Stats, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { compressFile, isCompressible, pickEncoding } from './static-compression.ts';
 
@@ -47,47 +47,106 @@ function mimeTypeOf(path: string): string {
   return MIME[extname(path).toLowerCase()] ?? 'application/octet-stream';
 }
 
-export type StaticHandler = (pathname: string, acceptEncoding: string | null) => Promise<Response>;
+export type StaticHandler = (
+  pathname: string,
+  acceptEncoding: string | null,
+  ifNoneMatch?: string | null,
+) => Promise<Response>;
 
 function cacheControlOf(target: string, root: string): string {
   const assetsDir = join(root, 'assets') + sep;
   return target.startsWith(assetsDir) ? 'public, max-age=31536000, immutable' : 'no-cache';
 }
 
+export function etagOf(size: number, mtimeMs: number): string {
+  return `W/"${size}-${Math.trunc(mtimeMs)}"`;
+}
+
+function stripWeakPrefix(tag: string): string {
+  return tag.startsWith('W/') ? tag.slice(2) : tag;
+}
+
+export function matchesIfNoneMatch(ifNoneMatch: string | null | undefined, etag: string): boolean {
+  if (!ifNoneMatch) {
+    return false;
+  }
+  const trimmed = ifNoneMatch.trim();
+  if (trimmed === '*') {
+    return true;
+  }
+  const target = stripWeakPrefix(etag);
+  for (const part of trimmed.split(',')) {
+    const candidate = part.trim();
+    if (candidate !== '' && stripWeakPrefix(candidate) === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
+interface ResolvedStaticTarget {
+  target: string;
+  stats: Stats;
+}
+
+function resolveStaticTarget(root: string, relative: string): ResolvedStaticTarget | Response {
+  const candidate = normalize(join(root, relative));
+  if (candidate !== root && !candidate.startsWith(root + sep)) {
+    return new Response('forbidden', { status: 403, headers: SECURITY_HEADERS });
+  }
+  let target = candidate;
+  if (statSync(target, { throwIfNoEntry: false })?.isDirectory()) {
+    target = join(target, 'index.html');
+  }
+  let stats = statSync(target, { throwIfNoEntry: false });
+  if (!stats?.isFile()) {
+    if (extname(relative) !== '') {
+      return notFound();
+    }
+    target = join(root, 'index.html');
+    stats = statSync(target, { throwIfNoEntry: false });
+    if (!stats?.isFile()) {
+      return notFound();
+    }
+  }
+  return { target, stats };
+}
+
 export function createStaticHandler(staticDir: string): StaticHandler {
   const root = resolve(staticDir);
-  return async (pathname, acceptEncoding) => {
+  return async (pathname, acceptEncoding, ifNoneMatch) => {
     let relative: string;
     try {
       relative = decodeURIComponent(pathname);
     } catch {
       return new Response('bad request', { status: 400, headers: SECURITY_HEADERS });
     }
-    const candidate = normalize(join(root, relative));
-    if (candidate !== root && !candidate.startsWith(root + sep)) {
-      return new Response('forbidden', { status: 403, headers: SECURITY_HEADERS });
+    const resolved = resolveStaticTarget(root, relative);
+    if (resolved instanceof Response) {
+      return resolved;
     }
-    let target = candidate;
-    if (statSync(target, { throwIfNoEntry: false })?.isDirectory()) {
-      target = join(target, 'index.html');
+    const { target, stats } = resolved;
+    const etag = etagOf(stats.size, stats.mtimeMs);
+    const compressible = isCompressible(target, stats.size);
+    const cacheControl = cacheControlOf(target, root);
+
+    if (matchesIfNoneMatch(ifNoneMatch, etag)) {
+      const notModifiedHeaders: Record<string, string> = {
+        ...SECURITY_HEADERS,
+        'cache-control': cacheControl,
+        etag,
+        ...(compressible ? { vary: 'accept-encoding' } : {}),
+      };
+      return new Response(null, { status: 304, headers: notModifiedHeaders });
     }
-    let stats = statSync(target, { throwIfNoEntry: false });
-    if (!stats?.isFile()) {
-      if (extname(relative) !== '') {
-        return notFound();
-      }
-      target = join(root, 'index.html');
-      stats = statSync(target, { throwIfNoEntry: false });
-      if (!stats?.isFile()) {
-        return notFound();
-      }
-    }
-    const headers = {
+
+    const headers: Record<string, string> = {
       ...SECURITY_HEADERS,
       'content-type': mimeTypeOf(target),
-      'cache-control': cacheControlOf(target, root),
+      'cache-control': cacheControl,
+      etag,
     };
-    if (!isCompressible(target, stats.size)) {
+    if (!compressible) {
       return new Response(Bun.file(target), { headers });
     }
     const encoding = pickEncoding(acceptEncoding);

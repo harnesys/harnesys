@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { brotliDecompressSync } from 'node:zlib';
 import { createApp } from './app.ts';
 import type { WebConfig } from './config.ts';
 import {
@@ -241,5 +242,100 @@ describe('webui proxy request ID propagation and 502 logging', () => {
       await web.stop(true);
       await upstream.stop(true);
     }
+  });
+});
+
+describe('webui proxy response compression', () => {
+  function largeJsonPayload(): { rows: Array<{ id: number; label: string }> } {
+    return {
+      rows: Array.from({ length: 40 }, (_, id) => ({
+        id,
+        label: `proxy-compressible-item-${id}-payload-value`,
+      })),
+    };
+  }
+
+  test('compresses >=1KB JSON /api/* responses for br and gzip while preserving headers', async () => {
+    const payload = largeJsonPayload();
+    const rawJson = JSON.stringify(payload);
+    const mockFetch: ProxyFetch = async () =>
+      new Response(rawJson, {
+        status: 200,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'content-length': String(Buffer.byteLength(rawJson)),
+        },
+      });
+
+    const app = createApp(testConfig(), { proxy: { fetch: mockFetch } });
+
+    const brRes = await app.fetch(
+      new Request('http://localhost:8080/api/items', {
+        headers: { 'accept-encoding': 'gzip, br', [REQUEST_ID_HEADER]: 'req-br' },
+      }),
+    );
+    expect(brRes.status).toBe(200);
+    expect(brRes.headers.get('content-encoding')).toBe('br');
+    expect(brRes.headers.get('vary')).toBe('Accept-Encoding');
+    expect(brRes.headers.get(REQUEST_ID_HEADER)).toBe('req-br');
+    expect(brRes.headers.get('x-upstream-content-length')).toBe(String(Buffer.byteLength(rawJson)));
+    const brBytes = new Uint8Array(await brRes.arrayBuffer());
+    expect(brRes.headers.get('content-length')).toBe(String(brBytes.byteLength));
+    expect(JSON.parse(brotliDecompressSync(brBytes).toString('utf8'))).toEqual(payload);
+
+    const gzRes = await app.fetch(
+      new Request('http://localhost:8080/api/items', {
+        headers: { 'accept-encoding': 'gzip', [REQUEST_ID_HEADER]: 'req-gz' },
+      }),
+    );
+    expect(gzRes.status).toBe(200);
+    expect(gzRes.headers.get('content-encoding')).toBe('gzip');
+    expect(gzRes.headers.get('vary')).toBe('Accept-Encoding');
+    expect(gzRes.headers.get(REQUEST_ID_HEADER)).toBe('req-gz');
+    const gzBytes = new Uint8Array(await gzRes.arrayBuffer());
+    expect(JSON.parse(new TextDecoder().decode(Bun.gunzipSync(gzBytes)))).toEqual(payload);
+  });
+
+  test('passes text/event-stream SSE through uncompressed without buffering', async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const encoder = new TextEncoder();
+    const firstEvent = `data: ${'e'.repeat(1500)}\n\n`;
+    const secondEvent = 'data: final\n\n';
+    const mockFetch: ProxyFetch = async () => {
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          streamController = controller;
+          controller.enqueue(encoder.encode(firstEvent));
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { 'content-type': 'text/event-stream; charset=utf-8' },
+      });
+    };
+
+    const app = createApp(testConfig(), { proxy: { fetch: mockFetch } });
+    const res = await app.fetch(
+      new Request('http://localhost:8080/api/events', {
+        headers: { 'accept-encoding': 'br, gzip' },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-encoding')).toBeNull();
+    const reader = res.body?.getReader();
+    expect(reader).toBeDefined();
+    if (!reader) {
+      return;
+    }
+    const chunk1 = await reader.read();
+    expect(chunk1.done).toBe(false);
+    expect(new TextDecoder().decode(chunk1.value)).toBe(firstEvent);
+
+    streamController?.enqueue(encoder.encode(secondEvent));
+    streamController?.close();
+    const chunk2 = await reader.read();
+    expect(new TextDecoder().decode(chunk2.value)).toBe(secondEvent);
+    expect((await reader.read()).done).toBe(true);
   });
 });
