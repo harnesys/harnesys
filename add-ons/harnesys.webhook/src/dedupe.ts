@@ -1,10 +1,18 @@
 import type { AddonContext } from '@harnesys/sdk';
 import { sha256Hex } from './auth.ts';
 import type { HookConfig } from './config.ts';
-import { dedupCleanup, dedupGet, dedupPut } from './store.ts';
+import {
+  dedupClaim,
+  dedupCleanup,
+  dedupDeleteClaim,
+  dedupGet,
+  dedupPut,
+  dedupUpdateOutcome,
+} from './store.ts';
 import { canonicalQuery } from './text.ts';
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
+const PENDING_OUTCOME = 'pending';
 
 export interface DedupKeys {
   idemKey: string;
@@ -46,11 +54,21 @@ async function dedupKeys(
   };
 }
 
-function isLive(createdMs: number, windowMs: number, nowMs: number): boolean {
-  return createdMs + windowMs > nowMs;
+async function releaseClaimed(
+  ctx: AddonContext,
+  claimed: readonly string[],
+  createdMs: number,
+): Promise<void> {
+  for (const key of claimed) {
+    await dedupDeleteClaim(ctx, key, createdMs);
+  }
 }
 
-export async function checkDedupe(
+/**
+ * Atomically claims all configured dedupe/throttle keys BEFORE firing the
+ * trigger, so concurrent identical retries cannot both pass and fire duplicates.
+ */
+export async function claimDedupe(
   ctx: AddonContext,
   config: HookConfig,
   instanceId: string,
@@ -59,25 +77,71 @@ export async function checkDedupe(
   const nowMs = Date.now();
   await dedupCleanup(ctx, nowMs - DAY_MS);
   const keys = await dedupKeys(config, instanceId, source);
+  const claimed: string[] = [];
+
   if (keys.idemKey) {
-    const hit = await dedupGet(ctx, keys.idemKey);
-    if (hit && isLive(hit.createdMs, DAY_MS, nowMs)) {
-      return { keys, rejection: { kind: 'replay', outcome: hit.outcome } };
+    const won = await dedupClaim(ctx, {
+      key: keys.idemKey,
+      instanceId,
+      outcome: PENDING_OUTCOME,
+      nowMs,
+      windowMs: DAY_MS,
+    });
+    if (!won) {
+      const hit = await dedupGet(ctx, keys.idemKey);
+      return { keys, rejection: { kind: 'replay', outcome: hit?.outcome ?? PENDING_OUTCOME } };
     }
+    claimed.push(keys.idemKey);
   }
+
   if (keys.hashKey) {
-    const hit = await dedupGet(ctx, keys.hashKey);
-    if (hit && isLive(hit.createdMs, config.dedupeWindowSec * 1000, nowMs)) {
-      return { keys, rejection: { kind: 'replay', outcome: hit.outcome } };
+    const won = await dedupClaim(ctx, {
+      key: keys.hashKey,
+      instanceId,
+      outcome: PENDING_OUTCOME,
+      nowMs,
+      windowMs: config.dedupeWindowSec * 1000,
+    });
+    if (!won) {
+      await releaseClaimed(ctx, claimed, nowMs);
+      const hit = await dedupGet(ctx, keys.hashKey);
+      return { keys, rejection: { kind: 'replay', outcome: hit?.outcome ?? PENDING_OUTCOME } };
     }
+    claimed.push(keys.hashKey);
   }
+
   if (keys.thrKey) {
-    const hit = await dedupGet(ctx, keys.thrKey);
-    if (hit && isLive(hit.createdMs, config.throttleSec * 1000, nowMs)) {
+    const won = await dedupClaim(ctx, {
+      key: keys.thrKey,
+      instanceId,
+      outcome: PENDING_OUTCOME,
+      nowMs,
+      windowMs: config.throttleSec * 1000,
+    });
+    if (!won) {
+      await releaseClaimed(ctx, claimed, nowMs);
       return { keys, rejection: { kind: 'throttled' } };
     }
+    claimed.push(keys.thrKey);
   }
+
   return { keys, rejection: null };
+}
+
+export async function finalizeDedupe(
+  ctx: AddonContext,
+  keys: DedupKeys,
+  statusText: string,
+): Promise<void> {
+  if (keys.idemKey) {
+    await dedupUpdateOutcome(ctx, keys.idemKey, statusText);
+  }
+  if (keys.hashKey) {
+    await dedupUpdateOutcome(ctx, keys.hashKey, statusText);
+  }
+  if (keys.thrKey) {
+    await dedupUpdateOutcome(ctx, keys.thrKey, statusText);
+  }
 }
 
 export async function writeDedupe(

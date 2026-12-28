@@ -29,6 +29,10 @@ export abstract class InstanceSupervisorPort {
 
   abstract stop(orgId: string, addonId: string, reason?: string): Promise<void>;
 
+  async stopOrg(_orgId: string, _reason?: string): Promise<void> {}
+
+  async stopAll(_reason?: string): Promise<void> {}
+
   abstract restart(orgId: string, addonId: string, reason?: string): Promise<InstanceSnapshot>;
 
   abstract snapshot(orgId: string, addonId: string): InstanceSnapshot | null;

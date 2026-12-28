@@ -32,6 +32,7 @@ import { ensureInstanceSchema } from './schema-guard.ts';
 import { SupervisorSettings } from './supervisor.config.ts';
 import { SupervisorHooks, SupervisorTimers } from './supervisor-deps.ts';
 import { SupervisorRestartPolicy } from './supervisor-restarts.ts';
+import { stopAllRuntimes, stopOrgRuntimes } from './supervisor-teardown.ts';
 import type { RpcCallMeta } from './transport-rpc-client.ts';
 
 export interface SupervisorRpcCall {
@@ -110,7 +111,7 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
 
   async stop(orgId: string, addonId: string, reason = 'manual'): Promise<void> {
     const key = `${orgId}/${addonId}`;
-    this.restarts.cancelBackoff(orgId, addonId);
+    this.restarts.cancelTimers(orgId, addonId);
     const runtime = this.runtimes.get(key);
     if (!runtime) {
       this.registry.update(orgId, addonId, { state: 'stopped' });
@@ -122,6 +123,24 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
     this.registry.update(orgId, addonId, { state: 'stopped', lastExitReason: reason });
     this.mirror(orgId, addonId, 'stopped');
     this.log.info({ orgId, addonId, reason }, 'addon instance stopped');
+  }
+
+  override async stopOrg(orgId: string, reason = 'org_teardown'): Promise<void> {
+    await stopOrgRuntimes(this.teardownTarget(), orgId, reason);
+  }
+
+  override async stopAll(reason = 'host_shutdown'): Promise<void> {
+    await stopAllRuntimes(this.teardownTarget(), reason);
+  }
+
+  private teardownTarget() {
+    return {
+      runtimes: this.runtimes,
+      singleFlights: this.singleFlights,
+      restarts: this.restarts,
+      registry: this.registry,
+      log: this.log,
+    };
   }
 
   private resetIdleTimer(orgId: string, addonId: string): void {
@@ -139,16 +158,7 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
   }
 
   async request(call: SupervisorRpcCall): Promise<unknown> {
-    return await requestOfRuntime({
-      runtimes: this.runtimes,
-      orgId: call.orgId,
-      addonId: call.addonId,
-      method: call.method,
-      params: call.params,
-      timeoutMs: call.timeoutMs,
-      meta: call.meta,
-      signal: call.signal,
-    });
+    return await requestOfRuntime({ runtimes: this.runtimes, ...call });
   }
 
   notify(orgId: string, addonId: string, method: string, params: unknown): SupervisorNotifyOutcome {
@@ -170,8 +180,9 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
     addonId: string,
     reason: string,
   ): Promise<InstanceSnapshot> {
-    const record = this.registry.ensure(orgId, addonId, await this.resolveVersion(orgId, addonId));
-    const target = await this.buildTarget(orgId, addonId);
+    const version = await resolvePinnedVersion(this.targetDeps, orgId, addonId);
+    const record = this.registry.ensure(orgId, addonId, version);
+    const target = await buildLaunchTarget(this.targetDeps, orgId, addonId);
     this.ensureSchema(orgId, addonId, target);
     const generation = record.generation + 1;
     this.registry.update(orgId, addonId, { generation, state: 'starting', lastError: undefined });
@@ -250,11 +261,7 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
     detail?: string,
   ): void {
     const patch: Partial<InstanceRecord> = { state };
-    if (state === 'stopping' || state === 'starting') {
-      this.registry.update(orgId, addonId, patch);
-      return;
-    }
-    if (detail !== undefined) {
+    if (state !== 'stopping' && state !== 'starting' && detail !== undefined) {
       patch.lastError = detail;
     }
     this.registry.update(orgId, addonId, patch);
@@ -309,14 +316,6 @@ export class AddonInstanceSupervisor extends InstanceSupervisorPort {
     if (this.registry.get(orgId, addonId)?.state === 'quarantined') {
       throw new AddonQuarantinedException(addonId);
     }
-  }
-
-  private resolveVersion(orgId: string, addonId: string): Promise<string> {
-    return resolvePinnedVersion(this.targetDeps, orgId, addonId);
-  }
-
-  private buildTarget(orgId: string, addonId: string): Promise<LaunchTarget> {
-    return buildLaunchTarget(this.targetDeps, orgId, addonId);
   }
 
   private get targetDeps(): LaunchTargetDeps {

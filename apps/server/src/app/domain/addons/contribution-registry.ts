@@ -77,6 +77,15 @@ export class ContributionRegistry implements ContributionRegistryPort {
     }
   }
 
+  deactivateOrg(orgId: string): void {
+    const owners = [...this.registrations.values()]
+      .filter((registration) => registration.owner.orgId === orgId)
+      .map((registration) => registration.owner);
+    for (const owner of owners) {
+      this.deactivate(owner);
+    }
+  }
+
   swap(oldOwner: OwnerKey, newOwner: OwnerKey, manifest: AddonManifest): void {
     if (ownerKeyEquals(oldOwner, newOwner)) {
       throw new AddonManifestInvalidException([

@@ -1,6 +1,7 @@
 import { Injectable } from '@harnesys/brix';
 import { RUN_NON_TERMINAL, type RunLifecycleStore, type RunRecord } from 'harnesys';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
+import type { TriggerInstanceRow } from '../../domain/addons/ports/trigger-instance-repository.port.ts';
 import {
   AgentConflictException,
   AgentHasActiveRunException,
@@ -65,13 +66,18 @@ export class AgentDeletionService {
           );
     const lifecycle = await this.executor.lifecycle(input.orgId);
     await this.guardActiveRuns(input, actorThreads.ownThreadIds, lifecycle);
-    await this.transactions.runInTransaction(input.orgId, async () => {
+    const pausedAutomations = await this.transactions.runInTransaction(input.orgId, async () => {
       await this.threads.lockForDeletion(input.orgId, input.agentId, actorThreads.ownThreadIds);
       await this.assertNoBlockingRuns(input.agentId, actorThreads.ownThreadIds, lifecycle);
       if (actor !== null) {
         await this.assignments.departActor({ orgId: input.orgId, actorId: actor.id });
       }
-      await this.cleanThreads(input.orgId, input.agentId, actor?.id ?? null, actorThreads);
+      const paused = await this.cleanThreads(
+        input.orgId,
+        input.agentId,
+        actor?.id ?? null,
+        actorThreads,
+      );
       const currentActor = await this.actors.findByRef(input.orgId, 'agent', input.agentId);
       if (currentActor !== null) {
         await this.memberships.removeActor(input.orgId, currentActor.id);
@@ -81,7 +87,9 @@ export class AgentDeletionService {
         await this.agents.delete(input.orgId, input.agentId);
       }
       await departAgentActor(this.actors, input.orgId, input.agentId);
+      return paused;
     });
+    await this.threadAutomations.stopPaused(input.orgId, pausedAutomations);
   }
 
   async impact(orgId: string, agentId: string): Promise<AgentDeletionImpact> {
@@ -219,7 +227,7 @@ export class AgentDeletionService {
     agentId: string,
     actorId: string | null,
     actorThreads: AgentActorThreads,
-  ): Promise<void> {
+  ): Promise<TriggerInstanceRow[]> {
     if (actorId !== null) {
       await this.threadDepartures.departActor(orgId, actorId);
     }
@@ -233,7 +241,11 @@ export class AgentDeletionService {
       }
     }
     await this.threads.deleteMany(orgId, [...actorThreads.ownThreadIds]);
-    await this.threadAutomations.pauseForRemovedThreads(orgId, actorThreads.ownThreadIds);
+    return await this.threadAutomations.disableForAgentDeletion(orgId, {
+      removedThreadIds: actorThreads.ownThreadIds,
+      groupThreadIds: actorThreads.groupThreadIds,
+      deletedAgentId: agentId,
+    });
   }
 
   private async nextAutoReplyAgent(

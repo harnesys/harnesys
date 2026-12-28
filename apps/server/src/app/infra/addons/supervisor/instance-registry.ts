@@ -56,6 +56,15 @@ export class InstanceRegistry {
     this.instances.delete(instanceKey(orgId, addonId));
   }
 
+  removeOrg(orgId: string): void {
+    const prefix = `${orgId}/`;
+    for (const key of this.instances.keys()) {
+      if (key.startsWith(prefix)) {
+        this.instances.delete(key);
+      }
+    }
+  }
+
   snapshot(orgId: string, addonId: string): InstanceSnapshot | null {
     const record = this.instances.get(instanceKey(orgId, addonId));
     if (!record) {

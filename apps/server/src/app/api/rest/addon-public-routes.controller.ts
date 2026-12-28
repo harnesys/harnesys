@@ -10,7 +10,6 @@ import {
   Public,
   Put,
 } from '@harnesys/brix';
-import { schemaValueIssues } from '@harnesys/sdk';
 import { AddonException } from '../../domain/addons/errors.ts';
 import type { RateSpec } from '../../domain/addons/host-service.ts';
 import { coversGrant } from '../../domain/addons/host-service.ts';
@@ -21,7 +20,12 @@ import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repo
 import { AddonRouteTablePort } from '../../domain/addons/ports/route-table.port.ts';
 import { TokenBucketRateLimiter } from '../../domain/addons/rate-limit.ts';
 import { ClockPort } from '../../domain/apps/ports/clock.port.ts';
-import { addonRequestHeaders, routeResponse } from './addon-route-response.ts';
+import {
+  addonRequestHeaders,
+  assertAddonRouteRequestSchema,
+  readAddonRouteBody,
+  routeResponse,
+} from './addon-route-response.ts';
 
 const MAX_PUBLIC_BODY_KB = 512;
 const ROUTES_PUBLIC_PERMISSION = 'routes.public';
@@ -112,19 +116,11 @@ export class AddonPublicRoutesController {
         `Public addon route not found: ${method} /${subPath}`,
       );
     }
-    const body = await this.readBody(request, Math.min(resolved.bodyLimitKb, MAX_PUBLIC_BODY_KB));
-    if (body?.value !== undefined && resolved.requestSchema !== undefined) {
-      const issues = schemaValueIssues(body.value, resolved.requestSchema);
-      if (issues.length > 0) {
-        throw new AddonException(
-          'invalid_params',
-          400,
-          `Request body does not match the route schema: ${issues
-            .map((issue) => `${issue.path}: ${issue.message}`)
-            .join('; ')}`,
-        );
-      }
-    }
+    const body = await readAddonRouteBody(
+      request,
+      Math.min(resolved.bodyLimitKb, MAX_PUBLIC_BODY_KB),
+    );
+    assertAddonRouteRequestSchema(method, body.value, resolved.requestSchema);
     const result = await this.calls.callRoute(orgId, addonId, {
       routeId: resolved.routeId,
       request: {
@@ -167,30 +163,5 @@ export class AddonPublicRoutesController {
     const marker = `${PUBLIC_MARKER}${orgId}/${addonId}/r/`;
     const index = pathname.indexOf(marker);
     return index >= 0 ? pathname.slice(index + marker.length) : '';
-  }
-
-  private async readBody(
-    request: Request,
-    bodyLimitKb: number,
-  ): Promise<{ value?: unknown; raw?: string }> {
-    const contentLength = Number(request.headers.get('content-length') ?? '0');
-    if (contentLength > bodyLimitKb * 1024) {
-      throw new AddonException('invalid_params', 413, `Request body exceeds ${bodyLimitKb} KiB`);
-    }
-    if (contentLength === 0) {
-      return {};
-    }
-    const text = await request.text();
-    if (Buffer.byteLength(text) > bodyLimitKb * 1024) {
-      throw new AddonException('invalid_params', 413, `Request body exceeds ${bodyLimitKb} KiB`);
-    }
-    if (text.length === 0) {
-      return {};
-    }
-    try {
-      return { value: JSON.parse(text), raw: text };
-    } catch {
-      return { value: text, raw: text };
-    }
   }
 }
