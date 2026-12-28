@@ -12,6 +12,7 @@ harnesys:
   masterKey: "${HARNESYS_MASTER_KEY:-}"
   publicUrl: "${PUBLIC_URL:-}"
   corsOrigins: "${HARNESYS_CORS_ORIGINS:-}"
+  trustedProxies: "${HARNESYS_TRUSTED_PROXIES:-}"
   previewSubdomainPrefix: "${PREVIEW_SUBDOMAIN_PREFIX:-preview}"
   push:
     subject: "${HARNESYS_VAPID_SUBJECT:-}"

@@ -1,6 +1,7 @@
 import {
   Body,
   type BrixContext,
+  Configuration,
   Controller,
   Ctx,
   ForbiddenException,
@@ -15,10 +16,8 @@ import {
 } from '@harnesys/brix';
 import { getConnInfo } from 'hono/bun';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import {
-  type ChangePasswordInput,
-  ChangePasswordUseCase,
-} from '../../application/identity/change-password.use-case.ts';
+import type { AppConfig } from '../../../config.schema.ts';
+import { ChangePasswordUseCase } from '../../application/identity/change-password.use-case.ts';
 import {
   type CurrentUserView,
   GetCurrentUserUseCase,
@@ -50,10 +49,11 @@ import {
   SessionExpiredException,
   SessionReuseException,
 } from '../../domain/identity/identity.error.ts';
-import { type Principal } from '../../domain/identity/principal.ts';
+import type { Principal } from '../../domain/identity/principal.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 import { extractBearerToken } from '../guards/worker-desk-proxy.ts';
 import {
+  AUTH_REFRESH_TOKEN_MAX_LENGTH,
   type SessionChangePasswordBody,
   SessionChangePasswordBodySchema,
   type SessionLoginBody,
@@ -67,19 +67,23 @@ import {
   type SessionUpdateProfileBody,
   SessionUpdateProfileBodySchema,
 } from './session.schema.ts';
+import {
+  DEFAULT_TRUSTED_PROXIES,
+  parseTrustedProxies,
+  resolveClientIp,
+  type TrustedProxyMatcher,
+} from './trusted-proxy.ts';
 
 const REFRESH_COOKIE = 'harnesys.refresh';
 const REFRESH_COOKIE_PATH = '/api/session';
-const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
-
-export interface SessionAccessTokens {
-  accessToken: string;
-  accessExpiresAt: string;
-  refreshToken: string;
-  refreshExpiresAt: string;
-}
-
 const REFRESH_TOKEN_HEADER = 'x-refresh-token';
+const LOOPBACK_ADDRESSES = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+const LOOPBACK_ORIGIN_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+export type SessionAccessTokens = Pick<
+  SessionTokens,
+  'accessToken' | 'accessExpiresAt' | 'refreshToken' | 'refreshExpiresAt'
+>;
 
 function toAccessTokens(tokens: SessionTokens): SessionAccessTokens {
   const { accessToken, accessExpiresAt, refreshToken, refreshExpiresAt } = tokens;
@@ -91,13 +95,8 @@ export function isSecureRequest(
   forwardedProto: string | null | undefined,
 ): boolean {
   const forwarded = forwardedProto?.split(',')[0]?.trim().toLowerCase();
-  if (forwarded === 'https') {
-    return true;
-  }
-  return protocol === 'https:';
+  return forwarded === 'https' || protocol === 'https:';
 }
-
-const LOOPBACK_ORIGIN_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 export function hasForwardedHeader(headers: Headers): boolean {
   return headers.has('x-forwarded-for') || headers.has('forwarded');
@@ -134,21 +133,16 @@ function isLoopbackPeer(ctx: BrixContext): boolean {
   }
 }
 
-interface ClientSource {
+export interface ClientSource {
   ip?: string;
 }
 
-function clientSourceOf(ctx: BrixContext): ClientSource {
-  const forwarded = ctx.req.header('x-forwarded-for')?.split(',').at(-1)?.trim();
-  if (forwarded) {
-    return { ip: forwarded };
-  }
-  try {
-    const remote = getConnInfo(ctx).remote.address;
-    return { ip: typeof remote === 'string' ? remote : undefined };
-  } catch {
-    return {};
-  }
+export function clientSourceOf(
+  ctx: BrixContext,
+  trustedProxies: TrustedProxyMatcher | string = DEFAULT_TRUSTED_PROXIES,
+): ClientSource {
+  const ip = resolveClientIp(ctx, trustedProxies);
+  return ip === undefined ? {} : { ip };
 }
 
 function setRefreshCookie(ctx: BrixContext, value: string, expiresAt: string): void {
@@ -164,9 +158,13 @@ function setRefreshCookie(ctx: BrixContext, value: string, expiresAt: string): v
 function presentedRefreshToken(ctx: BrixContext): string | undefined {
   const header = ctx.req.header(REFRESH_TOKEN_HEADER);
   if (typeof header === 'string' && header !== '') {
-    return header;
+    return header.length <= AUTH_REFRESH_TOKEN_MAX_LENGTH ? header : undefined;
   }
-  return getCookie(ctx, REFRESH_COOKIE);
+  const cookie = getCookie(ctx, REFRESH_COOKIE);
+  if (typeof cookie === 'string' && cookie !== '') {
+    return cookie.length <= AUTH_REFRESH_TOKEN_MAX_LENGTH ? cookie : undefined;
+  }
+  return undefined;
 }
 
 function clearRefreshCookie(ctx: BrixContext): void {
@@ -183,6 +181,8 @@ function bearerOfContext(ctx: BrixContext): string {
 
 @Controller('session')
 export class SessionController {
+  private readonly trustedProxies: TrustedProxyMatcher;
+
   constructor(
     private readonly sessionLogin: LoginUseCase,
     private readonly sessionRefresh: RefreshSessionUseCase,
@@ -196,7 +196,10 @@ export class SessionController {
     private readonly sessionRevokeAll: RevokeAllSessionsUseCase,
     private readonly sessionCurrentUser: GetCurrentUserUseCase,
     private readonly sessionUpdateProfile: UpdateProfileUseCase,
-  ) {}
+    @Configuration() config: AppConfig,
+  ) {
+    this.trustedProxies = parseTrustedProxies(config.harnesys.trustedProxies);
+  }
 
   @Public()
   @Get('owner/status')
@@ -211,7 +214,7 @@ export class SessionController {
     @Body(SessionLoginBodySchema) body: SessionLoginBody,
     @Ctx() ctx: BrixContext,
   ): Promise<SessionAccessTokens> {
-    const source = clientSourceOf(ctx);
+    const source = clientSourceOf(ctx, this.trustedProxies);
     const tokens = await this.sessionLogin.execute({
       login: body.login,
       password: body.password,
@@ -274,13 +277,12 @@ export class SessionController {
     @Body(SessionChangePasswordBodySchema) body: SessionChangePasswordBody,
     @Ctx() ctx: BrixContext,
   ): Promise<void> {
-    const input: ChangePasswordInput = {
+    await this.sessionChangePassword.execute({
       principal,
       currentPassword: body.currentPassword,
       newPassword: body.newPassword,
       currentAccessToken: bearerOfContext(ctx),
-    };
-    await this.sessionChangePassword.execute(input);
+    });
   }
 
   @Get('me')

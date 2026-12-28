@@ -191,6 +191,35 @@ describe('AppConfigSchema CORS wiring', () => {
   });
 });
 
+describe('AppConfigSchema trusted proxies wiring', () => {
+  test('defaults harnesys.trustedProxies to empty string when harnesys section is absent', () => {
+    const parsed = AppConfigSchema.parse(minimalConfig());
+    expect(parsed.harnesys.trustedProxies).toBe('');
+  });
+
+  test('parses HARNESYS_TRUSTED_PROXIES from application.yml and is idempotent', () => {
+    const raw = parseConfigYaml(EMBEDDED_APP_CONFIG_YML, {
+      HARNESYS_TRUSTED_PROXIES: '10.0.0.0/8, 172.16.0.1, 2001:db8::/32',
+    });
+    const first = AppConfigSchema.parse(raw);
+    const second = AppConfigSchema.parse(first);
+
+    expect(first.harnesys.trustedProxies).toBe('10.0.0.0/8, 172.16.0.1, 2001:db8::/32');
+    expect(second.harnesys.trustedProxies).toBe(first.harnesys.trustedProxies);
+  });
+
+  test('rejects invalid HARNESYS_TRUSTED_PROXIES entries at config parse', () => {
+    for (const trustedProxies of ['not-an-ip', '10.0.0.0/33', '2001:db8::/129', '10.0.0.1/abc']) {
+      expect(() =>
+        AppConfigSchema.parse({
+          ...minimalConfig(),
+          harnesys: { trustedProxies },
+        }),
+      ).toThrow('Invalid HARNESYS_TRUSTED_PROXIES entry');
+    }
+  });
+});
+
 describe('application.yml logging configuration', () => {
   test('uses JSON lines (pretty=false) and omits file sink by default in production', () => {
     const raw = parseConfigYaml(EMBEDDED_APP_CONFIG_YML, { NODE_ENV: 'production' });

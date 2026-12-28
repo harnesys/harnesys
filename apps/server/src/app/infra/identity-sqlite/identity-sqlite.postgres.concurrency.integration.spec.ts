@@ -198,6 +198,7 @@ describePostgres('identity concurrency on Postgres', () => {
       audit,
       transactions,
       createMemoryActorDirectory().directory,
+      attempts,
     );
     const loginA = uniqueId('invite-race-a');
     const loginB = uniqueId('invite-race-b');

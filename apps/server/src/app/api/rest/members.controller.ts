@@ -1,9 +1,13 @@
 import {
   Body,
+  type BrixContext,
+  Configuration,
   Controller,
+  Ctx,
   Delete,
   Get,
   HttpCode,
+  HttpException,
   Param,
   Patch,
   Post,
@@ -11,6 +15,7 @@ import {
   Query,
   UseGuards,
 } from '@harnesys/brix';
+import type { AppConfig } from '../../../config.schema.ts';
 import {
   type AcceptedUserInvite,
   AcceptUserInviteUseCase,
@@ -58,6 +63,63 @@ import {
   type MemberUpdateBody,
   MemberUpdateBodySchema,
 } from './members.schema.ts';
+import { parseTrustedProxies, resolveClientIp, type TrustedProxyMatcher } from './trusted-proxy.ts';
+
+export const INVITE_RATE_WINDOW_MS = 60_000;
+export const INVITE_PREVIEW_RATE_LIMIT = 30;
+export const INVITE_ACCEPT_RATE_LIMIT = 20;
+const INVITE_RATE_MAX_BUCKETS = 10_000;
+
+interface RateBucket {
+  count: number;
+  resetAt: number;
+}
+
+class FixedWindowIpLimiter {
+  private readonly buckets = new Map<string, RateBucket>();
+
+  constructor(
+    private readonly limit: number,
+    private readonly windowMs: number,
+  ) {}
+
+  take(
+    key: string,
+    nowMs = Date.now(),
+  ): { allowed: true } | { allowed: false; retryAfterSec: number } {
+    const existing = this.buckets.get(key);
+    if (existing !== undefined && nowMs < existing.resetAt) {
+      if (existing.count >= this.limit) {
+        return {
+          allowed: false,
+          retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - nowMs) / 1000)),
+        };
+      }
+      existing.count += 1;
+      return { allowed: true };
+    }
+    if (this.buckets.size >= INVITE_RATE_MAX_BUCKETS) {
+      this.prune(nowMs);
+    }
+    this.buckets.set(key, { count: 1, resetAt: nowMs + this.windowMs });
+    return { allowed: true };
+  }
+
+  private prune(nowMs: number): void {
+    for (const [key, bucket] of this.buckets) {
+      if (nowMs >= bucket.resetAt) {
+        this.buckets.delete(key);
+      }
+    }
+    while (this.buckets.size >= INVITE_RATE_MAX_BUCKETS) {
+      const oldest = this.buckets.keys().next().value;
+      if (oldest === undefined) {
+        break;
+      }
+      this.buckets.delete(oldest);
+    }
+  }
+}
 
 type MemberPatchResult = Pick<MembershipRecord, 'userId' | 'orgId' | 'capabilities' | 'updatedAt'>;
 
@@ -163,23 +225,61 @@ export class MembersController {
 
 @Controller('invites')
 export class InvitesController {
+  private readonly trustedProxies: TrustedProxyMatcher;
+  private readonly previewLimiter = new FixedWindowIpLimiter(
+    INVITE_PREVIEW_RATE_LIMIT,
+    INVITE_RATE_WINDOW_MS,
+  );
+  private readonly acceptLimiter = new FixedWindowIpLimiter(
+    INVITE_ACCEPT_RATE_LIMIT,
+    INVITE_RATE_WINDOW_MS,
+  );
+
   constructor(
     private readonly invitesPreview: PreviewUserInviteUseCase,
     private readonly invitesAccept: AcceptUserInviteUseCase,
-  ) {}
+    @Configuration() config: AppConfig,
+  ) {
+    this.trustedProxies = parseTrustedProxies(config.harnesys.trustedProxies);
+  }
 
   @Public()
   @Post('preview')
   @HttpCode(200)
   async preview(
     @Body(InvitePreviewBodySchema) body: InvitePreviewBody,
+    @Ctx() ctx: BrixContext,
   ): Promise<UserInvitePreview> {
+    const ip = resolveClientIp(ctx, this.trustedProxies);
+    this.enforceRateLimit(this.previewLimiter, ip);
     return await this.invitesPreview.execute({ code: body.code });
   }
 
   @Public()
   @Post('accept')
-  async accept(@Body(InviteAcceptBodySchema) body: InviteAcceptBody): Promise<AcceptedUserInvite> {
-    return await this.invitesAccept.execute(body);
+  async accept(
+    @Body(InviteAcceptBodySchema) body: InviteAcceptBody,
+    @Ctx() ctx: BrixContext,
+  ): Promise<AcceptedUserInvite> {
+    const ip = resolveClientIp(ctx, this.trustedProxies);
+    this.enforceRateLimit(this.acceptLimiter, ip);
+    return await this.invitesAccept.execute({
+      code: body.code,
+      login: body.login,
+      password: body.password,
+      ip,
+    });
+  }
+
+  private enforceRateLimit(limiter: FixedWindowIpLimiter, ip: string | undefined): void {
+    const decision = limiter.take(ip ?? 'unknown');
+    if (!decision.allowed) {
+      throw new HttpException(
+        429,
+        'INVITE_RATE_LIMITED',
+        'Too many invite requests from this source; try again later',
+        { retryAfterSec: decision.retryAfterSec },
+      );
+    }
   }
 }

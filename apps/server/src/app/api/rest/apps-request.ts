@@ -1,4 +1,9 @@
-import { createParamDecorator } from '@harnesys/brix';
+import { type BrixContext, createParamDecorator } from '@harnesys/brix';
+import {
+  configuredTrustedProxiesFromEnv,
+  resolveClientIp,
+  type TrustedProxyMatcher,
+} from './trusted-proxy.ts';
 
 export const QueryParams = createParamDecorator((_data, context) => {
   const url = new URL(context.request.url);
@@ -19,7 +24,7 @@ export const RequestHeaders = createParamDecorator((_data, context) => {
 
 export const RequestMethod = createParamDecorator((_data, context) => context.request.method);
 
-export const ClientIp = createParamDecorator((_data, context) => clientIpOf(context.request));
+export const ClientIp = createParamDecorator((_data, context) => clientIpOf(context.context));
 
 export const RawBody = createParamDecorator(async (_data, context) => {
   const buffer = await context.request.arrayBuffer();
@@ -50,7 +55,7 @@ export const WebhookRequest = createParamDecorator(
     const body = await readWebhookBody(context.request);
     return {
       method: context.request.method,
-      ip: clientIpOf(context.request),
+      ip: clientIpOf(context.context),
       headers,
       query,
       body,
@@ -94,12 +99,11 @@ async function readWebhookBody(request: Request): Promise<Uint8Array> {
   return body;
 }
 
-function clientIpOf(request: Request): string {
-  const forwarded = request.headers.get('x-forwarded-for');
-  if (forwarded) {
-    return forwarded.split(',')[0]?.trim() ?? 'unknown';
-  }
-  return request.headers.get('x-real-ip') ?? 'unknown';
+export function clientIpOf(
+  ctx: BrixContext,
+  trustedProxies: TrustedProxyMatcher | string = configuredTrustedProxiesFromEnv(),
+): string {
+  return resolveClientIp(ctx, trustedProxies) ?? 'unknown';
 }
 
 export const CallbackParams = createParamDecorator(async (_data, context) => {

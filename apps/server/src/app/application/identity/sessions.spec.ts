@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   AccountLockedException,
   InvalidCredentialsException,
+  LoginRateLimitedException,
   SessionExpiredException,
   SessionReuseException,
 } from '../../domain/identity/identity.error.ts';
@@ -132,5 +133,49 @@ describe('identity session use-cases', () => {
     expect(
       (await app.sessions.findByRefreshHash(await hashToken(unlocked.refreshToken)))?.userId,
     ).toBe('u-2');
+  });
+
+  test('successful login clears per-login attempts but preserves per-IP failure counter', async () => {
+    const app = build();
+    await app.users.insert({
+      id: 'u-good',
+      login: 'good',
+      name: 'Good',
+      passwordHash: 'pw$good-pass',
+      createdAt: NOW,
+    });
+
+    const ip = '203.0.113.99';
+    // 28 victim failures + 2 failed attempts on 'good' = 30 total IP failures.
+    for (let index = 0; index < 28; index += 1) {
+      await expect(
+        app.login.execute({ login: `victim-${index}`, password: 'wrong', ip, now: NOW }),
+      ).rejects.toThrow(InvalidCredentialsException);
+      // Periodically succeed with a valid account from the same IP; this must not clear ipKey.
+      if (index === 10 || index === 25) {
+        await expect(
+          app.login.execute({ login: 'good', password: 'wrong', ip, now: NOW }),
+        ).rejects.toThrow(InvalidCredentialsException);
+        expect(app.attempts.countFor('good')).toBe(1);
+        const ok = await app.login.execute({ login: 'good', password: 'good-pass', ip, now: NOW });
+        expect(ok.accessToken).toBeTruthy();
+        expect(app.attempts.countFor('good')).toBe(0);
+        expect(app.attempts.countFor(`ip:${ip}`)).toBeGreaterThan(index);
+      }
+    }
+    expect(app.attempts.countFor(`ip:${ip}`)).toBe(30);
+
+    await expect(
+      app.login.execute({ login: 'good', password: 'good-pass', ip, now: NOW }),
+    ).rejects.toThrow(LoginRateLimitedException);
+
+    // After the lockout window decays naturally, login succeeds again.
+    const afterWindow = await app.login.execute({
+      login: 'good',
+      password: 'good-pass',
+      ip,
+      now: NOW_PLUS_17_MIN,
+    });
+    expect(afterWindow.accessToken).toBeTruthy();
   });
 });
