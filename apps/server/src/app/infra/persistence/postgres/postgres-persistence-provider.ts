@@ -1,6 +1,6 @@
-import { Configuration, Injectable } from '@harnesys/brix';
+import { Configuration, Inject, Injectable, Logger } from '@harnesys/brix';
 import type { Kysely } from 'kysely';
-import { Pool, types } from 'pg';
+import { Pool, type PoolConfig, types } from 'pg';
 import type { AppConfig } from '../../../../config.schema.ts';
 import type { IdentitySession, MachineSession, OrgSession } from '../persistence-provider.ts';
 import {
@@ -17,15 +17,21 @@ import { migrateIdentitySchema } from './postgres-identity-migrations.ts';
 import { migrateMachineSchema } from './postgres-machine-migrations.ts';
 import { migrateOrgSchema } from './postgres-migrations.ts';
 
-const POSTGRES_POOL_MAX = 10;
+export const POSTGRES_ORG_POOL_MAX = 10;
+export const POSTGRES_IDENTITY_POOL_MAX = 5;
+export const POSTGRES_MACHINE_POOL_MAX = 5;
+export const POSTGRES_CONNECTION_TIMEOUT_MS = 10_000;
+export const POSTGRES_IDLE_TIMEOUT_MS = 30_000;
 
 types.setTypeParser(types.builtins.INT8, (value) => Number(value));
 
-interface PostgresDatabase {
+export interface PostgresDatabase {
   readonly org: Kysely<OrgDB>;
   readonly identity: Kysely<IdentityDB>;
   readonly machine: Kysely<MachineDB>;
 }
+
+type PostgresPoolRole = 'org' | 'identity' | 'machine';
 
 @Injectable()
 export class PostgresPersistenceProvider
@@ -34,12 +40,14 @@ export class PostgresPersistenceProvider
 {
   readonly dialect = 'postgres';
   private readonly databaseUrl: string;
-  private pool: Pool | null = null;
+  private readonly logger: Logger | undefined;
+  private pools: Pool[] = [];
   private initialization: Promise<PostgresDatabase> | null = null;
 
-  constructor(@Configuration() config: AppConfig) {
+  constructor(@Configuration() config: AppConfig, @Inject(Logger) logger?: Logger) {
     super();
     this.databaseUrl = config.storage?.databaseUrl.trim() ?? '';
+    this.logger = logger?.child('postgres-persistence');
   }
 
   override async openOrg(orgId: string): Promise<OrgSession> {
@@ -69,10 +77,20 @@ export class PostgresPersistenceProvider
   }
 
   async onModuleDestroy(): Promise<void> {
-    const pool = this.pool;
-    this.pool = null;
+    const pools = this.pools;
+    this.pools = [];
     this.initialization = null;
-    await pool?.end();
+    await Promise.allSettled(pools.map((pool) => pool.end()));
+  }
+
+  protected createRawPool(config: PoolConfig): Pool {
+    return new Pool(config);
+  }
+
+  protected async runMigrations(database: PostgresDatabase): Promise<void> {
+    await migrateOrgSchema(database.org);
+    await migrateIdentitySchema(database.identity);
+    await migrateMachineSchema(database.machine);
   }
 
   private async ensureDatabase(): Promise<PostgresDatabase> {
@@ -93,20 +111,52 @@ export class PostgresPersistenceProvider
     }
   }
 
+  private createPool(role: PostgresPoolRole, max: number): Pool {
+    const pool = this.createRawPool({
+      connectionString: this.databaseUrl,
+      max,
+      connectionTimeoutMillis: POSTGRES_CONNECTION_TIMEOUT_MS,
+      idleTimeoutMillis: POSTGRES_IDLE_TIMEOUT_MS,
+    });
+    pool.on('error', (error: Error) => {
+      this.handlePoolError(role, error);
+    });
+    return pool;
+  }
+
+  private handlePoolError(role: PostgresPoolRole, error: Error): void {
+    const code = (error as { code?: unknown }).code;
+    if (this.logger !== undefined) {
+      this.logger.error(
+        {
+          pool: role,
+          error: error.message,
+          ...(typeof code === 'string' ? { code } : {}),
+        },
+        'postgres idle client error',
+      );
+      return;
+    }
+    process.stderr.write(`[postgres-persistence] idle client error (${role}): ${error.message}\n`);
+  }
+
   private async createDatabase(): Promise<PostgresDatabase> {
-    const pool = new Pool({ connectionString: this.databaseUrl, max: POSTGRES_POOL_MAX });
-    this.pool = pool;
-    const org = createPostgresKysely<OrgDB>(pool);
-    const identity = createPostgresKysely<IdentityDB>(pool);
-    const machine = createPostgresKysely<MachineDB>(pool);
+    const orgPool = this.createPool('org', POSTGRES_ORG_POOL_MAX);
+    const identityPool = this.createPool('identity', POSTGRES_IDENTITY_POOL_MAX);
+    const machinePool = this.createPool('machine', POSTGRES_MACHINE_POOL_MAX);
+    const pools = [orgPool, identityPool, machinePool];
+    this.pools = pools;
+    const database: PostgresDatabase = {
+      org: createPostgresKysely<OrgDB>(orgPool),
+      identity: createPostgresKysely<IdentityDB>(identityPool),
+      machine: createPostgresKysely<MachineDB>(machinePool),
+    };
     try {
-      await migrateOrgSchema(org);
-      await migrateIdentitySchema(identity);
-      await migrateMachineSchema(machine);
-      return { org, identity, machine };
+      await this.runMigrations(database);
+      return database;
     } catch (error) {
-      this.pool = null;
-      await pool.end();
+      this.pools = [];
+      await Promise.allSettled(pools.map((pool) => pool.end()));
       throw error;
     }
   }

@@ -35,6 +35,7 @@ import { ORG_MODEL_CONCURRENCY_OWNER_MIGRATION } from './postgres-model-concurre
 import { ORG_NOTIFICATION_DELIVERY_MIGRATION } from './postgres-notification-delivery-migration.ts';
 import { ORG_NOTIFICATION_DELIVERY_V2_MIGRATION } from './postgres-notification-delivery-v2-migration.ts';
 import { ORG_NOTIFICATIONS_MIGRATIONS } from './postgres-notifications-migrations.ts';
+import { ORG_PARTIAL_UNIQUE_INDEXES_MIGRATION } from './postgres-partial-unique-indexes-migration.ts';
 import { ORG_PROMPTS_MIGRATION } from './postgres-prompts-migration.ts';
 import { ORG_PROVIDER_RATE_LIMITS_MIGRATION } from './postgres-provider-rate-limits-migration.ts';
 import { ORG_RULE_TARGETS_MIGRATIONS } from './postgres-rule-targets-migrations.ts';
@@ -105,6 +106,7 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_FEEDS_USER_PREFS_MIGRATION,
   ORG_THREAD_MESSAGE_RATINGS_MIGRATION,
   ORG_FEEDS_ARCHIVE_MIGRATION,
+  ORG_PARTIAL_UNIQUE_INDEXES_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

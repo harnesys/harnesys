@@ -2,6 +2,7 @@ import { Database } from 'bun:sqlite';
 import { createHash } from 'node:crypto';
 import { createReadStream, statSync } from 'node:fs';
 import { OrgBackupInvalidException } from '../../domain/org/org.error.ts';
+import { runOrgMigrations } from '../org-sqlite/org-migrations.ts';
 import { ensureOrgSchema } from '../org-sqlite/org-sql-ensure.ts';
 import type { OrgArtifactFileReport } from './org-artifact.types.ts';
 import { quoteSqlIdentifier } from './org-sql-identifier.ts';
@@ -107,8 +108,13 @@ export function assertArtifactIntegrity(artifact: Database): void {
   }
 }
 
+const IGNORED_ARTIFACT_ONLY_TABLES = new Set<string>(['org_schema_migrations']);
+
 export function assertNoDroppedTables(artifact: Database, plan: OrgTransferPlan): void {
   for (const table of plan.artifactOnlyTables) {
+    if (IGNORED_ARTIFACT_ONLY_TABLES.has(table)) {
+      continue;
+    }
     const row = artifact
       .query(`SELECT COUNT(*) AS count FROM ${quoteSqlIdentifier(table)}`)
       .get() as { count: number } | null;
@@ -124,7 +130,12 @@ export function assertNoDroppedTables(artifact: Database, plan: OrgTransferPlan)
 export function inMemoryArtifactCatalog(): ReadonlyMap<string, SqliteTableMeta> {
   const artifact = new Database(':memory:');
   try {
-    ensureOrgSchema((statement) => artifact.exec(statement));
+    ensureOrgSchema(
+      (statement) => artifact.exec(statement),
+      (statement) => artifact.query(statement).all() as { name: string }[],
+      '',
+    );
+    runOrgMigrations(artifact, '', []);
     return loadSqliteArtifactCatalog(artifact);
   } finally {
     artifact.close();
