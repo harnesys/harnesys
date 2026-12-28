@@ -41,9 +41,9 @@ server:
     version:
 
 logging:
-  level: info # fatal | error | warn | info | debug | trace | silent
-  pretty: true # false in production by default, where output is JSON lines
+  level: "${LOG_LEVEL:-info}" # fatal | error | warn | info | debug | trace | silent
+  pretty: "${LOG_PRETTY:-}" # false in production by default, where output is JSON lines
   file:
-    path: logs/app.log
+    path: "${LOG_FILE_PATH:-}"
     maxSizeBytes: 10485760
     maxFiles: 5

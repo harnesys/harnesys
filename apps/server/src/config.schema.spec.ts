@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { parseConfigYaml } from '@harnesys/brix';
+import { parseConfigYaml, readLoggingConfig } from '@harnesys/brix';
 import { StorageConfigurationException } from './config/storage-config.ts';
 import { AppConfigSchema, resolveAppCorsBinding } from './config.schema.ts';
 import { EMBEDDED_APP_CONFIG_YML } from './const.ts';
@@ -188,5 +188,49 @@ describe('AppConfigSchema CORS wiring', () => {
     ]);
     expect(first.server.cors?.allowLocalDevOrigins).toBe(false);
     expect(second.server.cors).toEqual(first.server.cors);
+  });
+});
+
+describe('application.yml logging configuration', () => {
+  test('uses JSON lines (pretty=false) and omits file sink by default in production', () => {
+    const raw = parseConfigYaml(EMBEDDED_APP_CONFIG_YML, { NODE_ENV: 'production' });
+    const logging = readLoggingConfig(raw, 'production');
+
+    expect(logging).toEqual({
+      level: 'info',
+      pretty: false,
+      file: undefined,
+    });
+  });
+
+  test('uses pretty logging by default in local environment', () => {
+    const raw = parseConfigYaml(EMBEDDED_APP_CONFIG_YML, { NODE_ENV: 'local' });
+    const logging = readLoggingConfig(raw, 'local');
+
+    expect(logging).toEqual({
+      level: 'info',
+      pretty: true,
+      file: undefined,
+    });
+  });
+
+  test('respects LOG_LEVEL, LOG_PRETTY and LOG_FILE_PATH overrides', () => {
+    const raw = parseConfigYaml(EMBEDDED_APP_CONFIG_YML, {
+      NODE_ENV: 'production',
+      LOG_LEVEL: 'debug',
+      LOG_PRETTY: 'true',
+      LOG_FILE_PATH: '/data/logs/app.log',
+    });
+    const logging = readLoggingConfig(raw, 'production');
+
+    expect(logging).toEqual({
+      level: 'debug',
+      pretty: true,
+      file: {
+        path: '/data/logs/app.log',
+        maxSizeBytes: 10_485_760,
+        maxFiles: 5,
+      },
+    });
   });
 });

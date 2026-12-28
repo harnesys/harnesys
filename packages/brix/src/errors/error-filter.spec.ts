@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { ZodError, z } from 'zod';
 import { Injectable, isInjectable } from '../di/injectable';
+import {
+  createRequestContext,
+  runWithRequestContext,
+  setRequestContextActor,
+  TRACE_ID_KEY,
+} from '../http/context';
 import { Logger } from '../logging/logger';
 import {
   BusinessRuleException,
@@ -206,6 +212,84 @@ describe('DefaultErrorFilter', () => {
     expect(logger.entries.length).toBe(1);
     expect(logger.entries[0]?.level).toBe('error');
     expect(logger.entries[0]?.msg).toBe('Unhandled error');
+    expect(logger.entries[0]?.obj).toMatchObject({
+      path: '/x',
+      statusCode: 500,
+      errorCode: 'INTERNAL_ERROR',
+    });
+  });
+
+  test('logs 5xx DomainException and HttpException with request correlation fields', () => {
+    const logger = new RecordingLogger();
+    const filter = new DefaultErrorFilter(logger);
+    const vars: Record<string, unknown> = { [TRACE_ID_KEY]: 'trace-500' };
+    const ctx = createRequestContext(
+      new Request('http://localhost/api/orgs/o-1/runs', { method: 'POST' }),
+      {
+        get: (key) => vars[key],
+        set: (key, value) => {
+          vars[key] = value;
+        },
+      },
+    );
+
+    class ModelProviderError extends DomainException {
+      constructor() {
+        super('MODEL_PROVIDER_ERROR', 'Upstream timed out');
+      }
+    }
+    const domainErr = new ModelProviderError();
+    const httpErr = new HttpException(503, 'SERVICE_UNAVAILABLE', 'Storage down');
+
+    runWithRequestContext(ctx, () => {
+      setRequestContextActor({ userId: 'u-1', orgId: 'o-1' });
+      const domainBody = filter.map(domainErr, {
+        path: '/api/orgs/o-1/runs',
+        traceId: 'trace-500',
+      });
+      const httpBody = filter.map(httpErr, { path: '/api/orgs/o-1/runs', traceId: 'trace-500' });
+      expect(domainBody.statusCode).toBe(502);
+      expect(httpBody.statusCode).toBe(503);
+    });
+
+    expect(logger.entries).toHaveLength(2);
+    expect(logger.entries[0]).toMatchObject({
+      level: 'error',
+      msg: 'Server error',
+      obj: {
+        err: domainErr,
+        method: 'POST',
+        path: '/api/orgs/o-1/runs',
+        statusCode: 502,
+        errorCode: 'MODEL_PROVIDER_ERROR',
+        traceId: 'trace-500',
+        userId: 'u-1',
+        orgId: 'o-1',
+      },
+    });
+    expect(logger.entries[1]).toMatchObject({
+      level: 'error',
+      msg: 'Server error',
+      obj: {
+        err: httpErr,
+        method: 'POST',
+        path: '/api/orgs/o-1/runs',
+        statusCode: 503,
+        errorCode: 'SERVICE_UNAVAILABLE',
+        traceId: 'trace-500',
+        userId: 'u-1',
+        orgId: 'o-1',
+      },
+    });
+  });
+
+  test('does not error-log 4xx DomainException or 4xx HttpException', () => {
+    const logger = new RecordingLogger();
+    const filter = new DefaultErrorFilter(logger);
+
+    expect(filter.map(new ForbiddenException('nope'), { path: '/x' }).statusCode).toBe(403);
+    expect(filter.map(new BadRequestException('bad'), { path: '/x' }).statusCode).toBe(400);
+    expect(logger.entries).toEqual([]);
   });
 
   test('DefaultErrorFilter is @Injectable so it can back the APP_FILTER token', () => {

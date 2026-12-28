@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   type GuardContext,
   Injectable,
+  setRequestContextActor,
   UnauthorizedException,
 } from '@harnesys/brix';
 import { PAIR_TOKEN_HEADER } from '../../application/fleet/pair-bootstrap-token.service.ts';
@@ -154,6 +155,10 @@ export class SessionGuard extends CanActivate {
     }
     const principal = await this.resolvePrincipal(session, scope.orgId ?? '');
     ctx.set(PRINCIPAL_CONTEXT_KEY, principal);
+    setRequestContextActor({
+      userId: session.userId,
+      orgId: principal.orgId || undefined,
+    });
     return true;
   }
 

@@ -35,9 +35,32 @@ describe('readLoggingConfig', () => {
 
   test('pretty is on outside production and off in production', () => {
     expect(readLoggingConfig({}, undefined).pretty).toBe(true);
+    expect(readLoggingConfig({}, 'local').pretty).toBe(true);
     expect(readLoggingConfig({}, 'production').pretty).toBe(false);
+    expect(readLoggingConfig({ environment: 'production' }, undefined).pretty).toBe(false);
     expect(readLoggingConfig({ logging: { pretty: true } }, 'production').pretty).toBe(true);
     expect(readLoggingConfig({ logging: { pretty: false } }, undefined).pretty).toBe(false);
+  });
+
+  test('supports string env overrides for pretty, level and optional file path', () => {
+    expect(readLoggingConfig({ logging: { pretty: '' } }, 'production').pretty).toBe(false);
+    expect(readLoggingConfig({ logging: { pretty: '' } }, 'local').pretty).toBe(true);
+    expect(readLoggingConfig({ logging: { pretty: 'true' } }, 'production').pretty).toBe(true);
+    expect(readLoggingConfig({ logging: { pretty: 'false' } }, 'local').pretty).toBe(false);
+    expect(readLoggingConfig({ logging: { level: '' } }, 'production').level).toBe('info');
+    expect(readLoggingConfig({ logging: { level: 'debug' } }, 'production').level).toBe('debug');
+    expect(
+      readLoggingConfig(
+        { logging: { file: { path: '', maxSizeBytes: 10_485_760, maxFiles: 5 } } },
+        'production',
+      ).file,
+    ).toBeUndefined();
+    expect(
+      readLoggingConfig(
+        { logging: { file: { path: '/data/logs/app.log', maxSizeBytes: 1024, maxFiles: 2 } } },
+        'production',
+      ).file,
+    ).toEqual({ path: '/data/logs/app.log', maxSizeBytes: 1024, maxFiles: 2 });
   });
 
   test('applies file rotation defaults', () => {
@@ -51,6 +74,7 @@ describe('readLoggingConfig', () => {
 
   test('rejects invalid sections', () => {
     expect(() => readLoggingConfig({ logging: { level: 'loud' } }, undefined)).toThrow();
+    expect(() => readLoggingConfig({ logging: { pretty: 'maybe' } }, undefined)).toThrow();
     expect(() => readLoggingConfig({ logging: { file: {} } }, undefined)).toThrow();
     expect(() =>
       readLoggingConfig({ logging: { file: { path: 'a.log', maxFiles: 0 } } }, undefined),
