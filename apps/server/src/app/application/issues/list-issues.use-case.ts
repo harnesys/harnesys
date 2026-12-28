@@ -54,59 +54,35 @@ export class ListIssuesUseCase {
   ) {}
 
   async execute(request: ListIssuesRequest): Promise<ListIssuesResponse> {
-    const [attachmentCounts, commentCounts, issues, boards, dependencyRows] = await Promise.all([
-      this.attachments.countsByIssue(request.orgId),
-      this.comments.countsByIssue(request.orgId),
-      this.issues.listByOrg(request.orgId),
-      this.boards.listByOrg(request.orgId),
-      this.dependencies.listAll(request.orgId),
-    ]);
+    const boards = await this.boards.listByOrg(request.orgId);
     const boardId = request.boardId ?? undefined;
-    const board = boardId === undefined ? undefined : boards.find((item) => item.id === boardId);
-    if (boardId !== undefined && board === undefined) {
-      throw new IssueBoardNotFoundException(boardId);
+    await this.validateRequest(request, boards, boardId);
+    const filtered = await this.loadFilteredIssues(request, boardId);
+    if (filtered.length === 0) {
+      return { items: [] };
     }
-    if (request.statusKey !== undefined) {
-      const scope = board === undefined ? boards : [board];
-      const availableKeys = [
-        ...new Set(scope.flatMap((item) => item.statuses.map((status) => status.key))),
-      ];
-      if (!availableKeys.some((key) => key === request.statusKey)) {
-        throw new UnknownBoardStatusException(request.statusKey, availableKeys);
-      }
-    }
-    if (request.assigneeActorId !== undefined) {
-      const actor = await this.actors.findById(request.orgId, request.assigneeActorId);
-      if (actor === null) {
-        throw new ActorNotFound(request.assigneeActorId);
-      }
-    }
+    const filteredIds = filtered.map((issue) => issue.id);
+    const filteredIdSet = new Set(filteredIds);
+    const [attachmentCounts, commentCounts, dependencyRows] = await this.loadIssueAux(
+      request.orgId,
+      filteredIds,
+      filteredIdSet,
+    );
+    const blockerIssues = await this.loadMissingBlockers(
+      request.orgId,
+      dependencyRows,
+      filteredIdSet,
+    );
     const counts = new Map(attachmentCounts.map((row) => [row.issueId, row.count]));
     const commentsByIssue = new Map(commentCounts.map((row) => [row.issueId, row.count]));
-    const filtered = issues
-      .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
-      .filter((issue) => (request.boardId ? issue.boardId === request.boardId : true))
-      .filter((issue) => (request.statusKey ? issue.statusKey === request.statusKey : true))
-      .filter((issue) =>
-        request.assigneeActorId ? issue.assigneeActorId === request.assigneeActorId : true,
-      )
-      .filter((issue) => {
-        if (request.assigneeKind === undefined) {
-          return true;
-        }
-        if (request.assigneeKind === 'none') {
-          return issue.assignee === null;
-        }
-        return issue.assignee?.kind === request.assigneeKind;
-      });
-    const boardMap = new Map(boards.map((board) => [board.id, board]));
+    const boardMap = new Map(boards.map((item) => [item.id, item]));
     const dependenciesByIssue = dependenciesByIssueMap(dependencyRows);
     const [publics, reasonFacts] = await Promise.all([
       this.publics.many(request.orgId, filtered, boardMap),
       this.reasonsById({
         request,
         filtered,
-        issues,
+        issues: [...filtered, ...blockerIssues],
         boards,
         boardMap,
         dependenciesByIssue,
@@ -129,6 +105,98 @@ export class ListIssuesUseCase {
         };
       }),
     };
+  }
+
+  private async validateRequest(
+    request: ListIssuesRequest,
+    boards: readonly IssueBoardRecord[],
+    boardId: string | undefined,
+  ): Promise<void> {
+    const board = boardId === undefined ? undefined : boards.find((item) => item.id === boardId);
+    if (boardId !== undefined && board === undefined) {
+      throw new IssueBoardNotFoundException(boardId);
+    }
+    if (request.statusKey !== undefined) {
+      const scope = board === undefined ? boards : [board];
+      const availableKeys = [
+        ...new Set(scope.flatMap((item) => item.statuses.map((status) => status.key))),
+      ];
+      if (!availableKeys.some((key) => key === request.statusKey)) {
+        throw new UnknownBoardStatusException(request.statusKey, availableKeys);
+      }
+    }
+    if (request.assigneeActorId !== undefined) {
+      const actor = await this.actors.findById(request.orgId, request.assigneeActorId);
+      if (actor === null) {
+        throw new ActorNotFound(request.assigneeActorId);
+      }
+    }
+  }
+
+  private async loadFilteredIssues(
+    request: ListIssuesRequest,
+    boardId: string | undefined,
+  ): Promise<IssueRecord[]> {
+    const filter = {
+      ...(boardId === undefined ? {} : { boardId }),
+      ...(request.statusKey === undefined ? {} : { statusKey: request.statusKey }),
+      ...(request.includeArchived === undefined
+        ? {}
+        : { includeArchived: request.includeArchived }),
+      ...(request.assigneeActorId === undefined
+        ? {}
+        : { assigneeActorId: request.assigneeActorId }),
+      ...(request.assigneeKind === undefined ? {} : { assigneeKind: request.assigneeKind }),
+    };
+    if (typeof this.issues.listFiltered === 'function') {
+      return await this.issues.listFiltered(request.orgId, filter);
+    }
+    return filterIssuesInMemory(await this.issues.listByOrg(request.orgId), request, boardId);
+  }
+
+  private async loadIssueAux(
+    orgId: string,
+    filteredIds: readonly string[],
+    filteredIdSet: ReadonlySet<string>,
+  ) {
+    return await Promise.all([
+      typeof this.attachments.countsByIssues === 'function'
+        ? this.attachments.countsByIssues(orgId, filteredIds)
+        : (await this.attachments.countsByIssue(orgId)).filter((row) =>
+            filteredIdSet.has(row.issueId),
+          ),
+      typeof this.comments.countsByIssues === 'function'
+        ? this.comments.countsByIssues(orgId, filteredIds)
+        : (await this.comments.countsByIssue(orgId)).filter((row) =>
+            filteredIdSet.has(row.issueId),
+          ),
+      typeof this.dependencies.listByIssues === 'function'
+        ? this.dependencies.listByIssues(orgId, filteredIds)
+        : (await this.dependencies.listAll(orgId)).filter((row) => filteredIdSet.has(row.issueId)),
+    ]);
+  }
+
+  private async loadMissingBlockers(
+    orgId: string,
+    dependencyRows: readonly IssueDependencyRecord[],
+    filteredIdSet: ReadonlySet<string>,
+  ): Promise<IssueRecord[]> {
+    const missingBlockerIds = [
+      ...new Set(
+        dependencyRows
+          .map((row) => row.dependsOnIssueId)
+          .filter((depId) => !filteredIdSet.has(depId)),
+      ),
+    ];
+    if (missingBlockerIds.length === 0) {
+      return [];
+    }
+    if (typeof this.issues.listByIds === 'function') {
+      return await this.issues.listByIds(orgId, missingBlockerIds);
+    }
+    return (await this.issues.listByOrg(orgId)).filter((issue) =>
+      missingBlockerIds.includes(issue.id),
+    );
   }
 
   private async reasonsById(context: IssueReasonContext): Promise<{
@@ -191,6 +259,29 @@ export class ListIssuesUseCase {
       lastRuns,
     };
   }
+}
+
+function filterIssuesInMemory(
+  issues: readonly IssueRecord[],
+  request: ListIssuesRequest,
+  boardId: string | undefined,
+): IssueRecord[] {
+  return issues
+    .filter((issue) => (request.includeArchived ? true : issue.archivedAt === null))
+    .filter((issue) => (boardId !== undefined ? issue.boardId === boardId : true))
+    .filter((issue) => (request.statusKey ? issue.statusKey === request.statusKey : true))
+    .filter((issue) =>
+      request.assigneeActorId ? issue.assigneeActorId === request.assigneeActorId : true,
+    )
+    .filter((issue) => {
+      if (request.assigneeKind === undefined) {
+        return true;
+      }
+      if (request.assigneeKind === 'none') {
+        return issue.assignee === null;
+      }
+      return issue.assignee?.kind === request.assigneeKind;
+    });
 }
 
 function dependenciesByIssueMap(

@@ -72,11 +72,17 @@ export async function runAttributionNamesOf(
     }
   }
   const userNames = new Map<string, string | undefined>();
-  await Promise.all(
-    [...userIds].map(async (userId) => {
-      userNames.set(userId, (await users.findById(userId))?.name);
-    }),
-  );
+  if (userIds.size > 0) {
+    const found =
+      typeof users.findByIds === 'function'
+        ? await users.findByIds([...userIds])
+        : (await Promise.all([...userIds].map((userId) => users.findById(userId)))).filter(
+            (user): user is NonNullable<typeof user> => user !== null,
+          );
+    for (const user of found) {
+      userNames.set(user.id, user.name);
+    }
+  }
   const nodeNames =
     nodeIds.size === 0
       ? new Map<string, string>()

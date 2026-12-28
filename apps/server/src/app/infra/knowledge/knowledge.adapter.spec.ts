@@ -86,4 +86,67 @@ describe('KnowledgeAdapter teardown', () => {
     });
     await expect(adapter.cancel(ORG_ID, 'source-1')).resolves.toBeDefined();
   });
+
+  test('onModuleInit resets stuck running index states from prior crash before restoring watchers', async () => {
+    home = mkdtempSync(join(tmpdir(), 'harnesys-knowledge-boot-'));
+    layout = new HostFsLayoutAdapter(configAt(home));
+    const provider = new SqlitePersistenceProvider(layout);
+    bindOrgTransactions(new OrgTransactionStore(provider, new RecordingLogger()));
+    const orgs = {
+      list: () => [{ orgId: ORG_ID, name: 'Org', description: '', role: 'relay' as const }],
+    };
+    const adapter = new KnowledgeAdapter(
+      layout,
+      { get: () => ({ id: 'host-1', name: 'local' }) } as never,
+      orgs as never,
+      null as never,
+      null as never,
+      null as never,
+      new KnowledgeIndexEventsAdapter(),
+      filesWatcher,
+      provider,
+      null as never,
+      new RecordingLogger(),
+    );
+
+    const session = await provider.openOrg(ORG_ID);
+    await session.kysely
+      .insertInto('knowledge_index_state')
+      .values([
+        {
+          org_id: ORG_ID,
+          source_id: 'src-stuck',
+          status: 'running',
+          phase: 'embedding',
+          processed: 4,
+          total: 10,
+          last_error: null,
+          started_at: '2026-01-01T00:00:00.000Z',
+          finished_at: null,
+        },
+        {
+          org_id: ORG_ID,
+          source_id: 'src-error',
+          status: 'error',
+          phase: null,
+          processed: 0,
+          total: 0,
+          last_error: 'boom',
+          started_at: '2026-01-01T00:00:00.000Z',
+          finished_at: '2026-01-01T00:01:00.000Z',
+        },
+      ])
+      .execute();
+
+    await adapter.onModuleInit();
+
+    const stuck = await adapter.getIndexState(ORG_ID, 'src-stuck');
+    expect(stuck.status).toBe('idle');
+    expect(stuck.phase).toBeNull();
+    expect(stuck.finishedAt).not.toBeNull();
+
+    const errored = await adapter.getIndexState(ORG_ID, 'src-error');
+    expect(errored.status).toBe('error');
+    expect(errored.lastError).toBe('boom');
+  });
 });

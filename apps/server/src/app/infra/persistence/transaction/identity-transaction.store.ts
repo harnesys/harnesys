@@ -1,7 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Injectable } from '@harnesys/brix';
-import type { Kysely, Transaction } from 'kysely';
-import { IdentityTransactionPort } from '../../../domain/identity/identity-transaction.port.ts';
+import { type Kysely, sql, type Transaction } from 'kysely';
+import {
+  type IdentityAdvisoryLock,
+  type IdentityTransactionOptions,
+  IdentityTransactionPort,
+} from '../../../domain/identity/identity-transaction.port.ts';
 import { IdentityPersistenceProvider } from '../persistence-provider.ts';
 import type { IdentityDB } from '../schema/identity-db.ts';
 
@@ -9,6 +13,7 @@ export type IdentityExecutor = Kysely<IdentityDB> | Transaction<IdentityDB>;
 
 interface ActiveIdentityTransaction {
   readonly trx: Transaction<IdentityDB>;
+  readonly dialect: 'sqlite' | 'postgres';
 }
 
 interface MutexGate {
@@ -75,25 +80,43 @@ export async function withIdentityExecutor<T>(
   }
 }
 
+async function acquirePostgresAdvisoryXactLock(
+  trx: Transaction<IdentityDB>,
+  lock: IdentityAdvisoryLock,
+): Promise<void> {
+  await sql`SELECT pg_advisory_xact_lock(hashtext(${lock.namespace}), hashtext(${lock.key}))`.execute(
+    trx,
+  );
+}
+
 export async function runIdentityTransaction<T>(
   provider: IdentityPersistenceProvider,
   work: (trx: Transaction<IdentityDB>) => Promise<T>,
+  options?: IdentityTransactionOptions,
 ): Promise<T> {
   const active = activeTransactions.getStore();
   if (active !== undefined) {
+    if (options?.advisoryLock !== undefined && active.dialect === 'postgres') {
+      await acquirePostgresAdvisoryXactLock(active.trx, options.advisoryLock);
+    }
     return work(active.trx);
   }
   const session = await provider.openIdentity();
   if (session.dialect === 'postgres') {
-    return session.kysely
-      .transaction()
-      .execute((trx) => activeTransactions.run({ trx }, () => work(trx)));
+    return session.kysely.transaction().execute((trx) =>
+      activeTransactions.run({ trx, dialect: 'postgres' }, async () => {
+        if (options?.advisoryLock !== undefined) {
+          await acquirePostgresAdvisoryXactLock(trx, options.advisoryLock);
+        }
+        return work(trx);
+      }),
+    );
   }
   const release = await acquireIdentityMutex(session.kysely);
   try {
     return await session.kysely
       .transaction()
-      .execute((trx) => activeTransactions.run({ trx }, () => work(trx)));
+      .execute((trx) => activeTransactions.run({ trx, dialect: 'sqlite' }, () => work(trx)));
   } finally {
     release();
   }
@@ -105,7 +128,7 @@ export class IdentityTransactionStore extends IdentityTransactionPort {
     super();
   }
 
-  override run<T>(work: () => Promise<T>): Promise<T> {
-    return runIdentityTransaction(this.provider, () => work());
+  override run<T>(work: () => Promise<T>, options?: IdentityTransactionOptions): Promise<T> {
+    return runIdentityTransaction(this.provider, () => work(), options);
   }
 }

@@ -8,6 +8,7 @@ import {
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
 import { IdentityAudit } from '../../domain/identity/identity-audit.port.ts';
+import { IdentityTransactionPort } from '../../domain/identity/identity-transaction.port.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
 import { type Principal } from '../../domain/identity/principal.ts';
 import { SessionStore } from '../../domain/identity/session-store.port.ts';
@@ -19,7 +20,7 @@ import { DepartmentMembershipService } from '../departments/department-membershi
 import { AssignmentService } from '../issues/assignment.service.ts';
 import { ThreadDepartureService } from '../threads/thread-departure.service.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
-import { assertOwnerRemains } from './last-owner.guard.ts';
+import { assertOwnerRemains, ORG_OWNER_ADVISORY_LOCK_NAMESPACE } from './last-owner.guard.ts';
 import {
   type DepartureImpact,
   MemberDepartureImpactUseCase,
@@ -52,6 +53,7 @@ export class RemoveMembershipUseCase {
     private readonly notificationPreferences: NotificationPreferenceStorePort,
     private readonly notificationQueue: NotificationDeliveryQueuePort,
     private readonly logger: Logger,
+    private readonly transactions?: IdentityTransactionPort,
   ) {}
 
   async execute(input: RemoveMembershipInput): Promise<void> {
@@ -73,26 +75,48 @@ export class RemoveMembershipUseCase {
       targetIsOwner: membership.capabilities.includes('org.delete'),
       nextHasOrgDelete: false,
     });
+    // Org-DB departure impact check runs strictly before entering the identity
+    // transaction so org queries never nest inside an identity transaction.
     await this.assertAcknowledged(input);
     const now = input.now ?? new Date().toISOString();
-    await this.memberships.remove(input.userId, input.orgId);
-    // Sessions are machine-wide (one login covers every org), so revoking them here
-    // would eject the person from unrelated orgs. Org access dies with the
-    // membership row: SessionGuard re-checks it on every request. Revocation is
-    // required only when no other membership keeps the account usable.
-    const remaining = await this.memberships.listByUser(input.userId);
-    if (remaining.length === 0) {
-      await this.sessions.revokeUserFamilies(input.userId, now, 'member_removed');
+    const runRemoval = async (): Promise<void> => {
+      const current = await this.memberships.findByUserAndOrg(input.userId, input.orgId);
+      if (!current) {
+        throw new EntityNotFoundException(`Membership not found: ${input.userId}`);
+      }
+      assertCanManageTargetCapabilities(input.principal, current.capabilities);
+      await assertOwnerRemains(this.memberships, {
+        orgId: input.orgId,
+        userId: input.userId,
+        targetIsOwner: current.capabilities.includes('org.delete'),
+        nextHasOrgDelete: false,
+      });
+      await this.memberships.remove(input.userId, input.orgId);
+      // Sessions are machine-wide (one login covers every org), so revoking them here
+      // would eject the person from unrelated orgs. Org access dies with the
+      // membership row: SessionGuard re-checks it on every request. Revocation is
+      // required only when no other membership keeps the account usable.
+      const remaining = await this.memberships.listByUser(input.userId);
+      if (remaining.length === 0) {
+        await this.sessions.revokeUserFamilies(input.userId, now, 'member_removed');
+      }
+      await this.audit.append(
+        identityAuditRow(now, {
+          actorKind: auditActor.kind,
+          actorId: auditActor.id,
+          action: 'member_removed',
+          result: 'ok',
+          reason: input.userId,
+        }),
+      );
+    };
+    if (this.transactions !== undefined) {
+      await this.transactions.run(runRemoval, {
+        advisoryLock: { namespace: ORG_OWNER_ADVISORY_LOCK_NAMESPACE, key: input.orgId },
+      });
+    } else {
+      await runRemoval();
     }
-    await this.audit.append(
-      identityAuditRow(now, {
-        actorKind: auditActor.kind,
-        actorId: auditActor.id,
-        action: 'member_removed',
-        result: 'ok',
-        reason: input.userId,
-      }),
-    );
     await this.actorDirectory.afterUserRemoval(input.orgId, input.userId);
     const actor = await this.actorPort.findByRef(input.orgId, 'user', input.userId);
     if (actor !== null) {

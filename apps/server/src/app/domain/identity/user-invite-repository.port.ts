@@ -27,4 +27,5 @@ export abstract class UserInviteStore {
   abstract listByOrg(orgId: string): Promise<UserInviteRecord[]>;
   abstract markUsed(id: string, usedAt: string): Promise<boolean>;
   abstract remove(orgId: string, inviteId: string): Promise<boolean>;
+  abstract removePendingByOrg(orgId: string): Promise<number>;
 }

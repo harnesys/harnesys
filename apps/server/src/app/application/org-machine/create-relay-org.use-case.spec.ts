@@ -137,4 +137,63 @@ describe('CreateRelayOrgUseCase', () => {
     expect(store.get(entry.orgId)).toBeUndefined();
     expect(existsSync(layout.orgDir(entry.orgId))).toBe(false);
   });
+
+  test('rolls back org db, filesystem dirs, machine store, path owners, and settings when a post-bootstrap step fails', async () => {
+    home = mkdtempSync(join(tmpdir(), 'harnesys-create-org-rollback-'));
+    const config = testConfig(home);
+    const layout = new HostFsLayoutAdapter(config);
+    const machineConfig = new MachineConfigAdapter(layout, config);
+    const provider = new SqlitePersistenceProvider(layout);
+    const transactions = new OrgTransactionStore(provider, new RecordingLogger());
+    unbindOrgTransactions();
+    bindOrgTransactions(transactions);
+    const store = new OrgMachineStoreAdapter(layout);
+    const orgDb = new OrgDbAdapter(
+      layout,
+      machineConfig,
+      provider,
+      transactions,
+      new NodeRepositoryAdapter(layout, provider),
+      new RecordingLogger(),
+    );
+    const profiles = new ExecutionProfileAdapter(provider, transactions);
+    const orgSettings = new OrgSettingsAdapter(
+      layout,
+      provider,
+      transactions,
+      new RecordingLogger(),
+    );
+    const releasedOrgs: string[] = [];
+    const useCase = new CreateRelayOrgUseCase(
+      store,
+      orgDb,
+      { execute: async () => undefined } as never,
+      {
+        execute: async () => {
+          throw new Error('attach folder failed');
+        },
+      } as never,
+      { execute: async () => undefined } as never,
+      profiles,
+      machineConfig,
+      { upsert: async () => undefined } as never,
+      orgSettings,
+      layout,
+      {
+        releaseByOrg: async (orgId: string) => {
+          releasedOrgs.push(orgId);
+        },
+      } as never,
+    );
+
+    await expect(
+      useCase.execute({ name: 'Broken Org', userId: 'user-1', workspacePath: '/tmp/repo' }),
+    ).rejects.toThrow('attach folder failed');
+
+    expect(store.list()).toEqual([]);
+    expect(releasedOrgs).toHaveLength(1);
+    const rolledBackOrgId = releasedOrgs[0];
+    expect(rolledBackOrgId).toBeDefined();
+    expect(existsSync(layout.orgDir(rolledBackOrgId as string))).toBe(false);
+  });
 });

@@ -43,6 +43,10 @@ class StubPathOwner extends SourcePathOwnerPort {
     return undefined;
   }
 
+  override async releaseByOrg() {
+    return undefined;
+  }
+
   override async findOwner() {
     return null;
   }

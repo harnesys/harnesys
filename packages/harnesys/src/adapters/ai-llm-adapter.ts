@@ -179,6 +179,9 @@ async function* handleStreamFailure(
 
 export async function* callModel(options: CallModelOptions): AsyncGenerator<StreamChunk> {
   const context = resolveCallContext(options);
+  if (context.signal?.aborted) {
+    return;
+  }
   const driver = options.binding.driver as string;
   if (driver === 'test' || options.binding.name === 'test') {
     for (const chunk of testDriverChunks(context.names)) {
@@ -211,6 +214,9 @@ export async function* callModel(options: CallModelOptions): AsyncGenerator<Stre
   context.signal?.addEventListener('abort', onOuterAbort, { once: true });
   try {
     for (let attempt = 0; ; attempt += 1) {
+      if (context.signal?.aborted) {
+        return;
+      }
       internal = new AbortController();
       try {
         const completion = yield* runStreamAttempt({

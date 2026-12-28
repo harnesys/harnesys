@@ -46,6 +46,7 @@ import {
   listIndexStates,
   type OrgExecutor,
   putSettings as putSettingsRow,
+  resetRunningIndexStates,
   upsertIndexState,
 } from './knowledge-index-settings.ts';
 import type {
@@ -171,6 +172,14 @@ export class KnowledgeIndexRepo {
       this.orgId,
       () => bumpProcessedRow(writeExecutorFor(this.orgId), this.orgId, sourceId),
       'knowledge bump processed',
+    );
+  }
+
+  async resetRunningStates(finishedAt: string): Promise<number> {
+    return orgTransactions().runInTransaction(
+      this.orgId,
+      () => resetRunningIndexStates(writeExecutorFor(this.orgId), this.orgId, finishedAt),
+      'knowledge state reset running',
     );
   }
 
