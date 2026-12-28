@@ -206,6 +206,11 @@
   max-width: 100%;
   height: auto;
 }
+.markdown-mermaid.mermaid-dialog-diagram {
+  overflow: visible;
+  padding: 0;
+  cursor: default;
+}
 .markdown-mermaid
   :is(.node rect, .node polygon, .node circle, .actor, .note, .labelBox, .cluster rect) {
   stroke-width: 1px;

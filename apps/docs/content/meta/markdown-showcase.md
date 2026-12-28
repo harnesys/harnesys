@@ -125,6 +125,8 @@ $$
 
 ## Mermaid diagrams
 
+Click a diagram to open it in an enlarged pan-and-zoom view; the hover actions and modal toolbar copy the Mermaid source.
+
 ```mermaid
 flowchart LR
   User[You] --> Desk[Desk UI]
