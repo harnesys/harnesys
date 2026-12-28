@@ -24,6 +24,9 @@ export async function approvalDeliveryDropReason(
   if (approval === null || approval.status !== 'pending') {
     return 'approval_not_pending';
   }
+  if (approval.archivedAt !== null) {
+    return 'approval_archived';
+  }
   const actor = await loadSweepActor(actors, job.orgId, job.actorId, cache);
   if (actor === null || !isActivePerson(actor)) {
     return 'approval_not_eligible';

@@ -20,7 +20,9 @@ import type { AddonHostPolicy } from '../../domain/addons/permissions.ts';
 import type { InstalledAddonPackage } from '../../domain/addons/ports/addon-package-catalog.port.ts';
 import { AddonPackageCatalogPort } from '../../domain/addons/ports/addon-package-catalog.port.ts';
 import { GrantPolicyPort } from '../../domain/addons/ports/grant-policy.port.ts';
+import type { UserPrincipal } from '../../domain/identity/principal.ts';
 import { AddonHostAdminGuard } from '../guards/addon-host-admin.guard.ts';
+import { SessionPrincipal } from '../guards/session.guard.ts';
 import { brandingOf, manifestSummaryOf } from './addons-org-views.ts';
 
 const PlanBodySchema = z.object({ source: z.string().min(1) });
@@ -52,20 +54,26 @@ export class AddonsPackagesController {
 
   @UseGuards(AddonHostAdminGuard)
   @Post('packages/rescan')
-  rescan(): AddonRescanResult {
-    return this.rescanPackages.execute({ actor: { kind: 'user', id: 'host-admin' } });
+  rescan(@SessionPrincipal() principal: UserPrincipal): AddonRescanResult {
+    return this.rescanPackages.execute({ actor: { kind: 'user', id: principal.userId } });
   }
 
   @Post('packages/plan')
-  async plan(@Body(PlanBodySchema) body: z.infer<typeof PlanBodySchema>): Promise<InstallPlan> {
+  async plan(
+    @SessionPrincipal() principal: UserPrincipal,
+    @Body(PlanBodySchema) body: z.infer<typeof PlanBodySchema>,
+  ): Promise<InstallPlan> {
     return await this.planInstall.execute({
       source: body.source,
-      actor: { kind: 'user', id: 'host-admin' },
+      actor: { kind: 'user', id: principal.userId },
     });
   }
 
   @Post('packages/upload')
-  async upload(@Ctx() ctx: Context): Promise<InstallPlan> {
+  async upload(
+    @SessionPrincipal() principal: UserPrincipal,
+    @Ctx() ctx: Context,
+  ): Promise<InstallPlan> {
     const body = await ctx.req.parseBody();
     const file = body.file;
     if (!(file instanceof File)) {
@@ -78,23 +86,37 @@ export class AddonsPackagesController {
     return await this.uploadInstallArchive.execute({
       name: file.name || 'upload.zip',
       bytes: new Uint8Array(await file.arrayBuffer()),
-      actor: { kind: 'user', id: 'host-admin' },
+      actor: { kind: 'user', id: principal.userId },
     });
   }
 
   @Post('packages/plan/:planId/confirm')
-  async confirm(@Param('planId') planId: string): Promise<InstallPlan> {
-    return await this.confirmInstall.execute({ planId, actor: { kind: 'user', id: 'host-admin' } });
+  async confirm(
+    @SessionPrincipal() principal: UserPrincipal,
+    @Param('planId') planId: string,
+  ): Promise<InstallPlan> {
+    return await this.confirmInstall.execute({
+      planId,
+      actor: { kind: 'user', id: principal.userId },
+    });
   }
 
   @Delete('packages/:id/:version')
-  async remove(@Param('id') id: string, @Param('version') version: string): Promise<void> {
-    await this.removePackage.execute({ id, version, actor: { kind: 'user', id: 'host-admin' } });
+  async remove(
+    @SessionPrincipal() principal: UserPrincipal,
+    @Param('id') id: string,
+    @Param('version') version: string,
+  ): Promise<void> {
+    await this.removePackage.execute({
+      id,
+      version,
+      actor: { kind: 'user', id: principal.userId },
+    });
   }
 
   @Post('packages/prune')
-  async prune(): Promise<PruneResult> {
-    return await this.prunePackages.execute({ kind: 'user', id: 'host-admin' });
+  async prune(@SessionPrincipal() principal: UserPrincipal): Promise<PruneResult> {
+    return await this.prunePackages.execute({ kind: 'user', id: principal.userId });
   }
 
   @Get('policy')

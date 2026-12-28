@@ -2,6 +2,7 @@ import type { Feed, FeedEntry, ListFeedEntriesResponse } from '@harnesys/contrac
 import type { UseQueryResult } from '@tanstack/react-query';
 import { PlusIcon, RssIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { fetchFeedEntries } from '@/shared/api/feeds';
 import { Button } from '@/shared/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/shared/ui/empty';
@@ -26,6 +27,7 @@ export function FeedTimeline({
   onEditRules: () => void;
 }) {
   const markRead = useMarkFeedRead(orgId, feedId);
+  const timeZone = useOrgTimeZone();
   const [olderEntries, setOlderEntries] = useState<FeedEntry[]>([]);
   const [olderCursor, setOlderCursor] = useState<string | null | undefined>(undefined);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -59,7 +61,7 @@ export function FeedTimeline({
     }
     return result;
   }, [firstPageItems, olderEntries]);
-  const groups = useMemo(() => groupEntriesByDay(allEntries), [allEntries]);
+  const groups = useMemo(() => groupEntriesByDay(allEntries, timeZone), [allEntries, timeZone]);
   const nextCursor =
     olderCursor === undefined ? (entriesResult.data?.nextCursor ?? null) : olderCursor;
 
