@@ -34,7 +34,7 @@ The tables below list the exact `meta.tools` and the defaults derived from each 
 | `ask_user` | core | read / allow; interactive | Ask the human a question (optional options and `multi`), parking the run until the reply. |
 | `map` | control | read / allow; interactive | Queue a fan-out over a JSON array (max 32 items) for a `control:map` graph node. Workers are text-only model calls, no tools. |
 | `wait` | control | read / allow; interactive | Park on a timer (`delayMs` 1 ms–7 days) or the deprecated `signal` wake key; refuses while background work is pending. |
-| `my_inbox` | core | write / ask | Read the agent's inbox (`action: list`, limit 1–50, default 20, `includeRead`) or acknowledge personal ids (`action: acknowledge`). |
+| `my_inbox` | core | read / write / allow | Read the agent's inbox (`action: list`, limit 1–50, default 20, `includeRead`) or acknowledge personal ids (`action: acknowledge`). Its `read` operation makes it default-allow; the write side effect only records delivery/read timestamps. |
 
 The pack also injects instructions on when to use `map`, `wait`, `ask_user` and `my_inbox`.
 

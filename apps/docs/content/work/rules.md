@@ -34,7 +34,7 @@ All conditions must match (AND). Each has a `type` and its fields:
 | `has_type` | `issueType` | The card type matches one of the nine issue types. |
 | `has_open_blockers` | `value` (boolean) | Whether the card has at least one open `blocks` blocker. |
 | `assignee_kind` | `value` (`user`, `agent`, `none`) | The assignee kind matches. |
-| `attempts` | `scope` (`status`, `assignee`, `rule`), `op` (`gte`, `eq`, `lt`), `value` (non-negative integer) | Counts terminal runs from the execution journal: runs in the current status, runs under the current assignee in that status, or terminal runs attributed to this rule. In-flight runs are never counted. |
+| `attempts` | `scope` (`status`, `assignee`, `rule`), `op` (`gte`, `eq`, `lt`), `value` (non-negative integer) | Counts terminal runs from the execution journal and terminal workflow step/gate runs: runs in the current status, agent executions under the current assignee in that status, or terminal runs attributed to this rule. In-flight runs are never counted. |
 
 The editor's **Only if** section adds conditions with UI labels **Label is**, **Label isn't**, **Priority is**, **Type is**, **Open blockers**, **Assignee kind**, and **Attempts**; with no conditions every matching trigger fires. A condition referencing a label that no longer exists marks the rule skipped with `dead-ref`. Conditions are evaluated at fire time, so reordering rules or editing their conditions changes the winner immediately. Use `attempts` on the exit edge to bound repair loops (for example `attempts(scope: status) lt 3` for retry, `gte 3` to route to a blocked column).
 

@@ -14,7 +14,10 @@ import {
 } from '../../domain/thread/thread.error.ts';
 import type { ThreadRecord } from '../../domain/thread/thread.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import type { IssueWorkspaceLocation } from './issue-workspace.service.ts';
+import type {
+  IssueLocationPatchOptions,
+  IssueWorkspaceLocation,
+} from './issue-workspace.service.ts';
 import { IssueWorkspaceService } from './issue-workspace.service.ts';
 import { workspaceProtectedRoots } from './resolve-run-environment.ts';
 import type {
@@ -124,7 +127,7 @@ export class ThreadWorkspaceService {
     orgId: string,
     issue: IssueRecord,
     location: IssueWorkspaceLocation,
-    options: { allowActiveRun?: boolean } = {},
+    options: IssueLocationPatchOptions = {},
   ) {
     return await this.issues.issueLocationPatch(orgId, issue, location, options);
   }

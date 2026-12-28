@@ -10,7 +10,11 @@ import { createIssueAssignTools } from './create-issue-assign-tools.ts';
 import { createIssueEscalationTools } from './create-issue-escalation-tools.ts';
 import { createIssueFlowTools } from './create-issue-flow-tools.ts';
 import { createIssueVerdictTools } from './create-issue-verdict-tools.ts';
-import { type IssueToolNudgeResponse, toIssueToolNudgeResponse } from './issue-tool-rows.ts';
+import {
+  type IssueToolNudgeResponse,
+  toIssueToolNudgeResponse,
+  toIssueToolRedispatchResponse,
+} from './issue-tool-rows.ts';
 import { runGuard } from './run-guard.ts';
 
 export { ASSIGNEE_KINDS, DEPENDENCY_TYPES, ISSUE_TYPES } from './issue-constants.ts';
@@ -200,7 +204,7 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
       sideEffect: 'write',
       group: 'issues',
       description:
-        'Force a fresh dispatch attempt on an issue in a started status (clears blockedReason/retryAt on success); defaults to the current assignee or the column rule agent, optional agentId override. As an explicit action it lifts the per-status run cap once and may bypass a settled failed script gate, but a running or unhandled script gate still returns the issue blocked with blockedReason. Errors if the status is not started or an execution is already active, including a run still waiting in the concurrency queue. Use to retry a suppressed/busy card without moving it.',
+        'Force a fresh dispatch attempt on an issue in a started status (clears blockedReason/retryAt on success); defaults to the current assignee or the column rule agent, optional agentId override. As an explicit action it lifts the per-status run cap once and may bypass a settled failed script gate. Returns { issue, outcome, retryAt, message }: fired = fresh run started; queued = admitted to the run-concurrency queue and starts when a slot frees (do not redispatch again); thread-busy = the issue thread already runs a turn and the fire retries automatically at retryAt (do not redispatch again); waiting = a run holds the card or dispatch is pending/idempotent/handoff-pending, nothing new started — read message; failed = nothing started (guard, script/workflow gate, worktree, handoff-blocked, or launch error; a running or unhandled gate still returns the card blocked with blockedReason) — read message. Errors if the status is not started, the assignee is human, or an execution is already active, including a run still waiting in the concurrency queue. Use to retry a suppressed/busy card without moving it.',
       input: {
         type: 'object',
         properties: { issueId: { type: 'string' }, agentId: { type: 'string' } },
@@ -210,7 +214,9 @@ export function createIssueTools(deps: CreateIssueToolsParams): ToolDefinition[]
         runGuard(async () => {
           const scope = deps.resolveScope();
           const input = raw as { issueId: string; agentId?: string };
-          return await deps.issues.redispatch(scope, input.issueId, input.agentId);
+          return toIssueToolRedispatchResponse(
+            await deps.issues.redispatch(scope, input.issueId, input.agentId),
+          );
         }),
     }),
     tool('issue_archive', {

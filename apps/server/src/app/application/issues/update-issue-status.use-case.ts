@@ -228,22 +228,6 @@ export class UpdateIssueStatusUseCase {
         discard: true,
       });
     }
-    this.events.emit(orgId, {
-      type: 'issue',
-      issue: finalIssue,
-      change: issueStatusChangeKind(board, issue.statusKey, finalIssue.statusKey),
-    });
-    for (const notification of resolved.notifications) {
-      this.events.emit(orgId, {
-        type: 'rule-notification',
-        boardId: board.id,
-        issueId: issue.id,
-        text: notification.text,
-      });
-    }
-    if (resolved.notifications.length > 0) {
-      await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
-    }
     await scheduleResolvedScripts({
       scripts: this.scripts,
       orgId,
@@ -260,6 +244,22 @@ export class UpdateIssueStatusUseCase {
       resolved,
       log: this.log,
     });
+    this.events.emit(orgId, {
+      type: 'issue',
+      issue: finalIssue,
+      change: issueStatusChangeKind(board, issue.statusKey, finalIssue.statusKey),
+    });
+    for (const notification of resolved.notifications) {
+      this.events.emit(orgId, {
+        type: 'rule-notification',
+        boardId: board.id,
+        issueId: issue.id,
+        text: notification.text,
+      });
+    }
+    if (resolved.notifications.length > 0) {
+      await this.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
+    }
     const suppressed = fireSuppressionForBlockers({ blockers, resolved, board });
     const result = await this.publics.one(orgId, finalIssue);
     return {

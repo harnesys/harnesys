@@ -10,6 +10,7 @@ import {
 import { IssueBoardRepositoryAdapter } from '../issues/board-repository.adapter.ts';
 import { createTestLayout } from '../issues/board-repository.test-layout.ts';
 import { IssueRepositoryAdapter } from '../issues/issue-repository.adapter.ts';
+import { IssueWorkflowRunRepositoryAdapter } from '../issues/issue-workflow-run-repository.adapter.ts';
 import { RecordingLogger } from '../persistence/sqlite/persistence-session.fixture.ts';
 import { SqlitePersistenceProvider } from '../persistence/sqlite/sqlite-persistence-provider.ts';
 import { OrgTransactionStore } from '../persistence/transaction/org-transaction.store.ts';
@@ -28,6 +29,7 @@ describe('IssueExecutionJournalAdapter board status attempts (sqlite)', () => {
   bindOrgTransactions(transactions);
   const executions = new IssueExecutionAdapter(provider);
   const journal = new IssueExecutionJournalAdapter(provider);
+  const workflowRuns = new IssueWorkflowRunRepositoryAdapter(provider);
   let orgId = '';
 
   afterAll(async () => {
@@ -87,6 +89,47 @@ describe('IssueExecutionJournalAdapter board status attempts (sqlite)', () => {
       updatedAt: at,
     });
     await executions.activate(orgId, reserved.id, `run-${runSeq}`, at);
+  }
+
+  async function addWorkflowRun(
+    issueId: string,
+    status: string,
+    outcome: 'completed' | 'failed' | 'cancelled' | 'timeout' | null,
+    ruleId: string | null = 'rule-wf',
+  ): Promise<void> {
+    runSeq += 1;
+    seqMoment += 1000;
+    const at = new Date(seqMoment).toISOString();
+    const id = crypto.randomUUID();
+    const step = `step-${runSeq}`;
+    await workflowRuns.insert({
+      id,
+      orgId,
+      boardId: crypto.randomUUID(),
+      issueId,
+      ruleId,
+      step,
+      phase: 'gate',
+      workflowId: crypto.randomUUID(),
+      workflowVersionId: crypto.randomUUID(),
+      workflowVersion: 1,
+      workflowName: 'Workflow',
+      runId: `wf-run-${runSeq}`,
+      requestedStatus: status,
+      idempotencyKey: `${step}:${runSeq}`,
+      createdAt: at,
+      updatedAt: at,
+    });
+    if (outcome !== null) {
+      await workflowRuns.settle(orgId, id, {
+        outcome,
+        verdict: null,
+        result: null,
+        error: null,
+        settledAt: at,
+        updatedAt: at,
+      });
+    }
   }
 
   test('listBoardStatusAttempts sums terminal runs of non-archived cards per board status in one grouped pass', async () => {
@@ -160,16 +203,24 @@ describe('IssueExecutionJournalAdapter board status attempts (sqlite)', () => {
     await reserveInFlight(doingA, 'agent-1', 'doing');
     await settleRun({ issueId: archivedA, agentId: 'agent-1', status: 'doing', outcome: 'failed' });
     await settleRun({ issueId: doingB, agentId: 'agent-1', status: 'doing', outcome: 'failed' });
+    await addWorkflowRun(doingA, 'doing', 'completed');
+    await addWorkflowRun(doingA, 'doing', 'timeout');
+    await addWorkflowRun(doingA, 'doing', 'completed', null);
+    await addWorkflowRun(doingA, 'doing', null);
+    await addWorkflowRun(doingA, 'done', 'failed');
+    await addWorkflowRun(doneA, 'done', 'completed');
+    await addWorkflowRun(archivedA, 'doing', 'failed');
+    await addWorkflowRun(doingB, 'doing', 'failed');
     const rows = await journal.listBoardStatusAttempts(orgId);
     const boardARows = rows.filter((row) => row.boardId === boardA);
     expect(boardARows).toEqual([
-      { boardId: boardA, statusKey: 'doing', attempts: 3 },
-      { boardId: boardA, statusKey: 'done', attempts: 1 },
+      { boardId: boardA, statusKey: 'doing', attempts: 5 },
+      { boardId: boardA, statusKey: 'done', attempts: 2 },
     ]);
     expect(rows.find((row) => row.boardId === boardB)).toEqual({
       boardId: boardB,
       statusKey: 'doing',
-      attempts: 1,
+      attempts: 2,
     });
   });
 });

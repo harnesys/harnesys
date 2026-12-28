@@ -5,6 +5,7 @@ import {
   type IssueCommentRecord,
   type IssueDependencyType,
   type IssueRecord,
+  type IssueRedispatchResult,
   type IssueSourceAttachmentInput,
   toIssueToolRow,
 } from 'harnesys';
@@ -24,14 +25,13 @@ export class RelayIssueOpsPort {
     return this.post({ kind: 'issue.nudge', issueId }) as Promise<IssueNudgeResponse>;
   }
 
-  async redispatch(issueId: string, agentId?: string): Promise<IssueRecord> {
-    return toIssueToolRow(
-      (await this.post({
-        kind: 'issue.redispatch',
-        issueId,
-        ...(agentId ? { agentId } : {}),
-      })) as IssueRecord,
-    );
+  async redispatch(issueId: string, agentId?: string): Promise<IssueRedispatchResult> {
+    const res = (await this.post({
+      kind: 'issue.redispatch',
+      issueId,
+      ...(agentId ? { agentId } : {}),
+    })) as IssueRedispatchResult;
+    return { ...res, issue: toIssueToolRow(res.issue as IssueRecord) };
   }
 
   async comment(issueId: string, body: string): Promise<IssueCommentRecord> {

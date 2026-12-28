@@ -28,6 +28,17 @@ export const BoardFlowOutcomeCoverageSchema = z
   );
 export type BoardFlowOutcomeCoverage = z.infer<typeof BoardFlowOutcomeCoverageSchema>;
 
+export const BoardFlowNodeGateSchema = z
+  .object({
+    kind: z.enum(['script', 'workflow']),
+    step: ScriptStepKeySchema,
+    ruleId: z.string().uuid(),
+  })
+  .describe(
+    'an enabled status_entered run_script/run_workflow gate action pinned to this column; the card waits on the gate instead of starting an agent run',
+  );
+export type BoardFlowNodeGate = z.infer<typeof BoardFlowNodeGateSchema>;
+
 export const BoardFlowNodeSchema = z.object({
   statusKey: BoardStatusKeySchema,
   label: z.string().trim().min(1),
@@ -36,6 +47,7 @@ export const BoardFlowNodeSchema = z.object({
   maxRunsPerStatus: z.number().int().positive().nullable(),
   maxConcurrentRuns: z.number().int().positive().nullable(),
   assignTarget: AssignmentTargetSchema.nullable(),
+  gates: z.array(BoardFlowNodeGateSchema).default([]),
   outcomes: z.array(BoardFlowOutcomeCoverageSchema),
 });
 export type BoardFlowNode = z.infer<typeof BoardFlowNodeSchema>;

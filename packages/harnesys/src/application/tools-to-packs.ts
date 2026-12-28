@@ -77,6 +77,11 @@ export function packsForTools(
   const packs: Record<string, true> = {};
   const unverified: string[] = [];
   for (const tool of tools) {
+    // Core services are auto-granted host tools, not pack tools; they need no pack and are not
+    // unverified host/MCP references.
+    if (CORE_SERVICE_TOOLS.includes(tool)) {
+      continue;
+    }
     const owners = index.owners.get(tool);
     const owner = owners === undefined ? undefined : owners[0];
     if (owner !== undefined) {

@@ -12,8 +12,6 @@ import {
   IssueAssignedToHumanException,
   IssueBoardArchivedException,
   IssueBoardNotFoundException,
-  IssueExecutionActiveException,
-  IssueHandoffBlockedException,
   IssueNotFoundException,
   IssueValidationException,
 } from '../../domain/issue/issue.error.ts';
@@ -42,7 +40,7 @@ import { CreateIssueWorktreeUseCase } from './create-issue-worktree.use-case.ts'
 import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
-import { mapNudgeSignal, type NudgeOutcome } from './nudge-issue.outcome.ts';
+import { type DispatchOutcome, mapDispatchFailure, mapNudgeSignal } from './nudge-issue.outcome.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
 interface NudgeTarget {
@@ -227,7 +225,7 @@ export class NudgeIssueUseCase {
       );
     } catch (error) {
       const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
-      const outcome = this.dispatchFailure(error);
+      const outcome = mapDispatchFailure(error);
       if (outcome === null) {
         throw error;
       }
@@ -235,20 +233,10 @@ export class NudgeIssueUseCase {
     }
   }
 
-  private dispatchFailure(error: unknown): NudgeOutcome | null {
-    if (error instanceof IssueExecutionActiveException) {
-      return mapNudgeSignal({ kind: 'race-active' }, null);
-    }
-    if (error instanceof IssueHandoffBlockedException) {
-      return mapNudgeSignal({ kind: 'handoff-blocked', reason: error.message }, null);
-    }
-    return null;
-  }
-
   private async response(
     orgId: string,
     issue: IssueRecord,
-    outcome: NudgeOutcome,
+    outcome: DispatchOutcome,
   ): Promise<IssueNudgeResponse> {
     const current = (await this.issues.findById(orgId, issue.id)) ?? issue;
     return { issue: await this.publics.one(orgId, current), ...outcome };

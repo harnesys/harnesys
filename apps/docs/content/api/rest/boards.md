@@ -98,9 +98,9 @@ Assignment use cases check `desk.write` for assign/unassign and `desk.read` for 
 
 | Method | Path | Body | Response |
 | --- | --- | --- | --- |
-| `POST` | `/orgs/:orgId/issues/:issueId/redispatch` | `RedispatchIssueBody`: `{ agentId? }` | `{ issue }`; re-evaluates dispatch rules for the issue, optionally forcing an agent id. |
+| `POST` | `/orgs/:orgId/issues/:issueId/redispatch` | `RedispatchIssueBody`: `{ agentId? }` | `RedispatchIssueResponse`: `{ issue, outcome, retryAt, message }`; outcomes `fired`, `queued`, `thread-busy`, `waiting`, `failed`; re-evaluates dispatch rules for the issue, optionally forcing an agent id. |
 
-`POST /orgs/:orgId/issues/:issueId/nudge` (on the issues controller) attempts to start an agent run for the current assignee and returns an `IssueNudgeResponse` outcome rather than a run object. Both routes are `DeskWriteGuard` + use-case `desk.write`. Dispatch state is exposed on `IssuePublic.dispatch`, `IssuePublic.fireTrail[]`, `IssuePublic.lastRun`, `IssuePublic.reason`, and `IssuePublic.next` (`onSettle`, `onStatusEntry`, `watchdog`, `cap`, `reason`); the `GET /issues/:issueId?statusKey=` response includes `placement` diagnosis and `launchPreview` for the current or requested status. See [Dispatch](/work/dispatch/) and [Rules](/work/rules/).
+`POST /orgs/:orgId/issues/:issueId/nudge` (on the issues controller) attempts to start an agent run for the current assignee and returns an `IssueNudgeResponse` outcome rather than a run object; `redispatch` reports a `RedispatchIssueResponse` outcome the same way. Both routes are `DeskWriteGuard` + use-case `desk.write`. Dispatch state is exposed on `IssuePublic.dispatch`, `IssuePublic.fireTrail[]`, `IssuePublic.lastRun`, `IssuePublic.reason`, and `IssuePublic.next` (`onSettle`, `onStatusEntry`, `watchdog`, `cap`, `reason`); the `GET /issues/:issueId?statusKey=` response includes `placement` diagnosis and `launchPreview` for the current or requested status. See [Dispatch](/work/dispatch/) and [Rules](/work/rules/).
 
 ## Escalations
 

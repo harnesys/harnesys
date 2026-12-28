@@ -279,6 +279,7 @@ export class IssueWorkflowRunRepositoryAdapter extends IssueWorkflowRunRepositor
     issueId: string,
     since: string,
     statusKey?: string,
+    step?: string,
   ): Promise<IssueWorkflowRun | undefined> {
     const session = await this.provider.openOrg(orgId);
     let query = this.readExecutor(orgId, session)
@@ -290,6 +291,9 @@ export class IssueWorkflowRunRepositoryAdapter extends IssueWorkflowRunRepositor
       .where('created_at', '>=', since);
     if (statusKey !== undefined) {
       query = query.where('requested_status', '=', statusKey);
+    }
+    if (step !== undefined) {
+      query = query.where('step', '=', step);
     }
     const row = await query
       .orderBy('created_at', 'desc')

@@ -68,6 +68,10 @@ export function canWriteThread(facts: ThreadAccessFacts): boolean {
   return canReadThread(facts) && facts.capabilities.includes('desk.write');
 }
 
+export function canArchiveThread(facts: ThreadAccessFacts): boolean {
+  return canReadThread(facts) && facts.capabilities.includes('desk.write');
+}
+
 export function canManageThreadMembers(facts: ThreadAccessFacts): boolean {
   if (isHiddenThreadKind(facts.kind)) {
     return false;

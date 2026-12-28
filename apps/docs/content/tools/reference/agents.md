@@ -38,7 +38,7 @@ Creates an agent. Input requires `action` (`agent` or `subagent`), `name`, `role
 - `action: "agent"` — standalone top-level agent (sidebar-visible, own threads); `core` is auto-added; omitted budget stores `{ maxSteps: 50, policy: "ask" }`. Setting `permissions` forces a user approval gate even if `tool:agents_create` is allowed.
 - `action: "subagent"` — one-shot delegate under the caller, not auto-added to `core`, forbidden from the `agents` pack/group; an explicit budget `policy: "ask"` is rejected (the default delegate budget uses `policy: "error"`); permissions are pre-approved here and intersected with the caller's (ask acts as deny).
 
-The host resolves every tool name to what grants it; a name nothing grants fails with nearest matches. Host/MCP/core names outside the catalog are accepted and echoed in `unverifiedTools`. The returned row includes `id`, `name`, `role`, `instructions`, `parentId`, `ownerActorId`, `owner`, `ownerWarning`, `tools`, `unverifiedTools?`, `model`, `budget`, `permissions`. Host runtime only: placed/fleet runs return an actionable error instead of writing.
+The host resolves every tool name to what grants it; a name nothing grants fails with nearest matches. Host/MCP names outside the catalog are accepted and echoed in `unverifiedTools`; core service tools (`load_tools`, `load_skill`, `skills_list`, `Skill`) are auto-granted and are accepted without appearing in `unverifiedTools`. The returned row includes `id`, `name`, `role`, `instructions`, `parentId`, `ownerActorId`, `owner`, `ownerWarning`, `tools`, `unverifiedTools?`, `model`, `budget`, `permissions`. Host runtime only: placed/fleet runs return an actionable error instead of writing.
 
 ### `agents_spawn`
 

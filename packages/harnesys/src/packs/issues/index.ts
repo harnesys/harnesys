@@ -51,7 +51,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'board_flow_get',
         description:
-          "Read-only derived view of a board's declared flow: columns as nodes (with the first status_entered assign target), run_settled rules as edges (source column or global, outcomes, verdict filter or null, set_status target or an in-place retry), scripts as the run_script steps (step, ruleId, phase, command, verdicts, statusKey and script_settled branches), the mode (flow = the platform moves cards on settle, manual = cards move by issue_move) and actionable warnings about ambiguous or missing transitions, missing executors, dead script refs (script-dead-ref), duplicate script steps (script-duplicate-step) and gate steps without script_settled branches (script-missing-branch).",
+          "Read-only derived view of a board's declared flow: columns as nodes (with the first status_entered assign target and gates for run_script/run_workflow gate actions pinned to the column), run_settled rules as edges (source column or global, outcomes, verdict filter or null, set_status target or an in-place retry), scripts as the run_script steps (step, ruleId, phase, command, verdicts, statusKey and script_settled branches), workflows as the run_workflow steps (with workflow_settled branches), the mode (flow = the platform moves cards on settle, manual = cards move by issue_move) and actionable warnings about ambiguous or missing transitions, missing executors, dead script refs (script-dead-ref), duplicate script steps (script-duplicate-step), gate steps without script_settled branches (script-missing-branch) and workflow steps (workflow-dead-ref, workflow-duplicate-step, workflow-missing-branch). Gate columns wait on their gate instead of an agent run, so missing-executor, dead-end and missing-outcome are not reported for them; ambiguous-edge treats complementary has_label/has_not_label conditions on the same label as disjoint branches.",
       },
       {
         name: 'board_watchdog_set',
@@ -71,7 +71,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_update',
         description:
-          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), startDate and dueDate ("clear"), parentIssueId (re-parent under an existing issue id, "clear" detaches to the top level, arbitrary depth, cycles rejected), or move between boards; accepts an updates batch. startDate is the planned start (ISO 8601 date-time with an offset or Z; a YYYY-MM-DD value means all-day in the organization timezone); dueDate stays the deadline that drives escalation at that exact instant. Changing assignee in a started column may start a run unless a running/unhandled script gate blocks it with blockedReason; explicit reassignment may bypass a settled failed script gate but never a running/unhandled script.',
+          'Edit issue fields, labels, assigneeActorId ("unassign" clears; assigneeAgentId is a deprecated agent alias), startDate and dueDate ("clear"), parentIssueId (re-parent under an existing issue id, "clear" detaches to the top level, arbitrary depth, cycles rejected), or move between boards; accepts an updates batch. Location edits (sourcePath/branch/workspaceSubpath) are allowed for the card\'s own active run; another agent\'s active run conflicts. startDate is the planned start (ISO 8601 date-time with an offset or Z; a YYYY-MM-DD value means all-day in the organization timezone); dueDate stays the deadline that drives escalation at that exact instant. Changing assignee in a started column may start a run unless a running/unhandled script gate blocks it with blockedReason; explicit reassignment may bypass a settled failed script gate but never a running/unhandled script.',
       },
       {
         name: 'issue_assign',
@@ -96,7 +96,7 @@ export const issuesCapability = definePack<IssuesCapabilityPorts, Record<string,
       {
         name: 'issue_redispatch',
         description:
-          'Force a fresh dispatch attempt on a started-status issue (retry a suppressed/busy card without moving it); optional agentId override. As an explicit action it lifts the run cap once and may bypass a settled failed script gate, but a running/unhandled gate returns the card blocked with blockedReason even without an assignee.',
+          'Force a fresh dispatch attempt on a started-status issue (retry a suppressed/busy card without moving it); optional agentId override. As an explicit action it lifts the run cap once and may bypass a settled failed script gate. Returns { issue, outcome, retryAt, message } (fired/queued/thread-busy/waiting/failed); a running/unhandled gate returns failed with the card blocked and blockedReason even without an assignee; thread-busy retries automatically at retryAt.',
       },
       {
         name: 'issue_get',

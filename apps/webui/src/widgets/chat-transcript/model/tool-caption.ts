@@ -12,14 +12,7 @@ interface CaptionSpec {
   batch?: { field: string; unit: string };
 }
 
-type ToolCaptionKind =
-  | 'terminal'
-  | 'file'
-  | 'search'
-  | 'globe'
-  | 'pencil'
-  | 'question'
-  | 'agent';
+type ToolCaptionKind = 'terminal' | 'file' | 'search' | 'globe' | 'pencil' | 'question' | 'agent';
 
 const CAPTION_SPECS: Record<string, CaptionSpec> = {
   shell: { kind: 'terminal', title: 'Shell', fields: ['command'] },

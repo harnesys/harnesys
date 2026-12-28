@@ -18,9 +18,17 @@ import { kyselyExecutorFor } from './org-sqlite-session.ts';
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 type ExecutionRow = IssueExecutionsTable;
 
+const TERMINAL_WORKFLOW_RUN_STATUSES = ['completed', 'failed', 'cancelled', 'timeout'] as const;
+
 interface AttemptGroupRow {
   requested_status: string;
-  agent_id: string;
+  agent_id: string | null;
+  rule_id: string | null;
+  count: number | string;
+}
+
+interface WorkflowAttemptGroupRow {
+  requested_status: string;
   rule_id: string | null;
   count: number | string;
 }
@@ -110,7 +118,8 @@ export class IssueExecutionJournalAdapter extends IssueExecutionJournalPort {
     assigneeAgentId: string | null,
   ): Promise<IssueAttemptsSnapshot> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
+    const executor = this.readExecutor(orgId, session);
+    const executionRows = await executor
       .selectFrom('issue_executions')
       .select([
         'requested_status',
@@ -124,12 +133,31 @@ export class IssueExecutionJournalAdapter extends IssueExecutionJournalPort {
       .where('run_id', 'is not', null)
       .groupBy(['requested_status', 'agent_id', 'rule_id'])
       .execute();
+    const workflowRows: WorkflowAttemptGroupRow[] = await executor
+      .selectFrom('issue_workflow_runs')
+      .select([
+        'requested_status',
+        'rule_id',
+        (eb) => eb.fn.countAll<number | string>().as('count'),
+      ])
+      .where('org_id', '=', orgId)
+      .where('issue_id', '=', issueId)
+      .where('rule_id', 'is not', null)
+      .where('status', 'in', [...TERMINAL_WORKFLOW_RUN_STATUSES])
+      .where('outcome', 'is not', null)
+      .groupBy(['requested_status', 'rule_id'])
+      .execute();
+    const rows: AttemptGroupRow[] = [
+      ...executionRows,
+      ...workflowRows.map((row) => ({ ...row, agent_id: null })),
+    ];
     return attemptsSnapshotOf(rows, statusKey, assigneeAgentId);
   }
 
   async listBoardStatusAttempts(orgId: string): Promise<IssueBoardStatusAttemptsRow[]> {
     const session = await this.provider.openOrg(orgId);
-    const rows = await this.readExecutor(orgId, session)
+    const executor = this.readExecutor(orgId, session);
+    const executionRows = await executor
       .selectFrom('issue_executions as e')
       .innerJoin('issues as i', 'i.id', 'e.issue_id')
       .select([
@@ -144,11 +172,37 @@ export class IssueExecutionJournalAdapter extends IssueExecutionJournalPort {
       .where('i.archived_at', 'is', null)
       .groupBy(['i.board_id', 'i.status_key'])
       .execute();
-    return rows.map((row) => ({
-      boardId: row.boardId,
-      statusKey: row.statusKey,
-      attempts: Number(row.attempts),
-    }));
+    const workflowRows = await executor
+      .selectFrom('issue_workflow_runs as w')
+      .innerJoin('issues as i', 'i.id', 'w.issue_id')
+      .select([
+        'i.board_id as boardId',
+        'i.status_key as statusKey',
+        (eb) => eb.fn.countAll<number | string>().as('attempts'),
+      ])
+      .where('w.org_id', '=', orgId)
+      .whereRef('w.requested_status', '=', 'i.status_key')
+      .where('w.rule_id', 'is not', null)
+      .where('w.status', 'in', [...TERMINAL_WORKFLOW_RUN_STATUSES])
+      .where('w.outcome', 'is not', null)
+      .where('i.archived_at', 'is', null)
+      .groupBy(['i.board_id', 'i.status_key'])
+      .execute();
+    const totals = new Map<string, IssueBoardStatusAttemptsRow>();
+    for (const row of [...executionRows, ...workflowRows]) {
+      const key = `${row.boardId}:${row.statusKey}`;
+      const existing = totals.get(key);
+      const attempts = Number(row.attempts);
+      if (existing === undefined) {
+        totals.set(key, { boardId: row.boardId, statusKey: row.statusKey, attempts });
+      } else {
+        existing.attempts += attempts;
+      }
+    }
+    return [...totals.values()].sort(
+      (left, right) =>
+        left.boardId.localeCompare(right.boardId) || left.statusKey.localeCompare(right.statusKey),
+    );
   }
 
   private readExecutor(orgId: string, session: OrgSession): OrgExecutor {
@@ -168,7 +222,7 @@ function attemptsSnapshotOf(
     const count = Number(row.count);
     if (row.requested_status === statusKey) {
       status += count;
-      if (assigneeAgentId !== null && row.agent_id === assigneeAgentId) {
+      if (assigneeAgentId !== null && row.agent_id !== null && row.agent_id === assigneeAgentId) {
         assignee += count;
       }
     }

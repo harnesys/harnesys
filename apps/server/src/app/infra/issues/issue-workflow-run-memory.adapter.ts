@@ -170,6 +170,7 @@ export class IssueWorkflowRunMemoryAdapter extends IssueWorkflowRunRepositoryPor
     issueId: string,
     since: string,
     statusKey?: string,
+    step?: string,
   ): Promise<IssueWorkflowRun | undefined> {
     const row = [...this.rows.values()]
       .filter(
@@ -178,7 +179,8 @@ export class IssueWorkflowRunMemoryAdapter extends IssueWorkflowRunRepositoryPor
           entry.issueId === issueId &&
           entry.phase === 'gate' &&
           entry.createdAt >= since &&
-          (statusKey === undefined || entry.requestedStatus === statusKey),
+          (statusKey === undefined || entry.requestedStatus === statusKey) &&
+          (step === undefined || entry.step === step),
       )
       .sort(
         (left, right) =>

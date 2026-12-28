@@ -87,6 +87,15 @@ export function NodeDetails({
       enabled: !conflicts,
     });
   };
+  const executorLabel = (() => {
+    if (node.gates.length > 0) {
+      return `Gate: ${node.gates.map((gate) => `${gate.kind} ${gate.step}`).join(', ')}`;
+    }
+    if (node.assignTarget === null) {
+      return 'No assign rule';
+    }
+    return assignTargetLabel(node.assignTarget, context.actors, context.departments);
+  })();
   const addSettleRule = () => {
     const draft = settleDraft({
       node,
@@ -111,11 +120,7 @@ export function NodeDetails({
       <ColumnSettings node={node} status={status} context={context} cardCounts={cardCounts} />
       <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px]">
         <span className="text-muted-foreground">Executor</span>
-        <span className="text-foreground">
-          {node.assignTarget === null
-            ? 'No assign rule'
-            : assignTargetLabel(node.assignTarget, context.actors, context.departments)}
-        </span>
+        <span className="text-foreground">{executorLabel}</span>
         <span className="text-muted-foreground">Column run cap</span>
         <span className="text-foreground">{runCapText(node)}</span>
       </div>

@@ -87,7 +87,7 @@ trigger and verdict, split by complementary `attempts` on the same scope, bound 
 { "trigger": { "type": "run_settled", "statusKey": "review", "outcomes": ["completed", "budget-exhausted"], "verdicts": ["rejected"] }, "conditions": [{ "type": "attempts", "scope": "status", "op": "gte", "value": 3 }], "actions": [{ "type": "set_status", "statusKey": "triage" }] }
 ```
 
-`attempts` with `scope: "status"` counts terminal runs whose requested column is the current one, so
+`attempts` with `scope: "status"` counts terminal agent executions and settled rule-driven workflow step/gate runs whose requested column is the current one, so
 `gte 3` lets the third review run leave for triage. Without the escape edge `board_flow_get` reports
 `unbounded-cycle`.
 

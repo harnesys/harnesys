@@ -131,7 +131,7 @@ explicit action lifts it once.
 
 ## Run cap and attempts
 
-- The `attempts` condition reads terminal-run counters from the execution journal, never `fireTrail`, and never counts in-flight runs. `scope: status` counts runs whose requested status is the card's current status (cancelled counts); `assignee` the same runs under the current assignee; `rule` the terminal runs attributed to that rule.
+- The `attempts` condition reads terminal-run counters from the execution journal plus settled rule-driven workflow step/gate runs (`issue_workflow_runs` with a `rule_id`), never `fireTrail`, and never counts in-flight runs or manually started card workflows. `scope: status` counts runs whose requested status is the card's current status (cancelled counts); `assignee` counts only agent executions under the current assignee; `rule` the terminal runs attributed to that rule.
 - Every column has a run cap: the board default `maxRunsPerStatus` (default 10) or a per-column override (`board_status` with action `add` / `update`, `null` falls back to the board default). When the cap is reached, automatic dispatch is suppressed: the status does not change, `blockedReason` reads `run cap reached: <n> runs in <status>` and a `suppressed` entry lands in `fireTrail`.
 - An explicit action lifts the cap once: `issue_redispatch`, `issue_assign` with an explicit actor, a rule `redispatch` action, or a move to another status. An automatic rule `assign` never bypasses the cap.
 
@@ -176,6 +176,10 @@ A batch returns `{ fired, deferred, failed, results, errors }`; `thread-busy`, `
 count as `deferred` and never as `fired`. `errors` lists calls that threw, while outcome `failed`
 entries stay in `results` and count toward `failed`. Deferred outcomes are already retried or in
 progress: do not loop on `issue_nudge` or `issue_redispatch` while one applies.
+
+`issue_redispatch` returns the same `{ issue, outcome, retryAt, message }` shape with a redispatch
+wording; a running/unhandled script or workflow gate returns `failed` with the card blocked and
+`blockedReason`, and an already active execution still errors.
 
 ## Move preview
 
@@ -277,5 +281,5 @@ count toward the SLA.
 ## Worktree binding
 
 - Issues bind a `sourcePath` (absolute repo root from `source_list`) plus a `branch`.
-- `worktreeOnStatus` on a column auto-creates a worktree on entering that status if the branch has none active.
+- `worktreeOnStatus` is an issue (card) field whose value is a status key: when the card enters that status, it auto-creates a worktree for its branch if the branch has none active. It is not a column setting.
 - A run on a branch without a worktree creates it automatically and is held until the worktree is ready.

@@ -6,6 +6,7 @@ import type {
   IssueMoveInput,
   IssueNudgeResult,
   IssueRecord,
+  IssueRedispatchResult,
   IssueSourceAttachmentInput,
   IssueTransitionResult,
   IssueUpdateInput,
@@ -135,14 +136,15 @@ export async function redispatchIssueForTool(
   scope: CapabilityScope,
   issueId: string,
   agentId: string | undefined,
-): Promise<IssueRecord> {
+): Promise<IssueRedispatchResult> {
   const sources = await sourceLabels(deps, scope);
   const res = await deps.redispatchIssue.execute({
     orgId: scope.orgId,
     issueId,
+    actorAgentId: scope.agentId,
     body: agentId ? { agentId } : {},
   });
-  return toToolIssue(res, sources);
+  return { ...res, issue: toToolIssue(res.issue, sources) };
 }
 
 export async function addAttachmentForTool(

@@ -29,6 +29,11 @@ export interface IssueWorkspaceLocation {
   workspaceSubpath?: string | null;
 }
 
+export interface IssueLocationPatchOptions {
+  allowActiveRun?: boolean;
+  actorAgentId?: string | null;
+}
+
 @Injectable()
 export class IssueWorkspaceService {
   constructor(
@@ -71,6 +76,7 @@ export class IssueWorkspaceService {
     const issue = await this.requireIssue(orgId, issueId);
     const patch = await this.issueLocationPatch(orgId, issue, location, {
       allowActiveRun: options.allowActiveRun === true,
+      actorAgentId: options.actorAgentId,
     });
     const updated =
       Object.keys(patch).length === 0
@@ -107,7 +113,7 @@ export class IssueWorkspaceService {
     orgId: string,
     issue: IssueRecord,
     location: IssueWorkspaceLocation,
-    options: { allowActiveRun?: boolean } = {},
+    options: IssueLocationPatchOptions = {},
   ): Promise<IssuePatch> {
     if (!touchesLocation(location)) {
       return {};
@@ -123,11 +129,11 @@ export class IssueWorkspaceService {
     orgId: string,
     issue: IssueRecord,
     location: IssueWorkspaceLocation,
-    options: { allowActiveRun?: boolean },
+    options: IssueLocationPatchOptions,
   ): Promise<RepositoryWorktree | null> {
     if (options.allowActiveRun !== true) {
       const active = await this.executions.findActiveByIssue(orgId, issue.id);
-      if (active !== null) {
+      if (active !== null && !isOwnActiveRun(active, options.actorAgentId)) {
         throw new IssueHasActiveRunException(issue.id);
       }
     }
@@ -262,6 +268,10 @@ export class IssueWorkspaceService {
     }
     return issue;
   }
+}
+
+function isOwnActiveRun(active: IssueExecution, actorAgentId: string | null | undefined): boolean {
+  return actorAgentId !== null && actorAgentId !== undefined && active.agentId === actorAgentId;
 }
 
 function touchesLocation(location: IssueWorkspaceLocation): boolean {

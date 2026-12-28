@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@harnesys/brix';
-import type { IssuePublic, RedispatchIssueBody } from '@harnesys/contracts';
+import type { RedispatchIssueBody, RedispatchIssueResponse } from '@harnesys/contracts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
@@ -38,6 +38,12 @@ import { dispatchIssueExecution } from './dispatch-issue-execution.ts';
 import { loadActiveIssueAndBoard } from './issue-guards.ts';
 import { IssuePublicService } from './issue-public.service.ts';
 import { engineAttempts, engineRefs, toEngineIssue } from './issue-rule-support.ts';
+import {
+  type DispatchOutcome,
+  mapDispatchFailure,
+  mapDispatchResult,
+  mapNudgeSignal,
+} from './nudge-issue.outcome.ts';
 import { RuleDirectoryService } from './rule-directory.service.ts';
 
 export interface RedispatchIssueRequest {
@@ -88,7 +94,7 @@ export class RedispatchIssueUseCase {
     this.log = logger.child('redispatch-issue');
   }
 
-  async execute(request: RedispatchIssueRequest): Promise<IssuePublic> {
+  async execute(request: RedispatchIssueRequest): Promise<RedispatchIssueResponse> {
     const { orgId } = request;
     const { issue, board } = await loadActiveIssueAndBoard(
       this.issues,
@@ -116,7 +122,11 @@ export class RedispatchIssueUseCase {
         updatedAt: new Date().toISOString(),
       });
       this.events.emit(orgId, { type: 'issue', issue: blocked });
-      return await this.publics.one(orgId, blocked);
+      return await this.respond(
+        orgId,
+        blocked,
+        mapNudgeSignal({ kind: 'guard-blocked', reason: gateReason }, null, 'redispatch'),
+      );
     }
     const target = await this.resolveTarget(orgId, board, issue, request.body.agentId);
     const agent = await this.agents.findById(orgId, target.agentId);
@@ -147,35 +157,45 @@ export class RedispatchIssueUseCase {
       updatedAt: new Date().toISOString(),
     });
     this.log.info({ orgId, issueId: issue.id, agentId: target.agentId }, 'issue redispatched');
-    const result = await dispatchIssueExecution({
-      orgId,
-      issue: cleared,
-      board,
-      statusKey: cleared.statusKey,
-      agentId: target.agentId,
-      reason: 'override',
-      matchedLabelId: null,
-      ownerUserId: target.ownerUserId,
-      ruleId: target.ruleId,
-      issueRuleProfileId: target.executionProfileId,
-      profileId: effective.profileId,
-      explicit: true,
-      journal: this.journal,
-      scripts: this.scripts,
-      workflows: this.workflows,
-      executions: this.executions,
-      fire: this.fire,
-      issues: this.issues,
-      sources: this.sources,
-      materializations: this.materializations,
-      events: this.events,
-      worktrees: this.worktrees,
-      machineConfig: this.machineConfig,
-      driver: this.driver,
-      createIssueWorktree: this.createIssueWorktree,
-      logger: this.log,
-      contentProxy: this.contentProxy,
-    });
+    let result: Awaited<ReturnType<typeof dispatchIssueExecution>>;
+    try {
+      result = await dispatchIssueExecution({
+        orgId,
+        issue: cleared,
+        board,
+        statusKey: cleared.statusKey,
+        agentId: target.agentId,
+        reason: 'override',
+        matchedLabelId: null,
+        ownerUserId: target.ownerUserId,
+        ruleId: target.ruleId,
+        issueRuleProfileId: target.executionProfileId,
+        profileId: effective.profileId,
+        explicit: true,
+        journal: this.journal,
+        scripts: this.scripts,
+        workflows: this.workflows,
+        executions: this.executions,
+        fire: this.fire,
+        issues: this.issues,
+        sources: this.sources,
+        materializations: this.materializations,
+        events: this.events,
+        worktrees: this.worktrees,
+        machineConfig: this.machineConfig,
+        driver: this.driver,
+        createIssueWorktree: this.createIssueWorktree,
+        logger: this.log,
+        contentProxy: this.contentProxy,
+      });
+    } catch (error) {
+      const outcome = mapDispatchFailure(error, 'redispatch');
+      if (outcome === null) {
+        throw error;
+      }
+      const current = (await this.issues.findById(orgId, issue.id)) ?? cleared;
+      return await this.respond(orgId, current, outcome);
+    }
     if (result.kind === 'blocked' || result.kind === 'worktree-failed') {
       await this.issues.update(orgId, issue.id, {
         blockedReason: result.notification,
@@ -185,7 +205,15 @@ export class RedispatchIssueUseCase {
     await this.reconciler.reconcileIssue(orgId, issue.id);
     const final = (await this.issues.findById(orgId, issue.id)) ?? cleared;
     this.events.emit(orgId, { type: 'issue', issue: final });
-    return await this.publics.one(orgId, final);
+    return await this.respond(orgId, final, mapDispatchResult(result, final.retryAt, 'redispatch'));
+  }
+
+  private async respond(
+    orgId: string,
+    issue: IssueRecord,
+    outcome: DispatchOutcome,
+  ): Promise<RedispatchIssueResponse> {
+    return { issue: await this.publics.one(orgId, issue), ...outcome };
   }
 
   private assertNotHumanAssigned(issue: IssueRecord): void {

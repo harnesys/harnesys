@@ -112,6 +112,26 @@ describe('agents_create action agent', () => {
     expect(out.tools).toEqual(['read_file', 'threads_history']);
     expect(out.unverifiedTools).toEqual(['threads_history']);
   });
+  test('accepts auto-granted core service tools without marking them unverified', async () => {
+    const calls: AgentCatalogCreateInput[] = [];
+    const tool = toolOf(createAgentsTools(createDeps(calls)), 'agents_create');
+    const out = (await tool.execute(
+      {
+        ...CREATE_BASE,
+        action: 'agent',
+        tools: ['load_tools', 'load_skill', 'skills_list', 'Skill', 'threads_history'],
+      },
+      ctx,
+    )) as { tools?: string[]; unverifiedTools?: string[] };
+    expect(out.tools).toEqual([
+      'load_tools',
+      'load_skill',
+      'skills_list',
+      'Skill',
+      'threads_history',
+    ]);
+    expect(out.unverifiedTools).toEqual(['threads_history']);
+  });
   test('unknown tools fail with nearest matches', async () => {
     const tool = toolOf(createAgentsTools(createDeps([])), 'agents_create');
     const out = (await tool.execute(

@@ -243,11 +243,28 @@ describe('OrgIssuePort tool payloads (W3-4)', () => {
     }).archive(SCOPE, 'issue-1', true);
     expectNoAvatars(archived);
 
+    const redispatchRequests: unknown[] = [];
     const redispatched = await port({
-      redispatchIssue: { execute: async () => issuePublic('issue-1') },
+      redispatchIssue: {
+        execute: async (request: unknown) => {
+          redispatchRequests.push(request);
+          return {
+            issue: issuePublic('issue-1'),
+            outcome: 'thread-busy',
+            retryAt: '2026-01-01T00:10:00.000Z',
+            message: 'the issue thread is busy',
+          };
+        },
+      },
     }).redispatch(SCOPE, 'issue-1');
     expectNoAvatars(redispatched);
-    expect(redispatched.assigneeAgentId).toBe('agent-9');
+    expect(redispatched.issue.assigneeAgentId).toBe('agent-9');
+    expect(redispatched.outcome).toBe('thread-busy');
+    expect(redispatched.retryAt).toBe('2026-01-01T00:10:00.000Z');
+    expect(redispatched.message).toBe('the issue thread is busy');
+    expect(redispatchRequests).toEqual([
+      { orgId: 'org-1', issueId: 'issue-1', actorAgentId: 'agent-1', body: {} },
+    ]);
   });
 
   test('issue_list rows: no avatar, canonical refs, derived assigneeAgentId kept', async () => {

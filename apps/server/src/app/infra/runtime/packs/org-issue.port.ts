@@ -24,6 +24,7 @@ import type {
   IssueMoveInput,
   IssueNudgeResult,
   IssueRecord,
+  IssueRedispatchResult,
   IssueSourceAttachmentInput,
   IssueSourceSummary,
   IssueTrackerPort,
@@ -170,7 +171,11 @@ export class OrgIssuePort implements IssueTrackerPort {
     return nudgeIssueForTool(this.deps, scope, issueId);
   }
 
-  redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
+  redispatch(
+    scope: CapabilityScope,
+    issueId: string,
+    agentId?: string,
+  ): Promise<IssueRedispatchResult> {
     return redispatchIssueForTool(this.deps, scope, issueId, agentId);
   }
 

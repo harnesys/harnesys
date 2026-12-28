@@ -122,16 +122,14 @@ function outputIssueId(output: Record<string, unknown>): string | null {
 
 function redispatchFired(output: unknown, issueId: string, startedAt: string): boolean {
   const record = outputRecord(output);
-  if (record === null || record.id !== issueId || !Array.isArray(record.fireTrail)) {
+  if (record === null || outputIssueId(record) !== issueId) {
     return false;
   }
-  const last = record.fireTrail.at(-1);
-  return (
-    isRecord(last) &&
-    (last.outcome === 'fired' || last.outcome === 'queued') &&
-    typeof last.at === 'string' &&
-    last.at >= startedAt
-  );
+  if (record.outcome !== 'fired' && record.outcome !== 'queued') {
+    return false;
+  }
+  const issue = isRecord(record.issue) ? record.issue : null;
+  return issue !== null && typeof issue.updatedAt === 'string' && issue.updatedAt >= startedAt;
 }
 
 function escalationFired(input: Record<string, unknown>, output: unknown): boolean {

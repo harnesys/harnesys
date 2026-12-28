@@ -24,7 +24,7 @@ The REST endpoint `POST /api/orgs/:orgId/issues` and the `issue_create` tool acc
 | `parentIssueId` | Any existing issue; no depth limit. Subtasks are created from the drawer with **Add Subtask**, inherit the parent status and source, and pick a child type (`initiative` → `epic`, `epic` → `story`, `story` → `task`, otherwise `task`). |
 | `startDate`, `dueDate` | ISO 8601 date-time with offset/`Z` or a `YYYY-MM-DD` day. A day is all-day in the organization timezone (start at local midnight, due at local end of day). `startDate` must not be after `dueDate`; the drawer clamps the other date when you cross them. |
 | `dependencies` | `{ dependsOnIssueId, type }`, with `type` `blocks` (default), `relates`, or `duplicate`. Self-edges and `blocks` cycles are rejected; dependency links are inserted before rules fire. |
-| `sourceId`, `workspaceSubpath`, `branch`, `worktreeOnStatus` | Location binding: source root, relative subfolder without `..`, git branch, and a column key that auto-creates a worktree on entry (`worktreeOnStatus` requires source and branch). |
+| `sourceId`, `workspaceSubpath`, `branch`, `worktreeOnStatus` | Location binding: source root, relative subfolder without `..`, git branch, and the card's `worktreeOnStatus` status key that auto-creates a worktree when the card enters that status (`worktreeOnStatus` requires source and branch). `issue_update` can change the location while the card's own active run is running; another agent's active run returns `IssueHasActiveRun`. |
 | `clientKey` | Per-board retry-safe key (max 128). Repeating it returns the existing card with `created: false` and fires nothing. |
 | `deferRules` | Creates without firing rules; the WebUI draft does this and `POST :issueId/commit` applies rules after editing. |
 

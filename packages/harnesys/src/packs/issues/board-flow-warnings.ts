@@ -112,8 +112,23 @@ function attemptsExclusive(left: BoardFlowEdge, right: BoardFlowEdge): boolean {
   );
 }
 
+function labelsExclusive(left: BoardFlowEdge, right: BoardFlowEdge): boolean {
+  const required = (edge: BoardFlowEdge, type: 'has_label' | 'has_not_label') =>
+    new Set(
+      edge.conditions.flatMap((condition) => (condition.type === type ? [condition.labelId] : [])),
+    );
+  const leftHas = required(left, 'has_label');
+  const leftNot = required(left, 'has_not_label');
+  const rightHas = required(right, 'has_label');
+  const rightNot = required(right, 'has_not_label');
+  return (
+    [...leftHas].some((labelId) => rightNot.has(labelId)) ||
+    [...leftNot].some((labelId) => rightHas.has(labelId))
+  );
+}
+
 function verdictsOverlap(left: BoardFlowEdge, right: BoardFlowEdge): boolean {
-  if (attemptsExclusive(left, right)) {
+  if (attemptsExclusive(left, right) || labelsExclusive(left, right)) {
     return false;
   }
   if (left.noVerdict || right.noVerdict) {
@@ -171,7 +186,7 @@ function componentWarnings(group: SharedOutcomeGroup, rules: BoardRule[]): Ambig
     return [
       {
         kind: 'ambiguous-edge' as const,
-        message: `outcome ${group.outcome} in ${source} can reach more than one target: ${targets.join(', ')} (rules ${ruleRefs(ruleIds, rules)}); a run reaches both targets through an unfiltered edge, a no-verdict edge or overlapping verdicts — keep one target per source, outcome and verdict branch, use disjoint verdicts and at most one no-verdict branch`,
+        message: `outcome ${group.outcome} in ${source} can reach more than one target: ${targets.join(', ')} (rules ${ruleRefs(ruleIds, rules)}); a run reaches both targets through an unfiltered edge, a no-verdict edge or overlapping verdicts — keep one target per source, outcome and verdict branch, use disjoint verdicts, at most one no-verdict branch, or mutually exclusive conditions (complementary attempts or has_label/has_not_label on the same label)`,
         statusKey: group.fromStatusKey,
         ruleIds,
         targetStatusKeys: targets,
@@ -217,6 +232,9 @@ function ambiguityWarnings(
 function nodeWarnings(nodes: BoardFlowNode[]): BoardFlowWarning[] {
   return nodes.flatMap((node): BoardFlowWarning[] => {
     if (node.category !== 'started') {
+      return [];
+    }
+    if (node.gates.length > 0) {
       return [];
     }
     if (node.assignTarget === null) {

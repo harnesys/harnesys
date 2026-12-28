@@ -149,6 +149,14 @@ describe('relay issue tool payloads (W3-4)', () => {
         if (payload.operation.kind === 'issue.status') {
           result = { ...avatarRow, ruleTrace: RULE_TRACE };
         }
+        if (payload.operation.kind === 'issue.redispatch') {
+          result = {
+            issue: avatarRow,
+            outcome: 'fired',
+            retryAt: null,
+            message: null,
+          };
+        }
         return new Response(JSON.stringify({ result }), { status: 200 });
       }) as typeof fetch,
     });
@@ -163,7 +171,10 @@ describe('relay issue tool payloads (W3-4)', () => {
       await echo.assign(SCOPE, 'r-seed', { target: { kind: 'actor', actorId: 'actor-9' } }),
     );
     expectNoAvatars(await echo.archive(SCOPE, 'r-seed', true));
-    expectNoAvatars(await echo.redispatch(SCOPE, 'r-seed'));
+    const redispatched = await echo.redispatch(SCOPE, 'r-seed');
+    expectNoAvatars(redispatched);
+    expect(redispatched.outcome).toBe('fired');
+    expect(redispatched.issue.id).toBe('r-seed');
     expect(seen).toEqual([
       'issue.create',
       'issue.status',

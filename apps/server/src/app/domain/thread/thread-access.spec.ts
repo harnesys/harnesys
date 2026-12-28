@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { dmKeyOf, isThreadUnreadForActor } from './thread.ts';
 import {
+  canArchiveThread,
   canManageThreadMembers,
   canReadThread,
   canWriteThread,
@@ -207,5 +208,15 @@ describe('hidden workflow threads', () => {
     expect(canManageThreadMembers(workflow)).toBe(false);
     expect(canReadThread({ ...workflow, capabilities: ['desk.write'] })).toBe(false);
     expect(canReadThread({ ...workflow, actorId: null })).toBe(false);
+  });
+
+  test('can be archived with desk.write but not without it', () => {
+    const workflow = facts({
+      kind: 'workflow',
+      capabilities: ['desk.read', 'desk.write'],
+    });
+    expect(canArchiveThread(workflow)).toBe(true);
+    expect(canArchiveThread({ ...workflow, capabilities: ['desk.read'] })).toBe(false);
+    expect(canArchiveThread({ ...workflow, capabilities: ['desk.write'] })).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ import type {
   ListIssuesResponse,
   PreviewBoardRulesResponse,
   RedispatchIssueBody,
+  RedispatchIssueResponse,
   RunSettledOutcome,
   UpdateIssueBoardBody,
   UpdateIssueBody,
@@ -334,12 +335,12 @@ export function redispatchIssue(
   orgId: string,
   issueId: string,
   agentId?: string,
-): Promise<IssueRecord> {
+): Promise<RedispatchIssueResponse> {
   const body: RedispatchIssueBody = agentId ? { agentId } : {};
-  return apiJson<{ issue: IssuePublic }>(
+  return apiJson<RedispatchIssueResponse>(
     `${issuesBase(requireOrgId(orgId))}/${encodeURIComponent(issueId)}/redispatch`,
     { method: 'POST', body: JSON.stringify(body) },
-  ).then((res) => res.issue);
+  );
 }
 
 export async function deleteIssueRecord(orgId: string, issueId: string): Promise<void> {

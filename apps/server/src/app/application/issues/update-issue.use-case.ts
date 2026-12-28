@@ -312,7 +312,7 @@ export class UpdateIssueUseCase {
       request.orgId,
       issue,
       { sourceId: body.sourceId, branch: body.branch, workspaceSubpath: body.workspaceSubpath },
-      { allowActiveRun: false },
+      { actorAgentId: request.actorAgentId },
     );
     Object.assign(patch, location);
     if (

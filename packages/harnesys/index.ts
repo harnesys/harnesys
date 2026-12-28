@@ -1113,6 +1113,7 @@ export type {
   IssueNudgeResult,
   IssueRecord,
   IssueRecordWorktree,
+  IssueRedispatchResult,
   IssueSourceAttachmentInput,
   IssueSourceSummary,
   IssueTrackerPort,

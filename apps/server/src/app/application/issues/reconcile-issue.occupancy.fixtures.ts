@@ -148,6 +148,32 @@ function board(rules: BoardRuleRecord[] = [], maxRunsPerStatus?: number): IssueB
   } as IssueBoardRecord;
 }
 
+export const WORKFLOW_ID = '99999999-9999-4999-8999-999999999999';
+
+export function workflowGateRule(statusKey = 'in_progress'): BoardRuleRecord {
+  return {
+    id: '33333333-3333-4333-8333-333333333333',
+    trigger: { type: 'status_entered', statusKey },
+    conditions: [],
+    guards: [],
+    actions: [
+      {
+        type: 'run_workflow',
+        step: 'audit',
+        workflowId: WORKFLOW_ID,
+        verdicts: ['pass', 'reject'],
+        phase: 'gate',
+        comment: 'always',
+      },
+    ],
+    position: 0,
+    enabled: true,
+    createdByUserId: null,
+    createdByActorId: null,
+    createdAt: NOW,
+  };
+}
+
 export function assignRule(
   guards: RuleGuard[],
   actorId = 'actor-agent-1',
@@ -222,6 +248,8 @@ export function fixture(parts: {
   executionRows?: IssueExecution[];
   agentIds?: string[];
   failingAssignment?: boolean;
+  scripts?: unknown;
+  workflows?: unknown;
 }): {
   issues: MemoryIssues;
   fire: StubIssueFire;
@@ -262,6 +290,8 @@ export function fixture(parts: {
     new ImmediateTransactions(),
     new SilentLogger(),
     new MemoryIssueExecutionJournal(parts.journalRows ?? []),
+    parts.scripts as never,
+    parts.workflows as never,
   );
   return { issues, fire, events, executions, useCase };
 }

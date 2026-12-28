@@ -32,6 +32,7 @@ import { resolveGuardFailures } from './issue-guards.ts';
 import { scriptGateBlocks } from './issue-script-gate.ts';
 import { resolveReconcilerDesired } from './reconcile-issue-desired.ts';
 import type { ReconcileIssueRequest } from './reconcile-issue-request.ts';
+import { persistPendingGateBlock } from './reconcile-pending-gate.ts';
 
 export type { ReconcileIssueRequest } from './reconcile-issue-request.ts';
 
@@ -102,7 +103,7 @@ export class ReconcileIssueUseCase {
             activeExecution,
             executions: await this.journal.listByIssue(orgId, issueId),
           });
-    const desired = started
+    const resolution = started
       ? await resolveReconcilerDesired({
           orgId,
           board,
@@ -118,6 +119,10 @@ export class ReconcileIssueUseCase {
           ruleDirectory: this.ruleDirectory,
         })
       : null;
+    if (await this.pendingGateHolds(request, resolution, orgId, issue, state)) {
+      return;
+    }
+    const desired = resolution?.desired ?? null;
     const now = new Date().toISOString();
     if (!started) {
       await clearReconcileState(state, orgId, issue, now);
@@ -167,6 +172,26 @@ export class ReconcileIssueUseCase {
     await applyLegacyDecision(state, { orgId, issue, desired, now }, decision, (target) =>
       this.dispatch(state, orgId, issue, target, request.bypassScriptGate === true),
     );
+  }
+
+  private async pendingGateHolds(
+    request: ReconcileIssueRequest,
+    resolution: Awaited<ReturnType<typeof resolveReconcilerDesired>> | null,
+    orgId: string,
+    issue: IssueRecord,
+    state: ReconcileStatePorts,
+  ): Promise<boolean> {
+    if (resolution === null || request.bypassScriptGate) {
+      return false;
+    }
+    return await persistPendingGateBlock({
+      scripts: this.scripts,
+      workflows: this.workflows,
+      orgId,
+      issue,
+      gateRequests: resolution.gateRequests,
+      ports: state,
+    });
   }
 
   private async gateBlocks(

@@ -132,6 +132,16 @@ export class BoardScriptRunService implements ModuleDestroyHook {
     return await hasActiveGateFor(this.runs, orgId, issueId, statusKey);
   }
 
+  async hasGateForEntry(
+    orgId: string,
+    issue: IssueRecord,
+    statusKey = issue.statusKey,
+    step?: string,
+  ): Promise<boolean> {
+    const enteredAt = issue.statusEnteredAt ?? issue.createdAt;
+    return (await this.runs.latestGate(orgId, issue.id, enteredAt, statusKey, step)) !== undefined;
+  }
+
   async gateBlockReason(
     orgId: string,
     issue: IssueRecord,

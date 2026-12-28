@@ -28,7 +28,7 @@ export class SetThreadArchiveUseCase {
     if (!thread) {
       throw new ThreadNotFoundException(request.threadId);
     }
-    await this.access.assertWrite(request.orgId, thread, request.principal);
+    await this.access.assertArchive(request.orgId, thread, request.principal);
     const currentArchivedAt = thread.archivedAt ?? null;
     const nextArchivedAt = request.archived
       ? (currentArchivedAt ?? new Date().toISOString())

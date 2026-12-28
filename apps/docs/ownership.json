@@ -104,7 +104,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "95e67aff2fc87a15537039d7b6dd357b7bf4c393421049442e3b6a4fea33b1f4"
+      "fingerprint": "5f4f1e25bb678017302a206d4bad01d9e54d8fc245faefc249c1b67de30a58e5"
     },
     {
       "id": "threads",
@@ -123,7 +123,7 @@
         "apps/webui/src/features/compact-thread/**",
         "apps/webui/src/features/manage-thread-members/**"
       ],
-      "fingerprint": "024291b0e7e37bb66475b26f696403e7d311608a1dbce2ed0fb1ef8a4be77ce6"
+      "fingerprint": "f8912e91b140fa51d05fc17821f0c24c18e8742b4f956fa5c2a7636c1d23b546"
     },
     {
       "id": "workspace-core",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "da9d34c13599235491e6a9c1e3c3166be665e6e37752d4e0ca0ce2a93006d203"
+      "fingerprint": "04b5194039fdaa29bee44b6e2d3e3d2c95d75fa248548236adf63f78089d1bd9"
     },
     {
       "id": "workspace-dashboards",
@@ -260,7 +260,7 @@
         "packages/harnesys/src/application/**",
         "packages/harnesys/src/domain/**"
       ],
-      "fingerprint": "cbd4d49c07f28a42994a2e3015b1d1f41b291b39d16369a9e412f0706f3c1813"
+      "fingerprint": "f3b0fb2f1e94a1444382e3862e3515c3fda62444d6136365469746876118482d"
     },
     {
       "id": "agents-graph",
@@ -292,7 +292,7 @@
         "packages/contracts/src/skills.ts",
         "packages/harnesys/src/packs/skills/**"
       ],
-      "fingerprint": "0c3f9f5c97e1dacfb112af5589dfac0ed741957ccb9b967b09193aaa1cbcf123"
+      "fingerprint": "91c4385853b386cd90890c40aab77c105f8ab19d983ef3f8e9d0a69425b1453c"
     },
     {
       "id": "tools",
@@ -316,7 +316,7 @@
         "apps/server/src/app/application/capabilities/**",
         "apps/webui/src/features/manage-agent/model/operation-labels.ts"
       ],
-      "fingerprint": "8e19dfe5130e8cc960a034413a95996ff0afc05b69bd66a9df27e28e6509048f"
+      "fingerprint": "f9c71f115eb591f50d188b4b04ef536ba6643b1be6f93d714f4d231d3f00b72b"
     },
     {
       "id": "knowledge",
@@ -465,7 +465,7 @@
         "apps/webui/src/features/manage-issues/**",
         "apps/webui/src/features/manage-structure/**"
       ],
-      "fingerprint": "97cd2518ed381a023a49d52e8187abee1ffaf16a507f9583cc3617baae491676"
+      "fingerprint": "1f4491a353ee2648b02f6207e07cb546e83989e3e5dde6e1867e39fe1db780ac"
     },
     {
       "id": "fleet",
@@ -494,7 +494,7 @@
         "apps/cli/src/host-*.ts",
         "apps/server/src/app/api/rest/connect.controller.ts"
       ],
-      "fingerprint": "c77ab9ba5f1deabda65243ecc1c1c388fac009ad26d654097acb40266d0e3b5f"
+      "fingerprint": "a439974898082f7a9ce37c1473620d7058fbec90b62d32d05ae1d36ca9117973"
     },
     {
       "id": "security",
@@ -561,7 +561,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "6781a121251acde05cb028398c3e6272773a4ed0590846151c1720b48c5024f5"
+      "fingerprint": "0874d55ce7e71efd2f5e8f8a6a9c3d685a4651b90469e04991c236289dcb4f34"
     },
     {
       "id": "reference",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "423c9ad6e8d253e9af18cc56342519e76611718038527b4ceb887f578def900f"
+      "fingerprint": "4e8fdabc4826a5c7b639cd5b0d56307af8d2fc99c6b1fc77ce1514a507a8e2b0"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "316a9144fc40fbbdb58bb139c912bd66f9bb4ae18336f482a6365e96991dbe3b"
+      "fingerprint": "9b80486713f8730bcbd0948798a984099143d5dcbfb765e2a30f7d744912170a"
     },
     {
       "id": "meta-maintenance",
@@ -642,7 +642,7 @@
         "apps/webui/src/shared/ui/mermaid-theme.ts",
         "apps/docs/assets/**"
       ],
-      "fingerprint": "a6d9c96757d0ee030a799601e5e0a54207246e36e48e074e3bb1437e1ad0c712"
+      "fingerprint": "10d40aa4f61824e6b74bdae4f20d5cf9c2fb316802e1d3021e9d140b4e7115e9"
     }
   ]
 }

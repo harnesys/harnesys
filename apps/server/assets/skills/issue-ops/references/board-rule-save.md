@@ -62,11 +62,11 @@ Conditions are ANDed. Each entry requires `type` plus the fields for that type:
 | `has_type` | `issueType` (one of `initiative`, `epic`, `story`, `task`, `bug`, `research`, `feature`, `improvement`, `review`) |
 | `has_open_blockers` | `value` (boolean) |
 | `assignee_kind` | `value` (`user` \| `agent` \| `none`) |
-| `attempts` | `scope` (`status` \| `assignee` \| `rule`, counting terminal runs from the execution journal), `op` (`gte` \| `eq` \| `lt`), `value` (non-negative integer counter) |
+| `attempts` | `scope` (`status` \| `assignee` \| `rule`, counting terminal agent executions plus settled rule-driven workflow step/gate runs), `op` (`gte` \| `eq` \| `lt`), `value` (non-negative integer counter) |
 
 Use `attempts` conditions to bound repair loops; `scope: status` counts terminal runs in the current
-status, `assignee` counts runs under the current assignee, `rule` counts runs attributed to this
-rule.
+status, `assignee` counts agent runs under the current assignee, `rule` counts runs attributed to
+this rule. Manually started card workflows (`rule_id` null) are not counted.
 
 ## Guards
 

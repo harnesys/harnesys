@@ -29,5 +29,6 @@ export abstract class IssueScriptRunRepositoryPort {
     issueId: string,
     since: string,
     statusKey?: string,
+    step?: string,
   ): Promise<IssueScriptRun | undefined>;
 }

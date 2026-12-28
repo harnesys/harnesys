@@ -175,6 +175,35 @@ describe('projectBoardFlow edge warnings', () => {
     });
   });
 
+  test('label-exclusive branches are not ambiguous', () => {
+    const labelId = '99999999-9999-4999-8999-999999999999';
+    const flow = projectBoardFlow(
+      boardOf(
+        [TODO, REVIEW, DONE],
+        [
+          executorRule(A2, 'review', 0),
+          settleRule({
+            id: T1,
+            position: 1,
+            statusKey: 'review',
+            outcomes: ALL_OUTCOMES,
+            conditions: [{ type: 'has_label', labelId }],
+            actions: [{ type: 'set_status', statusKey: 'done' }],
+          }),
+          settleRule({
+            id: T2,
+            position: 2,
+            statusKey: 'review',
+            outcomes: ALL_OUTCOMES,
+            conditions: [{ type: 'has_not_label', labelId }],
+            actions: [{ type: 'set_status', statusKey: 'todo' }],
+          }),
+        ],
+      ),
+    );
+    expect(flow.warnings.filter((warning) => warning.kind === 'ambiguous-edge')).toEqual([]);
+  });
+
   test('conflicting assign outside a started column names the owner', () => {
     const flow = projectBoardFlow(
       boardOf(

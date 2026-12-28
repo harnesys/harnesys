@@ -15,7 +15,7 @@ Tools in this page come from the `core` pack (`ask_user`, `map`, `wait`, `my_inb
 | `ask_user` | core | none / interactive | allow | `tool:ask_user` |
 | `map` | control | none / interactive | allow | `tool:map` |
 | `wait` | control | none / interactive | allow | `tool:wait` |
-| `my_inbox` | core | write | ask | `tool:my_inbox` |
+| `my_inbox` | core | read / write | allow | `tool:my_inbox` |
 
 ### `ask_user`
 

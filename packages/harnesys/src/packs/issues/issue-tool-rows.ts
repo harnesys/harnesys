@@ -1,5 +1,10 @@
 import type { ActorRef, EscalationIssuePreview, IssuePublic } from '@harnesys/contracts';
-import type { IssueAssigneeRef, IssueNudgeResult, IssueRecord } from '../../ports/issue-tracker.ts';
+import type {
+  IssueAssigneeRef,
+  IssueNudgeResult,
+  IssueRecord,
+  IssueRedispatchResult,
+} from '../../ports/issue-tracker.ts';
 
 export interface IssueToolActorRef extends IssueAssigneeRef {
   handle: string | null;
@@ -12,6 +17,10 @@ export interface IssueToolRow extends Omit<IssueRecord, 'assignee' | 'assignedBy
 }
 
 export type IssueToolNudgeResponse = Omit<IssueNudgeResult, 'issue'> & {
+  issue: IssueToolRow;
+};
+
+export type IssueToolRedispatchResponse = Omit<IssueRedispatchResult, 'issue'> & {
   issue: IssueToolRow;
 };
 
@@ -36,7 +45,7 @@ export function toIssueToolActorRefs(refs: readonly ActorRef[]): IssueToolActorR
   return refs.map(toolActorRefOf);
 }
 
-function recordOfNudgeIssue(issue: IssueRecord | IssuePublic): IssueRecord {
+function recordOfToolIssue(issue: IssueRecord | IssuePublic): IssueRecord {
   if (!('sourceId' in issue)) {
     return issue;
   }
@@ -56,7 +65,13 @@ function recordOfNudgeIssue(issue: IssueRecord | IssuePublic): IssueRecord {
 }
 
 export function toIssueToolNudgeResponse(response: IssueNudgeResult): IssueToolNudgeResponse {
-  return { ...response, issue: toIssueToolRow(recordOfNudgeIssue(response.issue)) };
+  return { ...response, issue: toIssueToolRow(recordOfToolIssue(response.issue)) };
+}
+
+export function toIssueToolRedispatchResponse(
+  response: IssueRedispatchResult,
+): IssueToolRedispatchResponse {
+  return { ...response, issue: toIssueToolRow(recordOfToolIssue(response.issue)) };
 }
 
 export function toIssueToolEscalationPreview(

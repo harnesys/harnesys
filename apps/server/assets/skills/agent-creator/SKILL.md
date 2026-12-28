@@ -43,7 +43,7 @@ Required fields are `action`, `name`, `role`, `instructions`, `tools`. `instruct
 
 ## 3. The tools allowlist
 
-The required `tools` array is the whole grant; pass exact names, never group names. Once set, `agents_manage` action `update` cannot add a tool — use `agent_change_set` or the project UI. `disallowedTools`, mode lists, permission denies and the sandbox all win over the allowlist. `tools: []` is valid (core stays when `core` is on); `agents_create` with action `agent` enables `core`, action `subagent` does not auto-add it. Unknown names fail with the nearest matches; host/MCP/core names outside the catalog land in `unverifiedTools`. Full rules, `workflows` pack guidance and composing loop (call `tools_catalog` first, trim unused tools after settle reports): `references/tools-and-definition.md` §3.
+The required `tools` array is the whole grant; pass exact names, never group names. Once set, `agents_manage` action `update` cannot add a tool — use `agent_change_set` or the project UI. `disallowedTools`, mode lists, permission denies and the sandbox all win over the allowlist. `tools: []` is valid (core stays when `core` is on); `agents_create` with action `agent` enables `core`, action `subagent` does not auto-add it. Unknown names fail with the nearest matches; host/MCP names outside the catalog land in `unverifiedTools`, while auto-granted core service tools (`load_tools`, `load_skill`, `skills_list`, `Skill`) do not. Full rules, `workflows` pack guidance and composing loop (call `tools_catalog` first, trim unused tools after settle reports): `references/tools-and-definition.md` §3.
 
 ## 4. Budget
 

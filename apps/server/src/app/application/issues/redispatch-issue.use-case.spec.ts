@@ -3,6 +3,7 @@ import { Logger } from '@harnesys/brix';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type { BoardRuleRecord, IssueBoardRecord } from '../../domain/issue/board.ts';
 import type { IssueExecution } from '../../domain/issue/issue-execution.ts';
+import type { IssueFireResult } from '../../domain/issue/issue-fire.port.ts';
 import {
   stubActingActors,
   stubAssignments,
@@ -152,6 +153,20 @@ function harness(
   return { useCase, issues, fire };
 }
 
+function seedIssue(h: Harness, overrides: Partial<ReturnType<typeof issueRecord>> = {}): void {
+  h.issues.rows.set(
+    'issue-1',
+    issueRecord({
+      statusKey: 'todo',
+      sourceId: null,
+      branch: null,
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+      ...overrides,
+    }),
+  );
+}
+
 describe('RedispatchIssueUseCase run cap', () => {
   test('a manual redispatch is explicit: the run cap is lifted once', async () => {
     const h = harness(
@@ -160,20 +175,54 @@ describe('RedispatchIssueUseCase run cap', () => {
         executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
       ]),
     );
-    h.issues.rows.set(
-      'issue-1',
-      issueRecord({
-        statusKey: 'todo',
-        sourceId: null,
-        branch: null,
-        assigneeAgentId: 'agent-1',
-        assigneeActorId: 'actor-agent-1',
-      }),
-    );
-    await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    seedIssue(h);
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(result.outcome).toBe('fired');
+    expect(result.retryAt).toBeNull();
+    expect(result.message).toBeNull();
     expect(h.fire.requests).toHaveLength(1);
     expect(h.fire.requests[0]?.agentId).toBe('agent-1');
     expect(h.fire.requests[0]?.reason).toBe('override');
+  });
+
+  function assignedHarness(result?: IssueFireResult): Harness {
+    const h = harness(new MemoryIssueExecutionJournal([]));
+    if (result !== undefined) {
+      h.fire.result = result;
+    }
+    seedIssue(h);
+    return h;
+  }
+
+  test('thread-busy from the fire is surfaced as a deferred outcome', async () => {
+    const h = assignedHarness({ outcome: 'thread-busy' });
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(result.outcome).toBe('thread-busy');
+    expect(result.message).toContain('the issue thread is busy');
+    expect(result.message).toContain('do not redispatch again');
+    expect(h.fire.requests).toHaveLength(1);
+  });
+
+  test('failed from the fire is surfaced as failed with the launch error', async () => {
+    const h = assignedHarness({ outcome: 'failed', error: 'launch failed' });
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(result.outcome).toBe('failed');
+    expect(result.retryAt).toBeNull();
+    expect(result.message).toBe('launch failed');
+    expect(h.fire.requests).toHaveLength(1);
+  });
+
+  test('queued from the fire is surfaced as queued with the capacity reason', async () => {
+    const h = assignedHarness({
+      outcome: 'queued',
+      runId: 'run-q',
+      reason: 'queued: 3 of 3 runs busy in organization Acme, position 2',
+    });
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(result.outcome).toBe('queued');
+    expect(result.message).toContain('queued: 3 of 3 runs busy in organization Acme, position 2');
+    expect(result.message).toContain('do not redispatch again');
+    expect(h.fire.requests).toHaveLength(1);
   });
 });
 
@@ -195,16 +244,7 @@ describe('RedispatchIssueUseCase fallback attempts context', () => {
 
   function unassignedHarness(journal: MemoryIssueExecutionJournal): Harness {
     const h = harness(journal, [attemptsRule()]);
-    h.issues.rows.set(
-      'issue-1',
-      issueRecord({
-        statusKey: 'todo',
-        sourceId: null,
-        branch: null,
-        assigneeAgentId: null,
-        assigneeActorId: null,
-      }),
-    );
+    seedIssue(h, { assigneeAgentId: null, assigneeActorId: null });
     return h;
   }
 
@@ -242,18 +282,29 @@ describe('RedispatchIssueUseCase script gate', () => {
         options?: { allowSettledFailure?: boolean },
       ) => (options?.allowSettledFailure === true ? reason : reason),
     });
-    h.issues.rows.set(
-      'issue-1',
-      issueRecord({
-        statusKey: 'todo',
-        sourceId: null,
-        branch: null,
-        assigneeAgentId: null,
-        assigneeActorId: null,
-      }),
-    );
+    seedIssue(h, { assigneeAgentId: null, assigneeActorId: null });
     const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
-    expect(result.blockedReason).toBe(reason);
+    expect(result.outcome).toBe('failed');
+    expect(result.retryAt).toBeNull();
+    expect(result.message).toBe(reason);
+    expect(result.issue.blockedReason).toBe(reason);
+    expect(h.fire.requests).toHaveLength(0);
+  });
+
+  test('a blocked dispatch result still records blockedReason and surfaces failed', async () => {
+    const reason = 'script gate validate is still running in todo; wait for it to settle';
+    let calls = 0;
+    const h = harness(new MemoryIssueExecutionJournal([]), [], {
+      gateBlockReason: async () => {
+        calls += 1;
+        return calls === 1 ? null : reason;
+      },
+    });
+    seedIssue(h);
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(result.outcome).toBe('failed');
+    expect(result.message).toBe(reason);
+    expect(result.issue.blockedReason).toBe(reason);
     expect(h.fire.requests).toHaveLength(0);
   });
 
@@ -267,18 +318,9 @@ describe('RedispatchIssueUseCase script gate', () => {
         options?: { allowSettledFailure?: boolean },
       ) => (options?.allowSettledFailure === true ? null : failed),
     });
-    h.issues.rows.set(
-      'issue-1',
-      issueRecord({
-        statusKey: 'todo',
-        sourceId: null,
-        branch: null,
-        assigneeAgentId: 'agent-1',
-        assigneeActorId: 'actor-agent-1',
-        blockedReason: failed,
-      }),
-    );
-    await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    seedIssue(h, { blockedReason: failed });
+    const result = await h.useCase.execute({ orgId: ORG, issueId: 'issue-1', body: {} });
+    expect(result.outcome).toBe('fired');
     expect(h.fire.requests).toHaveLength(1);
     expect(h.issues.rows.get('issue-1')?.blockedReason).toBeNull();
   });

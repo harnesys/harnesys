@@ -228,6 +228,8 @@ export interface IssueNudgeResult {
   message: string | null;
 }
 
+export type IssueRedispatchResult = Omit<IssueNudgeResult, 'issue'> & { issue: IssueRecord };
+
 export interface IssueVerdictInput {
   runId: string;
   verdict: IssueVerdict;
@@ -275,7 +277,11 @@ export interface IssueTrackerPort {
     input: IssueEscalationFireInput,
   ): Promise<IssueEscalationFireResult>;
   nudge(scope: CapabilityScope, issueId: string): Promise<IssueNudgeResult>;
-  redispatch(scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord>;
+  redispatch(
+    scope: CapabilityScope,
+    issueId: string,
+    agentId?: string,
+  ): Promise<IssueRedispatchResult>;
   comment(scope: CapabilityScope, issueId: string, body: string): Promise<IssueCommentRecord>;
   recordVerdict(
     scope: CapabilityScope,

@@ -20,6 +20,6 @@ export class IssueDispatchController {
     @SessionPrincipal() principal: Principal,
     @Body(RedispatchIssueBodySchema) body: RedispatchIssueBody,
   ): Promise<RedispatchIssueResponse> {
-    return { issue: await this.redispatchIssue.execute({ orgId, issueId, principal, body }) };
+    return await this.redispatchIssue.execute({ orgId, issueId, principal, body });
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { defaultGateForTool } from '../application/permissions.ts';
 import type { ToolDefinition } from '../ports/tools.ts';
 import { createAutomationTools } from './automations/tools.ts';
+import { myInboxTool } from './core/my-inbox.ts';
 import { createBoardWatchdogTools } from './issues/board-watchdog-tools.ts';
 import { createBoardStatusTools } from './issues/create-board-status-tools.ts';
 import { createBoardTools } from './issues/create-board-tools.ts';
@@ -127,5 +128,14 @@ describe('built-in pack default gates', () => {
       usage_report: 'allow',
       issue_export: 'allow',
     });
+  });
+
+  test('core my_inbox allows list and acknowledge in non-interactive runs', () => {
+    const inboxTool = myInboxTool({
+      inbox: {} as never,
+      resolveScope: () => scope,
+    });
+    expect(defaultGateForTool(inboxTool, { action: 'list' })).toBe('allow');
+    expect(defaultGateForTool(inboxTool, { action: 'acknowledge' })).toBe('allow');
   });
 });

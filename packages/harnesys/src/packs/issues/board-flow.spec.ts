@@ -38,7 +38,7 @@ describe('projectBoardFlow nodes and edges', () => {
     );
     expect(flow.mode).toBe('manual');
     expect(flow.warnings).toEqual([]);
-    expect(flow.nodes.map(({ outcomes, ...node }) => node)).toEqual([
+    expect(flow.nodes.map(({ outcomes, gates, ...node }) => node)).toEqual([
       {
         statusKey: 'todo',
         label: 'TODO',

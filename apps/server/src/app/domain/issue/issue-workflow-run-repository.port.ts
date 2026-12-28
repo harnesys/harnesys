@@ -39,5 +39,6 @@ export abstract class IssueWorkflowRunRepositoryPort {
     issueId: string,
     since: string,
     statusKey?: string,
+    step?: string,
   ): Promise<IssueWorkflowRun | undefined>;
 }

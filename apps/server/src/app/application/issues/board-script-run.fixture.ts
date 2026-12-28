@@ -119,6 +119,7 @@ export class MemoryScriptRuns extends IssueScriptRunRepositoryPort {
     issueId: string,
     since: string,
     statusKey?: string,
+    step?: string,
   ): Promise<IssueScriptRun | undefined> {
     return [...this.rows.values()]
       .filter(
@@ -127,7 +128,8 @@ export class MemoryScriptRuns extends IssueScriptRunRepositoryPort {
           row.issueId === issueId &&
           row.phase === 'gate' &&
           row.createdAt >= since &&
-          (statusKey === undefined || row.requestedStatus === statusKey),
+          (statusKey === undefined || row.requestedStatus === statusKey) &&
+          (step === undefined || row.step === step),
       )
       .sort((left, right) => {
         const byCreated = right.createdAt.localeCompare(left.createdAt);
@@ -202,8 +204,13 @@ export function harness(input: { cwd?: string | null } = {}) {
     listActive: (orgId: string, issueId: string) => runs.listActive(orgId, issueId),
     listRunning: (orgId: string) => runs.listRunning(orgId),
     listUnhandled: (orgId: string, limit?: number) => runs.listUnhandled(orgId, limit),
-    latestGate: (orgId: string, issueId: string, since: string, statusKey?: string) =>
-      runs.latestGate(orgId, issueId, since, statusKey),
+    latestGate: (
+      orgId: string,
+      issueId: string,
+      since: string,
+      statusKey?: string,
+      step?: string,
+    ) => runs.latestGate(orgId, issueId, since, statusKey, step),
   } as never;
   const service = new BoardScriptRunService(
     runsAdapter,

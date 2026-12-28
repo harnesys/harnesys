@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  harness as workflowHarness,
+  issueRecord as workflowIssue,
+} from './board-workflow-run.fixtures.spec.ts';
+import {
   assignedIssue,
   assignRule,
   executionRow,
@@ -7,6 +11,7 @@ import {
   LABEL_ID,
   NOW,
   ORG,
+  workflowGateRule,
 } from './reconcile-issue.occupancy.fixtures.ts';
 
 describe('reconcile occupancy', () => {
@@ -175,6 +180,130 @@ describe('reconcile occupancy', () => {
     expect(stored?.retryAt).not.toBeNull();
     expect(stored?.blockedReason).toBeNull();
     expect(stored?.fireTrail.at(-1)?.outcome).toBe('failed');
+  });
+
+  test('a pending workflow gate rule holds dispatch before its gate run is scheduled', async () => {
+    const workflows = workflowHarness().service;
+    const parts = fixture({
+      issue: assignedIssue({ statusKey: 'in_progress', statusEnteredAt: NOW }),
+      rules: [workflowGateRule('in_progress')],
+      workflows,
+    });
+    await parts.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(parts.fire.requests).toHaveLength(0);
+    expect(parts.executions.single()).toBeNull();
+    expect(parts.issues.rows.get('issue-1')?.blockedReason).toContain(
+      'workflow gate audit is waiting to run in in_progress',
+    );
+  });
+
+  test('a gate already recorded for the entry is handled by the normal gate check', async () => {
+    const wf = workflowHarness();
+    wf.setIssue(workflowIssue({ statusKey: 'in_progress', statusEnteredAt: NOW }));
+    await wf.service.schedule({
+      orgId: ORG,
+      issue: workflowIssue({ statusKey: 'in_progress', statusEnteredAt: NOW }),
+      board: { id: 'board-1', name: 'Board' },
+      requests: [
+        {
+          ruleId: '33333333-3333-4333-8333-333333333333',
+          step: 'audit',
+          workflowId: '99999999-9999-4999-8999-999999999999',
+          verdicts: ['pass', 'reject'],
+          phase: 'gate',
+          comment: 'always',
+        },
+      ],
+      sourceToken: 'entry',
+    });
+    const parts = fixture({
+      issue: assignedIssue({ statusKey: 'in_progress', statusEnteredAt: NOW }),
+      rules: [workflowGateRule('in_progress')],
+      workflows: wf.service,
+    });
+    await parts.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(parts.fire.requests).toHaveLength(0);
+    expect(parts.executions.single()).toBeNull();
+    expect(parts.issues.rows.get('issue-1')?.blockedReason).toContain(
+      'workflow gate audit is still running in in_progress',
+    );
+  });
+
+  test('a second gate step without a recorded run still holds dispatch', async () => {
+    const wf = workflowHarness();
+    const issue = workflowIssue({
+      statusKey: 'in_progress',
+      statusEnteredAt: NOW,
+      boardId: 'board-1',
+      id: 'issue-1',
+    });
+    wf.setIssue(issue);
+    await wf.service.schedule({
+      orgId: ORG,
+      issue,
+      board: { id: 'board-1', name: 'Board' },
+      requests: [
+        {
+          ruleId: '33333333-3333-4333-8333-333333333333',
+          step: 'audit',
+          workflowId: '99999999-9999-4999-8999-999999999999',
+          verdicts: ['pass', 'reject'],
+          phase: 'gate',
+          comment: 'always',
+        },
+      ],
+      sourceToken: 'entry',
+    });
+    const [recorded] = await wf.runs.listByIssue(ORG, 'issue-1');
+    if (recorded === undefined) {
+      throw new Error('missing gate run');
+    }
+    await wf.runs.settle(ORG, recorded.id, {
+      outcome: 'completed',
+      verdict: 'pass',
+      result: null,
+      error: null,
+      settledAt: NOW,
+      updatedAt: NOW,
+    });
+    await wf.runs.setMatchedRule(ORG, recorded.id, '33333333-3333-4333-8333-333333333333', NOW);
+    await wf.runs.markHandled(ORG, recorded.id, NOW);
+    const first = workflowGateRule('in_progress');
+    const action = first.actions[0];
+    if (action === undefined) {
+      throw new Error('missing gate action');
+    }
+    const second = {
+      ...first,
+      id: '44444444-4444-4444-8444-444444444444',
+      position: 1,
+      actions: [{ ...action, step: 'audit-2' }],
+    };
+    const parts = fixture({
+      issue: assignedIssue({ statusKey: 'in_progress', statusEnteredAt: NOW }),
+      rules: [first, second],
+      workflows: wf.service,
+    });
+    await parts.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(parts.fire.requests).toHaveLength(0);
+    expect(parts.executions.single()).toBeNull();
+    expect(parts.issues.rows.get('issue-1')?.blockedReason).toContain(
+      'workflow gate audit-2 is waiting to run in in_progress',
+    );
+  });
+
+  test('a stale gate blockedReason does not deadlock reconciliation', async () => {
+    const parts = fixture({
+      issue: assignedIssue({
+        statusKey: 'in_progress',
+        statusEnteredAt: NOW,
+        blockedReason:
+          'workflow gate audit failed has no matching workflow_settled branch; fix the rule or move the card',
+      }),
+    });
+    await parts.useCase.execute({ orgId: ORG, issueId: 'issue-1' });
+    expect(parts.fire.requests).toHaveLength(1);
+    expect(parts.issues.rows.get('issue-1')?.blockedReason).toBeNull();
   });
 
   test('a legacy card without a status anchor keeps the correlation logic', async () => {

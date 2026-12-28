@@ -26,9 +26,22 @@ export function IssueRedispatchButton({
   const redispatch = (): void => {
     setPending(true);
     void redispatchIssue(orgId, issueId)
-      .then((record) => {
-        useIssueStore.getState().upsert(record);
+      .then((result) => {
+        useIssueStore.getState().upsert(result.issue);
         onDispatched();
+        if (result.outcome === 'failed') {
+          toast.add({
+            title: 'Redispatch failed',
+            description: result.message ?? 'Could not redispatch the issue',
+            type: 'error',
+          });
+        } else if (result.outcome !== 'fired') {
+          toast.add({
+            title: 'Redispatch deferred',
+            ...(result.message ? { description: result.message } : {}),
+            type: 'info',
+          });
+        }
       })
       .catch((error: unknown) => {
         toast.add({

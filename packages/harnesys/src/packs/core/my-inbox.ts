@@ -21,6 +21,9 @@ export function myInboxTool(deps: MyInboxToolDeps): ToolDefinition {
   return tool('my_inbox', {
     group: 'core',
     description: MY_INBOX_DESCRIPTION,
+    // Reading/acknowledging the agent's own inbox is a core loop action with no user-facing risk;
+    // the write side effect only records delivery/read timestamps and never blocks non-interactive runs.
+    operations: ['read'],
     sideEffect: 'write',
     input: {
       type: 'object',

@@ -7,8 +7,10 @@ import {
   SUBAGENT_THREAD_KIND,
   type ThreadMemberRecord,
   type ThreadRecord,
+  WORKFLOW_THREAD_KIND,
 } from '../../domain/thread/thread.ts';
 import {
+  canArchiveThread,
   canManageThreadMembers,
   canReadThread,
   canWriteThread,
@@ -131,7 +133,25 @@ export class ThreadAccessService {
       return context;
     }
     if (!canWriteThread(context.facts)) {
-      throw new ForbiddenException('desk.write capability is required to write in this thread');
+      throw new ForbiddenException(
+        thread.kind === WORKFLOW_THREAD_KIND
+          ? 'Workflow threads are read-only'
+          : 'desk.write capability is required to write in this thread',
+      );
+    }
+    return context;
+  }
+
+  async assertArchive(
+    orgId: string,
+    thread: ThreadRecord,
+    principal: Principal,
+  ): Promise<ThreadAccessContext> {
+    const context = await this.assertRead(orgId, thread, principal);
+    if (!canArchiveThread(context.facts)) {
+      throw new ForbiddenException(
+        'desk.write capability is required to archive or restore this thread',
+      );
     }
     return context;
   }

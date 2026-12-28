@@ -233,7 +233,11 @@ describe('ThreadAccessService workflow threads', () => {
     });
     const noRead: Principal = { ...VIEWER, capabilities: [] };
     await expect(access.assertRead(ORG, workflow, noRead)).rejects.toBeInstanceOf(ThreadForbidden);
-    await expect(access.assertWrite(ORG, workflow, PRINCIPAL)).rejects.toBeInstanceOf(
+    await expect(access.assertWrite(ORG, workflow, PRINCIPAL)).rejects.toThrow(
+      'Workflow threads are read-only',
+    );
+    await expect(access.assertArchive(ORG, workflow, PRINCIPAL)).resolves.toBeDefined();
+    await expect(access.assertArchive(ORG, workflow, VIEWER)).rejects.toBeInstanceOf(
       ForbiddenException,
     );
     await expect(access.assertManage(ORG, workflow, PRINCIPAL)).rejects.toBeInstanceOf(

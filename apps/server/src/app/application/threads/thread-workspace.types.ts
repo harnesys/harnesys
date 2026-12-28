@@ -17,6 +17,7 @@ export interface ThreadWorkspaceSnapshot {
 
 export interface ThreadWorkspaceWriteOptions {
   allowActiveRun?: boolean;
+  actorAgentId?: string | null;
   branch?: string | null;
   now?: string;
 }

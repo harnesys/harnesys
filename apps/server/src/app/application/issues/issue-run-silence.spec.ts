@@ -115,22 +115,28 @@ describe('hasIssueHandoff', () => {
     expect(hasIssueHandoff(waiting, ISSUE, STARTED_AT)).toBe(false);
   });
 
-  test('only a redispatch that fired during this run counts as a handoff', () => {
+  test('only a redispatch that fired or queued during this run counts as a handoff', () => {
     const fired = run([
       tool(
         'issue_redispatch',
         { issueId: ISSUE },
         {
-          id: ISSUE,
-          fireTrail: [
-            {
-              agentId: 'agent-1',
-              statusKey: 'doing',
-              reason: 'override',
-              outcome: 'fired',
-              at: AT,
-            },
-          ],
+          issue: { id: ISSUE, updatedAt: AT },
+          outcome: 'fired',
+          retryAt: null,
+          message: null,
+        },
+      ),
+    ]);
+    const queued = run([
+      tool(
+        'issue_redispatch',
+        { issueId: ISSUE },
+        {
+          issue: { id: ISSUE, updatedAt: AT },
+          outcome: 'queued',
+          retryAt: null,
+          message: 'queued',
         },
       ),
     ]);
@@ -139,21 +145,42 @@ describe('hasIssueHandoff', () => {
         'issue_redispatch',
         { issueId: ISSUE },
         {
-          id: ISSUE,
-          fireTrail: [
-            {
-              agentId: 'agent-1',
-              statusKey: 'doing',
-              reason: 'override',
-              outcome: 'fired',
-              at: '2025-12-31T00:00:00.000Z',
-            },
-          ],
+          issue: { id: ISSUE, updatedAt: '2025-12-31T00:00:00.000Z' },
+          outcome: 'fired',
+          retryAt: null,
+          message: null,
+        },
+      ),
+    ]);
+    const waiting = run([
+      tool(
+        'issue_redispatch',
+        { issueId: ISSUE },
+        {
+          issue: { id: ISSUE, updatedAt: AT },
+          outcome: 'waiting',
+          retryAt: null,
+          message: 'pending',
+        },
+      ),
+    ]);
+    const failed = run([
+      tool(
+        'issue_redispatch',
+        { issueId: ISSUE },
+        {
+          issue: { id: ISSUE, updatedAt: AT },
+          outcome: 'failed',
+          retryAt: null,
+          message: 'launch failed',
         },
       ),
     ]);
     expect(hasIssueHandoff(fired, ISSUE, STARTED_AT)).toBe(true);
+    expect(hasIssueHandoff(queued, ISSUE, STARTED_AT)).toBe(true);
     expect(hasIssueHandoff(stale, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(waiting, ISSUE, STARTED_AT)).toBe(false);
+    expect(hasIssueHandoff(failed, ISSUE, STARTED_AT)).toBe(false);
   });
 
   test('only a confirmed and fired escalation counts as a handoff', () => {

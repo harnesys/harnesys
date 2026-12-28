@@ -3,6 +3,7 @@ import type {
   BoardFlowEdge,
   BoardFlowMode,
   BoardFlowNode,
+  BoardFlowNodeGate,
   BoardRule,
   BoardStatus,
 } from '@harnesys/contracts';
@@ -20,6 +21,33 @@ import { boardFlowWarnings } from './board-flow-warnings.ts';
 import { workflowWarnings } from './board-flow-workflow-warnings.ts';
 import { workflowsOf } from './board-flow-workflows.ts';
 
+function nodeGatesOf(status: BoardStatus, rules: BoardRule[]): BoardFlowNodeGate[] {
+  return rules.flatMap((rule) => {
+    if (
+      !rule.enabled ||
+      rule.trigger.type !== 'status_entered' ||
+      rule.trigger.statusKey !== status.key
+    ) {
+      return [];
+    }
+    return rule.actions.flatMap((action): BoardFlowNodeGate[] => {
+      if (
+        (action.type !== 'run_script' && action.type !== 'run_workflow') ||
+        (action.phase ?? 'gate') !== 'gate'
+      ) {
+        return [];
+      }
+      return [
+        {
+          kind: action.type === 'run_script' ? 'script' : 'workflow',
+          step: action.step,
+          ruleId: rule.id,
+        },
+      ];
+    });
+  });
+}
+
 function nodeOf(status: BoardStatus, rules: BoardRule[], edges: BoardFlowEdge[]): BoardFlowNode {
   const executor = rules.find(
     (rule) =>
@@ -36,6 +64,7 @@ function nodeOf(status: BoardStatus, rules: BoardRule[], edges: BoardFlowEdge[])
     maxRunsPerStatus: status.maxRunsPerStatus ?? null,
     maxConcurrentRuns: status.maxConcurrentRuns ?? null,
     assignTarget: executor === undefined ? null : assignTargetOf(executor.actions),
+    gates: nodeGatesOf(status, rules),
     outcomes: outcomeCoverage(status.key, status.category === 'started' ? edges : []),
   };
 }

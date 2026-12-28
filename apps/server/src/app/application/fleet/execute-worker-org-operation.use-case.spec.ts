@@ -40,7 +40,7 @@ function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
           actorAgentId: request.actorAgentId,
           body: request.body,
         });
-        return { id: 'issue-1' };
+        return { issue: { id: 'issue-1' }, outcome: 'fired', retryAt: null, message: null };
       },
     },
     assignIssue: {

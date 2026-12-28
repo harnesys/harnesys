@@ -178,6 +178,8 @@ export async function buildHarness(parts: {
   journal?: MemoryIssueExecutionJournal;
   maxRunsPerStatus?: number;
   scripts?: unknown;
+  workflows?: unknown;
+  events?: unknown;
 }): Promise<UpdateIssueStatusHarness> {
   const issues = new MemoryIssues();
   for (const record of parts.issues) {
@@ -233,7 +235,7 @@ export async function buildHarness(parts: {
     new MemoryLabels(),
     executions,
     fire,
-    new StubEvents(),
+    (parts.events ?? new StubEvents()) as never,
     new StubWake(),
     createWorktrees(),
     new StubMachineConfig(),
@@ -253,6 +255,7 @@ export async function buildHarness(parts: {
     journal,
     new SilentLogger(),
     parts.scripts as never,
+    parts.workflows as never,
   );
   return { useCase, fire, issues, executions, assignments, notifications, transactions };
 }

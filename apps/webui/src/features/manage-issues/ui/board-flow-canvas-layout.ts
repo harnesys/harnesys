@@ -32,8 +32,23 @@ const GLOBAL_NODE: BoardFlowNode = {
   maxRunsPerStatus: null,
   maxConcurrentRuns: null,
   assignTarget: null,
+  gates: [],
   outcomes: [],
 };
+
+function nodeExecutorLabel(
+  node: BoardFlowNode,
+  actors: readonly ActorPublic[],
+  departments: Department[],
+): string {
+  if (node.gates.length > 0) {
+    return `Gate: ${node.gates.map((gate) => `${gate.kind} ${gate.step}`).join(', ')}`;
+  }
+  if (node.assignTarget === null) {
+    return 'No assign rule';
+  }
+  return assignTargetLabel(node.assignTarget, actors, departments);
+}
 
 interface LayoutTransition {
   id: string;
@@ -148,10 +163,7 @@ export function toCanvasNodes(input: {
       data: {
         flowNode: node,
         statusColor: status?.color ?? '#94a3b8',
-        executorLabel:
-          node.assignTarget === null
-            ? 'No assign rule'
-            : assignTargetLabel(node.assignTarget, actors, departments),
+        executorLabel: nodeExecutorLabel(node, actors, departments),
         cardCount: cardCounts.get(node.statusKey) ?? 0,
         warningCount,
         focused: false,

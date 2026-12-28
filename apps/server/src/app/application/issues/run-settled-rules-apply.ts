@@ -171,19 +171,6 @@ export async function applyResolvedSettledRules(
       },
     );
   }
-  deps.events.emit(orgId, { type: 'issue', issue: finalIssue });
-  for (const notification of resolved.notifications) {
-    deps.events.emit(orgId, {
-      type: 'rule-notification',
-      boardId: board.id,
-      issueId: issue.id,
-      text: notification.text,
-    });
-  }
-  if (resolved.notifications.length > 0) {
-    await deps.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
-  }
-  await applyResolvedWakes({ wake: deps.wake }, orgId, issue.id, resolved);
   await scheduleResolvedScripts({
     scripts: deps.scripts,
     orgId,
@@ -202,4 +189,17 @@ export async function applyResolvedSettledRules(
     sourceToken,
     log: deps.log,
   });
+  deps.events.emit(orgId, { type: 'issue', issue: finalIssue });
+  for (const notification of resolved.notifications) {
+    deps.events.emit(orgId, {
+      type: 'rule-notification',
+      boardId: board.id,
+      issueId: issue.id,
+      text: notification.text,
+    });
+  }
+  if (resolved.notifications.length > 0) {
+    await deps.ruleNotifier.deliver(orgId, finalIssue, board, resolved.notifications);
+  }
+  await applyResolvedWakes({ wake: deps.wake }, orgId, issue.id, resolved);
 }

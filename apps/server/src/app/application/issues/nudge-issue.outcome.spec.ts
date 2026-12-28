@@ -91,4 +91,49 @@ describe('mapNudgeSignal', () => {
       message: 'guard failed',
     });
   });
+
+  test('redispatch action wording mirrors nudge outcomes without saying nudge', () => {
+    const busy = mapNudgeSignal(
+      {
+        kind: 'dispatch',
+        result: { kind: 'dispatched', runId: null, outcome: 'thread-busy' },
+      },
+      RETRY_AT,
+      'redispatch',
+    );
+    expect(busy.outcome).toBe('thread-busy');
+    expect(busy.retryAt).toBe(RETRY_AT);
+    expect(busy.message).toContain(`retries automatically at ${RETRY_AT}`);
+    expect(busy.message).toContain('do not redispatch again');
+    expect(busy.message).not.toContain('nudge');
+
+    const pending = mapNudgeSignal(
+      { kind: 'dispatch', result: { kind: 'pending' } },
+      null,
+      'redispatch',
+    );
+    expect(pending.outcome).toBe('waiting');
+    expect(pending.message).toContain('do not redispatch again');
+
+    const idempotent = mapNudgeSignal(
+      { kind: 'dispatch', result: { kind: 'idempotent' } },
+      null,
+      'redispatch',
+    );
+    expect(idempotent.outcome).toBe('waiting');
+    expect(idempotent.message).not.toContain('nudge');
+
+    const fallback = mapNudgeSignal(
+      {
+        kind: 'dispatch',
+        result: { kind: 'dispatched', runId: null, outcome: 'cancelled' },
+      },
+      null,
+      'redispatch',
+    );
+    expect(fallback.outcome).toBe('failed');
+    expect(fallback.message).toBe(
+      'the redispatch did not start a run; read the fire trail for details',
+    );
+  });
 });

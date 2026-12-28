@@ -18,6 +18,21 @@ import {
 import type { DesiredDispatch, IssueOccupancy } from './reconcile-occupancy.ts';
 import type { RuleDirectoryService } from './rule-directory.service.ts';
 
+export interface ReconcilerGateRequests {
+  scriptSteps: readonly string[];
+  workflowSteps: readonly string[];
+}
+
+export interface ReconcilerResolution {
+  desired: DesiredDispatch | null;
+  gateRequests: ReconcilerGateRequests;
+}
+
+const NO_GATE_REQUESTS: ReconcilerGateRequests = {
+  scriptSteps: [],
+  workflowSteps: [],
+};
+
 export async function resolveReconcilerDesired(input: {
   orgId: string;
   board: IssueBoardRecord;
@@ -31,10 +46,10 @@ export async function resolveReconcilerDesired(input: {
   dependenciesRepo: IssueDependencyRepositoryPort;
   executions: IssueExecutionPort;
   ruleDirectory: RuleDirectoryService;
-}): Promise<DesiredDispatch | null> {
+}): Promise<ReconcilerResolution> {
   const { orgId, board, issue, occupancy } = input;
   if (issue.assignee?.kind === 'user') {
-    return null;
+    return { desired: null, gateRequests: NO_GATE_REQUESTS };
   }
   const isClosed = issueClosedChecker({
     orgId,
@@ -61,30 +76,50 @@ export async function resolveReconcilerDesired(input: {
     explicitAssignee: null,
     hasOpenBlockers: blocked,
   });
+  const gateRequests = pendingGateRequests(resolved);
   const assignment = resolved.assignment;
   if (issue.assigneeActorId === null) {
     if (assignment === null || assignment.actorKind !== 'agent' || assignment.agentId === null) {
-      return null;
+      return { desired: null, gateRequests };
     }
-    return assignmentDispatch(assignment);
+    return { desired: assignmentDispatch(assignment), gateRequests };
   }
   if (blocked || issue.assigneeAgentId === null) {
-    return null;
+    return { desired: null, gateRequests };
   }
   if (assignment?.actorId === issue.assigneeActorId && assignment.agentId !== null) {
-    return assignmentDispatch(assignment);
+    return { desired: assignmentDispatch(assignment), gateRequests };
   }
   if (
     occupancy.kind === 'legacy' &&
     (await input.executions.findLatestByIssue(orgId, issue.id)) !== null
   ) {
-    return null;
+    return { desired: null, gateRequests };
   }
   const matched = ruleAssigningActor(board, issue, refs);
   return {
-    agentId: issue.assigneeAgentId,
-    actorId: issue.assigneeActorId,
-    ...matched,
+    desired: {
+      agentId: issue.assigneeAgentId,
+      actorId: issue.assigneeActorId,
+      ...matched,
+    },
+    gateRequests,
+  };
+}
+
+function pendingGateRequests(resolved: {
+  scriptRuns: readonly { step: string; phase: string }[];
+  workflowRuns: readonly { step: string; phase: string }[];
+}): ReconcilerGateRequests {
+  return {
+    scriptSteps: [
+      ...new Set(resolved.scriptRuns.filter((run) => run.phase === 'gate').map((run) => run.step)),
+    ],
+    workflowSteps: [
+      ...new Set(
+        resolved.workflowRuns.filter((run) => run.phase === 'gate').map((run) => run.step),
+      ),
+    ],
   };
 }
 

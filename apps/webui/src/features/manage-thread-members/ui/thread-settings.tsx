@@ -40,6 +40,15 @@ import {
 } from './thread-settings-fields';
 
 export function ThreadSettingsPanel({ thread, className }: { thread: Thread; className?: string }) {
+  if (thread.kind === 'workflow') {
+    return (
+      <div className={cn('space-y-4', className)} data-testid="thread-settings-read-only">
+        <p className="text-muted-foreground text-xs">Workflow step transcript is read-only.</p>
+        <DownloadThreadDiagnostics thread={thread} />
+        <ArchiveThreadButton thread={thread} />
+      </div>
+    );
+  }
   const isGroup = thread.kind === 'group';
   const isDirect = thread.kind === 'direct';
   const isConversation = isGroup || thread.kind === 'chat' || isDirect;

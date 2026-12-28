@@ -201,7 +201,7 @@ export class RelayIssueTrackerPort implements IssueTrackerPort {
     return this.ops.nudge(issueId);
   }
 
-  redispatch(_scope: CapabilityScope, issueId: string, agentId?: string): Promise<IssueRecord> {
+  redispatch(_scope: CapabilityScope, issueId: string, agentId?: string) {
     return this.ops.redispatch(issueId, agentId);
   }
 
