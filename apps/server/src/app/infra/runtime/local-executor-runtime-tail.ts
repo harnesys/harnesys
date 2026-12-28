@@ -13,6 +13,8 @@ import {
   type EnqueueLocalThreadMessageInput,
   type EnqueueLocalThreadMessageResult,
   LocalExecutorPort,
+  type LocalToolScope,
+  type LocalToolScopeInput,
   type QueuedThreadMessage,
   type ThreadQueueDrainResult,
   type ThreadWorkState,
@@ -234,6 +236,9 @@ export abstract class LocalExecutorRuntimeTail extends LocalExecutorPort {
 
   override invokeTool = async (input: WorkflowToolCallRequest): Promise<WorkflowToolCallOutcome> =>
     (await this.ensure(input.orgId)).invokeTool(input);
+
+  override resolveToolScope = async (input: LocalToolScopeInput): Promise<LocalToolScope | null> =>
+    (await this.ensure(input.orgId)).resolveToolScope(input);
 
   override tickWaitTimers = async (orgId: string): Promise<number> =>
     (await this.ensure(orgId)).tickWaitTimers();

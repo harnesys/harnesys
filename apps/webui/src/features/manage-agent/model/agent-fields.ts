@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: agent form schema, mapping and draft serialization stay together
 import {
   type ActorRef,
   type AgentAvatarEmoji,
@@ -20,6 +21,7 @@ import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import { compactGeneration, compactToolOutput } from './agent-config-compact';
 import { generationSettingsOf } from './agent-generation-settings';
 import { agentModesSchema, fieldsToMode, modeToFields } from './agent-mode-fields';
+import { pruneHarnessOptions } from './harness-engine';
 
 const optionalAmount = z
   .string()
@@ -100,6 +102,12 @@ export const agentFieldsSchema = z.object({
     }),
   ),
   memoryPolicy: z.record(z.string(), z.unknown()).nullable().optional(),
+  engineKind: z.enum(['graph', 'harness']),
+  engineDriver: z.string(),
+  engineModel: z.string(),
+  engineEffort: z.string(),
+  engineMode: z.string(),
+  engineOptions: z.record(z.string(), z.unknown()),
 });
 export type AgentFieldsInput = z.input<typeof agentFieldsSchema>;
 export type AgentFieldsOutput = z.output<typeof agentFieldsSchema>;
@@ -162,8 +170,34 @@ export function emptyAgentFields(): AgentFieldsInput {
     avatarEmoji: 'cyclops',
     fallbackModels: [],
     memoryPolicy: null,
+    engineKind: 'graph',
+    engineDriver: 'opencode',
+    engineModel: '',
+    engineEffort: '',
+    engineMode: '',
+    engineOptions: {},
   };
 }
+interface HarnessEngineSource {
+  kind: string;
+  driver?: string;
+  model?: string;
+  effort?: string;
+  mode?: string;
+  options?: Record<string, unknown>;
+}
+
+function harnessEngineFieldsFrom(engine: HarnessEngineSource | null | undefined) {
+  return {
+    engineKind: engine?.kind === 'harness' ? ('harness' as const) : ('graph' as const),
+    engineDriver: engine?.driver ?? 'opencode',
+    engineModel: engine?.model ?? '',
+    engineEffort: engine?.effort ?? '',
+    engineMode: engine?.mode ?? '',
+    engineOptions: { ...(engine?.options ?? {}) },
+  };
+}
+
 export function agentFieldsFrom(agent: {
   id?: string;
   name: string;
@@ -188,6 +222,7 @@ export function agentFieldsFrom(agent: {
   avatarEmoji?: string | null;
   memoryPolicy?: Record<string, unknown> | null;
   maxConcurrentRuns?: number | null;
+  engine?: HarnessEngineSource | null;
 }): AgentFieldsInput {
   return {
     name: agent.name,
@@ -214,6 +249,7 @@ export function agentFieldsFrom(agent: {
       model: ref.model,
     })),
     memoryPolicy: agent.memoryPolicy ?? null,
+    ...harnessEngineFieldsFrom(agent.engine),
     temperature: '',
     topP: '',
     frequencyPenalty: '',
@@ -250,6 +286,33 @@ export function agentFieldsFrom(agent: {
     budgetExtendPercent: stringify(agent.budget?.extendDefaultPct ?? 25),
   };
 }
+interface HarnessEngineDraft {
+  kind: 'harness';
+  driver: string;
+  model?: string;
+  effort?: string;
+  mode?: string;
+  options?: Record<string, unknown>;
+}
+
+function harnessEngineDraftOf(values: AgentFieldsOutput): HarnessEngineDraft | null {
+  if (values.engineKind !== 'harness') {
+    return null;
+  }
+  const model = values.engineModel.trim();
+  const effort = values.engineEffort.trim();
+  const mode = values.engineMode.trim();
+  const options = pruneHarnessOptions(values.engineOptions);
+  return {
+    kind: 'harness',
+    driver: values.engineDriver.trim() || 'opencode',
+    ...(model === '' ? {} : { model }),
+    ...(effort === '' ? {} : { effort }),
+    ...(mode === '' ? {} : { mode }),
+    ...(options === undefined ? {} : { options }),
+  };
+}
+
 export function toAgentDraft(values: AgentFieldsOutput): {
   name: string;
   ownerActorId?: string | null;
@@ -273,6 +336,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   avatarEmoji: AgentAvatarEmoji;
   memoryPolicy: Record<string, unknown> | null;
   maxConcurrentRuns: number | null;
+  engine: { kind: 'graph' } | HarnessEngineDraft | null;
 } {
   const generation = compactGeneration(generationSettingsOf(values));
   const limits = {
@@ -328,6 +392,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     avatarEmoji: values.avatarEmoji,
     memoryPolicy: values.memoryPolicy ?? null,
     maxConcurrentRuns: values.maxConcurrentRuns ?? null,
+    engine: harnessEngineDraftOf(values),
   };
 }
 function stringify(value: number | undefined): string {

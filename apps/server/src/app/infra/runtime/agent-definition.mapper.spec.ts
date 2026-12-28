@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: mapper coverage stays with the mapper contract
 import { describe, expect, test } from 'bun:test';
 import { DEFAULT_MODE_ID, defaultAgentCompaction } from '@harnesys/studio-shared';
 import { modeByIdOf, modesFromConfig, toAgentDefinition } from './agent-definition.mapper.ts';
@@ -67,6 +68,37 @@ describe('modeByIdOf', () => {
     expect(modeByIdOf(modes, 'plan')?.name).toBe('Plan');
     expect(modeByIdOf(modes, 'other')).toBeUndefined();
     expect(modeByIdOf(modes, undefined)).toBeUndefined();
+  });
+});
+
+describe('toAgentDefinition engine', () => {
+  test('reads harness engine config and ignores graph engine', () => {
+    const def = toAgentDefinition(
+      recordOf({
+        engineJson: {
+          kind: 'harness',
+          driver: 'opencode',
+          model: 'provider/model',
+          mode: 'build',
+        },
+      }),
+    );
+    expect(def.engine).toEqual({
+      kind: 'harness',
+      driver: 'opencode',
+      model: 'provider/model',
+      mode: 'build',
+    });
+    expect(toAgentDefinition(recordOf({ engineJson: { kind: 'graph' } })).engine).toBeUndefined();
+  });
+
+  test('warns and falls back to graph for malformed engine config', () => {
+    const warnings: string[] = [];
+    const def = toAgentDefinition(recordOf({ engineJson: { kind: 'harness' } }), (reason) =>
+      warnings.push(reason),
+    );
+    expect(def.engine).toBeUndefined();
+    expect(warnings.some((warning) => warning.includes('engine config ignored'))).toBe(true);
   });
 });
 

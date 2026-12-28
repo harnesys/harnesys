@@ -83,9 +83,15 @@ async function resolveHostAgentScope(input: {
 }
 
 export type ResolvedInitiatorTools =
-  | { ok: true; registry: Map<string, ToolDefinition>; permissions: PermissionMap }
+  | {
+      ok: true;
+      registry: Map<string, ToolDefinition>;
+      permissions: PermissionMap;
+      exposure: Record<string, 'direct' | 'deferred'>;
+    }
   | { ok: false; message: string; details: Record<string, unknown> };
 
+// biome-ignore lint/complexity/noExcessiveCognitiveComplexity: tool scope resolution keeps agent/plugin branches together
 export async function resolveInitiatorWorkflowTools(input: {
   orgId: string;
   threadId: string;
@@ -93,8 +99,11 @@ export async function resolveInitiatorWorkflowTools(input: {
   deps: InitiatorScopeDeps;
   plugin: OrgPluginWiring;
   packRegistrations: readonly PackRegistration[];
+  /** Workflow steps deny workflow/interactive tools; MCP host keeps the agent scope. */
+  includeWorkflowPolicy?: boolean;
 }): Promise<ResolvedInitiatorTools> {
   const { orgId, threadId, agentId, deps, plugin, packRegistrations } = input;
+  const includeWorkflowPolicy = input.includeWorkflowPolicy !== false;
   const agent = await deps.agents.findById(orgId, agentId);
   try {
     let resolved: ResolvedInitiatorScope;
@@ -122,16 +131,19 @@ export async function resolveInitiatorWorkflowTools(input: {
       ...(Object.keys(resolved.permissions).length > 0
         ? { permissions: resolved.permissions }
         : {}),
-      toolPolicy: WORKFLOW_STEP_TOOL_POLICY,
+      ...(includeWorkflowPolicy ? { toolPolicy: WORKFLOW_STEP_TOOL_POLICY } : {}),
     };
     const capabilitySet = resolveCapabilitySet(resolved.definition, universe);
     const registry = new Map<string, ToolDefinition>();
+    const exposure: Record<string, 'direct' | 'deferred'> = {};
     for (const [name, entry] of capabilitySet.registry) {
-      if (!isDeniedWorkflowTool(name)) {
-        registry.set(name, entry.def);
+      if (includeWorkflowPolicy && isDeniedWorkflowTool(name)) {
+        continue;
       }
+      registry.set(name, entry.def);
+      exposure[name] = entry.exposure;
     }
-    return { ok: true, registry, permissions: resolved.permissions };
+    return { ok: true, registry, permissions: resolved.permissions, exposure };
   } catch (error) {
     deps.logger.warn(
       {

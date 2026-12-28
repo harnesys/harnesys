@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { memo, useState } from 'react';
 import type { MapInfo, ToolCallDone, ToolEventPair } from '@/entities/session';
 import { mapLineHint, useFeedMap } from '@/entities/session';
+import { parseInlineMcpApps, ToolResultMcpApps } from '@/features/mcp-apps';
 import { getThreadEvent } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { useChatPreferences } from '@/shared/lib/chat-preferences';
@@ -214,11 +215,13 @@ function ToolLineImpl({
   const [expanded, setExpanded] = useState(false);
   const map = useFeedMap(threadId ?? null, pair.call.toolCallId);
   const truncatedSeq = truncatedEventSeq(pair);
+  const mcpApps = parseInlineMcpApps(pair.result?.output);
   const hasArtifact =
     parseImageArtifact(pair, threadId) !== null ||
     parseFileArtifact(pair, threadId) !== null ||
     parseLinkImageArtifact(pair) !== null ||
-    parseLinkFileArtifact(pair) !== null;
+    parseLinkFileArtifact(pair) !== null ||
+    mcpApps.length > 0;
   const evalLinks = parseEvalToolLinks(pair.call.name, pair.result?.output, getActiveOrgId());
   const autoOpen = autoOpenToolLine({
     expandedByDefault,
@@ -322,6 +325,11 @@ function ToolLineImpl({
           </div>
         ) : null}
         <EvalToolResultCard links={evalLinks} />
+        <ToolResultMcpApps
+          apps={mcpApps}
+          output={pair.result?.output}
+          toolInput={pair.call.input}
+        />
         {artifactBodyOf(image, file, linkImage, linkFile) ?? (
           <ToolDetailView detail={detail} defaultExpanded={expandedByDefault} />
         )}{' '}

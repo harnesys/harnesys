@@ -293,7 +293,7 @@ async function withBusyRetries(
     }
   }
 }
-async function pauseOnAsk(
+export async function pauseOnAsk(
   env: SegmentEnv,
   ctx: SegmentCtx,
   ask: PendingSessionEvent,

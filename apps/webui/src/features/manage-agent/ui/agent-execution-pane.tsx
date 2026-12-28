@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: execution settings pane keeps profile, engine and workspace controls together
 import type { Source, WorkspaceRef } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -13,6 +14,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/shared/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { FolderBrowser } from '@/widgets/folder-browser';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
+import type { AgentToolsDraft } from '../model/agent-tools-payload';
+import type { PackAssignmentMap } from '../model/draft-overrides';
+import { AgentHarnessFields } from './agent-harness-fields';
 
 type AgentFieldsForm = UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
 
@@ -24,6 +28,8 @@ const FOLDER_PREFIX = 'folder:';
 interface AgentExecutionPaneProps {
   form: AgentFieldsForm;
   activeAgent: Agent | null;
+  capabilities?: PackAssignmentMap;
+  tools?: AgentToolsDraft;
 }
 
 interface SourceRootOption {
@@ -38,10 +44,16 @@ function sourcePathOf(source: Source): string | null {
   return (source as SourceWithPath).path ?? null;
 }
 
-export function AgentExecutionPane({ form, activeAgent }: AgentExecutionPaneProps) {
+export function AgentExecutionPane({
+  form,
+  activeAgent,
+  capabilities = {},
+  tools,
+}: AgentExecutionPaneProps) {
   const orgId = getActiveOrgId() ?? activeAgent?.orgId ?? '';
   const { data: profiles } = useQuery(executionProfilesQuery(orgId));
   const overrideProfileId = useWatch({ control: form.control, name: 'executionProfileId' });
+  const engineKind = useWatch({ control: form.control, name: 'engineKind' });
   const defaultProfileId = profiles?.defaultProfileId ?? null;
   const ownProfileId = overrideProfileId ?? null;
   const effectiveProfileId = ownProfileId ?? defaultProfileId;
@@ -61,6 +73,33 @@ export function AgentExecutionPane({ form, activeAgent }: AgentExecutionPaneProp
 
   return (
     <div className="flex flex-col gap-4">
+      <Controller
+        control={form.control}
+        name="engineKind"
+        render={({ field }) => (
+          <Field>
+            <FieldLabel>Agent engine</FieldLabel>
+            <Select value={field.value} onValueChange={field.onChange}>
+              <SelectTrigger data-testid="agent-engine-kind">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="graph">Harnesys graph engine</SelectItem>
+                <SelectItem value="harness">External harness</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
+      />
+      {engineKind === 'harness' ? (
+        <AgentHarnessFields
+          form={form}
+          orgId={orgId}
+          agentId={activeAgent?.id && activeAgent.id !== '' ? activeAgent.id : null}
+          capabilities={capabilities}
+          tools={tools}
+        />
+      ) : null}
       <div className="text-sm">
         <p className="text-muted-foreground">Effective execution profile</p>
         <p className="font-medium">{effectiveProfile?.name ?? '—'}</p>

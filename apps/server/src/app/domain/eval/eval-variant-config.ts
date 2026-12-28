@@ -1,5 +1,7 @@
 import {
   AgentConfigSchema,
+  type AgentEngineRef,
+  AgentEngineSchema,
   type EvalJsonValue,
   EvalJsonValueSchema,
   type EvalVariantSnapshot,
@@ -33,10 +35,34 @@ export function variantGraphOfConfig(config: Record<string, EvalJsonValue>): Age
   return graph;
 }
 
+export function harnessEngineOfConfig(
+  config: Record<string, unknown>,
+): Extract<AgentEngineRef, { kind: 'harness' }> | null {
+  const raw = config.engineJson ?? config.engine;
+  const parsed = AgentEngineSchema.safeParse(raw);
+  return parsed.success && parsed.data.kind === 'harness' ? parsed.data : null;
+}
+
 export function applyPrimaryModelToConfig(
   config: Record<string, EvalJsonValue>,
   ref: AgentModelRef,
 ): Record<string, EvalJsonValue> {
+  const harness = harnessEngineOfConfig(config);
+  if (harness !== null) {
+    const model = `${ref.provider}/${ref.model}`;
+    const next: Record<string, unknown> = { ...harness, model };
+    if (ref.effort === undefined) {
+      delete next.effort;
+    } else {
+      next.effort = ref.effort;
+    }
+    const cloned: unknown = JSON.parse(JSON.stringify(next));
+    const parsed = EvalJsonValueSchema.safeParse(cloned);
+    if (!parsed.success) {
+      throw new EvalLabValidation('variant_config_invalid', { issues: parsed.error.issues });
+    }
+    return { ...config, engineJson: parsed.data };
+  }
   const graph = variantGraphOfConfig(config);
   const primaryNode = graph.primary === undefined ? undefined : graph.nodes[graph.primary];
   const primary =
@@ -76,7 +102,7 @@ export function assertSnapshotConfigValid(snapshot: EvalVariantSnapshot): void {
   if (!config.success) {
     throw new EvalLabValidation('variant_config_invalid', { issues: config.error.issues });
   }
-  if (snapshot.config.graphJson === undefined) {
+  if (harnessEngineOfConfig(snapshot.config) !== null || snapshot.config.graphJson === undefined) {
     return;
   }
   const graph = variantGraphOfConfig(snapshot.config);
@@ -103,6 +129,9 @@ export function assertSnapshotConfigValid(snapshot: EvalVariantSnapshot): void {
 
 export function assertSnapshotRunnable(snapshot: EvalVariantSnapshot): void {
   assertSnapshotConfigValid(snapshot);
+  if (harnessEngineOfConfig(snapshot.config) !== null) {
+    return;
+  }
   let primary: AgentModelRef | undefined;
   try {
     primary = primaryModelRefOfGraph(variantGraphOfConfig(snapshot.config));

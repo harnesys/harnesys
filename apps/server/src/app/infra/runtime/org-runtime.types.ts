@@ -6,6 +6,7 @@ import type {
   BoardWatchdogPort,
   DirectoryPort,
   EvalLabToolsPort,
+  HarnessRuntimePort,
   HostEngineEntry,
   InboxToolPort,
   McpManagePort,
@@ -75,6 +76,10 @@ import { SourceMaterializationPort } from '../../domain/source/source-materializ
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { WorktreeEventsPort } from '../../domain/source/worktree-events.port.ts';
 import { TerminalSessionsPort } from '../../domain/terminal/terminal-session.port.ts';
+import type {
+  LocalToolScope,
+  LocalToolScopeInput,
+} from '../../domain/thread/local-executor.port.ts';
 import {
   type CompactThreadResult,
   type EnqueueLocalThreadMessageInput,
@@ -159,6 +164,7 @@ export interface OrgRuntime {
   listMcpServers(): Promise<McpServerInfo[]>;
   reloadMcp(serverId: string, entry: StdioEntry | UrlEntry | null): Promise<void>;
   invokeTool(input: WorkflowToolCallRequest): Promise<WorkflowToolCallOutcome>;
+  resolveToolScope(input: LocalToolScopeInput): Promise<LocalToolScope | null>;
   delegatedApprovals?: DelegatedApprovalHub;
   close(): Promise<void>;
   closeWhenIdle(): Promise<void>;
@@ -250,6 +256,7 @@ export interface OrgRuntimeDeps extends OrgStoreScope {
   browserLogin?: BrowserLoginRuntimeDeps;
   boardWatchdog?: BoardWatchdogPort;
   pendingThreadReports?: PendingThreadReports;
+  harnessRuntime?: HarnessRuntimePort;
 }
 
 export interface BrowserLoginRuntimeDeps {

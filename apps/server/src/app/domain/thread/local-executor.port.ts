@@ -10,11 +10,15 @@ import type {
   CompactionCompleted,
   CompactionSkipReason,
   McpServerInfo,
+  PermissionGrantsPort,
+  PermissionMap,
   RunAttribution,
   RunEventStore,
   RunLifecycleStore,
   SessionEvent,
   SessionHandle,
+  SkillRegistry,
+  ToolDefinition,
   TruncateThreadResult,
 } from 'harnesys';
 import type { ApprovalResumePlan } from '../approval/approval.ts';
@@ -75,6 +79,24 @@ export interface DelegatedApprovalResumeInput {
   interruptId: string;
   plan: ApprovalResumePlan;
   note?: string;
+}
+
+export interface LocalToolScopeInput {
+  orgId: string;
+  agentId: string;
+  threadId?: string;
+  runId?: string;
+}
+
+export interface LocalToolScope {
+  registry: Map<string, ToolDefinition>;
+  cwd: string;
+  threadDir?: string;
+  permissions: PermissionMap;
+  permissionGrants?: PermissionGrantsPort;
+  skills?: SkillRegistry;
+  exposure?: Record<string, 'direct' | 'deferred'>;
+  runId?: string;
 }
 
 export interface EnqueueLocalThreadMessageInput {
@@ -203,5 +225,8 @@ export abstract class LocalExecutorPort {
   abstract listMcpServers(orgId: string): Promise<McpServerInfo[]>;
   invokeTool(_input: WorkflowToolCallRequest): Promise<WorkflowToolCallOutcome> {
     return Promise.resolve({ status: 'unavailable', message: 'tool invocation is unavailable' });
+  }
+  resolveToolScope(_input: LocalToolScopeInput): Promise<LocalToolScope | null> {
+    return Promise.resolve(null);
   }
 }
