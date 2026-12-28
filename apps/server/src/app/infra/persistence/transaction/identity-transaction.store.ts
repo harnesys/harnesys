@@ -80,6 +80,29 @@ export async function withIdentityExecutor<T>(
   }
 }
 
+export async function withIdentityReader<T>(
+  provider: IdentityPersistenceProvider,
+  work: (executor: IdentityExecutor) => Promise<T>,
+): Promise<T> {
+  const active = activeTransactions.getStore();
+  if (active !== undefined) {
+    return work(active.trx);
+  }
+  const session = await provider.openIdentity();
+  if (session.dialect === 'postgres') {
+    return work(session.kysely);
+  }
+  if (session.kyselyReader !== undefined) {
+    return work(session.kyselyReader);
+  }
+  const release = await acquireIdentityMutex(session.kysely);
+  try {
+    return await work(session.kysely);
+  } finally {
+    release();
+  }
+}
+
 async function acquirePostgresAdvisoryXactLock(
   trx: Transaction<IdentityDB>,
   lock: IdentityAdvisoryLock,

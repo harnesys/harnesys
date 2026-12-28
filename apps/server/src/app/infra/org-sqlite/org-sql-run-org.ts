@@ -129,6 +129,8 @@ CREATE INDEX IF NOT EXISTS run_events_conversation_idx
   ON run_events(thread_id, thread_seq) WHERE conversational = 1;
 CREATE INDEX IF NOT EXISTS run_events_thread_run_idx
   ON run_events(thread_id, run_id, thread_seq);
+CREATE INDEX IF NOT EXISTS run_events_org_thread_type_seq_idx
+  ON run_events(org_id, thread_id, type, thread_seq);
 `;
 
 const RUN_PATH_ORG_TABLES = ['runs', 'run_events', 'event_claims'] as const;

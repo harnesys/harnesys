@@ -438,10 +438,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS threads_dm_key_unique
   ON threads(org_id, dm_key) WHERE dm_key IS NOT NULL;
 `;
 
+export const CREATE_THREADS_ACTIVE_UPDATED_IDX_SQL = `
+CREATE INDEX IF NOT EXISTS threads_org_active_updated_idx
+  ON threads(org_id, updated_at) WHERE archived_at IS NULL;
+`;
+
 export const THREADS_INDEXES_SQL = `
 CREATE INDEX IF NOT EXISTS threads_org_idx ON threads(org_id);
 CREATE INDEX IF NOT EXISTS threads_issue_idx ON threads(issue_id);
 ${CREATE_THREADS_DM_INDEX_SQL}
+${CREATE_THREADS_ACTIVE_UPDATED_IDX_SQL}
 `;
 
 export const CREATE_THREADS_SQL = `

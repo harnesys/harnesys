@@ -91,7 +91,8 @@ export async function selectIssuesReport({
     INNER JOIN (
       SELECT DISTINCT org_id, issue_id, run_id
       FROM issue_executions
-      WHERE run_id IS NOT NULL
+      WHERE org_id = ${orgId}
+        AND run_id IS NOT NULL
     ) AS executions
       ON executions.run_id = usage.run_id AND executions.org_id = usage.org_id
     INNER JOIN issues
@@ -131,7 +132,8 @@ export async function selectIssuesReport({
       INNER JOIN (
         SELECT DISTINCT org_id, issue_id, run_id
         FROM issue_executions
-        WHERE run_id IS NOT NULL
+        WHERE org_id = ${orgId}
+          AND run_id IS NOT NULL
       ) AS executions
         ON executions.run_id = usage.run_id AND executions.org_id = usage.org_id
       INNER JOIN issues

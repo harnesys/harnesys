@@ -12,7 +12,7 @@ import { hashToken } from '../../application/identity/hash-token.ts';
 import { ACCESS_TTL_SEC } from '../../application/identity/session-tokens.ts';
 import { SessionExpiredException } from '../../domain/identity/identity.error.ts';
 import { MembershipRepository } from '../../domain/identity/membership-repository.port.ts';
-import { type Principal } from '../../domain/identity/principal.ts';
+import { type Principal, type UserPrincipal } from '../../domain/identity/principal.ts';
 import { type SessionRecord, SessionStore } from '../../domain/identity/session-store.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import {
@@ -146,20 +146,48 @@ export class SessionGuard extends CanActivate {
     if (!accessToken) {
       return this.allowUnauthenticatedCredential(ctx.request, url.pathname, scope.mismatch);
     }
-    const session = await this.sessions.findByAccessHash(await hashToken(accessToken));
-    if (!isAlive(session)) {
-      throw new SessionExpiredException();
-    }
-    if (scope.mismatch) {
-      throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
-    }
-    const principal = await this.resolvePrincipal(session, scope.orgId ?? '');
+    const accessHash = hashToken(accessToken);
+    const principal = await this.authenticateAccessHash(
+      accessHash,
+      scope.orgId ?? '',
+      scope.mismatch,
+    );
     ctx.set(PRINCIPAL_CONTEXT_KEY, principal);
     setRequestContextActor({
-      userId: session.userId,
+      userId: principal.userId,
       orgId: principal.orgId || undefined,
     });
     return true;
+  }
+
+  private async authenticateAccessHash(
+    accessHash: string,
+    orgId: string,
+    scopeMismatch: boolean,
+  ): Promise<UserPrincipal> {
+    if (typeof this.sessions.findActiveAuthContext === 'function') {
+      const auth = await this.sessions.findActiveAuthContext(accessHash, orgId);
+      if (!auth || !isAlive(auth.session)) {
+        throw new SessionExpiredException();
+      }
+      if (scopeMismatch) {
+        throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
+      }
+      return buildUserPrincipal(
+        auth.session.userId,
+        orgId,
+        auth.userIsHostAdmin,
+        auth.membershipCapabilities,
+      );
+    }
+    const session = await this.sessions.findByAccessHash(accessHash);
+    if (!isAlive(session)) {
+      throw new SessionExpiredException();
+    }
+    if (scopeMismatch) {
+      throw new ForbiddenException(ORG_SCOPE_MISMATCH_MESSAGE);
+    }
+    return this.resolvePrincipal(session, orgId);
   }
 
   private allowUnauthenticatedCredential(
@@ -180,7 +208,7 @@ export class SessionGuard extends CanActivate {
     throw new SessionExpiredException();
   }
 
-  private async resolvePrincipal(session: SessionRecord, orgId: string): Promise<Principal> {
+  private async resolvePrincipal(session: SessionRecord, orgId: string): Promise<UserPrincipal> {
     const user = await this.users.findById(session.userId);
     if (!user) {
       throw new SessionExpiredException();
@@ -188,21 +216,36 @@ export class SessionGuard extends CanActivate {
     const membership = orgId
       ? await this.memberships.findByUserAndOrg(session.userId, orgId)
       : null;
-    const isHostAdmin = user.isHostAdmin === true;
-    const membershipCapabilities = (membership ? membership.capabilities : []).filter(
-      (capability) => capability !== 'host.promote',
-    );
-    const capabilities = isHostAdmin
-      ? [...membershipCapabilities, 'host.promote']
-      : membershipCapabilities;
-    return {
-      kind: 'user',
-      userId: session.userId,
+    return buildUserPrincipal(
+      session.userId,
       orgId,
-      capabilities,
-      isHostAdmin,
-    };
+      user.isHostAdmin === true,
+      membership ? membership.capabilities : null,
+    );
   }
+}
+
+function buildUserPrincipal(
+  userId: string,
+  orgId: string,
+  userIsHostAdmin: boolean,
+  membershipCapabilities: readonly string[] | null,
+): UserPrincipal {
+  const isHostAdmin = userIsHostAdmin === true;
+  const filteredCapabilities = (membershipCapabilities ?? []).filter(
+    (capability) => capability !== 'host.promote',
+  );
+  const capabilities = isHostAdmin
+    ? [...filteredCapabilities, 'host.promote']
+    : filteredCapabilities;
+  return {
+    kind: 'user',
+    userId,
+    orgId,
+    capabilities,
+    isHostAdmin,
+    ...(orgId !== '' ? { hasMembership: membershipCapabilities !== null } : {}),
+  };
 }
 
 function isUserPrincipal(value: unknown): value is Principal {

@@ -1,14 +1,21 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { InitOwnerUseCase } from '../../application/identity/init-owner.use-case.ts';
 import { IdentityTransactionPort } from '../../domain/identity/identity-transaction.port.ts';
+import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
+import { runIdentityTransaction } from '../persistence/transaction/identity-transaction.store.ts';
 import { IdentityAuditAdapter } from './identity-audit.adapter.ts';
 import { ensureIdentitySchema } from './identity-sql.ts';
 import {
   createIdentityDbFixture,
   type IdentityDbFixture,
 } from './identity-sqlite.characterization.fixture.ts';
+import { closeIdentitySqlite, identitySqliteHandle } from './identity-sqlite-session.ts';
+import { MembershipRepositoryAdapter } from './membership-repository.adapter.ts';
 import { OwnerInitStoreAdapter } from './owner-init-store.adapter.ts';
 import { PasswordHasherAdapter } from './password-hasher.adapter.ts';
 import { SessionStoreAdapter } from './session-repository.adapter.ts';
@@ -139,5 +146,116 @@ describe('identity sqlite adapters', () => {
     } finally {
       db.close();
     }
+  });
+
+  test('cached identity handle skips ensureHome and closes writer and reader cleanly', async () => {
+    const home = mkdtempSync(join(tmpdir(), 'harnesys-identity-handle-cache-'));
+    let ensureHomeCalls = 0;
+    const layout = {
+      identityDbPath: () => join(home, 'identity.db'),
+      ensureHome: () => {
+        ensureHomeCalls += 1;
+        mkdirSync(home, { recursive: true });
+      },
+    } as HostFsLayoutPort;
+    try {
+      const first = identitySqliteHandle(layout);
+      const second = identitySqliteHandle(layout);
+      expect(second).toBe(first);
+      expect(ensureHomeCalls).toBe(1);
+
+      expect(first.sqlite.query('PRAGMA temp_store').get()).toEqual({ temp_store: 2 });
+      expect(first.reader.query('PRAGMA temp_store').get()).toEqual({ temp_store: 2 });
+
+      await closeIdentitySqlite(layout);
+      expect(() => first.sqlite.query('SELECT 1').get()).toThrow();
+      expect(() => first.reader.query('SELECT 1').get()).toThrow();
+    } finally {
+      await closeIdentitySqlite(layout);
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  test('read-only identity queries use kyselyReader concurrently while a write transaction holds the mutex', async () => {
+    const users = new UserRepositoryAdapter(fixture.provider);
+    const memberships = new MembershipRepositoryAdapter(fixture.provider);
+    const sessions = new SessionStoreAdapter(fixture.provider);
+    const now = new Date().toISOString();
+    await users.insert({
+      id: 'user-committed',
+      login: 'committed',
+      name: 'Committed',
+      passwordHash: 'hash',
+      isHostAdmin: true,
+      createdAt: now,
+    });
+    await memberships.upsert({
+      userId: 'user-committed',
+      orgId: 'org-1',
+      capabilities: ['org.read'],
+      updatedAt: now,
+    });
+    await sessions.createFamily({
+      id: 'sess-1',
+      familyId: 'fam-1',
+      userId: 'user-committed',
+      orgId: 'org-1',
+      refreshHash: 'r-hash',
+      accessHash: 'a-hash',
+      createdAt: now,
+      lastUsedAt: now,
+      expiresAt: now,
+      absoluteExpiresAt: now,
+    });
+
+    let enteredResolve = (): void => {};
+    let releaseResolve = (): void => {};
+    const entered = new Promise<void>((resolve) => {
+      enteredResolve = resolve;
+    });
+    const release = new Promise<void>((resolve) => {
+      releaseResolve = resolve;
+    });
+
+    const holding = runIdentityTransaction(fixture.provider, async () => {
+      await users.insert({
+        id: 'user-pending',
+        login: 'pending',
+        name: 'Pending',
+        passwordHash: 'hash',
+        createdAt: now,
+      });
+      enteredResolve();
+      await release;
+    });
+    await entered;
+
+    try {
+      const [auth, authOtherOrg, authNoOrg, foundUser, foundMembership, byUser, byOrg, count] =
+        await Promise.all([
+          sessions.findActiveAuthContext('a-hash', 'org-1'),
+          sessions.findActiveAuthContext('a-hash', 'org-other'),
+          sessions.findActiveAuthContext('a-hash', ''),
+          users.findById('user-committed'),
+          memberships.findByUserAndOrg('user-committed', 'org-1'),
+          memberships.listByUser('user-committed'),
+          memberships.listByOrg('org-1'),
+          users.count(),
+        ]);
+      expect(auth?.userIsHostAdmin).toBe(true);
+      expect(auth?.membershipCapabilities).toEqual(['org.read']);
+      expect(authOtherOrg?.userIsHostAdmin).toBe(true);
+      expect(authOtherOrg?.membershipCapabilities).toBeNull();
+      expect(authNoOrg?.membershipCapabilities).toBeNull();
+      expect(foundUser?.login).toBe('committed');
+      expect(foundMembership?.capabilities).toEqual(['org.read']);
+      expect(byUser).toHaveLength(1);
+      expect(byOrg).toHaveLength(1);
+      expect(count).toBe(1);
+    } finally {
+      releaseResolve();
+    }
+    await holding;
+    expect(await users.count()).toBe(2);
   });
 });

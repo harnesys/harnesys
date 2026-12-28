@@ -14,6 +14,7 @@ import { chunkSqlValues } from '../persistence/sql-in-chunks.ts';
 import {
   runIdentityTransaction,
   withIdentityExecutor,
+  withIdentityReader,
 } from '../persistence/transaction/identity-transaction.store.ts';
 
 @Injectable()
@@ -42,7 +43,7 @@ export class UserRepositoryAdapter extends UserRepository {
   }
 
   async findByLogin(login: string): Promise<UserRecord | null> {
-    return withIdentityExecutor(this.identity, async (executor) => {
+    return withIdentityReader(this.identity, async (executor) => {
       const row = await executor
         .selectFrom('users')
         .selectAll()
@@ -53,7 +54,7 @@ export class UserRepositoryAdapter extends UserRepository {
   }
 
   async findById(id: string): Promise<UserRecord | null> {
-    return withIdentityExecutor(this.identity, async (executor) => {
+    return withIdentityReader(this.identity, async (executor) => {
       const row = await executor
         .selectFrom('users')
         .selectAll()
@@ -68,7 +69,7 @@ export class UserRepositoryAdapter extends UserRepository {
     if (unique.length === 0) {
       return [];
     }
-    return withIdentityExecutor(this.identity, async (executor) => {
+    return withIdentityReader(this.identity, async (executor) => {
       const rows: UsersTable[] = [];
       for (const batch of chunkSqlValues(unique)) {
         rows.push(
@@ -105,9 +106,12 @@ export class UserRepositoryAdapter extends UserRepository {
   }
 
   async count(): Promise<number> {
-    return withIdentityExecutor(this.identity, async (executor) => {
-      const rows = await executor.selectFrom('users').select('id').execute();
-      return rows.length;
+    return withIdentityReader(this.identity, async (executor) => {
+      const row = await executor
+        .selectFrom('users')
+        .select((eb) => eb.fn.countAll<number | string>().as('count'))
+        .executeTakeFirst();
+      return Number(row?.count ?? 0);
     });
   }
 

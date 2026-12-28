@@ -9,7 +9,7 @@ function savepointSql(command: string, name: string): string {
 }
 
 export class BunSqliteDriver implements Driver {
-  private readonly connection: DatabaseConnection;
+  private readonly connection: BunSqliteConnection;
 
   constructor(sqlite: Database) {
     this.connection = new BunSqliteConnection(sqlite);
@@ -51,5 +51,7 @@ export class BunSqliteDriver implements Driver {
 
   async releaseConnection(): Promise<void> {}
 
-  async destroy(): Promise<void> {}
+  async destroy(): Promise<void> {
+    this.connection.dispose();
+  }
 }

@@ -162,7 +162,8 @@ export async function selectRunsReport(input: RunsReportQuery): Promise<UsageRun
         max(outcome) AS outcome,
         max(stop_reason) AS stop_reason
       FROM issue_executions
-      WHERE run_id IS NOT NULL
+      WHERE org_id = ${input.orgId}
+        AND run_id IS NOT NULL
       GROUP BY org_id, run_id
     ) AS executions
       ON executions.org_id = ${input.orgId} AND executions.run_id = r.run_id

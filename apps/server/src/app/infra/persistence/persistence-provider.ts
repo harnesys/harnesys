@@ -24,6 +24,7 @@ export interface SqliteOrgSession extends OrgSession {
 export interface IdentitySession {
   readonly dialect: 'sqlite' | 'postgres';
   readonly kysely: Kysely<IdentityDB>;
+  readonly kyselyReader?: Kysely<IdentityDB>;
 }
 
 export interface MachineSession {

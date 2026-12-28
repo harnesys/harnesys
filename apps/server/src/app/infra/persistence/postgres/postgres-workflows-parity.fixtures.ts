@@ -200,6 +200,8 @@ export const WORKFLOW_PARITY_INDEXES = [
   'workflow_steps_org_run_idx',
   'workflow_step_attempts_step_attempt_unique',
   'workflow_step_attempts_org_step_idx',
+  'workflow_step_attempts_org_child_run_idx',
+  'workflow_step_attempts_org_child_thread_idx',
   'workflow_run_amendments_org_run_idx',
   'workflow_human_tasks_org_status_idx',
   'workflow_human_tasks_run_step_idx',
