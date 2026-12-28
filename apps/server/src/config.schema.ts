@@ -11,6 +11,7 @@ import {
   normalizePreviewSubdomainPrefix,
 } from '@harnesys/contracts';
 import { z } from 'zod';
+import { isValidTrustedProxiesConfig } from './app/api/rest/trusted-proxy.ts';
 import type { ResolvedStorageConfig } from './config/storage-config.ts';
 import { StorageConfigSchema } from './config/storage-config.ts';
 
@@ -45,6 +46,10 @@ export const HarnesysPathsConfigSchema = z.object({
   }),
   publicUrl: EmptyableString.default(''),
   corsOrigins: EmptyableString.optional(),
+  trustedProxies: EmptyableString.refine(isValidTrustedProxiesConfig, {
+    message:
+      'Invalid HARNESYS_TRUSTED_PROXIES entry: expected comma-separated IP addresses or CIDRs',
+  }).optional(),
   previewSubdomainPrefix: z
     .string()
     .default(DEFAULT_PREVIEW_SUBDOMAIN_PREFIX)
@@ -110,6 +115,7 @@ export const AppConfigSchema = z
       masterKey: '',
       publicUrl: '',
       corsOrigins: '',
+      trustedProxies: '',
       previewSubdomainPrefix: DEFAULT_PREVIEW_SUBDOMAIN_PREFIX,
     }),
     githubApp: GithubAppConfigSchema.default({

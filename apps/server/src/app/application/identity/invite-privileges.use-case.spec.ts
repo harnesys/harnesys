@@ -2,6 +2,10 @@ import { describe, expect, test } from 'bun:test';
 import { ConflictException, ForbiddenException } from '@harnesys/brix';
 import { UserInviteInvalidException } from '../../domain/identity/identity.error.ts';
 import { ROLE_PRESETS } from '../../domain/identity/role-presets.ts';
+import {
+  type LoginAttemptRow,
+  LoginAttemptStore,
+} from '../../domain/identity/user-repository.port.ts';
 import { AcceptUserInviteUseCase } from './accept-user-invite.use-case.ts';
 import { hashToken } from './hash-token.ts';
 import {
@@ -77,10 +81,27 @@ describe('IssueUserInviteUseCase privilege ceiling', () => {
 });
 
 describe('AcceptUserInviteUseCase safety', () => {
+  class MemoryAttempts extends LoginAttemptStore {
+    readonly rows: LoginAttemptRow[] = [];
+
+    async record(login: string, at: string): Promise<void> {
+      this.rows.push({ login, at });
+    }
+
+    async listSince(login: string, sinceIso: string): Promise<LoginAttemptRow[]> {
+      return this.rows.filter((row) => row.login === login && row.at > sinceIso);
+    }
+
+    async clear(login: string): Promise<void> {
+      this.rows.splice(0, this.rows.length, ...this.rows.filter((row) => row.login !== login));
+    }
+  }
+
   function setupAccept() {
     const invites = new MemoryInvites();
     const users = new MemoryUsers();
     const memberships = new MemoryMemberships();
+    const attempts = new MemoryAttempts();
     const hasher = new PlainHasher();
     const transactions = new RollbackTransaction(invites, users, memberships);
     const accept = new AcceptUserInviteUseCase(
@@ -91,8 +112,9 @@ describe('AcceptUserInviteUseCase safety', () => {
       { append: async () => {} },
       transactions,
       { afterUserWrite: async () => {} } as never,
+      attempts,
     );
-    return { invites, users, memberships, accept };
+    return { invites, users, memberships, attempts, accept };
   }
 
   test('strips legacy host.promote on accept and rejects invite with only host.promote', async () => {
