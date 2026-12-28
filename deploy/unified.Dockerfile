@@ -110,6 +110,17 @@ RUN bun run addon:build && bun run addon:payload build/assets/add-ons \
     && bun scripts/ripgrep.ts --out /usr/local/bin/rg \
     && rm -rf .cache/ripgrep
 
+# Create dedicated non-root runtime user (UID/GID 1000) and own /data before
+# declaring the volume so fresh named volumes inherit 1000:1000 ownership.
+RUN existing_user="$(getent passwd 1000 | cut -d: -f1 || true)" \
+    && if [ -n "$existing_user" ] && [ "$existing_user" != "harnesys" ]; then userdel "$existing_user"; fi \
+    && existing_group="$(getent group 1000 | cut -d: -f1 || true)" \
+    && if [ -n "$existing_group" ] && [ "$existing_group" != "harnesys" ]; then groupdel "$existing_group"; fi \
+    && groupadd -g 1000 harnesys \
+    && useradd -u 1000 -g 1000 -d /data -s /bin/zsh -M harnesys \
+    && mkdir -p /data \
+    && chown -R harnesys:harnesys /data
+
 ENV HARNESYS_HOME=/data \
     HARNESYS_ADDONS_DIR=/app/build/assets/add-ons \
     SERVER_HOST=0.0.0.0 \
@@ -124,8 +135,10 @@ ENV HARNESYS_HOME=/data \
     PATH=/data/.bun/bin:/data/.npm-global/bin:/data/.local/bin:/data/go/bin:/data/.cargo/bin:$PATH
 VOLUME /data
 
+USER harnesys
+
 HEALTHCHECK --interval=10s --timeout=5s --retries=6 --start-period=30s \
-  CMD bun -e 'const web = process.env.HARNESYS_WEB_ENABLED !== "false"; const r = await fetch(web ? "http://127.0.0.1:8080/healthz" : "http://127.0.0.1:47474/health/live"); process.exit(r.ok ? 0 : 1)'
+  CMD bun -e 'const web = process.env.HARNESYS_WEB_ENABLED !== "false"; const urls = web ? ["http://127.0.0.1:8080/healthz", "http://127.0.0.1:47474/health/ready"] : ["http://127.0.0.1:47474/health/ready"]; const results = await Promise.all(urls.map((u) => fetch(u))); process.exit(results.every((r) => r.ok) ? 0 : 1)'
 
 EXPOSE 47474 8080
 CMD ["sh", "deploy/start.sh"]

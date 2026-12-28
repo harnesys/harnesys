@@ -76,6 +76,17 @@ RUN bun run addon:build && bun run addon:payload build/assets/add-ons \
     && bun scripts/ripgrep.ts --out /usr/local/bin/rg \
     && rm -rf .cache/ripgrep
 
+# Create dedicated non-root runtime user (UID/GID 1000) and own /data before
+# declaring the volume so fresh named volumes inherit 1000:1000 ownership.
+RUN existing_user="$(getent passwd 1000 | cut -d: -f1 || true)" \
+    && if [ -n "$existing_user" ] && [ "$existing_user" != "harnesys" ]; then userdel "$existing_user"; fi \
+    && existing_group="$(getent group 1000 | cut -d: -f1 || true)" \
+    && if [ -n "$existing_group" ] && [ "$existing_group" != "harnesys" ]; then groupdel "$existing_group"; fi \
+    && groupadd -g 1000 harnesys \
+    && useradd -u 1000 -g 1000 -d /data -s /bin/zsh -M harnesys \
+    && mkdir -p /data \
+    && chown -R harnesys:harnesys /data
+
 ENV HARNESYS_HOME=/data
 ENV HARNESYS_ADDONS_DIR=/app/build/assets/add-ons
 # User-level state (git identity, bun/npm global packages, LSP binaries, node
@@ -86,6 +97,8 @@ ENV BUN_INSTALL=/data/.bun
 ENV NPM_CONFIG_PREFIX=/data/.npm-global
 ENV PATH=/data/.bun/bin:/data/.npm-global/bin:/data/.local/bin:/data/go/bin:/data/.cargo/bin:$PATH
 VOLUME /data
+
+USER harnesys
 
 EXPOSE 47474
 CMD ["bun", "apps/server/src/main.ts"]

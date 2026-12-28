@@ -1,4 +1,4 @@
-import { Logger, Module } from '@harnesys/brix';
+import { HEALTH_CHECK, Logger, Module } from '@harnesys/brix';
 import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { bindOrgTransactions } from '../../domain/persistence/transaction-context.ts';
@@ -10,6 +10,7 @@ import {
 } from './persistence-provider.ts';
 import { PostgresPersistenceProvider } from './postgres/postgres-persistence-provider.ts';
 import { SqlitePersistenceProvider } from './sqlite/sqlite-persistence-provider.ts';
+import { StorageHealthCheck } from './storage-health-check.ts';
 import { StorageModeBinding } from './storage-mode-binding.ts';
 import { StorageSelection } from './storage-selection.ts';
 import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
@@ -65,6 +66,10 @@ import { OrgTransactionStore } from './transaction/org-transaction.store.ts';
       provide: OrgTransactionPort,
       useFactory: (store: OrgTransactionStore) => store,
       inject: [OrgTransactionStore],
+    },
+    {
+      provide: HEALTH_CHECK,
+      useClass: StorageHealthCheck,
     },
   ],
   exports: [

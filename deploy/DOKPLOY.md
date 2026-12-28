@@ -136,6 +136,16 @@ Settings → Toolchain is not just diagnostics: the **Shell** picker chooses the
 
 Redeploy pulls the new image; only the image layer changes, `/data` is untouched, and installed toolchains keep working. Check the update by opening Settings → Toolchain and pressing **Refresh** — discovered node versions, PATH dirs, and Dependencies states are re-probed. The only thing to redo manually after an update: anything the previous image provided that is gone in the new one (for example a package you added with `apt-get install` inside the running container).
 
+> **Upgrading from an older root-owned `/data` volume:** The `host` and unified (`app`) images run as non-root user `harnesys` (UID `1000`, GID `1000`) with `cap_drop: [ALL]` and `no-new-privileges:true`. If your existing host bind mount or named Docker volume was created by an older image running as `root`, run a one-time ownership fix before starting the upgraded container:
+>
+> ```bash
+> # For a host bind mount (e.g. HARNESYS_DATA_DIR=/srv/harnesys-data):
+> chown -R 1000:1000 /srv/harnesys-data
+>
+> # Or for a Docker named volume (e.g. harnesys-data):
+> docker run --rm -v harnesys-data:/data alpine chown -R 1000:1000 /data
+> ```
+
 ## Advanced path: build from source
 
 Two-image variant for self-builders (host and web built separately): `deploy/docker-compose.yml` (host + web, domain → `web:8080`) or `deploy/docker-compose.host.yml` (host only, domain → `host:47474`). Build context paths are `..` (repo root) relative to `deploy/`. Building on the VPS needs ~4 GB RAM and several minutes.

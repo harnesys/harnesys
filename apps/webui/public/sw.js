@@ -5,6 +5,7 @@ const ASSET_CACHE = `harnesys-assets-${BUILD_ID}`;
 const SHELL_PATHS = [
   '/index.html',
   '/offline.html',
+  '/theme-init.js',
   '/site.webmanifest',
   '/favicon.svg',
   '/icon.svg',
