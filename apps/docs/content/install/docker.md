@@ -10,7 +10,7 @@ order: 3
 
 The release workflow (`docker-publish.yml`) builds three images for `linux/amd64` and
 `linux/arm64` and publishes each with `latest` and the semver version tag without the leading `v`
-(for example `0.41.1`):
+(for example `0.41.2`):
 
 - `ghcr.io/harnesys/harnesys` — unified image (`deploy/unified.Dockerfile`)
 - `ghcr.io/harnesys/host` — host API only (`deploy/host.Dockerfile`)
@@ -213,7 +213,7 @@ service_healthy`).
 
    For source-built split stack: `docker compose -f deploy/docker-compose.yml build --pull && docker compose -f deploy/docker-compose.yml up -d`.
    For the host-only file (built locally): `docker compose -f deploy/docker-compose.host.yml build --pull && docker compose -f deploy/docker-compose.host.yml up -d`.
-3. Pin a semver tag (for example `ghcr.io/harnesys/harnesys:0.41.1`) instead of `:latest` when
+3. Pin a semver tag (for example `ghcr.io/harnesys/harnesys:0.41.2`) instead of `:latest` when
    you want upgrades to be explicit; the unified compose file sets `pull_policy: always`, so a
    redeploy pulls the tag you specify.
 4. Migrations run at host startup. SQLite org migrations create `.bak-<timestamp>` backups in the

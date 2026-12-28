@@ -1,6 +1,6 @@
 {
   "name": "@harnesys/server",
-  "version": "0.41.1",
+  "version": "0.41.2",
   "module": "src/main.ts",
   "type": "module",
   "private": true,
