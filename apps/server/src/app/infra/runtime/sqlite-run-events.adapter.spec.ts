@@ -269,4 +269,58 @@ describe('SqliteRunEventStore kysely reads', () => {
     await store.appendForThread(THREAD_ID, RUN_ID, userEvents.slice(0, 1));
     expect(await store.hasRun(RUN_ID)).toBe(true);
   });
+
+  test('bounds seqByRun with LRU eviction and falls back to DB on cache miss', async () => {
+    const sqlite = new Database(':memory:');
+    sqlite.exec('PRAGMA foreign_keys = OFF');
+    sqlite.exec(CREATE_THREADS_SQL);
+    sqlite.exec(CREATE_RUNS_SQL);
+    sqlite.exec(CREATE_RUN_EVENTS_SQL);
+    sqlite.exec(CREATE_THREAD_LOG_DELETIONS_SQL);
+    sqlite
+      .prepare(
+        `INSERT INTO threads (id, org_id, title, created_at, updated_at)
+         VALUES (?, 'org-1', 'thread', ?, ?)`,
+      )
+      .run(THREAD_ID, '2026-11-05T00:00:00.000Z', '2026-11-05T00:00:00.000Z');
+    for (const runId of ['run-a', 'run-b', 'run-c']) {
+      sqlite
+        .prepare(
+          `INSERT INTO runs (run_id, org_id, thread_id, agent_id, agent_name, status, created_at, updated_at)
+           VALUES (?, 'org-1', ?, ?, 'Genie', 'completed', ?, ?)`,
+        )
+        .run(
+          runId,
+          THREAD_ID,
+          PARENT_AGENT_ID,
+          '2026-11-05T00:00:00.000Z',
+          '2026-11-05T00:00:00.000Z',
+        );
+    }
+    const orm = drizzle(sqlite, { schema });
+    const kysely = createBunSqliteKysely<OrgDB>(sqlite);
+    const session: SqliteOrgSession = {
+      orgId: 'org-1',
+      dialect: 'sqlite',
+      db: orm,
+      sqlite,
+      kysely,
+      kyselyReader: kysely,
+    };
+    const store = new SqliteRunEventStore({
+      session: runStoreSessionOf(session),
+      orgId: 'org-1',
+      transactions: transactionStoreOf(session),
+      checkpoints: new PendingCheckpointStore('org-1'),
+      maxCachedRuns: 2,
+    });
+
+    await store.appendForThread(THREAD_ID, 'run-a', userEvents);
+    await store.appendForThread(THREAD_ID, 'run-b', userEvents.slice(0, 1));
+    await store.appendForThread(THREAD_ID, 'run-c', userEvents.slice(0, 1));
+
+    // run-a was evicted from the 2-entry cache, so next('run-a') reloads lastSeq=3 from DB and returns 4.
+    expect(store.next('run-a')).toBe(userEvents.length + 1);
+    sqlite.close();
+  });
 });

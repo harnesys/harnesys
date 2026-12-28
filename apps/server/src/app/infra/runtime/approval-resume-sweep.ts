@@ -95,13 +95,18 @@ async function sweepDecided(
       }
       after = { decidedAt: last.decidedAt, id: last.id };
     }
-    for (const approvalId of transientRetries.keys()) {
-      if (!seen.has(approvalId)) {
-        transientRetries.delete(approvalId);
-      }
-    }
+    pruneUnseen(transientRetries, seen);
+    pruneUnseen(enqueuedAt, seen);
   } catch (error) {
     deps.logger?.warn({ error, orgId: deps.orgId }, 'approval resume sweep failed');
+  }
+}
+
+function pruneUnseen<V>(map: Map<string, V>, seen: ReadonlySet<string>): void {
+  for (const key of map.keys()) {
+    if (!seen.has(key)) {
+      map.delete(key);
+    }
   }
 }
 

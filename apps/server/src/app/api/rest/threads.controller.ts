@@ -1,6 +1,8 @@
+import type { BrixContext } from '@harnesys/brix';
 import {
   Body,
   Controller,
+  Ctx,
   Delete,
   Get,
   HttpCode,
@@ -329,6 +331,7 @@ export class ThreadsController {
     @Param('runId') runId: string,
     @Query(StreamRunEventsQuerySchema) query: StreamRunEventsQuery,
     @SessionPrincipal() principal: Principal,
+    @Ctx() ctx: BrixContext,
   ): Promise<Response> {
     const iterable = await this.streamRunEvents.execute({
       orgId,
@@ -338,6 +341,6 @@ export class ThreadsController {
       principal,
     });
     const lifecycle = await this.executor.lifecycle(orgId);
-    return streamRunSse(runId, iterable, lifecycle, this.logger);
+    return streamRunSse(runId, iterable, lifecycle, this.logger, ctx.req.raw.signal);
   }
 }

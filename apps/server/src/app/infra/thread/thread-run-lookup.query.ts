@@ -5,6 +5,17 @@ import { ACTIVE_RUN_STATUSES, toActiveRun } from './thread-active-run.mapping.ts
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
+export async function hasNonTerminalRuns(executor: OrgExecutor, orgId: string): Promise<boolean> {
+  const row = await executor
+    .selectFrom('runs')
+    .select('run_id')
+    .where('org_id', '=', orgId)
+    .where('status', 'in', [...ACTIVE_RUN_STATUSES])
+    .limit(1)
+    .executeTakeFirst();
+  return row !== undefined;
+}
+
 export async function listActiveRuns(
   executor: OrgExecutor,
   orgId: string,

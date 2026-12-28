@@ -303,6 +303,33 @@ describe('workflow SQL repositories on SQLite', () => {
     expect(
       (await store.artifacts.listExpired('2026-01-02T05:00:00.000Z')).map((item) => item.id),
     ).toEqual([artifact.id]);
+    // Unexpired artifacts are excluded in SQL and limit bounds the returned batch.
+    const freshArtifact: WorkflowArtifactRecord = {
+      ...artifact,
+      id: crypto.randomUUID(),
+      name: 'fresh.txt',
+      storageRef: 'artifacts/fresh.txt',
+      retention: '30d',
+      createdAt: NOW,
+    };
+    const secondExpired: WorkflowArtifactRecord = {
+      ...artifact,
+      id: crypto.randomUUID(),
+      name: 'expired-2.txt',
+      storageRef: 'artifacts/expired-2.txt',
+      retention: '1h',
+      createdAt: '2026-01-02T03:30:00.000Z',
+    };
+    await store.artifacts.insert(freshArtifact);
+    await store.artifacts.insert(secondExpired);
+    expect(
+      (await store.artifacts.listExpired('2026-01-02T05:00:00.000Z', 1)).map((item) => item.id),
+    ).toEqual([artifact.id]);
+    expect(
+      (await store.artifacts.listExpired('2026-01-02T05:00:00.000Z', 10)).map((item) => item.id),
+    ).toEqual([artifact.id, secondExpired.id]);
+    expect(await store.artifacts.delete(store.orgId, freshArtifact.id)).toBe(true);
+    expect(await store.artifacts.delete(store.orgId, secondExpired.id)).toBe(true);
     expect(await store.artifacts.delete(store.orgId, artifact.id)).toBe(true);
     expect(await store.artifacts.find(store.orgId, artifact.id)).toBeUndefined();
   });

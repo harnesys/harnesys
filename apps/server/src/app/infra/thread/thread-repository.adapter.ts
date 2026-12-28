@@ -20,7 +20,12 @@ import { findLatestChatWithAgentRow, findThreadByDmKeyRow } from './thread-looku
 import { threadPatchUpdates } from './thread-patch-updates.ts';
 import { toThread } from './thread-row-mapping.ts';
 import { threadHasRunsRow } from './thread-run-existence.query.ts';
-import { findActiveRun, listActiveRuns, threadIdsWithRuns } from './thread-run-lookup.query.ts';
+import {
+  findActiveRun,
+  hasNonTerminalRuns,
+  listActiveRuns,
+  threadIdsWithRuns,
+} from './thread-run-lookup.query.ts';
 
 type OrgExecutor = Kysely<OrgDB> | Transaction<OrgDB>;
 
@@ -320,6 +325,11 @@ export class ThreadRepositoryAdapter extends ThreadRepositoryPort {
   async listActiveRuns(orgId: string): Promise<ThreadActiveRun[]> {
     const session = await this.provider.openOrg(orgId);
     return listActiveRuns(this.readExecutor(orgId, session), orgId);
+  }
+
+  override async hasNonTerminalRuns(orgId: string): Promise<boolean> {
+    const session = await this.provider.openOrg(orgId);
+    return hasNonTerminalRuns(this.readExecutor(orgId, session), orgId);
   }
 
   async findActiveRun(orgId: string, threadId: string): Promise<ThreadActiveRun | undefined> {

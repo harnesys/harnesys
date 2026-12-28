@@ -115,13 +115,26 @@ export function createRunEventFeed(deps: RunEventFeedDeps): RunEventFeed {
           if (inflight === undefined) {
             inflight = take();
           }
-          const next = await Promise.race([
-            inflight,
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), idleMs)),
-          ]);
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          let next: SessionEvent | null;
+          try {
+            next = await Promise.race([
+              inflight,
+              new Promise<null>((resolve) => {
+                timer = setTimeout(() => resolve(null), idleMs);
+              }),
+            ]);
+          } finally {
+            if (timer !== undefined) {
+              clearTimeout(timer);
+            }
+          }
           if (next === null) {
+            if (closed) {
+              return;
+            }
             const rec = await deps.lifecycle.get(runId);
-            if (rec && isClosedStatus(rec.status)) {
+            if (rec === null || isClosedStatus(rec.status)) {
               return;
             }
             continue;

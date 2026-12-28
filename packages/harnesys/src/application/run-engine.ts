@@ -83,12 +83,30 @@ function createChildAbortRegistry(): ChildAbortRegistry {
     },
   };
 }
+const DEFAULT_BACKGROUND_SETTLED_TTL_MS = 15 * 60_000;
+const DEFAULT_BACKGROUND_MAX_SETTLED = 200;
+const HOOK_CACHE_PRUNE_THRESHOLD = 64;
+
+export interface BackgroundSpawnRegistryOptions {
+  settledTtlMs?: number;
+  maxSettled?: number;
+  now?: () => number;
+}
+
 interface BackgroundSpawnEntry {
   handle: BackgroundSpawnHandle;
   controller: AbortController;
   promise: Promise<BackgroundSpawnHandle>;
+  settledAt: number | null;
 }
-export function createBackgroundSpawnRegistry(onSettled?: () => void): BackgroundSpawnRegistry {
+
+export function createBackgroundSpawnRegistry(
+  onSettled?: () => void,
+  options?: BackgroundSpawnRegistryOptions,
+): BackgroundSpawnRegistry {
+  const settledTtlMs = Math.max(0, options?.settledTtlMs ?? DEFAULT_BACKGROUND_SETTLED_TTL_MS);
+  const maxSettled = Math.max(0, options?.maxSettled ?? DEFAULT_BACKGROUND_MAX_SETTLED);
+  const now = options?.now ?? (() => Date.now());
   const byRun = new Map<string, Map<string, BackgroundSpawnEntry>>();
   const runMap = (runId: string): Map<string, BackgroundSpawnEntry> => {
     let map = byRun.get(runId);
@@ -97,6 +115,43 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
       byRun.set(runId, map);
     }
     return map;
+  };
+  const removeEntry = (runId: string, spawnId: string): void => {
+    const map = byRun.get(runId);
+    if (map === undefined) {
+      return;
+    }
+    map.delete(spawnId);
+    if (map.size === 0) {
+      byRun.delete(runId);
+    }
+  };
+  const pruneSettled = (): void => {
+    const current = now();
+    const settled: Array<{ runId: string; spawnId: string; settledAt: number }> = [];
+    for (const [runId, map] of [...byRun.entries()]) {
+      for (const [spawnId, entry] of [...map.entries()]) {
+        if (entry.handle.status === 'running') {
+          continue;
+        }
+        const at = entry.settledAt ?? entry.handle.lastActivityAt;
+        if (current - at > settledTtlMs) {
+          removeEntry(runId, spawnId);
+        } else {
+          settled.push({ runId, spawnId, settledAt: at });
+        }
+      }
+    }
+    if (settled.length > maxSettled) {
+      settled.sort((left, right) => left.settledAt - right.settledAt);
+      const excess = settled.length - maxSettled;
+      for (let i = 0; i < excess; i += 1) {
+        const victim = settled[i];
+        if (victim !== undefined) {
+          removeEntry(victim.runId, victim.spawnId);
+        }
+      }
+    }
   };
   const allEntries = (): BackgroundSpawnEntry[] => {
     const entries: BackgroundSpawnEntry[] = [];
@@ -107,6 +162,7 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
   };
   return {
     track: ({ runId, threadId, spawnId, agentId, agentName, controller, run }) => {
+      pruneSettled();
       const handle: BackgroundSpawnHandle = {
         runId,
         threadId,
@@ -114,11 +170,12 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
         agentId,
         ...(agentName !== undefined ? { agentName } : {}),
         status: 'running',
-        lastActivityAt: Date.now(),
+        lastActivityAt: now(),
       };
       const entry: BackgroundSpawnEntry = {
         handle,
         controller,
+        settledAt: null,
         promise: run(controller.signal)
           .then((item) => {
             handle.status = item.error ? 'failed' : 'done';
@@ -149,7 +206,10 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
             if (item.toolUse !== undefined) {
               handle.toolUse = item.toolUse;
             }
-            handle.lastActivityAt = Date.now();
+            const settledAt = now();
+            handle.lastActivityAt = settledAt;
+            entry.settledAt = settledAt;
+            pruneSettled();
             return handle;
           })
           .catch((err) => {
@@ -158,7 +218,10 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
               code: 'spawn_error',
               message: err instanceof Error ? err.message : String(err),
             };
-            handle.lastActivityAt = Date.now();
+            const settledAt = now();
+            handle.lastActivityAt = settledAt;
+            entry.settledAt = settledAt;
+            pruneSettled();
             return handle;
           }),
       };
@@ -170,11 +233,16 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
     },
     isTracked: (runId, spawnId) => byRun.get(runId)?.has(spawnId) ?? false,
     hasRunning: () => allEntries().some((entry) => entry.handle.status === 'running'),
-    list: (runId) => [...(byRun.get(runId)?.values() ?? [])].map((entry) => entry.handle),
-    listByThread: (threadId) =>
-      allEntries()
+    list: (runId) => {
+      pruneSettled();
+      return [...(byRun.get(runId)?.values() ?? [])].map((entry) => entry.handle);
+    },
+    listByThread: (threadId) => {
+      pruneSettled();
+      return allEntries()
         .filter((entry) => entry.handle.threadId === threadId)
-        .map((entry) => entry.handle),
+        .map((entry) => entry.handle);
+    },
     abortRun: (runId, reason) => {
       for (const entry of byRun.get(runId)?.values() ?? []) {
         if (entry.handle.status === 'running') {
@@ -198,6 +266,17 @@ export function createBackgroundSpawnRegistry(onSettled?: () => void): Backgroun
           entry.controller.abort(reason);
         }
       }
+      byRun.clear();
+    },
+    compact: (runId, spawnId) => {
+      const entry = byRun.get(runId)?.get(spawnId);
+      if (entry === undefined || entry.handle.status === 'running') {
+        return;
+      }
+      delete entry.handle.output;
+      delete entry.handle.effects;
+      delete entry.handle.toolUse;
+      pruneSettled();
     },
   };
 }
@@ -214,6 +293,40 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     queueMicrotask(() => queueMicrotask(notifyIdle));
   });
   const hookCache = new Map<string, HookEmitCtx>();
+  let pruningHooks = false;
+  function releaseHookCacheEntry(runId: string): void {
+    const hooks = hookCache.get(runId);
+    if (hooks === undefined) {
+      return;
+    }
+    hookCache.delete(runId);
+    void hooks.bus.close().catch(() => {});
+  }
+  function pruneTerminalHookCache(): void {
+    if (pruningHooks || hookCache.size === 0) {
+      return;
+    }
+    pruningHooks = true;
+    const candidateIds = [...hookCache.keys()].filter((id) => !byRun.has(id));
+    void (async () => {
+      try {
+        for (const id of candidateIds) {
+          if (byRun.has(id) || !hookCache.has(id)) {
+            continue;
+          }
+          const rec = await deps.lifecycle.get(id).catch(() => undefined);
+          if (rec === undefined) {
+            continue;
+          }
+          if (rec === null || !RUN_NON_TERMINAL.includes(rec.status)) {
+            releaseHookCacheEntry(id);
+          }
+        }
+      } finally {
+        pruningHooks = false;
+      }
+    })();
+  }
   function envWith(
     threadId: string,
     runId: string,
@@ -249,11 +362,15 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     if (deps.backgroundReport === undefined) {
       return;
     }
+    const compactDelivered = (): void => {
+      backgroundSpawns.compact?.(input.runId, input.spawnId);
+    };
     let result: unknown;
     try {
       result = deps.backgroundReport(input);
     } catch (error) {
       runLogger.warn('background report failed', { error });
+      compactDelivered();
       return;
     }
     if (
@@ -261,6 +378,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
       typeof result !== 'object' ||
       typeof (result as { then?: unknown }).then !== 'function'
     ) {
+      compactDelivered();
       return;
     }
     const pending = Promise.resolve(result as PromiseLike<void>).then(
@@ -272,6 +390,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
     pendingBackgroundReports.add(pending);
     void pending.then(() => {
       pendingBackgroundReports.delete(pending);
+      compactDelivered();
       notifyIdle();
     });
   }
@@ -466,6 +585,9 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
           });
       };
       let graphOpts: GraphOpts;
+      if (hookCache.size >= HOOK_CACHE_PRUNE_THRESHOLD) {
+        pruneTerminalHookCache();
+      }
       try {
         graphOpts = await prepareExecuteGraphOpts({
           deps,
@@ -504,7 +626,7 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
         .then((rec) => rec !== null && !RUN_NON_TERMINAL.includes(rec.status))
         .catch(() => false);
       if (terminal) {
-        const hooks = opts.hooksEmit ?? hookCache.get(runId);
+        const hooks = opts.hooksEmit ?? hookCache.get(runId) ?? graphOpts.hooks;
         if (hooks !== undefined) {
           hookCache.delete(runId);
           await hooks.bus.close();
@@ -513,9 +635,11 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
       }
     } finally {
       haltRun(run, runId);
+      pruneTerminalHookCache();
     }
   }
   function abort(runId: string, reason = RUN_STOP_CANCEL_REASON): void {
+    releaseHookCacheEntry(runId);
     const run = byRun.get(runId);
     if (run !== undefined) {
       run.abort.abort(reason);

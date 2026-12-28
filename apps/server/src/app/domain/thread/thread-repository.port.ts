@@ -4,6 +4,9 @@ import type { ThreadActiveRun, ThreadInsert, ThreadPatch, ThreadRecord } from '.
 export abstract class ThreadRepositoryPort {
   abstract listByOrg(orgId: string): Promise<ThreadRecord[]>;
   abstract listActiveRuns(orgId: string): Promise<ThreadActiveRun[]>;
+  async hasNonTerminalRuns(orgId: string): Promise<boolean> {
+    return (await this.listActiveRuns(orgId)).length > 0;
+  }
   abstract findActiveRun(orgId: string, threadId: string): Promise<ThreadActiveRun | undefined>;
   abstract findById(orgId: string, id: string): Promise<ThreadRecord | undefined>;
   abstract findByDmKey(orgId: string, dmKey: string): Promise<ThreadRecord | undefined>;

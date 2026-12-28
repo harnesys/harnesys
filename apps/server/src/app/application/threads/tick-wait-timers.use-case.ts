@@ -8,6 +8,7 @@ import { WaitTickerGatePort } from '../../domain/thread/wait-ticker-gate.port.ts
 export class TickWaitTimersUseCase implements ModuleInitHook, ModuleDestroyHook {
   private readonly log: Logger;
   private timer: ReturnType<typeof setInterval> | null = null;
+  private ticking = false;
 
   constructor(
     private readonly orgs: OrgMachineStore,
@@ -50,19 +51,27 @@ export class TickWaitTimersUseCase implements ModuleInitHook, ModuleDestroyHook 
     }
   }
 
-  private async tick(): Promise<void> {
-    for (const orgId of this.gate.active()) {
-      try {
-        await this.executor.tickWaitTimers(orgId);
-        if ((await this.executor.countWaitingTimers(orgId)) === 0) {
-          this.gate.release(orgId);
+  async tick(): Promise<void> {
+    if (this.ticking) {
+      return;
+    }
+    this.ticking = true;
+    try {
+      for (const orgId of this.gate.active()) {
+        try {
+          await this.executor.tickWaitTimers(orgId);
+          if ((await this.executor.countWaitingTimers(orgId)) === 0) {
+            this.gate.release(orgId);
+          }
+        } catch (err) {
+          this.log.warn(
+            { orgId, err: err instanceof Error ? err.message : String(err) },
+            'wait tick failed',
+          );
         }
-      } catch (err) {
-        this.log.warn(
-          { orgId, err: err instanceof Error ? err.message : String(err) },
-          'wait tick failed',
-        );
       }
+    } finally {
+      this.ticking = false;
     }
   }
 }
