@@ -14,6 +14,7 @@ import {
   JobStateRepositoryPort,
   type JobStateRow,
 } from '../../domain/addons/ports/job-state-repository.port.ts';
+import { FakeWorkerLeasePort } from '../../infra/addons/families/testing/repo-fakes.ts';
 import { AddonsOrgJobsController } from './addons-org-jobs.controller.ts';
 
 const ORG_ID = 'org-addons-jobs-test';
@@ -133,6 +134,7 @@ describe('AddonsOrgJobsController.patch contract alignment', () => {
       jobs,
       new NoopCalls(),
       new FakeClock(),
+      new FakeWorkerLeasePort(),
       new NullLogger(),
     );
     const runJob: RunJobUseCase = Object.create(RunJobUseCase.prototype);
