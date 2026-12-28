@@ -7,8 +7,7 @@ import {
   Trash2Icon,
   XIcon,
 } from 'lucide-react';
-import { type IdeSplitSide, useIdeStore, useIdeTabs } from '@/features/ide';
-import { getActiveOrgId } from '@/shared/api/active-org';
+import { type IdeSplitSide, openPageTab, useIdeStore, useIdeTabs } from '@/features/ide';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/shared/ui/dropdown-menu';
 
@@ -27,9 +26,6 @@ export function GroupMenuItems({
 }) {
   const ws = useIdeTabs();
   const { openDesk } = useStudioNavigation();
-  const group = ws.groups.find((entry) => entry.id === groupId);
-  const anchorTabId = targetTabId ?? group?.activeId ?? group?.tabIds[0] ?? null;
-  const anchorTab = anchorTabId ? ws.tabs.find((tab) => tab.id === anchorTabId) : undefined;
   const split = (side: IdeSplitSide) => {
     useIdeStore.getState().splitGroup(groupId, side, targetTabId ?? undefined);
   };
@@ -38,8 +34,7 @@ export function GroupMenuItems({
       <DropdownMenuItem
         data-testid="new-page"
         onClick={() => {
-          const projectId = anchorTab?.projectId ?? ws.tabs[0]?.projectId ?? getActiveOrgId() ?? '';
-          useIdeStore.getState().openPage(projectId, groupId, anchorTabId ?? undefined);
+          openPageTab(groupId, targetTabId);
           openDesk();
         }}
       >

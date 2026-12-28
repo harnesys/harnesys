@@ -73,7 +73,7 @@ Tab operations:
 - Use the tab close button, `Mod+W`, or the group menu to close tabs. Closing the active tab selects the next tab in the group; closing the last tab returns to the desk home.
 - `Mod+Alt+]` and `Mod+Alt+[` cycle to the next and previous tab in the active group; the shortcuts are enabled when the workspace has more than one tab and repeat while held.
 - Split a group from the group menu: **Split Left**, **Split Right**, **Split Up**, **Split Down**. Drag the split handle to change the ratio.
-- The group menu also has **New page**, **Close Group**, and **Close All**.
+- The group menu also has **New page**, **Close Group**, and **Close All**. Double-clicking an empty area of the tab bar opens a new page in that group.
 
 The workspace layout, tabs, groups, and split ratios are persisted per organization in the desk chrome storage. Preview tabs additionally persist their port/path or URL.
 

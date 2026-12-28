@@ -22,6 +22,7 @@ export {
 export { useFileLinkComponents } from './model/markdown-file-link';
 export {
   openFile,
+  openPageTab,
   pathForFileRef,
   pathForIdeTab,
   useOpenFile,

@@ -10,6 +10,7 @@ import {
 import { useDeskStore } from '@/features/desk';
 import {
   type IdeTab,
+  openPageTab,
   useIdeGroup,
   useIdeStore,
   useIdeTabNavigation,
@@ -84,6 +85,13 @@ export function IdeGroupTabs({
       className="flex h-10 shrink-0 items-center gap-1 pr-1 pl-2 sm:pr-2 sm:pl-3"
       data-group-active={groupActive ? 'true' : 'false'}
       data-testid={`ide-group-tabs-${groupId}`}
+      onDoubleClick={(event) => {
+        if ((event.target as HTMLElement).closest('[role="tab"], button')) {
+          return;
+        }
+        openPageTab(groupId, activeId);
+        openDesk();
+      }}
       onDragOver={(e) => {
         if (!ideDrag()) {
           return;

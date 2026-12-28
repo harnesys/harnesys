@@ -85,6 +85,18 @@ export function openFile(target: FileRef): void {
   useIdeStore.getState().openFile(target);
 }
 
+export function openPageTab(groupId?: string, anchorTabId?: string | null): void {
+  const ws = useIdeStore.getState().workspace;
+  const group =
+    (groupId ? ws.groups.find((entry) => entry.id === groupId) : undefined) ??
+    ws.groups.find((entry) => entry.id === ws.activeGroupId) ??
+    ws.groups[0];
+  const anchorId = anchorTabId ?? group?.activeId ?? group?.tabIds[0] ?? null;
+  const anchorTab = anchorId ? ws.tabs.find((tab) => tab.id === anchorId) : undefined;
+  const projectId = anchorTab?.projectId ?? ws.tabs[0]?.projectId ?? getActiveOrgId() ?? '';
+  useIdeStore.getState().openPage(projectId, group?.id, anchorId ?? undefined);
+}
+
 export function useOpenFile() {
   const navigate = useNavigate();
   const orgId = useOrgId() ?? '';
