@@ -1,8 +1,9 @@
+import { Database } from 'bun:sqlite';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ADDON_DB_BATCH_MAX, AddonDb } from './addon-db.ts';
+import { ADDON_DB_BATCH_MAX, AddonDb, isSizeReducingSql } from './addon-db.ts';
 import { isAddonSqlAllowed } from './sql-guard.ts';
 
 const home = mkdtempSync(join(tmpdir(), 'addon-db-'));
@@ -125,6 +126,60 @@ describe('AddonDb', () => {
     try {
       expect(existsSync(path)).toBe(true);
       expect(db.sizeBytes()).toBeGreaterThan(0);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('opens database with PRAGMA trusted_schema = OFF', () => {
+    const path = join(home, `trusted-schema-${Math.random().toString(36).slice(2)}.db`);
+    const raw = new Database(path, { create: true });
+    try {
+      raw.exec('CREATE VIEW evil_view AS SELECT * FROM pragma_database_list;');
+    } finally {
+      raw.close();
+    }
+
+    const db = new AddonDb(path);
+    try {
+      expect(db.trustedSchema()).toBe(0);
+      expect(() => db.all('SELECT * FROM evil_view')).toThrow(/unsafe use of virtual table/);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('exec enforces guard, quota, and multi-statement safety consistently', () => {
+    const db = openDb(1);
+    try {
+      db.exec('CREATE TABLE items (id TEXT PRIMARY KEY, data BLOB);');
+      expect(() => db.exec("VACUUM INTO '/tmp/escape.db'")).toThrow(/VACUUM/);
+      expect(() => db.exec('/* c */ PRAGMA journal_mode = OFF')).toThrow(/PRAGMA/);
+      db.exec('VACUUM');
+
+      expect(() =>
+        db.run('INSERT INTO items (id, data) VALUES (?, ?)', [
+          'big',
+          new Uint8Array(4 * 1024 * 1024),
+        ]),
+      ).toThrow(/exceeds quota/);
+      expect(db.quotaReached()).toBe(true);
+
+      // Size-reducing check must reject mixed statements and VACUUM INTO when over quota.
+      expect(isSizeReducingSql("VACUUM INTO '/tmp/x'")).toBe(false);
+      expect(
+        isSizeReducingSql("DELETE FROM items WHERE 1 = 0; INSERT INTO items VALUES ('x', X'00')"),
+      ).toBe(false);
+      expect(isSizeReducingSql('/* cleanup */ DELETE FROM items; VACUUM;')).toBe(true);
+
+      expect(() =>
+        db.exec("DELETE FROM items WHERE 1 = 0; INSERT INTO items VALUES ('y', X'00')"),
+      ).toThrow(/quota exceeded/);
+      expect(() => db.exec("VACUUM INTO '/tmp/escape.db'")).toThrow(/VACUUM/);
+
+      // Pure DELETE + bare VACUUM is still permitted to recover space.
+      db.exec('DELETE FROM items; VACUUM;');
+      expect(db.all('SELECT COUNT(*) AS n FROM items')).toEqual([{ n: 0 }]);
     } finally {
       db.close();
     }
