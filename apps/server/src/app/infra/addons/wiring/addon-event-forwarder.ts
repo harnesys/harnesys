@@ -59,6 +59,14 @@ export class AddonEventForwarder {
     this.bus.publish(orgId, 'platform:addons:progress', { orgId, addonId, token, value });
   }
 
+  removeOrg(orgId: string): void {
+    const subscription = this.subscriptions.get(orgId);
+    if (subscription !== undefined) {
+      subscription.close();
+      this.subscriptions.delete(orgId);
+    }
+  }
+
   stop(): void {
     for (const subscription of this.subscriptions.values()) {
       subscription.close();

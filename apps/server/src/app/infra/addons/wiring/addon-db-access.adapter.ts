@@ -58,6 +58,16 @@ export class AddonDbAccessAdapter extends AddonDbAccess {
     );
   }
 
+  closeOrg(orgId: string): void {
+    const prefix = `${orgId}/`;
+    for (const [key, db] of this.databases.entries()) {
+      if (key.startsWith(prefix)) {
+        db.close();
+        this.databases.delete(key);
+      }
+    }
+  }
+
   closeAll(): void {
     for (const db of this.databases.values()) {
       db.close();

@@ -40,6 +40,44 @@ export class SupervisorRestartPolicy {
     }
   }
 
+  cancelTimers(orgId: string, addonId: string): void {
+    this.cancelBackoff(orgId, addonId);
+    this.clearIdleTimer(`${orgId}/${addonId}`);
+  }
+
+  clearOrg(orgId: string): void {
+    const prefix = `${orgId}/`;
+    for (const [key, timer] of this.backoffTimers.entries()) {
+      if (key.startsWith(prefix)) {
+        this.timers.clearTimeout(timer);
+        this.backoffTimers.delete(key);
+      }
+    }
+    for (const [key, timer] of this.idleTimers.entries()) {
+      if (key.startsWith(prefix)) {
+        this.timers.clearTimeout(timer);
+        this.idleTimers.delete(key);
+      }
+    }
+    for (const key of this.breakers.keys()) {
+      if (key.startsWith(prefix)) {
+        this.breakers.delete(key);
+      }
+    }
+  }
+
+  clearAll(): void {
+    for (const timer of this.backoffTimers.values()) {
+      this.timers.clearTimeout(timer);
+    }
+    this.backoffTimers.clear();
+    for (const timer of this.idleTimers.values()) {
+      this.timers.clearTimeout(timer);
+    }
+    this.idleTimers.clear();
+    this.breakers.clear();
+  }
+
   resetIdleTimer(orgId: string, addonId: string): void {
     const key = `${orgId}/${addonId}`;
     this.clearIdleTimer(key);

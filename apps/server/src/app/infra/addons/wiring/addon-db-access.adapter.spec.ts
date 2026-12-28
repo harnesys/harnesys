@@ -42,4 +42,15 @@ describe('AddonDbAccessAdapter volume', () => {
     const rows = await adapter.all(ORG, 'acme.other', 'SELECT id FROM notes');
     expect(rows).toEqual([]);
   });
+
+  test('closeOrg closes only the target org databases and leaves other orgs open', async () => {
+    const otherOrg = 'org-other';
+    await adapter.exec(otherOrg, ADDON, 'CREATE TABLE items (id TEXT PRIMARY KEY)');
+    await adapter.run(otherOrg, ADDON, 'INSERT INTO items (id) VALUES (?)', ['i1']);
+
+    adapter.closeOrg(ORG);
+
+    const otherRows = await adapter.all(otherOrg, ADDON, 'SELECT id FROM items');
+    expect(otherRows).toEqual([{ id: 'i1' }]);
+  });
 });

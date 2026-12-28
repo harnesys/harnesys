@@ -24,6 +24,8 @@ export abstract class ContributionRegistryPort {
 
   abstract deactivate(owner: OwnerKey): void;
 
+  deactivateOrg(_orgId: string): void {}
+
   abstract swap(oldOwner: OwnerKey, newOwner: OwnerKey, manifest: AddonManifest): void;
 
   /** Whether this exact owner version is currently registered (§8.2 boot walk). */

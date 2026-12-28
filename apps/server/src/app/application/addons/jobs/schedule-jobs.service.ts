@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { JobDescriptor } from '@harnesys/sdk';
 import { Cron } from 'croner';
@@ -5,12 +6,14 @@ import type { Disposable, OwnerKey } from '../../../domain/addons/owner.ts';
 import { AddonCallPort } from '../../../domain/addons/ports/addon-call.port.ts';
 import type { JobStateRow } from '../../../domain/addons/ports/job-state-repository.port.ts';
 import { JobStateRepositoryPort } from '../../../domain/addons/ports/job-state-repository.port.ts';
+import { AddonWorkerLeasePort } from '../../../domain/addons/ports/worker-lease.port.ts';
 import { ClockPort } from '../../../domain/apps/ports/clock.port.ts';
 
 type JobSchedule = { cron: string } | { everySec: number };
 
 const DEFAULT_TIMEOUT_SEC = 900;
 const MAX_TIMEOUT_SEC = 3600;
+const DEFAULT_SHUTDOWN_DRAIN_MS = 10_000;
 
 interface ScheduledHandle {
   stop(): void;
@@ -39,6 +42,7 @@ export class AddonJobScheduler {
     private readonly jobs: JobStateRepositoryPort,
     private readonly calls: AddonCallPort,
     private readonly clock: ClockPort,
+    private readonly leases: AddonWorkerLeasePort,
     @Inject(Logger) logger: Logger,
   ) {
     this.logger = logger.child('addons-jobs');
@@ -64,11 +68,24 @@ export class AddonJobScheduler {
     }
   }
 
-  async stop(): Promise<void> {
+  async stop(shutdownTimeoutMs = DEFAULT_SHUTDOWN_DRAIN_MS): Promise<void> {
     for (const handle of this.handles.values()) {
       handle.stop();
     }
     this.handles.clear();
+    if (this.inflight.size > 0) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, shutdownTimeoutMs);
+      });
+      try {
+        await Promise.race([Promise.allSettled([...this.inflight.values()]), timeout]);
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+      }
+    }
     await this.writeTail;
   }
 
@@ -199,32 +216,71 @@ export class AddonJobScheduler {
     jobId: string,
     descriptor?: JobDescriptor,
   ): Promise<void> {
-    const ranAt = this.clock.now();
-    let status: string | null = 'ok';
+    const d = descriptor ?? this.descriptorOf(orgId, addonId, jobId);
+    const timeoutMs = Math.min(d?.timeoutSec ?? DEFAULT_TIMEOUT_SEC, MAX_TIMEOUT_SEC) * 1000;
+    const workerId = `job:${jobId}`;
+    const holderId = randomUUID();
+    let held = false;
     try {
-      const d = descriptor ?? this.descriptorOf(orgId, addonId, jobId);
-      const timeoutMs = Math.min(d?.timeoutSec ?? DEFAULT_TIMEOUT_SEC, MAX_TIMEOUT_SEC) * 1000;
-      await this.calls.jobRun(orgId, addonId, { jobId }, { timeoutMs });
-    } catch (error) {
-      status = error instanceof Error ? error.message : 'error';
-      this.logger.warn({ orgId, addonId, jobId, status }, 'addon job failed');
-    }
-    await this.enqueue(
-      () => this.jobs.recordRun(orgId, addonId, jobId, ranAt, status),
-      orgId,
-      addonId,
-      jobId,
-    );
-    const state = this.states.get(this.key(orgId, addonId, jobId));
-    if (state !== undefined) {
-      this.states.set(this.key(orgId, addonId, jobId), {
-        ...state,
-        lastRunAt: ranAt,
-        lastStatus: status,
-        nextRunAt: null,
+      const lease = await this.leases.claim({
+        orgId,
+        addonId,
+        workerId,
+        holderId,
+        ttlMs: timeoutMs,
+        nowMs: this.clock.now(),
       });
+      held = lease.held;
+    } catch (error) {
+      this.logger.warn(
+        { orgId, addonId, jobId, error: error instanceof Error ? error.message : String(error) },
+        'addon job lease claim failed',
+      );
+      return;
     }
-    await this.writeNextRunAt(orgId, addonId, jobId);
+    if (!held) {
+      this.logger.debug(
+        { orgId, addonId, jobId },
+        'addon job skipped: lease held by another instance',
+      );
+      return;
+    }
+
+    try {
+      const ranAt = this.clock.now();
+      let status: string | null = 'ok';
+      try {
+        await this.calls.jobRun(orgId, addonId, { jobId }, { timeoutMs });
+      } catch (error) {
+        status = error instanceof Error ? error.message : 'error';
+        this.logger.warn({ orgId, addonId, jobId, status }, 'addon job failed');
+      }
+      await this.enqueue(
+        () => this.jobs.recordRun(orgId, addonId, jobId, ranAt, status),
+        orgId,
+        addonId,
+        jobId,
+      );
+      const state = this.states.get(this.key(orgId, addonId, jobId));
+      if (state !== undefined) {
+        this.states.set(this.key(orgId, addonId, jobId), {
+          ...state,
+          lastRunAt: ranAt,
+          lastStatus: status,
+          nextRunAt: null,
+        });
+      }
+      await this.writeNextRunAt(orgId, addonId, jobId);
+    } finally {
+      try {
+        await this.leases.release({ orgId, addonId, workerId, holderId });
+      } catch (error) {
+        this.logger.warn(
+          { orgId, addonId, jobId, error: error instanceof Error ? error.message : String(error) },
+          'addon job lease release failed',
+        );
+      }
+    }
   }
 
   private async writeNextRunAt(orgId: string, addonId: string, jobId: string): Promise<void> {

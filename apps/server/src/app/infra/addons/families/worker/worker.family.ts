@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@harnesys/brix';
+import { Injectable, Logger, type ModuleDestroyHook } from '@harnesys/brix';
 import { WorkerDescriptorSchema } from '@harnesys/sdk';
 import type { z } from 'zod';
 import type { FamilyModule, HandlerSpec } from '../../../../domain/addons/family-module.ts';
@@ -12,7 +12,14 @@ type WorkerSchema = z.infer<typeof WorkerDescriptorSchema>;
 
 const HANDLERS: readonly HandlerSpec[] = [handlerSpec('worker.start'), handlerSpec('worker.stop')];
 const WORKER_CALL_TIMEOUT_MS = 15_000;
-const WORKER_RESTART_PAUSE_MS = 5_000;
+export const WORKER_RESTART_INITIAL_MS = 5_000;
+export const WORKER_RESTART_MAX_MS = 60_000;
+export const WORKER_MAX_RESTART_ATTEMPTS = 5;
+
+export function workerRestartDelayMs(attempt: number): number {
+  const exponent = Math.max(0, attempt - 1);
+  return Math.min(WORKER_RESTART_INITIAL_MS * 2 ** exponent, WORKER_RESTART_MAX_MS);
+}
 
 @Injectable()
 export class WorkerDescriptorStore {
@@ -66,8 +73,10 @@ export class WorkerDescriptorStore {
 }
 
 @Injectable()
-export class WorkerReportService implements WorkerReportSink {
+export class WorkerReportService implements WorkerReportSink, ModuleDestroyHook {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
+  private readonly attempts = new Map<string, number>();
+  private destroyed = false;
 
   constructor(
     private readonly descriptors: WorkerDescriptorStore,
@@ -76,20 +85,52 @@ export class WorkerReportService implements WorkerReportSink {
   ) {}
 
   async report(input: WorkerReportInput): Promise<void> {
-    const descriptor = this.descriptors.find(input.orgId, input.addonId, input.workerId);
-    if (descriptor === undefined || input.state !== 'failed') {
-      return;
-    }
-    if (descriptor.restart !== 'on-failure') {
+    if (this.destroyed) {
       return;
     }
     const timerKey = `${input.orgId}/${input.addonId}/${input.workerId}`;
+    if (input.state === 'running' || input.state === 'stopped') {
+      this.attempts.delete(timerKey);
+      if (input.state === 'stopped') {
+        const existing = this.timers.get(timerKey);
+        if (existing !== undefined) {
+          clearTimeout(existing);
+          this.timers.delete(timerKey);
+        }
+      }
+      return;
+    }
+    const descriptor = this.descriptors.find(input.orgId, input.addonId, input.workerId);
+    if (descriptor === undefined || descriptor.restart !== 'on-failure') {
+      return;
+    }
+    const attempt = (this.attempts.get(timerKey) ?? 0) + 1;
+    if (attempt > WORKER_MAX_RESTART_ATTEMPTS) {
+      this.logger.warn(
+        {
+          orgId: input.orgId,
+          addonId: input.addonId,
+          workerId: input.workerId,
+          attempts: WORKER_MAX_RESTART_ATTEMPTS,
+        },
+        'worker restart limit reached; not restarting',
+      );
+      return;
+    }
+    this.attempts.set(timerKey, attempt);
     const existing = this.timers.get(timerKey);
     if (existing !== undefined) {
       clearTimeout(existing);
     }
+    const delayMs = workerRestartDelayMs(attempt);
     const timer = setTimeout(() => {
       this.timers.delete(timerKey);
+      if (
+        this.destroyed ||
+        this.descriptors.find(input.orgId, input.addonId, input.workerId) === undefined
+      ) {
+        return;
+      }
       void this.calls
         .workerStart(
           input.orgId,
@@ -100,17 +141,32 @@ export class WorkerReportService implements WorkerReportSink {
         .catch((error: unknown) => {
           this.logger.warn({ err: error, workerId: input.workerId }, 'worker restart failed');
         });
-    }, WORKER_RESTART_PAUSE_MS);
+    }, delayMs);
     this.timers.set(timerKey, timer);
   }
 
   disposeOwner(owner: OwnerKey): void {
+    const prefix = `${owner.orgId}/${owner.addonId}/`;
     for (const [key, timer] of this.timers.entries()) {
-      if (key.startsWith(`${ownerKeyId(owner)}/`)) {
+      if (key.startsWith(prefix)) {
         clearTimeout(timer);
         this.timers.delete(key);
       }
     }
+    for (const key of this.attempts.keys()) {
+      if (key.startsWith(prefix)) {
+        this.attempts.delete(key);
+      }
+    }
+  }
+
+  onModuleDestroy(): void {
+    this.destroyed = true;
+    for (const timer of this.timers.values()) {
+      clearTimeout(timer);
+    }
+    this.timers.clear();
+    this.attempts.clear();
   }
 }
 
