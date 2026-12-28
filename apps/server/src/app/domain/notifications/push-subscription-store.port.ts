@@ -17,6 +17,8 @@ export abstract class PushSubscriptionStorePort {
 
   abstract deleteByIds(orgId: string, ids: readonly string[]): Promise<number>;
 
+  abstract deleteByActor(orgId: string, actorId: string): Promise<number>;
+
   abstract rotateByTokenHash(
     orgId: string,
     oldHash: string,

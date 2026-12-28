@@ -96,6 +96,9 @@ function removeCase(rows: MembershipRecord[]) {
           escalationSteps: [],
         }),
       } as never,
+      { deleteByActor: async () => 0 } as never,
+      { deleteByActor: async () => 0 } as never,
+      { deleteByActor: async () => 0 } as never,
       { child: () => ({ warn: () => {} }) } as never,
     ),
   };

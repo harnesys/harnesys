@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { NOTIFICATION_PUSH_CHANNEL } from '@harnesys/contracts';
 import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { ApprovalAuthorityPort } from '../../domain/approval/approval-authority.port.ts';
+import { isActivePerson } from '../../domain/approval/approval-eligibility.ts';
 import { ApprovalStorePort } from '../../domain/approval/approval-store.port.ts';
 import type { NotificationDeliveryJob } from '../../domain/notifications/notification-delivery.ts';
 import { NotificationDeliveryQueuePort } from '../../domain/notifications/notification-delivery-queue.port.ts';
@@ -23,6 +24,7 @@ import { UserNotificationChannelCatalogPort } from '../../domain/notifications/u
 import { UserNotificationChannelDeliveryPort } from '../../domain/notifications/user-notification-channel-delivery.port.ts';
 import { approvalDeliveryDropReason } from './approval-delivery.guard.ts';
 import {
+  loadSweepActor,
   NotificationUnreadService,
   type NotificationUnreadSweepCache,
 } from './notification-unread.service.ts';
@@ -114,6 +116,11 @@ export class ProcessNotificationDeliveriesUseCase {
     job: NotificationDeliveryJob,
     cache: NotificationUnreadSweepCache,
   ): Promise<DeliveryOutcome> {
+    const actor = await loadSweepActor(this.actors, job.orgId, job.actorId, cache);
+    if (actor === null || !isActivePerson(actor)) {
+      await this.dropJob(job, 'actor_not_active');
+      return 'dropped';
+    }
     const dropReason = await approvalDeliveryDropReason(
       this.approvalStore,
       this.approvalAuthority,
@@ -322,14 +329,7 @@ export class ProcessNotificationDeliveriesUseCase {
     this.log.info({ ...this.logContext(job), reason }, 'notification delivery job dropped');
   }
 
-  private logContext(job: NotificationDeliveryJob): {
-    orgId: string;
-    jobId: string;
-    notificationId: string | null;
-    deliveryKey: string;
-    channel: string;
-    actorId: string;
-  } {
+  private logContext(job: NotificationDeliveryJob) {
     return {
       orgId: job.orgId,
       jobId: job.id,

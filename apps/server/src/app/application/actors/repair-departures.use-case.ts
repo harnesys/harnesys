@@ -3,6 +3,9 @@ import { ActorDirectoryPort } from '../../domain/actor/actor-directory.port.ts';
 import { DepartmentMembershipPort } from '../../domain/department/department-membership.port.ts';
 import { IssueRepositoryPort } from '../../domain/issue/issue-repository.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
+import { NotificationDeliveryQueuePort } from '../../domain/notifications/notification-delivery-queue.port.ts';
+import { NotificationPreferenceStorePort } from '../../domain/notifications/notification-preference-store.port.ts';
+import { PushSubscriptionStorePort } from '../../domain/notifications/push-subscription-store.port.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { DepartmentMembershipService } from '../departments/department-membership.service.ts';
 import { AssignmentService } from '../issues/assignment.service.ts';
@@ -15,6 +18,9 @@ export interface DepartureRepairSummary {
   units: number;
   assignments: number;
   threads: number;
+  pushSubscriptions: number;
+  notificationPreferences: number;
+  notificationDeliveries: number;
 }
 
 @Injectable()
@@ -28,6 +34,9 @@ export class RepairDeparturesUseCase {
     private readonly assignments: AssignmentService,
     private readonly threadMembers: ThreadMemberRepositoryPort,
     private readonly threadDepartures: ThreadDepartureService,
+    private readonly pushSubscriptions: PushSubscriptionStorePort,
+    private readonly notificationPreferences: NotificationPreferenceStorePort,
+    private readonly notificationQueue: NotificationDeliveryQueuePort,
     private readonly logger: Logger,
   ) {}
 
@@ -39,6 +48,9 @@ export class RepairDeparturesUseCase {
       units: 0,
       assignments: 0,
       threads: 0,
+      pushSubscriptions: 0,
+      notificationPreferences: 0,
+      notificationDeliveries: 0,
     };
     for (const org of this.store.list()) {
       summary.orgs += 1;
@@ -71,10 +83,22 @@ export class RepairDeparturesUseCase {
     );
     const unitRows = await this.unitMemberships.listByActor(orgId, actorId);
     const threadIds = await this.threadMembers.listThreadIdsByActor(orgId, actorId);
-    if (!openAssignments && unitRows.length === 0 && threadIds.length === 0) {
+    const deletedSubscriptions = await this.pushSubscriptions.deleteByActor(orgId, actorId);
+    const deletedPreferences = await this.notificationPreferences.deleteByActor(orgId, actorId);
+    const deletedDeliveries = await this.notificationQueue.deleteByActor(orgId, actorId);
+    const cleanedNotifications = deletedSubscriptions + deletedPreferences + deletedDeliveries;
+    if (
+      !openAssignments &&
+      unitRows.length === 0 &&
+      threadIds.length === 0 &&
+      cleanedNotifications === 0
+    ) {
       return;
     }
     summary.actors += 1;
+    summary.pushSubscriptions += deletedSubscriptions;
+    summary.notificationPreferences += deletedPreferences;
+    summary.notificationDeliveries += deletedDeliveries;
     if (unitRows.length > 0) {
       summary.units += await this.units.removeActor(orgId, actorId);
     }
