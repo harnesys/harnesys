@@ -34,6 +34,8 @@ export async function recoverOrgRuntimeOnOpen(
       worktreeEvents: deps.worktreeEvents,
       driver: deps.sourceDriver,
       machineConfig: deps.machineConfig,
-    }).catch(() => {});
+    }).catch((error) => {
+      deps.logger?.warn({ error, orgId: deps.orgId }, 'stale worktree recovery failed');
+    });
   }
 }

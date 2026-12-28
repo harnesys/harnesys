@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { AddonError } from '@harnesys/sdk';
 import { z } from 'zod';
 import type { HostCallContext, HostMethodSpec } from '../../../domain/addons/host-service.ts';
@@ -41,6 +41,7 @@ export class HostDispatcher {
     private readonly limiter: TokenBucketRateLimiter,
     private readonly generations: InstanceGenerationPort,
     private readonly grantPolicy: GrantPolicyPort,
+    @Inject(Logger) private readonly logger: Logger,
   ) {}
 
   async dispatch(target: DispatchTarget, method: string, params: unknown): Promise<unknown> {
@@ -225,7 +226,18 @@ export class HostDispatcher {
         resource: `${target.addonId}/${method}`,
         result: outcome,
       };
-      void this.audit.append(target.orgId, row).catch(() => {});
+      void this.audit.append(target.orgId, row).catch((error) => {
+        this.logger.warn(
+          {
+            error,
+            orgId: target.orgId,
+            addonId: target.addonId,
+            method,
+            outcome,
+          },
+          'addon host call audit append failed',
+        );
+      });
     }
   }
 

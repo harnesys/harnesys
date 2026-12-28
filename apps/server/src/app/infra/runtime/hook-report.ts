@@ -23,7 +23,7 @@ export function createHookReport(input: {
       });
       void recorded.catch(() => undefined);
     } catch {
-      // запись в hook_runs не должна ронять прогон
+      // writing to hook_runs must not fail the run
     }
     publishHookEvent(input, report);
   };
@@ -49,6 +49,6 @@ function publishHookEvent(input: { events: RunEventStore }, report: HookRunRepor
     ]);
     void Promise.resolve(appended).catch(() => {});
   } catch {
-    // публикация события не должна ронять прогон
+    // publishing the event must not fail the run
   }
 }

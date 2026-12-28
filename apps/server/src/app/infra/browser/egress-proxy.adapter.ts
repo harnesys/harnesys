@@ -1,5 +1,5 @@
 import { lookup } from 'node:dns/promises';
-import { Injectable, type ModuleDestroyHook } from '@harnesys/brix';
+import { Inject, Injectable, Logger, type ModuleDestroyHook } from '@harnesys/brix';
 import type { Socket, TCPSocketListener } from 'bun';
 import {
   type EgressProxyHandle,
@@ -36,13 +36,16 @@ interface ProxyEntry {
 export class EgressProxyAdapter extends EgressProxyPort implements ModuleDestroyHook {
   private readonly sessions = new Map<string, ProxyEntry>();
 
-  constructor(private readonly audit: OrgAudit) {
+  constructor(
+    private readonly audit: OrgAudit,
+    @Inject(Logger) private readonly logger: Logger,
+  ) {
     super();
   }
 
   async start(input: EgressProxyStartInput): Promise<EgressProxyHandle> {
     await this.stopScope(input.scopeKey);
-    const instance = new EgressProxyInstance(input, this.audit);
+    const instance = new EgressProxyInstance(input, this.audit, this.logger);
     this.sessions.set(input.scopeKey, {
       orgId: input.orgId,
       credentialId: input.credentialId,
@@ -89,6 +92,7 @@ class EgressProxyInstance {
   constructor(
     private readonly input: EgressProxyStartInput,
     private readonly audit: OrgAudit,
+    private readonly logger: Logger,
   ) {
     this.server = Bun.listen<SessionData>({
       hostname: '127.0.0.1',
@@ -291,6 +295,17 @@ class EgressProxyInstance {
         resource: `${this.input.credentialId}/${resource}`,
         result,
       })
-      .catch(() => {});
+      .catch((error) => {
+        this.logger.warn(
+          {
+            error,
+            orgId: this.input.orgId,
+            credentialId: this.input.credentialId,
+            resource,
+            result,
+          },
+          'browser egress audit append failed',
+        );
+      });
   }
 }

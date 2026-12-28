@@ -457,7 +457,13 @@ export function createRunEngine(deps: RunEngineDeps): RunEngine {
               })
               .then(() => {});
           })
-          .catch(() => {});
+          .catch((error) => {
+            runLogger.warn('child run journal failed', {
+              runId,
+              spawnId: journal.spawnId,
+              error,
+            });
+          });
       };
       let graphOpts: GraphOpts;
       try {

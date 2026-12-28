@@ -14,7 +14,12 @@ function at(daysAgo: number): string {
   return new Date(Date.now() - daysAgo * DAY_MS).toISOString();
 }
 
-function seedThread(sqlite: Database, threadId: string, updatedAt: string): void {
+function seedThread(
+  sqlite: Database,
+  threadId: string,
+  updatedAt: string,
+  archivedAt: string | null = null,
+): void {
   sqlite.run(
     `INSERT INTO agents (id, org_id, name, role, instructions, created_at, updated_at)
      VALUES (?, ?, ?, 'worker', '', ?, ?)
@@ -28,9 +33,9 @@ function seedThread(sqlite: Database, threadId: string, updatedAt: string): void
     [ORG, AGENT, AGENT, updatedAt, updatedAt],
   );
   sqlite.run(
-    `INSERT INTO threads (id, org_id, title, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?)`,
-    [threadId, ORG, threadId, updatedAt, updatedAt],
+    `INSERT INTO threads (id, org_id, title, created_at, updated_at, archived_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [threadId, ORG, threadId, updatedAt, updatedAt, archivedAt],
   );
   sqlite.run(
     `INSERT INTO thread_members (org_id, thread_id, actor_id, joined_at)
@@ -85,5 +90,14 @@ describe('recentThreadIdsOf rating priority', () => {
 
     const ordered = await recentThreadIdsOf(harness.sessionOf(ORG).kysely, ORG, AGENT);
     expect(ordered).toEqual(['thread-liked', 'thread-neutral', 'thread-disliked']);
+  });
+
+  test('excludes archived threads', async () => {
+    const sqlite = harness.sessionOf(ORG).sqlite;
+    seedThread(sqlite, 'thread-active', at(2));
+    seedThread(sqlite, 'thread-archived', at(1), at(1));
+
+    const ids = await recentThreadIdsOf(harness.sessionOf(ORG).kysely, ORG, AGENT);
+    expect(ids).toEqual(['thread-active']);
   });
 });

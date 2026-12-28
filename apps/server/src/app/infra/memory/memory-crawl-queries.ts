@@ -54,6 +54,7 @@ export async function recentThreadIdsOf(
     .where('actors.kind', '=', 'agent')
     .where('actors.ref_id', '=', agentId)
     .where('threads.updated_at', '>=', since)
+    .where('threads.archived_at', 'is', null)
     .orderBy(ratingScore, 'desc')
     .orderBy('threads.updated_at', 'desc')
     .limit(MEMORY_CRAWL_THREAD_CAP)

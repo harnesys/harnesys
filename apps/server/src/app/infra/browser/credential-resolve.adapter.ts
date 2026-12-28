@@ -1,4 +1,4 @@
-import { Injectable } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { BrowserCredential } from '@harnesys/contracts';
 import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -45,6 +45,7 @@ export class LocalCredentialResolveAdapter extends CredentialResolvePort {
     private readonly agents: AgentRegistryPort,
     private readonly audit: OrgAudit,
     private readonly plugin: VaultPluginMaterializer,
+    @Inject(Logger) private readonly logger: Logger,
   ) {
     super();
   }
@@ -186,7 +187,12 @@ export class LocalCredentialResolveAdapter extends CredentialResolvePort {
         resource: credentialId,
         result,
       })
-      .catch(() => {});
+      .catch((error) => {
+        this.logger.warn(
+          { error, orgId, credentialId, action, result },
+          'browser credential audit append failed',
+        );
+      });
   }
 }
 
