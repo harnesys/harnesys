@@ -85,6 +85,20 @@ function main(): void {
         fail(`tag v${version} already exists — choose a new version`);
     }
 
+    try {
+        execSync('bun run docs:site', { cwd: root, stdio: 'inherit' });
+    } catch {
+        fail(
+            'user docs are stale — review them, run `bun run docs:site:refresh --only <id>`, ' +
+                'commit the result, then retry the release',
+        );
+    }
+
+    const oldVersion = (
+        JSON.parse(readFileSync(join(root, 'apps/cli/package.json'), 'utf8')) as {
+            version: string;
+        }
+    ).version;
     const bodyPath = resolve(root, git('rev-parse --git-path HARNESYS_TAG_EDITMSG'));
     const originals = new Map<string, string>();
     for (const file of VERSION_FILES) {
@@ -98,7 +112,35 @@ function main(): void {
     originals.set(CARGO_TOML, cargoText);
     writeFileSync(cargoPath, bumpCargo(cargoText, version));
 
-    const files = [...VERSION_FILES, CARGO_TOML, CARGO_LOCK].join(' ');
+    const docsChanged: string[] = [];
+    if (oldVersion !== version) {
+        for (const file of git('ls-files -- apps/docs/content').split('\n').filter(Boolean)) {
+            const text = readFileSync(join(root, file), 'utf8');
+            if (!text.includes(oldVersion)) {
+                continue;
+            }
+            originals.set(file, text);
+            writeFileSync(join(root, file), text.split(oldVersion).join(version));
+            docsChanged.push(file);
+        }
+    }
+    const ownershipPath = 'apps/docs/ownership.json';
+    originals.set(ownershipPath, readFileSync(join(root, ownershipPath), 'utf8'));
+    try {
+        execSync('bun run docs:site:refresh', { cwd: root, stdio: 'inherit' });
+        execSync('bun run docs:site', { cwd: root, stdio: 'inherit' });
+    } catch {
+        restore(originals);
+        fail('version bump made user docs stale — files restored, update the affected docs');
+    }
+
+    const files = [
+        ...VERSION_FILES,
+        CARGO_TOML,
+        CARGO_LOCK,
+        ...docsChanged,
+        ownershipPath,
+    ].join(' ');
     const plan = [
         `cargo update -p desktop  (in ${join(root, 'apps/desktop/src-tauri')})`,
         `git add ${files}`,

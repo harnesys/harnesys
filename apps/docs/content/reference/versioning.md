@@ -8,7 +8,7 @@ description: "How Harnesys versions releases and packages, what API and add-on c
 
 ## Release versioning
 
-The application release version is synchronized across `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml` (package `desktop`), `apps/server/package.json`, `apps/webui/package.json`, and `apps/cli/package.json` — currently `0.41.0`. Additional workspace packages version independently:
+The application release version is synchronized across `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/src-tauri/Cargo.toml` (package `desktop`), `apps/server/package.json`, `apps/webui/package.json`, and `apps/cli/package.json` — currently `0.41.1`. Additional workspace packages version independently:
 
 | Package | Version | Published by |
 | --- | --- | --- |
@@ -23,9 +23,10 @@ Add-on packages carry their own semantic `version` (`^\d+\.\d+\.\d+$`) and `plat
 
 **Release procedure (`bun run release <semver> [--dry-run]`):**
 
-1. Rejects invalid semver (`X.Y.Z` or `X.Y.Z-prerelease`), a dirty working tree, or an existing `v<version>` tag.
-2. Rewrites the five JSON files and the `version` key in `[package]` of `apps/desktop/src-tauri/Cargo.toml`; builds release notes in `.git/HARNESYS_TAG_EDITMSG` from `git log --no-merges` since the previous tag (`## What's Changed`, skipping `- release v…` commits, plus `Other improvements to the stability and security of the app.`).
-3. Without `--dry-run`, opens the notes in `$EDITOR` (empty notes abort and restore files), runs `cargo update -p desktop` in `apps/desktop/src-tauri`, commits `release v<version>`, creates annotated tag `v<version>` with the notes, and pushes `HEAD` and the tag. `--dry-run` prints notes/plan and restores files.
+1. Rejects invalid semver (`X.Y.Z` or `X.Y.Z-prerelease`), a dirty working tree, an existing `v<version>` tag, or stale user docs (`bun run docs:site` runs before any rewrite).
+2. Rewrites the five JSON files and the `version` key in `[package]` of `apps/desktop/src-tauri/Cargo.toml`, updates literal occurrences of the previous version in `apps/docs/content` to the new version, and refreshes `apps/docs/ownership.json`. The docs files, ownership map, version files, and `Cargo.lock` are committed together; a refresh failure restores all rewritten files.
+3. Builds release notes in `.git/HARNESYS_TAG_EDITMSG` from `git log --no-merges` since the previous tag (`## What's Changed`, skipping `- release v…` commits, plus `Other improvements to the stability and security of the app.`).
+4. Without `--dry-run`, opens the notes in `$EDITOR` (empty notes abort and restore files), runs `cargo update -p desktop` in `apps/desktop/src-tauri`, commits `release v<version>`, creates annotated tag `v<version>` with the notes, and pushes `HEAD` and the tag. `--dry-run` prints notes/plan and restores files.
 
 Pushing a `v*` tag triggers two workflows:
 

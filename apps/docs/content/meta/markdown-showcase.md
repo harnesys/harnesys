@@ -162,6 +162,8 @@ sequenceDiagram
 
 *Caption text under an image.*
 
+Remote image URLs and inline base64 `data:image/png`, `data:image/jpeg`, `data:image/gif`, `data:image/webp`, and `data:image/svg+xml` images render in Markdown, including hover cards.
+
 ## Horizontal rule
 
 ---

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RepoIndex } from './gate-files.ts';
 import type { GateCatalog, GateDefinition, InputSpec } from './gate-types.ts';
@@ -353,7 +353,42 @@ const createTypecheckGates = (
       };
     });
 
-const createCheckGates = (): GateDefinition[] => [
+const GLOB_PATTERN = /[*?[\]{}]/;
+
+interface DocsOwnership {
+  readonly entries?: readonly { readonly sources?: readonly string[] }[];
+}
+
+/**
+ * The docs freshness gate must fingerprint every source file the checker scans.
+ * Ownership source patterns are the source of truth, so expand them into the
+ * catalog instead of maintaining a second hand-written input list that drifts.
+ */
+const docsOwnershipInputs = (index: RepoIndex, root: string): InputSpec[] => {
+  const ownershipPath = join(root, 'apps/docs/ownership.json');
+  if (!existsSync(ownershipPath)) {
+    return [];
+  }
+  const ownership = JSON.parse(readFileSync(ownershipPath, 'utf8')) as DocsOwnership;
+  const inputs = new Set<string>();
+  for (const entry of ownership.entries ?? []) {
+    for (const source of entry.sources ?? []) {
+      if (!GLOB_PATTERN.test(source)) {
+        inputs.add(source);
+        continue;
+      }
+      const glob = new Bun.Glob(source);
+      for (const file of index.files) {
+        if (glob.match(file)) {
+          inputs.add(file);
+        }
+      }
+    }
+  }
+  return [...inputs].sort().map((path) => ({ path }));
+};
+
+const createCheckGates = (index: RepoIndex, root: string): GateDefinition[] => [
   {
     id: 'check:persistence-perf',
     group: 'check',
@@ -411,6 +446,7 @@ const createCheckGates = (): GateDefinition[] => [
       { path: 'CLA.md' },
       { path: 'scripts/install.sh' },
       { path: 'scripts/release.ts' },
+      ...docsOwnershipInputs(index, root),
     ]),
   },
   {
@@ -512,7 +548,7 @@ export const buildGateCatalog = (index: RepoIndex, root: string): GateCatalog =>
   const gates: GateDefinition[] = [
     ...createLintGates(index),
     ...createTypecheckGates(workspaces),
-    ...createCheckGates(),
+    ...createCheckGates(index, root),
     ...createTestGates(index, workspaceDirs),
     ...createOptionalGates(),
   ];

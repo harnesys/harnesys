@@ -93,10 +93,16 @@ What `docs:site` checks:
    (code fences and inline code are ignored; `/assets/*` image URLs are not doc links).
 
 The guard is wired into `bun run gates` as `check:docs-site` (and a `check:docs-build` gate
-builds the static site). CI runs both the freshness check and the docs build. The repository also
-ships a git pre-commit hook in `.githooks/pre-commit`; enable it once per clone with
-`bun run docs:site:hooks`. On every commit it runs `docs:site` and blocks the commit while any
-owned docs group is stale.
+builds the static site). The `check:docs-site` gate derives its input files from every `sources`
+pattern in `apps/docs/ownership.json` (expanding globs), so adding or changing an ownership source
+automatically invalidates the gate instead of relying on a hand-maintained parallel input list. CI
+runs both the freshness check and the docs build. The repository also ships a git pre-commit hook
+in `.githooks/pre-commit`; enable it once per clone with `bun run docs:site:hooks`. On every commit
+it runs `docs:site` and blocks the commit while any owned docs group is stale. `bun run release`
+runs `docs:site` as a preflight before rewriting anything, then syncs literal previous-version
+references under `apps/docs/content` to the new version, refreshes `ownership.json`, verifies
+`docs:site`, and commits the docs changes with the version bump (restoring all files if any step
+fails).
 
 Recommended workflow after changing behavior or contracts:
 

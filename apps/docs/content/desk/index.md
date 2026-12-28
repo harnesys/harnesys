@@ -8,7 +8,7 @@ description: "The main workspace shell: sections, tabs, the desk home, settings 
 
 The desk is the main workspace for one organization, served at `/o/:orgId/`. It has four layers:
 
-- A top bar with the organization switcher, the sidebar toggle, the open tabs, an editor-group menu, an **Open preview** button, and a **Show inspector** / **Hide inspector** button.
+- A top bar with the organization switcher, the sidebar toggle, the open tabs, an editor-group menu, and a **Show inspector** / **Hide inspector** button.
 - A narrow vertical rail on the left with one icon per workspace section. Selecting a section opens the section panel beside it.
 - The main island: the active tab, or the desk home when nothing is open.
 - An optional inspector on the right, for the active thread, file, dashboard, eval, preview, or workflow tab.

@@ -61,7 +61,7 @@ Open items become tabs in the top tab bar. Each tab is keyed by its kind and ent
 | `eval` | Experiments section | Eval title. |
 | `workflows` | Workflow section | "Workflows". |
 | `workflow` | Workflow library | Workflow name. |
-| `preview` | **Open preview**, preview links | Preview title, path, or `Preview :port`. |
+| `preview` | **New page** → **Open browser**, preview links | Preview title, path, or `Preview :port`. |
 | `git-history` | Git panel | "Git History". |
 
 Tabs show an icon and may show an activity dot (running thread, completed/queued state, or active workflow run status `running` / `waiting` / `waiting_capacity` / `paused`). File tabs show a live dot when the editor buffer differs from the saved file.
@@ -92,7 +92,7 @@ On mobile, the page header collapses into the mobile chrome: a sidebar trigger, 
 
 Below the 768 px breakpoint the shell switches to a mobile layout:
 
-- The desktop top bar is replaced by a compact header with a sidebar trigger on the left, a **tab switcher** in the middle, and **Open preview** and **Show inspector** actions on the right.
+- The desktop top bar is replaced by a compact header with a sidebar trigger on the left, a **tab switcher** in the middle, and a **Show inspector** action on the right.
 - The tab switcher shows the active tab's icon, activity dot, and title, or "Desk" when nothing is open. Tapping it opens a bottom sheet titled **Tabs** listing the tabs in the active group with a **Close all** action and per-tab close buttons. Tapping the page title opens the **Pages** sheet for the active group.
 - The rail and section panel live in a left `Sheet` drawer opened by the sidebar trigger. Selecting a section opens the drawer panel and closes the drawer after a row is chosen. The drawer header includes the organization switcher and a close button.
 - The inspector opens as a full-width right drawer labeled **Inspector** with a close button; it is not docked beside the content.

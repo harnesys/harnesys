@@ -17,7 +17,7 @@ The host reads configuration from `apps/server/src/config/application.yml` when 
 | `NODE_ENV` | `environment`, logging, Vite mode | `local` | `production` disables pretty console logs and sets JSON lines; `test` defaults log level to `silent` |
 | `APP_NAME` | `app.name` | `Harnesys` | Display metadata |
 | `APP_DESCRIPTION` | `app.description` | `Harness fleet control plane` | Display metadata |
-| `APP_VERSION` | `app.version` | `0.1.0` | Config value; runtime `APP_VERSION` used in logs/skill seeding comes from `apps/server/package.json` (`0.41.0`) |
+| `APP_VERSION` | `app.version` | `0.1.0` | Config value; runtime `APP_VERSION` used in logs/skill seeding comes from `apps/server/package.json` (`0.41.1`) |
 | `SERVER_HOST` | `server.host` | `0.0.0.0` | Listen address |
 | `SERVER_PORT` | `server.port` | `47474` | Single source for host port; also read by web proxy/upstream and desktop adapter fallback |
 | `HARNESYS_HOME` | `harnesys.home` | `~/.harnesys` | Data home; see [Data paths](/reference/paths/) |

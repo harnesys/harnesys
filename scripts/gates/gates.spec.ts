@@ -535,6 +535,44 @@ describe('catalog discovery', () => {
     expect(pathsOf('check:skills')).toContain('packages/contracts/src');
     expect(pathsOf('check:skills')).toContain('packages/harnesys/src');
   });
+
+  test('docs site check fingerprints files matched by ownership source globs', () => {
+    const root = makeTempRepo({
+      'package.json': JSON.stringify({ name: 'root', private: true }),
+      'bunfig.toml': '',
+      'bun.lock': '',
+      'tsconfig.json': '{}',
+      'biome.json': '{}',
+      'apps/docs/ownership.json': JSON.stringify({
+        version: 1,
+        entries: [
+          {
+            id: 'install',
+            docs: ['install/**'],
+            sources: [
+              'apps/desktop/src-tauri/Cargo.toml',
+              'apps/cli/package.json',
+              'packages/contracts/src/domains-*.ts',
+            ],
+          },
+        ],
+      }),
+      'apps/desktop/src-tauri/Cargo.toml': '[package]\nversion = "1.0.0"\n',
+      'apps/cli/package.json': '{}',
+      'packages/contracts/src/domains-core.ts': 'export {};\n',
+      'packages/contracts/src/unrelated.ts': 'export {};\n',
+    });
+    const catalog = buildGateCatalog(createRepoIndex(root), root);
+    const paths = new Set(
+      (catalog.gates.find((gate) => gate.id === 'check:docs-site')?.inputs ?? []).map(
+        (input) => input.path,
+      ),
+    );
+    expect(paths.has('apps/desktop/src-tauri/Cargo.toml')).toBe(true);
+    expect(paths.has('apps/cli/package.json')).toBe(true);
+    expect(paths.has('packages/contracts/src/domains-core.ts')).toBe(true);
+    expect(paths.has('packages/contracts/src/unrelated.ts')).toBe(false);
+  });
 });
 
 describe('live progress frame', () => {

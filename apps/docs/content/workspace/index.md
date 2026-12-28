@@ -18,7 +18,7 @@ The shell has five regions:
 
 | Region | Contents |
 | --- | --- |
-| Top bar | Organization header, sidebar toggle, tab strips for each editor group, group menu, **Open preview**, **Show inspector / Hide inspector** |
+| Top bar | Organization header, sidebar toggle, tab strips for each editor group, group menu, **Show inspector / Hide inspector** |
 | Navigation rail | Section icons in user-defined order: Inbox, Threads, Issues, Feeds, Sources, Dashboards, Experiments, Workflows, Automations, Git, Terminal; assistant button at the bottom |
 | Sidebar panel | Content of the selected section, with a resizable width and section-specific actions |
 | Main area | Active tab group, split groups, or the home screen when no tab is open |
@@ -36,7 +36,7 @@ Keyboard shortcuts cover opening shortcuts, settings, toggling the theme and sid
 
 Expand a source root to load its tree. Git sources that have ready worktrees show an active-branch folder (`<branch> (active)`) and one folder per ready worktree; non-Git sources and sources without extra worktrees show the tree directly. Trees load directories lazily, remember expanded folders, and display Git status decorations per file and folder. Right-clicking a file or folder offers open, new file/folder, find/replace, semantic search, terminal, rename, duplicate, reveal, download, delete, and Git staging/discard actions where applicable. See [Files and folders](/workspace/files/) for selection, create/move/rename, paste, download, and search behaviour.
 
-Clicking or opening a file creates or focuses a file tab. Text files open in Monaco with save/auto-save, language detection and overrides, LSP status, hover/definition/reference navigation, and editor settings from the Settings window. Markdown, SVG, CSV, and HTML files open in a rendered preview mode with a toggle to edit the source. Images, PDF, DOCX/XLSX, DXF, video, and audio files use dedicated viewers. Language support and LSP configuration are covered in [Languages and LSP](/workspace/languages/), editor options in [Editor](/workspace/editor/), and add-on file creators/viewers in [Add-ons](/integrations/addons/).
+Clicking or opening a file creates or focuses a file tab. Text files open in Monaco with save/auto-save, language detection and overrides, LSP status, hover/definition/reference navigation, and editor settings from the Settings window. Markdown, SVG, and CSV/TSV files open in a rendered preview mode with a toggle to edit the source; HTML files and empty documents open in edit mode with a toggle to preview. Images, PDF, DOCX/XLSX, DXF, video, and audio files use dedicated viewers. Language support and LSP configuration are covered in [Languages and LSP](/workspace/languages/), editor options in [Editor](/workspace/editor/), and add-on file creators/viewers in [Add-ons](/integrations/addons/).
 
 Content search has two tools: **Find in files / Replace in files** does text or regex search across visible sources, and **Semantic Search** queries indexed knowledge (source, folder, or all sources) through the knowledge index; see [Knowledge search](/knowledge/search/).
 
@@ -44,7 +44,7 @@ Content search has two tools: **Find in files / Replace in files** does text or 
 
 Terminal sessions can be created from the sidebar **Terminal** section (source or SSH host shells) or from a source/folder context menu (**Terminal**). Each terminal opens in a tab with an xterm.js view, live WebSocket connection, and status bar; read-only access is used when the user lacks `terminal.open` but holds `terminal.open:ro`. The sidebar lists active and archived terminals with rename, stop, archive, and delete actions. Details are in [Terminal](/workspace/terminal/).
 
-The globe button in the top bar opens a preview tab. Previews proxy a local dev-server port on the current host or load an external URL, with an address bar, viewport controls, page inspector, console log, and element insertion into a thread composer. Preview port validation, proxy behaviour, and inspector features are in [Previews](/workspace/previews/).
+A preview tab opens from **Open browser** on the IDE home screen or a **New page** tab, or from preview links. Previews proxy a local dev-server port on the current host or load an external URL, with an address bar, viewport controls, page inspector, console log, and element insertion into a thread composer. Preview port validation, proxy behaviour, and inspector features are in [Previews](/workspace/previews/).
 
 ## Source control
 
