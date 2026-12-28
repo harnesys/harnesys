@@ -294,6 +294,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
       documentSync = null;
       closeSse?.();
       closeSse = null;
+      applyMarkers(monaco, model, []);
       if (builtinSuspended) {
         builtinSuspended = false;
         resumeBuiltinOnce(languageId);

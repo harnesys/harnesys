@@ -19,6 +19,7 @@ export {
   restartLspForPath,
   restartLspForSource,
 } from './model/lsp-restart';
+export { notifyLspServersChanged, useLspServersVersion } from './model/lsp-servers-version.store';
 export {
   type LspSessionEntry,
   useLspSessions,

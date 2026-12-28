@@ -24,8 +24,12 @@ const FULL_REMARK: PluggableList = [remarkGfm, remarkMath];
 const STREAM_REHYPE: PluggableList = [];
 const FULL_REHYPE: PluggableList = [rehypeKatex];
 const APP_LINK_SCHEMES = ['entity:', 'mention:', 'thread-attachment:'];
+const SAFE_IMAGE_DATA_URL = /^data:image\/(?:png|jpe?g|gif|webp|svg\+xml);base64,[a-z0-9+/=]+$/i;
 
 function markdownUrlTransform(url: string): string {
+  if (SAFE_IMAGE_DATA_URL.test(url)) {
+    return url;
+  }
   return APP_LINK_SCHEMES.some((scheme) => url.startsWith(scheme)) ? url : defaultUrlTransform(url);
 }
 

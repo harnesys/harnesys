@@ -19,6 +19,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
+import { LspServerRow } from './lsp-server-row';
 import {
   LSP_DOT,
   LSP_HINT,
@@ -70,6 +71,7 @@ export function LspStatusMenu({
   const catalog = list?.catalog ?? [];
   const fileServers = list ? findServersForPath(list.servers, path) : [];
   const activeFileServers = fileServers.filter((server) => !server.disabled);
+  const managedIds = new Set(lspQuery.data?.servers.map((server) => server.serverId) ?? []);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -120,24 +122,16 @@ export function LspStatusMenu({
               <RotateCwIcon className="size-3" />
             </button>
           </div>
-          {fileServers.map((server) => {
-            const display = lspServerDisplay(server, status, catalog);
-            return (
-              <div
-                key={server.serverId}
-                data-testid={`lsp-file-server-${server.serverId}`}
-                title={display.title}
-                className="flex items-center gap-1.5 px-1.5 py-1 text-xs"
-              >
-                <span className={cn('size-1.5 shrink-0 rounded-full', display.dotClass)} />
-                <span className="min-w-0 flex-1 truncate">{display.label}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">
-                  {display.roleLabel}
-                </span>
-                <span className="shrink-0 text-muted-foreground">{display.stateText}</span>
-              </div>
-            );
-          })}
+          {fileServers.map((server) => (
+            <LspServerRow
+              key={server.serverId}
+              orgId={orgId}
+              sourceId={sourceId}
+              server={server}
+              display={lspServerDisplay(server, status, catalog)}
+              manageable={managedIds.has(server.serverId)}
+            />
+          ))}
           {serversLoaded && fileServers.length === 0 ? (
             <div className="px-1.5 py-1 text-muted-foreground text-xs">
               No server configured for this extension

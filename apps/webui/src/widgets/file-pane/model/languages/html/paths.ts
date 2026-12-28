@@ -34,22 +34,45 @@ function decodePath(value: string): string {
   }
 }
 
-function htmlPathCandidates(fromFile: string, raw: string): string[] {
+export function htmlPathCandidates(fromFile: string, raw: string): string[] {
   const clean = withoutSuffix(raw);
   if (clean === '' || EXTERNAL_RE.test(clean)) {
     return [];
   }
   const decoded = decodePath(clean);
-  const resolved = decoded.startsWith('/')
-    ? decoded.replace(/^\/+/, '')
-    : resolveRelativePath(fromFile, decoded);
-  return resolved === '' ? [] : [resolved];
+  if (!decoded.startsWith('/')) {
+    const resolved = resolveRelativePath(fromFile, decoded);
+    return resolved === '' ? [] : [resolved];
+  }
+  const target = resolveRelativePath('', decoded.replace(/^\/+/, ''));
+  if (target === '') {
+    return [];
+  }
+  const base = dirnamePath(fromFile);
+  const segments = base === '' ? [] : base.split('/');
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const add = (value: string) => {
+    if (value !== '' && !seen.has(value)) {
+      seen.add(value);
+      candidates.push(value);
+    }
+  };
+  for (let depth = segments.length; depth >= 0; depth -= 1) {
+    const ancestor = segments.slice(0, depth).join('/');
+    const prefix = ancestor === '' ? '' : `${ancestor}/`;
+    add(`${prefix}${target}`);
+    add(`${prefix}public/${target}`);
+  }
+  return candidates;
 }
 
 async function isProjectFile(projectId: string, path: string): Promise<boolean> {
   try {
-    const entries = await listSourceFiles(projectId, dirnamePath(path));
-    return entries.some((entry) => entry.kind === 'file' && entry.name === basenamePath(path));
+    const entries = await listSourceFiles(projectId, dirnamePath(path), { depth: 1 });
+    return entries.some(
+      (entry) => entry.kind === 'file' && entry.path === path && entry.name === basenamePath(path),
+    );
   } catch {
     return false;
   }

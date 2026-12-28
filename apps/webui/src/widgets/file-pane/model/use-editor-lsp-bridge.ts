@@ -9,6 +9,7 @@ import {
   restartLspForSource,
   runLspInstall,
   useLspInstallStore,
+  useLspServersVersion,
   useLspSessionsStore,
 } from '@/features/lsp-bridge';
 import { getActiveOrgId } from '@/shared/api/active-org';
@@ -21,6 +22,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
   const [pulse, setPulse] = useState(0);
   const [gap, setGap] = useState<LspGap | null>(null);
   const [attachEpoch, setAttachEpoch] = useState(0);
+  const serversVersion = useLspServersVersion();
   const installVersion = useLspInstallStore((state) => state.version);
   const orgId = getActiveOrgId() ?? '';
   const installKey = gap?.candidate ? lspInstallKey(orgId, gap.candidate.serverId) : '';
@@ -31,6 +33,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
   useEffect(() => {
     void attachEpoch;
     void installVersion;
+    void serversVersion;
     setGap(null);
     if (!path) {
       return;
@@ -88,7 +91,7 @@ export function useEditorLspBridge(projectId: string, path: string | null, langu
       useLspSessionsStore.getState().remove(projectId, path);
       setStatus('off');
     };
-  }, [projectId, path, languageId, attachEpoch, installVersion, orgId]);
+  }, [projectId, path, languageId, attachEpoch, installVersion, serversVersion, orgId]);
 
   useEffect(() => {
     if (!gap || gap.usable || !gap.candidate || !orgId) {

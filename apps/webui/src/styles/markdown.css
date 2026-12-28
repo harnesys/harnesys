@@ -179,6 +179,12 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
+.hover-peek-markdown img {
+  display: inline-block;
+  vertical-align: middle;
+  border: 0;
+  border-radius: 0;
+}
 .markdown .katex {
   font-size: 1.05em;
   color: var(--foreground);
