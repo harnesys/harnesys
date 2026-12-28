@@ -11,9 +11,7 @@ export function isLucideIconName(name: string): name is IconName {
   return Object.hasOwn(dynamicIconImports, name);
 }
 
-const DYNAMIC_ICONS: Record<string, LucideIcon> = Object.fromEntries(
-  iconNames.map((name) => [name, dynamicIcon(name)]),
-);
+const dynamicIconCache = new Map<IconName, LucideIcon>();
 
 function dynamicIcon(name: IconName): LucideIcon {
   return forwardRef<SVGSVGElement, LucideProps>((props, ref) => (
@@ -22,7 +20,15 @@ function dynamicIcon(name: IconName): LucideIcon {
 }
 
 export function lucideIcon(name: string, Fallback: LucideIcon): IconComponent {
-  return DYNAMIC_ICONS[name] ?? Fallback;
+  if (!isLucideIconName(name)) {
+    return Fallback;
+  }
+  let cached = dynamicIconCache.get(name);
+  if (cached === undefined) {
+    cached = dynamicIcon(name);
+    dynamicIconCache.set(name, cached);
+  }
+  return cached;
 }
 
 /**

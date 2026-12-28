@@ -153,15 +153,38 @@ function MarkdownCodeBlock({ text, html }: { text: string; html: string }) {
   );
 }
 const STREAM_COMPONENTS: Components = { code: streamCode, pre: components.pre };
-function highlightCode(text: string, lang: string | undefined): string {
+const HIGHLIGHT_CACHE_MAX = 200;
+const AUTO_HIGHLIGHT_MAX_CHARS = 4_000;
+const highlightCache = new Map<string, string>();
+
+export function highlightCode(text: string, lang: string | undefined): string {
+  const key = `${lang ?? ''}\0${text}`;
+  const cached = highlightCache.get(key);
+  if (cached !== undefined) {
+    highlightCache.delete(key);
+    highlightCache.set(key, cached);
+    return cached;
+  }
+  let html: string;
   if (lang !== undefined && hljs.getLanguage(lang) !== undefined) {
-    return hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+    html = hljs.highlight(text, { language: lang, ignoreIllegals: true }).value;
+  } else if (text.length > AUTO_HIGHLIGHT_MAX_CHARS) {
+    html = escapeHtml(text);
+  } else {
+    const detected = hljs.highlightAuto(text);
+    html =
+      detected.language !== undefined && detected.value.length > 0
+        ? detected.value
+        : escapeHtml(text);
   }
-  const detected = hljs.highlightAuto(text);
-  if (detected.language !== undefined && detected.value.length > 0) {
-    return detected.value;
+  if (highlightCache.size >= HIGHLIGHT_CACHE_MAX) {
+    const oldest = highlightCache.keys().next().value;
+    if (oldest !== undefined) {
+      highlightCache.delete(oldest);
+    }
   }
-  return escapeHtml(text);
+  highlightCache.set(key, html);
+  return html;
 }
 function escapeHtml(value: string): string {
   return value

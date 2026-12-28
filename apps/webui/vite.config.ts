@@ -143,6 +143,54 @@ export default defineConfig(({ mode }) => {
     build: {
       outDir: 'dist',
       emptyOutDir: true,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'vendor-react',
+                test: /[\\/]node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-query',
+                test: /[\\/]node_modules[\\/]@tanstack[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-base-ui',
+                test: /[\\/]node_modules[\\/](@base-ui|@floating-ui)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-tiptap',
+                test: /[\\/]node_modules[\\/](@tiptap|prosemirror-|lowlight)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-monaco',
+                test: /[\\/]node_modules[\\/](monaco-editor|@monaco-editor)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-xyflow',
+                test: /[\\/]node_modules[\\/](@xyflow|dagre)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-recharts',
+                test: /[\\/]node_modules[\\/](recharts|d3-|victory-vendor)[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'vendor-xterm',
+                test: /[\\/]node_modules[\\/]@xterm[\\/]/,
+                priority: 20,
+              },
+            ],
+          },
+        },
+      },
     },
   };
 });

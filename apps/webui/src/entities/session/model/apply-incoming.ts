@@ -74,6 +74,8 @@ function capTail(
   }
   return { ...trimmed, seenAt: pruned };
 }
+const identityIndexCache = new WeakMap<SessionEvent[], Map<string, number>>();
+
 function buildIdentityIndex(events: SessionEvent[]): Map<string, number> {
   const lookup = new Map<string, number>();
   for (const [index, ev] of events.entries()) {
@@ -82,6 +84,14 @@ function buildIdentityIndex(events: SessionEvent[]): Map<string, number> {
     }
   }
   return lookup;
+}
+
+function takeIdentityIndex(events: SessionEvent[]): Map<string, number> | undefined {
+  const existing = identityIndexCache.get(events);
+  if (existing !== undefined) {
+    identityIndexCache.delete(events);
+  }
+  return existing;
 }
 
 function indexOfIdentity(lookup: Map<string, number>, event: SessionEvent): number {
@@ -126,16 +136,25 @@ function appendStreamEvent(
   list: SessionEvent[],
   event: SessionEvent,
   sink: FeedDecision[] | undefined,
+  lookup: Map<string, number> | undefined,
 ): 'merged' | 'pushed' {
   const tail = list[list.length - 1];
   const merged = tail === undefined ? null : mergeDeltaContinuation(tail, event);
   if (merged === null) {
     list.push(event);
-    sink?.push({ ev: event, merged: false, index: list.length - 1 });
+    const index = list.length - 1;
+    sink?.push({ ev: event, merged: false, index });
+    if (lookup !== undefined) {
+      rememberIdentity(lookup, event, index);
+    }
     return 'pushed';
   }
-  list[list.length - 1] = merged;
-  sink?.push({ ev: event, merged: true, index: list.length - 1 });
+  const index = list.length - 1;
+  list[index] = merged;
+  sink?.push({ ev: event, merged: true, index });
+  if (lookup !== undefined) {
+    rememberIdentity(lookup, merged, index);
+  }
   return 'merged';
 }
 
@@ -158,12 +177,14 @@ export function applyIncomingEvents(
     if (eventsCopy === undefined) {
       eventsCopy = current.events.slice();
       events = eventsCopy;
+      lookup = takeIdentityIndex(current.events);
     }
     return eventsCopy;
   };
   const identityLookup = (): Map<string, number> => {
+    const list = workingEvents();
     if (lookup === undefined) {
-      lookup = buildIdentityIndex(workingEvents());
+      lookup = buildIdentityIndex(list);
     }
     return lookup;
   };
@@ -191,7 +212,7 @@ export function applyIncomingEvents(
     }
     accepted += 1;
     if (isCoalescedStream(event)) {
-      if (appendStreamEvent(workingEvents(), event, sink) === 'merged') {
+      if (appendStreamEvent(workingEvents(), event, sink, lookup) === 'merged') {
         continue;
       }
     } else {
@@ -201,13 +222,17 @@ export function applyIncomingEvents(
     rememberSeen(event, now, copySeen);
   }
   const capped = capTail(events, seenAt, current.tailCap);
+  const trimmed = capped.events !== events;
+  if (lookup !== undefined && !trimmed) {
+    identityIndexCache.set(capped.events, lookup);
+  }
   return {
     events: capped.events,
     seenAt: capped.seenAt,
     seqCeil,
     accepted,
     immediateEpoch,
-    trimmed: capped.events !== events,
+    trimmed,
   };
 }
 function rememberSeen(event: SessionEvent, now: number, copy: () => Record<string, number>): void {

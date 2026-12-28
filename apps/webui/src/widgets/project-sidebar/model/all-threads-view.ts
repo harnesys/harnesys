@@ -1,7 +1,6 @@
 import type { Thread } from '@/entities/thread';
 import { matchesThreadTitle } from './all-threads-query';
 import { matchesScopes } from './all-threads-scopes';
-import { sortThreadsByActivity } from './thread-order';
 
 export { ALL_SCOPE_MINE, ALL_SCOPE_ORG } from './all-threads-scopes';
 
@@ -23,9 +22,7 @@ export const ALL_THREAD_KINDS: readonly AllThreadKind[] = [
   'runs',
   'workflows',
 ];
-
 export const DEFAULT_HIDDEN_KINDS: readonly AllThreadKind[] = ['workflows'];
-
 export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
   agents: 'Agents',
   evals: 'Experiments',
@@ -35,28 +32,21 @@ export const ALL_KIND_LABELS: Record<AllThreadKind, string> = {
   runs: 'Runs',
   workflows: 'Workflows',
 };
-
 export type AllView = 'all' | 'active' | 'inactive';
-
 export type ThreadsDisplayMode = 'flat' | 'agent' | 'issue' | 'eval';
-
 export type FoldableThreadKind = 'agents' | 'evals' | 'issues' | 'runs' | 'workflows';
-
 export interface DisplayOption {
   id: ThreadsDisplayMode;
   label: string;
 }
-
 const AGENT_DISPLAY_OPTIONS: readonly DisplayOption[] = [
   { id: 'flat', label: 'Flat' },
   { id: 'agent', label: 'By agent' },
 ];
-
 const ISSUE_DISPLAY_OPTIONS: readonly DisplayOption[] = [
   ...AGENT_DISPLAY_OPTIONS,
   { id: 'issue', label: 'By issue' },
 ];
-
 const EVAL_DISPLAY_OPTIONS: readonly DisplayOption[] = [
   { id: 'eval', label: 'By eval' },
   { id: 'flat', label: 'Flat' },
@@ -110,6 +100,13 @@ export const ALL_VIEW_OPTIONS: readonly { id: AllView; label: string }[] = [
   { id: 'inactive', label: 'Inactive' },
 ];
 
+const THREAD_KIND_TO_ALL_KIND: Record<string, AllThreadKind | undefined> = {
+  workflow: 'workflows',
+  issue: 'issues',
+  direct: 'people',
+  group: 'groups',
+};
+
 export function allKindOf(thread: Thread): AllThreadKind {
   if (thread.kind === 'workflow') {
     return 'workflows';
@@ -117,37 +114,24 @@ export function allKindOf(thread: Thread): AllThreadKind {
   if (thread.origin === 'eval') {
     return 'evals';
   }
-  if (thread.kind === 'issue') {
-    return 'issues';
-  }
-  if (thread.kind === 'direct') {
-    return 'people';
-  }
-  if (thread.kind === 'group') {
-    return 'groups';
-  }
-  if (thread.origin === 'automation') {
-    return 'runs';
-  }
-  return 'agents';
+  return (
+    THREAD_KIND_TO_ALL_KIND[thread.kind] ?? (thread.origin === 'automation' ? 'runs' : 'agents')
+  );
 }
 
 export interface AllAgentGroup {
   agentId: string | null;
   threads: Thread[];
 }
-
 export interface AllIssueGroup {
   issueId: string | null;
   threads: Thread[];
 }
-
 export interface AllEvalGroup {
   evalBenchId: string | null;
   evalBenchTitle: string | null;
   threads: Thread[];
 }
-
 export interface AllKindGroup {
   kind: AllThreadKind;
   threads: Thread[];
@@ -183,40 +167,43 @@ export interface AllThreadsView {
 }
 
 export function allThreadsView(input: AllThreadsViewInput): AllThreadsView {
-  const visibleKinds = input.kindOrder.filter((kind) => !input.hiddenKinds.includes(kind));
+  const hiddenSet = new Set(input.hiddenKinds);
+  const visibleKinds = input.kindOrder.filter((kind) => !hiddenSet.has(kind));
+  const visibleKindSet = new Set(visibleKinds);
   const allStates = input.views.length === 0 || input.views.includes('all');
   const showActive = allStates || input.views.includes('active');
   const showInactive = allStates || input.views.includes('inactive');
   const isArchived = input.isArchived ?? ((thread: Thread) => (thread.archivedAt ?? null) !== null);
+  const activeIds = new Set<string>();
   const filtered = input.threads.filter((thread) => {
     const kind = allKindOf(thread);
-    if (!visibleKinds.includes(kind)) {
-      return false;
-    }
-    if (!matchesScopes(thread, input.unitScopes, input.departmentsOf, input.viewerActorId)) {
-      return false;
-    }
-    const archived = isArchived(thread);
-    if (input.archivedView ? !archived : archived) {
-      return false;
-    }
-    if (!matchesThreadTitle(thread, input.query)) {
-      return false;
-    }
-    if (kind === 'issues' && !input.issueThreadVisible(thread)) {
+    if (
+      !visibleKindSet.has(kind) ||
+      !matchesScopes(thread, input.unitScopes, input.departmentsOf, input.viewerActorId) ||
+      (input.archivedView ? !isArchived(thread) : isArchived(thread)) ||
+      !matchesThreadTitle(thread, input.query) ||
+      (kind === 'issues' && !input.issueThreadVisible(thread))
+    ) {
       return false;
     }
     const active = input.isActive(thread);
+    if (active) {
+      activeIds.add(thread.id);
+    }
     return active ? showActive : showInactive;
   });
   const activeThreads = input.archivedView ? [] : filtered;
   const archivedThreads = input.archivedView ? filtered : [];
   const archivedModes = input.archivedDisplayModes ?? input.displayModes;
-  const kindGroups = buildKindGroups(activeThreads, visibleKinds, input, input.displayModes);
-  const archivedKindGroups = buildKindGroups(archivedThreads, visibleKinds, input, archivedModes);
   return {
-    kindGroups,
-    archivedKindGroups,
+    kindGroups: buildKindGroups(activeThreads, visibleKinds, input, input.displayModes, activeIds),
+    archivedKindGroups: buildKindGroups(
+      archivedThreads,
+      visibleKinds,
+      input,
+      archivedModes,
+      activeIds,
+    ),
     total: activeThreads.length,
     archivedTotal: archivedThreads.length,
   };
@@ -227,6 +214,7 @@ function buildKindGroups(
   visibleKinds: readonly AllThreadKind[],
   input: AllThreadsViewInput,
   displayModes: Readonly<DisplayModes>,
+  activeIds: ReadonlySet<string>,
 ): AllKindGroup[] {
   const kindGroups: AllKindGroup[] = [];
   for (const kind of visibleKinds) {
@@ -236,7 +224,7 @@ function buildKindGroups(
       const ordered =
         mode === 'flat'
           ? sortFlatThreads(group, input.flatSort, input.agentNameOf)
-          : sortThreadsByActivity(group, input.isActive);
+          : sortActivityThreads(group, activeIds);
       kindGroups.push({
         kind,
         threads: ordered,
@@ -318,18 +306,35 @@ export function groupThreadsByEval(threads: readonly Thread[]): AllEvalGroup[] {
   return [...byEval.values()];
 }
 
+function compareUpdatedAtDesc(a: Thread, b: Thread): number {
+  if (b.updatedAt < a.updatedAt) {
+    return -1;
+  }
+  return b.updatedAt > a.updatedAt ? 1 : 0;
+}
+
+function sortActivityThreads(threads: readonly Thread[], activeIds: ReadonlySet<string>): Thread[] {
+  return [...threads].sort((a, b) => {
+    const activeDelta = Number(activeIds.has(b.id)) - Number(activeIds.has(a.id));
+    if (activeDelta !== 0) {
+      return activeDelta;
+    }
+    const pinDelta = Number(b.pinned === true) - Number(a.pinned === true);
+    return pinDelta !== 0 ? pinDelta : compareUpdatedAtDesc(a, b);
+  });
+}
+
 function sortFlatThreads(
   threads: readonly Thread[],
   sort: AllFlatSort,
   agentNameOf: (thread: Thread) => string | null,
 ): Thread[] {
-  const byTime = (a: Thread, b: Thread): number => b.updatedAt.localeCompare(a.updatedAt);
   if (sort === 'time') {
-    return [...threads].sort(byTime);
+    return [...threads].sort(compareUpdatedAtDesc);
   }
   return [...threads].sort((a, b) => {
     const nameDelta = compareAgentNames(agentNameOf(a), agentNameOf(b));
-    return nameDelta !== 0 ? nameDelta : byTime(a, b);
+    return nameDelta !== 0 ? nameDelta : compareUpdatedAtDesc(a, b);
   });
 }
 

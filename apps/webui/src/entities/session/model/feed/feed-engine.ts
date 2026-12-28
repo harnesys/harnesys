@@ -131,6 +131,25 @@ function sameSet(left: Set<string>, right: Set<string>): boolean {
   return true;
 }
 
+function isWorkflowRunLifecycleEvent(ev: SessionEvent): boolean {
+  if (ev.type !== 'user' || typeof ev.clientEventId !== 'string') {
+    return false;
+  }
+  return (
+    ev.clientEventId.startsWith('workflow-run-started:') ||
+    ev.clientEventId.startsWith('workflow-run-settled:')
+  );
+}
+
+function decisionsAffectHiddenWorkflow(decisions: readonly FeedDecision[]): boolean {
+  for (const decision of decisions) {
+    if (decision.replaces || isWorkflowRunLifecycleEvent(decision.ev)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function feedUpdate(
   threadId: string,
   events: SessionEvent[],
@@ -138,25 +157,27 @@ export function feedUpdate(
   decisions: FeedDecision[] | null,
   prunedBefore = 0,
 ): ThreadFeed {
-  const hiddenStarted = hiddenWorkflowStartedEventIds(events);
   let fold = folds.get(threadId);
   if (!fold) {
     fold = createFold(createPlacementCursor());
     folds.set(threadId, fold);
-    return rebuild(fold, events, seenAt, hiddenStarted);
+    return rebuild(fold, events, seenAt, hiddenWorkflowStartedEventIds(events));
   }
-  if (!decisions || !sameSet(fold.hiddenStarted, hiddenStarted)) {
-    return rebuild(fold, events, seenAt, hiddenStarted);
+  if (!decisions) {
+    return rebuild(fold, events, seenAt, hiddenWorkflowStartedEventIds(events));
+  }
+  if (prunedBefore > 0 || decisionsAffectHiddenWorkflow(decisions)) {
+    const hiddenStarted = hiddenWorkflowStartedEventIds(events);
+    if (!sameSet(fold.hiddenStarted, hiddenStarted)) {
+      return rebuild(fold, events, seenAt, hiddenStarted);
+    }
   }
   if (prunedBefore > 0) {
     fold.nextIndex = Math.max(0, fold.nextIndex - prunedBefore);
   }
   for (const decision of decisions) {
-    if (decision.replaces) {
-      return rebuild(fold, events, seenAt, hiddenStarted);
-    }
-    if (!decision.merged && fold.nextIndex !== decision.index) {
-      return rebuild(fold, events, seenAt, hiddenStarted);
+    if (decision.replaces || (!decision.merged && fold.nextIndex !== decision.index)) {
+      return rebuild(fold, events, seenAt, hiddenWorkflowStartedEventIds(events));
     }
     processEvent(fold, decision.ev, seenAt, !decision.merged);
   }
