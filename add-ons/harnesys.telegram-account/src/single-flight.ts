@@ -15,3 +15,24 @@ export function createSingleFlight<Args extends unknown[], Result>(
     return run;
   };
 }
+
+export function createKeyedSingleFlight<Args extends unknown[], Result>(
+  keyOf: (...args: Args) => string,
+  task: (...args: Args) => Promise<Result>,
+): SingleFlight<Args, Result> {
+  const inFlight = new Map<string, Promise<Result>>();
+  return (...args: Args): Promise<Result> => {
+    const key = keyOf(...args);
+    const existing = inFlight.get(key);
+    if (existing !== undefined) {
+      return existing;
+    }
+    const run = task(...args).finally(() => {
+      if (inFlight.get(key) === run) {
+        inFlight.delete(key);
+      }
+    });
+    inFlight.set(key, run);
+    return run;
+  };
+}

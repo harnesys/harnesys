@@ -19,44 +19,34 @@ const INBOX_POLL_TIMEOUT_SEC = 3;
 const ITERATION_DEADLINE_MS = 120_000;
 const MAX_STALLED_ITERATIONS = 2;
 
-interface PollState {
-  offset: number;
-}
-
-let controller: AbortController | null = null;
+const controllers = new Map<string, AbortController>();
+const orgKeyOf = (ctx: AddonContext): string => ctx.meta.orgId ?? 'default';
 
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) {
+    return Promise.resolve();
+  }
   return new Promise((resolve) => {
-    if (signal.aborted) {
+    const onAbort = () => {
+      clearTimeout(timer);
       resolve();
-      return;
-    }
-    const timer = setTimeout(resolve, ms);
-    signal.addEventListener(
-      'abort',
-      () => {
-        clearTimeout(timer);
-        resolve();
-      },
-      { once: true },
-    );
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
   });
 }
 
-/**
- * Bounds every host round trip of the loop: a lost RPC response would
- * otherwise hang the poller forever, silently, with the lease expired and the
- * worker still reported running. On the deadline the promise rejects and the
- * loop counts the stall; repeated stalls hand the worker back to the
- * on-failure restart.
- */
-function deadline<T>(what: string, run: () => Promise<T>): Promise<T> {
+/** Bounds every host round trip so a lost RPC response stalls and triggers restart. */
+function deadline<T>(what: string, task: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       reject(new AddonError('timeout', { detail: `${what} exceeded ${ITERATION_DEADLINE_MS}ms` }));
     }, ITERATION_DEADLINE_MS);
     timer.unref?.();
-    run().then(
+    task().then(
       (value) => {
         clearTimeout(timer);
         resolve(value);
@@ -74,12 +64,11 @@ async function stateOf(ctx: AddonContext, key: string): Promise<string | null> {
   return row === null || typeof row.value !== 'string' ? null : row.value;
 }
 
-async function setState(ctx: AddonContext, key: string, value: string): Promise<void> {
-  await ctx.db.run(
+const setState = (ctx: AddonContext, key: string, value: string): Promise<unknown> =>
+  ctx.db.run(
     'insert into bot_state (key, value) values (?, ?) on conflict(key) do update set value = excluded.value',
     [key, value],
   );
-}
 
 async function handleUpdate(ctx: AddonContext, update: TelegramUpdate): Promise<void> {
   const seen = await ctx.db.run(
@@ -139,7 +128,7 @@ async function baselineOffset(ctx: AddonContext): Promise<number> {
 
 async function pollBatch(
   ctx: AddonContext,
-  state: PollState,
+  state: { offset: number },
   identity: BotIdentityState,
 ): Promise<void> {
   const timeout = (await hasPendingInbox(ctx)) ? INBOX_POLL_TIMEOUT_SEC : POLL_TIMEOUT_SEC;
@@ -182,24 +171,20 @@ async function pauseAfterFailure(
 ): Promise<void> {
   if (error instanceof AddonError && error.reason === 'account_failed') {
     await ctx.log.warn('telegram bot account is missing or rejected', { detail: error.detail });
-    await sleep(AUTH_SLEEP_MS, signal);
-    return;
+    return sleep(AUTH_SLEEP_MS, signal);
   }
   if (error instanceof AddonError && error.reason === 'conflict') {
     await ctx.log.warn(
       'telegram getUpdates conflict: another poller or webhook owns this bot token',
-      {
-        detail: error.detail,
-      },
+      { detail: error.detail },
     );
-    await sleep(CONFLICT_SLEEP_MS, signal);
-    return;
+    return sleep(CONFLICT_SLEEP_MS, signal);
   }
   await ctx.log.error('telegram getUpdates failed', {
     reason: error instanceof AddonError ? error.reason : 'internal',
     detail: error instanceof Error ? error.message : String(error),
   });
-  await sleep(ERROR_SLEEP_MS, signal);
+  return sleep(ERROR_SLEEP_MS, signal);
 }
 
 async function acquireLease(ctx: AddonContext, signal: AbortSignal): Promise<boolean> {
@@ -213,7 +198,7 @@ async function acquireLease(ctx: AddonContext, signal: AbortSignal): Promise<boo
 
 async function pollOnce(
   ctx: AddonContext,
-  state: PollState,
+  state: { offset: number },
   identity: BotIdentityState | null,
 ): Promise<BotIdentityState> {
   const current =
@@ -267,7 +252,7 @@ async function pollFailure(
 async function pollLoop(
   ctx: AddonContext,
   signal: AbortSignal,
-  state: PollState,
+  state: { offset: number },
   identity: BotIdentityState | null,
 ): Promise<'aborted' | 'restart'> {
   let current = identity;
@@ -295,7 +280,7 @@ async function pollLoop(
 
 async function run(ctx: AddonContext, signal: AbortSignal): Promise<void> {
   const identity = await initialIdentity(ctx, signal);
-  const state: PollState = { offset: 0 };
+  const state = { offset: 0 };
   try {
     state.offset = await deadline('baseline offset', () => baselineOffset(ctx));
   } catch (error) {
@@ -317,28 +302,42 @@ async function initialIdentity(
   }
 }
 
+function releaseController(orgKey: string, controller: AbortController): void {
+  if (controllers.get(orgKey) === controller) {
+    controllers.delete(orgKey);
+  }
+}
+
 export const poller: WorkerPair = {
   start: async (_params, ctx: AddonContext) => {
-    if (controller !== null) {
+    const orgKey = orgKeyOf(ctx);
+    if (controllers.has(orgKey)) {
       return;
     }
-    controller = new AbortController();
-    const signal = controller.signal;
-    await ctx.workers.report(WORKER_ID, 'running');
-    void run(ctx, signal)
+    const controller = new AbortController();
+    controllers.set(orgKey, controller);
+    try {
+      await ctx.workers.report(WORKER_ID, 'running');
+    } catch (error) {
+      releaseController(orgKey, controller);
+      throw error;
+    }
+    if (controller.signal.aborted) {
+      return;
+    }
+    void run(ctx, controller.signal)
       .catch(async (error: unknown) => {
         await ctx.log.error('telegram poller crashed', {
           detail: error instanceof Error ? error.message : String(error),
         });
         await ctx.workers.report(WORKER_ID, 'failed', 'poller_crashed');
       })
-      .finally(() => {
-        controller = null;
-      });
+      .finally(() => releaseController(orgKey, controller));
   },
   stop: async (_params, ctx: AddonContext) => {
-    controller?.abort();
-    controller = null;
+    const orgKey = orgKeyOf(ctx);
+    controllers.get(orgKey)?.abort();
+    controllers.delete(orgKey);
     await ctx.workers.release(WORKER_ID);
     await ctx.workers.report(WORKER_ID, 'stopped');
   },
