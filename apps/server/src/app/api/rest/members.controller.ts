@@ -32,6 +32,7 @@ import {
   ListMembersUseCase,
   type MemberView,
 } from '../../application/identity/list-members.use-case.ts';
+import { LoginUseCase } from '../../application/identity/login.use-case.ts';
 import {
   type DepartureImpact,
   MemberDepartureImpactUseCase,
@@ -64,6 +65,13 @@ import {
   MemberUpdateBodySchema,
 } from './members.schema.ts';
 import { parseTrustedProxies, resolveClientIp, type TrustedProxyMatcher } from './trusted-proxy.ts';
+import {
+  setWebSessionCookies,
+  toWebAccessTokens,
+  type WebSessionAccessTokens,
+} from './web-session-auth.ts';
+
+export interface WebAcceptedUserInvite extends AcceptedUserInvite, WebSessionAccessTokens {}
 
 export const INVITE_RATE_WINDOW_MS = 60_000;
 export const INVITE_PREVIEW_RATE_LIMIT = 30;
@@ -238,6 +246,7 @@ export class InvitesController {
   constructor(
     private readonly invitesPreview: PreviewUserInviteUseCase,
     private readonly invitesAccept: AcceptUserInviteUseCase,
+    private readonly sessionLogin: LoginUseCase,
     @Configuration() config: AppConfig,
   ) {
     this.trustedProxies = parseTrustedProxies(config.harnesys.trustedProxies);
@@ -269,6 +278,34 @@ export class InvitesController {
       password: body.password,
       ip,
     });
+  }
+
+  @Public()
+  @Post('web/accept')
+  @HttpCode(201)
+  async webAccept(
+    @Body(InviteAcceptBodySchema) body: InviteAcceptBody,
+    @Ctx() ctx: BrixContext,
+  ): Promise<WebAcceptedUserInvite> {
+    const ip = resolveClientIp(ctx, this.trustedProxies);
+    this.enforceRateLimit(this.acceptLimiter, ip);
+    const accepted = await this.invitesAccept.execute({
+      code: body.code,
+      login: body.login,
+      password: body.password,
+      ip,
+    });
+    const tokens = await this.sessionLogin.execute({
+      login: body.login,
+      password: body.password,
+      ip,
+    });
+    setWebSessionCookies(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
+    return {
+      userId: accepted.userId,
+      orgId: accepted.orgId,
+      ...toWebAccessTokens(tokens),
+    };
   }
 
   private enforceRateLimit(limiter: FixedWindowIpLimiter, ip: string | undefined): void {

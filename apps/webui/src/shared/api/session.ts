@@ -8,6 +8,19 @@ import {
   requestSessionFromMain,
 } from './session-bridge';
 import { readSessionJson, SessionFailure, toSessionFailure } from './session-errors';
+import {
+  buildSessionActionHeaders,
+  isWebCookieSession,
+  nonEmptyString,
+  postSessionAction,
+  postSessionJson,
+  readCsrfCookie,
+  readStoredRefresh,
+  scrubLegacyStoredRefresh,
+  storeRefresh,
+  stripAccessHeader,
+  withAccessHeader,
+} from './session-transport';
 
 export { installDesktopSessionBridge, SessionFailure };
 
@@ -15,6 +28,23 @@ export interface LoginGrant {
   accessToken: string;
   accessExpiresAt: string | null;
   refreshToken: string | null;
+}
+
+export interface AcceptInviteInput {
+  code: string;
+  login: string;
+  password: string;
+}
+
+export interface AcceptedInviteSession {
+  userId: string;
+  orgId: string;
+}
+
+export interface OwnerInitInput {
+  login: string;
+  name: string;
+  password: string;
 }
 
 export type RefreshOutcome = 'ok' | 'rejected' | 'transient';
@@ -25,47 +55,17 @@ let lastRefreshOutcome: RefreshOutcome | null = null;
 const deadListeners = new Set<() => void>();
 const readyListeners = new Set<() => void>();
 const resetListeners = new Set<() => void>();
-const REFRESH_STORAGE_KEY = 'harnesys.refresh';
-const REFRESH_TOKEN_HEADER = 'x-refresh-token';
-
-function readStoredRefresh(): string | null {
-  try {
-    return localStorage.getItem(REFRESH_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
 
 export function hasStoredRefresh(): boolean {
+  if (isWebCookieSession()) {
+    scrubLegacyStoredRefresh();
+    return readCsrfCookie() !== null;
+  }
   return readStoredRefresh() !== null;
 }
 
 export function getLastRefreshOutcome(): RefreshOutcome | null {
   return lastRefreshOutcome;
-}
-
-function storeRefresh(token: string | null): void {
-  try {
-    if (token === null) {
-      localStorage.removeItem(REFRESH_STORAGE_KEY);
-    } else {
-      localStorage.setItem(REFRESH_STORAGE_KEY, token);
-    }
-  } catch {
-    return;
-  }
-}
-
-function notifySessionReady(): void {
-  for (const listener of readyListeners) {
-    listener();
-  }
-}
-
-function notifySessionReset(): void {
-  for (const listener of resetListeners) {
-    listener();
-  }
 }
 
 export function subscribeSessionReady(listener: () => void): () => void {
@@ -101,14 +101,20 @@ export function subscribeSessionDead(listener: () => void): () => void {
   };
 }
 
-function markSessionDead(source: 'local' | 'broker'): void {
-  accessToken = null;
-  if (!isAssistantDesktopWindow()) {
-    storeRefresh(null);
-  }
-  for (const listener of deadListeners) {
+function notifyAll(listeners: Set<() => void>): void {
+  for (const listener of listeners) {
     listener();
   }
+}
+
+function markSessionDead(source: 'local' | 'broker'): void {
+  accessToken = null;
+  if (isWebCookieSession()) {
+    scrubLegacyStoredRefresh();
+  } else if (!isAssistantDesktopWindow()) {
+    storeRefresh(null);
+  }
+  notifyAll(deadListeners);
   if (source === 'local') {
     broadcastSessionRevoked();
   }
@@ -118,13 +124,24 @@ export function notifySessionDead(): void {
   markSessionDead('local');
 }
 
+function commitAccessGrant(token: string, broadcast: boolean): void {
+  accessToken = token;
+  lastRefreshOutcome = 'ok';
+  notifyAll(resetListeners);
+  notifyAll(readyListeners);
+  if (broadcast) {
+    broadcastSessionGrant(token);
+  }
+}
+
 export async function sessionLogin(login: string, password: string): Promise<LoginGrant> {
   await installDesktopSessionBridge();
-  const response = await fetch(`${env.localHostOrigin}/api/session/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ login, password }),
-  });
+  const webMode = isWebCookieSession();
+  if (webMode) {
+    scrubLegacyStoredRefresh();
+  }
+  const path = webMode ? '/api/session/web/login' : '/api/session/login';
+  const response = await postSessionJson(path, { login, password }, webMode);
   if (!response.ok) {
     throw await toSessionFailure(response);
   }
@@ -133,39 +150,43 @@ export async function sessionLogin(login: string, password: string): Promise<Log
     accessExpiresAt?: unknown;
     refreshToken?: unknown;
   };
-  if (typeof body?.accessToken !== 'string' || body.accessToken === '') {
+  const nextAccess = nonEmptyString(body?.accessToken);
+  if (nextAccess === null) {
     throw new SessionFailure(
       response.status,
       'SESSION_ERROR',
       'Login response has no access token',
     );
   }
-  const refreshToken =
-    typeof body.refreshToken === 'string' && body.refreshToken !== '' ? body.refreshToken : null;
-  storeRefresh(refreshToken);
-  accessToken = body.accessToken;
-  lastRefreshOutcome = 'ok';
-  notifySessionReset();
-  notifySessionReady();
-  broadcastSessionGrant(accessToken);
+  const refreshToken = webMode ? null : nonEmptyString(body.refreshToken);
+  if (!webMode) {
+    storeRefresh(refreshToken);
+  }
+  commitAccessGrant(nextAccess, !webMode);
   return {
-    accessToken: body.accessToken,
-    accessExpiresAt: typeof body.accessExpiresAt === 'string' ? body.accessExpiresAt : null,
+    accessToken: nextAccess,
+    accessExpiresAt: nonEmptyString(body.accessExpiresAt),
     refreshToken,
   };
 }
 
 async function performRefresh(): Promise<boolean> {
-  const stored = readStoredRefresh();
+  const webMode = isWebCookieSession();
+  const headers = buildSessionActionHeaders(webMode);
+  if (headers === null) {
+    lastRefreshOutcome = 'rejected';
+    if (accessToken !== null) {
+      notifySessionDead();
+    }
+    return false;
+  }
+
   let response: Response;
   try {
-    response = await fetch(`${env.localHostOrigin}/api/session/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: stored === null ? {} : { [REFRESH_TOKEN_HEADER]: stored },
-    });
+    const path = webMode ? '/api/session/web/refresh' : '/api/session/refresh';
+    response = await postSessionAction(path, headers);
   } catch {
-    // Transient network failure: keep the stored refresh token so the user can retry.
+    // Transient network failure: preserve session state so the user can retry.
     lastRefreshOutcome = 'transient';
     return false;
   }
@@ -175,7 +196,7 @@ async function performRefresh(): Promise<boolean> {
       notifySessionDead();
       return false;
     }
-    // 5xx, 429, or other transient errors must not wipe the refresh token.
+    // 5xx, 429, or other transient errors must not declare the session dead.
     lastRefreshOutcome = 'transient';
     return false;
   }
@@ -183,16 +204,20 @@ async function performRefresh(): Promise<boolean> {
     accessToken?: unknown;
     refreshToken?: unknown;
   };
-  if (typeof body?.accessToken !== 'string' || body.accessToken === '') {
+  const nextAccess = nonEmptyString(body?.accessToken);
+  if (nextAccess === null) {
     lastRefreshOutcome = 'transient';
     return false;
   }
-  if (typeof body.refreshToken === 'string' && body.refreshToken !== '') {
-    storeRefresh(body.refreshToken);
+  const nextRefresh = webMode ? null : nonEmptyString(body.refreshToken);
+  if (nextRefresh !== null) {
+    storeRefresh(nextRefresh);
   }
-  accessToken = body.accessToken;
+  accessToken = nextAccess;
   lastRefreshOutcome = 'ok';
-  broadcastSessionGrant(accessToken);
+  if (!webMode) {
+    broadcastSessionGrant(accessToken);
+  }
   return true;
 }
 
@@ -209,14 +234,15 @@ export function sessionRefresh(options?: { forceRefresh?: boolean }): Promise<bo
 }
 
 export async function sessionLogout(): Promise<void> {
-  const stored = readStoredRefresh();
+  const webMode = isWebCookieSession();
+  const path = webMode ? '/api/session/web/logout' : '/api/session/logout';
+  const headers = buildSessionActionHeaders(webMode) ?? {};
   try {
-    await fetch(`${env.localHostOrigin}/api/session/logout`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: stored === null ? {} : { [REFRESH_TOKEN_HEADER]: stored },
-    });
+    await postSessionAction(path, headers);
   } finally {
+    if (webMode) {
+      scrubLegacyStoredRefresh();
+    }
     lastRefreshOutcome = 'rejected';
     markSessionDead('local');
   }
@@ -235,49 +261,67 @@ export async function sessionOwnerStatus(): Promise<boolean> {
   }
 }
 
-export interface OwnerInitInput {
-  login: string;
-  name: string;
-  password: string;
-}
-
 export async function sessionOwnerInit(input: OwnerInitInput): Promise<void> {
-  const response = await fetch(`${env.localHostOrigin}/api/session/owner/init`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(input),
-  });
+  const webMode = isWebCookieSession();
+  if (webMode) {
+    scrubLegacyStoredRefresh();
+  }
+  const path = webMode ? '/api/session/web/owner/init' : '/api/session/owner/init';
+  const response = await postSessionJson(path, input, webMode);
   if (!response.ok) {
     throw await toSessionFailure(response);
   }
+  if (webMode) {
+    const body = (await readSessionJson(response)) as { accessToken?: unknown } | null;
+    if (typeof body?.accessToken === 'string' && body.accessToken !== '') {
+      commitAccessGrant(body.accessToken, false);
+    }
+  }
 }
 
-function withAccessHeader(init?: RequestInit): RequestInit | undefined {
-  if (!accessToken) {
-    return init;
+export async function sessionAcceptInvite(
+  input: AcceptInviteInput,
+): Promise<AcceptedInviteSession> {
+  const webMode = isWebCookieSession();
+  if (webMode) {
+    scrubLegacyStoredRefresh();
   }
-  const headers = new Headers(init?.headers);
-  if (headers.has('Authorization')) {
-    return init;
+  const path = webMode ? '/api/invites/web/accept' : '/api/invites/accept';
+  const response = await postSessionJson(path, input, webMode);
+  if (!response.ok) {
+    throw await toSessionFailure(response);
   }
-  headers.set('Authorization', `Bearer ${accessToken}`);
-  return { ...init, headers };
-}
-
-function bearerOf(init?: RequestInit): RequestInit | undefined {
-  const headers = new Headers(init?.headers);
-  if (!headers.has('Authorization')) {
-    return init;
+  const body = (await readSessionJson(response)) as {
+    userId?: unknown;
+    orgId?: unknown;
+    accessToken?: unknown;
+  };
+  const userId = nonEmptyString(body?.userId);
+  const orgId = nonEmptyString(body?.orgId);
+  if (userId === null || orgId === null) {
+    throw new SessionFailure(response.status, 'SESSION_ERROR', 'Invite accept response is invalid');
   }
-  headers.delete('Authorization');
-  return { ...init, headers };
+  if (webMode) {
+    const nextAccess = nonEmptyString(body.accessToken);
+    if (nextAccess === null) {
+      throw new SessionFailure(
+        response.status,
+        'SESSION_ERROR',
+        'Invite accept response has no session grant',
+      );
+    }
+    commitAccessGrant(nextAccess, false);
+    return { userId, orgId };
+  }
+  await sessionLogin(input.login, input.password);
+  return { userId, orgId };
 }
 
 export async function authenticatedFetch(
   input: string | URL,
   init?: RequestInit,
 ): Promise<Response> {
-  const response = await fetch(input, withAccessHeader(init));
+  const response = await fetch(input, withAccessHeader(accessToken, init));
   if (response.status !== 401) {
     return response;
   }
@@ -285,8 +329,10 @@ export async function authenticatedFetch(
   if (!swapped) {
     return response;
   }
-  return fetch(input, withAccessHeader(bearerOf(init)));
+  return fetch(input, withAccessHeader(accessToken, stripAccessHeader(init)));
 }
+
+scrubLegacyStoredRefresh();
 
 configureSessionBridge({
   getAccessToken: () => accessToken,
@@ -294,10 +340,10 @@ configureSessionBridge({
     const previous = accessToken;
     accessToken = token;
     if (previous !== token) {
-      notifySessionReady();
+      notifyAll(readyListeners);
     }
   },
   onBrokerRevoked: () => markSessionDead('broker'),
   refreshMainSession: () => sessionRefresh(),
-  hasStoredRefresh: () => readStoredRefresh() !== null,
+  hasStoredRefresh: () => hasStoredRefresh(),
 });

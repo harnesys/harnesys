@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "9fa375d72d00e62ed79c2f6a2c127e00301d9fe1fbeb17aac3a25c593e9703ca"
+      "fingerprint": "289023182dfc743ff82608e9c99aa77e3cf4136d4ec1bc702ebef09f2c0efdbe"
     },
     {
       "id": "workspace-dashboards",
@@ -538,7 +538,7 @@
         "packages/contracts/src/team-bootstrap.ts",
         "packages/contracts/src/domains-org.ts"
       ],
-      "fingerprint": "76268bb6d1f99ccead9008f672db69bcabeb32667d3a37f6ca02b6813528e32f"
+      "fingerprint": "124f3053d0899f17333758221c81de2eb6b9b6f855c9528fff1a719cea5340f2"
     },
     {
       "id": "cli",
@@ -561,7 +561,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "701d241e67de5c4acf093b5a079683252bcc8fba668980f3f155daa3e9ee6d6f"
+      "fingerprint": "c04d441c8de4308f607026d23613b79480ce065dda4ca21970330992e81da1d8"
     },
     {
       "id": "reference",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "ea400085cb09d5a2fb5dd3e42d07e708ffcfab05210aec11cd0e899b15934dde"
+      "fingerprint": "3c1bb6a5470fb20c69b852fa793fb1658e8dbb7206007f48cbf261bdde62dd87"
     },
     {
       "id": "troubleshooting",
