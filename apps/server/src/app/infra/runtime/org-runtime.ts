@@ -123,12 +123,12 @@ export async function openOrgRuntime(deps: OrgRuntimeDeps): Promise<OrgRuntime> 
   const sessionRequestedModes = new Map<string, string | undefined>();
   const engineSnapshot =
     deps.browserEngines !== undefined ? await deps.browserEngines.snapshot() : undefined;
-  const initialCapabilities = await deps.capabilities.current(deps.orgId);
   const hostPacks = wireOrgPacks({
     ...orgPackInputs(deps, engineSnapshot, runEvents, pendingReports),
     baseRegistry: () => deps.capabilities.baseRegistrySnapshot(deps.orgId),
   });
   deps.capabilities.attachHostPacks(deps.orgId, hostPacks.hostRegistrations);
+  const initialCapabilities = await deps.capabilities.current(deps.orgId);
   const agentsResolve = await createAgentsResolve(deps, initialCapabilities.plugin);
   const storeScope: OrgStoreScope = {
     transactions: deps.transactions,

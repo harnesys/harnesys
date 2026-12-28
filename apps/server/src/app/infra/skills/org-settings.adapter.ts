@@ -30,6 +30,7 @@ interface SettingsRow {
 @Injectable()
 export class OrgSettingsAdapter extends OrgSettingsPort {
   private readonly cache = new Map<string, OrgSettings>();
+  private readonly versions = new Map<string, number>();
   private readonly logger: Logger;
 
   constructor(
@@ -50,10 +51,19 @@ export class OrgSettingsAdapter extends OrgSettingsPort {
     return cached;
   }
 
+  override version(orgId: string): number {
+    return this.versions.get(orgId) ?? 0;
+  }
+
   override async load(orgId: string): Promise<OrgSettings> {
+    const cached = this.cache.get(orgId);
+    if (cached !== undefined) {
+      return cached;
+    }
     const stored = await this.read(orgId);
     if (stored !== undefined) {
       this.cache.set(orgId, stored);
+      this.bumpVersion(orgId);
       return stored;
     }
     const seed = this.legacySettings(orgId) ?? OrgSettingsSchema.parse({});
@@ -72,6 +82,7 @@ export class OrgSettingsAdapter extends OrgSettingsPort {
     );
     const loaded = (await this.read(orgId)) ?? seed;
     this.cache.set(orgId, loaded);
+    this.bumpVersion(orgId);
     return loaded;
   }
 
@@ -102,11 +113,17 @@ export class OrgSettingsAdapter extends OrgSettingsPort {
       'org settings patch',
     );
     this.cache.set(orgId, next);
+    this.bumpVersion(orgId);
     return next;
   }
 
   override evict(orgId: string): void {
     this.cache.delete(orgId);
+    this.bumpVersion(orgId);
+  }
+
+  private bumpVersion(orgId: string): void {
+    this.versions.set(orgId, (this.versions.get(orgId) ?? 0) + 1);
   }
 
   private async read(orgId: string): Promise<OrgSettings | undefined> {

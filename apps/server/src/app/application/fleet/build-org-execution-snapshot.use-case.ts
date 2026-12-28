@@ -24,8 +24,16 @@ import { RepositoryWorktreePort } from '../../domain/source/repository-worktree.
 import { SourceRegistryPort } from '../../domain/source/source-registry.port.ts';
 import { ownerRefsOf, toAgentPublic } from '../agents/agent.helpers.ts';
 
+interface CachedOrgSnapshot {
+  contentHash: string;
+  revision: number;
+  snapshot: OrgExecutionSnapshot;
+}
+
 @Injectable()
 export class BuildOrgExecutionSnapshotUseCase {
+  private readonly lastParsed = new Map<string, CachedOrgSnapshot>();
+
   constructor(
     private readonly agents: AgentRegistryPort,
     private readonly sources: SourceRegistryPort,
@@ -42,6 +50,48 @@ export class BuildOrgExecutionSnapshotUseCase {
   ) {}
 
   async execute(orgId: string): Promise<OrgExecutionSnapshot> {
+    const assembled = await this.assemble(orgId);
+    const { revision, bumped } = await this.revisions.sync(orgId, assembled.contentHash);
+    if (!bumped) {
+      const cached = this.lastParsed.get(orgId);
+      if (
+        cached !== undefined &&
+        cached.contentHash === assembled.contentHash &&
+        cached.revision === revision
+      ) {
+        return cached.snapshot;
+      }
+    }
+    const snapshot = OrgExecutionSnapshotSchema.parse({
+      schemaVersion: ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION,
+      revision,
+      ...assembled.payload,
+    });
+    this.lastParsed.set(orgId, { contentHash: assembled.contentHash, revision, snapshot });
+    if (bumped) {
+      this.hub.broadcastToOrg(orgId, JSON.stringify({ kind: 'SNAPSHOT', snapshot }));
+    }
+    return snapshot;
+  }
+
+  /** Syncs the org revision and broadcasts only when content changed, skipping schema validation when unchanged. */
+  async pushIfChanged(orgId: string): Promise<boolean> {
+    const assembled = await this.assemble(orgId);
+    const { revision, bumped } = await this.revisions.sync(orgId, assembled.contentHash);
+    if (!bumped) {
+      return false;
+    }
+    const snapshot = OrgExecutionSnapshotSchema.parse({
+      schemaVersion: ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION,
+      revision,
+      ...assembled.payload,
+    });
+    this.lastParsed.set(orgId, { contentHash: assembled.contentHash, revision, snapshot });
+    this.hub.broadcastToOrg(orgId, JSON.stringify({ kind: 'SNAPSHOT', snapshot }));
+    return true;
+  }
+
+  private async assemble(orgId: string) {
     const agentRecords = await this.agents.list(orgId);
     const owners = await ownerRefsOf(orgId, agentRecords, this.actors);
     const agents = agentRecords.map((record) => {
@@ -114,7 +164,7 @@ export class BuildOrgExecutionSnapshotUseCase {
     );
     const settings = await this.orgSettings.load(orgId);
     const fileAccessRules = await this.fileRules.list(orgId);
-    const contentHash = hashSnapshotContent({
+    const payload = {
       agents,
       sources,
       repositoryWorktrees,
@@ -135,36 +185,8 @@ export class BuildOrgExecutionSnapshotUseCase {
         workflowAgentConcurrency: settings.workflowAgentConcurrency,
         workflowsEnabled: settings.workflowsEnabled,
       },
-    });
-    const { revision, bumped } = await this.revisions.sync(orgId, contentHash);
-    const snapshot = OrgExecutionSnapshotSchema.parse({
-      schemaVersion: ORG_EXECUTION_SNAPSHOT_SCHEMA_VERSION,
-      revision,
-      agents,
-      sources,
-      repositoryWorktrees,
-      hosts,
-      connections,
-      providers,
-      models,
-      fileAccessRules,
-      runtime: {
-        skillsSourceAutoLoad: settings.skillsSourceAutoLoad,
-        skillsEnabled: settings.skillsEnabled,
-        skillsPolicy: settings.skillsPolicy,
-        maxConcurrentRuns: settings.maxConcurrentRuns,
-        timezone: settings.timezone,
-        browser: settings.browser,
-        webSearch: settings.webSearch,
-        orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
-        workflowAgentConcurrency: settings.workflowAgentConcurrency,
-        workflowsEnabled: settings.workflowsEnabled,
-      },
-    });
-    if (bumped) {
-      this.hub.broadcastToOrg(orgId, JSON.stringify({ kind: 'SNAPSHOT', snapshot }));
-    }
-    return snapshot;
+    };
+    return { payload, contentHash: hashSnapshotContent(payload) };
   }
 
   async pushToNode(orgId: string, nodeId: string): Promise<OrgExecutionSnapshot> {

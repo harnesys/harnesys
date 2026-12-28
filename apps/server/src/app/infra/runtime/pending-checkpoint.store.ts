@@ -4,7 +4,8 @@ import type { RunWriteExecutor } from './run-append-context.ts';
 export interface PendingCheckpoint {
   runId: string;
   sessionId: string;
-  snapshotJson: string;
+  snapshot: Snapshot;
+  snapshotJson?: string;
   status: string;
   runtimeVersion: string;
   engSeq: number | undefined;
@@ -18,11 +19,29 @@ export function pendingCheckpointOf(
   return {
     runId: snapshot.runId,
     sessionId,
-    snapshotJson: JSON.stringify(snapshot),
+    snapshot: { ...snapshot, state: detachSnapshotState(snapshot.state) },
     status: snapshot.status,
     runtimeVersion: snapshot.runtimeVersion,
     engSeq: engSeqOf(events, snapshot.sequence),
   };
+}
+
+function detachSnapshotState(state: Record<string, unknown>): Record<string, unknown> {
+  if (state === null || typeof state !== 'object') {
+    return state;
+  }
+  const copy: Record<string, unknown> = { ...state };
+  if (Array.isArray(copy.messages)) {
+    copy.messages = [...copy.messages];
+  }
+  return copy;
+}
+
+function serializeSnapshot(entry: PendingCheckpoint): string {
+  if (entry.snapshotJson === undefined) {
+    entry.snapshotJson = JSON.stringify(entry.snapshot);
+  }
+  return entry.snapshotJson;
 }
 
 function engSeqOf(events: readonly Event[], fallback: number): number | undefined {
@@ -99,7 +118,7 @@ export class PendingCheckpointStore {
       org_id: this.orgId,
       run_id: entry.runId,
       session_id: entry.sessionId,
-      snapshot: entry.snapshotJson,
+      snapshot: serializeSnapshot(entry),
       status: entry.status,
       runtime_version: entry.runtimeVersion,
       updated_at: Date.now(),

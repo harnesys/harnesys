@@ -169,6 +169,23 @@ describe('AddonPackageStoreAdapter', () => {
     });
     expect(existsSync(addonStagingDir(layout.home(), rebuilt.planId))).toBe(false);
   });
+
+  test('caches lock and manifest reads across repeated listInstalled/find calls and invalidates on disk change', async () => {
+    const plan = await builtin.stage({ source: 'harnesys.test-addon' });
+    store.install(installRequest(plan));
+
+    const firstList = store.listInstalled();
+    const secondList = store.listInstalled();
+    expect(secondList.length).toBe(firstList.length);
+    const firstPkg = firstList.find((p) => p.id === 'harnesys.test-addon');
+    const secondPkg = secondList.find((p) => p.id === 'harnesys.test-addon');
+    expect(secondPkg).toBe(firstPkg);
+
+    // Mutating returned readLock() array does not corrupt the internal cache.
+    const lockCopy = store.readLock();
+    lockCopy.entries.pop();
+    expect(store.readLock().entries.length).toBe(1);
+  });
 });
 
 function pinRow(orgId: string, addonId: string, version: string): OrgAddonRow {

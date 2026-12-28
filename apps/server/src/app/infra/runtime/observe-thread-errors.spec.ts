@@ -121,4 +121,26 @@ describe('observeThreadErrors', () => {
     const row = await db.selectFrom('threads').selectAll().executeTakeFirstOrThrow();
     expect(row.metadata ?? '').not.toContain('delegated_ask');
   });
+
+  test('executes zero DB queries when batch has no observed event types', async () => {
+    let queryCount = 0;
+    const countingKysely = {
+      selectFrom: () => {
+        queryCount += 1;
+        throw new Error('unexpected DB query');
+      },
+    } as never;
+    const session = { kysely: countingKysely, kyselyReader: countingKysely };
+    const events = [
+      { type: 'user', runId: 'run-1', seq: 1 },
+      { type: 'tool', runId: 'run-1', seq: 2 },
+      { type: 'context', runId: 'run-1', seq: 3 },
+    ] as SessionEvent[];
+
+    const observed = await observeThreadErrors(session, ORG_ID, THREAD_ID, 'run-1', events);
+    expect(observed).toEqual([]);
+    expect(queryCount).toBe(0);
+    expect(await observeThreadErrors(session, ORG_ID, THREAD_ID, 'run-1', [])).toEqual([]);
+    expect(queryCount).toBe(0);
+  });
 });

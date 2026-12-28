@@ -18,6 +18,8 @@ export interface SnapCtx {
   seq: number;
   agentJson: string;
   orderJson: string;
+  definitionHash?: string;
+  planHash?: string;
   input: unknown;
   state: Record<string, unknown>;
   output?: unknown;
@@ -32,12 +34,32 @@ export interface SnapCtx {
   extend?: BudgetExtension;
   deadlineAt?: number;
 }
+
+const HASH_CACHE_MAX = 64;
+const hashCache = new Map<string, string>();
+
+function cachedHashStr(value: string): string {
+  const cached = hashCache.get(value);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const digest = hashStr(value);
+  if (hashCache.size >= HASH_CACHE_MAX) {
+    const oldest = hashCache.keys().next().value;
+    if (oldest !== undefined) {
+      hashCache.delete(oldest);
+    }
+  }
+  hashCache.set(value, digest);
+  return digest;
+}
+
 export function mkSnap(ctx: SnapCtx, status: string): Snapshot {
   return {
     sessionId: ctx.sessionId,
     runId: ctx.runId,
-    definitionHash: hashStr(ctx.agentJson),
-    planHash: hashStr(ctx.orderJson),
+    definitionHash: ctx.definitionHash ?? cachedHashStr(ctx.agentJson),
+    planHash: ctx.planHash ?? cachedHashStr(ctx.orderJson),
     sequence: ctx.seq,
     status,
     runtimeVersion: RUNTIME_VERSION,

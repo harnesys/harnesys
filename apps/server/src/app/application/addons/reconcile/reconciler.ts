@@ -1,4 +1,5 @@
 import { Inject, Injectable, Logger } from '@harnesys/brix';
+import type { InstalledAddonPackage } from '../../../domain/addons/ports/addon-package-catalog.port.ts';
 import { AddonPackageCatalogPort } from '../../../domain/addons/ports/addon-package-catalog.port.ts';
 import { ContributionRegistryPort } from '../../../domain/addons/ports/contribution-registry.port.ts';
 import { InstanceSupervisorPort } from '../../../domain/addons/ports/instance-supervisor.port.ts';
@@ -11,6 +12,7 @@ import { AddonReasonsToLivePort } from './reasons-to-live.port.ts';
 import { compareVersions } from './version-compare.ts';
 
 const FIRE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const FIRE_CLEANUP_INTERVAL_MS = 60 * 60 * 1000;
 const TICK_MS = 30_000;
 
 @Injectable()
@@ -18,6 +20,8 @@ export class AddonReconciler {
   private readonly logger: Logger;
   private readonly notifiedUpdates = new Set<string>();
   private timer: ReturnType<typeof setInterval> | null = null;
+  private reconciling = false;
+  private lastFireCleanupAt: number | null = null;
 
   constructor(
     private readonly orgAddons: OrgAddonRepositoryPort,
@@ -48,18 +52,47 @@ export class AddonReconciler {
       this.timer = null;
     }
     this.notifiedUpdates.clear();
+    this.lastFireCleanupAt = null;
   }
 
   async reconcile(): Promise<void> {
-    await this.triggers.cleanupFires(this.clock.now() - FIRE_TTL_MS);
-    for (const row of await this.orgAddons.listAll()) {
-      await this.reconcileRow(row);
+    if (this.reconciling) {
+      return;
+    }
+    this.reconciling = true;
+    try {
+      await this.maybeCleanupFires();
+      const rows = await this.orgAddons.listAll();
+      if (rows.length === 0) {
+        return;
+      }
+      const installed = this.catalog.listInstalled();
+      for (const row of rows) {
+        await this.reconcileRow(row, installed);
+      }
+    } finally {
+      this.reconciling = false;
     }
   }
 
-  private async reconcileRow(row: OrgAddonRow): Promise<void> {
-    this.publishUpdateAvailable(row);
-    await this.reactivateMissingContributions(row);
+  private async maybeCleanupFires(): Promise<void> {
+    const now = this.clock.now();
+    if (
+      this.lastFireCleanupAt !== null &&
+      now - this.lastFireCleanupAt < FIRE_CLEANUP_INTERVAL_MS
+    ) {
+      return;
+    }
+    await this.triggers.cleanupFires(now - FIRE_TTL_MS);
+    this.lastFireCleanupAt = now;
+  }
+
+  private async reconcileRow(
+    row: OrgAddonRow,
+    installed: readonly InstalledAddonPackage[],
+  ): Promise<void> {
+    this.publishUpdateAvailable(row, installed);
+    await this.reactivateMissingContributions(row, installed);
     const snapshot = this.supervisor.snapshot(row.orgId, row.addonId);
     if (!row.enabled) {
       if (snapshot && (snapshot.state === 'running' || snapshot.state === 'starting')) {
@@ -93,11 +126,16 @@ export class AddonReconciler {
    * restart. The pinned package is required; on registration failure the row
    * keeps its health marker so the card surfaces the error.
    */
-  private async reactivateMissingContributions(row: OrgAddonRow): Promise<void> {
+  private async reactivateMissingContributions(
+    row: OrgAddonRow,
+    installed: readonly InstalledAddonPackage[],
+  ): Promise<void> {
     if (!row.enabled || this.registry.isActive(row)) {
       return;
     }
-    const pkg = this.catalog.find(row.addonId, row.version);
+    const pkg =
+      installed.find((item) => item.id === row.addonId && item.version === row.version) ??
+      this.catalog.find(row.addonId, row.version);
     if (!pkg) {
       this.logger.warn(
         { orgId: row.orgId, addonId: row.addonId, version: row.version },
@@ -126,8 +164,10 @@ export class AddonReconciler {
     }
   }
 
-  private publishUpdateAvailable(row: OrgAddonRow): void {
-    const installed = this.catalog.listInstalled();
+  private publishUpdateAvailable(
+    row: OrgAddonRow,
+    installed: readonly InstalledAddonPackage[],
+  ): void {
     const current = installed.find((pkg) => pkg.id === row.addonId && pkg.version === row.version);
     const available = installed
       .filter((pkg) => pkg.id === row.addonId && compareVersions(pkg.version, row.version) > 0)
