@@ -1,4 +1,4 @@
-import type { WorkflowRun } from '@harnesys/contracts';
+import type { WorkflowRun, WorkflowRunStatus } from '@harnesys/contracts';
 import { ArchiveIcon, ArchiveRestoreIcon, PlayIcon } from 'lucide-react';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { workflowRunLabel, workflowRunOriginLabel } from '@/features/workflows/library';
@@ -9,14 +9,35 @@ import { isWorkflowRunArchived } from '../model/workflows-section-view';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
 
+function runStatusAvatarClass(status: WorkflowRunStatus): string {
+  switch (status) {
+    case 'running':
+      return 'bg-live/15 text-live';
+    case 'waiting':
+    case 'waiting_capacity':
+      return 'bg-status-warn/15 text-status-warn';
+    case 'failed':
+    case 'timeout':
+      return 'bg-destructive/15 text-destructive';
+    case 'paused':
+    case 'queued':
+      return 'bg-muted text-muted-foreground';
+    case 'completed':
+    case 'cancelled':
+      return 'bg-muted/60 text-muted-foreground';
+  }
+}
+
 export function WorkflowSidebarRunRow({
   run,
   testId,
+  selected = false,
   onOpen,
   onToggleArchive,
 }: {
   run: WorkflowRun;
   testId: string;
+  selected?: boolean;
   onOpen: () => void;
   onToggleArchive?: () => void;
 }) {
@@ -28,6 +49,7 @@ export function WorkflowSidebarRunRow({
     <SidebarCardRow
       testId={testId}
       archived={archived}
+      selected={selected}
       actionsCount={1}
       dataAttributes={{
         'data-run-id': run.id,
@@ -35,9 +57,12 @@ export function WorkflowSidebarRunRow({
         'data-archived': archived ? 'true' : 'false',
       }}
       tooltip={`${workflowRunLabel(run)} · ${workflowRunOriginLabel(run.origin)} · ${run.id}`}
+      buttonClassName="gap-x-2 py-1"
       leading={
-        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--sidebar-ring)_16%,transparent)] text-[color:var(--sidebar-ring)]">
-          <PlayIcon className="size-3.5" aria-hidden="true" />
+        <span
+          className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full ${runStatusAvatarClass(run.status)}`}
+        >
+          <PlayIcon className="size-3 fill-current" aria-hidden="true" />
         </span>
       }
       title={workflowRunLabel(run)}

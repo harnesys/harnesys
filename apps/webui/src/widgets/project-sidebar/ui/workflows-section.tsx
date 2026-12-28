@@ -39,10 +39,12 @@ import { WorkflowsTreeList } from './workflows-tree-list';
 
 export function WorkflowsSection({
   activeWorkflowId,
+  activeWorkflowRunId,
   activeThreadId,
   onSelectDone,
 }: {
   activeWorkflowId: string | null;
+  activeWorkflowRunId: string | null;
   activeThreadId: string | null;
   onSelectDone: () => void;
 }) {
@@ -180,6 +182,7 @@ export function WorkflowsSection({
         runs={allRuns}
         query={query}
         activeWorkflowId={activeWorkflowId}
+        activeRunId={activeWorkflowRunId}
         archivedView={archivedView}
         includeArchived={includeArchivedWorkflows}
         onClear={() => setQuery('workflows', '')}

@@ -161,6 +161,7 @@ function makeHarness() {
   ]);
   const eventsByThread = new Map<string, SessionEvent[]>();
   const markers: PendingSessionEvent[] = [];
+  const markerRuns: Array<{ threadId: string; runId: string; event: PendingSessionEvent }> = [];
   const sent: Array<{
     threadId: string;
     agentId: string;
@@ -192,6 +193,15 @@ function makeHarness() {
         const created = toThreadRecord(rec);
         threadsById.set(created.id, created);
         return created;
+      },
+      patch: async (_orgId, id, patch) => {
+        const current = threadsById.get(id);
+        if (current === undefined) {
+          throw new Error(`missing thread ${id}`);
+        }
+        const updated = toThreadRecord({ ...current, ...patch });
+        threadsById.set(id, updated);
+        return updated;
       },
     },
     threadMembers: {
@@ -229,8 +239,9 @@ function makeHarness() {
         }
         return [];
       },
-      appendForThread: async (_threadId, _runId, pending) => {
+      appendForThread: async (threadId, runId, pending) => {
         markers.push(...pending);
+        markerRuns.push(...pending.map((event) => ({ threadId, runId, event })));
         return [];
       },
     },
@@ -281,6 +292,7 @@ function makeHarness() {
     stoppedRuns,
     truncated,
     markers,
+    markerRuns,
     eventsByThread,
     sqlite,
     setActiveChildRun: (runId: string | null) => {
@@ -685,6 +697,40 @@ describe('org delegation control', () => {
     await control.onRunSettled({ ...record, runId: 'child-run-2' });
     expect(h.queryQueue()).toHaveLength(1);
     expect(h.markers).toHaveLength(2);
+  });
+
+  test('completion marker is appended to the run that most recently spawned the child', async () => {
+    const h = makeHarness();
+    const control = createOrgDelegationControl(h.deps);
+    const spawned = await control.spawn({
+      threadId: PARENT_THREAD,
+      runId: 'parent-run-1',
+      agentId: PARENT_AGENT,
+      targetAgentId: CHILD_AGENT,
+      text: 'first brief',
+    });
+    if (!spawned.ok) {
+      throw new Error('spawn failed');
+    }
+    await control.send({
+      threadId: PARENT_THREAD,
+      runId: 'parent-run-2',
+      agentId: PARENT_AGENT,
+      targetThreadId: spawned.threadId,
+      text: 'second brief',
+    });
+    h.deps.events.listByRun = async () => [
+      { type: 'run.completed', text: 'done', runId: 'child-run-2' },
+    ];
+    await control.onRunSettled({
+      ...runRecord(spawned.threadId, 'child-run-2'),
+      status: 'completed',
+    });
+    expect(h.markerRuns.at(-1)).toMatchObject({
+      threadId: PARENT_THREAD,
+      runId: 'parent-run-2',
+      event: { type: 'agent.completed', spawnId: spawned.threadId, delegated: true },
+    });
   });
 
   test('report text carries the child thread id and next actions', () => {

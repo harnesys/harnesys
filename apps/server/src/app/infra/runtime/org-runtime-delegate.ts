@@ -64,7 +64,7 @@ export interface DelegationControl {
 }
 
 export interface DelegationControlDeps extends OrgStoreScope {
-  threads: Pick<ThreadRepositoryPort, 'findById' | 'insert'>;
+  threads: Pick<ThreadRepositoryPort, 'findById' | 'insert' | 'patch'>;
   threadMembers: Pick<ThreadMemberRepositoryPort, 'ensure'>;
   actors: Pick<ActorDirectoryPort, 'findByRef' | 'create'>;
   agents: Pick<AgentRegistryPort, 'findById'>;
@@ -127,6 +127,31 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
       return { error: `thread "${targetThreadId}" is not a child thread of this thread` };
     }
     return { thread, meta };
+  }
+
+  async function rememberSpawnRun(
+    thread: ThreadRecord,
+    parentRunId: string | undefined,
+  ): Promise<ThreadRecord> {
+    if (parentRunId === undefined) {
+      return thread;
+    }
+    const meta = delegationOf(thread);
+    if (meta === null || meta.parentRunId === parentRunId) {
+      return thread;
+    }
+    const metadata = {
+      ...thread.metadata,
+      delegation: { ...meta, parentRunId },
+    };
+    try {
+      return await deps.threads.patch(deps.orgId, thread.id, { metadata });
+    } catch (error) {
+      deps.logger
+        ?.child('delegate')
+        .warn({ error, threadId: thread.id, parentRunId }, 'delegate spawn run update failed');
+      return thread;
+    }
   }
 
   async function queueMessage(threadId: string, agentId: string, text: string): Promise<void> {
@@ -243,6 +268,7 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
           },
           ...(environment === undefined ? {} : { environment }),
         });
+        await rememberSpawnRun(found.thread, input.runId);
         if (input.runId !== undefined) {
           await appendMarker(input.threadId, input.runId, {
             type: 'agent.spawned',
@@ -340,6 +366,7 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
           },
           ...(environment === undefined ? {} : { environment }),
         });
+        await rememberSpawnRun(found.thread, input.runId);
         if (input.runId !== undefined) {
           await appendMarker(input.threadId, input.runId, {
             type: 'agent.spawned',

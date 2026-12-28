@@ -101,6 +101,9 @@ export async function resyncThreadEvents(orgId: string): Promise<void> {
   const openIds = new Set([
     ...session.mountedThreads,
     ...(session.focusedThreadId === null ? [] : [session.focusedThreadId]),
+    // A run that survived an SSE gap keeps its optimistic active state until
+    // the stream resyncs; reconcile it even when the thread is backgrounded.
+    ...Object.keys(session.activeRuns),
   ]);
   const threadIds = useThreadStore
     .getState()

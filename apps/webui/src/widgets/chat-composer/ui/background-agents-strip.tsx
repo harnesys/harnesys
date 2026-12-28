@@ -90,6 +90,7 @@ export function BackgroundAgentsStrip({
   parentAgentId: string;
 }) {
   const [stoppedIds, setStoppedIds] = useState<string[]>([]);
+  const [open, setOpen] = useState(false);
   const running = useFeedSpawns(threadId).filter(
     (spawn) => spawn.status === 'running' && !stoppedIds.includes(spawn.spawnId),
   );
@@ -100,6 +101,7 @@ export function BackgroundAgentsStrip({
   const [stoppingId, setStoppingId] = useState<string | null>(null);
   useEffect(() => {
     if (running.length === 0) {
+      setOpen(false);
       return;
     }
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -131,7 +133,8 @@ export function BackgroundAgentsStrip({
       })
       .finally(() => setStoppingId(null));
   };
-  const open = (spawn: SpawnInfo): void => {
+  const openAgent = (spawn: SpawnInfo): void => {
+    setOpen(false);
     if (spawn.delegated === true) {
       openThreadTab(projectId, spawn.agentId, spawn.spawnId);
       return;
@@ -144,7 +147,7 @@ export function BackgroundAgentsStrip({
       className="w-full border-border/50 border-b px-1.5 pt-1.5 pb-1 text-xs"
       data-testid="background-agents-strip"
     >
-      <Popover>
+      <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
             <button
@@ -182,7 +185,7 @@ export function BackgroundAgentsStrip({
                 now={now}
                 stopping={stoppingId === spawn.spawnId}
                 onStop={stop}
-                onOpen={open}
+                onOpen={openAgent}
               />
             ))}
           </div>

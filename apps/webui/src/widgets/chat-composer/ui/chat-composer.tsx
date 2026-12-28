@@ -230,6 +230,7 @@ function ChatComposerInner({
         >
           {agent ? (
             <BackgroundAgentsStrip
+              key={thread.id}
               threadId={thread.id}
               projectId={agent.orgId}
               parentAgentId={agent.id}

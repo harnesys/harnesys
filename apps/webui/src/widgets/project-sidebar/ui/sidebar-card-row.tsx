@@ -23,6 +23,7 @@ export interface SidebarCardRowProps {
   meta: ReactNode;
   metaRight?: ReactNode;
   unread?: boolean;
+  emphasized?: boolean;
   pinned?: boolean;
   branched?: boolean;
   tags?: ReactNode;
@@ -49,6 +50,7 @@ export function SidebarCardRow({
   meta,
   metaRight = null,
   unread = false,
+  emphasized = false,
   pinned = false,
   branched = false,
   tags = null,
@@ -91,7 +93,9 @@ export function SidebarCardRow({
         <span
           className={cn(
             'min-w-0 truncate text-sm leading-4',
-            unread ? 'font-medium text-sidebar-foreground' : 'text-sidebar-foreground/80',
+            unread || emphasized
+              ? 'font-medium text-sidebar-foreground'
+              : 'text-sidebar-foreground/80',
           )}
         >
           {title}

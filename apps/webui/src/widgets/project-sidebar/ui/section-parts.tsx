@@ -39,6 +39,7 @@ export interface SectionPartsContext {
   activeFeedId: string | null;
   activeTerminalSessionId: string | null;
   activeWorkflowId?: string | null;
+  activeWorkflowRunId?: string | null;
   deskPending: boolean;
   onSelectDone: () => void;
 }
@@ -131,6 +132,7 @@ export function sectionParts(id: SidebarSectionId, ctx: SectionPartsContext): Se
         content: (
           <WorkflowsSection
             activeWorkflowId={ctx.activeWorkflowId ?? null}
+            activeWorkflowRunId={ctx.activeWorkflowRunId ?? null}
             activeThreadId={ctx.activeThreadId}
             onSelectDone={onSelectDone}
           />

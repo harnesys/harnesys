@@ -59,6 +59,7 @@ export function useRailParts(
     activeTerminalSessionId: focus.kind === 'terminal' ? focus.sessionId : null,
     activeWorkflowId:
       focus.kind === 'workflow' || focus.kind === 'workflow-run' ? focus.workflowId : null,
+    activeWorkflowRunId: focus.kind === 'workflow-run' ? focus.runId : null,
     deskPending,
     onSelectDone,
   };
