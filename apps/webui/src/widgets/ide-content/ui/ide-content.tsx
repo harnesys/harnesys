@@ -6,7 +6,11 @@ import { type IdeTab, useIdeStore } from '@/features/ide';
 import { BoardSurface } from '@/features/manage-issues';
 import { type FileRef, fileRefKey, fileRefKind, isTextFileRef } from '@/features/open-file';
 import { HitlPrompt } from '@/features/send-message';
-import { SourceControlDiffPage, SourceControlHistoryPage } from '@/features/source-control';
+import {
+  gitHistoryCheckout,
+  SourceControlDiffPage,
+  SourceControlHistoryPage,
+} from '@/features/source-control';
 import { ApiError, getOrgAgent, getThreadSummary } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
@@ -408,7 +412,7 @@ export function IdeTabContent({
     return (
       <div className="flex min-h-0 flex-1 flex-col" data-testid="ide-git-history">
         <MobileTabPageHeader tab={tab} />
-        <SourceControlHistoryPage projectId={projectId} />
+        <SourceControlHistoryPage projectId={projectId} checkout={gitHistoryCheckout(tab)} />
       </div>
     );
   }

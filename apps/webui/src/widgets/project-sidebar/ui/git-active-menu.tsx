@@ -19,6 +19,7 @@ import {
   useGitFileChanges,
   useOpenGitHistory,
 } from '@/features/source-control';
+import type { GitCheckoutScope } from '@/shared/api/git';
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -131,6 +132,8 @@ export function GitActiveRepoMenuItems({
   includeRemoteRefresh,
   onRemoteRefresh,
   remoteRefreshPending,
+  scope,
+  onCommit,
 }: {
   projectId: string;
   status: GitStatus;
@@ -138,14 +141,21 @@ export function GitActiveRepoMenuItems({
   includeRemoteRefresh?: boolean;
   onRemoteRefresh?: () => void;
   remoteRefreshPending?: boolean;
+  scope?: GitCheckoutScope;
+  onCommit?: () => void;
 }) {
   const [filter, setFilter] = useState('');
-  const selectedPaths = useFileSelectionStore((s) => s.selectedPaths);
-  const { files: changedFiles, counts: changeCounts } = useGitFileChanges(projectId);
+  const selectionProjectId = useFileSelectionStore((s) => s.projectId);
+  const selectionScope = useFileSelectionStore((s) => s.scopeWorktreeId);
+  const rawSelectedPaths = useFileSelectionStore((s) => s.selectedPaths);
+  const selectionMatches =
+    selectionProjectId === projectId && (selectionScope ?? null) === (scope?.worktreeId ?? null);
+  const selectedPaths = selectionMatches ? rawSelectedPaths : [];
+  const { files: changedFiles, counts: changeCounts } = useGitFileChanges(projectId, scope);
   const selectedEntries = changedFiles.filter((file) => selectedPaths.includes(file.path));
   const dirty = changedFiles.length > 0;
   const openHistory = useOpenGitHistory();
-  const { discard, isPending: discardPending } = useGitDiscard();
+  const { discard, isPending: discardPending } = useGitDiscard(scope);
   const {
     mergeMutation,
     pushMutation,
@@ -160,7 +170,7 @@ export function GitActiveRepoMenuItems({
     handleAddAll,
     handleAddSelected,
     handleNewBranch,
-  } = useGitActions(projectId);
+  } = useGitActions(projectId, scope);
   const currentBranch = status.branch ?? null;
   const localBranches = (status.branches?.local ?? []).map((b) => ({
     ...b,
@@ -185,7 +195,10 @@ export function GitActiveRepoMenuItems({
   return (
     <>
       <DropdownMenuGroup>
-        <DropdownMenuItem onClick={() => focusGitComposer(projectId)} disabled={!dirty}>
+        <DropdownMenuItem
+          onClick={() => (onCommit ? onCommit() : focusGitComposer(projectId))}
+          disabled={!dirty}
+        >
           <GitCommitVerticalIcon className="size-3" />
           Commit{commitSuffix}
         </DropdownMenuItem>
@@ -201,7 +214,7 @@ export function GitActiveRepoMenuItems({
           <RefreshCwIcon className="size-3" />
           Fetch
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => openHistory(projectId)}>
+        <DropdownMenuItem onClick={() => openHistory(projectId, scope)}>
           <HistoryIcon className="size-3" />
           Show History
         </DropdownMenuItem>
@@ -284,6 +297,7 @@ export function GitActiveRepoMenuItems({
         onCheckout={(name) =>
           void openBranchSwitcherDialog({
             sourceId: projectId,
+            ...(scope ? { worktreeId: scope.worktreeId } : {}),
             currentBranch: status.branch,
             initialBranch: name,
           })

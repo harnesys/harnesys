@@ -10,6 +10,11 @@ import { useActiveOrgStore } from '@/entities/org-machine';
 import { type Project, useProjects } from '@/entities/project';
 import { deskGitSummaryQuery } from '@/features/desk';
 import {
+  checkoutGitFileStatusQueryKey,
+  checkoutGitStatusQueryKey,
+  type GitCheckoutScope,
+  getCheckoutGitFileStatus,
+  getCheckoutGitStatus,
   getGitFileStatus,
   getGitStatus,
   gitFileStatusQueryKey,
@@ -60,25 +65,30 @@ export function useOrgGitSummaries(): GitSourceSummary[] | null {
   return orgId ? (summaryQuery.data ?? null) : null;
 }
 
-export function useGitStatus(projectId: string): GitStatus | null {
+export function useGitStatus(projectId: string, scope?: GitCheckoutScope): GitStatus | null {
   const projectQuery = useProjects();
   const project = projectQuery.data?.find((row) => row.id === projectId);
   const query = useQuery({
-    queryKey: gitStatusQueryKey(projectId),
-    queryFn: () => getGitStatus(projectId),
+    queryKey: scope
+      ? checkoutGitStatusQueryKey(projectId, scope.worktreeId)
+      : gitStatusQueryKey(projectId),
+    queryFn: () => (scope ? getCheckoutGitStatus(projectId, scope) : getGitStatus(projectId)),
     enabled: Boolean(projectId) && Boolean(project?.hasGit),
-    staleTime: Infinity,
+    staleTime: scope ? 0 : Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
   return query.data?.isGit ? query.data : null;
 }
 
-export function useGitFileChanges(projectId: string): GitFileChanges {
+export function useGitFileChanges(projectId: string, scope?: GitCheckoutScope): GitFileChanges {
   const query = useQuery({
-    queryKey: gitFileStatusQueryKey(projectId),
-    queryFn: () => getGitFileStatus(projectId),
-    enabled: false,
+    queryKey: scope
+      ? checkoutGitFileStatusQueryKey(projectId, scope.worktreeId)
+      : gitFileStatusQueryKey(projectId),
+    queryFn: () =>
+      scope ? getCheckoutGitFileStatus(projectId, scope) : getGitFileStatus(projectId),
+    enabled: Boolean(scope),
   });
   const response = query.data;
   const map = response?.map ?? {};

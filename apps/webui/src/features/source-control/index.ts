@@ -23,7 +23,8 @@ export {
 } from './model/use-git-changes';
 export { type GitDiscardTarget, useGitDiscard } from './model/use-git-discard';
 export { useOpenGitDiff } from './model/use-open-git-diff';
-export { useOpenGitHistory } from './model/use-open-git-history';
+export { gitHistoryCheckout, useOpenGitHistory } from './model/use-open-git-history';
+export { openWorktreeCommitDialog } from './model/worktree-commit-dialog';
 export { SourceControlChangeList } from './ui/source-control-change-list';
 export { SourceControlComposer } from './ui/source-control-composer';
 export { SourceControlDiffPage } from './ui/source-control-diff-page';

@@ -26,16 +26,24 @@ export function orgSourceGitPath(sourceId: string, suffix: string): string {
   return `/api/orgs/${encodeURIComponent(orgId)}/sources/${encodeURIComponent(sourceId)}/git/${suffix}`;
 }
 
+export interface GitCheckoutScope {
+  hostId: string;
+  worktreeId: string;
+}
 export async function resolveGitLocation(
   sourceId: string,
-): Promise<{ hostId: string; worktreeId: string }> {
-  const hostId = selfNodeCached();
-  if (!hostId) {
-    throw new ApiError(400, 'Host id is required');
-  }
+  scope?: GitCheckoutScope,
+): Promise<GitCheckoutScope> {
   const orgId = getActiveOrgId();
   if (!orgId) {
     throw new ApiError(400, 'No active org');
+  }
+  if (scope) {
+    return scope;
+  }
+  const hostId = selfNodeCached();
+  if (!hostId) {
+    throw new ApiError(400, 'Host id is required');
   }
   const status = await getSourceHostStatus(orgId, sourceId);
   const row = status.statuses.find((item) => item.hostId === hostId);
@@ -45,9 +53,12 @@ export async function resolveGitLocation(
   return { hostId, worktreeId: row.defaultWorktreeId };
 }
 
-export async function getGitStatus(projectId: string): Promise<GitStatusResponse> {
-  const location = await resolveGitLocation(projectId);
-  const q = new URLSearchParams(location);
+export async function getGitStatus(
+  projectId: string,
+  scope?: GitCheckoutScope,
+): Promise<GitStatusResponse> {
+  const location = await resolveGitLocation(projectId, scope);
+  const q = new URLSearchParams({ hostId: location.hostId, worktreeId: location.worktreeId });
   return apiJson(orgSourceGitPath(projectId, `status?${q.toString()}`));
 }
 
@@ -63,9 +74,12 @@ export function initGit(projectId: string): Promise<{ ok: true }> {
   );
 }
 
-export async function getGitFileStatus(projectId: string): Promise<GitFileStatusResponse> {
-  const location = await resolveGitLocation(projectId);
-  const q = new URLSearchParams(location);
+export async function getGitFileStatus(
+  projectId: string,
+  scope?: GitCheckoutScope,
+): Promise<GitFileStatusResponse> {
+  const location = await resolveGitLocation(projectId, scope);
+  const q = new URLSearchParams({ hostId: location.hostId, worktreeId: location.worktreeId });
   return apiJson(orgSourceGitPath(projectId, `file-status?${q.toString()}`));
 }
 
@@ -89,7 +103,6 @@ export const checkoutGitStatusQueryKey = (sourceId: string, worktreeId: string) 
   ['sources', sourceId, 'git', 'status', worktreeId] as const;
 export const checkoutGitFileStatusQueryKey = (sourceId: string, worktreeId: string) =>
   ['sources', sourceId, 'git', 'file-status', worktreeId] as const;
-
 export function invalidateGitQueries(
   qc: QueryClient,
   sourceId: string,
@@ -111,12 +124,12 @@ export function invalidateGitQueries(
   }
 }
 
-export async function mergeGitBranch(projectId: string, branch: string): Promise<{ ok: true }> {
-  const orgId = getActiveOrgId();
-  if (!orgId) {
-    throw new ApiError(400, 'No active org');
-  }
-  const location = await resolveGitLocation(projectId);
+export async function mergeGitBranch(
+  projectId: string,
+  branch: string,
+  scope?: GitCheckoutScope,
+): Promise<{ ok: true }> {
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'merge'), {
     method: 'POST',
     body: JSON.stringify({ branch, ...location }),
@@ -129,8 +142,9 @@ export async function createGitBranch(
     name: string;
     from?: string;
   },
+  scope?: GitCheckoutScope,
 ): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'branches'), {
     method: 'POST',
     body: JSON.stringify({ ...input, ...location }),
@@ -142,8 +156,9 @@ export async function commitGit(
   message: string,
   paths: string[] = [],
   amend = false,
+  scope?: GitCheckoutScope,
 ): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'commit'), {
     method: 'POST',
     body: JSON.stringify({ message, paths, ...location, ...(amend ? { amend: true } : {}) }),
@@ -164,34 +179,42 @@ export function putGitMachineIdentity(
   });
 }
 
-export async function pushGit(projectId: string): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+export async function pushGit(projectId: string, scope?: GitCheckoutScope): Promise<{ ok: true }> {
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'push'), {
     method: 'POST',
     body: JSON.stringify(location),
   });
 }
 
-export async function pullGit(projectId: string): Promise<{ ok: true }> {
+export async function pullGit(projectId: string, scope?: GitCheckoutScope): Promise<{ ok: true }> {
   const orgId = getActiveOrgId();
   if (!orgId) {
     throw new ApiError(400, 'No active org');
   }
-  const location = await resolveGitLocation(projectId);
+  const location = await resolveGitLocation(projectId, scope);
   await refreshGitSource(orgId, projectId, location.hostId, location.worktreeId);
   return { ok: true };
 }
 
-export async function stageGit(projectId: string, paths: string[] = []): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+export async function stageGit(
+  projectId: string,
+  paths: string[] = [],
+  scope?: GitCheckoutScope,
+): Promise<{ ok: true }> {
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'add'), {
     method: 'POST',
     body: JSON.stringify({ paths, ...location }),
   });
 }
 
-export async function unstageGit(projectId: string, paths: string[] = []): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+export async function unstageGit(
+  projectId: string,
+  paths: string[] = [],
+  scope?: GitCheckoutScope,
+): Promise<{ ok: true }> {
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'unstage'), {
     method: 'POST',
     body: JSON.stringify({ paths, ...location }),
@@ -202,24 +225,29 @@ export async function discardGit(
   projectId: string,
   paths: string[] = [],
   untrackedPaths: string[] = [],
+  scope?: GitCheckoutScope,
 ): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'discard'), {
     method: 'POST',
     body: JSON.stringify({ paths, untrackedPaths, ...location }),
   });
 }
 
-export async function fetchGit(projectId: string): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+export async function fetchGit(projectId: string, scope?: GitCheckoutScope): Promise<{ ok: true }> {
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'fetch'), {
     method: 'POST',
     body: JSON.stringify(location),
   });
 }
 
-export async function revertGit(projectId: string, sha: string): Promise<{ ok: true }> {
-  const location = await resolveGitLocation(projectId);
+export async function revertGit(
+  projectId: string,
+  sha: string,
+  scope?: GitCheckoutScope,
+): Promise<{ ok: true }> {
+  const location = await resolveGitLocation(projectId, scope);
   return apiJson(orgSourceGitPath(projectId, 'revert'), {
     method: 'POST',
     body: JSON.stringify({ sha, ...location }),
@@ -229,26 +257,38 @@ export async function revertGit(projectId: string, sha: string): Promise<{ ok: t
 export async function getGitLog(
   projectId: string,
   limit = 50,
+  scope?: GitCheckoutScope,
 ): Promise<{ commits: GitCommitSummary[] }> {
-  const location = await resolveGitLocation(projectId);
+  const location = await resolveGitLocation(projectId, scope);
   const q = new URLSearchParams({ ...location, limit: String(limit) });
   return apiJson(orgSourceGitPath(projectId, `log?${q.toString()}`));
 }
 
-export async function getGitShow(projectId: string, sha: string): Promise<GitCommitDetail> {
-  const location = await resolveGitLocation(projectId);
+export async function getGitShow(
+  projectId: string,
+  sha: string,
+  scope?: GitCheckoutScope,
+): Promise<GitCommitDetail> {
+  const location = await resolveGitLocation(projectId, scope);
   const q = new URLSearchParams({ ...location, sha });
   return apiJson(orgSourceGitPath(projectId, `show?${q.toString()}`));
 }
 
-export async function getGitHeadMessage(projectId: string): Promise<GitHeadCommit | null> {
-  const location = await resolveGitLocation(projectId);
-  const q = new URLSearchParams(location);
+export async function getGitHeadMessage(
+  projectId: string,
+  scope?: GitCheckoutScope,
+): Promise<GitHeadCommit | null> {
+  const location = await resolveGitLocation(projectId, scope);
+  const q = new URLSearchParams({ hostId: location.hostId, worktreeId: location.worktreeId });
   return apiJson(orgSourceGitPath(projectId, `head-message?${q.toString()}`));
 }
 
-export async function getGitDiff(projectId: string, filePath: string): Promise<GitDiffResponse> {
-  const location = await resolveGitLocation(projectId);
+export async function getGitDiff(
+  projectId: string,
+  filePath: string,
+  scope?: GitCheckoutScope,
+): Promise<GitDiffResponse> {
+  const location = await resolveGitLocation(projectId, scope);
   const q = new URLSearchParams({ ...location, path: filePath });
   return apiJson(orgSourceGitPath(projectId, `diff?${q.toString()}`));
 }
@@ -271,12 +311,12 @@ export const gitOrgFileStatusQueryKey = (orgId: string) =>
 export const gitMachineInfoQueryKey = (orgId: string) => ['orgs', orgId, 'git', 'machine'] as const;
 export const gitFileStatusQueryKey = (projectId: string) =>
   ['sources', projectId, 'git', 'file-status'] as const;
-export const gitDiffQueryKey = (projectId: string, filePath: string) =>
-  ['sources', projectId, 'git', 'diff', filePath] as const;
-export const gitLogQueryKey = (projectId: string, limit = 50) =>
-  ['sources', projectId, 'git', 'log', limit] as const;
-export const gitShowQueryKey = (projectId: string, sha: string) =>
-  ['sources', projectId, 'git', 'show', sha] as const;
+export const gitDiffQueryKey = (projectId: string, filePath: string, worktreeId?: string) =>
+  ['sources', projectId, 'git', 'diff', ...(worktreeId ? [worktreeId] : []), filePath] as const;
+export const gitLogQueryKey = (projectId: string, limit = 50, worktreeId?: string) =>
+  ['sources', projectId, 'git', 'log', ...(worktreeId ? [worktreeId] : []), limit] as const;
+export const gitShowQueryKey = (projectId: string, sha: string, worktreeId?: string) =>
+  ['sources', projectId, 'git', 'show', ...(worktreeId ? [worktreeId] : []), sha] as const;
 
 export function setGitRemote(
   sourceId: string,

@@ -4,7 +4,7 @@ import {
   type CommitMessageDelta,
 } from '@harnesys/studio-shared';
 import { ApiError, apiUrl } from './client';
-import { orgSourceGitPath, resolveGitLocation } from './git';
+import { type GitCheckoutScope, orgSourceGitPath, resolveGitLocation } from './git';
 import { authenticatedFetch } from './session';
 import { readSse } from './sse-read';
 
@@ -13,8 +13,9 @@ export async function generateCommitMessage(
   paths: string[],
   onDelta: (text: string) => void,
   signal?: AbortSignal,
+  scope?: GitCheckoutScope,
 ): Promise<{ message: string }> {
-  const location = await resolveGitLocation(projectId);
+  const location = await resolveGitLocation(projectId, scope);
   const response = await authenticatedFetch(
     apiUrl(orgSourceGitPath(projectId, 'generate-message')),
     {

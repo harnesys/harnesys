@@ -69,6 +69,7 @@ export interface IdeTab {
   target?: FileRef;
   path?: string;
   worktreeId?: string;
+  worktreeHostId?: string;
   worktreeBranch?: string;
   dirty?: boolean;
   previewPort?: number;
@@ -114,7 +115,7 @@ type IdeStore = IdeState & {
   openWorkflow: (projectId: string, workflowId: string, options?: { runId?: string }) => void;
   openTerminal: (projectId: string, sessionId: string) => void;
   openPreview: (projectId: string, options?: PreviewTabOptions, replaceTabId?: string) => void;
-  openGitHistory: (projectId: string) => void;
+  openGitHistory: (projectId: string, checkout?: { worktreeId: string; hostId: string }) => void;
   setPreviewPort: (tabId: string, port: number | null) => void;
   setPreviewUrl: (tabId: string, url: string | null) => void;
   setPreviewLocation: (tabId: string, path: string, title?: string) => void;
@@ -285,10 +286,16 @@ export const useIdeStore = create<IdeStore>((set) => ({
       );
       return withWs(state, upsertTabState(state.workspace, tab, replaceTabId));
     }),
-  openGitHistory: (projectId) =>
+  openGitHistory: (projectId, checkout) =>
     set((state) => {
-      const id = tabIdFor('git-history', projectId, 'log');
-      const tab: IdeTab = { id, kind: 'git-history', projectId };
+      const key = checkout ? `wt:${checkout.worktreeId}` : 'log';
+      const id = tabIdFor('git-history', projectId, key);
+      const tab: IdeTab = {
+        id,
+        kind: 'git-history',
+        projectId,
+        ...(checkout ? { worktreeId: checkout.worktreeId, worktreeHostId: checkout.hostId } : {}),
+      };
       return withWs(state, upsertTabState(state.workspace, tab));
     }),
   setPreviewPort: (tabId, port) =>

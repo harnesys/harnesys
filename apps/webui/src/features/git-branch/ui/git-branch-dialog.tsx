@@ -64,10 +64,16 @@ export function NewBranchDialog({
   const mutation = useMutation({
     mutationFn: async (values: CreateBranchOutput) => {
       if (!values.checkout) {
-        await createGitBranch(sourceId, {
-          name: values.name,
-          ...(data?.from ? { from: data.from } : {}),
-        });
+        await createGitBranch(
+          sourceId,
+          {
+            name: values.name,
+            ...(data?.from ? { from: data.from } : {}),
+          },
+          checkout.target
+            ? { hostId: checkout.target.hostId, worktreeId: checkout.target.id }
+            : undefined,
+        );
         return;
       }
       if (!checkout.target) {

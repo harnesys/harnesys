@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { discardGit, invalidateGitQueries } from '@/shared/api/git';
+import { discardGit, type GitCheckoutScope, invalidateGitQueries } from '@/shared/api/git';
 import { alert } from '@/shared/services/overlay';
 import { toast } from '@/shared/ui/toast';
 import { buildDiscardRequest, type FileEntry, isDeletableStatus } from './source-control';
@@ -9,14 +9,14 @@ export interface GitDiscardTarget {
   files: FileEntry[];
 }
 
-export function useGitDiscard() {
+export function useGitDiscard(scope?: GitCheckoutScope) {
   const qc = useQueryClient();
   const mutation = useMutation({
     mutationFn: async (targets: GitDiscardTarget[]) => {
       let count = 0;
       for (const target of targets) {
         const request = buildDiscardRequest(target.files);
-        await discardGit(target.projectId, request.paths, request.untrackedPaths);
+        await discardGit(target.projectId, request.paths, request.untrackedPaths, scope);
         invalidateGitQueries(qc, target.projectId);
         count += target.files.length;
       }

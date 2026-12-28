@@ -2,7 +2,13 @@ import type { GitCommitDetail, GitCommitSummary } from '@harnesys/studio-shared'
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { getGitLog, getGitShow, gitLogQueryKey, gitShowQueryKey } from '@/shared/api/git';
+import {
+  type GitCheckoutScope,
+  getGitLog,
+  getGitShow,
+  gitLogQueryKey,
+  gitShowQueryKey,
+} from '@/shared/api/git';
 import { alert } from '@/shared/services/overlay';
 import { Input } from '@/shared/ui/input';
 import { ScrollArea } from '@/shared/ui/scroll-area';
@@ -13,23 +19,31 @@ import { useGitStatus } from '../model/use-git-changes';
 import { CommitRow } from './source-control-commit-row';
 import { SourceControlHistoryDetail } from './source-control-history-detail';
 
-export function SourceControlHistoryPage({ projectId }: { projectId: string }) {
+export function SourceControlHistoryPage({
+  projectId,
+  checkout,
+}: {
+  projectId: string;
+  checkout?: GitCheckoutScope;
+}) {
   const [filter, setFilter] = useState('');
   const [selectedSha, setSelectedSha] = useState<string | null>(null);
   const [selectedFile, setSelectedFile] = useState<string | null>(null);
-  const status = useGitStatus(projectId);
-  const { revertMutation, handleBranchFrom } = useGitActions(projectId);
+  const status = useGitStatus(projectId, checkout);
+  const { revertMutation, handleBranchFrom } = useGitActions(projectId, checkout);
   const logQuery = useQuery({
-    queryKey: gitLogQueryKey(projectId),
-    queryFn: () => getGitLog(projectId),
+    queryKey: gitLogQueryKey(projectId, 50, checkout?.worktreeId),
+    queryFn: () => getGitLog(projectId, 50, checkout),
     enabled: Boolean(projectId),
     staleTime: 20000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
   const showQuery = useQuery({
-    queryKey: selectedSha ? gitShowQueryKey(projectId, selectedSha) : ['git-show-none'],
-    queryFn: () => getGitShow(projectId, selectedSha as string),
+    queryKey: selectedSha
+      ? gitShowQueryKey(projectId, selectedSha, checkout?.worktreeId)
+      : ['git-show-none'],
+    queryFn: () => getGitShow(projectId, selectedSha as string, checkout),
     enabled: Boolean(projectId && selectedSha),
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

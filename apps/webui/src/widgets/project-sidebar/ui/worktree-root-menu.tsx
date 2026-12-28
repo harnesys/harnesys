@@ -1,16 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  ClipboardIcon,
-  GitBranchIcon,
-  MoreHorizontalIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  ScanSearchIcon,
-  Trash2Icon,
-} from 'lucide-react';
-import { useState } from 'react';
-import { openBranchSwitcherDialog, openNewBranchDialog } from '@/features/git-branch';
+import { ClipboardIcon, MoreHorizontalIcon, ScanSearchIcon, Trash2Icon } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { useIdeStore } from '@/features/ide';
+import { openWorktreeCommitDialog, useGitStatus } from '@/features/source-control';
 import { revealProjectEntry } from '@/shared/api/files';
 import { invalidateGitQueries } from '@/shared/api/git';
 import {
@@ -28,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/shared/ui/dropdown-menu';
 import { toast } from '@/shared/ui/toast';
+import { GitActiveRepoMenuItems } from './git-active-menu';
 import { SidebarCardAction } from './sidebar-card-action';
 import { worktreeFilesTreeQueryKey } from './worktree-tree-key';
 
@@ -77,6 +70,11 @@ export function WorktreeRootMenuItems({
   onDone,
 }: WorktreeRootMenuItemsProps) {
   const qc = useQueryClient();
+  const scope = useMemo(
+    () => ({ hostId: worktree.hostId, worktreeId: worktree.id }),
+    [worktree.hostId, worktree.id],
+  );
+  const status = useGitStatus(projectId, scope);
   const [confirming, setConfirming] = useState(false);
   const deleteMutation = useMutation({
     mutationFn: async () => {
@@ -108,6 +106,10 @@ export function WorktreeRootMenuItems({
       });
     },
   });
+  const refresh = () => {
+    invalidateGitQueries(qc, projectId);
+    onRefresh();
+  };
   const copyText = async (text: string, okTitle: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -138,11 +140,29 @@ export function WorktreeRootMenuItems({
   }
   return (
     <>
+      {status ? (
+        <GitActiveRepoMenuItems
+          projectId={projectId}
+          status={status}
+          refresh={refresh}
+          scope={scope}
+          onCommit={() =>
+            void openWorktreeCommitDialog({
+              sourceId: projectId,
+              scope,
+              canPush: Boolean(status.remote),
+            }).then((committed) => {
+              if (committed) {
+                onDone?.();
+              }
+            })
+          }
+        />
+      ) : (
+        <DropdownMenuItem disabled>Loading git status...</DropdownMenuItem>
+      )}
+      <DropdownMenuSeparator />
       <DropdownMenuGroup>
-        <DropdownMenuItem data-testid={`worktree-refresh-${worktree.id}`} onClick={onRefresh}>
-          <RefreshCwIcon className="size-3.5" />
-          Refresh
-        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => void revealProjectEntry(projectId, '', worktree.id)}>
           <ScanSearchIcon className="size-3.5" />
           Reveal in Finder
@@ -150,32 +170,6 @@ export function WorktreeRootMenuItems({
         <DropdownMenuItem onClick={() => void copyText(worktree.branch, 'Branch copied')}>
           <ClipboardIcon className="size-3.5" />
           Copy branch
-        </DropdownMenuItem>
-      </DropdownMenuGroup>
-      <DropdownMenuSeparator />
-      <DropdownMenuGroup>
-        <DropdownMenuItem
-          onClick={() =>
-            void openBranchSwitcherDialog({
-              sourceId: projectId,
-              worktreeId: worktree.id,
-              currentBranch: worktree.branch,
-            })
-          }
-        >
-          <GitBranchIcon className="size-3.5" />
-          Switch branch...
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() =>
-            void openNewBranchDialog({
-              sourceId: projectId,
-              worktreeId: worktree.id,
-            })
-          }
-        >
-          <PlusIcon className="size-3.5" />
-          New branch...
         </DropdownMenuItem>
       </DropdownMenuGroup>
       {worktree.isPrimary ? null : (

@@ -5,6 +5,7 @@ import { selfNodeCached } from '@/shared/api/fleet';
 import {
   commitGit,
   fetchGit,
+  type GitCheckoutScope,
   initGit,
   invalidateGitQueries,
   mergeGitBranch,
@@ -18,11 +19,11 @@ import { generateCommitMessage } from '@/shared/api/git-commit-message';
 import { deleteGitBranch } from '@/shared/api/sources';
 import { toast } from '@/shared/ui/toast';
 
-export function useGitActions(projectId: string) {
+export function useGitActions(projectId: string, scope?: GitCheckoutScope) {
   const qc = useQueryClient();
   const invalidate = () => invalidateGitQueries(qc, projectId);
   const stageMutation = useMutation({
-    mutationFn: (paths: string[]) => stageGit(projectId, paths),
+    mutationFn: (paths: string[]) => stageGit(projectId, paths, scope),
     onSuccess: (_result, paths) => {
       invalidate();
       toast.add({ title: paths.length === 0 ? 'Staged all' : `Staged ${paths.length}` });
@@ -32,7 +33,7 @@ export function useGitActions(projectId: string) {
     },
   });
   const unstageMutation = useMutation({
-    mutationFn: (paths: string[]) => unstageGit(projectId, paths),
+    mutationFn: (paths: string[]) => unstageGit(projectId, paths, scope),
     onSuccess: (_result, paths) => {
       invalidate();
       toast.add({ title: paths.length === 0 ? 'Unstaged all' : `Unstaged ${paths.length}` });
@@ -43,7 +44,7 @@ export function useGitActions(projectId: string) {
   });
   const commitMutation = useMutation({
     mutationFn: async (input: { message: string; paths: string[]; amend: boolean }) => {
-      await commitGit(projectId, input.message, input.paths, input.amend);
+      await commitGit(projectId, input.message, input.paths, input.amend, scope);
       return input;
     },
     onSuccess: () => {
@@ -56,13 +57,13 @@ export function useGitActions(projectId: string) {
   });
   const generateMutation = useMutation({
     mutationFn: (input: { paths: string[]; onDelta: (text: string) => void }) =>
-      generateCommitMessage(projectId, input.paths, input.onDelta),
+      generateCommitMessage(projectId, input.paths, input.onDelta, undefined, scope),
     onError: (err: unknown) => {
       toast.add({ title: 'Commit message failed', description: errorMessage(err) });
     },
   });
   const fetchMutation = useMutation({
-    mutationFn: () => fetchGit(projectId),
+    mutationFn: () => fetchGit(projectId, scope),
     onSuccess: () => {
       invalidate();
       toast.add({ title: 'Fetched from remote' });
@@ -72,7 +73,7 @@ export function useGitActions(projectId: string) {
     },
   });
   const pullMutation = useMutation({
-    mutationFn: () => pullGit(projectId),
+    mutationFn: () => pullGit(projectId, scope),
     onSuccess: () => {
       invalidate();
       toast.add({ title: 'Pulled' });
@@ -82,7 +83,7 @@ export function useGitActions(projectId: string) {
     },
   });
   const pushMutation = useMutation({
-    mutationFn: () => pushGit(projectId),
+    mutationFn: () => pushGit(projectId, scope),
     onSuccess: () => {
       invalidate();
       toast.add({ title: 'Pushed' });
@@ -92,7 +93,7 @@ export function useGitActions(projectId: string) {
     },
   });
   const revertMutation = useMutation({
-    mutationFn: (sha: string) => revertGit(projectId, sha),
+    mutationFn: (sha: string) => revertGit(projectId, sha, scope),
     onSuccess: (_result, sha) => {
       invalidate();
       toast.add({ title: `Reverted ${sha.slice(0, 7)}` });
@@ -102,7 +103,7 @@ export function useGitActions(projectId: string) {
     },
   });
   const mergeMutation = useMutation({
-    mutationFn: (branch: string) => mergeGitBranch(projectId, branch),
+    mutationFn: (branch: string) => mergeGitBranch(projectId, branch, scope),
     onSuccess: (_result, branch) => {
       invalidate();
       toast.add({ title: `Merged '${branch}'` });
@@ -141,6 +142,7 @@ export function useGitActions(projectId: string) {
   const handleNewBranch = (from?: string) => {
     void openNewBranchDialog({
       sourceId: projectId,
+      ...(scope ? { worktreeId: scope.worktreeId } : {}),
       ...(from ? { from } : {}),
     });
   };

@@ -72,6 +72,7 @@ export interface PersistedIdeTab {
   mediaType?: string;
   path?: string;
   worktreeId?: string;
+  worktreeHostId?: string;
   worktreeBranch?: string;
   dirty?: boolean;
   previewPort?: number;
