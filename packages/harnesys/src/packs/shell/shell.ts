@@ -122,6 +122,13 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
       if (parsedGate.job_id !== undefined) {
         return undefined;
       }
+      const shellGate = gateShellCommand(parsedGate, allowlist, blocklist, {
+        cwd: scope?.cwd,
+        paths: { threadDir: scope?.paths?.threadDir },
+      });
+      if (shellGate?.decision === 'deny') {
+        return shellGate;
+      }
       const host = parsedGate.target?.kind === 'ssh' ? parsedGate.target.host : undefined;
       if (
         host !== undefined &&
@@ -130,10 +137,7 @@ export function shell(options: ShellOptions = {}, ports: ShellPorts = {}): ToolD
       ) {
         return { decision: 'ask' as const };
       }
-      return gateShellCommand(parsedGate, allowlist, blocklist, {
-        cwd: scope?.cwd,
-        paths: { threadDir: scope?.paths?.threadDir },
-      });
+      return shellGate;
     },
     async execute(input, ctx) {
       const parsed = input as ShellExecuteInput;

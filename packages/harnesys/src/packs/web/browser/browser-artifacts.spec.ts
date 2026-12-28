@@ -64,8 +64,17 @@ describe('withArtifactPaths', () => {
       join(DIR, 'reports', 'out.pdf'),
     ]);
   });
-  test('keeps absolute paths untouched', () => {
-    expect(withArtifactPaths('screenshot', ['/tmp/keep.png'], DIR, 1)).toEqual(['/tmp/keep.png']);
+  test('rejects absolute paths and parent-directory traversal', () => {
+    expect(() => withArtifactPaths('screenshot', ['/tmp/keep.png'], DIR, 1)).toThrow(
+      /must stay inside/,
+    );
+    expect(() => withArtifactPaths('pdf', ['/etc/out.pdf'], DIR, 1)).toThrow(/must stay inside/);
+    expect(() => withArtifactPaths('screenshot', ['../escape.png'], DIR, 1)).toThrow(/escapes/);
+    expect(() => withArtifactPaths('pdf', ['reports/../../escape.pdf'], DIR, 1)).toThrow(/escapes/);
+    expect(() => withArtifactPaths('screenshot', ['.'], DIR, 1)).toThrow(/escapes/);
+    expect(() => withArtifactPaths('download', ['@e1', '../secret.zip'], DIR, 1)).toThrow(
+      /escapes/,
+    );
   });
   test('injects a default name for screenshot and pdf', () => {
     expect(withArtifactPaths('screenshot', [], DIR, 42)).toEqual([join(DIR, 'screenshot-42.png')]);

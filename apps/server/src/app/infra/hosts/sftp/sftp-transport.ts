@@ -13,6 +13,7 @@ import {
   type SftpVersionResponse,
 } from './sftp-codec.ts';
 import { type SftpFrame, SftpFramer } from './sftp-framer.ts';
+import { buildSftpSshArgs } from './sftp-transport.argv.ts';
 import {
   type PendingRequest,
   type SftpFileChannel,
@@ -58,19 +59,11 @@ export class SftpTransport implements SftpFileChannel {
     }
     this.started = true;
     try {
-      this.proc = Bun.spawn(
-        [
-          'ssh',
-          '-S',
-          this.options.controlPath,
-          '-o',
-          'BatchMode=yes',
-          this.options.destination,
-          '-s',
-          'sftp',
-        ],
-        { stdin: 'pipe', stdout: 'pipe', stderr: 'pipe' },
-      );
+      this.proc = Bun.spawn(buildSftpSshArgs(this.options), {
+        stdin: 'pipe',
+        stdout: 'pipe',
+        stderr: 'pipe',
+      });
     } catch (error) {
       this.started = false;
       throw new SftpUnavailableError(`Unable to start the SFTP subsystem: ${errorMessage(error)}`);

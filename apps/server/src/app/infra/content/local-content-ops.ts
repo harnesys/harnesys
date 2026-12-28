@@ -1,5 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
-import { basename, dirname, isAbsolute, sep } from 'node:path';
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { basename, dirname, isAbsolute, join, sep } from 'node:path';
 import { MAX_DOWNLOAD_BYTES } from '@harnesys/contracts';
 import {
   ContentAlreadyExistsException,
@@ -94,23 +96,25 @@ export async function downloadLocalDirectory(
   return { name: `${name}.zip`, bytes: await zipDirectory(abs, name) };
 }
 
-function zipDirectory(abs: string, name: string): Promise<Uint8Array> {
-  return new Promise((resolvePromise, reject) => {
-    execFile(
-      'zip',
-      ['-rq', '-', name],
-      { cwd: dirname(abs), encoding: 'buffer', maxBuffer: MAX_DOWNLOAD_BYTES },
-      (error, stdout) => {
+async function zipDirectory(abs: string, name: string): Promise<Uint8Array> {
+  const workDir = await mkdtemp(join(tmpdir(), 'harnesys-zip-'));
+  const archivePath = join(workDir, 'archive.zip');
+  try {
+    await new Promise<void>((resolvePromise, reject) => {
+      execFile('zip', ['-rqy', archivePath, '--', name], { cwd: dirname(abs) }, (error) => {
         if (error) {
           reject(new ContentTooLargeException(0, MAX_DOWNLOAD_BYTES));
           return;
         }
-        if (stdout.byteLength > MAX_DOWNLOAD_BYTES) {
-          reject(new ContentTooLargeException(stdout.byteLength, MAX_DOWNLOAD_BYTES));
-          return;
-        }
-        resolvePromise(new Uint8Array(stdout));
-      },
-    );
-  });
+        resolvePromise();
+      });
+    });
+    const info = await stat(archivePath);
+    if (info.size > MAX_DOWNLOAD_BYTES) {
+      throw new ContentTooLargeException(info.size, MAX_DOWNLOAD_BYTES);
+    }
+    return new Uint8Array(await readFile(archivePath));
+  } finally {
+    await rm(workDir, { recursive: true, force: true }).catch(() => undefined);
+  }
 }

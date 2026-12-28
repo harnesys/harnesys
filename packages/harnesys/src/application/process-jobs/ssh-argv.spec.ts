@@ -1,12 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import {
   argvToShellCommand,
+  assertValidSshTarget,
   execArgs,
   masterArgs,
+  masterCheckArgs,
   portForwardArgs,
   ptyExecArgs,
   remoteCommandLine,
   remoteCopyCommand,
+  remoteEnvPrefix,
   remoteKillArgs,
   remoteScriptArg,
   sshDestination,
@@ -56,7 +59,7 @@ describe('ssh argv builders', () => {
     expect(script).toContain('env FOO=');
     expect(script).toContain('exec ');
     expect(script).toContain(`'\\''`);
-    expect(argv).not.toContain('--');
+    expect(argv.at(-3)).toBe('--');
     expect(argv.at(-2)).toBe('deploy@box.example.com');
   });
 
@@ -84,6 +87,7 @@ describe('ssh argv builders', () => {
       'BatchMode=yes',
       '-o',
       'StrictHostKeyChecking=accept-new',
+      '--',
       'deploy@box.example.com',
     ]);
     const withCommand = ptyExecArgs({ target, socketPath: sock, command: 'htop' });
@@ -202,5 +206,56 @@ describe('ssh argv builders', () => {
   test('argvToShellCommand single-quotes every part', () => {
     expect(argvToShellCommand(['ssh', '-L', 'a b'])).toBe(`'ssh' '-L' 'a b'`);
     expect(argvToShellCommand([`it's`])).toBe(`'it'\\''s'`);
+  });
+
+  test('inserts -- before sshDestination in all ssh argv builders', () => {
+    const master = masterArgs({ ...target, port: 2200 }, sock);
+    expect(master.slice(-2)).toEqual(['--', 'deploy@box.example.com']);
+    const check = masterCheckArgs(target, sock);
+    expect(check.slice(-2)).toEqual(['--', 'deploy@box.example.com']);
+    const forward = portForwardArgs({
+      target,
+      socketPath: sock,
+      spec: '8080:localhost:80',
+      mode: 'local',
+    });
+    expect(forward.slice(-2)).toEqual(['--', 'deploy@box.example.com']);
+  });
+
+  test('validates ssh host, user, and env variable names against injection', () => {
+    expect(() => assertValidSshTarget({ host: '10.0.0.5', user: 'deploy_1.a-b' })).not.toThrow();
+    expect(() => assertValidSshTarget({ host: '::1' })).not.toThrow();
+    expect(() => assertValidSshTarget({ host: '[2001:db8::1]' })).not.toThrow();
+    for (const badHost of [
+      '',
+      '-oProxyCommand=id',
+      'box; id',
+      'box $(id)',
+      'box\nid',
+      'box name',
+      'box`id`',
+    ]) {
+      expect(() => sshDestination({ host: badHost })).toThrow(/invalid ssh host/);
+    }
+    for (const badUser of ['', '-evil', 'u;id', 'u name', 'u$x', 'u/x']) {
+      expect(() => sshDestination({ host: 'box.example.com', user: badUser })).toThrow(
+        /invalid ssh user/,
+      );
+    }
+    for (const badKey of ['FOO;id', '1ABC', 'A=B', '$(id)', 'A B', '']) {
+      expect(() => remoteEnvPrefix({ [badKey]: 'val' })).toThrow(/invalid remote env variable/);
+    }
+  });
+
+  test('remoteCopyCommand single-quotes socketPath and destination with --', () => {
+    const cmd = remoteCopyCommand({
+      target,
+      socketPath: "/tmp/dir with space/a'b.sock",
+      direction: 'push',
+      local: { path: '/tmp/src', kind: 'directory' },
+      remotePath: '/srv/app',
+    });
+    expect(cmd).toContain(`ssh -S '/tmp/dir with space/a'\\''b.sock'`);
+    expect(cmd).toContain(`-- 'deploy@box.example.com'`);
   });
 });

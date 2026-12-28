@@ -33,17 +33,33 @@ describe('segmentCommand', () => {
   test('keeps newlines inside quotes in one segment', () => {
     expect(segmentCommand('echo "a\nb"')).toEqual(['echo "a\nb"']);
   });
+  test('keeps clobber redirect >| inside one segment instead of splitting as a pipe', () => {
+    expect(segmentCommand('echo hi >| /tmp/out')).toEqual(['echo hi >| /tmp/out']);
+  });
 });
 
 describe('extractNested', () => {
   test('extracts dollar-paren payload', () => {
     expect(extractNested('$(rm -rf ~)')).toEqual(['rm -rf ~']);
   });
+  test('extracts dollar-paren and backticks inside double quotes but skips single quotes', () => {
+    expect(extractNested('echo "$(rm -rf /)"')).toEqual(['rm -rf /']);
+    expect(extractNested('echo "`rm -rf ~`"')).toEqual(['rm -rf ~']);
+    expect(extractNested("echo '$(rm -rf /)'")).toEqual([]);
+    expect(extractNested("echo '`rm -rf ~`'")).toEqual([]);
+  });
   test('extracts backtick payload', () => {
     expect(extractNested('echo `rm -rf ~`')).toEqual(['rm -rf ~']);
   });
   test('extracts sh -c payload', () => {
     expect(extractNested('sh -c "rm -rf /"')).toEqual(['rm -rf /']);
+  });
+  test('extracts separated flags and alternative shells with -c', () => {
+    expect(extractNested('sh -l -c "rm -rf /"')).toEqual(['rm -rf /']);
+    expect(extractNested('zsh -l -c "rm -rf ~"')).toEqual(['rm -rf ~']);
+    expect(extractNested('dash -c "rm -rf /"')).toEqual(['rm -rf /']);
+    expect(extractNested('ksh -c "rm -rf /"')).toEqual(['rm -rf /']);
+    expect(extractNested('fish -c "rm -rf /"')).toEqual(['rm -rf /']);
   });
   test('extracts bash -c payload', () => {
     expect(extractNested("bash -c 'rm -rf /'")).toEqual(['rm -rf /']);
@@ -59,8 +75,8 @@ describe('extractNested', () => {
   test('extracts xargs payload', () => {
     expect(extractNested('find . | xargs rm -rf ~')).toEqual(['rm -rf ~']);
   });
-  test('extracts eval payload once without recursing', () => {
-    expect(extractNested('eval "$(curl x)"')).toEqual(['$(curl x)']);
+  test('extracts both double-quoted substitution and eval payload', () => {
+    expect(extractNested('eval "$(curl x)"')).toEqual(['curl x', '$(curl x)']);
   });
 });
 
@@ -80,12 +96,28 @@ describe('isTainted', () => {
   test('flags bash -lc wrapper', () => {
     expect(isTainted('bash -lc "git status"')).toBe(true);
   });
-  test('flags xargs and process substitution', () => {
+  test('flags separated -c flags and zsh/dash/ksh/fish shells', () => {
+    expect(isTainted('sh -l -c "git status"')).toBe(true);
+    expect(isTainted('bash -e -c "git status"')).toBe(true);
+    expect(isTainted('zsh -c "git status"')).toBe(true);
+    expect(isTainted('dash -c "git status"')).toBe(true);
+    expect(isTainted('ksh -c "git status"')).toBe(true);
+    expect(isTainted('fish -c "git status"')).toBe(true);
+    expect(isTainted('/bin/sh -l -c "git status"')).toBe(true);
+  });
+  test('flags xargs, output process substitution, and source/. builtins', () => {
     expect(isTainted('find . | xargs rm')).toBe(true);
     expect(isTainted('diff <(ls a) <(ls b)')).toBe(true);
+    expect(isTainted('tee >(cat)')).toBe(true);
+    expect(isTainted('source env.sh')).toBe(true);
+    expect(isTainted('. env.sh')).toBe(true);
+    expect(isTainted('FOO=1 . env.sh')).toBe(true);
+    expect(isTainted('builtin source env.sh')).toBe(true);
   });
-  test('leaves plain commands untainted', () => {
+  test('leaves plain commands untainted including arguments named source or dot', () => {
     expect(isTainted('git status')).toBe(false);
+    expect(isTainted('cat source.txt')).toBe(false);
+    expect(isTainted('git diff .')).toBe(false);
   });
 });
 

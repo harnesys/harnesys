@@ -4,7 +4,23 @@ import {
   GitDirtyError,
 } from '../../../../../domain/source/git-vcs.error.ts';
 import type { GitBranch } from '../../../../../domain/source/git-vcs.types.ts';
+import { assertSafeBranch } from '../git-engine.ts';
 import { execGit, execGitTrim } from './git-exec.ts';
+
+function requireSafeBranch(branch: string): void {
+  try {
+    assertSafeBranch(branch);
+  } catch {
+    throw new GitBranchInvalidError(`invalid branch name: ${branch}`);
+  }
+}
+
+function requireSafeStartPoint(from: string): void {
+  const trimmed = from.trim();
+  if (!trimmed || trimmed.startsWith('-') || /[\0\r\n\s]/.test(trimmed)) {
+    throw new GitBranchInvalidError(`invalid start point: ${from}`);
+  }
+}
 
 export async function listBranches(cwd: string): Promise<{
   local: GitBranch[];
@@ -33,9 +49,7 @@ export async function listBranches(cwd: string): Promise<{
 }
 
 export async function checkoutBranch(cwd: string, branch: string): Promise<void> {
-  if (!branch || branch.includes('\0') || branch.includes('\n')) {
-    throw new GitBranchInvalidError('invalid branch name');
-  }
+  requireSafeBranch(branch);
   const res = await execGit(cwd, ['checkout', branch]);
   if (res.code === 0) {
     return;
@@ -51,10 +65,8 @@ export async function checkoutBranch(cwd: string, branch: string): Promise<void>
 }
 
 export async function mergeBranch(cwd: string, branch: string): Promise<void> {
-  if (!branch || branch.includes('\0') || branch.includes('\n')) {
-    throw new GitBranchInvalidError('invalid branch name');
-  }
-  const res = await execGit(cwd, ['merge', branch]);
+  requireSafeBranch(branch);
+  const res = await execGit(cwd, ['merge', '--', branch]);
   if (res.code === 0) {
     return;
   }
@@ -71,11 +83,15 @@ export async function createBranch(
   checkout: boolean,
   from?: string,
 ): Promise<void> {
+  requireSafeBranch(name);
+  if (from !== undefined && from !== '') {
+    requireSafeStartPoint(from);
+  }
   const ok = await validateBranchName(cwd, name);
   if (!ok) {
     throw new GitBranchInvalidError(`invalid branch name: ${name}`);
   }
-  const args = checkout ? ['checkout', '-b', name] : ['branch', name];
+  const args = checkout ? ['checkout', '-b', name] : ['branch', '--', name];
   if (from) {
     args.push(from);
   }
@@ -91,6 +107,11 @@ export async function createBranch(
 }
 
 export async function validateBranchName(cwd: string, name: string): Promise<boolean> {
+  try {
+    assertSafeBranch(name);
+  } catch {
+    return false;
+  }
   const res = await execGit(cwd, ['check-ref-format', '--branch', name]);
   return res.code === 0;
 }

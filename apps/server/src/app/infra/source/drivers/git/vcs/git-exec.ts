@@ -12,7 +12,11 @@ export async function execGit(
 }> {
   let proc: ReturnType<typeof Bun.spawn> | undefined;
   try {
-    proc = Bun.spawn(['git', ...args], { cwd, stdout: 'pipe', stderr: 'pipe' });
+    proc = Bun.spawn(['git', '-c', 'protocol.ext.allow=never', ...args], {
+      cwd,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
   } catch (err) {
     const msg = String(err);
     if (/ENOENT|not found/i.test(msg)) {
