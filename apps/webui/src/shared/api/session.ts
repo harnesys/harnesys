@@ -7,8 +7,9 @@ import {
   installDesktopSessionBridge,
   requestSessionFromMain,
 } from './session-bridge';
+import { readSessionJson, SessionFailure, toSessionFailure } from './session-errors';
 
-export { installDesktopSessionBridge };
+export { installDesktopSessionBridge, SessionFailure };
 
 export interface LoginGrant {
   accessToken: string;
@@ -16,29 +17,14 @@ export interface LoginGrant {
   refreshToken: string | null;
 }
 
-export class SessionFailure extends Error {
-  status: number;
-  errorCode: string;
-  retryAfterSec: number | null;
-
-  constructor(
-    status: number,
-    errorCode: string,
-    message: string,
-    retryAfterSec: number | null = null,
-  ) {
-    super(message);
-    this.name = 'SessionFailure';
-    this.status = status;
-    this.errorCode = errorCode;
-    this.retryAfterSec = retryAfterSec;
-  }
-}
+export type RefreshOutcome = 'ok' | 'rejected' | 'transient';
 
 let accessToken: string | null = null;
 let refreshInflight: Promise<boolean> | null = null;
+let lastRefreshOutcome: RefreshOutcome | null = null;
 const deadListeners = new Set<() => void>();
 const readyListeners = new Set<() => void>();
+const resetListeners = new Set<() => void>();
 const REFRESH_STORAGE_KEY = 'harnesys.refresh';
 const REFRESH_TOKEN_HEADER = 'x-refresh-token';
 
@@ -48,6 +34,14 @@ function readStoredRefresh(): string | null {
   } catch {
     return null;
   }
+}
+
+export function hasStoredRefresh(): boolean {
+  return readStoredRefresh() !== null;
+}
+
+export function getLastRefreshOutcome(): RefreshOutcome | null {
+  return lastRefreshOutcome;
 }
 
 function storeRefresh(token: string | null): void {
@@ -68,10 +62,23 @@ function notifySessionReady(): void {
   }
 }
 
+function notifySessionReset(): void {
+  for (const listener of resetListeners) {
+    listener();
+  }
+}
+
 export function subscribeSessionReady(listener: () => void): () => void {
   readyListeners.add(listener);
   return () => {
     readyListeners.delete(listener);
+  };
+}
+
+export function subscribeSessionReset(listener: () => void): () => void {
+  resetListeners.add(listener);
+  return () => {
+    resetListeners.delete(listener);
   };
 }
 
@@ -111,53 +118,6 @@ export function notifySessionDead(): void {
   markSessionDead('local');
 }
 
-async function readJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) {
-    return null;
-  }
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-function retryAfterOf(body: unknown): number | null {
-  if (body === null || typeof body !== 'object') {
-    return null;
-  }
-  const record = body as { retryAfterSec?: unknown; details?: { retryAfterSec?: unknown } };
-  const direct = record.retryAfterSec;
-  if (typeof direct === 'number') {
-    return direct;
-  }
-  const nested = record.details?.retryAfterSec;
-  return typeof nested === 'number' ? nested : null;
-}
-
-function errorCodeOf(body: unknown): string {
-  if (body && typeof body === 'object' && 'errorCode' in body) {
-    const value = (body as { errorCode?: unknown }).errorCode;
-    if (typeof value === 'string' && value !== '') {
-      return value;
-    }
-  }
-  return 'SESSION_ERROR';
-}
-
-async function toSessionFailure(response: Response): Promise<SessionFailure> {
-  const body = await readJson(response);
-  let message = response.statusText || 'Session request failed';
-  if (body && typeof body === 'object' && 'message' in body) {
-    const value = (body as { message?: unknown }).message;
-    if (typeof value === 'string' && value !== '') {
-      message = value;
-    }
-  }
-  return new SessionFailure(response.status, errorCodeOf(body), message, retryAfterOf(body));
-}
-
 export async function sessionLogin(login: string, password: string): Promise<LoginGrant> {
   await installDesktopSessionBridge();
   const response = await fetch(`${env.localHostOrigin}/api/session/login`, {
@@ -168,7 +128,7 @@ export async function sessionLogin(login: string, password: string): Promise<Log
   if (!response.ok) {
     throw await toSessionFailure(response);
   }
-  const body = (await readJson(response)) as {
+  const body = (await readSessionJson(response)) as {
     accessToken?: unknown;
     accessExpiresAt?: unknown;
     refreshToken?: unknown;
@@ -184,6 +144,8 @@ export async function sessionLogin(login: string, password: string): Promise<Log
     typeof body.refreshToken === 'string' && body.refreshToken !== '' ? body.refreshToken : null;
   storeRefresh(refreshToken);
   accessToken = body.accessToken;
+  lastRefreshOutcome = 'ok';
+  notifySessionReset();
   notifySessionReady();
   broadcastSessionGrant(accessToken);
   return {
@@ -203,22 +165,33 @@ async function performRefresh(): Promise<boolean> {
       headers: stored === null ? {} : { [REFRESH_TOKEN_HEADER]: stored },
     });
   } catch {
-    notifySessionDead();
+    // Transient network failure: keep the stored refresh token so the user can retry.
+    lastRefreshOutcome = 'transient';
     return false;
   }
   if (!response.ok) {
-    notifySessionDead();
+    if (response.status === 401 || response.status === 403) {
+      lastRefreshOutcome = 'rejected';
+      notifySessionDead();
+      return false;
+    }
+    // 5xx, 429, or other transient errors must not wipe the refresh token.
+    lastRefreshOutcome = 'transient';
     return false;
   }
-  const body = (await readJson(response)) as { accessToken?: unknown; refreshToken?: unknown };
+  const body = (await readSessionJson(response)) as {
+    accessToken?: unknown;
+    refreshToken?: unknown;
+  };
   if (typeof body?.accessToken !== 'string' || body.accessToken === '') {
-    notifySessionDead();
+    lastRefreshOutcome = 'transient';
     return false;
   }
   if (typeof body.refreshToken === 'string' && body.refreshToken !== '') {
     storeRefresh(body.refreshToken);
   }
   accessToken = body.accessToken;
+  lastRefreshOutcome = 'ok';
   broadcastSessionGrant(accessToken);
   return true;
 }
@@ -244,11 +217,8 @@ export async function sessionLogout(): Promise<void> {
       headers: stored === null ? {} : { [REFRESH_TOKEN_HEADER]: stored },
     });
   } finally {
-    accessToken = null;
-    if (!isAssistantDesktopWindow()) {
-      storeRefresh(null);
-    }
-    broadcastSessionRevoked();
+    lastRefreshOutcome = 'rejected';
+    markSessionDead('local');
   }
 }
 
@@ -258,7 +228,7 @@ export async function sessionOwnerStatus(): Promise<boolean> {
     if (!response.ok) {
       return true;
     }
-    const body = (await readJson(response)) as { initialized?: unknown };
+    const body = (await readSessionJson(response)) as { initialized?: unknown };
     return body?.initialized !== false;
   } catch {
     return true;

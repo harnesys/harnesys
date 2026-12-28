@@ -91,4 +91,5 @@ export interface SessionStoreActions {
   refreshThreadFeed: (threadId: string) => void;
   hydrateViewedSeq: (threadId: string) => void;
   markViewed: (threadId: string, seq: number) => void;
+  resetAll: () => void;
 }

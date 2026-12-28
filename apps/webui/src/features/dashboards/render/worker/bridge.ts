@@ -1,6 +1,7 @@
 import { WidgetNodeSchema } from '@harnesys/contracts';
 import { invokeExternalSource, orgApiRequest } from '../data/source-client';
 import type {
+  BridgeFetchInit,
   TransformRunner,
   TransformRunResult,
   TransformWorkerInbound,
@@ -8,6 +9,29 @@ import type {
 } from '../types';
 
 const RUN_TIMEOUT_MS = 15_000;
+
+/**
+ * Read-time widget transform code must not trigger API mutations simply by
+ * rendering a dashboard. Interactive user-clicked widget actions call
+ * `orgApiRequest` directly via `action-runner.ts` instead of this bridge.
+ */
+export function executeTransformOurApi(
+  args: { orgId: string; path: string; init?: BridgeFetchInit },
+  request: typeof orgApiRequest = orgApiRequest,
+): Promise<unknown> {
+  const method = (args.init?.method ?? 'GET').trim().toUpperCase();
+  if (method !== 'GET') {
+    return Promise.reject(
+      new Error(`Transform bridge only permits GET requests (rejected ${method})`),
+    );
+  }
+  return request({
+    orgId: args.orgId,
+    path: args.path,
+    method: 'GET',
+    query: args.init?.query,
+  });
+}
 
 /**
  * Main-thread side of the transform worker: spawns one worker per widget and
@@ -77,12 +101,10 @@ export function createTransformRunner(args: {
     if (msg.kind === 'rpc-our-api') {
       settleRpc(
         msg.id,
-        orgApiRequest({
+        executeTransformOurApi({
           orgId: args.orgId,
           path: msg.path,
-          method: msg.init?.method,
-          query: msg.init?.query,
-          body: msg.init?.body,
+          init: msg.init,
         }),
       );
       return;

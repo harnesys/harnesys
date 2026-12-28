@@ -3,11 +3,18 @@ import { usePausableStore } from '@/shared/lib/tab-pause';
 import { dropDeletedEvents, withoutSentSkills } from './apply-deletions';
 import { isToolInputStream } from './coalesce-events';
 import { eventKey, withThreadSeq } from './event-keys';
-import { feedDrop, feedUpdate } from './feed/feed-engine';
+import { feedClearAll, feedDrop, feedUpdate } from './feed/feed-engine';
 import { createHistoryActions } from './history-actions';
-import { clearLiveTail, clearLiveTails, ingestLiveDelta, sealLiveTail } from './live-tail';
+import {
+  clearAllLiveTails,
+  clearLiveTail,
+  clearLiveTails,
+  ingestLiveDelta,
+  sealLiveTail,
+} from './live-tail';
 import {
   cancelEpochFlush,
+  clearAllPending,
   dropPendingThreads,
   enqueuePending,
   hasPending,
@@ -281,6 +288,29 @@ const useSessionStoreImpl = create<SessionStore>((set, get, api) => {
           [threadId]: feedUpdate(threadId, events, current.seenAt[threadId] ?? {}, null),
         },
       }));
+    },
+    resetAll() {
+      cancelFrameFlush();
+      clearAllPending();
+      clearAllLiveTails();
+      feedClearAll();
+      for (const active of Object.values(get().activeRuns)) {
+        active.controller.abort();
+      }
+      set({
+        events: {},
+        feeds: {},
+        viewedSeq: {},
+        seenAt: {},
+        seqCeil: {},
+        activeRuns: {},
+        contentEpoch: {},
+        sentSkills: {},
+        history: {},
+        touchedAt: {},
+        mountedThreads: [],
+        focusedThreadId: null,
+      });
     },
   };
 });

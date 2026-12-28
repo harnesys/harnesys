@@ -70,3 +70,8 @@ export function cancelEpochFlush(): void {
   clearTimeout(epochTimer);
   epochTimer = undefined;
 }
+export function clearAllPending(): void {
+  cancelEpochFlush();
+  pendingByThread = new Map();
+  pendingKeys.clear();
+}
