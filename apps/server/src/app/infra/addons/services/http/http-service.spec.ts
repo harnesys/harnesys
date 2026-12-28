@@ -19,7 +19,7 @@ class EgressOverrideHttpService extends HttpHostService {
     url: URL,
     allowedHosts: readonly string[] | null,
     options: AddonEgressOptions = {},
-  ): Promise<void> {
+  ): Promise<string[]> {
     return Promise.resolve().then(() =>
       evaluateAddonEgress(url, allowedHosts, this.addresses, options),
     );
@@ -84,6 +84,74 @@ describe('http service egress', () => {
     await expect(
       svc.methods[0]?.handle(callCtx([{ id: 'http.fetch' }]), { url: 'http://127.0.0.1/x' }),
     ).rejects.toMatchObject({ reason: 'permission_denied' });
+  });
+
+  test('blocks IPv4-mapped IPv6 metadata address', async () => {
+    const svc = service();
+    svc.addresses = [{ address: '::ffff:169.254.169.254' }];
+    await expect(
+      svc.methods[0]?.handle(callCtx([{ id: 'http.fetch' }]), { url: 'https://api.github.com/x' }),
+    ).rejects.toMatchObject({ reason: 'permission_denied' });
+  });
+
+  test('passes pinned addresses to fetcher and rejects redirect to disallowed host', async () => {
+    const pinnedCalls: Array<readonly string[] | undefined> = [];
+    const fetcher = new FakeFetch();
+    fetcher.fetch = (url, _init, pinned) => {
+      pinnedCalls.push(pinned);
+      if (url.hostname === 'api.github.com') {
+        return Promise.resolve(
+          new Response(null, {
+            status: 302,
+            headers: { location: 'https://evil.com/secret' },
+          }),
+        );
+      }
+      return Promise.resolve(new Response('should-not-run', { status: 200 }));
+    };
+    const svc = new EgressOverrideHttpService(
+      new FakeAccounts(),
+      new FakeBindings({}),
+      new PermissionEngine(new PermissionDefinitionRegistry()),
+      fetcher,
+      new NullLogger(),
+    );
+    await expect(
+      svc.methods[0]?.handle(callCtx(grants), { url: 'https://api.github.com/redirect' }),
+    ).rejects.toMatchObject({ reason: 'permission_denied' });
+    expect(pinnedCalls).toEqual([['93.184.216.34']]);
+  });
+
+  test('aborts oversized streaming response before reading the entire body', async () => {
+    let chunksPulled = 0;
+    let cancelled = false;
+    const fetcher = new FakeFetch();
+    fetcher.fetch = () => {
+      const stream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          chunksPulled += 1;
+          controller.enqueue(new Uint8Array(2 * 1024 * 1024));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200 }));
+    };
+    const svc = new EgressOverrideHttpService(
+      new FakeAccounts(),
+      new FakeBindings({}),
+      new PermissionEngine(new PermissionDefinitionRegistry()),
+      fetcher,
+      new NullLogger(),
+    );
+    await expect(
+      svc.methods[0]?.handle(callCtx([{ id: 'http.fetch' }]), {
+        url: 'https://api.github.com/big',
+      }),
+    ).rejects.toMatchObject({ reason: 'invalid_response' });
+    expect(cancelled).toBe(true);
+    expect(chunksPulled).toBeLessThanOrEqual(6);
   });
 });
 

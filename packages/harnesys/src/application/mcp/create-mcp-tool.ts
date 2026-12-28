@@ -17,9 +17,9 @@ export function createMcpTool(params: CreateMcpToolParams): ToolDefinition {
     exposure: 'deferred',
     input: mcpInputSchema(raw.inputSchema),
     ...(raw.outputSchema === undefined ? {} : { outputSchema: raw.outputSchema as JsonSchema }),
-    async execute(input) {
+    async execute(input, ctx) {
       try {
-        return await conn.callTool(raw.name, input);
+        return await conn.callTool(raw.name, input, { signal: ctx.signal });
       } catch (error) {
         return {
           code: 'MCP_FAILED',

@@ -2,7 +2,9 @@ import type { UsagePurpose } from '@harnesys/contracts';
 import { embedMany } from 'ai';
 import {
   buildEmbeddingModel,
+  composeTimeoutSignal,
   type Driver,
+  getExternalTimeouts,
   isDriver,
   type ModelBinding,
   type ModelKind,
@@ -32,6 +34,7 @@ export interface EmbeddingsPort {
     texts: string[],
     options?: {
       signal?: AbortSignal;
+      timeoutMs?: number;
     },
   ): Promise<number[][]>;
 }
@@ -45,6 +48,7 @@ export interface StudioEmbeddingsDeps {
   modelRef?: EmbeddingModelRef;
   modelRefProvider?: () => Promise<EmbeddingModelRef | undefined>;
   resolveApiKey?: (provider: LlmProvider) => Promise<string | undefined>;
+  timeoutMs?: number;
 }
 
 export class StudioEmbeddings implements EmbeddingsPort {
@@ -78,6 +82,7 @@ export class StudioEmbeddings implements EmbeddingsPort {
     texts: string[],
     options?: {
       signal?: AbortSignal;
+      timeoutMs?: number;
     },
   ): Promise<number[][]> {
     if (texts.length === 0) {
@@ -99,6 +104,9 @@ export class StudioEmbeddings implements EmbeddingsPort {
       enabled: found.provider.enabled,
       model: { id: found.model.id, name: found.model.name, kind: found.model.kind as ModelKind },
     };
+    const timeoutMs =
+      options?.timeoutMs ?? this.deps.timeoutMs ?? getExternalTimeouts().embeddingsMs;
+    const abortSignal = composeTimeoutSignal(options?.signal, timeoutMs);
     try {
       const result = await measuredCall(
         this.deps.record,
@@ -112,7 +120,7 @@ export class StudioEmbeddings implements EmbeddingsPort {
           embedMany({
             model: buildEmbeddingModel(binding) as never,
             values: texts,
-            abortSignal: options?.signal,
+            abortSignal,
           }),
         (out) => ({ inputTokens: out.usage?.tokens ?? 0 }),
       );

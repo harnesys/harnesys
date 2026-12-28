@@ -32,6 +32,7 @@ export function createHookRuntimeCtx(input: HookRuntimeCtxInput): HookRuntimeCtx
     projectDir: cwd,
     envBase,
     ...(input.report !== undefined ? { report: input.report } : {}),
+    ...(deps.hookHttpFetch !== undefined ? { httpFetch: deps.hookHttpFetch } : {}),
     promptModel: async (prompt: string, model?: string): Promise<string> => {
       const coords = resolveHookModelCoords(model, agent);
       if (coords === null) {

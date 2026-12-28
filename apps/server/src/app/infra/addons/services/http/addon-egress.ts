@@ -1,6 +1,9 @@
-import { lookup } from 'node:dns/promises';
 import { AddonError } from '@harnesys/sdk';
-import { isPrivateAddress } from '../../../../infra/http/egress-guard.ts';
+import {
+  type DnsLookupFn,
+  isPrivateAddress,
+  resolveHostAddresses,
+} from '../../../../infra/http/egress-guard.ts';
 import { hostMatchesPattern } from '../../dispatcher/permission-definitions.ts';
 
 export interface DnsEntry {
@@ -12,6 +15,8 @@ export interface AddonEgressOptions {
   allowHttp?: boolean;
   /** Override the permission_denied detail when plain http is not allowed. */
   insecureDetail?: string;
+  /** Optional DNS lookup override for testing. */
+  lookup?: DnsLookupFn;
 }
 
 export function evaluateAddonEgress(
@@ -19,7 +24,7 @@ export function evaluateAddonEgress(
   allowedHosts: readonly string[] | null,
   addresses: readonly DnsEntry[],
   options: AddonEgressOptions = {},
-): void {
+): string[] {
   if (url.protocol !== 'https:' && !options.allowHttp) {
     throw new AddonError('permission_denied', {
       detail:
@@ -38,15 +43,17 @@ export function evaluateAddonEgress(
   if (!options.allowHttp && addresses.some((entry) => isPrivateAddress(entry.address))) {
     throw new AddonError('permission_denied', { detail: 'private network addresses are blocked' });
   }
+  return addresses.map((entry) => entry.address);
 }
 
 export async function resolveAddonEgress(
   url: URL,
   allowedHosts: readonly string[] | null,
   options: AddonEgressOptions = {},
-): Promise<void> {
-  const addresses = await lookup(url.hostname, { all: true }).catch(() => [] as DnsEntry[]);
-  evaluateAddonEgress(url, allowedHosts, addresses, options);
+): Promise<string[]> {
+  const resolved = await resolveHostAddresses(url.hostname, options.lookup);
+  const entries: DnsEntry[] = resolved.map((address) => ({ address }));
+  return evaluateAddonEgress(url, allowedHosts, entries, options);
 }
 
 function hostCovered(host: string, patterns: readonly string[]): boolean {

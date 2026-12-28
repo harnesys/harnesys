@@ -35,14 +35,18 @@ export type RawResourceContent = RawResourceTextContent | RawResourceBlobContent
 export interface RawResourceReadResult {
   contents: RawResourceContent[];
 }
+export interface McpCallOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
 export interface McpConnection {
   serverId: string;
-  listTools(): Promise<RawToolDescriptor[]>;
-  callTool(name: string, input: unknown): Promise<unknown>;
-  listResources(cursor?: string): Promise<ListResourcesPage>;
-  readResource(uri: string): Promise<RawResourceReadResult>;
+  listTools(options?: McpCallOptions): Promise<RawToolDescriptor[]>;
+  callTool(name: string, input: unknown, options?: McpCallOptions): Promise<unknown>;
+  listResources(cursor?: string, options?: McpCallOptions): Promise<ListResourcesPage>;
+  readResource(uri: string, options?: McpCallOptions): Promise<RawResourceReadResult>;
   close(): Promise<void>;
 }
 export interface McpConnector {
-  connect(config: McpServerConfig): Promise<McpConnection>;
+  connect(config: McpServerConfig, options?: McpCallOptions): Promise<McpConnection>;
 }

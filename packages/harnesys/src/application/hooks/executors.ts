@@ -1,9 +1,11 @@
 import type { HookEffect, HookHandler, HookPayload } from '../../domain/hook.ts';
 import type { PluginDiagnostic, PluginDiagnosticCode } from '../../domain/plugin-diagnostics.ts';
+import { readBoundedText } from '../http/bounded-body.ts';
 import type { UserConfigContentOptions } from '../plugins/user-config.ts';
 import type { HookRuntimeCtx } from './bus.ts';
 import { mapClaudeJsonFields, parseClaudeJsonObject, truncateHookString } from './claude-output.ts';
 import { defaultTimeoutS, runCommand, toStdinPayload } from './command-run.ts';
+import { createDefaultSafeHookFetch } from './hook-egress.ts';
 import type { HookProcessRegistry } from './shell-process.ts';
 
 export type {
@@ -11,6 +13,12 @@ export type {
   HookProcessEntry,
   HookProcessRegistry,
 } from './shell-process.ts';
+
+export type HookHttpFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+const MAX_HOOK_RESPONSE_BYTES = 1024 * 1024;
+const DEFAULT_HOOK_HTTP_FETCH: HookHttpFetch = createDefaultSafeHookFetch();
+
 export interface HookHandlerVars {
   pluginRoot: string;
   pluginData: string;
@@ -18,6 +26,7 @@ export interface HookHandlerVars {
   registry?: HookProcessRegistry;
   signal?: AbortSignal;
   userConfig?: UserConfigContentOptions;
+  httpFetch?: HookHttpFetch;
 }
 export interface HookHandlerResult {
   effects: HookEffect[];
@@ -62,23 +71,26 @@ async function runHttp(
   const onAbort = (): void => controller.abort();
   vars.signal?.addEventListener('abort', onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const httpFetch = vars.httpFetch ?? DEFAULT_HOOK_HTTP_FETCH;
   try {
-    const response = await fetch(h.url, {
+    const response = await httpFetch(h.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...h.headers },
       body: JSON.stringify(toStdinPayload(payload)),
       signal: controller.signal,
+      redirect: 'manual',
     });
     if (vars.signal?.aborted) {
       return { effects: [], diagnostics: [] };
     }
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
       return {
         effects: [],
         diagnostics: [warning('hook_failed', `hook http статус ${response.status}`)],
       };
     }
-    const body = await response.text();
+    const body = await readBoundedText(response, MAX_HOOK_RESPONSE_BYTES);
     const parsed = parseClaudeJsonObject(body);
     if (parsed === undefined) {
       return {

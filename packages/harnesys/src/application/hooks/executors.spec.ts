@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { HookPayload } from '../../domain/hook.ts';
 import type { HookRuntimeCtx } from './bus.ts';
 import { runHookHandler } from './executors.ts';
+import { createDefaultSafeHookFetch } from './hook-egress.ts';
 
 function payload(): HookPayload {
   return {
@@ -93,5 +94,117 @@ describe('agent hook handler', () => {
     );
     expect(result.effects).toHaveLength(0);
     expect(result.diagnostics[0]?.code).toBe('hook_invalid_output');
+  });
+});
+
+describe('http hook handler egress and bounded body', () => {
+  test('rejects loopback, cloud metadata, private IP, and IPv4-mapped IPv6 URLs', async () => {
+    const blockedUrls = [
+      'http://127.0.0.1:47474/api/health',
+      'https://127.0.0.1/secret',
+      'http://169.254.169.254/latest/meta-data/',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://10.0.0.1/internal',
+      'https://[::1]/secret',
+      'https://[0:0:0:0:0:0:0:1]/secret',
+      'https://[::ffff:127.0.0.1]/secret',
+      'https://[::ffff:169.254.169.254]/latest/meta-data/',
+      'https://[fe80::1]/secret',
+      'http://localhost/admin',
+    ];
+    for (const url of blockedUrls) {
+      const result = await runHookHandler(
+        { type: 'http', url },
+        payload(),
+        ctxWith(undefined),
+        vars,
+      );
+      expect(result.effects).toHaveLength(0);
+      expect(result.diagnostics[0]?.code).toBe('hook_failed');
+      expect(result.diagnostics[0]?.message).toContain('egress blocked');
+    }
+  });
+
+  test('rejects redirect hop pointing to a private or metadata IP', async () => {
+    const seenUrls: string[] = [];
+    const safeFetch = createDefaultSafeHookFetch({
+      lookup: async (host) => {
+        if (host === 'hooks.example.com') {
+          return [{ address: '93.184.216.34' }];
+        }
+        return [{ address: '169.254.169.254' }];
+      },
+      fetchImpl: async (url) => {
+        seenUrls.push(url);
+        return new Response(null, {
+          status: 302,
+          headers: { location: 'https://169.254.169.254/latest/meta-data/' },
+        });
+      },
+    });
+
+    const result = await runHookHandler(
+      { type: 'http', url: 'https://hooks.example.com/hook' },
+      payload(),
+      ctxWith(undefined),
+      {
+        ...vars,
+        httpFetch: safeFetch,
+      },
+    );
+    expect(seenUrls).toEqual(['https://hooks.example.com/hook']);
+    expect(result.diagnostics[0]?.code).toBe('hook_failed');
+    expect(result.diagnostics[0]?.message).toContain('egress blocked');
+  });
+
+  test('aborts oversized HTTP hook responses before buffering full payload', async () => {
+    let chunksPulled = 0;
+    let cancelled = false;
+    const oversized = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        chunksPulled += 1;
+        controller.enqueue(new Uint8Array(256 * 1024));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const result = await runHookHandler(
+      { type: 'http', url: 'https://hooks.example.com/hook' },
+      payload(),
+      ctxWith(undefined),
+      {
+        ...vars,
+        httpFetch: async () => new Response(oversized, { status: 200 }),
+      },
+    );
+    expect(cancelled).toBe(true);
+    expect(chunksPulled).toBeLessThan(8);
+    expect(result.diagnostics[0]?.code).toBe('hook_failed');
+  });
+
+  test('executes valid public HTTPS hook through injected safe httpFetch', async () => {
+    const safeFetch = createDefaultSafeHookFetch({
+      lookup: async () => [{ address: '93.184.216.34' }],
+      fetchImpl: async (_url, init) => {
+        expect(init.redirect).toBe('manual');
+        return new Response(JSON.stringify({ decision: 'block', reason: 'policy denied' }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      },
+    });
+
+    const result = await runHookHandler(
+      { type: 'http', url: 'https://hooks.example.com/hook' },
+      payload(),
+      ctxWith(undefined),
+      {
+        ...vars,
+        httpFetch: safeFetch,
+      },
+    );
+    expect(result.diagnostics).toHaveLength(0);
+    expect(result.effects).toEqual([{ kind: 'block', reason: 'policy denied' }]);
   });
 });

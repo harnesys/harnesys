@@ -1,11 +1,31 @@
 import type { ModelBinding } from 'harnesys';
-import { resolveApiBaseUrl } from 'harnesys';
+import {
+  composeTimeoutSignal,
+  getExternalTimeouts,
+  readBoundedBytes,
+  readBoundedText,
+  resolveApiBaseUrl,
+} from 'harnesys';
 import type {
   ImageGenerationInput,
   ImageGenerationResult,
 } from '../../domain/model-execution/image.port.ts';
+import {
+  checkPublicEgress,
+  type DnsLookupFn,
+  type EgressFetchImpl,
+  fetchWithEgress,
+} from '../http/egress-guard.ts';
 
 const MULTIMODAL_GENERATION_PATH = '/services/aigc/multimodal-generation/generation';
+const MAX_GENERATION_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_DOWNLOAD_IMAGE_BYTES = 25 * 1024 * 1024;
+
+export interface DashScopeImageDeps {
+  lookup?: DnsLookupFn;
+  fetchImage?: EgressFetchImpl;
+  maxImageBytes?: number;
+}
 
 interface DashScopeContentPart {
   image?: string;
@@ -38,10 +58,23 @@ function firstImageUrl(payload: DashScopeGenerationResponse | undefined): string
   return undefined;
 }
 
+function parseJsonPayload(raw: string): DashScopeGenerationResponse | undefined {
+  try {
+    return JSON.parse(raw) as DashScopeGenerationResponse;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function generateDashScopeImage(
   binding: ModelBinding,
   input: ImageGenerationInput,
+  deps: DashScopeImageDeps = {},
 ): Promise<ImageGenerationResult> {
+  const signal = composeTimeoutSignal(
+    input.signal,
+    input.timeoutMs ?? getExternalTimeouts().mediaMs,
+  );
   const url = `${dashScopeNativeBaseUrl(binding.driver, binding.apiUrl)}${MULTIMODAL_GENERATION_PATH}`;
   const response = await fetch(url, {
     method: 'POST',
@@ -60,10 +93,12 @@ export async function generateDashScopeImage(
         ...(input.seed === undefined ? {} : { seed: input.seed }),
       },
     }),
+    signal,
   });
-  const payload = (await response.json().catch(() => undefined)) as
-    | DashScopeGenerationResponse
-    | undefined;
+  const rawPayload = await readBoundedText(response, MAX_GENERATION_JSON_BYTES).catch(
+    () => undefined,
+  );
+  const payload = rawPayload === undefined ? undefined : parseJsonPayload(rawPayload);
   if (!response.ok || payload?.code !== undefined) {
     const reason = payload?.code ?? `http ${response.status}`;
     const detail = payload?.message === undefined ? '' : ` — ${payload.message}`;
@@ -73,11 +108,19 @@ export async function generateDashScopeImage(
   if (imageUrl === undefined) {
     throw new Error('dashscope image generation returned no image');
   }
-  const image = await fetch(imageUrl, { headers: { connection: 'close' } });
+  const image = await fetchWithEgress(
+    imageUrl,
+    { headers: { connection: 'close' }, signal },
+    {
+      validate: (target) => checkPublicEgress(target, { allowHttp: false, lookup: deps.lookup }),
+      fetchImpl: deps.fetchImage,
+    },
+  );
   if (!image.ok) {
+    await image.body?.cancel().catch(() => undefined);
     throw new Error(`dashscope image download failed: http ${image.status}`);
   }
-  const bytes = new Uint8Array(await image.arrayBuffer());
+  const bytes = await readBoundedBytes(image, deps.maxImageBytes ?? MAX_DOWNLOAD_IMAGE_BYTES);
   return {
     base64: Buffer.from(bytes).toString('base64'),
     mimeType: image.headers.get('content-type') ?? 'image/png',
