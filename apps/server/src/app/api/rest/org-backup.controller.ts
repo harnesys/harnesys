@@ -1,5 +1,6 @@
 import {
   Body,
+  BodyLimit,
   Controller,
   Ctx,
   Get,
@@ -38,6 +39,8 @@ const BackupSourceUpdatesSchema = z.object({
 type BackupSourceUpdatesBody = z.infer<typeof BackupSourceUpdatesSchema>;
 
 const ExternalRemapSchema = z.array(z.object({ from: z.string().min(1), to: z.string().min(1) }));
+
+const ORG_BACKUP_UPLOAD_BODY_LIMIT_BYTES = 64 * 1024 * 1024;
 
 @Controller('orgs')
 export class OrgBackupController {
@@ -91,6 +94,7 @@ export class OrgBackupController {
   }
 
   @UseGuards(HostAdminGuard)
+  @BodyLimit(ORG_BACKUP_UPLOAD_BODY_LIMIT_BYTES)
   @Post('restore')
   @HttpCode(201)
   async restore(

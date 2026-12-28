@@ -1,5 +1,6 @@
 import {
   Body,
+  BodyLimit,
   Controller,
   Ctx,
   Delete,
@@ -19,7 +20,12 @@ import type {
   PresetDetail,
   SavePresetBody,
 } from '@harnesys/contracts';
-import { ListPresetsQuerySchema, SavePresetBodySchema } from '@harnesys/contracts';
+import {
+  AGENT_PRESET_MAX_ARCHIVE_BYTES,
+  AGENT_PRESET_MAX_BYTES,
+  ListPresetsQuerySchema,
+  SavePresetBodySchema,
+} from '@harnesys/contracts';
 import type { Context } from 'hono';
 import { DeletePresetUseCase } from '../../application/presets/delete-preset.use-case.ts';
 import { ExportPresetUseCase } from '../../application/presets/export-preset.use-case.ts';
@@ -29,6 +35,9 @@ import { ListPresetsUseCase } from '../../application/presets/list-presets.use-c
 import { SavePresetUseCase } from '../../application/presets/save-preset.use-case.ts';
 import { PresetValidationException } from '../../domain/presets/preset.error.ts';
 import { HostAdminGuard } from '../guards/host-admin.guard.ts';
+
+const PRESET_BODY_LIMIT_BYTES = AGENT_PRESET_MAX_BYTES + 1024 * 1024;
+const PRESET_IMPORT_BODY_LIMIT_BYTES = AGENT_PRESET_MAX_ARCHIVE_BYTES + 1024 * 1024;
 
 @Controller('presets')
 export class PresetsController {
@@ -58,6 +67,7 @@ export class PresetsController {
   }
 
   @UseGuards(HostAdminGuard)
+  @BodyLimit(PRESET_BODY_LIMIT_BYTES)
   @Post()
   @HttpCode(201)
   async save(@Body(SavePresetBodySchema) body: SavePresetBody): Promise<PresetDetail> {
@@ -65,6 +75,7 @@ export class PresetsController {
   }
 
   @UseGuards(HostAdminGuard)
+  @BodyLimit(PRESET_BODY_LIMIT_BYTES)
   @Patch(':kind/:owner/:name')
   async replace(
     @Param('kind') kind: string,
@@ -102,6 +113,7 @@ export class PresetsController {
   }
 
   @UseGuards(HostAdminGuard)
+  @BodyLimit(PRESET_IMPORT_BODY_LIMIT_BYTES)
   @Post('import')
   async importFile(@Ctx() ctx: Context): Promise<ImportPresetsResponse> {
     const contentType = ctx.req.header('content-type') ?? '';

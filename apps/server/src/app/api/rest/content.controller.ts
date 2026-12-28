@@ -1,5 +1,6 @@
 import {
   Body,
+  BodyLimit,
   Controller,
   Delete,
   Get,
@@ -47,6 +48,8 @@ import { WriteFileUseCase } from '../../application/content/write-file.use-case.
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SourceReadGuard, SourceWriteGuard } from '../guards/org-capability.guard.ts';
 import { IfMatchHeader } from '../surface-host.ts';
+
+const CONTENT_WRITE_BODY_LIMIT_BYTES = 4 * 1024 * 1024;
 
 @UseGuards(OrgAccessGuard, SourceReadGuard)
 @Controller('orgs/:orgId/sources/:sourceId/content')
@@ -98,6 +101,7 @@ export class ContentController {
   }
 
   @UseGuards(SourceWriteGuard)
+  @BodyLimit(CONTENT_WRITE_BODY_LIMIT_BYTES)
   @Put('write')
   write(
     @Param('orgId') orgId: string,
