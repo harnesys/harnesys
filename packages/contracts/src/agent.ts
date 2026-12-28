@@ -234,7 +234,7 @@ export const AgentPublicSchema = z.object({
   instructions: z.string(),
   /** Derived from the graph primary node; read-only projection, never persisted on the agent. */
   primaryModel: AgentPrimaryModelSchema.nullable(),
-  budgetUsdDaily: z.number().nullable(),
+  budgetUsdDaily: z.number().finite().nonnegative().nullable(),
   selfAdministrationEnabled: z.boolean().default(false),
   level: AgentLevelSchema,
   parentId: z.string().uuid().nullable(),
@@ -265,7 +265,7 @@ export const CreateAgentBodySchema = z.object({
   ownerActorId: z.string().uuid().nullable().optional(),
   role: z.string().trim().min(1).default('Operator'),
   instructions: z.string().default(''),
-  budgetUsdDaily: z.number().nullable().optional(),
+  budgetUsdDaily: z.number().finite().nonnegative().nullable().optional(),
   selfAdministrationEnabled: z.boolean().optional(),
   level: AgentLevelSchema.optional(),
   parentId: z.string().uuid().nullable().optional(),

@@ -156,7 +156,7 @@ export const AgentBundleAgentSchema: z.ZodType<AgentBundleAgent> = z.lazy(() =>
     name: z.string().trim().min(1),
     role: z.string().trim().min(1),
     instructions: z.string(),
-    budgetUsdDaily: z.number().nullable().optional(),
+    budgetUsdDaily: z.number().finite().nonnegative().nullable().optional(),
     config: AgentConfigSchema.default({}),
     hooks: AgentHooksSchema.default([]),
     skills: z.array(z.string()).default([]),
