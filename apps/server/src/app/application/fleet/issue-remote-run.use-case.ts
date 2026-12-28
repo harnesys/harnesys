@@ -154,7 +154,7 @@ export class IssueRemoteRunUseCase {
     assertEnvelopeNamesOnly(envelope);
     const command = { type: 'RUN_PLACE' as const, envelope };
     await this.commands.enqueue(input.orgId, input.nodeId, command);
-    await this.hub.routeCommand(input.nodeId, command);
+    await this.hub.routeCommand(input.orgId, input.nodeId, command);
     return {
       runId: created.runId,
       threadId: input.threadId,
@@ -176,7 +176,7 @@ export class IssueRemoteRunUseCase {
     configRevision: number,
   ): Promise<RunAcceptedResponse> {
     const ack = await this.snapshotAcks.find(input.orgId, input.nodeId);
-    const online = this.hub.hasPeer(input.nodeId);
+    const online = this.hub.hasPeer(input.orgId, input.nodeId);
     if (ack?.status === 'incompatible' && ack.revision === configRevision) {
       throw new ThreadValidationException(
         `node ${input.nodeId} rejected org config revision ${configRevision}; update Harnesys on that machine`,

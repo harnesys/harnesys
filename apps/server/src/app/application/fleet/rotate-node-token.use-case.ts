@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type { RotateNodeTokenResponse } from '@harnesys/contracts';
 import { FleetNodeMissingException } from '../../domain/fleet/fleet.error.ts';
+import { FleetHubPort } from '../../domain/fleet/fleet-hub.port.ts';
 import { NodeRepository } from '../../domain/fleet/node-repository.port.ts';
 import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { authorize } from '../../domain/identity/authorize.ts';
@@ -22,6 +23,7 @@ export class RotateNodeTokenUseCase {
     private readonly nodes: NodeRepository,
     private readonly keys: TicketKeyStore,
     private readonly audit: OrgAudit,
+    private readonly hub: FleetHubPort,
   ) {}
 
   async execute(input: RotateNodeTokenInput): Promise<RotateNodeTokenResponse> {
@@ -38,6 +40,7 @@ export class RotateNodeTokenUseCase {
       tokenHash: hashNodeToken(token),
     });
     const ticketKey = await this.keys.rotate(input.orgId);
+    this.hub.closePeer(input.orgId, input.nodeId);
     await this.audit.append(
       input.orgId,
       orgAuditRow(new Date().toISOString(), {

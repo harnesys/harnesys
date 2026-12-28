@@ -265,7 +265,9 @@ class StubHub extends FleetHubPort {
   async sweepOffline(): Promise<void> {}
   start(): void {}
   stop(): void {}
-  attachPeer(): void {}
+  attachPeer(): string {
+    return 'conn';
+  }
   detachPeer(): void {}
   hasPeer(): boolean {
     return false;
@@ -279,11 +281,13 @@ class StubHub extends FleetHubPort {
   sendToPeer(): boolean {
     return false;
   }
-  async routeCommand(_nodeId: string, _command: WorkerCommand): Promise<void> {}
+  async routeCommand(_orgId: string, _nodeId: string, _command: WorkerCommand): Promise<void> {}
   requestHttpProxy(): Promise<ProxyHttpResult> {
     return Promise.reject(new Error('not used'));
   }
-  resolveProxyResult(): void {}
+  resolveProxyResult(): boolean {
+    return false;
+  }
 }
 class StubAgents extends AgentRegistryPort {
   async list(): Promise<AgentRecord[]> {

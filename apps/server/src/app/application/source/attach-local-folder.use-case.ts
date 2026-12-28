@@ -301,7 +301,7 @@ export class AttachLocalFolderUseCase {
         refreshRequired: false,
       });
     });
-    if (!this.hub.hasPeer(hostId)) {
+    if (!this.hub.hasPeer(orgId, hostId)) {
       throw new HostOfflineException(hostId);
     }
     const command: WorkerCommand = {
@@ -316,7 +316,7 @@ export class AttachLocalFolderUseCase {
       revision: 1,
     };
     await this.commands.enqueue(orgId, hostId, command);
-    await this.hub.routeCommand(hostId, command);
+    await this.hub.routeCommand(orgId, hostId, command);
   }
 
   private async callerIsTargetHost(

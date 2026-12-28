@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { MachineOrgEntry, NodeStatus } from '@harnesys/contracts';
+import type { MachineOrgEntry } from '@harnesys/contracts';
 import { RuntimeSnapshotSchema } from '@harnesys/contracts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import type {
@@ -9,7 +9,6 @@ import type {
   UpdateExecutionProfileInput,
 } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
-import { FleetHubPort, type FleetPresenceNode } from '../../domain/fleet/fleet-hub.port.ts';
 import {
   type InsertNodeInput,
   type NodeRecord,
@@ -21,12 +20,11 @@ import {
   type OrgAuditRow,
 } from '../../domain/fleet/org-audit.port.ts';
 import { OrgConfigRevisionPort } from '../../domain/fleet/org-config-revision.port.ts';
-import type { WorkerCommand } from '../../domain/fleet/worker-command.ts';
 import { TicketKeyStore } from '../../domain/identity/ticket-key-store.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { BuildOrgExecutionSnapshotUseCase } from './build-org-execution-snapshot.use-case.ts';
-import { FakePending } from './remove-fleet-node.fakes.ts';
+import { FakeHub, FakePending } from './remove-fleet-node.fakes.ts';
 import { RemoveFleetNodeUseCase } from './remove-fleet-node.use-case.ts';
 
 class FakeStore extends OrgMachineStore {
@@ -162,43 +160,6 @@ class FakeProfiles extends ExecutionProfilePort {
     return { orgDefault: false, agents: 0, boardRules: 0 };
   }
 }
-class FakeHub extends FleetHubPort {
-  detached: string[] = [];
-  commands: Array<{ nodeId: string; command: WorkerCommand }> = [];
-  async listPresence(): Promise<FleetPresenceNode[]> {
-    return [];
-  }
-  async notePing(): Promise<NodeStatus | null> {
-    return null;
-  }
-  async sweepOffline(): Promise<void> {}
-  start(): void {}
-  stop(): void {}
-  attachPeer(): void {}
-  detachPeer(nodeId: string): void {
-    this.detached.push(nodeId);
-  }
-  hasPeer(): boolean {
-    return false;
-  }
-  peerNodeIds(): string[] {
-    return [];
-  }
-  broadcastToOrg(): number {
-    return 0;
-  }
-  sendToPeer(): boolean {
-    return false;
-  }
-  async routeCommand(nodeId: string, command: WorkerCommand): Promise<void> {
-    this.commands.push({ nodeId, command });
-  }
-  requestHttpProxy(): Promise<{ status: number; body: string; contentType: string | null }> {
-    return Promise.resolve({ status: 0, body: '', contentType: null });
-  }
-  resolveProxyResult(): void {}
-}
-
 class FakeEvents extends FleetEventsPort {
   emit(): void {}
   subscribe(): () => void {
@@ -326,12 +287,62 @@ describe('RemoveFleetNodeUseCase', () => {
     expect((await profiles.findById('org-1', 'profile-a'))?.nodeIds).toEqual(['worker-2']);
     expect(nodes.cleared).toEqual(['worker-1']);
     expect(nodes.removed).toEqual(['worker-1']);
-    expect(hub.detached).toEqual(['worker-1']);
+    expect(hub.closed).toEqual([{ orgId: 'org-1', nodeId: 'worker-1' }]);
+    expect(hub.detached).toEqual([]);
     expect(keys.rotated).toEqual(['org-1']);
     expect(audit.rows).toHaveLength(1);
     expect(audit.rows[0]).toMatchObject({
       orgId: 'org-1',
       row: { actorKind: 'user', actorId: 'user-1', action: 'node_removed', resource: 'worker-1' },
     });
+  });
+
+  test('closes active worker socket after sending NODE_REMOVED', async () => {
+    const node: NodeRecord = {
+      id: 'worker-1',
+      name: 'Worker',
+      role: 'worker',
+      tokenHash: 'hash',
+      lastSeenAt: null,
+      status: 'online',
+      enrolledAt: new Date().toISOString(),
+      diskFreeBytes: null,
+      diskTotalBytes: null,
+      dockerAvailable: null,
+    };
+    const hub = new FakeHub(new Set(['org-1:worker-1']));
+    const useCase = new RemoveFleetNodeUseCase(
+      new FakeStore([relayOrg]),
+      new FakeNodes(node),
+      new FakeProfiles(new Map()),
+      new FakePending(),
+      hub,
+      new FakeEvents(),
+      fakeExecutor(),
+      new FakeRevisions(),
+      new FakeKeys(),
+      new FakeAudit(),
+      fakeBuildSnapshot(),
+    );
+    await useCase.execute({
+      principal: {
+        kind: 'user',
+        userId: 'user-1',
+        orgId: 'org-1',
+        capabilities: ['fleet.manage'],
+        isHostAdmin: false,
+      },
+      orgId: 'org-1',
+      nodeId: 'worker-1',
+    });
+    expect(hub.commands).toEqual([
+      {
+        orgId: 'org-1',
+        nodeId: 'worker-1',
+        command: { type: 'NODE_REMOVED', orgId: 'org-1' },
+      },
+    ]);
+    expect(hub.closed).toEqual([{ orgId: 'org-1', nodeId: 'worker-1' }]);
+    expect(hub.events).toEqual(['cmd:org-1:worker-1:NODE_REMOVED', 'close:org-1:worker-1']);
   });
 });

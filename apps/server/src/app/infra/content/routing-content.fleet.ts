@@ -53,9 +53,9 @@ export function fleetContentPort(
   resolvePaths: (worktreeId: string | undefined) => Promise<ContentPaths>,
 ): OrgContentPort {
   return {
-    listTree: async (_orgId, sourceId, relPath, worktreeId, options) => {
+    listTree: async (orgId, sourceId, relPath, worktreeId, options) => {
       const paths = await resolvePaths(worktreeId);
-      return await proxyWorkerJson<ContentTreeResult>(proxy, hostId, {
+      return await proxyWorkerJson<ContentTreeResult>(proxy, orgId, hostId, {
         op: 'tree',
         sourceId,
         relPath,
@@ -65,13 +65,13 @@ export function fleetContentPort(
         ...(options?.depth !== undefined ? { depth: options.depth } : {}),
       });
     },
-    read: async (_orgId, sourceId, relPath, worktreeId) => {
+    read: async (orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
-      return await proxyRead({ proxy, hostId, sourceId, relPath, paths, worktreeId });
+      return await proxyRead({ proxy, orgId, hostId, sourceId, relPath, paths, worktreeId });
     },
-    write: async (_orgId, sourceId, relPath, bytes, options) => {
+    write: async (orgId, sourceId, relPath, bytes, options) => {
       const paths = await resolvePaths(options?.worktreeId);
-      return await proxyWorkerJson<ContentWriteResult>(proxy, hostId, {
+      return await proxyWorkerJson<ContentWriteResult>(proxy, orgId, hostId, {
         op: 'write',
         sourceId,
         relPath,
@@ -82,59 +82,79 @@ export function fleetContentPort(
         ...(options?.worktreeId !== undefined ? { worktreeId: options.worktreeId } : {}),
       });
     },
-    mkdir: async (_orgId, sourceId, relPath, worktreeId) => {
-      const paths = await resolvePaths(worktreeId);
-      await proxyWorkerJson(proxy, hostId, pathOp('mkdir', sourceId, relPath, paths, worktreeId));
-    },
-    remove: async (_orgId, sourceId, relPath, worktreeId) => {
-      const paths = await resolvePaths(worktreeId);
-      await proxyWorkerJson(proxy, hostId, pathOp('remove', sourceId, relPath, paths, worktreeId));
-    },
-    move: async (_orgId, sourceId, fromRel, toRel, worktreeId) => {
+    mkdir: async (orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
       await proxyWorkerJson(
         proxy,
+        orgId,
+        hostId,
+        pathOp('mkdir', sourceId, relPath, paths, worktreeId),
+      );
+    },
+    remove: async (orgId, sourceId, relPath, worktreeId) => {
+      const paths = await resolvePaths(worktreeId);
+      await proxyWorkerJson(
+        proxy,
+        orgId,
+        hostId,
+        pathOp('remove', sourceId, relPath, paths, worktreeId),
+      );
+    },
+    move: async (orgId, sourceId, fromRel, toRel, worktreeId) => {
+      const paths = await resolvePaths(worktreeId);
+      await proxyWorkerJson(
+        proxy,
+        orgId,
         hostId,
         pairOp('move', sourceId, fromRel, toRel, paths, worktreeId),
       );
     },
-    copy: async (_orgId, sourceId, fromRel, toRel, worktreeId) => {
+    copy: async (orgId, sourceId, fromRel, toRel, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
       await proxyWorkerJson(
         proxy,
+        orgId,
         hostId,
         pairOp('copy', sourceId, fromRel, toRel, paths, worktreeId),
       );
     },
     importPaths: () => Promise.reject(new ContentHostNotLocalException(hostId)),
-    stat: async (_orgId, sourceId, relPath, worktreeId) => {
+    stat: async (orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
       return await proxyWorkerJson<ContentStat>(
         proxy,
+        orgId,
         hostId,
         pathOp('stat', sourceId, relPath, paths, worktreeId),
       );
     },
-    duplicate: async (_orgId, sourceId, relPath, worktreeId) => {
+    duplicate: async (orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
       return await proxyWorkerJson<ContentStat>(
         proxy,
+        orgId,
         hostId,
         pathOp('duplicate', sourceId, relPath, paths, worktreeId),
       );
     },
-    reveal: async (_orgId, sourceId, relPath, worktreeId) => {
+    reveal: async (orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
-      await proxyWorkerJson(proxy, hostId, pathOp('reveal', sourceId, relPath, paths, worktreeId));
+      await proxyWorkerJson(
+        proxy,
+        orgId,
+        hostId,
+        pathOp('reveal', sourceId, relPath, paths, worktreeId),
+      );
     },
-    download: async (_orgId, sourceId, relPath, worktreeId) => {
+    download: async (orgId, sourceId, relPath, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
-      return await proxyDownload({ proxy, hostId, sourceId, relPath, paths, worktreeId });
+      return await proxyDownload({ proxy, orgId, hostId, sourceId, relPath, paths, worktreeId });
     },
-    search: async (_orgId, sourceId, query, options, worktreeId) => {
+    search: async (orgId, sourceId, query, options, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
       return await proxySearch({
         proxy,
+        orgId,
         hostId,
         sourceId,
         query,
@@ -143,10 +163,11 @@ export function fleetContentPort(
         ...(worktreeId !== undefined ? { worktreeId } : {}),
       });
     },
-    replace: async (_orgId, sourceId, request, worktreeId) => {
+    replace: async (orgId, sourceId, request, worktreeId) => {
       const paths = await resolvePaths(worktreeId);
       return await proxyReplace({
         proxy,
+        orgId,
         hostId,
         sourceId,
         request,

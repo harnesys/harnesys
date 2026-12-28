@@ -85,7 +85,7 @@ export class BrowseHostDirsUseCase {
     if (node?.role !== 'worker') {
       throw new SourcePathInvalidException(`unknown worker host: ${hostId}`);
     }
-    if (!this.hub.hasPeer(hostId)) {
+    if (!this.hub.hasPeer(orgId, hostId)) {
       throw new HostOfflineException(hostId);
     }
     const request: ProxyRequest = {
@@ -97,7 +97,7 @@ export class BrowseHostDirsUseCase {
       }),
       contentType: 'application/json',
     };
-    const response = await this.proxy.requestProxy(hostId, request);
+    const response = await this.proxy.requestProxy(orgId, hostId, request);
     const text = await response.text();
     let parsed: unknown = null;
     if (text) {

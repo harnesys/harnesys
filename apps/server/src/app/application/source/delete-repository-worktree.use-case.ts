@@ -82,7 +82,7 @@ export class DeleteRepositoryWorktreeUseCase {
       );
     }
     const isLocalHost = row.hostId === this.machineConfig.get().id;
-    if (!isLocalHost && !this.hub.hasPeer(row.hostId)) {
+    if (!isLocalHost && !this.hub.hasPeer(input.orgId, row.hostId)) {
       throw new HostOfflineException(row.hostId);
     }
     const lockId = randomUUID();
@@ -186,7 +186,7 @@ export class DeleteRepositoryWorktreeUseCase {
     };
     try {
       await this.commands.enqueue(input.orgId, row.hostId, command);
-      await this.hub.routeCommand(row.hostId, command);
+      await this.hub.routeCommand(input.orgId, row.hostId, command);
     } catch (err) {
       await this.locks.release(input.orgId, row.hostId, lockId).catch(() => undefined);
       throw err;

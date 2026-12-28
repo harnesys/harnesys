@@ -188,7 +188,7 @@ async function reenqueueResume(
     (entry) => entry.command.type === 'APPROVAL_RESUME' && entry.command.approvalId === approval.id,
   );
   if (queued !== undefined) {
-    await deps.hub?.routeCommand(nodeId, queued.command);
+    await deps.hub?.routeCommand(deps.orgId, nodeId, queued.command);
     enqueuedAt.set(approval.id, Date.now());
     return;
   }
@@ -204,7 +204,7 @@ async function reenqueueResume(
     ...(approval.context.note === undefined ? {} : { note: approval.context.note }),
   };
   await deps.commands.enqueue(deps.orgId, nodeId, command);
-  await deps.hub?.routeCommand(nodeId, command);
+  await deps.hub?.routeCommand(deps.orgId, nodeId, command);
   enqueuedAt.set(approval.id, Date.now());
   deps.logger?.info(
     { orgId: deps.orgId, runId: approval.runId, approvalId: approval.id, nodeId },

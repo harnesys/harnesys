@@ -35,6 +35,11 @@ export interface FleetPresenceNode {
   dockerAvailable: boolean | null;
 }
 
+export interface PeerRef {
+  orgId: string;
+  nodeId: string;
+}
+
 export abstract class FleetHubPort {
   abstract listPresence(orgId: string): Promise<FleetPresenceNode[]>;
   abstract notePing(input: PresencePingInput): Promise<NodeStatus | null>;
@@ -46,20 +51,21 @@ export abstract class FleetHubPort {
     nodeId: string,
     send: (data: string) => void,
     close?: () => void,
-  ): void;
-  abstract detachPeer(nodeId: string): void;
-  closePeer(nodeId: string): void {
-    this.detachPeer(nodeId);
+  ): string;
+  abstract detachPeer(orgId: string, nodeId: string, connectionId?: string): void;
+  closePeer(orgId: string, nodeId: string): void {
+    this.detachPeer(orgId, nodeId);
   }
-  abstract hasPeer(nodeId: string): boolean;
+  abstract hasPeer(orgId: string, nodeId: string): boolean;
   abstract peerNodeIds(orgId: string): string[];
   abstract broadcastToOrg(orgId: string, payload: string): number;
-  abstract sendToPeer(nodeId: string, payload: string): boolean;
-  abstract routeCommand(nodeId: string, command: WorkerCommand): Promise<void>;
+  abstract sendToPeer(orgId: string, nodeId: string, payload: string): boolean;
+  abstract routeCommand(orgId: string, nodeId: string, command: WorkerCommand): Promise<void>;
   abstract requestHttpProxy(
+    orgId: string,
     nodeId: string,
     input: ProxyHttpRequest,
     timeoutMs: number,
   ): Promise<ProxyHttpResult>;
-  abstract resolveProxyResult(requestId: string, result: ProxyHttpResult): void;
+  abstract resolveProxyResult(requestId: string, result: ProxyHttpResult, sender: PeerRef): boolean;
 }

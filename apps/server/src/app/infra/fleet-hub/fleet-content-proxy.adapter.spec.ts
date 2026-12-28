@@ -13,13 +13,13 @@ import {
 } from './fleet-content-proxy.adapter.ts';
 
 function stubHub(
-  onProxy?: (nodeId: string, req: ProxyHttpRequest) => ProxyHttpResult,
+  onProxy?: (orgId: string, nodeId: string, req: ProxyHttpRequest) => ProxyHttpResult,
 ): FleetHubPort {
   return Object.assign(Object.create(FleetHubPort.prototype), {
     hasPeer: () => true,
-    requestHttpProxy: async (nodeId: string, req: ProxyHttpRequest) => {
+    requestHttpProxy: async (orgId: string, nodeId: string, req: ProxyHttpRequest) => {
       if (onProxy) {
-        return onProxy(nodeId, req);
+        return onProxy(orgId, nodeId, req);
       }
       return {
         status: 200,
@@ -69,7 +69,7 @@ describe('FleetContentProxyAdapter', () => {
     const adapter = new FleetContentProxyAdapter(stubHub());
     let caught: unknown = null;
     try {
-      await adapter.requestProxy('node-1', {
+      await adapter.requestProxy('org-1', 'node-1', {
         method: 'GET',
         path: '/evil/api/orgs/org-1/sources/src-1/content/read',
       });
@@ -88,7 +88,7 @@ describe('FleetContentProxyAdapter', () => {
     );
     let caught: unknown = null;
     try {
-      await adapter.requestProxy('node-1', invalidRequest);
+      await adapter.requestProxy('org-1', 'node-1', invalidRequest);
     } catch (err) {
       caught = err;
     }
@@ -97,10 +97,10 @@ describe('FleetContentProxyAdapter', () => {
   });
 
   test('forwards allowlisted content API and worker-content requests', async () => {
-    const calls: Array<{ nodeId: string; req: ProxyHttpRequest }> = [];
+    const calls: Array<{ orgId: string; nodeId: string; req: ProxyHttpRequest }> = [];
     const adapter = new FleetContentProxyAdapter(
-      stubHub((nodeId, req) => {
-        calls.push({ nodeId, req });
+      stubHub((orgId, nodeId, req) => {
+        calls.push({ orgId, nodeId, req });
         return {
           status: 200,
           body: Buffer.from(JSON.stringify({ proxied: true }), 'utf8').toString('base64'),
@@ -110,7 +110,7 @@ describe('FleetContentProxyAdapter', () => {
       }),
     );
 
-    const res1 = await adapter.requestProxy('node-1', {
+    const res1 = await adapter.requestProxy('org-1', 'node-1', {
       method: 'POST',
       path: WORKER_CONTENT_PATH,
       body: '{}',
@@ -118,13 +118,15 @@ describe('FleetContentProxyAdapter', () => {
     });
     expect(res1.status).toBe(200);
 
-    const res2 = await adapter.requestProxy('node-1', {
+    const res2 = await adapter.requestProxy('org-1', 'node-1', {
       method: 'GET',
       path: '/api/orgs/org-1/sources/src-1/worktrees',
     });
     expect(res2.status).toBe(200);
     expect(calls).toHaveLength(2);
+    expect(calls[0]?.orgId).toBe('org-1');
     expect(calls[0]?.req.path).toBe(WORKER_CONTENT_PATH);
+    expect(calls[1]?.orgId).toBe('org-1');
     expect(calls[1]?.req.path).toBe('/api/orgs/org-1/sources/src-1/worktrees');
   });
 });

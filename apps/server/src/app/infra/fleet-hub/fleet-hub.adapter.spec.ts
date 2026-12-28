@@ -217,10 +217,10 @@ test('closePeer closes the worker socket and detaches the peer', async () => {
       closed += 1;
     },
   );
-  expect(hub.hasPeer(NODE_ID)).toBe(true);
-  hub.closePeer(NODE_ID);
+  expect(hub.hasPeer(ORG_ID, NODE_ID)).toBe(true);
+  hub.closePeer(ORG_ID, NODE_ID);
   expect(closed).toBe(1);
-  expect(hub.hasPeer(NODE_ID)).toBe(false);
+  expect(hub.hasPeer(ORG_ID, NODE_ID)).toBe(false);
 });
 
 test('a run place ack removes older epochs but not a newer queued placement', async () => {

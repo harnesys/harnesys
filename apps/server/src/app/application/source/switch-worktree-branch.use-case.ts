@@ -89,7 +89,7 @@ export class SwitchWorktreeBranchUseCase {
       throw new WorktreeSourceNotReadyException(row.sourceId, row.hostId);
     }
     const localHost = row.hostId === this.machineConfig.get().id;
-    if (!localHost && !this.hub.hasPeer(row.hostId)) {
+    if (!localHost && !this.hub.hasPeer(input.orgId, row.hostId)) {
       throw new HostOfflineException(row.hostId);
     }
     if (localHost && !(await this.git.validateBranchName(row.path, branch))) {
@@ -139,7 +139,7 @@ export class SwitchWorktreeBranchUseCase {
     };
     try {
       await this.commands.enqueue(input.orgId, row.hostId, command);
-      await this.hub.routeCommand(row.hostId, command);
+      await this.hub.routeCommand(input.orgId, row.hostId, command);
     } catch (err) {
       await this.locks.release(input.orgId, row.hostId, operationId).catch(() => undefined);
       throw err;

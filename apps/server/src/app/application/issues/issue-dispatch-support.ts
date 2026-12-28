@@ -182,7 +182,7 @@ async function observeRemoteBranch(
     return null;
   }
   try {
-    const response = await contentProxy.requestProxy(primary.hostId, {
+    const response = await contentProxy.requestProxy(orgId, primary.hostId, {
       method: 'GET',
       path: `/api/orgs/${orgId}/sources/${primary.sourceId}/worktrees`,
     });

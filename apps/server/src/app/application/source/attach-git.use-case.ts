@@ -280,7 +280,7 @@ export class AttachGitUseCase {
     if (!node) {
       throw new SourcePathInvalidException(hostId);
     }
-    if (!this.hub.hasPeer(hostId)) {
+    if (!this.hub.hasPeer(input.orgId, hostId)) {
       throw new HostOfflineException(hostId);
     }
     if (record.vcs?.credRef) {
@@ -306,7 +306,7 @@ export class AttachGitUseCase {
       ...(record.vcs?.credRef ? { credential: record.vcs.credRef } : {}),
     };
     await this.commands.enqueue(input.orgId, hostId, command);
-    await this.hub.routeCommand(hostId, command);
+    await this.hub.routeCommand(input.orgId, hostId, command);
   }
 
   private async credentialUrl(

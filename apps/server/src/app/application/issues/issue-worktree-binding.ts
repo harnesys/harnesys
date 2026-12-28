@@ -105,7 +105,7 @@ async function observeRemoteBinding(
     return blocked;
   }
   try {
-    const response = await input.contentProxy.requestProxy(row.hostId, {
+    const response = await input.contentProxy.requestProxy(input.orgId, row.hostId, {
       method: 'GET',
       path: `/api/orgs/${input.orgId}/sources/${row.sourceId}/worktrees`,
     });

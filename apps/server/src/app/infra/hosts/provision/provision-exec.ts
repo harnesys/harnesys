@@ -94,7 +94,7 @@ export interface WaitForPeerInput {
 
 export async function waitForPeer(input: WaitForPeerInput): Promise<string> {
   let nodeId = input.nodeId ?? (await input.resolveNodeId());
-  if (nodeId !== null && input.hub.hasPeer(nodeId)) {
+  if (nodeId !== null && input.hub.hasPeer(input.orgId, nodeId)) {
     return nodeId;
   }
   return new Promise<string>((resolve, reject) => {
@@ -112,7 +112,7 @@ export async function waitForPeer(input: WaitForPeerInput): Promise<string> {
       checking = true;
       try {
         nodeId = nodeId ?? (await input.resolveNodeId());
-        if (nodeId !== null && input.hub.hasPeer(nodeId)) {
+        if (nodeId !== null && input.hub.hasPeer(input.orgId, nodeId)) {
           settled = true;
           cleanup();
           resolve(nodeId);

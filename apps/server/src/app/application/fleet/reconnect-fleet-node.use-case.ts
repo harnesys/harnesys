@@ -40,8 +40,8 @@ export class ReconnectFleetNodeUseCase {
       throw new CannotRemoveRelayException();
     }
     await this.nodes.setStatus(input.orgId, input.nodeId, 'online');
-    if (this.hub.hasPeer(input.nodeId)) {
-      await this.hub.routeCommand(input.nodeId, { type: 'NODE_RESUME' });
+    if (this.hub.hasPeer(input.orgId, input.nodeId)) {
+      await this.hub.routeCommand(input.orgId, input.nodeId, { type: 'NODE_RESUME' });
     }
     this.events.emit(input.orgId);
   }
