@@ -1,7 +1,10 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import type { FileRuleRecord } from '../../domain/file-access/file-access-rule.ts';
-import { runTargetFileAccess } from './org-runtime-file-access.ts';
+import { resolveWorkspaceRoot, runTargetFileAccess } from './org-runtime-file-access.ts';
 import { StubSourceLocation, StubSources } from './prepare-org-target.fakes.ts';
 
 function record(overrides: Partial<FileRuleRecord>): FileRuleRecord {
@@ -160,5 +163,78 @@ describe('runTargetFileAccess', () => {
       decision: 'ask',
       subject: { file: { path: '/tmp/eval-workspace/.env', action: 'read' } },
     });
+  });
+});
+
+describe('resolveWorkspaceRoot', () => {
+  const base = realpathSync(mkdtempSync(join(tmpdir(), 'harnesys-workspace-root-')));
+  const sourceRoot = join(base, 'source');
+  const insideDir = join(sourceRoot, 'inside');
+  const outsideDir = join(base, 'outside');
+  mkdirSync(insideDir, { recursive: true });
+  mkdirSync(outsideDir, { recursive: true });
+  symlinkSync(outsideDir, join(sourceRoot, 'escape'), 'dir');
+
+  afterAll(() => {
+    rmSync(base, { recursive: true, force: true });
+  });
+
+  function deps() {
+    return {
+      orgId: 'org-1',
+      sources: {
+        findById: async () => ({ id: 'src-1', name: 'source', vcs: 'git' }),
+      },
+      sourceLocation: new StubSourceLocation(sourceRoot),
+      worktrees: {
+        findById: async () => ({
+          id: 'wt-1',
+          sourceId: 'src-1',
+          state: 'ready',
+          hostId: 'host-1',
+        }),
+      },
+      layout: {} as never,
+    } as never;
+  }
+
+  async function rejectionCode(run: Promise<unknown>): Promise<string | undefined> {
+    try {
+      await run;
+    } catch (err) {
+      return (err as { code?: string }).code;
+    }
+    return undefined;
+  }
+
+  test('source subpath symlink escaping the source root is denied', async () => {
+    const run = resolveWorkspaceRoot(
+      deps(),
+      { kind: 'source', sourceId: 'src-1', subpath: 'escape' },
+      'host-1',
+      join(base, 'thread'),
+    );
+    expect(await rejectionCode(run)).toBe('spawn_workspace_denied');
+  });
+
+  test('worktree subpath symlink escaping the worktree root is denied', async () => {
+    const run = resolveWorkspaceRoot(
+      deps(),
+      { kind: 'worktree', sourceId: 'src-1', worktreeId: 'wt-1', subpath: 'escape' },
+      'host-1',
+      join(base, 'thread'),
+    );
+    expect(await rejectionCode(run)).toBe('spawn_workspace_denied');
+  });
+
+  test('source subpath inside the root resolves to the canonical directory', async () => {
+    const resolved = await resolveWorkspaceRoot(
+      deps(),
+      { kind: 'source', sourceId: 'src-1', subpath: 'inside' },
+      'host-1',
+      join(base, 'thread'),
+    );
+    expect(resolved?.cwd).toBe(insideDir);
+    expect(resolved?.primaryKind).toBe('source');
   });
 });

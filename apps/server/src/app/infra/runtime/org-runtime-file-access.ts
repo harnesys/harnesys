@@ -118,12 +118,7 @@ export async function resolveWorkspaceRoot(
   }
   const location = await sourceRoot(deps, raw.sourceId, hostId);
   return {
-    cwd: canonicalWorkspaceDirectory(
-      deps,
-      raw.subpath === undefined ? location : join(location, raw.subpath),
-      'spawn_workspace_invalid',
-      false,
-    ),
+    cwd: resolveSubpathRoot(deps, location, raw.subpath),
     primaryKind: 'source',
     primarySource: {
       sourceId: raw.sourceId,
@@ -165,12 +160,7 @@ async function resolveWorktreeRoot(
   }
   const location = await sourceRoot(deps, raw.sourceId, hostId, raw.worktreeId);
   return {
-    cwd: canonicalWorkspaceDirectory(
-      deps,
-      raw.subpath === undefined ? location : join(location, raw.subpath),
-      'spawn_workspace_invalid',
-      false,
-    ),
+    cwd: resolveSubpathRoot(deps, location, raw.subpath),
     primaryKind: 'worktree',
     activeWorktree: {
       worktreeId: raw.worktreeId,
@@ -212,6 +202,26 @@ function assertRelativeSubpathSafe(subpath: string): void {
       err instanceof Error ? err.message : String(err),
     );
   }
+}
+
+function resolveSubpathRoot(
+  deps: WorkspaceRootDeps,
+  location: string,
+  subpath: string | undefined,
+): string {
+  const cwd = canonicalWorkspaceDirectory(
+    deps,
+    subpath === undefined ? location : join(location, subpath),
+    'spawn_workspace_invalid',
+    false,
+  );
+  if (!isInsideDirectory(cwd, canonicalExistingDirectory(location))) {
+    throw codedWorkspaceError(
+      'spawn_workspace_denied',
+      `workspace subpath resolves outside its source root: ${cwd}`,
+    );
+  }
+  return cwd;
 }
 
 function canonicalWorkspaceDirectory(
