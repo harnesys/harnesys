@@ -19,7 +19,7 @@ import { authorize } from '../../domain/identity/authorize.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { PRINCIPAL_CONTEXT_KEY } from '../guards/session.guard.ts';
-import { routeResponse } from './addon-route-response.ts';
+import { addonRequestHeaders, routeResponse } from './addon-route-response.ts';
 
 export type RouteHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -113,16 +113,24 @@ export class AddonRoutesController {
         );
       }
     }
-    const result = await this.calls.callRoute(orgId, addonId, {
-      routeId: resolved.routeId,
-      request: {
-        method,
-        path: subPath,
-        query: Object.fromEntries(url.searchParams.entries()),
-        headers: Object.fromEntries(request.headers.entries()),
-        ...(body === undefined ? {} : { body }),
+    const principal = ctx.get(PRINCIPAL_CONTEXT_KEY) as Principal | undefined;
+    const result = await this.calls.callRoute(
+      orgId,
+      addonId,
+      {
+        routeId: resolved.routeId,
+        request: {
+          method,
+          path: subPath,
+          query: Object.fromEntries(url.searchParams.entries()),
+          headers: addonRequestHeaders(request.headers),
+          ...(body === undefined ? {} : { body }),
+        },
       },
-    });
+      principal?.kind === 'user'
+        ? { principal: { type: 'user', id: principal.userId } }
+        : undefined,
+    );
     return routeResponse(result);
   }
 

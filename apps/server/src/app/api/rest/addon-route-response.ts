@@ -1,3 +1,21 @@
+const SENSITIVE_REQUEST_HEADERS = new Set([
+  'authorization',
+  'cookie',
+  'x-harnesys-ticket',
+  'x-refresh-token',
+  'proxy-authorization',
+]);
+
+/**
+ * Copies request headers for an add-on route call, dropping host credentials
+ * and session tokens.
+ */
+export function addonRequestHeaders(headers: Headers): Record<string, string> {
+  return Object.fromEntries(
+    [...headers.entries()].filter(([name]) => !SENSITIVE_REQUEST_HEADERS.has(name.toLowerCase())),
+  );
+}
+
 export interface AddonRouteCallResult {
   status: number;
   headers?: Record<string, string> | undefined;

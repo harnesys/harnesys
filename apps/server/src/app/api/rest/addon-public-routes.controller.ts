@@ -21,7 +21,7 @@ import { OrgAddonRepositoryPort } from '../../domain/addons/ports/org-addon-repo
 import { AddonRouteTablePort } from '../../domain/addons/ports/route-table.port.ts';
 import { TokenBucketRateLimiter } from '../../domain/addons/rate-limit.ts';
 import { ClockPort } from '../../domain/apps/ports/clock.port.ts';
-import { routeResponse } from './addon-route-response.ts';
+import { addonRequestHeaders, routeResponse } from './addon-route-response.ts';
 
 const MAX_PUBLIC_BODY_KB = 512;
 const ROUTES_PUBLIC_PERMISSION = 'routes.public';
@@ -131,7 +131,7 @@ export class AddonPublicRoutesController {
         method,
         path: subPath,
         query: Object.fromEntries(url.searchParams.entries()),
-        headers: Object.fromEntries(request.headers.entries()),
+        headers: addonRequestHeaders(request.headers),
         ...(body?.value === undefined ? {} : { body: body.value }),
         ...(body?.raw === undefined ? {} : { rawBody: body.raw }),
       },
