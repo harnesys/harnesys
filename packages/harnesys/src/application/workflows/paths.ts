@@ -75,6 +75,23 @@ export function pathKeyDepth(pathKey: WorkflowPathKey): number {
   return pathKey.split('/').length;
 }
 
+/** Composes the accumulated parentStepPath for a nested subflow child run. */
+export function composeSubflowStepPath(
+  parentStepPath: WorkflowPathKey | null | undefined,
+  stepPathKey: WorkflowPathKey,
+): WorkflowPathKey {
+  if (parentStepPath === null || parentStepPath === undefined || parentStepPath.trim() === '') {
+    return stepPathKey;
+  }
+  if (stepPathKey === WORKFLOW_ROOT_PATH_KEY) {
+    return parentStepPath;
+  }
+  const suffix = stepPathKey.startsWith(`${WORKFLOW_ROOT_PATH_KEY}/`)
+    ? stepPathKey.slice(WORKFLOW_ROOT_PATH_KEY.length + 1)
+    : stepPathKey.replace(/^\/+/, '');
+  return suffix.length === 0 ? parentStepPath : `${parentStepPath}/${suffix}`;
+}
+
 /** Derives nested subflow call depth from the parent step path stored on a child run. */
 export function subflowDepthFromPathKey(
   parentStepPath: WorkflowPathKey | null | undefined,

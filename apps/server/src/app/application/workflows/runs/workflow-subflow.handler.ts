@@ -1,5 +1,5 @@
-import type { SubflowNode } from '@harnesys/contracts';
-import { enterSubflow, sha256Hex, subflowDepthFromPathKey } from 'harnesys';
+import { type SubflowNode, WORKFLOW_SUBFLOW_MAX_DEPTH } from '@harnesys/contracts';
+import { composeSubflowStepPath, enterSubflow, sha256Hex, subflowDepthFromPathKey } from 'harnesys';
 import { WorkflowRunPolicyDeniedException } from '../../../domain/workflow/run/workflow-run.errors.ts';
 import { WorkflowRunRepositoryPort } from '../../../domain/workflow/run/workflow-run-repository.port.ts';
 import type { AttemptContext, AttemptOutcome } from './workflow-node-context.ts';
@@ -93,11 +93,19 @@ async function startSubflowChild(
   node: SubflowNode,
   deps: SubflowHandlerDeps,
 ): Promise<AttemptOutcome> {
-  const parentDepth = subflowDepthFromPathKey(ctx.session.run.parentStepPath);
+  const pathDepth = subflowDepthFromPathKey(ctx.session.run.parentStepPath);
+  const ancestorDepth = await ancestorSubflowDepth(
+    ctx.session.run.orgId,
+    ctx.session.run.id,
+    ctx.session.run.parentRunId,
+    deps.runs,
+  );
+  const parentDepth = Math.max(pathDepth, ancestorDepth);
   const entry = enterSubflow({ node, parentDepth, pathKey: ctx.pathKey });
   if (!entry.allowed) {
     return { kind: 'failed', error: entry.error, failureKind: 'failed' };
   }
+  const childParentStepPath = composeSubflowStepPath(ctx.session.run.parentStepPath, ctx.pathKey);
   const inputs = subflowInputsOf(ctx.input);
   try {
     const child = await deps.launcher.launch({
@@ -108,14 +116,14 @@ async function startSubflowChild(
       origin: 'subflow',
       originRef: {
         parentRunId: ctx.session.run.id,
-        parentStepPath: ctx.pathKey,
+        parentStepPath: childParentStepPath,
       },
       idempotencyKey: `subflow:${sha256Hex(
         `${ctx.session.run.id}:${ctx.pathKey}:${ctx.attempt.attempt}:${ctx.attempt.idempotencyKey ?? ''}`,
       )}`,
       initiator: ctx.session.run.initiator,
       parentRunId: ctx.session.run.id,
-      parentStepPath: ctx.pathKey,
+      parentStepPath: childParentStepPath,
       // The parent run already exists (started by the owner, an explicit
       // confirm, or a trusted trigger), so its subflow call carries that
       // confirmation. Child workflowsEnabled/limits/budget checks still apply.
@@ -147,6 +155,31 @@ async function startSubflowChild(
       failureKind: 'failed',
     };
   }
+}
+
+async function ancestorSubflowDepth(
+  orgId: string,
+  currentRunId: string,
+  initialParentRunId: string | null | undefined,
+  runs: WorkflowRunRepositoryPort,
+): Promise<number> {
+  const limit = WORKFLOW_SUBFLOW_MAX_DEPTH + 1;
+  const visited = new Set<string>([currentRunId]);
+  let depth = 0;
+  let currentId = initialParentRunId;
+  while (currentId !== null && currentId !== undefined && depth < limit) {
+    depth += 1;
+    if (visited.has(currentId)) {
+      return limit;
+    }
+    visited.add(currentId);
+    const parent = await runs.find(orgId, currentId);
+    if (parent === undefined) {
+      break;
+    }
+    currentId = parent.parentRunId;
+  }
+  return depth;
 }
 
 function subflowInputsOf(input: unknown): Record<string, unknown> {

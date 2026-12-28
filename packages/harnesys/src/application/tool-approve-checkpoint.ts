@@ -1,14 +1,42 @@
 import { DENIED_TOOLS_KEY, NODE_CHECKPOINT_KEY, RUN_OP_GRANTS_KEY } from '../constants.ts';
 import type { ToolCallResult } from './tool-call.ts';
+import { canonicalJson } from './workflows/canonical-json.ts';
+import { sha256Hex } from './workflows/sha256.ts';
 
 export { DENIED_TOOLS_KEY, NODE_CHECKPOINT_KEY, RUN_OP_GRANTS_KEY };
 export interface DeniedToolEntry {
   tool: string;
   reason: string;
 }
+export type GrantedCheckpointEntry = true | string | string[];
 export interface NodeCheckpoint {
   completed: Record<number, ToolCallResult>;
-  granted?: Record<string, true>;
+  granted?: Record<string, GrantedCheckpointEntry>;
+}
+export function toolCallGrantHash(name: string, args: unknown): string {
+  return sha256Hex(canonicalJson([name, args]));
+}
+export function isGranted(
+  state: Record<string, unknown>,
+  nodeId: string,
+  callId: string,
+  grantHash?: string,
+  requireHashMatch = false,
+): boolean {
+  const entry = loadCheckpoint(state, nodeId)?.granted?.[callId];
+  if (entry === undefined) {
+    return false;
+  }
+  if (typeof entry === 'string') {
+    return grantHash === undefined ? true : entry === grantHash;
+  }
+  if (Array.isArray(entry)) {
+    return grantHash === undefined ? entry.length > 0 : entry.includes(grantHash);
+  }
+  if (entry === true) {
+    return !requireHashMatch;
+  }
+  return false;
 }
 export interface ValidCheckpointEntry {
   idx: number;
@@ -70,9 +98,21 @@ export function recordGranted(
   state: Record<string, unknown>,
   nodeId: string,
   callId: string,
+  grantHash?: string,
 ): void {
   const saved = loadCheckpoint(state, nodeId) ?? { completed: {} };
-  saved.granted = { ...saved.granted, [callId]: true };
+  const existing = saved.granted?.[callId];
+  let next: GrantedCheckpointEntry;
+  if (grantHash === undefined) {
+    next = existing ?? true;
+  } else if (typeof existing === 'string') {
+    next = existing === grantHash ? existing : [existing, grantHash];
+  } else if (Array.isArray(existing)) {
+    next = existing.includes(grantHash) ? existing : [...existing, grantHash];
+  } else {
+    next = grantHash;
+  }
+  saved.granted = { ...saved.granted, [callId]: next };
   state[key(nodeId)] = saved;
 }
 export function recordDenied(

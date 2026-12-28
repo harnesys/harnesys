@@ -52,6 +52,30 @@ describe('RunSettledRulesUseCase run cap', () => {
     expect(h.executions.single()?.agentId).toBe('agent-1');
   });
 
+  test('the rule redispatch action hits cap-blocked after its single grace run', async () => {
+    const journalPastGrace = new MemoryIssueExecutionJournal([
+      executionRow({ id: 'exec-1', outcome: 'completed', settledAt: NOW }),
+      executionRow({ id: 'exec-2', outcome: 'failed', settledAt: NOW, runId: 'run-2' }),
+      executionRow({ id: 'exec-3', outcome: 'completed', settledAt: NOW, runId: 'run-3' }),
+    ]);
+    const h = harness(
+      rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [{ type: 'redispatch' }]),
+      journalPastGrace,
+      2,
+    );
+    await insertIssue(h, {
+      assigneeAgentId: 'agent-1',
+      assigneeActorId: 'actor-agent-1',
+    });
+    await h.useCase.handle(ORG, settledEvent());
+    expect(h.fire.requests).toHaveLength(0);
+    expect(h.executions.single()).toBeNull();
+    const stored = await h.issues.findById(ORG, 'issue-1');
+    expect(stored?.blockedReason).toBe('run cap reached: 3 runs in doing');
+    expect(stored?.fireTrail.at(-1)?.outcome).toBe('suppressed');
+    expect(stored?.fireTrail.at(-1)?.reasonCode).toBe('cap-reached');
+  });
+
   test('the rule assign action does not lift the cap: dispatch is cap-blocked', async () => {
     const h = harness(
       rulesFor({ type: 'run_settled', outcomes: ['completed'] }, [

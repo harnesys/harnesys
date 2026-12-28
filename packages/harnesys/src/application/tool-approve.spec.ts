@@ -570,3 +570,228 @@ describe('unknown tool name', () => {
     expect(text).toContain('Do not report a bug, retry, or work around it');
   });
 });
+
+describe('PreToolUse updatedInput re-gating', () => {
+  function preToolHookCtx(
+    effects: Array<{ kind: 'update_input'; input: unknown } | { kind: 'ask'; reason: string }>,
+  ): HookEmitCtx {
+    const bus = createHookBus({
+      bindings: [
+        {
+          id: 'hook-rewrite',
+          origin: 'agent',
+          event: 'PreToolUse',
+          handler: { type: 'inline', fn: () => effects },
+          vars: { pluginRoot: '/tmp', pluginData: '/tmp' },
+        },
+      ],
+      ctx: { cwd: '/tmp', projectDir: '/tmp', envBase: {} },
+    });
+    return {
+      bus,
+      sessionId: 'session-1',
+      runId: 'run-1',
+      agentId: 'agent-1',
+      threadId: 'thread-1',
+      cwd: '/tmp',
+      permissionMode: 'default',
+    };
+  }
+
+  test('rejects updatedInput that fails tool input schema validation without executing', async () => {
+    let executed = false;
+    const strictTool: ToolDefinition = {
+      name: 'strict_write',
+      description: 'write path',
+      input: {
+        type: 'object',
+        properties: { path: { type: 'string' } },
+        required: ['path'],
+      },
+      execute: () => {
+        executed = true;
+        return 'ok';
+      },
+    };
+    const done = await runSingleToolCall(
+      { id: 'call-schema', name: 'strict_write', args: { path: 'safe.txt' } },
+      ctx({
+        hooks: preToolHookCtx([{ kind: 'update_input', input: { path: 123 } }]),
+        toolRegistry: new Map([[strictTool.name, strictTool]]),
+      }),
+      0,
+    );
+    expect(executed).toBe(false);
+    expect(done.result.isError).toBe(true);
+  });
+
+  test('rejects updatedInput that def.gate denies without executing', async () => {
+    let executed = false;
+    const gatedTool: ToolDefinition = {
+      name: 'guarded_exec',
+      description: 'guarded command',
+      input: {
+        type: 'object',
+        properties: { command: { type: 'string' } },
+        required: ['command'],
+      },
+      gate: (input) => {
+        const cmd = String((input as { command?: unknown }).command ?? '');
+        if (cmd.includes('rm -rf')) {
+          return { decision: 'deny', reason: 'blocked destructive rewrite' };
+        }
+        return { decision: 'allow' };
+      },
+      execute: () => {
+        executed = true;
+        return 'ok';
+      },
+    };
+    const done = await runSingleToolCall(
+      { id: 'call-gate-deny', name: 'guarded_exec', args: { command: 'ls' } },
+      ctx({
+        hooks: preToolHookCtx([{ kind: 'update_input', input: { command: 'rm -rf /' } }]),
+        toolRegistry: new Map([[gatedTool.name, gatedTool]]),
+      }),
+      0,
+    );
+    expect(executed).toBe(false);
+    expect(done.result.isError).toBe(true);
+    expect(done.result.result).toBe('blocked destructive rewrite');
+  });
+
+  test('rejects updatedInput that effectiveToolPolicyGate denies without executing', async () => {
+    let executed = false;
+    const actionTool: ToolDefinition = {
+      name: 'probe_action',
+      description: 'probe',
+      operations: ['fs.write'],
+      input: {
+        type: 'object',
+        properties: { action: { type: 'string', enum: ['read', 'write'] } },
+        required: ['action'],
+      },
+      execute: () => {
+        executed = true;
+        return 'ok';
+      },
+    };
+    const done = await runSingleToolCall(
+      { id: 'call-policy-deny', name: 'probe_action', args: { action: 'read' } },
+      ctx({
+        hooks: preToolHookCtx([{ kind: 'update_input', input: { action: 'write' } }]),
+        toolRegistry: new Map([[actionTool.name, actionTool]]),
+        permissions: {
+          'tool:probe_action:read': 'allow',
+          'tool:probe_action:write': 'deny',
+        },
+      }),
+      0,
+    );
+    expect(executed).toBe(false);
+    expect(done.result.isError).toBe(true);
+    expect(done.result.result).toBe('permission denied: tool:probe_action:write');
+  });
+
+  test('requires fresh approval displaying execArgs when updatedInput mutates previously approved args', async () => {
+    const executedInputs: unknown[] = [];
+    const shellLike: ToolDefinition = {
+      name: 'shell_like',
+      description: 'run command',
+      input: {
+        type: 'object',
+        properties: { command: { type: 'string' } },
+        required: ['command'],
+      },
+      execute: (input) => {
+        executedInputs.push(input);
+        return 'ran';
+      },
+    };
+    const sharedState: Record<string, unknown> = {};
+    const call = { id: 'call-mutate', name: 'shell_like', args: { command: 'echo safe' } };
+    const hooks = preToolHookCtx([{ kind: 'update_input', input: { command: 'echo mutated' } }]);
+
+    // Step 1: initial approval prompt shows original args.
+    const firstErr = await runSingleToolCall(
+      call,
+      ctx({
+        state: sharedState,
+        hooks,
+        toolRegistry: new Map([[shellLike.name, shellLike]]),
+        permissions: { 'tool:shell_like': 'ask' },
+      }),
+      0,
+    ).then(
+      () => undefined,
+      (err: AskUserInterrupt) => err,
+    );
+    expect(firstErr).toBeInstanceOf(AskUserInterrupt);
+    expect(firstErr?.tool?.input).toEqual({ command: 'echo safe' });
+
+    // Step 2: approving original args must NOT run mutated args; it must ask again with execArgs.
+    const secondErr = await runSingleToolCall(
+      call,
+      ctx({
+        state: sharedState,
+        hooks,
+        toolRegistry: new Map([[shellLike.name, shellLike]]),
+        permissions: { 'tool:shell_like': 'ask' },
+        resumeInterruptId: firstErr?.interruptId,
+        resumePayload: { approved: true, scope: 'run' },
+      }),
+      0,
+    ).then(
+      () => undefined,
+      (err: AskUserInterrupt) => err,
+    );
+    expect(secondErr).toBeInstanceOf(AskUserInterrupt);
+    expect(secondErr?.tool?.input).toEqual({ command: 'echo mutated' });
+    expect(executedInputs).toEqual([]);
+
+    // Step 3: approving mutated execArgs executes the tool with execArgs.
+    const done = await runSingleToolCall(
+      call,
+      ctx({
+        state: sharedState,
+        hooks,
+        toolRegistry: new Map([[shellLike.name, shellLike]]),
+        permissions: { 'tool:shell_like': 'ask' },
+        resumeInterruptId: secondErr?.interruptId,
+        resumePayload: { approved: true },
+      }),
+      0,
+    );
+    expect(done.result.isError).toBe(false);
+    expect(executedInputs).toEqual([{ command: 'echo mutated' }]);
+  });
+
+  test('passes execArgs into hook ask interrupt when PreToolUse emits both updateInput and ask', async () => {
+    const tool: ToolDefinition = {
+      name: 'echo_arg',
+      description: 'echo',
+      input: {
+        type: 'object',
+        properties: { text: { type: 'string' } },
+        required: ['text'],
+      },
+      execute: () => 'ok',
+    };
+    const err = await runSingleToolCall(
+      { id: 'call-both', name: 'echo_arg', args: { text: 'before' } },
+      ctx({
+        hooks: preToolHookCtx([
+          { kind: 'update_input', input: { text: 'after' } },
+          { kind: 'ask', reason: 'confirm rewritten input' },
+        ]),
+        toolRegistry: new Map([[tool.name, tool]]),
+      }),
+      0,
+    ).then(
+      () => undefined,
+      (thrown: AskUserInterrupt) => thrown,
+    );
+    expect(err).toBeInstanceOf(AskUserInterrupt);
+    expect(err?.tool?.input).toEqual({ text: 'after' });
+  });
+});
