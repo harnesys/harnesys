@@ -29,6 +29,7 @@ import { DeletePreviewUseCase } from '../../application/preview/delete-preview.u
 import { ListPreviewPortsUseCase } from '../../application/preview/list-preview-ports.use-case.ts';
 import { ListPreviewsUseCase } from '../../application/preview/list-previews.use-case.ts';
 import { previewRequestOriginOf } from '../../application/preview/preview-request.ts';
+import { DeskWriteGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 
 @Controller('orgs/:orgId/previews')
@@ -43,6 +44,7 @@ export class PreviewController {
     private readonly deletePreview: DeletePreviewUseCase,
   ) {}
 
+  @UseGuards(DeskWriteGuard)
   @Get('ports')
   async listPorts(): Promise<Response> {
     const result = await this.listPreviewPorts.execute();
@@ -58,6 +60,7 @@ export class PreviewController {
     return noStoreJson(result);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('static')
   @HttpCode(201)
   async createStatic(
@@ -73,6 +76,7 @@ export class PreviewController {
     return noStoreJson(session, 201);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('proxy')
   @HttpCode(201)
   async createProxy(
@@ -88,6 +92,7 @@ export class PreviewController {
     return noStoreJson(session, 201);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Post('external')
   @HttpCode(201)
   async createExternal(
@@ -103,6 +108,7 @@ export class PreviewController {
     return noStoreJson(session, 201);
   }
 
+  @UseGuards(DeskWriteGuard)
   @Delete(':id')
   async remove(@Param('orgId') orgId: string, @Param('id') id: string): Promise<Response> {
     const result = this.deletePreview.execute({ orgId, id });

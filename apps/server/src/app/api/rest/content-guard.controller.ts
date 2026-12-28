@@ -43,6 +43,7 @@ import {
 } from '../../application/content-guard/guard-findings.use-cases.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
+import { OrgUpdateGuard } from '../guards/org-update.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';
 
 @UseGuards(OrgAccessGuard)
@@ -66,6 +67,7 @@ export class ContentGuardController {
     return this.status.execute(orgId);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Put()
   @HttpCode(200)
   put(
@@ -75,6 +77,7 @@ export class ContentGuardController {
     return this.update.execute(orgId, body);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('scan')
   @HttpCode(200)
   scan(
@@ -84,6 +87,7 @@ export class ContentGuardController {
     return this.inspect.execute(orgId, body);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('trusted-paths')
   @HttpCode(200)
   trust(
@@ -101,11 +105,13 @@ export class ContentGuardController {
     return this.listFindings.execute(orgId, query);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('findings')
   clear(@Param('orgId') orgId: string): Promise<ClearGuardFindingsResponse> {
     return this.clearFindings.execute(orgId);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Post('findings/:findingId/release')
   @HttpCode(200)
   release(
@@ -120,6 +126,7 @@ export class ContentGuardController {
     });
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('findings/:findingId/release')
   revoke(
     @Param('orgId') orgId: string,
@@ -133,6 +140,7 @@ export class ContentGuardController {
     return this.listReleases.execute(orgId);
   }
 
+  @UseGuards(OrgUpdateGuard)
   @Delete('releases/:contentHash')
   revokeReleaseByHash(
     @Param('orgId') orgId: string,
