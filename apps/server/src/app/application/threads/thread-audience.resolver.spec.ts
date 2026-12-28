@@ -63,6 +63,29 @@ describe('ThreadAudienceResolver subagent child threads', () => {
     });
   });
 
+  test('hidden workflow thread is visible to the whole org', async () => {
+    const threads = new MemoryThreads();
+    threads.seed(
+      memoryThread({
+        id: 'workflow-thread',
+        orgId: ORG,
+        kind: 'workflow',
+        visibility: 'members',
+      }),
+    );
+    const members = new MemoryThreadMembers();
+    await members.ensure({
+      orgId: ORG,
+      threadId: 'workflow-thread',
+      actorId: 'actor-agent',
+      role: 'member',
+      joinedAt: '2026-01-01T00:00:00.000Z',
+    });
+    const resolver = new ThreadAudienceResolver(threads, members, new NullActorLogger());
+
+    await expect(resolver.resolve(ORG, 'workflow-thread')).resolves.toEqual(ORG_AUDIENCE);
+  });
+
   test('orphan subagent thread resolves to no audience', async () => {
     const threads = new MemoryThreads();
     threads.seed(

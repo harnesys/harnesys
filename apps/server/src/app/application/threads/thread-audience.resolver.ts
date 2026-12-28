@@ -3,7 +3,7 @@ import {
   type EventsWatchAudience,
   ORG_AUDIENCE,
 } from '../../domain/events-watch/events-watch-audience.ts';
-import { SUBAGENT_THREAD_KIND } from '../../domain/thread/thread.ts';
+import { SUBAGENT_THREAD_KIND, WORKFLOW_THREAD_KIND } from '../../domain/thread/thread.ts';
 import { effectiveThreadVisibility } from '../../domain/thread/thread-access.ts';
 import { ThreadMemberRepositoryPort } from '../../domain/thread/thread-member-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
@@ -58,7 +58,12 @@ export class ThreadAudienceResolver {
       return await this.resolveWithParents(orgId, thread.parentThreadId, seen);
     }
     let audience: EventsWatchAudience | null;
-    if (effectiveThreadVisibility(thread.kind, thread.visibility) === 'org') {
+    if (
+      thread.kind === WORKFLOW_THREAD_KIND ||
+      effectiveThreadVisibility(thread.kind, thread.visibility) === 'org'
+    ) {
+      // Hidden workflow threads are readable by every org actor with desk.read,
+      // not only the agent actor that is seeded as their sole member.
       audience = ORG_AUDIENCE;
     } else {
       const members = await this.members.listByThread(orgId, threadId);

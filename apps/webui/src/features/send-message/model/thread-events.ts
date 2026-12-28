@@ -1,4 +1,8 @@
-import type { EventsWatchThreadEventsFrame, SessionEvent } from '@harnesys/studio-shared';
+import type {
+  EventsWatchThreadEventsFrame,
+  SessionEvent,
+  ThreadSummary,
+} from '@harnesys/studio-shared';
 import { useAgentStore } from '@/entities/agent';
 import { useActiveOrgStore, useOrgActivityStore } from '@/entities/org-machine';
 import { hasPendingAppend, isThreadOpen, useSessionStore } from '@/entities/session';
@@ -6,6 +10,7 @@ import { useThreadStore } from '@/entities/thread';
 import { type RefreshThreadOptions, refreshThread } from '@/features/desk/model/refresh-thread';
 import { useThreadQueueStore } from '@/features/message-queue';
 import { playNotifySound } from '@/shared/lib/notification-sound';
+import { getActiveQueryClient } from '@/shared/lib/query-client';
 import { trace } from '@/shared/lib/trace';
 import { duplicateDelivery } from './delivery';
 
@@ -21,17 +26,74 @@ export function dispatchThreadEvents(
   if (!threadId) {
     return;
   }
+  const events = frame.events ?? [];
+  // Sidebar workflow threads are not held in the thread store, so their cached
+  // summaries must be patched before the store lookup can drop the frame.
+  patchCachedThreadRunState(threadId, frame.orgId, events);
   const thread = useThreadStore.getState().byId(threadId);
   if (!thread || (thread.orgId !== undefined && thread.orgId !== frame.orgId)) {
     return;
   }
-  for (const event of frame.events ?? []) {
+  for (const event of events) {
     try {
       applyEvent(threadId, event, frame.orgId, options);
     } catch (error) {
       trace('thread-events', `apply failed ${event.type}`, error);
     }
   }
+}
+
+function patchCachedThreadRunState(
+  threadId: string,
+  orgId: string,
+  events: readonly SessionEvent[],
+): void {
+  const queryClient = getActiveQueryClient();
+  if (!queryClient || events.length === 0) {
+    return;
+  }
+  const lifecycle = events.filter(
+    (event) =>
+      event.type === 'run.started' ||
+      event.type === 'run.completed' ||
+      event.type === 'run.failed' ||
+      event.type === 'run.cancelled',
+  );
+  if (lifecycle.length === 0) {
+    return;
+  }
+  queryClient.setQueriesData<ThreadSummary[]>({ queryKey: ['desk', 'threads', orgId] }, (items) => {
+    if (!Array.isArray(items)) {
+      return items;
+    }
+    let changed = false;
+    const next = items.map((item) => {
+      if (item.id !== threadId) {
+        return item;
+      }
+      let activeRun = item.activeRun;
+      for (const event of lifecycle) {
+        if (event.type === 'run.started' && event.runId) {
+          activeRun =
+            activeRun?.runId === event.runId
+              ? { ...activeRun, status: 'running' }
+              : { runId: event.runId, status: 'running' };
+        } else if (
+          event.type === 'run.completed' ||
+          event.type === 'run.failed' ||
+          event.type === 'run.cancelled'
+        ) {
+          activeRun = null;
+        }
+      }
+      if (activeRun === item.activeRun) {
+        return item;
+      }
+      changed = true;
+      return { ...item, activeRun };
+    });
+    return changed ? next : items;
+  });
 }
 
 export async function resyncThreadEvents(orgId: string): Promise<void> {
