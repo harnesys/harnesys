@@ -49,6 +49,7 @@ services:
       DEV_UI_HOST: 0.0.0.0
       DEV_HARNEYSYS_HOME: /data
       HARNESYS_HOME: /data
+      HARNESYS_MASTER_KEY: ${HARNESYS_MASTER_KEY:-}
       DATABASE_URL: "${DEV_DATABASE_URL:-}"
       STORAGE: ${STORAGE:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:47473}
