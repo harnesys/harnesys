@@ -2,6 +2,10 @@ import type { Context } from 'hono';
 import { proxy } from 'hono/proxy';
 import { isPreviewHost, type WebConfig } from './config.ts';
 
+export const REQUEST_ID_HEADER = 'x-request-id';
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
   'keep-alive',
@@ -15,11 +19,135 @@ const HOP_BY_HOP_HEADERS = new Set([
   'upgrade',
 ]);
 
-export async function proxyApiRequest(c: Context, config: WebConfig): Promise<Response> {
+export interface ProxyErrorDetail {
+  name?: string;
+  message: string;
+  stack?: string;
+}
+
+export interface ProxyErrorLogEntry {
+  level: 'error';
+  time: string;
+  service: 'webui-proxy';
+  msg: string;
+  traceId: string;
+  method: string;
+  path: string;
+  statusCode: number;
+  err: ProxyErrorDetail;
+}
+
+export interface ProxyLogger {
+  write(line: string): void;
+}
+
+export type ProxyFetch = (request: Request) => Promise<Response>;
+
+export interface ProxyOptions {
+  logger?: ProxyLogger;
+  fetch?: ProxyFetch;
+}
+
+const defaultProxyLogger: ProxyLogger = {
+  write(line: string): void {
+    process.stderr.write(line);
+  },
+};
+
+export function resolveRequestId(header: string | null | undefined): string {
+  if (typeof header === 'string' && REQUEST_ID_PATTERN.test(header)) {
+    return header;
+  }
+  return crypto.randomUUID();
+}
+
+function serializeError(err: unknown): ProxyErrorDetail {
+  if (err instanceof Error) {
+    const serialized: ProxyErrorDetail = {
+      name: err.name,
+      message: err.message,
+    };
+    if (err.stack !== undefined) {
+      serialized.stack = err.stack;
+    }
+    return serialized;
+  }
+  return { message: String(err) };
+}
+
+export function logProxyError(
+  logger: ProxyLogger | undefined,
+  args: {
+    msg: string;
+    traceId: string;
+    method: string;
+    path: string;
+    statusCode: number;
+    err: unknown;
+  },
+): void {
+  const entry: ProxyErrorLogEntry = {
+    level: 'error',
+    time: new Date().toISOString(),
+    service: 'webui-proxy',
+    msg: args.msg,
+    traceId: args.traceId,
+    method: args.method,
+    path: args.path,
+    statusCode: args.statusCode,
+    err: serializeError(args.err),
+  };
+  (logger ?? defaultProxyLogger).write(`${JSON.stringify(entry)}\n`);
+}
+
+function ensureRequestIdHeader(response: Response, traceId: string): Response {
+  if (response.headers.get(REQUEST_ID_HEADER) === traceId) {
+    return response;
+  }
+  try {
+    response.headers.set(REQUEST_ID_HEADER, traceId);
+    return response;
+  } catch {
+    const headers = new Headers(response.headers);
+    headers.set(REQUEST_ID_HEADER, traceId);
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }
+}
+
+function badGatewayResponse(path: string, traceId: string): Response {
+  return Response.json(
+    {
+      statusCode: 502,
+      errorCode: 'BAD_GATEWAY',
+      message: 'Upstream host unavailable',
+      path,
+      traceId,
+    },
+    {
+      status: 502,
+      headers: { [REQUEST_ID_HEADER]: traceId },
+    },
+  );
+}
+
+export async function proxyApiRequest(
+  c: Context,
+  config: WebConfig,
+  options?: ProxyOptions,
+): Promise<Response> {
   const incoming = new URL(c.req.url);
   const target = new URL(incoming.pathname + incoming.search, config.upstreamOrigin);
+  const existingTraceId = c.get('traceId');
+  const traceId = resolveRequestId(
+    typeof existingTraceId === 'string' ? existingTraceId : c.req.header(REQUEST_ID_HEADER),
+  );
   const headers = new Headers(c.req.raw.headers);
   headers.delete('host');
+  headers.set(REQUEST_ID_HEADER, traceId);
   const forwardedHost = headers.get('x-forwarded-host')?.trim();
   if (!forwardedHost) {
     headers.set('x-forwarded-host', c.req.header('host')?.trim() || incoming.host);
@@ -28,15 +156,29 @@ export async function proxyApiRequest(c: Context, config: WebConfig): Promise<Re
   if (!forwardedProto) {
     headers.set('x-forwarded-proto', incoming.protocol === 'https:' ? 'https' : 'http');
   }
-  const response = await proxy(target, {
-    ...c.req,
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await proxy(target, {
+      ...c.req,
+      headers,
+      ...(options?.fetch !== undefined ? { customFetch: options.fetch } : {}),
+    });
+  } catch (err) {
+    logProxyError(options?.logger, {
+      msg: 'Upstream API proxy failed',
+      traceId,
+      method: c.req.method,
+      path: incoming.pathname,
+      statusCode: 502,
+      err,
+    });
+    return badGatewayResponse(incoming.pathname, traceId);
+  }
   const contentLength = response.headers.get('content-length');
   if (contentLength !== null) {
     response.headers.set('x-upstream-content-length', contentLength);
   }
-  return response;
+  return ensureRequestIdHeader(response, traceId);
 }
 
 export function previewHostOf(request: Request, config: WebConfig): string | null {
@@ -60,11 +202,18 @@ export function forwardedProto(request: Request): string {
   return 'http';
 }
 
-export function previewProxyHeaders(request: Request, previewHost: string): Headers {
+export function previewProxyHeaders(
+  request: Request,
+  previewHost: string,
+  traceId?: string,
+): Headers {
   const headers = new Headers(request.headers);
   headers.delete('host');
   headers.set('x-forwarded-host', previewHost);
   headers.set('x-forwarded-proto', forwardedProto(request));
+  if (traceId !== undefined) {
+    headers.set(REQUEST_ID_HEADER, traceId);
+  }
   return headers;
 }
 
@@ -106,14 +255,29 @@ export async function proxyPreviewRequest(
   request: Request,
   config: WebConfig,
   previewHost: string,
+  options?: ProxyOptions,
 ): Promise<Response> {
   const incoming = new URL(request.url);
   const target = new URL(incoming.pathname + incoming.search, config.upstreamOrigin);
-  return proxy(target, {
-    raw: request,
-    headers: previewProxyHeaders(request, previewHost),
-    customFetch: fetchWithoutRedirect,
-  });
+  const traceId = resolveRequestId(request.headers.get(REQUEST_ID_HEADER));
+  try {
+    const response = await proxy(target, {
+      raw: request,
+      headers: previewProxyHeaders(request, previewHost, traceId),
+      customFetch: options?.fetch ?? fetchWithoutRedirect,
+    });
+    return ensureRequestIdHeader(response, traceId);
+  } catch (err) {
+    logProxyError(options?.logger, {
+      msg: 'Upstream preview proxy failed',
+      traceId,
+      method: request.method,
+      path: incoming.pathname,
+      statusCode: 502,
+      err,
+    });
+    return badGatewayResponse(incoming.pathname, traceId);
+  }
 }
 
 export function upstreamWsUrl(requestUrl: string, upstreamOrigin: string): string {

@@ -5,10 +5,70 @@ import type { LogFileOptions, LoggingConfig } from '../config/logging-binding';
 import { readLoggingConfig } from '../config/logging-binding';
 import { Inject } from '../di/inject';
 import { Injectable } from '../di/injectable';
+import { getRequestLogContext } from '../http/context';
 import type { LogRecord } from './log-format';
 import { formatLogLine } from './log-format';
 import type { LogFileStore } from './rotating-log-file';
 import { RotatingLogFile } from './rotating-log-file';
+
+const REDACT_CENSOR = '[REDACTED]';
+
+const SENSITIVE_FIELD_KEYS = [
+  'authorization',
+  'Authorization',
+  'cookie',
+  'Cookie',
+  'set-cookie',
+  'Set-Cookie',
+  'password',
+  'passwordHash',
+  'temporaryPassword',
+  'token',
+  'accessToken',
+  'refreshToken',
+  'apiKey',
+  'secret',
+  'privateKey',
+  'x-refresh-token',
+  'X-Refresh-Token',
+  'x-harnesys-ticket',
+  'X-Harnesys-Ticket',
+  'x-harnesys-pair-token',
+  'X-Harnesys-Pair-Token',
+] as const;
+
+const SENSITIVE_HEADER_KEYS = [
+  'authorization',
+  'Authorization',
+  'cookie',
+  'Cookie',
+  'set-cookie',
+  'Set-Cookie',
+  'x-refresh-token',
+  'X-Refresh-Token',
+  'x-harnesys-ticket',
+  'X-Harnesys-Ticket',
+  'x-harnesys-pair-token',
+  'X-Harnesys-Pair-Token',
+  'x-api-key',
+  'X-Api-Key',
+] as const;
+
+function formatRedactSegment(key: string, prefixed: boolean): string {
+  if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)) {
+    return prefixed ? `.${key}` : key;
+  }
+  return `["${key}"]`;
+}
+
+export const LOG_REDACT_PATHS: readonly string[] = [
+  ...SENSITIVE_FIELD_KEYS.map((key) => formatRedactSegment(key, false)),
+  ...SENSITIVE_FIELD_KEYS.map((key) => `*${formatRedactSegment(key, true)}`),
+  ...SENSITIVE_FIELD_KEYS.map((key) => `*.*${formatRedactSegment(key, true)}`),
+  ...SENSITIVE_HEADER_KEYS.map((key) => `*.headers${formatRedactSegment(key, true)}`),
+  'err.config.headers.*',
+  '*.config.headers.*',
+];
 
 export abstract class Logger {
   abstract child(context: string): Logger;
@@ -27,6 +87,8 @@ export interface RequestLogEntry {
   statusCode: number;
   durationMs: number;
   traceId: string | undefined;
+  userId?: string;
+  orgId?: string;
 }
 
 export function logRequest(logger: Logger, entry: RequestLogEntry): void {
@@ -140,14 +202,29 @@ export function combineSinks(
   };
 }
 
-export function createRootLogger(config: LoggingConfig, fileStore?: LogFileStore): RootLogger {
-  const sinks: LogSink[] = [createConsoleSink(config)];
+export function createRootLogger(
+  config: LoggingConfig,
+  fileStore?: LogFileStore,
+  consoleSink: LogSink = createConsoleSink(config),
+): RootLogger {
+  const sinks: LogSink[] = [consoleSink];
   if (config.file !== undefined) {
     sinks.push(createFileSink(config.file, config.pretty, fileStore));
   }
   const combined = combineSinks(sinks);
   return {
-    logger: pino({ name: 'server', level: config.level }, combined),
+    logger: pino(
+      {
+        name: 'server',
+        level: config.level,
+        redact: {
+          paths: [...LOG_REDACT_PATHS],
+          censor: REDACT_CENSOR,
+        },
+        mixin: () => getRequestLogContext(),
+      },
+      combined,
+    ),
     close: () => {
       combined.close?.();
     },
