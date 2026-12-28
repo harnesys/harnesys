@@ -23,7 +23,7 @@
         "deploy/**",
         "apps/desktop/src-tauri/src/**"
       ],
-      "fingerprint": "f51e436246c24b7784642d3e5eabefbc974563872e74e4f765eefb09d8719d67"
+      "fingerprint": "f17ae976bbd0bc5ce180c53cc92845e8dbd61dd7c0c3d80388b0895270851bc3"
     },
     {
       "id": "start-onboarding",
@@ -80,7 +80,7 @@
         "scripts/build-desktop.ts",
         ".env.example"
       ],
-      "fingerprint": "ed4a1f2b1f5f66f4405bd475283e9cb4bb459bea50b030f167b0dc3ec40dfcd7"
+      "fingerprint": "ed6bf69d75f868127fd2323b1e26c9390eb8ff99311a84157036d3694d9aee57"
     },
     {
       "id": "desk",
@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "d9b8ec4441b5e93d6393a84a1c2e993b448137b04334829161862d2defb2c29e"
+      "fingerprint": "36ba404e0f770a1f14698502fdabd7e3f265e6d300d2fdc4f9a9b97fec29366b"
     },
     {
       "id": "workspace-dashboards",
@@ -494,7 +494,7 @@
         "apps/cli/src/host-*.ts",
         "apps/server/src/app/api/rest/connect.controller.ts"
       ],
-      "fingerprint": "eceffe72e99b87f0bc90d0cb3e820674d36a69715640874468cd4f090cb8e5e1"
+      "fingerprint": "6728b7ff8518e16aef18889f11ab7413e781ad3a997da692f3971e7f88fe9e54"
     },
     {
       "id": "security",
@@ -538,7 +538,7 @@
         "packages/contracts/src/team-bootstrap.ts",
         "packages/contracts/src/domains-org.ts"
       ],
-      "fingerprint": "1ac4e6ca4f9dc8319121320c7fd784378bb965d11dc6b866e01b7424f879f1e4"
+      "fingerprint": "482ff73616ead9cf6e976ba04f0df51b113c5f581c41a6dd064a7a073f21f187"
     },
     {
       "id": "cli",
@@ -561,7 +561,7 @@
         "apps/server/src/app/api/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "12abe4a3ca4eb6a0aaa59b7ad7ab2119d6f4b4654a9dc45f0d6dd665b58f9af4"
+      "fingerprint": "071c70d715aa885852bf927ec538d80c3b64f929270787a184bffe82ad867fb5"
     },
     {
       "id": "reference",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "5a9dd1328391f1119a0a57eeba84662df66d948ce532dfa13796a3001c8ff47f"
+      "fingerprint": "c32119f51cfd006d5afbbbc17708d5756b80cd1449a077f67dac9228b0f2eb92"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "13df872adeee21268198182bfcd92a1e8513f079868fc8968c9e993def305acc"
+      "fingerprint": "8365d481ea52f294fcf4890c2db2e9dd24780f535c2d1e92dc9902d673f3dbf5"
     },
     {
       "id": "meta-maintenance",
