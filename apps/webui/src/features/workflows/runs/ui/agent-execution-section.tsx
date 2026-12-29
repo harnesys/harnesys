@@ -21,7 +21,7 @@ import {
 } from '../model/agent-execution-format';
 import { formatCacheTokens } from '../model/run-format';
 import { useWorkflowAgentStepExecution } from '../model/use-agent-execution';
-import { AgentLlmCalls, AgentToolCalls } from './agent-execution-calls';
+import { TimelineTraceCalls } from './run-timeline-trace-calls';
 import { WorkflowStepTranscriptDialog } from './workflow-step-transcript-dialog';
 
 export interface WorkflowAgentExecutionSectionProps {
@@ -248,23 +248,21 @@ function AgentExecutionBody({
         Open step transcript
       </Button>
       <AgentFacts node={node} data={data} />
-      <div className="flex min-w-0 flex-col gap-1.5" data-testid="workflow-agent-llm-calls">
+      <div className="flex min-w-0 flex-col gap-1.5" data-testid="workflow-agent-trace">
         <p className="font-medium text-[11px] text-muted-foreground">
-          LLM calls ({data.llmCalls.length})
+          Execution trace ({data.llmCalls.length + data.toolCalls.length})
         </p>
-        <AgentLlmCalls
-          calls={data.llmCalls}
-          emptyLabel={noExecution ? 'No execution yet.' : 'No LLM calls recorded.'}
-        />
-      </div>
-      <div className="flex min-w-0 flex-col gap-1.5" data-testid="workflow-agent-tool-calls">
-        <p className="font-medium text-[11px] text-muted-foreground">
-          Tool calls ({data.toolCalls.length})
-        </p>
-        <AgentToolCalls
-          calls={data.toolCalls}
-          emptyLabel={noExecution ? 'No execution yet.' : 'No tool calls.'}
-        />
+        {data.llmCalls.length === 0 && data.toolCalls.length === 0 ? (
+          <p className="text-muted-foreground text-xs">
+            {noExecution ? 'No execution yet.' : 'No model or tool calls recorded.'}
+          </p>
+        ) : (
+          <TimelineTraceCalls
+            llmCalls={data.llmCalls}
+            toolCalls={data.toolCalls}
+            testId="workflow-agent-trace-list"
+          />
+        )}
       </div>
       {finalText.length === 0 ? null : (
         <div className="flex min-w-0 flex-col gap-1" data-testid="workflow-agent-final-text">

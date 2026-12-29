@@ -316,6 +316,7 @@ export function RunPageWorkspace({
             actions={actions}
             onDrill={drillable ? (nodeId) => drillNode(nodeId) : null}
             onSelectNode={selectGraphNode}
+            onClose={() => selectGraphNode(null)}
             now={now}
           />
         </div>

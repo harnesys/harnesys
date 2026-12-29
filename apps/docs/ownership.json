@@ -103,7 +103,7 @@
         "packages/contracts/src/notifications.ts",
         "packages/contracts/src/thread.ts"
       ],
-      "fingerprint": "85fa8175e07c27f943d140eeec36def6210c43bdc3ba91e318b4ba6e56369810"
+      "fingerprint": "9b49a665a6efd90e9216eb5d837d249e91b36c23824bdad154cb78ddf31227a7"
     },
     {
       "id": "threads",
@@ -228,7 +228,7 @@
         "packages/contracts/src/workflows*.ts",
         "packages/harnesys/src/packs/workflows/**"
       ],
-      "fingerprint": "9358a146c63bf60233f21a918259d353886676fd76986952335febdfa7bbf5d6"
+      "fingerprint": "bfb6c2f9ac41d3a9887b1ce9e14e8557e28863789cdb3b20e20ff7008b2f1eb0"
     },
     {
       "id": "agents-core",
@@ -442,7 +442,7 @@
         "apps/webui/src/features/feeds/**",
         "apps/webui/src/features/workflows/**"
       ],
-      "fingerprint": "c61b12cf8800d32aef7232abef2f6127d829549e656930995a56872880f00372"
+      "fingerprint": "32f1eaa4eb768eb813518af3f00a3a9f2e9021e0c82fcf37d70f5b46a8ff28f6"
     },
     {
       "id": "work",

@@ -53,8 +53,11 @@ export function RetryInputDialog({
   };
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl" data-testid="run-retry-input-dialog">
-        <DialogHeader>
+      <DialogContent
+        className="flex max-h-[calc(100dvh-2rem)] min-h-0 flex-col overflow-hidden sm:max-w-xl"
+        data-testid="run-retry-input-dialog"
+      >
+        <DialogHeader className="shrink-0">
           <DialogTitle>Retry with modified input</DialogTitle>
           <DialogDescription>
             Starts a new attempt for{' '}
@@ -62,10 +65,10 @@ export function RetryInputDialog({
             stays in the history. Downstream steps may be invalidated by the new input.
           </DialogDescription>
         </DialogHeader>
-        <div className="flex min-w-0 flex-col gap-2">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-y-auto pr-1">
           <Textarea
             rows={12}
-            className="font-mono text-xs"
+            className="max-h-[50dvh] min-h-48 overflow-y-auto font-mono text-xs"
             value={text}
             aria-label="Step input JSON"
             aria-invalid={error === null ? undefined : true}
@@ -77,7 +80,7 @@ export function RetryInputDialog({
             <ErrorNotice title="Invalid JSON" message={error} testId="run-retry-input-error" />
           )}
         </div>
-        <DialogFooter>
+        <DialogFooter className="shrink-0">
           <Button
             type="button"
             variant="outline"

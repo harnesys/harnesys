@@ -8,7 +8,7 @@ import {
 import { Spinner } from '@/shared/ui/spinner';
 import { formatAgentModel, formatAgentUsage } from '../model/agent-execution-format';
 import { useWorkflowLlmStepExecution } from '../model/use-workflow-llm-execution';
-import { AgentLlmCalls, AgentToolCalls } from './agent-execution-calls';
+import { TimelineTraceCalls } from './run-timeline-trace-calls';
 
 export interface WorkflowLlmExecutionSectionProps {
   orgId: string;
@@ -95,20 +95,19 @@ function LlmExecutionBody({
           <PreBlock text={prompt} />
         </div>
       )}
-      <div className="flex min-w-0 flex-col gap-1.5" data-testid="workflow-llm-llm-calls">
+      <div className="flex min-w-0 flex-col gap-1.5" data-testid="workflow-llm-trace">
         <p className="font-medium text-[11px] text-muted-foreground">
-          Model calls ({calls.length})
+          Execution trace ({calls.length + toolCalls.length})
         </p>
-        <AgentLlmCalls
-          calls={calls}
-          emptyLabel={noCalls ? 'No model calls recorded.' : 'No model calls recorded.'}
-        />
-      </div>
-      <div className="flex min-w-0 flex-col gap-1.5" data-testid="workflow-llm-tool-calls">
-        <p className="font-medium text-[11px] text-muted-foreground">
-          Tool calls ({toolCalls.length})
-        </p>
-        <AgentToolCalls calls={toolCalls} emptyLabel="No tool calls." />
+        {noCalls ? (
+          <p className="text-muted-foreground text-xs">No model calls recorded.</p>
+        ) : (
+          <TimelineTraceCalls
+            llmCalls={calls}
+            toolCalls={toolCalls}
+            testId="workflow-llm-trace-list"
+          />
+        )}
       </div>
       {finalText.length === 0 ? null : (
         <div className="flex min-w-0 flex-col gap-1" data-testid="workflow-llm-final-text">

@@ -6,7 +6,7 @@ import type {
   WorkflowRun,
   WorkflowStep,
 } from '@harnesys/contracts';
-import { ArrowDownRightIcon, LockIcon } from 'lucide-react';
+import { ArrowDownRightIcon, LockIcon, XIcon } from 'lucide-react';
 import {
   formatWorkflowDuration,
   WorkflowKeyValue,
@@ -58,6 +58,7 @@ export interface RunInspectorProps {
   actions: UseRunActionsResult;
   onDrill: ((nodeId: string) => void) | null;
   onSelectNode: (nodeId: string) => void;
+  onClose: (() => void) | null;
   now: number;
 }
 
@@ -171,6 +172,7 @@ export function RunInspector(props: RunInspectorProps) {
     actions,
     onDrill,
     onSelectNode,
+    onClose,
     now,
   } = props;
   if (node === null) {
@@ -227,35 +229,49 @@ export function RunInspector(props: RunInspectorProps) {
             <Icon aria-hidden="true" className="size-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate font-medium text-sm">{workflowNodeLabel(node)}</p>
-            <p className="truncate font-mono text-[11px] text-muted-foreground">
+            <p className="break-words font-medium text-sm leading-5">{workflowNodeLabel(node)}</p>
+            <p className="break-all font-mono text-[11px] text-muted-foreground">
               {node.type}:{node.id}
             </p>
           </div>
-          {overlay === undefined ? null : (
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
-              {overlay.attempt !== undefined && overlay.attempt > 0 ? (
-                <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
-                  attempt {overlay.attempt}
-                </span>
-              ) : null}
-              {overlay.durationMs !== undefined && overlay.durationMs !== null ? (
-                <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
-                  {formatWorkflowDuration(overlay.durationMs)}
-                </span>
-              ) : null}
-              {overlay.locked === true ? (
-                <span className="inline-flex items-center gap-1 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
-                  <LockIcon aria-hidden="true" className="size-2.5" />
-                  locked
-                </span>
-              ) : null}
-              {overlay.status === undefined ? null : (
-                <WorkflowStepStatusBadge status={overlay.status} />
-              )}
-            </div>
+          {onClose === null ? null : (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="-mt-1 -mr-1 shrink-0"
+              aria-label="Close inspector"
+              title="Close"
+              data-testid="run-inspector-close"
+              onClick={onClose}
+            >
+              <XIcon />
+            </Button>
           )}
         </div>
+        {overlay === undefined ? null : (
+          <div className="flex flex-wrap items-center gap-1.5" data-testid="run-inspector-badges">
+            {overlay.attempt !== undefined && overlay.attempt > 0 ? (
+              <span className="rounded bg-muted px-1 py-0.5 font-mono text-[10px] text-muted-foreground">
+                attempt {overlay.attempt}
+              </span>
+            ) : null}
+            {overlay.durationMs !== undefined && overlay.durationMs !== null ? (
+              <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                {formatWorkflowDuration(overlay.durationMs)}
+              </span>
+            ) : null}
+            {overlay.locked === true ? (
+              <span className="inline-flex items-center gap-1 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">
+                <LockIcon aria-hidden="true" className="size-2.5" />
+                locked
+              </span>
+            ) : null}
+            {overlay.status === undefined ? null : (
+              <WorkflowStepStatusBadge status={overlay.status} />
+            )}
+          </div>
+        )}
         {overlay === undefined ? null : (
           <WorkflowStatusOverlay overlay={overlay} showStatus={false} showMetadata={false} />
         )}

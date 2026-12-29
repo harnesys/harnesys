@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from '@/shared/ui/dialog';
 import { Spinner } from '@/shared/ui/spinner';
-import { AgentLlmCalls, AgentToolCalls } from './agent-execution-calls';
+import { TimelineTraceCalls } from './run-timeline-trace-calls';
 
 export interface WorkflowStepTranscriptDialogProps {
   open: boolean;
@@ -124,11 +124,18 @@ export function WorkflowStepTranscriptDialog({
                   <TranscriptPre text={transcript?.userPrompt ?? ''} />
                 )}
               </TranscriptSection>
-              <TranscriptSection title={`LLM calls (${data.llmCalls.length})`}>
-                <AgentLlmCalls calls={data.llmCalls} emptyLabel="No LLM calls recorded." />
-              </TranscriptSection>
-              <TranscriptSection title={`Tool calls (${data.toolCalls.length})`}>
-                <AgentToolCalls calls={data.toolCalls} emptyLabel="No tool calls." />
+              <TranscriptSection
+                title={`Execution trace (${data.llmCalls.length + data.toolCalls.length})`}
+              >
+                {data.llmCalls.length === 0 && data.toolCalls.length === 0 ? (
+                  <p className="text-muted-foreground text-xs">No model or tool calls recorded.</p>
+                ) : (
+                  <TimelineTraceCalls
+                    llmCalls={data.llmCalls}
+                    toolCalls={data.toolCalls}
+                    testId="workflow-transcript-trace"
+                  />
+                )}
               </TranscriptSection>
               <TranscriptSection title="Final answer">
                 {finalText.length === 0 ? (
