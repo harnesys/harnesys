@@ -1,0 +1,10 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Harnesys · UX review</title>
+<link rel="stylesheet" href="style.css"><body class="index"><main>
+<div class="line"><strong>Harnesys</strong><small>81ed2c2cf / Web UI</small></div>
+<h1>Панели и действия</h1>
+<p>10 задач в рабочем пространстве. В каждой паре сравните варианты A и B с исходным экраном. Данные учебные, изменения живут до перезагрузки. Английские подписи сохранены как в приложении.</p>
+<div id="links"></div>
+<p><a href="../AUDIT.md">Аудит в Markdown</a> · <a href="../SETTINGS.md">32 раздела настроек</a></p></main>
+<script src="cases.js"></script><script>
+links.innerHTML=cases.map(([name,pic,area,task,...args],i)=>`<article><small>0${i+1} / ${area}</small><h2>${name}</h2><p>${task}</p><div class="line"><a href="../screens/${pic}.png">До ↗</a>${[0,1].map(j=>`<a href="review.html?case=${i}&v=${j}">${'AB'[j]} · ${args[j*3]}${args[6]===j?' ✓':''}</a>`).join('')}</div></article>`).join('').replace('010 /','10 /')
+</script></body></html>

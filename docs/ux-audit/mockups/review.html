@@ -1,0 +1,19 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Harnesys · Сравнение</title>
+<link rel="stylesheet" href="style.css"><body class="review">
+<header><div class="line"><a href="index.html">‹ Все задачи</a><strong id="topic"></strong><button id="a">A</button><button id="b">B</button><a id="before" target="_blank">До ↗</a><select aria-label="Ширина" id="size"></select><select id="state" aria-label="Состояние"><option value="full">Данные</option><option value="empty">Пусто</option><option value="loading">Загрузка</option><option value="error">Ошибка</option></select><button id="reset">Сброс</button></div>
+<details open><summary id="task"></summary><div id="notes"></div></details></header>
+<iframe title="Рабочее пространство"></iframe>
+<script src="cases.js"></script><script>
+const params=new URLSearchParams(location.search),id=Number(params.get('case'))||0,c=cases[id],frame=document.querySelector('iframe')
+let variant=Number(params.get('v'))||0
+topic.textContent=c[0];task.textContent=c[3];before.href='../screens/'+c[1]+'.png'
+size.innerHTML=[0,1440,1280,1024,768,767,390,320].map(w=>`<option value="${w}">${w?w+' px':'По окну'}</option>`).join('')
+function resize(){frame.style.width=+size.value?size.value+'px':'100%'}
+function render(){
+  a.setAttribute('aria-pressed',!variant);b.setAttribute('aria-pressed',!!variant)
+  notes.innerHTML=[0,1].map(j=>`<div class="${variant===j?'chosen':''}"><b>${'AB'[j]} · ${c[4+j*3]}${j===c[10]?' ✓ Рекомендую':''}</b><br>+ ${c[5+j*3]}<br>− ${c[6+j*3]}</div>`).join('')
+  frame.src='workspace.html?case='+id+'&v='+variant+'&state='+state.value
+}
+function start(){size.value=c[11];state.value=id===5?'error':'full';resize();render()}
+a.onclick=()=>{variant=0;render()};b.onclick=()=>{variant=1;render()};size.onchange=resize;reset.onclick=start;state.onchange=render;start()
+</script></body></html>
