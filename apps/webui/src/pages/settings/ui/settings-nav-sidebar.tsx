@@ -3,18 +3,21 @@ import { Link } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
 import { WINDOW_SETTINGS_GROUPS } from '@/shared/config/settings-nav';
 import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
+import type { SettingsSearchMatch } from '@/widgets/settings-nav/settings-search-engine';
 import { SettingsNavSearch } from './settings-search';
 
 export function SettingsNavSidebar({
   orgId,
   active,
   query,
+  matches,
   onQueryChange,
   onSelect,
 }: {
   orgId: string;
   active: string;
   query: string;
+  matches: Record<string, SettingsSearchMatch>;
   onQueryChange: (query: string) => void;
   onSelect: (id: string) => void;
 }) {
@@ -36,6 +39,7 @@ export function SettingsNavSidebar({
           groups={WINDOW_SETTINGS_GROUPS}
           active={active}
           query={query}
+          matches={matches}
           onSelect={onSelect}
         />
       </div>

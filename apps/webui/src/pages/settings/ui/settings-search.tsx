@@ -1,7 +1,8 @@
 import { SearchIcon, XIcon } from 'lucide-react';
 import { type RefObject, useEffect } from 'react';
 import { Input } from '@/shared/ui/input';
-import { normalizeSettingsQuery } from '@/widgets/settings-nav/settings-search-text';
+import { recordSettingsPageText } from '@/widgets/settings-nav/settings-search-engine';
+import { findSearchRanges, settingsQueryTokens } from '@/widgets/settings-nav/settings-search-text';
 import './settings-search.css';
 
 const HIGHLIGHT_NAME = 'settings-search';
@@ -50,13 +51,10 @@ export function SettingsNavSearch({
  */
 export function useSettingsTextHighlight(ref: RefObject<HTMLElement | null>, query: string): void {
   useEffect(() => {
-    const needle = normalizeSettingsQuery(query);
+    const tokens = settingsQueryTokens(query);
     const registry = typeof CSS !== 'undefined' ? CSS.highlights : undefined;
-    if (!registry) {
-      return;
-    }
-    if (!needle) {
-      registry.delete(HIGHLIGHT_NAME);
+    if (!registry || tokens.length === 0) {
+      registry?.delete(HIGHLIGHT_NAME);
       return;
     }
     const root = ref.current;
@@ -72,21 +70,18 @@ export function useSettingsTextHighlight(ref: RefObject<HTMLElement | null>, que
           if (node.parentElement?.closest(SKIP_SELECTOR)) {
             return NodeFilter.FILTER_REJECT;
           }
-          return (node.nodeValue ?? '').toLowerCase().includes(needle)
+          return findSearchRanges(node.nodeValue ?? '', query).length > 0
             ? NodeFilter.FILTER_ACCEPT
             : NodeFilter.FILTER_SKIP;
         },
       });
       while (walker.nextNode()) {
         const node = walker.currentNode;
-        const lower = (node.nodeValue ?? '').toLowerCase();
-        let index = lower.indexOf(needle);
-        while (index !== -1) {
+        for (const match of findSearchRanges(node.nodeValue ?? '', query)) {
           const range = document.createRange();
-          range.setStart(node, index);
-          range.setEnd(node, index + needle.length);
+          range.setStart(node, match.start);
+          range.setEnd(node, match.end);
           ranges.push(range);
-          index = lower.indexOf(needle, index + needle.length);
         }
       }
       if (ranges.length > 0) {
@@ -114,4 +109,46 @@ export function useSettingsTextHighlight(ref: RefObject<HTMLElement | null>, que
       registry.delete(HIGHLIGHT_NAME);
     };
   }, [ref, query]);
+}
+
+/** Keeps the current settings page text in the search index, including live data. */
+export function useSettingsPageTextIndex(
+  orgId: string,
+  category: string,
+  ref: RefObject<HTMLElement | null>,
+): void {
+  useEffect(() => {
+    const root = ref.current;
+    if (!root || !orgId) {
+      return;
+    }
+    let timer: number | null = null;
+    let last = '';
+    const capture = () => {
+      const text = root.innerText ?? '';
+      if (text === last) {
+        return;
+      }
+      last = text;
+      recordSettingsPageText(orgId, category, text);
+    };
+    const schedule = () => {
+      if (timer !== null) {
+        return;
+      }
+      timer = window.setTimeout(() => {
+        timer = null;
+        capture();
+      }, 150);
+    };
+    capture();
+    const observer = new MutationObserver(schedule);
+    observer.observe(root, { subtree: true, childList: true, characterData: true });
+    return () => {
+      observer.disconnect();
+      if (timer !== null) {
+        clearTimeout(timer);
+      }
+    };
+  }, [orgId, category, ref]);
 }

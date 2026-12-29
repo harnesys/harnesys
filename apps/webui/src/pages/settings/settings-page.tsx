@@ -18,10 +18,11 @@ import {
 import { Button } from '@/shared/ui/button';
 import { SurfaceErrorBoundary } from '@/shared/ui/error-boundary';
 import { Spinner } from '@/shared/ui/spinner';
+import { useSettingsSearchMatches } from '@/widgets/settings-nav/settings-search-engine';
 import { SettingsNavDrawer } from './ui/settings-nav-drawer';
 import { SettingsNavSidebar } from './ui/settings-nav-sidebar';
 import { SettingsPane } from './ui/settings-pane';
-import { useSettingsTextHighlight } from './ui/settings-search';
+import { useSettingsPageTextIndex, useSettingsTextHighlight } from './ui/settings-search';
 
 export function SettingsPage() {
   const { orgId, category, providerId, addonId } = useParams();
@@ -34,7 +35,9 @@ export function SettingsPage() {
   const [query, setQuery] = useState('');
   const mainRef = useRef<HTMLElement>(null);
   useDesktopTitlebarMode('integrated');
+  const searchMatches = useSettingsSearchMatches(orgId ?? '', query);
   useSettingsTextHighlight(mainRef, query);
+  useSettingsPageTextIndex(orgId ?? '', active, mainRef);
 
   if (!orgId) {
     return null;
@@ -49,6 +52,7 @@ export function SettingsPage() {
         orgId={orgId}
         active={active}
         query={query}
+        matches={searchMatches}
         onQueryChange={setQuery}
         onSelect={(next) => {
           void navigate(studioPath.settings(orgId, parseWindowSettingsCategory(next)));
@@ -59,6 +63,7 @@ export function SettingsPage() {
         active={active}
         open={navOpen}
         query={query}
+        matches={searchMatches}
         onQueryChange={setQuery}
         onOpenChange={setNavOpen}
         onSelect={(next) => {

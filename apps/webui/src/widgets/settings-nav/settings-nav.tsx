@@ -1,6 +1,7 @@
 import type { SettingsNavGroup } from '@/shared/config/settings-nav';
 import { cn } from '@/shared/lib/utils';
 import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
+import type { SettingsSearchMatch } from './settings-search-engine';
 import {
   HighlightedText,
   matchesSettingsQuery,
@@ -16,6 +17,7 @@ export function SettingsNav({
   vertical = false,
   mobileLayout = 'columns',
   query = '',
+  matches,
 }: {
   groups: SettingsNavGroup[];
   active: string;
@@ -25,6 +27,7 @@ export function SettingsNav({
   vertical?: boolean;
   mobileLayout?: 'columns' | 'tabs';
   query?: string;
+  matches?: Record<string, SettingsSearchMatch>;
 }) {
   const tabs = mobileLayout === 'tabs';
   const needle = normalizeSettingsQuery(query);
@@ -35,9 +38,15 @@ export function SettingsNav({
       }
       return {
         ...group,
-        items: group.items.filter((item) =>
-          matchesSettingsQuery(query, item.label, item.description),
-        ),
+        items: group.items.filter((item) => {
+          if (!needle) {
+            return true;
+          }
+          if (matches) {
+            return Boolean(matches[item.id]);
+          }
+          return matchesSettingsQuery(query, item.label, item.description);
+        }),
       };
     })
     .filter((group) => group.items.length > 0);
@@ -61,7 +70,7 @@ export function SettingsNav({
           className="px-2 py-1 text-muted-foreground text-xs"
           data-testid={`${testIdPrefix}-empty`}
         >
-          No settings match “{query.trim()}”
+          No matching settings
         </p>
       ) : null}
       {visibleGroups.map((group) => (
@@ -76,6 +85,7 @@ export function SettingsNav({
           ) : null}
           {group.items.map((item) => {
             const selected = item.id === active;
+            const match = matches?.[item.id];
             return (
               <button
                 key={item.id}
@@ -83,7 +93,7 @@ export function SettingsNav({
                 data-testid={`${testIdPrefix}-${item.id}`}
                 data-active={selected ? 'true' : 'false'}
                 className={cn(
-                  'flex h-7 items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors',
+                  'flex min-h-7 items-center gap-2 rounded-md px-2.5 py-1 text-left text-sm transition-colors',
                   vertical && 'w-full',
                   tabs && 'shrink-0 whitespace-nowrap md:shrink',
                   selected
@@ -93,7 +103,21 @@ export function SettingsNav({
                 onClick={() => onSelect(item.id)}
               >
                 <item.icon className="size-3.5 shrink-0" />
-                <HighlightedText text={item.label} query={query} />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="min-w-0 truncate">
+                    <HighlightedText text={item.label} query={query} />
+                  </span>
+                  {needle && match?.snippet ? (
+                    <span className="min-w-0 truncate font-normal text-[10px] text-muted-foreground leading-snug">
+                      <HighlightedText text={match.snippet} query={query} />
+                    </span>
+                  ) : null}
+                </span>
+                {needle && match ? (
+                  <span className="shrink-0 font-normal text-[10px] text-muted-foreground tabular-nums">
+                    {match.count}
+                  </span>
+                ) : null}
               </button>
             );
           })}

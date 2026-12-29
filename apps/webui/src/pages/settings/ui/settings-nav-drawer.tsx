@@ -6,6 +6,7 @@ import { Button } from '@/shared/ui/button';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
 import { MOBILE_DRAWER_WIDTH } from '@/shared/ui/sidebar-context';
 import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
+import type { SettingsSearchMatch } from '@/widgets/settings-nav/settings-search-engine';
 import { SettingsNavSearch } from './settings-search';
 
 export function SettingsNavDrawer({
@@ -13,6 +14,7 @@ export function SettingsNavDrawer({
   active,
   open,
   query,
+  matches,
   onQueryChange,
   onOpenChange,
   onSelect,
@@ -21,6 +23,7 @@ export function SettingsNavDrawer({
   active: string;
   open: boolean;
   query: string;
+  matches: Record<string, SettingsSearchMatch>;
   onQueryChange: (query: string) => void;
   onOpenChange: (open: boolean) => void;
   onSelect: (id: string) => void;
@@ -59,6 +62,7 @@ export function SettingsNavDrawer({
             groups={WINDOW_SETTINGS_GROUPS}
             active={active}
             query={query}
+            matches={matches}
             vertical
             testIdPrefix="settings-nav-mobile"
             onSelect={(next) => {

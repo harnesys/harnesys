@@ -22,6 +22,7 @@
     "build:desktop": "bun run scripts/build-desktop.ts",
     "release": "bun run scripts/release.ts",
     "icon:desktop": "bash scripts/icons-desktop.sh",
+    "settings:search-index": "bun run scripts/generate-settings-search-index.ts",
     "dmg:background": "bash scripts/dmg-background.sh",
     "lint": "biome check .",
     "lint:fix": "biome check --write --unsafe .",
