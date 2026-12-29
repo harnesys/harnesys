@@ -53,7 +53,7 @@
         "apps/docs/README.md",
         "scripts/check-doc-freshness.ts"
       ],
-      "fingerprint": "5ad059897ee7c3c9037b7025b85ec4bb68ec7dda0fa76226a577c2765507cb91"
+      "fingerprint": "87c6ef485e8f00011298e30577de36a488c376610e75f35e6ff03badbcd96f9c"
     },
     {
       "id": "install",
@@ -79,7 +79,7 @@
         "scripts/build-desktop.ts",
         ".env.example"
       ],
-      "fingerprint": "b62e55e3fb85b07f31ed36a48ccd1374af050d75b667b5211700f9cb57b8f3a6"
+      "fingerprint": "344ea47ec78b742b61dc78e57956f34d72f7959474dd85031a0924abf76f304f"
     },
     {
       "id": "desk",
@@ -551,7 +551,7 @@
         "scripts/install.sh",
         "scripts/release.ts"
       ],
-      "fingerprint": "0b14c166ccd31e2cfa775961c100afe127378b66542b4d0c84a2de6a7583a560"
+      "fingerprint": "7b0d2e3c3afaf1d8a0ba30880da4aa56f728f23317442ad29229dbec73ea0a22"
     },
     {
       "id": "api",
@@ -588,7 +588,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "7873c3b89b62b4eff38d2a1cf61fc92396d3633855712113cf4020fa8a5b539a"
+      "fingerprint": "b530d4403e80fb29b09cf5e52bee14ae5dd75f2d57fc08520044b923ccff4335"
     },
     {
       "id": "troubleshooting",
@@ -607,7 +607,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "f0cdca3c7f52b5c322015dc59cd0fb6a761efde35c0bf6440dde327f4555ad8b"
+      "fingerprint": "1be43c836bf7b02ad9b38d9b0d5f0f7710d3b927e13ea5bbb79d6e9e8e450a80"
     },
     {
       "id": "meta-maintenance",
@@ -625,7 +625,7 @@
         "scripts/gates/gate-catalog.ts",
         "apps/docs/assets/**"
       ],
-      "fingerprint": "b61c62295d409104902cc3ff2d790e34b38d9ac5f52ba33f351adaee3dac7569"
+      "fingerprint": "e860dd91be6214b43438c7d9b1bdb741397c21d31740061993fbc2f1492bb0a2"
     },
     {
       "id": "meta-markdown-showcase",

@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { gitEnv } from '../git-env.ts';
 import { commitChanges } from './git-changes.ts';
 import { getHeadCommitMessage } from './git-log.ts';
 
@@ -24,13 +25,12 @@ async function run(args: string[], cwd: string): Promise<string> {
     cwd,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: {
-      ...process.env,
+    env: gitEnv({
       GIT_AUTHOR_NAME: 'test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
       GIT_COMMITTER_NAME: 'test',
       GIT_COMMITTER_EMAIL: 'test@example.com',
-    },
+    }),
   });
   const [stdout, stderr, code] = await Promise.all([
     new Response(proc.stdout).text(),

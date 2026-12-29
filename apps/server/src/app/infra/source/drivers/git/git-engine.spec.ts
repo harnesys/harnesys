@@ -11,6 +11,7 @@ import {
   resolveStartPoint,
   switchWorktreeBranch,
 } from './git-engine.ts';
+import { gitEnv } from './git-env.ts';
 import { assertSafeGitRemoteUrl, sanitizeGitText } from './git-run.ts';
 import { createStandaloneWorktree, removeStandaloneWorktree } from './git-standalone-worktree.ts';
 
@@ -33,13 +34,12 @@ async function run(args: string[], cwd: string): Promise<void> {
     cwd,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: {
-      ...process.env,
+    env: gitEnv({
       GIT_AUTHOR_NAME: 'test',
       GIT_AUTHOR_EMAIL: 'test@example.com',
       GIT_COMMITTER_NAME: 'test',
       GIT_COMMITTER_EMAIL: 'test@example.com',
-    },
+    }),
   });
   const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
   if (code !== 0) {

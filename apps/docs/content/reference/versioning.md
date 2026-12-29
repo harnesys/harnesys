@@ -26,13 +26,15 @@ Add-on packages carry their own semantic `version` (`^\d+\.\d+\.\d+$`) and `plat
 1. Rejects invalid semver (`X.Y.Z` or `X.Y.Z-prerelease`), a dirty working tree, an existing `v<version>` tag, stale user docs (`bun run docs:site`), or failing pre-release gates (`bun run gates --plain`) before any rewrite, so a failed check leaves version files and tags untouched.
 2. Rewrites the five JSON files and the `version` key in `[package]` of `apps/desktop/src-tauri/Cargo.toml`, updates literal occurrences of the previous version in `apps/docs/content` to the new version, and validates docs structurally (the version bump is mechanical). The docs files, version files, and `Cargo.lock` are committed together; a validation failure restores all rewritten files.
 3. Builds release notes in `.git/HARNESYS_TAG_EDITMSG` from `git log --no-merges` since the previous tag (`## What's Changed`, skipping `- release v…` commits, plus `Other improvements to the stability and security of the app.`).
-4. Without `--dry-run`, opens the notes in `$EDITOR` (empty notes abort and restore files), runs `cargo update -p desktop` in `apps/desktop/src-tauri`, commits `release v<version>`, creates annotated tag `v<version>` with the notes, and pushes `HEAD` and the tag. `--dry-run` prints notes/plan and restores files.
+4. Without `--dry-run`, opens the notes in `$EDITOR` (empty notes abort and restore files), runs `cargo update -p desktop` in `apps/desktop/src-tauri`, commits `release v<version>` with `HARNESYS_RELEASE_COMMIT=1` so the pre-commit hook does not rerun the full gate preflight it just passed, creates annotated tag `v<version>` with the notes, and pushes `HEAD` and the tag. Any failure before the release commit restores and unstages the version files. `--dry-run` prints notes/plan and restores files.
 
 Run `bun run gates` without `--force` (or let `bun run release` run it as a preflight): it runs
 the same checks as CI (lint, typecheck, tests, docs freshness/build, tool/skill checks and build
-smoke), skips gates whose content fingerprint is fresh, and reruns only stale ones. Enable the
-pre-commit docs/catalog guard once per clone with `bun run docs:site:hooks`; it is not installed
-automatically by `bun install`.
+smoke), skips gates whose content fingerprint is fresh, and reruns only stale ones. Release-only
+version fields in `package.json`, `tauri.conf.json`, `Cargo.toml` and `Cargo.lock` are normalized
+out of fingerprints so committing a version bump does not invalidate every gate on the next run.
+Enable the pre-commit docs/catalog guard once per clone with `bun run docs:site:hooks`; it is not
+installed automatically by `bun install`.
 
 Pushing a `v*` tag triggers two workflows:
 

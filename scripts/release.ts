@@ -1,5 +1,5 @@
 import { execSync } from 'node:child_process';
-import { readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 const root = join(import.meta.dir, '..');
@@ -20,8 +20,8 @@ function fail(message: string): never {
     process.exit(1);
 }
 
-function git(command: string): string {
-    return execSync(`git ${command}`, { cwd: root, encoding: 'utf8' }).trim();
+function git(command: string, env: NodeJS.ProcessEnv = process.env): string {
+    return execSync(`git ${command}`, { cwd: root, encoding: 'utf8', env }).trim();
 }
 
 function restore(originals: Map<string, string>): void {
@@ -116,6 +116,7 @@ function main(): void {
     const cargoText = readFileSync(cargoPath, 'utf8');
     originals.set(CARGO_TOML, cargoText);
     writeFileSync(cargoPath, bumpCargo(cargoText, version));
+    originals.set(CARGO_LOCK, readFileSync(join(root, CARGO_LOCK), 'utf8'));
 
     const docsChanged: string[] = [];
     if (oldVersion !== version) {
@@ -156,6 +157,8 @@ function main(): void {
         console.log('release: dry-run, files restored');
         return;
     }
+    let committed = false;
+    let failure: string | null = null;
     try {
         execSync(`${process.env.EDITOR ?? 'vi'} "${bodyPath}"`, {
             cwd: root,
@@ -163,9 +166,7 @@ function main(): void {
         });
         const body = readFileSync(bodyPath, 'utf8').trim();
         if (body === '') {
-            unlinkSync(bodyPath);
-            restore(originals);
-            fail('release notes are empty — files restored');
+            throw new Error('release notes are empty');
         }
         console.log(`\n${body}\n`);
         console.log(plan.join('\n'));
@@ -174,12 +175,34 @@ function main(): void {
             stdio: 'inherit',
         });
         git(`add ${files}`);
-        git(`commit -m "release v${version}"`);
+        git(`commit -m "release v${version}"`, {
+            ...process.env,
+            HARNESYS_RELEASE_COMMIT: '1',
+        });
+        committed = true;
         git(`tag -a v${version} -F "${bodyPath}"`);
         git('push origin HEAD');
         git(`push origin v${version}`);
+    } catch (error) {
+        failure = error instanceof Error ? error.message : String(error);
     } finally {
-        unlinkSync(bodyPath);
+        if (existsSync(bodyPath)) {
+            unlinkSync(bodyPath);
+        }
+        if (!committed) {
+            restore(originals);
+            try {
+                execSync(`git reset -q -- ${files}`, { cwd: root, stdio: 'ignore' });
+            } catch {
+                // Best effort: the files themselves are already restored.
+            }
+        }
+    }
+    if (failure !== null) {
+        if (!committed) {
+            fail(`release failed before commit — version files restored: ${failure}`);
+        }
+        fail(`release failed after commit v${version}: ${failure}`);
     }
 }
 

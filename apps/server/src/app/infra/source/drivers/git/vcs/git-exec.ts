@@ -1,4 +1,5 @@
 import { GitNotFoundError, GitTimeoutError } from '../../../../../domain/source/git-vcs.error.ts';
+import { gitEnv } from '../git-env.ts';
 
 const GIT_TIMEOUT_MS = 5000;
 
@@ -16,6 +17,7 @@ export async function execGit(
       cwd,
       stdout: 'pipe',
       stderr: 'pipe',
+      env: gitEnv(),
     });
   } catch (err) {
     const msg = String(err);

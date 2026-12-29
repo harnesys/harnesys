@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { GitBranchInvalidError } from '../../../../../domain/source/git-vcs.error.ts';
 import { GitOperationException } from '../../../../../domain/source/source.error.ts';
+import { gitEnv } from '../git-env.ts';
 import { checkoutBranch, createBranch, mergeBranch, validateBranchName } from './git-branches.ts';
 import { GitCliAdapter } from './git-cli.adapter.ts';
 
@@ -18,13 +19,12 @@ afterAll(() => {
 async function makeRepo(): Promise<string> {
   const dir = mkdtempSync(join(tmpdir(), 'harnesys-git-vcs-sec-'));
   dirs.push(dir);
-  const env = {
-    ...process.env,
+  const env = gitEnv({
     GIT_AUTHOR_NAME: 'test',
     GIT_AUTHOR_EMAIL: 'test@example.com',
     GIT_COMMITTER_NAME: 'test',
     GIT_COMMITTER_EMAIL: 'test@example.com',
-  };
+  });
   for (const args of [
     ['init', '-b', 'main'],
     ['config', 'user.email', 'test@example.com'],

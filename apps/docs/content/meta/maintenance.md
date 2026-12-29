@@ -109,15 +109,18 @@ compiles host/web/cli, smoke-tests the compiled host, and builds the SDK and Web
 Enable the repository hooks once per clone with `bun run docs:site:hooks` (they are not installed
 by `bun install`, so Docker builds that copy only package manifests keep working). The
 `.githooks/pre-commit` hook runs structural `docs:site --no-review`, `docs:check`,
-`skills:check`, and `bun run gates --plain --skip check:docs-site,check:build` so full lint,
-typecheck, checks, and tests block the commit (fresh cached gates stay skipped); the heavy build
-smoke stays in plain gates and CI. `.githooks/commit-msg` runs the changed-area review check with the commit
-message so `Docs-Review` trailers work. There is no pre-push hook: `bun run release` runs `docs:site` and
-`bun run gates --plain` as preflights before rewriting anything, so a failed check leaves version
-files and tags untouched. It then syncs literal previous-version references under
-`apps/docs/content` to the new version, runs structural docs validation (version bump is
-mechanical), and commits the docs changes with the version bump (restoring all files if any step
-fails).
+`skills:check`, and `bun run gates --affected --plain --skip check:docs-site,check:build` so
+affected lint, typecheck, checks, and tests block the commit; the heavy build smoke stays in
+plain gates and CI. The hook unsets Git's repository-local `GIT_*` variables so spawned test
+repositories resolve their own repository. `.githooks/commit-msg` runs the changed-area review
+check with the commit message so `Docs-Review` trailers work. There is no pre-push hook:
+`bun run release` runs `docs:site` and `bun run gates --plain` as preflights before rewriting
+anything, so a failed check leaves version files and tags untouched. It then syncs literal
+previous-version references under `apps/docs/content` to the new version, runs structural docs
+validation (version bump is mechanical), and commits the docs changes with the version bump,
+setting `HARNESYS_RELEASE_COMMIT=1` so the pre-commit hook skips the already-run gate pass; any
+failure before the release commit restores the rewritten files. Release-version fields are
+normalized out of gate fingerprints so the next gate run stays fresh across a version bump.
 
 Recommended workflow after changing behavior or contracts:
 

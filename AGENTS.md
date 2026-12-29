@@ -33,11 +33,12 @@ against the product, tools, APIs and tests first.
   when inputs are unchanged the gate is already fresh, and when inputs change it reruns by itself.
 - Use `bun run gates --affected` while iterating; run plain `bun run gates` before pushing/releasing.
 - Enable the local hooks once per clone with `bun run docs:site:hooks`: pre-commit checks
-  structural docs/catalog/skills and runs `bun run gates --plain --skip
-  check:docs-site,check:build` (full lint, typecheck, check, and test gates; the heavy build
-  smoke runs in plain gates/CI); commit-msg checks review of
-  changed documented areas; do not add a pre-push gate hook (release creates the tag before
-  pushing). When a behavior or script changes, update the owned docs under
+  structural docs/catalog/skills and runs `bun run gates --affected --plain --skip
+  check:docs-site,check:build` (affected lint, typecheck, check, and test gates; the heavy build
+  smoke runs in plain gates/CI; `bun run release` preflights full gates and sets
+  `HARNESYS_RELEASE_COMMIT=1` so its mechanical version commit does not rerun them); commit-msg
+  checks review of changed documented areas; do not add a pre-push gate hook (release creates
+  the tag before pushing). When a behavior or script changes, update the owned docs under
   `apps/docs/content`; review checks only changed groups, and a deliberate no-doc change is
   acknowledged with `bun run docs:site:stamp --changed --ack <ids>` or a
   `Docs-Review: <id> — <reason>` commit trailer — never ack or stamp unreviewed groups.

@@ -1,10 +1,22 @@
 #!/bin/sh
-# Run full gates (lint, typecheck, checks, tests) and keep docs/catalog/skill
+# Run affected gates (lint, typecheck, checks, tests) and keep docs/catalog/skill
 # references structurally valid before each commit.
 # Installed by bun install (postinstall) or manually with: bun run docs:site:hooks
 command -v bun >/dev/null 2>&1 || exit 0
 set -e
+
+# Git exports repository-local variables to hooks; test repos and source
+# operations spawned from here must resolve their own repository instead.
+unset GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT \
+  GIT_OBJECT_DIRECTORY GIT_DIR GIT_WORK_TREE GIT_IMPLICIT_WORK_TREE GIT_GRAFT_FILE \
+  GIT_INDEX_FILE GIT_NO_REPLACE_OBJECTS GIT_REPLACE_REF_BASE GIT_PREFIX GIT_SHALLOW_FILE \
+  GIT_COMMON_DIR
+
 bun run scripts/check-doc-freshness.ts check --no-review
 bun run docs:check
 bun run skills:check
-bun run gates --plain --skip check:docs-site,check:build
+# `bun run release` runs full preflight gates right before its mechanical
+# version commit, so that commit must not pay for the same gates again.
+if [ "${HARNESYS_RELEASE_COMMIT:-}" != "1" ]; then
+  bun run gates --affected --plain --skip check:docs-site,check:build
+fi

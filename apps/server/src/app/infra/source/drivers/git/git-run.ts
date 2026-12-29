@@ -1,5 +1,6 @@
 import { isIpLiteral, isPrivateAddress } from '../../../../domain/browser/host-allowlist.ts';
 import { GitOperationException } from '../../../../domain/source/source.error.ts';
+import { gitEnv } from './git-env.ts';
 
 const SCP_REMOTE_RE = /^([a-zA-Z0-9._-]+)@([a-zA-Z0-9][a-zA-Z0-9._-]*):([^\s]+)$/;
 
@@ -157,10 +158,7 @@ export async function runGit(args: string[], cwd?: string): Promise<string> {
     cwd,
     stdout: 'pipe',
     stderr: 'pipe',
-    env: {
-      ...process.env,
-      GIT_TERMINAL_PROMPT: '0',
-    },
+    env: gitEnv({ GIT_TERMINAL_PROMPT: '0' }),
   });
   const [stdout, stderr, code] = await Promise.all([
     new Response(proc.stdout).text(),

@@ -8,6 +8,7 @@ import { narrowTestGate, selectAffectedGates } from './gate-affected.ts';
 import { parseCliArgs } from './gate-cli.ts';
 import {
   computeFingerprint,
+  createFileHasher,
   createRepoIndex,
   gateSignature,
   resolveInputFiles,
@@ -401,6 +402,44 @@ describe('input resolution and fingerprints', () => {
     expect(
       computeFingerprint({ signature: 'sig', files: ['a.ts', 'b.ts'], missing: [], hashFile }),
     ).not.toBe(base);
+  });
+
+  test('release version bumps do not change fingerprints, other edits still do', () => {
+    const root = makeTempRepo({
+      'apps/server/package.json': JSON.stringify({ name: 'server', version: '0.1.0', scripts: { a: 'x' } }),
+      'apps/desktop/src-tauri/tauri.conf.json': JSON.stringify({ version: '0.1.0', productName: 'H' }),
+      'apps/desktop/src-tauri/Cargo.toml': '[package]\nname = "desktop"\nversion = "0.1.0"\n',
+    });
+    const fingerprint = () =>
+      computeFingerprint({
+        signature: 'sig',
+        files: [
+          'apps/server/package.json',
+          'apps/desktop/src-tauri/tauri.conf.json',
+          'apps/desktop/src-tauri/Cargo.toml',
+        ],
+        missing: [],
+        hashFile: createFileHasher(root).hash,
+      });
+    const before = fingerprint();
+    writeFileSync(
+      join(root, 'apps/server/package.json'),
+      JSON.stringify({ name: 'server', version: '0.2.0', scripts: { a: 'x' } }),
+    );
+    writeFileSync(
+      join(root, 'apps/desktop/src-tauri/tauri.conf.json'),
+      JSON.stringify({ version: '0.2.0', productName: 'H' }),
+    );
+    writeFileSync(
+      join(root, 'apps/desktop/src-tauri/Cargo.toml'),
+      '[package]\nname = "desktop"\nversion = "0.2.0"\n',
+    );
+    expect(fingerprint()).toBe(before);
+    writeFileSync(
+      join(root, 'apps/server/package.json'),
+      JSON.stringify({ name: 'server', version: '0.2.0', scripts: { a: 'changed' } }),
+    );
+    expect(fingerprint()).not.toBe(before);
   });
 
   test('gate signature changes with command, inputs and dependency roots', () => {

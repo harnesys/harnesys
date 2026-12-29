@@ -166,6 +166,45 @@ export interface FileHasher {
   hash(path: string): string;
 }
 
+/** Files rewritten mechanically by `bun run release` (version bump only). */
+const VERSIONED_JSON_FILES = new Set([
+  'apps/desktop/package.json',
+  'apps/desktop/src-tauri/tauri.conf.json',
+  'apps/server/package.json',
+  'apps/webui/package.json',
+  'apps/cli/package.json',
+]);
+const VERSIONED_CARGO_TOML = 'apps/desktop/src-tauri/Cargo.toml';
+const VERSIONED_CARGO_LOCK = 'apps/desktop/src-tauri/Cargo.lock';
+
+function normalizedContent(path: string, content: Buffer): Buffer | string {
+  if (VERSIONED_JSON_FILES.has(path)) {
+    try {
+      const parsed = JSON.parse(content.toString('utf8')) as unknown;
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+        return JSON.stringify({ ...(parsed as Record<string, unknown>), version: '0.0.0' });
+      }
+    } catch {
+      return content;
+    }
+    return content;
+  }
+  const text = content.toString('utf8');
+  if (path === VERSIONED_CARGO_TOML) {
+    return text.replace(
+      /(^\[package\][\s\S]*?^version = ")[^"]*(")/m,
+      (_, prefix: string, suffix: string) => `${prefix}0.0.0${suffix}`,
+    );
+  }
+  if (path === VERSIONED_CARGO_LOCK) {
+    return text.replace(
+      /(^name = "desktop"\nversion = ")[^"]*(")/m,
+      (_, prefix: string, suffix: string) => `${prefix}0.0.0${suffix}`,
+    );
+  }
+  return content;
+}
+
 export const createFileHasher = (root: string): FileHasher => {
   const cache = new Map<string, string>();
   return {
@@ -177,7 +216,7 @@ export const createFileHasher = (root: string): FileHasher => {
       let value: string;
       try {
         const content = readFileSync(join(root, path));
-        value = createHash('sha256').update(content).digest('hex');
+        value = createHash('sha256').update(normalizedContent(path, content)).digest('hex');
       } catch {
         value = 'unreadable';
       }
