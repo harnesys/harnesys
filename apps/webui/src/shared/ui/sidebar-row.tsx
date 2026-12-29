@@ -4,7 +4,7 @@ import { cn } from '@/shared/lib/utils';
 const ICON_SLOT = 'flex size-4 shrink-0 items-center justify-center [&>svg]:size-3.5';
 
 export const SIDEBAR_ROW_HEIGHT = 28;
-export const SIDEBAR_FILE_ROW_HEIGHT = 24;
+export const SIDEBAR_FILE_ROW_HEIGHT = 26;
 export const SIDEBAR_ROW_INDENT = 16;
 
 export const SIDEBAR_SELECTED_ROW =

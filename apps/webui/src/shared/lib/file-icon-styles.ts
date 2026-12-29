@@ -7,7 +7,7 @@ export interface FileIconStyle {
   text?: string;
 }
 
-const IMAGE_STYLE: FileIconStyle = { from: '#58a5c0', to: '#2a657d', glyph: 'image' };
+const IMAGE_STYLE: FileIconStyle = { from: '#7cc6e0', to: '#3a86a5', glyph: 'image' };
 const GENERIC_STYLE: FileIconStyle = { from: '#8a8a92', to: '#4e4e56', glyph: 'doc' };
 
 const IMAGE_EXTS = new Set([
@@ -103,7 +103,7 @@ function mixWithWhite(hex: string, ratio: number): string {
 }
 
 export function iconGlyphColor(style: FileIconStyle): string {
-  return mixWithWhite(style.to, 0.45);
+  return mixWithWhite(style.to, style.glyph === 'image' ? 0.82 : 0.45);
 }
 
 export function iconGlyphFontSize(text: string): number {

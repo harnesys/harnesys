@@ -15,6 +15,8 @@ export const UI_SCALE_LABELS: Record<UiScale, string> = {
 export type UiAccent = EntityColorOrHex;
 export const DEFAULT_UI_ACCENT: UiAccent = 'orange';
 
+export const DEFAULT_UI_FOLDER_COLOR: UiAccent = '#a98248';
+
 export const UI_THEMES = ['system', 'light', 'dark'] as const;
 export type UiTheme = (typeof UI_THEMES)[number];
 export const DEFAULT_UI_THEME: UiTheme = 'dark';
@@ -74,6 +76,7 @@ export interface AppearanceSettings {
   theme: UiTheme;
   scale: UiScale;
   accent: UiAccent;
+  folderColor: UiAccent;
   sidebarLayout: UiSidebarLayout;
   background: UiBackground;
   modalBackdropBlur: boolean;
@@ -83,6 +86,7 @@ export const DEFAULT_APPEARANCE: AppearanceSettings = {
   theme: DEFAULT_UI_THEME,
   scale: DEFAULT_UI_SCALE,
   accent: DEFAULT_UI_ACCENT,
+  folderColor: DEFAULT_UI_FOLDER_COLOR,
   sidebarLayout: DEFAULT_UI_SIDEBAR_LAYOUT,
   background: DEFAULT_UI_BACKGROUND,
   modalBackdropBlur: true,
@@ -144,6 +148,7 @@ export function loadAppearance(): AppearanceSettings {
     const theme = typeof record.theme === 'string' ? record.theme : null;
     const scale = typeof record.scale === 'string' ? record.scale : null;
     const accent = typeof record.accent === 'string' ? record.accent : null;
+    const folderColor = typeof record.folderColor === 'string' ? record.folderColor : null;
     const sidebarLayout = typeof record.sidebarLayout === 'string' ? record.sidebarLayout : null;
     const background = typeof record.background === 'string' ? record.background : null;
     const modalBackdropBlur =
@@ -154,6 +159,7 @@ export function loadAppearance(): AppearanceSettings {
       theme: isUiTheme(theme) ? theme : DEFAULT_UI_THEME,
       scale: isUiScale(scale) ? scale : DEFAULT_UI_SCALE,
       accent: isUiAccent(accent) ? accent : DEFAULT_UI_ACCENT,
+      folderColor: isUiAccent(folderColor) ? folderColor : DEFAULT_UI_FOLDER_COLOR,
       sidebarLayout: resolveSidebarLayout(sidebarLayout),
       background: resolveBackground(background),
       modalBackdropBlur,

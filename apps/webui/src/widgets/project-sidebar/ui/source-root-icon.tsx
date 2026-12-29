@@ -66,7 +66,7 @@ export function SourceRootIcon({
   return (
     <span
       className={cn(
-        'relative inline-flex size-[18px] shrink-0 items-center justify-center',
+        'relative inline-flex size-[22px] shrink-0 items-center justify-center',
         className,
       )}
       aria-hidden

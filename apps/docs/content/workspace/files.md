@@ -12,7 +12,7 @@ Open a source by expanding its row in the sidebar **Sources** section. The tree 
 - Git-enabled sources display per-file and aggregated folder status colors; staged paths and staged statuses are tracked separately. File decoration mode is configured in source settings under **Data → Git** (`Auto (large repo off)`, `On`, `Off`).
 - Root rows show indexing indicators (spinner while indexing, database icon when indexing is enabled) and a Git sync label (`synced`, `↑N` ahead, or `no remote`).
 - Empty or unavailable sources show `Preparing source...`, `Source is unavailable.`, or `Empty source.` instead of rows. The tree walks at most 20,000 entries; larger listings are returned as truncated.
-- Expanding folders and the worktree visibility toggle persist in local storage. Files and folders show add-on-provided icons when a viewer declares them.
+- Expanding folders and the worktree visibility toggle persist in local storage. Files and folders show add-on-provided icons when a viewer declares them. Folder icon color is configured under Settings → Workspace → Appearance → **Folder color** (default warm amber; palette or custom color).
 
 Selection and navigation:
 

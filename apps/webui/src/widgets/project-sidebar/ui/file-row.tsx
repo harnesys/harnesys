@@ -33,7 +33,7 @@ function EntryTypeIcon({
     return <FolderTypeIcon open={isExpanded} size="md" />;
   }
   if (addonIcon !== undefined) {
-    return <IconRef icon={addonIcon} className="size-[18px]" />;
+    return <IconRef icon={addonIcon} className="size-[22px]" />;
   }
   return <FileTypeIcon name={name} size="md" />;
 }
@@ -58,7 +58,7 @@ function FileRowLabel({
   addonIcon?: string;
 }) {
   return (
-    <span data-drag-label className="flex min-w-0 items-center gap-1.5">
+    <span data-drag-label className="flex min-w-0 items-center gap-0.5">
       {isDir ? (
         <span
           data-dir-chevron={entry.name}
@@ -74,7 +74,7 @@ function FileRowLabel({
       ) : (
         <span className="flex size-4 shrink-0 items-center justify-center" />
       )}
-      <span className="flex size-[18px] shrink-0 items-center justify-center [&>svg]:size-[18px]">
+      <span className="flex size-[22px] shrink-0 items-center justify-center [&>svg]:size-[22px]">
         <EntryTypeIcon
           isDir={isDir}
           isExpanded={isExpanded}
@@ -84,8 +84,8 @@ function FileRowLabel({
       </span>
       <span
         className={cn(
-          'truncate text-[13px] leading-4',
-          selected ? 'text-sidebar-foreground/90' : 'text-sidebar-foreground/70',
+          'ml-0.5 truncate font-medium text-[14px] leading-[18px]',
+          selected ? 'text-sidebar-foreground/95' : 'text-sidebar-foreground/80',
           git.decorationClass,
         )}
         style={git.color ? { color: git.color } : undefined}

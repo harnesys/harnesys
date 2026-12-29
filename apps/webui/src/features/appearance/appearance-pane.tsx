@@ -1,5 +1,6 @@
 import { CheckIcon, LaptopIcon, type LucideIcon, MoonIcon, SunIcon } from 'lucide-react';
 import {
+  DEFAULT_UI_FOLDER_COLOR,
   isUiAccent,
   isUiScale,
   UI_SCALE_LABELS,
@@ -38,6 +39,8 @@ export function AppearancePane() {
     setScale,
     accent,
     setAccent,
+    folderColor,
+    setFolderColor,
     modalBackdropBlur,
     setModalBackdropBlur,
   } = useTheme();
@@ -121,6 +124,40 @@ export function AppearancePane() {
             onChange={(next) => {
               if (next !== null && isUiAccent(next)) {
                 setAccent(next);
+              }
+            }}
+          />
+        </SettingsField>
+        <SettingsField
+          label="Folder color"
+          description={
+            <>
+              Color used for folder icons in file trees. Defaults to warm amber.
+              {folderColor !== DEFAULT_UI_FOLDER_COLOR ? (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="text-live underline underline-offset-2 hover:no-underline"
+                    data-testid="folder-color-reset"
+                    onClick={() => setFolderColor(DEFAULT_UI_FOLDER_COLOR)}
+                  >
+                    Reset to default
+                  </button>
+                </>
+              ) : null}
+            </>
+          }
+          testId="folder-color-select"
+        >
+          <ColorPicker
+            size="lg"
+            value={folderColor}
+            testIdPrefix="folder-color"
+            allowCustom
+            onChange={(next) => {
+              if (next !== null && isUiAccent(next)) {
+                setFolderColor(next);
               }
             }}
           />

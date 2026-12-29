@@ -12,6 +12,7 @@ import {
   APPEARANCE_STORAGE_KEY,
   type AppearanceSettings,
   DEFAULT_APPEARANCE,
+  DEFAULT_UI_FOLDER_COLOR,
   loadAppearance,
   saveAppearance,
   type UiAccent,
@@ -32,6 +33,8 @@ interface ThemeProviderState {
   setScale: (scale: UiScale) => void;
   accent: UiAccent;
   setAccent: (accent: UiAccent) => void;
+  folderColor: UiAccent;
+  setFolderColor: (folderColor: UiAccent) => void;
   sidebarLayout: UiSidebarLayout;
   setSidebarLayout: (layout: UiSidebarLayout) => void;
   background: UiBackground;
@@ -100,6 +103,41 @@ function applyAccent(root: HTMLElement, accent: UiAccent) {
   root.style.setProperty('--chart-5', `color-mix(in oklab, ${accent} 70%, white)`);
 }
 
+const FOLDER_COLOR_VARS = [
+  '--folder-top',
+  '--folder-mid',
+  '--folder-bottom',
+  '--folder-back-top',
+  '--folder-back-bottom',
+  '--folder-front-top',
+  '--folder-front-mid',
+  '--folder-front-bottom',
+  '--folder-hollow',
+] as const;
+
+function applyFolderColor(root: HTMLElement, folderColor: UiAccent) {
+  for (const name of FOLDER_COLOR_VARS) {
+    root.style.removeProperty(name);
+  }
+  if (folderColor === DEFAULT_UI_FOLDER_COLOR) {
+    return;
+  }
+  // Mute arbitrary picks toward a neutral mid-gray so bright/saturated colors
+  // land in the same calm tonal range as the default amber.
+  const muted = `color-mix(in oklab, ${folderColor} 65%, #6f6f6f)`;
+  const mix = (ratio: number, target: string) =>
+    `color-mix(in oklab, ${muted} ${ratio}%, ${target})`;
+  root.style.setProperty('--folder-top', mix(86, 'white'));
+  root.style.setProperty('--folder-mid', muted);
+  root.style.setProperty('--folder-bottom', mix(82, 'black'));
+  root.style.setProperty('--folder-back-top', mix(85, 'black'));
+  root.style.setProperty('--folder-back-bottom', mix(70, 'black'));
+  root.style.setProperty('--folder-front-top', mix(86, 'white'));
+  root.style.setProperty('--folder-front-mid', muted);
+  root.style.setProperty('--folder-front-bottom', mix(84, 'black'));
+  root.style.setProperty('--folder-hollow', mix(24, 'black'));
+}
+
 export function ThemeProvider({
   children,
   defaultTheme = DEFAULT_APPEARANCE.theme,
@@ -131,6 +169,7 @@ export function ThemeProvider({
   const setTheme = useCallback((theme: UiTheme) => patch({ theme }), [patch]);
   const setScale = useCallback((scale: UiScale) => patch({ scale }), [patch]);
   const setAccent = useCallback((accent: UiAccent) => patch({ accent }), [patch]);
+  const setFolderColor = useCallback((folderColor: UiAccent) => patch({ folderColor }), [patch]);
   const setSidebarLayout = useCallback(
     (sidebarLayout: UiSidebarLayout) => patch({ sidebarLayout }),
     [patch],
@@ -164,7 +203,14 @@ export function ThemeProvider({
     root.dataset.background = settings.background;
     root.dataset.modalBackdropBlur = settings.modalBackdropBlur ? 'on' : 'off';
     applyAccent(root, settings.accent);
-  }, [settings.scale, settings.accent, settings.background, settings.modalBackdropBlur]);
+    applyFolderColor(root, settings.folderColor);
+  }, [
+    settings.scale,
+    settings.accent,
+    settings.folderColor,
+    settings.background,
+    settings.modalBackdropBlur,
+  ]);
 
   useEffect(() => {
     applyTheme(settings.theme);
@@ -220,6 +266,8 @@ export function ThemeProvider({
       setScale,
       accent: settings.accent,
       setAccent,
+      folderColor: settings.folderColor,
+      setFolderColor,
       sidebarLayout: settings.sidebarLayout,
       setSidebarLayout,
       background: settings.background,
@@ -231,12 +279,14 @@ export function ThemeProvider({
       settings.theme,
       settings.scale,
       settings.accent,
+      settings.folderColor,
       settings.sidebarLayout,
       settings.background,
       settings.modalBackdropBlur,
       setTheme,
       setScale,
       setAccent,
+      setFolderColor,
       setSidebarLayout,
       setBackground,
       setModalBackdropBlur,
