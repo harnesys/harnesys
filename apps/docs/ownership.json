@@ -292,7 +292,7 @@
         "packages/contracts/src/skills.ts",
         "packages/harnesys/src/packs/skills/**"
       ],
-      "fingerprint": "69f6d476aec516b8bbcb800d2c4bfe4c556435f2debf30489da9a1b5e8b41f15"
+      "fingerprint": "53fab9b62084807bf0ed491656e65982f5cdf27b6f319ffef84a3415a41c94dc"
     },
     {
       "id": "tools",
@@ -316,7 +316,7 @@
         "apps/server/src/app/application/capabilities/**",
         "apps/webui/src/features/manage-agent/model/operation-labels.ts"
       ],
-      "fingerprint": "6abf1609085f3a292436347be185617f2ecdcf5936a527bf4379ac1647ff9f31"
+      "fingerprint": "0bfed4f8578577b4b6cb891568bff926ddb36c493b6f95baf6c63de4252dcdcb"
     },
     {
       "id": "knowledge",

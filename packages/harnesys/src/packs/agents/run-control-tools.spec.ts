@@ -291,10 +291,13 @@ describe('run control tool set', () => {
   });
 
   test('agents_run description keeps thread spawn children off the board', () => {
-    const tool = createAgentsRunControlTools().find((tool) => tool.name === 'agents_run');
-    expect(tool?.description).toContain('never appear here');
-    expect(tool?.description).toContain('agents_spawn history/send/retry/stop');
-    const spawnId = (tool?.input as { properties?: { spawnId?: { description?: string } } })
+    const tool = createAgentsRunControlTools().find((row) => row.name === 'agents_run');
+    if (tool === undefined) {
+      throw new Error('agents_run tool missing');
+    }
+    expect(tool.description).toContain('never appear here');
+    expect(tool.description).toContain('agents_spawn history/send/retry/stop');
+    const spawnId = (tool.input as { properties?: { spawnId?: { description?: string } } })
       .properties?.spawnId?.description;
     expect(spawnId).toContain('Not a threadId from agents_spawn');
   });
