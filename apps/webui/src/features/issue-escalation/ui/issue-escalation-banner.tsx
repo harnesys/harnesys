@@ -1,5 +1,4 @@
 import type { EscalationIssuePreview } from '@harnesys/contracts';
-import { useQuery } from '@tanstack/react-query';
 import { TriangleAlertIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -11,7 +10,7 @@ import {
   formatEscalationOffset,
 } from '@/entities/escalation';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { studioPath } from '@/shared/config/routes';
 import { formatDateTime } from '@/shared/lib/format-clock';
 import { relativeTimeText } from '@/shared/lib/relative-time';
@@ -36,7 +35,7 @@ export function IssueEscalationBanner({
   onReassign,
   onEscalated,
 }: IssueEscalationBannerProps) {
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery({ orgId });
   const canRead = me.data?.capabilities.includes('desk.read') ?? false;
   const canEscalate = me.data?.capabilities.includes('desk.write') ?? false;
   const preview = useIssueEscalationPreview(orgId, issueId, canEscalate);

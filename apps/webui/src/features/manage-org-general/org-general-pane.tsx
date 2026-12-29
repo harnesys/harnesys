@@ -1,5 +1,5 @@
 import type { EntityColorOrHex } from '@harnesys/contracts';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useOrgStore } from '@/features/switch-org/org-context';
@@ -10,7 +10,7 @@ import {
   type MachineOrgEntry,
   updateOrg,
 } from '@/shared/api/orgs';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { studioPath } from '@/shared/config/routes';
 import { alert } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
@@ -53,7 +53,7 @@ export function OrgGeneralPane({ orgId }: { orgId: string }) {
 function OrgGeneralForm({ entry }: { entry: MachineOrgEntry }) {
   const navigate = useNavigate();
   const { setOrgs, setActiveOrgId, upsertOrg } = useOrgStore();
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery({ orgId: entry.orgId });
   const canManageOrg = me.data?.capabilities.includes('org.update') ?? false;
   const canDeleteOrg = me.data?.capabilities.includes('org.delete') ?? false;
   const entryColor = entry.color ?? null;

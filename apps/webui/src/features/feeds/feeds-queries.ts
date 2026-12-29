@@ -179,7 +179,7 @@ export function useFeedsWatch(orgId: string | undefined): void {
     }
     return watchFeedsChanged(orgId, (frame) => {
       const capabilities = queryClient.getQueryData<CurrentUserView>(
-        currentUserQueryKey(),
+        currentUserQueryKey(orgId),
       )?.capabilities;
       applyFeedChangedFrame(queryClient, orgId, frame, {
         ...(capabilities === undefined ? {} : { capabilities }),

@@ -6,7 +6,7 @@ import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { myActorQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { useUserColor } from '@/shared/api/members';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { formatDayTime } from '@/shared/lib/format-clock';
 import { UserAvatar } from '@/shared/ui/user-avatar';
 
@@ -33,7 +33,7 @@ export function AuthorLabel({ event, threadId }: { event: SessionEvent; threadId
   const orgId = getActiveOrgId() ?? '';
   const timeZone = useOrgTimeZone();
   const myActor = useQuery({ ...myActorQuery(orgId), enabled: Boolean(orgId) });
-  const currentUser = useQuery(currentUserQuery());
+  const currentUser = useCurrentUserQuery();
   const authorUserId = event.author?.provider === 'app' ? event.author.providerUserId : null;
   const authorColor = useUserColor(authorUserId);
   const view = authorViewOf(

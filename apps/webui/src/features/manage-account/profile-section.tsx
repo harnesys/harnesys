@@ -1,11 +1,12 @@
 import type { EntityColorOrHex } from '@harnesys/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
+import { getActiveOrgId } from '@/shared/api/active-org';
 import {
   type CurrentUserView,
-  currentUserQuery,
   currentUserQueryKey,
   updateProfile,
+  useCurrentUserQuery,
 } from '@/shared/api/sessions';
 import { avatarDataUrlFromFile } from '@/shared/lib/avatar-image';
 import { isUserColor } from '@/shared/lib/entity-colors';
@@ -23,7 +24,7 @@ const PROFILE_HEADER = {
 };
 
 export function ProfileSection() {
-  const query = useQuery(currentUserQuery());
+  const query = useCurrentUserQuery();
   if (query.isPending) {
     return (
       <section className="flex min-w-0 flex-col gap-2" data-testid="account-profile">
@@ -59,7 +60,7 @@ function ProfileEditor({ me }: { me: CurrentUserView }) {
   const save = useMutation({
     mutationFn: () => updateProfile({ name: trimmedName, avatar, color }),
     onSuccess: (view) => {
-      queryClient.setQueryData(currentUserQueryKey(), view);
+      queryClient.setQueryData(currentUserQueryKey(getActiveOrgId()), view);
       setName(view.name);
       setAvatar(view.avatar);
       setColor(view.color);

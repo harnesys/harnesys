@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import {
   clearScreenLock,
@@ -6,7 +6,7 @@ import {
   setScreenLock,
 } from '@/shared/api/account-security';
 import { requestScreenLock } from '@/shared/api/screen-lock-flag';
-import { currentUserQuery, currentUserQueryKey } from '@/shared/api/sessions';
+import { currentUserQueryRootKey, useCurrentUserQuery } from '@/shared/api/sessions';
 import { shortcutLabel } from '@/shared/config/shortcuts';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
@@ -16,7 +16,7 @@ import { toast } from '@/shared/ui/toast';
 
 export function ScreenLockSection() {
   const queryClient = useQueryClient();
-  const user = useQuery(currentUserQuery());
+  const user = useCurrentUserQuery();
   const configured = user.data?.screenLockTimeoutSec != null;
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
@@ -24,7 +24,7 @@ export function ScreenLockSection() {
   const pinValid = /^\d{4,6}$/.test(pin);
 
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: currentUserQueryKey() });
+    await queryClient.invalidateQueries({ queryKey: currentUserQueryRootKey() });
   };
 
   const save = useMutation({

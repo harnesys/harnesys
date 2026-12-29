@@ -3,7 +3,7 @@ import { PlusIcon } from 'lucide-react';
 import { openMarketplace } from '@/features/preset-marketplace';
 import { orgActorsQuery } from '@/shared/api';
 import { memberInvitesQueryKey, membersQuery } from '@/shared/api/members';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { Button } from '@/shared/ui/button';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { openInviteMemberDialog } from './invite-member-dialog';
@@ -20,7 +20,7 @@ function queryErrorText(isError: boolean, error: unknown, fallback: string): str
 
 export function OrgPeoplePane({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery({ orgId });
   const actorsQuery = useQuery(orgActorsQuery(orgId));
   const membersResult = useQuery({
     ...membersQuery(orgId),

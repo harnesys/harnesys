@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useThreadStore } from '@/entities/thread';
 import { myActorQuery } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 
 export type MessageSide = 'start' | 'end';
 
@@ -11,7 +11,7 @@ export function useUserMessageSide(event: SessionEvent, threadId?: string): Mess
   const thread = useThreadStore((state) => (threadId ? state.byId(threadId) : undefined));
   const orgId = getActiveOrgId() ?? '';
   const myActor = useQuery({ ...myActorQuery(orgId), enabled: Boolean(orgId) });
-  const currentUser = useQuery(currentUserQuery());
+  const currentUser = useCurrentUserQuery();
   const multiActor = thread?.kind === 'group' || thread?.kind === 'direct';
   const authorActorId = event.author?.actorId;
   const authorUserId = event.author?.providerUserId;

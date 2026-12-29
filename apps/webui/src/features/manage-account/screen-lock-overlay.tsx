@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import { LockIcon, LogOutIcon, TriangleAlertIcon } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,7 +10,7 @@ import {
   subscribeSessionDead,
   subscribeSessionReset,
 } from '@/shared/api/session';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { cn } from '@/shared/lib/utils';
 import { useShortcut } from '@/shared/services/shortcuts';
 import { AppBackground } from '@/shared/ui/app-background';
@@ -38,7 +37,7 @@ function writeActivity(now: number): void {
 
 export function ScreenLockOverlay({ children }: { children: ReactNode }) {
   const authed = getAccess() !== null;
-  const user = useQuery({ ...currentUserQuery(), enabled: authed });
+  const user = useCurrentUserQuery({ enabled: authed });
   const timeoutSec = user.data?.screenLockTimeoutSec ?? null;
   const [locked, setLocked] = useState(
     () => sessionStorage.getItem(SCREEN_LOCK_STORAGE_KEY) === '1',

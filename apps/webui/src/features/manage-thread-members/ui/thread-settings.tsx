@@ -15,7 +15,7 @@ import {
   updateThreadVisibility,
 } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
@@ -138,7 +138,7 @@ function TitleField({ thread }: { thread: Thread }) {
 function useThreadViewer(thread: Thread) {
   const orgId = getActiveOrgId() ?? '';
   const myActor = useQuery(myActorQuery(orgId));
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery();
   const myActorId = myActor.data?.id ?? null;
   const viewer = thread.members.find((member) => member.actor.id === myActorId) ?? null;
   const canManage =

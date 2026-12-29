@@ -14,7 +14,7 @@ import {
 } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
 import { useUserColor } from '@/shared/api/members';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
 import {
@@ -94,7 +94,7 @@ function ParticipantRow({
 export function ThreadMemberList({ thread }: { thread: Thread }) {
   const orgId = getActiveOrgId() ?? '';
   const actorsQuery = useQuery({ ...orgActorsQuery(orgId), enabled: Boolean(orgId) });
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery();
   const myActor = useQuery(myActorQuery(orgId));
   const members = thread.members ?? [];
   const participants = thread.participants ?? [];

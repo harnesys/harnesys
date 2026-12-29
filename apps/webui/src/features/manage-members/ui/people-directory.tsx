@@ -11,7 +11,7 @@ import {
   membersQueryKey,
   updateMember,
 } from '@/shared/api/members';
-import { currentUserQueryKey } from '@/shared/api/sessions';
+import { currentUserQueryRootKey } from '@/shared/api/sessions';
 import { Button } from '@/shared/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { RowListSkeleton, SettingsEmpty, SettingsErrorBanner } from '@/shared/ui/settings-kit';
@@ -123,7 +123,7 @@ export function PeopleDirectory({
 
   const invalidate = async () => {
     await queryClient.invalidateQueries({ queryKey: membersQueryKey(orgId) });
-    await queryClient.invalidateQueries({ queryKey: currentUserQueryKey() });
+    await queryClient.invalidateQueries({ queryKey: currentUserQueryRootKey() });
   };
   const update = useMutation({
     mutationFn: (input: { member: MemberView; capabilities: MemberCapability[] }) =>

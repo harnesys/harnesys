@@ -1,5 +1,7 @@
 import type { EntityColorOrHex } from '@harnesys/contracts';
-import { queryOptions } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { useSyncExternalStore } from 'react';
+import { getActiveOrgId, subscribeActiveOrg } from './active-org';
 import { apiJson } from './client';
 
 export interface MySessionView {
@@ -36,15 +38,37 @@ export interface UpdateProfileInput {
   color: EntityColorOrHex | null;
 }
 
-export function currentUserQueryKey(): readonly [string, string] {
+export function currentUserQueryRootKey(): readonly [string, string] {
   return ['session', 'me'] as const;
 }
 
-export function currentUserQuery() {
+export function currentUserQueryKey(
+  orgId: string | null,
+): readonly [string, string, string | null] {
+  return ['session', 'me', orgId] as const;
+}
+
+function useActiveOrgId(): string | null {
+  return useSyncExternalStore(subscribeActiveOrg, getActiveOrgId, getActiveOrgId);
+}
+
+export function currentUserQuery(orgId: string | null = getActiveOrgId()) {
   return queryOptions({
-    queryKey: currentUserQueryKey(),
-    queryFn: () => apiJson<CurrentUserView>('/api/session/me'),
+    queryKey: currentUserQueryKey(orgId),
+    queryFn: () =>
+      apiJson<CurrentUserView>('/api/session/me', {
+        headers: orgId ? { 'X-Org-Id': orgId } : undefined,
+      }),
     staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+export function useCurrentUserQuery(options?: { enabled?: boolean; orgId?: string | null }) {
+  const activeOrgId = useActiveOrgId();
+  const orgId = options?.orgId !== undefined ? options.orgId : activeOrgId;
+  return useQuery({
+    ...currentUserQuery(orgId),
+    enabled: options?.enabled ?? true,
   });
 }
 

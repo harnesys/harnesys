@@ -2,7 +2,7 @@ import type { EntityColorOrHex } from '@harnesys/contracts';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { apiJson } from './client';
-import { currentUserQuery } from './sessions';
+import { useCurrentUserQuery } from './sessions';
 
 export interface MemberView {
   userId: string;
@@ -119,11 +119,11 @@ export function membersQuery(orgId: string) {
 }
 
 export function useMyColor(): EntityColorOrHex | null {
-  return useQuery(currentUserQuery()).data?.color ?? null;
+  return useCurrentUserQuery().data?.color ?? null;
 }
 
 export function useUserColor(userId: string | null | undefined): EntityColorOrHex | null {
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery();
   const orgId = getActiveOrgId();
   const members = useQuery({ ...membersQuery(orgId ?? ''), enabled: Boolean(orgId && userId) });
   if (!userId) {

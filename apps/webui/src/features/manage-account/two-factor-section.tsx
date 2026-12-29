@@ -1,7 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { confirmTwoFactor, disableTwoFactor, setupTwoFactor } from '@/shared/api/account-security';
-import { currentUserQuery, currentUserQueryKey } from '@/shared/api/sessions';
+import {
+  currentUserQuery,
+  currentUserQueryRootKey,
+  useCurrentUserQuery,
+} from '@/shared/api/sessions';
 import { Button } from '@/shared/ui/button';
 import { Input } from '@/shared/ui/input';
 import { SettingsField, SettingsSave } from '@/shared/ui/settings-kit';
@@ -10,7 +14,7 @@ import { TotpQr } from './totp-qr';
 
 export function TwoFactorSection() {
   const queryClient = useQueryClient();
-  const user = useQuery(currentUserQuery());
+  const user = useCurrentUserQuery();
   const enabled = user.data?.twoFactorEnabled === true;
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -18,7 +22,7 @@ export function TwoFactorSection() {
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
 
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: currentUserQueryKey() });
+    await queryClient.invalidateQueries({ queryKey: currentUserQueryRootKey() });
     await queryClient.fetchQuery(currentUserQuery());
   };
 

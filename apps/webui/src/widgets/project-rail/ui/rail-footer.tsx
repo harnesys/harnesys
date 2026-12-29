@@ -1,7 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
 import { UserRoundIcon } from 'lucide-react';
 import { ProductTourTrigger } from '@/features/onboarding';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { ShortcutsButton } from '@/shared/services/shortcuts';
 import { UserAvatar } from '@/shared/ui/user-avatar';
@@ -35,7 +34,7 @@ export function RailFooter({
 
 function AccountAvatarButton({ labeled = false }: { labeled?: boolean }) {
   const { openSettings } = useStudioNavigation();
-  const { data: me } = useQuery(currentUserQuery());
+  const { data: me } = useCurrentUserQuery();
   const label = me ? `${me.name} · Account` : 'Account';
   const sizeClass = labeled ? 'size-8' : 'size-7';
   return (

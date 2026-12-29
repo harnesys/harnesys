@@ -13,7 +13,7 @@ import { useNavigate } from 'react-router';
 import { type Department, toClientDepartment } from '@/entities/department';
 import { updateDepartment } from '@/features/manage-department';
 import { orgActorsQuery, orgDepartmentsQuery } from '@/shared/api';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { studioPath } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/button';
 import { DetailSheetBody, DetailSheetContent, DetailSheetHeader } from '@/shared/ui/detail-sheet';
@@ -32,7 +32,7 @@ export function OrgStructurePane({ orgId }: { orgId: string }) {
   const navigate = useNavigate();
   const departmentsQuery = useQuery(orgDepartmentsQuery(orgId));
   const actorsQuery = useQuery(orgActorsQuery(orgId));
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery({ orgId });
   const canManage = me.data?.capabilities.includes('member.manage') ?? false;
   const departments = (departmentsQuery.data?.items ?? []).map(toClientDepartment);
   const actors = actorsQuery.data?.items ?? [];

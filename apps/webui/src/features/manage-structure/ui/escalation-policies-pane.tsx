@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router';
 import type { Department } from '@/entities/department';
 import { ESCALATION_EVENT_OPTIONS, escalationPoliciesQuery } from '@/entities/escalation';
 import { orgActorsQuery } from '@/shared/api/actors';
-import { currentUserQuery } from '@/shared/api/sessions';
+import { useCurrentUserQuery } from '@/shared/api/sessions';
 import { studioPath } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/button';
 import { RowChip } from '@/shared/ui/capability-rows';
@@ -27,7 +27,7 @@ export function EscalationPoliciesPane({
   departments: readonly Department[];
 }) {
   const navigate = useNavigate();
-  const me = useQuery(currentUserQuery());
+  const me = useCurrentUserQuery({ orgId });
   const canRead = me.data?.capabilities.includes('desk.read') ?? false;
   const canManage = me.data?.capabilities.includes('org.update') ?? false;
   const policies = useQuery({ ...escalationPoliciesQuery(orgId), enabled: canRead });
