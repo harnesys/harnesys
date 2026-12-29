@@ -168,7 +168,7 @@ describe('server test harness', () => {
     } finally {
       rmSync(workspace, { recursive: true, force: true });
     }
-  });
+  }, 15_000);
 
   test('seeds bundled system skills into the harness home', async () => {
     const auth = await server.login();

@@ -122,8 +122,20 @@ async function tryRealpath(targetPath: string, mapLoopToInvalid: boolean): Promi
   }
 }
 
-async function canonicalizePath(targetPath: string, mapLoopToInvalid: boolean): Promise<string> {
+async function canonicalizePath(
+  targetPath: string,
+  mapLoopToInvalid: boolean,
+  depth = 0,
+): Promise<string> {
   const resolved = resolve(targetPath);
+  if (depth > 40) {
+    if (mapLoopToInvalid) {
+      throw new SourcePathInvalidException(
+        `source path contains a symbolic link loop: ${targetPath}`,
+      );
+    }
+    return resolved;
+  }
   const direct = await tryRealpath(resolved, mapLoopToInvalid);
   if (direct !== null) {
     return direct;
@@ -134,6 +146,15 @@ async function canonicalizePath(targetPath: string, mapLoopToInvalid: boolean): 
     const parent = dirname(cursor);
     if (parent === cursor) {
       return resolved;
+    }
+    const info = await lstat(cursor).catch(() => null);
+    if (info?.isSymbolicLink()) {
+      const linkTarget = await readlink(cursor).catch(() => null);
+      if (linkTarget !== null) {
+        const resolvedTarget = resolve(dirname(cursor), linkTarget);
+        const canonicalTarget = await canonicalizePath(resolvedTarget, mapLoopToInvalid, depth + 1);
+        return join(canonicalTarget, ...missingSegments);
+      }
     }
     missingSegments.unshift(basename(cursor));
     cursor = parent;
