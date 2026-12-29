@@ -61,6 +61,10 @@ Assistant windows are separate Tauri windows opened from the tray; if the main w
 - The app's `Info.plist` enables local networking (`NSAllowsLocalNetworking`), which the WebView needs to reach the loopback sidecar.
 - If the host runs but the WebUI reports an unreachable service, this is a port or sidecar problem, not a macOS permission prompt. Allow incoming connections only if you intentionally run a non-loopback host; the desktop sidecar binds `127.0.0.1`.
 
+## Windows window has no native title bar
+
+On Windows the desktop shell starts the main window and agent windows without native decorations. Minimize, maximize/restore, and close are the controls in the page header. If those controls are missing, the WebUI bundle is older than the shell that turned decorations off. macOS still uses the overlay title bar and traffic lights. See [Desktop app](/install/desktop/#windows-window-chrome).
+
 ## Ports in use
 
 | Component | Default port | Override |

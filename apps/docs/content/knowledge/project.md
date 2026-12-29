@@ -49,7 +49,7 @@ For an agent to use a source's knowledge:
 
 The agent runtime resolves the corpus at run time from the run's capability scope: every shared source id is resolved to an agent source view on the run host. Local sources report an absolute source path; inaccessible ones report `pathUnavailable` (`ssh`, `other-host`, `not-materialized`, or `legacy`). Search and read only select a source that the run host can materialize and whose index has chunks. A worktree path is not accepted as `sourcePath`; knowledge tools search the source root corpus, not uncommitted worktree files.
 
-The `knowledge-memory` pack is optional; without it the agent has no knowledge tools even if the source is shared and indexed. Without any shared source the pack registers no tools and no instructions at all. A subagent thread inherits the parent agent's shared sources for that run and keeps sources shared only with the delegate. A delegate whose own list is empty still receives the tools when the parent shares an indexed source.
+The `knowledge-memory` pack is optional; without it the agent has no knowledge tools even if the source is shared and indexed. Without any shared source the pack registers no tools and no instructions at all. A subagent thread's shared sources are the parent's sources, each at the narrower of the parent and delegate levels, plus sources shared only with the delegate at the delegate's level (default edit). A delegate whose list is empty still receives the tools when the parent shares an indexed source.
 
 ## Source lifecycle effects
 

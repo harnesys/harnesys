@@ -56,6 +56,13 @@ agent opens (or focuses) a separate agent window (420×680, minimum 320×380) wh
 from the main window; the window's **Open Harnesys** button focuses the main window. Autostart is
 handled by the Tauri autostart plugin (`LaunchAgent` on macOS).
 
+## Windows window chrome
+
+On Windows the main window and agent windows are frameless (`decorations: false` at startup, and
+again when an agent window is built). The WebUI draws minimize, maximize/restore, and close on the
+right of the page header; those buttons call the Tauri window APIs. macOS keeps the overlay title
+bar and traffic lights described above.
+
 The first time the UI connects, it shows the License Agreement, owner account creation (loopback
 only), and then the organization onboarding described in [Quick start](/start/quickstart/).
 

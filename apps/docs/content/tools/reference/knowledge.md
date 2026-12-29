@@ -19,7 +19,7 @@ Three packs expose memory surfaces, each its own group (`memory`): `knowledge-me
 
 ## Knowledge search
 
-`knowledge`, `knowledge_search` and `knowledge_read` are exposed only when the run has at least one shared knowledge source (`scope.sourceIds.length > 0`). A subagent thread inherits the parent agent's shared sources for that run and keeps sources shared only with the delegate. All three are read tools with group `memory`. `knowledge` is the action form (`search`, `read`) of the same operations; `knowledge_search` and `knowledge_read` stay for agents that already grant those names. `agents_get` reports these tools from the target agent's own shared sources, not from the caller's run.
+`knowledge`, `knowledge_search` and `knowledge_read` are exposed only when the run has at least one shared knowledge source (`scope.sourceIds.length > 0`). A subagent thread's shared sources are the parent's sources, each at the narrower of the parent and delegate levels, plus sources shared only with the delegate at the delegate's level (default edit). A delegate whose list is empty still receives the parent's sources. All three are read tools with group `memory`. `knowledge` is the action form (`search`, `read`) of the same operations; `knowledge_search` and `knowledge_read` stay for agents that already grant those names. `agents_get` reports these tools from the target agent's own shared sources, not from the caller's run.
 
 ### `knowledge`
 

@@ -55,7 +55,7 @@ The per-source **Knowledge** tab includes a smaller **Semantic search** input th
 
 ## Agent retrieval
 
-The `knowledge-memory` pack exposes three read tools. They are present only when the run has at least one shared source (`ctx.scope.sourceIds.length > 0`). A subagent thread inherits the parent agent's shared sources for that run and keeps sources shared only with the delegate:
+The `knowledge-memory` pack exposes three read tools. They are present only when the run has at least one shared source (`ctx.scope.sourceIds.length > 0`). A subagent thread's shared sources are the parent's sources, each at the narrower of the parent and delegate levels, plus sources shared only with the delegate at the delegate's level (default edit). A delegate whose list is empty still receives the parent's sources:
 
 | Tool | Input | Behavior |
 | --- | --- | --- |

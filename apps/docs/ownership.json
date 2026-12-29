@@ -182,7 +182,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "b6deef7da2648eae32071d3ad8eb2fd4bc61320218dcfea33acc4be568e5b86a"
+      "fingerprint": "a06ee5dc2b0c2388e49d611016c6384d4084985540deb75f1043a611ac1da02e"
     },
     {
       "id": "workspace-dashboards",
@@ -292,7 +292,7 @@
         "packages/contracts/src/skills.ts",
         "packages/harnesys/src/packs/skills/**"
       ],
-      "fingerprint": "53fab9b62084807bf0ed491656e65982f5cdf27b6f319ffef84a3415a41c94dc"
+      "fingerprint": "026a473a74ae295223ded8676b9236115d2231383ad5c2767e7f712f97b6a9b8"
     },
     {
       "id": "tools",
@@ -316,7 +316,7 @@
         "apps/server/src/app/application/capabilities/**",
         "apps/webui/src/features/manage-agent/model/operation-labels.ts"
       ],
-      "fingerprint": "0bfed4f8578577b4b6cb891568bff926ddb36c493b6f95baf6c63de4252dcdcb"
+      "fingerprint": "346514fc2c7158c40f16f6685728a6b449b7be6447415a7fbc69d136e8876fac"
     },
     {
       "id": "knowledge",
@@ -338,7 +338,7 @@
         "apps/webui/src/features/manage-org-memory/**",
         "apps/webui/src/features/semantic-search/**"
       ],
-      "fingerprint": "3fb9e4f68d0052e51619211b0ad35c8ddce28f7cbd98874f7cb5c0128be0e78e"
+      "fingerprint": "96523214c145ceb33f5b8a2aa0c55fa2c764ef89a93541620c2200748613a0e6"
     },
     {
       "id": "models",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "c0c2f6d9b97db2bd126f51a9a50ec364b01bb2c1b3adf38d3691b72fd6263ef8"
+      "fingerprint": "18d7653792a170f36ab1f7ce55d950c79642e8499f78eed9fdbd4518bb5ffa0e"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "a87e6d4709ab2f5aee2e7ebf8877d115a2c5a1255052a4fe304a0a2d63860dcc"
+      "fingerprint": "c4cd59ab37f77d0d14ed2592fd2c91ed67e530cf217dbac103ab780425b8d8e2"
     },
     {
       "id": "meta-maintenance",

@@ -6,7 +6,7 @@ description: "Reference for the agents, modes and threads packs."
 
 # Agent and thread tools
 
-The `agents` pack covers the agent catalog, creation, delegation, self-administration, modes and workspace switching; the `threads` pack covers thread inspection, transcripts, wakes and administration. Both use group `agents` / `thread`. Delegates created with `agents_create` action `subagent` cannot use the entire `agents` pack/group (nesting ban). See [Capabilities](/agents/capabilities/), [Modes](/agents/modes/), [Subagents](/agents/subagents/) and [Threads](/threads/).
+The `agents` pack covers the agent catalog, creation, delegation, self-administration, modes and workspace switching; the `threads` pack covers thread inspection, transcripts, wakes and administration. Both use group `agents` / `thread`. Delegates created with `agents_create` action `subagent` cannot use the entire `agents` pack/group (nesting ban). Naming a forbidden tool fails with `tool "<name>" is forbidden for subagents (nesting ban)` and tells the parent to inspect the child with `agents_spawn` action `history` (`threadId`) or the settle report. See [Capabilities](/agents/capabilities/), [Modes](/agents/modes/), [Subagents](/agents/subagents/) and [Threads](/threads/).
 
 ## Agent catalog and creation
 

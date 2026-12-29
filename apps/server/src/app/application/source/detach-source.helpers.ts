@@ -93,7 +93,7 @@ export function assertNotProtected(layout: HostFsLayoutPort, orgId: string, path
   for (const root of roots) {
     const rootKey = sourcePathKey(resolve(root));
     const candidatePrefix = candidate.endsWith('/') ? candidate : `${candidate}/`;
-    if (rootKey.startsWith(candidatePrefix)) {
+    if (candidate === rootKey || rootKey.startsWith(candidatePrefix)) {
       throw new SourcePathProtectedException(path);
     }
   }
