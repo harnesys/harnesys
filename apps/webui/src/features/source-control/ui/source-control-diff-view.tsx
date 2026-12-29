@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon } from 'lucide-react';
+import type { editor } from 'monaco-editor';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { attachLspBridge, type LspBridge } from '@/features/lsp-bridge';
+import { getActiveOrgId } from '@/shared/api/active-org';
 import { type GitCheckoutScope, getGitDiff, gitDiffQueryKey } from '@/shared/api/git';
 import { detectLanguage, monacoLanguageId } from '@/shared/lib/editor-languages';
-import { ensureMonaco } from '@/shared/lib/monaco';
+import { ensureMonaco, type Monaco } from '@/shared/lib/monaco';
 import { useTheme } from '@/shared/ui/theme-provider';
 import {
   type DiffEditorInstance,
@@ -96,6 +99,8 @@ export function SourceControlDiffView({
           modified={modified}
           path={data.path}
           sideBySide={sideBySide}
+          projectId={projectId}
+          worktreeId={checkout?.worktreeId}
         />
       </div>
     </div>
@@ -108,6 +113,8 @@ function MonacoDiffEditor({
   modified,
   path,
   sideBySide,
+  projectId,
+  worktreeId,
 }: {
   theme: 'dark' | 'light' | 'system';
   language: string;
@@ -115,9 +122,14 @@ function MonacoDiffEditor({
   modified: string;
   path: string;
   sideBySide: boolean;
+  projectId: string;
+  worktreeId?: string;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<unknown>(null);
+  const lspRef = useRef<LspBridge | null>(null);
+  const sourceRef = useRef({ projectId, worktreeId });
+  sourceRef.current = { projectId, worktreeId };
   const modelsRef = useRef<{
     original: unknown;
     modified: unknown;
@@ -125,6 +137,8 @@ function MonacoDiffEditor({
   const [ready, setReady] = useState(false);
   const resolved = resolveTheme(theme);
   const disposeModels = useCallback(() => {
+    lspRef.current?.dispose();
+    lspRef.current = null;
     const models = modelsRef.current as {
       original: TextModel;
       modified: TextModel;
@@ -162,6 +176,20 @@ function MonacoDiffEditor({
       modelsRef.current = { original: originalModel, modified: modifiedModel };
       try {
         editor.setModel({ original: originalModel, modified: modifiedModel });
+        const orgId = getActiveOrgId();
+        if (orgId) {
+          const source = sourceRef.current;
+          lspRef.current = attachLspBridge({
+            orgId,
+            sourceId: source.projectId,
+            ...(source.worktreeId ? { worktreeId: source.worktreeId } : {}),
+            path: filePath,
+            monaco: monaco as Monaco,
+            model: modifiedModel as editor.ITextModel,
+            suspendBuiltinNow: true,
+            onStatus: () => {},
+          });
+        }
       } catch {
         try {
           originalModel.dispose();
