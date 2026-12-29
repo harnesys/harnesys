@@ -1,8 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '@/shared/lib/utils';
 
-const FOLD_BORDER =
-  '0 0 0 1.5px color-mix(in oklab, color-mix(in oklab, currentColor, black 80%) 80%, transparent)';
+const FOLD_BORDER = '0 0 0 1.5px color-mix(in oklab, currentColor, black 55%)';
 
 /**
  * Telegram-style fanned leading icon for grouped/folded sidebar rows,
