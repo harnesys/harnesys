@@ -159,7 +159,9 @@ export function ChecklistWidget({
                   data-testid={`${testId}-${option.value}`}
                 />
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                {option.label !== option.value && !option.label.includes(option.value) ? (
+                {!field.optionsFrom &&
+                option.label !== option.value &&
+                !option.label.includes(option.value) ? (
                   <span className="shrink-0 text-muted-foreground text-xs">{option.value}</span>
                 ) : null}
               </label>
