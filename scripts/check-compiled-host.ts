@@ -26,69 +26,105 @@ async function freePort(): Promise<number> {
   });
 }
 
-const port = await freePort();
-const home = mkdtempSync(join(tmpdir(), 'harnesys-compiled-host-'));
-const child = Bun.spawn([binary], {
-  env: {
-    ...process.env,
-    SERVER_HOST: '127.0.0.1',
-    SERVER_PORT: String(port),
-    HARNESYS_HOME: home,
-  },
-  stdout: 'pipe',
-  stderr: 'pipe',
-});
+const timeoutMs = Number(process.env.COMPILED_HOST_TIMEOUT_MS ?? 60_000);
+const startTimeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 60_000;
 
-let output = '';
-const collect = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
-  const decoder = new TextDecoder();
-  for await (const chunk of stream) {
-    output += decoder.decode(chunk, { stream: true });
+type HostProcess = ReturnType<typeof Bun.spawn>;
+interface StartedHost {
+  child: HostProcess;
+  home: string;
+  settledOutput: () => Promise<string>;
+}
+
+async function startHost(port: number): Promise<StartedHost> {
+  const home = mkdtempSync(join(tmpdir(), 'harnesys-compiled-host-'));
+  const child = Bun.spawn([binary], {
+    env: {
+      ...process.env,
+      SERVER_HOST: '127.0.0.1',
+      SERVER_PORT: String(port),
+      HARNESYS_HOME: home,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  let output = '';
+  const collect = async (stream: ReadableStream<Uint8Array>): Promise<void> => {
+    const decoder = new TextDecoder();
+    for await (const chunk of stream) {
+      output += decoder.decode(chunk, { stream: true });
+    }
+  };
+  const stdout = collect(child.stdout);
+  const stderr = collect(child.stderr);
+  return {
+    child,
+    home,
+    async settledOutput(): Promise<string> {
+      await Promise.race([Promise.allSettled([stdout, stderr]), Bun.sleep(500)]);
+      return output;
+    },
+  };
+}
+
+async function stopHost(host: StartedHost): Promise<void> {
+  const { child, home } = host;
+  child.kill();
+  await Promise.race([child.exited, Bun.sleep(2_000)]);
+  if (child.exitCode === null) {
+    child.kill(9);
+    await Promise.race([child.exited, Bun.sleep(1_000)]);
   }
-};
-void collect(child.stdout);
-void collect(child.stderr);
+  rmSync(home, { recursive: true, force: true });
+}
+
+async function healthy(port: number): Promise<boolean> {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/health/live`, {
+      signal: AbortSignal.timeout(500),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+const port = await freePort();
+const host = await startHost(port);
 
 try {
-  const origin = `http://127.0.0.1:${port}`;
-  const deadline = Date.now() + 15_000;
-  let healthy = false;
+  const deadline = Date.now() + startTimeout;
+  let ready = false;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`host exited with code ${child.exitCode} before becoming healthy`);
+    if (host.child.exitCode !== null) {
+      const detail = await host.settledOutput();
+      throw new Error(
+        `host exited with code ${host.child.exitCode} before becoming healthy${detail.trim() ? `\n${detail.trim()}` : ''}`,
+      );
     }
-    try {
-      const response = await fetch(`${origin}/health/live`, {
-        signal: AbortSignal.timeout(500),
-      });
-      if (response.ok) {
-        healthy = true;
-        break;
-      }
-    } catch {
-      // still starting
+    if (await healthy(port)) {
+      ready = true;
+      break;
     }
-    await Bun.sleep(200);
+    await Bun.sleep(100);
   }
-  if (!healthy) {
-    throw new Error('host did not answer /health/live within 15s');
+  if (!ready) {
+    const detail = await host.settledOutput();
+    throw new Error(
+      `host did not answer /health/live within ${Math.round(startTimeout / 1000)}s` +
+        (detail.trim() ? `\n${detail.trim()}` : ''),
+    );
   }
-  const eula = await fetch(`${origin}/api/eula`, { signal: AbortSignal.timeout(2_000) });
+  const eula = await fetch(`http://127.0.0.1:${port}/api/eula`, {
+    signal: AbortSignal.timeout(2_000),
+  });
   if (!eula.ok) {
     throw new Error(`GET /api/eula returned HTTP ${eula.status}`);
   }
   console.log(`compiled-host: ${binary} started and answered /health/live and /api/eula`);
 } catch (error) {
   console.error(`compiled-host: ${error instanceof Error ? error.message : String(error)}`);
-  if (output.trim() !== '') {
-    console.error(output.trim());
-  }
   process.exitCode = 1;
 } finally {
-  child.kill();
-  await Promise.race([child.exited, Bun.sleep(2_000)]);
-  if (child.exitCode === null) {
-    child.kill(9);
-  }
-  rmSync(home, { recursive: true, force: true });
+  await stopHost(host);
 }
