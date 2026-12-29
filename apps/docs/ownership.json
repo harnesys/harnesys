@@ -80,7 +80,7 @@
         "scripts/build-desktop.ts",
         ".env.example"
       ],
-      "fingerprint": "e44a480ad8f98c866ec2aed51d8753684aa8f59dcd0758ae0a2b7e4be72ab57b"
+      "fingerprint": "21712845caf45475a02b43e4d17f92da0accabba24e5b43ae3c71ea49cea05d8"
     },
     {
       "id": "desk",
@@ -550,7 +550,7 @@
         "scripts/install.sh",
         "scripts/release.ts"
       ],
-      "fingerprint": "bbe8d3e2cb58d45ba069a43857393dfb461afb004a99ccd4f3ea7ed195b51d8a"
+      "fingerprint": "d9fc1fec742b469544c6a951b7a7d047a337f5fb9097e3aed2f5963631e64453"
     },
     {
       "id": "api",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "93a67554b814527309537efe8576df60a5e5e0f695de48256c2ce0b51a165d49"
+      "fingerprint": "4fc58fe1c49b04312ff83cbb0230648f9d315a82fca96e1203d0eb13ef26e01d"
     },
     {
       "id": "troubleshooting",
