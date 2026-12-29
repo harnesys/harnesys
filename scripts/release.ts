@@ -89,7 +89,7 @@ function main(): void {
         execSync('bun run docs:site', { cwd: root, stdio: 'inherit' });
     } catch {
         fail(
-            'user docs are stale — review them, run `bun run docs:site:refresh --only <id>`, ' +
+            'user docs check failed — update the affected pages or stamp the reviewed groups, ' +
                 'commit the result, then retry the release',
         );
     }
@@ -129,23 +129,17 @@ function main(): void {
             docsChanged.push(file);
         }
     }
-    const ownershipPath = 'apps/docs/ownership.json';
-    originals.set(ownershipPath, readFileSync(join(root, ownershipPath), 'utf8'));
     try {
-        execSync('bun run docs:site:refresh', { cwd: root, stdio: 'inherit' });
-        execSync('bun run docs:site', { cwd: root, stdio: 'inherit' });
+        execSync('bun run scripts/check-doc-freshness.ts check --no-review', {
+            cwd: root,
+            stdio: 'inherit',
+        });
     } catch {
         restore(originals);
-        fail('version bump made user docs stale — files restored, update the affected docs');
+        fail('version bump broke user docs — files restored, update the affected docs');
     }
 
-    const files = [
-        ...VERSION_FILES,
-        CARGO_TOML,
-        CARGO_LOCK,
-        ...docsChanged,
-        ownershipPath,
-    ].join(' ');
+    const files = [...VERSION_FILES, CARGO_TOML, CARGO_LOCK, ...docsChanged].join(' ');
     const plan = [
         `cargo update -p desktop  (in ${join(root, 'apps/desktop/src-tauri')})`,
         `git add ${files}`,

@@ -24,7 +24,7 @@ Add-on packages carry their own semantic `version` (`^\d+\.\d+\.\d+$`) and `plat
 **Release procedure (`bun run release <semver> [--dry-run]`):**
 
 1. Rejects invalid semver (`X.Y.Z` or `X.Y.Z-prerelease`), a dirty working tree, an existing `v<version>` tag, stale user docs (`bun run docs:site`), or failing pre-release gates (`bun run gates --plain`) before any rewrite, so a failed check leaves version files and tags untouched.
-2. Rewrites the five JSON files and the `version` key in `[package]` of `apps/desktop/src-tauri/Cargo.toml`, updates literal occurrences of the previous version in `apps/docs/content` to the new version, and refreshes `apps/docs/ownership.json`. The docs files, ownership map, version files, and `Cargo.lock` are committed together; a refresh failure restores all rewritten files.
+2. Rewrites the five JSON files and the `version` key in `[package]` of `apps/desktop/src-tauri/Cargo.toml`, updates literal occurrences of the previous version in `apps/docs/content` to the new version, and validates docs structurally (the version bump is mechanical). The docs files, version files, and `Cargo.lock` are committed together; a validation failure restores all rewritten files.
 3. Builds release notes in `.git/HARNESYS_TAG_EDITMSG` from `git log --no-merges` since the previous tag (`## What's Changed`, skipping `- release v…` commits, plus `Other improvements to the stability and security of the app.`).
 4. Without `--dry-run`, opens the notes in `$EDITOR` (empty notes abort and restore files), runs `cargo update -p desktop` in `apps/desktop/src-tauri`, commits `release v<version>`, creates annotated tag `v<version>` with the notes, and pushes `HEAD` and the tag. `--dry-run` prints notes/plan and restores files.
 

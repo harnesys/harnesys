@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
       - id: bun-version
         run: echo "version=$(bun --version)" >> "$GITHUB_OUTPUT"
@@ -38,4 +40,6 @@ jobs:
           sudo apt-get install -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Run gates (same checks as local, content-addressed cache)
+        env:
+          DOCS_BASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: bun run gates --jobs 4 --plain

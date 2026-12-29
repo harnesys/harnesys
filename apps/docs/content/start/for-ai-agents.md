@@ -99,4 +99,4 @@ If a page contradicts the code, include:
 
 Open an issue or pull request against the repository (`harnesys/harnesys`) with those details.
 The docs site is built from `apps/docs/content`; see [Documentation maintenance](/meta/maintenance/)
-for the build and ownership notes.
+for the build, ownership, and `Docs-Review` changed-area review notes.

@@ -46,7 +46,7 @@
     "skills:check": "bun scripts/gen-widget-skill-refs.ts --check",
     "docs:check": "bun scripts/check-skill-docs.ts",
     "docs:site": "bun run scripts/check-doc-freshness.ts check",
-    "docs:site:refresh": "bun run scripts/check-doc-freshness.ts refresh",
+    "docs:site:stamp": "bun run scripts/check-doc-freshness.ts stamp",
     "docs:site:hooks": "bun run scripts/install-hooks.ts",
     "sdk:build": "bun run --cwd packages/sdk build",
     "sdk:pack": "bun run --cwd packages/sdk pack",

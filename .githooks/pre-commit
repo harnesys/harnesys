@@ -1,8 +1,10 @@
 #!/bin/sh
-# Keep user docs, the tool/skill catalog and generated skill references in sync.
+# Run affected gates (lint, typecheck, checks, tests) and keep docs/catalog/skill
+# references structurally valid before each commit.
 # Installed by bun install (postinstall) or manually with: bun run docs:site:hooks
 command -v bun >/dev/null 2>&1 || exit 0
 set -e
-bun run docs:site
+bun run scripts/check-doc-freshness.ts check --no-review
 bun run docs:check
 bun run skills:check
+bun run gates --affected --plain --skip check:docs-site

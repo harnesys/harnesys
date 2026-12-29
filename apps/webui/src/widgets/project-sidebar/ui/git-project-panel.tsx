@@ -1,4 +1,3 @@
-import { Undo2Icon, XIcon } from 'lucide-react';
 import { type MouseEvent, useEffect, useState } from 'react';
 import { openGitHooksDialog } from '@/features/git-hooks';
 import {
@@ -18,7 +17,6 @@ import {
   useOpenGitDiff,
   useOpenGitHistory,
 } from '@/features/source-control';
-import { Button } from '@/shared/ui/button';
 
 export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
   const projectId = entry.project.id;
@@ -58,7 +56,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
     pullMutation,
     pushMutation,
   } = useGitActions(projectId, scope);
-  const { discard, isPending: discardPending } = useGitDiscard(scope);
+  const { discard } = useGitDiscard(scope);
   useEffect(() => {
     if (
       !focusRequest ||
@@ -101,7 +99,6 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       setSelectedPaths((prev) => new Set([...prev].filter((path) => !names.has(path))));
     }
   };
-  const selectedEntries = files.filter((file) => selectedPaths.has(file.path));
   const trimmedMessage = message.trim();
   const hasCheckedFiles = checkedPaths.size > 0 && files.length > 0;
   const amendMessageChanged =
@@ -160,35 +157,6 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col gap-0.5 overflow-hidden"
       data-testid={worktreeId ? `git-panel-${projectId}-${worktreeId}` : `git-panel-${projectId}`}
     >
-      {selectedPaths.size > 0 ? (
-        <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1 py-1 pl-1">
-          <span className="min-w-0 truncate text-[10px] text-sidebar-foreground/75 tabular-nums">
-            {selectedPaths.size} selected
-          </span>
-          <Button
-            variant="ghost"
-            size="xs"
-            className="ml-auto h-5 px-1 text-[10px] text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground"
-            onClick={() => setSelectedPaths(new Set())}
-          >
-            <XIcon className="size-3" />
-            Clear
-          </Button>
-          <Button
-            variant="destructive"
-            size="xs"
-            className="h-5 bg-transparent px-1.5 text-[10px] hover:bg-destructive/15"
-            disabled={discardPending}
-            data-testid="git-revert-selected"
-            onClick={() => {
-              void discardFiles(selectedEntries);
-            }}
-          >
-            <Undo2Icon className="size-3" />
-            Discard
-          </Button>
-        </div>
-      ) : null}
       <SourceControlChangeList
         files={files}
         selectedPaths={selectedPaths}
@@ -201,6 +169,7 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
         onDiscard={(entries) => {
           void discardFiles(entries);
         }}
+        onClearSelection={() => setSelectedPaths(new Set())}
       />
       <SourceControlComposer
         message={message}

@@ -35,7 +35,9 @@ link to `docs/`.
 `apps/docs/ownership.json` is the contract between documentation and code. Each entry has an
 `id`, one or more `docs` globs relative to `apps/docs/content`, one or more `sources` globs
 relative to the repository root, and a `fingerprint` of the matched source files at the last
-review.
+explicit stamp. The fingerprint is no longer checked globally: review is evaluated only for
+ownership groups whose source files changed in the current diff (working tree locally, PR/push
+base in CI).
 
 Every markdown page must be claimed by exactly one entry, every docs glob and source glob must
 match at least one file, and each entry's source files should be the files that determine the
@@ -65,17 +67,18 @@ behavior described on those pages. Current groups:
 | `meta-maintenance`, `meta-markdown-showcase` | meta/** | docs build system, styles, docs assets |
 
 When you add a page under an existing folder, existing globs usually claim it automatically.
-When you add a folder, add it to an entry (or a new entry) in `ownership.json` and run the refresh
-command so its fingerprint is recorded.
+When you add a folder, add it to an entry (or a new entry) in `ownership.json` and review the
+affected docs; no global fingerprint refresh is needed.
 
-## Freshness guards
+## Review guards
 
-The freshness guard is `scripts/check-doc-freshness.ts`, exposed as:
+The review guard is `scripts/check-doc-freshness.ts`, exposed as:
 
 ```bash
-bun run docs:site                          # check ownership, frontmatter, links/anchors, fingerprints
-bun run docs:site:refresh                  # stamp all source fingerprints after reviewing docs
-bun run docs:site:refresh --only agents-core,agents-graph   # stamp selected groups
+bun run docs:site                          # check ownership/links/frontmatter + review changed groups
+bun run docs:site:stamp --changed          # stamp only changed groups whose docs changed
+bun run docs:site:stamp --changed --ack desk   # explicitly ack changed groups with no doc impact
+bun run docs:site:stamp --only agents-core # stamp selected reviewed groups
 bun run docs:site:hooks                    # git config core.hooksPath .githooks (once per clone)
 ```
 
@@ -83,10 +86,11 @@ What `docs:site` checks:
 
 1. **Ownership coverage** — every markdown page belongs to exactly one ownership group, and every
    docs glob and source glob matches at least one file (deleted code areas are reported).
-2. **Freshness** — each group's source files are hashed; if the hash differs from the recorded
-   `fingerprint`, the check fails and lists the stale groups. Hashing only includes files visible
-   to git (tracked files plus untracked files that are not ignored), so generated ignored copies
-   such as `packages/create-addon/template` do not change fingerprints between local runs and CI.
+2. **Changed-area review** — only ownership groups whose source files changed in the current diff
+   (working tree locally, `DOCS_BASE_REF` in CI) are checked. Each such group must satisfy one of:
+   the group's docs changed in the same diff, a fresh stamp exists for all its sources, or the
+   commit carries a `Docs-Review: <group> — <reason>` trailer (or `--ack` locally). Unrelated
+   groups are never reported stale just because their broad source globs overlap other work.
 3. **Frontmatter and structure** — every page has `title`, `description`, `order`, and at least
    one level-2 heading.
 4. **Links** — every root-relative link and `#anchor` resolves to an existing page and heading
@@ -96,32 +100,39 @@ The guard is wired into `bun run gates` as `check:docs-site` (and a `check:docs-
 builds the static site). The `check:docs-site` gate derives its input files from every `sources`
 pattern in `apps/docs/ownership.json` (expanding globs), so adding or changing an ownership source
 automatically invalidates the gate instead of relying on a hand-maintained parallel input list. CI
-runs `bun run gates --jobs 4 --plain` with a content-addressed cache; that single gate run covers
-the freshness check, docs build, tool/skill catalog checks, lint, typecheck, tests, and the build
-smoke (`check:build`, which compiles host/web/cli, smoke-tests the compiled host, and builds the
-SDK and WebUI client).
+checks out full history and sets `DOCS_BASE_REF` to the PR base SHA or the pushed commit's parent,
+so the review check covers exactly the changes being integrated. CI runs `bun run gates --jobs 4
+--plain` with a content-addressed cache; that single gate run covers docs checks, docs build,
+tool/skill catalog checks, lint, typecheck, tests, and the build smoke (`check:build`, which
+compiles host/web/cli, smoke-tests the compiled host, and builds the SDK and WebUI client).
 
-Enable the repository pre-commit hook once per clone with `bun run docs:site:hooks` (it is not
-installed by `bun install`, so Docker builds that copy only package manifests keep working). The
-`.githooks/pre-commit` hook runs `docs:site`, `docs:check` and `skills:check`, blocking commits
-while an owned docs group is stale or the tool/skill catalog drifted. There is no pre-push hook:
-`bun run release` runs `docs:site` and `bun run gates --plain` as preflights before rewriting
-anything, so a failed check leaves version files and tags untouched. It then syncs literal
-previous-version references under `apps/docs/content` to the new version, refreshes
-`ownership.json`, verifies `docs:site`, and commits the docs changes with the version bump
-(restoring all files if any step fails).
+Enable the repository hooks once per clone with `bun run docs:site:hooks` (they are not installed
+by `bun install`, so Docker builds that copy only package manifests keep working). The
+`.githooks/pre-commit` hook runs structural `docs:site --no-review`, `docs:check`,
+`skills:check`, and `bun run gates --affected --plain --skip check:docs-site` so affected lint,
+typecheck, checks, and tests block the commit; `.githooks/commit-msg` runs the changed-area review
+check with the commit message so `Docs-Review` trailers work. There is no pre-push hook: `bun run release` runs `docs:site` and
+`bun run gates --plain` as preflights before rewriting anything, so a failed check leaves version
+files and tags untouched. It then syncs literal previous-version references under
+`apps/docs/content` to the new version, runs structural docs validation (version bump is
+mechanical), and commits the docs changes with the version bump (restoring all files if any step
+fails).
 
 Recommended workflow after changing behavior or contracts:
 
-1. Run `bun run docs:site` and read the list of stale groups.
+1. Run `bun run docs:site` and read the list of changed groups needing review.
 2. Open the affected pages under `apps/docs/content`, verify every affected statement against the
    code, and update the prose, tables, examples and diagrams.
-3. Run `bun run docs:site:refresh --only <ids>` to record the reviewed fingerprints.
+3. If docs changed, review passes without stamping; if there is deliberately no doc impact, run
+   `bun run docs:site:stamp --changed --ack <ids>` or add `Docs-Review: <id> — <reason>` to the
+   commit message. `docs:site:stamp --changed` also records fingerprints only for reviewed changed
+   groups when you want the stamp in the commit.
 4. Run `bun run gates --only check:docs-site,check:docs-build` (or `bun run docs:site`).
 5. Before pushing or releasing, run plain `bun run gates` (no `--force`) so only stale gates run.
 
-The fingerprint only proves a human looked at the documented area — it does not verify prose
-correctness. That is why the review step matters: never refresh a group you have not reviewed.
+The review check proves a change to a documented area was either paired with doc edits or
+explicitly acknowledged — it does not verify prose correctness. Never add a `Docs-Review` ack or
+stamp a group you have not reviewed.
 
 ## Writing style
 
@@ -138,7 +149,7 @@ correctness. That is why the review step matters: never refresh a group you have
 
 ## Review checklist
 
-- [ ] `bun run docs:site` passes (no broken links/anchors, no unowned pages, fresh fingerprints).
+- [ ] `bun run docs:site` passes (no broken links/anchors, no unowned pages, changed groups reviewed).
 - [ ] Every changed behavior has a matching doc edit, including defaults and limits.
 - [ ] Examples use real paths, flags, env vars and JSON/CLI shapes from the code.
 - [ ] Mermaid diagrams render and do not contain raw characters that break parsing.

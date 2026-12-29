@@ -4,6 +4,7 @@ import {
   ArrowUpFromLineIcon,
   MoreHorizontalIcon,
   Trash2Icon,
+  XIcon,
 } from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { gitStatusColorClass, useGitStatusColors } from '@/shared/lib/git-status-colors';
@@ -31,6 +32,7 @@ interface SourceControlChangeListProps {
   onStage: (paths: string[]) => void;
   onUnstage: (paths: string[]) => void;
   onDiscard: (entries: FileEntry[]) => void;
+  onClearSelection: () => void;
 }
 
 const COMPACT_CHECKBOX = 'size-3.5 rounded-[3px] [&_[data-slot=checkbox-indicator]>svg]:size-3';
@@ -46,6 +48,7 @@ export function SourceControlChangeList({
   onStage,
   onUnstage,
   onDiscard,
+  onClearSelection,
 }: SourceControlChangeListProps) {
   if (isLoading) {
     return <RowListSkeleton rows={5} testId="source-control-files-loading" />;
@@ -60,6 +63,8 @@ export function SourceControlChangeList({
   const allChecked = files.every((file) => checkedPaths.has(file.path));
   const hasStaged = files.some((file) => file.staged);
   const hasUnstaged = files.some((file) => file.unstaged);
+  const selectedEntries = files.filter((file) => selectedPaths.has(file.path));
+  const discardTargets = selectedEntries.length > 0 ? selectedEntries : files;
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-y-auto py-0.5">
       <div className="flex min-w-0 items-center gap-2 px-2 py-0.5">
@@ -103,7 +108,19 @@ export function SourceControlChangeList({
               <MoreHorizontalIcon className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem variant="destructive" onClick={() => onDiscard(files)}>
+              <DropdownMenuItem
+                data-testid="git-clear-selection"
+                disabled={selectedPaths.size === 0}
+                onClick={onClearSelection}
+              >
+                <XIcon />
+                Clear
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                variant="destructive"
+                data-testid="git-revert-selected"
+                onClick={() => onDiscard(discardTargets)}
+              >
                 <Trash2Icon />
                 Discard all…
               </DropdownMenuItem>

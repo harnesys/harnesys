@@ -39,17 +39,20 @@ raw markdown. CI builds the docs into the landing site under `/docs`.
 ## Keeping docs in sync
 
 Docs are owned by code areas in [`ownership.json`](ownership.json). Each entry maps doc globs to
-source globs and stores a fingerprint of the source files reviewed last.
+source globs and stores a fingerprint of the last explicitly stamped review. Review is checked
+only for groups whose source files changed in the current diff, not globally.
 
 ```bash
-bun run docs:site                    # check ownership, frontmatter, links/anchors, freshness
-bun run docs:site:refresh            # stamp reviewed fingerprints
-bun run docs:site:refresh --only <id>  # stamp selected groups
-bun run docs:site:hooks              # install the pre-commit docs guard (once per clone)
+bun run docs:site                    # check ownership, frontmatter, links/anchors + changed-group review
+bun run docs:site:stamp --changed    # stamp changed groups whose docs changed
+bun run docs:site:stamp --changed --ack <id>  # ack changed groups with no doc impact
+bun run docs:site:stamp --only <id>  # stamp selected reviewed groups
+bun run docs:site:hooks              # install the pre-commit and commit-msg docs guards (once per clone)
 ```
 
-`bun run gates --only check:docs-site,check:docs-build` runs the same docs gates as CI. CI also
-runs the tool/skill catalog checks, lint, typecheck, tests and build smoke via `bun run gates`;
-the pre-commit hook enforces `docs:site`, `docs:check` and `skills:check`. When code changes,
-update the affected pages first, then refresh their fingerprints; never refresh a group without
-reviewing it. See `content/meta/maintenance.md` for the ownership table and workflow.
+`bun run gates --only check:docs-site,check:docs-build` runs the same docs gates as CI. CI checks
+full history and sets `DOCS_BASE_REF` so only changed groups are checked; it also runs the
+tool/skill catalog checks, lint, typecheck, tests and build smoke via `bun run gates`. The
+pre-commit hook enforces structural docs checks, `docs:check`, `skills:check`, and affected gates;
+the commit-msg hook accepts doc edits, fresh stamps, or a `Docs-Review: <group> — <reason>` trailer
+for changed groups. See `content/meta/maintenance.md` for the ownership table and workflow.

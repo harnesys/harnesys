@@ -441,7 +441,7 @@ const createCheckGates = (index: RepoIndex, root: string): GateDefinition[] => [
   {
     id: 'check:docs-site',
     group: 'check',
-    title: 'user docs ownership, freshness, links, and frontmatter',
+    title: 'user docs ownership, changed-area review, links, and frontmatter',
     command: ['bun', 'run', 'docs:site'],
     inputs: withCommonInputs([
       { path: 'scripts/check-doc-freshness.ts' },
