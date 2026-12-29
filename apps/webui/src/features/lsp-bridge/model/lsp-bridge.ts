@@ -33,6 +33,7 @@ export interface LspBridgeArgs {
   monaco: typeof monacoNs;
   model?: monacoNs.editor.ITextModel;
   suspendBuiltinNow?: boolean;
+  syncDocument?: boolean;
   onStatus: (status: LspBridgeStatus, message?: string) => void;
   onGap?: (gap: LspGap) => void;
   onActivity?: () => void;
@@ -156,27 +157,29 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
     if (disposed) {
       return;
     }
-    documentSync = attachLspDocumentSync({
-      orgId,
-      sourceId,
-      worktreeId,
-      path,
-      model,
-      onSynced: () => {
-        if (disposed) {
-          return;
-        }
-        setStatus('live');
-        onActivity?.();
-      },
-      onError: (error: unknown) => {
-        if (disposed) {
-          return;
-        }
-        setStatus('error');
-        onStatus('error', error instanceof Error ? error.message : 'document sync failed');
-      },
-    });
+    if (args.syncDocument !== false) {
+      documentSync = attachLspDocumentSync({
+        orgId,
+        sourceId,
+        worktreeId,
+        path,
+        model,
+        onSynced: () => {
+          if (disposed) {
+            return;
+          }
+          setStatus('live');
+          onActivity?.();
+        },
+        onError: (error: unknown) => {
+          if (disposed) {
+            return;
+          }
+          setStatus('error');
+          onStatus('error', error instanceof Error ? error.message : 'document sync failed');
+        },
+      });
+    }
     closeSse = openOrgLspEvents(
       orgId,
       sourceId,
