@@ -103,6 +103,7 @@ import { SkillsController } from './rest/skills.controller.ts';
 import { SkillsSearchController } from './rest/skills-search.controller.ts';
 import { SourceGitController } from './rest/source-git.controller.ts';
 import { SourceGitCredentialController } from './rest/source-git-credential.controller.ts';
+import { SourceGitHooksController } from './rest/source-git-hooks.controller.ts';
 import { SourceMaterializeController } from './rest/source-materialize.controller.ts';
 import { SourceVcsController } from './rest/source-vcs.controller.ts';
 import { SourceWorktreesController } from './rest/source-worktrees.controller.ts';
@@ -168,6 +169,7 @@ export const API_CONTROLLERS = [
   SourcesController,
   SourceVcsController,
   SourceGitController,
+  SourceGitHooksController,
   SourceGitCredentialController,
   SourceMaterializeController,
   SourceWorktreesController,

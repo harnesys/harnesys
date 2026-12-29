@@ -53,7 +53,14 @@ export function GitSectionActions() {
         trigger: { label: 'Git actions', testId: 'git-section-menu' },
         search: 'git',
         sections: entry
-          ? [{ id: 'repository', render: <GitRepoMenuItems projectId={entry.project.id} /> }]
+          ? [
+              {
+                id: 'repository',
+                render: (
+                  <GitRepoMenuItems projectId={entry.project.id} sourceName={entry.project.name} />
+                ),
+              },
+            ]
           : [],
       }}
     />
@@ -65,12 +72,14 @@ export function GitRepoMenuItems({
   onRemoteRefresh,
   remoteRefreshPending,
   scope,
+  sourceName,
 }: {
   projectId: string;
   includeRemoteRefresh?: boolean;
   onRemoteRefresh?: () => void;
   remoteRefreshPending?: boolean;
-  scope?: GitCheckoutScope;
+  scope?: GitCheckoutScope | undefined;
+  sourceName?: string | undefined;
 }) {
   const qc = useQueryClient();
   const status = useGitStatus(projectId, scope);
@@ -106,6 +115,8 @@ export function GitRepoMenuItems({
       includeRemoteRefresh={includeRemoteRefresh}
       onRemoteRefresh={onRemoteRefresh}
       remoteRefreshPending={remoteRefreshPending}
+      scope={scope}
+      sourceName={sourceName}
     />
   );
 }
@@ -155,16 +166,23 @@ function GitInitMenuItems({
 export function GitSectionMenu({
   projectId,
   scope,
+  sourceName,
 }: {
   projectId: string;
-  scope?: GitCheckoutScope;
+  scope?: GitCheckoutScope | undefined;
+  sourceName?: string | undefined;
 }) {
   return (
     <SidebarMenu
       config={{
         trigger: { label: 'Git actions' },
         sections: [
-          { id: 'repository', render: <GitRepoMenuItems projectId={projectId} scope={scope} /> },
+          {
+            id: 'repository',
+            render: (
+              <GitRepoMenuItems projectId={projectId} scope={scope} sourceName={sourceName} />
+            ),
+          },
         ],
       }}
     />

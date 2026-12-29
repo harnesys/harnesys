@@ -156,6 +156,7 @@ export {
   type CommitMessageDelta,
   countGitFileStatuses,
 } from './src/git.ts';
+export * from './src/git-hooks.ts';
 export type {
   AgentContextSettings,
   AgentGenerationSettings,

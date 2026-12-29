@@ -9,9 +9,11 @@ import {
   SearchIcon,
   Undo2Icon,
   UploadIcon,
+  WebhookIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import { openBranchSwitcherDialog } from '@/features/git-branch';
+import { openGitHooksDialog } from '@/features/git-hooks';
 import {
   type GitStatus,
   useGitActions,
@@ -133,6 +135,7 @@ export function GitActiveRepoMenuItems({
   onRemoteRefresh,
   remoteRefreshPending,
   scope,
+  sourceName,
 }: {
   projectId: string;
   status: GitStatus;
@@ -140,7 +143,8 @@ export function GitActiveRepoMenuItems({
   includeRemoteRefresh?: boolean;
   onRemoteRefresh?: () => void;
   remoteRefreshPending?: boolean;
-  scope?: GitCheckoutScope;
+  scope?: GitCheckoutScope | undefined;
+  sourceName?: string | undefined;
 }) {
   const [filter, setFilter] = useState('');
   const selectionProjectId = useFileSelectionStore((s) => s.projectId);
@@ -215,6 +219,21 @@ export function GitActiveRepoMenuItems({
         <DropdownMenuItem onClick={() => openHistory(projectId, scope)}>
           <HistoryIcon className="size-3" />
           Show History
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          data-testid="git-menu-hooks"
+          onClick={() =>
+            openGitHooksDialog({
+              sourceId: projectId,
+              sourceName,
+              branch: currentBranch,
+              worktreeId: scope?.worktreeId,
+              scope,
+            })
+          }
+        >
+          <WebhookIcon className="size-3" />
+          Git hooks…
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger disabled={stageMutation.isPending}>

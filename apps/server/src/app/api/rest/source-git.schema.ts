@@ -1,3 +1,4 @@
+import { GIT_HOOK_CONTENT_MAX, GIT_HOOKS_CUSTOM_PATH_MAX } from '@harnesys/studio-shared';
 import { z } from 'zod';
 
 const HostIdSchema = z.string().uuid();
@@ -98,3 +99,27 @@ export const GitRevertBodySchema = z.object({
   sha: z.string().min(4),
 });
 export type GitRevertBody = z.infer<typeof GitRevertBodySchema>;
+
+export const PutGitHookBodySchema = z
+  .object({
+    hostId: HostIdSchema,
+    worktreeId: WorktreeIdSchema,
+    content: z.string().max(GIT_HOOK_CONTENT_MAX).optional(),
+    enabled: z.boolean().optional(),
+  })
+  .refine((value) => value.content !== undefined || value.enabled !== undefined, {
+    message: 'content or enabled is required',
+  });
+export type PutGitHookBody = z.infer<typeof PutGitHookBodySchema>;
+
+export const SetGitHooksConfigBodySchema = z
+  .object({
+    hostId: HostIdSchema,
+    worktreeId: WorktreeIdSchema,
+    mode: z.enum(['default', 'custom', 'disabled']),
+    path: z.string().max(GIT_HOOKS_CUSTOM_PATH_MAX).optional(),
+  })
+  .refine((value) => value.mode !== 'custom' || (value.path?.trim().length ?? 0) > 0, {
+    message: 'path is required for custom hooks mode',
+  });
+export type SetGitHooksConfigBody = z.infer<typeof SetGitHooksConfigBodySchema>;

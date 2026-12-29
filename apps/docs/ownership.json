@@ -149,6 +149,7 @@
         "apps/webui/src/features/find-in-files/**",
         "apps/webui/src/features/source-control/**",
         "apps/webui/src/features/git-branch/**",
+        "apps/webui/src/features/git-hooks/**",
         "apps/webui/src/features/manage-vcs/**",
         "apps/webui/src/features/manage-project-settings/**",
         "apps/webui/src/features/manage-project-mcp/**",
@@ -166,6 +167,7 @@
         "apps/server/src/app/api/rest/lsp.controller.ts",
         "apps/server/src/app/api/rest/org-git.controller.ts",
         "apps/server/src/app/api/rest/source-git.controller.ts",
+        "apps/server/src/app/api/rest/source-git-hooks.controller.ts",
         "apps/server/src/app/api/rest/source-git-credential.controller.ts",
         "apps/server/src/app/api/rest/preview.controller.ts",
         "apps/server/src/app/api/rest/sources.controller.ts",
@@ -182,7 +184,7 @@
         "packages/harnesys/src/packs/lsp/**",
         "packages/harnesys/src/packs/sources/**"
       ],
-      "fingerprint": "515e90add7f3e86102bb573533358df18550113283d28c167c64e8309d38a964"
+      "fingerprint": "c1f69e5a8ea70f98799ac34cb65d922b91376e744d691774890b06eab865ef88"
     },
     {
       "id": "workspace-dashboards",

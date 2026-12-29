@@ -8,6 +8,7 @@ import { CreateGitBranchUseCase } from './create-git-branch.use-case.ts';
 import { CreateHostDirUseCase } from './create-host-dir.use-case.ts';
 import { CreateRepositoryWorktreeUseCase } from './create-repository-worktree.use-case.ts';
 import { DeleteGitBranchUseCase } from './delete-git-branch.use-case.ts';
+import { DeleteGitHookUseCase } from './delete-git-hook.use-case.ts';
 import { DeleteRepositoryWorktreeUseCase } from './delete-repository-worktree.use-case.ts';
 import { DetachSourceUseCase } from './detach-source.use-case.ts';
 import { DiscardGitUseCase } from './discard-git.use-case.ts';
@@ -17,6 +18,8 @@ import { GenerateCommitMessageUseCase } from './generate-commit-message.use-case
 import { GetGitDiffUseCase } from './get-git-diff.use-case.ts';
 import { GetGitFileStatusUseCase } from './get-git-file-status.use-case.ts';
 import { GetGitHeadMessageUseCase } from './get-git-head-message.use-case.ts';
+import { GetGitHookUseCase } from './get-git-hook.use-case.ts';
+import { GetGitHooksUseCase } from './get-git-hooks.use-case.ts';
 import { GetGitLogUseCase } from './get-git-log.use-case.ts';
 import { GetGitMachineInfoUseCase } from './get-git-machine-info.use-case.ts';
 import { GetGitShowUseCase } from './get-git-show.use-case.ts';
@@ -38,6 +41,7 @@ import { PrepareGitSourceUseCase } from './prepare-git-source.use-case.ts';
 import { PreviewRepositoryWorktreeUseCase } from './preview-repository-worktree.use-case.ts';
 import { PullGitUseCase } from './pull-git.use-case.ts';
 import { PushGitUseCase } from './push-git.use-case.ts';
+import { PutGitHookUseCase } from './put-git-hook.use-case.ts';
 import { RecoverSourceOperationUseCase } from './recover-source-operation.use-case.ts';
 import { RefreshAllSourceVcsUseCase } from './refresh-all-source-vcs.use-case.ts';
 import { RefreshGitFileStatusUseCase } from './refresh-git-file-status.use-case.ts';
@@ -47,6 +51,7 @@ import { RelocateSourceUseCase } from './relocate-source.use-case.ts';
 import { RenameSourceUseCase } from './rename-source.use-case.ts';
 import { RevertGitUseCase } from './revert-git.use-case.ts';
 import { SetDefaultSourceUseCase } from './set-default-source.use-case.ts';
+import { SetGitHooksConfigUseCase } from './set-git-hooks-config.use-case.ts';
 import { SetGitIdentityUseCase } from './set-git-identity.use-case.ts';
 import { SetGitRemoteUseCase } from './set-git-remote.use-case.ts';
 import { SetSourceAvailabilityUseCase } from './set-source-availability.use-case.ts';
@@ -110,6 +115,11 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     MergeGitBranchUseCase,
     CreateGitBranchUseCase,
     DeleteGitBranchUseCase,
+    GetGitHooksUseCase,
+    GetGitHookUseCase,
+    PutGitHookUseCase,
+    DeleteGitHookUseCase,
+    SetGitHooksConfigUseCase,
     CreateRepositoryWorktreeUseCase,
     ListRepositoryWorktreesUseCase,
     DeleteRepositoryWorktreeUseCase,
@@ -172,6 +182,11 @@ import { UnstageGitUseCase } from './unstage-git.use-case.ts';
     MergeGitBranchUseCase,
     CreateGitBranchUseCase,
     DeleteGitBranchUseCase,
+    GetGitHooksUseCase,
+    GetGitHookUseCase,
+    PutGitHookUseCase,
+    DeleteGitHookUseCase,
+    SetGitHooksConfigUseCase,
     CreateRepositoryWorktreeUseCase,
     ListRepositoryWorktreesUseCase,
     DeleteRepositoryWorktreeUseCase,

@@ -114,3 +114,26 @@ export interface GitDiffResponse {
   isBinary: boolean;
   truncated?: boolean;
 }
+
+export type GitHooksMode = 'default' | 'custom' | 'disabled';
+
+export interface GitHookInfo {
+  name: string;
+  enabled: boolean;
+  size: number;
+  standard: boolean;
+}
+
+export interface GitHooksState {
+  mode: GitHooksMode;
+  customPath: string | null;
+  savedCustomPath: string | null;
+  hooksDir: string;
+  hooks: GitHookInfo[];
+}
+
+export interface GitHookContent {
+  name: string;
+  content: string;
+  enabled: boolean;
+}

@@ -1,5 +1,6 @@
 import { Undo2Icon, XIcon } from 'lucide-react';
 import { type MouseEvent, useEffect, useState } from 'react';
+import { openGitHooksDialog } from '@/features/git-hooks';
 import {
   type FileEntry,
   type GitDiscardTarget,
@@ -143,6 +144,15 @@ export function GitProjectPanel({ entry }: { entry: GitProjectChanges }) {
       onPull={() => pullMutation.mutate()}
       onPush={() => pushMutation.mutate()}
       onHistory={() => openHistory(projectId, scope)}
+      onHooks={() =>
+        openGitHooksDialog({
+          sourceId: projectId,
+          sourceName: entry.project.name,
+          branch: entry.branch,
+          worktreeId,
+          scope,
+        })
+      }
     />
   );
   return (

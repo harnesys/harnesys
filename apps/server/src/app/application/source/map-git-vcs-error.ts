@@ -30,7 +30,7 @@ export function mapGitVcsError(err: unknown): never {
   }
   if (err instanceof Error) {
     const message = err.message.trim() || 'git operation failed';
-    if (/invalid (path|cwd|commit message|branch)/i.test(message)) {
+    if (/invalid (path|cwd|commit message|branch|hook|hooks path)/i.test(message)) {
       throw new SourcePathInvalidException(message);
     }
     throw new GitOperationException(message);

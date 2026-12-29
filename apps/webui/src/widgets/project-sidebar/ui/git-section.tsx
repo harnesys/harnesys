@@ -111,7 +111,13 @@ export function GitSection() {
                         : entry.project.name
                     }
                     meta={<GitRepoMeta entry={entry} />}
-                    actions={<GitSectionMenu projectId={entry.project.id} scope={entry.scope} />}
+                    actions={
+                      <GitSectionMenu
+                        projectId={entry.project.id}
+                        scope={entry.scope}
+                        sourceName={entry.project.name}
+                      />
+                    }
                     toggleTestId={
                       entry.worktree
                         ? `git-worktree-toggle-${entry.worktree.id}`

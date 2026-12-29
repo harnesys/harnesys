@@ -248,6 +248,7 @@ export function ProjectRootMenuItems({
           <DropdownMenuSeparator />
           <GitRepoMenuItems
             projectId={projectId}
+            sourceName={project?.name}
             includeRemoteRefresh={hasGit && hasRemote}
             remoteRefreshPending={refreshMutation.isPending}
             onRemoteRefresh={hasGit && hasRemote ? () => refreshMutation.mutate() : undefined}

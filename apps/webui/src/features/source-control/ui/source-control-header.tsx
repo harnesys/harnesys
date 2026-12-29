@@ -5,6 +5,7 @@ import {
   GitBranchIcon,
   HistoryIcon,
   RefreshCwIcon,
+  WebhookIcon,
 } from 'lucide-react';
 import { BranchSwitcherPopover } from '@/features/git-branch';
 import { Button } from '@/shared/ui/button';
@@ -22,6 +23,7 @@ interface SourceControlHeaderProps {
   onPull: () => void;
   onPush: () => void;
   onHistory?: () => void;
+  onHooks?: () => void;
 }
 
 export function SourceControlHeader({
@@ -37,6 +39,7 @@ export function SourceControlHeader({
   onPull,
   onPush,
   onHistory,
+  onHooks,
 }: SourceControlHeaderProps) {
   return (
     <div className="flex min-w-0 max-w-full items-center gap-0.5 py-1">
@@ -97,6 +100,20 @@ export function SourceControlHeader({
             aria-label="Show history"
           >
             <HistoryIcon className="size-3.5" />
+          </Button>
+        ) : null}
+        {onHooks ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground"
+            onClick={onHooks}
+            title="Git hooks"
+            aria-label="Git hooks"
+            data-testid={`git-hooks-button-${worktreeId ?? sourceId}`}
+          >
+            <WebhookIcon className="size-3.5" />
           </Button>
         ) : null}
       </div>

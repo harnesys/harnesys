@@ -5,6 +5,9 @@ import type {
   GitDiffResponse,
   GitFileStatusResponse,
   GitHeadCommit,
+  GitHookContent,
+  GitHooksMode,
+  GitHooksState,
   GitStatusResponse,
   GitSummaryMeta,
 } from './git-vcs.types.ts';
@@ -60,4 +63,13 @@ export abstract class GitVcsPort {
   abstract fetch(cwd: string): Promise<void>;
   abstract init(cwd: string): Promise<void>;
   abstract setRemote(cwd: string, name: string, url: string): Promise<void>;
+  abstract getHooks(cwd: string): Promise<GitHooksState>;
+  abstract getHook(cwd: string, name: string): Promise<GitHookContent>;
+  abstract putHook(
+    cwd: string,
+    name: string,
+    input: { content?: string; enabled?: boolean },
+  ): Promise<void>;
+  abstract deleteHook(cwd: string, name: string): Promise<void>;
+  abstract setHooksConfig(cwd: string, input: { mode: GitHooksMode; path?: string }): Promise<void>;
 }

@@ -12,6 +12,9 @@ import type {
   GitDiffResponse,
   GitFileStatusResponse,
   GitHeadCommit,
+  GitHookContent,
+  GitHooksMode,
+  GitHooksState,
   GitStatusResponse,
   GitSummaryMeta,
 } from '../../../../../domain/source/git-vcs.types.ts';
@@ -29,6 +32,7 @@ import { commitChanges, discardPaths, stagePaths, unstagePaths } from './git-cha
 import { getCommitDiff } from './git-commit-diff.ts';
 import { getDiff } from './git-diff.ts';
 import { execGit, execGitTrim } from './git-exec.ts';
+import { deleteHook, getHook, getHooks, putHook, setHooksConfig } from './git-hooks.ts';
 import { getHeadCommitMessage, getLog, getShow, revertCommit } from './git-log.ts';
 import { readMachineInfo, writeGlobalIdentity } from './git-machine.ts';
 import { fetchRemote, pullRemote, pushRemote } from './git-remote.ts';
@@ -255,5 +259,37 @@ export class GitCliAdapter extends GitVcsPort {
       return Promise.reject(new Error('invalid cwd'));
     }
     return Promise.resolve(cwd);
+  }
+
+  async getHooks(cwd: string): Promise<GitHooksState> {
+    const safeCwd = await this.resolveCwd(cwd);
+    return getHooks(safeCwd);
+  }
+
+  async getHook(cwd: string, name: string): Promise<GitHookContent> {
+    const safeCwd = await this.resolveCwd(cwd);
+    return getHook(safeCwd, name);
+  }
+
+  async putHook(
+    cwd: string,
+    name: string,
+    input: { content?: string; enabled?: boolean },
+  ): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await putHook(safeCwd, name, input);
+    this.statusCache.clear();
+  }
+
+  async deleteHook(cwd: string, name: string): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await deleteHook(safeCwd, name);
+    this.statusCache.clear();
+  }
+
+  async setHooksConfig(cwd: string, input: { mode: GitHooksMode; path?: string }): Promise<void> {
+    const safeCwd = await this.resolveCwd(cwd);
+    await setHooksConfig(safeCwd, input);
+    this.statusCache.clear();
   }
 }

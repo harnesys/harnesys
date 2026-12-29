@@ -42,6 +42,16 @@ Row actions are **Checkout**, **Merge into current**, **New Branch from '<branch
 
 Branch switching goes through worktrees (`POST .../worktrees/:worktreeId/switch`), updating the worktree row and optionally releasing an issue reservation. Worktree creation, deletion, and branches live in the source worktrees view; the worktree API also accepts `createBranch` and `from`. Each worktree root menu and Git section exposes the same Git actions and branch lists scoped to that worktree (plus Reveal in Finder, Copy branch, and Delete worktree), and its history and diff tabs are scoped to the same worktree.
 
+## Git hooks
+
+Every checkout in the sidebar **Git** section has its own **Git hooks…** item in the source actions menu and a hooks button in the panel header. The dialog is scoped to that source (showing its name and branch) so multiple Git sources can keep different hook setups; hooks live in the repository and `core.hooksPath` is stored in its local git config, so linked worktrees share them.
+
+The **Run git hooks** switch disables every hook by setting local `core.hooksPath=/dev/null` (saving the previous custom path in local `harnesys.savedHooksPath`) and restores the previous location when turned back on. When enabled, **Hooks directory** shows the repository default `.git/hooks`; **Use shared folder** sets a repository-relative folder such as `.githooks` (stored in local `core.hooksPath`), **Use path** applies it, and **Use default** clears it. Paths must stay inside the repository; absolute paths, drive paths, `..`, `~`, and `/dev/null` are rejected.
+
+The **Hooks** list shows files in the active hooks directory (ignoring `*.sample`), marks standard Git hook names, and gives each row an enable switch (executable bit), edit, and delete with confirmation. **New hook** picks a template (`pre-commit`, `commit-msg`, `prepare-commit-msg`, `pre-push`, `pre-rebase`, `post-checkout`, `post-merge`, or custom), validates the hook name (letters, digits, hyphens, underscores; starting with a letter or digit), and saves an executable shell script. Hooks run through real `git` on commit, push, and other operations; hooks written into a tracked folder such as `.githooks` appear as normal Git changes.
+
+API: `GET/PUT .../git/hooks-config` (`mode`: `default`, `custom` with `path`, or `disabled`), `GET .../git/hooks`, and `GET/PUT/DELETE .../git/hooks/:name`, all taking `hostId` and `worktreeId`; mutations require `SourceWriteGuard`, and hook content is capped at 64 KiB.
+
 ## Commit messages with models
 
 The composer sparkle button (**Generate commit message**) is enabled only with checked files and no generation running. The client streams SSE deltas into the message field. The server rejects empty selections and files with no non-ignored changes, collects up to 200 files with statuses, gathers the selected diff, reads the last three commit subjects as style examples, and loads VCS settings. The diff is capped at 20,000 characters after clamping lines to 256 characters. Noisy paths (lockfiles, `dist`, `build`, `out`, `coverage`, `node_modules`, `vendor`, `target`, `__snapshots__`, `*.min.*`, `*.map`, and common binary extensions) are omitted from the diff but stay in the file list; selected untracked text files are included as added diffs.
