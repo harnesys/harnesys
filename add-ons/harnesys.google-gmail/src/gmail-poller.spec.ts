@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import type { AddonContext } from '@harnesys/sdk';
 import { gmailPoller } from './gmail-poller.ts';
+import { pollAccount } from './gmail-sync.ts';
 
 interface Deferred<T> {
   promise: Promise<T>;
@@ -169,5 +170,52 @@ describe('gmailPoller multi-org isolation', () => {
 
     expect(orgB.releases).toEqual(['gmail-mail-poller']);
     expect(orgB.reports.map((r) => r.state)).toEqual(['running', 'stopped']);
+  });
+});
+
+describe('gmail poller access filters', () => {
+  test('skips a blocked account before touching Gmail or the watermark', async () => {
+    let fetched = 0;
+    let readDb = 0;
+    const partial: Partial<AddonContext> = {
+      config: {
+        get: async (keys?: string[]) => {
+          expect(keys).toEqual([
+            'blocked_accounts',
+            'blocked_labels',
+            'blocked_senders',
+            'blocked_terms',
+          ]);
+          return { blocked_accounts: 'acct-1' };
+        },
+      },
+      http: {
+        fetch: async () => {
+          fetched += 1;
+          throw new Error('unexpected Gmail request');
+        },
+      },
+      db: {
+        get: async () => {
+          readDb += 1;
+          return null;
+        },
+        all: async () => [],
+        run: async () => ({ changes: 0, lastInsertRowid: 0 }),
+        exec: async () => undefined,
+        batch: async () => [],
+      },
+      log: {
+        debug: async () => undefined,
+        info: async () => undefined,
+        warn: async () => undefined,
+        error: async () => undefined,
+      },
+    };
+    await pollAccount(partial as AddonContext, 'acct-1', [
+      { instanceId: 'i1', config: {}, startedAt: new Date(0).toISOString() },
+    ]);
+    expect(fetched).toBe(0);
+    expect(readDb).toBe(0);
   });
 });

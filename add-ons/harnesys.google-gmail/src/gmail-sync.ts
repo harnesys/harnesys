@@ -1,5 +1,11 @@
 import type { AddonContext } from '@harnesys/sdk';
 import { AddonError } from '@harnesys/sdk';
+import {
+  type GmailAccessPolicy,
+  policyOf,
+  wireBlocked,
+  withAccessExclusions,
+} from './gmail-access.ts';
 import { GMAIL_API, gmailJson } from './gmail-client.ts';
 import { effectiveQueryOf, excludeTermsOf, gmailDateOf, matchesExclude } from './gmail-filter.ts';
 import { type GmailMessageWire, messageMetaOf } from './gmail-message.ts';
@@ -65,7 +71,8 @@ export interface HistoryAdded {
 interface Cycle {
   ctx: AddonContext;
   accountId: string;
-  cache: Map<string, GmailSnapshot>;
+  policy: GmailAccessPolicy;
+  cache: Map<string, GmailSnapshot | null>;
   searchCache: Map<string, string[]>;
 }
 
@@ -131,10 +138,17 @@ async function snapshotOfMessage(cycle: Cycle, messageId: string): Promise<Gmail
   if (cached !== undefined) {
     return cached;
   }
+  const format = cycle.policy.blockedTerms.length > 0 ? 'full' : 'metadata';
+  const metadataQuery =
+    format === 'metadata' ? `&metadataHeaders=${METADATA_HEADERS.join('&metadataHeaders=')}` : '';
   const wire = await gmailJson<GmailMessageWire>(cycle.ctx, {
     accountId: cycle.accountId,
-    url: `${GMAIL_API}/messages/${encodeURIComponent(messageId)}?format=metadata&metadataHeaders=${METADATA_HEADERS.join('&metadataHeaders=')}`,
+    url: `${GMAIL_API}/messages/${encodeURIComponent(messageId)}?format=${format}${metadataQuery}`,
   });
+  if (wireBlocked(cycle.policy, cycle.accountId, wire)) {
+    cycle.cache.set(messageId, null);
+    return null;
+  }
   const snapshot = snapshotOf(wire);
   cycle.cache.set(messageId, snapshot);
   return snapshot;
@@ -258,7 +272,7 @@ async function fallbackSync(
   const after = gmailDateOf(staleWatermark);
   for (const instance of instances) {
     const query = effectiveQueryOf(instance.config);
-    const scoped = `${query} after:${after}`.trim();
+    const scoped = `${withAccessExclusions(query, cycle.policy)} after:${after}`.trim();
     const ids = await searchMessageIds({ ...cycle, cache: new Map() }, scoped);
     const exclude = excludeTermsOf(instance.config);
     for (const messageId of ids) {
@@ -284,6 +298,10 @@ export async function pollAccount(
   if (instances.length === 0) {
     return;
   }
+  const policy = await policyOf(ctx);
+  if (policy.blockedAccounts.has(accountId)) {
+    return;
+  }
   const watermark = await watermarkOf(ctx, accountId);
   if (watermark === null) {
     const historyId = await currentHistoryId(ctx, accountId);
@@ -296,6 +314,7 @@ export async function pollAccount(
     const cycle: Cycle = {
       ctx,
       accountId,
+      policy,
       cache: new Map(),
       searchCache: new Map(),
     };
@@ -310,6 +329,7 @@ export async function pollAccount(
   const cycle: Cycle = {
     ctx,
     accountId,
+    policy,
     cache: new Map(),
     searchCache: new Map(),
   };

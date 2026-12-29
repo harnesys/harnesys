@@ -24,6 +24,7 @@ export interface GmailPartWire {
 export interface GmailMessageWire {
   id?: string;
   threadId?: string;
+  labelIds?: string[];
   snippet?: string;
   internalDate?: string;
   payload?: GmailPartWire;

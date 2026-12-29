@@ -12,7 +12,7 @@ All Google tools accept an optional `accountId`; it is needed when several Googl
 
 ## Gmail
 
-`harnesys.google-gmail` 1.4.4 is resident and binds the `google` connection with scopes `gmail-readonly` and `gmail-send`. It declares `http.fetch`, `accounts.use`, `files.write`, `worker`, `lifecycle.resident` and `trigger`, and contributes the `gmail` tool pack, the `gmail.message` trigger, an `email` notification channel and the `gmail-mail-poller` worker. Its view shows status, capabilities, permissions, connections, config and automations.
+`harnesys.google-gmail` 1.5.0 is resident and binds the `google` connection with scopes `gmail-readonly` and `gmail-send`. It declares `http.fetch`, `accounts.use`, `files.write`, `worker`, `lifecycle.resident` and `trigger`, and contributes the `gmail` tool pack, the `gmail.message` trigger, an `email` notification channel, the `gmail-mail-poller` worker and the `labels` route used by the access-filter config. Its view shows status, capabilities, permissions, connections, config and automations.
 
 ### Tools
 
@@ -23,6 +23,19 @@ All Google tools accept an optional `accountId`; it is needed when several Googl
 | `gmail_read_thread` | read | `threadId`; returns each message in order with headers, text/plain bodies and attachments (`partId` stays stable across reads; `attachmentId` does not) |
 | `gmail_send_message` | write | `to`, `subject`, `body` required; optional `cc`, `accountId`; plain-text RFC 822 message sent from the bound account; `to` and `cc` accept comma-separated addresses; a non-ASCII subject is RFC 2047 encoded |
 | `gmail_save_attachment` | write | `messageId`, a `path` relative to the current working directory or an absolute path inside that directory or a connected source, and one of `partId`, unique `filename`, or `attachmentId`. The host resolves a relative path against the run working directory before the add-on writes it, then links that file into the current thread the same way `attach_file` mode `link` does. The chat opens the file in place; the bytes are not copied. A stale `attachmentId` still selects the file when the message has one attachment. Files up to 6 MB, written in 4 MB chunks. Declares `fs.write` and `pathField: path` |
+
+### Access filters
+
+The add-on config holds a per-organization blocklist that applies to every agent-facing Gmail surface (tools, triggers and the poller):
+
+| Key | Control | Meaning |
+| --- | --- | --- |
+| `blocked_accounts` | checklist of bound accounts | Accounts agents cannot use at all: every Gmail tool call fails with `permission_denied` and the poller skips the account. |
+| `blocked_labels` | checklist of Gmail labels/folders grouped by bound account, loaded live from the `labels` route | Messages carrying any selected label are hidden from `search_messages` and denied on `read_message`, `read_thread` and `save_attachment`. Values are `accountId:labelId`, so blocking a label in one account does not affect another. |
+| `blocked_senders` | tag list of email addresses or domains | Matching senders (exact address, domain or subdomain) are hidden from every bound account; Gmail search excludes them and results are re-checked locally. |
+| `blocked_terms` | tag list of words or phrases | Case-insensitive substring matches against sender, subject, snippet and body; hidden from search, denied on reads/attachments, and skipped by triggers. |
+
+Blocked search matches are omitted silently; direct reads of a blocked message or of a thread containing one throw `permission_denied` without returning content. The poller skips blocked accounts and drops blocked messages before firing `gmail.message`, so trigger payloads never expose blocked mail. Filters are read from `ctx.config` on every tool call and poll cycle, so config changes take effect without restarting the add-on.
 
 ### Trigger, notifications and poller
 
@@ -36,7 +49,7 @@ All Google tools accept an optional `accountId`; it is needed when several Googl
 
 Limits are `perDay: 200` and `throttleSec: 5`. Actions are `status` (filters, per-account history watermark, pending message count, fire counters) and `reset_watermark` (optionally `{ accountId }`; clears the Gmail history watermark for one or all bound accounts and returns the cleared account IDs, noting the next poll re-baselines to the current `historyId` without replaying messages). The trigger uses Gmail `history.list` with `historyTypes=messageAdded` starting from the stored watermark; if the history ID has expired it falls back to a Gmail search using the stored date. Messages are claimed in the `fired` table by `instanceId:threadId:messageId`, fires whose outcome is not accepted are released for retry, and candidates whose Gmail search index lags behind `history.list` are stored in a pending table and retried on later polls. The fire payload carries `messageId`, `threadId`, `from`, `subject`, `snippet`, `url` (Gmail link); the task title is the subject, text is the snippet, fields are From and a Link.
 
-The poller reads the add-on config `poll_sec` (clamped 30–3600 seconds, default 60) and `poll_disabled` (boolean; pauses polling while preserving the historyId watermark). It computes an initial watermark `historyId` without firing existing mail when it first sees an account, sleeps with ±15% jitter, and on Gmail rate limits backs off from 30 seconds doubling up to 10 minutes. When an account rejects credentials (`account_failed`), the poller reports `invalid_credentials` to the Apps account record. The add-on also contributes the `email` notification channel with recipient field `to` (email address); both fire notifications and per-user notification deliveries can target an address and send through the bound Gmail account (`send_message` uses the same `to`/`cc`/plain-text constraints).
+The poller reads the add-on config `poll_sec` (clamped 30–3600 seconds, default 60) and `poll_disabled` (boolean; pauses polling while preserving the historyId watermark), and ignores accounts selected in `blocked_accounts`. It computes an initial watermark `historyId` without firing existing mail when it first sees an account, sleeps with ±15% jitter, and on Gmail rate limits backs off from 30 seconds doubling up to 10 minutes. Before firing, each candidate is checked against the access filters (`blocked_labels`, `blocked_senders`, `blocked_terms`); blocked messages are dropped silently. When an account rejects credentials (`account_failed`), the poller reports `invalid_credentials` to the Apps account record. The add-on also contributes the `email` notification channel with recipient field `to` (email address); both fire notifications and per-user notification deliveries can target an address and send through the bound Gmail account (`send_message` uses the same `to`/`cc`/plain-text constraints).
 
 ## Calendar
 

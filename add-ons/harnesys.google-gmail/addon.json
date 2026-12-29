@@ -1,9 +1,9 @@
 {
   "id": "harnesys.google-gmail",
-  "version": "1.4.4",
+  "version": "1.5.0",
   "platform": 1,
   "title": "Gmail",
-  "description": "Search and read Gmail messages and threads, send mail, save attachments into the organization workspace, and fire the gmail.message trigger when new mail matching the filters arrives. The add-on calls the Gmail API; the token is injected by the host and never enters the add-on process.",
+  "description": "Search and read Gmail messages and threads, send mail, save attachments into the organization workspace, and fire the gmail.message trigger when new mail matching the filters arrives. Add-on access filters block accounts, labels and folders, senders and keywords from every tool and trigger. The add-on calls the Gmail API; the token is injected by the host and never enters the add-on process.",
   "runtime": {
     "entry": "dist/index.js",
     "profile": "trusted"
@@ -170,6 +170,16 @@
       }
     },
     {
+      "id": "labels",
+      "family": "route",
+      "descriptor": {
+        "id": "labels",
+        "method": "GET",
+        "path": "/labels",
+        "role": "member"
+      }
+    },
+    {
       "id": "config",
       "family": "config",
       "descriptor": {
@@ -189,6 +199,60 @@
             "required": false,
             "default": false,
             "help": "Temporarily stop checking Gmail. The historyId watermark is kept, so new mail arrives after polling is resumed."
+          },
+          {
+            "key": "blocked_accounts",
+            "label": "Blocked accounts",
+            "type": "text",
+            "required": false,
+            "multi": true,
+            "optionsFrom": {
+              "kind": "connections"
+            },
+            "widget": {
+              "kind": "checklist"
+            },
+            "help": "Bound accounts agents cannot use at all: every Gmail tool call and trigger for them is denied. Leave empty to keep all accounts available."
+          },
+          {
+            "key": "blocked_labels",
+            "label": "Blocked labels and folders",
+            "type": "text",
+            "required": false,
+            "multi": true,
+            "optionsFrom": {
+              "kind": "addonRoute",
+              "route": "labels",
+              "valueKey": "value",
+              "labelKey": "label",
+              "groupKey": "group"
+            },
+            "widget": {
+              "kind": "checklist"
+            },
+            "help": "Pick Gmail labels and folders agents cannot search, read, or download attachments from. Labels are grouped by account and loaded live from Gmail; any message carrying a selected label is hidden."
+          },
+          {
+            "key": "blocked_senders",
+            "label": "Blocked senders",
+            "type": "text",
+            "required": false,
+            "placeholder": "boss@example.com, example.org",
+            "widget": {
+              "kind": "tags"
+            },
+            "help": "Email addresses or domains to hide in every bound account. Matching messages are hidden from search, reads, attachments and triggers."
+          },
+          {
+            "key": "blocked_terms",
+            "label": "Blocked keywords",
+            "type": "text",
+            "required": false,
+            "placeholder": "confidential, salary",
+            "widget": {
+              "kind": "tags"
+            },
+            "help": "Words or phrases to hide in every bound account. Checked case-insensitively against sender, subject, snippet and body in search, reads, attachments and triggers."
           }
         ]
       }
@@ -233,7 +297,7 @@
       "descriptor": {
         "name": "gmail",
         "title": "Gmail tools",
-        "description": "Search and read Gmail, send mail, and save attachments to the workspace",
+        "description": "Search and read Gmail, send mail, and save attachments to the workspace. Accounts, labels, senders and keywords blocked in the add-on configuration are hidden from search and denied on direct access.",
         "connection": "google",
         "tools": [
           {
