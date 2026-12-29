@@ -41,9 +41,20 @@ bun run gates --only check:provider-names             # optional extra check
 bun run gates --jobs 6 --verbose                      # parallelism and output
 ```
 
-Default gates: `lint`, `typecheck`, `check` (`persistence-perf`, `compiler`,
-`docs`, `skills`), and `test` groups. Optional gates (not run by default):
+Default gates: `lint`, `typecheck`, `check` (`persistence-perf`, `compiler`, `build`,
+`docs-site`, `docs-build`, `docs`, `skills`), and `test` groups. `check:build` compiles the
+host/web/cli binaries, smoke-tests the compiled host, and builds the SDK and WebUI client, so a
+local `bun run gates` pass covers the same checks as CI. Optional gates (not run by default):
 `test:e2e` and `check:provider-names` (`group extra`).
+
+## CI and hooks
+
+CI runs `bun run gates --jobs 4 --plain` and restores a content-addressed `.cache/gates/state.json`
+cache keyed by runner OS, Bun version and commit, so only gates whose inputs changed rerun.
+`bun install` installs the git hooks via `postinstall` (or run `bun run docs:site:hooks`):
+`pre-commit` enforces docs/catalog/skill sync and `pre-push` runs `bun run gates --plain`, which
+skips fresh gates and runs only stale ones. Use `--force` only when you deliberately distrust the
+cache, not as a normal pre-release step.
 
 ## Affected-only run (`--affected`)
 

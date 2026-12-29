@@ -1,5 +1,8 @@
 #!/bin/sh
-# Keep user docs in sync with the code areas they describe.
-# Install once with: bun run docs:site:hooks
+# Keep user docs, the tool/skill catalog and generated skill references in sync.
+# Installed by bun install (postinstall) or manually with: bun run docs:site:hooks
 command -v bun >/dev/null 2>&1 || exit 0
-exec bun run docs:site
+set -e
+bun run docs:site
+bun run docs:check
+bun run skills:check

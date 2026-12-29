@@ -45,9 +45,12 @@ source globs and stores a fingerprint of the source files reviewed last.
 bun run docs:site                    # check ownership, frontmatter, links/anchors, freshness
 bun run docs:site:refresh            # stamp reviewed fingerprints
 bun run docs:site:refresh --only <id>  # stamp selected groups
-bun run docs:site:hooks              # enable the .githooks/pre-commit guard
+bun run docs:site:hooks              # install .githooks (also runs automatically on bun install)
 ```
 
-`bun run gates --only check:docs-site,check:docs-build` runs the same gates as CI. When code
-changes, update the affected pages first, then refresh their fingerprints; never refresh a group
-without reviewing it. See `content/meta/maintenance.md` for the ownership table and workflow.
+`bun run gates --only check:docs-site,check:docs-build` runs the same docs gates as CI. CI also
+runs the tool/skill catalog checks, lint, typecheck, tests and build smoke via `bun run gates`;
+pre-commit enforces `docs:site`, `docs:check` and `skills:check`, and pre-push runs stale gates.
+When code changes, update the affected pages first, then refresh their fingerprints; never
+refresh a group without reviewing it. See `content/meta/maintenance.md` for the ownership table
+and workflow.

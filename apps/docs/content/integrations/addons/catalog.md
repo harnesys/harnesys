@@ -11,7 +11,7 @@ The repository's `add-ons/` directory contains 18 packages. They are discovered 
 | Package ID | Version | Title | Activation | Connections | Declared permissions | Runtime additions |
 | --- | --- | --- | --- | --- | --- | --- |
 | `harnesys.github` | 1.2.0 | GitHub | resident | `github` (github-installation, many) | http.fetch (`api.github.com`), accounts.use (`github`), worker, lifecycle.resident, trigger, source | 21-tool pack, `github.repo-events` trigger, repo poller worker, `github-repos` git source |
-| `harnesys.google-gmail` | 1.4.0 | Gmail | resident | `google` (google-account, many) | http.fetch (`www.googleapis.com`), accounts.use (`google`), files.write, worker, lifecycle.resident, trigger | 5-tool pack, `gmail.message` trigger, email notification channel, mail poller worker |
+| `harnesys.google-gmail` | 1.4.1 | Gmail | resident | `google` (google-account, many) | http.fetch (`www.googleapis.com`), accounts.use (`google`), files.write, worker, lifecycle.resident, trigger | 5-tool pack, `gmail.message` trigger, email notification channel, mail poller worker |
 | `harnesys.google-calendar` | 1.0.0 | Google Calendar | lazy | `google` (google-account, many) | http.fetch, accounts.use | 5-tool pack |
 | `harnesys.google-drive` | 1.0.0 | Google Drive | lazy | `google` (google-account, many; scopes drive) | http.fetch, accounts.use, source | `google-drive` source kind |
 | `harnesys.google-docs` | 1.0.0 | Google Docs | lazy | `google` (google-account, many; scopes documents) | http.fetch, accounts.use | 2-tool pack |

@@ -1,6 +1,6 @@
 {
   "id": "harnesys.google-gmail",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "platform": 1,
   "title": "Gmail",
   "description": "Search and read Gmail messages and threads, send mail, save attachments into the organization workspace, and fire the gmail.message trigger when new mail matching the filters arrives. The add-on calls the Gmail API; the token is injected by the host and never enters the add-on process.",
@@ -266,7 +266,7 @@
           },
           {
             "name": "read_message",
-            "description": "Read one Gmail message: headers (from/to/cc/subject/date), the text/plain body, and the attachment list with attachmentId, filename, mimeType and size.",
+            "description": "Read one Gmail message: headers (from/to/cc/subject/date), the text/plain body, and the attachment list with partId, filename, mimeType, size and the current attachmentId. partId stays stable across reads; attachmentId does not.",
             "effect": "read",
             "idempotent": true,
             "inputSchema": {
@@ -288,7 +288,7 @@
           },
           {
             "name": "read_thread",
-            "description": "Read a Gmail thread: every message in order with headers, text/plain bodies and attachment lists.",
+            "description": "Read a Gmail thread: every message in order with headers, text/plain bodies and attachment lists. Each attachment includes a stable partId and a current attachmentId.",
             "effect": "read",
             "idempotent": true,
             "inputSchema": {
@@ -310,7 +310,7 @@
           },
           {
             "name": "send_message",
-            "description": "Send a plain-text email from the bound account. to and cc accept one address or several comma-separated addresses.",
+            "description": "Send a plain-text email from the bound account. to and cc accept one address or several comma-separated addresses. A non-ASCII subject is sent as RFC 2047 encoded-words.",
             "effect": "write",
             "inputSchema": {
               "type": "object",
@@ -345,7 +345,7 @@
           },
           {
             "name": "save_attachment",
-            "description": "Download a Gmail attachment into the organization workspace. Get messageId and attachmentId from the attachments list of read_message or read_thread. Files up to 6 MB are supported.",
+            "description": "Download a Gmail attachment into the organization workspace. Pass messageId plus partId or a unique filename from read_message or read_thread. attachmentId changes on every Gmail read; a stale attachmentId still works when the message has one attachment. Files up to 6 MB are supported.",
             "effect": "write",
             "inputSchema": {
               "type": "object",
@@ -354,9 +354,17 @@
                   "type": "string",
                   "description": "Message id from search_messages"
                 },
+                "partId": {
+                  "type": "string",
+                  "description": "Stable part id from the attachments list. Prefer this over attachmentId."
+                },
+                "filename": {
+                  "type": "string",
+                  "description": "Attachment filename. Must match exactly one attachment on the message."
+                },
                 "attachmentId": {
                   "type": "string",
-                  "description": "attachmentId from the attachments list"
+                  "description": "attachmentId from the latest read. A value from an earlier read works only when the message has one attachment."
                 },
                 "path": {
                   "type": "string",
@@ -369,7 +377,6 @@
               },
               "required": [
                 "messageId",
-                "attachmentId",
                 "path"
               ]
             }

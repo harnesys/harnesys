@@ -1,13 +1,13 @@
 import { type AddonContext, AddonError, type ToolHandler } from '@harnesys/sdk';
 import { decodeBase64Url, GMAIL_API, gmailJson } from './gmail-client.ts';
 import {
-  type GmailAttachmentRef,
   type GmailMessageMeta,
   type GmailMessageSummary,
   type GmailMessageWire,
   type GmailThreadWire,
   messageMetaOf,
   messageSummaryOf,
+  resolveAttachment,
   threadMessagesOf,
 } from './gmail-message.ts';
 import { sendGmailMessage } from './send.ts';
@@ -84,17 +84,20 @@ const sendMessage: ToolHandler = async (input: Record<string, unknown>, ctx: Add
 
 const saveAttachment: ToolHandler = async (input: Record<string, unknown>, ctx: AddonContext) => {
   const messageId = requiredTextOf(input, 'messageId');
-  const attachmentId = requiredTextOf(input, 'attachmentId');
   const path = requiredTextOf(input, 'path');
   const account = accountOf(input);
   const wire = await gmailJson<GmailMessageWire>(ctx, {
     ...account,
     url: `${GMAIL_API}/messages/${encodeURIComponent(messageId)}?format=full`,
   });
-  const attachment = attachmentOf(wire, attachmentId);
+  const attachment = resolveAttachment(wire, {
+    attachmentId: optionalTextOf(input, 'attachmentId'),
+    partId: optionalTextOf(input, 'partId'),
+    filename: optionalTextOf(input, 'filename'),
+  });
   const payload = await gmailJson<AttachmentWire>(ctx, {
     ...account,
-    url: `${GMAIL_API}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    url: `${GMAIL_API}/messages/${encodeURIComponent(messageId)}/attachments/${encodeURIComponent(attachment.attachmentId)}`,
   });
   if (typeof payload.data !== 'string') {
     throw new AddonError('invalid_response', { detail: 'Gmail attachment has no data' });
@@ -120,7 +123,7 @@ const saveAttachment: ToolHandler = async (input: Record<string, unknown>, ctx: 
   }
   await ctx.log.info('gmail attachment saved', {
     messageId,
-    attachmentId,
+    partId: attachment.partId,
     path,
     size: bytes.byteLength,
   });
@@ -139,18 +142,6 @@ export const gmailTools: Record<string, ToolHandler> = {
   send_message: sendMessage,
   save_attachment: saveAttachment,
 };
-
-function attachmentOf(wire: GmailMessageWire, attachmentId: string): GmailAttachmentRef {
-  const found = messageSummaryOf(wire).attachments.find(
-    (entry) => entry.attachmentId === attachmentId,
-  );
-  if (found === undefined) {
-    throw new AddonError('not_found', {
-      detail: `attachment ${attachmentId} is not part of message ${wire.id ?? ''}`,
-    });
-  }
-  return found;
-}
 
 function accountOf(input: Record<string, unknown>): { accountId?: string } {
   const accountId = optionalTextOf(input, 'accountId');

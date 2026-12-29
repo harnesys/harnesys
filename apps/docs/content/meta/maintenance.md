@@ -76,7 +76,7 @@ The freshness guard is `scripts/check-doc-freshness.ts`, exposed as:
 bun run docs:site                          # check ownership, frontmatter, links/anchors, fingerprints
 bun run docs:site:refresh                  # stamp all source fingerprints after reviewing docs
 bun run docs:site:refresh --only agents-core,agents-graph   # stamp selected groups
-bun run docs:site:hooks                    # git config core.hooksPath .githooks (one-time)
+bun run docs:site:hooks                    # git config core.hooksPath .githooks (also set by bun install)
 ```
 
 What `docs:site` checks:
@@ -96,10 +96,17 @@ The guard is wired into `bun run gates` as `check:docs-site` (and a `check:docs-
 builds the static site). The `check:docs-site` gate derives its input files from every `sources`
 pattern in `apps/docs/ownership.json` (expanding globs), so adding or changing an ownership source
 automatically invalidates the gate instead of relying on a hand-maintained parallel input list. CI
-runs both the freshness check and the docs build. The repository also ships a git pre-commit hook
-in `.githooks/pre-commit`; enable it once per clone with `bun run docs:site:hooks`. On every commit
-it runs `docs:site` and blocks the commit while any owned docs group is stale. `bun run release`
-runs `docs:site` as a preflight before rewriting anything, then syncs literal previous-version
+runs `bun run gates --jobs 4 --plain` with a content-addressed cache; that single gate run covers
+the freshness check, docs build, tool/skill catalog checks, lint, typecheck, tests, and the build
+smoke (`check:build`, which compiles host/web/cli, smoke-tests the compiled host, and builds the
+SDK and WebUI client).
+
+`bun install` installs the repository hooks automatically via `postinstall` (or run
+`bun run docs:site:hooks` once per clone). The `.githooks/pre-commit` hook runs `docs:site`,
+`docs:check` and `skills:check`, blocking commits while an owned docs group is stale or the
+tool/skill catalog drifted. The `.githooks/pre-push` hook runs `bun run gates --plain`, which skips
+gates whose content fingerprint is fresh and reruns only stale ones. `bun run release` runs
+`docs:site` as a preflight before rewriting anything, then syncs literal previous-version
 references under `apps/docs/content` to the new version, refreshes `ownership.json`, verifies
 `docs:site`, and commits the docs changes with the version bump (restoring all files if any step
 fails).
@@ -111,6 +118,8 @@ Recommended workflow after changing behavior or contracts:
    code, and update the prose, tables, examples and diagrams.
 3. Run `bun run docs:site:refresh --only <ids>` to record the reviewed fingerprints.
 4. Run `bun run gates --only check:docs-site,check:docs-build` (or `bun run docs:site`).
+5. Before pushing, run plain `bun run gates` (no `--force`) and let the pre-push hook confirm only
+   stale gates ran.
 
 The fingerprint only proves a human looked at the documented area — it does not verify prose
 correctness. That is why the review step matters: never refresh a group you have not reviewed.

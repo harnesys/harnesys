@@ -10,11 +10,48 @@ export interface GmailSendInput {
   accountId?: string;
 }
 
-function rfc822Of(message: { to: string; subject: string; body: string; cc?: string }): string {
+const ENCODED_WORD_TEXT_MAX = 60;
+
+/** RFC 2047 encoded-word for a header value. ASCII stays literal. */
+export function encodeHeaderValue(value: string): string {
+  const cleaned = value.replace(/[\r\n]+/g, ' ').trim();
+  if (cleaned === '' || /^[\t\x20-\x7e]*$/.test(cleaned)) {
+    return cleaned;
+  }
+  const words: string[] = [];
+  let chunk = '';
+  for (const char of cleaned) {
+    const next = chunk + char;
+    if (
+      Buffer.from(next, 'utf8').toString('base64').length > ENCODED_WORD_TEXT_MAX &&
+      chunk !== ''
+    ) {
+      words.push(encodedWordOf(chunk));
+      chunk = char;
+      continue;
+    }
+    chunk = next;
+  }
+  if (chunk !== '') {
+    words.push(encodedWordOf(chunk));
+  }
+  return words.join('\r\n ');
+}
+
+function encodedWordOf(text: string): string {
+  return `=?UTF-8?B?${Buffer.from(text, 'utf8').toString('base64')}?=`;
+}
+
+export function rfc822Of(message: {
+  to: string;
+  subject: string;
+  body: string;
+  cc?: string;
+}): string {
   const headers = [
-    `To: ${message.to}`,
-    ...(message.cc === undefined ? [] : [`Cc: ${message.cc}`]),
-    `Subject: ${message.subject}`,
+    `To: ${message.to.replace(/[\r\n]+/g, ' ').trim()}`,
+    ...(message.cc === undefined ? [] : [`Cc: ${message.cc.replace(/[\r\n]+/g, ' ').trim()}`]),
+    `Subject: ${encodeHeaderValue(message.subject)}`,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset="UTF-8"',
   ];

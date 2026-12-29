@@ -20,8 +20,15 @@ against the product, tools, APIs and tests first.
 
 `bun run check` is an alias for `bun run gates`.
 
-- `bun run gates` runs lint, per-workspace typecheck, custom checks and grouped tests. Fresh passed
-  gates are skipped by content fingerprint; failed gates always rerun.
+- `bun run gates` runs the same checks as CI: lint, per-workspace typecheck, custom checks
+  (including docs freshness/build and build smoke) and grouped tests. Fresh passed gates are
+  skipped by content fingerprint; failed gates always rerun. Do not pass `--force` routinely:
+  when inputs are unchanged the gate is already fresh, and when inputs change it reruns by itself.
+- Use `bun run gates --affected` while iterating; run plain `bun run gates` before pushing/releasing.
+- Git hooks are installed by `bun install` (or `bun run docs:site:hooks`): pre-commit checks
+  `docs:site`, `docs:check` and `skills:check`; pre-push runs `bun run gates --plain`. When a
+  behavior or script changes, update the owned docs under `apps/docs/content` and refresh only the
+  reviewed group with `bun run docs:site:refresh --only <id>`; never refresh unreviewed groups.
 - Fail-fast is the default: on the first failure it interrupts running gates, does not start
   waiting ones, and prints the failed gate output, log path and exact rerun command
   (`bun run gates --only <gate-id>`). After fixing, run that command.

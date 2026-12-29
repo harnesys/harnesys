@@ -10,36 +10,32 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  gates:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v6
       - uses: oven-sh/setup-bun@v2
+      - id: bun-version
+        run: echo "version=$(bun --version)" >> "$GITHUB_OUTPUT"
+      - name: Cache Bun package downloads
+        uses: actions/cache@v6
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ steps.bun-version.outputs.version }}-${{ hashFiles('bun.lock') }}
+          restore-keys: |
+            bun-${{ runner.os }}-${{ steps.bun-version.outputs.version }}-
+      - name: Cache gate results
+        uses: actions/cache@v6
+        with:
+          path: .cache/gates/state.json
+          key: gates-${{ runner.os }}-bun-${{ steps.bun-version.outputs.version }}-${{ github.sha }}
+          restore-keys: |
+            gates-${{ runner.os }}-bun-${{ steps.bun-version.outputs.version }}-
       - run: bun install --frozen-lockfile
-      - run: bun run lint
-      - run: bun run typecheck
-      - run: bun run check:compiler
-      - run: bun run skills:check
-      - run: bun run docs:site
-      - run: bun run --cwd apps/docs build
       - name: Enable the Linux sandbox conformance tests
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - run: bun test
-      - name: Compile Linux smoke binaries
-        run: |
-          bun run build:host
-          bun run build:web
-          bun run build:cli
-          test -x build/harnesys-host
-          test -x build/harnesys-web
-          test -x build/harnesys
-      - name: Smoke-test compiled host startup
-        run: bun run check:compiled-host
-      - name: Build the webui client bundle
-        run: |
-          bun run --cwd packages/sdk build
-          bun run build:client
-          test -d apps/webui/dist
+      - name: Run gates (same checks as local, content-addressed cache)
+        run: bun run gates --jobs 4 --plain

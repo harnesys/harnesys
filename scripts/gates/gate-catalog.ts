@@ -411,6 +411,22 @@ const createCheckGates = (index: RepoIndex, root: string): GateDefinition[] => [
     ]),
   },
   {
+    id: 'check:build',
+    group: 'check',
+    title: 'compile host/web/cli, smoke compiled host, and build sdk + webui client',
+    command: ['bun', 'run', 'check:build'],
+    inputs: withCommonInputs([
+      { path: 'scripts/check-build.ts' },
+      { path: 'scripts/check-compiled-host.ts' },
+      { path: 'scripts/ripgrep.ts' },
+      { path: 'apps/server' },
+      { path: 'apps/webui' },
+      { path: 'apps/cli' },
+      { path: 'packages' },
+      { path: 'add-ons' },
+    ]),
+  },
+  {
     id: 'check:docs',
     group: 'check',
     title: 'tool and skill docs in sync',
