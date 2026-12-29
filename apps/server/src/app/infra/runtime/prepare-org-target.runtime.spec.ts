@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RunEnvironment } from '@harnesys/contracts';
+import { MemoryAgents } from './prepare-org-target.fakes.ts';
 import {
   agentRecord,
   build,
@@ -144,7 +145,7 @@ describe('prepareTarget runtime context', () => {
   });
 
   test('a subagent thread inherits the parent shared sources and keeps the delegate sources', async () => {
-    const built = build();
+    const built = build(undefined);
     const parent = agentRecord(['src-1']);
     parent.sourceLevels = { 'src-1': 'read' };
     const child = agentRecord(['src-own']);
@@ -153,7 +154,7 @@ describe('prepareTarget runtime context', () => {
     child.level = 'delegate';
     child.parentId = parent.id;
     child.defaultModeId = null;
-    const agents = built.deps.agents as { byId: Map<string, typeof parent> };
+    const agents = built.deps.agents as MemoryAgents;
     agents.byId.set(parent.id, parent);
     agents.byId.set(child.id, child);
     const thread = threadRecord(undefined);

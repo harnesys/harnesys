@@ -5,13 +5,17 @@ import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.
 import { SourcePathProtectedException } from '../../domain/source/source.error.ts';
 import { assertNotProtected } from './detach-source.helpers.ts';
 
-const layout = {
+function fakePort<T>(value: object): T {
+  return value as T;
+}
+
+const layout = fakePort<HostFsLayoutPort>({
   orgDataDir: () => '/tmp/harnesys-org-data-not-real',
   orgDir: () => '/tmp/harnesys-org-not-real',
   runDir: () => '/tmp/harnesys-run-not-real',
   pluginsDataDir: () => '/tmp/harnesys-plugins-not-real',
   orgSourcesDir: () => '/tmp/harnesys-sources-not-real',
-} as HostFsLayoutPort;
+});
 
 describe('assertNotProtected', () => {
   test('rejects a protected root and a path that contains one', () => {

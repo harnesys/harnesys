@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { definePack, registerPack, tool } from 'harnesys';
+import { definePack, type PackRegistration, registerPack, tool } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { ModePresetRecord } from '../../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
@@ -71,7 +71,7 @@ function baseRegistry() {
 describe('agentCapabilitySnapshotOf mode profiles', () => {
   test('resolves pack tools against the target agent sources, not the caller scope', async () => {
     const seen: string[][] = [];
-    const probe = registerPack(
+    const probe: PackRegistration = registerPack(
       definePack({
         name: 'probe',
         version: '1.0.0',
