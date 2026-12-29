@@ -1,6 +1,11 @@
 import type { SettingsNavGroup } from '@/shared/config/settings-nav';
 import { cn } from '@/shared/lib/utils';
 import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
+import {
+  HighlightedText,
+  matchesSettingsQuery,
+  normalizeSettingsQuery,
+} from './settings-search-text';
 
 export function SettingsNav({
   groups,
@@ -10,6 +15,7 @@ export function SettingsNav({
   className,
   vertical = false,
   mobileLayout = 'columns',
+  query = '',
 }: {
   groups: SettingsNavGroup[];
   active: string;
@@ -18,8 +24,23 @@ export function SettingsNav({
   className?: string;
   vertical?: boolean;
   mobileLayout?: 'columns' | 'tabs';
+  query?: string;
 }) {
   const tabs = mobileLayout === 'tabs';
+  const needle = normalizeSettingsQuery(query);
+  const visibleGroups = groups
+    .map((group) => {
+      if (needle && matchesSettingsQuery(query, group.label)) {
+        return group;
+      }
+      return {
+        ...group,
+        items: group.items.filter((item) =>
+          matchesSettingsQuery(query, item.label, item.description),
+        ),
+      };
+    })
+    .filter((group) => group.items.length > 0);
   const horizontalNavClass = tabs
     ? 'flex-row gap-1 overflow-x-auto overscroll-x-contain touch-pan-x md:h-full md:flex-col md:gap-5 md:overflow-y-auto'
     : 'flex-row gap-4 overflow-x-auto md:h-full md:flex-col md:gap-5 md:overflow-y-auto';
@@ -35,14 +56,22 @@ export function SettingsNav({
       )}
       data-testid={`${testIdPrefix}`}
     >
-      {groups.map((group) => (
+      {visibleGroups.length === 0 ? (
+        <p
+          className="px-2 py-1 text-muted-foreground text-xs"
+          data-testid={`${testIdPrefix}-empty`}
+        >
+          No settings match “{query.trim()}”
+        </p>
+      ) : null}
+      {visibleGroups.map((group) => (
         <div
           key={group.id}
           className={cn('flex flex-col gap-0.5', vertical ? 'min-w-0' : horizontalGroupClass)}
         >
           {group.label ? (
             <p className="px-2 pb-1 font-medium text-[11px] text-muted-foreground uppercase tracking-[0.08em]">
-              {group.label}
+              <HighlightedText text={group.label} query={query} />
             </p>
           ) : null}
           {group.items.map((item) => {
@@ -64,7 +93,7 @@ export function SettingsNav({
                 onClick={() => onSelect(item.id)}
               >
                 <item.icon className="size-3.5 shrink-0" />
-                {item.label}
+                <HighlightedText text={item.label} query={query} />
               </button>
             );
           })}

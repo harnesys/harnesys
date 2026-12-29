@@ -6,17 +6,22 @@ import { Button } from '@/shared/ui/button';
 import { Sheet, SheetContent } from '@/shared/ui/sheet';
 import { MOBILE_DRAWER_WIDTH } from '@/shared/ui/sidebar-context';
 import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
+import { SettingsNavSearch } from './settings-search';
 
 export function SettingsNavDrawer({
   orgId,
   active,
   open,
+  query,
+  onQueryChange,
   onOpenChange,
   onSelect,
 }: {
   orgId: string;
   active: string;
   open: boolean;
+  query: string;
+  onQueryChange: (query: string) => void;
   onOpenChange: (open: boolean) => void;
   onSelect: (id: string) => void;
 }) {
@@ -48,10 +53,12 @@ export function SettingsNavDrawer({
             <XIcon />
           </Button>
         </div>
+        <SettingsNavSearch value={query} onValueChange={onQueryChange} />
         <div className="min-h-0 flex-1 overflow-hidden">
           <SettingsNav
             groups={WINDOW_SETTINGS_GROUPS}
             active={active}
+            query={query}
             vertical
             testIdPrefix="settings-nav-mobile"
             onSelect={(next) => {

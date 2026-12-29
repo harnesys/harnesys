@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { MenuIcon } from 'lucide-react';
-import { Suspense, useState } from 'react';
+import { Suspense, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { orgAddonDetailQuery } from '@/shared/api/addons';
 import { catalogQuery } from '@/shared/api/apps';
@@ -21,6 +21,7 @@ import { Spinner } from '@/shared/ui/spinner';
 import { SettingsNavDrawer } from './ui/settings-nav-drawer';
 import { SettingsNavSidebar } from './ui/settings-nav-sidebar';
 import { SettingsPane } from './ui/settings-pane';
+import { useSettingsTextHighlight } from './ui/settings-search';
 
 export function SettingsPage() {
   const { orgId, category, providerId, addonId } = useParams();
@@ -30,7 +31,10 @@ export function SettingsPage() {
   const meta = findSettingsItem(active);
   const groupLabel = findSettingsGroupLabel(active);
   const [navOpen, setNavOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const mainRef = useRef<HTMLElement>(null);
   useDesktopTitlebarMode('integrated');
+  useSettingsTextHighlight(mainRef, query);
 
   if (!orgId) {
     return null;
@@ -44,6 +48,8 @@ export function SettingsPage() {
       <SettingsNavSidebar
         orgId={orgId}
         active={active}
+        query={query}
+        onQueryChange={setQuery}
         onSelect={(next) => {
           void navigate(studioPath.settings(orgId, parseWindowSettingsCategory(next)));
         }}
@@ -52,12 +58,14 @@ export function SettingsPage() {
         orgId={orgId}
         active={active}
         open={navOpen}
+        query={query}
+        onQueryChange={setQuery}
         onOpenChange={setNavOpen}
         onSelect={(next) => {
           void navigate(studioPath.settings(orgId, parseWindowSettingsCategory(next)));
         }}
       />
-      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      <main ref={mainRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <header
           className="settings-main-header flex h-12 shrink-0 items-center gap-2 border-b px-3 md:px-8"
           data-window-drag-region=""

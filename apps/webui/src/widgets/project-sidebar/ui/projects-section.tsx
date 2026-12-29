@@ -71,6 +71,9 @@ export function ProjectsActions() {
   const hidden = useHiddenSourceIds(orgId);
   const toggleHidden = useSourceVisibilityStore((state) => state.toggleHidden);
   const showAll = useSourceVisibilityStore((state) => state.showAll);
+  const startAddSource = () => {
+    void openAddSourceDialog({ tab: 'folder' });
+  };
   const sections: SidebarMenuSection[] = [];
   if (sources.length > 0) {
     sections.push({
@@ -153,9 +156,7 @@ export function ProjectsActions() {
         label: 'Add source',
         icon: PlusIcon,
         testId: 'projects-add-project',
-        onClick: () => {
-          void openAddSourceDialog({ tab: 'folder' });
-        },
+        onClick: startAddSource,
       },
     ],
   });
@@ -164,6 +165,11 @@ export function ProjectsActions() {
       config={{
         trigger: { label: 'Sources actions', testId: 'projects-section-menu' },
         search: 'projects',
+        createAction: {
+          label: 'Add source',
+          testId: 'projects-header-create',
+          onClick: startAddSource,
+        },
         sections,
       }}
     />

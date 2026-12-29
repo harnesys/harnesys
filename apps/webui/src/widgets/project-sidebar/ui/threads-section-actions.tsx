@@ -84,6 +84,11 @@ export function ThreadsSectionActions() {
       config={{
         trigger: { label: 'Threads actions', testId: 'threads-section-menu' },
         search: 'threads',
+        createAction: {
+          label: 'New chat',
+          testId: 'threads-header-create',
+          onClick: startChat,
+        },
         sections,
       }}
     />

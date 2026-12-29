@@ -1,4 +1,6 @@
 import { SearchIcon, SearchXIcon } from 'lucide-react';
+import { cn } from '@/shared/lib/utils';
+import { Button } from '@/shared/ui/button';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
 import { Input } from '@/shared/ui/input';
 import {
@@ -81,6 +83,32 @@ export function SectionSearchMenuItem({
       />
       {open ? 'Hide search' : 'Search'}
     </DropdownMenuItem>
+  );
+}
+
+export function SectionSearchButton({ section }: { section: SidebarSearchSection }) {
+  const open = useSectionSearchStore((state) => isSectionSearchOpen(state, section));
+  const toggleOpen = useSectionSearchStore((state) => state.toggleOpen);
+  const label = open ? 'Hide search' : 'Search';
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      title={label}
+      aria-label={label}
+      aria-expanded={open}
+      data-testid={`${section}-search-button`}
+      className="text-muted-foreground"
+      onClick={() => toggleOpen(section)}
+    >
+      <SearchIcon
+        className={cn(
+          'size-3.5',
+          open ? 'text-sidebar-foreground/70' : 'text-sidebar-foreground/50',
+        )}
+      />
+    </Button>
   );
 }
 

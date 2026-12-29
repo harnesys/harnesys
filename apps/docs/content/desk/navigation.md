@@ -25,7 +25,7 @@ In **Compact** sidebar layout the rail shows icons only. In **Labeled** layout t
 
 Selecting a rail button opens the section panel to the right of the rail and docks it as a resizable column (default width 240 px, range 192–512 px). Clicking the active rail button does not toggle the panel closed; collapsing is done from the shell toggle or `Mod+B`. The panel can be resized with the drag handle between the panel and the main island.
 
-Each panel has a header with the section title, optional status badges, and a menu button with section-specific actions and a search toggle. The default panel contents are:
+Each panel has a header with the section title, optional status badges, and a menu button with section-specific actions. Sections with a search field also show a search icon button in the header, and sections with a primary create action (new chat, board, feed, dashboard, experiment, workflow, automation, or source) show a plus button; both duplicate the matching menu item. The default panel contents are:
 
 | Section | Panel |
 | --- | --- |

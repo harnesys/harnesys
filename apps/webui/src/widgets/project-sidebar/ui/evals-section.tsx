@@ -38,11 +38,17 @@ import { SidebarSkeleton } from './sidebar-skeleton';
 export function EvalsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
+  const startCreation = () => orgId && void navigate(studioPath.evalNew(orgId));
   return (
     <SidebarMenu
       config={{
         trigger: { label: 'Experiments actions', testId: 'evals-section-menu' },
         search: 'evals',
+        createAction: {
+          label: 'New experiment',
+          testId: 'evals-header-create',
+          onClick: startCreation,
+        },
         sections: [
           {
             id: 'library',
@@ -84,7 +90,7 @@ export function EvalsSectionActions() {
                 label: 'New experiment',
                 icon: PlusIcon,
                 testId: 'evals-menu-create',
-                onClick: () => orgId && void navigate(studioPath.evalNew(orgId)),
+                onClick: startCreation,
               },
             ],
           },

@@ -321,6 +321,13 @@ export function WorkflowsSectionActions() {
       config={{
         trigger: { label: 'Workflows actions', testId: 'workflows-section-menu' },
         search: 'workflows',
+        createAction: {
+          label: 'New workflow',
+          testId: 'workflows-header-create',
+          onClick: () => {
+            void openWorkflowCreateDialog(orgId).then(openCreated);
+          },
+        },
         sections,
       }}
     />

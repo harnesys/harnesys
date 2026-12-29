@@ -84,4 +84,4 @@ The settings page has a desktop sidebar of groups and panes, a mobile drawer ope
 
 ## Search behavior in settings
 
-There is no global settings search field; use the sidebar groups or the pane headings inside a category. A few large panes (for example Execution profiles and the member directory) provide their own local filter fields. Settings are loaded lazily per pane, so switching categories shows a spinner until that pane's data is ready.
+The settings sidebar has a **Search settings** field that filters categories and groups by label and description. The query also highlights matching substrings in the active settings page text (and in matching sidebar labels). A few large panes (for example Execution profiles and the member directory) provide their own local filter fields in addition to this search. Settings are loaded lazily per pane, so switching categories shows a spinner until that pane's data is ready.

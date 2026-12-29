@@ -3,14 +3,19 @@ import { Link } from 'react-router';
 import { studioPath } from '@/shared/config/routes';
 import { WINDOW_SETTINGS_GROUPS } from '@/shared/config/settings-nav';
 import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
+import { SettingsNavSearch } from './settings-search';
 
 export function SettingsNavSidebar({
   orgId,
   active,
+  query,
+  onQueryChange,
   onSelect,
 }: {
   orgId: string;
   active: string;
+  query: string;
+  onQueryChange: (query: string) => void;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -25,8 +30,14 @@ export function SettingsNavSidebar({
           Back to desk
         </Link>
       </div>
+      <SettingsNavSearch value={query} onValueChange={onQueryChange} />
       <div className="min-h-0 flex-1">
-        <SettingsNav groups={WINDOW_SETTINGS_GROUPS} active={active} onSelect={onSelect} />
+        <SettingsNav
+          groups={WINDOW_SETTINGS_GROUPS}
+          active={active}
+          query={query}
+          onSelect={onSelect}
+        />
       </div>
     </aside>
   );

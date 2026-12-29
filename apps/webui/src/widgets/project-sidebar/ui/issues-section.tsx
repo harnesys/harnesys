@@ -316,6 +316,7 @@ export function IssuesSectionActions() {
       config={{
         trigger: { label: 'Issues actions', testId: 'issues-section-menu' },
         search: 'issues',
+        createAction: { label: 'New board', testId: 'issues-create', onClick: startCreation },
         sections: [
           {
             id: 'actions',

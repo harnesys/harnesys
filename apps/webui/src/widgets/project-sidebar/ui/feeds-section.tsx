@@ -225,11 +225,22 @@ function FeedRow({
 export function FeedsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
+  const startCreation = () =>
+    void openFeedCreateDialog().then((result) => {
+      if (result?.action === 'created') {
+        void navigate(studioPath.feed(orgId, result.feedId));
+      }
+    });
   return (
     <SidebarMenu
       config={{
         trigger: { label: 'Feeds actions', testId: 'feeds-section-menu' },
         search: 'feeds',
+        createAction: {
+          label: 'New feed',
+          testId: 'feeds-header-create',
+          onClick: startCreation,
+        },
         sections: [
           {
             id: 'actions',
@@ -241,12 +252,7 @@ export function FeedsSectionActions() {
                 label: 'New feed',
                 icon: PlusIcon,
                 testId: 'feeds-create',
-                onClick: () =>
-                  void openFeedCreateDialog().then((result) => {
-                    if (result?.action === 'created') {
-                      void navigate(studioPath.feed(orgId, result.feedId));
-                    }
-                  }),
+                onClick: startCreation,
               },
               {
                 kind: 'action',

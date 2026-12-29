@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { ListFilterIcon, ListTreeIcon, MoreHorizontalIcon } from 'lucide-react';
+import { ListFilterIcon, ListTreeIcon, MoreHorizontalIcon, PlusIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { cn } from '@/shared/lib/utils';
@@ -22,7 +22,7 @@ import {
 } from '@/shared/ui/dropdown-menu';
 import { Spinner } from '@/shared/ui/spinner';
 import type { SidebarSearchSection } from '../model/section-search.store';
-import { SectionSearchToggle } from './section-search';
+import { SectionSearchButton, SectionSearchToggle } from './section-search';
 
 export interface SidebarMenuActionItem {
   kind: 'action';
@@ -109,9 +109,17 @@ export interface SidebarMenuTriggerConfig {
   className?: string;
 }
 
+export interface SidebarMenuCreateAction {
+  label: string;
+  testId?: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
+
 export interface SidebarMenuConfig {
   trigger: SidebarMenuTriggerConfig;
   search?: SidebarSearchSection;
+  createAction?: SidebarMenuCreateAction;
   align?: 'start' | 'center' | 'end';
   contentClassName?: string;
   sections: readonly SidebarMenuSection[];
@@ -268,38 +276,56 @@ export function SidebarMenuBody({
 }
 
 export function SidebarMenu({ config }: { config: SidebarMenuConfig }) {
-  const { trigger, align = 'end', contentClassName = 'w-56' } = config;
+  const { trigger, align = 'end', contentClassName = 'w-56', createAction } = config;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            title={trigger.label}
-            aria-label={trigger.label}
-            aria-busy={trigger.loading}
-            data-testid={trigger.testId}
-            className={cn('relative text-muted-foreground', trigger.className)}
-          />
-        }
-      >
-        {trigger.loading ? (
-          <Spinner className="size-3.5 text-sidebar-foreground/50" />
-        ) : (
-          triggerIcon(trigger.icon, Boolean(trigger.active))
-        )}
-        {trigger.active ? (
-          <span className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-foreground/60">
-            <span className="sr-only">Filter active</span>
-          </span>
-        ) : null}
-        <span className="sr-only">{trigger.label}</span>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align={align} className={contentClassName}>
-        <SidebarMenuBody search={config.search} sections={config.sections} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <>
+      {config.search !== undefined ? <SectionSearchButton section={config.search} /> : null}
+      {createAction ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          title={createAction.label}
+          aria-label={createAction.label}
+          disabled={createAction.disabled}
+          data-testid={createAction.testId}
+          className="text-muted-foreground"
+          onClick={createAction.onClick}
+        >
+          <PlusIcon className="size-3.5 text-sidebar-foreground/50 group-hover/button:text-sidebar-foreground" />
+        </Button>
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              title={trigger.label}
+              aria-label={trigger.label}
+              aria-busy={trigger.loading}
+              data-testid={trigger.testId}
+              className={cn('relative text-muted-foreground', trigger.className)}
+            />
+          }
+        >
+          {trigger.loading ? (
+            <Spinner className="size-3.5 text-sidebar-foreground/50" />
+          ) : (
+            triggerIcon(trigger.icon, Boolean(trigger.active))
+          )}
+          {trigger.active ? (
+            <span className="absolute top-1 right-1 size-1.5 rounded-full bg-sidebar-foreground/60">
+              <span className="sr-only">Filter active</span>
+            </span>
+          ) : null}
+          <span className="sr-only">{trigger.label}</span>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align={align} className={contentClassName}>
+          <SidebarMenuBody search={config.search} sections={config.sections} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }

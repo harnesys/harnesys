@@ -151,11 +151,22 @@ export function DashboardsSection({
 export function DashboardsSectionActions() {
   const orgId = useOrgId() ?? '';
   const navigate = useNavigate();
+  const startCreation = () =>
+    void openDashboardCreateDialog().then((result) => {
+      if (result?.action === 'created') {
+        void navigate(studioPath.dashboard(orgId, result.dashboardId));
+      }
+    });
   return (
     <SidebarMenu
       config={{
         trigger: { label: 'Dashboards actions', testId: 'dashboards-section-menu' },
         search: 'dashboards',
+        createAction: {
+          label: 'New dashboard',
+          testId: 'dashboards-header-create',
+          onClick: startCreation,
+        },
         sections: [
           {
             id: 'actions',
@@ -167,12 +178,7 @@ export function DashboardsSectionActions() {
                 label: 'New dashboard',
                 icon: PlusIcon,
                 testId: 'dashboards-create',
-                onClick: () =>
-                  void openDashboardCreateDialog().then((result) => {
-                    if (result?.action === 'created') {
-                      void navigate(studioPath.dashboard(orgId, result.dashboardId));
-                    }
-                  }),
+                onClick: startCreation,
               },
             ],
           },

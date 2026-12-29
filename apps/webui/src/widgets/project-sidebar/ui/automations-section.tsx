@@ -63,6 +63,11 @@ export function AutomationsSectionActions({
       config={{
         trigger: { label: 'Automations actions', testId: 'automations-section-menu' },
         search: 'automations',
+        createAction: {
+          label: 'New automation',
+          testId: 'automations-header-create',
+          onClick: () => createAutomation(),
+        },
         sections,
       }}
     />
