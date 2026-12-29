@@ -81,7 +81,7 @@ export function ChecklistWidget({
           <Input
             value={query}
             placeholder="Search..."
-            className="h-8 pl-8"
+            className="pl-8"
             disabled={disabled}
             onChange={(event) => setQuery(event.target.value)}
             data-testid={`${testId}-search`}
