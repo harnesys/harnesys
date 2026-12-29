@@ -5,6 +5,7 @@ node_modules
 out
 dist
 landing/docs/
+site/
 build/
 *.tgz
 
