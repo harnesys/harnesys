@@ -97,7 +97,7 @@ const basePack = definePack<AgentsCapabilityPorts, AgentsPackSpec>({
       {
         name: 'agents_run',
         description:
-          'Background subagent run control by action: "status" (read) is a one-shot diagnostic snapshot — no spawnId = board (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output once settled; not a wait API, repeated polls of an unchanged running target return poll_loop_denied; "send" (write) steers a running child with text applied at its next safe point; "stop" (write) stops a running child.',
+          'In-thread background subagent control (graph control:spawn / map / legacy spawnId children only — agents_spawn thread children are invisible here; use agents_spawn history/send/stop with threadId). action "status" (read) is a one-shot diagnostic snapshot — no spawnId = board (counts + one row per child), spawnId = one child detail (tail/error/effects), output: true adds its final output once settled; not a wait API, repeated polls of an unchanged running target return poll_loop_denied; "send" (write) steers a running child with text applied at its next safe point; "stop" (write) stops a running child.',
       },
       {
         name: 'agents_handoff',

@@ -201,7 +201,8 @@ export function agentsDelegateMetaDescription(): string {
     'action "send" (threadId, text) messages that child thread: idle starts a new run with the full prior conversation, busy steers the active run at the next safe point. ' +
     'action "retry" (threadId, text) replaces the last user message of that child thread with text and starts a fresh run from the truncated history; an active run is stopped first and its pending queued messages are dropped. ' +
     'action "stop" (threadId) cancels the active run in that child thread and drops its pending queued messages; the stopped run reports back as failed/stopped. ' +
-    'action "history" (threadId, limit) returns the child thread transcript (briefs, assistant text/reasoning, tool calls/outputs, results) for debugging. Only the spawning thread can send to, retry, stop, or read its child thread.'
+    'action "history" (threadId, limit) returns the child thread transcript (briefs, assistant text/reasoning, tool calls/outputs, results) for debugging. Only the spawning thread can send to, retry, stop, or read its child thread. ' +
+    'Do not call agents_run for these children: that board lists only in-thread background runs (spawnId); diagnose thread children with history/send/stop and threadId.'
   );
 }
 
@@ -219,7 +220,8 @@ export function delegateAgentsTool(): ToolDefinition {
       'action "retry": replace the last user message of a child thread you spawned (threadId) with text and start a fresh run from the truncated history; if the thread is active its run is stopped and pending queued messages are dropped first. Returns { ok, threadId, runId, replacedThreadSeq }. ' +
       'action "stop": cancel the active run of a child thread you spawned (threadId) and drop its pending queued messages; returns { ok, threadId, runId }. The stopped run settles and reports back like any other run. ' +
       'action "history": read the child thread transcript (user briefs, assistant text/reasoning, tool calls and outputs, results) to debug or inspect its reasoning; limit 1..100 (default 20) returns the newest messages and hasMore. ' +
-      'Only the thread that spawned a child thread can send to, retry, stop, or read its history.',
+      'Only the thread that spawned a child thread can send to, retry, stop, or read its history. ' +
+      'Do not call agents_run for these children: that board lists only in-thread background runs keyed by spawnId and stays empty for agents_spawn; use history/send/stop with threadId instead.',
     input: {
       type: 'object',
       properties: {

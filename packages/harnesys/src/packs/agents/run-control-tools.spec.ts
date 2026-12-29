@@ -290,6 +290,15 @@ describe('run control tool set', () => {
     expect(tool?.description).not.toContain('still-running note');
   });
 
+  test('agents_run description keeps thread spawn children off the board', () => {
+    const tool = createAgentsRunControlTools().find((tool) => tool.name === 'agents_run');
+    expect(tool?.description).toContain('never appear here');
+    expect(tool?.description).toContain('agents_spawn history/send/retry/stop');
+    const spawnId = (tool?.input as { properties?: { spawnId?: { description?: string } } })
+      .properties?.spawnId?.description;
+    expect(spawnId).toContain('Not a threadId from agents_spawn');
+  });
+
   test('the run-control tool declares delegation guidance', () => {
     for (const tool of createAgentsRunControlTools()) {
       expect(tool.guidance).toEqual(['delegation']);

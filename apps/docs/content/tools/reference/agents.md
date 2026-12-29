@@ -54,7 +54,7 @@ Only the thread that spawned a child can `send`, `retry`, `stop` or `history` it
 
 ### `agents_run`
 
-Controls background subagent runs by `action` (`status`, `send`, `stop`). `status` (read, spawnId optional, optional `output: true`) returns a board of background subagents in this thread: `{ counts: { running, done, failed }, allSettled, agents: [{ spawnId, name, status, idleSec?, last?, errorCode?, writes? }] }`, or with `spawnId` one child detail with `tail`, `error`, `blocked`, `budget`, `quota`, `usage`, `effects`, `caps`, `toolUse`, and `output` when settled. Repeated polls of an unchanged running target return `poll_loop_denied`. `send` (write) takes `spawnId`, `text` to steer at the next safe point. `stop` (destructive) takes `spawnId` and stops the child; it cannot be revived.
+Controls **in-thread** background subagent runs keyed by `spawnId` (graph `control:spawn`, map workers, legacy in-thread spawn). Children started with `agents_spawn` live in their own threads and never appear on this board; use `agents_spawn` `history`/`send`/`stop` with `threadId` for those. Actions: `status`, `send`, `stop`. `status` (read, spawnId optional, optional `output: true`) returns a board of in-thread background children: `{ counts: { running, done, failed }, allSettled, agents: [{ spawnId, name, status, idleSec?, last?, errorCode?, writes? }] }`, or with `spawnId` one child detail with `tail`, `error`, `blocked`, `budget`, `quota`, `usage`, `effects`, `caps`, `toolUse`, and `output` when settled. Repeated polls of an unchanged running target return `poll_loop_denied`. `send` (write) takes `spawnId`, `text` to steer at the next safe point. `stop` (destructive) takes `spawnId` and stops the child; it cannot be revived.
 
 ### `agents_handoff`
 

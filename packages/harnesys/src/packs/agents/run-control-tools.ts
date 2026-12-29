@@ -283,14 +283,16 @@ function agentsRunTool(): ToolDefinition {
     sideEffectFor: (input) => sideEffectForRunAction((input as AgentsRunInput | undefined)?.action),
     guidance: ['delegation'],
     description:
-      'Control background subagents in this thread by action (action "status" = read; "send" and "stop" = write). ' +
-      'action "status": one-shot diagnostic snapshot of background subagents in this thread; not a wait API and polling is rate-limited. Completion is push-based — each settled child auto-reports into this thread as a steering message that wakes a new run. ' +
+      'Control in-thread background subagents by action (action "status" = read; "send" and "stop" = write). ' +
+      'These are children keyed by spawnId inside this thread (graph control:spawn, map workers, legacy in-thread spawn). ' +
+      'Children started with agents_spawn live in their own threads and never appear here — use agents_spawn history/send/retry/stop with threadId for those. ' +
+      'action "status": one-shot diagnostic snapshot of in-thread background children; not a wait API and polling is rate-limited. Completion is push-based — each settled child auto-reports into this thread as a steering message that wakes a new run. ' +
       'Without spawnId: board counts {running, done, failed} plus one row per child {spawnId, name, status, idleSec?, last?, errorCode?}; never outputs or full tails. ' +
       'With spawnId: one child detail — status, activity tail, error, blocked tool calls, write-effects journal; output: true adds its full final output once settled. Running calls never return output. ' +
-      'Use it for a snapshot when the user asks what a child is doing, to diagnose a stalled child, or after settle to collect full output; repeated calls for the same unchanged target within the cooldown return poll_loop_denied instead of data. Do not call it to wait for a child. ' +
-      'An unknown spawnId replies with the known ids. A stalled child (check idleSec/last in the snapshot): action "send" to nudge, action "stop" to kill, agents_spawn to rerun a dead one with a summary brief. ' +
-      'action "send": send a steering message to a running background subagent (requires spawnId and text). It is applied at the child\x27s next safe point (before its next model step) — it never interrupts a tool call or model call in progress. A done/failed or settled agent cannot receive messages (rerun it via agents_spawn instead); a settled or unknown spawnId replies with the known children and their statuses. The child will report when it settles; do not poll agents_run action "status" for the effect. ' +
-      'action "stop": stop a running background subagent (requires spawnId; a user-level Stop of the parent run aborts its running children too; a stopped child cannot be revived). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed with a settle report. Do not poll agents_run action "status" for it; agents_spawn can rerun the remaining work with a summary brief once it settles. A settled or unknown spawnId replies with the known children and their statuses.',
+      'Use it for a snapshot when the user asks what an in-thread background child is doing, to diagnose a stalled one, or after settle to collect full output; repeated calls for the same unchanged target within the cooldown return poll_loop_denied instead of data. Do not call it to wait for a child. ' +
+      'An unknown spawnId replies with the known ids. A stalled child (check idleSec/last in the snapshot): action "send" to nudge, action "stop" to kill; after it settles, start remaining work with a fresh agents_spawn brief if needed. ' +
+      'action "send": send a steering message to a running in-thread background child (requires spawnId and text). It is applied at the child\x27s next safe point (before its next model step) — it never interrupts a tool call or model call in progress. A done/failed or settled agent cannot receive messages; a settled or unknown spawnId replies with the known children and their statuses. The child will report when it settles; do not poll agents_run action "status" for the effect. ' +
+      'action "stop": stop a running in-thread background child (requires spawnId; a user-level Stop of the parent run aborts its running children too; a stopped child cannot be revived). Returns { ok } — the child aborts at its next engine checkpoint and closes as failed with a settle report. Do not poll agents_run action "status" for it.',
     input: {
       type: 'object',
       properties: {
@@ -298,12 +300,12 @@ function agentsRunTool(): ToolDefinition {
           type: 'string',
           enum: [...AGENTS_RUN_ACTIONS],
           description:
-            'status = read the background subagent board or one child detail (read); send = steer a running child with text (write); stop = stop a running child (write).',
+            'status = read the in-thread background board or one child detail (read); send = steer a running child with text (write); stop = stop a running child (write).',
         },
         spawnId: {
           type: 'string',
           description:
-            'status: drill into one child (from agents_spawn or the board), omit for the board. send/stop: spawn id of the running background agent.',
+            'status: drill into one in-thread background child from the board (spawnId), omit for the board. send/stop: spawn id of the running in-thread background agent. Not a threadId from agents_spawn.',
         },
         output: {
           type: 'boolean',

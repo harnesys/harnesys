@@ -54,6 +54,11 @@ describe('agents_spawn tool', () => {
     expect(delegateAgentsTool().name).toBe('agents_spawn');
   });
 
+  test('description steers away from agents_run for thread children', () => {
+    expect(delegateAgentsTool().description).toContain('Do not call agents_run for these children');
+    expect(delegateAgentsTool().description).toContain('threadId');
+  });
+
   test('spawn forwards the caller context and child brief', async () => {
     const seen: unknown[] = [];
     const tool = delegateAgentsTool();
