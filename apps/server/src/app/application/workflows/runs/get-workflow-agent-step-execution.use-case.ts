@@ -5,7 +5,7 @@ import type {
   WorkflowAgentExecutionAgent,
   WorkflowAgentLlmCall,
 } from '@harnesys/contracts';
-import type { SessionEvent } from 'harnesys';
+import type { RunEventStore, SessionEvent } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import { packsFromConfig, toolsFromConfig } from '../../../domain/agent/agent-pack-config.ts';
 import { AgentRegistryPort } from '../../../domain/agent/agent-registry.port.ts';
@@ -109,7 +109,7 @@ export class GetWorkflowAgentStepExecutionUseCase {
     let events: SessionEvent[] = [];
     if (childRunId !== null) {
       const eventStore = await this.executor.events(input.orgId);
-      events = await eventStore.listByRun(childRunId);
+      events = await this.agentStepEvents(eventStore, threadId, childRunId);
     }
     const transcript = transcriptFromEvents(events);
     const agent = await this.agents.findById(input.orgId, node.agentId);
@@ -131,6 +131,24 @@ export class GetWorkflowAgentStepExecutionUseCase {
       llmCalls: transcript.llmCalls,
       toolCalls: transcript.toolCalls,
     };
+  }
+
+  private async agentStepEvents(
+    eventStore: RunEventStore,
+    threadId: string | null,
+    childRunId: string,
+  ): Promise<SessionEvent[]> {
+    if (threadId !== null) {
+      try {
+        const threadEvents = await eventStore.listByThread(threadId);
+        if (threadEvents.length > 0) {
+          return threadEvents;
+        }
+      } catch {
+        // Fall back to the initial child run when thread event listing is unavailable.
+      }
+    }
+    return await eventStore.listByRun(childRunId);
   }
 
   private agentInfoOf(

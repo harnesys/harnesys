@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { ThreadPolicy } from '@harnesys/contracts';
-import type { SessionEvent } from 'harnesys';
+import { DEFAULT_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS, type SessionEvent } from 'harnesys';
 import type {
   WorkflowAgentStepError,
   WorkflowAgentStepInterrupt,
@@ -41,6 +41,33 @@ export function workflowAgentStepRunIdOf(input: {
   return stableUuid(
     `workflow-agent-run:${input.orgId}:${input.workflowRunId}:${input.stepPathKey}:${input.attempt}`,
   );
+}
+
+export const STRUCTURED_OUTPUT_REPAIR_MARKER = '[structured-output-repair]';
+export const MAX_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS = DEFAULT_STRUCTURED_OUTPUT_REPAIR_ATTEMPTS;
+
+export function workflowAgentStepRepairRunIdOf(input: {
+  orgId: string;
+  threadId: string;
+  repairAttempt: number;
+}): string {
+  return stableUuid(
+    `workflow-agent-repair:${input.orgId}:${input.threadId}:${input.repairAttempt}`,
+  );
+}
+
+export function countStructuredOutputRepairAttempts(events: readonly SessionEvent[]): number {
+  let count = 0;
+  for (const event of events) {
+    if (
+      event.type === 'user' &&
+      typeof event.text === 'string' &&
+      event.text.startsWith(STRUCTURED_OUTPUT_REPAIR_MARKER)
+    ) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 export function parseOutputText(text: string): { ok: boolean; value?: unknown; error?: string } {

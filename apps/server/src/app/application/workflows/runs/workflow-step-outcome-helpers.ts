@@ -28,6 +28,7 @@ export function failureKindOfAttempt(
   if (attempt.status === 'failed') {
     const code = attempt.error?.code;
     return code === 'agent_invalid_output' ||
+      code === 'schema_repair_exhausted' ||
       code === 'llm_invalid_output' ||
       code === 'llm_truncated' ||
       code === 'http_invalid_output' ||

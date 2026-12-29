@@ -227,7 +227,7 @@
         "packages/contracts/src/workflows*.ts",
         "packages/harnesys/src/packs/workflows/**"
       ],
-      "fingerprint": "fbe5d012beb27418be5b0936a3f50706a92a136f02bf3e8a8f4029d0f513d5bd"
+      "fingerprint": "28154973008fb5178cbad3211abb8ddbbf994af5a73c47ad6c4a45f8e1bac22e"
     },
     {
       "id": "agents-core",
@@ -441,7 +441,7 @@
         "apps/webui/src/features/feeds/**",
         "apps/webui/src/features/workflows/**"
       ],
-      "fingerprint": "3e8ab129a51cfb4b2fc2c68b852094652c0e576cc60d913a6f28bfa725c2dec1"
+      "fingerprint": "d6ed760153e837900891d3e906d60e8c2e3ce328891bb6e96d0bba0145f08516"
     },
     {
       "id": "work",
@@ -465,7 +465,7 @@
         "apps/webui/src/features/manage-issues/**",
         "apps/webui/src/features/manage-structure/**"
       ],
-      "fingerprint": "55e4913e89697af92d89349b5373984aeabe9c73ec72e5a10e5c3a46ba2d5c3c"
+      "fingerprint": "bb7575235d09cb4198da17d71af0d48df0147c5dcc6f3a45d887234e3558973b"
     },
     {
       "id": "fleet",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "028a8d3c27470cbefd3bec0422f2330f88aa6fa6402ad776aa0ebc7bb26db014"
+      "fingerprint": "5b0cbbbe2bb0343ae36c90c187ce903a57953bf0247251154e562e10efe7dbbd"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "f11fc1f3c4cd6a6c8a3ff2ae6fb6747a7b7e0ae6abd5030213051a5d87eceb72"
+      "fingerprint": "a797e4113717da3868ee1ede9c6c3d0858cf09aafc75e4b4461d16bc668a5e8b"
     },
     {
       "id": "meta-maintenance",

@@ -40,6 +40,7 @@ import {
 import { RuleDirectoryService } from './rule-directory.service.ts';
 import { RuleNotifier } from './rule-notifier.ts';
 import { applyResolvedSettledRules } from './run-settled-rules-apply.ts';
+import { resolveSettledStep } from './run-settled-rules-step.ts';
 import { resolveSettledScope } from './run-settled-scope.ts';
 
 type IssueExecutionSettledEvent = Extract<IssueDomainEvent, { type: 'issue-execution-settled' }>;
@@ -154,36 +155,11 @@ export class RunSettledRulesUseCase {
     if (isStaleScriptCancellation(run)) {
       return { kind: 'stale' };
     }
-    if (issue.statusKey !== run.requestedStatus) {
-      this.log.info(
-        {
-          orgId,
-          issueId: issue.id,
-          step: run.step,
-          statusKey: issue.statusKey,
-          requestedStatus: run.requestedStatus,
-        },
-        'card left the script step column: no rule evaluated',
-      );
-      return { kind: 'stale' };
-    }
-    const board = await this.boards.findById(orgId, issue.boardId);
-    if (!board) {
-      return { kind: 'stale' };
-    }
-    const isClosed = issueClosedChecker({
+    const step = await resolveSettledStep({
       orgId,
-      issues: this.issues,
-      boards: this.boards,
-    });
-    const openBlockers = await hasOpenBlockersAsync(
-      await this.dependencies.listAll(orgId),
-      issue.id,
-      isClosed,
-    );
-    const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
-    const resolved = resolveFire({
-      rules: board.rules,
+      kind: 'script',
+      issue,
+      run,
       event: {
         type: 'script_settled',
         outcome: run.outcome ?? 'failed',
@@ -191,28 +167,26 @@ export class RunSettledRulesUseCase {
         statusKey: run.requestedStatus,
         ...(run.verdict === null ? {} : { verdict: run.verdict }),
       },
-      issue: toEngineIssue(issue, openBlockers, attempts),
-      refs: await engineRefs({
-        board,
-        labels: this.labels,
-        snapshot: await this.ruleDirectory.snapshot(orgId),
-        orgId,
-      }),
-      explicitAssignee: null,
-      hasOpenBlockers: openBlockers,
+      issues: this.issues,
+      boards: this.boards,
+      dependencies: this.dependencies,
+      labels: this.labels,
+      journal: this.journal,
+      ruleDirectory: this.ruleDirectory,
+      log: this.log,
     });
-    if (resolved.matchedRuleIds.length === 0) {
-      return { kind: 'none' };
+    if (step.kind !== 'matched') {
+      return { kind: step.kind };
     }
-    await options.onMatched?.(resolved.matchedRuleIds[0] ?? null);
+    await options.onMatched?.(step.resolved.matchedRuleIds[0] ?? null);
     await applyResolvedSettledRules(this.applyDeps(), {
       orgId,
-      issue,
-      board,
-      resolved,
+      issue: step.issue,
+      board: step.board,
+      resolved: step.resolved,
       sourceToken: `script:${run.id}`,
     });
-    return { kind: 'matched', matchedRuleIds: resolved.matchedRuleIds };
+    return { kind: 'matched', matchedRuleIds: step.resolved.matchedRuleIds };
   }
 
   /**
@@ -232,36 +206,11 @@ export class RunSettledRulesUseCase {
     if (isStaleWorkflowCancellation(run)) {
       return { kind: 'stale' };
     }
-    if (issue.statusKey !== run.requestedStatus) {
-      this.log.info(
-        {
-          orgId,
-          issueId: issue.id,
-          step: run.step,
-          statusKey: issue.statusKey,
-          requestedStatus: run.requestedStatus,
-        },
-        'card left the workflow step column: no rule evaluated',
-      );
-      return { kind: 'stale' };
-    }
-    const board = await this.boards.findById(orgId, issue.boardId);
-    if (!board) {
-      return { kind: 'stale' };
-    }
-    const isClosed = issueClosedChecker({
+    const step = await resolveSettledStep({
       orgId,
-      issues: this.issues,
-      boards: this.boards,
-    });
-    const openBlockers = await hasOpenBlockersAsync(
-      await this.dependencies.listAll(orgId),
-      issue.id,
-      isClosed,
-    );
-    const attempts = await engineAttempts({ journal: this.journal, orgId, issue });
-    const resolved = resolveFire({
-      rules: board.rules,
+      kind: 'workflow',
+      issue,
+      run,
       event: {
         type: 'workflow_settled',
         outcome: run.outcome ?? 'failed',
@@ -269,28 +218,26 @@ export class RunSettledRulesUseCase {
         statusKey: run.requestedStatus,
         ...(run.verdict === null ? {} : { verdict: run.verdict }),
       },
-      issue: toEngineIssue(issue, openBlockers, attempts),
-      refs: await engineRefs({
-        board,
-        labels: this.labels,
-        snapshot: await this.ruleDirectory.snapshot(orgId),
-        orgId,
-      }),
-      explicitAssignee: null,
-      hasOpenBlockers: openBlockers,
+      issues: this.issues,
+      boards: this.boards,
+      dependencies: this.dependencies,
+      labels: this.labels,
+      journal: this.journal,
+      ruleDirectory: this.ruleDirectory,
+      log: this.log,
     });
-    if (resolved.matchedRuleIds.length === 0) {
-      return { kind: 'none' };
+    if (step.kind !== 'matched') {
+      return { kind: step.kind };
     }
-    await options.onMatched?.(resolved.matchedRuleIds[0] ?? null);
+    await options.onMatched?.(step.resolved.matchedRuleIds[0] ?? null);
     await applyResolvedSettledRules(this.applyDeps(), {
       orgId,
-      issue,
-      board,
-      resolved,
+      issue: step.issue,
+      board: step.board,
+      resolved: step.resolved,
       sourceToken: `workflow:${run.id}`,
     });
-    return { kind: 'matched', matchedRuleIds: resolved.matchedRuleIds };
+    return { kind: 'matched', matchedRuleIds: step.resolved.matchedRuleIds };
   }
 
   private applyDeps() {

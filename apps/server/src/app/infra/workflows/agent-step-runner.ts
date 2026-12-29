@@ -12,6 +12,7 @@ import {
   workflowAgentStepThreadIdOf,
 } from './agent-step-runner.helpers.ts';
 import { inspectAgentStep } from './agent-step-runner.inspect.ts';
+import { repairInvalidStructuredOutput } from './agent-step-runner.repair.ts';
 import type {
   WorkflowAgentStepCancelInput,
   WorkflowAgentStepError,
@@ -124,6 +125,8 @@ async function acceptedStateOf(
  * cancellation paths; no in-memory spawn/map registry is involved.
  */
 export class WorkflowAgentStepRunner {
+  private readonly repairing = new Map<string, Promise<WorkflowAgentStepState>>();
+
   constructor(private readonly deps: WorkflowAgentStepRunnerDeps) {}
 
   idsOf(request: { orgId: string; workflowRunId: string; stepPathKey: string; attempt: number }): {
@@ -156,7 +159,7 @@ export class WorkflowAgentStepRunner {
       .lifecycle(request.orgId)
       .then((lifecycle) => lifecycle.get(runId));
     if (existingRun !== null) {
-      return result(await inspectAgentStep(this.deps, inspectInputOf(request, runId, threadId)));
+      return result(await this.inspect(inspectInputOf(request, runId, threadId)));
     }
     const admission = await admitAgentStep(this.deps, request, agent, threadId, runId);
     if (admission !== null) {
@@ -207,7 +210,25 @@ export class WorkflowAgentStepRunner {
 
   /** Reconcile a step attempt against the actual run status and events. */
   async inspect(input: WorkflowAgentStepInspectInput): Promise<WorkflowAgentStepState> {
-    return await inspectAgentStep(this.deps, input);
+    const state = await inspectAgentStep(this.deps, input);
+    if (
+      input.outputSchema === undefined ||
+      state.status !== 'failed' ||
+      state.error.code !== 'invalid_structured_output' ||
+      state.threadId.length === 0
+    ) {
+      return state;
+    }
+    const key = `${input.orgId}:${state.threadId}`;
+    const pending = this.repairing.get(key);
+    if (pending !== undefined) {
+      return await pending;
+    }
+    const repair = repairInvalidStructuredOutput(this.deps, input, state).finally(() => {
+      this.repairing.delete(key);
+    });
+    this.repairing.set(key, repair);
+    return await repair;
   }
 
   async cancel(input: WorkflowAgentStepCancelInput): Promise<boolean> {

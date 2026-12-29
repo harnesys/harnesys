@@ -10,6 +10,9 @@ function agentErrorCodeOf(raw: string): WorkflowErrorCode {
   if (raw === 'invalid_structured_output' || raw === 'agent_invalid_output') {
     return 'agent_invalid_output';
   }
+  if (raw === 'schema_repair_exhausted') {
+    return 'schema_repair_exhausted';
+  }
   if (raw === 'agent_not_found') {
     return 'agent_not_found';
   }
@@ -23,7 +26,7 @@ function agentErrorCodeOf(raw: string): WorkflowErrorCode {
 }
 
 function failureKindOf(code: WorkflowErrorCode): 'failed' | 'invalid-output' | 'stalled' {
-  if (code === 'agent_invalid_output') {
+  if (code === 'agent_invalid_output' || code === 'schema_repair_exhausted') {
     return 'invalid-output';
   }
   if (code === 'permission_denied') {

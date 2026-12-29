@@ -145,6 +145,10 @@ export async function ensureWorkflowHiddenThread(
       stepPathKey: request.stepPathKey,
       attempt: request.attempt,
       agentId: agent.id,
+      ...(request.trigger === undefined ? {} : { trigger: request.trigger }),
+      ...(request.startedByUserId === undefined
+        ? {}
+        : { startedByUserId: request.startedByUserId }),
     },
     workflowStep: {
       ...(request.capabilities ?? {}),
