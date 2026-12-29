@@ -31,6 +31,8 @@ export interface LspBridgeArgs {
   worktreeId?: string;
   path: string;
   monaco: typeof monacoNs;
+  model?: monacoNs.editor.ITextModel;
+  suspendBuiltinNow?: boolean;
   onStatus: (status: LspBridgeStatus, message?: string) => void;
   onGap?: (gap: LspGap) => void;
   onActivity?: () => void;
@@ -74,8 +76,8 @@ async function checkServerForFile(orgId: string, sourceId: string, path: string)
 export function attachLspBridge(args: LspBridgeArgs): LspBridge {
   const { monaco, onStatus, onGap, onActivity, orgId, sourceId, worktreeId, path } = args;
   const modelUri = `file:///${path.replace(/^\/+/, '')}`;
-  const model = monaco.editor.getModel(monaco.Uri.parse(modelUri));
-  if (!model) {
+  const model = args.model ?? monaco.editor.getModel(monaco.Uri.parse(modelUri));
+  if (!model || model.isDisposed()) {
     return { dispose: () => {} };
   }
   const languageId = model.getLanguageId();
@@ -100,6 +102,10 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
   const query = { sourceId, path, ...(worktreeId ? { worktreeId } : {}) };
   let serverForIntelligence = false;
   let builtinSuspended = false;
+  if (args.suspendBuiltinNow) {
+    suspendBuiltinOnce(monaco, languageId);
+    builtinSuspended = true;
+  }
   const applyMergedDiagnostics = (): void => {
     applyMarkers(monaco, model, mergedDiagnostics(diagnosticsByServer, path));
   };
@@ -202,7 +208,7 @@ export function attachLspBridge(args: LspBridgeArgs): LspBridge {
   };
   const enableServer = (intelligence: boolean): void => {
     serverForIntelligence = intelligence;
-    if (intelligence) {
+    if (intelligence && !builtinSuspended) {
       suspendBuiltinOnce(monaco, languageId);
       builtinSuspended = true;
     }

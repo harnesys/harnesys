@@ -19,6 +19,34 @@ const C = {
   invalid: 'F75464',
 } as const;
 const monoBracket = `#${C.fg}`;
+const diffDark = {
+  'diffEditor.insertedTextBackground': '#3fb95055',
+  'diffEditor.removedTextBackground': '#f8514955',
+  'diffEditor.insertedLineBackground': '#2ea04340',
+  'diffEditor.removedLineBackground': '#f8514933',
+  'diffEditorGutter.insertedLineBackground': '#3fb95099',
+  'diffEditorGutter.removedLineBackground': '#f8514999',
+  'diffEditorOverview.insertedForeground': '#3fb950',
+  'diffEditorOverview.removedForeground': '#f85149',
+  'diffEditor.insertedTextBorder': '#00000000',
+  'diffEditor.removedTextBorder': '#00000000',
+  'diffEditor.diagonalFill': '#80808022',
+  'diffEditor.border': '#2a2d32',
+} as const;
+const diffLight = {
+  'diffEditor.insertedTextBackground': '#1a7f3733',
+  'diffEditor.removedTextBackground': '#cf222e33',
+  'diffEditor.insertedLineBackground': '#1a7f3726',
+  'diffEditor.removedLineBackground': '#cf222e26',
+  'diffEditorGutter.insertedLineBackground': '#1a7f3799',
+  'diffEditorGutter.removedLineBackground': '#cf222e99',
+  'diffEditorOverview.insertedForeground': '#1a7f37',
+  'diffEditorOverview.removedForeground': '#cf222e',
+  'diffEditor.insertedTextBorder': '#00000000',
+  'diffEditor.removedTextBorder': '#00000000',
+  'diffEditor.diagonalFill': '#80808018',
+  'diffEditor.border': '#d0d7de',
+} as const;
 function cssVar(name: string, fallback: string): string {
   if (typeof window === 'undefined') {
     return fallback;
@@ -139,6 +167,7 @@ export function defineAppThemes(monaco: Monaco) {
       'scrollbarSlider.background': '#8a909859',
       'scrollbarSlider.hoverBackground': '#8a90988c',
       'scrollbarSlider.activeBackground': '#8a9098b3',
+      ...diffDark,
     },
   });
   monaco.editor.defineTheme('harnesys-light', {
@@ -160,6 +189,7 @@ export function defineAppThemes(monaco: Monaco) {
       'scrollbarSlider.background': '#66707859',
       'scrollbarSlider.hoverBackground': '#6670788c',
       'scrollbarSlider.activeBackground': '#667078b3',
+      ...diffLight,
     },
   });
 }

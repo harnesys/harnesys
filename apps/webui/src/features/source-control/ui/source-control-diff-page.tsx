@@ -125,6 +125,7 @@ export function SourceControlDiffPage({
         checkout={checkout}
         sideBySide={sideBySide}
         showHeader={false}
+        restage={Boolean(entry?.staged && !entry.unstaged)}
       />
     </div>
   );

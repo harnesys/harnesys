@@ -296,3 +296,33 @@ html:not(.dark) .wordmark-press {
   color: rgba(0, 0, 0, 0.35);
   text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
 }
+
+/*
+ * Body sets letter-spacing and stylistic sets for the UI font. Monaco measures
+ * glyphs without those, so inheriting them draws every line on top of the first.
+ */
+.source-control-diff .monaco-editor,
+.source-control-diff .monaco-diff-editor {
+  letter-spacing: 0;
+  font-feature-settings: normal;
+  font-variant-ligatures: none;
+}
+.source-control-diff .monaco-editor .view-line > span {
+  letter-spacing: 0;
+  font-feature-settings: normal;
+  border-width: 0;
+}
+.source-control-diff .revertButton,
+.source-control-diff .arrow-revert-change {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  color: var(--muted-foreground);
+}
+.source-control-diff .revertButton:hover,
+.source-control-diff .arrow-revert-change:hover {
+  color: var(--foreground);
+}
