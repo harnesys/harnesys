@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,8 @@ describe('SqliteModelQuota', () => {
   let factory: SqliteModelQuotaFactory;
 
   beforeEach(() => {
+    // Freeze inside a minute window so quota admits cannot straddle a minute boundary.
+    setSystemTime(new Date('2026-12-30T12:00:30.000Z'));
     home = mkdtempSync(join(tmpdir(), 'harnesys-quota-'));
     layout = layoutAt(home);
     provider = new SqlitePersistenceProvider(layout);
@@ -51,6 +53,7 @@ describe('SqliteModelQuota', () => {
   });
 
   afterEach(() => {
+    setSystemTime();
     if (home) {
       invalidateOrgSqliteCache(layout, ORG_ID);
       rmSync(home, { recursive: true, force: true });

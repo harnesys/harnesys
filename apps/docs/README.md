@@ -53,6 +53,6 @@ bun run docs:site:hooks              # install the pre-commit and commit-msg doc
 `bun run gates --only check:docs-site,check:docs-build` runs the same docs gates as CI. CI checks
 full history and sets `DOCS_BASE_REF` so only changed groups are checked; it also runs the
 tool/skill catalog checks, lint, typecheck, tests and build smoke via `bun run gates`. The
-pre-commit hook enforces structural docs checks, `docs:check`, `skills:check`, and affected gates;
+pre-commit hook enforces structural docs checks, `docs:check`, `skills:check`, and full gates;
 the commit-msg hook accepts doc edits, fresh stamps, or a `Docs-Review: <group> — <reason>` trailer
 for changed groups. See `content/meta/maintenance.md` for the ownership table and workflow.

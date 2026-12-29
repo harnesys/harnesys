@@ -53,7 +53,7 @@
         "apps/docs/README.md",
         "scripts/check-doc-freshness.ts"
       ],
-      "fingerprint": "87c6ef485e8f00011298e30577de36a488c376610e75f35e6ff03badbcd96f9c"
+      "fingerprint": "5ad059897ee7c3c9037b7025b85ec4bb68ec7dda0fa76226a577c2765507cb91"
     },
     {
       "id": "install",
@@ -588,7 +588,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "f6cef9c7a5b4f851d039b2fd20fde6f5c24010999d4008fd9563440d5cd3de84"
+      "fingerprint": "7873c3b89b62b4eff38d2a1cf61fc92396d3633855712113cf4020fa8a5b539a"
     },
     {
       "id": "troubleshooting",
@@ -607,7 +607,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "a659f0a628170146c8d2b9ef4054a493b4259d5054dde8928e81f8a5b4f3b394"
+      "fingerprint": "f0cdca3c7f52b5c322015dc59cd0fb6a761efde35c0bf6440dde327f4555ad8b"
     },
     {
       "id": "meta-maintenance",
@@ -625,7 +625,7 @@
         "scripts/gates/gate-catalog.ts",
         "apps/docs/assets/**"
       ],
-      "fingerprint": "e860dd91be6214b43438c7d9b1bdb741397c21d31740061993fbc2f1492bb0a2"
+      "fingerprint": "b61c62295d409104902cc3ff2d790e34b38d9ac5f52ba33f351adaee3dac7569"
     },
     {
       "id": "meta-markdown-showcase",

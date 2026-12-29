@@ -52,9 +52,9 @@ local `bun run gates` pass covers the same checks as CI. Optional gates (not run
 CI runs `bun run gates --jobs 4 --plain` and restores a content-addressed `.cache/gates/state.json`
 cache keyed by runner OS, Bun version and commit, so only gates whose inputs changed rerun.
 Enable the hooks once per clone with `bun run docs:site:hooks`: pre-commit runs structural
-docs/catalog/skill checks plus `bun run gates --affected --plain --skip
-check:docs-site,check:build` so affected lint, typecheck, checks and tests block the commit
-(the heavy build smoke stays in plain gates/CI); commit-msg validates changed-area
+docs/catalog/skill checks plus `bun run gates --plain --skip check:docs-site,check:build` so
+full lint, typecheck, checks and tests block the commit (fresh cached gates stay skipped; the
+heavy build smoke stays in plain gates/CI); commit-msg validates changed-area
 docs review. There is deliberately no pre-push gate hook because `bun run release` creates the
 commit and tag before pushing; the release script instead runs `bun run gates --plain` before
 rewriting version files or creating the tag. Use `--force` only
