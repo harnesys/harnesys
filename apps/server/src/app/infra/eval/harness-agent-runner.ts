@@ -32,7 +32,9 @@ import { streamAgentRunEvents } from './harness-agent-run-stream.ts';
 import {
   type AgentThreadPreparedResult,
   type AgentTurnHooks,
+  type AgentTurnStartInput,
   type AgentTurnStartResult,
+  type AgentTurnStreamInput,
   runAgentTurns,
 } from './harness-agent-run-turns.ts';
 
@@ -91,10 +93,8 @@ export class HarnessAgentRunner {
     tracker.started = true;
     const hooks: AgentTurnHooks = {
       prepareThread: (item, target, channel) => this.prepareThread(item, target, channel),
-      startTurn: (item, target, channel, threadId, agentId, text) =>
-        this.startTurn(item, target, channel, threadId, agentId, text),
-      streamEvents: (item, target, threadId, initialRunId, channel, seenRunIds) =>
-        this.streamMappedEvents(item, target, threadId, initialRunId, channel, seenRunIds),
+      startTurn: (input) => this.startTurn(input),
+      streamEvents: (input) => this.streamMappedEvents(input),
       captureMemory: (item, agentId, threadId, turn) =>
         this.captureMemorySnapshot(item, agentId, threadId, turn),
     };
@@ -133,14 +133,8 @@ export class HarnessAgentRunner {
     return { kind: 'ready', threadId: thread.threadId, agentId };
   }
 
-  private async startTurn(
-    request: EvalRunnerStartRequest,
-    control: AgentRunControl,
-    linkage: LinkageChannel,
-    threadId: string,
-    agentId: string,
-    text: string,
-  ): Promise<AgentTurnStartResult> {
+  private async startTurn(input: AgentTurnStartInput): Promise<AgentTurnStartResult> {
+    const { request, control, linkage, threadId, agentId, text } = input;
     const sent = await this.sendEvalRun(request, threadId, agentId, text);
     if (sent.kind === 'failed') {
       return sent;
@@ -245,21 +239,14 @@ export class HarnessAgentRunner {
     return { kind: 'ready', runId: response.runId };
   }
 
-  private async *streamMappedEvents(
-    request: EvalRunnerStartRequest,
-    control: AgentRunControl,
-    threadId: string,
-    initialRunId: string,
-    linkage: LinkageChannel,
-    seenRunIds: Set<string>,
-  ): AsyncGenerator<EvalStreamEvent> {
+  private async *streamMappedEvents(input: AgentTurnStreamInput): AsyncGenerator<EvalStreamEvent> {
     yield* streamAgentRunEvents({
-      request,
-      control,
-      threadId,
-      initialRunId,
-      linkage,
-      seenRunIds,
+      request: input.request,
+      control: input.control,
+      threadId: input.threadId,
+      initialRunId: input.initialRunId,
+      linkage: input.linkage,
+      seenRunIds: input.seenRunIds,
       streamRunEvents: this.streamRunEvents,
       executor: this.executor,
     });

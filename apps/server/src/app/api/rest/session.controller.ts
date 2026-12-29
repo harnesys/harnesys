@@ -28,7 +28,11 @@ import {
   ListSessionsUseCase,
   type SessionView,
 } from '../../application/identity/list-sessions.use-case.ts';
-import { LoginUseCase } from '../../application/identity/login.use-case.ts';
+import {
+  isTwoFactorChallenge,
+  LoginUseCase,
+  type TwoFactorChallenge,
+} from '../../application/identity/login.use-case.ts';
 import { LogoutUseCase } from '../../application/identity/logout.use-case.ts';
 import {
   type OwnerStatusResult,
@@ -93,6 +97,9 @@ export {
   type WebSessionAccessTokens,
 };
 
+type PasswordLoginResult = SessionAccessTokens | TwoFactorChallenge;
+type WebPasswordLoginResult = WebSessionAccessTokens | TwoFactorChallenge;
+
 @Controller('session')
 export class SessionController {
   private readonly trustedProxies: TrustedProxyMatcher;
@@ -129,15 +136,13 @@ export class SessionController {
   async login(
     @Body(SessionLoginBodySchema) body: SessionLoginBody,
     @Ctx() ctx: BrixContext,
-  ): Promise<SessionAccessTokens> {
-    const source = clientSourceOf(ctx, this.trustedProxies);
-    const tokens = await this.sessionLogin.execute({
-      login: body.login,
-      password: body.password,
-      ip: source.ip,
-    });
-    setRefreshCookie(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
-    return toAccessTokens(tokens);
+  ): Promise<PasswordLoginResult> {
+    const outcome = await this.passwordLogin(body, ctx);
+    if (isTwoFactorChallenge(outcome)) {
+      return outcome;
+    }
+    setRefreshCookie(ctx, outcome.refreshToken, outcome.refreshExpiresAt);
+    return toAccessTokens(outcome);
   }
 
   @Public()
@@ -252,15 +257,13 @@ export class SessionController {
   async webLogin(
     @Body(SessionLoginBodySchema) body: SessionLoginBody,
     @Ctx() ctx: BrixContext,
-  ): Promise<WebSessionAccessTokens> {
-    const source = clientSourceOf(ctx, this.trustedProxies);
-    const tokens = await this.sessionLogin.execute({
-      login: body.login,
-      password: body.password,
-      ip: source.ip,
-    });
-    setWebSessionCookies(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
-    return toWebAccessTokens(tokens);
+  ): Promise<WebPasswordLoginResult> {
+    const outcome = await this.passwordLogin(body, ctx);
+    if (isTwoFactorChallenge(outcome)) {
+      return outcome;
+    }
+    setWebSessionCookies(ctx, outcome.refreshToken, outcome.refreshExpiresAt);
+    return toWebAccessTokens(outcome);
   }
 
   @Public()
@@ -323,16 +326,23 @@ export class SessionController {
   ): Promise<WebInitOwnerResult> {
     assertOwnerInitGuards(ctx);
     const owner = await this.sessionOwnerInit.execute(body);
+    const outcome = await this.passwordLogin(body, ctx);
+    if (isTwoFactorChallenge(outcome)) {
+      throw new Error('owner init cannot require a second factor');
+    }
+    setWebSessionCookies(ctx, outcome.refreshToken, outcome.refreshExpiresAt);
+    return {
+      userId: owner.userId,
+      ...toWebAccessTokens(outcome),
+    };
+  }
+
+  private passwordLogin(body: SessionLoginBody, ctx: BrixContext) {
     const source = clientSourceOf(ctx, this.trustedProxies);
-    const tokens = await this.sessionLogin.execute({
+    return this.sessionLogin.execute({
       login: body.login,
       password: body.password,
       ip: source.ip,
     });
-    setWebSessionCookies(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
-    return {
-      userId: owner.userId,
-      ...toWebAccessTokens(tokens),
-    };
   }
 }

@@ -88,8 +88,7 @@ const ISSUE_ACTIONS: Record<string, string> = {
   schema_contradiction:
     'Fix the JSON Schema contradiction (bounds, required vs additionalProperties, enum/const); schemas must be draft 2020-12.',
   schema_dialect: 'Remove $schema or use a draft 2020-12 dialect URI.',
-  secret_literal_forbidden:
-    'Move the secret into the Vault and reference it as secret:NAME or ${secret:NAME} in auth/url/headers/query/body.',
+  secret_literal_forbidden: `Move the secret into the Vault and reference it as secret:NAME or \${secret:NAME} in auth/url/headers/query/body.`,
   http_invalid_url:
     'Set http.url to an absolute URL; static URLs must be valid and use http or https.',
   tool_not_allowed:

@@ -94,7 +94,7 @@ function vaultScriptSpec(): WorkflowSpec {
           command: 'echo',
           env: {
             API_KEY: 'secret:API_KEY',
-            URL: 'https://api/${var:HOST}/v1',
+            URL: `https://api/\${var:HOST}/v1`,
           },
         },
         { id: 'done', type: 'end' },

@@ -2,8 +2,8 @@ import type { Logger } from '@harnesys/brix';
 import { isClientAbortError } from '@harnesys/brix';
 import { SSE_KEEP_ALIVE_MS } from '@harnesys/studio-shared';
 import type { RunLifecycleStore, SessionEvent } from 'harnesys';
-import { type AgUiMapper, createAgUiMapper } from '../../infra/ag-ui/ag-ui.mapper.ts';
-import type { AgUiEvent } from '../../infra/ag-ui/ag-ui.types.ts';
+import { type AgUiMapper, createAgUiMapper } from '../../application/ag-ui/ag-ui.mapper.ts';
+import type { AgUiEvent } from '../../application/ag-ui/ag-ui.types.ts';
 
 const SSE_HEADERS = {
   'Content-Type': 'text/event-stream; charset=utf-8',

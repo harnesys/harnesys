@@ -85,6 +85,10 @@ import { IssueReconcilerModule } from '../infra/issues/issue-reconciler.module.t
 import { LegacyPortsModule } from '../infra/legacy-ports/legacy-ports.module.ts';
 import { MachineHomeModule } from '../infra/machine-home/machine-home.module.ts';
 import { ManagerInfraModule } from '../infra/manager/manager.module.ts';
+import {
+  McpServerController,
+  McpTokenAdminController,
+} from '../infra/mcp-server/mcp-http.controller.ts';
 import { McpServerModule } from '../infra/mcp-server/mcp-server.module.ts';
 import { McpOrgToolHostPort } from '../infra/mcp-server/tool-host.types.ts';
 import { AudioModule } from '../infra/model-execution/audio.module.ts';
@@ -230,7 +234,7 @@ import { SessionGuard } from './guards/session.guard.ts';
     OrgWorkflowsToolsModule,
     PresenceModule,
   ],
-  controllers: API_CONTROLLERS,
+  controllers: [...API_CONTROLLERS, McpServerController, McpTokenAdminController],
   providers: [{ provide: APP_GUARD, useClass: SessionGuard }],
 })
 export class ApiModule {}

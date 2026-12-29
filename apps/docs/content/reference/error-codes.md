@@ -65,6 +65,10 @@ All Brix HTTP errors use `ErrorResponse`:
 | `SESSION_REUSE` | 401 | Refresh token replay; session family revoked |
 | `SESSION_ROTATION_LOST` | 409 | Concurrent refresh consumed/revoked the refresh token |
 | `INVITE_INVALID` / `LINK_CODE_INVALID` | 410 | User invite / identity link code unknown, expired, or used |
+| `TWO_FACTOR_INVALID` | 401 | Authenticator or backup code incorrect |
+| `TWO_FACTOR_CHALLENGE_EXPIRED` | 401 | Sign-in challenge missing, expired, or exhausted |
+| `TWO_FACTOR_ALREADY_ENABLED` / `TWO_FACTOR_NOT_ENABLED` | 409 | Two-factor enrollment state does not match the request |
+| `SCREEN_LOCK_NOT_CONFIGURED` | 409 | Screen lock verify without a saved code |
 | `EULA_VERSION_MISMATCH` | 400 | Agreement id does not match current agreement |
 | `ACTOR_NOT_FOUND` | 404 | Actor missing |
 | `ACTOR_DEPARTED` / `ACTOR_INACTIVE` / `ACTOR_KIND_MISMATCH` | 409 / 409 / 422 | Actor cannot act / wrong kind |

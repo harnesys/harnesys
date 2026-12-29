@@ -7,6 +7,13 @@ CREATE TABLE IF NOT EXISTS users (
   color TEXT,
   password_hash TEXT NOT NULL,
   is_host_admin INTEGER NOT NULL DEFAULT 0,
+  totp_pending_secret TEXT,
+  totp_secret TEXT,
+  totp_enabled INTEGER NOT NULL DEFAULT 0,
+  totp_backup_hashes TEXT,
+  totp_last_counter INTEGER,
+  lock_pin_hash TEXT,
+  lock_timeout_sec INTEGER,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -155,6 +162,45 @@ export function migrateUserInviteColumns(
   }
 }
 
+export function migrateUserSecurityColumns(
+  exec: (sql: string) => void,
+  all: (sql: string) => Array<{ name: string }>,
+): void {
+  const present = new Set(all('PRAGMA table_info(users)').map((column) => column.name));
+  if (!present.has('totp_pending_secret')) {
+    exec('ALTER TABLE users ADD COLUMN totp_pending_secret TEXT');
+  }
+  if (!present.has('totp_secret')) {
+    exec('ALTER TABLE users ADD COLUMN totp_secret TEXT');
+  }
+  if (!present.has('totp_enabled')) {
+    exec('ALTER TABLE users ADD COLUMN totp_enabled INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!present.has('totp_backup_hashes')) {
+    exec('ALTER TABLE users ADD COLUMN totp_backup_hashes TEXT');
+  }
+  if (!present.has('totp_last_counter')) {
+    exec('ALTER TABLE users ADD COLUMN totp_last_counter INTEGER');
+  }
+  if (!present.has('lock_pin_hash')) {
+    exec('ALTER TABLE users ADD COLUMN lock_pin_hash TEXT');
+  }
+  if (!present.has('lock_timeout_sec')) {
+    exec('ALTER TABLE users ADD COLUMN lock_timeout_sec INTEGER');
+  }
+}
+
+export const CREATE_TWO_FACTOR_CHALLENGES_SQL = `
+CREATE TABLE IF NOT EXISTS two_factor_challenges (
+  token_hash TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS two_factor_challenges_user_idx ON two_factor_challenges(user_id);
+`;
+
 export function migrateIdentityLinkProfileColumns(
   exec: (sql: string) => void,
   all: (sql: string) => Array<{ name: string }>,
@@ -197,6 +243,8 @@ export function ensureIdentitySchema(
     migrateUserHostAdminColumn(exec, all);
     migrateUserInviteColumns(exec, all);
     migrateIdentityLinkProfileColumns(exec, all);
+    migrateUserSecurityColumns(exec, all);
   }
   exec(CREATE_IDENTITY_LINK_CODES_SQL);
+  exec(CREATE_TWO_FACTOR_CHALLENGES_SQL);
 }

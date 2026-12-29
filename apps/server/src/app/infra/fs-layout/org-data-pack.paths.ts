@@ -42,14 +42,15 @@ export function sourceStagePath(
   return join(staging, EXTERNAL_DIR, entry.sourceId, hostId, 'worktrees', worktree.id);
 }
 
-export function planPath(
-  recorded: string,
-  originDataDir: string,
-  targetDataDir: string,
-  remap: ReadonlyMap<string, string>,
-  sourceRoot: string,
-  worktreePath: string | null,
-): string {
+export function planPath(input: {
+  recorded: string;
+  originDataDir: string;
+  targetDataDir: string;
+  remap: ReadonlyMap<string, string>;
+  sourceRoot: string;
+  worktreePath: string | null;
+}): string {
+  const { recorded, originDataDir, targetDataDir, remap, sourceRoot, worktreePath } = input;
   if (isInside(originDataDir, recorded)) {
     return join(targetDataDir, relative(originDataDir, recorded));
   }

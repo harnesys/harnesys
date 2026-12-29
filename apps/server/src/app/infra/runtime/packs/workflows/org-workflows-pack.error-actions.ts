@@ -66,8 +66,7 @@ const ISSUE_ACTIONS: Record<string, string> = {
     'Use item/index/items only inside foreach bodies (and itemKey) and iteration only inside loop bodies and conditions.',
   unknown_field:
     'Remove the unknown field or rename it to the suggested contract field; workflow specs reject unknown fields.',
-  secret_literal_forbidden:
-    'Move the secret into the Vault and reference it as secret:NAME or ${secret:NAME} in auth/url/headers/query/body or tool.input.',
+  secret_literal_forbidden: `Move the secret into the Vault and reference it as secret:NAME or \${secret:NAME} in auth/url/headers/query/body or tool.input.`,
   http_invalid_url:
     'Set http.url to an absolute URL; static URLs must be valid and use http or https.',
   http_body_ignored:

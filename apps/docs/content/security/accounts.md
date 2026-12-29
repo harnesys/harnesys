@@ -22,7 +22,8 @@ To sign in, enter **Login** and **Password**. The password field hint directs a 
 
 - 5 failed attempts for the same login within 15 minutes lock the login for 15 minutes (`ACCOUNT_LOCKED` with `retryAfterSec`).
 - 30 failed attempts from the same source IP within 15 minutes rate-limit the source (`LOGIN_RATE_LIMITED`).
-- Successful login clears the login and IP failure records.
+- Successful password check clears the login failure records. Source IP failures stay until the window expires.
+- When two-factor authentication is on, the password step returns a short-lived challenge. The session starts only after a valid authenticator or backup code.
 - Unknown logins still perform a password hash comparison to avoid a timing difference.
 - Failed, locked, and rate-limited attempts are recorded in the identity audit table, not the organization audit.
 
@@ -50,6 +51,23 @@ Open **Settings → Account** for the signed-in user.
 - The new password must differ from the current one (`New password must differ from the current one`).
 - Saving changes the hash and revokes all other session families; this device stays signed in.
 - A wrong current password records `password_change_failed` in identity audit and returns `INVALID_CREDENTIALS`.
+
+## Two-factor authentication
+
+**Settings → Account → Two-factor authentication** enrolls an authenticator app.
+
+1. Enter the current password and click **Generate QR code**.
+2. Scan the QR code, or type the secret into the authenticator app.
+3. Enter the 6-digit code and click **Enable two-factor authentication**.
+4. Save the eight backup codes. Each code works once and is not shown again.
+
+The next sign-in asks for a code after the password. The WebUI, the CLI (`authenticator code:`), and invite acceptance all use that step. Disable asks for the current password and a current authenticator or backup code.
+
+## Screen lock
+
+**Settings → Account → Screen lock** sets a 4–6 digit code and an idle timeout of 1, 5, 15, 30, or 60 minutes.
+
+After the browser is idle for that long, the desk is covered. Unlock sends the code to the host. Five wrong codes in 15 minutes lock further attempts for 15 minutes. **Sign out** on the lock screen ends the session. Removing the lock requires the account password. A reload keeps the cover up until the code is entered or the lock is removed.
 
 ## Sessions
 

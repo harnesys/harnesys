@@ -35,14 +35,15 @@ export function absentSourceIds(
   return absent;
 }
 
-export async function markMaterializationsAbsent(
-  ports: ReconcilePorts,
-  orgId: string,
-  hostId: string,
-  rows: MaterializationRecord[],
-  absent: ReadonlySet<string>,
-  roots: string[],
-): Promise<void> {
+export async function markMaterializationsAbsent(input: {
+  ports: ReconcilePorts;
+  orgId: string;
+  hostId: string;
+  rows: MaterializationRecord[];
+  absent: ReadonlySet<string>;
+  roots: string[];
+}): Promise<void> {
+  const { ports, orgId, hostId, rows, absent, roots } = input;
   for (const row of rows) {
     if (!absent.has(row.sourceId) || row.state === 'absent' || row.layoutVersion < 2) {
       continue;
@@ -69,14 +70,15 @@ export async function markMaterializationsAbsent(
   }
 }
 
-export async function markProjectionsAbsent(
-  ports: ReconcilePorts,
-  orgId: string,
-  hostId: string,
-  rows: MaterializationProjectionRecord[],
-  absent: ReadonlySet<string>,
-  roots: string[],
-): Promise<void> {
+export async function markProjectionsAbsent(input: {
+  ports: ReconcilePorts;
+  orgId: string;
+  hostId: string;
+  rows: MaterializationProjectionRecord[];
+  absent: ReadonlySet<string>;
+  roots: string[];
+}): Promise<void> {
+  const { ports, orgId, hostId, rows, absent, roots } = input;
   for (const row of rows) {
     if (!absent.has(row.sourceId) || row.state === 'absent') {
       continue;

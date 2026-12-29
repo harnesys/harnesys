@@ -89,6 +89,15 @@ export interface PromotionApplyInput {
   traces: MemoryTraceRow[];
 }
 
+export interface PromotionStatusInput {
+  orgId: string;
+  id: string;
+  status: PromotionDecision;
+  decidedAt: string;
+  decidedBy: string;
+  instructionBlock?: string;
+}
+
 export abstract class AgentPromotionStorePort {
   abstract pending(orgId: string, agentName: string): Promise<PromotionFactRow[]>;
   abstract pendingSummary(orgId: string): Promise<PromotionPendingSummary[]>;
@@ -98,14 +107,7 @@ export abstract class AgentPromotionStorePort {
     agentName: string,
     block: string,
   ): Promise<boolean>;
-  abstract setStatus(
-    orgId: string,
-    id: string,
-    status: PromotionDecision,
-    decidedAt: string,
-    decidedBy: string,
-    instructionBlock?: string,
-  ): Promise<boolean>;
+  abstract setStatus(input: PromotionStatusInput): Promise<boolean>;
   abstract markFactPromoted(
     orgId: string,
     agentName: string,

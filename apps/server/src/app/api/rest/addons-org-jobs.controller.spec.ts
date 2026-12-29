@@ -7,6 +7,7 @@ import {
   NoopCalls,
   NullLogger,
 } from '../../application/addons/addons.fakes.ts';
+import { FakeWorkerLeasePort } from '../../application/addons/fake-worker-lease.ts';
 import { RunJobUseCase } from '../../application/addons/jobs/run-job.use-case.ts';
 import { AddonJobScheduler } from '../../application/addons/jobs/schedule-jobs.service.ts';
 import { AddonException } from '../../domain/addons/errors.ts';
@@ -14,7 +15,6 @@ import {
   JobStateRepositoryPort,
   type JobStateRow,
 } from '../../domain/addons/ports/job-state-repository.port.ts';
-import { FakeWorkerLeasePort } from '../../infra/addons/families/testing/repo-fakes.ts';
 import { AddonsOrgJobsController } from './addons-org-jobs.controller.ts';
 
 const ORG_ID = 'org-addons-jobs-test';

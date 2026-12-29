@@ -36,7 +36,11 @@ export function OnboardingSignUpPanel({ onReady }: { onReady: () => void }) {
         name: displayName.trim() || login.trim(),
         password,
       });
-      await sessionLogin(login.trim(), password);
+      const signedIn = await sessionLogin(login.trim(), password);
+      if (signedIn.twoFactorRequired) {
+        setError('Two-factor authentication is required');
+        return;
+      }
       onReady();
     } catch (err) {
       setError(describeFailure(err));

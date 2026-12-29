@@ -143,7 +143,13 @@ describe('OrgDataPackAdapter', () => {
       const archive = join(home, 'v1.tgz');
       await execFileAsync('tar', ['-czf', archive, '-C', stage, '.']);
       await expect(
-        adapter(layout).unpack('org-a', archive, [], '/old/data', 'host-0'),
+        adapter(layout).unpack({
+          orgId: 'org-a',
+          archivePath: archive,
+          sources: [],
+          originDataDir: '/old/data',
+          originHostId: 'host-0',
+        }),
       ).rejects.toMatchObject({ errorCode: 'LEGACY_BACKUP_UNSUPPORTED' });
     } finally {
       rmSync(home, { recursive: true, force: true });
@@ -162,7 +168,13 @@ describe('OrgDataPackAdapter', () => {
       const archive = join(home, 'malicious.tgz');
       await execFileAsync('tar', ['-czf', archive, '-C', stage, '.']);
       await expect(
-        adapter(layout).unpack('org-a', archive, [], '/old/data', 'host-0'),
+        adapter(layout).unpack({
+          orgId: 'org-a',
+          archivePath: archive,
+          sources: [],
+          originDataDir: '/old/data',
+          originHostId: 'host-0',
+        }),
       ).rejects.toBeInstanceOf(OrgBackupInvalidException);
       expect(existsSync(layout.orgDataDir('org-a'))).toBe(false);
     } finally {
@@ -284,13 +296,13 @@ describe('OrgDataPackAdapter', () => {
         .where('org_id', '=', sourceOrgId)
         .execute();
 
-      await packAdapter.unpack(
-        restoredOrgId,
-        archiveOut,
-        packed?.sources.map((entry) => ({ ...entry, hostId: 'host-0' })) ?? [],
-        srcDataDir,
-        'host-0',
-      );
+      await packAdapter.unpack({
+        orgId: restoredOrgId,
+        archivePath: archiveOut,
+        sources: packed?.sources.map((entry) => ({ ...entry, hostId: 'host-0' })) ?? [],
+        originDataDir: srcDataDir,
+        originHostId: 'host-0',
+      });
 
       const restoredWorkspace = layout.orgWorkspaceSourcePath(restoredOrgId);
       expect(readFileSync(join(restoredWorkspace, longSubdir, longFileName), 'utf8')).toBe(

@@ -1,5 +1,6 @@
 import { A2AController } from './rest/a2a.controller.ts';
 import { A2AAdminController } from './rest/a2a-admin.controller.ts';
+import { AccountSecurityController } from './rest/account-security.controller.ts';
 import { AccountsController } from './rest/accounts.controller.ts';
 import { ActorsController } from './rest/actors.controller.ts';
 import { AddonPublicRoutesController } from './rest/addon-public-routes.controller.ts';
@@ -70,7 +71,6 @@ import { KnowledgeOrgController } from './rest/knowledge-org.controller.ts';
 import { LabelsController } from './rest/labels.controller.ts';
 import { LspController } from './rest/lsp.controller.ts';
 import { McpController } from './rest/mcp.controller.ts';
-import { McpServerController, McpTokenAdminController } from './rest/mcp-server.controller.ts';
 import { InvitesController, MembersController } from './rest/members.controller.ts';
 import { MemoryController, MemoryStatusController } from './rest/memory.controller.ts';
 import { ModePresetsController } from './rest/mode-presets.controller.ts';
@@ -98,7 +98,6 @@ import { PreviewController } from './rest/preview.controller.ts';
 import { PromptsController } from './rest/prompts.controller.ts';
 import { ProvidersController } from './rest/providers.controller.ts';
 import { PushRotationController } from './rest/push-rotation.controller.ts';
-
 import { SessionController } from './rest/session.controller.ts';
 import { SkillsController } from './rest/skills.controller.ts';
 import { SkillsSearchController } from './rest/skills-search.controller.ts';
@@ -138,13 +137,12 @@ export const API_CONTROLLERS = [
   AgUiController,
   A2AController,
   A2AAdminController,
-  McpServerController,
-  McpTokenAdminController,
   EulaController,
   AgentHooksController,
   OrgsController,
   OrgBackupController,
   SessionController,
+  AccountSecurityController,
   MembersController,
   AuditController,
   InvitesController,

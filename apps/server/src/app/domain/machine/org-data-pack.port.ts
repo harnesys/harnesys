@@ -22,14 +22,16 @@ export interface OrgDataPackResult {
   sources: OrgBackupSourceEntry[];
 }
 
+export interface OrgDataUnpackInput {
+  orgId: string;
+  archivePath: string;
+  sources: OrgBackupSourceEntry[];
+  originDataDir: string;
+  originHostId: string;
+  externalRemap?: ReadonlyMap<string, string>;
+}
+
 export abstract class OrgDataPackPort {
   abstract pack(input: OrgDataPackInput, outPath: string): Promise<OrgDataPackResult | null>;
-  abstract unpack(
-    orgId: string,
-    archivePath: string,
-    sources: OrgBackupSourceEntry[],
-    originDataDir: string,
-    originHostId: string,
-    externalRemap?: ReadonlyMap<string, string>,
-  ): Promise<void>;
+  abstract unpack(input: OrgDataUnpackInput): Promise<void>;
 }

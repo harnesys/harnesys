@@ -32,7 +32,11 @@ import {
   ListMembersUseCase,
   type MemberView,
 } from '../../application/identity/list-members.use-case.ts';
-import { LoginUseCase } from '../../application/identity/login.use-case.ts';
+import {
+  isTwoFactorChallenge,
+  type LoginOutcome,
+  LoginUseCase,
+} from '../../application/identity/login.use-case.ts';
 import {
   type DepartureImpact,
   MemberDepartureImpactUseCase,
@@ -72,6 +76,10 @@ import {
 } from './web-session-auth.ts';
 
 export interface WebAcceptedUserInvite extends AcceptedUserInvite, WebSessionAccessTokens {}
+
+export type WebInviteAcceptResult =
+  | WebAcceptedUserInvite
+  | (AcceptedUserInvite & Extract<LoginOutcome, { twoFactorRequired: true }>);
 
 export const INVITE_RATE_WINDOW_MS = 60_000;
 export const INVITE_PREVIEW_RATE_LIMIT = 30;
@@ -286,7 +294,7 @@ export class InvitesController {
   async webAccept(
     @Body(InviteAcceptBodySchema) body: InviteAcceptBody,
     @Ctx() ctx: BrixContext,
-  ): Promise<WebAcceptedUserInvite> {
+  ): Promise<WebInviteAcceptResult> {
     const ip = resolveClientIp(ctx, this.trustedProxies);
     this.enforceRateLimit(this.acceptLimiter, ip);
     const accepted = await this.invitesAccept.execute({
@@ -295,16 +303,23 @@ export class InvitesController {
       password: body.password,
       ip,
     });
-    const tokens = await this.sessionLogin.execute({
+    const outcome = await this.sessionLogin.execute({
       login: body.login,
       password: body.password,
       ip,
     });
-    setWebSessionCookies(ctx, tokens.refreshToken, tokens.refreshExpiresAt);
+    if (isTwoFactorChallenge(outcome)) {
+      return {
+        userId: accepted.userId,
+        orgId: accepted.orgId,
+        ...outcome,
+      };
+    }
+    setWebSessionCookies(ctx, outcome.refreshToken, outcome.refreshExpiresAt);
     return {
       userId: accepted.userId,
       orgId: accepted.orgId,
-      ...toWebAccessTokens(tokens),
+      ...toWebAccessTokens(outcome),
     };
   }
 

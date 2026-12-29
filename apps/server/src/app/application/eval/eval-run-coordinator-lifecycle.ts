@@ -15,27 +15,34 @@ export async function prepareRuntimeLifecycle(
   if (!runtime.settled) {
     return true;
   }
-  await finishRuntimeLifecycle(lifecycle, runtime, 'failed', null, null, warn);
+  await finishRuntimeLifecycle({
+    lifecycle,
+    runtime,
+    status: 'failed',
+    finalText: null,
+    error: null,
+    warn,
+  });
   return false;
 }
 
-export async function finishRuntimeLifecycle(
-  lifecycle: EvalTrialLifecycleService,
-  runtime: RunRuntime,
-  status: EvalTerminalRunStatus,
-  finalText: string | null,
-  error: EvalRunError | null,
-  warn: CoordinatorWarn,
-): Promise<void> {
+export async function finishRuntimeLifecycle(input: {
+  lifecycle: EvalTrialLifecycleService;
+  runtime: RunRuntime;
+  status: EvalTerminalRunStatus;
+  finalText: string | null;
+  error: EvalRunError | null;
+  warn: CoordinatorWarn;
+}): Promise<void> {
   try {
-    await lifecycle.finishRun({
-      orgId: runtime.request.orgId,
-      runId: runtime.request.runId,
-      status,
-      finalText,
-      error,
+    await input.lifecycle.finishRun({
+      orgId: input.runtime.request.orgId,
+      runId: input.runtime.request.runId,
+      status: input.status,
+      finalText: input.finalText,
+      error: input.error,
     });
   } catch (error) {
-    warn(runtime, error, 'eval trial lifecycle finalization failed');
+    input.warn(input.runtime, error, 'eval trial lifecycle finalization failed');
   }
 }

@@ -1,16 +1,20 @@
-import type { WorkflowHandle, WorkflowNode, WorkflowRunError } from '@harnesys/contracts';
+import type { WorkflowNode } from '@harnesys/contracts';
 import {
   type CompiledWorkflowNode,
   computeStepInputHash,
   nodePathKey,
   renderTemplatesDeep,
-  stopReasonForErrorCode,
   type WorkflowExpressionContext,
 } from 'harnesys';
 import type { WorkflowRunCanceller } from '../control/workflow-run-canceller.ts';
 import { type ContainerRunDeps, runForeachContainer } from './workflow-container.runner.ts';
 import type { WorkflowExecutionSession } from './workflow-execution.session.ts';
 import type { GraphResult, RunGraphInput } from './workflow-graph.types.ts';
+import {
+  handleTransition,
+  runLeafTransition,
+  type TraversalStep,
+} from './workflow-graph-runner.leaf.ts';
 import { runLoopContainer } from './workflow-loop.runner.ts';
 import type { WorkflowNodeExecutor } from './workflow-node-executor.ts';
 import { runParallelContainer } from './workflow-parallel.runner.ts';
@@ -18,10 +22,6 @@ import { runParallelContainer } from './workflow-parallel.runner.ts';
 const MAX_TRANSITIONS_PER_TICK = 50_000;
 
 type ContainerNode = Extract<WorkflowNode, { type: 'foreach' | 'parallel' | 'loop' }>;
-
-type TraversalStep =
-  | { kind: 'move'; nodeId: string; lastOutput: unknown }
-  | { kind: 'return'; result: GraphResult };
 
 export interface WorkflowGraphRunnerDeps {
   nodeExecutor: WorkflowNodeExecutor;
@@ -97,7 +97,15 @@ export class WorkflowGraphRunner {
       const result = await this.runContainer(input, compiled, node, currentContext, pathKey);
       return containerTransition(compiled, result, lastOutput);
     }
-    return await this.leafTransition(input, compiled, node, currentContext, pathKey, lastOutput);
+    return await runLeafTransition({
+      run: input,
+      compiled,
+      node,
+      currentContext,
+      pathKey,
+      previousLastOutput: lastOutput,
+      nodeExecutor: this.deps.nodeExecutor,
+    });
   }
 
   private async runContainer(
@@ -125,57 +133,6 @@ export class WorkflowGraphRunner {
       case 'loop':
         return await runLoopContainer({ ...base, node });
     }
-  }
-
-  private async leafTransition(
-    input: RunGraphInput,
-    compiled: CompiledWorkflowNode,
-    node: WorkflowNode,
-    currentContext: WorkflowExpressionContext,
-    pathKey: string,
-    previousLastOutput: unknown,
-  ): Promise<TraversalStep> {
-    const leaf = await this.deps.nodeExecutor.runLeaf({
-      session: input.session,
-      graph: input.graph,
-      node,
-      pathKey,
-      scopePrefix: input.scopePrefix,
-      expressionContext: currentContext,
-    });
-    if (leaf.kind === 'pending') {
-      return { kind: 'return', result: { kind: 'pending' } };
-    }
-    if (leaf.kind === 'blocked') {
-      return { kind: 'return', result: leaf };
-    }
-    const stopAdvancing =
-      input.session.run.status === 'paused' || input.session.run.stopReason === 'user-stop';
-    if (leaf.kind === 'skipped') {
-      if (stopAdvancing) {
-        return { kind: 'return', result: { kind: 'pending' } };
-      }
-      return handleTransition(compiled, 'out', leaf.output ?? null);
-    }
-    if (leaf.kind === 'ok') {
-      if (stopAdvancing) {
-        return { kind: 'return', result: { kind: 'pending' } };
-      }
-      return handleTransition(compiled, branchHandleOf(node, leaf.output), leaf.output);
-    }
-    if (leaf.kind === 'failed') {
-      return failedLeafTransition(compiled, node, leaf, previousLastOutput);
-    }
-    if (leaf.kind === 'cancelled') {
-      return {
-        kind: 'return',
-        result: {
-          kind: 'cancelled',
-          ...(leaf.error === undefined ? {} : { error: leaf.error }),
-        },
-      };
-    }
-    return { kind: 'return', result: { kind: 'indeterminate', error: leaf.error } };
   }
 
   private async settleEndNode(
@@ -236,26 +193,6 @@ export class WorkflowGraphRunner {
   }
 }
 
-function handleTransition(
-  compiled: CompiledWorkflowNode,
-  handle: string,
-  lastOutput: unknown,
-  resultHandle?: WorkflowHandle,
-): TraversalStep {
-  const next = compiled.route[handle];
-  if (next === undefined) {
-    return {
-      kind: 'return',
-      result: {
-        kind: 'ok',
-        output: lastOutput,
-        ...(resultHandle === undefined ? {} : { handle: resultHandle }),
-      },
-    };
-  }
-  return { kind: 'move', nodeId: next, lastOutput };
-}
-
 function containerTransition(
   compiled: CompiledWorkflowNode,
   result: GraphResult,
@@ -279,46 +216,6 @@ function containerTransition(
     return { kind: 'return', result };
   }
   return handleTransition(compiled, result.handle ?? 'done', result.output, result.handle);
-}
-
-function failedLeafTransition(
-  compiled: CompiledWorkflowNode,
-  node: WorkflowNode,
-  leaf: { error: WorkflowRunError; handle: 'error' | 'fail' },
-  previousLastOutput: unknown,
-): TraversalStep {
-  if (leaf.handle === 'error') {
-    const next = compiled.route.error;
-    if (next !== undefined && node.onError !== 'fail') {
-      return { kind: 'move', nodeId: next, lastOutput: previousLastOutput };
-    }
-  }
-  return {
-    kind: 'return',
-    result: {
-      kind: 'failed',
-      error: leaf.error,
-      handle: 'fail',
-      stopReason: stopReasonForErrorCode(leaf.error.code),
-      cancelRun: shouldCancelRun(node, leaf.error),
-    },
-  };
-}
-
-function branchHandleOf(node: WorkflowNode, output: unknown): string {
-  if (
-    node.type === 'branch' &&
-    output !== null &&
-    typeof output === 'object' &&
-    typeof (output as { handle?: unknown }).handle === 'string'
-  ) {
-    return (output as { handle: string }).handle;
-  }
-  return 'out';
-}
-
-function shouldCancelRun(node: WorkflowNode, error: WorkflowRunError): boolean {
-  return node.type === 'human' && error.code === 'human_timeout' && node.onTimeout === 'cancel';
 }
 
 function contextExtrasOf(context: WorkflowExpressionContext): {

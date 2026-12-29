@@ -2,10 +2,10 @@ import { Inject, Injectable, Logger } from '@harnesys/brix';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import {
-  type OrgBackupSourceEntry,
   type OrgDataPackInput,
   OrgDataPackPort,
   type OrgDataPackResult,
+  type OrgDataUnpackInput,
 } from '../../domain/machine/org-data-pack.port.ts';
 import { SourcePathLockPort } from '../../domain/source/path-lock.ts';
 import { PersistenceProvider } from '../persistence/persistence-provider.ts';
@@ -43,25 +43,9 @@ export class OrgDataPackAdapter extends OrgDataPackPort {
     );
   }
 
-  async unpack(
-    orgId: string,
-    archivePath: string,
-    sources: OrgBackupSourceEntry[],
-    originDataDir: string,
-    originHostId: string,
-    externalRemap?: ReadonlyMap<string, string>,
-  ): Promise<void> {
+  async unpack(input: OrgDataUnpackInput): Promise<void> {
     const ctx = this.context();
-    return withBackupLock(ctx, orgId, () =>
-      unpackOrgData(ctx, {
-        orgId,
-        archivePath,
-        sources,
-        originDataDir,
-        originHostId,
-        externalRemap,
-      }),
-    );
+    return withBackupLock(ctx, input.orgId, () => unpackOrgData(ctx, input));
   }
 
   private context(): OrgDataPackContext {

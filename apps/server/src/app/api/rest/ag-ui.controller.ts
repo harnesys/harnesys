@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, Logger, Param, Post, Req, UseGuards } from '@harnesys/brix';
+import { extractLastUserText, legacyResumePayload } from '../../application/ag-ui/ag-ui.input.ts';
+import { createAgUiMapper } from '../../application/ag-ui/ag-ui.mapper.ts';
+import {
+  type AgUiEvent,
+  type AgUiRunAgentInput,
+  AgUiRunAgentInputSchema,
+} from '../../application/ag-ui/ag-ui.types.ts';
 import { CancelRunUseCase } from '../../application/threads/cancel-run.use-case.ts';
 import { CreateThreadUseCase } from '../../application/threads/create-thread.use-case.ts';
 import { RespondRunUseCase } from '../../application/threads/respond-run.use-case.ts';
@@ -14,13 +21,6 @@ import type { Principal } from '../../domain/identity/principal.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import { extractLastUserText, legacyResumePayload } from '../../infra/ag-ui/ag-ui.input.ts';
-import { createAgUiMapper } from '../../infra/ag-ui/ag-ui.mapper.ts';
-import {
-  type AgUiEvent,
-  type AgUiRunAgentInput,
-  AgUiRunAgentInputSchema,
-} from '../../infra/ag-ui/ag-ui.types.ts';
 import { DeskWriteGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { SessionPrincipal } from '../guards/session.guard.ts';

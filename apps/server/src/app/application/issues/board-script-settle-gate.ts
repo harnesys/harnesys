@@ -44,14 +44,15 @@ export async function resolveSettledGateBlock(input: {
   };
 }
 
-export async function cancelSettledGateOnMove(
-  scripts: BoardScriptRunService | undefined,
-  orgId: string,
-  issueId: string,
-  fromStatusKey: string,
-  toStatusKey: string,
-  workflows?: BoardWorkflowRunService | undefined,
-): Promise<void> {
+export async function cancelSettledGateOnMove(input: {
+  scripts: BoardScriptRunService | undefined;
+  orgId: string;
+  issueId: string;
+  fromStatusKey: string;
+  toStatusKey: string;
+  workflows?: BoardWorkflowRunService | undefined;
+}): Promise<void> {
+  const { scripts, orgId, issueId, fromStatusKey, toStatusKey, workflows } = input;
   if (fromStatusKey === toStatusKey) {
     return;
   }

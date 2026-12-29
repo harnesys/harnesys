@@ -22,28 +22,36 @@ export type AgentTurnStartResult = AcceptedResult | AgentStoppedResult;
 
 type TurnStreamOutcome = { kind: 'terminal'; event: EvalStreamEvent } | { kind: 'stopped' };
 
+export interface AgentTurnStartInput {
+  request: EvalRunnerStartRequest;
+  control: AgentRunControl;
+  linkage: LinkageChannel;
+  threadId: string;
+  agentId: string;
+  text: string;
+}
+
+export interface AgentTurnStreamInput {
+  request: EvalRunnerStartRequest;
+  control: AgentRunControl;
+  threadId: string;
+  initialRunId: string;
+  linkage: LinkageChannel;
+  seenRunIds: Set<string>;
+}
+
+interface StreamTurnInput extends AgentTurnStreamInput {
+  hooks: AgentTurnHooks;
+}
+
 export interface AgentTurnHooks {
   prepareThread(
     request: EvalRunnerStartRequest,
     control: AgentRunControl,
     linkage: LinkageChannel,
   ): Promise<AgentThreadPreparedResult>;
-  startTurn(
-    request: EvalRunnerStartRequest,
-    control: AgentRunControl,
-    linkage: LinkageChannel,
-    threadId: string,
-    agentId: string,
-    text: string,
-  ): Promise<AgentTurnStartResult>;
-  streamEvents(
-    request: EvalRunnerStartRequest,
-    control: AgentRunControl,
-    threadId: string,
-    initialRunId: string,
-    linkage: LinkageChannel,
-    seenRunIds: Set<string>,
-  ): AsyncIterable<EvalStreamEvent>;
+  startTurn(input: AgentTurnStartInput): Promise<AgentTurnStartResult>;
+  streamEvents(input: AgentTurnStreamInput): AsyncIterable<EvalStreamEvent>;
   captureMemory(
     request: EvalRunnerStartRequest,
     agentId: string,
@@ -61,16 +69,11 @@ export function requestTurns(request: EvalRunnerStartRequest): EvalTurn[] {
 }
 
 async function* streamTurn(
-  hooks: AgentTurnHooks,
-  request: EvalRunnerStartRequest,
-  control: AgentRunControl,
-  threadId: string,
-  initialRunId: string,
-  linkage: LinkageChannel,
-  seenRunIds: Set<string>,
+  input: StreamTurnInput,
 ): AsyncGenerator<EvalStreamEvent, TurnStreamOutcome> {
+  const { hooks, ...stream } = input;
   let terminal: EvalStreamEvent | null = null;
-  const events = hooks.streamEvents(request, control, threadId, initialRunId, linkage, seenRunIds);
+  const events = hooks.streamEvents(stream);
   for await (const event of events) {
     if (isTerminalEvalStreamEvent(event)) {
       terminal = event;
@@ -81,7 +84,7 @@ async function* streamTurn(
   if (terminal !== null) {
     return { kind: 'terminal', event: terminal };
   }
-  if (control.intent !== null) {
+  if (stream.control.intent !== null) {
     return { kind: 'stopped' };
   }
   return {
@@ -116,14 +119,14 @@ export async function* runAgentTurns(
       await control.flushCancel();
       return;
     }
-    const started = await hooks.startTurn(
+    const started = await hooks.startTurn({
       request,
       control,
       linkage,
-      prepared.threadId,
-      prepared.agentId,
-      turn.text,
-    );
+      threadId: prepared.threadId,
+      agentId: prepared.agentId,
+      text: turn.text,
+    });
     if (started.kind === 'failed') {
       yield started.event;
       return;
@@ -131,15 +134,15 @@ export async function* runAgentTurns(
     if (started.kind === 'stopped') {
       return;
     }
-    const outcome = yield* streamTurn(
+    const outcome = yield* streamTurn({
       hooks,
       request,
       control,
-      prepared.threadId,
-      started.runId,
+      threadId: prepared.threadId,
+      initialRunId: started.runId,
       linkage,
       seenRunIds,
-    );
+    });
     if (outcome.kind === 'stopped') {
       return;
     }

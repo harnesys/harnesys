@@ -12,7 +12,10 @@ import { SessionStore } from '../../domain/identity/session-store.port.ts';
 import type { UserRecord } from '../../domain/identity/user-repository.port.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
-import { OrgDataPackPort } from '../../domain/machine/org-data-pack.port.ts';
+import {
+  OrgDataPackPort,
+  type OrgDataUnpackInput,
+} from '../../domain/machine/org-data-pack.port.ts';
 import { OrgMachineStore } from '../../domain/machine/org-machine-store.port.ts';
 import { OrgDbPort } from '../../domain/org/org-db.port.ts';
 import { DeploymentStoragePort } from '../../domain/persistence/deployment-storage.port.ts';
@@ -228,14 +231,8 @@ export class FakeDataPack extends OrgDataPackPort {
   ): Promise<null> {
     return null;
   }
-  async unpack(
-    orgId: string,
-    _archivePath: string,
-    _sources: unknown[],
-    _originDataDir: string,
-    _originHostId: string,
-  ): Promise<void> {
-    this.unpacked.push(orgId);
+  async unpack(input: OrgDataUnpackInput): Promise<void> {
+    this.unpacked.push(input.orgId);
   }
 }
 

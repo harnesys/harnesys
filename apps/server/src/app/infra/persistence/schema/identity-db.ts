@@ -1,3 +1,5 @@
+import type { ColumnType } from 'kysely';
+
 export interface UsersTable {
   id: string;
   login: string;
@@ -6,8 +8,35 @@ export interface UsersTable {
   color: string | null;
   password_hash: string;
   is_host_admin: number;
+  totp_pending_secret: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null | undefined
+  >;
+  totp_secret: ColumnType<string | null, string | null | undefined, string | null | undefined>;
+  totp_enabled: ColumnType<number, number | undefined, number | undefined>;
+  totp_backup_hashes: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null | undefined
+  >;
+  totp_last_counter: ColumnType<
+    number | null,
+    number | null | undefined,
+    number | null | undefined
+  >;
+  lock_pin_hash: ColumnType<string | null, string | null | undefined, string | null | undefined>;
+  lock_timeout_sec: ColumnType<number | null, number | null | undefined, number | null | undefined>;
   created_at: string;
   updated_at: string;
+}
+
+export interface TwoFactorChallengesTable {
+  token_hash: string;
+  user_id: string;
+  expires_at: string;
+  attempts: number;
+  created_at: string;
 }
 
 export interface MembershipsTable {
@@ -99,4 +128,5 @@ export interface IdentityDB {
   identity_link_codes: IdentityLinkCodesTable;
   identity_singleton: IdentitySingletonTable;
   user_invites: UserInvitesTable;
+  two_factor_challenges: TwoFactorChallengesTable;
 }

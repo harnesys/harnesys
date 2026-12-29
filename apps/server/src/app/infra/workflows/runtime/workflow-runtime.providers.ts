@@ -1,4 +1,4 @@
-import { Logger } from '@harnesys/brix';
+import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { WorkflowExpressionPort } from 'harnesys';
 import { NotificationService } from '../../../application/notifications/notification.service.ts';
 import { CreateRepositoryWorktreeUseCase } from '../../../application/source/create-repository-worktree.use-case.ts';
@@ -72,7 +72,10 @@ import { createWorkflowAgentStepRunner, WorkflowAgentStepRunner } from '../agent
 import { HostFsWorkflowArtifactStore } from '../artifacts/host-fs-workflow-artifact.store.ts';
 import { WorkflowDecisionStepAdapter } from './decision/workflow-decision.adapter.ts';
 import { EventBusWorkflowWaitAdapter } from './event-bus-workflow-wait.adapter.ts';
-import { WORKFLOW_LLM_STEP_PROVIDER } from './llm/workflow-llm.provider.ts';
+import {
+  WORKFLOW_LLM_STEP_PROVIDER,
+  WorkflowLlmStepFactoryDeps,
+} from './llm/workflow-llm.provider.ts';
 import { LocalWorkflowHttpExecutor } from './local-workflow-http.executor.ts';
 import { HybridWorkflowScriptExecutor } from './local-workflow-script.executor.ts';
 import { LocalWorkflowThreadEventAdapter } from './local-workflow-thread-event.adapter.ts';
@@ -90,6 +93,50 @@ import { WorkflowDefinitionReaderAdapter } from './workflow-definition-reader.ad
 import { createWorkflowExpressionPort } from './workflow-expression.adapter.ts';
 import { WorkflowVersionWriterAdapter } from './workflow-version-writer.adapter.ts';
 import { WorkflowWorkspaceResolverAdapter } from './workflow-workspace.resolver.ts';
+
+@Injectable()
+class WorkflowWorkspaceResolverFactoryDeps {
+  constructor(
+    readonly machineConfig: MachineConfigPort,
+    readonly layout: HostFsLayoutPort,
+    readonly issues: IssueRepositoryPort,
+    readonly sources: SourceRegistryPort,
+    readonly materializations: SourceMaterializationPort,
+    readonly worktrees: RepositoryWorktreePort,
+    readonly sourceLocation: SourceLocationPort,
+    readonly threadWorkspace: ThreadWorkspaceService,
+    readonly createWorktree: CreateRepositoryWorktreeUseCase,
+    readonly deleteWorktree: DeleteRepositoryWorktreeUseCase,
+    readonly nodes: NodeRepository,
+    readonly threads: ThreadRepositoryPort,
+    readonly runs: WorkflowRunRepositoryPort,
+  ) {}
+}
+
+@Injectable()
+class WorkflowAgentStepRunnerFactoryDeps {
+  constructor(
+    readonly threads: ThreadRepositoryPort,
+    readonly members: ThreadMemberRepositoryPort,
+    readonly actors: ActorDirectoryPort,
+    readonly agents: AgentRegistryPort,
+    readonly executor: LocalExecutorPort,
+    readonly sendThreadRun: SendThreadRunUseCase,
+    readonly cancelRun: RunCancellationService,
+  ) {}
+}
+
+@Injectable()
+class WorkflowDecisionStepFactoryDeps {
+  constructor(
+    readonly providers: LlmProviderPort,
+    readonly models: LlmModelPort,
+    readonly secrets: SecretStorePort,
+    readonly persistence: PersistenceProvider,
+    readonly gateFactory: ModelGateFactoryPort,
+    @Inject(Logger) readonly logger: Logger,
+  ) {}
+}
 
 export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
   {
@@ -189,53 +236,26 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
     ],
   },
   { provide: WorkflowWaitEventPort, useClass: EventBusWorkflowWaitAdapter },
+  WorkflowWorkspaceResolverFactoryDeps,
   {
     provide: WorkflowWorkspaceResolverAdapter,
-    useFactory: (
-      machineConfig: MachineConfigPort,
-      layout: HostFsLayoutPort,
-      issues: IssueRepositoryPort,
-      sources: SourceRegistryPort,
-      materializations: SourceMaterializationPort,
-      worktrees: RepositoryWorktreePort,
-      sourceLocation: SourceLocationPort,
-      threadWorkspace: ThreadWorkspaceService,
-      createWorktree: CreateRepositoryWorktreeUseCase,
-      deleteWorktree: DeleteRepositoryWorktreeUseCase,
-      nodes: NodeRepository,
-      threads: ThreadRepositoryPort,
-      runs: WorkflowRunRepositoryPort,
-    ) =>
+    useFactory: (deps: WorkflowWorkspaceResolverFactoryDeps) =>
       new WorkflowWorkspaceResolverAdapter(
-        machineConfig,
-        layout,
-        issues,
-        sources,
-        materializations,
-        worktrees,
-        sourceLocation,
-        threadWorkspace,
-        createWorktree,
-        deleteWorktree,
-        nodes,
-        threads,
-        runs,
+        deps.machineConfig,
+        deps.layout,
+        deps.issues,
+        deps.sources,
+        deps.materializations,
+        deps.worktrees,
+        deps.sourceLocation,
+        deps.threadWorkspace,
+        deps.createWorktree,
+        deps.deleteWorktree,
+        deps.nodes,
+        deps.threads,
+        deps.runs,
       ),
-    inject: [
-      MachineConfigPort,
-      HostFsLayoutPort,
-      IssueRepositoryPort,
-      SourceRegistryPort,
-      SourceMaterializationPort,
-      RepositoryWorktreePort,
-      SourceLocationPort,
-      ThreadWorkspaceService,
-      CreateRepositoryWorktreeUseCase,
-      DeleteRepositoryWorktreeUseCase,
-      NodeRepository,
-      ThreadRepositoryPort,
-      WorkflowRunRepositoryPort,
-    ],
+    inject: [WorkflowWorkspaceResolverFactoryDeps],
   },
   {
     provide: WorkflowWorkspaceResolverPort,
@@ -257,58 +277,38 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
     useFactory: (executor: LocalExecutorPort) => new LocalWorkflowToolExecutor(executor),
     inject: [LocalExecutorPort],
   },
+  WorkflowAgentStepRunnerFactoryDeps,
   {
     provide: WorkflowAgentStepRunner,
-    useFactory: (
-      threads: ThreadRepositoryPort,
-      members: ThreadMemberRepositoryPort,
-      actors: ActorDirectoryPort,
-      agents: AgentRegistryPort,
-      executor: LocalExecutorPort,
-      sendThreadRun: SendThreadRunUseCase,
-      cancelRun: RunCancellationService,
-    ) =>
+    useFactory: (deps: WorkflowAgentStepRunnerFactoryDeps) =>
       createWorkflowAgentStepRunner({
-        threads,
-        members,
-        actors,
-        agents,
-        executor,
-        sendThreadRun,
-        cancelRun,
+        threads: deps.threads,
+        members: deps.members,
+        actors: deps.actors,
+        agents: deps.agents,
+        executor: deps.executor,
+        sendThreadRun: deps.sendThreadRun,
+        cancelRun: deps.cancelRun,
       }),
-    inject: [
-      ThreadRepositoryPort,
-      ThreadMemberRepositoryPort,
-      ActorDirectoryPort,
-      AgentRegistryPort,
-      LocalExecutorPort,
-      SendThreadRunUseCase,
-      RunCancellationService,
-    ],
+    inject: [WorkflowAgentStepRunnerFactoryDeps],
   },
   { provide: WorkflowAgentStepPort, useClass: WorkflowAgentStepAdapter },
+  WorkflowDecisionStepFactoryDeps,
   {
     provide: WorkflowDecisionStepPort,
-    useFactory: (
-      providers: LlmProviderPort,
-      models: LlmModelPort,
-      secrets: SecretStorePort,
-      persistence: PersistenceProvider,
-      gateFactory: ModelGateFactoryPort,
-      logger: Logger,
-    ) => {
-      const settings = new OrgMemorySettingsStore(persistence);
+    useFactory: (deps: WorkflowDecisionStepFactoryDeps) => {
+      const settings = new OrgMemorySettingsStore(deps.persistence);
       return new WorkflowDecisionStepAdapter({
-        providers,
-        models,
-        secrets,
-        gateFactory,
+        providers: deps.providers,
+        models: deps.models,
+        secrets: deps.secrets,
+        gateFactory: deps.gateFactory,
         decisionModelId: (orgId) => settings.decisionModelId(orgId),
-        record: (orgId, entry) => recordModelCall({ provider: persistence, logger }, orgId, entry),
+        record: (orgId, entry) =>
+          recordModelCall({ provider: deps.persistence, logger: deps.logger }, orgId, entry),
         resolveCost: async (orgId, input) => {
           try {
-            const session = await persistence.openOrg(orgId);
+            const session = await deps.persistence.openOrg(orgId);
             return await costOfUsage(session.kyselyReader, { orgId, ...input });
           } catch {
             return { costUsd: 0, pricingSource: 'none', providerCostUsd: null, prices: null };
@@ -316,15 +316,9 @@ export const WORKFLOW_RUNTIME_INFRA_PROVIDERS = [
         },
       });
     },
-    inject: [
-      LlmProviderPort,
-      LlmModelPort,
-      SecretStorePort,
-      PersistenceProvider,
-      ModelGateFactoryPort,
-      Logger,
-    ],
+    inject: [WorkflowDecisionStepFactoryDeps],
   },
+  WorkflowLlmStepFactoryDeps,
   WORKFLOW_LLM_STEP_PROVIDER,
   {
     provide: WORKFLOW_NOTIFICATION_SINK,

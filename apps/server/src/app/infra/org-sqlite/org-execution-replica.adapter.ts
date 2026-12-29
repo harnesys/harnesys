@@ -236,8 +236,8 @@ export class OrgExecutionReplicaAdapter extends OrgExecutionReplicaPort implemen
     }
     const ports: ReconcilePorts = { materializations, worktrees, containers, terminals };
     const roots: string[] = [];
-    await markMaterializationsAbsent(ports, orgId, hostId, locals, absent, roots);
-    await markProjectionsAbsent(ports, orgId, hostId, projections, absent, roots);
+    await markMaterializationsAbsent({ ports, orgId, hostId, rows: locals, absent, roots });
+    await markProjectionsAbsent({ ports, orgId, hostId, rows: projections, absent, roots });
     await markWorktreesAbsent(ports, orgId, worktreeRows, absent, roots);
     for (const sourceId of absent) {
       await containers?.release(orgId, `source:${sourceId}@${hostId}`).catch(() => undefined);

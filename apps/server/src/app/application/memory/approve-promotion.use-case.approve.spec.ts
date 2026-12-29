@@ -4,9 +4,9 @@ import type { AgentRecord } from '../../domain/agent/agent.ts';
 import type {
   PromotionApplyInput,
   PromotionCandidate,
-  PromotionDecision,
   PromotionFactRow,
   PromotionPendingSummary,
+  PromotionStatusInput,
 } from '../../domain/agent/agent-memory.port.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
@@ -53,15 +53,8 @@ class FakePromotions extends AgentPromotionStorePort {
     this.appendedBlock = block;
     return true;
   }
-  async setStatus(
-    _orgId: string,
-    _id: string,
-    _status: PromotionDecision,
-    _decidedAt: string,
-    _decidedBy: string,
-    instructionBlock?: string,
-  ): Promise<boolean> {
-    this.decidedBlock = instructionBlock;
+  async setStatus(input: PromotionStatusInput): Promise<boolean> {
+    this.decidedBlock = input.instructionBlock;
     return true;
   }
   async markFactPromoted(

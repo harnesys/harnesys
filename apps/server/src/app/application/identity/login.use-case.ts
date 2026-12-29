@@ -14,6 +14,7 @@ import {
   LoginAttemptStore,
   UserRepository,
 } from '../../domain/identity/user-repository.port.ts';
+import { UserSecurityStore } from '../../domain/identity/user-security.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { hashToken } from './hash-token.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
@@ -31,6 +32,19 @@ export const LOCKOUT_FAILURE_LIMIT = 5;
 export const LOCKOUT_DURATION_MS = 15 * 60 * 1000;
 export const IP_FAILURE_LIMIT = 30;
 const TIMING_PARITY_HASH_INPUT = 'harnesys-unknown-login';
+export const TWO_FACTOR_CHALLENGE_TTL_MS = 5 * 60 * 1000;
+
+export interface TwoFactorChallenge {
+  twoFactorRequired: true;
+  challengeToken: string;
+  challengeExpiresAt: string;
+}
+
+export type LoginOutcome = SessionTokens | TwoFactorChallenge;
+
+export function isTwoFactorChallenge(result: LoginOutcome): result is TwoFactorChallenge {
+  return (result as TwoFactorChallenge).twoFactorRequired === true;
+}
 
 let timingParityHash: string | null = null;
 
@@ -91,9 +105,10 @@ export class LoginUseCase {
     private readonly hasher: PasswordHasher,
     private readonly audit: IdentityAudit,
     private readonly actorDirectory: ActorDirectory,
+    private readonly security: UserSecurityStore,
   ) {}
 
-  async execute(input: LoginInput): Promise<SessionTokens> {
+  async execute(input: LoginInput): Promise<LoginOutcome> {
     const now = input.now ?? new Date().toISOString();
     const nowMs = Date.parse(now);
     const ipKey = ipAttemptKey(input.ip);
@@ -142,19 +157,45 @@ export class LoginUseCase {
       );
       throw new InvalidCredentialsException();
     }
-    const tokens = await this.startSession(user.id, now, nowMs);
     await this.attempts.clear(input.login);
     // Keep ipKey attempts to decay by window so one valid account cannot reset IP rate limits.
+    const security = await this.security.get(user.id);
+    if (security.totpEnabled && security.totpSecret) {
+      const challengeToken = mintOpaqueToken();
+      const challengeExpiresAt = isoAt(nowMs + TWO_FACTOR_CHALLENGE_TTL_MS);
+      await this.security.replaceChallenge({
+        tokenHash: hashToken(challengeToken),
+        userId: user.id,
+        expiresAt: challengeExpiresAt,
+        attempts: 0,
+        createdAt: now,
+      });
+      await this.audit.append(
+        identityAuditRow(now, {
+          actorKind: 'user',
+          actorId: user.id,
+          action: 'login_challenge',
+          result: 'ok',
+          reason: null,
+        }),
+      );
+      return { twoFactorRequired: true, challengeToken, challengeExpiresAt };
+    }
+    return await this.issueSession(user.id, now, nowMs);
+  }
+
+  async issueSession(userId: string, now: string, nowMs: number): Promise<SessionTokens> {
+    const tokens = await this.startSession(userId, now, nowMs);
     await this.audit.append(
       identityAuditRow(now, {
         actorKind: 'user',
-        actorId: user.id,
+        actorId: userId,
         action: 'login',
         result: 'ok',
         reason: null,
       }),
     );
-    await this.actorDirectory.afterSessionCreated(user.id);
+    await this.actorDirectory.afterSessionCreated(userId);
     return tokens;
   }
 

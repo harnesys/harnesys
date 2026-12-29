@@ -58,14 +58,15 @@ export function initialItemOutcome(
   return { kind: 'new' };
 }
 
-export async function emitProgress(
-  input: ForeachRunInput,
-  item: ForeachItem,
-  prefix: string,
-  done: number,
-  total: number,
-  status: 'ok' | 'failed',
-): Promise<void> {
+export async function emitProgress(progress: {
+  input: ForeachRunInput;
+  item: ForeachItem;
+  prefix: string;
+  done: number;
+  total: number;
+  status: 'ok' | 'failed';
+}): Promise<void> {
+  const { input, item, prefix, done, total, status } = progress;
   if (!input.node.streaming) {
     return;
   }

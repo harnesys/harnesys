@@ -3,7 +3,7 @@ import { createMemoryActorDirectory } from '../../application/actors/actor-direc
 import { AcceptUserInviteUseCase } from '../../application/identity/accept-user-invite.use-case.ts';
 import { hashToken } from '../../application/identity/hash-token.ts';
 import { InitOwnerUseCase } from '../../application/identity/init-owner.use-case.ts';
-import { LoginUseCase } from '../../application/identity/login.use-case.ts';
+import { isTwoFactorChallenge, LoginUseCase } from '../../application/identity/login.use-case.ts';
 import { RefreshSessionUseCase } from '../../application/identity/refresh-session.use-case.ts';
 import type { SessionTokens } from '../../application/identity/session-tokens.ts';
 import {
@@ -17,6 +17,7 @@ import {
   uniqueId,
 } from '../persistence/postgres/postgres-run-path.fixture.ts';
 import { createPostgresIdentityFixture } from './identity-sqlite.postgres.fixture.ts';
+import { UserSecurityStoreAdapter } from './user-security.adapter.ts';
 
 const describePostgres = RUN_POSTGRES ? describe : describe.skip;
 
@@ -90,8 +91,13 @@ describePostgres('identity concurrency on Postgres', () => {
       hasher,
       audit,
       createMemoryActorDirectory().directory,
+      new UserSecurityStoreAdapter(provider),
     );
-    const tokens = await signIn.execute({ login, password });
+    const outcome = await signIn.execute({ login, password });
+    if (isTwoFactorChallenge(outcome)) {
+      throw new Error('unexpected two-factor challenge');
+    }
+    const tokens = outcome;
     const created = await sessions.findByAccessHash(await hashToken(tokens.accessToken));
     expect(created).toMatchObject({ userId, orgId: '' });
     expect(await sessions.findByRefreshHash(await hashToken(tokens.refreshToken))).not.toBeNull();

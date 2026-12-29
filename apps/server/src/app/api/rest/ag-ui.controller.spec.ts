@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { RunLifecycleStore, RunRecord, SessionEvent } from 'harnesys';
+import type { AgUiRunAgentInput } from '../../application/ag-ui/ag-ui.types.ts';
 import { CancelRunUseCase } from '../../application/threads/cancel-run.use-case.ts';
 import { CreateThreadUseCase } from '../../application/threads/create-thread.use-case.ts';
 import { RespondRunUseCase } from '../../application/threads/respond-run.use-case.ts';
@@ -9,7 +10,6 @@ import { nullLogger } from '../../application/workflows/runs/workflow-runtime.fa
 import type { Principal } from '../../domain/identity/principal.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
-import type { AgUiRunAgentInput } from '../../infra/ag-ui/ag-ui.types.ts';
 import { AgUiController } from './ag-ui.controller.ts';
 
 const ORG = 'org-1';

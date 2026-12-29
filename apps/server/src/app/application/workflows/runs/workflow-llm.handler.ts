@@ -18,14 +18,15 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function failure(
-  ctx: AttemptContext,
-  node: LlmNode,
-  code: WorkflowErrorCode,
-  message: string,
-  details: Record<string, unknown> = {},
-  usage?: WorkflowLlmStepUsage,
-): AttemptOutcome {
+function failure(input: {
+  ctx: AttemptContext;
+  node: LlmNode;
+  code: WorkflowErrorCode;
+  message: string;
+  details?: Record<string, unknown>;
+  usage?: WorkflowLlmStepUsage;
+}): AttemptOutcome {
+  const { ctx, node, code, message, details = {}, usage } = input;
   let failureKind: WorkflowFailureKind = 'failed';
   if (code === 'llm_timeout') {
     failureKind = 'timeout';
@@ -124,25 +125,52 @@ function errorOutcome(
   if (error instanceof WorkflowLlmStepError) {
     const details = { ...(error.details ?? {}) };
     if (error.code === 'llm_timeout') {
-      return failure(
+      return failure({
         ctx,
         node,
-        'llm_timeout',
-        error.message,
-        { ...details, ...(timeoutMs === undefined ? {} : { timeoutMs }) },
-        error.usage,
-      );
+        code: 'llm_timeout',
+        message: error.message,
+        details: { ...details, ...(timeoutMs === undefined ? {} : { timeoutMs }) },
+        usage: error.usage,
+      });
     }
     if (error.code === 'permission_denied') {
-      return failure(ctx, node, 'permission_denied', error.message, details, error.usage);
+      return failure({
+        ctx,
+        node,
+        code: 'permission_denied',
+        message: error.message,
+        details,
+        usage: error.usage,
+      });
     }
     if (error.code === 'llm_truncated') {
-      return failure(ctx, node, 'llm_truncated', error.message, details, error.usage);
+      return failure({
+        ctx,
+        node,
+        code: 'llm_truncated',
+        message: error.message,
+        details,
+        usage: error.usage,
+      });
     }
-    return failure(ctx, node, 'llm_failed', error.message, details, error.usage);
+    return failure({
+      ctx,
+      node,
+      code: 'llm_failed',
+      message: error.message,
+      details,
+      usage: error.usage,
+    });
   }
-  return failure(ctx, node, 'llm_failed', `llm "${node.id}" failed: ${errorMessage(error)}`, {
-    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  return failure({
+    ctx,
+    node,
+    code: 'llm_failed',
+    message: `llm "${node.id}" failed: ${errorMessage(error)}`,
+    details: {
+      ...(timeoutMs === undefined ? {} : { timeoutMs }),
+    },
   });
 }
 
@@ -152,7 +180,12 @@ export async function executeLlmAttempt(
 ): Promise<AttemptOutcome> {
   const node = ctx.node as LlmNode;
   if (typeof ctx.input !== 'string' || ctx.input.trim().length === 0) {
-    return failure(ctx, node, 'llm_failed', `llm "${node.id}" is missing rendered prompt`);
+    return failure({
+      ctx,
+      node,
+      code: 'llm_failed',
+      message: `llm "${node.id}" is missing rendered prompt`,
+    });
   }
   const timeoutMs = effectiveStepTimeoutMs(node);
   const request = buildRequest(ctx, node, ctx.input, timeoutMs);

@@ -37,14 +37,15 @@ export async function readAt(
   };
 }
 
-export async function writeAt(
-  fs: ContentFs,
-  root: string,
-  relPath: string,
-  bytes: Uint8Array,
-  ifMatch?: string | null,
-  createOnly?: boolean,
-): Promise<ContentWriteResult> {
+export async function writeAt(input: {
+  fs: ContentFs;
+  root: string;
+  relPath: string;
+  bytes: Uint8Array;
+  ifMatch?: string | null;
+  createOnly?: boolean;
+}): Promise<ContentWriteResult> {
+  const { fs, root, relPath, bytes, ifMatch, createOnly } = input;
   if (bytes.byteLength > MAX_EDITOR_BYTES) {
     throw new ContentTooLargeException(bytes.byteLength, MAX_EDITOR_BYTES);
   }

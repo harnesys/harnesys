@@ -31,14 +31,14 @@ export async function planRestore(
     if (entry.hostId !== params.originHostId) {
       continue;
     }
-    const root = planPath(
-      entry.path,
-      params.originDataDir,
-      params.targetDataDir,
-      params.remap,
-      entry.path,
-      null,
-    );
+    const root = planPath({
+      recorded: entry.path,
+      originDataDir: params.originDataDir,
+      targetDataDir: params.targetDataDir,
+      remap: params.remap,
+      sourceRoot: entry.path,
+      worktreePath: null,
+    });
     if (!isInside(params.originDataDir, entry.path) && !(await pathExists(dirname(root)))) {
       missingParents.push(entry.path);
     }
@@ -46,14 +46,14 @@ export async function planRestore(
     for (const worktree of entry.worktrees) {
       worktrees.set(
         worktree.id,
-        planPath(
-          worktree.path,
-          params.originDataDir,
-          params.targetDataDir,
-          params.remap,
-          entry.path,
-          worktree.path,
-        ),
+        planPath({
+          recorded: worktree.path,
+          originDataDir: params.originDataDir,
+          targetDataDir: params.targetDataDir,
+          remap: params.remap,
+          sourceRoot: entry.path,
+          worktreePath: worktree.path,
+        }),
       );
     }
     plans.set(entry.sourceId, { entry, root, worktrees });

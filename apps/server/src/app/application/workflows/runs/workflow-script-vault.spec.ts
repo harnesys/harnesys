@@ -60,9 +60,9 @@ describe('workflow script templates and vault refs', () => {
     const spec = scriptSpec(
       {
         API_KEY: 'secret:API_KEY',
-        URL: 'https://${var:HOST}/v1',
-        AUTH: 'Bearer ${secret:API_KEY}',
-        LABEL: '{{ inputs.word }}@${var:HOST}',
+        URL: `https://\${var:HOST}/v1`,
+        AUTH: `Bearer \${secret:API_KEY}`,
+        LABEL: `{{ inputs.word }}@\${var:HOST}`,
       },
       {
         command: 'echo {{ inputs.word }}',
@@ -97,7 +97,7 @@ describe('workflow script templates and vault refs', () => {
       WORKFLOW_ID,
       scriptSpec({
         API_KEY: 'secret:MISSING',
-        URL: 'https://${var:HOST}/v1',
+        URL: `https://\${var:HOST}/v1`,
       }),
     );
     const error = await captureError(h.start(WORKFLOW_ID, {}));
@@ -170,8 +170,8 @@ describe('workflow script templates and vault refs', () => {
       WORKFLOW_ID,
       scriptSpec({
         API_KEY: 'secret:API_KEY',
-        AUTH: 'Bearer ${secret:API_KEY}',
-        URL: 'https://${var:HOST}/v1',
+        AUTH: `Bearer \${secret:API_KEY}`,
+        URL: `https://\${var:HOST}/v1`,
       }),
     );
     const run = await h.start(WORKFLOW_ID, {});

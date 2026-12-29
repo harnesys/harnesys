@@ -7,13 +7,13 @@ import type { BrixContext } from '@harnesys/brix';
 import { AskUserInterrupt, tool } from 'harnesys';
 import type { Principal } from '../../domain/identity/principal.ts';
 import type { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { ScopedTokenStore } from '../../infra/mcp-server/scoped-token.ts';
-import { InMemoryMcpToolHost } from '../../infra/mcp-server/tool-host.ts';
 import {
   IssueMcpTokenBodySchema,
   McpServerController,
   McpTokenAdminController,
-} from './mcp-server.controller.ts';
+} from './mcp-http.controller.ts';
+import { ScopedTokenStore } from './scoped-token.ts';
+import { InMemoryMcpToolHost } from './tool-host.ts';
 
 function tempLayout(): { layout: HostFsLayoutPort; root: string } {
   const root = mkdtempSync(join(tmpdir(), 'harnesys-mcp-http-'));

@@ -38,7 +38,7 @@ describe('workflow integration nodes', () => {
             url: 'https://api.example.test/items/{{ inputs.id }}',
             headers: { 'X-Trace': '{{ inputs.id }}' },
             query: { region: 'eu' },
-            body: { id: '{{ inputs.id }}', token: '${secret:API_TOKEN}' },
+            body: { id: '{{ inputs.id }}', token: `\${secret:API_TOKEN}` },
             auth: 'secret:API_TOKEN',
             outputSchema: {
               type: 'object',
@@ -203,7 +203,7 @@ describe('workflow integration nodes', () => {
             id: 'lookup',
             type: 'tool',
             name: 'github__search_issues',
-            input: { query: '{{ inputs.query }}', token: '${secret:API_TOKEN}' },
+            input: { query: '{{ inputs.query }}', token: `\${secret:API_TOKEN}` },
             outputSchema: {
               type: 'object',
               properties: { echo: { type: 'string' }, token: { type: 'string' } },
@@ -279,7 +279,7 @@ describe('workflow integration nodes', () => {
             id: 'lookup',
             type: 'tool',
             name: 'github__search_issues',
-            input: { token: '${secret:TOOL_TOKEN}' },
+            input: { token: `\${secret:TOOL_TOKEN}` },
           },
           endNode(),
         ],

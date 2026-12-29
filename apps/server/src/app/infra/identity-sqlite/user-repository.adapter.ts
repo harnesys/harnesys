@@ -1,5 +1,6 @@
 import { Injectable } from '@harnesys/brix';
 import { type EntityColorOrHex, EntityColorOrHexSchema } from '@harnesys/contracts';
+import type { Selectable } from 'kysely';
 import {
   type InsertUserInput,
   type LoginAttemptRow,
@@ -70,7 +71,7 @@ export class UserRepositoryAdapter extends UserRepository {
       return [];
     }
     return withIdentityReader(this.identity, async (executor) => {
-      const rows: UsersTable[] = [];
+      const rows: Selectable<UsersTable>[] = [];
       for (const batch of chunkSqlValues(unique)) {
         rows.push(
           ...(await executor.selectFrom('users').selectAll().where('id', 'in', batch).execute()),
@@ -191,7 +192,7 @@ export class LoginAttemptStoreAdapter extends LoginAttemptStore {
   }
 }
 
-function mapUser(row: UsersTable): UserRecord {
+function mapUser(row: Selectable<UsersTable>): UserRecord {
   return {
     id: row.id,
     login: row.login,

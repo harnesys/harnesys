@@ -121,14 +121,14 @@ export async function applyResolvedSettledRules(
       ...(nextBlockedReason === undefined ? {} : { blockedReason: nextBlockedReason }),
     },
   );
-  await cancelSettledGateOnMove(
-    deps.scripts,
+  await cancelSettledGateOnMove({
+    scripts: deps.scripts,
     orgId,
-    issue.id,
-    issue.statusKey,
-    finalStatusKey,
-    deps.workflows,
-  );
+    issueId: issue.id,
+    fromStatusKey: issue.statusKey,
+    toStatusKey: finalStatusKey,
+    workflows: deps.workflows,
+  });
   if (
     !closedCard &&
     !gateRequested &&

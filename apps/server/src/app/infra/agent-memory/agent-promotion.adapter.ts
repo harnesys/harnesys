@@ -3,9 +3,9 @@ import { MemoryConflictException } from '../../domain/agent/agent-memory.error.t
 import type {
   PromotionApplyInput,
   PromotionCandidate,
-  PromotionDecision,
   PromotionFactRow,
   PromotionPendingSummary,
+  PromotionStatusInput,
 } from '../../domain/agent/agent-memory.port.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
@@ -64,22 +64,17 @@ export class AgentPromotionAdapter extends AgentPromotionStorePort {
     });
   }
 
-  setStatus(
-    orgId: string,
-    id: string,
-    status: PromotionDecision,
-    decidedAt: string,
-    decidedBy: string,
-    instructionBlock?: string,
-  ): Promise<boolean> {
-    return this.transactions.runInTransaction(orgId, () =>
-      decidePromotion(this.writerOf(orgId), {
-        orgId,
-        id,
-        status,
-        decidedAt,
-        decidedBy,
-        ...(instructionBlock === undefined ? {} : { instructionBlock }),
+  setStatus(input: PromotionStatusInput): Promise<boolean> {
+    return this.transactions.runInTransaction(input.orgId, () =>
+      decidePromotion(this.writerOf(input.orgId), {
+        orgId: input.orgId,
+        id: input.id,
+        status: input.status,
+        decidedAt: input.decidedAt,
+        decidedBy: input.decidedBy,
+        ...(input.instructionBlock === undefined
+          ? {}
+          : { instructionBlock: input.instructionBlock }),
       }),
     );
   }

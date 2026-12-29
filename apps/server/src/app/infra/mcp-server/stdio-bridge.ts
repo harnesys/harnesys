@@ -129,8 +129,8 @@ export function parseMcpStdioBridgeArgs(
   argv: readonly string[],
   env: Record<string, string | undefined> = process.env,
 ): McpStdioBridgeCliArgs | null {
-  const url = argValue(argv, 'url') ?? env['HARNESYS_MCP_URL'];
-  const token = argValue(argv, 'token') ?? env['HARNESYS_MCP_TOKEN'];
+  const url = argValue(argv, 'url') ?? env.HARNESYS_MCP_URL;
+  const token = argValue(argv, 'token') ?? env.HARNESYS_MCP_TOKEN;
   if (url === undefined || url.length === 0 || token === undefined || token.length === 0) {
     return null;
   }

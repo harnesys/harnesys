@@ -5,6 +5,7 @@ import { QueryProvider } from '@/app/query-provider';
 import { SessionGate } from '@/app/session-gate';
 import { AppUpdateCheck } from '@/features/app-update/app-update-check';
 import { resetAllClientStores } from '@/features/desk/model/org-reset';
+import { ScreenLockOverlay } from '@/features/manage-account/screen-lock-overlay';
 import { PwaToaster } from '@/features/pwa';
 import { OrgProvider } from '@/features/switch-org/org-context';
 import { subscribeSessionDead, subscribeSessionReset } from '@/shared/api/session';
@@ -48,7 +49,7 @@ export function Providers({
             <SessionGate>
               <OrgProvider>
                 <Toaster>
-                  {children}
+                  <ScreenLockOverlay>{children}</ScreenLockOverlay>
                   {windowKind === 'main' ? (
                     <>
                       <AppUpdateCheck />

@@ -277,14 +277,14 @@ export class EvalRunCoordinator implements ModuleDestroyHook {
           this.warn,
         );
       } finally {
-        await finishRuntimeLifecycle(
-          this.lifecycle,
+        await finishRuntimeLifecycle({
+          lifecycle: this.lifecycle,
           runtime,
           status,
           finalText,
-          plan.error,
-          this.warn,
-        );
+          error: plan.error,
+          warn: this.warn,
+        });
         this.runs.delete(runKey(runtime.request.orgId, runtime.request.runId));
         runtime.handle = null;
         runtime.resolveDone();

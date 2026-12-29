@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { WorkflowArtifactService } from '../../application/workflows/runs/workflow-artifact.service.ts';
-import { WorkflowAuditService } from '../../application/workflows/runs/workflow-audit.service.ts';
-import { createRuntimeHarness } from '../../application/workflows/runs/workflow-runtime.fixture.ts';
-import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
-import { HostFsWorkflowArtifactStore } from '../../infra/workflows/artifacts/host-fs-workflow-artifact.store.ts';
-import { WorkflowArtifactsController } from './workflow-artifacts.controller.ts';
+import { WorkflowArtifactsController } from '../../../api/rest/workflow-artifacts.controller.ts';
+import { WorkflowArtifactService } from '../../../application/workflows/runs/workflow-artifact.service.ts';
+import { WorkflowAuditService } from '../../../application/workflows/runs/workflow-audit.service.ts';
+import { createRuntimeHarness } from '../../../application/workflows/runs/workflow-runtime.fixture.ts';
+import { HostFsLayoutPort } from '../../../domain/machine/host-fs-layout.port.ts';
+import { HostFsWorkflowArtifactStore } from './host-fs-workflow-artifact.store.ts';
 
 function notUsed(): never {
   throw new Error('not used in workflow artifacts controller spec');

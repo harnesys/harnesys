@@ -162,8 +162,20 @@ describe('AgentPromotionAdapter', () => {
     });
 
     const [first, second] = await Promise.all([
-      harness.adapter.setStatus(ORG_ID, 'promo-1', 'approved', STAMP, 'user'),
-      harness.adapter.setStatus(ORG_ID, 'promo-1', 'rejected', STAMP, 'user'),
+      harness.adapter.setStatus({
+        orgId: ORG_ID,
+        id: 'promo-1',
+        status: 'approved',
+        decidedAt: STAMP,
+        decidedBy: 'user',
+      }),
+      harness.adapter.setStatus({
+        orgId: ORG_ID,
+        id: 'promo-1',
+        status: 'rejected',
+        decidedAt: STAMP,
+        decidedBy: 'user',
+      }),
     ]);
     expect([first, second].filter(Boolean)).toHaveLength(1);
     const pending = await pendingPromotions(harness.executor, ORG_ID, AGENT_NAME);

@@ -27,6 +27,17 @@ import { ResetMemberPasswordUseCase } from './reset-member-password.use-case.ts'
 import { RevokeAllSessionsUseCase } from './revoke-all-sessions.use-case.ts';
 import { RevokeMemberInviteUseCase } from './revoke-member-invite.use-case.ts';
 import { RevokeSessionUseCase } from './revoke-session.use-case.ts';
+import {
+  ClearScreenLockUseCase,
+  SetScreenLockUseCase,
+  VerifyScreenLockUseCase,
+} from './screen-lock.use-cases.ts';
+import {
+  ConfirmTwoFactorUseCase,
+  DisableTwoFactorUseCase,
+  SetupTwoFactorUseCase,
+  VerifyTwoFactorLoginUseCase,
+} from './two-factor.use-cases.ts';
 import { UnlinkIdentityUseCase } from './unlink-identity.use-case.ts';
 import { UpdateMembershipUseCase } from './update-membership.use-case.ts';
 import { UpdateProfileUseCase } from './update-profile.use-case.ts';
@@ -59,6 +70,13 @@ const IDENTITY_USE_CASES = [
   ListIdentityLinksUseCase,
   UnlinkIdentityUseCase,
   GetCurrentUserUseCase,
+  SetupTwoFactorUseCase,
+  ConfirmTwoFactorUseCase,
+  DisableTwoFactorUseCase,
+  VerifyTwoFactorLoginUseCase,
+  SetScreenLockUseCase,
+  ClearScreenLockUseCase,
+  VerifyScreenLockUseCase,
 ];
 
 @Module({

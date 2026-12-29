@@ -60,14 +60,14 @@ export async function createDetachedRunStores(
     transactions: deps.transactions,
     checkpoints,
     prepare: async (tx, orgId, runId, threadId, pending) => {
-      const preparedUsage = await prepareUsageEvents(
-        tx,
+      const preparedUsage = await prepareUsageEvents({
+        executor: tx,
         orgId,
         runId,
         threadId,
-        pending,
-        deps.logger,
-      );
+        events: pending,
+        logger: deps.logger,
+      });
       const preparedAuthors = await prepareRunEventAuthors(tx, orgId, runId, preparedUsage);
       return prepareCursors(tx, orgId, runId, threadId, preparedAuthors);
     },

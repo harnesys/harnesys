@@ -19,10 +19,12 @@ import {
   UserRepository,
 } from '../../domain/identity/user-repository.port.ts';
 import { createMemoryActorDirectory } from '../actors/actor-directory.fixture.ts';
+import { FakeSecurity } from './fake-user-security.ts';
 import { InitOwnerUseCase } from './init-owner.use-case.ts';
-import { LoginUseCase } from './login.use-case.ts';
+import { isTwoFactorChallenge, type LoginInput, LoginUseCase } from './login.use-case.ts';
 import { LogoutUseCase } from './logout.use-case.ts';
 import { RefreshSessionUseCase } from './refresh-session.use-case.ts';
+import type { SessionTokens } from './session-tokens.ts';
 
 class FakeUsers extends UserRepository {
   readonly rows: UserRecord[] = [];
@@ -226,14 +228,34 @@ export function build() {
   const audit = new FakeAudit();
   const hasher = new FakeHasher();
   const transactions = new FakeTransactions();
+  const security = new FakeSecurity();
   const actorDirectory = createMemoryActorDirectory().directory;
+  const loginUseCase = new LoginUseCase(
+    users,
+    attempts,
+    sessions,
+    hasher,
+    audit,
+    actorDirectory,
+    security,
+  );
   return {
     users,
     attempts,
     sessions,
     audit,
     hasher,
-    login: new LoginUseCase(users, attempts, sessions, hasher, audit, actorDirectory),
+    security,
+    loginUseCase,
+    login: {
+      execute: async (input: LoginInput): Promise<SessionTokens> => {
+        const outcome = await loginUseCase.execute(input);
+        if (isTwoFactorChallenge(outcome)) {
+          throw new Error('unexpected two-factor challenge');
+        }
+        return outcome;
+      },
+    },
     refresh: new RefreshSessionUseCase(sessions, audit, transactions, actorDirectory),
     logout: new LogoutUseCase(sessions, audit),
     owner: new InitOwnerUseCase(users, hasher, audit, new FakeOwnerInit(), transactions),

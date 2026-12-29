@@ -32,7 +32,7 @@ Content-Type: application/json
 { "login": "<login>", "password": "<password>" }
 ```
 
-with a 10-second timeout. A connection failure or timeout prints `harnesys: relay is not reachable at <relayUrl>` and exits `1`. Non-2xx responses go through the HTTP error formatter: a JSON body with `errorCode` and `message` becomes `harnesys: login failed: <errorCode> — <message>` (with only `errorCode` it prints that code alone); a non-JSON body becomes `harnesys: login failed: HTTP <status> <first 160 chars>`. The host returns codes such as `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED`, and `LOGIN_RATE_LIMITED`; lockout after repeated failures is described in [Accounts](/security/accounts/).
+with a 10-second timeout. When the account has two-factor authentication, the response is `{ twoFactorRequired: true, challengeToken, challengeExpiresAt }` and the CLI prompts `authenticator code: ` (a 6-digit authenticator code or an 8-digit backup code), then `POST <relayUrl>/api/session/2fa/verify`. A connection failure or timeout prints `harnesys: relay is not reachable at <relayUrl>` and exits `1`. Non-2xx responses go through the HTTP error formatter: a JSON body with `errorCode` and `message` becomes `harnesys: login failed: <errorCode> — <message>` (with only `errorCode` it prints that code alone); a non-JSON body becomes `harnesys: login failed: HTTP <status> <first 160 chars>`. The host returns codes such as `INVALID_CREDENTIALS`, `ACCOUNT_LOCKED`, and `LOGIN_RATE_LIMITED`; lockout after repeated failures is described in [Accounts](/security/accounts/).
 
 On success the response must contain string `accessToken` and `accessExpiresAt` fields (otherwise `harnesys: unexpected login response`), and the `Set-Cookie` headers must include a non-empty `harnesys.refresh` cookie (otherwise `harnesys: relay did not send the refresh cookie`). The CLI writes the session and prints:
 
@@ -72,6 +72,9 @@ Run `harnesys login <newRelayUrl>` with the new relay URL. The old `session.json
 | `login failed: ACCOUNT_LOCKED — Too many failed logins; try again later` | Account lockout; details include `retryAfterSec` in the API response, not the CLI line |
 | `relay did not send the refresh cookie` | Relay/proxy stripped the `harnesys.refresh` cookie, or the host is not a relay session endpoint |
 | `unexpected login response` | Response JSON lacked string `accessToken` / `accessExpiresAt` |
+| `authenticator code must not be empty` | Two-factor prompt was left blank |
+| `login failed: TWO_FACTOR_INVALID` | Wrong authenticator or backup code |
+| `login failed: TWO_FACTOR_CHALLENGE_EXPIRED` | Challenge expired or too many wrong codes; run login again |
 | `unexpected refresh response` | Refresh response JSON lacked string `accessToken` / `accessExpiresAt`; session file kept |
 | `session refresh failed — run: harnesys login <relayUrl>` | Refresh token expired, revoked, or replayed; session file was removed |
 | `no session — run: harnesys login <relayUrl>` | A `host` command ran without a readable `session.json` |

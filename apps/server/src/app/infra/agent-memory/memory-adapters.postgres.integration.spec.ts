@@ -256,7 +256,15 @@ describePostgres('memory adapters on Postgres', () => {
       });
     }
 
-    expect(await promotions.setStatus(orgA, 'promo-shared', 'approved', NOW, 'user')).toBe(true);
+    expect(
+      await promotions.setStatus({
+        orgId: orgA,
+        id: 'promo-shared',
+        status: 'approved',
+        decidedAt: NOW,
+        decidedBy: 'user',
+      }),
+    ).toBe(true);
     const sessionA = await provider.openOrg(orgA);
     const sessionB = await provider.openOrg(orgB);
     expect(await pendingPromotions(sessionA.kysely, orgA, 'agent-1')).toHaveLength(0);
@@ -281,8 +289,20 @@ describePostgres('memory adapters on Postgres', () => {
     });
 
     const [approved, rejected] = await Promise.all([
-      promotions.setStatus(orgId, 'promo-1', 'approved', NOW, 'user'),
-      promotions.setStatus(orgId, 'promo-1', 'rejected', NOW, 'user'),
+      promotions.setStatus({
+        orgId,
+        id: 'promo-1',
+        status: 'approved',
+        decidedAt: NOW,
+        decidedBy: 'user',
+      }),
+      promotions.setStatus({
+        orgId,
+        id: 'promo-1',
+        status: 'rejected',
+        decidedAt: NOW,
+        decidedBy: 'user',
+      }),
     ]);
     expect([approved, rejected].filter(Boolean)).toHaveLength(1);
     const session = await provider.openOrg(orgId);

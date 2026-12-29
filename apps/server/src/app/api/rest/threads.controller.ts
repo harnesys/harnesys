@@ -11,6 +11,7 @@ import {
   Patch,
   Post,
   Query,
+  UnauthorizedException,
   UseGuards,
 } from '@harnesys/brix';
 import type {
@@ -78,7 +79,7 @@ import { type Principal } from '../../domain/identity/principal.ts';
 import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
-import { SessionPrincipal } from '../guards/session.guard.ts';
+import { SessionPrincipal, sessionPrincipalOf } from '../guards/session.guard.ts';
 import { streamRunSse } from './thread-run-sse.ts';
 import {
   listThreadsRequest,
@@ -330,9 +331,12 @@ export class ThreadsController {
     @Param('threadId') threadId: string,
     @Param('runId') runId: string,
     @Query(StreamRunEventsQuerySchema) query: StreamRunEventsQuery,
-    @SessionPrincipal() principal: Principal,
     @Ctx() ctx: BrixContext,
   ): Promise<Response> {
+    const principal = sessionPrincipalOf(ctx);
+    if (principal === null) {
+      throw new UnauthorizedException('No session principal resolved');
+    }
     const iterable = await this.streamRunEvents.execute({
       orgId,
       threadId,

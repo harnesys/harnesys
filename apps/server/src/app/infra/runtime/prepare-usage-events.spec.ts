@@ -112,9 +112,13 @@ describe('prepareUsageEvents', () => {
     const { modelId, modelName } = await seedCatalog(db);
     const threadId = await seedThread(db, 'agent-1');
 
-    const prepared = await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
-      usageEvent(modelId, modelName),
-    ]);
+    const prepared = await prepareUsageEvents({
+      executor: db,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId,
+      events: [usageEvent(modelId, modelName)],
+    });
 
     const event = prepared[0];
     expect(event?.type).toBe('model.usage');
@@ -135,9 +139,13 @@ describe('prepareUsageEvents', () => {
     const { modelId, modelName } = await seedCatalog(db);
     const threadId = await seedThread(db, 'agent-1');
 
-    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
-      usageEvent(modelId, modelName, 'agent-2'),
-    ]);
+    await prepareUsageEvents({
+      executor: db,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId,
+      events: [usageEvent(modelId, modelName, 'agent-2')],
+    });
 
     const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
     expect(row.agent_id).toBe('agent-2');
@@ -152,7 +160,13 @@ describe('prepareUsageEvents', () => {
       .values({ org_id: ORG_ID, model_id: modelId, input_per_1m: 3, output_per_1m: 15 })
       .execute();
 
-    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [usageEvent(modelId, modelName)]);
+    await prepareUsageEvents({
+      executor: db,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId,
+      events: [usageEvent(modelId, modelName)],
+    });
 
     const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
     expect(row.pricing_source).toBe('manual');
@@ -168,7 +182,13 @@ describe('prepareUsageEvents', () => {
       .values({ org_id: 'org-2', model_id: modelId, input_per_1m: 3, output_per_1m: 15 })
       .execute();
 
-    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [usageEvent(modelId, modelName)]);
+    await prepareUsageEvents({
+      executor: db,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId,
+      events: [usageEvent(modelId, modelName)],
+    });
 
     const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
     expect(row.pricing_source).toBe('catalog');
@@ -178,9 +198,13 @@ describe('prepareUsageEvents', () => {
     const db = createDb();
     const threadId = await seedThread(db, 'agent-1');
 
-    const prepared = await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
-      usageEvent('unknown', 'unknown-model'),
-    ]);
+    const prepared = await prepareUsageEvents({
+      executor: db,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId,
+      events: [usageEvent('unknown', 'unknown-model')],
+    });
 
     const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
     expect(row.cost_usd).toBe(0);
@@ -204,9 +228,13 @@ describe('prepareUsageEvents', () => {
       .where('id', '=', modelId)
       .execute();
 
-    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
-      usageEvent(modelId, modelName, undefined, 2),
-    ]);
+    await prepareUsageEvents({
+      executor: db,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId,
+      events: [usageEvent(modelId, modelName, undefined, 2)],
+    });
 
     const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
     expect(row.images).toBe(2);
@@ -217,14 +245,20 @@ describe('prepareUsageEvents', () => {
     const { modelId, modelName } = await seedCatalog(db);
     const threadId = await seedThread(db, 'agent-1');
 
-    await prepareUsageEvents(db, ORG_ID, 'run-1', threadId, [
-      {
-        type: 'model.usage',
-        usage: { model: modelName, modelId, promptTokens: 1000, generatedTokens: 500 },
-        kind: 'decision',
-        purpose: 'graph.route',
-      },
-    ]);
+    await prepareUsageEvents({
+      executor: db,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId,
+      events: [
+        {
+          type: 'model.usage',
+          usage: { model: modelName, modelId, promptTokens: 1000, generatedTokens: 500 },
+          kind: 'decision',
+          purpose: 'graph.route',
+        },
+      ],
+    });
 
     const row = await db.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
     expect(row.kind).toBe('decision');
@@ -234,9 +268,13 @@ describe('prepareUsageEvents', () => {
     const db2 = createDb();
     const second = await seedCatalog(db2);
     const threadId2 = await seedThread(db2, 'agent-1');
-    await prepareUsageEvents(db2, ORG_ID, 'run-1', threadId2, [
-      usageEvent(second.modelId, second.modelName),
-    ]);
+    await prepareUsageEvents({
+      executor: db2,
+      orgId: ORG_ID,
+      runId: 'run-1',
+      threadId: threadId2,
+      events: [usageEvent(second.modelId, second.modelName)],
+    });
     const plain = await db2.selectFrom('usage').selectAll().executeTakeFirstOrThrow();
     expect(plain.kind).toBe('chat');
     expect(plain.purpose).toBe('run.chat');

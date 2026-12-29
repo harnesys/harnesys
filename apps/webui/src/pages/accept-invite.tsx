@@ -11,6 +11,7 @@ import {
   type AcceptedInviteSession,
   SessionFailure,
   sessionAcceptInvite,
+  sessionVerifyTwoFactor,
 } from '@/shared/api/session';
 import { studioPath } from '@/shared/config/routes';
 import { Button } from '@/shared/ui/button';
@@ -42,6 +43,8 @@ export function AcceptInvitePage() {
   const [checking, setChecking] = useState(initialCode.length > 0);
   const [invalid, setInvalid] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState<{ token: string; orgId: string } | null>(null);
+  const [otp, setOtp] = useState('');
 
   useEffect(() => {
     if (!initialCode) {
@@ -82,6 +85,11 @@ export function AcceptInvitePage() {
         login: login.trim(),
         password,
       });
+      if (accepted.twoFactorRequired && accepted.challengeToken) {
+        setChallenge({ token: accepted.challengeToken, orgId: accepted.orgId });
+        setOtp('');
+        return;
+      }
       // Reset cached org list and client stores so OrgBootstrap fetches the
       // updated memberships including `accepted.orgId` instead of bouncing back.
       resetOrg();
@@ -93,6 +101,60 @@ export function AcceptInvitePage() {
       setBusy(false);
     }
   };
+
+  const verify = async () => {
+    if (!challenge || otp.trim().length < 6) {
+      setError('Enter the code from your authenticator app or a backup code');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await sessionVerifyTwoFactor(challenge.token, otp.trim());
+      resetOrg();
+      resetAllClientStores(queryClient);
+      void navigate(studioPath.desk(challenge.orgId), { replace: true });
+    } catch (err) {
+      setError(describeFailure(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (challenge) {
+    return (
+      <OnboardingShell testId="invite-accept">
+        <div className="mx-auto w-full max-w-lg">
+          <h1 className="font-semibold text-2xl tracking-[-0.03em]">Two-factor authentication</h1>
+          <p className="mt-3 text-muted-foreground text-sm">
+            The invite is accepted. Enter the authenticator code to finish signing in.
+          </p>
+          <form
+            className="mt-8 flex flex-col gap-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void verify();
+            }}
+          >
+            <OnboardingField
+              id="invite-otp"
+              label="Authentication code"
+              hint="From your authenticator app, or a one-time backup code."
+              value={otp}
+              onChange={setOtp}
+              autoComplete="one-time-code"
+              autoFocus
+              testId="invite-otp"
+            />
+            {error ? <p className="text-destructive text-sm">{error}</p> : null}
+            <Button type="submit" disabled={busy}>
+              {busy ? 'Checking...' : 'Verify'}
+            </Button>
+          </form>
+        </div>
+      </OnboardingShell>
+    );
+  }
 
   if (checking) {
     return (

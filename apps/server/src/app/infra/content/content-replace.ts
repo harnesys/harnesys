@@ -47,7 +47,12 @@ export async function replaceSourceAt(
       total += replaced.count;
       files.push({ path: filePath, replaced: replaced.count });
       if (!options.dryRun) {
-        await writeAt(fs, root, filePath, new TextEncoder().encode(replaced.content));
+        await writeAt({
+          fs,
+          root,
+          relPath: filePath,
+          bytes: new TextEncoder().encode(replaced.content),
+        });
       }
     },
   });

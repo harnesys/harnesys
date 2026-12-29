@@ -97,14 +97,14 @@ export class ImportOrgBackupUseCase {
       if (manifest.data === null) {
         throw new OrgBackupInvalidException('data.tgz is missing from the manifest');
       }
-      await this.dataPack.unpack(
-        manifest.orgId,
-        join(unpacked, 'data.tgz'),
-        manifest.sources,
-        manifest.originDataDir,
-        manifest.originHostId,
-        externalRemapMap(input.externalRemap),
-      );
+      await this.dataPack.unpack({
+        orgId: manifest.orgId,
+        archivePath: join(unpacked, 'data.tgz'),
+        sources: manifest.sources,
+        originDataDir: manifest.originDataDir,
+        originHostId: manifest.originHostId,
+        externalRemap: externalRemapMap(input.externalRemap),
+      });
       const entry = await this.registerOrg(manifest.orgId, manifest.orgName, input.userId);
       await reindexVectorSourcesAfterRestore(manifest.orgId, {
         sources: this.sources,

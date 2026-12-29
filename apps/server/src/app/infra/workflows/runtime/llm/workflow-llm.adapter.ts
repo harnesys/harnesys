@@ -3,7 +3,6 @@ import {
   type WorkflowJsonSchema,
   type WorkflowLlmTraceUsage,
 } from '@harnesys/contracts';
-import type { ModelBinding, ModelGatePorts, ToolDefinition } from 'harnesys';
 import type { PackRegistryPort } from '../../../../domain/capabilities/pack-registry.port.ts';
 import type { ModelGateFactoryPort } from '../../../../domain/model-quota/model-gate.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../../../domain/provider/llm-provider.port.ts';
@@ -22,15 +21,14 @@ import {
 } from '../../../../domain/workflow/run/workflow-llm.port.ts';
 import {
   type CompletedChunk,
-  callLlmOnce,
   type LlmModelCallInput,
   type ToolLoopMessage,
 } from './workflow-llm-call.ts';
+import { callLlmWithTrace } from './workflow-llm-call-trace.ts';
 import { resolveLlmErrorCost, resolveLlmOutputCost } from './workflow-llm-cost.ts';
 import {
   assertNotTruncatedOutput,
   combineSignals,
-  errorMessage,
   llmUsageOfError,
   translateLlmError,
 } from './workflow-llm-errors.ts';
@@ -38,18 +36,20 @@ import { WorkflowLlmModelResolver } from './workflow-llm-model.ts';
 import { llmOutputOf } from './workflow-llm-output.ts';
 import { emitUnexecutedLlmTools, runLlmTool } from './workflow-llm-tool-runner.ts';
 import { toolDefinitionsOf } from './workflow-llm-tools.ts';
-import { emitLlmTrace } from './workflow-llm-trace.ts';
 import {
   addCallUsage,
-  callUsageOf,
   createUsageAccumulator,
-  emptyTraceUsage,
   rawUsageOfOutput,
   type UsageAccumulator,
   withAccumulatedLlmUsage,
 } from './workflow-llm-usage.ts';
 
 const WORKFLOW_LLM_PURPOSE = 'workflow.llm' as const;
+
+type LlmLoopInput = Pick<
+  LlmModelCallInput,
+  'request' | 'binding' | 'names' | 'registry' | 'gate' | 'signal'
+>;
 
 export interface WorkflowLlmStepAdapterDeps {
   providers: LlmProviderPort;
@@ -121,7 +121,7 @@ export class WorkflowLlmStepAdapter extends WorkflowLlmStepPort {
         },
         async () => {
           try {
-            const result = await this.loop(request, binding, names, registry, gate, signal);
+            const result = await this.loop({ request, binding, names, registry, gate, signal });
             return await resolveLlmOutputCost(this.deps, request, binding, result);
           } catch (error) {
             await resolveLlmErrorCost(this.deps, request, binding, error);
@@ -141,14 +141,8 @@ export class WorkflowLlmStepAdapter extends WorkflowLlmStepPort {
     }
   }
 
-  private async loop(
-    request: WorkflowLlmStepRequest,
-    binding: ModelBinding,
-    names: string[],
-    registry: Map<string, ToolDefinition>,
-    gate: ModelGatePorts | undefined,
-    signal: AbortSignal | undefined,
-  ): Promise<WorkflowLlmStepOutput> {
+  private async loop(input: LlmLoopInput): Promise<WorkflowLlmStepOutput> {
+    const { request, binding, names, registry, gate, signal } = input;
     const outputSchema = objectSchemaOf(request.outputSchema);
     const maxSteps = Math.max(1, request.maxToolSteps ?? WORKFLOW_LLM_DEFAULT_TOOL_STEPS);
     const maxCalls = names.length === 0 ? 1 : maxSteps;
@@ -200,7 +194,14 @@ export class WorkflowLlmStepAdapter extends WorkflowLlmStepPort {
       }
       toolCalls += calls.length;
       messages.push(
-        ...(await this.tracedToolRound(request, completed, calls, signal, step, usage)),
+        ...(await this.tracedToolRound({
+          request,
+          completed,
+          calls,
+          signal,
+          callIndex: step,
+          usage,
+        })),
       );
     }
     throw withAccumulatedLlmUsage(
@@ -218,7 +219,7 @@ export class WorkflowLlmStepAdapter extends WorkflowLlmStepPort {
     usage: UsageAccumulator,
   ): Promise<{ completed: CompletedChunk; callUsage: WorkflowLlmTraceUsage }> {
     try {
-      return await this.callWithTrace(input);
+      return await callLlmWithTrace(this.deps.resolveCost, input);
     } catch (error) {
       throw withAccumulatedLlmUsage(error, usage);
     }
@@ -236,87 +237,20 @@ export class WorkflowLlmStepAdapter extends WorkflowLlmStepPort {
     }
   }
 
-  private async tracedToolRound(
-    request: WorkflowLlmStepRequest,
-    completed: CompletedChunk,
-    calls: Array<{ name: string; args: unknown; id: string }>,
-    signal: AbortSignal | undefined,
-    callIndex: number,
-    usage: UsageAccumulator,
-  ): Promise<ToolLoopMessage[]> {
+  private async tracedToolRound(input: {
+    request: WorkflowLlmStepRequest;
+    completed: CompletedChunk;
+    calls: Array<{ name: string; args: unknown; id: string }>;
+    signal: AbortSignal | undefined;
+    callIndex: number;
+    usage: UsageAccumulator;
+  }): Promise<ToolLoopMessage[]> {
+    const { request, completed, calls, signal, callIndex, usage } = input;
     try {
       return await this.toolRound(request, completed, calls, signal, callIndex);
     } catch (error) {
       throw withAccumulatedLlmUsage(error, usage);
     }
-  }
-
-  private async callWithTrace(
-    input: LlmModelCallInput & { callIndex: number },
-  ): Promise<{ completed: CompletedChunk; callUsage: WorkflowLlmTraceUsage }> {
-    const target = {
-      pathKey: input.request.pathKey,
-      nodeId: input.request.nodeId,
-      attempt: input.request.attempt,
-      callIndex: input.callIndex,
-    };
-    const model = { provider: input.binding.name, model: input.binding.model.name };
-    const startedAt = new Date().toISOString();
-    const startedAtMs = Date.now();
-    await emitLlmTrace(input.request, {
-      type: 'llm.call.started',
-      payload: { ...target, model, startedAt },
-    });
-    let completed: CompletedChunk;
-    try {
-      completed = await callLlmOnce(input);
-    } catch (error) {
-      await emitLlmTrace(input.request, {
-        type: 'llm.call.completed',
-        payload: {
-          ...target,
-          model,
-          startedAt,
-          status: 'failed',
-          finishReason: null,
-          text: null,
-          reasoning: null,
-          error: errorMessage(error),
-          durationMs: Math.max(0, Date.now() - startedAtMs),
-          usage: emptyTraceUsage(),
-          toolCallCount: 0,
-        },
-      });
-      throw error;
-    }
-    const calls = completed.toolCalls ?? [];
-    let callUsage = callUsageOf(completed.usage);
-    if (callUsage.cost === undefined) {
-      const priced = await resolveLlmOutputCost(
-        { ...(this.deps.resolveCost === undefined ? {} : { resolveCost: this.deps.resolveCost }) },
-        input.request,
-        input.binding,
-        { usage: callUsage },
-      );
-      callUsage = priced.usage;
-    }
-    await emitLlmTrace(input.request, {
-      type: 'llm.call.completed',
-      payload: {
-        ...target,
-        model,
-        startedAt,
-        status: 'completed',
-        finishReason: completed.finishReason,
-        text: completed.text ?? null,
-        reasoning: completed.reasoning ?? null,
-        error: null,
-        durationMs: Math.max(0, Date.now() - startedAtMs),
-        usage: callUsage,
-        toolCallCount: calls.length,
-      },
-    });
-    return { completed, callUsage };
   }
 
   private async toolRound(

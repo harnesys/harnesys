@@ -1,5 +1,5 @@
-import { env } from '@/shared/config/env';
 import { isAssistantDesktopWindow } from '@/shared/lib/desktop-window';
+import { clearScreenLockFlag } from './screen-lock-flag';
 import {
   broadcastSessionGrant,
   broadcastSessionRevoked,
@@ -7,13 +7,13 @@ import {
   installDesktopSessionBridge,
   requestSessionFromMain,
 } from './session-bridge';
-import { readSessionJson, SessionFailure, toSessionFailure } from './session-errors';
+import { readSessionJson, SessionFailure } from './session-errors';
+import { registerAccessGrant } from './session-grant';
 import {
   buildSessionActionHeaders,
   isWebCookieSession,
   nonEmptyString,
   postSessionAction,
-  postSessionJson,
   readCsrfCookie,
   readStoredRefresh,
   scrubLegacyStoredRefresh,
@@ -22,30 +22,19 @@ import {
   withAccessHeader,
 } from './session-transport';
 
+export {
+  type AcceptedInviteSession,
+  type AcceptInviteInput,
+  type LoginGrant,
+  type OwnerInitInput,
+  type SessionLoginResult,
+  sessionAcceptInvite,
+  sessionLogin,
+  sessionOwnerInit,
+  sessionOwnerStatus,
+  sessionVerifyTwoFactor,
+} from './session-flows';
 export { installDesktopSessionBridge, SessionFailure };
-
-export interface LoginGrant {
-  accessToken: string;
-  accessExpiresAt: string | null;
-  refreshToken: string | null;
-}
-
-export interface AcceptInviteInput {
-  code: string;
-  login: string;
-  password: string;
-}
-
-export interface AcceptedInviteSession {
-  userId: string;
-  orgId: string;
-}
-
-export interface OwnerInitInput {
-  login: string;
-  name: string;
-  password: string;
-}
 
 export type RefreshOutcome = 'ok' | 'rejected' | 'transient';
 
@@ -127,47 +116,12 @@ export function notifySessionDead(): void {
 function commitAccessGrant(token: string, broadcast: boolean): void {
   accessToken = token;
   lastRefreshOutcome = 'ok';
+  clearScreenLockFlag();
   notifyAll(resetListeners);
   notifyAll(readyListeners);
   if (broadcast) {
     broadcastSessionGrant(token);
   }
-}
-
-export async function sessionLogin(login: string, password: string): Promise<LoginGrant> {
-  await installDesktopSessionBridge();
-  const webMode = isWebCookieSession();
-  if (webMode) {
-    scrubLegacyStoredRefresh();
-  }
-  const path = webMode ? '/api/session/web/login' : '/api/session/login';
-  const response = await postSessionJson(path, { login, password }, webMode);
-  if (!response.ok) {
-    throw await toSessionFailure(response);
-  }
-  const body = (await readSessionJson(response)) as {
-    accessToken?: unknown;
-    accessExpiresAt?: unknown;
-    refreshToken?: unknown;
-  };
-  const nextAccess = nonEmptyString(body?.accessToken);
-  if (nextAccess === null) {
-    throw new SessionFailure(
-      response.status,
-      'SESSION_ERROR',
-      'Login response has no access token',
-    );
-  }
-  const refreshToken = webMode ? null : nonEmptyString(body.refreshToken);
-  if (!webMode) {
-    storeRefresh(refreshToken);
-  }
-  commitAccessGrant(nextAccess, !webMode);
-  return {
-    accessToken: nextAccess,
-    accessExpiresAt: nonEmptyString(body.accessExpiresAt),
-    refreshToken,
-  };
 }
 
 async function performRefresh(): Promise<boolean> {
@@ -248,75 +202,6 @@ export async function sessionLogout(): Promise<void> {
   }
 }
 
-export async function sessionOwnerStatus(): Promise<boolean> {
-  try {
-    const response = await fetch(`${env.localHostOrigin}/api/session/owner/status`);
-    if (!response.ok) {
-      return true;
-    }
-    const body = (await readSessionJson(response)) as { initialized?: unknown };
-    return body?.initialized !== false;
-  } catch {
-    return true;
-  }
-}
-
-export async function sessionOwnerInit(input: OwnerInitInput): Promise<void> {
-  const webMode = isWebCookieSession();
-  if (webMode) {
-    scrubLegacyStoredRefresh();
-  }
-  const path = webMode ? '/api/session/web/owner/init' : '/api/session/owner/init';
-  const response = await postSessionJson(path, input, webMode);
-  if (!response.ok) {
-    throw await toSessionFailure(response);
-  }
-  if (webMode) {
-    const body = (await readSessionJson(response)) as { accessToken?: unknown } | null;
-    if (typeof body?.accessToken === 'string' && body.accessToken !== '') {
-      commitAccessGrant(body.accessToken, false);
-    }
-  }
-}
-
-export async function sessionAcceptInvite(
-  input: AcceptInviteInput,
-): Promise<AcceptedInviteSession> {
-  const webMode = isWebCookieSession();
-  if (webMode) {
-    scrubLegacyStoredRefresh();
-  }
-  const path = webMode ? '/api/invites/web/accept' : '/api/invites/accept';
-  const response = await postSessionJson(path, input, webMode);
-  if (!response.ok) {
-    throw await toSessionFailure(response);
-  }
-  const body = (await readSessionJson(response)) as {
-    userId?: unknown;
-    orgId?: unknown;
-    accessToken?: unknown;
-  };
-  const userId = nonEmptyString(body?.userId);
-  const orgId = nonEmptyString(body?.orgId);
-  if (userId === null || orgId === null) {
-    throw new SessionFailure(response.status, 'SESSION_ERROR', 'Invite accept response is invalid');
-  }
-  if (webMode) {
-    const nextAccess = nonEmptyString(body.accessToken);
-    if (nextAccess === null) {
-      throw new SessionFailure(
-        response.status,
-        'SESSION_ERROR',
-        'Invite accept response has no session grant',
-      );
-    }
-    commitAccessGrant(nextAccess, false);
-    return { userId, orgId };
-  }
-  await sessionLogin(input.login, input.password);
-  return { userId, orgId };
-}
-
 export async function authenticatedFetch(
   input: string | URL,
   init?: RequestInit,
@@ -332,6 +217,7 @@ export async function authenticatedFetch(
   return fetch(input, withAccessHeader(accessToken, stripAccessHeader(init)));
 }
 
+registerAccessGrant(commitAccessGrant);
 scrubLegacyStoredRefresh();
 
 configureSessionBridge({

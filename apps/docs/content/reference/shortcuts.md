@@ -16,6 +16,7 @@ The in-app **Keyboard shortcuts** dialog (grouped **General**, **Tabs**, **Files
 | --- | --- | --- | --- |
 | Keyboard shortcuts | `⌘/` or `?` | `Ctrl+/` or `?` | Opens/closes the shortcuts dialog; disabled while an input/editor is focused |
 | Open settings | `⌘,` | `Ctrl+,` | Navigates to Settings |
+| Lock screen | `⇧⌘L` | `Ctrl+Shift+L` | Locks the desk when a screen-lock code is set; allowed in editable fields and modals |
 | Toggle theme | `D` | `D` | Flips light/dark (from system when set to system); suppressed in editable fields and modals |
 | Toggle sidebar | `⌘B` | `Ctrl+B` | Expands/collapses the sidebar (opens the mobile drawer on small screens); suppressed in editable fields |
 

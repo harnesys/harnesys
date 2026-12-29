@@ -204,13 +204,13 @@ export async function importPromoteDataArchive(
   try {
     writeFileSync(archivePath, bytes);
     const manifest = await readPackManifest(archivePath);
-    await deps.dataPack.unpack(
+    await deps.dataPack.unpack({
       orgId,
       archivePath,
-      manifest.sources,
-      manifest.originDataDir,
-      manifest.originHostId,
-    );
+      sources: manifest.sources,
+      originDataDir: manifest.originDataDir,
+      originHostId: manifest.originHostId,
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

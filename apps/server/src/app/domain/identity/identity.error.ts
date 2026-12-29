@@ -77,3 +77,33 @@ export class IdentityLinkCodeInvalidException extends HttpException {
     super(410, 'LINK_CODE_INVALID', 'Link code is unknown, expired, or already used');
   }
 }
+
+export class TwoFactorInvalidException extends HttpException {
+  constructor() {
+    super(401, 'TWO_FACTOR_INVALID', 'Authenticator code is incorrect');
+  }
+}
+
+export class TwoFactorChallengeExpiredException extends HttpException {
+  constructor() {
+    super(401, 'TWO_FACTOR_CHALLENGE_EXPIRED', 'The sign-in code expired; sign in again');
+  }
+}
+
+export class TwoFactorAlreadyEnabledException extends HttpException {
+  constructor() {
+    super(409, 'TWO_FACTOR_ALREADY_ENABLED', 'Two-factor authentication is already enabled');
+  }
+}
+
+export class TwoFactorNotEnabledException extends HttpException {
+  constructor() {
+    super(409, 'TWO_FACTOR_NOT_ENABLED', 'Two-factor authentication is not enabled');
+  }
+}
+
+export class ScreenLockNotConfiguredException extends HttpException {
+  constructor() {
+    super(409, 'SCREEN_LOCK_NOT_CONFIGURED', 'Screen lock is not configured');
+  }
+}

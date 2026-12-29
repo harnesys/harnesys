@@ -28,6 +28,7 @@ These shortcuts are available across the organization workspace unless a more sp
 | --- | --- | --- | --- |
 | Keyboard shortcuts | `⌘/` or `?` | `Ctrl+/` or `?` | Opens and closes the shortcuts dialog. |
 | Open settings | `⌘,` | `Ctrl+,` | Opens Settings on the default category (Appearance); registered while an organization is active. |
+| Lock screen | `⇧⌘L` | `Ctrl+Shift+L` | Locks the desk when a screen-lock code is set. Works in editable fields and while a dialog is open. |
 | Toggle theme | `D` | `D` | Switches between dark and light; from System it uses the opposite of the current system theme. Ignored in editable fields. |
 | Toggle sidebar | `⌘B` | `Ctrl+B` | Opens or closes the docked section panel. Ignored in editable fields. |
 

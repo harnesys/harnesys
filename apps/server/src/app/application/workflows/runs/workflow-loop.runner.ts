@@ -48,14 +48,15 @@ function loopExpressionOptions(
   };
 }
 
-function loopContext(
-  session: WorkflowExecutionSession,
-  node: WorkflowLoopNode,
-  scopePrefix: string,
-  base: WorkflowExpressionContext,
-  iteration: number,
-  innerIteration: number | undefined,
-): WorkflowExpressionContext {
+function loopContext(input: {
+  session: WorkflowExecutionSession;
+  node: WorkflowLoopNode;
+  scopePrefix: string;
+  base: WorkflowExpressionContext;
+  iteration: number;
+  innerIteration: number | undefined;
+}): WorkflowExpressionContext {
+  const { session, node, scopePrefix, base, iteration, innerIteration } = input;
   const containerPrefix = `${scopePrefix}/loop:${node.id}`;
   const inner: Array<{ step: WorkflowStepRecord; iterationIndex: number }> = [];
   if (innerIteration !== undefined) {
@@ -175,14 +176,14 @@ async function planIteration(
     decision = await planLoopIteration({
       node: input.node,
       port: input.deps.expressions,
-      context: loopContext(
-        input.session,
-        input.node,
-        input.scopePrefix,
-        input.expressionContext,
+      context: loopContext({
+        session: input.session,
+        node: input.node,
+        scopePrefix: input.scopePrefix,
+        base: input.expressionContext,
         iteration,
-        iteration > 0 ? iteration - 1 : undefined,
-      ),
+        innerIteration: iteration > 0 ? iteration - 1 : undefined,
+      }),
       completedIterations: iteration,
       options: loopExpressionOptions(input.session, input.pathKey, iteration),
     });
@@ -209,14 +210,14 @@ async function runBodyIteration(
     session: input.session,
     graph: bodyGraph,
     scopePrefix: iterationPrefix,
-    expressionContext: loopContext(
-      input.session,
-      input.node,
-      input.scopePrefix,
-      input.expressionContext,
+    expressionContext: loopContext({
+      session: input.session,
+      node: input.node,
+      scopePrefix: input.scopePrefix,
+      base: input.expressionContext,
       iteration,
-      iteration,
-    ),
+      innerIteration: iteration,
+    }),
   });
   const handled = await handleIterationResult(input, result);
   if (handled === undefined) {
@@ -270,14 +271,14 @@ async function decideUntil(
     const decision = await decideLoopAfterIteration({
       node: input.node,
       port: input.deps.expressions,
-      context: loopContext(
-        input.session,
-        input.node,
-        input.scopePrefix,
-        input.expressionContext,
+      context: loopContext({
+        session: input.session,
+        node: input.node,
+        scopePrefix: input.scopePrefix,
+        base: input.expressionContext,
         iteration,
-        iteration,
-      ),
+        innerIteration: iteration,
+      }),
       iteration,
       options: loopExpressionOptions(input.session, input.pathKey, iteration),
     });

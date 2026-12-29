@@ -21,6 +21,8 @@ export interface CurrentUserView {
   color: EntityColorOrHex | null;
   role: AccountRole;
   capabilities: string[];
+  twoFactorEnabled: boolean;
+  screenLockTimeoutSec: number | null;
 }
 
 export interface ChangePasswordInput {

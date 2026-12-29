@@ -122,10 +122,32 @@ WHERE id = (
   ],
 };
 
+const IDENTITY_SECURITY_MIGRATION: PostgresMigration = {
+  version: '0004_identity_security',
+  statements: [
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_pending_secret text',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_secret text',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_enabled integer NOT NULL DEFAULT 0',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_backup_hashes text',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS totp_last_counter integer',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS lock_pin_hash text',
+    'ALTER TABLE users ADD COLUMN IF NOT EXISTS lock_timeout_sec integer',
+    `CREATE TABLE IF NOT EXISTS two_factor_challenges (
+  token_hash text PRIMARY KEY,
+  user_id text NOT NULL,
+  expires_at text NOT NULL,
+  attempts integer NOT NULL DEFAULT 0,
+  created_at text NOT NULL
+)`,
+    'CREATE INDEX IF NOT EXISTS two_factor_challenges_user_idx ON two_factor_challenges(user_id)',
+  ],
+};
+
 const IDENTITY_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   IDENTITY_SCHEMA_MIGRATION,
   IDENTITY_SINGLETON_MIGRATION,
   IDENTITY_HOST_ADMIN_MIGRATION,
+  IDENTITY_SECURITY_MIGRATION,
 ];
 
 export async function migrateIdentitySchema(database: Kysely<IdentityDB>): Promise<void> {

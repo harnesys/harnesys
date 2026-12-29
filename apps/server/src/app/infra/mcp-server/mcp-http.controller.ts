@@ -12,27 +12,27 @@ import {
   UseGuards,
 } from '@harnesys/brix';
 import { z } from 'zod';
+import { DeskReadGuard, DeskWriteGuard } from '../../api/guards/desk-access.guard.ts';
+import { OrgAccessGuard } from '../../api/guards/org-access.guard.ts';
+import { SessionPrincipal } from '../../api/guards/session.guard.ts';
+import { extractBearerToken } from '../../api/guards/worker-desk-proxy.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
-import { McpElicitationBroker } from '../../infra/mcp-server/elicitation-broker.ts';
-import { createHarnesysMcpAppsResourceProvider } from '../../infra/mcp-server/mcp-apps-resources.ts';
+import { McpElicitationBroker } from './elicitation-broker.ts';
+import { createHarnesysMcpAppsResourceProvider } from './mcp-apps-resources.ts';
 import {
   createMcpProtocolHandler,
   isRecord,
   jsonRpcFailure,
   McpErrorCodes,
   type McpProtocolHandler,
-} from '../../infra/mcp-server/mcp-protocol.ts';
+} from './mcp-protocol.ts';
 import {
   type McpTokenPrincipal,
   type McpTokenRecord,
   type McpTokenScopes,
   ScopedTokenStore,
-} from '../../infra/mcp-server/scoped-token.ts';
-import { McpToolHost } from '../../infra/mcp-server/tool-host.types.ts';
-import { DeskReadGuard, DeskWriteGuard } from '../guards/desk-access.guard.ts';
-import { OrgAccessGuard } from '../guards/org-access.guard.ts';
-import { SessionPrincipal } from '../guards/session.guard.ts';
-import { extractBearerToken } from '../guards/worker-desk-proxy.ts';
+} from './scoped-token.ts';
+import { McpToolHost } from './tool-host.types.ts';
 
 export const IssueMcpTokenBodySchema = z.object({
   agentId: z.string().trim().min(1).max(200),

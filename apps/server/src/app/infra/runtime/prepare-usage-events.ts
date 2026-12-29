@@ -20,14 +20,15 @@ interface RunAttribution {
   purpose: string | null;
 }
 
-export async function prepareUsageEvents(
-  executor: OrgExecutor,
-  orgId: string,
-  runId: string,
-  threadId: string,
-  events: PendingSessionEvent[],
-  logger?: Logger,
-): Promise<PendingSessionEvent[]> {
+export async function prepareUsageEvents(input: {
+  executor: OrgExecutor;
+  orgId: string;
+  runId: string;
+  threadId: string;
+  events: PendingSessionEvent[];
+  logger?: Logger;
+}): Promise<PendingSessionEvent[]> {
+  const { executor, orgId, runId, threadId, events, logger } = input;
   if (!events.some((event) => event.type === 'model.usage')) {
     return events;
   }

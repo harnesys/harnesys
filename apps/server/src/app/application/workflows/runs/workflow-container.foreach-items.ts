@@ -164,14 +164,14 @@ async function recordOkForeachItem(ctx: ForeachItemContext, output: unknown): Pr
     ok: true,
     output: itemOutput,
   });
-  await emitProgress(
-    ctx.input,
-    ctx.item,
-    ctx.prefix,
-    ctx.state.results.size,
-    ctx.plan.items.length,
-    'ok',
-  );
+  await emitProgress({
+    input: ctx.input,
+    item: ctx.item,
+    prefix: ctx.prefix,
+    done: ctx.state.results.size,
+    total: ctx.plan.items.length,
+    status: 'ok',
+  });
 }
 
 async function recordFailedForeachItem(
@@ -184,14 +184,14 @@ async function recordFailedForeachItem(
     ok: false,
     error,
   });
-  await emitProgress(
-    ctx.input,
-    ctx.item,
-    ctx.prefix,
-    ctx.state.results.size,
-    ctx.plan.items.length,
-    'failed',
-  );
+  await emitProgress({
+    input: ctx.input,
+    item: ctx.item,
+    prefix: ctx.prefix,
+    done: ctx.state.results.size,
+    total: ctx.plan.items.length,
+    status: 'failed',
+  });
 }
 
 async function failFastOutcome(

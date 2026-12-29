@@ -39,6 +39,7 @@ button.
    machine. Successful setup signs you in and proceeds to the organization step. On later visits
    when an owner already exists, `/signup` redirects to **Sign in to Harnesys**, where you enter
    **Login** and **Password**.
+   - If the account has two-factor authentication, the next screen asks for an authenticator or backup code.
    - `INVALID_CREDENTIALS` shows **Invalid login or password**.
    - `ACCOUNT_LOCKED` shows **Account locked — retry in Ns** when a retry time is provided.
    - A non-loopback owner-init request shows a permission error.

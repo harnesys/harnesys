@@ -133,6 +133,7 @@ describe('web browser cookie-session mode (non-Tauri)', () => {
       expect(stub.calls[0]?.url).toEndWith('/api/session/web/login');
       expect(stub.calls[0]?.init?.credentials).toBe('include');
       expect(grant).toEqual({
+        twoFactorRequired: false,
         accessToken: 'web-access-1',
         accessExpiresAt: '2026-12-30T00:00:00Z',
         refreshToken: null,

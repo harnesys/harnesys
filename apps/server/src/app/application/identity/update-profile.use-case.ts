@@ -17,6 +17,7 @@ import {
   PROFILE_NAME_MAX_LENGTH,
 } from '../../domain/identity/profile-rules.ts';
 import { UserRepository } from '../../domain/identity/user-repository.port.ts';
+import { UserSecurityStore } from '../../domain/identity/user-security.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { type CurrentUserView, currentUserViewOf } from './get-current-user.use-case.ts';
 import { identityAuditRow } from './identity-audit-row.ts';
@@ -35,6 +36,7 @@ export class UpdateProfileUseCase {
     private readonly users: UserRepository,
     private readonly audit: IdentityAudit,
     private readonly actorDirectory: ActorDirectory,
+    private readonly security: UserSecurityStore,
   ) {}
 
   async execute(input: UpdateProfileInput): Promise<CurrentUserView> {
@@ -78,9 +80,14 @@ export class UpdateProfileUseCase {
       }),
     );
     await this.actorDirectory.afterUserProfileChange(user.id);
+    const security = await this.security.get(user.id);
     return currentUserViewOf(
       { ...user, name, avatar: input.avatar, color: input.color, updatedAt: now },
       input.principal.capabilities,
+      {
+        twoFactorEnabled: security.totpEnabled,
+        screenLockTimeoutSec: security.lockPinHash ? security.lockTimeoutSec : null,
+      },
     );
   }
 }

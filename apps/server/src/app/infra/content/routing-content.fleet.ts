@@ -29,14 +29,15 @@ function pathOp(
   };
 }
 
-function pairOp(
-  op: WorkerContentOp,
-  sourceId: string,
-  fromRel: string,
-  toRel: string,
-  paths: ContentPaths,
-  worktreeId?: string,
-): WorkerContentRequest {
+function pairOp(input: {
+  op: WorkerContentOp;
+  sourceId: string;
+  fromRel: string;
+  toRel: string;
+  paths: ContentPaths;
+  worktreeId?: string;
+}): WorkerContentRequest {
+  const { op, sourceId, fromRel, toRel, paths, worktreeId } = input;
   return {
     op,
     sourceId,
@@ -106,7 +107,7 @@ export function fleetContentPort(
         proxy,
         orgId,
         hostId,
-        pairOp('move', sourceId, fromRel, toRel, paths, worktreeId),
+        pairOp({ op: 'move', sourceId, fromRel, toRel, paths, worktreeId }),
       );
     },
     copy: async (orgId, sourceId, fromRel, toRel, worktreeId) => {
@@ -115,7 +116,7 @@ export function fleetContentPort(
         proxy,
         orgId,
         hostId,
-        pairOp('copy', sourceId, fromRel, toRel, paths, worktreeId),
+        pairOp({ op: 'copy', sourceId, fromRel, toRel, paths, worktreeId }),
       );
     },
     importPaths: () => Promise.reject(new ContentHostNotLocalException(hostId)),

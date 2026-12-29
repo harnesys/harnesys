@@ -28,7 +28,14 @@ export async function handleSourceWorktree(
   }
   const now = new Date().toISOString();
   if (frame.result === 'ready') {
-    await applyWorktreeReady(deps, orgId, current.nodeId, existing, frame, now);
+    await applyWorktreeReady({
+      deps,
+      orgId,
+      nodeId: current.nodeId,
+      existing,
+      frame,
+      now,
+    });
   } else if (frame.result === 'removed') {
     await deps.worktrees.remove(orgId, existing.id);
   } else if (frame.result === 'failed') {
@@ -61,14 +68,15 @@ function staleWorktreeFrame(
   return true;
 }
 
-async function applyWorktreeReady(
-  deps: SourceFrameDeps,
-  orgId: string,
-  nodeId: string,
-  existing: RepositoryWorktree,
-  frame: Record<string, unknown>,
-  now: string,
-): Promise<void> {
+async function applyWorktreeReady(input: {
+  deps: SourceFrameDeps;
+  orgId: string;
+  nodeId: string;
+  existing: RepositoryWorktree;
+  frame: Record<string, unknown>;
+  now: string;
+}): Promise<void> {
+  const { deps, orgId, nodeId, existing, frame, now } = input;
   const lock = await deps.locks.find(orgId, nodeId);
   if (lock && lock.operationId !== frame.operationId) {
     deps.log.warn(

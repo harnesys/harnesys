@@ -65,7 +65,7 @@ export function createContentEngine(fs: ContentFs, options?: ContentEngineOption
     tree: (root, relPath, treeOptions) => listTreeAt(fs, root, relPath, treeOptions),
     read: (root, relPath) => readAt(fs, root, relPath),
     write: (root, relPath, bytes, ifMatch, createOnly) =>
-      writeAt(fs, root, relPath, bytes, ifMatch, createOnly),
+      writeAt({ fs, root, relPath, bytes, ifMatch, createOnly }),
     mkdir: (root, relPath) => mkdirAt(fs, root, relPath),
     remove: (root, relPath) => removeAt(fs, root, relPath),
     move: (root, fromRel, toRel) => moveAt(fs, root, fromRel, toRel),

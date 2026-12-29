@@ -38,12 +38,32 @@ export async function commandLogin(options: { relayUrl?: string }): Promise<void
   if (!password) {
     fail('password must not be empty');
   }
+  const exchanged = await exchangePasswordLogin({ relayUrl, login, password });
+  writeSession(harnesysHome(), {
+    relayUrl,
+    accessToken: exchanged.accessToken,
+    accessExpiresAt: exchanged.accessExpiresAt,
+    refreshToken: exchanged.refreshToken,
+  });
+  process.stdout.write(`logged in as ${login} at ${relayUrl}\n`);
+  process.stdout.write(
+    `session saved to ${sessionPath(harnesysHome())} (access expires at ${exchanged.accessExpiresAt})\n`,
+  );
+}
+
+interface LoginExchange {
+  accessToken: string;
+  accessExpiresAt: string;
+  refreshToken: string;
+}
+
+async function postSession(relayUrl: string, path: string, body: unknown): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(`${relayUrl}/api/session/login`, {
+    response = await fetch(`${relayUrl}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ login, password }),
+      body: JSON.stringify(body),
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
@@ -52,25 +72,48 @@ export async function commandLogin(options: { relayUrl?: string }): Promise<void
   if (!response.ok) {
     return await failHttp('login failed', response);
   }
-  const body = (await response.json()) as {
+  return response;
+}
+
+async function exchangePasswordLogin(input: {
+  relayUrl: string;
+  login: string;
+  password: string;
+}): Promise<LoginExchange> {
+  let response = await postSession(input.relayUrl, '/api/session/login', {
+    login: input.login,
+    password: input.password,
+  });
+  let sessionBody = (await response.json()) as {
     accessToken?: unknown;
     accessExpiresAt?: unknown;
+    twoFactorRequired?: unknown;
+    challengeToken?: unknown;
   };
-  if (typeof body.accessToken !== 'string' || typeof body.accessExpiresAt !== 'string') {
+  if (sessionBody.twoFactorRequired === true && typeof sessionBody.challengeToken === 'string') {
+    const code = (await promptLine('authenticator code: ')).trim();
+    if (!code) {
+      fail('authenticator code must not be empty');
+    }
+    response = await postSession(input.relayUrl, '/api/session/2fa/verify', {
+      challengeToken: sessionBody.challengeToken,
+      code,
+    });
+    sessionBody = (await response.json()) as typeof sessionBody;
+  }
+  if (
+    typeof sessionBody.accessToken !== 'string' ||
+    typeof sessionBody.accessExpiresAt !== 'string'
+  ) {
     fail('unexpected login response');
   }
   const refreshToken = refreshCookieValue(response);
   if (!refreshToken) {
     fail('relay did not send the refresh cookie');
   }
-  writeSession(harnesysHome(), {
-    relayUrl,
-    accessToken: body.accessToken,
-    accessExpiresAt: body.accessExpiresAt,
+  return {
+    accessToken: sessionBody.accessToken,
+    accessExpiresAt: sessionBody.accessExpiresAt,
     refreshToken,
-  });
-  process.stdout.write(`logged in as ${login} at ${relayUrl}\n`);
-  process.stdout.write(
-    `session saved to ${sessionPath(harnesysHome())} (access expires at ${body.accessExpiresAt})\n`,
-  );
+  };
 }
