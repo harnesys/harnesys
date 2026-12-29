@@ -45,11 +45,11 @@ For an agent to use a source's knowledge:
 1. The source must be attached in the workspace and materialized on the host where the agent runs.
 2. The source must be shared with the agent in the agent editor's **Sources** tab. The row toggle offers `—`, **Read**, and **Edit**; sharing adds the source id to `sharedSourceIds` (the source-level access level is stored in `sourceLevels`). All agents can already work in the org workspace; knowledge tools specifically iterate the agent's shared source ids.
 3. The source must have been indexed at least once (at least one chunk). Sharing alone returns `KNOWLEDGE_SOURCE_NOT_INDEXED`.
-4. The agent must have the `knowledge-memory` pack enabled. Its settings expose `topK` (default 5, the default `knowledge_search` hit limit) and its instructions tell the agent to use `knowledge_search` then `knowledge_read` and cite document identifiers.
+4. The agent must have the `knowledge-memory` pack enabled. Its settings expose `topK` (default 5, the default search hit limit) and its instructions tell the agent to search then read (`knowledge` actions `search`/`read`, or `knowledge_search` then `knowledge_read`) and cite document identifiers.
 
 The agent runtime resolves the corpus at run time from the run's capability scope: every shared source id is resolved to an agent source view on the run host. Local sources report an absolute source path; inaccessible ones report `pathUnavailable` (`ssh`, `other-host`, `not-materialized`, or `legacy`). Search and read only select a source that the run host can materialize and whose index has chunks. A worktree path is not accepted as `sourcePath`; knowledge tools search the source root corpus, not uncommitted worktree files.
 
-The `knowledge-memory` pack is optional; without it the agent has no knowledge tools even if the source is shared and indexed. Without any shared source the pack registers no tools and no instructions at all.
+The `knowledge-memory` pack is optional; without it the agent has no knowledge tools even if the source is shared and indexed. Without any shared source the pack registers no tools and no instructions at all. A subagent thread inherits the parent agent's shared sources for that run and keeps sources shared only with the delegate. A delegate whose own list is empty still receives the tools when the parent shares an indexed source.
 
 ## Source lifecycle effects
 

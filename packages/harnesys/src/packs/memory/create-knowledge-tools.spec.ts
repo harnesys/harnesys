@@ -196,3 +196,44 @@ describe('knowledge_read slicing', () => {
     });
   });
 });
+
+describe('knowledge action tool', () => {
+  function actionTool(port: KnowledgePort) {
+    const tool = createKnowledgeTools({ port, resolveScope: () => scope }).find(
+      (entry) => entry.name === 'knowledge',
+    );
+    if (tool === undefined) {
+      throw new Error('knowledge missing');
+    }
+    return tool;
+  }
+
+  test('action search uses the same source scope as knowledge_search', async () => {
+    const port = fakePort([SHARED]);
+    const tool = actionTool(port);
+    const result = await tool.execute(
+      { action: 'search', query: 'q', sourcePath: '/srv/private' },
+      ctx,
+    );
+    expect(result).toMatchObject({ code: 'KNOWLEDGE_SOURCE_NOT_SHARED' });
+    expect(port.calls).toEqual([]);
+  });
+
+  test('action read slices like knowledge_read', async () => {
+    const base = fakePort([SHARED]);
+    const port: KnowledgePort = {
+      ...base,
+      read: () => Promise.resolve({ id: 'doc-1', text: 'abcdefghij', uri: 'file:///doc.md' }),
+    };
+    const tool = actionTool(port);
+    const result = await tool.execute({ action: 'read', id: 'doc-1', offset: 2, maxChars: 3 }, ctx);
+    expect(result).toMatchObject({ text: 'cde', totalChars: 10, offset: 2, nextOffset: 5 });
+  });
+
+  test('unknown action and a missing field are rejected', async () => {
+    const tool = actionTool(fakePort([SHARED]));
+    await expect(tool.execute({ action: 'list' }, ctx)).rejects.toThrow('unknown action');
+    await expect(tool.execute({ action: 'search' }, ctx)).rejects.toThrow('query must be');
+    await expect(tool.execute({ action: 'read' }, ctx)).rejects.toThrow('id must be');
+  });
+});

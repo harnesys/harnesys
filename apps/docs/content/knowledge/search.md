@@ -55,10 +55,11 @@ The per-source **Knowledge** tab includes a smaller **Semantic search** input th
 
 ## Agent retrieval
 
-The `knowledge-memory` pack exposes two read tools. They are present only when the agent has at least one shared source (`ctx.scope.sourceIds.length > 0`):
+The `knowledge-memory` pack exposes three read tools. They are present only when the run has at least one shared source (`ctx.scope.sourceIds.length > 0`). A subagent thread inherits the parent agent's shared sources for that run and keeps sources shared only with the delegate:
 
 | Tool | Input | Behavior |
 | --- | --- | --- |
+| `knowledge` | `action` `search` or `read`, plus the fields of that action | Same search and read operations as the two tools below. |
 | `knowledge_search` | `query`, optional `sourcePath`, optional `limit` | Searches the selected shared source, or the first shared source with an indexed corpus. Default limit is the pack's `topK` (default 5). Returns the backend's hits. |
 | `knowledge_read` | `id`, optional `sourcePath`, optional `offset`, optional `maxChars` (1..100000) | Reads the full stored chunk/document text by id from the owning source. Default returns the whole text; `offset`/`maxChars` return a slice with `totalChars`, `offset`, and `nextOffset` when more remains. |
 

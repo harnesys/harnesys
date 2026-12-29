@@ -2,7 +2,13 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { RunEnvironment } from '@harnesys/contracts';
-import { build, currentBaseDir, disposeBaseDir } from './prepare-org-target.fixtures.ts';
+import {
+  agentRecord,
+  build,
+  currentBaseDir,
+  disposeBaseDir,
+  threadRecord,
+} from './prepare-org-target.fixtures.ts';
 import { prepareTarget } from './prepare-org-target.ts';
 
 afterEach(() => {
@@ -135,6 +141,42 @@ describe('prepareTarget runtime context', () => {
     }
     expect(chatPrepared?.paths.allow).toHaveLength(2);
     expect(chatPrepared?.paths.allow).not.toContain(join(currentBaseDir(), 'sources', 'src-1'));
+  });
+
+  test('a subagent thread inherits the parent shared sources and keeps the delegate sources', async () => {
+    const built = build();
+    const parent = agentRecord(['src-1']);
+    parent.sourceLevels = { 'src-1': 'read' };
+    const child = agentRecord(['src-own']);
+    child.id = 'researcher';
+    child.name = 'Memory Researcher';
+    child.level = 'delegate';
+    child.parentId = parent.id;
+    child.defaultModeId = null;
+    const agents = built.deps.agents as { byId: Map<string, typeof parent> };
+    agents.byId.set(parent.id, parent);
+    agents.byId.set(child.id, child);
+    const thread = threadRecord(undefined);
+    thread.id = 'child-thread';
+    thread.kind = 'subagent';
+    thread.parentThreadId = 'thread-1';
+    thread.metadata = {
+      hidden: true,
+      delegation: {
+        parentThreadId: 'thread-1',
+        parentAgentId: parent.id,
+        agentId: child.id,
+      },
+    };
+    await built.deps.threads.insert(thread);
+    const prepared = await prepareTarget(built.deps, thread.id, child.id, built.cache);
+    expect(prepared?.scope.sourceIds).toEqual(['src-1', 'src-own']);
+    expect(prepared?.agent.sharedSourceIds).toEqual(['src-1', 'src-own']);
+    expect(prepared?.agent.sourceLevels).toEqual({ 'src-1': 'read', 'src-own': 'edit' });
+    expect(prepared?.runtime.sharedSources.map((source) => source.id)).toEqual([
+      'src-1',
+      'src-own',
+    ]);
   });
 
   test('injects AGENTS.md from the run root by default', async () => {

@@ -1,7 +1,7 @@
 ---
 title: "Knowledge and memory tools"
 order: 12
-description: "Reference for knowledge_search, knowledge_read, pin, memory_read and memory_write."
+description: "Reference for knowledge, knowledge_search, knowledge_read, pin, memory_read and memory_write."
 ---
 
 # Knowledge and memory tools
@@ -10,6 +10,7 @@ Three packs expose memory surfaces, each its own group (`memory`): `knowledge-me
 
 | Tool | Pack | Operations / side effect | Default gate | Policy |
 | --- | --- | --- | --- | --- |
+| `knowledge` | knowledge-memory | none / read | allow | `tool:knowledge`, `tool:knowledge:<action>` |
 | `knowledge_search` | knowledge-memory | none / read | allow | `tool:knowledge_search` |
 | `knowledge_read` | knowledge-memory | none / read | allow | `tool:knowledge_read` |
 | `pin` | pin-memory | none / write (`list` read) | allow for `list`, ask for `set`/`remove` | `tool:pin`, `tool:pin:<action>` |
@@ -18,7 +19,16 @@ Three packs expose memory surfaces, each its own group (`memory`): `knowledge-me
 
 ## Knowledge search
 
-`knowledge_search` and `knowledge_read` are exposed only when the run has at least one shared knowledge source (`scope.sourceIds.length > 0`). Both are read tools with group `memory`.
+`knowledge`, `knowledge_search` and `knowledge_read` are exposed only when the run has at least one shared knowledge source (`scope.sourceIds.length > 0`). A subagent thread inherits the parent agent's shared sources for that run and keeps sources shared only with the delegate. All three are read tools with group `memory`. `knowledge` is the action form (`search`, `read`) of the same operations; `knowledge_search` and `knowledge_read` stay for agents that already grant those names. `agents_get` reports these tools from the target agent's own shared sources, not from the caller's run.
+
+### `knowledge`
+
+One tool, two actions. `action` is required.
+
+- `search` — same input and result as `knowledge_search`: `query` (required), optional `sourcePath`, optional `limit`.
+- `read` — same input and result as `knowledge_read`: `id` (required), optional `sourcePath`, optional `offset`, optional `maxChars`.
+
+A missing or unknown `action` is rejected. `search` without `query` and `read` without `id` are rejected. Policy keys are `tool:knowledge` and `tool:knowledge:search` / `tool:knowledge:read`.
 
 ### `knowledge_search`
 

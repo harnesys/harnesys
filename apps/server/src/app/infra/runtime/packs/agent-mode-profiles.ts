@@ -1,9 +1,16 @@
 import { DEFAULT_MODE_ID } from '@harnesys/contracts';
-import type { AgentDefinition, CapabilitySet, PackRegistration, ToolDefinition } from 'harnesys';
+import type {
+  AgentDefinition,
+  CapabilityScope,
+  CapabilitySet,
+  PackRegistration,
+  ToolDefinition,
+} from 'harnesys';
 import { resolveCapabilitySet } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { AgentSnapshotModeProfile } from '../../../domain/agent/agent-change-gate.ts';
 import { modesFromConfig } from '../agent-definition.mapper.ts';
+import { runInHostToolScope } from '../host-tool-scope.ts';
 import { type PresetLookup, runAgentDef } from '../prepare-org-target.presets.ts';
 import { effectiveSkillsOf } from './agent-snapshot-skills.ts';
 
@@ -31,14 +38,26 @@ export async function resolvedCapabilities(
   deps: CapabilityResolveDeps,
 ): Promise<ResolvedCapabilities> {
   const definition = await runAgentDef(agent, modeId, deps.presetOf);
-  const set = resolveCapabilitySet(definition, {
-    registrations: deps.registrations,
-    baseRegistry: deps.baseRegistry,
-    roster: [],
-    makeLoadTools: () => STUB_LOAD_TOOLS,
-    ...(definition.permissions !== undefined ? { permissions: definition.permissions } : {}),
-  });
+  const set = runInHostToolScope(snapshotScope(agent), () =>
+    resolveCapabilitySet(definition, {
+      registrations: deps.registrations,
+      baseRegistry: deps.baseRegistry,
+      roster: [],
+      makeLoadTools: () => STUB_LOAD_TOOLS,
+      ...(definition.permissions !== undefined ? { permissions: definition.permissions } : {}),
+    }),
+  );
   return { definition, set };
+}
+
+function snapshotScope(agent: AgentRecord): CapabilityScope {
+  return {
+    orgId: agent.orgId,
+    agentId: agent.id,
+    sourceIds: agent.sharedSourceIds,
+    threadId: '_',
+    ...(agent.name.length > 0 ? { agentName: agent.name } : {}),
+  };
 }
 
 export async function modeProfilesOf(

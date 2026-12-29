@@ -12,7 +12,7 @@ Agent memory is provided by optional packs and controlled per agent by `config.m
 | --- | --- | --- | --- |
 | Pins | `pin-memory` | Durable keyed rules kept visible in the window; managed by the `pin` tool (`set`, `remove`, `list`) and the inspector | Agent scope |
 | Semantic facts | `semantic-memory` | Keyed or keyless atomic facts curated with `memory_read` (`search`, `get`, `list`) and `memory_write` (`write`, `update`, `merge`, `delete`), projected into context and searchable on demand | `session` (thread-bound) and `long` (durable) |
-| Knowledge memory | `knowledge-memory` | Indexed corpus search and read (`knowledge_search`, `knowledge_read`), enabled when the run has shared sources | Corpus scope, see [Knowledge](/knowledge/) |
+| Knowledge memory | `knowledge-memory` | Indexed corpus search and read (`knowledge` actions `search`/`read`, plus `knowledge_search` and `knowledge_read`), enabled when the run has shared sources | Corpus scope, see [Knowledge](/knowledge/) |
 | Working memory | — | The current thread history, runtime notes, and context files in the model window | Session |
 
 Facts carry an id, scope, text, optional stable `key`, timestamps, source (`agent`, `human`, or `compaction`), importance (0–10 on write, default 5), optional thread id, access counters, archive/supersede pointers, and embedding state (`indexed`, `missing`, `failed`). Deleting a fact archives it by default; archived facts remain recoverable and are purged after `MEMORY_ARCHIVE_RETENTION_DAYS` (7) days unless `purge: true` is passed. Promoted facts are hidden from retrieval because they move into instructions.

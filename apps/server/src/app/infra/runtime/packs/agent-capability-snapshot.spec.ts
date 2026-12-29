@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { tool } from 'harnesys';
+import { definePack, registerPack, tool } from 'harnesys';
 import type { AgentRecord } from '../../../domain/agent/agent.ts';
 import type { ModePresetRecord } from '../../../domain/mode-presets/mode-preset.ts';
 import { ModePresetRegistryPort } from '../../../domain/mode-presets/mode-preset-registry.port.ts';
+import { getHostToolScope, runInHostToolScope } from '../host-tool-scope.ts';
 import { agentCapabilitySnapshotOf } from './agent-capability-snapshot.ts';
 
 class StubPresets extends ModePresetRegistryPort {
@@ -68,6 +69,44 @@ function baseRegistry() {
 }
 
 describe('agentCapabilitySnapshotOf mode profiles', () => {
+  test('resolves pack tools against the target agent sources, not the caller scope', async () => {
+    const seen: string[][] = [];
+    const probe = registerPack(
+      definePack({
+        name: 'probe',
+        version: '1.0.0',
+        description: 'scope probe',
+        meta: { tools: [], skills: [], hasSettings: false },
+        create: () => {
+          seen.push([...(getHostToolScope()?.sourceIds ?? [])]);
+          return { tools: [] };
+        },
+      }),
+      {
+        resolveScope: () =>
+          getHostToolScope() ?? { orgId: '_', agentId: '_', sourceIds: [], threadId: '_' },
+      },
+    );
+    const target = agent();
+    target.defaultModeId = null;
+    target.config = { capabilitiesJson: { probe: true } };
+    target.sharedSourceIds = ['own-src'];
+    await runInHostToolScope(
+      { orgId: 'org-1', agentId: 'caller', sourceIds: ['caller-src'], threadId: 'caller-thread' },
+      () =>
+        agentCapabilitySnapshotOf(
+          {
+            orgId: 'org-1',
+            modes: new StubPresets(),
+            packRegistrations: () => [probe],
+            baseRegistry,
+          },
+          target,
+        ),
+    );
+    expect(seen).toEqual([['own-src']]);
+  });
+
   test('captures every local mode next to the default capability view', async () => {
     const snapshot = await agentCapabilitySnapshotOf(
       {

@@ -44,7 +44,7 @@ Action overrides can raise or lower a gate for one action (`tool:skills:list`: `
 | [Shell tools](/tools/reference/shell/) | `shell`, `shell_check`, `terminal`, `hosts_list`, `port_forward`, `remote_copy` |
 | [Web tools](/tools/reference/web/) | `web_search`, `fetch`, `browser_fetch`, `browser`, `browser_close`, `browser_login`, `browser_credentials` |
 | [Integration tools](/tools/reference/integrations/) | `mcp`, `lsp` |
-| [Knowledge and memory tools](/tools/reference/knowledge/) | `knowledge_search`, `knowledge_read`, `pin`, `memory_read`, `memory_write` |
+| [Knowledge and memory tools](/tools/reference/knowledge/) | `knowledge`, `knowledge_search`, `knowledge_read`, `pin`, `memory_read`, `memory_write` |
 | [Agent and thread tools](/tools/reference/agents/) | `tools_catalog`, `agents_*`, `modes*`, `mode_presets`, `workspace_switch`, `threads*` |
 | [Work and automation tools](/tools/reference/work/) | Issue tools, `automation_*`, `feed`, `workflow_*`, `dashboard*` |
 | [Org and admin tools](/tools/reference/org/) | `org_*`, `org_directory`, manager and `eval_*`, `skills`, `sources` |

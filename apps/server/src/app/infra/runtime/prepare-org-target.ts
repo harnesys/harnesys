@@ -1,9 +1,11 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { RunEnvironment } from '@harnesys/contracts';
+import type { AgentSourceLevel, RunEnvironment } from '@harnesys/contracts';
 import type { CapabilityScope, RunTarget } from 'harnesys';
 import { runModeOf } from '../../application/threads/thread.helpers.ts';
+import type { AgentRecord } from '../../domain/agent/agent.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
+import { delegatedSourceGrants } from '../../domain/file-access/delegated-source-grants.ts';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../domain/machine/machine-config.port.ts';
 import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-registry.port.ts';
@@ -28,6 +30,7 @@ import {
 import { resolveContextFiles } from './context-files-note.ts';
 import { groupChannelFacts, groupChannelPrompt } from './group-note.ts';
 import { resolveModeSource } from './mode-source.ts';
+import { delegationOf } from './org-runtime-delegate-report.ts';
 import {
   presetLookup,
   runAgentDef,
@@ -133,7 +136,8 @@ export async function prepareTarget(
   if (!thread) {
     return null;
   }
-  const agent = await requireAgent(deps, agentId);
+  const record = await requireAgent(deps, agentId);
+  const agent = await agentForRun(deps, thread, record);
 
   const hostId = deps.machineConfig.get().id;
   const primary = await resolveRuntimePrimary(
@@ -242,6 +246,69 @@ function channelFactsOf(
     total: thread.conversationCount,
     ...(groupHistory !== undefined ? { coverage: groupHistory } : {}),
   });
+}
+
+async function agentForRun(
+  deps: PrepareOrgTargetDeps,
+  thread: ThreadRecord,
+  agent: AgentRecord,
+): Promise<AgentRecord> {
+  const delegation = delegationOf(thread);
+  if (delegation === null) {
+    return agent;
+  }
+  const parent = await deps.agents.findById(deps.orgId, delegation.parentAgentId);
+  if (parent === undefined) {
+    return agent;
+  }
+  const grants = delegatedSourceGrants(
+    { sourceIds: parent.sharedSourceIds, sourceLevels: parent.sourceLevels },
+    { sourceIds: agent.sharedSourceIds, sourceLevels: agent.sourceLevels },
+  );
+  if (!grants.ok) {
+    return agent;
+  }
+  const shared = withOwnSources(agent, grants);
+  if (sameSourceGrants(agent, shared)) {
+    return agent;
+  }
+  return { ...agent, ...shared };
+}
+
+function withOwnSources(
+  agent: AgentRecord,
+  grants: { sourceIds: string[]; sourceLevels: Record<string, AgentSourceLevel> },
+): { sharedSourceIds: string[]; sourceLevels: Record<string, AgentSourceLevel> } {
+  const sourceLevels = { ...grants.sourceLevels };
+  const sharedSourceIds = [...grants.sourceIds];
+  for (const id of agent.sharedSourceIds) {
+    if (sharedSourceIds.includes(id)) {
+      continue;
+    }
+    sharedSourceIds.push(id);
+    sourceLevels[id] = agent.sourceLevels[id] ?? 'edit';
+  }
+  return { sharedSourceIds, sourceLevels };
+}
+
+function sameSourceGrants(
+  agent: AgentRecord,
+  shared: { sharedSourceIds: string[]; sourceLevels: Record<string, AgentSourceLevel> },
+): boolean {
+  if (agent.sharedSourceIds.length !== shared.sharedSourceIds.length) {
+    return false;
+  }
+  for (let i = 0; i < shared.sharedSourceIds.length; i += 1) {
+    if (agent.sharedSourceIds[i] !== shared.sharedSourceIds[i]) {
+      return false;
+    }
+  }
+  const left = Object.entries(agent.sourceLevels);
+  const right = Object.entries(shared.sourceLevels);
+  if (left.length !== right.length) {
+    return false;
+  }
+  return left.every(([id, level]) => shared.sourceLevels[id] === level);
 }
 
 async function primarySourceRefOf(

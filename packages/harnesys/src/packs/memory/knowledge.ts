@@ -14,7 +14,7 @@ function topKOf(spec: Record<string, unknown> | undefined): number | undefined {
 export const knowledgeMemoryCapability = definePack<KnowledgeMemoryPorts, Record<string, unknown>>({
   name: 'knowledge-memory',
   version: '1.0.0',
-  description: 'Indexed corpus: knowledge_search / knowledge_read',
+  description: 'Indexed corpus: knowledge (search/read), knowledge_search, knowledge_read',
   icon: 'memory-knowledge',
   specSchema: {
     type: 'object',
@@ -30,6 +30,11 @@ export const knowledgeMemoryCapability = definePack<KnowledgeMemoryPorts, Record
         description: 'Search the knowledge corpus (docs / wiki) among sources shared with this run',
       },
       { name: 'knowledge_read', description: 'Read a knowledge document by id from search hits' },
+      {
+        name: 'knowledge',
+        description:
+          'Search or read the indexed corpus by action (search, read). knowledge_search and knowledge_read remain',
+      },
     ],
     skills: [],
     hasSettings: true,
@@ -47,7 +52,7 @@ export const knowledgeMemoryCapability = definePack<KnowledgeMemoryPorts, Record
       ...(hasCorpus
         ? {
             instructions:
-              'Use knowledge_search to locate indexed documents, then knowledge_read for the matching document contents. Cite document identifiers when reporting findings.',
+              'Locate indexed documents, then read the matching contents: knowledge action "search" then action "read", or knowledge_search then knowledge_read. Cite document identifiers when reporting findings.',
           }
         : {}),
     };

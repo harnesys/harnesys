@@ -10,7 +10,7 @@ description: "How Harnesys indexes files from sources and serves knowledge searc
 
 Knowledge is a searchable index built from the files of a **source** (an attached folder, repository, or cloud drive). Each organization stores its own index rows and chunk text in its database (SQLite or Postgres); the files themselves stay on the host that materialized the source.
 
-The index is separate from [agent memory](/knowledge/memory/). Knowledge is a document corpus searched with the `knowledge_search` and `knowledge_read` tools or the Semantic Search dialog. Memory is per-agent pins and curated facts with background consolidation and promotion. Searching knowledge never queries memory facts, and memory retrieval never reads knowledge chunks.
+The index is separate from [agent memory](/knowledge/memory/). Knowledge is a document corpus searched with the `knowledge` tool (`action` `search` or `read`) or the older `knowledge_search` and `knowledge_read` tools, or the Semantic Search dialog. Memory is per-agent pins and curated facts with background consolidation and promotion. Searching knowledge never queries memory facts, and memory retrieval never reads knowledge chunks.
 
 An organization can index many sources independently. Each source has its own settings, roots, file inventory, index state, and chunks. Nothing is shared between sources except the organization's providers and models.
 
@@ -60,7 +60,7 @@ A successful full reindex also removes file rows that no longer exist under the 
 Knowledge has three visible scopes:
 
 - **Per-source index.** Settings, roots, files, and search endpoints are addressed by `(orgId, sourceId)`. The source settings dialog tab **Knowledge** edits these values, and `GET /orgs/:orgId/sources/:sourceId/knowledge/*` serves them.
-- **Agent run scope.** The `knowledge-memory` pack exposes `knowledge_search` and `knowledge_read` only when the agent has at least one shared source. The corpus is the intersection of the agent's shared sources with what the run host can materialize. Omitting `sourcePath` picks the first shared source whose index has at least one chunk; an explicit `sourcePath` must be a shared source root with indexed chunks. Sources that are shared but unindexed, or missing a local path (SSH, another host, unmaterialized, legacy layout), produce actionable errors instead of empty hits.
+- **Agent run scope.** The `knowledge-memory` pack exposes `knowledge`, `knowledge_search` and `knowledge_read` only when the run has at least one shared source. A subagent thread inherits the parent agent's shared sources for that run and keeps sources shared only with the delegate. The corpus is the intersection of those sources with what the run host can materialize. Omitting `sourcePath` picks the first shared source whose index has at least one chunk; an explicit `sourcePath` must be a shared source root with indexed chunks. Sources that are shared but unindexed, or missing a local path (SSH, another host, unmaterialized, legacy layout), produce actionable errors instead of empty hits.
 - **Organization search scope.** The Semantic Search dialog searches every source visible on the current host surface, optionally filtered to one source and a subfolder path. Hits from different sources are concatenated in source order up to the limit (default 50, maximum 100 per API call). The response carries `truncated` and per-source `errors`; one source failing does not hide hits from another.
 
 ## Where knowledge is configured
@@ -70,7 +70,7 @@ Knowledge has three visible scopes:
 - **Agent Memory policy → Memory** on a model-bearing agent shows the semantic index status and a **Reindex** button for that agent's memory facts; that is memory, not knowledge. See [Agent memory](/knowledge/agent-memory/).
 - **Settings → Memory** holds organization-wide memory pins, triage rubric, and the background pass. See [Organization memory](/knowledge/org-memory/).
 
-Agent configuration for knowledge is the `knowledge-memory` pack `topK` setting (default 5) and the agent's shared sources (`Sources` tab, **Read** or **Edit**). Permissions for the knowledge and memory tools follow the ordinary tool policy keys (`tool:knowledge_search`, `tool:knowledge_read`, `tool:memory_read`, `tool:memory_write`, `tool:pin`) described in [Permission gates](/tools/permissions/).
+Agent configuration for knowledge is the `knowledge-memory` pack `topK` setting (default 5) and the agent's shared sources (`Sources` tab, **Read** or **Edit**). Permissions for the knowledge and memory tools follow the ordinary tool policy keys (`tool:knowledge`, `tool:knowledge:search`, `tool:knowledge:read`, `tool:knowledge_search`, `tool:knowledge_read`, `tool:memory_read`, `tool:memory_write`, `tool:pin`) described in [Permission gates](/tools/permissions/).
 
 ## Page map
 

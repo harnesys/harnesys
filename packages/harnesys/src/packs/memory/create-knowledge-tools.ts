@@ -81,6 +81,22 @@ function noSharedSourceIndexed(corpus: KnowledgeSourceRef[]): KnowledgeToolError
   };
 }
 
+const KNOWLEDGE_ACTIONS = ['search', 'read'] as const;
+type KnowledgeAction = (typeof KNOWLEDGE_ACTIONS)[number];
+
+interface KnowledgeActionInput extends KnowledgeSearchToolInput, KnowledgeReadToolInput {
+  action?: unknown;
+}
+
+function isKnowledgeAction(value: unknown): value is KnowledgeAction {
+  return typeof value === 'string' && (KNOWLEDGE_ACTIONS as readonly unknown[]).includes(value);
+}
+
+function invalidKnowledgeAction(action: unknown): string {
+  const shown = JSON.stringify(action) ?? String(action);
+  return `unknown action: ${shown}; valid actions: ${KNOWLEDGE_ACTIONS.join(', ')}. Use action "search" to query the indexed corpus, or "read" to read a hit by id.`;
+}
+
 export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDefinition[] {
   const { port } = params;
   const configuredTopK = params.topK;
@@ -122,6 +138,48 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
     }
     return match;
   }
+  async function executeSearch(input: KnowledgeSearchToolInput) {
+    const picked = await pickCorpus(input.sourcePath);
+    if ('error' in picked) {
+      return picked.error;
+    }
+    return await port.search({
+      sourcePath: picked.path ?? undefined,
+      query: input.query,
+      limit: input.limit ?? topKOf?.(),
+    });
+  }
+  async function executeRead(input: KnowledgeReadToolInput) {
+    if (!port.read) {
+      return {
+        error: true,
+        code: 'KNOWLEDGE_READ_UNSUPPORTED',
+        message:
+          'this knowledge port has no read(): relay to the user that document reading is unavailable for it; search hits still carry their text',
+      } satisfies KnowledgeToolError;
+    }
+    const picked = await pickCorpus(input.sourcePath);
+    if ('error' in picked) {
+      return picked.error;
+    }
+    const result = await port.read({
+      sourcePath: picked.path ?? undefined,
+      id: input.id,
+    });
+    if (input.offset === undefined && input.maxChars === undefined) {
+      return result;
+    }
+    const totalChars = result.text.length;
+    const offset = input.offset ?? 0;
+    const end =
+      input.maxChars === undefined ? totalChars : Math.min(totalChars, offset + input.maxChars);
+    const text = offset >= totalChars ? '' : result.text.slice(offset, end);
+    const sliced = { ...result, text, totalChars, offset };
+    if (offset + text.length < totalChars) {
+      return { ...sliced, nextOffset: offset + text.length };
+    }
+    return sliced;
+  }
   return [
     tool('knowledge_search', {
       group: 'memory',
@@ -143,16 +201,7 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
       },
       sideEffect: 'read',
       async execute(input) {
-        const parsed = input as KnowledgeSearchToolInput;
-        const picked = await pickCorpus(parsed.sourcePath);
-        if ('error' in picked) {
-          return picked.error;
-        }
-        return await port.search({
-          sourcePath: picked.path ?? undefined,
-          query: parsed.query,
-          limit: parsed.limit ?? topKOf?.(),
-        });
+        return await executeSearch(input as KnowledgeSearchToolInput);
       },
     }),
     tool('knowledge_read', {
@@ -185,38 +234,61 @@ export function createKnowledgeTools(params: CreateKnowledgeToolsParams): ToolDe
       },
       sideEffect: 'read',
       async execute(input) {
-        const parsed = input as KnowledgeReadToolInput;
-        if (!port.read) {
-          return {
-            error: true,
-            code: 'KNOWLEDGE_READ_UNSUPPORTED',
-            message:
-              'this knowledge port has no read(): relay to the user that document reading is unavailable for it; search hits still carry their text',
-          } satisfies KnowledgeToolError;
+        return await executeRead(input as KnowledgeReadToolInput);
+      },
+    }),
+    tool('knowledge', {
+      group: 'memory',
+      description:
+        'Search or read the indexed knowledge corpus of sources shared with this run, by action. action "search" takes query (required), optional sourcePath (absolute source root; omit for the first indexed shared source) and optional limit. action "read" takes id from a search hit (required), optional sourcePath, and optional offset (>=0) plus maxChars (1..100000) to slice the document. knowledge_search and knowledge_read are the same operations. An empty search means "indexed, no matches"; missing setup returns KNOWLEDGE_NOT_CONFIGURED, KNOWLEDGE_SOURCE_NOT_SHARED or KNOWLEDGE_SOURCE_NOT_INDEXED with setup steps — relay them instead of retrying. Both actions are reads.',
+      input: {
+        type: 'object',
+        properties: {
+          action: {
+            type: 'string',
+            enum: [...KNOWLEDGE_ACTIONS],
+            description:
+              'search = query the indexed corpus; read = read one document by id from a search hit.',
+          },
+          query: { type: 'string', description: 'search: query text' },
+          id: { type: 'string', description: 'read: knowledge chunk / document id' },
+          sourcePath: {
+            type: 'string',
+            description:
+              'Absolute source root shared with this run; omit for the first indexed one',
+          },
+          limit: { type: 'integer', minimum: 1, description: 'search: max hits' },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'read: character offset to start from (default 0)',
+          },
+          maxChars: {
+            type: 'integer',
+            minimum: 1,
+            maximum: 100000,
+            description: 'read: maximum characters to return (1..100000); omit to read to the end',
+          },
+        },
+        required: ['action'],
+        additionalProperties: false,
+      },
+      sideEffect: 'read',
+      async execute(input) {
+        const parsed = (input ?? {}) as KnowledgeActionInput;
+        if (!isKnowledgeAction(parsed.action)) {
+          throw new Error(invalidKnowledgeAction(parsed.action));
         }
-        const picked = await pickCorpus(parsed.sourcePath);
-        if ('error' in picked) {
-          return picked.error;
+        if (parsed.action === 'search') {
+          if (typeof parsed.query !== 'string' || parsed.query.trim() === '') {
+            throw new Error('query must be a non-empty string for action "search"');
+          }
+          return await executeSearch(parsed);
         }
-        const result = await port.read({
-          sourcePath: picked.path ?? undefined,
-          id: parsed.id,
-        });
-        if (parsed.offset === undefined && parsed.maxChars === undefined) {
-          return result;
+        if (typeof parsed.id !== 'string' || parsed.id.trim() === '') {
+          throw new Error('id must be a non-empty string for action "read"');
         }
-        const totalChars = result.text.length;
-        const offset = parsed.offset ?? 0;
-        const end =
-          parsed.maxChars === undefined
-            ? totalChars
-            : Math.min(totalChars, offset + parsed.maxChars);
-        const text = offset >= totalChars ? '' : result.text.slice(offset, end);
-        const sliced = { ...result, text, totalChars, offset };
-        if (offset + text.length < totalChars) {
-          return { ...sliced, nextOffset: offset + text.length };
-        }
-        return sliced;
+        return await executeRead(parsed);
       },
     }),
   ];

@@ -329,6 +329,7 @@ Knowledge-memory (indexed corpus). The tools are exposed only when the run has a
 
 | Tool | Does |
 |---|---|
+| `knowledge` | Search or read the indexed corpus by `action`: `search` (`query`, optional `sourcePath`, optional `limit`) or `read` (`id`, optional `sourcePath`, optional `offset`/`maxChars`). Same results and setup errors as `knowledge_search` / `knowledge_read`. Both actions are reads (`tool:knowledge`, `tool:knowledge:<action>`). |
 | `knowledge_search` | Search the indexed knowledge corpus. Unconfigured or unindexed setup answers with an actionable error and the exact setup steps, never a silent empty list; `[]` means "indexed, no matches". |
 | `knowledge_read` | Read a document by id from search hits; same actionable setup errors as `knowledge_search`. Optional `offset` (>=0) and `maxChars` (1..100000) read a slice; the response then includes `totalChars`, `offset` and `nextOffset?`. |
 

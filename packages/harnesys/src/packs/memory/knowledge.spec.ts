@@ -48,6 +48,7 @@ describe('knowledge-memory pack exposure', () => {
     expect((built.tools ?? []).map((tool) => tool.name)).toEqual([
       'knowledge_search',
       'knowledge_read',
+      'knowledge',
     ]);
     expect(built.instructions).toContain('knowledge_search');
   });
@@ -61,6 +62,7 @@ describe('knowledge-memory pack exposure', () => {
     expect((built.tools ?? []).map((tool) => tool.name)).toEqual([
       'knowledge_search',
       'knowledge_read',
+      'knowledge',
     ]);
     expect(built.instructions).toContain('knowledge_search');
   });

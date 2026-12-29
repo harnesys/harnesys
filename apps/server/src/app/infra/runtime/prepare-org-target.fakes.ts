@@ -101,13 +101,17 @@ export class MemoryThreads extends ThreadRepositoryPort {
 
 export class MemoryAgents extends AgentRegistryPort {
   agent: AgentRecord | undefined;
+  byId = new Map<string, AgentRecord>();
 
   async list(): Promise<AgentRecord[]> {
-    return this.agent ? [this.agent] : [];
+    if (this.byId.size > 0) {
+      return [...this.byId.values()];
+    }
+    return this.agent === undefined ? [] : [this.agent];
   }
 
-  async findById(): Promise<AgentRecord | undefined> {
-    return this.agent;
+  async findById(_orgId: string, id: string): Promise<AgentRecord | undefined> {
+    return this.byId.size > 0 ? this.byId.get(id) : this.agent;
   }
 
   async findByName(): Promise<AgentRecord | undefined> {
