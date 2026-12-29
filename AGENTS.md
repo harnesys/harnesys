@@ -25,10 +25,11 @@ against the product, tools, APIs and tests first.
   skipped by content fingerprint; failed gates always rerun. Do not pass `--force` routinely:
   when inputs are unchanged the gate is already fresh, and when inputs change it reruns by itself.
 - Use `bun run gates --affected` while iterating; run plain `bun run gates` before pushing/releasing.
-- Git hooks are installed by `bun install` (or `bun run docs:site:hooks`): pre-commit checks
-  `docs:site`, `docs:check` and `skills:check`; pre-push runs `bun run gates --plain`. When a
-  behavior or script changes, update the owned docs under `apps/docs/content` and refresh only the
-  reviewed group with `bun run docs:site:refresh --only <id>`; never refresh unreviewed groups.
+- Enable the local pre-commit guard once per clone with `bun run docs:site:hooks`: it checks
+  `docs:site`, `docs:check` and `skills:check`; do not add a pre-push gate hook (release creates the
+  tag before pushing). When a behavior or script changes, update the owned docs under
+  `apps/docs/content` and refresh only the reviewed group with
+  `bun run docs:site:refresh --only <id>`; never refresh unreviewed groups.
 - Fail-fast is the default: on the first failure it interrupts running gates, does not start
   waiting ones, and prints the failed gate output, log path and exact rerun command
   (`bun run gates --only <gate-id>`). After fixing, run that command.

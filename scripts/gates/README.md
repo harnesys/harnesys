@@ -51,10 +51,13 @@ local `bun run gates` pass covers the same checks as CI. Optional gates (not run
 
 CI runs `bun run gates --jobs 4 --plain` and restores a content-addressed `.cache/gates/state.json`
 cache keyed by runner OS, Bun version and commit, so only gates whose inputs changed rerun.
-`bun install` installs the git hooks via `postinstall` (or run `bun run docs:site:hooks`):
-`pre-commit` enforces docs/catalog/skill sync and `pre-push` runs `bun run gates --plain`, which
-skips fresh gates and runs only stale ones. Use `--force` only when you deliberately distrust the
-cache, not as a normal pre-release step.
+Enable the pre-commit hook once per clone with `bun run docs:site:hooks`: it enforces
+docs/catalog/skill sync before each commit. There is deliberately no pre-push gate hook because
+`bun run release` creates the commit and tag before pushing; the release script instead runs
+`bun run gates --plain` before rewriting version files or creating the tag. Use `--force` only
+when you deliberately distrust the cache, not as a normal pre-release step. Test gates pass
+`--timeout=30000` to Bun so CPU contention from parallel gates does not turn slow SQLite setup
+into flaky hook timeouts.
 
 ## Affected-only run (`--affected`)
 

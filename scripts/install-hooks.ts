@@ -7,12 +7,10 @@ if (!existsSync(join(root, '.git'))) {
   process.exit(0);
 }
 
-for (const hook of ['pre-commit', 'pre-push']) {
-  try {
-    chmodSync(join(root, '.githooks', hook), 0o755);
-  } catch {
-    // Missing or read-only hooks are reported by git itself when a hook is triggered.
-  }
+try {
+  chmodSync(join(root, '.githooks', 'pre-commit'), 0o755);
+} catch {
+  // Missing or read-only hooks are reported by git itself when a hook is triggered.
 }
 
 const result = Bun.spawnSync(['git', 'config', 'core.hooksPath', '.githooks'], {
@@ -26,4 +24,4 @@ if (result.exitCode !== 0) {
   process.exit(0);
 }
 
-process.stdout.write('hooks: core.hooksPath=.githooks (pre-commit docs checks, pre-push gates)\n');
+process.stdout.write('hooks: core.hooksPath=.githooks (pre-commit docs checks)\n');

@@ -27,7 +27,6 @@
     "lint:fix": "biome check --write --unsafe .",
     "lint:fix:safe": "biome check --write .",
     "check:provider-names": "bun run scripts/check-provider-names.ts",
-    "postinstall": "bun run scripts/install-hooks.ts",
     "check:persistence-perf": "bun run scripts/check-persistence-perf.ts",
     "check:compiled-host": "bun run scripts/check-compiled-host.ts build/harnesys-host",
     "check:build": "bun run scripts/check-build.ts",

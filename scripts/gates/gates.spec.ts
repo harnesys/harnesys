@@ -206,7 +206,7 @@ describe('affected gate selection', () => {
       'check:docs',
     ]);
     const test = result.selected.find((gate) => gate.id === 'test:server/application/_misc');
-    expect(test?.command).toEqual(['bun', 'test', loginSpec]);
+    expect(test?.command).toEqual(['bun', 'test', '--timeout=30000', loginSpec]);
     expect(test?.dependencyRoots).toEqual([loginSpec]);
     expect(test?.inputs.some((input) => input.path === chatSpec)).toBe(false);
     expect(test?.title).toContain('1/2 affected specs');
@@ -220,7 +220,7 @@ describe('affected gate selection', () => {
     });
     expect(
       specOnly.selected.find((gate) => gate.id === 'test:server/application/_misc')?.command,
-    ).toEqual(['bun', 'test', chatSpec]);
+    ).toEqual(['bun', 'test', '--timeout=30000', chatSpec]);
 
     const nonCode = selectAffectedGates(gates, {
       changedPaths: ['apps/server/fixtures/chat.json'],

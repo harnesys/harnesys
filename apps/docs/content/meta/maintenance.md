@@ -76,7 +76,7 @@ The freshness guard is `scripts/check-doc-freshness.ts`, exposed as:
 bun run docs:site                          # check ownership, frontmatter, links/anchors, fingerprints
 bun run docs:site:refresh                  # stamp all source fingerprints after reviewing docs
 bun run docs:site:refresh --only agents-core,agents-graph   # stamp selected groups
-bun run docs:site:hooks                    # git config core.hooksPath .githooks (also set by bun install)
+bun run docs:site:hooks                    # git config core.hooksPath .githooks (once per clone)
 ```
 
 What `docs:site` checks:
@@ -101,15 +101,15 @@ the freshness check, docs build, tool/skill catalog checks, lint, typecheck, tes
 smoke (`check:build`, which compiles host/web/cli, smoke-tests the compiled host, and builds the
 SDK and WebUI client).
 
-`bun install` installs the repository hooks automatically via `postinstall` (or run
-`bun run docs:site:hooks` once per clone). The `.githooks/pre-commit` hook runs `docs:site`,
-`docs:check` and `skills:check`, blocking commits while an owned docs group is stale or the
-tool/skill catalog drifted. The `.githooks/pre-push` hook runs `bun run gates --plain`, which skips
-gates whose content fingerprint is fresh and reruns only stale ones. `bun run release` runs
-`docs:site` as a preflight before rewriting anything, then syncs literal previous-version
-references under `apps/docs/content` to the new version, refreshes `ownership.json`, verifies
-`docs:site`, and commits the docs changes with the version bump (restoring all files if any step
-fails).
+Enable the repository pre-commit hook once per clone with `bun run docs:site:hooks` (it is not
+installed by `bun install`, so Docker builds that copy only package manifests keep working). The
+`.githooks/pre-commit` hook runs `docs:site`, `docs:check` and `skills:check`, blocking commits
+while an owned docs group is stale or the tool/skill catalog drifted. There is no pre-push hook:
+`bun run release` runs `docs:site` and `bun run gates --plain` as preflights before rewriting
+anything, so a failed check leaves version files and tags untouched. It then syncs literal
+previous-version references under `apps/docs/content` to the new version, refreshes
+`ownership.json`, verifies `docs:site`, and commits the docs changes with the version bump
+(restoring all files if any step fails).
 
 Recommended workflow after changing behavior or contracts:
 
@@ -118,8 +118,7 @@ Recommended workflow after changing behavior or contracts:
    code, and update the prose, tables, examples and diagrams.
 3. Run `bun run docs:site:refresh --only <ids>` to record the reviewed fingerprints.
 4. Run `bun run gates --only check:docs-site,check:docs-build` (or `bun run docs:site`).
-5. Before pushing, run plain `bun run gates` (no `--force`) and let the pre-push hook confirm only
-   stale gates ran.
+5. Before pushing or releasing, run plain `bun run gates` (no `--force`) so only stale gates run.
 
 The fingerprint only proves a human looked at the documented area — it does not verify prose
 correctness. That is why the review step matters: never refresh a group you have not reviewed.

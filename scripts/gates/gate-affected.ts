@@ -62,7 +62,7 @@ export const narrowTestGate = (
   return {
     ...gate,
     title: `${gate.title} (${kept.length}/${roots.length} affected specs)`,
-    command: ['bun', 'test', ...kept],
+    command: ['bun', 'test', '--timeout=30000', ...kept],
     inputs: gate.inputs.filter((input) => !rootSet.has(input.path) || keptSet.has(input.path)),
     dependencyRoots: kept,
   };

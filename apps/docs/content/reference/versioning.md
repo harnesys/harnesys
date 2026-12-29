@@ -23,16 +23,16 @@ Add-on packages carry their own semantic `version` (`^\d+\.\d+\.\d+$`) and `plat
 
 **Release procedure (`bun run release <semver> [--dry-run]`):**
 
-1. Rejects invalid semver (`X.Y.Z` or `X.Y.Z-prerelease`), a dirty working tree, an existing `v<version>` tag, or stale user docs (`bun run docs:site` runs before any rewrite).
+1. Rejects invalid semver (`X.Y.Z` or `X.Y.Z-prerelease`), a dirty working tree, an existing `v<version>` tag, stale user docs (`bun run docs:site`), or failing pre-release gates (`bun run gates --plain`) before any rewrite, so a failed check leaves version files and tags untouched.
 2. Rewrites the five JSON files and the `version` key in `[package]` of `apps/desktop/src-tauri/Cargo.toml`, updates literal occurrences of the previous version in `apps/docs/content` to the new version, and refreshes `apps/docs/ownership.json`. The docs files, ownership map, version files, and `Cargo.lock` are committed together; a refresh failure restores all rewritten files.
 3. Builds release notes in `.git/HARNESYS_TAG_EDITMSG` from `git log --no-merges` since the previous tag (`## What's Changed`, skipping `- release v…` commits, plus `Other improvements to the stability and security of the app.`).
 4. Without `--dry-run`, opens the notes in `$EDITOR` (empty notes abort and restore files), runs `cargo update -p desktop` in `apps/desktop/src-tauri`, commits `release v<version>`, creates annotated tag `v<version>` with the notes, and pushes `HEAD` and the tag. `--dry-run` prints notes/plan and restores files.
 
-Before running the release procedure, run `bun run gates` without `--force`: it runs the same
-checks as CI (lint, typecheck, tests, docs freshness/build, tool/skill checks and build smoke),
-skips gates whose content fingerprint is fresh, and reruns only stale ones. `bun install` installs
-the git hooks that run docs/catalog checks on commit and stale gates on push. `bun run release`
-itself preflights `docs:site` before rewriting anything.
+Run `bun run gates` without `--force` (or let `bun run release` run it as a preflight): it runs
+the same checks as CI (lint, typecheck, tests, docs freshness/build, tool/skill checks and build
+smoke), skips gates whose content fingerprint is fresh, and reruns only stale ones. Enable the
+pre-commit docs/catalog guard once per clone with `bun run docs:site:hooks`; it is not installed
+automatically by `bun install`.
 
 Pushing a `v*` tag triggers two workflows:
 

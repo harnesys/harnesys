@@ -84,8 +84,8 @@ esac
     });
 
     try {
-      await waitForFile(join(stateDir, 'host.ready'), 3_000);
-      await waitForFile(join(stateDir, 'web.ready'), 3_000);
+      await waitForFile(join(stateDir, 'host.ready'), 10_000);
+      await waitForFile(join(stateDir, 'web.ready'), 10_000);
 
       proc.kill('SIGTERM');
       await Bun.sleep(80);
@@ -109,7 +109,7 @@ esac
         await proc.exited;
       }
     }
-  }, 15_000);
+  }, 20_000);
 
   test('unexpected child exit drains the surviving child cleanly before exiting 1', async () => {
     writeMockBun(
@@ -146,8 +146,8 @@ esac
     });
 
     try {
-      await waitForFile(join(stateDir, 'host.ready'), 3_000);
-      await waitForFile(join(stateDir, 'web.ready'), 3_000);
+      await waitForFile(join(stateDir, 'host.ready'), 10_000);
+      await waitForFile(join(stateDir, 'web.ready'), 10_000);
 
       const exitCode = await Promise.race([
         proc.exited,
@@ -165,7 +165,7 @@ esac
         await proc.exited;
       }
     }
-  }, 15_000);
+  }, 20_000);
 
   test('HARNESYS_WEB_ENABLED=false without OWNER_PASSWORD execs server directly', async () => {
     writeMockBun(
@@ -242,8 +242,8 @@ esac
     });
 
     try {
-      await waitForFile(join(stateDir, 'host.ready'), 3_000);
-      await waitForFile(join(stateDir, 'web.ready'), 3_000);
+      await waitForFile(join(stateDir, 'host.ready'), 10_000);
+      await waitForFile(join(stateDir, 'web.ready'), 10_000);
 
       proc.kill('SIGTERM');
       const exitCode = await Promise.race([
@@ -281,5 +281,5 @@ esac
         await proc.exited;
       }
     }
-  }, 15_000);
+  }, 20_000);
 });

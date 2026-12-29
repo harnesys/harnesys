@@ -522,7 +522,7 @@ const createTestGates = (
       id: `test:${group.key}`,
       group: 'test',
       title: `bun test ${group.key} (${group.files.length} specs)`,
-      command: ['bun', 'test', ...group.files],
+      command: ['bun', 'test', '--timeout=30000', ...group.files],
       inputs: withCommonInputs(inputs),
       dependencyRoots: group.files,
     };

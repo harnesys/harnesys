@@ -93,6 +93,11 @@ function main(): void {
                 'commit the result, then retry the release',
         );
     }
+    try {
+        execSync('bun run gates --plain', { cwd: root, stdio: 'inherit' });
+    } catch {
+        fail('pre-release gates failed — fix them and rerun; no version files or tags were changed');
+    }
 
     const oldVersion = (
         JSON.parse(readFileSync(join(root, 'apps/cli/package.json'), 'utf8')) as {

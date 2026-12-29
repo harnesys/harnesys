@@ -1,5 +1,0 @@
-#!/bin/sh
-# Run all stale checks before pushing. Fresh content-addressed gate results are skipped.
-# Installed by bun install (postinstall) or manually with: bun run docs:site:hooks
-command -v bun >/dev/null 2>&1 || exit 0
-exec bun run gates --plain
