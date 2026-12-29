@@ -10,6 +10,7 @@ import {
   resolveAttachment,
   threadMessagesOf,
 } from './gmail-message.ts';
+import { absoluteSavePathOf } from './save-path.ts';
 import { sendGmailMessage } from './send.ts';
 
 const SEARCH_MAX = 25;
@@ -84,7 +85,7 @@ const sendMessage: ToolHandler = async (input: Record<string, unknown>, ctx: Add
 
 const saveAttachment: ToolHandler = async (input: Record<string, unknown>, ctx: AddonContext) => {
   const messageId = requiredTextOf(input, 'messageId');
-  const path = requiredTextOf(input, 'path');
+  const path = absoluteSavePathOf(requiredTextOf(input, 'path'));
   const account = accountOf(input);
   const wire = await gmailJson<GmailMessageWire>(ctx, {
     ...account,
@@ -121,18 +122,26 @@ const saveAttachment: ToolHandler = async (input: Record<string, unknown>, ctx: 
     });
     offset += chunk.byteLength;
   }
-  await ctx.log.info('gmail attachment saved', {
-    messageId,
-    partId: attachment.partId,
-    path,
-    size: bytes.byteLength,
-  });
-  return {
+  const attached = await ctx.files.attach({
     path,
     name: attachment.filename,
     mediaType: attachment.mimeType,
-    size: bytes.byteLength,
-  } satisfies { path: string; name: string; mediaType: string; size: number };
+  });
+  await ctx.log.info('gmail attachment saved', {
+    messageId,
+    partId: attachment.partId,
+    path: attached.path,
+    size: attached.sizeBytes,
+  });
+  return {
+    ok: true,
+    path: attached.path,
+    name: attached.name,
+    mediaType: attached.mediaType,
+    kind: attached.kind,
+    sizeBytes: attached.sizeBytes,
+    link: attached.link,
+  };
 };
 
 export const gmailTools: Record<string, ToolHandler> = {

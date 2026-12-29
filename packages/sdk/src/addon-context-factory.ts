@@ -145,6 +145,7 @@ export function createAddonContext(
     read: async (params) => client['files.read'](params, { signal }),
     write: async (params) => client['files.write'](params, { signal }),
     locate: async (params) => client['files.locate'](params, { signal }),
+    attach: async (params) => client['files.attach'](params, { signal }),
   };
   const bindings = {
     channels: async (provider?: string) => {

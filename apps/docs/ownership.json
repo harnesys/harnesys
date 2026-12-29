@@ -415,7 +415,7 @@
         "packages/contracts/src/trigger-scripts.ts",
         "packages/contracts/src/ui-visibility.ts"
       ],
-      "fingerprint": "59854da0e3b2596f7f7b33bb0e97b3cd6e60b777d63018a39e06f3850d9e6cc9"
+      "fingerprint": "965e9d5090028b2acb03e8d29a85d43696ff0d2c582c8d814555e11a69ffa2da"
     },
     {
       "id": "automation",
@@ -587,7 +587,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "d54e5d18ccac7266ac6d837130142b34c4ac63006b7512bbd285e46b467f67b3"
+      "fingerprint": "93a67554b814527309537efe8576df60a5e5e0f695de48256c2ce0b51a165d49"
     },
     {
       "id": "troubleshooting",
@@ -606,7 +606,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "a797e4113717da3868ee1ede9c6c3d0858cf09aafc75e4b4461d16bc668a5e8b"
+      "fingerprint": "5192c2f5c4c9d8ed1f7b28530c21871e91de80f9d00a1633ae091b0cf23252ca"
     },
     {
       "id": "meta-maintenance",

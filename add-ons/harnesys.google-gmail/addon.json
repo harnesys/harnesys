@@ -1,6 +1,6 @@
 {
   "id": "harnesys.google-gmail",
-  "version": "1.4.1",
+  "version": "1.4.4",
   "platform": 1,
   "title": "Gmail",
   "description": "Search and read Gmail messages and threads, send mail, save attachments into the organization workspace, and fire the gmail.message trigger when new mail matching the filters arrives. The add-on calls the Gmail API; the token is injected by the host and never enters the add-on process.",
@@ -345,8 +345,10 @@
           },
           {
             "name": "save_attachment",
-            "description": "Download a Gmail attachment into the organization workspace. Pass messageId plus partId or a unique filename from read_message or read_thread. attachmentId changes on every Gmail read; a stale attachmentId still works when the message has one attachment. Files up to 6 MB are supported.",
+            "description": "Download a Gmail attachment into the current working directory and link it in the current thread, the same way attach_file mode \"link\" does. The chat opens the saved file in place; the bytes are not copied into the thread. path is relative to the current working directory (see the working-directory note) or an absolute path inside that directory or a connected source. Pass partId or a unique filename from read_message or read_thread. attachmentId changes on every Gmail read; a stale attachmentId still works when the message has one attachment. Files up to 6 MB are supported.",
             "effect": "write",
+            "operations": ["fs.write"],
+            "pathField": "path",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -368,7 +370,7 @@
                 },
                 "path": {
                   "type": "string",
-                  "description": "Workspace-relative destination path, e.g. inbox/invoice.pdf"
+                  "description": "File path relative to the current working directory, for example inbox/invoice.pdf, or an absolute path inside that directory or a connected source. A relative path is resolved against the project working directory before the file is written."
                 },
                 "accountId": {
                   "type": "string",

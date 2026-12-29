@@ -1,3 +1,4 @@
+import type { AddonFiles } from './addon-files.ts';
 import type { AddonTriggerTarget } from './addon-trigger-scripts.ts';
 import type { CallMeta } from './protocol/meta.ts';
 import type { AddonRunSummary } from './protocol/org-service-methods.ts';
@@ -83,46 +84,16 @@ export interface AddonHttp {
   }>;
 }
 
-export type AddonFileEncoding = 'utf8' | 'base64';
-export type AddonFileScope = 'thread' | 'workspace';
-
-export interface AddonFileStat {
-  path: string;
-  name: string;
-  size: number;
-  mediaType: string;
-  modifiedAt: string;
-}
-
-export interface AddonFileChunk {
-  data: string;
-  eof: boolean;
-  size: number;
-  mediaType: string;
-  encoding?: AddonFileEncoding;
-}
-
-export interface AddonFileWriteResult {
-  path: string;
-  size: number;
-}
-
-export interface AddonFiles {
-  stat(path: string): Promise<AddonFileStat>;
-  read(params: {
-    path: string;
-    offset?: number;
-    length?: number;
-    encoding?: AddonFileEncoding;
-  }): Promise<AddonFileChunk>;
-  write(params: {
-    path: string;
-    data: string;
-    append?: boolean;
-    encoding?: AddonFileEncoding;
-  }): Promise<AddonFileWriteResult>;
-  locate(params: { scope: AddonFileScope }): Promise<{ path: string }>;
-}
+export type {
+  AddonFileAttachment,
+  AddonFileChatLink,
+  AddonFileChunk,
+  AddonFileEncoding,
+  AddonFileScope,
+  AddonFileStat,
+  AddonFiles,
+  AddonFileWriteResult,
+} from './addon-files.ts';
 
 export interface AddonBindings {
   channels(

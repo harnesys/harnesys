@@ -12,7 +12,7 @@ All Google tools accept an optional `accountId`; it is needed when several Googl
 
 ## Gmail
 
-`harnesys.google-gmail` 1.4.1 is resident and binds the `google` connection with scopes `gmail-readonly` and `gmail-send`. It declares `http.fetch`, `accounts.use`, `files.write`, `worker`, `lifecycle.resident` and `trigger`, and contributes the `gmail` tool pack, the `gmail.message` trigger, an `email` notification channel and the `gmail-mail-poller` worker. Its view shows status, capabilities, permissions, connections, config and automations.
+`harnesys.google-gmail` 1.4.4 is resident and binds the `google` connection with scopes `gmail-readonly` and `gmail-send`. It declares `http.fetch`, `accounts.use`, `files.write`, `worker`, `lifecycle.resident` and `trigger`, and contributes the `gmail` tool pack, the `gmail.message` trigger, an `email` notification channel and the `gmail-mail-poller` worker. Its view shows status, capabilities, permissions, connections, config and automations.
 
 ### Tools
 
@@ -22,7 +22,7 @@ All Google tools accept an optional `accountId`; it is needed when several Googl
 | `gmail_read_message` | read | `messageId`; returns headers (from/to/cc/subject/date), text/plain body, attachment list with stable `partId`, filename, mimeType, size, and the current `attachmentId` |
 | `gmail_read_thread` | read | `threadId`; returns each message in order with headers, text/plain bodies and attachments (`partId` stays stable across reads; `attachmentId` does not) |
 | `gmail_send_message` | write | `to`, `subject`, `body` required; optional `cc`, `accountId`; plain-text RFC 822 message sent from the bound account; `to` and `cc` accept comma-separated addresses; a non-ASCII subject is RFC 2047 encoded |
-| `gmail_save_attachment` | write | `messageId`, workspace-relative `path`, and one of `partId`, unique `filename`, or `attachmentId`; a stale `attachmentId` still selects the file when the message has one attachment; files up to 6 MB, written in 4 MB chunks |
+| `gmail_save_attachment` | write | `messageId`, a `path` relative to the current working directory or an absolute path inside that directory or a connected source, and one of `partId`, unique `filename`, or `attachmentId`. The host resolves a relative path against the run working directory before the add-on writes it, then links that file into the current thread the same way `attach_file` mode `link` does. The chat opens the file in place; the bytes are not copied. A stale `attachmentId` still selects the file when the message has one attachment. Files up to 6 MB, written in 4 MB chunks. Declares `fs.write` and `pathField: path` |
 
 ### Trigger, notifications and poller
 

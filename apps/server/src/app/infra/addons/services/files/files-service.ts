@@ -1,14 +1,5 @@
-import {
-  appendFile,
-  lstat,
-  mkdir,
-  open,
-  readlink,
-  realpath,
-  stat as statFile,
-  writeFile,
-} from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { appendFile, mkdir, open, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { Injectable } from '@harnesys/brix';
 import { AddonError } from '@harnesys/sdk';
 import { DEFAULT_PATH_BLOCKLIST, isPathBlocked } from 'harnesys';
@@ -22,12 +13,13 @@ import type {
 import { HostFsLayoutPort } from '../../../../domain/machine/host-fs-layout.port.ts';
 import { MachineConfigPort } from '../../../../domain/machine/machine-config.port.ts';
 import { SourcePathRegistryPort } from '../../../../domain/source/source-path-registry.port.ts';
+import { kindFromMediaType } from '../../../../domain/thread/attachment.ts';
 import { ThreadEventsPort } from '../../../../domain/thread/thread-events.port.ts';
 import { serviceMethod } from '../method.ts';
+import { type FileChatLink, fileChatLinkOf } from './files-link.ts';
+import { canonicalizeTargetPath, fileInfo, isWithinRoot, mediaTypeOf } from './files-path.ts';
 
 const MAX_CHUNK_BYTES = 4 * 1024 * 1024;
-const MAX_SYMLINK_HOPS = 40;
-const WALKABLE_FS_ERRORS = new Set(['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM']);
 const STAT_LIMITS: HostMethodLimits = { timeoutMs: 15_000 };
 const READ_LIMITS: HostMethodLimits = {
   timeoutMs: 15_000,
@@ -40,8 +32,6 @@ interface ResolvedTarget {
   absolute: string;
   echo: string;
 }
-
-type TargetAncestorStep = { done: true; path: string } | { done: false; nextPath: string };
 
 @Injectable()
 export class FilesHostService implements HostServiceModule {
@@ -59,6 +49,7 @@ export class FilesHostService implements HostServiceModule {
       serviceMethod('files.locate', STAT_LIMITS, (ctx, params) => this.locate(ctx, params)),
       serviceMethod('files.read', READ_LIMITS, (ctx, params) => this.read(ctx, params)),
       serviceMethod('files.write', WRITE_LIMITS, (ctx, params) => this.write(ctx, params)),
+      serviceMethod('files.attach', WRITE_LIMITS, (ctx, params) => this.attach(ctx, params)),
     ];
   }
 
@@ -149,9 +140,59 @@ export class FilesHostService implements HostServiceModule {
     } else {
       await writeFile(target.absolute, bytes);
     }
-    const info = await statFile(target.absolute);
+    const info = await fileInfo(target.absolute, params.path);
     await this.emitThreadFilesChanged(ctx, target.absolute);
     return { path: target.echo, size: info.size };
+  }
+
+  private async attach(
+    ctx: HostCallContext,
+    params: { path: string; name?: string; mediaType?: string },
+  ): Promise<{
+    path: string;
+    name: string;
+    mediaType: string;
+    kind: 'image' | 'audio' | 'video' | 'file';
+    sizeBytes: number;
+    link: FileChatLink;
+  }> {
+    if (ctx.threadId === undefined) {
+      throw new AddonError('invalid_params', {
+        detail: 'attaching a file requires a thread context',
+      });
+    }
+    if (!isAbsolute(params.path)) {
+      throw new AddonError('invalid_params', {
+        detail: `path must be an absolute filesystem path, received ${JSON.stringify(params.path)}`,
+      });
+    }
+    const target = await this.resolve(ctx, params.path);
+    const info = await fileInfo(target.absolute, params.path);
+    const mediaType = params.mediaType ?? mediaTypeOf(target.absolute);
+    const sources =
+      this.sourcePaths === undefined || this.machineConfig === undefined
+        ? []
+        : await this.sourcePaths.listPaths(ctx.orgId, this.machineConfig.get().id);
+    const threadDir = await canonicalizeTargetPath(this.layout.threadDir(ctx.orgId, ctx.threadId));
+    const link = await fileChatLinkOf({
+      absolute: target.absolute,
+      threadId: ctx.threadId,
+      threadDir,
+      sources,
+    });
+    if (link === null) {
+      throw new AddonError('invalid_params', {
+        detail: `path is outside the thread directory and connected sources, so the chat cannot open it: ${params.path}`,
+      });
+    }
+    return {
+      path: target.echo,
+      name: params.name ?? basename(target.absolute),
+      mediaType,
+      kind: kindFromMediaType(mediaType),
+      sizeBytes: info.size,
+      link,
+    };
   }
 
   private async emitThreadFilesChanged(ctx: HostCallContext, absolute: string): Promise<void> {
@@ -225,110 +266,4 @@ export class FilesHostService implements HostServiceModule {
     }
     return { absolute: canonical, echo: relative(base, canonical).split(sep).join('/') };
   }
-}
-
-async function tryRealpathTarget(current: string, targetPath: string): Promise<string | null> {
-  try {
-    return await realpath(current);
-  } catch (err) {
-    const code = fsErrorCode(err);
-    if (code === 'ELOOP') {
-      throw new AddonError('invalid_params', {
-        detail: `symbolic link loop in path: ${targetPath}`,
-      });
-    }
-    if (code !== undefined && WALKABLE_FS_ERRORS.has(code)) {
-      return null;
-    }
-    throw new AddonError('invalid_params', {
-      detail: `unable to resolve path: ${targetPath}`,
-    });
-  }
-}
-
-async function expandTargetLinkStep(
-  cursor: string,
-  suffix: readonly string[],
-  targetPath: string,
-): Promise<TargetAncestorStep> {
-  const linkTarget = await readlink(cursor).catch(() => null);
-  if (linkTarget === null) {
-    throw new AddonError('invalid_params', {
-      detail: `unable to read symbolic link in path: ${targetPath}`,
-    });
-  }
-  const parentReal = await realpath(dirname(cursor)).catch(() => dirname(cursor));
-  const resolvedTarget = resolve(parentReal, linkTarget);
-  const nextPath = suffix.length === 0 ? resolvedTarget : join(resolvedTarget, ...suffix);
-  return { done: false, nextPath };
-}
-
-async function stepTargetAncestor(
-  current: string,
-  targetPath: string,
-): Promise<TargetAncestorStep> {
-  const suffix: string[] = [];
-  let cursor = current;
-  while (true) {
-    const info = await lstat(cursor).catch(() => null);
-    if (info !== null) {
-      if (info.isSymbolicLink()) {
-        return await expandTargetLinkStep(cursor, suffix, targetPath);
-      }
-      const realCursor = await realpath(cursor).catch(() => cursor);
-      return { done: true, path: suffix.length === 0 ? realCursor : join(realCursor, ...suffix) };
-    }
-    const parent = dirname(cursor);
-    if (parent === cursor) {
-      return { done: true, path: current };
-    }
-    suffix.unshift(basename(cursor));
-    cursor = parent;
-  }
-}
-
-async function canonicalizeTargetPath(targetPath: string): Promise<string> {
-  let current = resolve(targetPath);
-  for (let hop = 0; hop <= MAX_SYMLINK_HOPS; hop += 1) {
-    const direct = await tryRealpathTarget(current, targetPath);
-    if (direct !== null) {
-      return direct;
-    }
-    const step = await stepTargetAncestor(current, targetPath);
-    if (step.done) {
-      return step.path;
-    }
-    current = step.nextPath;
-  }
-  throw new AddonError('invalid_params', {
-    detail: `symbolic link loop in path: ${targetPath}`,
-  });
-}
-
-function isWithinRoot(root: string, candidate: string): boolean {
-  if (candidate === root) {
-    return true;
-  }
-  const prefix = root.endsWith(sep) ? root : `${root}${sep}`;
-  return candidate.startsWith(prefix);
-}
-
-function fsErrorCode(err: unknown): string | undefined {
-  if (typeof err === 'object' && err !== null && 'code' in err) {
-    const code = (err as { code?: unknown }).code;
-    return typeof code === 'string' ? code : undefined;
-  }
-  return undefined;
-}
-
-async function fileInfo(absolute: string, rawPath: string): Promise<{ size: number; mtime: Date }> {
-  const info = await statFile(absolute).catch(() => null);
-  if (info === null || !info.isFile()) {
-    throw new AddonError('not_found', { detail: `no such file: ${rawPath}` });
-  }
-  return { size: info.size, mtime: info.mtime };
-}
-
-function mediaTypeOf(absolute: string): string {
-  return Bun.file(absolute).type || 'application/octet-stream';
 }

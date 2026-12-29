@@ -48,6 +48,9 @@ export function executeFilesService(
   if (method === 'files.stat') {
     return statOf(path, stored, context);
   }
+  if (method === 'files.attach') {
+    return attachOf(path, stored, params, context);
+  }
   return readChunk(path, stored, params);
 }
 
@@ -95,6 +98,85 @@ function writeFile(
   store[key] = next.toString('base64');
   writes.push({ path, size: next.byteLength });
   return { path, size: next.byteLength };
+}
+
+function attachOf(
+  path: string,
+  stored: string,
+  params: Record<string, unknown>,
+  context: FakeFilesContext,
+): unknown {
+  if (!path.startsWith('/')) {
+    throw new AddonError('invalid_params', {
+      detail: `path must be an absolute filesystem path, received ${JSON.stringify(path)}`,
+    });
+  }
+  const threadId = context.options.threadId;
+  if (threadId === undefined || threadId.length === 0) {
+    throw new AddonError('invalid_params', {
+      detail: 'attaching a file requires a thread context',
+    });
+  }
+  const bytes = decode(stored);
+  const mediaType =
+    typeof params.mediaType === 'string' && params.mediaType.length > 0
+      ? params.mediaType
+      : mediaTypeOf(path);
+  const name =
+    typeof params.name === 'string' && params.name.length > 0
+      ? params.name
+      : (path.split('/').at(-1) ?? path);
+  const threadRoot = `${FAKE_ROOT}/threads/${threadId}/`;
+  const workspaceRoot = `${FAKE_WORKSPACE_ROOT}/`;
+  const link = chatLinkOf(path, threadId, threadRoot, workspaceRoot);
+  if (link === undefined) {
+    throw new AddonError('invalid_params', {
+      detail: `path is outside the thread directory and connected sources, so the chat cannot open it: ${path}`,
+    });
+  }
+  return {
+    path,
+    name,
+    mediaType,
+    kind: kindOf(mediaType),
+    sizeBytes: bytes.byteLength,
+    link,
+  };
+}
+
+function chatLinkOf(
+  path: string,
+  threadId: string,
+  threadRoot: string,
+  workspaceRoot: string,
+):
+  | { source: 'thread'; threadId: string; path: string }
+  | { source: 'project'; projectId: string; path: string }
+  | undefined {
+  if (path.startsWith(threadRoot)) {
+    return { source: 'thread', threadId, path: path.slice(threadRoot.length) };
+  }
+  if (path.startsWith(workspaceRoot)) {
+    return {
+      source: 'project',
+      projectId: 'workspace',
+      path: path.slice(workspaceRoot.length),
+    };
+  }
+  return undefined;
+}
+
+function kindOf(mediaType: string): 'image' | 'audio' | 'video' | 'file' {
+  if (mediaType.startsWith('image/')) {
+    return 'image';
+  }
+  if (mediaType.startsWith('audio/')) {
+    return 'audio';
+  }
+  if (mediaType.startsWith('video/')) {
+    return 'video';
+  }
+  return 'file';
 }
 
 function statOf(path: string, stored: string, context: FakeFilesContext): unknown {

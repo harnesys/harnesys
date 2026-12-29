@@ -83,6 +83,7 @@ export function createFakeServices(context: FakeServiceContext): {
       case 'files.read':
       case 'files.write':
       case 'files.locate':
+      case 'files.attach':
         return executeFilesService(method, params, {
           options: context.options,
           writes: context.sinks.fileWrites,

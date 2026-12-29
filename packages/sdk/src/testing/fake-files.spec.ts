@@ -72,4 +72,28 @@ describe('fake host files service', () => {
     expect(textRead.data).toBe('hello utf8');
     host.close();
   });
+
+  test('files.attach links an absolute file without copying it', async () => {
+    const host = filesHost({ threadId: 't-9' });
+    const root = (await host.service('files.locate', { scope: 'workspace' })) as { path: string };
+    const path = `${root.path}/inbox/invoice.pdf`;
+    await host.service('files.write', {
+      path,
+      data: Buffer.from('pdf').toString('base64'),
+    });
+    const attached = await host.service('files.attach', {
+      path,
+      name: 'invoice.pdf',
+      mediaType: 'application/pdf',
+    });
+    expect(attached).toEqual({
+      path,
+      name: 'invoice.pdf',
+      mediaType: 'application/pdf',
+      kind: 'file',
+      sizeBytes: 3,
+      link: { source: 'project', projectId: 'workspace', path: 'inbox/invoice.pdf' },
+    });
+    host.close();
+  });
 });
