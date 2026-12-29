@@ -24,6 +24,7 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
 export type ShortcutId =
   | 'shortcuts.open'
   | 'settings.open'
+  | 'screen.lock'
   | 'theme.toggle'
   | 'sidebar.toggle'
   | 'tab.next'
@@ -61,6 +62,14 @@ export const SHORTCUTS = [
     group: 'general',
     title: 'Open settings',
     keys: ['Mod+Comma'],
+  },
+  {
+    id: 'screen.lock',
+    group: 'general',
+    title: 'Lock screen',
+    keys: ['Mod+Shift+KeyL'],
+    allowInEditable: true,
+    allowInModal: true,
   },
   {
     id: 'theme.toggle',
