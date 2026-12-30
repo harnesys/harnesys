@@ -16,6 +16,7 @@ import {
 import { listSourcesQuery } from '@/shared/api/sources';
 import { SettingsErrorBanner, SettingsSave, SettingsWarnBanner } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/shared/ui/tabs';
 import { GuardChecksEditor } from './ui/guard-checks-editor';
 import { GuardFindingsPanel } from './ui/guard-findings-panel';
 import { GuardReleasesPanel } from './ui/guard-releases-panel';
@@ -24,8 +25,21 @@ import { ScopedOverridesSection } from './ui/scoped-overrides-section';
 import { ModelSection, ScreeningSection } from './ui/screening-sections';
 import { ToolsSection } from './ui/tools-section';
 
+type GuardTab = 'screening' | 'scopes' | 'checks' | 'limits' | 'findings';
+
+const GUARD_TABS: readonly { id: GuardTab; label: string }[] = [
+  { id: 'screening', label: 'Screening' },
+  { id: 'scopes', label: 'Scopes' },
+  { id: 'checks', label: 'Checks' },
+  { id: 'limits', label: 'Limits' },
+  { id: 'findings', label: 'Findings' },
+];
+
+const isGuardTab = (value: string): value is GuardTab => GUARD_TABS.some((tab) => tab.id === value);
+
 export function ContentGuardPage({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState<GuardTab>('screening');
   const status = useQuery(contentGuardStatusQuery(orgId));
   const providers = useQuery(providersQuery(orgId));
   const tools = useQuery(orgToolsQuery(orgId));
@@ -73,8 +87,19 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
       <SettingsPageHead
         title="Content guard"
         description="Screens untrusted content with a decision model before an agent reads it."
+        actions={
+          <SettingsSave
+            dirty={dirty}
+            pending={save.isPending}
+            invalid={!parsed.success}
+            onSave={() => save.mutate(policy)}
+            onDiscard={() => setDraft(saved ?? parseGuardPolicy(undefined))}
+            testId="content-guard-save"
+          />
+        }
       />
       {status.isError ? <SettingsErrorBanner message={status.error.message} /> : null}
+      {save.isError ? <SettingsErrorBanner message={save.error.message} /> : null}
       {status.data !== undefined && status.data.decisionModel === null ? (
         <SettingsWarnBanner title="Screening is inactive: no Decision-kind model">
           Attach a model of kind Decision in Settings → Integrations → Providers. Until then every
@@ -91,43 +116,64 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
         </p>
       ) : null}
 
-      <ScreeningSection policy={policy} update={update} />
-      <ScopedOverridesSection
-        orgId={orgId}
-        policy={policy}
-        update={update}
-        tools={tools.data?.tools ?? []}
-      />
-      <ModelSection policy={policy} update={update} providers={providers.data ?? []} />
-      <LimitsSection policy={policy} update={update} />
-      <ToolsSection
-        policy={policy}
-        update={update}
-        tools={tools.data?.tools ?? []}
-        sources={sources.data?.sources ?? []}
-      />
-      <AdvancedSection policy={policy} update={update} />
-      {status.data === undefined ? null : (
-        <GuardChecksEditor policy={policy} update={update} checks={status.data.checks} />
-      )}
+      <Tabs
+        value={tab}
+        onValueChange={(value) => {
+          if (isGuardTab(value)) {
+            setTab(value);
+          }
+        }}
+        className="gap-4"
+        data-testid="content-guard-tabs"
+      >
+        <TabsList aria-label="Content guard sections" className="w-full">
+          {GUARD_TABS.map((item) => (
+            <TabsTrigger key={item.id} value={item.id} data-testid={`content-guard-tab-${item.id}`}>
+              {item.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
 
-      <SettingsSave
-        dirty={dirty}
-        pending={save.isPending}
-        invalid={!parsed.success}
-        onSave={() => save.mutate(policy)}
-        onDiscard={() => setDraft(saved ?? parseGuardPolicy(undefined))}
-        testId="content-guard-save"
-      />
-      {save.isError ? <SettingsErrorBanner message={save.error.message} /> : null}
+        <TabsContent value="screening" className="flex flex-col gap-6">
+          <ScreeningSection policy={policy} update={update} />
+          <ModelSection policy={policy} update={update} providers={providers.data ?? []} />
+        </TabsContent>
 
-      <GuardFindingsPanel
-        orgId={orgId}
-        enabled={policy.enabled}
-        hasDecisionModel={status.data !== undefined && status.data.decisionModel !== null}
-      />
+        <TabsContent value="scopes" className="flex flex-col gap-6">
+          <ToolsSection
+            policy={policy}
+            update={update}
+            tools={tools.data?.tools ?? []}
+            sources={sources.data?.sources ?? []}
+          />
+          <ScopedOverridesSection
+            orgId={orgId}
+            policy={policy}
+            update={update}
+            tools={tools.data?.tools ?? []}
+          />
+        </TabsContent>
 
-      <GuardReleasesPanel orgId={orgId} />
+        <TabsContent value="checks" className="flex flex-col gap-6">
+          {status.data === undefined ? null : (
+            <GuardChecksEditor policy={policy} update={update} checks={status.data.checks} />
+          )}
+        </TabsContent>
+
+        <TabsContent value="limits" className="flex flex-col gap-6">
+          <LimitsSection policy={policy} update={update} />
+          <AdvancedSection policy={policy} update={update} />
+        </TabsContent>
+
+        <TabsContent value="findings" className="flex flex-col gap-6">
+          <GuardFindingsPanel
+            orgId={orgId}
+            enabled={policy.enabled}
+            hasDecisionModel={status.data !== undefined && status.data.decisionModel !== null}
+          />
+          <GuardReleasesPanel orgId={orgId} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
