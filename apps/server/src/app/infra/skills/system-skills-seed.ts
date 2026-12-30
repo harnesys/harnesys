@@ -120,9 +120,20 @@ function syncBundledSkill(input: {
     ...(entry?.restoredAt !== undefined ? { restoredAt: entry.restoredAt } : {}),
   };
   if (existsSync(join(dest, 'SKILL.md'))) {
-    // Keep local edits and outdated copies: the UI marks them updateAvailable
-    // and the owner restores the bundle explicitly with Reset to bundled.
-    return { state: sha256SkillDir(dest) === bundledHash ? 'unchanged' : 'drifted', marker };
+    const installedHash = sha256SkillDir(dest);
+    if (installedHash === bundledHash) {
+      return { state: 'unchanged', marker };
+    }
+    if (entry !== undefined && installedHash === entry.bundledHash) {
+      // The installed copy is the untouched previous bundle: sync the new bundle
+      // automatically so app updates reach loaded skills after a restart.
+      rmSync(dest, { recursive: true, force: true });
+      cpSync(source, dest, { recursive: true });
+      return { state: 'synced', marker };
+    }
+    // Keep local edits: the UI marks them updateAvailable and the owner restores
+    // the bundle explicitly with Reset to bundled.
+    return { state: 'drifted', marker };
   }
   cpSync(source, dest, { recursive: true });
   return { state: entry === undefined ? 'added' : 'synced', marker };

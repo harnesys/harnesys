@@ -55,6 +55,37 @@ describe('seedSystemSkills', () => {
     }
   });
 
+  test('syncs untouched old bundled copies on app updates and keeps local edits drifted', () => {
+    const root = mkdtempSync(join(tmpdir(), 'harnesys-skill-seed-'));
+    const bundled = join(root, 'bundled');
+    const target = join(root, 'installed');
+    try {
+      writeSkill(bundled, 'alpha', 'bundled alpha v1');
+      writeSkill(bundled, 'beta', 'bundled beta v1');
+      seedSystemSkills({ bundledRoot: bundled, targetDir: target, appVersion: '1' });
+      writeFileSync(join(target, 'beta', 'SKILL.md'), 'local beta edit');
+      writeSkill(bundled, 'alpha', 'bundled alpha v2');
+      writeSkill(bundled, 'beta', 'bundled beta v2');
+
+      const updated = seedSystemSkills({
+        bundledRoot: bundled,
+        targetDir: target,
+        appVersion: '2',
+      });
+      expect(updated.synced).toEqual(['alpha']);
+      expect(updated.drifted).toEqual(['beta']);
+      expect(readFileSync(join(target, 'alpha', 'SKILL.md'), 'utf8')).toContain('bundled alpha v2');
+      expect(readFileSync(join(target, 'beta', 'SKILL.md'), 'utf8')).toBe('local beta edit');
+      const marker = readSeedMarker(target);
+      expect(marker !== undefined && systemSkillUpdateAvailable(target, marker, 'alpha')).toBe(
+        false,
+      );
+      expect(marker !== undefined && systemSkillUpdateAvailable(target, marker, 'beta')).toBe(true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test('removes skills that are no longer bundled', () => {
     const root = mkdtempSync(join(tmpdir(), 'harnesys-skill-seed-'));
     const bundled = join(root, 'bundled');
