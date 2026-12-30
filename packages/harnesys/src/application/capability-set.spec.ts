@@ -289,7 +289,7 @@ describe('tools allowlist', () => {
         makeLoadSkill: () => [toolOf('load_skill')],
         mode: { id: 'scoped', disabledTools: ['hidden'] },
         permissions: { process: 'deny' },
-        sandbox: true,
+        headless: true,
       },
     );
     expect(set.registry.has('alpha_a')).toBe(false);
@@ -425,7 +425,7 @@ describe('capability boundaries', () => {
         discoverTool: (name) => discoverable.get(name),
         mode: { id: 'scoped', disabledTools: ['mode_blocked'] },
         permissions: { process: 'deny' },
-        sandbox: true,
+        headless: true,
       },
     );
     expect(set.discoverTool?.('allowed')?.name).toBe('allowed');
@@ -441,7 +441,7 @@ describe('capability boundaries', () => {
 
 describe('resolveCapabilitySet context rules', () => {
   function contextUniverse(opts: {
-    sandbox?: boolean;
+    headless?: boolean;
     permissions?: PermissionMap;
     tools?: ToolDefinition[];
   }): CapabilityUniverse {
@@ -452,16 +452,16 @@ describe('resolveCapabilitySet context rules', () => {
       ]),
       roster: [],
       makeLoadTools: () => toolOf('load_tools'),
-      ...(opts.sandbox !== undefined ? { sandbox: opts.sandbox } : {}),
+      ...(opts.headless !== undefined ? { headless: opts.headless } : {}),
       ...(opts.permissions !== undefined ? { permissions: opts.permissions } : {}),
     };
   }
 
-  test('interactive tools are hidden from sandboxed runs and explained', () => {
+  test('interactive tools are hidden from headless child runs and explained', () => {
     const set = resolveCapabilitySet(
       defWith({ alpha: true, core: true }),
       contextUniverse({
-        sandbox: true,
+        headless: true,
       }),
     );
     expect(set.registry.has('wait')).toBe(false);

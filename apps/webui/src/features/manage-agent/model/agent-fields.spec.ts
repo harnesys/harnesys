@@ -76,10 +76,13 @@ describe('context and tool output knobs', () => {
       role: 'Operator',
       instructions: '',
     });
-    const draft = toAgentDraft(agentFieldsSchema.parse(fields));
+    const parsed = agentFieldsSchema.parse(fields);
+    const draft = toAgentDraft(parsed);
     expect(draft.toolOutput).toBeNull();
     expect(draft.generation?.context).toBeUndefined();
     expect(draft.maxConcurrentRuns).toBeNull();
+    expect(parsed.sandboxPolicyMode).toBe('inherit');
+    expect(draft.sandboxPolicy).toBeNull();
   });
 
   test('fallback models round-trip through the draft and drop non-provider fields', () => {
@@ -130,6 +133,32 @@ describe('context and tool output knobs', () => {
     const parsed = agentFieldsSchema.parse(fields);
     expect(parsed.maxConcurrentRuns).toBe(3);
     expect(toAgentDraft(parsed).maxConcurrentRuns).toBe(3);
+  });
+
+  test('host protection override round-trips inherit, off, and os', () => {
+    const inherit = agentFieldsSchema.parse(
+      agentFieldsFrom({ name: 'Coder', role: 'Operator', instructions: '' }),
+    );
+    expect(inherit.sandboxPolicyMode).toBe('inherit');
+    expect(toAgentDraft(inherit).sandboxPolicy).toBeNull();
+    const off = agentFieldsSchema.parse(
+      agentFieldsFrom({
+        name: 'Coder',
+        role: 'Operator',
+        instructions: '',
+        sandboxPolicy: { mode: 'off' },
+      }),
+    );
+    expect(toAgentDraft(off).sandboxPolicy).toEqual({ mode: 'off' });
+    const os = agentFieldsSchema.parse(
+      agentFieldsFrom({
+        name: 'Coder',
+        role: 'Operator',
+        instructions: '',
+        sandboxPolicy: { mode: 'os', network: 'allow' },
+      }),
+    );
+    expect(toAgentDraft(os).sandboxPolicy).toEqual({ mode: 'os' });
   });
 
   test('tool and action permission keys round-trip and legacy operation keys drop', () => {

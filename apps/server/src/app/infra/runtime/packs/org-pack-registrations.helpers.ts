@@ -15,6 +15,7 @@ import { pinnedEmbeddingRefOf } from '../../memory/pinned-embedding-ref.ts';
 import { ThreadSearchAdapter } from '../../thread/thread-search.adapter.ts';
 import { recordModelCall } from '../../usage/record-model-call.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
+import { netHostGateOf } from './net-host-gate.ts';
 import { OrgEpisodicPort } from './org-episodic.port.ts';
 import { OrgKnowledgePort } from './org-knowledge.port.ts';
 import type { WireOrgPackContext } from './org-pack-registrations.ts';
@@ -131,6 +132,15 @@ export function webRegistration(ctx: WireOrgPackContext) {
         }
         return managedAgentBrowserInstall(browserToolsRoot(home))?.path ?? null;
       },
+      ...(ctx.deps.permissionRules === undefined
+        ? {}
+        : {
+            netHost: netHostGateOf(
+              ctx.deps.permissionRules,
+              ctx.deps.orgId,
+              () => scope()?.agentId,
+            ),
+          }),
       ...hardenedPorts,
     },
     resolveScope: ctx.stubScope,

@@ -5,6 +5,7 @@ export {
   AGENT_AVATAR_MODES,
   AGENT_FALLBACK_CONFIG_KEY,
   AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY,
+  AGENT_SANDBOX_POLICY_CONFIG_KEY,
   type AgentAvatarEmoji,
   AgentAvatarEmojiSchema,
   type AgentAvatarMode,

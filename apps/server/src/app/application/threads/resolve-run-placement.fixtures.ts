@@ -16,6 +16,7 @@ export const PROFILE: ExecutionProfileRecord = {
   nodeIds: ['node-a', 'node-b'],
   isolation: 'host',
   dockerImage: null,
+  sandboxPolicy: { mode: 'off' },
 };
 
 export const WORKTREE: RepositoryWorktree = {
@@ -70,6 +71,12 @@ export class FakeProfiles extends ExecutionProfilePort {
   }
 
   async setDefault(): Promise<void> {}
+
+  async getDefaultHostSandboxMode(): Promise<'off'> {
+    return 'off';
+  }
+
+  async setDefaultHostSandboxMode(): Promise<void> {}
 
   async delete(): Promise<void> {}
 

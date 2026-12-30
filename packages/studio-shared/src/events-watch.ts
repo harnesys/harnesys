@@ -156,6 +156,7 @@ export interface EventsWatchApprovalContext {
     action: 'read' | 'edit';
     runtime: 'host' | 'container';
   };
+  network?: { host: string };
   change?: AgentChangeApprovalContext;
   delegated?: {
     agentId: string;

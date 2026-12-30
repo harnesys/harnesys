@@ -1,5 +1,6 @@
 import {
   DEFAULT_SEARXNG_URL,
+  hostnameFromUrl,
   WEB_SEARCH_MAX_RESULTS_DEFAULT,
   WEB_SEARCH_MAX_RESULTS_MAX,
   WEB_SEARCH_MAX_RESULTS_MIN,
@@ -8,6 +9,7 @@ import {
 } from '@harnesys/contracts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { tool } from '../../ports/tools.ts';
+import { type NetHostGate, netHostToolGate } from './net-host-gate.ts';
 import type {
   SearchInfobox,
   SearchMeta,
@@ -64,7 +66,14 @@ interface WebSearchEntry {
   infoboxes?: SearchInfobox[];
 }
 type WebSearchMetaFields = Omit<WebSearchEntry, 'query' | 'provider'>;
-export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
+
+function searchProviderHost(spec: WebSearchPackSpec): string | undefined {
+  if (spec.provider === 'searxng') {
+    return hostnameFromUrl(spec.searxngUrl ?? DEFAULT_SEARXNG_URL);
+  }
+  return hostnameFromUrl('https://html.duckduckgo.com/html/');
+}
+export function webSearchTool(spec: WebSearchPackSpec, netHost?: NetHostGate): ToolDefinition {
   const providerName: WebSearchProviderName =
     spec.provider === 'searxng' ? 'searxng' : 'duckduckgo';
   const provider =
@@ -119,6 +128,7 @@ export function webSearchTool(spec: WebSearchPackSpec): ToolDefinition {
         },
       },
     },
+    gate: (_input, scope) => netHostToolGate(searchProviderHost(spec), netHost, scope),
     execute: async (raw) => {
       const input = (raw ?? {}) as WebSearchInput;
       const resolved = resolveQueries(input);

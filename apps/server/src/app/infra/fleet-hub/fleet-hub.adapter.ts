@@ -261,6 +261,7 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
         diskFreeBytes: row.diskFreeBytes,
         diskTotalBytes: row.diskTotalBytes,
         dockerAvailable: row.dockerAvailable,
+        osSandboxAvailable: row.osSandboxAvailable,
       };
     });
   }
@@ -279,6 +280,7 @@ export class FleetHubAdapter extends FleetHubPort implements ModuleInitHook, Mod
       diskFreeBytes: input.diskFreeBytes,
       diskTotalBytes: input.diskTotalBytes,
       dockerAvailable: input.dockerAvailable,
+      osSandboxAvailable: input.osSandboxAvailable,
     });
     if (changed) {
       this.events.emit(input.orgId);

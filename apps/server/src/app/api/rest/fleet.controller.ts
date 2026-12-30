@@ -52,6 +52,8 @@ import {
   type ResolveFleetSecretsResponse,
   type SetDefaultExecutionProfileBody,
   SetDefaultExecutionProfileBodySchema,
+  type SetDefaultHostSandboxModeBody,
+  SetDefaultHostSandboxModeBodySchema,
   type SetExecutionProfileNodesBody,
   SetExecutionProfileNodesBodySchema,
   type UpdateExecutionProfileBody,
@@ -66,6 +68,7 @@ import { DeleteExecutionProfileUseCase } from '../../application/execution-profi
 import { GetExecutionProfileUseCase } from '../../application/execution-profile/get-execution-profile.use-case.ts';
 import { ListExecutionProfilesUseCase } from '../../application/execution-profile/list-execution-profiles.use-case.ts';
 import { SetDefaultExecutionProfileUseCase } from '../../application/execution-profile/set-default-execution-profile.use-case.ts';
+import { SetDefaultHostSandboxModeUseCase } from '../../application/execution-profile/set-default-host-sandbox-mode.use-case.ts';
 import { SetExecutionProfileNodesUseCase } from '../../application/execution-profile/set-execution-profile-nodes.use-case.ts';
 import { UpdateExecutionProfileUseCase } from '../../application/execution-profile/update-execution-profile.use-case.ts';
 import { ClaimWorkUseCase } from '../../application/fleet/claim-work.use-case.ts';
@@ -126,6 +129,7 @@ export class FleetController {
     private readonly updateProfileUseCase: UpdateExecutionProfileUseCase,
     private readonly setProfileNodesUseCase: SetExecutionProfileNodesUseCase,
     private readonly setDefaultProfileUseCase: SetDefaultExecutionProfileUseCase,
+    private readonly setDefaultHostSandboxModeUseCase: SetDefaultHostSandboxModeUseCase,
     private readonly deleteProfileUseCase: DeleteExecutionProfileUseCase,
     private readonly orgOperation: ExecuteWorkerOrgOperationUseCase,
     private readonly fetchAttachment: FetchRunAttachmentUseCase,
@@ -192,6 +196,15 @@ export class FleetController {
     @Body(SetDefaultExecutionProfileBodySchema) body: SetDefaultExecutionProfileBody,
   ): Promise<void> {
     return this.setDefaultProfileUseCase.execute({ orgId, body });
+  }
+
+  @UseGuards(OrgAccessGuard, FleetManageGuard)
+  @Put('profiles/default-sandbox-mode')
+  setDefaultHostSandboxMode(
+    @OrgIdHeader() orgId: string,
+    @Body(SetDefaultHostSandboxModeBodySchema) body: SetDefaultHostSandboxModeBody,
+  ): Promise<void> {
+    return this.setDefaultHostSandboxModeUseCase.execute({ orgId, body });
   }
 
   @UseGuards(OrgAccessGuard, FleetManageGuard)

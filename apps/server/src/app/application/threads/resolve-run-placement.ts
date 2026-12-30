@@ -1,4 +1,9 @@
-import type { RunEnvironment, RunEnvironmentAnchor } from '@harnesys/contracts';
+import {
+  type RunEnvironment,
+  type RunEnvironmentAnchor,
+  resolveSandboxPolicy,
+  type SandboxPolicy,
+} from '@harnesys/contracts';
 import type { PendingSessionEvent } from 'harnesys';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
@@ -39,6 +44,7 @@ export interface ResolveRunPlacementInput {
   worktrees?: RepositoryWorktreePort;
   materializations?: SourceMaterializationPort;
   sources?: Pick<SourceRegistryPort, 'findById'>;
+  agentSandboxPolicy?: SandboxPolicy | null;
 }
 
 export async function resolveRunPlacement(
@@ -56,7 +62,7 @@ export async function resolveRunPlacement(
   if (!profile) {
     throw new ThreadValidationException(`execution profile not found: ${effective.profileId}`);
   }
-  const isolation = isolationOf(profile);
+  const isolation = isolationOf(profile, input.agentSandboxPolicy);
   const nowIso = new Date().toISOString();
   const presence = await input.hub.listPresence(input.orgId);
   const presenceById = new Map(presence.map((node) => [node.id, node]));
@@ -85,7 +91,10 @@ export async function resolveRunPlacement(
       inProfile: inProfile && affinityOk,
       activeClaims: activeClaims.get(nodeId) ?? 0,
       sourcesReady: readyHosts === null || readyHosts.has(nodeId),
-      features: { dockerAvailable: present?.dockerAvailable ?? null },
+      features: {
+        dockerAvailable: present?.dockerAvailable ?? null,
+        osSandboxAvailable: present?.osSandboxAvailable ?? null,
+      },
     };
   });
   const labels: PlacementLabels = {
@@ -134,10 +143,25 @@ export function toPlacementEvent(
   };
 }
 
-function isolationOf(profile: { isolation: 'host' | 'container'; dockerImage: string | null }) {
-  return profile.isolation === 'container'
-    ? { mode: 'container' as const, image: profile.dockerImage ?? DEFAULT_WORKSPACE_IMAGE }
-    : undefined;
+function isolationOf(
+  profile: {
+    isolation: 'host' | 'container';
+    dockerImage: string | null;
+    sandboxPolicy?: SandboxPolicy;
+  },
+  agentPolicy?: SandboxPolicy | null,
+) {
+  if (profile.isolation === 'container') {
+    return { mode: 'container' as const, image: profile.dockerImage ?? DEFAULT_WORKSPACE_IMAGE };
+  }
+  return {
+    mode: 'host' as const,
+    sandboxPolicy: resolveSandboxPolicy({
+      isolation: 'host',
+      profile: profile.sandboxPolicy,
+      agent: agentPolicy,
+    }),
+  };
 }
 
 async function pinnedHostIdOf(

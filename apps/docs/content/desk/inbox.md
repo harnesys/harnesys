@@ -68,6 +68,7 @@ Approvals have decision controls right in the row and detail dialog:
 | --- | --- |
 | Generic tool / question / memory | **Approve**, **Once** (when `approve_once` is offered), **This run** (when run-scoped approval is offered), **Deny**, optional note. |
 | Shell command | **Allow once**, **Allow this run**, **Always allow** (using the default command scope derived from the command); **Deny** with optional note. |
+| Network host | **Allow once**, **Allow this run**, **Always allow this host** (writes a `net-host` allow rule); **Deny** with optional note. |
 | File access | **Allow once**, **Allow this run**, **Always allow** using the path scope breadcrumbs; **Deny** (or **Block path** when applicable); optional note and block-path checkbox. |
 | Spend | **Approve +N** with an editable unit amount (steps, tokens, or minutes, shown as `min`), **Close now** if offered, **Deny**, optional note. |
 | Agent change | **Approve** / **Deny** with optional note and an expiry notice; nothing changes unless approved. |

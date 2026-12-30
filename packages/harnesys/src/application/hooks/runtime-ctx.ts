@@ -31,6 +31,7 @@ export function createHookRuntimeCtx(input: HookRuntimeCtxInput): HookRuntimeCtx
     cwd,
     projectDir: cwd,
     envBase,
+    ...(parent.osSandbox !== undefined ? { osSandbox: parent.osSandbox } : {}),
     ...(input.report !== undefined ? { report: input.report } : {}),
     ...(deps.hookHttpFetch !== undefined ? { httpFetch: deps.hookHttpFetch } : {}),
     promptModel: async (prompt: string, model?: string): Promise<string> => {
@@ -102,7 +103,8 @@ export function createHookRuntimeCtx(input: HookRuntimeCtxInput): HookRuntimeCtx
         cwd,
         paths: { allow: parent.paths?.allow ?? [] },
         signal,
-        sandbox: true,
+        headless: true,
+        ...(parent.osSandbox !== undefined ? { osSandbox: parent.osSandbox } : {}),
         agentId: agent.id,
       });
     },

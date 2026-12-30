@@ -57,4 +57,23 @@ describe('park observer', () => {
       runtime: 'container',
     });
   });
+
+  test('a fetch park carries the destination host', () => {
+    const park: ObservedPark = {
+      runId: 'run-1',
+      threadId: 'thread-1',
+      askId: 'perm/node/0',
+      source: 'permission',
+      prompt: 'allow network api.github.com?',
+      tool: {
+        name: 'fetch',
+        input: { url: 'https://api.github.com/repos' },
+        toolCallId: 'call-9',
+        subject: { network: { host: 'api.github.com' } },
+      },
+    };
+    const request = approvalRequestForPark(park, 'agent-1');
+    expect(request.kind).toBe('tool');
+    expect(request.context.network).toEqual({ host: 'api.github.com' });
+  });
 });

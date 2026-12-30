@@ -1,4 +1,5 @@
 import type { HookEventName, HookHandler, HookPayload } from '../../domain/hook.ts';
+import { hostAgentWritePaths } from '../os-sandbox-spawn.ts';
 import type { ConfigError, UserConfigContentOptions } from '../plugins/user-config.ts';
 import { substituteUserConfig } from '../plugins/user-config.ts';
 import type { HookRuntimeCtx } from './bus.ts';
@@ -67,6 +68,12 @@ export async function runCommand(
     timeoutS,
     ...(vars.signal !== undefined ? { signal: vars.signal } : {}),
     ...(vars.registry !== undefined ? { registry: vars.registry } : {}),
+    ...(ctx.osSandbox !== undefined ? { osSandbox: ctx.osSandbox } : {}),
+    writePaths: hostAgentWritePaths({
+      cwd: vars.pluginRoot,
+      write: [vars.pluginData, vars.projectDir],
+      threadDir: ctx.cwd,
+    }),
   });
   if (result.spawnError !== undefined) {
     return {

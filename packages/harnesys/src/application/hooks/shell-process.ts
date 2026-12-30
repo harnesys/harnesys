@@ -1,4 +1,6 @@
 import path from 'node:path';
+import type { SandboxPolicy } from '@harnesys/contracts';
+import { spawnHostAgentPipes } from '../os-sandbox-spawn.ts';
 import { shouldDetachProcessGroup } from '../process-jobs/process-job-backend.ts';
 
 export type HookKillSource = 'timeout' | 'abort' | 'close';
@@ -29,6 +31,8 @@ export interface ShellProcessInput {
   onOutput?: (stream: 'stdout' | 'stderr', chunk: string) => void;
   /** Keeps only the most recent characters in the returned text; the stream itself is untouched. */
   captureLimitChars?: number;
+  osSandbox?: SandboxPolicy;
+  writePaths?: readonly string[];
 }
 
 export interface ShellProcessResult {
@@ -110,41 +114,43 @@ export async function runShellProcess(input: ShellProcessInput): Promise<ShellPr
 }
 
 function spawn(input: ShellProcessInput): Bun.Subprocess<'pipe', 'pipe', 'pipe'> {
-  const base = {
+  const command =
+    input.argv !== undefined ? input.argv : shellArgv(input.shell ?? 'bash', input.command);
+  try {
+    return spawnPipes(input, command);
+  } catch (error) {
+    if (input.argv === undefined || !isExecFormatError(error)) {
+      throw error;
+    }
+    return spawnPipes(input, [resolveBashBin(), ...input.argv]);
+  }
+}
+
+function spawnPipes(
+  input: ShellProcessInput,
+  command: readonly string[],
+): Bun.Subprocess<'pipe', 'pipe', 'pipe'> {
+  return spawnHostAgentPipes({
+    command,
     cwd: input.cwd,
     env: input.env,
-    stdout: 'pipe' as const,
-    stderr: 'pipe' as const,
-    stdin: 'pipe' as const,
+    policy: input.osSandbox,
+    writePaths: input.writePaths,
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe',
     detached: shouldDetachProcessGroup(),
-  };
-  if (input.argv !== undefined) {
-    return spawnArgv(input.argv, base);
-  }
-  return spawnShell(input.shell ?? 'bash', input.command, base);
+  }) as Bun.Subprocess<'pipe', 'pipe', 'pipe'>;
 }
 
-interface SpawnBase {
-  cwd: string;
-  env: Record<string, string>;
-  stdout: 'pipe';
-  stderr: 'pipe';
-  stdin: 'pipe';
-  detached: boolean;
-}
-
-function spawnShell(
-  shell: ShellProcessShell,
-  command: string,
-  options: SpawnBase,
-): Bun.Subprocess<'pipe', 'pipe', 'pipe'> {
+function shellArgv(shell: ShellProcessShell, command: string): string[] {
   if (shell === 'powershell') {
-    return Bun.spawn(['pwsh', '-NoProfile', '-Command', command], options);
+    return ['pwsh', '-NoProfile', '-Command', command];
   }
   if (shell === 'bash') {
-    return Bun.spawn([bashBin(), '-c', command], options);
+    return [bashBin(), '-c', command];
   }
-  return Bun.spawn([shell, '-c', command], options);
+  return [shell, '-c', command];
 }
 
 export function bashBin(): string {
@@ -160,17 +166,6 @@ export function resolveBashBin(): string {
     }
   }
   return 'bash';
-}
-
-function spawnArgv(argv: string[], options: SpawnBase): Bun.Subprocess<'pipe', 'pipe', 'pipe'> {
-  try {
-    return Bun.spawn(argv, options);
-  } catch (error) {
-    if (!isExecFormatError(error)) {
-      throw error;
-    }
-    return Bun.spawn([resolveBashBin(), ...argv], options);
-  }
 }
 
 function isExecFormatError(error: unknown): boolean {

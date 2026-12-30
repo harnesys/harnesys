@@ -239,10 +239,10 @@ describe('prepareSpawn', () => {
     ).toThrow(/spawn calls exceed limit/);
   });
 
-  test('rejects a spawn in a sandboxed run', () => {
-    const { parent } = wiredOpts({ sandbox: true });
+  test('rejects a spawn in a headless child run', () => {
+    const { parent } = wiredOpts({ headless: true });
     expect(() => prepareSpawn(node(), parent, { ...SLOTS, state: { spawns: calls(1) } })).toThrow(
-      /spawn is not allowed in a sandboxed run/,
+      /spawn is not allowed in a headless child run/,
     );
   });
 

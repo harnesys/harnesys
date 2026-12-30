@@ -4,6 +4,9 @@ export interface ToolAskSubject {
     path: string;
     action: ToolAskAction;
   };
+  network?: {
+    host: string;
+  };
 }
 export interface AskBudget {
   kind: 'steps' | 'tokens' | 'deadline';

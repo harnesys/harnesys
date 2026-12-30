@@ -187,7 +187,7 @@ describe('bwrap command', () => {
     expect(argv.join(' ')).toContain('--cap-drop ALL');
     expect(argv.join(' ')).toContain('--ro-bind / /');
     expect(argv.join(' ')).toContain('--seccomp 3');
-    expect(argv.join(' ')).toContain(`--bind ${spec.dataDir} ${spec.dataDir}`);
+    expect(argv.join(' ')).toContain(`--bind-try ${spec.dataDir} ${spec.dataDir}`);
   });
 });
 

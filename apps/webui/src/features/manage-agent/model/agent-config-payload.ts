@@ -1,3 +1,4 @@
+import { AGENT_SANDBOX_POLICY_CONFIG_KEY, type SandboxPolicy } from '@harnesys/contracts';
 import type { PackAssignment } from '@harnesys/studio-shared';
 import type { AgentCapabilitiesPatch, AgentDraft } from '@/entities/agent';
 
@@ -71,7 +72,22 @@ export function mergeAgentConfigFromDraft(
   if (draft.maxConcurrentRuns !== undefined) {
     config.maxConcurrentRuns = draft.maxConcurrentRuns;
   }
+  writeSandboxPolicy(config, draft.sandboxPolicy);
   return stripUndefined(config);
+}
+
+function writeSandboxPolicy(
+  config: Record<string, unknown>,
+  policy: SandboxPolicy | null | undefined,
+): void {
+  if (policy === undefined) {
+    return;
+  }
+  if (policy === null) {
+    delete config[AGENT_SANDBOX_POLICY_CONFIG_KEY];
+    return;
+  }
+  config[AGENT_SANDBOX_POLICY_CONFIG_KEY] = policy;
 }
 
 export function applyCapabilitiesToConfig(

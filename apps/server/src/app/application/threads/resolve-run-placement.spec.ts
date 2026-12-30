@@ -30,6 +30,7 @@ function presenceNode(id: string): FleetPresenceNode {
     diskFreeBytes: 1_000_000,
     diskTotalBytes: 2_000_000,
     dockerAvailable: null,
+    osSandboxAvailable: null,
   };
 }
 

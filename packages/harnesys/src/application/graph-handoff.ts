@@ -163,8 +163,8 @@ export function prepareHandoff(
   slots: HandoffSlots,
   parentBudgetState?: BudgetState,
 ): HandoffPrepareResult {
-  if (parent.sandbox) {
-    throw codedRunError('handoff_in_sandbox', 'handoff is not allowed in a sandboxed run');
+  if (parent.headless) {
+    throw codedRunError('handoff_in_headless', 'handoff is not allowed in a headless child run');
   }
   const rawHops = slots.state[STATE_HANDOFF_HOPS_KEY];
   const currentHops =

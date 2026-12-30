@@ -4,6 +4,10 @@ export function readDockerAvailable(value: unknown): boolean | null | undefined 
   return typeof value === 'boolean' ? value : undefined;
 }
 
+export function readOsSandboxAvailable(value: unknown): boolean | null | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
 export function readProxyResult(value: unknown): ProxyHttpResult | null {
   if (value === null || typeof value !== 'object') {
     return null;

@@ -17,6 +17,7 @@ import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields'
 import type { AgentToolsDraft } from '../model/agent-tools-payload';
 import type { PackAssignmentMap } from '../model/draft-overrides';
 import { AgentHarnessFields } from './agent-harness-fields';
+import { AgentSandboxPolicyField } from './agent-sandbox-policy-field';
 
 type AgentFieldsForm = UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
 
@@ -148,6 +149,7 @@ export function AgentExecutionPane({
           that includes it.
         </p>
       )}
+      <AgentSandboxPolicyField form={form} effectiveProfile={effectiveProfile} />
       <DefaultWorkspaceField form={form} orgId={orgId} sourceOptions={sourceOptions} />
       <Controller
         control={form.control}

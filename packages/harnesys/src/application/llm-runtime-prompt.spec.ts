@@ -261,4 +261,30 @@ describe('formatRuntimeSection', () => {
     expect(text).not.toContain('Docker embedded DNS');
     expect(text).not.toContain('Run scope:');
   });
+
+  test('OS sandbox host run states write and network bounds instead of Isolation none', () => {
+    const text = formatRuntimeSection({
+      ...sourceBase,
+      host: hostBase,
+      osSandbox: { network: 'deny' },
+    });
+    expect(text).toContain('- Isolation: OS sandbox');
+    expect(text).toContain('subprocess network is blocked');
+    expect(text).toContain('fetch, web_search, and browser still run through Harnesys');
+    expect(text).toContain('This is not a container.');
+    expect(text).toContain(
+      'do not treat a successful `uname` or a readable host file as "no isolation"',
+    );
+    expect(text).not.toContain('- Isolation: none');
+  });
+
+  test('OS sandbox with network allow keeps web tools in the isolation line', () => {
+    const text = formatRuntimeSection({
+      ...directory,
+      osSandbox: { network: 'allow' },
+    });
+    expect(text).toContain('subprocess network is allowed');
+    expect(text).toContain('OS sandbox blocks shell writes outside the workspace and temp.');
+    expect(text).not.toContain('subprocess network is blocked');
+  });
 });

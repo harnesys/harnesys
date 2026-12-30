@@ -9,6 +9,7 @@ import { isForbiddenEvalLabConfigKey } from './eval-lab-base.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from './execution-profile.ts';
 import { OrgIdSchema } from './org-machine.ts';
 import { PresetIdSchema } from './preset-id.ts';
+import { SandboxPolicySchema } from './sandbox-policy.ts';
 import { WorkspaceRefSchema } from './workspace-ref.ts';
 
 const COMPACTION_CONFIG_KEYS = ['compaction', 'compactionJson'] as const;
@@ -32,6 +33,7 @@ export const AGENT_FALLBACK_CONFIG_KEY = 'fallbackJson';
 const RAW_REQUEST_MODES = ['meta', 'full', 'off'] as const;
 
 export const AGENT_MAX_CONCURRENT_RUNS_CONFIG_KEY = 'maxConcurrentRuns';
+export const AGENT_SANDBOX_POLICY_CONFIG_KEY = 'sandboxPolicy';
 
 export const AgentMaxConcurrentRunsSchema = z.number().int().positive();
 
@@ -218,6 +220,25 @@ function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementC
   }
   validateFallbackConfig(config, ctx);
   validateEngineConfig(config, ctx);
+  validateSandboxPolicyConfig(config, ctx);
+}
+
+function validateSandboxPolicyConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  const raw = config[AGENT_SANDBOX_POLICY_CONFIG_KEY];
+  if (raw === undefined || raw === null) {
+    return;
+  }
+  const result = SandboxPolicySchema.safeParse(raw);
+  if (result.success) {
+    return;
+  }
+  for (const issue of result.error.issues) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [AGENT_SANDBOX_POLICY_CONFIG_KEY, ...issue.path],
+      message: issue.message,
+    });
+  }
 }
 
 function validateEngineConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {

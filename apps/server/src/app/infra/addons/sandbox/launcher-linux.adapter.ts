@@ -1,24 +1,26 @@
-import { closeSync, mkdtempSync, rmSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, mkdtempSync, writeFileSync, writeSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Injectable } from '@harnesys/brix';
+import {
+  buildKernelSeccompFilter,
+  buildSeccompFilter,
+  buildSeccompPreload,
+  bwrapArgv,
+  bwrapAvailable,
+  SECCOMP_SPAWN_FD,
+  seccompArchFor,
+} from '@harnesys/os-sandbox';
 import type { SandboxSpawnSpec, SpawnedAddonProcess } from './sandbox-launcher.port.ts';
 import { SandboxLauncherPort, whitelistedAddonEnv } from './sandbox-launcher.port.ts';
-import { buildKernelSeccompFilter, buildSeccompFilter, seccompArchFor } from './seccomp-filter.ts';
-import { buildSeccompPreload } from './seccomp-preload.ts';
 import { spawnPiped } from './spawn-piped.ts';
-
-const BWRAP = 'bwrap';
-const SECCOMP_SPAWN_FD = 3;
-const SECCOMP_PROBE_FD = 0;
-const PROBE_TIMEOUT_MS = 10_000;
 
 @Injectable()
 export class LauncherLinuxAdapter extends SandboxLauncherPort {
   readonly mechanism = 'bubblewrap';
 
   available(): boolean {
-    return bwrapUsable();
+    return bwrapAvailable();
   }
 
   async spawn(spec: SandboxSpawnSpec): Promise<SpawnedAddonProcess> {
@@ -27,7 +29,6 @@ export class LauncherLinuxAdapter extends SandboxLauncherPort {
       throw new Error(`addon sandbox unavailable: no seccomp table for ${process.arch}`);
     }
     const preloadPath = writePreload(buildSeccompFilter(arch), 'harnesys-addon-seccomp-');
-    const kernelFilter = buildKernelSeccompFilter(arch);
     const [interpreter, ...interpreterArgs] = spec.command;
     if (interpreter === undefined) {
       throw new Error(`addon ${spec.addonId} has an empty spawn command`);
@@ -46,7 +47,7 @@ export class LauncherLinuxAdapter extends SandboxLauncherPort {
       throw new Error('addon sandbox unavailable: seccomp fd slot was not exposed');
     }
     try {
-      writeAllSync(filterFd, kernelFilter);
+      writeAllSync(filterFd, buildKernelSeccompFilter(arch));
     } finally {
       closeSync(filterFd);
     }
@@ -54,86 +55,12 @@ export class LauncherLinuxAdapter extends SandboxLauncherPort {
   }
 }
 
-// --seccomp FD makes bwrap read the cBPF program from an already open fd; the
-// parent-end fd of the 'socket-fd' stdio slot (index 3) is exposed as a number
-// on Subprocess.stdio, written once and closed so the read loop sees EOF.
-function hardeningFlags(seccompFd: number): string[] {
-  return [
-    BWRAP,
-    '--die-with-parent',
-    '--new-session',
-    '--unshare-user',
-    '--unshare-pid',
-    '--unshare-net',
-    '--unshare-ipc',
-    '--disable-userns',
-    '--cap-drop',
-    'ALL',
-    '--ro-bind',
-    '/',
-    '/',
-    '--proc',
-    '/proc',
-    '--dev',
-    '/dev',
-    '--seccomp',
-    String(seccompFd),
-  ];
-}
-
 export function bwrapCommand(spec: SandboxSpawnSpec): string[] {
-  return [
-    ...hardeningFlags(SECCOMP_SPAWN_FD),
-    '--bind',
-    spec.dataDir,
-    spec.dataDir,
-    '--bind-try',
-    tmpdir(),
-    tmpdir(),
-  ];
-}
-
-let probed: boolean | null = null;
-
-function bwrapUsable(): boolean {
-  if (probed !== null) {
-    return probed;
-  }
-  probed = false;
-  const arch = seccompArchFor(process.arch);
-  if (process.platform !== 'linux' || arch === null || Bun.which(BWRAP) === null) {
-    return probed;
-  }
-  const dir = mkdtempSync(join(tmpdir(), 'harnesys-addon-seccomp-probe-'));
-  try {
-    const preloadPath = join(dir, 'probe-preload.ts');
-    writeFileSync(preloadPath, buildSeccompPreload(buildSeccompFilter(arch)));
-    const mainPath = join(dir, 'probe-main.ts');
-    writeFileSync(mainPath, 'process.exit(0);\n');
-    const probe = Bun.spawnSync(
-      [
-        ...hardeningFlags(SECCOMP_PROBE_FD),
-        '--bind-try',
-        tmpdir(),
-        tmpdir(),
-        '--',
-        'bun',
-        '--preload',
-        preloadPath,
-        mainPath,
-      ],
-      {
-        stdout: 'ignore',
-        stderr: 'ignore',
-        timeout: PROBE_TIMEOUT_MS,
-        stdin: buildKernelSeccompFilter(arch),
-      },
-    );
-    probed = probe.exitCode === 0;
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-  return probed;
+  return bwrapArgv({
+    writePaths: [spec.dataDir, tmpdir()],
+    network: 'deny',
+    seccompFd: SECCOMP_SPAWN_FD,
+  });
 }
 
 function writePreload(filter: Uint8Array, prefix: string): string {

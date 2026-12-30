@@ -34,6 +34,7 @@ export interface ExecutionProfilesTable {
   normalized_name: string;
   isolation: Generated<string>;
   docker_image: string | null;
+  sandbox_policy: Generated<string>;
   created_at: string;
   updated_at: string;
 }
@@ -48,5 +49,6 @@ export interface ExecutionProfileNodesTable {
 export interface OrgExecutionSettingsTable {
   org_id: string;
   default_profile_id: string | null;
+  default_host_sandbox_mode: Generated<string>;
   updated_at: string;
 }

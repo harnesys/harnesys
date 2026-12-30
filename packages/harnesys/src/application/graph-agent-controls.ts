@@ -359,7 +359,7 @@ export async function appendSpawnResultsMessage(
     }
   }
   if (blockedLines.length > 0) {
-    parts.push(`Blocked in sandbox:\n${blockedLines.join('\n')}`);
+    parts.push(`Blocked in a headless child run:\n${blockedLines.join('\n')}`);
   }
   (arr as unknown[]).push({
     role: 'assistant',

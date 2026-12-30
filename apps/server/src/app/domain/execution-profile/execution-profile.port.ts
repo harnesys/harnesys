@@ -1,6 +1,7 @@
 import type {
   CreateExecutionProfileInput,
   ExecutionProfileRecord,
+  HostSandboxMode,
   ProfileUsage,
   UpdateExecutionProfileInput,
 } from './execution-profile.ts';
@@ -26,6 +27,8 @@ export abstract class ExecutionProfilePort {
   abstract removeNodeFromAll(orgId: string, nodeId: string): Promise<void>;
   abstract getDefault(orgId: string): Promise<string | undefined>;
   abstract setDefault(orgId: string, profileId: string): Promise<void>;
+  abstract getDefaultHostSandboxMode(orgId: string): Promise<HostSandboxMode>;
+  abstract setDefaultHostSandboxMode(orgId: string, mode: HostSandboxMode): Promise<void>;
   abstract delete(orgId: string, profileId: string): Promise<void>;
   abstract ensureLocalDefault(orgId: string, relayNodeId: string): Promise<ExecutionProfileRecord>;
   abstract countUsage(orgId: string, profileId: string): Promise<ProfileUsage>;

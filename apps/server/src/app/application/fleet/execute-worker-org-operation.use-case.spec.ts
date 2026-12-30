@@ -94,6 +94,7 @@ function build(captured: Captured): ExecuteWorkerOrgOperationUseCase {
               diskFreeBytes: null,
               diskTotalBytes: null,
               dockerAvailable: null,
+              osSandboxAvailable: null,
             }
           : null,
     } as never,

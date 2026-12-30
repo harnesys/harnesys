@@ -88,7 +88,7 @@ async function applyHookAsk(
   if (isGranted(ctx.state, ctx.nodeId, call.id, grantHash, requireExactGrant)) {
     return null;
   }
-  if (ctx.sandbox) {
+  if (ctx.headless) {
     const content = sandboxDenyText(call.name, 'approval');
     recordDenied(ctx.state, call.id, { tool: call.name, reason: content });
     return {
@@ -128,7 +128,7 @@ export async function runSingleToolCall(
 ): Promise<SingleToolCallDone> {
   const message = (content: string): ToolMessage =>
     buildToolMessage({ toolCallId: call.id, name: call.name, content });
-  if (ctx.sandbox && isSandboxDeniedStateCall(call.name, call.args)) {
+  if (ctx.headless && isSandboxDeniedStateCall(call.name, call.args)) {
     const content = sandboxSharedStateDenyText(call.name);
     return {
       result: { id: call.id, name: call.name, result: content, isError: true },
@@ -160,6 +160,7 @@ export async function runSingleToolCall(
     cwd: ctx.paths?.cwd ?? '',
     paths: { threadDir: ctx.paths?.threadDir },
     fileAccess: ctx.fileAccess,
+    osSandbox: ctx.osSandbox,
   });
   if (callGate?.decision === 'deny') {
     const content = callGate.reason;
@@ -188,7 +189,11 @@ export async function runSingleToolCall(
       message: message(content),
     };
   }
-  if (policy.gate === 'ask' && !(gateAllowedByRule && !explicitPolicy)) {
+  if (
+    policy.gate === 'ask' &&
+    callGate?.decision !== 'ask' &&
+    !(gateAllowedByRule && !explicitPolicy)
+  ) {
     const outcome = await applyPermissionGate({
       call,
       ctx,
@@ -252,7 +257,7 @@ export async function runSingleToolCall(
     let execGate: Awaited<ReturnType<NonNullable<typeof def.gate>>> | undefined;
     let execPolicy: ReturnType<typeof effectiveToolPolicyGate> | undefined;
     if (inputMutated) {
-      if (ctx.sandbox && isSandboxDeniedStateCall(call.name, execArgs)) {
+      if (ctx.headless && isSandboxDeniedStateCall(call.name, execArgs)) {
         const content = sandboxSharedStateDenyText(call.name);
         return {
           result: { id: call.id, name: call.name, result: content, isError: true },
@@ -270,6 +275,7 @@ export async function runSingleToolCall(
         cwd: ctx.paths?.cwd ?? '',
         paths: { threadDir: ctx.paths?.threadDir },
         fileAccess: ctx.fileAccess,
+        osSandbox: ctx.osSandbox,
       });
       if (execGate?.decision === 'deny') {
         const content = execGate.reason;
@@ -305,7 +311,9 @@ export async function runSingleToolCall(
       const execGateAllowedByRule = execGate?.decision === 'allow';
       const execExplicitPolicy = ctx.permissions?.[execPolicy.key] !== undefined;
       const execNeedsPolicyAsk =
-        execPolicy.gate === 'ask' && !(execGateAllowedByRule && !execExplicitPolicy);
+        execPolicy.gate === 'ask' &&
+        execGate?.decision !== 'ask' &&
+        !(execGateAllowedByRule && !execExplicitPolicy);
       const execNeedsGateAsk = execGate?.decision === 'ask';
       const hadPriorApproval = approvals.length > 0 || grantedBeforeCall || batchApprovedBeforeCall;
       if (execNeedsPolicyAsk || execNeedsGateAsk || hadPriorApproval) {
@@ -336,7 +344,8 @@ export async function runSingleToolCall(
         isWaitResumeForCall(ctx.resumeInterruptId, call.id)
           ? (ctx.resume ?? undefined)
           : undefined,
-      sandbox: ctx.sandbox,
+      headless: ctx.headless,
+      osSandbox: ctx.osSandbox,
       env: ctx.env,
       agentId: ctx.agentId,
       threadId: ctx.sessionId,
@@ -372,7 +381,7 @@ export async function runSingleToolCall(
         };
       }
     }
-    if (ctx.sandbox && call.name === 'ask_user') {
+    if (ctx.headless && call.name === 'ask_user') {
       const reason = typeof out === 'string' ? out : serializeToolOutput(out);
       recordDenied(ctx.state, call.id, { tool: call.name, reason });
       return {
@@ -432,7 +441,7 @@ export async function runSingleToolCall(
       };
     }
     if (e instanceof AskUserInterrupt) {
-      if (ctx.sandbox) {
+      if (ctx.headless) {
         const reason = sandboxDenyText(call.name, 'user input');
         recordDenied(ctx.state, call.id, { tool: call.name, reason });
         return {
@@ -556,7 +565,7 @@ export async function executeApproveBatch(
     if (results[callIdx] !== undefined) {
       continue;
     }
-    if (ctx.sandbox) {
+    if (ctx.headless) {
       const call = calls[callIdx];
       if (!call) {
         continue;

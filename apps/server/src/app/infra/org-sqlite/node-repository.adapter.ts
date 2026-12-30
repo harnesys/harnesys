@@ -63,16 +63,17 @@ export class NodeRepositoryAdapter extends NodeRepository {
                 disk_free_bytes: null,
                 disk_total_bytes: null,
                 docker_available: null,
+                os_sandbox_available: null,
               })
               .execute();
           } else {
             await sql`INSERT INTO nodes (
               id, name, role, token_hash, last_seen_at, status, enrolled_at,
-              disk_free_bytes, disk_total_bytes, docker_available
+              disk_free_bytes, disk_total_bytes, docker_available, os_sandbox_available
             ) VALUES (
               ${node.id}, ${node.name}, ${node.role}, ${node.tokenHash},
               ${node.lastSeenAt ?? null}, ${node.status ?? 'offline'}, ${node.enrolledAt},
-              NULL, NULL, NULL
+              NULL, NULL, NULL, NULL
             )`.execute(executor);
           }
         } catch (err) {
@@ -139,6 +140,7 @@ export class NodeRepositoryAdapter extends NodeRepository {
       diskFreeBytes?: number | null;
       diskTotalBytes?: number | null;
       dockerAvailable?: boolean | null;
+      osSandboxAvailable?: boolean | null;
     },
   ): Promise<void> {
     await orgTransactions().runInTransaction(
@@ -152,6 +154,7 @@ export class NodeRepositoryAdapter extends NodeRepository {
           disk_free_bytes?: number | null;
           disk_total_bytes?: number | null;
           docker_available?: boolean | null;
+          os_sandbox_available?: boolean | null;
         } = {
           last_seen_at: patch.lastSeenAt,
           status: patch.status,
@@ -164,6 +167,9 @@ export class NodeRepositoryAdapter extends NodeRepository {
         }
         if (patch.dockerAvailable !== undefined) {
           values.docker_available = patch.dockerAvailable;
+        }
+        if (patch.osSandboxAvailable !== undefined) {
+          values.os_sandbox_available = patch.osSandboxAvailable;
         }
         await scopeByOrg(
           executor.updateTable('nodes').set(values).where('id', '=', nodeId),
@@ -286,6 +292,7 @@ function mapNode(row: Selectable<NodesTable>): NodeRecord {
     diskFreeBytes: row.disk_free_bytes,
     diskTotalBytes: row.disk_total_bytes,
     dockerAvailable: row.docker_available === null ? null : Boolean(row.docker_available),
+    osSandboxAvailable: row.os_sandbox_available == null ? null : Boolean(row.os_sandbox_available),
   };
 }
 

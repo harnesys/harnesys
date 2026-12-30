@@ -7,6 +7,7 @@ import { DeleteExecutionProfileUseCase } from '../../application/execution-profi
 import { GetExecutionProfileUseCase } from '../../application/execution-profile/get-execution-profile.use-case.ts';
 import { ListExecutionProfilesUseCase } from '../../application/execution-profile/list-execution-profiles.use-case.ts';
 import { SetDefaultExecutionProfileUseCase } from '../../application/execution-profile/set-default-execution-profile.use-case.ts';
+import { SetDefaultHostSandboxModeUseCase } from '../../application/execution-profile/set-default-host-sandbox-mode.use-case.ts';
 import { SetExecutionProfileNodesUseCase } from '../../application/execution-profile/set-execution-profile-nodes.use-case.ts';
 import { UpdateExecutionProfileUseCase } from '../../application/execution-profile/update-execution-profile.use-case.ts';
 import { ClaimWorkUseCase } from '../../application/fleet/claim-work.use-case.ts';
@@ -159,6 +160,7 @@ function createEnrollHarness(initialInvites: Array<{ code: string; record: Invit
         { provide: UpdateExecutionProfileUseCase, useValue: noop },
         { provide: SetExecutionProfileNodesUseCase, useValue: noop },
         { provide: SetDefaultExecutionProfileUseCase, useValue: noop },
+        { provide: SetDefaultHostSandboxModeUseCase, useValue: noop },
         { provide: DeleteExecutionProfileUseCase, useValue: noop },
         { provide: ExecuteWorkerOrgOperationUseCase, useValue: noop },
         { provide: FetchRunAttachmentUseCase, useValue: noop },

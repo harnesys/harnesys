@@ -12,6 +12,7 @@ import {
   type AgentPrimaryModel,
   type AgentSourceLevel,
   normalizeAgentAvatarEmoji,
+  type SandboxPolicy,
   type WorkspaceRef,
 } from '@harnesys/contracts';
 import type {
@@ -65,6 +66,7 @@ export interface Agent {
   defaultModeId: string | null;
   defaultWorkspaceRef: WorkspaceRef | null;
   executionProfileId: string | null;
+  sandboxPolicy?: SandboxPolicy | null;
   modes: AgentMode[];
   maxConcurrentRuns?: number | null;
   /** Debug: agent config records graph.trace events for graph runs. */
@@ -108,6 +110,7 @@ export interface AgentDraft {
   defaultModeId?: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
   executionProfileId?: string | null;
+  sandboxPolicy?: SandboxPolicy | null;
   modes?: AgentMode[];
   maxConcurrentRuns?: number | null;
 }

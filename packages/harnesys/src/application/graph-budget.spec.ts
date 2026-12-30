@@ -197,7 +197,7 @@ describe('budget approval', () => {
   test('a sandboxed child closes with the report instead of a bare budget failure', async () => {
     const state = new InMemoryRuntimeState('session-1');
     const agent = agentOf({ maxSteps: 3 });
-    const events = await run(state, agent, { sandbox: true });
+    const events = await run(state, agent, { headless: true });
     const failed = events.find((ev) => ev.type === 'run.failed');
     expect(failed).toBeDefined();
     expect(meta(failed as Event).code).toBe('budget_exceeded');

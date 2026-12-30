@@ -129,6 +129,14 @@ export function setDefaultExecutionProfile(orgId: string, profileId: string): Pr
   });
 }
 
+export function setDefaultHostSandboxMode(orgId: string, mode: 'off' | 'os'): Promise<void> {
+  return apiJson('/api/fleet/profiles/default-sandbox-mode', {
+    method: 'PUT',
+    orgId,
+    body: JSON.stringify({ mode }),
+  });
+}
+
 export function deleteExecutionProfile(orgId: string, profileId: string): Promise<void> {
   return apiJson(`/api/fleet/profiles/${encodeURIComponent(profileId)}`, {
     method: 'DELETE',
@@ -208,7 +216,7 @@ export function executionProfilesQuery(orgId: string) {
     queryKey: executionProfilesQueryKey(orgId),
     queryFn: async (): Promise<ExecutionProfilesResponse> => {
       if (!orgId) {
-        return { items: [], defaultProfileId: null };
+        return { items: [], defaultProfileId: null, defaultHostSandboxMode: 'off' };
       }
       return listExecutionProfiles(orgId);
     },

@@ -6,7 +6,8 @@ import type {
   McpConnection,
   McpConnector,
 } from '../../application/mcp/mcp-connector.port.ts';
-import type { McpServerConfig } from '../../domain/mcp.ts';
+import { wrapHostAgentCommand } from '../../application/os-sandbox-spawn.ts';
+import type { McpServerConfig, McpStdioTransport } from '../../domain/mcp.ts';
 import { AiSdkMcpConnection, type AiSdkMcpTimeouts } from './ai-sdk-mcp-connection.ts';
 
 type McpTransportLike = ReturnType<typeof buildTransport>;
@@ -118,18 +119,33 @@ function raceConnectWithSignal<T>(
   });
 }
 
+function wrapStdioArgv(transport: McpStdioTransport): { command: string; args?: string[] } {
+  const wrapped = wrapHostAgentCommand({
+    command: [transport.command, ...(transport.args ?? [])],
+    cwd: transport.cwd ?? process.cwd(),
+    env: {},
+    seccomp: false,
+  });
+  const [command, ...args] = wrapped.argv;
+  return {
+    command: command ?? transport.command,
+    ...(args.length > 0 || transport.args !== undefined ? { args } : {}),
+  };
+}
+
 function buildTransport(config: McpServerConfig) {
   const transport = config.transport;
   if (transport.type === 'stdio') {
+    const wrapped = wrapStdioArgv(transport);
     const options: {
       command: string;
       args?: string[];
       env?: Record<string, string>;
       cwd?: string;
       stderr?: 'inherit' | 'ignore' | 'pipe' | number;
-    } = { command: transport.command, stderr: 'ignore' };
-    if (transport.args !== undefined) {
-      options.args = [...transport.args];
+    } = { command: wrapped.command, stderr: 'ignore' };
+    if (wrapped.args !== undefined) {
+      options.args = wrapped.args;
     }
     if (transport.env !== undefined) {
       options.env = { ...transport.env };

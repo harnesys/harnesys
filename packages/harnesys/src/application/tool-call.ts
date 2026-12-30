@@ -1,3 +1,4 @@
+import type { SandboxPolicy } from '@harnesys/contracts';
 import type {
   ToolCallBatch,
   ToolCallFixed,
@@ -59,7 +60,8 @@ export interface ToolCallContext {
   resumeInterruptId?: string;
   resumeNote?: string;
   resumeRejected?: boolean;
-  sandbox?: boolean;
+  headless?: boolean;
+  osSandbox?: SandboxPolicy;
   planNodeTypes?: ReadonlySet<string>;
   toolOutput?: ToolOutputSettings | null;
   guard?: ContentGuardPort;

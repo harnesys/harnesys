@@ -7,6 +7,7 @@ import {
   type AgentAvatarMode,
   AgentAvatarModeSchema,
   AUTO_MODE_PROMPT_MAX,
+  type SandboxPolicy,
   type WorkspaceRef,
   WorkspaceRefSchema,
 } from '@harnesys/contracts';
@@ -23,6 +24,7 @@ import { toolPermissionsOf } from '@/shared/lib/tool-policy';
 import { compactGeneration, compactToolOutput } from './agent-config-compact';
 import { generationSettingsOf } from './agent-generation-settings';
 import { agentModesSchema, fieldsToMode, modeToFields } from './agent-mode-fields';
+import { sandboxPolicyDraftOf, sandboxPolicyModeOf } from './agent-sandbox-policy';
 import { pruneHarnessOptions } from './harness-engine';
 
 const optionalAmount = z
@@ -88,6 +90,7 @@ export const agentFieldsSchema = z.object({
   defaultModeId: z.string().nullable(),
   defaultWorkspaceRef: WorkspaceRefSchema.nullable(),
   executionProfileId: z.string().nullable(),
+  sandboxPolicyMode: z.enum(['inherit', 'off', 'os']).default('inherit'),
   modes: agentModesSchema,
   permissions: z
     .record(z.string(), z.enum(['allow', 'ask', 'deny']))
@@ -167,6 +170,7 @@ export function emptyAgentFields(): AgentFieldsInput {
     defaultModeId: null,
     defaultWorkspaceRef: null,
     executionProfileId: null,
+    sandboxPolicyMode: 'inherit',
     modes: [],
     permissions: null,
     color: null,
@@ -221,6 +225,7 @@ export function agentFieldsFrom(agent: {
   defaultModeId?: string | null;
   defaultWorkspaceRef?: WorkspaceRef | null;
   executionProfileId?: string | null;
+  sandboxPolicy?: SandboxPolicy | null;
   departmentId?: string | null;
   modes?: AgentMode[];
   permissions?: PermissionMap | null;
@@ -244,6 +249,7 @@ export function agentFieldsFrom(agent: {
     defaultModeId: agent.defaultModeId ?? null,
     defaultWorkspaceRef: agent.defaultWorkspaceRef ?? null,
     executionProfileId: agent.executionProfileId ?? null,
+    sandboxPolicyMode: sandboxPolicyModeOf(agent.sandboxPolicy),
     modes: (agent.modes ?? []).map(modeToFields),
     permissions: agent.permissions ? toolPermissionsOf(agent.permissions) : null,
     color: agent.color ?? null,
@@ -340,6 +346,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   defaultModeId: string | null;
   defaultWorkspaceRef: WorkspaceRef | null;
   executionProfileId: string | null;
+  sandboxPolicy: SandboxPolicy | null;
   modes: AgentMode[];
   permissions: PermissionMap | null;
   color: string | null;
@@ -385,6 +392,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     defaultModeId: values.defaultModeId,
     defaultWorkspaceRef: values.defaultWorkspaceRef,
     executionProfileId: values.executionProfileId,
+    sandboxPolicy: sandboxPolicyDraftOf(values.sandboxPolicyMode),
     modes: values.modes.map(fieldsToMode),
     generation,
     fallbackModels: values.fallbackModels,

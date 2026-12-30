@@ -23,6 +23,13 @@ import {
 import { toast } from '@/shared/ui/toast';
 import { hostStatusLabel, resolveHostStatus } from './fleet-host-status';
 import { PlacementQueueSection } from './placement-queue-section';
+import { ProfileHostProtection } from './profile-host-protection';
+import {
+  hostProtectionDirty,
+  hostProtectionFieldsOf,
+  hostProtectionInvalid,
+  profileDetailsPatch,
+} from './profile-sandbox-fields';
 
 export function ProfileDetail({
   orgId,
@@ -36,13 +43,18 @@ export function ProfileDetail({
   const [name, setName] = useState(profile.name);
   const [isolation, setIsolation] = useState<ExecutionProfileIsolation>(profile.isolation);
   const [dockerImage, setDockerImage] = useState(profile.dockerImage ?? '');
+  const [sandboxFields, setSandboxFields] = useState(() =>
+    hostProtectionFieldsOf(profile.sandboxPolicy),
+  );
   const [nodeIds, setNodeIds] = useState<Set<string>>(new Set(profile.nodeIds));
   const [busy, setBusy] = useState(false);
-
+  const dockerDirty =
+    isolation === 'container' && dockerImage.trim() !== (profile.dockerImage ?? '');
   const detailsDirty =
     name.trim() !== profile.name ||
     isolation !== profile.isolation ||
-    (isolation === 'container' ? dockerImage.trim() !== (profile.dockerImage ?? '') : false);
+    dockerDirty ||
+    hostProtectionDirty(sandboxFields, profile.sandboxPolicy);
   const nodesDirty =
     nodeIds.size !== profile.nodeIds.length || profile.nodeIds.some((id) => !nodeIds.has(id));
 
@@ -53,11 +65,11 @@ export function ProfileDetail({
   const onSaveDetails = async () => {
     setBusy(true);
     try {
-      await updateExecutionProfile(orgId, profile.id, {
-        name: name.trim(),
-        isolation,
-        dockerImage: isolation === 'container' ? dockerImage.trim() || null : null,
-      });
+      await updateExecutionProfile(
+        orgId,
+        profile.id,
+        profileDetailsPatch({ name, isolation, dockerImage, sandboxFields }),
+      );
       await refresh();
       toast.add({ title: 'Profile saved', description: name.trim() });
     } catch (err) {
@@ -106,12 +118,13 @@ export function ProfileDetail({
           <SettingsSave
             dirty={detailsDirty}
             pending={busy}
-            invalid={name.trim().length === 0}
+            invalid={name.trim().length === 0 || hostProtectionInvalid(sandboxFields)}
             onSave={() => void onSaveDetails()}
             onDiscard={() => {
               setName(profile.name);
               setIsolation(profile.isolation);
               setDockerImage(profile.dockerImage ?? '');
+              setSandboxFields(hostProtectionFieldsOf(profile.sandboxPolicy));
             }}
             testId={`profile-details-save-${profile.id}`}
           />
@@ -131,6 +144,10 @@ export function ProfileDetail({
           description="Container runs each agent in a Docker workspace on the host."
         >
           <Select
+            items={[
+              { value: 'host', label: 'Host' },
+              { value: 'container', label: 'Container' },
+            ]}
             value={isolation}
             onValueChange={(value) => {
               if (value === 'host' || value === 'container') {
@@ -162,6 +179,12 @@ export function ProfileDetail({
             />
           </SettingsField>
         ) : null}
+        <ProfileHostProtection
+          profileId={profile.id}
+          isolation={isolation}
+          fields={sandboxFields}
+          onChange={setSandboxFields}
+        />
       </SettingsSection>
 
       <SettingsSection

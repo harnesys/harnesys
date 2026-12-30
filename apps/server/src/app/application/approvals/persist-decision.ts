@@ -13,6 +13,7 @@ import { ModePresetRegistryPort } from '../../domain/mode-presets/mode-preset-re
 import { PermissionRuleStorePort } from '../../domain/permissions/permission-rule-store.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
 import { denyFileRuleOf, persistFileRule } from './persist-file-rule.ts';
+import { persistNetHostRule } from './persist-net-host-rule.ts';
 import { persistShellRule } from './persist-shell-rule.ts';
 import { recordOperationRules } from './record-operation-rules.ts';
 
@@ -47,6 +48,7 @@ export interface DecisionPersistInput {
   scope: ApprovalDecisionScope | undefined;
   file: ApprovalFileContext | undefined;
   ops: string[] | undefined;
+  networkHost: string | undefined;
   decidedBy: string | undefined;
 }
 
@@ -56,6 +58,9 @@ export async function persistDecision(
 ): Promise<void> {
   if (input.decision === 'block_path') {
     await persistDeniedFile(deps, input);
+    return;
+  }
+  if (await persistNetworkRule(deps, input)) {
     return;
   }
   if (await persistOperationRules(deps, input)) {
@@ -81,6 +86,30 @@ export async function persistDecision(
       ...(input.decidedBy === undefined ? {} : { decidedBy: input.decidedBy }),
     });
   }
+}
+
+async function persistNetworkRule(
+  deps: ApprovalPersistDeps,
+  input: DecisionPersistInput,
+): Promise<boolean> {
+  if (input.networkHost === undefined) {
+    return false;
+  }
+  const denyAlways = input.decision === 'deny' && input.scope === 'always';
+  const allowAlways =
+    input.decision === 'approve' &&
+    (input.scope === 'always' || scopePersistsRule(input.scope, input.rule));
+  if (!denyAlways && !allowAlways) {
+    return false;
+  }
+  await persistNetHostRule(deps.rules, {
+    orgId: deps.orgId,
+    agentId: input.agentId,
+    host: input.networkHost,
+    effect: denyAlways ? 'deny' : 'allow',
+    ...(input.decidedBy === undefined ? {} : { decidedBy: input.decidedBy }),
+  });
+  return true;
 }
 
 async function persistDeniedFile(

@@ -4,6 +4,7 @@ import { DeleteExecutionProfileUseCase } from './delete-execution-profile.use-ca
 import { GetExecutionProfileUseCase } from './get-execution-profile.use-case.ts';
 import { ListExecutionProfilesUseCase } from './list-execution-profiles.use-case.ts';
 import { SetDefaultExecutionProfileUseCase } from './set-default-execution-profile.use-case.ts';
+import { SetDefaultHostSandboxModeUseCase } from './set-default-host-sandbox-mode.use-case.ts';
 import { SetExecutionProfileNodesUseCase } from './set-execution-profile-nodes.use-case.ts';
 import { UpdateExecutionProfileUseCase } from './update-execution-profile.use-case.ts';
 
@@ -15,6 +16,7 @@ import { UpdateExecutionProfileUseCase } from './update-execution-profile.use-ca
     UpdateExecutionProfileUseCase,
     SetExecutionProfileNodesUseCase,
     SetDefaultExecutionProfileUseCase,
+    SetDefaultHostSandboxModeUseCase,
     DeleteExecutionProfileUseCase,
   ],
   exports: [
@@ -24,6 +26,7 @@ import { UpdateExecutionProfileUseCase } from './update-execution-profile.use-ca
     UpdateExecutionProfileUseCase,
     SetExecutionProfileNodesUseCase,
     SetDefaultExecutionProfileUseCase,
+    SetDefaultHostSandboxModeUseCase,
     DeleteExecutionProfileUseCase,
   ],
 })

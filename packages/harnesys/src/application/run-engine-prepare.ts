@@ -212,6 +212,7 @@ export async function prepareExecuteGraphOpts(
       : {}),
     env: runEnv,
     process: opts.process,
+    ...(opts.osSandbox !== undefined ? { osSandbox: opts.osSandbox } : {}),
     fileAccess: opts.fileAccess,
     delegatedAccessFor: opts.delegatedAccessFor,
     delegatedApprovals: deps.delegatedApprovals,

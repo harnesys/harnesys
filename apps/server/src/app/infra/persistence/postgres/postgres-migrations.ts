@@ -15,6 +15,7 @@ import { ORG_EVAL_BENCH_MIGRATION } from './postgres-eval-bench-migration.ts';
 import { ORG_EVAL_LAB_MIGRATION } from './postgres-eval-lab-migration.ts';
 import { ORG_EVAL_PARTICIPANT_RUNNER_OPTIONS_MIGRATION } from './postgres-eval-participant-runner-options-migration.ts';
 import { ORG_EVAL_SCORECARD_MIGRATION } from './postgres-eval-scorecard-migration.ts';
+import { ORG_EXECUTION_SANDBOX_POLICY_MIGRATION } from './postgres-execution-sandbox-policy-migration.ts';
 import { ORG_FEEDS_ARCHIVE_MIGRATION } from './postgres-feeds-archive-migration.ts';
 import { ORG_FEEDS_MIGRATION } from './postgres-feeds-migration.ts';
 import { ORG_FEEDS_USER_PREFS_MIGRATION } from './postgres-feeds-user-prefs-migration.ts';
@@ -32,6 +33,7 @@ import { ORG_MEMORY_MIGRATIONS } from './postgres-memory-migrations.ts';
 import { type PostgresMigration, runPostgresMigrations } from './postgres-migration-runner.ts';
 import { ORG_MODEL_CONCURRENCY_MIGRATION } from './postgres-model-concurrency-migration.ts';
 import { ORG_MODEL_CONCURRENCY_OWNER_MIGRATION } from './postgres-model-concurrency-owner-migration.ts';
+import { ORG_NODE_OS_SANDBOX_AVAILABLE_MIGRATION } from './postgres-node-os-sandbox-available-migration.ts';
 import { ORG_NOTIFICATION_DELIVERY_MIGRATION } from './postgres-notification-delivery-migration.ts';
 import { ORG_NOTIFICATION_DELIVERY_V2_MIGRATION } from './postgres-notification-delivery-v2-migration.ts';
 import { ORG_NOTIFICATIONS_MIGRATIONS } from './postgres-notifications-migrations.ts';
@@ -113,6 +115,8 @@ export const ORG_SCHEMA_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_PARTIAL_UNIQUE_INDEXES_MIGRATION,
   ORG_PERF_INDEXES_MIGRATION,
   ORG_THREAD_SEARCH_MIGRATION,
+  ORG_EXECUTION_SANDBOX_POLICY_MIGRATION,
+  ORG_NODE_OS_SANDBOX_AVAILABLE_MIGRATION,
 ];
 export async function migrateOrgSchema(database: Kysely<OrgDB>): Promise<void> {
   await runPostgresMigrations(

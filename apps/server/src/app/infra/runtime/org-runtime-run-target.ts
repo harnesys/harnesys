@@ -16,7 +16,7 @@ import {
   resolveCapabilitySet,
   type ToolDefinition,
 } from 'harnesys';
-import { DEFAULT_WORKSPACE_IMAGE, type RunIsolation } from '../../domain/fleet/placement.ts';
+import type { RunIsolation } from '../../domain/fleet/placement.ts';
 import { type AwaitGuard, createSelfAwaitGuard } from './await-signal-resolvers.ts';
 import { groupHistoryCoverageOf } from './branch-state-seed.ts';
 import {
@@ -43,6 +43,7 @@ import {
 } from './org-runtime-permission-rules.ts';
 import { type SteeringChannel } from './org-runtime-queue.ts';
 import { environmentOf } from './org-runtime-run-environment.ts';
+import { isolationOf, osSandboxOf } from './org-runtime-run-isolation.ts';
 import { resolveRunSourceRefs } from './org-runtime-source-refs.ts';
 import { runCapabilityUniverse } from './org-runtime-universe.ts';
 import {
@@ -51,7 +52,7 @@ import {
   runtimeOptionsOf,
   type TargetCache,
 } from './prepare-org-target.ts';
-import { runRuntimePromptInfo } from './runtime-prompt.ts';
+import { runRuntimePromptInfo, withOsSandboxPrompt } from './runtime-prompt.ts';
 import { preparedWorkspacePathsOf, resolveProcessTarget } from './workspace-target.ts';
 
 export interface RunTargetResolverContext {
@@ -126,6 +127,11 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       autoLoad: settings.skillsSourceAutoLoad,
     });
     const liveBox = createCapabilityLiveBox(settings, skills);
+    const isolation = isolationOf(environment);
+    const osSandbox = osSandboxOf({
+      isolation,
+      agentConfig: prepared.agent.config,
+    });
     const universe = runCapabilityUniverse({
       plugin,
       threadId,
@@ -141,7 +147,6 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     });
     const scope = runScopeWithSelection(prepared.scope, selector);
     const capabilitySet = runInHostToolScope(scope, () => resolveCapabilitySet(agentDef, universe));
-    const isolation = isolationOf(environment);
     const process = await resolveProcessTarget(
       deps,
       environment,
@@ -150,7 +155,10 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     );
     const container = await containerPromptOf(deps, process, isolation);
     const fileAccess = await runTargetFileAccess(deps, prepared);
-    const runtime = await runRuntimePromptInfo(deps, prepared, environment, container);
+    const runtime = withOsSandboxPrompt(
+      await runRuntimePromptInfo(deps, prepared, environment, container),
+      osSandbox,
+    );
     const delegatedAccessFor = delegatedAccessForOf(deps, prepared, {
       fileAccess,
       runtime,
@@ -199,6 +207,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       runControl: ctx.runControl,
       ...awaitGuardTarget(deps, selector),
       ...(process ? { process } : {}),
+      osSandbox,
       ...(prepared.channelNote ? { channelNote: prepared.channelNote } : {}),
       ...(prepared.channelFacts ? { channelFacts: prepared.channelFacts } : {}),
       ...(prepared.contextNote ? { contextNote: prepared.contextNote } : {}),
@@ -254,13 +263,6 @@ async function resolveAgentId(
   }
   const run = await ctx.lifecycle.get(selector.runId);
   return run?.agentId;
-}
-
-function isolationOf(environment: RunEnvironment | undefined): RunIsolation | undefined {
-  if (environment?.isolation?.mode !== 'container') {
-    return undefined;
-  }
-  return { mode: 'container', image: environment.isolation.image ?? DEFAULT_WORKSPACE_IMAGE };
 }
 
 async function agentDefFor(

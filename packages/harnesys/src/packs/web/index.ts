@@ -15,6 +15,7 @@ import { type HostEngineEntry, resolveBrowserEngine } from './browser/engine-res
 import { browserCredentialsTool, browserLoginTool } from './browser/login-executor.ts';
 import type { BrowserLoginPorts } from './browser/login-ports.ts';
 import { fetchTool } from './fetch.ts';
+import type { NetHostGate } from './net-host-gate.ts';
 import { resolveWebSearchSpec, type WebSearchPackSpec, webSearchTool } from './search.ts';
 
 export {
@@ -70,6 +71,7 @@ export interface WebPackPorts extends BrowserLoginPorts {
   orgDefaultEngine?: () => string | undefined;
   orgSearchDefaults?: () => WebSearchPackSpec;
   agentBrowserBin?: () => string | null;
+  netHost?: NetHostGate;
 }
 
 const BROWSER_TOOL_META = [
@@ -132,11 +134,8 @@ export const webCapability = definePack<WebPackPorts, WebPackSpec>({
     hasSettings: true,
   },
   create: (ctx) => {
-    const searchSpec = resolveWebSearchSpec(ctx.spec, ctx.ports?.orgSearchDefaults?.());
-    const tools = [
-      webSearchTool(searchSpec),
-      fetchTool({ allowPrivateNetwork: ctx.spec.allowPrivateNetwork === true }),
-    ];
+    const netHost = ctx.ports?.netHost;
+    const tools = baseWebTools(ctx.spec, ctx.ports, netHost);
     const hostEngines = ctx.ports?.engines?.() ?? [];
     const resolution = resolveBrowserEngine({
       override: ctx.spec.engine,
@@ -190,16 +189,31 @@ export const webCapability = definePack<WebPackPorts, WebPackSpec>({
           ...tools,
           browserLoginTool(ctx.ports, runtime),
           browserCredentialsTool(ctx.ports),
-          ...browserSessionTools(runtime),
+          ...browserSessionTools(runtime, netHost),
         ],
       };
     }
     return {
       tools: [
         ...tools,
-        ...(supportsOneShotFetch(runtime) ? [browserFetchTool(runtime)] : []),
-        ...browserSessionTools(runtime),
+        ...(supportsOneShotFetch(runtime) ? [browserFetchTool(runtime, netHost)] : []),
+        ...browserSessionTools(runtime, netHost),
       ],
     };
   },
 });
+
+function baseWebTools(
+  spec: WebPackSpec,
+  ports: WebPackPorts | undefined,
+  netHost: NetHostGate | undefined,
+) {
+  const searchSpec = resolveWebSearchSpec(spec, ports?.orgSearchDefaults?.());
+  return [
+    webSearchTool(searchSpec, netHost),
+    fetchTool({
+      allowPrivateNetwork: spec.allowPrivateNetwork === true,
+      ...(netHost === undefined ? {} : { netHost }),
+    }),
+  ];
+}

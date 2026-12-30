@@ -92,7 +92,7 @@ export function mapTool(): ToolDefinition {
       additionalProperties: false,
     },
     execute(input, ctx: ToolContext) {
-      if (ctx.sandbox) {
+      if (ctx.headless) {
         return sandboxDenyText(MAP_TOOL, 'user input');
       }
       const parsed = parseMapToolInput(input);
@@ -224,7 +224,7 @@ async function executeWait(input: unknown, ctx: ToolContext, options: WaitToolOp
   if (ctx.resume !== undefined && ctx.resume !== null) {
     return waitResumeResult(ctx.resume);
   }
-  if (ctx.sandbox) {
+  if (ctx.headless) {
     return sandboxDenyText(WAIT_TOOL, 'user input');
   }
   const request = parseWaitRequest(input);

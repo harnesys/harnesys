@@ -2,6 +2,7 @@ import {
   DEFAULT_SHELL_TIMEOUT_MS,
   MAX_SHELL_TIMEOUT_MS,
 } from '../../adapters/actions/constants.ts';
+import { hostAgentWritePaths } from '../../application/os-sandbox-spawn.ts';
 import { waitForJobExit } from '../../application/process-jobs/job-wait.ts';
 import type {
   ProcessJobMode,
@@ -218,6 +219,7 @@ function startJob(
     origin: 'agent',
     ...(ports.reportJobExit === undefined ? {} : { notifyOnExit: true }),
     ...(args.target === undefined ? {} : { process: args.target }),
+    ...(ctx.osSandbox === undefined ? {} : { osSandbox: ctx.osSandbox }),
   });
 }
 function outputOf(
@@ -262,6 +264,12 @@ async function runBlocking(
     const result = await runOnHost(command, timeoutMs, ctx.cwd, {
       signal: ctx.signal,
       env: ctx.env,
+      osSandbox: ctx.osSandbox,
+      writePaths: hostAgentWritePaths({
+        cwd: ctx.cwd,
+        write: ctx.paths.write,
+        threadDir: ctx.paths.threadDir,
+      }),
     });
     const marker = () => (_start: number, omitted: number) => `\n… [${omitted} chars omitted] …\n`;
     const clipped = clipStreamsForBudget(

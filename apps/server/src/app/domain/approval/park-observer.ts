@@ -1,7 +1,10 @@
-import type { ApprovalBudget, ApprovalOption } from '@harnesys/contracts';
-import { APPROVAL_PARK_SOURCES } from '@harnesys/contracts';
+import {
+  APPROVAL_PARK_SOURCES,
+  type ApprovalBudget,
+  type ApprovalOption,
+} from '@harnesys/contracts';
 import type { FileAction, SessionEvent } from 'harnesys';
-import { canonicalizePath } from 'harnesys';
+import { canonicalizePath, hostFromBrowserInput, hostFromUrlInput } from 'harnesys';
 import type {
   ApprovalContext,
   ApprovalFileContext,
@@ -25,6 +28,7 @@ export interface ObservedParkTool {
   name: string;
   input: unknown;
   toolCallId: string;
+  subject?: { network?: { host: string }; file?: { path: string; action: 'read' | 'edit' } };
 }
 
 export interface ParkFileRuntime {
@@ -76,6 +80,7 @@ export function approvalRequestForPark(
   fileRuntime?: ParkFileRuntime,
 ): ApprovalRequestDraft {
   const file = fileContextOf(park, fileRuntime);
+  const networkHost = networkHostOf(park.tool);
   const kind = file ? 'file_access' : kindFor(park.source);
   const context: ApprovalContext = {
     source: park.source,
@@ -83,6 +88,7 @@ export function approvalRequestForPark(
     tool: toolContextOf(park.tool),
     ...(park.budget === undefined ? {} : { budget: park.budget }),
     ...(file === undefined ? {} : { file }),
+    ...(networkHost === undefined ? {} : { network: { host: networkHost } }),
   };
   return {
     runId: park.runId,
@@ -184,6 +190,23 @@ function kindFor(source: string): ApprovalKind {
     return 'question';
   }
   return 'tool';
+}
+
+function networkHostOf(tool: ObservedParkTool | undefined): string | undefined {
+  if (tool === undefined) {
+    return undefined;
+  }
+  const fromSubject = tool.subject?.network?.host?.trim();
+  if (fromSubject !== undefined && fromSubject.length > 0) {
+    return fromSubject;
+  }
+  if (tool.name === 'fetch' || tool.name === 'browser_fetch') {
+    return hostFromUrlInput(tool.input);
+  }
+  if (tool.name === 'browser') {
+    return hostFromBrowserInput(tool.input);
+  }
+  return undefined;
 }
 
 function permissionOpOf(prompt: string | undefined): string[] {

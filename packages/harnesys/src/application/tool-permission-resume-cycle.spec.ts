@@ -221,11 +221,11 @@ describe('permission park/resume cycle', () => {
     expect(second.some((ev) => ev.type === 'run.completed')).toBe(true);
   });
 
-  test('sandbox: approved resume executes the parked call instead of re-asking', async () => {
+  test('headless: approved resume executes the parked call instead of re-asking', async () => {
     installFetch('tool-then-stop');
     exec.count = 0;
     const state = new InMemoryRuntimeState('session-3');
-    const first = await run(state, { sandbox: true });
+    const first = await run(state, { headless: true });
     const ask1 = interrupts(first)[0] as Event;
     expect(ask1).toBeDefined();
     expect(meta(ask1).source).toBe('permission');
@@ -235,7 +235,7 @@ describe('permission park/resume cycle', () => {
       ask1 as Event,
       { approved: true, scope: 'run' },
       {
-        sandbox: true,
+        headless: true,
       },
     );
     expect(exec.count).toBe(1);
@@ -243,11 +243,11 @@ describe('permission park/resume cycle', () => {
     expect(second.some((ev) => ev.type === 'run.completed')).toBe(true);
   });
 
-  test('sandbox: denied resume skips the call instead of re-asking', async () => {
+  test('headless: denied resume skips the call instead of re-asking', async () => {
     installFetch('tool-then-stop');
     exec.count = 0;
     const state = new InMemoryRuntimeState('session-4');
-    const first = await run(state, { sandbox: true });
+    const first = await run(state, { headless: true });
     const ask1 = interrupts(first)[0] as Event;
     expect(ask1).toBeDefined();
     const second = await resume(
@@ -255,7 +255,7 @@ describe('permission park/resume cycle', () => {
       ask1 as Event,
       { approved: false, scope: 'run' },
       {
-        sandbox: true,
+        headless: true,
       },
     );
     expect(exec.count).toBe(0);

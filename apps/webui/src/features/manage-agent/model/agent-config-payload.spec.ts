@@ -106,6 +106,16 @@ describe('agent config payload capabilities', () => {
     expect(cleared.fallbackJson).toBeUndefined();
   });
 
+  test('sandboxPolicy is stored on override and deleted when inherited', () => {
+    const config = mergeAgentConfigFromDraft({}, draft({ sandboxPolicy: { mode: 'os' } }));
+    expect(config.sandboxPolicy).toEqual({ mode: 'os' });
+    const inherited = mergeAgentConfigFromDraft(config, draft({ sandboxPolicy: null }));
+    expect(inherited.sandboxPolicy).toBeUndefined();
+    expect(
+      mergeAgentConfigFromDraft({ sandboxPolicy: { mode: 'os' } }, draft()).sandboxPolicy,
+    ).toEqual({ mode: 'os' });
+  });
+
   test('tool and action permission keys are stored in permissionsJson', () => {
     const config = mergeAgentConfigFromDraft(
       {},

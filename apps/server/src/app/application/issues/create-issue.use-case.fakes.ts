@@ -290,6 +290,12 @@ export class StubProfiles extends ExecutionProfilePort {
 
   async setDefault(): Promise<void> {}
 
+  async getDefaultHostSandboxMode(): Promise<'off'> {
+    return 'off';
+  }
+
+  async setDefaultHostSandboxMode(): Promise<void> {}
+
   async delete(): Promise<void> {}
 
   async ensureLocalDefault(): Promise<never> {

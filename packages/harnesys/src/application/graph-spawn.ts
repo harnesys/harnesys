@@ -26,7 +26,7 @@ import {
 import { formatAgentTargets, resolveAgentTarget } from './agent-target-resolve.ts';
 import { capabilityDigest } from './capability-digest.ts';
 import type { CapabilitySet, CapabilityUniverse } from './capability-set.ts';
-import { projectToolRegistry, resolveCapabilitySet, sandboxUniverse } from './capability-set.ts';
+import { headlessUniverse, projectToolRegistry, resolveCapabilitySet } from './capability-set.ts';
 import { compileOrThrow, type Plan } from './compile.ts';
 import { evalExpr } from './expr-eval.ts';
 import type { GraphOpts } from './graph.ts';
@@ -663,7 +663,7 @@ function delegatedAskError(
   };
 }
 export interface InheritedUniverseOptions {
-  sandbox?: boolean;
+  headless?: boolean;
   permissions?: PermissionMap;
   hostTools?: 'mcp' | 'all';
 }
@@ -717,7 +717,7 @@ export function inheritedCapabilityUniverse(
     ...(parent.universe?.skillsEnabled !== undefined
       ? { skillsEnabled: parent.universe.skillsEnabled }
       : {}),
-    ...(opts.sandbox === true ? { sandbox: true } : {}),
+    ...(opts.headless === true ? { headless: true } : {}),
     ...(opts.permissions !== undefined ? { permissions: opts.permissions } : {}),
   };
 }
@@ -840,8 +840,8 @@ async function runOneChild(input: {
   const childCaps: string[] = [];
   const childUniverse: CapabilityUniverse =
     parent.universe !== undefined
-      ? { ...sandboxUniverse(parent.universe, childPerms), mode: childDef.mode }
-      : inheritedCapabilityUniverse(parent, childDef, { sandbox: true, permissions: childPerms });
+      ? { ...headlessUniverse(parent.universe, childPerms), mode: childDef.mode }
+      : inheritedCapabilityUniverse(parent, childDef, { headless: true, permissions: childPerms });
   const childSet: CapabilitySet = resolveCapabilitySet(childDef, childUniverse);
   if (childSet.fatal.length > 0) {
     parent.logger?.warn(
@@ -893,7 +893,8 @@ async function runOneChild(input: {
     ...(parent.ackSteerMessages ? { ackSteerMessages: parent.ackSteerMessages } : {}),
     placement: target.call.placement,
     logger: parent.logger,
-    sandbox: true,
+    headless: true,
+    ...(parent.osSandbox !== undefined ? { osSandbox: parent.osSandbox } : {}),
   };
   let blocked: DeniedToolEntry[] = [];
   let remoteOutput: { output: unknown } | undefined;
@@ -1193,7 +1194,7 @@ async function runOneChild(input: {
       };
     }
     const error: SpawnCallError = {
-      code: 'sandbox_blocked',
+      code: 'headless_blocked',
       message: `spawn child ended with status ${status}`,
     };
     journalTerminalFallback(error);
@@ -1281,8 +1282,8 @@ export function prepareSpawn(
   slots: SpawnSlots,
   attempted: string[] = [],
 ): PreparedSpawn {
-  if (parent.sandbox) {
-    throw codedRunError('spawn_in_sandbox', 'spawn is not allowed in a sandboxed run');
+  if (parent.headless) {
+    throw codedRunError('spawn_in_headless', 'spawn is not allowed in a headless child run');
   }
   requireSpawnWiring(parent);
   const rawCalls = evalExpr(node.calls, slots);

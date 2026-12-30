@@ -356,7 +356,8 @@ async function runOneWorker(args: RunWorkerArgs): Promise<OneWorkerOutcome> {
     childJournal: parent.childJournal,
     ensureChildRun: parent.ensureChildRun,
     logger: parent.logger,
-    sandbox: true,
+    headless: true,
+    ...(parent.osSandbox !== undefined ? { osSandbox: parent.osSandbox } : {}),
     mapContext: { item, index },
   };
   try {

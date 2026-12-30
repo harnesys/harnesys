@@ -28,7 +28,11 @@ import {
   type ResolvedWorkspaceRoot,
   resolveWorkspaceRoot,
 } from './org-runtime-file-access.ts';
-import { type RuntimePromptDeps, runRuntimePromptInfo } from './runtime-prompt.ts';
+import {
+  type RuntimePromptDeps,
+  runRuntimePromptInfo,
+  withOsSandboxPrompt,
+} from './runtime-prompt.ts';
 
 export interface DelegatedAccessRuntimeDeps {
   orgId: string;
@@ -223,11 +227,20 @@ async function childRuntimePrompt(
   if (!changed || deps.runtimePrompt === undefined) {
     return undefined;
   }
-  return runRuntimePromptInfo(
+  const info = await runRuntimePromptInfo(
     deps.runtimePrompt,
     promptTargetOf(parent, input),
     parent.environment,
     containerOf(parent),
+  );
+  if (parent.runtime === undefined) {
+    return info;
+  }
+  return withOsSandboxPrompt(
+    info,
+    parent.runtime.osSandbox === undefined
+      ? { mode: 'off' }
+      : { mode: 'os', network: parent.runtime.osSandbox.network },
   );
 }
 

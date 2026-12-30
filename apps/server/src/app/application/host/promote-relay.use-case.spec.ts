@@ -210,6 +210,7 @@ export function promotionHarness(mode: 'sqlite' | 'postgres'): PromotionHarness 
     diskFreeBytes: null,
     diskTotalBytes: null,
     dockerAvailable: null,
+    osSandboxAvailable: null,
   });
   const store = new FakeStore();
   store.entry = {

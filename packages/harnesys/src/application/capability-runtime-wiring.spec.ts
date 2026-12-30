@@ -9,10 +9,10 @@ import type { ToolDefinition } from '../ports/tools.ts';
 import { bindCapabilitySetTools, makeLoadSkillServiceTools } from './agent-identity.ts';
 import {
   type CapabilityUniverse,
+  headlessUniverse,
   projectToolRegistry,
   type RunRegistry,
   resolveCapabilitySet,
-  sandboxUniverse,
 } from './capability-set.ts';
 import type { GraphOpts } from './graph.ts';
 import { prepareHandoff } from './graph-handoff.ts';
@@ -160,7 +160,7 @@ function gatedSet() {
     discoverTool: (name) => discoverable.get(name),
     mode: { id: 'scoped', disabledTools: ['mode_blocked'] },
     permissions: { 'tool:denied': 'deny' },
-    sandbox: true,
+    headless: true,
   });
 }
 
@@ -216,7 +216,7 @@ describe('runtime capability wiring', () => {
       makeLoadTools: capabilityTools(),
       makeLoadSkill: (outputs) => makeLoadSkillServiceTools(child, undefined, outputs),
     };
-    const universeSet = resolveCapabilitySet(child, sandboxUniverse(hostUniverse, {}));
+    const universeSet = resolveCapabilitySet(child, headlessUniverse(hostUniverse, {}));
     const universeRegistry = new Map(
       [...universeSet.registry].map(([name, entry]) => [
         name,
@@ -238,7 +238,7 @@ describe('runtime capability wiring', () => {
     });
     const inheritedSet = resolveCapabilitySet(
       child,
-      inheritedCapabilityUniverse(parent, child, { sandbox: true }),
+      inheritedCapabilityUniverse(parent, child, { headless: true }),
     );
     const inheritedRegistry = new Map(
       [...inheritedSet.registry].map(([name, entry]) => [
@@ -384,7 +384,7 @@ describe('runtime capability wiring', () => {
     });
     const set = resolveCapabilitySet(
       child,
-      inheritedCapabilityUniverse(parent, child, { sandbox: true }),
+      inheritedCapabilityUniverse(parent, child, { headless: true }),
     );
     const registry = new Map(
       [...set.registry].map(([name, entry]) => [name, { ...entry.def, exposure: entry.exposure }]),

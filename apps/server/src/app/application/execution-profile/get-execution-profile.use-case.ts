@@ -1,5 +1,9 @@
 import { Injectable } from '@harnesys/brix';
-import type { ExecutionProfileDetail, ExecutionProfileNodeItem } from '@harnesys/contracts';
+import {
+  DEFAULT_SANDBOX_POLICY,
+  type ExecutionProfileDetail,
+  type ExecutionProfileNodeItem,
+} from '@harnesys/contracts';
 import { ExecutionProfileNotFoundException } from '../../domain/execution-profile/execution-profile.error.ts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { FleetHubPort, type FleetPresenceNode } from '../../domain/fleet/fleet-hub.port.ts';
@@ -32,6 +36,7 @@ export class GetExecutionProfileUseCase {
       nodeIds: profile.nodeIds,
       isolation: profile.isolation,
       dockerImage: profile.dockerImage,
+      sandboxPolicy: profile.sandboxPolicy ?? DEFAULT_SANDBOX_POLICY,
       isDefault: profile.id === defaultProfileId,
       nodes: profile.nodeIds
         .map((nodeId) => toNodeItem(nodeMap.get(nodeId), nodeId))

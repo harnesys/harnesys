@@ -1,6 +1,7 @@
 import { accessSync, existsSync, constants as fsConstants } from 'node:fs';
 import path from 'node:path';
 import type { ProcessJobRecord, ProcessJobStartInput } from '../../domain/process-job.ts';
+import { compactSpawnEnv, spawnHostAgentPipes, wrapHostAgentCommand } from '../os-sandbox-spawn.ts';
 export interface ProcessPipesInput {
   onStderr?: (chunk: string) => void;
 }
@@ -179,15 +180,23 @@ function decodeTerminalData(data: string | Uint8Array): string {
 }
 function spawnHostPty(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
   const shell = input.env?.SHELL?.trim() || defaultShell();
-  const argv = shellPtyArgs(shell, input.command);
-  return Bun.spawn(argv, {
+  const env = compactSpawnEnv({
+    ...process.env,
+    TERM: 'xterm-256color',
+    COLORTERM: 'truecolor',
+    ...input.env,
+  });
+  const wrapped = wrapHostAgentCommand({
+    command: shellPtyArgs(shell, input.command),
     cwd: input.record.cwd,
-    env: {
-      ...process.env,
-      TERM: 'xterm-256color',
-      COLORTERM: 'truecolor',
-      ...input.env,
-    },
+    env,
+    policy: input.osSandbox,
+    writePaths: hostJobWritePaths(input),
+    seccomp: false,
+  });
+  return Bun.spawn(wrapped.argv, {
+    cwd: wrapped.cwd,
+    env: wrapped.env,
     detached: shouldDetachProcessGroup(),
     terminal: {
       cols: input.cols ?? 80,
@@ -204,15 +213,15 @@ function spawnHostPty(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
 }
 function spawnHostPipes(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
   const shell = commandShell(input.env);
-  const proc = Bun.spawn(shellCommandArgs(shell, input.command), {
+  const proc = spawnHostAgentPipes({
+    command: shellCommandArgs(shell, input.command),
     cwd: input.record.cwd,
-    env: {
-      ...process.env,
-      ...input.env,
-    },
+    env: compactSpawnEnv({ ...process.env, ...input.env }),
+    policy: input.osSandbox,
+    writePaths: hostJobWritePaths(input),
+    stdin: 'pipe',
     stdout: 'pipe',
     stderr: 'pipe',
-    stdin: 'pipe',
     detached: shouldDetachProcessGroup(),
   });
   void Promise.all([
@@ -223,6 +232,9 @@ function spawnHostPipes(input: ProcessSpawnBackendStartInput): Bun.Subprocess {
     input.onExit(typeof code === 'number' ? code : null);
   });
   return proc;
+}
+function hostJobWritePaths(input: ProcessSpawnBackendStartInput): string[] {
+  return input.outputDir === undefined ? [] : [input.outputDir];
 }
 export const hostProcessBackend: ProcessSpawnBackend = {
   start(input): Bun.Subprocess {
