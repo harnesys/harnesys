@@ -33,7 +33,7 @@ It looks for `harnesys`, `harnesys-host`, and `harnesys-web` in that directory a
 | Other non-2xx | `GitHub API error <status> for <repo>` |
 | Missing `assets` array or `tag_name` | `release in <repo> has no assets` |
 
-The CLI compares its own compiled `CLI_VERSION` (`apps/cli/package.json`, `0.42.1` in this tree) to the release `tag_name` using a numeric `v?major.minor.patch` parser. If the release is not newer (or either version does not parse as a triple), it prints `harnesys: already on the latest version (<CLI_VERSION>)` and exits `0`. There are no pre-release or channel flags; the latest stable GitHub release is the only source.
+The CLI compares its own compiled `CLI_VERSION` (`apps/cli/package.json`, `0.42.2` in this tree) to the release `tag_name` using a numeric `v?major.minor.patch` parser. If the release is not newer (or either version does not parse as a triple), it prints `harnesys: already on the latest version (<CLI_VERSION>)` and exits `0`. There are no pre-release or channel flags; the latest stable GitHub release is the only source.
 
 ## Release channels
 
