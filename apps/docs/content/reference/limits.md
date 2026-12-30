@@ -118,6 +118,7 @@ Model concurrency admission checks `provider` and `model` counters before granti
 | Content download | `100 MiB` (`MAX_DOWNLOAD_BYTES`) | Download endpoint/dir; SFTP read limit also `128 MiB` |
 | Content tree | `20,000` entries (`MAX_TREE_ENTRIES`) | Truncates with `truncated: true` |
 | Search | query/mask `200` chars, dir `400`, replacement `1000`, limit `1000`, matches `500`, file `2,000,000` bytes, line `400` chars | Content search contract |
+| Thread transcript search | query `1`–`500` chars, limit `1`–`50` (default `20`), snippet `320` chars | `ThreadSearchQuerySchema`; SQLite FTS5 / Postgres tsvector |
 | Thread/feed attachments | `20 MiB` (`MAX_ATTACHMENT_BYTES`, `FEED_ATTACHMENT_MAX_BYTES`) | Upload and add-on attachment bridge; fleet fetch returns `413 ATTACHMENT_TOO_LARGE` |
 | File paste/upload in WebUI | browser file upload uses `writeProjectFileBytes`; large over-limit requests fail with API error | No client-side quota beyond server limits |
 | Knowledge document | `2,000,000` bytes (`KNOWLEDGE_MAX_SIZE_BYTES`) | Index/read; chunk `1200` chars, overlap `150`, embed batch `64` (memory `16`) |

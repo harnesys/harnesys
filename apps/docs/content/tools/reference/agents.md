@@ -128,7 +128,7 @@ Reads older conversational messages of this thread or another (optional `threadI
 
 ### `threads_search`
 
-Keyword search over transcripts. Input: `query` (required), optional `scope` (`thread` default or `org`), `threadId` (narrows an org search or targets another thread), `limit` 1–50. Matches only people messages and final answers of completed runs (tool outputs and the current run are not searchable); returns newest-first snippets with `threadId` and `threadSeq` to pass to `threads_history`.
+Full-text search over transcripts. Input: `query` (required), optional `scope` (`thread` default or `org`), `threadId` (narrows an org search or targets another thread), `limit` 1–50. All query terms must match; the last term is a prefix. Matches only people messages and final answers of completed runs (tool outputs and the current run are not searchable); returns newest-first snippets with `threadId` and `threadSeq` to pass to `threads_history`. Hidden workflow threads are excluded from search, and targeting one by `threadId` returns `thread not found`; subagent threads are searchable (including in org search before the limit is applied) when their parent chain reaches a visible thread, and otherwise stay hidden. Uses the same `run_events` full-text index as the thread header search.
 
 ### `threads_wake`
 

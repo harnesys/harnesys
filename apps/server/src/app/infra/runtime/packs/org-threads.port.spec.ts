@@ -272,4 +272,42 @@ describe('OrgThreadsPort hidden workflow threads', () => {
     );
     void port;
   });
+
+  test('subagent threads are searchable when their parent is visible and hidden under workflow', async () => {
+    const threads = new MemoryThreads();
+    threads.rows = [
+      thread('thread-1'),
+      { ...thread('thread-child', 'org-1', 'subagent'), parentThreadId: 'thread-1' },
+      thread('thread-hidden', 'org-1', 'workflow'),
+      { ...thread('thread-hidden-child', 'org-1', 'subagent'), parentThreadId: 'thread-hidden' },
+    ];
+    const threadMembers = new MemoryThreadMembers();
+    const actors = new MemoryActorStore();
+    const agents = new MemoryAgents();
+    agents.rows = [agent('agent-1')];
+    addAgentMember(threadMembers, actors, 'org-1', 'thread-1', 'agent-1');
+    const events = new FakeEvents();
+    events.byThread.set('thread-child', [message(1, 'deploy child')]);
+    const episodes = new FakeEpisodic();
+    episodes.hits = [
+      { threadId: 'thread-hidden-child', threadSeq: 1, role: 'assistant', text: 'deploy hidden' },
+      { threadId: 'thread-child', threadSeq: 1, role: 'assistant', text: 'deploy child' },
+    ];
+    const childPort = new OrgThreadsPort({
+      threads,
+      threadMembers,
+      actors,
+      agents,
+      events,
+      episodic: episodes,
+      tail: new FakeTail(),
+    });
+    const explicit = await childPort.search(SCOPE, { query: 'deploy', threadId: 'thread-child' });
+    expect(explicit.hits.map((hit) => hit.threadId)).toEqual(['thread-child']);
+    await expect(
+      childPort.search(SCOPE, { query: 'deploy', threadId: 'thread-hidden' }),
+    ).rejects.toThrow('thread not found: thread-hidden');
+    const orgWide = await childPort.search(SCOPE, { query: 'deploy', scope: 'org' });
+    expect(orgWide.hits.map((hit) => hit.threadId)).toEqual(['thread-child']);
+  });
 });

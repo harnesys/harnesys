@@ -4,10 +4,12 @@ import type {
   ThreadArtifactsResponse,
   ThreadHistoryPage,
   ThreadHistoryQuery,
+  ThreadSearchQuery,
+  ThreadSearchResponse,
   ThreadSubtreeResponse,
   ThreadSummary,
 } from '@harnesys/contracts';
-import { ThreadHistoryQuerySchema } from '@harnesys/contracts';
+import { ThreadHistoryQuerySchema, ThreadSearchQuerySchema } from '@harnesys/contracts';
 import { GetRunSubtreeUseCase } from '../../application/threads/get-run-subtree.use-case.ts';
 import { GetThreadHistoryUseCase } from '../../application/threads/get-thread-history.use-case.ts';
 import { GetThreadSummaryUseCase } from '../../application/threads/get-thread-summary.use-case.ts';
@@ -16,6 +18,7 @@ import {
   type ThreadWorkspacePath,
 } from '../../application/threads/get-thread-workspace-path.use-case.ts';
 import { ListRunArtifactsUseCase } from '../../application/threads/list-run-artifacts.use-case.ts';
+import { SearchThreadMessagesUseCase } from '../../application/threads/search-thread-messages.use-case.ts';
 import { StopDelegatedThreadUseCase } from '../../application/threads/stop-delegated-thread.use-case.ts';
 import type { Principal } from '../../domain/identity/principal.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
@@ -31,6 +34,7 @@ import {
 export class ThreadHistoryController {
   constructor(
     private readonly getThreadHistory: GetThreadHistoryUseCase,
+    private readonly searchThreadMessages: SearchThreadMessagesUseCase,
     private readonly getThreadSummary: GetThreadSummaryUseCase,
     private readonly getRunSubtree: GetRunSubtreeUseCase,
     private readonly listRunArtifacts: ListRunArtifactsUseCase,
@@ -54,6 +58,22 @@ export class ThreadHistoryController {
       ...(query.aroundThreadSeq === undefined ? {} : { aroundThreadSeq: query.aroundThreadSeq }),
       ...(query.limitRuns === undefined ? {} : { limitRuns: query.limitRuns }),
       ...(principal.kind === 'user' ? { userId: principal.userId } : {}),
+      principal,
+    });
+  }
+
+  @Get(':threadId/search')
+  search(
+    @Param('orgId') orgId: string,
+    @Param('threadId') threadId: string,
+    @Query(ThreadSearchQuerySchema) query: ThreadSearchQuery,
+    @SessionPrincipal() principal: Principal,
+  ): Promise<ThreadSearchResponse> {
+    return this.searchThreadMessages.execute({
+      orgId,
+      threadId,
+      query: query.q,
+      ...(query.limit === undefined ? {} : { limit: query.limit }),
       principal,
     });
   }

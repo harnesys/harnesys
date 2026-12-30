@@ -77,7 +77,7 @@ Each fact stores `embeddingModel`, `embeddingState` (`indexed`, `missing`, `fail
 
 Episodes are not a separate stored memory type in the current implementation. "Episodic" data is read from run events through the episodic port (`OrgEpisodicPort`), which queries `run_events` joined with `threads`:
 
-- `search` accepts `query`, optional `threadId`, optional `agentId`, optional `limit` (default 20), and `conversationalOnly`. It filters `run_events.metadata LIKE %query%` (case-insensitive on SQLite), optionally filters metadata containing `"agentId":"<id>"`, maps `user` events to role `user` and `run.completed` to role `assistant`, extracts `metadata.author.displayName`, and returns hits ordered by timestamp and sequence descending. `index()` is a no-op.
+- `search` accepts `query`, optional `threadId`, optional `agentId`, optional `limit` (default 20), and `conversationalOnly`. It searches the `run_events` full-text index (SQLite FTS5 `run_events_fts`; Postgres `search_vector` tsvector column with a GIN index) matching all query terms with the last term as a prefix, optionally filters `agentId` in event metadata, maps `user` events to role `user` and `run.completed` to role `assistant`, extracts `metadata.author.displayName`, and returns hits ordered by timestamp and sequence descending. An empty query returns recent events when `matchAllOnEmpty` is requested (used by reflection). `index()` is a no-op.
 - Reflection calls episodic search with an empty query, the agent id, and `reflectEpisodicLimit` (default 50), clipping each hit to 400 characters and appending **Recent episodic experience (JSON)** to the reflection prompt.
 - The threads pack exposes org-scoped thread search (`threads action "search" scope=org`) through the same episodic port.
 

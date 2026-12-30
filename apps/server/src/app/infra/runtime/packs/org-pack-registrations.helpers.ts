@@ -12,6 +12,7 @@ import {
 import { StudioEmbeddings } from '../../../domain/knowledge/embeddings.ts';
 import { resolveProviderApiKey } from '../../../domain/secret/provider-api-key.ts';
 import { pinnedEmbeddingRefOf } from '../../memory/pinned-embedding-ref.ts';
+import { ThreadSearchAdapter } from '../../thread/thread-search.adapter.ts';
 import { recordModelCall } from '../../usage/record-model-call.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 import { OrgEpisodicPort } from './org-episodic.port.ts';
@@ -189,7 +190,12 @@ export function threadsRegistration(ctx: WireOrgPackContext) {
         actors: ctx.deps.actors,
         agents: ctx.deps.agents,
         ...(ctx.deps.events ? { events: ctx.deps.events } : {}),
-        ...(persistence ? { episodic: new OrgEpisodicPort(persistence) } : {}),
+        ...(persistence
+          ? {
+              search: new ThreadSearchAdapter(persistence),
+              episodic: new OrgEpisodicPort(persistence),
+            }
+          : {}),
         ...(ctx.deps.manager ? { tail: ctx.deps.manager.tail } : {}),
         ...(ctx.deps.executor ? { executor: ctx.deps.executor } : {}),
         ...(ctx.deps.threadMembership ? { membership: ctx.deps.threadMembership } : {}),

@@ -14,6 +14,7 @@ import { ThreadMessageRatingRepositoryPort } from '../../domain/thread/thread-me
 import { ThreadParticipantRepositoryPort } from '../../domain/thread/thread-participant-repository.port.ts';
 import { ThreadReadStateRepositoryPort } from '../../domain/thread/thread-read-state-repository.port.ts';
 import { ThreadRepositoryPort } from '../../domain/thread/thread-repository.port.ts';
+import { ThreadSearchPort } from '../../domain/thread/thread-search.port.ts';
 import { TriggerWorkspacePort } from '../../domain/thread/trigger-workspace.port.ts';
 import { ThreadPlanStorePort } from '../../domain/threads/thread-plan-store.port.ts';
 import { MachineHomeModule } from '../machine-home/machine-home.module.ts';
@@ -30,6 +31,7 @@ import { ThreadParticipantRepositoryAdapter } from './thread-participant-reposit
 import { ThreadPlanStoreAdapter } from './thread-plan-store.adapter.ts';
 import { ThreadReadStateRepositoryAdapter } from './thread-read-state-repository.adapter.ts';
 import { ThreadRepositoryAdapter } from './thread-repository.adapter.ts';
+import { ThreadSearchAdapter } from './thread-search.adapter.ts';
 import { TriggerWorkspaceAdapter } from './trigger-workspace.adapter.ts';
 
 @Module({
@@ -51,6 +53,7 @@ import { TriggerWorkspaceAdapter } from './trigger-workspace.adapter.ts';
     { provide: ThreadEventsPort, useClass: ThreadEventsAdapter },
     { provide: ThreadExportReaderPort, useClass: ThreadExportReaderAdapter },
     { provide: ThreadHistoryPagePort, useClass: ThreadHistoryPageAdapter },
+    { provide: ThreadSearchPort, useClass: ThreadSearchAdapter },
     { provide: ThreadPlanStorePort, useClass: ThreadPlanStoreAdapter },
     { provide: TriggerWorkspacePort, useClass: TriggerWorkspaceAdapter },
     { provide: RunCwdResolverPort, useClass: RunCwdResolverAdapter },
@@ -69,6 +72,7 @@ import { TriggerWorkspaceAdapter } from './trigger-workspace.adapter.ts';
     ThreadEventsPort,
     ThreadExportReaderPort,
     ThreadHistoryPagePort,
+    ThreadSearchPort,
     ThreadPlanStorePort,
     TriggerWorkspacePort,
     RunCwdResolverPort,

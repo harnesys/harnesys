@@ -27,7 +27,7 @@ export const threadsCapability = definePack<ThreadsCapabilityPorts, Record<strin
       {
         name: 'threads_search',
         description:
-          'Keyword search over thread transcripts, scoped to this thread or the whole project.',
+          'Full-text search over thread transcripts, scoped to this thread or the whole project.',
       },
       {
         name: 'threads_wake',

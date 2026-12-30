@@ -60,13 +60,16 @@ export function createThreadTools(deps: CreateThreadToolsParams): ToolDefinition
     tool('threads_search', {
       group: 'thread',
       description:
-        'Keyword search over thread transcripts. Matches only people messages and final answers of completed runs — tool outputs and the current run are not searchable (threads action "tail" for this run). Returns snippets with threadId and threadSeq, newest first; pass them to threads_history for the surrounding messages.',
+        'Full-text search over thread transcripts. All query terms must match and the last term is a prefix. Matches only people messages and final answers of completed runs — tool outputs and the current run are not searchable (threads action "tail" for this run). Returns snippets with threadId and threadSeq, newest first; pass them to threads_history for the surrounding messages.',
       operations: ['read'],
       sideEffect: 'read',
       input: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Words to match in message text.' },
+          query: {
+            type: 'string',
+            description: 'Words to match in message text; all must match, last word is a prefix.',
+          },
           scope: {
             type: 'string',
             enum: SEARCH_SCOPES,

@@ -42,6 +42,15 @@ The per-source **Semantic search** box and org-wide **Semantic Search** use the 
 
 If the indexing status shows `error` or a lastError, fix that first; a failed full reindex fails up front before scanning when the embed model is unavailable.
 
+## Thread transcript search returns nothing
+
+Thread header search and the agent `threads_search` tool search the `run_events` full-text index, not knowledge chunks, and need no manual reindex. If a known message is missing:
+
+- All query terms must match, and only the last term is a prefix. Shorten the query or remove extra words.
+- Only people messages and final answers of completed runs are searchable; tool outputs, intermediate assistant text, and an active run are not. Use `threads` action `tail` for tool/journal events.
+- Search is scoped to the current thread unless `scope: "org"` is passed to the tool; workflow threads stay hidden, while subagent threads are searchable when their parent chain reaches a visible thread (including in org search before the limit is applied).
+- The index is maintained by triggers on `run_events` (SQLite) or a generated `search_vector` column (Postgres); if a restored database was created before the index existed, reopen the org so the SQLite FTS table backfills or run the Postgres migration.
+
 ## Embedding errors
 
 Embedding calls are used by knowledge vector indexing/search and by agent memory retrieval/writes. Requirements and failure modes:

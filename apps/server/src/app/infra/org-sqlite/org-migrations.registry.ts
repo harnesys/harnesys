@@ -133,6 +133,10 @@ import {
   THREAD_ORIGIN_MIGRATION_VERSION,
 } from './org-migrations.thread-origin.ts';
 import {
+  applyThreadSearchFtsMigration,
+  THREAD_SEARCH_FTS_MIGRATION_VERSION,
+} from './org-migrations.thread-search-fts.ts';
+import {
   applyThreadsMigration,
   prepareThreadsMigration,
   THREADS_MIGRATION_VERSION,
@@ -315,6 +319,10 @@ export const ORG_SQLITE_MIGRATIONS: readonly OrgSqliteMigration[] = [
   {
     version: pui.PARTIAL_UNIQUE_INDEXES_MIGRATION_VERSION,
     run: pui.applyPartialUniqueIndexesMigration,
+  },
+  {
+    version: THREAD_SEARCH_FTS_MIGRATION_VERSION,
+    run: applyThreadSearchFtsMigration,
   },
 ];
 export const ORG_SQLITE_MIGRATION_VERSIONS: readonly string[] = ORG_SQLITE_MIGRATIONS.map(

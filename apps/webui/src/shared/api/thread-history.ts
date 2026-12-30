@@ -2,6 +2,7 @@ import type {
   ThreadSummary as ContractThreadSummary,
   ThreadArtifactsResponse,
   ThreadHistoryPage,
+  ThreadSearchResponse,
   ThreadSubtreeResponse,
 } from '@harnesys/contracts';
 import type { SessionEvent, ThreadSummary } from '@harnesys/studio-shared';
@@ -52,6 +53,17 @@ export function getThreadHistory(
   const orgId = requireOrgId();
   const path = `${threadsBase(orgId)}/${encodeURIComponent(id)}/history${historyQuery(options)}`;
   return apiJson<ThreadHistoryPage>(path);
+}
+
+export function searchThreadMessages(
+  id: string,
+  query: string,
+  limit = 20,
+): Promise<ThreadSearchResponse> {
+  const orgId = requireOrgId();
+  const params = new URLSearchParams({ q: query, limit: String(limit) });
+  const path = `${threadsBase(orgId)}/${encodeURIComponent(id)}/search?${params}`;
+  return apiJson<ThreadSearchResponse>(path);
 }
 
 export function getThreadSummary(id: string): Promise<ThreadSummary> {

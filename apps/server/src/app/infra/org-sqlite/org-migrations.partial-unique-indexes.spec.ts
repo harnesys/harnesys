@@ -51,7 +51,7 @@ function legacyQueueTable(db: Database): void {
 describe('0102_partial_unique_indexes', () => {
   test('is registered in both SQLite and Postgres migration chains', () => {
     expect(PARTIAL_UNIQUE_INDEXES_MIGRATION_VERSION).toBe('0102_partial_unique_indexes');
-    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0102_partial_unique_indexes');
+    expect(ORG_SQLITE_MIGRATION_VERSIONS.at(-1)).toBe('0104_thread_search_fts');
     expect(ORG_SCHEMA_MIGRATIONS.map((migration) => migration.version)).toContain(
       '0102_partial_unique_indexes',
     );

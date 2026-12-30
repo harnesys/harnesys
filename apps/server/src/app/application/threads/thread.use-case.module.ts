@@ -44,6 +44,7 @@ import { RemoveThreadParticipantUseCase } from './remove-thread-participant.use-
 import { RespondRunUseCase } from './respond-run.use-case.ts';
 import { RetryRunUseCase } from './retry-run.use-case.ts';
 import { RunCancellationService } from './run-cancellation.service.ts';
+import { SearchThreadMessagesUseCase } from './search-thread-messages.use-case.ts';
 import { SendThreadMessageUseCase } from './send-thread-message.use-case.ts';
 import { SendThreadRunUseCase } from './send-thread-run.use-case.ts';
 import { SetThreadArchiveUseCase } from './set-thread-archive.use-case.ts';
@@ -79,6 +80,7 @@ const useCases = [
   CreateDirectThreadUseCase,
   ListThreadsUseCase,
   GetThreadHistoryUseCase,
+  SearchThreadMessagesUseCase,
   GetThreadSummaryUseCase,
   GetThreadWorkspacePathUseCase,
   GetRunSubtreeUseCase,

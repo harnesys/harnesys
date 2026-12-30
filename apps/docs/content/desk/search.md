@@ -1,7 +1,7 @@
 ---
 title: "Search"
 order: 9
-description: "Find in Files, semantic search, the content search API, and the smaller sidebar and agent search tools."
+description: "Find in Files, semantic search, in-thread message search, the content search API, and the smaller sidebar and agent search tools."
 ---
 
 ## Find in files
@@ -53,6 +53,17 @@ The dialog has:
 
 Requests default to a limit of 50 hits. Sources that fail to answer are reported in the scope row as unavailable, with per-source messages in the tooltip. Indexing, embeddings, and what is searchable are covered in [Search and retrieval](/knowledge/search/) and [Indexing](/knowledge/indexing/).
 
+## Thread transcript search
+
+Each thread header has a magnifier button next to the page actions menu. Clicking it turns the button into a **Search messages** input with a popover below it:
+
+- Typing searches people messages and final answers of completed runs in that thread using full-text matching (all terms must match; the last term is a prefix, so results narrow as you type). Tool outputs and journal-only events are not searched.
+- Results appear as compact cards with the author (or **You** / **Agent** fallback) and a highlighted multi-line snippet.
+- Clicking a card or pressing Enter on the selected hit jumps to that message in the transcript, loading the surrounding history window when needed, scrolling it into view, and briefly highlighting it. Arrow Up/Down moves the selection; Escape or clicking outside closes the search.
+- Search requests are debounced by 200 ms and return newest-first hits with `hasMore` when the limit is reached.
+
+The same full-text index backs `GET /api/orgs/:orgId/threads/:threadId/search?q=&limit=` and the agent `threads_search` tool; see [Threads and runs API](/api/rest/threads/) and [Agent and thread tools](/tools/reference/agents/).
+
 ## Content search
 
 Both Find in Files and replace use the same HTTP API:
@@ -70,6 +81,7 @@ There is no global full-text search over chat messages in the desk UI. Search is
 | --- | --- | --- |
 | Find in Files | File contents across sources | All visible sources or one source, optional folder, file mask, case/word/regex, match limit. Replace uses the same scope and can be applied to one hit or all visible hits. |
 | Semantic Search | Indexed knowledge chunks | All visible sources or one source, optional folder, limit 50 by default. |
+| Thread header search | People messages and completed-run final answers in one thread | Full-text match over one thread; jump-to-message with scroll and highlight. |
 | Sources explorer | File tree navigation | Section search field filters the Sources panel; source visibility and **Show hidden files** control what appears in the tree. |
 | Threads sidebar | Thread titles and grouping labels | Section search field; filters by unit scope, thread kind (Agents, Groups, People, Issues, Experiments, Runs, Workflows), active/inactive view, display mode, and flat sort. |
 | Inbox sidebar | Inbox item titles, body text, and fields; waiting/error thread titles and agent names | Section search field plus status (Unread/History), hidden sections, sort order, and archive view. |

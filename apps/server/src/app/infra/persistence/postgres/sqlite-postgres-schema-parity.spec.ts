@@ -33,6 +33,7 @@ const INTENTIONAL_POSTGRES_ONLY_ORG_COLUMNS: Record<string, string[]> = {
   nodes: ['org_id'],
   pending_placements: ['org_id'],
   pending_run_events: ['org_id'],
+  run_events: ['search_vector'],
 };
 
 const INTENTIONAL_SQLITE_ONLY_UNIQUE_NAMES = new Set([

@@ -282,6 +282,7 @@ export {
   getThreadHistory,
   getThreadSummary,
   type RunSubtreeResult,
+  searchThreadMessages,
   type ThreadHistoryOptions,
 } from './thread-history';
 export {

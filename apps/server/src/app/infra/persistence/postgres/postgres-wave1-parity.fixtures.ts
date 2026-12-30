@@ -50,6 +50,7 @@ export const WAVE1_VERSIONS = [
   '0100_thread_message_ratings',
   '0101_feeds_archive',
   '0102_partial_unique_indexes',
+  '0104_thread_search_fts',
 ] as const;
 export const WAVE1_NEW_TABLES: Record<string, readonly string[]> = {
   prompts: [

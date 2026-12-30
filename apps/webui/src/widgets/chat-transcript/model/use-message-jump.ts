@@ -1,13 +1,23 @@
 import type { RefObject } from 'react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FeedRun } from '@/entities/session';
 import { useSessionStore } from '@/entities/session';
 import { refreshThread } from '@/features/desk';
-import { onMessageJumpRequest, requestMessageJump } from '@/features/message-quote';
+import { onMessageJumpRequest } from '@/features/message-quote';
 import { runIndexForSeq } from './run-index-for-seq';
+
+const MAX_SCROLL_ATTEMPTS = 120;
+const MAX_REFRESH_ATTEMPTS = 3;
 
 export interface MessageJumpWindow {
   reveal: (index: number) => void;
+}
+
+interface PendingJump {
+  threadId: string;
+  threadSeq: number;
+  token: number;
+  refreshes: number;
 }
 
 export function useMessageJump(
@@ -17,6 +27,10 @@ export function useMessageJump(
   window: MessageJumpWindow,
   panel: RefObject<HTMLElement | null>,
 ): void {
+  const [pending, setPending] = useState<PendingJump | null>(null);
+  const tokenRef = useRef(0);
+  const refreshingRef = useRef<string | null>(null);
+
   useEffect(() => {
     if (!active) {
       return;
@@ -25,23 +39,80 @@ export function useMessageJump(
       if (targetThreadId !== threadId) {
         return;
       }
-      if (!windowCoversSeq(threadId, threadSeq)) {
-        void refreshThread(threadId, { force: true, aroundThreadSeq: threadSeq })
-          .then(() => {
-            if (windowCoversSeq(threadId, threadSeq)) {
-              requestMessageJump(threadId, threadSeq);
-            }
-          })
-          .catch(() => {});
+      tokenRef.current += 1;
+      setPending({ threadId, threadSeq, token: tokenRef.current, refreshes: 0 });
+    });
+  }, [active, threadId]);
+
+  useEffect(() => {
+    if (!active || pending === null || pending.threadId !== threadId) {
+      return;
+    }
+    const { threadSeq } = pending;
+    if (!windowCoversSeq(threadId, threadSeq)) {
+      if (pending.refreshes >= MAX_REFRESH_ATTEMPTS) {
+        setPending((current) => (current?.token === pending.token ? null : current));
         return;
       }
-      const index = runIndexForSeq(runs, threadSeq);
-      if (index >= 0) {
-        window.reveal(index);
+      const key = `${threadId}:${threadSeq}`;
+      if (refreshingRef.current === key) {
+        return;
       }
-      scrollToSeq(threadSeq, panel.current);
-    });
-  }, [active, threadId, window, runs, panel]);
+      refreshingRef.current = key;
+      void refreshThread(threadId, { force: true, aroundThreadSeq: threadSeq })
+        .then(() => {
+          if (refreshingRef.current === key) {
+            refreshingRef.current = null;
+          }
+          tokenRef.current += 1;
+          setPending((current) =>
+            current?.token === pending.token
+              ? {
+                  ...current,
+                  token: tokenRef.current,
+                  refreshes: current.refreshes + 1,
+                }
+              : current,
+          );
+        })
+        .catch(() => {
+          if (refreshingRef.current === key) {
+            refreshingRef.current = null;
+          }
+          setPending((current) => (current?.token === pending.token ? null : current));
+        });
+      return;
+    }
+    const index = runIndexForSeq(runs, threadSeq);
+    if (index >= 0) {
+      window.reveal(index);
+    }
+    let attempts = 0;
+    let frame = 0;
+    let cancelled = false;
+    const attempt = () => {
+      if (cancelled) {
+        return;
+      }
+      const node = findSeqNode(threadSeq, panel.current);
+      if (node !== null) {
+        scrollNodeIntoView(node);
+        setPending((current) => (current?.token === pending.token ? null : current));
+        return;
+      }
+      attempts += 1;
+      if (attempts < MAX_SCROLL_ATTEMPTS) {
+        frame = requestAnimationFrame(attempt);
+        return;
+      }
+      setPending((current) => (current?.token === pending.token ? null : current));
+    };
+    frame = requestAnimationFrame(attempt);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frame);
+    };
+  }, [active, threadId, pending, runs, window, panel]);
 }
 
 function windowCoversSeq(threadId: string, threadSeq: number): boolean {
@@ -51,13 +122,9 @@ function windowCoversSeq(threadId: string, threadSeq: number): boolean {
   );
 }
 
-function scrollToSeq(threadSeq: number, panel: HTMLElement | null): void {
+function findSeqNode(threadSeq: number, panel: HTMLElement | null): HTMLElement | null {
   const root = panel ?? document;
-  const node = root.querySelector<HTMLElement>(`[data-thread-seq="${threadSeq}"]`);
-  if (!node) {
-    return;
-  }
-  scrollNodeIntoView(node);
+  return root.querySelector<HTMLElement>(`[data-thread-seq="${threadSeq}"]`);
 }
 
 function scrollNodeIntoView(node: HTMLElement): void {

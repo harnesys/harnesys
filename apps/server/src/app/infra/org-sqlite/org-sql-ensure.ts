@@ -148,6 +148,7 @@ import {
   migrateWorkspaceModeSandboxToThread,
 } from './org-sql-migrations.ts';
 import { CREATE_PERMISSION_RULES_SQL, migratePermissionRules } from './org-sql-permission-rules.ts';
+import { ensureRunEventsFts } from './org-sql-run-events-fts.ts';
 import {
   CREATE_ORG_SETTINGS_SQL,
   migrateOrgSettingsContentGuardColumn,
@@ -256,6 +257,7 @@ export function ensureOrgSchema(
     migrateRunsStopReasonColumn(exec, all);
   }
   exec(CREATE_RUN_EVENTS_SQL);
+  ensureRunEventsFts(exec);
   assertRunEventsThreadScoped(all);
   exec(CREATE_THREAD_LOG_DELETIONS_SQL);
   migrateThreadLogDeletionsClosedRange(exec);

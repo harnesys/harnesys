@@ -10,6 +10,7 @@ import { openPromptEditor } from '@/features/manage-prompts';
 import { mutateThread, useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useRunPhase } from '@/features/send-message';
 import { canDeleteThread, useThreadDeleteAction } from '@/features/switch-thread';
+import { ThreadSearchControl } from '@/features/thread-search';
 import { updateThreadPolicy, updateThreadReadState } from '@/shared/api';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
@@ -173,6 +174,7 @@ export function ThreadHeader({
       }
       title={thread.title || 'Untitled thread'}
       badge={isMobile ? null : statusBadges}
+      actions={<ThreadSearchControl threadId={thread.id} />}
       subtitle={isMobile ? undefined : subtitle}
       subtitleRow={
         isMobile ? (
