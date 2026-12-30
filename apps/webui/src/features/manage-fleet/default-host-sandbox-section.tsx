@@ -8,6 +8,7 @@ import {
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsField, SettingsSave, SettingsSection } from '@/shared/ui/settings-kit';
 import { toast } from '@/shared/ui/toast';
+import { HOST_PROTECTION_ITEMS } from './profile-sandbox-fields';
 
 export function DefaultHostSandboxSection({ orgId }: { orgId: string }) {
   const queryClient = useQueryClient();
@@ -57,6 +58,7 @@ export function DefaultHostSandboxSection({ orgId }: { orgId: string }) {
     >
       <SettingsField label="Host protection" htmlFor="fleet-default-host-sandbox-mode">
         <Select
+          items={[...HOST_PROTECTION_ITEMS]}
           value={value}
           onValueChange={(next) => {
             if (next === 'off' || next === 'os') {
@@ -73,8 +75,11 @@ export function DefaultHostSandboxSection({ orgId }: { orgId: string }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="off">Unrestricted</SelectItem>
-            <SelectItem value="os">OS sandbox</SelectItem>
+            {HOST_PROTECTION_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </SettingsField>

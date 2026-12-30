@@ -144,6 +144,10 @@ export function ProfileDetail({
           description="Container runs each agent in a Docker workspace on the host."
         >
           <Select
+            items={[
+              { value: 'host', label: 'Host' },
+              { value: 'container', label: 'Container' },
+            ]}
             value={isolation}
             onValueChange={(value) => {
               if (value === 'host' || value === 'container') {

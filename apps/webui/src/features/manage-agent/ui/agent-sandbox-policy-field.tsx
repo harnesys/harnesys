@@ -5,6 +5,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import { agentSandboxPolicyHint } from '../model/agent-sandbox-policy';
 
+const AGENT_SANDBOX_ITEMS = [
+  { value: 'inherit', label: 'Inherit from profile' },
+  { value: 'off', label: 'Unrestricted' },
+  { value: 'os', label: 'OS sandbox' },
+] as const;
+
 type AgentFieldsForm = UseFormReturn<AgentFieldsInput, unknown, AgentFieldsOutput>;
 
 export function AgentSandboxPolicyField({
@@ -22,14 +28,20 @@ export function AgentSandboxPolicyField({
       render={({ field }) => (
         <Field>
           <FieldLabel>Host protection override</FieldLabel>
-          <Select value={field.value} onValueChange={field.onChange}>
+          <Select
+            items={[...AGENT_SANDBOX_ITEMS]}
+            value={field.value}
+            onValueChange={field.onChange}
+          >
             <SelectTrigger data-testid="agent-sandbox-policy">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="inherit">Inherit from profile</SelectItem>
-              <SelectItem value="off">Unrestricted</SelectItem>
-              <SelectItem value="os">OS sandbox</SelectItem>
+              {AGENT_SANDBOX_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <p className="text-muted-foreground text-xs leading-snug">

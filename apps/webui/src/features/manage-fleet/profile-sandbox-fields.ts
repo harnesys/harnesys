@@ -3,6 +3,26 @@ import type { SandboxPolicy, UpdateExecutionProfileBody } from '@harnesys/contra
 export const SANDBOX_PATHS_MAX = 64;
 export const SANDBOX_PATH_MAX_LEN = 1024;
 
+export const HOST_PROTECTION_ITEMS = [
+  { value: 'off', label: 'Unrestricted' },
+  { value: 'os', label: 'OS sandbox' },
+] as const;
+
+export const SANDBOX_NETWORK_ITEMS = [
+  { value: 'deny', label: 'Blocked' },
+  { value: 'allow', label: 'Allowed' },
+] as const;
+
+export const SANDBOX_ENV_ITEMS = [
+  { value: 'whitelist', label: 'Minimal' },
+  { value: 'inherit', label: 'Inherit host environment' },
+] as const;
+
+export const SANDBOX_FALLBACK_ITEMS = [
+  { value: 'stop', label: 'Stop the run' },
+  { value: 'continue', label: 'Continue without sandbox' },
+] as const;
+
 export interface HostProtectionFields {
   mode: 'off' | 'os';
   network: 'deny' | 'allow';

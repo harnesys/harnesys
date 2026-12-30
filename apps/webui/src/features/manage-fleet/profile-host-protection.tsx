@@ -3,7 +3,14 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/shared/ui
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import { SettingsField } from '@/shared/ui/settings-kit';
 import { Textarea } from '@/shared/ui/textarea';
-import { type HostProtectionFields, pathListError } from './profile-sandbox-fields';
+import {
+  HOST_PROTECTION_ITEMS,
+  type HostProtectionFields,
+  pathListError,
+  SANDBOX_ENV_ITEMS,
+  SANDBOX_FALLBACK_ITEMS,
+  SANDBOX_NETWORK_ITEMS,
+} from './profile-sandbox-fields';
 
 export function ProfileHostProtection({
   profileId,
@@ -28,6 +35,7 @@ export function ProfileHostProtection({
         description={hostProtectionDescription(fields.mode)}
       >
         <Select
+          items={[...HOST_PROTECTION_ITEMS]}
           value={fields.mode}
           onValueChange={(value) => {
             if (value === 'off' || value === 'os') {
@@ -44,8 +52,11 @@ export function ProfileHostProtection({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="off">Unrestricted</SelectItem>
-            <SelectItem value="os">OS sandbox</SelectItem>
+            {HOST_PROTECTION_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </SettingsField>
@@ -74,6 +85,7 @@ function OsSandboxFields({
         description="Blocked is the default."
       >
         <Select
+          items={[...SANDBOX_NETWORK_ITEMS]}
           value={fields.network}
           onValueChange={(value) => {
             if (value === 'deny' || value === 'allow') {
@@ -90,8 +102,11 @@ function OsSandboxFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="deny">Blocked</SelectItem>
-            <SelectItem value="allow">Allowed</SelectItem>
+            {SANDBOX_NETWORK_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </SettingsField>
@@ -101,6 +116,7 @@ function OsSandboxFields({
         description="Minimal keeps PATH, HOME, LANG, and TERM only."
       >
         <Select
+          items={[...SANDBOX_ENV_ITEMS]}
           value={fields.env}
           onValueChange={(value) => {
             if (value === 'whitelist' || value === 'inherit') {
@@ -117,8 +133,11 @@ function OsSandboxFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="whitelist">Minimal</SelectItem>
-            <SelectItem value="inherit">Inherit host environment</SelectItem>
+            {SANDBOX_ENV_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </SettingsField>
@@ -128,6 +147,7 @@ function OsSandboxFields({
         description="Stop the run is fail-closed."
       >
         <Select
+          items={[...SANDBOX_FALLBACK_ITEMS]}
           value={fields.allowFallback ? 'continue' : 'stop'}
           onValueChange={(value) => {
             if (value === 'stop' || value === 'continue') {
@@ -144,8 +164,11 @@ function OsSandboxFields({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="stop">Stop the run</SelectItem>
-            <SelectItem value="continue">Continue without sandbox</SelectItem>
+            {SANDBOX_FALLBACK_ITEMS.map((item) => (
+              <SelectItem key={item.value} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </SettingsField>
