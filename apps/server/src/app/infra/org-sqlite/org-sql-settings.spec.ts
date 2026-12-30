@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   migrateOrgSettingsAutoModeColumn,
   migrateOrgSettingsContentGuardColumn,
+  migrateOrgSettingsPromptEnhancerColumn,
 } from './org-sql-settings.ts';
 
 const LEGACY_SETTINGS_SQL = `
@@ -85,6 +86,27 @@ describe('migrateOrgSettingsContentGuardColumn', () => {
         auto_mode: string;
       };
       expect(row.auto_mode).toBe('{}');
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('adds the prompt enhancer column to a legacy table with defaults', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      sqlite.exec(LEGACY_SETTINGS_SQL);
+      sqlite.run(`INSERT INTO org_settings (org_id, updated_at) VALUES ('org-1', 'now')`);
+      migrateOrgSettingsPromptEnhancerColumn(
+        (sql) => {
+          sqlite.exec(sql);
+        },
+        (sql) => sqlite.query(sql).all() as Array<{ name: string }>,
+      );
+      expect(columnsOf(sqlite)).toContain('prompt_enhancer');
+      const row = sqlite.query(`SELECT prompt_enhancer FROM org_settings`).get() as {
+        prompt_enhancer: string;
+      };
+      expect(row.prompt_enhancer).toBe('{}');
     } finally {
       sqlite.close();
     }

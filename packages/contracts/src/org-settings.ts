@@ -133,6 +133,30 @@ export type VcsSettings = z.infer<typeof VcsSettingsSchema>;
 
 export const DEFAULT_VCS_SETTINGS: VcsSettings = VcsSettingsSchema.parse({});
 
+export const PROMPT_ENHANCER_INSTRUCTIONS_MAX = 4000;
+
+export const DEFAULT_PROMPT_ENHANCER_INSTRUCTIONS = [
+  "Preserve the user's language, intent, names, technical terms, and constraints.",
+  'Remove filler, repetitions, and dictation artifacts; organize with short paragraphs or bullet lines when helpful.',
+  'Do not execute the request or add new requirements, facts, or opinions.',
+].join(' ');
+
+const PromptEnhancerSettingsShape = {
+  modelId: z.string(),
+  instructions: z.string().max(PROMPT_ENHANCER_INSTRUCTIONS_MAX),
+};
+
+export const PromptEnhancerSettingsSchema = z.object({
+  modelId: PromptEnhancerSettingsShape.modelId.default(''),
+  instructions: PromptEnhancerSettingsShape.instructions.default(
+    DEFAULT_PROMPT_ENHANCER_INSTRUCTIONS,
+  ),
+});
+export type PromptEnhancerSettings = z.infer<typeof PromptEnhancerSettingsSchema>;
+
+export const DEFAULT_PROMPT_ENHANCER_SETTINGS: PromptEnhancerSettings =
+  PromptEnhancerSettingsSchema.parse({});
+
 const OnboardingSettingsShape = {
   starterBoardSeeded: z.boolean(),
 };
@@ -242,6 +266,7 @@ export const OrgSettingsSchema = z.object({
   toolchain: ToolchainSettingsSchema.default(ToolchainSettingsSchema.parse({})),
   delivery: DeliverySettingsSchema.default(DELIVERY_DEFAULTS),
   vcs: VcsSettingsSchema.default(DEFAULT_VCS_SETTINGS),
+  promptEnhancer: PromptEnhancerSettingsSchema.default(DEFAULT_PROMPT_ENHANCER_SETTINGS),
   onboarding: OnboardingSettingsSchema.default(DEFAULT_ONBOARDING_SETTINGS),
   autoMode: AutoModeSettingsSchema.default(DEFAULT_AUTO_MODE_SETTINGS),
 });
@@ -255,6 +280,7 @@ export const OrgSettingsPatchSchema = z.object({
   toolchain: z.object(ToolchainSettingsShape).partial().optional(),
   delivery: z.object(DeliverySettingsShape).partial().optional(),
   vcs: z.object(VcsSettingsShape).partial().optional(),
+  promptEnhancer: z.object(PromptEnhancerSettingsShape).partial().optional(),
   onboarding: z.object(OnboardingSettingsShape).partial().optional(),
   autoMode: AutoModeSettingsPatchSchema.optional(),
 });
@@ -267,6 +293,7 @@ export interface OrgSettingsCategories {
   toolchain: ToolchainSettings;
   delivery: DeliverySettings;
   vcs: VcsSettings;
+  promptEnhancer: PromptEnhancerSettings;
   onboarding: OnboardingSettings;
   autoMode: AutoModeSettings;
 }
@@ -290,6 +317,7 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
     toolchain: settings.toolchain,
     delivery: settings.delivery,
     vcs: settings.vcs,
+    promptEnhancer: settings.promptEnhancer,
     onboarding: settings.onboarding,
     autoMode: settings.autoMode,
   };
@@ -303,6 +331,7 @@ export function mergeOrgSettings(categories: OrgSettingsCategories): OrgSettings
     toolchain: categories.toolchain,
     delivery: categories.delivery,
     vcs: categories.vcs,
+    promptEnhancer: categories.promptEnhancer,
     onboarding: categories.onboarding,
     autoMode: categories.autoMode,
   });
@@ -343,6 +372,7 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
     toolchain: { ...categories.toolchain, ...patch.toolchain },
     delivery: { ...categories.delivery, ...patch.delivery },
     vcs: { ...categories.vcs, ...patch.vcs },
+    promptEnhancer: { ...categories.promptEnhancer, ...patch.promptEnhancer },
     onboarding: { ...categories.onboarding, ...patch.onboarding },
     autoMode: { ...categories.autoMode, ...patch.autoMode },
   });
@@ -355,6 +385,7 @@ export const OrgSettingsCategoriesSchema = z.object({
   toolchain: ToolchainSettingsSchema,
   delivery: DeliverySettingsSchema,
   vcs: VcsSettingsSchema,
+  promptEnhancer: PromptEnhancerSettingsSchema,
   onboarding: OnboardingSettingsSchema,
   autoMode: AutoModeSettingsSchema.default(DEFAULT_AUTO_MODE_SETTINGS),
 });

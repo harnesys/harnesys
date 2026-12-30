@@ -38,6 +38,7 @@ export const USAGE_PURPOSES = [
   'image.generate',
   'model.probe',
   'source.commit_message',
+  'prompt.enhance',
   'hook.prompt',
   'eval.judge',
 ] as const;

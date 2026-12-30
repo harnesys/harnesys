@@ -4,7 +4,7 @@ import type { FileOption } from '../model/file-source';
 import type { InlineEntityAttrs } from '../model/inline-entity-node';
 import { $insertInlineEntity } from '../model/inline-entity-node';
 
-const EDITOR_CLASS = 'tiptap w-full px-3 py-3 text-[15px] leading-6 min-h-14 outline-none';
+const EDITOR_CLASS = 'tiptap w-full py-3 pl-3 pr-10 text-[15px] leading-6 min-h-14 outline-none';
 
 export const PICKER_WIDTH = 320;
 

@@ -24,6 +24,7 @@ interface SettingsRow {
   toolchain: string;
   delivery: string;
   vcs: string;
+  prompt_enhancer: string;
   onboarding: string;
   auto_mode: string;
 }
@@ -162,6 +163,7 @@ function settingsOf(row: SettingsRow): OrgSettings {
     toolchain: JSON.parse(row.toolchain),
     delivery: JSON.parse(row.delivery),
     vcs: JSON.parse(row.vcs),
+    promptEnhancer: JSON.parse(row.prompt_enhancer),
     onboarding: JSON.parse(row.onboarding),
     autoMode: JSON.parse(row.auto_mode),
   });
@@ -177,6 +179,7 @@ function categoriesOf(settings: OrgSettings) {
     toolchain: JSON.stringify(categories.toolchain),
     delivery: JSON.stringify(categories.delivery),
     vcs: JSON.stringify(categories.vcs),
+    prompt_enhancer: JSON.stringify(categories.promptEnhancer),
     onboarding: JSON.stringify(categories.onboarding),
     auto_mode: JSON.stringify(categories.autoMode),
   };

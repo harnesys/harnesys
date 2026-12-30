@@ -12,6 +12,7 @@ import {
 } from '@harnesys/brix';
 import type {
   CreatePromptBody,
+  EnhancePromptBody,
   ListPromptsQuery,
   ListPromptsResponse,
   Prompt,
@@ -19,16 +20,24 @@ import type {
 } from '@harnesys/contracts';
 import {
   CreatePromptBodySchema,
+  EnhancePromptBodySchema,
   ListPromptsQuerySchema,
   UpdatePromptBodySchema,
 } from '@harnesys/contracts';
+import {
+  PROMPT_ENHANCE_DELTA_EVENT,
+  PROMPT_ENHANCE_DONE_EVENT,
+  type PromptEnhanceDelta,
+} from '@harnesys/studio-shared';
 import { CreatePromptUseCase } from '../../application/prompts/create-prompt.use-case.ts';
 import { DeletePromptUseCase } from '../../application/prompts/delete-prompt.use-case.ts';
+import { EnhancePromptUseCase } from '../../application/prompts/enhance-prompt.use-case.ts';
 import { GetPromptsUseCase } from '../../application/prompts/get-prompts.use-case.ts';
 import { UpdatePromptUseCase } from '../../application/prompts/update-prompt.use-case.ts';
 import { DeskReadGuard } from '../guards/desk-access.guard.ts';
 import { OrgAccessGuard } from '../guards/org-access.guard.ts';
 import { AgentManageGuard } from '../guards/org-capability.guard.ts';
+import { streamJobSse } from './sse-job.ts';
 
 @UseGuards(OrgAccessGuard, DeskReadGuard)
 @Controller('orgs/:orgId/prompts')
@@ -38,6 +47,7 @@ export class PromptsController {
     private readonly createPrompt: CreatePromptUseCase,
     private readonly updatePrompt: UpdatePromptUseCase,
     private readonly deletePrompt: DeletePromptUseCase,
+    private readonly enhancePrompt: EnhancePromptUseCase,
   ) {}
 
   @Get()
@@ -49,6 +59,18 @@ export class PromptsController {
       orgId,
       ...(query.agentId !== undefined ? { agentId: query.agentId } : {}),
     });
+  }
+
+  @Post('enhance')
+  enhance(
+    @Param('orgId') orgId: string,
+    @Body(EnhancePromptBodySchema) body: EnhancePromptBody,
+  ): Response {
+    return streamJobSse(PROMPT_ENHANCE_DONE_EVENT, 'Prompt enhancement failed', (emit) =>
+      this.enhancePrompt.execute({ orgId, text: body.text }, (text) => {
+        emit(PROMPT_ENHANCE_DELTA_EVENT, JSON.stringify({ text } satisfies PromptEnhanceDelta));
+      }),
+    );
   }
 
   @UseGuards(AgentManageGuard)

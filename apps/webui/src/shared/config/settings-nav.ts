@@ -243,7 +243,7 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
       {
         id: 'chat',
         label: 'Chat',
-        description: 'Font size, follow mode, detail mode, and detailed stats.',
+        description: 'Font size, detail mode, prompt enhancer, and voice audio.',
         icon: MessageSquareIcon,
       },
       {

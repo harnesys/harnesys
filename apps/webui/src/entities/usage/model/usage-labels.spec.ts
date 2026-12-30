@@ -5,6 +5,7 @@ describe('usage labels', () => {
   test('maps known purposes and falls back to the raw value', () => {
     expect(usagePurposeLabel('memory.consolidate')).toBe('Memory consolidation');
     expect(usagePurposeLabel('eval.judge')).toBe('Eval judge');
+    expect(usagePurposeLabel('prompt.enhance')).toBe('Prompt enhancement');
     expect(usagePurposeLabel('custom.future')).toBe('custom.future');
     expect(usagePurposeLabel(null)).toBe('Unknown');
     expect(usagePurposeDescription('memory.reflect')).toContain('reflection');

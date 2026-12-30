@@ -8,6 +8,7 @@ export interface OrgSettingsTable {
   toolchain: Generated<string>;
   delivery: Generated<string>;
   vcs: Generated<string>;
+  prompt_enhancer: Generated<string>;
   onboarding: Generated<string>;
   auto_mode: Generated<string>;
   content_guard: Generated<string>;

@@ -31,8 +31,16 @@ const ORG_SETTINGS_AUTO_MODE_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_SETTINGS_PROMPT_ENHANCER_MIGRATION: PostgresMigration = {
+  version: '0107_org_settings_prompt_enhancer',
+  statements: [
+    "ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS prompt_enhancer text NOT NULL DEFAULT '{}'",
+  ],
+};
+
 export const ORG_SETTINGS_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_SETTINGS_MIGRATION,
   ORG_SETTINGS_CONTENT_GUARD_MIGRATION,
   ORG_SETTINGS_AUTO_MODE_MIGRATION,
+  ORG_SETTINGS_PROMPT_ENHANCER_MIGRATION,
 ];

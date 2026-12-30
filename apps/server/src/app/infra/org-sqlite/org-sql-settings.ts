@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS org_settings (
   toolchain TEXT NOT NULL DEFAULT '{}',
   delivery TEXT NOT NULL DEFAULT '{}',
   vcs TEXT NOT NULL DEFAULT '{}',
+  prompt_enhancer TEXT NOT NULL DEFAULT '{}',
   onboarding TEXT NOT NULL DEFAULT '{}',
   auto_mode TEXT NOT NULL DEFAULT '{}',
   content_guard TEXT NOT NULL DEFAULT '{}',
@@ -26,6 +27,13 @@ export function migrateOrgSettingsAutoModeColumn(
   all: (sql: string) => { name: string }[],
 ): void {
   ensureOrgSettingsColumn(exec, all, 'auto_mode');
+}
+
+export function migrateOrgSettingsPromptEnhancerColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => { name: string }[],
+): void {
+  ensureOrgSettingsColumn(exec, all, 'prompt_enhancer');
 }
 
 function ensureOrgSettingsColumn(

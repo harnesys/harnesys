@@ -13,6 +13,7 @@ import { ThreadQueueStack } from '@/features/message-queue';
 import { pendingHitl, useRunPhase } from '@/features/send-message';
 import { providersQuery, updateThreadMeta } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
+
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { useStudioLocation } from '@/shared/config/location';
 import { subscribeComposerInsert } from '@/shared/lib/composer-insert';
@@ -41,6 +42,7 @@ import { allowedAttachKinds, modelInputModalities } from '../model/model-input';
 import { getPendingFile, prunePendingFiles, putPendingFile } from '../model/pending-files';
 import type { PromptPickerScope } from '../model/prompt-picker-source';
 import type { SlashCommand } from '../model/slash-commands';
+import { useComposerEnhance } from '../model/use-composer-enhance';
 import { useReplyQuote } from '../model/use-reply-quote';
 import { useVoiceInput, useVoiceThreadReset } from '../model/voice-input';
 import { AutoReadButton } from './auto-read-button';
@@ -55,6 +57,7 @@ import {
   WorktreeBindingBanner,
 } from './composer-chrome';
 import { ComposerEditor, type ComposerEditorHandle } from './composer-editor';
+import { ComposerEnhanceButton } from './composer-enhance-button';
 import { ComposerModelsButton } from './composer-models-button';
 import { ComposerReplyPreview } from './composer-reply-preview';
 import { ComposerStartControls } from './composer-start-controls';
@@ -129,6 +132,7 @@ function ChatComposerInner({
   const [dropPrompt, setDropPrompt] = useState<ComposerDropPrompt | null>(null);
   const [mode, setMode] = useState<ComposerMode>(DEFAULT_MODE_ID);
   const editorRef = useRef<ComposerEditorHandle>(null);
+  const { enhancing, enhance } = useComposerEnhance(promptScope.orgId, editorRef);
   const voiceSource = useVoiceSource('transcription', providers);
   const voiceInput = useVoiceInput({
     source: voiceSource.source,
@@ -258,6 +262,14 @@ function ChatComposerInner({
             onSlashCommand={runSlashCommand}
             promptScope={promptScope}
             shouldConsumePaste={(data) => composerPasteIsHandled(data, pendingNames)}
+            cornerAction={
+              <ComposerEnhanceButton
+                disabled={disabled}
+                hasText={hasText}
+                pending={enhancing}
+                onClick={enhance}
+              />
+            }
           />
           <InputGroupAddon align="block-end" className="justify-between gap-2 px-2 pb-2">
             <div className="flex min-w-0 flex-1 items-center gap-0.5">

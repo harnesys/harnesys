@@ -10,6 +10,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { EditorContent, useEditor } from '@tiptap/react';
 import {
   forwardRef,
+  type ReactNode,
   useCallback,
   useEffect,
   useImperativeHandle,
@@ -81,6 +82,7 @@ export interface ComposerEditorHandle {
   insertEntity(entity: DraggedEntity, at?: number | null): void;
   insertPreviewElement(label: string, context: string, href?: string): void;
   insertPlainText(text: string, at?: number | null): void;
+  replacePlainText(text: string): void;
   setVoiceText(text: string): void;
   commitVoiceText(): void;
   cancelVoiceText(): void;
@@ -99,6 +101,7 @@ export interface ComposerEditorProps {
   onSlashCommand(command: SlashCommand): void;
   promptScope?: PromptPickerScope | null;
   shouldConsumePaste(data: DataTransfer): boolean;
+  cornerAction?: ReactNode;
 }
 export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorProps>(
   function ComposerEditor(props, ref) {
@@ -325,6 +328,19 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       },
       [editor],
     );
+    const replacePlainText = useCallback(
+      (text: string) => {
+        const content = text
+          .split('\n')
+          .map((line) =>
+            line.length > 0
+              ? { type: 'paragraph', content: [{ type: 'text', text: line }] }
+              : { type: 'paragraph' },
+          );
+        editor.commands.setContent({ type: 'doc', content });
+      },
+      [editor],
+    );
     const pickPrompt = useCallback(
       (option: PromptPickerOption) => {
         insertPlainText(option.prompt.description, pickerAt.current);
@@ -382,6 +398,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         insertEntity,
         insertPreviewElement,
         insertPlainText,
+        replacePlainText,
         setVoiceText: (text: string) => applyVoiceRangeText(editor, text),
         commitVoiceText: () => commitVoiceRange(editor),
         cancelVoiceText: () => cancelVoiceRange(editor),
@@ -395,6 +412,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         insertEntity,
         insertPreviewElement,
         insertPlainText,
+        replacePlainText,
         posAtPoint,
         insertFileLinks,
         openPromptPicker,
@@ -402,14 +420,19 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     );
     return (
       <>
-        <EditorContent
-          editor={editor}
-          className={
-            props.disabled
-              ? 'min-h-0 min-w-0 flex-1 overflow-y-auto opacity-50'
-              : 'min-h-0 min-w-0 flex-1 overflow-y-auto'
-          }
-        />
+        <div className="relative flex min-h-0 min-w-0 flex-1">
+          <EditorContent
+            editor={editor}
+            className={
+              props.disabled
+                ? 'min-h-0 min-w-0 flex-1 overflow-y-auto opacity-50'
+                : 'min-h-0 min-w-0 flex-1 overflow-y-auto'
+            }
+          />
+          {props.cornerAction ? (
+            <div className="absolute top-1 right-2 z-10">{props.cornerAction}</div>
+          ) : null}
+        </div>
         {picker?.mode === 'skill'
           ? createPortal(
               <SkillPicker

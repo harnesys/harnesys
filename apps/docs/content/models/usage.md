@@ -26,7 +26,7 @@ Derived token values:
 - `totalTokens = inputTokens + outputTokens`. `reasoningTokens` is reported separately as a detail of the output; it is not added on top of output tokens.
 - Calls with a null `run_id` (embeddings, probes, some memory passes, guards) are included in totals and purpose breakdowns but not in the runs list; guard purposes `guard.*` are excluded from daily budget spend totals.
 
-Purposes recorded by the system: `run.chat`, `run.compact`, `graph.route`, `tool.decide`, `tool.auto_mode`, `workflow.decision`, `workflow.llm`, `guard.tool_output`, `guard.external_event`, `guard.memory_fact`, `guard.skill`, `memory.triage`, `memory.consolidate`, `memory.reflect`, `memory.embed`, `knowledge.embed`, `speech.synthesize`, `speech.transcribe`, `image.generate`, `model.probe`, `source.commit_message`, `hook.prompt`, `eval.judge`. The Usage page translates these into labels such as **Agent chat**, **Compaction**, **Memory triage**, **Knowledge embeddings**, **Model probe**, and **Eval judge**.
+Purposes recorded by the system: `run.chat`, `run.compact`, `graph.route`, `tool.decide`, `tool.auto_mode`, `workflow.decision`, `workflow.llm`, `guard.tool_output`, `guard.external_event`, `guard.memory_fact`, `guard.skill`, `memory.triage`, `memory.consolidate`, `memory.reflect`, `memory.embed`, `knowledge.embed`, `speech.synthesize`, `speech.transcribe`, `image.generate`, `model.probe`, `source.commit_message`, `prompt.enhance`, `hook.prompt`, `eval.judge`. The Usage page translates these into labels such as **Agent chat**, **Compaction**, **Memory triage**, **Knowledge embeddings**, **Model probe**, and **Eval judge**.
 
 ### Pricing resolution
 

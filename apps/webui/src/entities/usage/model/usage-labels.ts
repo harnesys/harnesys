@@ -92,6 +92,10 @@ export const USAGE_PURPOSE_INFO: Record<string, UsagePurposeInfo> = {
     label: 'Commit messages',
     description: 'Generated commit messages',
   },
+  'prompt.enhance': {
+    label: 'Prompt enhancement',
+    description: 'Improved chat composer prompts',
+  },
   'hook.prompt': {
     label: 'Hook prompts',
     description: 'Prompt model calls from agent hooks',

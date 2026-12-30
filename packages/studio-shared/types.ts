@@ -259,6 +259,11 @@ export type {
 } from './src/project-config.ts';
 export * from './src/project-files.ts';
 export * from './src/project-types.ts';
+export {
+  PROMPT_ENHANCE_DELTA_EVENT,
+  PROMPT_ENHANCE_DONE_EVENT,
+  type PromptEnhanceDelta,
+} from './src/prompt-enhance.ts';
 export type {
   ImportProvidersRequest,
   ImportProvidersSummary,

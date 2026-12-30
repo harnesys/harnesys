@@ -307,6 +307,7 @@ export function createSnapshotOrgSettings(snapshot: OrgExecutionSnapshot): OrgSe
     toolchain: OrgSettingsSchema.parse({}).toolchain,
     delivery: OrgSettingsSchema.parse({}).delivery,
     vcs: OrgSettingsSchema.parse({}).vcs,
+    promptEnhancer: OrgSettingsSchema.parse({}).promptEnhancer,
     onboarding: OrgSettingsSchema.parse({}).onboarding,
   };
   return {

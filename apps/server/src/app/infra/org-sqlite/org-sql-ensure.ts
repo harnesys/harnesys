@@ -155,6 +155,7 @@ import {
   CREATE_ORG_SETTINGS_SQL,
   migrateOrgSettingsAutoModeColumn,
   migrateOrgSettingsContentGuardColumn,
+  migrateOrgSettingsPromptEnhancerColumn,
 } from './org-sql-settings.ts';
 import { dedupeThreadMessageQueueClientEventId } from './org-sql-thread-message-queue.ts';
 import { ensureThreadsSchema } from './org-sql-thread-schema.ts';
@@ -324,6 +325,7 @@ export function ensureOrgSchema(
     migrateOrgMemorySettingsTriageRubricColumn(exec, all);
     migrateOrgSettingsContentGuardColumn(exec, all);
     migrateOrgSettingsAutoModeColumn(exec, all);
+    migrateOrgSettingsPromptEnhancerColumn(exec, all);
   }
   exec(CREATE_MODEL_QUOTA_WINDOWS_SQL);
   exec(CREATE_MODEL_CONCURRENCY_LEASES_SQL);

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: org contract re-exports stay in one entry point
 export {
   type AutomationConnection,
   AutomationConnectionSchema,
@@ -254,6 +255,8 @@ export {
   DEFAULT_ARCHIVE_RETENTION_SETTINGS,
   DEFAULT_BROWSER_SETTINGS,
   DEFAULT_COMMIT_INSTRUCTIONS,
+  DEFAULT_PROMPT_ENHANCER_INSTRUCTIONS,
+  DEFAULT_PROMPT_ENHANCER_SETTINGS,
   DEFAULT_SEARXNG_URL,
   DEFAULT_VCS_SETTINGS,
   DEFAULT_WEB_SEARCH_SETTINGS,
@@ -277,6 +280,9 @@ export {
   type OrgSettingsPatch,
   OrgSettingsPatchSchema,
   OrgSettingsSchema,
+  PROMPT_ENHANCER_INSTRUCTIONS_MAX,
+  type PromptEnhancerSettings,
+  PromptEnhancerSettingsSchema,
   splitOrgSettings,
   type ToolchainMode,
   ToolchainModeSchema,

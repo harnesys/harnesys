@@ -8,6 +8,7 @@ export const orgSettingsTable = sqliteTable('org_settings', {
   toolchain: text('toolchain').notNull().default('{}'),
   delivery: text('delivery').notNull().default('{}'),
   vcs: text('vcs').notNull().default('{}'),
+  promptEnhancer: text('prompt_enhancer').notNull().default('{}'),
   onboarding: text('onboarding').notNull().default('{}'),
   autoMode: text('auto_mode').notNull().default('{}'),
   contentGuard: text('content_guard').notNull().default('{}'),

@@ -4,6 +4,7 @@ import { OrgIdSchema } from './org-machine.ts';
 export const PROMPT_NAME_MAX = 80;
 export const PROMPT_DESCRIPTION_MAX = 20000;
 export const PROMPT_AGENTS_MAX = 100;
+export const PROMPT_ENHANCE_INPUT_MAX = 20000;
 
 const PromptNameSchema = z
   .string()
@@ -75,3 +76,8 @@ export const PromptParamsSchema = z.object({
   orgId: OrgIdSchema,
 });
 export type PromptParams = z.infer<typeof PromptParamsSchema>;
+
+export const EnhancePromptBodySchema = z.object({
+  text: z.string().trim().min(1).max(PROMPT_ENHANCE_INPUT_MAX),
+});
+export type EnhancePromptBody = z.infer<typeof EnhancePromptBodySchema>;

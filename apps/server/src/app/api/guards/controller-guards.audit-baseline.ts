@@ -95,6 +95,8 @@ export const HANDLER_AUTHORIZED_ORG_MUTATIONS = new Set<string>([
   // Read-only dry-run workflow checks gated by DeskReadGuard.
   'WorkflowsController.validate',
   'WorkflowsController.preflight',
+  // Read-only prompt enhancement LLM call gated by DeskReadGuard.
+  'PromptsController.enhance',
   // Departments & escalation policies check org.update on principal in use-cases.
   'DepartmentsController.create',
   'DepartmentsController.update',
