@@ -160,11 +160,6 @@ function ProjectRoot({
             trailing={
               indexingEnabled || summary?.isGit ? (
                 <>
-                  <SourceIndexIndicator
-                    indexingEnabled={indexingEnabled}
-                    watchEnabled={watchEnabled}
-                    indexing={indexing}
-                  />
                   {summary?.isGit ? (
                     <span
                       className={cn(
@@ -175,6 +170,11 @@ function ProjectRoot({
                       {syncLabel(summary)}
                     </span>
                   ) : null}
+                  <SourceIndexIndicator
+                    indexingEnabled={indexingEnabled}
+                    watchEnabled={watchEnabled}
+                    indexing={indexing}
+                  />
                 </>
               ) : null
             }
