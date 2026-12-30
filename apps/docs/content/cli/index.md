@@ -56,7 +56,7 @@ harnesys host doctor
 harnesys update [--repo <owner/name>]
 ```
 
-The exact help text printed by `harnesys help` includes the CLI version on its first line (`harnesys 0.42.3` in this source tree, read from `apps/cli/package.json`). Flag parsing stops at nothing special: `--accept` may appear anywhere in `host promote` arguments; every other token that is not a known value flag is treated as positional. Unknown commands write `unknown command: <detail>` and the usage text to stderr and exit `1`.
+The exact help text printed by `harnesys help` includes the CLI version on its first line (`harnesys 0.42.4` in this source tree, read from `apps/cli/package.json`). Flag parsing stops at nothing special: `--accept` may appear anywhere in `host promote` arguments; every other token that is not a known value flag is treated as positional. Unknown commands write `unknown command: <detail>` and the usage text to stderr and exit `1`.
 
 - [login](/cli/login/) — authenticate against a relay and store the session.
 - [owner init](/cli/owner/) — create the first owner on the local host while the users table is empty.
