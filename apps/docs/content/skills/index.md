@@ -27,7 +27,7 @@ Skills come from five origin tiers. The Skills settings page header describes th
 
 | Tier | Origin kind | Priority | Location | Writable in the app |
 | --- | --- | --- | --- | --- |
-| System | `system` | 5 | `<HARNESYS_HOME>/skills/<name>/SKILL.md`, seeded from `apps/server/assets/skills` at every server start (untouched older bundles sync automatically; locally drifted copies are preserved for explicit reset) | No; seeded/reset from bundles |
+| System | `system` | 5 | `<HARNESYS_HOME>/skills/<name>/SKILL.md`, seeded from `apps/server/assets/skills` at every server start (changed or outdated copies are overwritten automatically from the bundle) | No; seeded/reset from bundles |
 | Organization | `org` | 4 | `<HARNESYS_HOME>/orgs/<orgId>/skills/<name>/SKILL.md` | Yes: create, install from git, update, delete |
 | Host | `host` | 3 | `~/.agents/skills/<name>/SKILL.md` on the server host | No, read-only |
 | Plugin | `plugin` | 2 | Skill components contributed by installed plugins, exposed as `<plugin>:<skill>` names | No, managed by plugins/add-ons |

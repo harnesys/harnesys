@@ -16,7 +16,7 @@ function writeSkill(root: string, name: string, body: string): void {
 }
 
 describe('seedSystemSkills', () => {
-  test('seeds new skills, restores deleted ones, and preserves drifted copies', () => {
+  test('seeds new skills, restores deleted ones, and overwrites modified copies', () => {
     const root = mkdtempSync(join(tmpdir(), 'harnesys-skill-seed-'));
     const bundled = join(root, 'bundled');
     const target = join(root, 'installed');
@@ -37,17 +37,17 @@ describe('seedSystemSkills', () => {
         appVersion: '2',
       });
       expect(second.added).toEqual([]);
-      expect(second.drifted).toEqual(['alpha']);
-      expect(second.synced).toEqual(['beta']);
-      expect(readFileSync(join(target, 'alpha', 'SKILL.md'), 'utf8')).toBe('local edit');
+      expect(second.drifted).toEqual([]);
+      expect(second.synced.sort()).toEqual(['alpha', 'beta']);
+      expect(readFileSync(join(target, 'alpha', 'SKILL.md'), 'utf8')).toContain('bundled alpha');
       expect(readFileSync(join(target, 'beta', 'SKILL.md'), 'utf8')).toContain('bundled beta');
 
       const marker = readSeedMarker(target);
       expect(marker?.appVersion).toBe('2');
       expect(marker !== undefined && systemSkillUpdateAvailable(target, marker, 'alpha')).toBe(
-        true,
+        false,
       );
-      expect(sha256SkillDir(join(target, 'alpha'))).not.toBe(
+      expect(sha256SkillDir(join(target, 'alpha'))).toBe(
         sha256SkillDir(join(bundled, 'skills', 'alpha')),
       );
     } finally {
@@ -55,7 +55,7 @@ describe('seedSystemSkills', () => {
     }
   });
 
-  test('syncs untouched old bundled copies on app updates and keeps local edits drifted', () => {
+  test('syncs updated bundled skills on app updates, including locally edited copies', () => {
     const root = mkdtempSync(join(tmpdir(), 'harnesys-skill-seed-'));
     const bundled = join(root, 'bundled');
     const target = join(root, 'installed');
@@ -72,15 +72,17 @@ describe('seedSystemSkills', () => {
         targetDir: target,
         appVersion: '2',
       });
-      expect(updated.synced).toEqual(['alpha']);
-      expect(updated.drifted).toEqual(['beta']);
+      expect(updated.synced.sort()).toEqual(['alpha', 'beta']);
+      expect(updated.drifted).toEqual([]);
       expect(readFileSync(join(target, 'alpha', 'SKILL.md'), 'utf8')).toContain('bundled alpha v2');
-      expect(readFileSync(join(target, 'beta', 'SKILL.md'), 'utf8')).toBe('local beta edit');
+      expect(readFileSync(join(target, 'beta', 'SKILL.md'), 'utf8')).toContain('bundled beta v2');
       const marker = readSeedMarker(target);
       expect(marker !== undefined && systemSkillUpdateAvailable(target, marker, 'alpha')).toBe(
         false,
       );
-      expect(marker !== undefined && systemSkillUpdateAvailable(target, marker, 'beta')).toBe(true);
+      expect(marker !== undefined && systemSkillUpdateAvailable(target, marker, 'beta')).toBe(
+        false,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

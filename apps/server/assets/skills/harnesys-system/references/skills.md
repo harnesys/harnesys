@@ -25,7 +25,7 @@ At run time the skill registry is composed from these roots (`composeSkills` in 
 
 Duplicate names resolve by fixed priority: `system > org > host > plugin > source`. A request like `my-skill` also matches a single qualified `...:my-skill` name; several matches fail with `AMBIGUOUS_SKILL`. Runtime load tools report `NOT_FOUND`, `NOT_SANCTIONED` and `SOURCE_NOT_CONNECTED`; `load_skill` returns a `version` hash on every load but does not pin or reject changed versions mid-run.
 
-System seeding compares the installed directory hash with the bundled one and preserves an installed copy that differs. New or missing bundled skills are copied and skills no longer bundled are removed. The Skills page shows "Reset to bundled" for a drifted copy, and that action restores the bundle explicitly. Create an org skill instead of editing system skills in place.
+System seeding compares the installed directory hash with the bundled one and overwrites a changed or outdated installed copy from the bundle automatically on boot, so system skill updates land on restart without manual action. New or missing bundled skills are copied and skills no longer bundled are removed. A copy edited while the server runs shows "Reset to bundled" (which restores the bundle immediately). Create an org skill instead of editing system skills in place.
 
 ## Availability, recommended skills and flags
 

@@ -27,7 +27,7 @@ export interface SeedResult {
   unchanged: string[];
   added: string[];
   removed: string[];
-  /** Installed copies that differ from the bundle and were left for Reset to bundled. */
+  /** Kept empty: bundled system skills are always authoritative and overwritten on boot. */
   drifted: string[];
 }
 
@@ -120,20 +120,14 @@ function syncBundledSkill(input: {
     ...(entry?.restoredAt !== undefined ? { restoredAt: entry.restoredAt } : {}),
   };
   if (existsSync(join(dest, 'SKILL.md'))) {
-    const installedHash = sha256SkillDir(dest);
-    if (installedHash === bundledHash) {
+    if (sha256SkillDir(dest) === bundledHash) {
       return { state: 'unchanged', marker };
     }
-    if (entry !== undefined && installedHash === entry.bundledHash) {
-      // The installed copy is the untouched previous bundle: sync the new bundle
-      // automatically so app updates reach loaded skills after a restart.
-      rmSync(dest, { recursive: true, force: true });
-      cpSync(source, dest, { recursive: true });
-      return { state: 'synced', marker };
-    }
-    // Keep local edits: the UI marks them updateAvailable and the owner restores
-    // the bundle explicitly with Reset to bundled.
-    return { state: 'drifted', marker };
+    // Bundled system skills are app-owned: overwrite outdated or modified copies
+    // on boot so app updates reach every installation without a manual reset.
+    rmSync(dest, { recursive: true, force: true });
+    cpSync(source, dest, { recursive: true });
+    return { state: 'synced', marker };
   }
   cpSync(source, dest, { recursive: true });
   return { state: entry === undefined ? 'added' : 'synced', marker };
