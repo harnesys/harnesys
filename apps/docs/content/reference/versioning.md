@@ -12,7 +12,7 @@ The application release version is synchronized across `apps/desktop/package.jso
 
 | Package | Version | Published by |
 | --- | --- | --- |
-| `@harnesys/sdk` | `1.7.0` | `sdk-v*` tag → npm public (`sdk-publish.yml`) |
+| `@harnesys/sdk` | `1.8.0` | `sdk-v*` tag → npm public (`sdk-publish.yml`) |
 | `@harnesys/create-addon` | `1.1.0` | `create-addon-v*` tag → npm public (`create-addon-publish.yml`) |
 | `@harnesys/contracts` | `0.1.0` | Private workspace package (no separate release) |
 | `@harnesys/brix` | `0.1.0` | Private workspace package |
