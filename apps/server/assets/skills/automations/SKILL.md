@@ -8,15 +8,22 @@ when_to_use: "Use when creating, editing, pausing or debugging an automation (cr
 
 Use the `automation_*` tools whenever a user asks to react to something: a cron
 schedule, an incoming webhook, a repository event, a host event, or any other trigger.
+The same operations also exist in one flat action-based `automation` tool
+(`kind_list`, `list`, `get`, `create`, `update`, `action` with `operation`,
+`set_enabled`, `archive`, `unarchive`, `delete`, `events`, `fires`, `script_runs`,
+`script_test`); both formats are equivalent and stay supported — pick one and stay
+consistent. The steps below name the standalone tools.
 
 References load with `load_skill` `{ "name": "automations", "file":
 "references/<name>.md" }`: `config-fields`, `scripts-gates`, `actions-and-lifecycle`.
 
 ## Flow
 
-1. `automation_kind_list` — read the installed kinds. Each item carries
-   `addonId`, `kind`, `configFields`, `connection`, `limits` and `actions`.
-   Never guess config keys: build `config` from `configFields`.
+1. `automation_kind_list` — read the installed kinds and pick the kind by the
+   rules in Choosing the kind below, even when the request already names a
+   schedule. Each item carries `addonId`, `kind`, `configFields`, `connection`,
+   `limits` and `actions`. Never guess config keys: build `config` from
+   `configFields`.
 2. Check the target. A fire lands in a thread, so pick one whose agent
    should do the work. `targetKind` makes the choice explicit (see Target):
    `current` for this chat and you, `new` to let the host create a dedicated
@@ -38,6 +45,28 @@ References load with `load_skill` `{ "name": "automations", "file":
 
 For host events (an issue moved, a run failed, a schedule was missed) skip the add-on
 and create a platform subscription — see Event subscriptions below.
+
+## Choosing the kind
+
+`automation_kind_list` is the only complete picture of the trigger kinds this
+organization can use: kinds are declared by installed add-ons and differ from
+org to org. Call it before the first `automation_create`, even when the request
+already names a schedule — a kind whose description says "Fires when …" may fit
+the task better.
+
+- Event kind ("Fires when …"): use it when the task reacts to something arriving
+  (a message, a commit, an issue change). Its config does the filtering (query,
+  labels, exclude, repo, events) so the agent is woken only when there is work —
+  keep filtering out of the agent instructions.
+- `scheduler.cron`: use it for sweeps, digests and deadlines. It wakes the agent
+  on every tick even when nothing changed: the sweep must be idempotent
+  (clientKey / state on a board) and can be gated by a pre script.
+- `notify` target runs no agent (inbox is always available): use it for
+  "tell me about it" — zero tokens.
+- A task that needs both a reaction and a periodic pass is two instances on one
+  thread, not one cron with a wide brief.
+- When briefing a delegate, do not fix the kind in the brief: say "call
+  `automation_kind_list` and pick the kind by these criteria …".
 
 ## Target rules and create result
 
@@ -114,7 +143,9 @@ mode — is still the wrong tool for external events: a signalled wait holds the
 its queued messages and wakes only on its own signal or timer (`harnesys-system` skill,
 `references/runtime.md`).
 
-Wake-me shapes: an incoming webhook (`webhook.http`), a schedule (`scheduler.cron`), a
+Wake-me shapes: an installed add-on's event kind — whatever `automation_kind_list`
+describes as "Fires when …" (mail, repository, …) — when the task is a reaction to
+arrivals, an incoming webhook (`webhook.http`), a schedule (`scheduler.cron`), a
 subscription on `platform:issues:execution-settled` with
 `filters: '{"issueId": "<issueId>"}'` (a dispatched issue settles), or on
 `platform:runs:failed`. Build each config from `automation_kind_list` and
@@ -136,6 +167,11 @@ human action on the add-on page, never something to work around.
 
 See `references/config-fields.md` for every field type, `visibleWhen` and limits, and
 for the platform `subscription` config (`events`/`filters`).
+
+Addon event kinds are read from the same `automation_kind_list`: for example a
+mail add-on may declare a new-message kind with `query`/`labels`/`exclude`
+filters and one fire per message. Build its config from `configFields`, never
+from this file.
 
 ## Target
 

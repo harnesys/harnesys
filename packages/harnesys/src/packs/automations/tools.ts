@@ -19,6 +19,7 @@ import {
   WORKSPACE_SCHEMA,
 } from './schemas.ts';
 import { createScriptTools } from './script-tools.ts';
+import { createAutomationUnifiedTool } from './unified-tool.ts';
 import { withWorkspaceView } from './workspace.ts';
 
 export type { AutomationToolsDeps } from './schemas.ts';
@@ -51,7 +52,7 @@ function pageOf<T>(items: T[], offset: number, limit: number) {
 }
 
 export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition[] {
-  return [
+  const tools: ToolDefinition[] = [
     tool('automation_kind_list', {
       group: 'automations',
       sideEffect: 'read',
@@ -253,4 +254,5 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
     createAutomationLogTool(deps),
     ...createScriptTools(deps),
   ];
+  return [...tools, createAutomationUnifiedTool(tools)];
 }

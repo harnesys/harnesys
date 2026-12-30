@@ -55,7 +55,7 @@ Interrupt tools are not errors: `ask_user` throws `AskUserInterrupt`, `wait` thr
 
 Irreversible or externally visible actions use explicit confirmation inside the arguments, separate from the permission gate:
 
-- `confirm: true` is required for destructive commands: `board` action `delete`, `board_status` action `remove`, `board_rule_delete`, `label` action `delete`, `automation_lifecycle` action `delete`, `org_unit` action `delete`, `org_escalation_policy` action `delete`, `org_member` action `remove` (also `acknowledge: true` when consequences remain), and `eval_variant` action `promote` (plus explicit owner confirmation).
+- `confirm: true` is required for destructive commands: `board` action `delete`, `board_status` action `remove`, `board_rule_delete`, `label` action `delete`, `automation` action `delete`, `automation_lifecycle` action `delete`, `org_unit` action `delete`, `org_escalation_policy` action `delete`, `org_member` action `remove` (also `acknowledge: true` when consequences remain), and `eval_variant` action `promote` (plus explicit owner confirmation).
 - `issue_escalate` previews without firing; `fire: true` requires `confirm: true`, and `advance: true` also requires it. `fire: true` without confirm and conflicting `fire: false` + `confirm: true` are refused.
 - `workflow_run` may require `confirm: true` after a preflight returns `confirmation_required`; never confirm on the agent's behalf.
 - Dry runs and previews: `issue_move` `preview: true`, `board_rule_save` `preview: true` with an issue, `delete_file` pattern deletes are dry-run unless `dry_run: false`, and `dashboard_widget` `validate`/`test` dry-runs.
