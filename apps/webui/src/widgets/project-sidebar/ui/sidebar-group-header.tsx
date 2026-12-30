@@ -25,7 +25,7 @@ export function SidebarGroupHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-0.5 rounded-md pr-1 text-sidebar-foreground/60 transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
+    <div className="flex min-w-0 items-center gap-0.5 rounded-md pr-1 text-muted-foreground transition-colors hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground">
       <button
         type="button"
         className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
@@ -44,7 +44,7 @@ export function SidebarGroupHeader({
             {icon}
           </span>
         ) : null}
-        <span className="min-w-0 truncate font-semibold text-[11px]">{label}</span>
+        <span className="min-w-0 truncate font-medium text-[11px]">{label}</span>
         {unread ? <UnreadDot /> : null}
         {typeof count === 'number' ? (
           <span className="shrink-0 font-mono text-[10px] text-muted-foreground/70">{count}</span>
