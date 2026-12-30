@@ -137,13 +137,20 @@ export function pendingEventsOf(
   cursor: EventCursor | undefined,
 ): SessionEvent[] {
   if (cursor === undefined) {
-    return threadEvents;
+    return threadEvents.filter(isConsolidationInput);
   }
   const cursorIndex = threadEvents.findIndex(
     (event) => event.runId === cursor.lastRunId && event.seq === cursor.lastSeq,
   );
   if (cursorIndex === -1) {
-    return threadEvents;
+    return threadEvents.filter(isConsolidationInput);
   }
-  return threadEvents.slice(cursorIndex + 1);
+  return threadEvents.slice(cursorIndex + 1).filter(isConsolidationInput);
+}
+
+export function isConsolidationInput(event: SessionEvent): boolean {
+  if (event.type === 'user' || event.type === 'compaction') {
+    return true;
+  }
+  return event.type === 'tool' && (event.phase === 'completed' || event.phase === 'requested');
 }

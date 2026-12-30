@@ -174,6 +174,9 @@ export function appendConsolidationEvents(
   input: ConsolidationEventInput,
 ): void {
   const { threadId, runId, counts } = input;
+  if (counts.added === 0 && counts.updated === 0 && counts.superseded === 0) {
+    return;
+  }
   const pending: PendingSessionEvent[] = [
     {
       type: 'memory',

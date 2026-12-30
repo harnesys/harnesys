@@ -84,4 +84,24 @@ describe('pendingEventsOf', () => {
     const pending = pendingEventsOf(events, { lastRunId: 'run-9', lastSeq: 99 });
     expect(pending).toEqual(events);
   });
+
+  test('ignores its own memory events and other service events after the cursor', () => {
+    const first = ev('a', 'run-1', 1);
+    const thread: SessionEvent[] = [
+      first,
+      { type: 'memory', subtype: 'memory.consolidated', runId: 'run-1', seq: 2 },
+      { type: 'memory', subtype: 'memory.consolidated', runId: 'run-1', seq: 3 },
+      { type: 'run.completed', text: 'done', runId: 'run-1', seq: 4 },
+      {
+        type: 'tool',
+        phase: 'streaming',
+        toolCallId: 'call-1',
+        name: 'read',
+        runId: 'run-1',
+        seq: 5,
+      },
+    ];
+    expect(pendingEventsOf(thread, undefined)).toEqual([first]);
+    expect(pendingEventsOf(thread, { lastRunId: 'run-1', lastSeq: 1 })).toEqual([]);
+  });
 });

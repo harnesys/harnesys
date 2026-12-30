@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import type { SessionEvent } from 'harnesys';
+import type { PendingSessionEvent, RunEventStore, SessionEvent } from 'harnesys';
 import { parseExtractionFacts, windowOfEvents } from './consolidate-thread-model.helpers.ts';
-import { planFactDecisions } from './consolidate-thread-model.ts';
+import { appendConsolidationEvents, planFactDecisions } from './consolidate-thread-model.ts';
 import {
   applyConfidenceThreshold,
   filterCandidatesByConfidence,
@@ -79,6 +79,50 @@ describe('consolidateMinConfidence thresholding', () => {
 function userEvent(text: string): SessionEvent {
   return { type: 'user', text };
 }
+
+describe('appendConsolidationEvents', () => {
+  test('skips no-change passes and emits one event when facts changed', () => {
+    const calls: PendingSessionEvent[][] = [];
+    const events: RunEventStore = {
+      next: () => 0,
+      append: async () => [],
+      tail: async () => [],
+      latestSeq: async () => 0,
+      listByRun: async () => [],
+      listByThread: async () => [],
+      eventAt: async () => null,
+      hasRun: async () => false,
+      appendForThread: (_threadId, _runId, pending) => {
+        calls.push(pending);
+        return [];
+      },
+      truncateThreadFrom: async () => ({
+        cutoff: { type: 'user', text: '' },
+        lastThreadSeq: 0,
+        removedEvents: 0,
+        removedRunIds: [],
+        remainingUserCount: 0,
+      }),
+      removeEvent: async () => null,
+      removeEventRange: async () => null,
+    };
+    const base = { threadId: 'thread-1', runId: 'run-1', agentId: 'agent-1' };
+    appendConsolidationEvents(events, {
+      ...base,
+      counts: { added: 0, updated: 0, superseded: 0, skipped: 2, supersededPairs: [], wrote: [] },
+    });
+    appendConsolidationEvents(events, {
+      ...base,
+      counts: { added: 1, updated: 0, superseded: 0, skipped: 0, supersededPairs: [], wrote: [] },
+    });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toMatchObject({
+      type: 'memory',
+      subtype: 'memory.consolidated',
+      added: 1,
+    });
+  });
+});
 
 describe('extraction event window limits', () => {
   test('maxEvents caps the number of events', () => {
