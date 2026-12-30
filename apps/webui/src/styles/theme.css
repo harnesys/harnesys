@@ -70,6 +70,7 @@
   --card: #fbfbfc;
   --card-foreground: #16181d;
   --popover: #fbfbfc;
+  --popover-footer: color-mix(in oklab, var(--foreground) 2.5%, var(--popover));
   --popover-foreground: #16181d;
   --primary: #1a1d22;
   --primary-foreground: #f6f7f8;
@@ -107,9 +108,9 @@
 .dark {
   --background: #0f1114;
   --foreground: #ecedef;
-  --card: #16191d;
+  --card: #14181f;
   --card-foreground: #ecedef;
-  --popover: #16191d;
+  --popover: #14181f;
   --popover-foreground: #ecedef;
   --primary: #ececef;
   --primary-foreground: #14161a;

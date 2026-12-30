@@ -39,7 +39,7 @@ export function InboxDetailShell({
         {children}
       </div>
       {footer ? (
-        <div className="shrink-0 rounded-b-xl border-t bg-muted/50 px-4 py-3 [&_[data-slot=button]]:h-8">
+        <div className="shrink-0 rounded-b-xl border-t bg-[var(--popover-footer)] px-4 py-3 [&_[data-slot=button]]:h-8">
           {footer}
         </div>
       ) : null}
