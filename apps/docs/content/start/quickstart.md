@@ -102,6 +102,10 @@ During onboarding, **Genie** (chief-of-staff preset) is created if you click **C
 The preset agent can be created during onboarding or later from Settings → Members. See
 [Your first agent](/start/first-agent/) and [Agents](/agents/create/).
 
+## Set up Harnesys for yourself
+
+After entering the desk, ask Genie **"Set up Harnesys for me"** (or click the matching starter in the assistant panel). Genie loads the bundled `personal-setup` skill and runs a short interview: one question at a time, with pushback on vague goals and web verification of checkable claims (market, competitors, prices, regulation). The result is a small set of context documents in `context/` of the default workspace source: `README.md`, `constitution.md`, `goals.md` and `business.md` (or `project.md`), each with line budgets, `updatedAt`/`reviewBy` metadata and `user-stated` / `verified-online` / `unverified` evidence tags. Nothing is written until you confirm the outline; workspace files are visible to organization members, so do not store secrets there. Later, ask Genie to update the files instead of starting over, and expect a review reminder. You can also ask Genie to build a **Proactive pulse** dashboard from the starter template and a briefing automation once the context is saved.
+
 ## Start a thread
 
 - From the home screen, click **New thread** under **Create**. The **New chat** dialog lists

@@ -85,7 +85,7 @@ export const PROVIDER_AVAILABLE = 'From provider';
 
 export const PRESETS_STEP_TITLE = 'Add agents';
 export const PRESETS_STEP_BODY =
-  'Genie is created by default and always selected. Pick more presets from the library; you can change anything later.';
+  'Genie is created by default and always selected. Pick more presets from the library; you can change anything later. After entering, ask Genie "Set up Harnesys for me" for a short evidence-first setup interview.';
 export const PRESETS_DEFAULT_BADGE = 'Default';
 export const PRESETS_DEFAULT_PRESET_ID = 'harnesys/genie';
 export const PRESETS_SKIP = 'Skip for now';
@@ -113,6 +113,7 @@ export const WIZARD_STEP_HINTS: Record<OnboardingWizardStepId, string> = {
 };
 
 export const ASSISTANT_FALLBACK_STARTERS = [
+  'Set up Harnesys for me: interview me, challenge my assumptions and save my context.',
   'Show me around. What can I do in Harnesys?',
   'Create a project and connect a repository.',
   'Set up my first agent and a daily automation.',

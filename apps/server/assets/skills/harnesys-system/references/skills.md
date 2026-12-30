@@ -38,7 +38,7 @@ System seeding compares the installed directory hash with the bundled one and ov
 
 ## Bundled skills
 
-13 ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `board-playbook`, `content-guard`, `eval-playbook`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `widget-creator`, `workflow-authoring`, `workspace-ops`.
+14 ship in `apps/server/assets/skills/`: `agent-creator`, `addon-creator`, `automations`, `board-playbook`, `content-guard`, `eval-playbook`, `find-skills`, `harnesys-system`, `issue-ops`, `org-admin`, `personal-setup`, `widget-creator`, `workflow-authoring`, `workspace-ops`.
 
 | Skill | Use |
 |---|---|
@@ -54,6 +54,7 @@ System seeding compares the installed directory hash with the bundled one and ov
 | `workflow-authoring` | WorkflowSpec contract (including System One `decision` nodes), node/handle reference, patterns, bundled templates, validation and run-control fixes for the `workflow_*` tools. |
 | `addon-creator` | Authoring an add-on package. |
 | `find-skills` | Finding and installing skills from known sources. |
+| `personal-setup` | Evidence-first owner interview and compact context documents (`context/` files) with verification and hygiene. |
 | `harnesys-system` | This manual. |
 
 `agent-creator` is the style reference for writing a new skill.
