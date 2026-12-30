@@ -10,11 +10,7 @@ import type {
 const PEER_LIMIT = 12;
 
 export function environmentLinesOf(runtime: RuntimePromptInfo): string[] {
-  const lines = [
-    runtime.environment === 'container'
-      ? '- Isolation: container workspace (files live in the container, not on the host).'
-      : '- Isolation: none — this run reads and writes the machine filesystem directly.',
-  ];
+  const lines = [isolationLineOf(runtime)];
   const host = runtime.host;
   if (host === undefined) {
     return lines;
@@ -35,6 +31,23 @@ export function environmentLinesOf(runtime: RuntimePromptInfo): string[] {
     );
   }
   return lines;
+}
+
+function isolationLineOf(runtime: RuntimePromptInfo): string {
+  if (runtime.environment === 'container') {
+    return '- Isolation: container workspace (files live in the container, not on the host).';
+  }
+  if (runtime.osSandbox !== undefined) {
+    const network =
+      runtime.osSandbox.network === 'allow'
+        ? 'subprocess network is allowed'
+        : 'subprocess network is blocked; fetch, web_search, and browser still run through Harnesys and ask for unknown hosts';
+    return (
+      `- Isolation: OS sandbox — shell writes stay in the workspace and temp; ${network}. ` +
+      'Host files are still readable. This is not a container.'
+    );
+  }
+  return '- Isolation: none — this run reads and writes the machine filesystem directly.';
 }
 
 function machineSummary(host: RuntimePromptHost): string {

@@ -29,16 +29,18 @@ const TABLE_GRID =
 export function RulePathsSection({ rules, nodeNames, onAdd, onRevoke }: RulePathsSectionProps) {
   const groups = fileRuleGroupsOf(rules, nodeNames);
   const shellRules = rules.filter((rule) => rule.kind === 'shell-cmd');
+  const netRules = rules.filter((rule) => rule.kind === 'net-host');
   return (
     <section className="flex flex-col gap-2" data-testid="rule-paths-section">
-      <RowHeader label="File paths and shell commands">
+      <RowHeader label="File paths, shell, and network">
         <Button variant="ghost" size="xs" onClick={onAdd}>
           <PlusIcon /> Add rule
         </Button>
       </RowHeader>
-      {groups.length === 0 && shellRules.length === 0 ? (
+      {groups.length === 0 && shellRules.length === 0 && netRules.length === 0 ? (
         <p className="px-1 text-muted-foreground text-sm">
-          No exceptions. The run's working directory is open by default.
+          No exceptions. The run's working directory is open by default. Unknown network hosts ask
+          when OS sandbox network is blocked.
         </p>
       ) : (
         <div className="flex flex-col">
@@ -77,6 +79,39 @@ export function RulePathsSection({ rules, nodeNames, onAdd, onRevoke }: RulePath
                     }
                     alwaysShowActions
                     testId="rule-shell-row"
+                  />
+                ))}
+              </RowList>
+            </RowSection>
+          )}
+          {netRules.length === 0 ? null : (
+            <RowSection label="Network hosts" count={netRules.length}>
+              <RowList>
+                {netRules.map((rule) => (
+                  <Row
+                    key={rule.id}
+                    chevron="none"
+                    icon={
+                      rule.effect === 'allow' ? (
+                        <GlobeIcon className="text-status-ok" />
+                      ) : (
+                        <BanIcon className="text-destructive" />
+                      )
+                    }
+                    title={rule.pattern}
+                    summary={shellRuleSummary(rule)}
+                    actions={
+                      <Button
+                        variant="destructive"
+                        size="icon-xs"
+                        aria-label={`Delete rule ${rule.pattern}`}
+                        onClick={() => onRevoke(rule.id)}
+                      >
+                        <Trash2Icon />
+                      </Button>
+                    }
+                    alwaysShowActions
+                    testId="rule-net-row"
                   />
                 ))}
               </RowList>

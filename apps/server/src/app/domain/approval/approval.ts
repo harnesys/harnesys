@@ -62,6 +62,7 @@ export interface ApprovalContext {
   override?: { ops: string[] };
   budget?: ApprovalBudget;
   file?: ApprovalFileContext;
+  network?: { host: string };
   change?: AgentChangeApprovalContext;
   delegated?: {
     agentId: string;

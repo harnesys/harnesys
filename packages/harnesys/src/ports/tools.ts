@@ -196,6 +196,7 @@ export interface ToolGateContext {
   cwd: string;
   paths?: { threadDir?: string };
   fileAccess?: FileAccessPolicy;
+  osSandbox?: SandboxPolicy;
 }
 export const TOOL_EXPOSURES = ['direct', 'deferred'] as const;
 export type ToolExposure = (typeof TOOL_EXPOSURES)[number];

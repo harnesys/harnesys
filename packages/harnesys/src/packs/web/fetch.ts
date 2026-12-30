@@ -9,6 +9,7 @@ import {
   readBoundedText,
   stripHeaders,
 } from './fetch-guard.ts';
+import { hostFromUrlInput, type NetHostGate, netHostToolGate } from './net-host-gate.ts';
 
 export { isPrivateIpAddress } from './fetch-guard.ts';
 
@@ -26,6 +27,7 @@ export interface FetchToolOptions {
   maxResponseBytes?: number;
   lookup?: HostLookup;
   fetchImpl?: FetchLike;
+  netHost?: NetHostGate;
 }
 
 interface FetchRequestState {
@@ -165,6 +167,7 @@ export function fetchTool(options: FetchToolOptions = {}): ToolDefinition {
       },
       required: ['url'],
     },
+    gate: (input, scope) => netHostToolGate(hostFromUrlInput(input), options.netHost, scope),
     async execute(input, ctx) {
       const parsed = input as FetchToolInput;
       const initial = buildInitialState(parsed);

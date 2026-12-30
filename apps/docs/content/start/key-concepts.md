@@ -108,7 +108,7 @@ used by add-ons), **MCP** servers, **plugins**, and the built-in **browser** pac
 - **Permission gates** — modes assign `allow`, `ask`, or `deny` to tool permission keys
   (`tool:<name>` or `tool:<name>:<action>`). Agents can also carry a permission map, and
   organization permission rules apply to `fs-path` (absolute path patterns), `shell-cmd`
-  patterns, `op`, and `ssh-host`, with effects `allow` or `deny`. File path rules must be
+  patterns, `op`, `ssh-host`, and `net-host` (hostname, `*.example.com`, IP, or `*`), with effects `allow` or `deny`. File path rules must be
   absolute.
 - **Approval** — a request that pauses a run until a person decides. Approval kinds are `tool`,
   `spend`, `memory`, `question`, `file_access`, and `agent_change`; statuses are `pending`,

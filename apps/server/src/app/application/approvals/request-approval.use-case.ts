@@ -58,5 +58,6 @@ function contextFromBody(raw: ContractApprovalContext | undefined): ApprovalCont
     ...(raw.tool ? { tool: raw.tool } : {}),
     ...(raw.note ? { note: raw.note } : {}),
     ...(raw.override ? { override: raw.override } : {}),
+    ...(raw.network ? { network: raw.network } : {}),
   };
 }

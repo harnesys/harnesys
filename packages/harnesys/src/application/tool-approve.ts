@@ -160,6 +160,7 @@ export async function runSingleToolCall(
     cwd: ctx.paths?.cwd ?? '',
     paths: { threadDir: ctx.paths?.threadDir },
     fileAccess: ctx.fileAccess,
+    osSandbox: ctx.osSandbox,
   });
   if (callGate?.decision === 'deny') {
     const content = callGate.reason;
@@ -188,7 +189,11 @@ export async function runSingleToolCall(
       message: message(content),
     };
   }
-  if (policy.gate === 'ask' && !(gateAllowedByRule && !explicitPolicy)) {
+  if (
+    policy.gate === 'ask' &&
+    callGate?.decision !== 'ask' &&
+    !(gateAllowedByRule && !explicitPolicy)
+  ) {
     const outcome = await applyPermissionGate({
       call,
       ctx,
@@ -270,6 +275,7 @@ export async function runSingleToolCall(
         cwd: ctx.paths?.cwd ?? '',
         paths: { threadDir: ctx.paths?.threadDir },
         fileAccess: ctx.fileAccess,
+        osSandbox: ctx.osSandbox,
       });
       if (execGate?.decision === 'deny') {
         const content = execGate.reason;
@@ -305,7 +311,9 @@ export async function runSingleToolCall(
       const execGateAllowedByRule = execGate?.decision === 'allow';
       const execExplicitPolicy = ctx.permissions?.[execPolicy.key] !== undefined;
       const execNeedsPolicyAsk =
-        execPolicy.gate === 'ask' && !(execGateAllowedByRule && !execExplicitPolicy);
+        execPolicy.gate === 'ask' &&
+        execGate?.decision !== 'ask' &&
+        !(execGateAllowedByRule && !execExplicitPolicy);
       const execNeedsGateAsk = execGate?.decision === 'ask';
       const hadPriorApproval = approvals.length > 0 || grantedBeforeCall || batchApprovedBeforeCall;
       if (execNeedsPolicyAsk || execNeedsGateAsk || hadPriorApproval) {

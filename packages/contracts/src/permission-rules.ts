@@ -1,7 +1,14 @@
 import { z } from 'zod';
+import { netHostPatternIssue } from './net-host.ts';
 import { OrgIdSchema } from './org-machine.ts';
 
-export const PermissionRuleKindSchema = z.enum(['fs-path', 'shell-cmd', 'op', 'ssh-host']);
+export const PermissionRuleKindSchema = z.enum([
+  'fs-path',
+  'shell-cmd',
+  'op',
+  'ssh-host',
+  'net-host',
+]);
 export type PermissionRuleKind = z.infer<typeof PermissionRuleKindSchema>;
 
 export const PermissionRuleEffectSchema = z.enum(['allow', 'deny']);
@@ -43,18 +50,29 @@ export const CreatePermissionRuleBodySchema = z
   .object({
     agentId: z.string().uuid().nullable().optional(),
     hostId: z.string().uuid().nullable().optional(),
-    kind: z.enum(['fs-path', 'shell-cmd']),
+    kind: z.enum(['fs-path', 'shell-cmd', 'net-host']),
     pattern: z.string().trim().min(1),
     action: z.enum(['read', 'edit']).optional(),
     effect: PermissionRuleEffectSchema,
   })
   .superRefine((body, ctx) => {
-    if (body.kind !== 'fs-path') {
+    const issue = createPatternIssue(body.kind, body.pattern);
+    if (issue === undefined) {
       return;
     }
-    const issue = fileRulePatternIssue(body.pattern);
-    if (issue !== undefined) {
-      ctx.addIssue({ code: 'custom', path: ['pattern'], message: issue });
-    }
+    ctx.addIssue({ code: 'custom', path: ['pattern'], message: issue });
   });
 export type CreatePermissionRuleBody = z.infer<typeof CreatePermissionRuleBodySchema>;
+
+function createPatternIssue(
+  kind: 'fs-path' | 'shell-cmd' | 'net-host',
+  pattern: string,
+): string | undefined {
+  if (kind === 'fs-path') {
+    return fileRulePatternIssue(pattern);
+  }
+  if (kind === 'net-host') {
+    return netHostPatternIssue(pattern);
+  }
+  return undefined;
+}

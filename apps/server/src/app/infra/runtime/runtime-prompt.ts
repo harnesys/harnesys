@@ -1,9 +1,10 @@
-import type { RunEnvironment, ThreadKind } from '@harnesys/contracts';
+import type { RunEnvironment, SandboxPolicy, ThreadKind } from '@harnesys/contracts';
 import type {
   RuntimePromptContainer,
   RuntimePromptDockerStatus,
   RuntimePromptHost,
   RuntimePromptInfo,
+  RuntimePromptOsSandbox,
   RuntimePromptPrimarySource,
   RuntimePromptSource,
   RuntimePromptWorktree,
@@ -54,6 +55,7 @@ export async function runRuntimePromptInfo(
   const primarySource = await primarySourceOf(deps, prepared, environment);
   const remoteHost =
     prepared.runtime.hostId === deps.machineConfig.get().id ? undefined : prepared.runtime.hostId;
+  const osSandbox = osSandboxPromptOf(environment);
   return {
     hostName: deps.machineConfig.get().name,
     environment: isContainerEnvironment(environment) ? 'container' : 'host',
@@ -65,7 +67,39 @@ export async function runRuntimePromptInfo(
     ...(prepared.thread ? { thread: prepared.thread } : {}),
     ...(worktree ? { worktree } : {}),
     ...(primarySource ? { primarySource } : {}),
+    ...(osSandbox !== undefined ? { osSandbox } : {}),
   };
+}
+
+export function withOsSandboxPrompt(
+  runtime: RuntimePromptInfo,
+  policy: SandboxPolicy | undefined,
+): RuntimePromptInfo {
+  const osSandbox = osSandboxPromptFromPolicy(policy);
+  if (osSandbox === undefined) {
+    if (runtime.osSandbox === undefined) {
+      return runtime;
+    }
+    const { osSandbox: _drop, ...rest } = runtime;
+    return rest;
+  }
+  return { ...runtime, osSandbox };
+}
+
+function osSandboxPromptOf(environment?: RunEnvironment): RuntimePromptOsSandbox | undefined {
+  if (environment?.isolation?.mode !== 'host') {
+    return undefined;
+  }
+  return osSandboxPromptFromPolicy(environment.isolation.sandboxPolicy);
+}
+
+function osSandboxPromptFromPolicy(
+  policy: SandboxPolicy | undefined,
+): RuntimePromptOsSandbox | undefined {
+  if (policy?.mode !== 'os') {
+    return undefined;
+  }
+  return { network: policy.network === 'allow' ? 'allow' : 'deny' };
 }
 
 async function hostOf(

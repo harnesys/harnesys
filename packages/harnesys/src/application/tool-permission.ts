@@ -111,6 +111,10 @@ export function permissionAskPrompt(
     const path = file.path.trim();
     return path.length > 0 ? `allow ${file.action} ${path}?` : `allow ${file.action}?`;
   }
+  const host = subject?.network?.host.trim();
+  if (host !== undefined && host.length > 0) {
+    return `allow network ${host}?`;
+  }
   const op = operation?.trim();
   if (op !== undefined && op.length > 0) {
     return `allow ${op}?`;
@@ -174,13 +178,38 @@ export function approvalNoteText(
   subject: ToolAskSubject | undefined,
   scope: PermissionResumeScope | undefined,
 ): string {
-  const file = subject?.file;
-  const target = file !== undefined ? `${file.action} ${file.path}` : operation;
+  const target = approvalTargetOf(subject, operation);
   const scopePart = scope === undefined ? '' : ` · scope: ${scope}`;
   return target === undefined
     ? `approved by user${scopePart}`
     : `approved by user: ${target}${scopePart}`;
 }
+function approvalTargetOf(
+  subject: ToolAskSubject | undefined,
+  operation: string | undefined,
+): string | undefined {
+  if (subject?.file !== undefined) {
+    return `${subject.file.action} ${subject.file.path}`;
+  }
+  if (subject?.network !== undefined) {
+    return `network ${subject.network.host}`;
+  }
+  return operation;
+}
+
+function runGrantKeyOf(
+  operation: string | undefined,
+  subject: ToolAskSubject | undefined,
+): string | undefined {
+  if (subject?.file !== undefined) {
+    return `file:${subject.file.action}:${subject.file.path}`;
+  }
+  if (subject?.network !== undefined) {
+    return `net:${subject.network.host}`;
+  }
+  return operation;
+}
+
 export async function applyPermissionGate(input: {
   call: PermissionGateCall;
   ctx: PermissionGateContext;
@@ -191,10 +220,7 @@ export async function applyPermissionGate(input: {
 }): Promise<PermissionGateOutcome> {
   const { call, ctx, idx, operation, requireExactGrant = false } = input;
   const grantHash = toolCallGrantHash(call.name, call.args);
-  const runGrantKey =
-    input.subject?.file === undefined
-      ? operation
-      : `file:${input.subject.file.action}:${input.subject.file.path}`;
+  const runGrantKey = runGrantKeyOf(operation, input.subject);
   if (isGranted(ctx.state, ctx.nodeId, call.id, grantHash, requireExactGrant)) {
     return {};
   }

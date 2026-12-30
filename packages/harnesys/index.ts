@@ -949,6 +949,11 @@ export {
   webCapability,
   writeAllowlist,
 } from './src/packs/web/index.ts';
+export {
+  hostFromBrowserInput,
+  hostFromUrlInput,
+  type NetHostGate,
+} from './src/packs/web/net-host-gate.ts';
 export type { WebSearchPackSpec } from './src/packs/web/search.ts';
 export type {
   WorkflowPackErrorInit,
@@ -1378,6 +1383,7 @@ export type {
   RuntimePromptHost,
   RuntimePromptInfo,
   RuntimePromptIsolation,
+  RuntimePromptOsSandbox,
   RuntimePromptPrimarySource,
   RuntimePromptSource,
   RuntimePromptWorktree,

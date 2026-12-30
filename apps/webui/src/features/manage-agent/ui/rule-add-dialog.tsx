@@ -1,5 +1,5 @@
 import type { CreatePermissionRuleBody, PermissionRuleEffect } from '@harnesys/contracts';
-import { fileRulePatternIssue } from '@harnesys/contracts';
+import { fileRulePatternIssue, netHostPatternIssue } from '@harnesys/contracts';
 import { useState } from 'react';
 import { Button } from '@/shared/ui/button';
 import {
@@ -15,7 +15,7 @@ import { Input } from '@/shared/ui/input';
 import { ToggleGroup, ToggleGroupItem } from '@/shared/ui/toggle-group';
 import type { RuleAction } from './rule-paths-section';
 
-type RuleKind = 'fs-path' | 'shell-cmd';
+type RuleKind = 'fs-path' | 'shell-cmd' | 'net-host';
 type RuleScope = 'agent' | 'org';
 
 interface RuleAddDialogProps {
@@ -28,6 +28,7 @@ interface RuleAddDialogProps {
 const PATTERN_PLACEHOLDERS: Record<RuleKind, string> = {
   'fs-path': '/absolute/path/**',
   'shell-cmd': 'git status',
+  'net-host': '*.github.com',
 };
 
 export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAddDialogProps) {
@@ -37,8 +38,7 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
   const [effect, setEffect] = useState<PermissionRuleEffect>('allow');
   const [scope, setScope] = useState<RuleScope>(agentId === null ? 'org' : 'agent');
   const trimmedPattern = pattern.trim();
-  const patternIssue =
-    kind === 'fs-path' && trimmedPattern !== '' ? fileRulePatternIssue(trimmedPattern) : undefined;
+  const patternIssue = patternIssueOf(kind, trimmedPattern);
   const previewPattern = trimmedPattern === '' ? '—' : trimmedPattern;
   const scopeLabel = scope === 'org' ? 'all agents in org' : 'this agent';
   const preview =
@@ -76,7 +76,9 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
       <DialogContent layoutKey="agent-rule-add" data-testid="rule-add-dialog">
         <DialogHeader>
           <DialogTitle>Add rule</DialogTitle>
-          <DialogDescription>Allow or deny one file path or shell command.</DialogDescription>
+          <DialogDescription>
+            Allow or deny one file path, shell command, or network host.
+          </DialogDescription>
         </DialogHeader>
         <Field>
           <FieldLabel>Kind</FieldLabel>
@@ -85,19 +87,18 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
             value={[kind]}
             onValueChange={(next) => {
               const picked = next[0];
-              if (picked === 'fs-path' || picked === 'shell-cmd') {
+              if (picked === 'fs-path' || picked === 'shell-cmd' || picked === 'net-host') {
                 setKind(picked);
               }
             }}
           >
             <ToggleGroupItem value="fs-path">File path</ToggleGroupItem>
             <ToggleGroupItem value="shell-cmd">Shell command</ToggleGroupItem>
+            <ToggleGroupItem value="net-host">Network host</ToggleGroupItem>
           </ToggleGroup>
         </Field>
         <Field>
-          <FieldLabel htmlFor="rule-add-pattern">
-            {kind === 'fs-path' ? 'File path' : 'Command'}
-          </FieldLabel>
+          <FieldLabel htmlFor="rule-add-pattern">{patternLabelOf(kind)}</FieldLabel>
           <Input
             id="rule-add-pattern"
             value={pattern}
@@ -190,4 +191,27 @@ export function RuleAddDialog({ agentId, isPending, onClose, onSubmit }: RuleAdd
       </DialogContent>
     </Dialog>
   );
+}
+
+function patternIssueOf(kind: RuleKind, pattern: string): string | undefined {
+  if (pattern === '') {
+    return undefined;
+  }
+  if (kind === 'fs-path') {
+    return fileRulePatternIssue(pattern);
+  }
+  if (kind === 'net-host') {
+    return netHostPatternIssue(pattern);
+  }
+  return undefined;
+}
+
+function patternLabelOf(kind: RuleKind): string {
+  if (kind === 'fs-path') {
+    return 'File path';
+  }
+  if (kind === 'net-host') {
+    return 'Host';
+  }
+  return 'Command';
 }

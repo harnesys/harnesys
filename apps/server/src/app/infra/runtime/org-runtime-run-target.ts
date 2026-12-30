@@ -50,7 +50,7 @@ import {
   runtimeOptionsOf,
   type TargetCache,
 } from './prepare-org-target.ts';
-import { runRuntimePromptInfo } from './runtime-prompt.ts';
+import { runRuntimePromptInfo, withOsSandboxPrompt } from './runtime-prompt.ts';
 import { preparedWorkspacePathsOf, resolveProcessTarget } from './workspace-target.ts';
 
 export interface RunTargetResolverContext {
@@ -125,6 +125,11 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       autoLoad: settings.skillsSourceAutoLoad,
     });
     const liveBox = createCapabilityLiveBox(settings, skills);
+    const isolation = isolationOf(environment);
+    const osSandbox = osSandboxOf({
+      isolation,
+      agentConfig: prepared.agent.config,
+    });
     const universe = runCapabilityUniverse({
       plugin,
       threadId,
@@ -140,11 +145,6 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     });
     const scope = runScopeWithSelection(prepared.scope, selector);
     const capabilitySet = runInHostToolScope(scope, () => resolveCapabilitySet(agentDef, universe));
-    const isolation = isolationOf(environment);
-    const osSandbox = osSandboxOf({
-      isolation,
-      agentConfig: prepared.agent.config,
-    });
     const process = await resolveProcessTarget(
       deps,
       environment,
@@ -153,7 +153,10 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
     );
     const container = await containerPromptOf(deps, process, isolation);
     const fileAccess = await runTargetFileAccess(deps, prepared);
-    const runtime = await runRuntimePromptInfo(deps, prepared, environment, container);
+    const runtime = withOsSandboxPrompt(
+      await runRuntimePromptInfo(deps, prepared, environment, container),
+      osSandbox,
+    );
     const delegatedAccessFor = delegatedAccessForOf(deps, prepared, {
       fileAccess,
       runtime,

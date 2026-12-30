@@ -117,6 +117,7 @@ export const ApprovalContextSchema = z
     override: z.object({ ops: z.array(z.string()) }).optional(),
     budget: ApprovalBudgetSchema.optional(),
     file: FileApprovalContextSchema.optional(),
+    network: z.object({ host: z.string().min(1) }).optional(),
     change: AgentChangeApprovalContextSchema.optional(),
     delegated: z
       .object({

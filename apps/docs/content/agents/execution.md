@@ -14,7 +14,7 @@ Profiles have:
 - a name and `system` flag;
 - a set of fleet node ids (the pool);
 - isolation `host` or `container`; container isolation requires a Docker image (`dockerImage is required when isolation is container`, default when omitted on placement is `node:22-bookworm`);
-- host protection (`sandboxPolicy`, default `{ "mode": "off" }`) — Unrestricted or OS sandbox on host isolation; ignored in containers;
+- host protection (`sandboxPolicy`, default `{ "mode": "off" }`) — Unrestricted or OS sandbox on host isolation; ignored in containers. OS sandbox with `network` `deny` (default) blocks subprocess sockets; `fetch`, `web_search`, and browser still run through Harnesys and ask for unknown hosts (`net-host` rules); host files stay readable;
 - a default flag per organization.
 
 The organization has one default profile. If none is set, the local profile is used. System profiles cannot be renamed, deleted, or switched to container isolation; the local profile cannot be emptied while it is the default. A custom profile can be deleted only when it is not the organization default and not used by any agent or board rule (`ExecutionProfileInUseException`).

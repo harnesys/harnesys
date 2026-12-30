@@ -64,6 +64,10 @@ export interface RuntimePromptHost {
 
 export type RuntimePromptPrimaryKind = 'thread' | 'directory' | 'worktree' | 'source';
 
+export interface RuntimePromptOsSandbox {
+  network: 'deny' | 'allow';
+}
+
 export interface RuntimePromptInfo {
   hostName: string;
   environment: RuntimePromptIsolation;
@@ -75,4 +79,5 @@ export interface RuntimePromptInfo {
   worktree?: RuntimePromptWorktree;
   primarySource?: RuntimePromptPrimarySource;
   host?: RuntimePromptHost;
+  osSandbox?: RuntimePromptOsSandbox;
 }

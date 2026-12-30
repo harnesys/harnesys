@@ -1,5 +1,6 @@
 import type { ToolDefinition } from '../../../ports/tools.ts';
 import { tool } from '../../../ports/tools.ts';
+import { hostFromUrlInput, type NetHostGate, netHostToolGate } from '../net-host-gate.ts';
 import type { BrowserEngineRuntime } from './browser-tools.ts';
 
 const FETCH_TIMEOUT_MS = 60_000;
@@ -32,7 +33,10 @@ export function assertBrowserFetchUrl(raw: string): string {
   return parsed.toString();
 }
 
-export function browserFetchTool(runtime: BrowserEngineRuntime): ToolDefinition {
+export function browserFetchTool(
+  runtime: BrowserEngineRuntime,
+  netHost?: NetHostGate,
+): ToolDefinition {
   return tool('browser_fetch', {
     group: 'browser',
     description: ONE_SHOT_DESCRIPTION,
@@ -46,6 +50,7 @@ export function browserFetchTool(runtime: BrowserEngineRuntime): ToolDefinition 
       },
       required: ['url'],
     },
+    gate: (input, scope) => netHostToolGate(hostFromUrlInput(input), netHost, scope),
     async execute(raw) {
       const input = (raw ?? {}) as { url?: string; max_bytes?: number };
       const url = assertBrowserFetchUrl(String(input.url ?? ''));

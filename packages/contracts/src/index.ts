@@ -33,6 +33,7 @@ export * from './issue-events.ts';
 export * from './issue-export.ts';
 export * from './issue-route.ts';
 export * from './memory-policy.ts';
+export * from './net-host.ts';
 export * from './notifications.ts';
 export * from './permission-rules.ts';
 export * from './platform-trigger.ts';

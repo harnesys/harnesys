@@ -9,7 +9,7 @@ import {
   ORG,
   SRC,
 } from './runtime-prompt.fakes.ts';
-import { runRuntimePromptInfo } from './runtime-prompt.ts';
+import { runRuntimePromptInfo, withOsSandboxPrompt } from './runtime-prompt.ts';
 
 const REMOTE_VCS: SourceVcs = {
   engine: 'git',
@@ -143,5 +143,47 @@ describe('runRuntimePromptInfo', () => {
     );
     expect(folder.primarySource).toEqual({ name: 'harnesys', kind: 'folder' });
     expect(folder.worktree).toBeUndefined();
+  });
+
+  test('host OS sandbox on the environment becomes prompt osSandbox', async () => {
+    const deps = {
+      orgId: ORG,
+      machineConfig: new FakeMachineConfig(),
+      sources: new FakeSources(null),
+      materializations: new FakeMaterializations(null),
+    };
+    const info = await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), {
+      anchor: { kind: 'source', sourceId: SRC },
+      cwd: 'thread',
+      provenance: 'run',
+      isolation: { mode: 'host', sandboxPolicy: { mode: 'os', network: 'deny' } },
+    });
+    expect(info.osSandbox).toEqual({ network: 'deny' });
+    const unrestricted = await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), {
+      anchor: { kind: 'source', sourceId: SRC },
+      cwd: 'thread',
+      provenance: 'run',
+      isolation: { mode: 'host', sandboxPolicy: { mode: 'off' } },
+    });
+    expect(unrestricted.osSandbox).toBeUndefined();
+  });
+
+  test('withOsSandboxPrompt overlays agent override onto the environment prompt', async () => {
+    const deps = {
+      orgId: ORG,
+      machineConfig: new FakeMachineConfig(),
+      sources: new FakeSources(null),
+      materializations: new FakeMaterializations(null),
+    };
+    const fromProfile = await runRuntimePromptInfo(deps, prepared(HOST_LOCAL), {
+      anchor: { kind: 'source', sourceId: SRC },
+      cwd: 'thread',
+      provenance: 'run',
+      isolation: { mode: 'host', sandboxPolicy: { mode: 'os', network: 'deny' } },
+    });
+    expect(withOsSandboxPrompt(fromProfile, { mode: 'off' }).osSandbox).toBeUndefined();
+    expect(withOsSandboxPrompt(fromProfile, { mode: 'os', network: 'allow' }).osSandbox).toEqual({
+      network: 'allow',
+    });
   });
 });

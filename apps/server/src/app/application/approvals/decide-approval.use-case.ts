@@ -227,6 +227,7 @@ export class DecideApprovalUseCase {
       scope,
       file: decided.context.file,
       ops: decided.context.ops,
+      networkHost: decided.context.network?.host,
       decidedBy: decided.decidedBy ?? undefined,
     });
   }

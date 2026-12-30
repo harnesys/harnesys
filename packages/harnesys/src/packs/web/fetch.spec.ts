@@ -193,4 +193,26 @@ describe('fetchTool SSRF, redirect, and body-cap hardening', () => {
       /private or loopback/,
     );
   });
+
+  test('OS sandbox network deny asks for unknown hosts and allows listed ones', async () => {
+    const tool = fetchTool({
+      netHost: ({ host, allowlistForced }) => {
+        if (host === 'api.github.com') {
+          return 'allow';
+        }
+        return allowlistForced ? 'ask' : 'pass';
+      },
+    });
+    const sandboxed = {
+      cwd: '/tmp',
+      osSandbox: { mode: 'os' as const, network: 'deny' as const },
+    };
+    expect(await tool.gate?.({ url: 'https://api.github.com/repos' }, sandboxed)).toEqual({
+      decision: 'allow',
+    });
+    expect(await tool.gate?.({ url: 'https://example.com/' }, sandboxed)).toEqual({
+      decision: 'ask',
+      subject: { network: { host: 'example.com' } },
+    });
+  });
 });

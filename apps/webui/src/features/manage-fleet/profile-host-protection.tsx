@@ -82,7 +82,7 @@ function OsSandboxFields({
       <SettingsField
         label="Network"
         htmlFor={`profile-sandbox-network-${profileId}`}
-        description="Blocked is the default."
+        description="Blocked stops subprocess sockets. fetch, web_search, and browser still run through Harnesys and ask for unknown hosts."
       >
         <Select
           items={[...SANDBOX_NETWORK_ITEMS]}

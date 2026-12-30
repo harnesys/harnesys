@@ -114,6 +114,8 @@ Query:
 | `items[].context.file.requestedPath` | string |
 | `items[].context.file.action` | "read" \| "edit" |
 | `items[].context.file.runtime` | "host" \| "container" |
+| `items[].context.network` | object |
+| `items[].context.network.host` | string |
 | `items[].context.change` | object |
 | `items[].context.change.changeId` | string |
 | `items[].context.change.diff` | object |

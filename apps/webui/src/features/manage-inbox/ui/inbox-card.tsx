@@ -1,6 +1,6 @@
 import type { ApprovalDecisionScope, ApprovalOption, ApprovalRule } from '@harnesys/contracts';
 import { useQuery } from '@tanstack/react-query';
-import { TerminalIcon } from 'lucide-react';
+import { GlobeIcon, TerminalIcon } from 'lucide-react';
 import {
   ApprovalButtons,
   defaultShellScope,
@@ -46,6 +46,20 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
   const staleAction = isOldPendingAction(approval);
   const tool = approval.context.tool;
   const KindIcon = APPROVAL_KIND_ICONS[approval.kind];
+  if (approval.context.network?.host) {
+    return (
+      <NetworkInboxCard
+        approval={approval}
+        agentName={agentName}
+        pending={pending}
+        staleAction={staleAction}
+        note={note}
+        setNote={setNote}
+        busy={busy}
+        onDecide={decideWith}
+      />
+    );
+  }
   if (tool?.name === 'shell') {
     return (
       <ShellInboxCard
@@ -154,6 +168,91 @@ export function InboxCard({ approval }: { approval: InboxApprovalRecord }) {
                 {button.label}
               </Button>
             ))}
+          </div>
+        </div>
+      ) : (
+        <ApprovalFooter approval={approval} />
+      )}
+    </article>
+  );
+}
+
+function NetworkInboxCard({
+  approval,
+  agentName,
+  pending,
+  staleAction,
+  note,
+  setNote,
+  busy,
+  onDecide,
+}: {
+  approval: InboxApprovalRecord;
+  agentName: string | undefined;
+  pending: boolean;
+  staleAction: boolean;
+  note: string;
+  setNote: (value: string) => void;
+  busy: boolean;
+  onDecide: (
+    decision: ApprovalOption,
+    rule?: ApprovalRule,
+    extend?: number,
+    scope?: ApprovalDecisionScope,
+  ) => void;
+}) {
+  const host = approval.context.network?.host ?? '';
+  const canOnce = approval.options.includes('approve_once');
+  const canRule = approval.options.includes('approve');
+  const canDeny = approval.options.includes('deny');
+  return (
+    <article className={approvalCardClassName('tool', pending)} data-testid="inbox-card">
+      <header className="flex items-center gap-2.5">
+        <ApprovalKindBadge kind="tool" icon={GlobeIcon} label="Network" />
+        <span className="min-w-0 truncate text-muted-foreground text-xs">
+          {agentName ?? `${approval.agentId.slice(0, 8)}…`}
+        </span>
+        {pending ? (
+          <AgeBadge createdAt={approval.createdAt} />
+        ) : (
+          <StatusBadge status={approval.status} />
+        )}
+      </header>
+      <p className="text-sm leading-snug">{approval.question}</p>
+      <ApprovalTargetLine approval={approval} />
+      <div className={approvalDetailBlockClassName('tool')}>
+        <GlobeIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className="min-w-0 truncate font-mono text-xs">{host}</span>
+      </div>
+      <p className="font-mono text-[11px] text-muted-foreground">
+        Always allow remembers this host ({host})
+      </p>
+      {staleAction ? <StaleWarning /> : null}
+      {pending ? <DecisionDeadline createdAt={approval.createdAt} /> : null}
+      {pending ? (
+        <div className="flex items-center gap-2 border-t pt-3">
+          <Input
+            value={note}
+            placeholder="Note (optional)"
+            onChange={(event) => {
+              setNote(event.target.value);
+            }}
+            className="h-8 min-w-0 flex-1 text-xs"
+            data-testid="inbox-note"
+          />
+          <div className="flex shrink-0 items-center gap-1.5">
+            <InboxStopRunButton approval={approval} />
+            <ApprovalButtons
+              busy={busy}
+              onDeny={canDeny ? () => onDecide('deny') : undefined}
+              onAllowOnce={canOnce ? () => onDecide('approve_once') : undefined}
+              onAllowRun={
+                canRule ? () => onDecide('approve', undefined, undefined, 'run') : undefined
+              }
+              onAlwaysAllow={() => onDecide('approve', undefined, undefined, 'always')}
+              alwaysAllowDisabled={!canRule || host.length === 0}
+              alwaysAllowLabel="Always allow this host"
+            />
           </div>
         </div>
       ) : (

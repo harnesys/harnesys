@@ -149,8 +149,8 @@ Vault names match `^[A-Za-z][A-Za-z0-9_-]{0,63}$` and are unique across kinds. S
 
 | Method | Path | Access | Key inputs | Response |
 | --- | --- | --- | --- | --- |
-| GET | `/orgs/:orgId/permission-rules` | `OrgAccessGuard` | Query `agentId?` (uuid), `kind?` (`fs-path`/`shell-cmd`/`op`/`ssh-host`) | `{ items: PermissionRulePublic[] }` |
-| POST | `/orgs/:orgId/permission-rules` | `OrgAccessGuard` | `agentId?`, `hostId?`, `kind` (`fs-path` or `shell-cmd`), `pattern` (trimmed; `fs-path` must start with `/`), `action?` (`read`/`edit`; defaults to `read` on create and is always `read`/`edit` on read), `effect` (`allow`/`deny`) | `204` with no body |
+| GET | `/orgs/:orgId/permission-rules` | `OrgAccessGuard` | Query `agentId?` (uuid), `kind?` (`fs-path`/`shell-cmd`/`op`/`ssh-host`/`net-host`) | `{ items: PermissionRulePublic[] }` |
+| POST | `/orgs/:orgId/permission-rules` | `OrgAccessGuard` | `agentId?`, `hostId?`, `kind` (`fs-path`, `shell-cmd`, or `net-host`), `pattern` (trimmed; `fs-path` must start with `/`; `net-host` is a hostname, `*.example.com`, IP, or `*`), `action?` (`read`/`edit`; defaults to `read` on create and is always `read`/`edit` on read), `effect` (`allow`/`deny`) | `204` with no body |
 | DELETE | `/orgs/:orgId/permission-rules/:ruleId` | `OrgAccessGuard` | — | `204` |
 | GET | `/orgs/:orgId/file-rules` | `OrgAccessGuard` | — | `{ items: FileRulePublic[] }` |
 | POST | `/orgs/:orgId/file-rules` | `OrgAccessGuard` | `agentId?`, `hostId?`, `pathPattern`, `action`, `effect` | `201` `FileRulePublic` |
