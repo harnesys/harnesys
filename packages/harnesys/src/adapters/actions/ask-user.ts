@@ -70,7 +70,7 @@ export function askUser(): ToolDefinition {
       if (ctx.resume !== undefined && ctx.resume !== null) {
         return formatResumeResult(ctx.resume, parsed.options);
       }
-      if (ctx.sandbox) {
+      if (ctx.headless) {
         return sandboxDenyText(ASK_USER_TOOL, 'user input');
       }
       throw new AskUserInterrupt({

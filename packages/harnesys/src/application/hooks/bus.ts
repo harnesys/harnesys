@@ -1,3 +1,4 @@
+import type { SandboxPolicy } from '@harnesys/contracts';
 import type { HookBinding, HookEffect, HookEventName, HookPayload } from '../../domain/hook.ts';
 import type { PluginDiagnostic } from '../../domain/plugin-diagnostics.ts';
 import type { Logger } from '../../ports/logger.ts';
@@ -36,6 +37,7 @@ export interface HookRuntimeCtx {
   renameSession?: (title: string) => void;
   httpFetch?: HookHttpFetch;
   logger?: Logger;
+  osSandbox?: SandboxPolicy;
 }
 export interface HookOutcome {
   effects: HookEffect[];

@@ -24,6 +24,7 @@ export class MemoryHubNodes extends NodeRepository {
       diskFreeBytes: null,
       diskTotalBytes: null,
       dockerAvailable: null,
+      osSandboxAvailable: null,
     });
   }
 

@@ -62,6 +62,7 @@ describePostgres('NodeRepository and fleet presence on Postgres', () => {
       id: 'worker-1',
       tokenHash: 'hash-1',
       dockerAvailable: null,
+      osSandboxAvailable: null,
     });
     expect((await nodes.findByTokenHash(orgId, 'hash-1'))?.id).toBe('worker-1');
     expect(await nodes.readOrgName(orgId)).toBe(`Org ${orgId}`);
@@ -72,11 +73,13 @@ describePostgres('NodeRepository and fleet presence on Postgres', () => {
       diskFreeBytes: 1024,
       diskTotalBytes: 2048,
       dockerAvailable: true,
+      osSandboxAvailable: true,
     });
     expect(await nodes.findById(orgId, 'worker-1')).toMatchObject({
       status: 'online',
       diskFreeBytes: 1024,
       dockerAvailable: true,
+      osSandboxAvailable: true,
     });
     const presence = await hub.listPresence(orgId);
     expect(presence).toHaveLength(1);

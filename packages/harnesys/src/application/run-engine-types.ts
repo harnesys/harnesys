@@ -1,3 +1,4 @@
+import type { SandboxPolicy } from '@harnesys/contracts';
 import { DEFAULT_JOURNAL_BATCH, DEFAULT_LIVE_FLUSH_MS } from '../constants.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { HookBinding } from '../domain/hook.ts';
@@ -90,6 +91,7 @@ export interface RunTargetOpts {
   contextNote?: string;
   contextEntries?: ContextFileRunEntry[];
   process?: ProcessJobTarget;
+  osSandbox?: SandboxPolicy;
   fileAccess?: FileAccessPolicy;
   delegatedAccessFor?: DelegatedAccessResolver;
   permissionGrants?: PermissionGrantsPort;

@@ -1,4 +1,4 @@
-import { DEFAULT_MEMORY_POLICY, type MessageQuote } from '@harnesys/contracts';
+import { DEFAULT_MEMORY_POLICY, type MessageQuote, type SandboxPolicy } from '@harnesys/contracts';
 import { evaluateDecision } from '../adapters/ai-decision-provider.ts';
 import { callModel } from '../adapters/ai-llm-adapter.ts';
 import {
@@ -600,7 +600,8 @@ export interface GraphOpts {
   settleCompactionRequest?: CompactionRequestSettle;
   compactOnly?: boolean;
   placement?: NodePlacement;
-  sandbox?: boolean;
+  headless?: boolean;
+  osSandbox?: SandboxPolicy;
   mapContext?: {
     item: unknown;
     index: number;
@@ -987,14 +988,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     };
   }
   function budgetSource(): BudgetSource {
-    return opts.sandbox === true ? 'parent' : 'own';
+    return opts.headless === true ? 'parent' : 'own';
   }
   function budgetPolicyOf(): BudgetPolicyNote | undefined {
     if (agent.budget === undefined) {
       return undefined;
     }
     return {
-      policy: opts.sandbox === true ? 'error' : (agent.budget.policy ?? 'error'),
+      policy: opts.headless === true ? 'error' : (agent.budget.policy ?? 'error'),
       extendDefaultPct: agent.budget.extendDefaultPct ?? DEFAULT_EXTEND_PERCENT,
     };
   }
@@ -1151,7 +1152,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         stop: false,
       };
     }
-    const policy = opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error');
+    const policy = opts.headless === true ? 'error' : (agent.budget?.policy ?? 'error');
     if (policy === 'ask') {
       stops += 1;
       const interruptId = budgetInterruptId(runId, cur, stops);
@@ -1230,7 +1231,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
   let closingReason: 'budget' | 'length' = 'budget';
   let closingReport = '';
   function isSandboxWrap(): boolean {
-    if (opts.sandbox !== true || wrapSuppressions >= 2) {
+    if (opts.headless !== true || wrapSuppressions >= 2) {
       return false;
     }
     if (Object.values(plan.nodes).every((n) => n.type !== 'llm:generate')) {
@@ -1254,7 +1255,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
     if (closingPhase === 'pending') {
       return true;
     }
-    if (opts.sandbox !== true || agent.budget === undefined) {
+    if (opts.headless !== true || agent.budget === undefined) {
       return false;
     }
     if (closingArmed) {
@@ -2352,7 +2353,8 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           resumeInterruptId: entryResumeActive ? opts.resumeInterruptId : undefined,
           resumeNote: entryResumeActive ? opts.resumeNote : undefined,
           resumeRejected: entryResumeActive ? opts.rejected === true : undefined,
-          sandbox: opts.sandbox,
+          headless: opts.headless,
+          osSandbox: opts.osSandbox,
           planNodeTypes,
           toolOutput: agent.toolOutput,
           ...(opts.contentGuard === undefined ? {} : { guard: opts.contentGuard }),
@@ -2794,14 +2796,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         reason: string;
         resumeSchema: JsonSchema;
       };
-      if (opts.sandbox) {
+      if (opts.headless) {
         const message = sandboxDenyText('interrupt', 'user input');
         const e = await commit('failed', 'run.failed', 'recorded', {
-          code: 'sandbox_blocked',
+          code: 'headless_blocked',
           message,
         });
         yield e;
-        throw Object.assign(new Error(message), { code: 'sandbox_blocked' });
+        throw Object.assign(new Error(message), { code: 'headless_blocked' });
       }
       const interruptId = crypto.randomUUID();
       delete st.$resume;
@@ -2848,7 +2850,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       try {
         // Spawn target selection is live: a delegate created earlier in this run or batch is visible here; the run's capability universe stays snapshotted.
         const spawnAgents =
-          opts.sandbox === true || opts.agents.refresh === undefined
+          opts.headless === true || opts.agents.refresh === undefined
             ? opts.agents
             : await opts.agents.refresh();
         const spawnOpts = {
@@ -2948,7 +2950,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
       try {
         // Handoff target selection is live: an agent created earlier in this run is visible here; the run's capability universe stays snapshotted.
         const handoffAgents =
-          opts.sandbox === true || opts.agents.refresh === undefined
+          opts.headless === true || opts.agents.refresh === undefined
             ? opts.agents
             : await opts.agents.refresh();
         prepared = prepareHandoff(
@@ -3102,14 +3104,14 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         throw Object.assign(new Error(message), { code });
       }
     } else if (node.type === 'control:wait') {
-      if (opts.sandbox) {
+      if (opts.headless) {
         const message = sandboxDenyText('wait', 'user input');
         const e = await commit('failed', 'run.failed', 'recorded', {
-          code: 'sandbox_blocked',
+          code: 'headless_blocked',
           message,
         });
         yield e;
-        throw Object.assign(new Error(message), { code: 'sandbox_blocked' });
+        throw Object.assign(new Error(message), { code: 'headless_blocked' });
       }
       let preparedWait: ReturnType<typeof prepareWait>;
       try {
@@ -3238,7 +3240,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
         agent.budget?.closeOnExhaustion === true &&
         closingPhase === 'none' &&
         Object.values(plan.nodes).some((n) => n.type === 'llm:generate');
-      const policy = opts.sandbox === true ? 'error' : (agent.budget?.policy ?? 'error');
+      const policy = opts.headless === true ? 'error' : (agent.budget?.policy ?? 'error');
       const parksForAsk = closingPhase === 'none' && !closing && policy === 'ask';
       if (!closing && !parksForAsk) {
         for (const ev of await repairBeforeExit()) {

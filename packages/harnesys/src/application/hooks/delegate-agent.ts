@@ -4,7 +4,7 @@ import type { PermissionMap } from '../../ports/permissions.ts';
 import type { ToolDefinition } from '../../ports/tools.ts';
 import { bindCapabilitySetTools, capabilityNoteProviders } from '../agent-identity.ts';
 import type { CapabilitySet, CapabilityUniverse } from '../capability-set.ts';
-import { projectToolRegistry, resolveCapabilitySet, sandboxUniverse } from '../capability-set.ts';
+import { headlessUniverse, projectToolRegistry, resolveCapabilitySet } from '../capability-set.ts';
 import { compileOrThrow } from '../compile.ts';
 import type { GraphOpts } from '../graph.ts';
 import {
@@ -71,7 +71,8 @@ export async function delegateHookAgent(input: {
     childJournal: parent.childJournal,
     ensureChildRun: parent.ensureChildRun,
     logger: parent.logger,
-    sandbox: true,
+    headless: true,
+    ...(parent.osSandbox !== undefined ? { osSandbox: parent.osSandbox } : {}),
   };
   let terminalEventSeen = false;
   const failChild = (code: string, message: string): void => {
@@ -131,9 +132,9 @@ function childRegistry(
 ): ChildRegistry {
   const universe =
     parent.universe !== undefined
-      ? { ...sandboxUniverse(parent.universe, permissions), mode: childDef.mode }
+      ? { ...headlessUniverse(parent.universe, permissions), mode: childDef.mode }
       : inheritedCapabilityUniverse(parent, childDef, {
-          sandbox: true,
+          headless: true,
           permissions,
           hostTools: 'all',
         });

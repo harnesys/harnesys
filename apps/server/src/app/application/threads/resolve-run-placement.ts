@@ -1,4 +1,4 @@
-import type { RunEnvironment, RunEnvironmentAnchor } from '@harnesys/contracts';
+import type { RunEnvironment, RunEnvironmentAnchor, SandboxPolicy } from '@harnesys/contracts';
 import type { PendingSessionEvent } from 'harnesys';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from '../../domain/execution-profile/execution-profile.ts';
@@ -85,7 +85,10 @@ export async function resolveRunPlacement(
       inProfile: inProfile && affinityOk,
       activeClaims: activeClaims.get(nodeId) ?? 0,
       sourcesReady: readyHosts === null || readyHosts.has(nodeId),
-      features: { dockerAvailable: present?.dockerAvailable ?? null },
+      features: {
+        dockerAvailable: present?.dockerAvailable ?? null,
+        osSandboxAvailable: present?.osSandboxAvailable ?? null,
+      },
     };
   });
   const labels: PlacementLabels = {
@@ -134,10 +137,18 @@ export function toPlacementEvent(
   };
 }
 
-function isolationOf(profile: { isolation: 'host' | 'container'; dockerImage: string | null }) {
-  return profile.isolation === 'container'
-    ? { mode: 'container' as const, image: profile.dockerImage ?? DEFAULT_WORKSPACE_IMAGE }
-    : undefined;
+function isolationOf(profile: {
+  isolation: 'host' | 'container';
+  dockerImage: string | null;
+  sandboxPolicy?: SandboxPolicy;
+}) {
+  if (profile.isolation === 'container') {
+    return { mode: 'container' as const, image: profile.dockerImage ?? DEFAULT_WORKSPACE_IMAGE };
+  }
+  return {
+    mode: 'host' as const,
+    sandboxPolicy: profile.sandboxPolicy ?? { mode: 'off' as const },
+  };
 }
 
 async function pinnedHostIdOf(

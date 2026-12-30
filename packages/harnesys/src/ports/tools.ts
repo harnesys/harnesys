@@ -1,3 +1,4 @@
+import type { SandboxPolicy } from '@harnesys/contracts';
 import type { ToolOutputSettings } from '../domain/agent-definition.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import type { PollGuard } from '../domain/poll-guard.ts';
@@ -165,7 +166,8 @@ export interface ToolContext {
   };
   signal?: AbortSignal;
   resume?: unknown;
-  sandbox?: boolean;
+  headless?: boolean;
+  osSandbox?: SandboxPolicy;
   env?: Record<string, string>;
   agentId?: string;
   threadId?: string;

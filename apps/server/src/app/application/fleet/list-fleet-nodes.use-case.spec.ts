@@ -131,6 +131,7 @@ const baseNode = (overrides?: Partial<FleetPresenceNode>): FleetPresenceNode => 
   diskFreeBytes: 100,
   diskTotalBytes: 200,
   dockerAvailable: null,
+  osSandboxAvailable: null,
   ...overrides,
 });
 

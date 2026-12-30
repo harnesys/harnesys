@@ -134,6 +134,7 @@ function workerNode(overrides: Partial<NodeRecord> = {}): NodeRecord {
     diskFreeBytes: null,
     diskTotalBytes: null,
     dockerAvailable: null,
+    osSandboxAvailable: null,
     ...overrides,
   };
 }

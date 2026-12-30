@@ -15,6 +15,7 @@
     "@block65/webcrypto-web-push": "2.0.0",
     "@harnesys/brix": "workspace:*",
     "@harnesys/contracts": "workspace:*",
+    "@harnesys/os-sandbox": "workspace:*",
     "@harnesys/sdk": "workspace:*",
     "@harnesys/studio-shared": "workspace:*",
     "ai": "7.0.184",

@@ -129,6 +129,7 @@ describe('NodeRepositoryAdapter SQLite CRUD and presence', () => {
       status: 'offline',
       diskFreeBytes: null,
       dockerAvailable: null,
+      osSandboxAvailable: null,
     });
     expect((await repo.findByName(ORG_ID, 'Worker One'))?.id).toBe('worker-1');
     expect((await repo.findByTokenHash(ORG_ID, 'hash-1'))?.id).toBe('worker-1');
@@ -139,6 +140,7 @@ describe('NodeRepositoryAdapter SQLite CRUD and presence', () => {
       diskFreeBytes: 100,
       diskTotalBytes: 200,
       dockerAvailable: true,
+      osSandboxAvailable: true,
     });
     expect(await repo.findById(ORG_ID, 'worker-1')).toMatchObject({
       status: 'online',
@@ -146,6 +148,7 @@ describe('NodeRepositoryAdapter SQLite CRUD and presence', () => {
       diskFreeBytes: 100,
       diskTotalBytes: 200,
       dockerAvailable: true,
+      osSandboxAvailable: true,
     });
 
     await repo.setStatus(ORG_ID, 'worker-1', 'draining');

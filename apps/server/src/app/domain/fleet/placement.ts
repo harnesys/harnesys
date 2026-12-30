@@ -1,15 +1,20 @@
+import type { SandboxPolicy } from '@harnesys/contracts';
+
 export const DEFAULT_WORKSPACE_IMAGE = 'node:22-bookworm';
 
 export type PlacementProfileSource = 'thread' | 'agent' | 'organization' | 'issue-rule';
 
-export type RunIsolation = { mode: 'container'; image: string } | { mode: 'host' };
+export type RunIsolation =
+  | { mode: 'container'; image: string }
+  | { mode: 'host'; sandboxPolicy?: SandboxPolicy };
 
 export type PlacementCandidateReason =
   | 'not-in-profile'
   | 'offline'
   | 'draining'
   | 'source-not-ready'
-  | 'docker_missing';
+  | 'docker_missing'
+  | 'os_sandbox_missing';
 
 export interface PlacementRequest {
   runId: string;
@@ -54,7 +59,7 @@ export interface PlacementEvalNode {
   inProfile: boolean;
   activeClaims: number;
   sourcesReady: boolean;
-  features?: { dockerAvailable?: boolean | null };
+  features?: { dockerAvailable?: boolean | null; osSandboxAvailable?: boolean | null };
 }
 
 export interface PlacementSourceConstraint {
@@ -152,12 +157,26 @@ function evaluateCandidate(node: PlacementEvalNode, request: PlacementRequest): 
   if (request.isolation?.mode === 'container' && node.features?.dockerAvailable !== true) {
     reasons.push('docker_missing');
   }
+  if (osSandboxMissing(request, node)) {
+    reasons.push('os_sandbox_missing');
+  }
   return {
     nodeId: node.nodeId,
     eligible: reasons.length === 0,
     reasons,
     activeClaims: node.activeClaims,
   };
+}
+
+function osSandboxMissing(request: PlacementRequest, node: PlacementEvalNode): boolean {
+  const isolation = request.isolation;
+  if (isolation?.mode !== 'host' || isolation.sandboxPolicy?.mode !== 'os') {
+    return false;
+  }
+  if (isolation.sandboxPolicy.allowFallback === true) {
+    return false;
+  }
+  return node.features?.osSandboxAvailable !== true;
 }
 
 function sshSourceUnavailable(

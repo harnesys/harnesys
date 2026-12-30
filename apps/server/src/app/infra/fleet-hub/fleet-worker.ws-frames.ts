@@ -21,7 +21,11 @@ import {
   handleWorkflowScriptRunEvent,
   isWorkflowScriptEventFrame,
 } from './fleet-worker.workflow-script-frames.ts';
-import { readDockerAvailable, readProxyResult } from './fleet-worker.ws-readers.ts';
+import {
+  readDockerAvailable,
+  readOsSandboxAvailable,
+  readProxyResult,
+} from './fleet-worker.ws-readers.ts';
 import { acknowledgeQueuedRunPlace, readRunPlaceAck } from './run-place-queue.ts';
 
 export interface PeerConnection {
@@ -208,6 +212,7 @@ async function handleConnect(
     orgId: frame.orgId,
     nodeId: row.id,
     dockerAvailable: readDockerAvailable(frame.dockerAvailable),
+    osSandboxAvailable: readOsSandboxAvailable(frame.osSandboxAvailable),
   });
   const snapshot = await input.buildSnapshot.execute(frame.orgId);
   if (link.isClosed?.()) {

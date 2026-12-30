@@ -1,5 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_WORKSPACE_IMAGE, decidePlacement, formatPlacementSummary } from './placement.ts';
+import {
+  DEFAULT_WORKSPACE_IMAGE,
+  decidePlacement,
+  formatPlacementSummary,
+  type PlacementEvalNode,
+} from './placement.ts';
 
 const baseRequest = {
   runId: 'run-1',
@@ -234,5 +239,44 @@ describe('decidePlacement', () => {
     });
     expect(result.kind).toBe('unavailable');
     expect(result.candidates[0]?.reasons).toContain('docker_missing');
+  });
+
+  test('host os sandbox excludes node without the backend unless fallback is allowed', () => {
+    const nodes: PlacementEvalNode[] = [
+      {
+        nodeId: 'n1',
+        status: 'online',
+        inProfile: true,
+        activeClaims: 0,
+        sourcesReady: true,
+        features: { osSandboxAvailable: false },
+      },
+    ];
+    const missing = decidePlacement({
+      request: {
+        runId: 'r1',
+        profileId: 'p1',
+        profileSource: 'agent',
+        requiredSources: [],
+        isolation: { mode: 'host', sandboxPolicy: { mode: 'os' } },
+      },
+      nodes,
+      sourceConstraints: [],
+      labels: { profileName: 'P', nodeNames: {}, sourceNames: {} },
+    });
+    expect(missing.kind).toBe('unavailable');
+    expect(missing.candidates[0]?.reasons).toContain('os_sandbox_missing');
+    const fallback = decidePlacement({
+      request: {
+        runId: 'r1',
+        profileId: 'p1',
+        profileSource: 'agent',
+        requiredSources: [],
+        isolation: { mode: 'host', sandboxPolicy: { mode: 'os', allowFallback: true } },
+      },
+      nodes,
+      sourceConstraints: [],
+    });
+    expect(fallback.kind).toBe('selected');
   });
 });

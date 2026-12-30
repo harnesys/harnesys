@@ -6,6 +6,7 @@ import {
   type ModuleInitHook,
 } from '@harnesys/brix';
 import { type OrgExecutionSnapshot, SnapshotFrameSchema } from '@harnesys/contracts';
+import { isOsSandboxAvailable } from '@harnesys/os-sandbox';
 import type { AppConfig } from '../../../config.schema.ts';
 import { NodeIdentityStore } from '../../domain/fleet/node-identity-store.port.ts';
 import { OrgExecutionReplicaPort } from '../../domain/fleet/org-execution-replica.port.ts';
@@ -178,6 +179,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
 
   private async sendConnect(session: DialerSession, socket: WorkerSocket): Promise<void> {
     const dockerAvailable = await probeDocker();
+    const osSandboxAvailable = isOsSandboxAvailable();
     if (session.socket !== socket || session.stopped) {
       return;
     }
@@ -188,6 +190,7 @@ export class WorkerDialerAdapter implements ModuleInitHook, ModuleDestroyHook {
         nodeId: session.identity.nodeId,
         token: session.identity.token,
         dockerAvailable,
+        osSandboxAvailable,
       }),
     );
   }

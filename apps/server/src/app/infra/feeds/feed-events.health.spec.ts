@@ -55,6 +55,7 @@ function nodeRecord(status: NodeStatus, lastSeenAt = '2026-12-19T00:00:00.000Z')
     diskFreeBytes: null,
     diskTotalBytes: null,
     dockerAvailable: null,
+    osSandboxAvailable: null,
   } satisfies NodeRecord;
 }
 

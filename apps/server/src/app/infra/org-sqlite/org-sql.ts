@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS nodes (
   enrolled_at TEXT NOT NULL,
   disk_free_bytes INTEGER,
   disk_total_bytes INTEGER,
-  docker_available INTEGER
+  docker_available INTEGER,
+  os_sandbox_available INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS nodes_name_unique ON nodes(name);
 `;
@@ -65,10 +66,10 @@ export function migrateNodesDockerColumn(
   if (!all) {
     return;
   }
-  const present = new Set(all('PRAGMA table_info(nodes)').map((col) => col.name));
-  if (!present.has('docker_available')) {
-    exec(`ALTER TABLE nodes ADD COLUMN docker_available INTEGER`);
-  }
+  migrateSqliteColumns(exec, all, 'nodes', [
+    { name: 'docker_available', ddl: 'INTEGER' },
+    { name: 'os_sandbox_available', ddl: 'INTEGER' },
+  ]);
 }
 
 const DROPPED_AGENT_COLUMNS = ['autonomy', 'ask_ops', 'deny_ops'] as const;
@@ -196,7 +197,7 @@ export function migrateSourcesVcsColumns(
       AND NOT EXISTS (SELECT 1 FROM source_materializations m WHERE m.source_id = sources.id)`);
 }
 
-function migrateSqliteColumns(
+export function migrateSqliteColumns(
   exec: (sql: string) => void,
   all: (sql: string) => ColumnInfo[],
   table: string,
@@ -935,6 +936,7 @@ CREATE TABLE IF NOT EXISTS execution_profiles (
   normalized_name TEXT NOT NULL,
   isolation TEXT NOT NULL DEFAULT 'host',
   docker_image TEXT,
+  sandbox_policy TEXT NOT NULL DEFAULT '{"mode":"off"}',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -952,6 +954,7 @@ export function migrateExecutionProfileIsolation(
   migrateSqliteColumns(exec, all, 'execution_profiles', [
     { name: 'isolation', ddl: `TEXT NOT NULL DEFAULT 'host'` },
     { name: 'docker_image', ddl: 'TEXT' },
+    { name: 'sandbox_policy', ddl: `TEXT NOT NULL DEFAULT '{"mode":"off"}'` },
   ]);
 }
 
@@ -971,6 +974,7 @@ export const CREATE_ORG_EXECUTION_SETTINGS_SQL = `
 CREATE TABLE IF NOT EXISTS org_execution_settings (
   org_id TEXT PRIMARY KEY NOT NULL,
   default_profile_id TEXT,
+  default_host_sandbox_mode TEXT NOT NULL DEFAULT 'off',
   updated_at TEXT NOT NULL
 );
 `;

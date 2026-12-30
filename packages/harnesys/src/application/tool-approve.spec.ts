@@ -88,7 +88,7 @@ describe('hook ask effect', () => {
   });
 
   test('sandbox denies the call instead of asking', async () => {
-    const done = await runSingleToolCall(CALL, ctx({ sandbox: true }), 0);
+    const done = await runSingleToolCall(CALL, ctx({ headless: true }), 0);
     expect(done.result.isError).toBe(true);
     expect(String(done.result.result)).toContain('no interactive user here');
   });

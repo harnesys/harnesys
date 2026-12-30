@@ -136,6 +136,7 @@ export class FakeNodes extends NodeRepository {
       diskFreeBytes: null,
       diskTotalBytes: null,
       dockerAvailable: null,
+      osSandboxAvailable: null,
     });
   }
   async findById(_orgId: string, nodeId: string): Promise<NodeRecord | null> {

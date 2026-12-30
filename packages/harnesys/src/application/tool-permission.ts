@@ -31,7 +31,7 @@ export interface PermissionGateContext {
   resumeRejected?: boolean;
   state: Record<string, unknown>;
   nodeId: string;
-  sandbox?: boolean;
+  headless?: boolean;
   hooks?: HookEmitCtx;
   agentId?: string;
   permissionGrants?: PermissionGrantsPort;
@@ -136,7 +136,7 @@ export function throwPermissionAsk(
       ...(operation !== undefined ? { operation } : {}),
     },
     interruptId: `perm/${ctx.nodeExecutionId}/${idx}`,
-    resumeSchema: ctx.sandbox ? PERMISSION_RESUME_SCOPE_SCHEMA : PERMISSION_RESUME_SCHEMA,
+    resumeSchema: ctx.headless ? PERMISSION_RESUME_SCOPE_SCHEMA : PERMISSION_RESUME_SCHEMA,
   });
 }
 function payloadReasonOf(payload: unknown): string | undefined {
@@ -232,7 +232,7 @@ export async function applyPermissionGate(input: {
     }
     return { approvalNote: approvalNoteText(operation, input.subject, scope) };
   }
-  if (!ctx.sandbox) {
+  if (!ctx.headless) {
     const request = await emitHook(ctx.hooks, 'PermissionRequest', {
       tool_name: call.name,
       tool_input: call.args,

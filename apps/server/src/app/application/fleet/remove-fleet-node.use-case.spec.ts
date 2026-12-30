@@ -3,10 +3,8 @@ import type { MachineOrgEntry } from '@harnesys/contracts';
 import { RuntimeSnapshotSchema } from '@harnesys/contracts';
 import { ExecutionProfilePort } from '../../domain/execution-profile/execution-profile.port.ts';
 import type {
-  CreateExecutionProfileInput,
   ExecutionProfileRecord,
   ProfileUsage,
-  UpdateExecutionProfileInput,
 } from '../../domain/execution-profile/execution-profile.ts';
 import { FleetEventsPort } from '../../domain/fleet/fleet-events.port.ts';
 import {
@@ -98,6 +96,7 @@ function profileRecord(profileId: string, nodeIds: string[]): ExecutionProfileRe
     nodeIds,
     isolation: 'host',
     dockerImage: null,
+    sandboxPolicy: { mode: 'off' },
   };
 }
 class FakeProfiles extends ExecutionProfilePort {
@@ -118,17 +117,10 @@ class FakeProfiles extends ExecutionProfilePort {
   async findByName(): Promise<ExecutionProfileRecord | undefined> {
     return undefined;
   }
-  async insert(
-    _orgId: string,
-    _input: CreateExecutionProfileInput,
-  ): Promise<ExecutionProfileRecord> {
+  async insert(): Promise<ExecutionProfileRecord> {
     throw new Error('unused');
   }
-  update(
-    _orgId: string,
-    _profileId: string,
-    _input: UpdateExecutionProfileInput,
-  ): Promise<ExecutionProfileRecord> {
+  update(): Promise<ExecutionProfileRecord> {
     throw new Error('unused');
   }
   async setNodes(
@@ -152,6 +144,10 @@ class FakeProfiles extends ExecutionProfilePort {
     return undefined;
   }
   async setDefault(): Promise<void> {}
+  async getDefaultHostSandboxMode(): Promise<'off'> {
+    return 'off';
+  }
+  async setDefaultHostSandboxMode(): Promise<void> {}
   async delete(): Promise<void> {}
   async ensureLocalDefault(): Promise<ExecutionProfileRecord> {
     throw new Error('unused');
@@ -253,6 +249,7 @@ describe('RemoveFleetNodeUseCase', () => {
       diskFreeBytes: null,
       diskTotalBytes: null,
       dockerAvailable: null,
+      osSandboxAvailable: null,
     };
     const nodes = new FakeNodes(node);
     const profiles = new FakeProfiles(new Map([['profile-a', ['worker-1', 'worker-2']]]));
@@ -309,6 +306,7 @@ describe('RemoveFleetNodeUseCase', () => {
       diskFreeBytes: null,
       diskTotalBytes: null,
       dockerAvailable: null,
+      osSandboxAvailable: null,
     };
     const hub = new FakeHub(new Set(['org-1:worker-1']));
     const useCase = new RemoveFleetNodeUseCase(

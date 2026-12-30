@@ -1,4 +1,6 @@
 import path from 'node:path';
+import type { SandboxPolicy } from '@harnesys/contracts';
+import { spawnHostAgentPipes } from '../../application/os-sandbox-spawn.ts';
 import {
   commandShell,
   killProcessGroup,
@@ -12,17 +14,22 @@ export async function runOnHost(
   opts: {
     signal?: AbortSignal;
     env?: Record<string, string>;
+    osSandbox?: SandboxPolicy;
+    writePaths?: readonly string[];
   },
 ) {
   const { signal, env } = opts;
   const started = performance.now();
   const shell = commandShell(env);
-  const proc = Bun.spawn(shellCommandArgs(shell, command), {
+  const proc = spawnHostAgentPipes({
+    command: shellCommandArgs(shell, command),
     cwd: path.resolve(cwd),
-    env,
+    env: env ?? {},
+    policy: opts.osSandbox,
+    writePaths: opts.writePaths,
+    stdin: 'ignore',
     stdout: 'pipe',
     stderr: 'pipe',
-    stdin: 'ignore',
     detached: shouldDetachProcessGroup(),
   });
   let timedOut = false;

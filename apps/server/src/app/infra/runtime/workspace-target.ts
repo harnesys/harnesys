@@ -1,4 +1,5 @@
 import type { RunEnvironment } from '@harnesys/contracts';
+import { isOsSandboxAvailable } from '@harnesys/os-sandbox';
 import { CONSOLE_LOGGER, type ProcessJobTarget } from 'harnesys';
 import { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
 import type { FileRuleRecord } from '../../domain/file-access/file-access-rule.ts';
@@ -139,6 +140,7 @@ async function probeRelayDocker(deps: WorkspaceTargetDeps): Promise<void> {
     lastSeenAt: new Date().toISOString(),
     status: 'online',
     dockerAvailable,
+    osSandboxAvailable: isOsSandboxAvailable(),
   });
 }
 

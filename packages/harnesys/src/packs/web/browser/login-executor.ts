@@ -126,7 +126,7 @@ export function browserLoginTool(
         );
       }
       return await withLoginMutex(mutexKey(runtime, credentialId), () =>
-        startLogin(ports, runtime, credentialId, ctx.sandbox !== true),
+        startLogin(ports, runtime, credentialId, ctx.headless !== true),
       );
     },
   });

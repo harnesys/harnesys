@@ -268,6 +268,7 @@ export function createWorkspaceResolverHarness(): WorkspaceResolverHarness {
               diskFreeBytes: null,
               diskTotalBytes: null,
               dockerAvailable: null,
+              osSandboxAvailable: null,
             }
           : null,
     }),

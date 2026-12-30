@@ -26,4 +26,5 @@ export interface NodesTable {
   disk_free_bytes: number | null;
   disk_total_bytes: number | null;
   docker_available: boolean | null;
+  os_sandbox_available?: boolean | null;
 }

@@ -7,6 +7,7 @@ export interface PresencePingInput {
   diskFreeBytes?: number | null;
   diskTotalBytes?: number | null;
   dockerAvailable?: boolean | null;
+  osSandboxAvailable?: boolean | null;
 }
 
 export interface ProxyHttpRequest {
@@ -33,6 +34,7 @@ export interface FleetPresenceNode {
   diskFreeBytes: number | null;
   diskTotalBytes: number | null;
   dockerAvailable: boolean | null;
+  osSandboxAvailable: boolean | null;
 }
 
 export interface PeerRef {

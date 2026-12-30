@@ -1,3 +1,5 @@
+import type { SandboxPolicy } from '@harnesys/contracts';
+
 export type ProcessJobMode = 'pipes' | 'pty';
 export type ProcessJobStatus = 'running' | 'exited' | 'killed' | 'timed_out';
 export type ProcessJobOrigin = 'user' | 'agent';
@@ -73,6 +75,7 @@ export interface ProcessJobStartInput {
   cols?: number;
   rows?: number;
   process?: ProcessJobTarget;
+  osSandbox?: SandboxPolicy;
 }
 export interface ProcessJobRegistry {
   start(input: ProcessJobStartInput): ProcessJobRecord;

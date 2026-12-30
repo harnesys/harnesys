@@ -143,6 +143,7 @@ const workerNode: NodeRecord = {
   diskFreeBytes: null,
   diskTotalBytes: null,
   dockerAvailable: null,
+  osSandboxAvailable: null,
 };
 
 const managerPrincipal = {

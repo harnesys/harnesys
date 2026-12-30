@@ -98,7 +98,7 @@ export interface CapabilityUniverse {
   skillsEnabled?: boolean;
   mode?: ModeCapabilityFields;
   modeSource?: ModeBindingSource;
-  sandbox?: boolean;
+  headless?: boolean;
   permissions?: PermissionMap;
   toolPolicy?: CapabilityToolPolicy;
 }
@@ -119,13 +119,13 @@ export interface CapabilitySet {
 }
 export type { CapabilityBoundaries };
 export { CORE_SERVICE_TOOLS };
-export function sandboxUniverse(
+export function headlessUniverse(
   universe: CapabilityUniverse,
   permissions?: PermissionMap,
 ): CapabilityUniverse {
   return {
     ...universe,
-    sandbox: true,
+    headless: true,
     ...(permissions !== undefined ? { permissions } : {}),
   };
 }
@@ -158,7 +158,7 @@ export function resolveCapabilitySet(
   applyAgentExposure(asm, def);
   applyMode(asm, def, universe.mode ?? def.mode);
   applyToolPolicy(asm, universe.toolPolicy);
-  applySandbox(asm, universe);
+  applyHeadless(asm, universe);
   applyToolAllowlist(asm, def);
   grantCoreServices(asm, def, universe, layer.enabled);
   const collected = collectPackOutputs(asm.ex, def, layer.enabled);
@@ -484,14 +484,14 @@ function applyToolPolicy(asm: Assembly, policy: CapabilityToolPolicy | undefined
     asm.ex.deniedByUniverse(name, 'tool', entry.source, reason);
   }
 }
-function applySandbox(asm: Assembly, universe: CapabilityUniverse): void {
-  if (universe.sandbox !== true) {
+function applyHeadless(asm: Assembly, universe: CapabilityUniverse): void {
+  if (universe.headless !== true) {
     return;
   }
   for (const [name, entry] of asm.registry) {
     if (entry.def.group === 'agents') {
       asm.registry.delete(name);
-      asm.ex.deniedByUniverse(name, 'tool', entry.source, 'spawn sandbox');
+      asm.ex.deniedByUniverse(name, 'tool', entry.source, 'headless child run');
       continue;
     }
     if (entry.def.interactive === true) {
@@ -770,7 +770,7 @@ function toolStatusOfExplain(entry: ExplainEntry): ToolAvailability {
     case 'denied-by-permission':
       return 'permission-denied';
     case 'denied-by-universe':
-      if (entry.reason === INTERACTIVE_HIDDEN_REASON || entry.reason === 'spawn sandbox') {
+      if (entry.reason === INTERACTIVE_HIDDEN_REASON || entry.reason === 'headless child run') {
         return 'runtime-unavailable';
       }
       return 'not-granted';
@@ -883,7 +883,7 @@ function filteredDiscover(
     ) {
       return undefined;
     }
-    if (universe.sandbox === true && (found.group === 'agents' || found.interactive === true)) {
+    if (universe.headless === true && (found.group === 'agents' || found.interactive === true)) {
       return undefined;
     }
     if (found.operations?.includes('mcp') === true) {

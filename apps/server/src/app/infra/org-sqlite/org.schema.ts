@@ -20,6 +20,7 @@ export const nodes = sqliteTable(
     diskFreeBytes: integer('disk_free_bytes'),
     diskTotalBytes: integer('disk_total_bytes'),
     dockerAvailable: integer('docker_available', { mode: 'boolean' }),
+    osSandboxAvailable: integer('os_sandbox_available', { mode: 'boolean' }),
   },
   (table) => ({
     nameUnique: uniqueIndex('nodes_name_unique').on(table.name),

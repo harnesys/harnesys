@@ -11,6 +11,7 @@ export interface NodeRecord {
   diskFreeBytes: number | null;
   diskTotalBytes: number | null;
   dockerAvailable: boolean | null;
+  osSandboxAvailable: boolean | null;
 }
 
 export interface InsertNodeInput {
@@ -38,6 +39,7 @@ export abstract class NodeRepository {
       diskFreeBytes?: number | null;
       diskTotalBytes?: number | null;
       dockerAvailable?: boolean | null;
+      osSandboxAvailable?: boolean | null;
     },
   ): Promise<void>;
   abstract setStatus(orgId: string, nodeId: string, status: NodeStatus): Promise<void>;
