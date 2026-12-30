@@ -32,6 +32,8 @@ When no explicit policy matches, the runtime derives a default gate from tool me
 
 All built-in pack tools declare `operations` or a `sideEffect` (with `sideEffectFor` for action-merged tools), so their defaults follow the table above; only unannotated host/add-on tools retain the missing-metadata `allow` fallback.
 
+A blanket `tool:automation: allow` (or `tool:automation:delete: allow`) overrides the derived `ask` gate for destructive actions such as `automation` action `delete`; the tool still requires `confirm: true`, but no approval prompt is shown. Keep `tool:automation:delete` at `ask` (or leave the action key unset) when deletions need owner confirmation.
+
 Explicit policy maps are merged per key with priority `call > session > runtime` (`resolvePermissions`), dropping non-tool keys. Child/delegate maps are stricter than the parent: `childPermissions` and `intersectPermissions` combine maps by taking the more severe gate (`allow < ask < deny`), and a spawn grant can never loosen a parent `ask` or `deny`. Hook conventions map to representative tool keys: `command` → `tool:shell`, `http` → `tool:fetch`, `mcp_tool` → `tool:mcp`, `agent` → `tool:agents_spawn`.
 
 The **Tools** tab of an agent editor (`Capabilities → Tools`) shows a three-way **Allow / Ask / Deny** selector per tool and per static action; unset values display a `default` chip. For dynamic action tools the pane lists explicit `tool:<name>:<action>` entries and lets you add an action name, stored with gate `ask`. Policy changes from agents go through `agents_create`, `agents_manage` action `update`, or `agent_change_set`; a permissions change on a top-level agent asks for user approval even when the tool policy allows it.

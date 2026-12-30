@@ -12,14 +12,14 @@ export interface AutomationToolsDeps {
 }
 
 export const TARGET_AGENT_RULE =
-  'The result delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation_logs action "fires"/threads action "tail" calls to verify the fire, and warning appears whenever a fire does not run you in this chat — read them. A foreign or deleted wake thread is a setup gap, not a lost fire: retarget it to an existing thread or notify.';
+  'The result delivery names thread and agent, createdThread reports a thread made by targetKind "new", readback gives the automation action "fires"/threads action "tail" calls to verify the fire, and warning appears whenever a fire does not run you in this chat — read them. A foreign or deleted wake thread is a setup gap, not a lost fire: retarget it to an existing thread or notify.';
 
 export const SCRIPTS_SCHEMA: JsonSchema = {
   type: 'object',
   description:
     'Pre/post scripts with an optional gate (pre, post, agent?: always|conditional|never, escalate). script = { command, args?, shell?: bash|zsh|sh|powershell, timeoutS?: 1..600 before an agent run and for post (default 30), 1..3600 for a scripts-only job, env? }. Gate (pre.gate, escalate.gate) is one arm: ' +
     GATE_ARMS_SHAPE +
-    '. pre runs before the fire limits and can suppress the run (exit 2, unmatched gate, or failed command under skip-run). post runs after a terminal run status. agent=never: pre is the whole job, no agent run (post still runs on the script result); agent=conditional: agent run only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). A non-always pre script runs detached: the fire returns outcome script-running at once and automation_logs action "script_runs" shows the running row plus the final status/output. acknowledged is set to true automatically.',
+    '. pre runs before the fire limits and can suppress the run (exit 2, unmatched gate, or failed command under skip-run). post runs after a terminal run status. agent=never: pre is the whole job, no agent run (post still runs on the script result); agent=conditional: agent run only when escalate matches (onFailure on a failed/timed-out script, or gate passed on the output). A non-always pre script runs detached: the fire returns outcome script-running at once and automation action "script_runs" shows the running row plus the final status/output. acknowledged is set to true automatically.',
   properties: {
     acknowledged: { type: 'boolean' },
     pre: {
@@ -127,19 +127,19 @@ const CREATE_INPUT_PROPERTIES: Record<string, JsonSchema> = {
     type: 'string',
     minLength: 1,
     description:
-      'Add-on providing the kind (automation_kind_list); omit together with kind for a platform event subscription',
+      'Add-on providing the kind (automation action "kind_list"); omit together with kind for a platform event subscription',
   },
   kind: {
     type: 'string',
     minLength: 1,
-    description: 'Trigger kind of the add-on (automation_kind_list)',
+    description: 'Trigger kind of the add-on (automation action "kind_list")',
   },
   label: { type: 'string', minLength: 1 },
   targetKind: TARGET_KIND_SCHEMA,
   config: {
     type: 'object',
     description:
-      'Kind config validated against its configFields (automation_kind_list); for a platform subscription { events, filters? } with names from automation_logs action "events"',
+      'Kind config validated against its configFields (automation action "kind_list"); for a platform subscription { events, filters? } with names from automation action "events"',
   },
   instructions: { type: 'string' },
   threadId: {
@@ -162,7 +162,7 @@ const CREATE_INPUT_PROPERTIES: Record<string, JsonSchema> = {
   once: {
     type: 'boolean',
     description:
-      'One-shot: after the first accepted fire the instance archives itself (enabled=false, archivedAt set) instead of firing again; suppressed fires (dedup, limits, disabled) do not consume it. Restore it with automation_lifecycle action "unarchive" and set once=false to make it recurring.',
+      'One-shot: after the first accepted fire the instance archives itself (enabled=false, archivedAt set) instead of firing again; suppressed fires (dedup, limits, disabled) do not consume it. Restore it with automation action "unarchive" and set once=false to make it recurring.',
   },
   clientKey: {
     type: 'string',
@@ -197,7 +197,7 @@ export const CREATE_TOOL_INPUT_SCHEMA: JsonSchema = {
       items: {
         type: 'object',
         description:
-          'One automation_create input with the same fields as the top-level create input (required: label, targetKind).',
+          'One automation action "create" input with the same fields as the top-level create input (required: label, targetKind).',
       },
     },
   },

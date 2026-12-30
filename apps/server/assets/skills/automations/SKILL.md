@@ -9,7 +9,7 @@ when_to_use: "Use when creating, editing, pausing or debugging an automation (cr
 Use the `automation_*` tools whenever a user asks to react to something: a cron
 schedule, an incoming webhook, a repository event, a host event, or any other trigger.
 The same operations also exist in one flat action-based `automation` tool
-(`kind_list`, `list`, `get`, `create`, `update`, `action` with `operation`,
+(`kind_list`, `list`, `get`, `create`, `update`, `invoke` with `operation`,
 `set_enabled`, `archive`, `unarchive`, `delete`, `events`, `fires`, `script_runs`,
 `script_test`); both formats are equivalent and stay supported — pick one and stay
 consistent. The steps below name the standalone tools.

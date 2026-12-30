@@ -46,7 +46,7 @@ function rejectFieldsForAction(input: LifecycleInput, action: AutomationLifecycl
   const rejected = Object.keys(input).filter((key) => key !== 'action' && !allowed.has(key));
   if (rejected.length > 0) {
     throw new Error(
-      `automation_lifecycle action "${action}" does not accept ${rejected.join(', ')}; valid fields for "${action}": ${['action', ...allowed].join(', ')}`,
+      `automation action "${action}" does not accept ${rejected.join(', ')}; valid fields for "${action}": ${['action', ...allowed].join(', ')}`,
     );
   }
 }
@@ -54,7 +54,7 @@ function rejectFieldsForAction(input: LifecycleInput, action: AutomationLifecycl
 function requireInstanceId(action: AutomationLifecycleAction, input: LifecycleInput): string {
   if (typeof input.instanceId !== 'string' || input.instanceId.length === 0) {
     throw new Error(
-      `automation_lifecycle action "${action}" requires instanceId (string from automation_list); retry with a valid instanceId.`,
+      `automation action "${action}" requires instanceId (string from automation action "list"); retry with a valid instanceId.`,
     );
   }
   return input.instanceId;
@@ -72,7 +72,7 @@ async function executeLifecycle(deps: AutomationToolsDeps, raw: unknown): Promis
   if (action === 'set_enabled') {
     if (typeof input.enabled !== 'boolean') {
       throw new Error(
-        'automation_lifecycle action "set_enabled" requires enabled (boolean); retry with enabled true to resume or false to pause.',
+        'automation action "set_enabled" requires enabled (boolean); retry with enabled true to resume or false to pause.',
       );
     }
     await deps.automations.setEnabled(scope.orgId, instanceId, input.enabled);
@@ -104,7 +104,7 @@ export function createAutomationLifecycleTool(deps: AutomationToolsDeps): ToolDe
     sideEffect: 'destructive',
     sideEffectFor: (input) => lifecycleSideEffect((input as LifecycleInput | undefined)?.action),
     description:
-      'Manage the lifecycle of a trigger instance by action. action "set_enabled" (instanceId, enabled) pauses or resumes it; a paused instance keeps its config, target and scripts and fires nothing until resumed. action "archive" stops it, hides it from the live list and keeps its config, target, scripts and fire journal; reversible with action "unarchive", which returns it to the enabled/paused state it had before archiving (a one-shot instance stays one-shot; set once=false with automation_update to make it recurring). action "delete" removes it permanently (also works on archived rows) and requires confirm=true; archive first for an auditable, reversible stop. One-shot instances archive themselves after the first accepted fire.',
+      'Manage the lifecycle of a trigger instance by action. action "set_enabled" (instanceId, enabled) pauses or resumes it; a paused instance keeps its config, target and scripts and fires nothing until resumed. action "archive" stops it, hides it from the live list and keeps its config, target, scripts and fire journal; reversible with action "unarchive", which returns it to the enabled/paused state it had before archiving (a one-shot instance stays one-shot; set once=false with automation action "update" to make it recurring). action "delete" removes it permanently (also works on archived rows) and requires confirm=true; archive first for an auditable, reversible stop. One-shot instances archive themselves after the first accepted fire.',
     input: {
       type: 'object',
       properties: {

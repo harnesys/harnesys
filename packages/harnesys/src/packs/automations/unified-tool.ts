@@ -8,7 +8,7 @@ export const AUTOMATION_TOOL_ACTIONS = [
   'get',
   'create',
   'update',
-  'action',
+  'invoke',
   'set_enabled',
   'archive',
   'unarchive',
@@ -66,7 +66,7 @@ function actionFieldsOf(tools: readonly ToolDefinition[]): Record<AutomationTool
     get: fieldNames(tools, 'automation_get'),
     create: fieldNames(tools, 'automation_create'),
     update: fieldNames(tools, 'automation_update'),
-    action: ['instanceId', 'operation', 'input'],
+    invoke: ['instanceId', 'operation', 'input'],
     set_enabled: ['instanceId', 'enabled'],
     archive: ['instanceId'],
     unarchive: ['instanceId'],
@@ -84,7 +84,7 @@ const REQUIRED_FIELDS: Record<AutomationToolAction, readonly string[]> = {
   get: ['instanceId'],
   create: [],
   update: ['instanceId'],
-  action: ['instanceId', 'operation'],
+  invoke: ['instanceId', 'operation'],
   set_enabled: ['instanceId', 'enabled'],
   archive: ['instanceId'],
   unarchive: ['instanceId'],
@@ -165,7 +165,7 @@ function delegatedCallOf(
       return { toolName: 'automation_create', input: fields };
     case 'update':
       return { toolName: 'automation_update', input: fields };
-    case 'action': {
+    case 'invoke': {
       const { operation, ...rest } = fields;
       return { toolName: 'automation_action', input: { ...rest, action: operation } };
     }
@@ -197,7 +197,7 @@ function unifiedInputSchema(tools: readonly ToolDefinition[]): JsonSchema {
         type: 'string',
         enum: [...AUTOMATION_TOOL_ACTIONS],
         description:
-          'Operation: kind_list | list | get | create | update | action | set_enabled | archive | unarchive | delete | events | fires | script_runs | script_test.',
+          'Operation: kind_list | list | get | create | update | invoke | set_enabled | archive | unarchive | delete | events | fires | script_runs | script_test.',
       },
       ...createProps,
       ...updateProps,
@@ -235,7 +235,7 @@ function unifiedInputSchema(tools: readonly ToolDefinition[]): JsonSchema {
       operation: {
         ...requiredProperty(actionProps, 'action'),
         description:
-          'action: add-on operation name from kind_list/get actions (status, test, deliveries, rotate_secret, ...).',
+          'invoke: add-on operation name from kind_list/get actions (status, test, deliveries, rotate_secret, ...).',
       },
       input: requiredProperty(actionProps, 'input'),
       confirm: requiredProperty(lifecycleProps, 'confirm'),
@@ -262,12 +262,21 @@ export function createAutomationUnifiedTool(tools: readonly ToolDefinition[]): T
     sideEffectFor: (input) =>
       sideEffectForAction((input as { action?: unknown } | undefined)?.action),
     description:
-      'Manage automations through one flat action tool: action selects the operation and the listed fields are its arguments. ' +
-      'kind_list: installed add-on trigger kinds (addonId?, compact?, limit?, offset?). list: trigger instances (archived?, compact?, limit?, offset?). get: one instance (instanceId). ' +
-      'create: trigger instance, or platform subscription when addonId+kind are omitted (label, targetKind, addonId?, kind?, config?, instructions?, workspace?, scripts?, once?, clientKey?, target fields; items batch 1-20). Target kinds: current | new | existing | script | notify | workflow; notify takes channel+recipient, workflow takes workflowId/workflowVersion/args. ' +
-      'update: patch one instance (instanceId; label?, config?, instructions?, enabled?, once?, target fields; targetKind replaces the target). ' +
-      'action: invoke an add-on kind operation (instanceId, operation, input?). set_enabled: pause/resume (instanceId, enabled). archive/unarchive: reversible lifecycle (instanceId). delete: permanent removal (instanceId, confirm=true; destructive, also archived rows). ' +
-      'events: platform event catalog (name? returns payload schema). fires: 7-day fire journal (instanceId?, outcome?, since?, limit 1-100). script_runs: instance script runs (instanceId, limit 1-100). script_test: dry-run pre-script and gate (instanceId, script, gate?). ' +
+      'Manage automations through one flat action tool: action selects the operation and the listed fields are its arguments.\n' +
+      'kind_list: installed add-on trigger kinds (addonId?, compact?, limit?, offset?).\n' +
+      'list: trigger instances (archived?, compact?, limit?, offset?).\n' +
+      'get: one instance (instanceId).\n' +
+      'create: trigger instance, or platform subscription when addonId+kind are omitted (label, targetKind, addonId?, kind?, config?, instructions?, workspace?, scripts?, once?, clientKey?, target fields; items batch 1-20). Target kinds: current | new | existing | script | notify | workflow; notify takes channel+recipient, workflow takes workflowId/workflowVersion/args.\n' +
+      'update: patch one instance (instanceId; label?, config?, instructions?, enabled?, once?, target fields; targetKind replaces the target).\n' +
+      'invoke: invoke an add-on kind operation (instanceId, operation, input?).\n' +
+      'set_enabled: pause/resume (instanceId, enabled).\n' +
+      'archive: stop and hide reversibly (instanceId).\n' +
+      'unarchive: restore an archived instance (instanceId).\n' +
+      'delete: permanent removal (instanceId, confirm=true; destructive, also archived rows).\n' +
+      'events: platform event catalog (name? returns payload schema).\n' +
+      'fires: 7-day fire journal (instanceId?, outcome?, since?, limit 1-100).\n' +
+      'script_runs: instance script runs (instanceId, limit 1-100).\n' +
+      'script_test: dry-run pre-script and gate (instanceId, script, gate?).\n' +
       'Call action "kind_list" before "create" and build config from configFields. Same operations and results as the standalone automation_* tools; both formats remain supported.',
     input: unifiedInputSchema(tools),
     execute: (raw, ctx) =>

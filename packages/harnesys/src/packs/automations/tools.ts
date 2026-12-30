@@ -160,7 +160,7 @@ export function createAutomationTools(deps: AutomationToolsDeps): ToolDefinition
       group: 'automations',
       sideEffect: 'read',
       description:
-        'Read one trigger instance with its full target, including pre/post scripts and their gate, plus the actions its kind publishes. delivery states where fires go; delivery.warning marks a foreign destination (this conversation sees nothing) or a wake thread that was deleted (the automation fires nothing until retargeted). readback names the automation_logs action "fires" and threads action "tail" calls that verify a fire.',
+        'Read one trigger instance with its full target, including pre/post scripts and their gate, plus the actions its kind publishes. delivery states where fires go; delivery.warning marks a foreign destination (this conversation sees nothing) or a wake thread that was deleted (the automation fires nothing until retargeted). readback names the automation action "fires" and threads action "tail" calls that verify a fire.',
       input: {
         type: 'object',
         properties: { instanceId: { type: 'string', minLength: 1 } },

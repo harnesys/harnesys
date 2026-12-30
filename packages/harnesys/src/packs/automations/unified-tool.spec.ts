@@ -41,7 +41,7 @@ describe('automation unified tool', () => {
       'get',
       'create',
       'update',
-      'action',
+      'invoke',
       'set_enabled',
       'archive',
       'unarchive',
@@ -93,7 +93,7 @@ describe('automation unified tool', () => {
     for (const action of [
       'create',
       'update',
-      'action',
+      'invoke',
       'set_enabled',
       'archive',
       'unarchive',
@@ -131,7 +131,7 @@ describe('automation unified tool', () => {
     await tool.execute({ action: 'update', instanceId: 'ti-1', label: 'Renamed' }, ctx);
     expect(port.updated[0]?.label).toBe('Renamed');
     const action = (await tool.execute(
-      { action: 'action', instanceId: 'ti-1', operation: 'deliveries', input: { limit: 5 } },
+      { action: 'invoke', instanceId: 'ti-1', operation: 'deliveries', input: { limit: 5 } },
       ctx,
     )) as { action: string; result: unknown };
     expect(action).toEqual({ action: 'deliveries', result: { ok: true } });
@@ -187,7 +187,7 @@ describe('automation unified tool', () => {
       (await tool.execute(input, ctx)) as { error?: string };
     expect((await run({ action: 'bogus' })).error).toContain('unknown action: "bogus"');
     expect((await run({ action: 'get' })).error).toContain('requires instanceId');
-    expect((await run({ action: 'action', instanceId: 'ti-1' })).error).toContain(
+    expect((await run({ action: 'invoke', instanceId: 'ti-1' })).error).toContain(
       'requires operation',
     );
     expect((await run({ action: 'script_test', instanceId: 'ti-1' })).error).toContain(

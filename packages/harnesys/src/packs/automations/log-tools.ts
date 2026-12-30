@@ -51,7 +51,7 @@ function rejectFieldsForAction(input: LogsInput, action: LogAction): void {
   const rejected = Object.keys(input).filter((key) => key !== 'action' && !allowed.has(key));
   if (rejected.length > 0) {
     throw new Error(
-      `automation_logs action "${action}" does not accept ${rejected.join(', ')}; valid fields for "${action}": ${['action', ...allowed].join(', ')}`,
+      `automation action "${action}" does not accept ${rejected.join(', ')}; valid fields for "${action}": ${['action', ...allowed].join(', ')}`,
     );
   }
 }
@@ -107,7 +107,7 @@ async function firesOf(
 async function scriptRunsOf(deps: LogToolsDeps, input: LogsInput): Promise<unknown> {
   if (input.instanceId === undefined) {
     throw new Error(
-      'automation_logs action "script_runs" requires instanceId (a trigger instance from automation_list)',
+      'automation action "script_runs" requires instanceId (a trigger instance from automation action "list")',
     );
   }
   return await deps.automations.scriptRuns(
@@ -137,7 +137,7 @@ export function createAutomationLogTool(deps: LogToolsDeps): ToolDefinition {
     group: 'automations',
     sideEffect: 'read',
     description:
-      'Read automation logs by action. action "events": event catalog for platform subscriptions (the menu automation_create subscribes to; list it before creating or editing one). Entries: { name (namespace:domain:event, e.g. platform:issues:changed), source ("platform" | { addonId, available }), title?, description? (only when declared) }. Pass name to return only that entry, including its payload: the JSON Schema of the event payload; subscription filters are dot-paths into that payload (e.g. issue.statusKey, change). source.available=false: the declaring add-on is disabled, so a pattern matching only such events never fires. Patterns are globs over the full name; * matches anywhere, including across ":" segments: platform:*, platform:issues:*, acme.github:pulls:*, *:*:failed. ' +
+      'Read automation logs by action. action "events": event catalog for platform subscriptions (the menu automation action "create" subscribes to; list it before creating or editing one). Entries: { name (namespace:domain:event, e.g. platform:issues:changed), source ("platform" | { addonId, available }), title?, description? (only when declared) }. Pass name to return only that entry, including its payload: the JSON Schema of the event payload; subscription filters are dot-paths into that payload (e.g. issue.statusKey, change). source.available=false: the declaring add-on is disabled, so a pattern matching only such events never fires. Patterns are globs over the full name; * matches anywhere, including across ":" segments: platform:*, platform:issues:*, acme.github:pulls:*, *:*:failed. ' +
       'action "fires": fire journal of trigger instances (kept for 7 days): newest-first entries { instanceId, runKey, outcome, reason, runId, firedAt }. Outcomes: fired (an agent run started), queued (the thread was busy, the wake is queued), notified (delivered to a notification channel), script-only (the script job finished, no agent), script-running (the fire started a detached script job and returned; it settles to fired/script-only/failed, with the result from action "script_runs"), suppressed (blocked before the run; reason says why: limits, no_target, a pre-script verdict), failed (dispatch error or a crashed script job). Pass instanceId to see one instance, limit defaults to 20; outcome and since (ISO timestamp) narrow the journal when debugging one failure. ' +
       'action "script_runs": recent pre/post script runs of one instance (instanceId required): stage, status (running while a detached scripts-only job is alive, then the final HookRunStatus), exit code, duration, cwd, gate verdict, summary and output tails (flushed while a job runs); limit defaults to 20, max 100. Use it to debug why a gate suppressed a fire or how a detached job ended.',
     input: {
