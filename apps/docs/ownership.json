@@ -261,7 +261,7 @@
         "packages/harnesys/src/application/**",
         "packages/harnesys/src/domain/**"
       ],
-      "fingerprint": "7dd9d0b2232abb6de35f777c67aa96ef298bea12a5dc0e9fab00376116a54492"
+      "fingerprint": "8a5b1791b5c9adc7afbb2df247bea528b722b8cb3b3e145a01284e34045784e5"
     },
     {
       "id": "agents-graph",
@@ -495,7 +495,7 @@
         "apps/cli/src/host-*.ts",
         "apps/server/src/app/api/rest/connect.controller.ts"
       ],
-      "fingerprint": "9220879fbeecab2960b4006ca82a22cb0df5a82f9275b92c86424e4b221d0aed"
+      "fingerprint": "81d816e25e21cfe2ac8c2cc1f5a5f23caef4e3a1b1edaf7a7e2cde093d91d364"
     },
     {
       "id": "security",

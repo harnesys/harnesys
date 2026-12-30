@@ -20,6 +20,7 @@ import {
 } from '@/shared/ui/settings-page';
 import { StatusDot } from '@/shared/ui/status-dot';
 import { Tabs, TabsList, TabsTrigger } from '@/shared/ui/tabs';
+import { DefaultHostSandboxSection } from './default-host-sandbox-section';
 import { resolveHostStatus } from './fleet-host-status';
 import { NewProfileSheet } from './new-profile-sheet';
 import { ProfileCard } from './profile-card';
@@ -133,6 +134,8 @@ export function ProfilesPane({ orgId }: { orgId: string }) {
           testId="fleet-profiles-load-error"
         />
       ) : null}
+
+      <DefaultHostSandboxSection orgId={orgId} />
 
       <div className="flex flex-col gap-6" data-testid="fleet-profiles">
         {profiles.length > 0 ? (

@@ -19,5 +19,12 @@ export function profileIsolationDescription(profile: ExecutionProfileListItem): 
     }
     return 'Each run gets a Docker workspace on the host using the built-in image.';
   }
+  if (profileOsSandboxActive(profile)) {
+    return 'Runs on the host inside the OS sandbox (writes stay in the workspace).';
+  }
   return 'Runs execute directly on the host without container isolation between runs.';
+}
+
+export function profileOsSandboxActive(profile: ExecutionProfileListItem): boolean {
+  return profile.isolation === 'host' && profile.sandboxPolicy?.mode === 'os';
 }

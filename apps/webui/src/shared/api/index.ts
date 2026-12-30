@@ -53,6 +53,7 @@ export {
   revokeFleetInvite,
   selfNodeCached,
   setDefaultExecutionProfile,
+  setDefaultHostSandboxMode,
   setExecutionProfileNodes,
   updateExecutionProfile,
   useIsRemoteProject,

@@ -14,15 +14,21 @@ An execution profile is a named pool of nodes where runs may execute. Open **Set
 | Nodes (`nodeIds`) | Hosts that can take runs for this profile. The UI shows each node with its role (`Server` for the relay, `Worker`) and status (`Online`, `Offline`, `Draining`). |
 | Isolation | `host` (default) runs on the node directly, or `container` runs each agent in a Docker workspace on the node. |
 | Docker image | Optional when isolation is `container`; leave it empty (or send `null`) to use the built-in default `node:22-bookworm` at placement. |
+| Host protection (`sandboxPolicy`) | Shown only when isolation is `host`. `off` (Unrestricted, default) runs agent processes as the Harnesys user on the machine. `os` (OS sandbox) uses macOS seatbelt or Linux bubblewrap and limits writes to the workspace and temp. System profiles, including Local, can use OS sandbox. Container isolation ignores OS policy; the stored policy is kept so switching back to host restores it. |
+| OS sandbox options | When `mode` is `os`: `network` `deny` (Blocked, default) or `allow`; `env` `whitelist` (Minimal: PATH/HOME/LANG/TERM only, default) or `inherit`; `allowFallback` false (Stop the run, default, fail-closed) or true (Continue without sandbox). Optional `writePaths` / `readPaths` (one path per line in the UI, max 64, each ≤ 1024 characters). Workspace and temp are always writable. |
 | System profile | The `local` profile is created automatically on first organization listing on the relay. It initially contains the relay node, cannot be deleted, and in the UI its relay node checkbox is locked and marked `required`. |
 
-The local profile (`id: "local"`) cannot be emptied while it is the organization default. Profile CRUD endpoints are `GET/POST /api/fleet/profiles`, `GET/PATCH/DELETE /api/fleet/profiles/:profileId`, `PUT /api/fleet/profiles/:profileId/nodes`, and `PUT /api/fleet/profiles/default`.
+The local profile (`id: "local"`) cannot be emptied while it is the organization default. Profile CRUD endpoints are `GET/POST /api/fleet/profiles`, `GET/PATCH/DELETE /api/fleet/profiles/:profileId`, `PUT /api/fleet/profiles/:profileId/nodes`, `PUT /api/fleet/profiles/default`, and `PUT /api/fleet/profiles/default-sandbox-mode`. `PATCH /api/fleet/profiles/:profileId` accepts optional `sandboxPolicy`. `GET /api/fleet/profiles` also returns `defaultHostSandboxMode` (`off` or `os`, default `off`).
 
 Profile reads (`GET /api/fleet/profiles`, `GET /api/fleet/profiles/:profileId`, and the profile placement queue) require `fleet.read`; profile create/update/node-set/default/delete require `fleet.manage` (owner/admin). Deleting a profile is refused if it is a system profile, if it is the organization default, if any agent uses it as its profile override, or if any board rule references it (`ExecutionProfileInUseException`).
 
 ### Setting the default
 
 Every organization has one default profile (`defaultProfileId`). Click **Set default** in a profile's detail sheet. Runs without a more specific profile use this one. The profile detail shows **Default profile** status and the list marks default profiles; the toolbar filters **All**, **Default**, and **Custom**.
+
+### Default host protection for new profiles
+
+**Settings → Execution** has **New host profiles** with **Host protection** Unrestricted or OS sandbox (`defaultHostSandboxMode`). It applies only when you create a profile; existing profiles keep their stored `sandboxPolicy`. Save with `PUT /api/fleet/profiles/default-sandbox-mode` `{ "mode": "off" | "os" }` (`fleet.manage`). The default is `off` (Unrestricted).
 
 ## Pools
 
@@ -33,6 +39,7 @@ Each profile is a pool: a node can be listed in several profiles, and a profile 
 - **draining** — node status is draining.
 - **source-not-ready** — a source required by the run is not ready on that node.
 - **docker_missing** — the run needs container isolation and the node has not reported Docker available.
+- **os_sandbox_missing** — the run needs host OS sandbox and the node has no macOS seatbelt / Linux bubblewrap (and `allowFallback` is not set).
 
 A source distributed as `ssh` is not runnable at all: placement returns `source-on-ssh-host: <source> lives on an SSH host. Make the host a fleet node to enable agent runs.` A `host-bound` source pinned to a host outside the profile returns `host-bound <source> on <node> is outside profile <profile>. Attach a source on a profile node, add the required host to the profile, or switch the agent profile`.
 
@@ -47,7 +54,7 @@ Eligible nodes are ranked by the fewest `activeClaims` first, then by node id, a
 3. **Agent** — the agent's own execution profile override.
 4. **Organization** — the default profile.
 
-The selected source (`thread`, `issue-rule`, `agent`, or `organization`) is stored with the selection and shown on placement events. In the agent editor, **Settings → Agent → Execution** shows the **Effective execution profile**, whether it is **Selected by this agent** or **Inherited from organization**, isolation type, and host count. **Agent profile override** lists all profiles or **Inherit from organization**.
+The selected source (`thread`, `issue-rule`, `agent`, or `organization`) is stored with the selection and shown on placement events. In the agent editor, **Settings → Agent → Execution** shows the **Effective execution profile**, whether it is **Selected by this agent** or **Inherited from organization**, isolation type, and host count. **Agent profile override** lists all profiles or **Inherit from organization**. **Host protection override** inherits the profile, or sets Unrestricted / OS sandbox on the agent (`config.sandboxPolicy`; omit the key to inherit).
 
 Local profile note shown in the agent editor: the local profile runs only on the relay; a file rule pinned to another node needs a profile that includes it.
 
@@ -109,6 +116,7 @@ If no limits are configured, the page states that run starts are never queued on
 In the agent editor's **Execution** pane:
 
 - **Effective execution profile** and **Agent profile override** — choose a profile or inherit the organization default.
+- **Host protection override** — inherit the profile (default), Unrestricted, or OS sandbox. OS sandbox does not apply in containers.
 - **Default workspace** — thread directory (default), a source root, a folder on the relay, or a custom folder; source and worktree refs can include an optional subfolder (must not start with `/`). New threads for the agent start in their private thread directory when no workspace ref is set.
 - **Concurrent runs** — caps simultaneous runs of this agent, including chats; blank is unlimited.
 - **Stream idle timeout, ms** — aborts the provider stream when no data arrives for this duration; blank defaults to `300000` ms (5 minutes).

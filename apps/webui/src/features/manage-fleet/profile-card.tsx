@@ -4,7 +4,12 @@ import { RowChip } from '@/shared/ui/capability-rows';
 import { EntityCard, EntityCardAction } from '@/shared/ui/entity-card';
 import { EntityMark } from '@/shared/ui/entity-tile';
 import { hostStatusChip, hostStatusLabel, resolveHostStatus } from './fleet-host-status';
-import { hostCountLabel, profileIsolationDescription, profileKindLabel } from './profile-copy';
+import {
+  hostCountLabel,
+  profileIsolationDescription,
+  profileKindLabel,
+  profileOsSandboxActive,
+} from './profile-copy';
 
 const PREVIEW_HOST_LIMIT = 2;
 
@@ -28,7 +33,12 @@ export function ProfileCard({
       icon={<EntityMark color="#8B5CF6" className="[&_svg]:size-5" icon={<LayersIcon />} />}
       title={profile.name}
       subtitle={`${profileKindLabel(profile)} profile`}
-      status={profile.isDefault ? <RowChip tone="accent">default</RowChip> : null}
+      status={
+        <>
+          {profile.isDefault ? <RowChip tone="accent">default</RowChip> : null}
+          {profileOsSandboxActive(profile) ? <RowChip>OS sandbox</RowChip> : null}
+        </>
+      }
       description={profileIsolationDescription(profile)}
       onOpen={onOpen}
       footerStart={footerSummary(hostCount, assignedNodes.length > 0 ? onlineCount : null)}

@@ -1,10 +1,14 @@
-import type {
-  AgentAutoModeOverride,
-  AgentEngineRef,
-  AgentPublic,
-  AgentSourceLevel,
+import {
+  AGENT_SANDBOX_POLICY_CONFIG_KEY,
+  type AgentAutoModeOverride,
+  AgentAutoModeOverrideSchema,
+  type AgentEngineRef,
+  AgentEngineSchema,
+  type AgentPublic,
+  type AgentSourceLevel,
+  type SandboxPolicy,
+  SandboxPolicySchema,
 } from '@harnesys/contracts';
-import { AgentAutoModeOverrideSchema, AgentEngineSchema } from '@harnesys/contracts';
 import {
   type AgentBudget,
   type AgentGenerationSettings,
@@ -127,6 +131,7 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     defaultModeId: record.defaultModeId,
     defaultWorkspaceRef: record.defaultWorkspaceRef ?? null,
     executionProfileId: record.executionProfileId ?? null,
+    sandboxPolicy: parseSandboxPolicyConfig(config[AGENT_SANDBOX_POLICY_CONFIG_KEY]),
     modes: parseModes(config.modesJson),
     ...(typeof config.maxConcurrentRuns === 'number'
       ? { maxConcurrentRuns: config.maxConcurrentRuns }
@@ -148,6 +153,14 @@ function graphTraceFromConfig(config: Record<string, unknown>): boolean {
     return false;
   }
   return (raw as Record<string, unknown>).graphTrace === true;
+}
+
+function parseSandboxPolicyConfig(value: unknown): SandboxPolicy | null {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  const parsed = SandboxPolicySchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 function parseEngine(value: unknown): AgentEngineRef | null {
