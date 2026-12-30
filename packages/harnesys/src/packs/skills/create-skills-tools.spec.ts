@@ -1,69 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { validateToolInput } from '../../application/tool-registry.ts';
+import { ctx, fakePorts, skillsTool } from './create-skills-tools.spec-helpers.ts';
 import { createSkillsTools } from './create-skills-tools.ts';
-import type { SkillsPackPorts } from './skills-ports.ts';
-
-function fakePorts(overrides?: Partial<SkillsPackPorts>): SkillsPackPorts & {
-  calls: { orgId?: string; actor?: string; source?: string; query?: string; name?: string }[];
-} {
-  const calls: {
-    orgId?: string;
-    actor?: string;
-    source?: string;
-    query?: string;
-    name?: string;
-  }[] = [];
-  return {
-    calls,
-    createSkill: (input) => {
-      calls.push({ orgId: input.orgId, actor: input.actor });
-      return Promise.resolve({ name: input.body.name });
-    },
-    listSkills: (orgId) => {
-      calls.push({ orgId });
-      return Promise.resolve({
-        skills: [
-          { name: 'my-skill', origin: { kind: 'org' } },
-          { name: 'automations', origin: { kind: 'system' } },
-          {
-            name: 'repo-skill',
-            origin: {
-              kind: 'source',
-              sourceName: 'Acme',
-              sourcePath: '/srv/acme/repo',
-              relativePath: '.agents/skills/repo-skill',
-            },
-            installedFrom: 'acme/repo',
-          },
-        ],
-      });
-    },
-    deleteSkill: (input) => {
-      calls.push({ orgId: input.orgId, name: input.name });
-      return Promise.resolve();
-    },
-    installSkill: (input) => {
-      calls.push({ orgId: input.orgId, actor: input.actor, source: input.source });
-      return Promise.resolve({ installed: ['my-skill'] });
-    },
-    searchSkills: (query) => {
-      calls.push({ query });
-      return Promise.resolve({ results: [{ name: 'my-skill', installs: 42 }] });
-    },
-    resolveOrgId: () => 'org-1',
-    ...overrides,
-  };
-}
-
-const ctx = { cwd: '/tmp', paths: { allow: [] }, agentId: 'agent-9' };
-
-function skillsTool(ports: SkillsPackPorts = fakePorts()) {
-  const tool = createSkillsTools(ports).find((t) => t.name === 'skills');
-  if (tool === undefined) {
-    throw new Error('skills tool missing');
-  }
-  return tool;
-}
 
 describe('skills pack tools', () => {
   test('registers one merged skills tool with a flat action schema', () => {
@@ -77,11 +15,14 @@ describe('skills pack tools', () => {
         'action',
         'all',
         'description',
+        'files',
         'instructions',
         'limit',
         'name',
+        'note',
         'offset',
         'query',
+        'rationale',
         'ref',
         'skill',
         'source',
@@ -92,6 +33,9 @@ describe('skills pack tools', () => {
     expect((properties.action as { enum?: string[] }).enum).toEqual([
       'create',
       'list',
+      'get',
+      'update',
+      'propose_update',
       'delete',
       'install',
       'search',
@@ -113,6 +57,9 @@ describe('skills pack tools', () => {
     expect(tool.operationsFor?.({ action: 'search' })).toEqual(['network']);
     expect(tool.operationsFor?.({ action: 'list' })).toEqual([]);
     expect(tool.sideEffectFor?.({ action: 'create' })).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'update' })).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'propose_update' })).toBe('write');
+    expect(tool.sideEffectFor?.({ action: 'get' })).toBe('read');
     expect(tool.sideEffectFor?.({ action: 'delete' })).toBe('write');
     expect(tool.sideEffectFor?.({ action: 'install' })).toBe('write');
     expect(tool.sideEffectFor?.({ action: 'list' })).toBe('read');
@@ -123,7 +70,9 @@ describe('skills pack tools', () => {
     const result = (await skillsTool().execute({ action: 'bogus' }, ctx)) as { error: string };
     expect(result.error).toContain('unknown action');
     expect(result.error).toContain('bogus');
-    expect(result.error).toContain('create, list, delete, install, search');
+    expect(result.error).toContain(
+      'create, list, get, update, propose_update, delete, install, search',
+    );
   });
 
   test('orgId and actor pass through from scope and ctx', async () => {

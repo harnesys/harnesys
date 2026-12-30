@@ -2,14 +2,22 @@ import type { OrgSkill, SkillCandidate } from '@harnesys/contracts';
 import type {
   SkillsCreateSkillInput,
   SkillsDeleteSkillInput,
+  SkillsGetSkillInput,
+  SkillsGetSkillResult,
   SkillsInstallSkillInput,
   SkillsListEntry,
   SkillsListOrigin,
   SkillsPackPorts,
+  SkillsProposeUpdateInput,
+  SkillsProposeUpdateResult,
+  SkillsUpdateSkillInput,
+  SkillsUpdateSkillResult,
 } from 'harnesys/skills';
 import { CreateOrgSkillUseCase } from '../../../application/skills/create-org-skill.use-case.ts';
+import { CreateSkillProposalUseCase } from '../../../application/skills/create-skill-proposal.use-case.ts';
 import { DeleteOrgSkillUseCase } from '../../../application/skills/delete-org-skill.use-case.ts';
 import { DiscoverRepoSkillsUseCase } from '../../../application/skills/discover-repo-skills.use-case.ts';
+import { GetOrgSkillUseCase } from '../../../application/skills/get-org-skill.use-case.ts';
 import { InstallRepoSkillsUseCase } from '../../../application/skills/install-repo-skills.use-case.ts';
 import { ListOrgSkillsUseCase } from '../../../application/skills/list-org-skills.use-case.ts';
 import { SearchSkillsUseCase } from '../../../application/skills/search-skills.use-case.ts';
@@ -17,12 +25,16 @@ import {
   resolveSkillSelection,
   skillSelectionError,
 } from '../../../application/skills/skill-selection.ts';
+import { UpdateOrgSkillUseCase } from '../../../application/skills/update-org-skill.use-case.ts';
 import { SkillValidationException } from '../../../domain/skills/skills.error.ts';
 import { getHostToolScope } from '../host-tool-scope.ts';
 
 export interface OrgSkillsDeps {
   createSkill: CreateOrgSkillUseCase;
   list: ListOrgSkillsUseCase;
+  getSkill: GetOrgSkillUseCase;
+  updateSkill: UpdateOrgSkillUseCase;
+  proposeSkillUpdate: CreateSkillProposalUseCase;
   remove: DeleteOrgSkillUseCase;
   discover: DiscoverRepoSkillsUseCase;
   install: InstallRepoSkillsUseCase;
@@ -36,6 +48,7 @@ export class OrgSkillsPackPort implements SkillsPackPorts {
     const result = await this.deps.createSkill.execute({
       orgId: input.orgId,
       body: input.body,
+      actor: input.actor,
     });
     return { name: result.skill.name };
   }
@@ -43,6 +56,63 @@ export class OrgSkillsPackPort implements SkillsPackPorts {
   async listSkills(orgId: string): Promise<{ skills: SkillsListEntry[] }> {
     const result = await this.deps.list.execute({ orgId });
     return { skills: result.skills.map(listEntryOf) };
+  }
+
+  async getSkill(input: SkillsGetSkillInput): Promise<SkillsGetSkillResult> {
+    const result = await this.deps.getSkill.execute({ orgId: input.orgId, name: input.name });
+    return {
+      name: result.skill.name,
+      description: result.skill.description,
+      ...(result.skill.whenToUse !== undefined ? { whenToUse: result.skill.whenToUse } : {}),
+      instructions: result.instructions,
+      files: result.files,
+      version: result.version,
+    };
+  }
+
+  async updateSkill(input: SkillsUpdateSkillInput): Promise<SkillsUpdateSkillResult> {
+    const result = await this.deps.updateSkill.execute({
+      orgId: input.orgId,
+      actor: input.actor,
+      name: input.name,
+      body: {
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.whenToUse !== undefined ? { whenToUse: input.whenToUse } : {}),
+        ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+        ...(input.files !== undefined ? { files: input.files } : {}),
+        ...(input.note !== undefined ? { note: input.note } : {}),
+      },
+      source: 'agent',
+    });
+    return {
+      name: result.skill.name,
+      version: result.version,
+      ...(result.skill.lintWarnings !== undefined && result.skill.lintWarnings.length > 0
+        ? { warnings: result.skill.lintWarnings }
+        : {}),
+    };
+  }
+
+  async proposeSkillUpdate(input: SkillsProposeUpdateInput): Promise<SkillsProposeUpdateResult> {
+    const result = await this.deps.proposeSkillUpdate.execute({
+      orgId: input.orgId,
+      skillName: input.name,
+      rationale: input.rationale,
+      proposed: {
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.whenToUse !== undefined ? { whenToUse: input.whenToUse } : {}),
+        ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+        ...(input.files !== undefined ? { files: input.files } : {}),
+      },
+      author: input.actor,
+      authorKind: input.agentId !== undefined ? 'agent' : 'user',
+      ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
+    });
+    return {
+      proposalId: result.proposal.id,
+      skillName: result.proposal.skillName,
+      baseVersion: result.proposal.baseVersion,
+    };
   }
 
   async deleteSkill(input: SkillsDeleteSkillInput): Promise<void> {

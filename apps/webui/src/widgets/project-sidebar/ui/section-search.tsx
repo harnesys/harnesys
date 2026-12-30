@@ -1,4 +1,5 @@
 import { SearchIcon, SearchXIcon } from 'lucide-react';
+import { useEffect, useRef } from 'react';
 import { cn } from '@/shared/lib/utils';
 import { Button } from '@/shared/ui/button';
 import { DropdownMenuItem } from '@/shared/ui/dropdown-menu';
@@ -11,25 +12,63 @@ import {
 import { SidebarEmpty } from './sidebar-empty';
 
 export function SectionSearchInput({
+  section,
   value,
   onValueChange,
   label,
   testId,
 }: {
+  section: SidebarSearchSection;
   value: string;
   onValueChange: (value: string) => void;
   label: string;
   testId: string;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const pendingFocus = useSectionSearchStore((state) => state.pendingFocus === section);
+  const clearFocusRequest = useSectionSearchStore((state) => state.clearFocusRequest);
+  const toggleOpen = useSectionSearchStore((state) => state.toggleOpen);
+  useEffect(() => {
+    if (!pendingFocus) {
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (input) {
+        input.focus();
+        input.select();
+      }
+      clearFocusRequest(section);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pendingFocus, clearFocusRequest, section]);
   return (
     <div className="sticky top-0 z-10 mb-1 bg-sidebar pt-0.5">
       <Input
+        ref={inputRef}
         className="min-w-0 px-2 text-xs"
         placeholder="Search"
         aria-label={label}
         data-testid={testId}
         value={value}
         onChange={(event) => onValueChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          if (value.length > 0) {
+            onValueChange('');
+            return;
+          }
+          toggleOpen(section);
+          requestAnimationFrame(() => {
+            document
+              .querySelector<HTMLElement>(`[data-testid="${section}-search-button"]`)
+              ?.focus();
+          });
+        }}
       />
     </div>
   );
@@ -53,7 +92,13 @@ export function SectionSearch({
     return null;
   }
   return (
-    <SectionSearchInput value={value} onValueChange={onValueChange} label={label} testId={testId} />
+    <SectionSearchInput
+      section={section}
+      value={value}
+      onValueChange={onValueChange}
+      label={label}
+      testId={testId}
+    />
   );
 }
 

@@ -29,6 +29,7 @@ Actions appear on hover/focus, on mobile, or always when **Always show message a
 - **Like** / **Dislike** the answer's last `threadSeq` — saves a rating; clicking the active rating again clears it. Ratings are optimistic and persisted through the thread message ratings API. When the thread's **Message feedback in context** policy is enabled, ratings are shown to the agent once on its next turn.
 - **Reply** with a quote of the answer; the quoted author is the agent name.
 - **Save as prompt** — opens the prompt editor with the answer as the initial description.
+- **Teach** (✨) — opens the skill picker and sends a message asking the agent to propose a skill update from this conversation; the diff waits for approval in Inbox.
 - **Speak** — reads the answer aloud when a read-aloud voice source is configured.
 - **Branch from here** — branches the thread at this run and opens the new thread.
 - A **branch-point badge** appears when other threads are forked from this run; clicking opens the first branch and the tooltip lists all branch titles.

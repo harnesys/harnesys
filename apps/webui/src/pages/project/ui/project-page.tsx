@@ -175,8 +175,9 @@ function ProjectShell({
   const inspectorOpen = useDeskStore((state) => state.inspectorOpen);
   const { width: inspectorWidth, dragging, shellRef, onResizeStart } = useInspectorWidth();
   useIdeSync();
+  const supportsInspector = activeTabSupportsInspector(activeTab);
   const bareProject = Boolean(params.projectId && focus.kind === 'none');
-  const showInspector = !bareProject && inspectorOpen && activeTabSupportsInspector(activeTab);
+  const showInspector = !bareProject && inspectorOpen && supportsInspector;
   if (bareProject) {
     return <Navigate to={orgId ? studioPath.desk(orgId) : '/'} replace />;
   }
@@ -189,7 +190,7 @@ function ProjectShell({
         sidebarLabeled={sidebarLabeled}
         onSidebarResizeStart={onSidebarResizeStart}
         hasTabs={hasTabs}
-        hasActiveTab={Boolean(activeTab && activeTabSupportsInspector(activeTab))}
+        supportsInspector={supportsInspector}
         inspectorOpen={inspectorOpen}
         inspectorWidth={inspectorWidth}
         inspector={

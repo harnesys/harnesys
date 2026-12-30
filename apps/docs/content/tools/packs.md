@@ -110,7 +110,7 @@ Memory math, budgets and relevance knobs are configured in the agent **Memory** 
 
 ## Skills
 
-`name: "skills"` — `skills` with actions `create`, `list`, `delete`, `install`, `search`. No settings or skills. Static operations `network` and `fs.write`, side effect `write`; per-action metadata makes `list`/`search` read and `search`/`install`/`create`/`delete` gate appropriately (default tool gate `ask`; `tool:skills:list` can be allowed). `list` returns compact entries across tiers (`org`, `system`, `host`, `source`, `plugin`); `create` writes an org skill; `delete` refuses non-org tiers; `install` clones a git repo; `search` queries skills.sh (min 2 chars). See [Org and admin tools](/tools/reference/org/) and [Skills](/skills/).
+`name: "skills"` — `skills` with actions `create`, `list`, `get`, `update`, `propose_update`, `delete`, `install`, `search`. No settings or skills. Static operations `network` and `fs.write`, side effect `write`; per-action metadata makes `list`/`get`/`search` read and `search`/`install`/`create`/`update`/`propose_update`/`delete` gate appropriately (default tool gate `ask`; `tool:skills:list` can be allowed). `list` returns compact entries across tiers (`org`, `system`, `host`, `source`, `plugin`); `get` returns one org skill's full text and supporting files with its version; `create` writes an org skill; `update` edits an org skill and saves a new version; `propose_update` drafts a reviewable update in Inbox without changing the skill; `delete` refuses non-org tiers; `install` clones a git repo; `search` queries skills.sh (min 2 chars). See [Org and admin tools](/tools/reference/org/) and [Skills](/skills/).
 
 ## Sources
 

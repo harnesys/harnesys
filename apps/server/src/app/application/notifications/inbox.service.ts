@@ -1,14 +1,12 @@
 import { ForbiddenException, Injectable } from '@harnesys/brix';
 import type {
   InboxItem,
-  InboxItemKind,
   InboxListQuery,
   InboxListResponse,
   InboxStatus,
 } from '@harnesys/contracts';
 import { ActorNotFound } from '../../domain/actor/actor.error.ts';
 import type { ActorRecord } from '../../domain/actor/actor.ts';
-import type { PromotionPendingSummary } from '../../domain/agent/agent-memory.port.ts';
 import { AgentPromotionStorePort } from '../../domain/agent/agent-memory.port.ts';
 import { AgentRegistryPort } from '../../domain/agent/agent-registry.port.ts';
 import type { ApprovalListFilter, ApprovalRecord } from '../../domain/approval/approval.ts';
@@ -22,17 +20,25 @@ import {
 import type {
   NotificationCursor,
   NotificationKind,
-  NotificationRecord,
 } from '../../domain/notifications/notification.ts';
 import { NOTIFICATION_INBOX_MAX_LIMIT } from '../../domain/notifications/notification.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { EligibleApprovalsReader } from '../approvals/eligible-approvals.reader.ts';
 import { encodeCreatedAtCursor } from '../cursor.ts';
+import { ListSkillProposalsUseCase } from '../skills/list-skill-proposals.use-case.ts';
+import {
+  filterAfterCursor,
+  notificationKindOf,
+  promotionItemsIncluded,
+  skillProposalItemsIncluded,
+  stripItemPrefix,
+  toApprovalInboxItem,
+  toInboxItem,
+  toPromotionInboxItem,
+  toSkillProposalInboxItem,
+} from './inbox-item-mappers.ts';
 import { countPendingEligibleApprovals } from './notification-unread.service.ts';
-
-const APPROVAL_ID_PREFIX = 'approval:';
-const MEMORY_PROMOTION_ID_PREFIX = 'memory_promotion:';
 
 export interface InboxListInput {
   principal: Principal;
@@ -60,6 +66,7 @@ export class InboxService {
     private readonly actors: ActorDirectory,
     private readonly agents: AgentRegistryPort,
     private readonly promotions: AgentPromotionStorePort,
+    private readonly skillProposals: ListSkillProposalsUseCase,
   ) {}
 
   async list(input: InboxListInput): Promise<InboxListResponse> {
@@ -71,6 +78,7 @@ export class InboxService {
     const includeNotifications = notificationKind !== null;
     const includeApprovals = kind === undefined || kind === 'approval';
     const includePromotions = promotionItemsIncluded(input.query, archived);
+    const includeSkillProposals = skillProposalItemsIncluded(input.query, archived);
     const notifications = includeNotifications
       ? await this.notifications.listForActor(input.orgId, actor.id, {
           limit: limit + 1,
@@ -95,10 +103,16 @@ export class InboxService {
           });
     const allPromotionItems = await this.promotionItemsIf(includePromotions, input.orgId);
     const promotionItems = filterAfterCursor(allPromotionItems, input.cursor);
+    const allSkillProposalItems = await this.skillProposalItemsIf(
+      includeSkillProposals,
+      input.orgId,
+    );
+    const skillProposalItems = filterAfterCursor(allSkillProposalItems, input.cursor);
     const merged = [
       ...notifications.map(toInboxItem),
       ...approvals.map(toApprovalInboxItem),
       ...promotionItems,
+      ...skillProposalItems,
     ].sort(
       (left, right) =>
         right.createdAt.localeCompare(left.createdAt) || right.id.localeCompare(left.id),
@@ -122,7 +136,11 @@ export class InboxService {
       notificationKind,
       notificationUnread,
     );
-    const unread = filteredNotificationUnread + approvalUnread + allPromotionItems.length;
+    const unread =
+      filteredNotificationUnread +
+      approvalUnread +
+      allPromotionItems.length +
+      allSkillProposalItems.length;
     return {
       items: page,
       unread,
@@ -169,6 +187,14 @@ export class InboxService {
     if (record === null) {
       throw new NotificationNotFound(id);
     }
+  }
+
+  private async skillProposalItemsIf(enabled: boolean, orgId: string): Promise<InboxItem[]> {
+    if (!enabled) {
+      return [];
+    }
+    const result = await this.skillProposals.execute({ orgId, query: { status: 'pending' } });
+    return result.proposals.map(toSkillProposalInboxItem);
   }
 
   private async promotionItemsIf(enabled: boolean, orgId: string): Promise<InboxItem[]> {
@@ -236,110 +262,4 @@ export class InboxService {
     }
     return actor;
   }
-}
-
-function toInboxItem(record: NotificationRecord): InboxItem {
-  return {
-    id: `notification:${record.id}`,
-    kind: record.kind,
-    title: record.title,
-    text: record.text,
-    fields: record.fields,
-    sourceKind: record.sourceKind,
-    sourceId: record.sourceId,
-    actorId: record.recipientActorId,
-    readAt: record.readAt,
-    deliveredAt: record.deliveredAt,
-    createdAt: record.createdAt,
-    archivedAt: record.archivedAt,
-    readOnly: record.recipientActorId === null,
-  };
-}
-
-function toApprovalInboxItem(row: ApprovalRecord): InboxItem {
-  return {
-    id: `${APPROVAL_ID_PREFIX}${row.id}`,
-    kind: 'approval',
-    title: row.question,
-    text: `Approval for run ${row.runId} in ${row.context.source}.`,
-    fields: [],
-    sourceKind: 'approval',
-    sourceId: row.id,
-    actorId: row.targetActorId,
-    readAt: null,
-    deliveredAt: null,
-    createdAt: row.createdAt,
-    archivedAt: row.archivedAt,
-    readOnly: false,
-  };
-}
-
-function notificationKindOf(kind: InboxItemKind | undefined): NotificationKind | null | undefined {
-  if (kind === undefined) {
-    return undefined;
-  }
-  if (kind === 'approval' || kind === 'memory_promotion') {
-    return null;
-  }
-  return kind;
-}
-
-function promotionItemsIncluded(query: InboxListQuery, archived: boolean): boolean {
-  if (archived || query.status === 'history') {
-    return false;
-  }
-  return query.kind === undefined || query.kind === 'memory_promotion';
-}
-
-function filterAfterCursor(
-  items: InboxItem[],
-  cursor: NotificationCursor | undefined,
-): InboxItem[] {
-  if (cursor === undefined) {
-    return items;
-  }
-  return items.filter(
-    (item) =>
-      item.createdAt < cursor.createdAt ||
-      (item.createdAt === cursor.createdAt && stripItemPrefix(item.id) < cursor.id),
-  );
-}
-
-function toPromotionInboxItem(
-  agentId: string,
-  agentName: string,
-  summary: PromotionPendingSummary,
-): InboxItem {
-  const notes = summary.count === 1 ? 'note' : 'notes';
-  return {
-    id: `${MEMORY_PROMOTION_ID_PREFIX}${agentId}`,
-    kind: 'memory_promotion',
-    title: `${agentName} has ${summary.count} memory ${notes} to promote`,
-    text: `Choose which notes to add to ${agentName}'s agent memory.`,
-    fields: [
-      { label: 'Agent', value: agentName },
-      { label: 'Pending notes', value: String(summary.count) },
-    ],
-    sourceKind: 'agent',
-    sourceId: agentId,
-    actorId: null,
-    readAt: null,
-    deliveredAt: null,
-    createdAt: summary.latestCreatedAt,
-    archivedAt: null,
-    readOnly: false,
-  };
-}
-
-function stripItemPrefix(id: string): string {
-  if (id.startsWith(MEMORY_PROMOTION_ID_PREFIX)) {
-    return id.slice(MEMORY_PROMOTION_ID_PREFIX.length);
-  }
-  if (id.startsWith(APPROVAL_ID_PREFIX)) {
-    return id.slice(APPROVAL_ID_PREFIX.length);
-  }
-  if (id.startsWith('notification:')) {
-    return id.slice('notification:'.length);
-  }
-  return id;
 }

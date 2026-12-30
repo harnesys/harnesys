@@ -75,3 +75,16 @@ Agent memory comprises pins, semantic facts, and a policy on each agent; the org
 8. **Dedupe/validation on write.** `memory_write` rejects near-duplicates depending on `writeDedupeMode` (default `warn`; `require-supersede` returns `near-duplicate memory found: <ids>. Call memory_write action "write" with supersedes: [<ids>], or use memory_write action "update" / action "merge".`), and long-scope writes require a key when `requireLongKey` is on. Fixes are to pass `supersedes`, update/merge, or adjust the dedupe policy.
 
 See [Agent memory](/agents/memory/), [Org memory](/knowledge/org-memory/), and [Memory settings](/knowledge/memory/) for the complete policy reference.
+
+## Skill editing and update proposals fail
+
+Skill editor saves and skill update proposals use the organization skill history and proposal APIs. Common errors:
+
+- **`skill lint failed: ...`** — the merged SKILL.md is invalid (`description is required`, `instructions is required`, empty body, or size over the 64,000-character hard limit). Fix the field named in the message; warnings such as a missing `when_to_use` do not block saving.
+- **`skill <name> not found`** — only organization skills can be edited or get proposals; system, host, source, and plugin skills are read-only in the app (source skills follow their repository's git history). Use the exact kebab-case name from **Settings → Skills**.
+- **`skill is managed outside the organization: <tier>`** — the name resolves to a higher-priority tier such as `system`; create an organization skill with a different name instead of editing the bundled one.
+- **`invalid skill file path: ...` / `duplicate skill file path: ...`** — supporting file paths must be relative, use `/` separators, contain no `.`/`..` or dotfile segments, must not be `SKILL.md` or `.harnesys-skill.json`, and must be unique. Use paths such as `references/guide.md`.
+- **`proposal does not change the skill` / `rationale is required`** — an agent proposal needs a non-empty reason and at least one field that differs from the current skill.
+- **`skill proposal <id> is already approved|rejected`** — the Inbox item was decided from another tab or session; refresh Inbox. Approving applies the proposal as a new version (`source: proposal`), so a missing skill or a deleted proposal returns not-found and leaves the skill unchanged.
+- **History looks empty or has a `detected on-disk edit` version** — the first read or edit of an existing organization skill records a baseline version; edits made directly on disk are detected on the next read and recorded as a `manual` version. Use **Restore** in the editor or `POST /api/orgs/:orgId/skills/:name/rollback` to return to an earlier version without deleting history.
+- **Agent cannot create a proposal** — the agent needs the `skills` pack tool granted and permission for `tool:skills:propose_update` (and `tool:skills:get` to read the skill first). The thread action **Improve skill…** and message **Teach** action only send the instruction message; the proposal still lands in **Inbox → Skill updates** for approval.

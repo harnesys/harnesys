@@ -83,6 +83,16 @@ Org memory settings pin the embedding and triage-decision models and optionally 
 | GET | `/orgs/:orgId/skills` | — | `{ skills: OrgSkill[] }`; skill fields include `name`, `description`, `whenToUse?`, `origin` (`org`/`system`/`host`/`source`/`plugin` with source/plugin details), `path?`, `installedFrom?`, `canDelete`, `canUpdate`, `loadable`, `updateAvailable?`, `lintWarnings?` |
 | GET | `/orgs/:orgId/skills/effective` | Query `agentId` (required) | `{ skills: EffectiveSkill[] }` with a `granted` flag |
 | POST | `/orgs/:orgId/skills` | `name` (kebab-case `^[a-z0-9][a-z0-9-]*$`), `description`, `whenToUse` (≤500), `instructions` | `201` `{ skill }` |
+| GET | `/orgs/:orgId/skills/:name` | — | `{ skill, instructions, files, version }` for an organization skill |
+| PATCH | `/orgs/:orgId/skills/:name` | Any of `description`, `whenToUse` (≤500), `instructions`, `files` (`[{ path, content }]`), `note` | `200` `{ skill, instructions, files, version }`; lint-validated, saves a new version |
+| GET | `/orgs/:orgId/skills/:name/versions` | — | `{ versions: OrgSkillVersionSummary[] }` |
+| GET | `/orgs/:orgId/skills/:name/versions/:version` | — | `{ version: OrgSkillVersion }` with full instructions and files |
+| GET | `/orgs/:orgId/skills/:name/diff` | Query `from`, `to` (version numbers) | `{ from, to, entries: [{ path, before, after }] }` |
+| POST | `/orgs/:orgId/skills/:name/rollback` | `{ version, note? }` | `200` `{ skill, instructions, files, version }`; restores as a new `rollback` version |
+| GET | `/orgs/:orgId/skill-proposals` | Query `status?` (`pending`/`approved`/`rejected`), `skillName?` | `{ proposals: SkillProposal[] }` |
+| GET | `/orgs/:orgId/skill-proposals/:id` | — | `{ proposal }` with base snapshot, proposed fields, and decision fields |
+| POST | `/orgs/:orgId/skill-proposals/:id/approve` | — | `200` `{ proposal }`; applies the update as a new version and records `appliedVersion` |
+| POST | `/orgs/:orgId/skill-proposals/:id/reject` | `{ note? }` | `200` `{ proposal }`; records `decidedNote`, skill unchanged |
 | POST | `/orgs/:orgId/skills/reload` | — | `{ skills: OrgSkill[] }` |
 | DELETE | `/orgs/:orgId/skills/:name` | — | `204` |
 | POST | `/orgs/:orgId/skills/discover` | `{ url, ref? (≤128) }` | `200` `{ revision, candidates[] (name, description, subPath, outsideContainer, invalidReason?), diagnostics[] (subPath, reason) }` |

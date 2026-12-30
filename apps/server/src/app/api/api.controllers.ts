@@ -99,6 +99,7 @@ import { PromptsController } from './rest/prompts.controller.ts';
 import { ProvidersController } from './rest/providers.controller.ts';
 import { PushRotationController } from './rest/push-rotation.controller.ts';
 import { SessionController } from './rest/session.controller.ts';
+import { SkillProposalsController } from './rest/skill-proposals.controller.ts';
 import { SkillsController } from './rest/skills.controller.ts';
 import { SkillsSearchController } from './rest/skills-search.controller.ts';
 import { SourceGitController } from './rest/source-git.controller.ts';
@@ -197,6 +198,7 @@ export const API_CONTROLLERS = [
   CapacityController,
   CatalogController,
   SkillsController,
+  SkillProposalsController,
   SkillsSearchController,
   HostSkillsController,
   McpController,

@@ -6,6 +6,8 @@ type SidebarEmptyProps = Omit<React.ComponentProps<'button'>, 'title'> & {
   hint?: string;
   icon: LucideIcon;
   actionLabel?: string;
+  actionIcon?: LucideIcon;
+  actionIconClassName?: string;
   interactive?: boolean;
   onAction?: () => void;
   testId?: string;
@@ -16,6 +18,8 @@ export function SidebarEmpty({
   hint,
   icon: Icon,
   actionLabel,
+  actionIcon: ActionIcon = PlusIcon,
+  actionIconClassName,
   interactive = false,
   onAction,
   testId,
@@ -52,7 +56,7 @@ export function SidebarEmpty({
             clickable && 'group-hover/empty:text-sidebar-foreground',
           )}
         >
-          <PlusIcon className="size-3" aria-hidden />
+          <ActionIcon className={cn('size-3', actionIconClassName)} aria-hidden />
           {actionLabel}
         </span>
       ) : null}

@@ -11,6 +11,7 @@ export function AllSectionToolbar() {
   }
   return (
     <SectionSearchInput
+      section="threads"
       value={query}
       onValueChange={(value) => setQuery('threads', value)}
       label="Search threads"

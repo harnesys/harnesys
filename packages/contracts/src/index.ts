@@ -39,6 +39,7 @@ export * from './permission-rules.ts';
 export * from './platform-trigger.ts';
 export * from './previews.ts';
 export * from './prompts.ts';
+export * from './skill-lifecycle.ts';
 export * from './source-capabilities.ts';
 export * from './team-bootstrap.ts';
 export {

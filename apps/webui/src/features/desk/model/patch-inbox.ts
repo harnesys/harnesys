@@ -169,7 +169,11 @@ function unreadAfterReadAll(params: InboxQueryKeyParams, counts: InboxUnreadCoun
   if (params.kind === 'all') {
     return counts.unread - counts.notificationUnread;
   }
-  if (params.kind === 'approval' || params.kind === 'memory_promotion') {
+  if (
+    params.kind === 'approval' ||
+    params.kind === 'memory_promotion' ||
+    params.kind === 'skill_update'
+  ) {
     return counts.unread;
   }
   return 0;

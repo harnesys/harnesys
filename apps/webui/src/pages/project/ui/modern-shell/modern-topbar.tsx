@@ -19,12 +19,12 @@ import './modern-shell.css';
 const TOPBAR_DIVIDER_PAD = 6;
 
 export function ModernTopbar({
-  hasActiveTab,
-  inspectorOpen,
+  supportsInspector,
+  inspectorVisible,
   onToggleInspector,
 }: {
-  hasActiveTab: boolean;
-  inspectorOpen: boolean;
+  supportsInspector: boolean;
+  inspectorVisible: boolean;
   onToggleInspector: () => void;
 }) {
   const workspace = useIdeTabs();
@@ -56,24 +56,23 @@ export function ModernTopbar({
     useIdeStore.getState().closeAll();
     openDesk();
   };
-  const actionButtons = (
+  const actionButtons = supportsInspector ? (
     <Button
       variant="ghost"
       size="icon-sm"
       data-testid="toggle-inspector"
-      title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-      aria-pressed={inspectorOpen}
-      disabled={!hasActiveTab}
+      title={inspectorVisible ? 'Hide inspector' : 'Show inspector'}
+      aria-pressed={inspectorVisible}
       className={cn(
         'modern-inspector-toggle text-muted-foreground',
-        inspectorOpen && 'bg-muted text-foreground',
+        inspectorVisible && 'bg-muted text-foreground',
       )}
       onClick={onToggleInspector}
     >
       <PanelRightIcon />
-      <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
+      <span className="sr-only">{inspectorVisible ? 'Hide inspector' : 'Show inspector'}</span>
     </Button>
-  );
+  ) : null;
   if (isMobile) {
     return (
       <header

@@ -49,9 +49,19 @@ Open **Settings → Skills** (organization settings, **Agent setup** group). The
 
 Submitting calls `POST /api/orgs/:orgId/skills` with `{ name, description, whenToUse, instructions }`. The server writes the `SKILL.md` with JSON-quoted frontmatter strings and rejects lint errors (`skill lint failed: ...`) or duplicates (`skill <name> already exists`). Success invalidates the plugin/skills runtime, publishes a `changed` skills event to open browsers, and shows the toast `Skill created`.
 
-### Editing and deleting
+### Editing, versions, and deleting
 
-There is no in-app editor for an existing organization skill and no update endpoint for its content. To change one, edit `<HARNESYS_HOME>/orgs/<orgId>/skills/<name>/SKILL.md` on disk and use **Reload** (or delete and recreate it in the UI). Reload calls `POST /api/orgs/:orgId/skills/reload`, invalidates the tier cache and plugin runtime skills, and returns the merged list (`Skills reloaded`).
+Organization skill rows have an **Edit** action that opens the skill editor. The editor edits description, when-to-use, Markdown instructions, and supporting files (full list as `{ path, content }`), shows a one-page size hint for instructions, and lists version history with diffs and **Restore**. **Save version** calls `PATCH /api/orgs/:orgId/skills/:name` with any of `description`, `whenToUse`, `instructions`, `files` and optional `note`; the server lints the merged document, rewrites `SKILL.md` and supporting files, records a new version, invalidates plugin/skill caches, and publishes a skills `changed` event.
+
+Version history lives under `<HARNESYS_HOME>/orgs/<orgId>/skill-history/<name>/<version>.json`. Existing skills without history get a baseline version 1 when first read, edited, or listed; on-disk edits detected later are recorded as a `manual` version. Read versions with `GET /api/orgs/:orgId/skills/:name/versions`, fetch one with `GET :name/versions/:version`, compare two with `GET :name/diff?from=&to=`, and restore one with `POST :name/rollback` (`{ version }`), which applies the old snapshot as a new `rollback` version instead of rewriting history. `GET :name` returns the current detail: skill metadata, instructions, supporting files, and current version.
+
+Reads sit behind org access and desk read; create, update, rollback, delete, install, and reload require `agent.manage`. Reload (`POST /api/orgs/:orgId/skills/reload`) still invalidates tier and plugin caches (`Skills reloaded`).
+
+### Skill update proposals
+
+A skill update proposal is a reviewable draft of an edit created by an agent (or another caller) without touching the skill. The `skills` tool `action: "propose_update"` takes `name`, required `rationale`, and any of `description`, `whenToUse`, `instructions`, `files`; it records the proposal with base snapshot, base version, author, optional thread id, and proposed fields, and returns `{ proposalId, skillName, baseVersion }`. Proposals are stored under `<HARNESYS_HOME>/orgs/<orgId>/skill-proposals/<id>.json`.
+
+Pending proposals appear in **Inbox** as kind `skill_update` (section **Skill updates**) with a diff and **Approve & save version** / **Reject** actions. The API is under `/api/orgs/:orgId/skill-proposals`: list (`?status=&skillName=`), get `:id`, `POST :id/approve`, and `POST :id/reject` (`{ note? }`). Approving applies the proposed fields through the same linted update path with source `proposal` and stores `appliedVersion`; rejecting records `decidedNote` and leaves the skill untouched. In a thread, **Improve skill…** asks the agent to call `skills` `get` and `propose_update` for the skill chosen from the dialog, so the owner always reviews the diff in Inbox before anything changes.
 
 **Delete** appears on organization rows. The confirmation dialog reads `Delete skill "<name>"?` / "The skill directory is removed from this organization." with **Delete**. It calls `DELETE /api/orgs/:orgId/skills/:name`. Only origin `org` skills can be deleted; other tiers fail with `skill is managed outside the organization: <kind>` (for example `system`, `host`, `plugin`, `source`). Removing the directory deletes the whole skill including supporting files.
 
@@ -78,6 +88,9 @@ Agents granted the `skills` pack tool (group `skills`, side effect write; `opera
 | `list` | `tier?` (`org`, `system`, `host`, `source`, `plugin`), `query?`, `limit?` (default 100, max 200), `offset?` | Lists visible skills as compact entries with origin, install URL, and update flag. Returns `{ skills, count, total, offset, limit, nextOffset? }`. |
 | `search` | `query` (≥ 2 chars), `limit?` (default 10, max 50) | Searches the public `skills.sh` registry; returns ranked hits and `degraded`/`hint` when unavailable. See [Skill search and install](/skills/marketplace/). |
 | `create` | `name`, `description`, `whenToUse`, `instructions` | Same linted creation as **New skill**; returns `{ name, warnings? }`. |
+| `get` | `name` | Returns full skill text: `name`, `description`, `whenToUse?`, `instructions`, `files`, `version`. |
+| `update` | `name`, any of `description`, `whenToUse`, `instructions`, `files`, optional `note` | Lint-validated edit of an organization skill; saves a new version with source `agent` and returns `{ name, version, warnings? }`. Requires `fs.write`; default permission gate asks. |
+| `propose_update` | `name`, `rationale`, any of `description`, `whenToUse`, `instructions`, `files` | Creates a pending skill update proposal for Inbox review; returns `{ proposalId, skillName, baseVersion }`. Requires `fs.write`. |
 | `delete` | `name` | Deletes an organization-owned skill; other tiers are refused with their tier name. |
 | `install` | `source` (git URL or `owner/repo`), `ref?`, `skill?` or `all?` | Discovers then installs into the organization. With several candidates and neither `skill` nor `all`, returns `{ installed: [], candidates }` without installing; a single candidate installs when selection is omitted. |
 
@@ -110,7 +123,7 @@ Plugin- and add-on-contributed skills are owned by those packages; see [Plugins]
 
 ## Version control
 
-- **No content history**: organization skills are plain files without revision history in Harnesys. Editing `SKILL.md` or deleting a skill is immediate; backups or an external git repository of the org directory are the way to keep history.
+- **Version history**: organization skills record immutable version snapshots (`create`, `manual`, `agent`, `proposal`, `rollback`, `baseline`) with author and optional note; the editor shows history, diffs, and restore. Deleting a skill still removes its directory immediately and is not versioned; backups remain the way to protect deleted skills. System skills keep their bundled reset behavior, and source skills are versioned by their repository's git history.
 - **Installed skills** carry `revision` (commit SHA), `url`, `ref`, and `subPath` in `.harnesys-skill.json`. `updateAvailable` is not computed for org skills; the **Update** action re-resolves the sidecar's ref every time and records the new revision after copying.
 - **System skills** use content hashes (`sha256SkillDir`) against `.harnesys-seed.json`. The seed runs on every server start: missing bundled skills are copied, changed or outdated installed copies are overwritten from the bundle, and removed bundled names are deleted from the system directory. `POST /api/host/system-skills/:name/restore` restores one bundled skill immediately and updates its marker entry. The System section header has a **Reset to bundled** button that restores every system skill in sequence (with a confirmation warning that local edits are lost).
 - **Source skills** are versioned by the source repository's own git history; the 60-second scan cache refreshes when it expires or on skill reload/invalidation.

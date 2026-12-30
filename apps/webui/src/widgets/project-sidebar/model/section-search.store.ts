@@ -25,8 +25,11 @@ const DEFAULT_QUERIES: SearchQueries = {
 interface SectionSearchState {
   queries: SearchQueries;
   open: Record<SidebarSearchSection, boolean>;
+  /** Ephemeral request to focus a section search input after an explicit open. */
+  pendingFocus: SidebarSearchSection | null;
   setQuery: (section: SidebarSearchSection, query: string) => void;
   toggleOpen: (section: SidebarSearchSection) => void;
+  clearFocusRequest: (section: SidebarSearchSection) => void;
 }
 
 const DEFAULT_OPEN: Record<SidebarSearchSection, boolean> = {
@@ -48,6 +51,7 @@ export const useSectionSearchStore = create<SectionSearchState>()(
     (set) => ({
       queries: DEFAULT_QUERIES,
       open: DEFAULT_OPEN,
+      pendingFocus: null,
       setQuery: (section, query) =>
         set((state) => ({ queries: { ...state.queries, [section]: query } })),
       toggleOpen: (section) =>
@@ -59,12 +63,20 @@ export const useSectionSearchStore = create<SectionSearchState>()(
             return {
               open: { ...DEFAULT_OPEN, ...state.open, [section]: false },
               queries: { ...DEFAULT_QUERIES, ...state.queries, [section]: '' },
+              pendingFocus: state.pendingFocus === section ? null : state.pendingFocus,
             };
           }
           return {
             open: { ...DEFAULT_OPEN, ...state.open, [section]: true },
+            pendingFocus: section,
           };
         }),
+      clearFocusRequest: (section) =>
+        set((state) =>
+          state.pendingFocus === section
+            ? { pendingFocus: null }
+            : { pendingFocus: state.pendingFocus },
+        ),
     }),
     {
       name: SIDEBAR_SECTION_SEARCH_STORAGE_KEY,
@@ -82,6 +94,7 @@ export const useSectionSearchStore = create<SectionSearchState>()(
             ...DEFAULT_OPEN,
             ...(persisted.open ?? {}),
           },
+          pendingFocus: null,
         };
       },
     },

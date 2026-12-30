@@ -8,6 +8,7 @@ import {
   InfoIcon,
   RssIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   TriangleAlertIcon,
   UserPlusIcon,
   WorkflowIcon,
@@ -24,6 +25,7 @@ const INBOX_KIND_LABELS: Record<InboxItemKind, string> = {
   workflow: 'Workflow',
   feed: 'Feed',
   memory_promotion: 'Memory promotion',
+  skill_update: 'Skill update',
 };
 
 export function inboxKindLabel(kind: InboxItemKind): string {
@@ -41,6 +43,7 @@ export const INBOX_KIND_ICONS: Record<InboxItemKind, typeof InboxIcon> = {
   workflow: WorkflowIcon,
   feed: RssIcon,
   memory_promotion: BrainIcon,
+  skill_update: SparklesIcon,
 };
 
 export interface InboxTone {
@@ -103,6 +106,12 @@ export const INBOX_KIND_TONES: Record<InboxItemKind, InboxTone> = {
     label: 'text-status-info',
   },
   memory_promotion: {
+    strip: 'border-l-status-warn',
+    icon: 'bg-status-warn/20 text-status-warn',
+    chip: 'bg-status-warn/15',
+    label: 'text-status-warn',
+  },
+  skill_update: {
     strip: 'border-l-status-warn',
     icon: 'bg-status-warn/20 text-status-warn',
     chip: 'bg-status-warn/15',

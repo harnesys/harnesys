@@ -1,6 +1,13 @@
 import type { CreateOrgSkillBody, OrgSkill } from '@harnesys/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PackageOpenIcon, PlusIcon, RefreshCwIcon, Trash2Icon, UploadIcon } from 'lucide-react';
+import {
+  PackageOpenIcon,
+  PencilIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+  UploadIcon,
+} from 'lucide-react';
 import { useState } from 'react';
 import { openCreateSkillDialog } from '@/features/manage-project-skills';
 import {
@@ -22,6 +29,7 @@ import { RowListSkeleton, SettingsEmpty } from '@/shared/ui/settings-kit';
 import { SettingsPageHead } from '@/shared/ui/settings-page';
 import { Switch } from '@/shared/ui/switch';
 import { toast } from '@/shared/ui/toast';
+import { openSkillEditorDialog } from './model/skill-editor-dialogs';
 import { openInstallSkillDialog } from './ui/install-skill-dialog';
 import { SkillRow } from './ui/skill-row';
 import { SystemSkillsSection } from './ui/system-skills-section';
@@ -195,6 +203,22 @@ export function OrgSkillsPane({ orgId }: { orgId: string }) {
                 onToggle={() => toggleExpand(rowId(skill))}
                 actions={
                   <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground"
+                      onClick={() => {
+                        void openSkillEditorDialog(orgId, skill.name).then((saved) => {
+                          if (saved) {
+                            void invalidate();
+                          }
+                        });
+                      }}
+                      data-testid={`skill-edit-${skill.name}`}
+                    >
+                      <PencilIcon />
+                      Edit
+                    </Button>
                     {skill.canUpdate ? (
                       <Button
                         variant="ghost"

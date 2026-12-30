@@ -7,6 +7,7 @@ import {
   PencilIcon,
   ReplyIcon,
   RotateCcwIcon,
+  SparklesIcon,
   ThumbsDownIcon,
   ThumbsUpIcon,
   Trash2Icon,
@@ -31,6 +32,7 @@ interface MessageActionsProps {
   onCopy: () => void;
   onReply?: () => void;
   onSaveAsPrompt?: () => void;
+  onTeach?: () => void;
   onEdit?: () => void;
   onBranch?: () => void;
   onRetry?: () => void;
@@ -49,6 +51,7 @@ export function MessageActions({
   onCopy,
   onReply,
   onSaveAsPrompt,
+  onTeach,
   onEdit,
   onBranch,
   onRetry,
@@ -148,6 +151,19 @@ export function MessageActions({
           title="Save as prompt"
         >
           <BookmarkPlusIcon />
+        </Button>
+      ) : null}
+      {onTeach ? (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-muted-foreground hover:bg-transparent hover:text-foreground"
+          onClick={onTeach}
+          aria-label="Teach: improve skill from this conversation"
+          title="Teach: improve skill from this conversation"
+          data-testid={`message-teach-${entryId}`}
+        >
+          <SparklesIcon />
         </Button>
       ) : null}
       {speakText ? <SpeakButton text={speakText} /> : null}

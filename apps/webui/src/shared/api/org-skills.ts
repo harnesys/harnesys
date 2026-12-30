@@ -3,13 +3,20 @@ import type {
   CreateOrgSkillResponse,
   DiscoverSkillsBody,
   DiscoverSkillsResponse,
+  GetOrgSkillResponse,
+  GetOrgSkillVersionResponse,
   InstallSkillsBody,
   InstallSkillsResponse,
   ListEffectiveSkillsResponse,
   ListOrgSkillsResponse,
+  ListOrgSkillVersionsResponse,
   OrgSettings,
   OrgSettingsPatch,
+  OrgSkillDiffResponse,
+  RollbackOrgSkillBody,
   SkillSearchResponse,
+  UpdateOrgSkillBody,
+  UpdateOrgSkillResponse,
 } from '@harnesys/contracts';
 import { queryOptions, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
@@ -21,13 +28,20 @@ export type {
   CreateOrgSkillResponse,
   DiscoverSkillsBody,
   DiscoverSkillsResponse,
+  GetOrgSkillResponse,
+  GetOrgSkillVersionResponse,
   InstallSkillsBody,
   InstallSkillsResponse,
   ListEffectiveSkillsResponse,
   ListOrgSkillsResponse,
+  ListOrgSkillVersionsResponse,
   OrgSettings,
   OrgSettingsPatch,
+  OrgSkillDiffResponse,
+  RollbackOrgSkillBody,
   SkillSearchResponse,
+  UpdateOrgSkillBody,
+  UpdateOrgSkillResponse,
 };
 
 function skillsBase(orgId: string) {
@@ -102,6 +116,53 @@ export function createOrgSkill(orgId: string, body: CreateOrgSkillBody) {
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+export function getOrgSkill(orgId: string, name: string) {
+  return apiJson<GetOrgSkillResponse>(`${skillsBase(orgId)}/${encodeURIComponent(name)}`);
+}
+
+export function orgSkillDetailQueryKey(orgId: string, name: string) {
+  return ['orgs', orgId, 'skills', 'detail', name] as const;
+}
+
+export function updateOrgSkill(orgId: string, name: string, body: UpdateOrgSkillBody) {
+  return apiJson<UpdateOrgSkillResponse>(`${skillsBase(orgId)}/${encodeURIComponent(name)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(body),
+  });
+}
+
+export function listOrgSkillVersions(orgId: string, name: string) {
+  return apiJson<ListOrgSkillVersionsResponse>(
+    `${skillsBase(orgId)}/${encodeURIComponent(name)}/versions`,
+  );
+}
+
+export function orgSkillVersionsQueryKey(orgId: string, name: string) {
+  return ['orgs', orgId, 'skills', 'versions', name] as const;
+}
+
+export function getOrgSkillVersion(orgId: string, name: string, version: number) {
+  return apiJson<GetOrgSkillVersionResponse>(
+    `${skillsBase(orgId)}/${encodeURIComponent(name)}/versions/${version}`,
+  );
+}
+
+export function diffOrgSkillVersions(orgId: string, name: string, from: number, to: number) {
+  return apiJson<OrgSkillDiffResponse>(
+    `${skillsBase(orgId)}/${encodeURIComponent(name)}/diff?from=${from}&to=${to}`,
+  );
+}
+
+export function rollbackOrgSkill(orgId: string, name: string, body: RollbackOrgSkillBody) {
+  return apiJson<UpdateOrgSkillResponse>(
+    `${skillsBase(orgId)}/${encodeURIComponent(name)}/rollback`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
 }
 
 export function deleteOrgSkill(orgId: string, name: string) {

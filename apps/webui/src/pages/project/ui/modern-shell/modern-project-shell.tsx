@@ -23,7 +23,7 @@ export function ModernProjectShell({
   sidebarLabeled,
   onSidebarResizeStart,
   hasTabs,
-  hasActiveTab,
+  supportsInspector,
   inspectorOpen,
   inspectorWidth,
   inspector,
@@ -38,7 +38,7 @@ export function ModernProjectShell({
   sidebarLabeled: boolean;
   onSidebarResizeStart: (event: ReactMouseEvent) => void;
   hasTabs: boolean;
-  hasActiveTab: boolean;
+  supportsInspector: boolean;
   inspectorOpen: boolean;
   inspectorWidth: number;
   inspector: ReactNode;
@@ -54,25 +54,17 @@ export function ModernProjectShell({
   const palette = orgBackgroundPalette(orgColor);
   const sidebarExpanded = isMobile ? openMobile : sidebarOpen;
   const desktopInspector = Boolean(inspector) && !isMobile;
+  const inspectorVisible = supportsInspector && inspectorOpen;
   useDesktopTitlebarMode('modern');
   const mobileChrome = isMobile
     ? {
         leading: <SidebarTrigger className="text-muted-foreground" />,
         onTitleClick: () => useMobileTabSheetStore.getState().setOpen(true),
         trailing: (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            data-testid="toggle-inspector"
-            title={inspectorOpen ? 'Hide inspector' : 'Show inspector'}
-            aria-pressed={inspectorOpen}
-            disabled={!hasActiveTab}
-            className={inspectorOpen ? 'bg-muted text-foreground' : 'text-muted-foreground'}
-            onClick={() => useDeskStore.getState().toggleInspector()}
-          >
-            <PanelRightIcon />
-            <span className="sr-only">{inspectorOpen ? 'Hide inspector' : 'Show inspector'}</span>
-          </Button>
+          <MobileInspectorToggle
+            supportsInspector={supportsInspector}
+            inspectorVisible={inspectorVisible}
+          />
         ),
       }
     : null;
@@ -102,8 +94,8 @@ export function ModernProjectShell({
       >
         {isMobile ? null : (
           <ModernTopbar
-            hasActiveTab={hasActiveTab}
-            inspectorOpen={inspectorOpen}
+            supportsInspector={supportsInspector}
+            inspectorVisible={inspectorVisible}
             onToggleInspector={() => useDeskStore.getState().toggleInspector()}
           />
         )}
@@ -151,6 +143,32 @@ export function ModernProjectShell({
         <MobileTabSheet />
       </div>
     </PageHeaderChromeProvider>
+  );
+}
+
+function MobileInspectorToggle({
+  supportsInspector,
+  inspectorVisible,
+}: {
+  supportsInspector: boolean;
+  inspectorVisible: boolean;
+}) {
+  if (!supportsInspector) {
+    return null;
+  }
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      data-testid="toggle-inspector"
+      title={inspectorVisible ? 'Hide inspector' : 'Show inspector'}
+      aria-pressed={inspectorVisible}
+      className={inspectorVisible ? 'bg-muted text-foreground' : 'text-muted-foreground'}
+      onClick={() => useDeskStore.getState().toggleInspector()}
+    >
+      <PanelRightIcon />
+      <span className="sr-only">{inspectorVisible ? 'Hide inspector' : 'Show inspector'}</span>
+    </Button>
   );
 }
 

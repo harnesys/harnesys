@@ -1,10 +1,16 @@
 export {
   type SkillsCreateSkillInput,
   type SkillsDeleteSkillInput,
+  type SkillsGetSkillInput,
+  type SkillsGetSkillResult,
   type SkillsInstallSkillInput,
   type SkillsListEntry,
   type SkillsListOrigin,
   type SkillsPackPorts,
+  type SkillsProposeUpdateInput,
+  type SkillsProposeUpdateResult,
   type SkillsSearchResult,
+  type SkillsUpdateSkillInput,
+  type SkillsUpdateSkillResult,
   skillsCapability,
 } from './src/packs/skills/index.ts';

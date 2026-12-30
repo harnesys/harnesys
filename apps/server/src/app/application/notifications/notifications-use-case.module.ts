@@ -3,6 +3,7 @@ import { ApprovalNotificationDeliveryPort } from '../../domain/notifications/app
 import { NotificationDeliveryEnqueuerPort } from '../../domain/notifications/notification-delivery-enqueuer.port.ts';
 import { ActorUseCaseModule } from '../actors/actor.use-case.module.ts';
 import { ApprovalUseCaseModule } from '../approvals/approval.use-case.module.ts';
+import { SkillsUseCaseModule } from '../skills/skills.use-case.module.ts';
 import { DeleteInboxNotificationUseCase } from './delete-inbox-notification.use-case.ts';
 import { GetNotificationSettingsUseCase } from './get-notification-settings.use-case.ts';
 import { InboxService } from './inbox.service.ts';
@@ -50,7 +51,7 @@ const services = [
 ];
 
 @Module({
-  imports: [ActorUseCaseModule, ApprovalUseCaseModule],
+  imports: [ActorUseCaseModule, ApprovalUseCaseModule, SkillsUseCaseModule],
   providers: [
     ...services,
     ...useCases,

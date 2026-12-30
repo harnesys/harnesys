@@ -19,6 +19,7 @@ import {
   InboxDetailStatus,
 } from './inbox-detail-shell';
 import { MemoryPromotionHost } from './memory-promotion-host';
+import { SkillUpdateHost } from './skill-update-host';
 import { WorkflowHumanTaskHost } from './workflow-human-task-host';
 
 function openLabelOf(item: InboxItem): string {
@@ -58,9 +59,11 @@ export function InboxItemDetail({
   const Icon = INBOX_KIND_ICONS[item.kind];
   const tone = INBOX_KIND_TONES[item.kind];
   const isMemoryPromotion = item.kind === 'memory_promotion';
-  const unread = item.kind !== 'approval' && !isMemoryPromotion && !item.readOnly && !read;
-  const canOpen = inboxItemHasSubject(item);
-  const deletable = item.kind !== 'approval' && !isMemoryPromotion;
+  const isSkillUpdate = item.kind === 'skill_update';
+  const isReviewItem = isMemoryPromotion || isSkillUpdate;
+  const unread = item.kind !== 'approval' && !isReviewItem && !item.readOnly && !read;
+  const canOpen = !isSkillUpdate && inboxItemHasSubject(item);
+  const deletable = item.kind !== 'approval' && !isReviewItem;
   const open = () => {
     if (item.sourceKind === 'approval' && item.sourceId !== null) {
       onOpenApproval(item.sourceId);
@@ -147,7 +150,14 @@ export function InboxItemDetail({
         {isMemoryPromotion ? (
           <MemoryPromotionHost orgId={orgId} item={item} onClose={onClose} />
         ) : null}
-        {!isMemoryPromotion && item.text.trim() ? (
+        {isSkillUpdate ? (
+          <SkillUpdateHost
+            orgId={orgId}
+            proposalId={item.sourceId ?? item.id.slice('skill_update:'.length)}
+            onClose={onClose}
+          />
+        ) : null}
+        {!isReviewItem && item.text.trim() ? (
           <div className="max-h-64 overflow-auto pr-1">
             <Markdown
               text={item.text}
@@ -155,7 +165,7 @@ export function InboxItemDetail({
             />
           </div>
         ) : null}
-        {!isMemoryPromotion && item.fields.length > 0 ? (
+        {!isReviewItem && item.fields.length > 0 ? (
           <div data-testid="inbox-event-fields">
             <InboxDetailFields fields={item.fields} />
           </div>

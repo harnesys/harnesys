@@ -18,7 +18,7 @@ A `SKILL.md` that fails parsing is skipped from discovery. The system prompt con
 At run time the skill registry is composed from these roots (`composeSkills` in `apps/server/src/app/infra/plugins/plugin-runtime.adapter.ts`, then `composeRunSkills`):
 
 1. **System** — `~/.harnesys/skills/`, seeded from `apps/server/assets/skills/` at boot (priority 5).
-2. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `skills` with `action: "create"` (priority 4).
+2. **Org** — `~/.harnesys/orgs/<orgId>/skills/`, managed from the Skills settings page or `skills` with `action: "create"`/`"update"`/`"propose_update"` (priority 4); version snapshots live under `~/.harnesys/orgs/<orgId>/skill-history/<name>/`. 
 3. **Host** — `~/.agents/skills/`, shared with other agent tools; read-only in the app (priority 3).
 4. **Plugins** — skill components contributed by installed plugins, exposed as `plugin:skill` names (priority 2).
 5. **Sources** — skill directories discovered in connected repositories: `skills/`, `skills/.curated`, `skills/.experimental`, `skills/.system`, `.agents/skills`, `.claude/skills` (priority 1). Gated by the org setting `skillsSourceAutoLoad` (default `true`); with it off, source skills still appear on the Skills page but are not part of the run registry.

@@ -11,6 +11,7 @@ export const INBOX_EVENT_SECTION_ORDER: readonly InboxEventSectionKey[] = [
   'approval',
   'feed',
   'memory_promotion',
+  'skill_update',
   'waiting',
   'workflow',
   'escalation',
@@ -26,6 +27,7 @@ export const INBOX_EVENT_SECTION_LABELS: Record<InboxEventSectionKey, string> = 
   approval: 'Approvals',
   feed: 'Feeds',
   memory_promotion: 'Memory promotions',
+  skill_update: 'Skill updates',
   waiting: 'Waiting threads',
   workflow: 'Workflows',
   escalation: 'Escalations',
@@ -73,7 +75,7 @@ export function inboxRowActions(input: {
   archived: boolean;
   unread: boolean;
 }): InboxRowActions {
-  if (input.kind === 'memory_promotion') {
+  if (input.kind === 'memory_promotion' || input.kind === 'skill_update') {
     return { archive: false, markRead: false, delete: false };
   }
   return {

@@ -264,4 +264,47 @@ describe('InboxService', () => {
     });
     expect(history.items).toEqual([]);
   });
+
+  test('derives a skill_update inbox item per pending skill proposal', async () => {
+    const { skillProposals, service } = await setup();
+    skillProposals.rows.push({
+      id: 'proposal-1',
+      skillName: 'post-writer',
+      baseVersion: 2,
+      rationale: 'Sharper call to action',
+      author: 'agent:agent-1',
+      authorKind: 'agent',
+      threadId: 'thread-1',
+      createdAt: '2026-12-03T00:00:08.000Z',
+      base: { description: 'Writes posts', instructions: 'Old body.', files: [] },
+      proposed: { instructions: 'New body.' },
+      status: 'pending',
+      decidedAt: null,
+      decidedBy: null,
+      decidedNote: null,
+      appliedVersion: null,
+    });
+    const page = await service.list({
+      principal: principal('alice', ['desk.read', 'desk.write']),
+      orgId: ORG,
+      query: { status: 'unread', limit: 50, kind: 'skill_update' },
+    });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      id: 'skill_update:proposal-1',
+      kind: 'skill_update',
+      sourceKind: 'skill_proposal',
+      sourceId: 'proposal-1',
+      title: 'Update skill "post-writer"',
+      createdAt: '2026-12-03T00:00:08.000Z',
+    });
+    expect(page.unread).toBe(1);
+    expect(page.notificationUnread).toBe(0);
+    const history = await service.list({
+      principal: principal('alice', ['desk.read', 'desk.write']),
+      orgId: ORG,
+      query: { status: 'history', limit: 50, kind: 'skill_update' },
+    });
+    expect(history.items).toEqual([]);
+  });
 });

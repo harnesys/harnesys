@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { SettingsNavGroup } from '@/shared/config/settings-nav';
 import { cn } from '@/shared/lib/utils';
 import { SIDEBAR_SELECTED_ROW } from '@/shared/ui/sidebar-row';
@@ -18,6 +19,7 @@ export function SettingsNav({
   mobileLayout = 'columns',
   query = '',
   matches,
+  scrollActiveIntoView = false,
 }: {
   groups: SettingsNavGroup[];
   active: string;
@@ -28,7 +30,9 @@ export function SettingsNav({
   mobileLayout?: 'columns' | 'tabs';
   query?: string;
   matches?: Record<string, SettingsSearchMatch>;
+  scrollActiveIntoView?: boolean;
 }) {
+  const selectedRef = useRef<HTMLButtonElement | null>(null);
   const tabs = mobileLayout === 'tabs';
   const needle = normalizeSettingsQuery(query);
   const visibleGroups = groups
@@ -50,6 +54,12 @@ export function SettingsNav({
       };
     })
     .filter((group) => group.items.length > 0);
+  useEffect(() => {
+    if (!scrollActiveIntoView) {
+      return;
+    }
+    selectedRef.current?.scrollIntoView({ block: 'center' });
+  }, [scrollActiveIntoView]);
   const horizontalNavClass = tabs
     ? 'flex-row gap-1 overflow-x-auto overscroll-x-contain touch-pan-x md:h-full md:flex-col md:gap-5 md:overflow-y-auto'
     : 'flex-row gap-4 overflow-x-auto md:h-full md:flex-col md:gap-5 md:overflow-y-auto';
@@ -76,6 +86,7 @@ export function SettingsNav({
       {visibleGroups.map((group) => (
         <div
           key={group.id}
+          data-active={group.items.some((item) => item.id === active) ? 'true' : 'false'}
           className={cn('flex flex-col gap-0.5', vertical ? 'min-w-0' : horizontalGroupClass)}
         >
           {group.label ? (
@@ -89,9 +100,11 @@ export function SettingsNav({
             return (
               <button
                 key={item.id}
+                ref={selected ? selectedRef : undefined}
                 type="button"
                 data-testid={`${testIdPrefix}-${item.id}`}
                 data-active={selected ? 'true' : 'false'}
+                aria-current={selected ? 'page' : undefined}
                 className={cn(
                   'flex min-h-7 items-center gap-2 rounded-md px-2.5 py-1 text-left text-sm transition-colors',
                   vertical && 'w-full',

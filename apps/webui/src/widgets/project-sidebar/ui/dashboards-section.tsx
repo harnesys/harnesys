@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArchiveIcon, ArchiveRestoreIcon, LayoutDashboardIcon, PlusIcon } from 'lucide-react';
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  LayoutDashboardIcon,
+  PlusIcon,
+  RefreshCwIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -79,6 +85,12 @@ export function DashboardsSection({
       <SidebarEmpty
         icon={LayoutDashboardIcon}
         title="Failed to load dashboards"
+        actionLabel={listQuery.isFetching ? 'Retrying…' : 'Try again'}
+        actionIcon={RefreshCwIcon}
+        actionIconClassName={listQuery.isFetching ? 'animate-spin' : undefined}
+        disabled={listQuery.isFetching}
+        aria-busy={listQuery.isFetching}
+        onAction={() => void listQuery.refetch()}
         testId="dashboards-error"
       />
     );

@@ -5,6 +5,7 @@ import {
   ArchiveRestoreIcon,
   GlobeIcon,
   PlusIcon,
+  RefreshCwIcon,
   RssIcon,
   Settings2Icon,
 } from 'lucide-react';
@@ -82,7 +83,19 @@ export function FeedsSection({
   };
   let content: ReactNode;
   if (listQuery.isError) {
-    content = <SidebarEmpty icon={RssIcon} title="Failed to load feeds" testId="feeds-error" />;
+    content = (
+      <SidebarEmpty
+        icon={RssIcon}
+        title="Failed to load feeds"
+        actionLabel={listQuery.isFetching ? 'Retrying…' : 'Try again'}
+        actionIcon={RefreshCwIcon}
+        actionIconClassName={listQuery.isFetching ? 'animate-spin' : undefined}
+        disabled={listQuery.isFetching}
+        aria-busy={listQuery.isFetching}
+        onAction={() => void listQuery.refetch()}
+        testId="feeds-error"
+      />
+    );
   } else if (listQuery.isPending) {
     content = <SidebarSkeleton rows={2} />;
   } else if (archivedView && feeds.length === 0) {

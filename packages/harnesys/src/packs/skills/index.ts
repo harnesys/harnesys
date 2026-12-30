@@ -5,24 +5,30 @@ import type { SkillsPackPorts } from './skills-ports.ts';
 export type {
   SkillsCreateSkillInput,
   SkillsDeleteSkillInput,
+  SkillsGetSkillInput,
+  SkillsGetSkillResult,
   SkillsInstallSkillInput,
   SkillsListEntry,
   SkillsListOrigin,
   SkillsPackPorts,
+  SkillsProposeUpdateInput,
+  SkillsProposeUpdateResult,
   SkillsSearchResult,
+  SkillsUpdateSkillInput,
+  SkillsUpdateSkillResult,
 } from './skills-ports.ts';
 export const skillsCapability = definePack<SkillsPackPorts, Record<string, unknown>>({
   name: 'skills',
   version: '1.0.0',
   description:
-    'Org skills management: skills with action create / list / delete / install / search',
+    'Org skills management: skills with action create / list / get / update / propose_update / delete / install / search',
   icon: 'skills',
   meta: {
     tools: [
       {
         name: 'skills',
         description:
-          'Manage and discover org skills by action: create (org skill from description, whenToUse, markdown instructions), list (visible skills across tiers with origin and install source), delete (org-owned skill; other tiers refused), install (from a git repository), search (skills.sh registry).',
+          'Manage and discover org skills by action: create (org skill from description, whenToUse, markdown instructions), list (visible skills across tiers with origin and install source), get (full text and supporting files), update (edit an org skill, saves a new version), propose_update (draft an update for owner review in Inbox with diff), delete (org-owned skill; other tiers refused), install (from a git repository), search (skills.sh registry).',
       },
     ],
     skills: [],

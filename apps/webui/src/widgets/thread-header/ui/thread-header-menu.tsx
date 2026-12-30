@@ -8,6 +8,7 @@ import {
   RefreshCwIcon,
   ScrollTextIcon,
   Settings2Icon,
+  SparklesIcon,
   ThumbsUpIcon,
   Trash2Icon,
 } from 'lucide-react';
@@ -26,6 +27,7 @@ export interface ThreadHeaderActionsInput {
   onOpenSettings: () => void;
   onOpenAgentConfig: () => void;
   onNewPrompt: () => void;
+  onImproveSkill?: () => void;
   onCopyLink: () => void;
   onRefresh: () => void;
   onToggleMute: () => void;
@@ -44,6 +46,7 @@ function primaryActions({
   onOpenSettings,
   onOpenAgentConfig,
   onNewPrompt,
+  onImproveSkill,
 }: ThreadHeaderActionsInput): PageHeaderAction[] {
   const items: PageHeaderAction[] = [];
   if (!readOnly) {
@@ -74,6 +77,16 @@ function primaryActions({
       testId: 'thread-new-prompt',
       section: 'primary',
       onClick: onNewPrompt,
+    });
+  }
+  if (!readOnly && onImproveSkill) {
+    items.push({
+      id: 'improve-skill',
+      label: 'Improve skill…',
+      icon: <SparklesIcon className="size-3.5" />,
+      testId: 'thread-improve-skill',
+      section: 'primary',
+      onClick: onImproveSkill,
     });
   }
   return items;

@@ -64,6 +64,7 @@ export function SettingsNavDrawer({
             query={query}
             matches={matches}
             vertical
+            scrollActiveIntoView={open}
             testIdPrefix="settings-nav-mobile"
             onSelect={(next) => {
               onOpenChange(false);

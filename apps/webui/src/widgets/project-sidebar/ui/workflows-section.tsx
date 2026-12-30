@@ -1,6 +1,6 @@
 import type { WorkflowDefinition, WorkflowRun } from '@harnesys/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { LibraryIcon, PlusIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
+import { LibraryIcon, PlusIcon, RefreshCwIcon, UploadIcon, WorkflowIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { DESK_QUERY_KEY } from '@/features/desk';
@@ -20,6 +20,7 @@ import {
 } from '@/shared/api/workflows';
 import { useOrgId } from '@/shared/config/location';
 import { studioPath } from '@/shared/config/routes';
+import { Button } from '@/shared/ui/button';
 import { toast } from '@/shared/ui/toast';
 import { useArchiveView } from '../model/archive-view.store';
 import { useSectionSearchStore } from '../model/section-search.store';
@@ -155,7 +156,17 @@ export function WorkflowsSection({
     definitionsContent = <SidebarSkeleton rows={2} />;
   } else if (definitionsQuery.isError) {
     definitionsContent = (
-      <SidebarEmpty icon={WorkflowIcon} title="Failed to load workflows" testId="workflows-error" />
+      <SidebarEmpty
+        icon={WorkflowIcon}
+        title="Failed to load workflows"
+        actionLabel={definitionsQuery.isFetching ? 'Retrying…' : 'Try again'}
+        actionIcon={RefreshCwIcon}
+        actionIconClassName={definitionsQuery.isFetching ? 'animate-spin' : undefined}
+        disabled={definitionsQuery.isFetching}
+        aria-busy={definitionsQuery.isFetching}
+        onAction={() => void definitionsQuery.refetch()}
+        testId="workflows-error"
+      />
     );
   } else if (definitions.length === 0) {
     definitionsContent = archivedView ? (
@@ -203,9 +214,25 @@ export function WorkflowsSection({
         testId="workflows-search"
       />
       {runsQuery.isError ? (
-        <p className="px-2 py-1 text-[11px] text-destructive" data-testid="workflow-runs-error">
-          Failed to load runs
-        </p>
+        <div
+          className="flex items-center justify-between gap-2 px-2 py-1"
+          data-testid="workflow-runs-error"
+        >
+          <p className="text-[11px] text-destructive">Failed to load runs</p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-6 px-1.5 text-[11px]"
+            disabled={runsQuery.isFetching}
+            aria-busy={runsQuery.isFetching}
+            data-testid="workflow-runs-retry"
+            onClick={() => void runsQuery.refetch()}
+          >
+            <RefreshCwIcon className={runsQuery.isFetching ? 'animate-spin' : undefined} />
+            {runsQuery.isFetching ? 'Retrying…' : 'Try again'}
+          </Button>
+        </div>
       ) : null}
       {definitions.length === 0 ? (
         definitionsContent

@@ -16,9 +16,10 @@ The Inbox combines server items with thread state:
 1. **Notifications** addressed to your actor, including read-only organization notices (`recipientActorId: null`, marked with an **Org** badge). Notification kinds are `system`, `assignment`, `mention`, `escalation`, `structure`, `agent`, `approval`, `workflow`, and `feed`.
 2. **Eligible pending approvals** for your actor. These appear as kind `approval` with source `approval`.
 3. **Memory promotions** awaiting review (`memory_promotion`), shown as one item per agent with pending promotion candidates.
+4. **Skill updates** awaiting review (`skill_update`), shown as one item per pending skill update proposal with the skill name, rationale, and proposed diff.
 4. **Waiting threads** and **failed threads** are appended only in the **Unread** view, as section keys `waiting` and `error`.
 
-The sections are shown in this order when they have entries: Errors, Approvals, Feeds, Memory promotions, Waiting threads, Workflows, Escalations, Mentions, Assignments, Agent notices, Structure, System. Each row shows the kind icon and tone, title, a metadata line (notification text, field summary, "Review and decide" for approvals, or "Org notice"), and relative time. Approvals show their pending/decided status, and read-only notices show the **Org** badge.
+The sections are shown in this order when they have entries: Errors, Approvals, Feeds, Memory promotions, Skill updates, Waiting threads, Workflows, Escalations, Mentions, Assignments, Agent notices, Structure, System. Each row shows the kind icon and tone, title, a metadata line (notification text, field summary, "Review and decide" for approvals, or "Org notice"), and relative time. Approvals show their pending/decided status, and read-only notices show the **Org** badge.
 
 ## Filters and status
 
@@ -58,7 +59,7 @@ Rows and detail views support the following actions:
 
 - **Mark read** on an unread notification. The Inbox cache updates immediately and the server persists the read state for your actor.
 - **Archive item** / **Restore item** toggles between the List and Archived views. Approvals are archived through the approval archive endpoint; notifications are archived through the notification archive endpoint.
-- **Delete notification** appears on archived non-approval items and in detail views. Memory promotions have no archive, mark-read, or delete row actions; they are resolved only by approving or rejecting the notes.
+- **Delete notification** appears on archived non-approval items and in detail views. Memory promotions and skill updates have no archive, mark-read, or delete row actions; they are resolved only by approving or rejecting them. A skill update item opens the proposal diff with **Approve & save version** and **Reject** (optional reject note).
 - **Mark all read** in the Unread view's actions menu.
 - **Open** the subject (issue, thread, run, feed, or approval).
 

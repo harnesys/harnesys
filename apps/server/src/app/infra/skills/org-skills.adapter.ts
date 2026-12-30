@@ -13,19 +13,19 @@ import type {
   AgentBundleSkill,
   CreateOrgSkillBody,
   OrgSkill,
+  OrgSkillVersion,
+  OrgSkillVersionSummary,
   SkillSidecar,
 } from '@harnesys/contracts';
-import {
-  AGENT_BUNDLE_MAX_SKILL_FILE_BYTES,
-  AGENT_BUNDLE_MAX_SKILL_FILES,
-  SkillSidecarSchema,
-} from '@harnesys/contracts';
-import { lintSkill, parseSkillFile } from 'harnesys';
+import { SkillSidecarSchema } from '@harnesys/contracts';
+import { lintSkill } from 'harnesys';
 import { HostFsLayoutPort } from '../../domain/machine/host-fs-layout.port.ts';
 import {
-  type OrgSkillFile,
+  type OrgSkillChangeMeta,
+  type OrgSkillContent,
   type OrgSkillFiles,
   OrgSkillsPort,
+  type OrgSkillUpdateInput,
 } from '../../domain/skills/org-skills.port.ts';
 import { SKILL_NAME_RE } from '../../domain/skills/skill-name.ts';
 import {
@@ -33,18 +33,31 @@ import {
   SkillNotFoundException,
   SkillValidationException,
 } from '../../domain/skills/skills.error.ts';
+import { OrgSkillHistoryStore } from './org-skill-history.store.ts';
+import {
+  type CurrentSkillContent,
+  collectSkillFiles,
+  formatSkillMarkdown,
+  hasFsCode,
+  isSafeRelativePath,
+  readCurrentSkill,
+  readOrgSkillEntry,
+  SIDECAR_FILE,
+  sortFiles,
+  syncSupportingFiles,
+  validateFiles,
+  versionSummary,
+} from './org-skills.fs.ts';
 
-const SIDECAR_FILE = '.harnesys-skill.json';
 const DIR_MODE = 0o700;
-
-function hasFsCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === code;
-}
 
 @Injectable()
 export class OrgSkillsAdapter extends OrgSkillsPort {
+  private readonly history: OrgSkillHistoryStore;
+
   constructor(private readonly layout: HostFsLayoutPort) {
     super();
+    this.history = new OrgSkillHistoryStore(layout);
   }
 
   list(orgId: string): OrgSkill[] {
@@ -53,36 +66,19 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
       return [];
     }
     const skills: OrgSkill[] = [];
-    for (const name of readdirSync(root, { withFileTypes: true })) {
-      if (!name.isDirectory()) {
+    for (const entry of readdirSync(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith('.')) {
         continue;
       }
-      const skillPath = join(root, name.name, 'SKILL.md');
-      if (!existsSync(skillPath)) {
-        continue;
+      const skill = readOrgSkillEntry(entry.name, root, this.readSidecar(orgId, entry.name));
+      if (skill !== null) {
+        skills.push(skill);
       }
-      try {
-        const doc = parseSkillFile(readFileSync(skillPath, 'utf8'), skillPath);
-        const sidecar = this.readSidecar(orgId, doc.name);
-        const lint = lintSkill(doc);
-        skills.push({
-          name: doc.name,
-          description: doc.description,
-          ...(doc.whenToUse !== undefined ? { whenToUse: doc.whenToUse } : {}),
-          origin: { kind: 'org' },
-          path: join(root, name.name),
-          ...(sidecar !== undefined ? { installedFrom: sidecar.url } : {}),
-          canDelete: true,
-          canUpdate: sidecar !== undefined,
-          loadable: true,
-          ...(lint.warnings.length > 0 ? { lintWarnings: lint.warnings } : {}),
-        });
-      } catch {}
     }
     return skills.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  create(orgId: string, body: CreateOrgSkillBody): OrgSkill {
+  create(orgId: string, body: CreateOrgSkillBody, meta?: { actor?: string }): OrgSkill {
     if (body.description.trim().length === 0) {
       throw new SkillValidationException('description is required');
     }
@@ -107,6 +103,13 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
       throw error;
     }
     writeFileSync(join(skillDir, 'SKILL.md'), formatSkillMarkdown(body), 'utf8');
+    const current = readCurrentSkill(body.name, root);
+    if (current !== null) {
+      this.history.appendSnapshot(orgId, body.name, current, {
+        actor: meta?.actor ?? 'owner',
+        source: 'create',
+      });
+    }
     return {
       name: body.name,
       description: body.description.trim(),
@@ -119,15 +122,112 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
     };
   }
 
-  remove(orgId: string, name: string): void {
-    if (!SKILL_NAME_RE.test(name)) {
-      throw new SkillValidationException(`invalid skill name: ${name}`);
+  detail(orgId: string, name: string): OrgSkillContent | null {
+    this.assertSkillName(name);
+    const root = this.layout.skillsDir(orgId);
+    const current = readCurrentSkill(name, root);
+    if (current === null) {
+      return null;
     }
+    this.history.ensureHistory(orgId, name, current);
+    const version = this.history.readVersions(orgId, name).at(-1)?.version ?? 1;
+    const skill = readOrgSkillEntry(name, root, this.readSidecar(orgId, name));
+    if (skill === null) {
+      return null;
+    }
+    return { skill, instructions: current.instructions, files: current.files, version };
+  }
+
+  update(
+    orgId: string,
+    name: string,
+    body: OrgSkillUpdateInput,
+    meta: OrgSkillChangeMeta,
+  ): { skill: OrgSkill; version: number } {
+    this.assertSkillName(name);
+    const root = this.layout.ensureSkillsDir(orgId);
+    const current = readCurrentSkill(name, root);
+    if (current === null) {
+      throw new SkillNotFoundException(`skill ${name} not found`);
+    }
+    const nextDescription = (body.description ?? current.description).trim();
+    const nextWhenToUse = (body.whenToUse ?? current.whenToUse ?? '').trim();
+    const nextInstructions = (body.instructions ?? current.instructions).trim();
+    if (nextDescription.length === 0) {
+      throw new SkillValidationException('description is required');
+    }
+    if (nextInstructions.length === 0) {
+      throw new SkillValidationException('instructions is required');
+    }
+    const nextFiles = body.files === undefined ? current.files : validateFiles(body.files);
+    const nextBody: CreateOrgSkillBody = {
+      name,
+      description: nextDescription,
+      whenToUse: nextWhenToUse,
+      instructions: nextInstructions,
+    };
+    const lint = lintSkill(nextBody);
+    if (lint.errors.length > 0) {
+      throw new SkillValidationException(`skill lint failed: ${lint.errors.join('; ')}`);
+    }
+    this.history.ensureHistory(orgId, name, current);
+    const skillDir = join(root, name);
+    writeFileSync(join(skillDir, 'SKILL.md'), formatSkillMarkdown(nextBody), 'utf8');
+    if (body.files !== undefined) {
+      syncSupportingFiles(skillDir, nextFiles);
+    }
+    const updated: CurrentSkillContent = {
+      name,
+      description: nextDescription,
+      ...(nextWhenToUse.length > 0 ? { whenToUse: nextWhenToUse } : {}),
+      instructions: nextInstructions,
+      files: sortFiles(nextFiles),
+    };
+    const snapshot = this.history.appendSnapshot(orgId, name, updated, meta);
+    const skill = readOrgSkillEntry(name, root, this.readSidecar(orgId, name)) ?? {
+      name,
+      description: nextDescription,
+      ...(nextWhenToUse.length > 0 ? { whenToUse: nextWhenToUse } : {}),
+      origin: { kind: 'org' } as const,
+      canDelete: true,
+      canUpdate: this.readSidecar(orgId, name) !== undefined,
+      loadable: true,
+      ...(lint.warnings.length > 0 ? { lintWarnings: lint.warnings } : {}),
+    };
+    return { skill, version: snapshot.version };
+  }
+
+  listVersions(orgId: string, name: string): OrgSkillVersionSummary[] {
+    this.assertSkillName(name);
+    const current = readCurrentSkill(name, this.layout.skillsDir(orgId));
+    if (current !== null) {
+      this.history.ensureHistory(orgId, name, current);
+    }
+    return this.history.readVersions(orgId, name).map(versionSummary);
+  }
+
+  readVersion(orgId: string, name: string, version: number): OrgSkillVersion | undefined {
+    this.assertSkillName(name);
+    if (!Number.isInteger(version) || version < 1) {
+      return undefined;
+    }
+    if (version === 1 && this.history.readVersion(orgId, name, 1) === undefined) {
+      const current = readCurrentSkill(name, this.layout.skillsDir(orgId));
+      if (current !== null) {
+        this.history.ensureHistory(orgId, name, current);
+      }
+    }
+    return this.history.readVersion(orgId, name, version);
+  }
+
+  remove(orgId: string, name: string): void {
+    this.assertSkillName(name);
     const dir = join(this.layout.skillsDir(orgId), name);
     if (!existsSync(dir)) {
       throw new SkillNotFoundException(`skill ${name} not found`);
     }
     rmSync(dir, { recursive: true, force: true });
+    this.history.clear(orgId, name);
   }
 
   readSidecar(orgId: string, name: string): SkillSidecar | undefined {
@@ -181,10 +281,7 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
       return null;
     }
     const sidecar = this.readSidecar(orgId, name);
-    return {
-      files,
-      ...(sidecar !== undefined ? { sidecar } : {}),
-    };
+    return { files, ...(sidecar !== undefined ? { sidecar } : {}) };
   }
 
   writeSkillFiles(orgId: string, skill: AgentBundleSkill): OrgSkill {
@@ -198,14 +295,7 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
     }
     const root = this.layout.ensureSkillsDir(orgId);
     const dest = join(root, skill.name);
-    try {
-      mkdirSync(dest, { mode: DIR_MODE });
-    } catch (error) {
-      if (hasFsCode(error, 'EEXIST')) {
-        throw new SkillConflictException(`skill ${skill.name} already exists`);
-      }
-      throw error;
-    }
+    mkdirSkillDir(dest);
     try {
       for (const file of skill.files) {
         const target = join(dest, ...file.path.split('/'));
@@ -224,80 +314,30 @@ export class OrgSkillsAdapter extends OrgSkillsPort {
       rmSync(dest, { recursive: true, force: true });
       throw new SkillValidationException(`skill ${skill.name} could not be loaded after import`);
     }
+    const current = readCurrentSkill(skill.name, root);
+    if (current !== null) {
+      this.history.appendSnapshot(orgId, skill.name, current, {
+        actor: 'system',
+        source: 'baseline',
+      });
+    }
     return created;
   }
-}
 
-function collectSkillFiles(root: string, name: string): OrgSkillFile[] {
-  const files: OrgSkillFile[] = [];
-  const state = { totalBytes: 0 };
-  walkSkillFiles(root, '', name, files, state);
-  return files;
-}
-
-function walkSkillFiles(
-  absDir: string,
-  relDir: string,
-  name: string,
-  files: OrgSkillFile[],
-  state: { totalBytes: number },
-): void {
-  const entries = readdirSync(absDir, { withFileTypes: true }).sort((a, b) =>
-    a.name.localeCompare(b.name),
-  );
-  for (const entry of entries) {
-    const rel = relDir === '' ? entry.name : `${relDir}/${entry.name}`;
-    if (entry.isSymbolicLink() || rel === SIDECAR_FILE) {
-      continue;
-    }
-    if (entry.isDirectory()) {
-      walkSkillFiles(join(absDir, entry.name), rel, name, files, state);
-      continue;
-    }
-    if (entry.isFile()) {
-      addSkillFile(join(absDir, entry.name), rel, name, files, state);
+  private assertSkillName(name: string): void {
+    if (!SKILL_NAME_RE.test(name)) {
+      throw new SkillValidationException(`invalid skill name: ${name}`);
     }
   }
 }
 
-function addSkillFile(
-  absPath: string,
-  rel: string,
-  name: string,
-  files: OrgSkillFile[],
-  state: { totalBytes: number },
-): void {
-  const content = readFileSync(absPath, 'utf8');
-  state.totalBytes += Buffer.byteLength(content);
-  if (files.length >= AGENT_BUNDLE_MAX_SKILL_FILES) {
-    throw new SkillValidationException(`skill ${name} has too many files to export`);
+function mkdirSkillDir(dest: string): void {
+  try {
+    mkdirSync(dest, { mode: DIR_MODE });
+  } catch (error) {
+    if (hasFsCode(error, 'EEXIST')) {
+      throw new SkillConflictException(`skill ${dest.split('/').pop() ?? dest} already exists`);
+    }
+    throw error;
   }
-  if (state.totalBytes > AGENT_BUNDLE_MAX_SKILL_FILE_BYTES) {
-    throw new SkillValidationException(`skill ${name} is too large to export`);
-  }
-  files.push({ path: rel, content });
-}
-
-function isSafeRelativePath(path: string): boolean {
-  if (path.length === 0 || path.startsWith('/') || path.includes('\\') || path.includes('\0')) {
-    return false;
-  }
-  return path.split('/').every((part) => part.length > 0 && part !== '.' && part !== '..');
-}
-
-function formatSkillMarkdown(input: CreateOrgSkillBody): string {
-  const lines = [
-    '---',
-    `name: ${yamlString(input.name)}`,
-    `description: ${yamlString(input.description.trim())}`,
-  ];
-  if (input.whenToUse !== undefined && input.whenToUse.length > 0) {
-    lines.push(`when_to_use: ${yamlString(input.whenToUse)}`);
-  }
-  lines.push('---', '', input.instructions.trim(), '');
-  return lines.join('\n');
-}
-
-function yamlString(value: string): string {
-  return JSON.stringify(value);
 }

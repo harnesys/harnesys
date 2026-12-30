@@ -7,6 +7,7 @@ import { SkillsEventsPort } from '../../domain/skills/skills-events.port.ts';
 export interface CreateOrgSkillRequest {
   orgId: string;
   body: CreateOrgSkillBody;
+  actor?: string;
 }
 
 @Injectable()
@@ -18,7 +19,11 @@ export class CreateOrgSkillUseCase {
   ) {}
 
   async execute(request: CreateOrgSkillRequest): Promise<CreateOrgSkillResponse> {
-    const skill = this.skills.create(request.orgId, request.body);
+    const skill = this.skills.create(
+      request.orgId,
+      request.body,
+      request.actor === undefined ? undefined : { actor: request.actor },
+    );
     this.pluginRuntime.invalidateSkills(request.orgId);
     this.skillsEvents.publish(request.orgId, { kind: 'changed', name: skill.name });
     return { skill };

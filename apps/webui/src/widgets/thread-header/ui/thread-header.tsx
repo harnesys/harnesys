@@ -6,6 +6,8 @@ import { otherPersonOf, type Thread, useThreadStore, viewerMutedIn } from '@/ent
 import { useAgentAnecdote } from '@/features/agent-anecdote';
 import { refreshThread, useDeskStore, useThreadWaiting } from '@/features/desk';
 import { openAgentConfigDialog, updateAgent } from '@/features/manage-agent';
+import { proposeSkillImprovement } from '@/features/manage-org-skills/model/improve-skill-flow';
+import { openImproveSkillDialog } from '@/features/manage-org-skills/model/skill-editor-dialogs';
 import { openPromptEditor } from '@/features/manage-prompts';
 import { mutateThread, useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useRunPhase } from '@/features/send-message';
@@ -92,6 +94,22 @@ export function ThreadHeader({
   const openNewPrompt = () => {
     const orgId = agent?.orgId || thread.orgId || routeOrgId;
     void openPromptEditor({ orgId, ...(agent ? { initialAgentId: agent.id } : {}) });
+  };
+  const improveSkill = () => {
+    const skillOrgId = agent?.orgId || thread.orgId || routeOrgId;
+    void openImproveSkillDialog(skillOrgId).then(async (skillName) => {
+      if (!skillName) {
+        return;
+      }
+      try {
+        await proposeSkillImprovement(thread.id, skillName);
+      } catch (error) {
+        toast.add({
+          title: 'Could not start skill update',
+          description: error instanceof Error ? error.message : 'Request failed',
+        });
+      }
+    });
   };
   const copyLink = () => {
     const project = thread.orgId ?? projectId;
@@ -196,6 +214,7 @@ export function ThreadHeader({
         onOpenSettings: openSettings,
         onOpenAgentConfig: openAgentConfig,
         onNewPrompt: openNewPrompt,
+        ...(agent && !readOnly ? { onImproveSkill: improveSkill } : {}),
         onCopyLink: copyLink,
         onRefresh: refresh,
         onToggleMute: toggleMute,
