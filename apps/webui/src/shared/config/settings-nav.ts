@@ -143,6 +143,13 @@ export const WINDOW_SETTINGS_GROUPS: SettingsNavGroup[] = [
         icon: ShieldAlertIcon,
       },
       {
+        id: 'auto-mode',
+        label: 'Auto mode',
+        description:
+          'Classifier auto-approves routine permission asks, denies irreversible actions, and asks a person when unsure.',
+        icon: ShieldAlertIcon,
+      },
+      {
         id: 'packages',
         label: 'Packages',
         description: 'Capability packs and tool catalog for this organization.',

@@ -30,6 +30,7 @@ import { runInHostToolScope } from './host-tool-scope.ts';
 import type { OrgPluginWiring } from './org-plugin-wiring.ts';
 import type { OrgRuntimeDeps } from './org-runtime.types.ts';
 import { createAgentsResolve } from './org-runtime-agents.ts';
+import { targetAutoMode } from './org-runtime-auto-mode.ts';
 import type { CompactionChannel } from './org-runtime-compaction-channel.ts';
 import { runTargetFileAccess } from './org-runtime-file-access.ts';
 import { targetContentGuard } from './org-runtime-guard.ts';
@@ -184,6 +185,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       hooks: await resolveTargetHooks({ deps, plugin, agentDef, cwd: prepared.paths.cwd }),
       ...targetHookReport({ deps, events: ctx.events }),
       ...contentGuard,
+      ...targetAutoMode(deps),
       binDirs: plugin.view.binDirsFor(agentDef),
       ...toolchainRunEnv(deps),
       scope,

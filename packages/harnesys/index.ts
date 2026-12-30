@@ -980,6 +980,12 @@ export type {
   PackInventoryGroup,
   PackToolInfo,
 } from './src/ports/agents-catalog.ts';
+export type {
+  AutoModeAssessInput,
+  AutoModeDecision,
+  AutoModePort,
+  AutoModeVerdict,
+} from './src/ports/auto-mode.ts';
 export {
   type AutomationActionDescriptor,
   AutomationAdminPort,

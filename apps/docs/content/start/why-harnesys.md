@@ -32,8 +32,10 @@ These properties are observable in the implementation:
   agents, runs, and membership list. API access is scoped per organization; membership carries
   explicit capabilities.
 - **Explicit gates for risky operations.** Tool operations resolve through modes, capability
-  packs, permission rules, and approvals. Approval kinds cover tool calls, spend, memory changes,
-  questions, file access, and agent-configuration changes.
+  packs, permission rules, and approvals. Optional auto mode lets a classifier auto-approve
+  routine asks and deny irreversible ones while uncertain calls still wait for a person. Approval
+  kinds cover tool calls, spend, memory changes, questions, file access, and agent-configuration
+  changes.
 - **Sources are first-class.** Agents work against registered sources with host affinity and
   materialized paths. A default `Workspace` source is created with every organization.
 - **Graph-defined agents.** Agent behavior is stored as a graph document with typed nodes and

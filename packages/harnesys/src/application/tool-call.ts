@@ -5,6 +5,7 @@ import type {
 } from '../domain/agent-definition.ts';
 import type { PollGuard } from '../domain/poll-guard.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
+import type { AutoModePort } from '../ports/auto-mode.ts';
 import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { FileAccessPolicy } from '../ports/file-access.ts';
 import type { PathsConfig } from '../ports/paths.ts';
@@ -68,6 +69,7 @@ export interface ToolCallContext {
   process?: ProcessJobTarget;
   fileAccess?: FileAccessPolicy;
   permissionGrants?: PermissionGrantsPort;
+  autoMode?: AutoModePort;
   runControl?: RunToolControl;
   awaitGuard?: (wakeKey: string) => string | null | Promise<string | null>;
   boundaries?: CapabilityBoundaries;

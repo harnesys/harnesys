@@ -2,6 +2,7 @@ import type { AgentSourceLevel } from '@harnesys/contracts';
 import {
   type AgentDefinition,
   type AgentsResolve,
+  type AutoModePort,
   type CapabilityScope,
   type CapabilitySet,
   CONSOLE_LOGGER,
@@ -29,11 +30,16 @@ import {
   type ToolDefinition,
 } from 'harnesys';
 import type { FileAccessRulePort } from '../../domain/file-access/file-access-rule.port.ts';
+import type { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { createDelegatedAccessResolver } from '../runtime/delegated-run-access.ts';
 import { runInHostToolScope } from '../runtime/host-tool-scope.ts';
 import type { OrgPluginWiring } from '../runtime/org-plugin-wiring.ts';
 import { runTargetFileAccess } from '../runtime/org-runtime-file-access.ts';
-import { placedRunNotes, type WorkExecutorDeps } from './work-executor.compose.ts';
+import {
+  placedAutoModePort,
+  placedRunNotes,
+  type WorkExecutorDeps,
+} from './work-executor.compose.ts';
 import type { prepareWorkerTarget } from './work-executor.util.ts';
 
 interface PlacedClaimerInput {
@@ -45,6 +51,7 @@ interface PlacedClaimerInput {
   permissions: PermissionMap;
   paths: PathsConfig;
   cwd: string;
+  autoMode?: AutoModePort;
   packRegistrations: PackRegistration[];
   skills?: SkillRegistry;
   plugin?: OrgPluginWiring;
@@ -75,6 +82,7 @@ interface PlacedRunStackInput {
   agentDef: AgentDefinition;
   prepared: Awaited<ReturnType<typeof prepareWorkerTarget>>;
   modelsPort: ModelsPort;
+  secrets?: SecretStorePort;
   agentsResolve: AgentsResolve;
   packRegistrations: PackRegistration[];
   lifecycle: InMemoryRunLifecycleStore;
@@ -121,6 +129,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     placedCapabilitySet(input, prepared.permissions, settings),
   );
   const notes = placedRunNotes(deps, input.orgId);
+  const autoMode = placedAutoModePort(deps, input, modelGate);
   const claimer = createPlacedClaimer({
     lifecycle: input.lifecycle,
     engine,
@@ -130,6 +139,7 @@ export async function createPlacedRunStack(input: PlacedRunStackInput): Promise<
     permissions: prepared.permissions,
     paths: prepared.paths,
     cwd: prepared.paths.cwd,
+    ...(autoMode === undefined ? {} : { autoMode }),
     packRegistrations: input.packRegistrations,
     ...(skills !== undefined ? { skills } : {}),
     ...(plugin !== undefined ? { plugin } : {}),
@@ -213,6 +223,7 @@ function placedTargetOf(input: PlacedClaimerInput) {
       : {}),
     scope: input.scope,
     capabilitySet: input.capabilitySet,
+    ...(input.autoMode === undefined ? {} : { autoMode: input.autoMode }),
     ...(input.fileAccess ? { fileAccess: input.fileAccess } : {}),
     ...(input.delegatedAccessFor ? { delegatedAccessFor: input.delegatedAccessFor } : {}),
     ...(input.notes !== undefined ? { notes: input.notes } : {}),

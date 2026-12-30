@@ -51,6 +51,7 @@ function patchedAgent(agent: Agent, patch: AgentPatch, name?: string): Agent {
     budgetUsdDaily:
       patch.budgetUsdDaily !== undefined ? patch.budgetUsdDaily : agent.budgetUsdDaily,
     compaction: patch.compaction !== undefined ? patch.compaction : agent.compaction,
+    autoMode: agent.autoMode,
     departmentId: patch.departmentId !== undefined ? patch.departmentId : agent.departmentId,
     skills: patch.skills !== undefined ? patch.skills : agent.skills,
     mcpServers: patch.mcpServers !== undefined ? patch.mcpServers : agent.mcpServers,
@@ -94,6 +95,7 @@ function draftToAgent(orgId: string, draft: AgentDraft, name: string): Agent {
     selfAdministrationEnabled: draft.selfAdministrationEnabled ?? false,
     memoryPolicy: draft.memoryPolicy ?? null,
     compaction: draft.compaction === undefined ? defaultAgentCompaction() : draft.compaction,
+    autoMode: draft.autoMode ?? null,
     skills: [],
     mcpServers: [],
     graph,

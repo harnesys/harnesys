@@ -35,6 +35,7 @@ All paths are relative to the API base (`/api` by default). Organization-scoped 
 | Delivery | `liveFlushMs` (50–2000, default 100), `journalBatch` (1–64, default 16) |
 | VCS | `commitModelId`, `commitInstructions` (≤4000 chars, default Conventional Commits guidance) |
 | Onboarding | `starterBoardSeeded` (`false`) |
+| Auto mode | `enabled` (`false`), `modelId` (`''` = automatic decision-then-chat resolution), `prompt` (`''` = built-in policy, ≤8000 chars) |
 
 Changing toolchain settings invalidates the org toolchain and LSP caches.
 

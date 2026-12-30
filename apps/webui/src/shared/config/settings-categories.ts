@@ -12,6 +12,7 @@ export const WINDOW_SETTINGS_CATEGORIES = [
   'modes',
   'memory',
   'guard',
+  'auto-mode',
   'plugins',
   'packages',
   'lsp',

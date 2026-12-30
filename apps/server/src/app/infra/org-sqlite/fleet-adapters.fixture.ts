@@ -87,6 +87,7 @@ export function snapshotAt(revision: number): OrgExecutionSnapshot {
         searxngUrl: '',
         maxResults: 5,
       },
+      autoMode: { enabled: false, modelId: '', prompt: '' },
     },
   };
 }

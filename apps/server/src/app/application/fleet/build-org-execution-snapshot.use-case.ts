@@ -184,6 +184,7 @@ export class BuildOrgExecutionSnapshotUseCase {
         orgDailyBudgetUsd: settings.orgDailyBudgetUsd,
         workflowAgentConcurrency: settings.workflowAgentConcurrency,
         workflowsEnabled: settings.workflowsEnabled,
+        autoMode: settings.autoMode,
       },
     };
     return { payload, contentHash: hashSnapshotContent(payload) };

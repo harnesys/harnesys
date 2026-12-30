@@ -38,6 +38,16 @@ Explicit policy maps are merged per key with priority `call > session > runtime`
 
 The **Tools** tab of an agent editor (`Capabilities → Tools`) shows a three-way **Allow / Ask / Deny** selector per tool and per static action; unset values display a `default` chip. For dynamic action tools the pane lists explicit `tool:<name>:<action>` entries and lets you add an action name, stored with gate `ask`. Policy changes from agents go through `agents_create`, `agents_manage` action `update`, or `agent_change_set`; a permissions change on a top-level agent asks for user approval even when the tool policy allows it.
 
+## Auto mode classifier
+
+Auto mode adds a classifier between an ask gate and the person. It is off by default and configured in **Settings → Agent setup → Auto mode** (`autoMode` on the organization settings: `enabled`, `modelId`, `prompt`). An agent may override the organization per field in its **Auto mode** pane (`config.autoModeJson`: optional `enabled`, `modelId`, `prompt`); omitted fields inherit, and an empty `modelId` or `prompt` inherits the organization value.
+
+- **Models.** `modelId` may pin a `decision` or `chat` model. Automatic selection prefers the first usable decision model of an enabled provider, then the organization default chat model, then any chat model. Chat models are called with reasoning disabled (`effort: none`) unless the model metadata marks reasoning as mandatory.
+- **Prompt.** Empty organization prompt uses the built-in policy; a non-empty organization prompt replaces it; a non-empty agent prompt replaces the organization prompt. The verdict contract (`allow` / `ask` / `deny`) and criteria stay fixed.
+- **Verdicts.** `allow` runs the call with the approval note `approved by auto mode` (once for that call, no durable or run grant); `deny` blocks it with `blocked by auto mode: <reason>` and records a denial; `ask` falls through to the normal approval card. Classifier errors, timeouts, a missing model, missing secrets, or a pinned model that is disabled or not `decision`/`chat` fail closed to `ask`.
+- **Order and limits.** Durable rules and explicit `deny` policies still win before the classifier; `PermissionRequest` hooks run first and can still block. Auto mode only sees asks that reach `applyPermissionGate` (tool policy and tool gate asks); hook-originated asks stay manual. Spawned children inherit the parent's classifier port.
+- **Spend.** Each classification is a model call recorded in the usage ledger with purpose `tool.auto_mode` and kind `decision` or `chat`, and respects the model concurrency gate.
+
 ## Operation categories
 
 Operations are technical metadata on a tool definition, not policy keys. They express what a call touches and feed catalog rows, MCP detection (`operations` includes `mcp`) and default-gate derivation. The metadata vocabulary includes:

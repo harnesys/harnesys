@@ -27,6 +27,13 @@ export function mergeAgentConfigFromDraft(
   if (draft.memoryPolicy !== undefined) {
     config.memoryPolicyJson = draft.memoryPolicy;
   }
+  if (draft.autoMode !== undefined) {
+    if (draft.autoMode === null || Object.keys(draft.autoMode).length === 0) {
+      delete config.autoModeJson;
+    } else {
+      config.autoModeJson = draft.autoMode;
+    }
+  }
   if (draft.compaction !== undefined) {
     config.compactionJson = draft.compaction;
   }

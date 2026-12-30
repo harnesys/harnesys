@@ -99,6 +99,27 @@ describe('context and tool output knobs', () => {
     ]);
   });
 
+  test('auto mode overrides round-trip and an empty agent override clears', () => {
+    const fields = agentFieldsFrom({
+      name: 'Coder',
+      role: 'Operator',
+      instructions: '',
+      autoMode: { enabled: true, modelId: 'm-1', prompt: 'Allow reads.' },
+    });
+    const parsed = agentFieldsSchema.parse(fields);
+    expect(parsed.autoModeEnabled).toBe('on');
+    expect(parsed.autoModeModelId).toBe('m-1');
+    expect(toAgentDraft(parsed).autoMode).toEqual({
+      enabled: true,
+      modelId: 'm-1',
+      prompt: 'Allow reads.',
+    });
+    const inherited = agentFieldsSchema.parse(
+      agentFieldsFrom({ name: 'Coder', role: 'Operator', instructions: '' }),
+    );
+    expect(toAgentDraft(inherited).autoMode).toBeNull();
+  });
+
   test('concurrent run limit round-trips through the draft', () => {
     const fields = agentFieldsFrom({
       name: 'Coder',

@@ -24,7 +24,15 @@ const ORG_SETTINGS_CONTENT_GUARD_MIGRATION: PostgresMigration = {
   ],
 };
 
+const ORG_SETTINGS_AUTO_MODE_MIGRATION: PostgresMigration = {
+  version: '0100_org_settings_auto_mode',
+  statements: [
+    "ALTER TABLE org_settings ADD COLUMN IF NOT EXISTS auto_mode text NOT NULL DEFAULT '{}'",
+  ],
+};
+
 export const ORG_SETTINGS_MIGRATIONS: readonly PostgresMigration[] = [
   ORG_SETTINGS_MIGRATION,
   ORG_SETTINGS_CONTENT_GUARD_MIGRATION,
+  ORG_SETTINGS_AUTO_MODE_MIGRATION,
 ];

@@ -9,6 +9,7 @@ import { Pane } from '@/shared/ui/capability-rows';
 import type { AgentCapabilitiesDraft } from '../model/agent-config';
 import type { AgentFieldsInput, AgentFieldsOutput } from '../model/agent-fields';
 import type { StudioGraphDocument } from '../model/agent-graph-document';
+import { AgentAutoModePane } from './agent-auto-mode-pane';
 import { AgentCapabilitiesPane } from './agent-capabilities-pane';
 import type { AgentConfigCategory } from './agent-config-nav';
 import { AgentIdentityPane, AgentLimitsPane } from './agent-config-panes';
@@ -102,6 +103,9 @@ export function AgentConfigCategoryPanes({
         >
           <AgentRulesPane orgId={orgId} agentId={activeAgent?.id ?? null} />
         </Pane>
+      </div>
+      <div className={cn(category !== 'autoMode' && 'hidden')}>
+        <AgentAutoModePane form={form} orgId={orgId} />
       </div>
       <div className={cn(category !== 'modes' && 'hidden')}>
         <AgentModesPane

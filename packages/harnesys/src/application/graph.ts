@@ -25,6 +25,7 @@ import { quoteBlockText } from '../domain/message-quote.ts';
 import { createPollGuard } from '../domain/poll-guard.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
 import type { Event } from '../domain/snapshot.ts';
+import type { AutoModePort } from '../ports/auto-mode.ts';
 import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
 import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
@@ -551,6 +552,7 @@ export interface GraphOpts {
   permissions?: PermissionMap;
   paths?: PathsConfig;
   permissionGrants?: PermissionGrantsPort;
+  autoMode?: AutoModePort;
   contentGuard?: ContentGuardPort;
   models: ProviderConfig[] | ModelsPort;
   toolRegistry: Map<string, ToolDefinition>;
@@ -2360,6 +2362,7 @@ export async function* startGraph(opts: GraphOpts): AsyncIterable<Event> {
           process: opts.process,
           fileAccess: opts.fileAccess,
           permissionGrants: opts.permissionGrants,
+          ...(opts.autoMode === undefined ? {} : { autoMode: opts.autoMode }),
           runControl: opts.runControl,
           ...(opts.awaitGuard === undefined ? {} : { awaitGuard: opts.awaitGuard }),
         });

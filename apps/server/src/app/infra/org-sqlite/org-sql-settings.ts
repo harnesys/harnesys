@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS org_settings (
   delivery TEXT NOT NULL DEFAULT '{}',
   vcs TEXT NOT NULL DEFAULT '{}',
   onboarding TEXT NOT NULL DEFAULT '{}',
+  auto_mode TEXT NOT NULL DEFAULT '{}',
   content_guard TEXT NOT NULL DEFAULT '{}',
   updated_at TEXT NOT NULL
 );
@@ -17,9 +18,24 @@ export function migrateOrgSettingsContentGuardColumn(
   exec: (sql: string) => void,
   all: (sql: string) => { name: string }[],
 ): void {
-  const present = new Set(all('PRAGMA table_info(org_settings)').map((column) => column.name));
-  if (present.size === 0 || present.has('content_guard')) {
+  ensureOrgSettingsColumn(exec, all, 'content_guard');
+}
+
+export function migrateOrgSettingsAutoModeColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => { name: string }[],
+): void {
+  ensureOrgSettingsColumn(exec, all, 'auto_mode');
+}
+
+function ensureOrgSettingsColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => { name: string }[],
+  column: string,
+): void {
+  const present = new Set(all('PRAGMA table_info(org_settings)').map((entry) => entry.name));
+  if (present.size === 0 || present.has(column)) {
     return;
   }
-  exec("ALTER TABLE org_settings ADD COLUMN content_guard TEXT NOT NULL DEFAULT '{}'");
+  exec(`ALTER TABLE org_settings ADD COLUMN ${column} TEXT NOT NULL DEFAULT '{}'`);
 }

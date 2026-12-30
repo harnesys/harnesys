@@ -70,6 +70,7 @@ function agent(id: string, name: string, color: string | null = null): Agent {
     selfAdministrationEnabled: false,
     memoryPolicy: null,
     compaction: { name: 'compact', spec: {} },
+    autoMode: null,
     skills: [],
     mcpServers: [],
     graph: { nodes: {}, edges: [] },

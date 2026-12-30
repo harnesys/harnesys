@@ -5,12 +5,14 @@ import {
   type AgentSourcePathPort,
   type AgentsResolve,
   type Attachment,
+  type AutoModePort,
   type BoardWatchdogPort,
   type CreateRuntimeOptions,
   type DirectoryPort,
   type InboxToolPort,
   type IssueTrackerPort,
   type LlmNoteProvider,
+  type ModelGatePorts,
   type ModelsPort,
   type RuntimeHandle,
   type SessionEvent,
@@ -30,6 +32,7 @@ import { ModelGateFactoryPort } from '../../domain/model-quota/model-gate.port.t
 import { OrgTransactionPort } from '../../domain/persistence/org-transaction.port.ts';
 import { WorkspaceContainerPort } from '../../domain/process-runtime/workspace-container.port.ts';
 import { LlmModelPort, LlmProviderPort } from '../../domain/provider/llm-provider.port.ts';
+import type { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { SourceSkillsPort } from '../../domain/skills/source-skills.port.ts';
 import { SourceLocationPort } from '../../domain/source/source-location.port.ts';
@@ -41,6 +44,7 @@ import { NodeRepositoryAdapter } from '../org-sqlite/node-repository.adapter.ts'
 import { RepositoryWorktreeAdapter } from '../org-sqlite/repository-worktree.adapter.ts';
 import type { PersistenceProvider } from '../persistence/persistence-provider.ts';
 import { toAgentDefinition } from '../runtime/agent-definition.mapper.ts';
+import { createAutoModePort } from '../runtime/auto-mode-classifier.ts';
 import { composeRunSkills } from '../runtime/compose-run-skills.ts';
 import { createDirectoryTeamCardNote } from '../runtime/directory-team-card.ts';
 import { ModelCatalog } from '../runtime/model-catalog.ts';
@@ -115,6 +119,27 @@ export type PlacedAskResume =
 export interface PlaceRunHandle {
   cancel(reason?: string): void;
   resumeAsk(resume: PlacedAskResume): Promise<void>;
+}
+
+export function placedAutoModePort(
+  deps: WorkExecutorDeps,
+  input: { orgId: string; secrets?: SecretStorePort },
+  modelGate: ModelGatePorts | undefined,
+): AutoModePort | undefined {
+  if (input.secrets === undefined || deps.orgSettings === undefined) {
+    return undefined;
+  }
+  return createAutoModePort({
+    orgId: input.orgId,
+    settings: deps.orgSettings,
+    agents: deps.agents,
+    providers: deps.providers,
+    models: deps.models,
+    secrets: input.secrets,
+    persistence: deps.persistence,
+    logger: deps.logger,
+    ...(modelGate === undefined ? {} : { modelGate }),
+  });
 }
 
 export function placedWireDeps(

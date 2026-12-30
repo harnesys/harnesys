@@ -2,6 +2,7 @@ export * from './actor.ts';
 export * from './addons-platform.ts';
 export * from './agent-bundle.ts';
 export * from './apps.ts';
+export * from './auto-mode.ts';
 export * from './board-guards.ts';
 export * from './browser-credential.ts';
 export * from './capacity.ts';

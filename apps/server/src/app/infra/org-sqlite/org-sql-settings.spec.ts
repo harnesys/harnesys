@@ -1,6 +1,9 @@
 import { Database } from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
-import { migrateOrgSettingsContentGuardColumn } from './org-sql-settings.ts';
+import {
+  migrateOrgSettingsAutoModeColumn,
+  migrateOrgSettingsContentGuardColumn,
+} from './org-sql-settings.ts';
 
 const LEGACY_SETTINGS_SQL = `
 CREATE TABLE org_settings (
@@ -58,6 +61,30 @@ describe('migrateOrgSettingsContentGuardColumn', () => {
       run();
       run();
       expect(columnsOf(sqlite).filter((name) => name === 'content_guard')).toHaveLength(1);
+    } finally {
+      sqlite.close();
+    }
+  });
+
+  test('adds the auto mode column to a legacy table with defaults and is idempotent', () => {
+    const sqlite = new Database(':memory:');
+    try {
+      sqlite.exec(LEGACY_SETTINGS_SQL);
+      sqlite.run(`INSERT INTO org_settings (org_id, updated_at) VALUES ('org-1', 'now')`);
+      const run = (): void =>
+        migrateOrgSettingsAutoModeColumn(
+          (sql) => {
+            sqlite.exec(sql);
+          },
+          (sql) => sqlite.query(sql).all() as Array<{ name: string }>,
+        );
+      run();
+      run();
+      expect(columnsOf(sqlite).filter((name) => name === 'auto_mode')).toHaveLength(1);
+      const row = sqlite.query(`SELECT auto_mode FROM org_settings`).get() as {
+        auto_mode: string;
+      };
+      expect(row.auto_mode).toBe('{}');
     } finally {
       sqlite.close();
     }

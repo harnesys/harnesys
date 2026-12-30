@@ -151,6 +151,7 @@ import { CREATE_PERMISSION_RULES_SQL, migratePermissionRules } from './org-sql-p
 import { ensureRunEventsFts } from './org-sql-run-events-fts.ts';
 import {
   CREATE_ORG_SETTINGS_SQL,
+  migrateOrgSettingsAutoModeColumn,
   migrateOrgSettingsContentGuardColumn,
 } from './org-sql-settings.ts';
 import { dedupeThreadMessageQueueClientEventId } from './org-sql-thread-message-queue.ts';
@@ -318,6 +319,7 @@ export function ensureOrgSchema(
     migrateOrgMemorySettingsModelColumns(exec, all);
     migrateOrgMemorySettingsTriageRubricColumn(exec, all);
     migrateOrgSettingsContentGuardColumn(exec, all);
+    migrateOrgSettingsAutoModeColumn(exec, all);
   }
   exec(CREATE_MODEL_QUOTA_WINDOWS_SQL);
   exec(CREATE_MODEL_CONCURRENCY_LEASES_SQL);

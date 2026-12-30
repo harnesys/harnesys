@@ -124,7 +124,7 @@ Each host card and the host sheet show:
 - **Rotate token** — generates a new node token and rotates the organization ticket key. Both are shown once; only the token hash is stored on the relay. The old token stops working immediately and the worker must be updated with the new token and ticket key before it can reconnect. A `node_rotated` audit row is recorded.
 - **Remove** — removes the node from the organization as described in [SSH hosts](/fleet/hosts/#removing-hosts).
 
-Workers receive organization configuration through a versioned snapshot (`agents`, `sources`, `repositoryWorktrees`, `hosts`, `connections`, `providers`, `models`, `fileAccessRules`, and runtime settings). The relay bumps the revision when snapshot content changes and broadcasts it; the fleet node list shows whether each worker has accepted the current revision (`ready`), is waiting (`syncing`), is offline with an older accepted revision (`stale`), rejected the snapshot (`incompatible` — shown as **Update required**), or has never acknowledged (`unknown`).
+Workers receive organization configuration through a versioned snapshot (`agents`, `sources`, `repositoryWorktrees`, `hosts`, `connections`, `providers`, `models`, `fileAccessRules`, and runtime settings, including `autoMode`). Workers evaluate the auto-mode classifier locally from that snapshot plus run secrets; the relay bumps the revision when snapshot content changes and broadcasts it; the fleet node list shows whether each worker has accepted the current revision (`ready`), is waiting (`syncing`), is offline with an older accepted revision (`stale`), rejected the snapshot (`incompatible` — shown as **Update required**), or has never acknowledged (`unknown`).
 
 ## Retargeting
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentPublicSchema } from './agent.ts';
+import { AutoModeSettingsSchema, DEFAULT_AUTO_MODE_SETTINGS } from './auto-mode.ts';
 import { FileRulePublicSchema } from './file-access.ts';
 import { OrgIdSchema } from './org-machine.ts';
 import { OrgSettingsSchema } from './org-settings.ts';
@@ -87,6 +88,7 @@ export const RuntimeSnapshotSchema = z.object({
   timezone: OrgSettingsSchema.shape.timezone,
   browser: OrgSettingsSchema.shape.browser,
   webSearch: OrgSettingsSchema.shape.webSearch,
+  autoMode: AutoModeSettingsSchema.default(DEFAULT_AUTO_MODE_SETTINGS),
 });
 export type RuntimeSnapshot = z.infer<typeof RuntimeSnapshotSchema>;
 

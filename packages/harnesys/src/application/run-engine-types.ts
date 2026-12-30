@@ -3,6 +3,7 @@ import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { HookBinding } from '../domain/hook.ts';
 import type { PackRegistration } from '../domain/pack.ts';
 import type { ProcessJobTarget } from '../domain/process-job.ts';
+import type { AutoModePort } from '../ports/auto-mode.ts';
 import type { ContentGuardPort } from '../ports/content-guard.ts';
 import type { AgentsResolve } from '../ports/create-runtime.ts';
 import type { DelegatedAccessResolver } from '../ports/delegated-access.ts';
@@ -92,6 +93,7 @@ export interface RunTargetOpts {
   fileAccess?: FileAccessPolicy;
   delegatedAccessFor?: DelegatedAccessResolver;
   permissionGrants?: PermissionGrantsPort;
+  autoMode?: AutoModePort;
   runtime?: RuntimePromptInfo;
   scope?: unknown;
   steerMessages?: () => Promise<SteerMessage[]>;

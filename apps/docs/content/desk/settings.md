@@ -42,6 +42,7 @@ The settings page has a desktop sidebar of groups and panes, a mobile drawer ope
 | Mode presets | Permission and pack presets that agents run as in the organization. | [Modes and mode presets](/agents/modes/) |
 | Memory | Model pins, triage rubric, and background passes shared by all agents in the organization. | [Organization memory](/knowledge/org-memory/) · [Memory overview](/knowledge/memory/) |
 | Content guard | Decision-model screening for untrusted content before agents read it, including scope, thresholds, and tool coverage. | [Content guard](/security/guard/) |
+| Auto mode | Classifier model and policy prompt that auto-approve routine permission asks, deny irreversible actions, and ask a person when unsure. Agent settings can override each field. | [Permission gates](/tools/permissions/) |
 | Packages | Capability packs and tool groups available to agents in the organization. | [Tool packs](/tools/packs/) · [Tools overview](/tools/) |
 | Add-ons | Installed and discoverable add-ons, enablement per organization, and add-on detail pages for configuration, credentials, and connections. | [Add-ons overview](/integrations/addons/) |
 | Plugins | Organization plugins, marketplaces, discovery, install/enable state, and plugin diagnostics. | [Plugins](/integrations/plugins/) |

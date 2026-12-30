@@ -33,6 +33,7 @@ export function buildUpdateAgentBody(input: {
     avatar: draftOr(draft.avatar, current.avatar),
     avatarMode: draftOr(draft.avatarMode, current.avatarMode),
     avatarEmoji: draftOr(draft.avatarEmoji, current.avatarEmoji),
+    autoMode: draftOr(draft.autoMode, current.autoMode),
     permissions: draftOr(draft.permissions, current.permissions),
   });
   applyCapabilitiesToConfig(config, existing.config, capabilities);

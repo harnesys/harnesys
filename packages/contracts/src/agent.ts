@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { ActorRefSchema } from './actor.ts';
 import { AgentHooksSchema } from './agent-hooks.ts';
 import { AgentFallbackSchema } from './agent-model.ts';
+import { AgentAutoModeOverrideSchema, AUTO_MODE_CONFIG_KEYS } from './auto-mode.ts';
 import { CompactionConfigSchema } from './compaction.ts';
 import { isForbiddenEvalLabConfigKey } from './eval-lab-base.ts';
 import { LOCAL_EXECUTION_PROFILE_ID } from './execution-profile.ts';
@@ -153,10 +154,31 @@ function validateObservabilityConfig(config: Record<string, unknown>, ctx: z.Ref
     }
   }
 }
+function validateAutoModeConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  for (const key of AUTO_MODE_CONFIG_KEYS) {
+    const raw = config[key];
+    if (raw === undefined || raw === null) {
+      continue;
+    }
+    const result = AgentAutoModeOverrideSchema.safeParse(raw);
+    if (result.success) {
+      continue;
+    }
+    for (const issue of result.error.issues) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [key, ...issue.path],
+        message: issue.message,
+      });
+    }
+  }
+}
+
 function validateAgentConfig(config: Record<string, unknown>, ctx: z.RefinementCtx): void {
   validateForbiddenConfigKeys(config, ctx);
   validateAvatarConfig(config, ctx);
   validateObservabilityConfig(config, ctx);
+  validateAutoModeConfig(config, ctx);
   for (const key of COMPACTION_CONFIG_KEYS) {
     const raw = config[key];
     if (raw === undefined || raw === null) {

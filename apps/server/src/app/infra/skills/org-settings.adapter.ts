@@ -25,6 +25,7 @@ interface SettingsRow {
   delivery: string;
   vcs: string;
   onboarding: string;
+  auto_mode: string;
 }
 
 @Injectable()
@@ -162,6 +163,7 @@ function settingsOf(row: SettingsRow): OrgSettings {
     delivery: JSON.parse(row.delivery),
     vcs: JSON.parse(row.vcs),
     onboarding: JSON.parse(row.onboarding),
+    autoMode: JSON.parse(row.auto_mode),
   });
   return mergeOrgSettings(categories);
 }
@@ -176,5 +178,6 @@ function categoriesOf(settings: OrgSettings) {
     delivery: JSON.stringify(categories.delivery),
     vcs: JSON.stringify(categories.vcs),
     onboarding: JSON.stringify(categories.onboarding),
+    auto_mode: JSON.stringify(categories.autoMode),
   };
 }

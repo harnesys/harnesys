@@ -865,6 +865,7 @@ async function runOneChild(input: {
     process: access?.process ?? parent.process,
     ...(parent.modelGate !== undefined ? { modelGate: parent.modelGate } : {}),
     ...(parent.permissionGrants !== undefined ? { permissionGrants: parent.permissionGrants } : {}),
+    ...(parent.autoMode !== undefined ? { autoMode: parent.autoMode } : {}),
     models: parent.models,
     fileAccess: access?.fileAccess ?? parent.fileAccess,
     ...(access?.runtime !== undefined ? { runtime: access.runtime } : {}),

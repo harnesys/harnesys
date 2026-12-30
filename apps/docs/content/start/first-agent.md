@@ -82,6 +82,8 @@ Additional categories on the left:
   settings.
 - **Access** — shared sources with per-source level **—** (no access), **Read**, or **Edit**, plus
   **Rules** for always-allowed and denied exceptions. All agents can work in the org workspace.
+- **Auto mode** — per-agent override of the organization classifier: inherit/enable/disable,
+  classifier model (decision or chat), and policy prompt.
 - **Self-administration and permissions** — the Tools tab includes the self-administration toggle
   and permission map; changes to an agent by another agent can require an `agent_change`
   approval.

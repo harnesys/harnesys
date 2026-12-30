@@ -87,6 +87,7 @@ describe('findSourceForContentRoute', () => {
       timezone: 'UTC',
       browser: { defaultEngine: 'auto' },
       webSearch: { provider: 'duckduckgo', searxngUrl: '', maxResults: 8 },
+      autoMode: { enabled: false, modelId: '', prompt: '' },
     },
     agents: [],
     providers: [],

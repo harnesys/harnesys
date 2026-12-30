@@ -6,6 +6,7 @@ import type { LlmNoteProvider } from '../application/llm-notes.ts';
 import type { AgentDefinition } from '../domain/agent-definition.ts';
 import type { HookBinding } from '../domain/hook.ts';
 import type { PackRegistration } from '../domain/pack.ts';
+import type { AutoModePort } from './auto-mode.ts';
 import type { ContentGuardPort } from './content-guard.ts';
 import type { AgentsResolve } from './create-runtime.ts';
 import type { DelegatedAccessResolver } from './delegated-access.ts';
@@ -33,6 +34,7 @@ export interface RunTarget {
   hooksEmit?: HookEmitCtx;
   hookReport?: (report: HookRunReport) => void;
   contentGuard?: ContentGuardPort;
+  autoMode?: AutoModePort;
   binDirs?: string[];
   scope?: unknown;
   channelNote?: string;

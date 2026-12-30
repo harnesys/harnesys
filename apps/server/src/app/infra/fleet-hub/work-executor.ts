@@ -138,7 +138,7 @@ async function runPlaced(
   const catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
   const agentDef = agentDefinitionOf(agent);
   applyEnvelopeShellSpec(agentDef, agent, envelope);
-  const { resolved, secretValues, modelsPort } = await resolvePlacedSecrets({
+  const { resolved, secretValues, modelsPort, secrets } = await resolvePlacedSecrets({
     deps,
     orgId,
     identity,
@@ -190,6 +190,7 @@ async function runPlaced(
     agentDef,
     prepared,
     modelsPort,
+    secrets,
     agentsResolve,
     packRegistrations,
     lifecycle,
@@ -253,6 +254,7 @@ export async function resolvePlacedSecrets(args: {
   resolved: Record<string, string>;
   secretValues: Record<string, string>;
   modelsPort: ModelsPort;
+  secrets: MemorySecretStore;
 }> {
   const { deps, orgId, identity, envelope, agent } = args;
   const fleetResolver = createFleetSecretResolver({
@@ -274,7 +276,7 @@ export async function resolvePlacedSecrets(args: {
   const secrets = new MemorySecretStore(secretValues);
   const modelsPort =
     deps.modelsPort ?? createOrgModelsPort(orgId, deps.providers, deps.models, secrets);
-  return { resolved, secretValues, modelsPort };
+  return { resolved, secretValues, modelsPort, secrets };
 }
 
 export function wirePlacedResponder(args: {

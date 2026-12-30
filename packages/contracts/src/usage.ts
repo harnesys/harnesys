@@ -20,6 +20,7 @@ export const USAGE_PURPOSES = [
   'run.compact',
   'graph.route',
   'tool.decide',
+  'tool.auto_mode',
   'workflow.decision',
   'workflow.llm',
   'guard.tool_output',

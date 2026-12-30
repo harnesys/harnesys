@@ -229,6 +229,7 @@ export async function prepareExecuteGraphOpts(
     resumePayload: answer?.payload,
     resumeInterruptId: answer?.interruptId,
     ...(opts.permissionGrants !== undefined ? { permissionGrants: opts.permissionGrants } : {}),
+    ...(opts.autoMode !== undefined ? { autoMode: opts.autoMode } : {}),
     ...(opts.contentGuard !== undefined ? { contentGuard: opts.contentGuard } : {}),
     ...(answer?.note !== undefined ? { resumeNote: answer.note } : {}),
     childJournal,

@@ -50,6 +50,10 @@ The workspace itself is bounded by sources and folder anchors: the default works
 - **Outbound network from the relay and workers** depends on the host's own network; content guard does not block network access, it screens untrusted content read by agents. Tunnel connectivity makes a worker's local server reachable through an SSH reverse tunnel from the relay; the worker still connects outbound to the relay for fleet traffic.
 - **Browser automation** can use saved website credentials; the UI marks whether a combination is hardened (Shell = Deny) or explicitly insecure (Shell allowed) on agent settings. Browser logs/requests are handled by the browser add-on. See [Browser](/integrations/browser/).
 
+## Auto mode classifier
+
+Auto mode (`Settings → Agent setup → Auto mode`, with optional per-agent overrides) can replace a person on ask gates for routine calls, but it is a convenience layer, not a boundary: hard denies, file and shell rules, path blocklists, sandbox restrictions, capability allowlists and `PermissionRequest` hook blocks run before it, and any classifier error or uncertainty fails closed to an approval card. Its calls are recorded in the usage ledger as `tool.auto_mode`. See [Permission gates](/tools/permissions/).
+
 ## Credential boundaries
 
 - **User requests** authenticate with bearer access tokens and resolve an organization principal with capability list. Tokens belong to a session family; refresh reuse revokes the family. There is no cross-organization capability borrowing: the org is taken from the path or `X-Org-Id`, must match, and capabilities come from the membership for that org.

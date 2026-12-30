@@ -1,5 +1,10 @@
-import type { AgentEngineRef, AgentPublic, AgentSourceLevel } from '@harnesys/contracts';
-import { AgentEngineSchema } from '@harnesys/contracts';
+import type {
+  AgentAutoModeOverride,
+  AgentEngineRef,
+  AgentPublic,
+  AgentSourceLevel,
+} from '@harnesys/contracts';
+import { AgentAutoModeOverrideSchema, AgentEngineSchema } from '@harnesys/contracts';
 import {
   type AgentBudget,
   type AgentGenerationSettings,
@@ -45,6 +50,7 @@ export function toClientAgent(record: AgentRecord): Agent {
     selfAdministrationEnabled: false,
     memoryPolicy: record.memoryPolicy ?? null,
     compaction: parseCompaction(record.compaction),
+    autoMode: null,
     skills: record.skills ?? [],
     mcpServers: record.mcpServers ?? [],
     graph,
@@ -97,6 +103,7 @@ export function toClientAgentFromPublic(record: AgentPublic): Agent {
     selfAdministrationEnabled: record.selfAdministrationEnabled === true,
     memoryPolicy: asObject(config.memoryPolicyJson),
     compaction: parseCompaction(config.compactionJson),
+    autoMode: parseAutoMode(config.autoModeJson ?? config.autoMode),
     skills: record.skills ?? [],
     mcpServers: record.mcpServers ?? [],
     ...(record.tools !== undefined ? { tools: record.tools } : {}),
@@ -162,6 +169,11 @@ function parseModes(modes: unknown): AgentMode[] {
       typeof mode?.name === 'string' &&
       mode.name.trim() !== '',
   );
+}
+
+function parseAutoMode(value: unknown): AgentAutoModeOverride | null {
+  const parsed = AgentAutoModeOverrideSchema.safeParse(value);
+  return parsed.success && Object.keys(parsed.data).length > 0 ? parsed.data : null;
 }
 
 function parseCompaction(value: unknown): PortRef {

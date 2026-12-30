@@ -30,6 +30,10 @@ Boundaries of shared sources:
 
 Source configuration itself (attaching folders or repositories, VCS, distribution) is described in [Workspace projects](/workspace/projects/) and [Workspace files](/workspace/files/).
 
+## Auto mode overrides
+
+The agent dialog has an **Auto mode** pane that overrides the organization's auto mode classifier per agent: mode (**Inherit from organization**, **Enabled**, **Disabled**), classifier model, and policy prompt. Empty values inherit the organization setting; the organization defaults live in **Settings → Agent setup → Auto mode**. The classifier only handles ask permission prompts and still yields to hard denies, file/shell boundaries, and `PermissionRequest` hooks; see [Permission gates](/tools/permissions/).
+
 ## File access rules
 
 The **Rules** pane has two sections:

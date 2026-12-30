@@ -2,6 +2,7 @@ import { SANDBOX_DENY_PREFIX } from '../constants.ts';
 import { AskUserInterrupt } from '../domain/errors.ts';
 import type { JsonSchema } from '../domain/json-schema.ts';
 import type { ToolAskSubject } from '../domain/tool-subject.ts';
+import type { AutoModeDecision, AutoModePort } from '../ports/auto-mode.ts';
 import type { PermissionGrantsPort } from '../ports/permission-grants-port.ts';
 import type { HookEmitCtx } from './hooks/emit-hook.ts';
 import { emitHook, hookBlockedReason } from './hooks/emit-hook.ts';
@@ -34,6 +35,7 @@ export interface PermissionGateContext {
   hooks?: HookEmitCtx;
   agentId?: string;
   permissionGrants?: PermissionGrantsPort;
+  autoMode?: AutoModePort;
 }
 export interface PermissionGateDone {
   result: ToolCallResult;
@@ -230,10 +232,7 @@ export async function applyPermissionGate(input: {
     }
     return { approvalNote: approvalNoteText(operation, input.subject, scope) };
   }
-  if (ctx.sandbox) {
-    throwPermissionAsk(call, ctx, idx, operation, input.subject);
-  }
-  if (!resumeMatches || approved === null) {
+  if (!ctx.sandbox) {
     const request = await emitHook(ctx.hooks, 'PermissionRequest', {
       tool_name: call.name,
       tool_input: call.args,
@@ -247,7 +246,54 @@ export async function applyPermissionGate(input: {
         message: buildToolMessage({ toolCallId: call.id, name: call.name, content: blocked }),
       };
     }
-    throwPermissionAsk(call, ctx, idx, operation, input.subject);
   }
-  throw new Error('unreachable: permission gate fell through without a decision');
+  const autoModeDecision = await assessAutoMode(ctx, call, operation, input.subject);
+  if (autoModeDecision?.verdict === 'allow') {
+    recordGranted(ctx.state, ctx.nodeId, call.id, grantHash);
+    const reason = autoModeDecision.reason?.trim();
+    return {
+      approvalNote:
+        reason !== undefined && reason !== ''
+          ? `approved by auto mode: ${reason}`
+          : 'approved by auto mode',
+    };
+  }
+  if (autoModeDecision?.verdict === 'deny') {
+    const detail = autoModeDecision.reason?.trim();
+    const content =
+      detail !== undefined && detail !== ''
+        ? `blocked by auto mode: ${detail}`
+        : 'blocked by auto mode';
+    recordDenied(ctx.state, call.id, { tool: call.name, reason: content });
+    return {
+      result: { id: call.id, name: call.name, result: content, isError: true },
+      message: buildToolMessage({ toolCallId: call.id, name: call.name, content }),
+    };
+  }
+  throwPermissionAsk(call, ctx, idx, operation, input.subject);
+}
+
+async function assessAutoMode(
+  ctx: PermissionGateContext,
+  call: PermissionGateCall,
+  operation: string | undefined,
+  subject: ToolAskSubject | undefined,
+): Promise<AutoModeDecision | undefined> {
+  if (ctx.autoMode === undefined) {
+    return undefined;
+  }
+  try {
+    return await ctx.autoMode.assess({
+      agentId: ctx.agentId ?? '',
+      tool: call.name,
+      args: call.args,
+      ...(operation === undefined ? {} : { operation }),
+      ...(subject === undefined ? {} : { subject }),
+      ...(ctx.hooks?.cwd === undefined ? {} : { cwd: ctx.hooks.cwd }),
+      ...(ctx.hooks?.runId === undefined ? {} : { runId: ctx.hooks.runId }),
+      ...(ctx.hooks?.threadId === undefined ? {} : { threadId: ctx.hooks.threadId }),
+    });
+  } catch {
+    return undefined;
+  }
 }

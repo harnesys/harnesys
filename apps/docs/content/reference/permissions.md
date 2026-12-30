@@ -74,6 +74,10 @@ With `commandScope: "segments"`, a chained command also expands to one `<program
 
 File rules precedence (summary of `resolveFileAccess`): any matching `deny` wins (`denied by file rule <pattern>`); sensitive reads (`.env`, SSH keys, cloud credentials) ask unless a user allow rule covers them, and sensitive writes are denied; the run's primary working directory is allowed unless read-only; matching allow rules (an edit allow also allows read) allow; edits outside allowed roots are denied; remaining reads ask. Derived boundary rules add the run root, shared sources at their level, and the thread directory (`attachments/**` and `tool-outputs/**` read-only, `.runtime/**` denied). See [Access and file rules](/agents/access/) for the full matrix and denial messages.
 
+## Auto mode
+
+Auto mode (`autoMode` on `OrgSettings` with fields `enabled`, `modelId`, `prompt`; agent override in `config.autoModeJson` with optional `enabled`, `modelId`, `prompt`) is an optional classifier in front of ask gates. It never overrides an explicit `deny`, file/shell boundary, mode restriction, allowlist, hard path blocklist, or `PermissionRequest` hook block. Verdicts: `allow` runs the call once with approval note `approved by auto mode`; `deny` returns `blocked by auto mode: <reason>` and records a denial; `ask` (also errors, timeouts, missing model/secret, disabled or non-`decision`/`chat` pinned model) falls through to the normal approval card. Hook-originated asks stay manual. The classifier call is recorded as usage purpose `tool.auto_mode` with kind `decision` or `chat`.
+
 ## Approvals
 
 When a call requires approval, the run parks and creates an approval record. Contract (`packages/contracts/src/approvals.ts`):

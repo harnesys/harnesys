@@ -1,10 +1,12 @@
 // biome-ignore-all lint/style/noExcessiveLinesPerFile: agent form schema, mapping and draft serialization stay together
 import {
   type ActorRef,
+  type AgentAutoModeOverride,
   type AgentAvatarEmoji,
   AgentAvatarEmojiSchema,
   type AgentAvatarMode,
   AgentAvatarModeSchema,
+  AUTO_MODE_PROMPT_MAX,
   type WorkspaceRef,
   WorkspaceRefSchema,
 } from '@harnesys/contracts';
@@ -102,6 +104,9 @@ export const agentFieldsSchema = z.object({
     }),
   ),
   memoryPolicy: z.record(z.string(), z.unknown()).nullable().optional(),
+  autoModeEnabled: z.enum(['inherit', 'on', 'off']).default('inherit'),
+  autoModeModelId: z.string().default(''),
+  autoModePrompt: z.string().max(AUTO_MODE_PROMPT_MAX).default(''),
   engineKind: z.enum(['graph', 'harness']),
   engineDriver: z.string(),
   engineModel: z.string(),
@@ -170,6 +175,9 @@ export function emptyAgentFields(): AgentFieldsInput {
     avatarEmoji: 'cyclops',
     fallbackModels: [],
     memoryPolicy: null,
+    autoModeEnabled: 'inherit',
+    autoModeModelId: '',
+    autoModePrompt: '',
     engineKind: 'graph',
     engineDriver: 'opencode',
     engineModel: '',
@@ -221,6 +229,7 @@ export function agentFieldsFrom(agent: {
   avatarMode?: string | null;
   avatarEmoji?: string | null;
   memoryPolicy?: Record<string, unknown> | null;
+  autoMode?: AgentAutoModeOverride | null;
   maxConcurrentRuns?: number | null;
   engine?: HarnessEngineSource | null;
 }): AgentFieldsInput {
@@ -249,6 +258,9 @@ export function agentFieldsFrom(agent: {
       model: ref.model,
     })),
     memoryPolicy: agent.memoryPolicy ?? null,
+    autoModeEnabled: autoModeModeOf(agent.autoMode?.enabled),
+    autoModeModelId: agent.autoMode?.modelId ?? '',
+    autoModePrompt: agent.autoMode?.prompt ?? '',
     ...harnessEngineFieldsFrom(agent.engine),
     temperature: '',
     topP: '',
@@ -335,6 +347,7 @@ export function toAgentDraft(values: AgentFieldsOutput): {
   avatarMode: AgentAvatarMode;
   avatarEmoji: AgentAvatarEmoji;
   memoryPolicy: Record<string, unknown> | null;
+  autoMode: AgentAutoModeOverride | null;
   maxConcurrentRuns: number | null;
   engine: { kind: 'graph' } | HarnessEngineDraft | null;
 } {
@@ -391,9 +404,25 @@ export function toAgentDraft(values: AgentFieldsOutput): {
     avatarMode: values.avatarMode,
     avatarEmoji: values.avatarEmoji,
     memoryPolicy: values.memoryPolicy ?? null,
+    autoMode: autoModeOverrideOf(values),
     maxConcurrentRuns: values.maxConcurrentRuns ?? null,
     engine: harnessEngineDraftOf(values),
   };
+}
+
+function autoModeOverrideOf(values: AgentFieldsOutput): AgentAutoModeOverride | null {
+  const override: AgentAutoModeOverride = {
+    ...(values.autoModeEnabled === 'inherit' ? {} : { enabled: values.autoModeEnabled === 'on' }),
+    ...(values.autoModeModelId.trim() === '' ? {} : { modelId: values.autoModeModelId.trim() }),
+    ...(values.autoModePrompt.trim() === '' ? {} : { prompt: values.autoModePrompt }),
+  };
+  return Object.keys(override).length === 0 ? null : override;
+}
+function autoModeModeOf(enabled: boolean | undefined): 'inherit' | 'on' | 'off' {
+  if (enabled === undefined) {
+    return 'inherit';
+  }
+  return enabled ? 'on' : 'off';
 }
 function stringify(value: number | undefined): string {
   return value === undefined ? '' : String(value);

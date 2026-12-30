@@ -20,6 +20,10 @@ export const USAGE_PURPOSE_INFO: Record<string, UsagePurposeInfo> = {
     label: 'Tool decisions',
     description: 'Decision model calls made by tools',
   },
+  'tool.auto_mode': {
+    label: 'Auto mode classifier',
+    description: 'Permission request classification by auto mode',
+  },
   'workflow.decision': {
     label: 'Workflow decisions',
     description: 'Decision nodes executed inside workflows',

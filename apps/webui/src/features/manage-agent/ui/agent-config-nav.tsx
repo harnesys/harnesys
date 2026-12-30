@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   PlugIcon,
   ServerIcon,
+  ShieldAlertIcon,
   SlidersHorizontalIcon,
   UserRoundIcon,
   WebhookIcon,
@@ -21,6 +22,7 @@ import { SettingsNav } from '@/widgets/settings-nav/settings-nav';
 export type AgentConfigCategory =
   | 'identity'
   | 'access'
+  | 'autoMode'
   | 'modes'
   | 'capabilities'
   | 'compaction'
@@ -40,6 +42,7 @@ export const AGENT_CONFIG_CATEGORIES: AgentConfigNavItem[] = [
   { id: 'identity', label: 'Identity', icon: UserRoundIcon },
   { id: 'capabilities', label: 'Capabilities', icon: LayersIcon },
   { id: 'access', label: 'Access', icon: FolderKeyIcon },
+  { id: 'autoMode', label: 'Auto mode', icon: ShieldAlertIcon },
   { id: 'execution', label: 'Execution', icon: ServerIcon },
   { id: 'integrations', label: 'Integrations', icon: PlugIcon },
   { id: 'limits', label: 'Limits', icon: GaugeIcon },

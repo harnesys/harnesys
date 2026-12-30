@@ -82,6 +82,11 @@ const ContentGuardPage = lazy(() =>
     default: module.ContentGuardPage,
   })),
 );
+const AutoModePage = lazy(() =>
+  import('@/features/manage-auto-mode').then((module) => ({
+    default: module.AutoModePage,
+  })),
+);
 const OrgPluginsPane = lazy(() =>
   import('@/features/manage-org-plugins/org-plugins-pane').then((module) => ({
     default: module.OrgPluginsPane,
@@ -196,6 +201,8 @@ export function SettingsPane({
       return <MemorySettingsPage key={orgId} orgId={orgId} />;
     case 'guard':
       return <ContentGuardPage key={orgId} orgId={orgId} />;
+    case 'auto-mode':
+      return <AutoModePage key={orgId} orgId={orgId} />;
     case 'plugins':
       return <OrgPluginsPane orgId={orgId} />;
     case 'packages':

@@ -116,7 +116,7 @@ async function runResumed(
   const _catalog = await ModelCatalog.load(orgId, deps.providers, deps.models);
   const agentDef = agentDefinitionOf(agent);
   applyEnvelopeShellSpec(agentDef, agent, envelope);
-  const { resolved, secretValues, modelsPort } = await resolvePlacedSecrets({
+  const { resolved, secretValues, modelsPort, secrets } = await resolvePlacedSecrets({
     deps,
     orgId,
     identity,
@@ -155,6 +155,7 @@ async function runResumed(
     agentDef,
     prepared: env.prepared,
     modelsPort,
+    secrets,
     agentsResolve,
     packRegistrations: env.packRegistrations,
     lifecycle,

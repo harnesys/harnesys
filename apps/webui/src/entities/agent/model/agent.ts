@@ -2,6 +2,7 @@ import {
   type ActorRef,
   AGENT_AVATAR_EMOJIS,
   AGENT_AVATAR_MODES,
+  type AgentAutoModeOverride,
   type AgentAvatarEmoji,
   AgentAvatarEmojiSchema,
   type AgentAvatarMode,
@@ -43,6 +44,7 @@ export interface Agent {
   selfAdministrationEnabled: boolean;
   memoryPolicy: Record<string, unknown> | null;
   compaction: PortRef;
+  autoMode: AgentAutoModeOverride | null;
   skills: string[];
   mcpServers: string[];
   tools?: string[];
@@ -89,6 +91,7 @@ export interface AgentDraft {
   departmentId?: string | null;
   memoryPolicy?: Record<string, unknown> | null;
   compaction?: PortRef;
+  autoMode?: AgentAutoModeOverride | null;
   capabilities?: Record<string, PackAssignment | null>;
   tools?: string[] | null;
   graph?: AgentGraph;

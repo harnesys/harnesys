@@ -1,4 +1,11 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: org settings categories stay in one schema file
 import { z } from 'zod';
+import {
+  type AutoModeSettings,
+  AutoModeSettingsPatchSchema,
+  AutoModeSettingsSchema,
+  DEFAULT_AUTO_MODE_SETTINGS,
+} from './auto-mode.ts';
 import { isValidCronField } from './cron-expression.ts';
 import {
   WORKFLOW_AGENT_CONCURRENCY_DEFAULT,
@@ -236,6 +243,7 @@ export const OrgSettingsSchema = z.object({
   delivery: DeliverySettingsSchema.default(DELIVERY_DEFAULTS),
   vcs: VcsSettingsSchema.default(DEFAULT_VCS_SETTINGS),
   onboarding: OnboardingSettingsSchema.default(DEFAULT_ONBOARDING_SETTINGS),
+  autoMode: AutoModeSettingsSchema.default(DEFAULT_AUTO_MODE_SETTINGS),
 });
 export type OrgSettings = z.infer<typeof OrgSettingsSchema>;
 
@@ -248,6 +256,7 @@ export const OrgSettingsPatchSchema = z.object({
   delivery: z.object(DeliverySettingsShape).partial().optional(),
   vcs: z.object(VcsSettingsShape).partial().optional(),
   onboarding: z.object(OnboardingSettingsShape).partial().optional(),
+  autoMode: AutoModeSettingsPatchSchema.optional(),
 });
 export type OrgSettingsPatch = z.infer<typeof OrgSettingsPatchSchema>;
 
@@ -259,6 +268,7 @@ export interface OrgSettingsCategories {
   delivery: DeliverySettings;
   vcs: VcsSettings;
   onboarding: OnboardingSettings;
+  autoMode: AutoModeSettings;
 }
 
 export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
@@ -281,6 +291,7 @@ export function splitOrgSettings(settings: OrgSettings): OrgSettingsCategories {
     delivery: settings.delivery,
     vcs: settings.vcs,
     onboarding: settings.onboarding,
+    autoMode: settings.autoMode,
   };
 }
 
@@ -293,6 +304,7 @@ export function mergeOrgSettings(categories: OrgSettingsCategories): OrgSettings
     delivery: categories.delivery,
     vcs: categories.vcs,
     onboarding: categories.onboarding,
+    autoMode: categories.autoMode,
   });
 }
 
@@ -332,6 +344,7 @@ export function applyOrgSettingsPatch(settings: OrgSettings, patch: OrgSettingsP
     delivery: { ...categories.delivery, ...patch.delivery },
     vcs: { ...categories.vcs, ...patch.vcs },
     onboarding: { ...categories.onboarding, ...patch.onboarding },
+    autoMode: { ...categories.autoMode, ...patch.autoMode },
   });
 }
 
@@ -343,4 +356,5 @@ export const OrgSettingsCategoriesSchema = z.object({
   delivery: DeliverySettingsSchema,
   vcs: VcsSettingsSchema,
   onboarding: OnboardingSettingsSchema,
+  autoMode: AutoModeSettingsSchema.default(DEFAULT_AUTO_MODE_SETTINGS),
 });
