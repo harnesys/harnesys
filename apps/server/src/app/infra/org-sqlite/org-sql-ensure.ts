@@ -140,6 +140,7 @@ import {
   migrateRunsEnvironmentColumn,
   migrateRunsPurposeColumn,
   migrateRunsStopReasonColumn,
+  migrateRunsTriggerInstanceColumn,
   migrateRunsWakeKeyColumn,
   migrateThreadMessageQueueModeColumn,
   migrateThreadMessageQueueQuoteColumn,
@@ -256,6 +257,7 @@ export function ensureOrgSchema(
     migrateRunsEnvironmentColumn(exec, all);
     migrateRunsPurposeColumn(exec, all);
     migrateRunsStopReasonColumn(exec, all);
+    migrateRunsTriggerInstanceColumn(exec, all);
   }
   exec(CREATE_RUN_EVENTS_SQL);
   ensureRunEventsFts(exec);

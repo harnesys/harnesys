@@ -21,7 +21,12 @@ export class ContentGuardFactoryAdapter extends ContentGuardFactoryPort {
 
   private readonly logger: Logger;
 
-  forInbound(input: { orgId: string; threadId?: string }): Promise<ContentGuardPort | undefined> {
+  forInbound(input: {
+    orgId: string;
+    threadId?: string;
+    agentId?: string;
+    triggerId?: string;
+  }): Promise<ContentGuardPort | undefined> {
     return createContentGuard({
       deps: {
         orgId: input.orgId,
@@ -32,6 +37,11 @@ export class ContentGuardFactoryAdapter extends ContentGuardFactoryPort {
         logger: this.logger,
       },
       threadId: input.threadId ?? '',
+      scope: {
+        ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+        ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
+        ...(input.triggerId === undefined ? {} : { triggerId: input.triggerId }),
+      },
     });
   }
 

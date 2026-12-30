@@ -1,21 +1,22 @@
 ---
 title: "Content guard"
 order: 6
-description: "How content guard screens tool output, inbound messages, memory facts, and skills with a Decision model, and how findings, releases, and policy settings work."
+description: "How content guard screens tool output, inbound messages, trigger events, memory facts, and skills with a Decision model, how scoped overrides work, and how findings, releases, and policy settings work."
 ---
 
 ## Untrusted content
 
-Content guard is an optional per-organization screening layer. When enabled, it screens four seams separately:
+Content guard is an optional screening layer with an organization default policy and optional per-agent, per-trigger, and per-thread overrides. When enabled, it screens five seams separately:
 
 | Seam | Label in UI | What passes through it |
 | --- | --- | --- |
 | `tool_output` | Tool output | Results the agent reads after a tool call. Tools named `load_skill` or `Skill` use the `skill` seam instead. |
 | `external_event` | Inbound messages | Transport messages that start or continue a thread. A flagged message is always blocked, whatever the `onHit` setting says. |
+| `trigger_event` | Trigger events | Incoming trigger payloads (title, fields, text, payload) from automations such as Gmail, feeds, and webhooks before any thread, workflow, script, or notification target receives them. A flagged event is always blocked in enforce mode, whatever `onHit` says. |
 | `memory_fact` | Memory facts | Semantic memory facts projected into the agent's context (the injected memory index note). Screened before the note reaches the model; a tagged or quarantined note uses the normal `onHit` action. |
 | `skill` | Skills | Skill bodies the agent loads with `load_skill` or `Skill`; a quarantined skill body is replaced by the quarantine notice and does not reach the model. |
 
-With policy `enabled: false` (the default), no guard is constructed for runs: no decision calls and no guard events are recorded, and the preview scan API returns `Content guard is disabled for this organization`. In runtime code, the guard's `screen` method is called for tool results (including skill loads), for inbound transport messages from add-on transports (the `external_event` seam), and for projected semantic memory facts (the `memory_fact` seam); the preview scan uses the `tool_output` seam.
+With policy `enabled: false` (the default), no guard is constructed for runs unless a matching scoped override enables it: no decision calls and no guard events are recorded, and the preview scan API returns `Content guard is disabled for this organization`. In runtime code, the guard's `screen` method is called for tool results (including skill loads), for inbound transport messages from add-on transports (the `external_event` seam), for incoming trigger events (the `trigger_event` seam), and for projected semantic memory facts (the `memory_fact` seam); the preview scan uses the `tool_output` seam.
 
 The guard's own checks and decision criteria are available from `GET /api/orgs/:orgId/content-guard`. They contain the built-in instructions, built-in rules, and four criteria:
 
@@ -51,6 +52,7 @@ The policy has a `mode`:
 | Seam | Planned action |
 | --- | --- |
 | `external_event` | `block` always. Flagged inbound messages are blocked regardless of `onHit`; released content hashes never override inbound-message blocks. |
+| `trigger_event` | `block` always. Flagged trigger events are blocked before dispatch regardless of `onHit`; dry run records the planned block and delivers the event unchanged. |
 | `tool_output`, `memory_fact`, `skill` | `onHit`, which is either `tag` or `quarantine`. If the content hash is released, the planned action becomes `tag`. |
 
 - **Tag** delivers the content with a header line: `[content guard: <label> · <origin> · <score>% · tagged]` (or `tagged · released` when released).
@@ -118,6 +120,20 @@ The policy has several noise controls for legitimate content that looks suspicio
 - **Release** — a person can release a specific quarantined content hash after review; releases expire.
 - **Rule overrides and disable** — rename or replace a noisy pattern, or turn a rule off without removing it from the built-in set.
 
+## Scoped overrides
+
+The organization policy is the default. `overrides` adds partial policy patches for specific scopes:
+
+| Target | Matches | Applies to |
+| --- | --- | --- |
+| `agent` | `agentId` | Every run of that agent, and inbound messages routed to it. |
+| `trigger` | `triggerId` (the automation/trigger instance id from `GET /api/orgs/:orgId/automations`) | The trigger event itself and every agent run started by that trigger, including the run's tool output, memory facts, and skills; also the trigger's target thread/agent context. |
+| `thread` | `threadId` | Runs and inbound messages in that thread. |
+
+When several overrides match one screening context, they apply from least to most specific: organization defaults, then `agent`, then `trigger`, then `thread`. Each patch can override `enabled`, `mode`, `seams` (per seam), `onHit`, `tools` (the whole tool scope), `trustedPaths`, `threshold`, `heuristics`, `sampleEveryN`, `signalFloors`, `charsPerScan`, `batchesPerRun`, `modelId`, and `decisionTimeoutMs`. Omitted fields inherit from the layer below; `seams` merges per seam, while `tools`, `trustedPaths`, and `signalFloors` replace the inherited value. Global limits (`batchesPerDay`, `usdPerDay`), retention, rules, rubric, verdict cache, and excerpt settings stay organization-wide. Duplicate target scopes are rejected by `PUT /api/orgs/:orgId/content-guard` and can be edited in **Settings → Content guard → Scoped overrides**. An override with `enabled: false` disables screening for that scope; an override with `enabled: true` can enable screening for a scope even when the organization policy is off.
+
+Trigger instance ids carry the organization prefix (`<orgId>/<instanceId>`). A trigger override follows the run into `tool_output`, `memory_fact`, and `skill` seams because the trigger instance id is stored on the triggered run; queued trigger fires preserve it through the trigger fire client event id.
+
 ## Configuration
 
 Open **Settings → Content guard**. The page is available to signed-in members of the organization. Policy updates call `PUT /api/orgs/:orgId/content-guard` with the full policy (Zod strict schema); the editor tracks dirty state and validates before saving. `trustedPathsInitialized` becomes `true` on the first save; before that, the page seeds trusted paths from the paths of the organization's sources.
@@ -126,7 +142,7 @@ Open **Settings → Content guard**. The page is available to signed-in members 
 | --- | --- | --- |
 | `enabled` | `false` by default | Master switch. Off means no decision calls and no guard events. |
 | `mode` | `dry_run` (default) or `enforce` | Whether planned actions are applied to delivered content. |
-| `seams` | all `true` by default | Per-seam screening switches. |
+| `seams` | all `true` by default | Per-seam screening switches (`tool_output`, `external_event`, `trigger_event`, `memory_fact`, `skill`). |
 | `modelId` | unset = organization default | Pins a Decision-kind model. |
 | `decisionModel` | read-only | Resolved provider/model shown on the page. |
 | `threshold` | 0–1, default 0.75 | Minimum score to flag a non-`none` verdict. |
@@ -149,6 +165,7 @@ Open **Settings → Content guard**. The page is available to signed-in members 
 | `releaseDays` | 1–3650, default 365 | Release lifetime; after this a released hash is quarantined again. |
 | `rules.disabled`, `rules.removed`, `rules.overrides`, `rules.custom` | see above | Built-in rule management and custom rules. |
 | `rubric.instructions`, `rubric.criteria` | max 2000 / 600 chars each | Custom decision instructions and per-label criteria. |
+| `overrides` | up to 100 entries | Scoped partial policy patches for agents, trigger instances, and threads; see [Scoped overrides](#scoped-overrides). |
 
 The **Spend limits** section states that every scan is capped three ways and guard spend never counts against an agent budget. **Today** shows guard calls and USD from the usage ledger for the organization. The guard uses model calls recorded with purposes `guard.tool_output`, `guard.external_event`, `guard.memory_fact`, and `guard.skill`, and respects the organization's model concurrency gate when available.
 

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: trigger fire orchestration
 import { Inject, Injectable, Logger } from '@harnesys/brix';
 import type { TriggerAgentMode } from '@harnesys/contracts';
 import { type ThreadEventNote, type TriggerTaskField } from '@harnesys/studio-shared';
@@ -7,6 +8,7 @@ import { NotificationDispatchPort } from '../../../domain/addons/ports/notificat
 import type { TriggerInstanceRow } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import { TriggerInstanceRepositoryPort } from '../../../domain/addons/ports/trigger-instance-repository.port.ts';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
+import { ContentGuardFactoryPort } from '../../../domain/content-guard/content-guard-factory.port.ts';
 import { MetricsPort } from '../../../domain/metrics/metrics.port.ts';
 import { INBOX_CHANNEL } from '../../../domain/notifications/notification.ts';
 import { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
@@ -17,7 +19,7 @@ import { RunDispatchPort } from '../run-dispatch.port.ts';
 import { deliverNotify } from './fire-notify.ts';
 import { prepareFire } from './fire-prepare.ts';
 import { type FireScriptContext, fireTaskText, scriptContextOf } from './fire-script-context.ts';
-import { notifyTargetOf } from './fire-target.ts';
+import { fireTargetOf, notifyTargetOf } from './fire-target.ts';
 import { dispatchTriggerAgent } from './fire-trigger.dispatch.ts';
 import { applyTriggerWorkspace, resolveFireSuppression } from './fire-trigger.runtime.ts';
 import { RunTriggerScriptsUseCase } from './run-trigger-scripts.use-case.ts';
@@ -72,6 +74,8 @@ export class FireTriggerUseCase {
     @Inject(Logger) logger: Logger,
     private readonly workflow: WorkflowTriggerStartPort = new UnavailableWorkflowTriggerStartAdapter(),
     private readonly threads?: ThreadRepositoryPort,
+    @Inject(ContentGuardFactoryPort)
+    private readonly contentGuard?: ContentGuardFactoryPort,
   ) {
     this.logger = logger.child('addons-fire-trigger');
   }
@@ -117,6 +121,9 @@ export class FireTriggerUseCase {
     if (suppressedReason !== null) {
       return await this.suppressed(resolved, suppressedReason);
     }
+    if (await this.blockedByGuard(resolved, instance)) {
+      return await this.suppressed(resolved, 'content_guard');
+    }
     if (notifyTarget !== null) {
       const outcome = await deliverNotify(this.notify, {
         input: resolved,
@@ -157,6 +164,35 @@ export class FireTriggerUseCase {
       return await this.fireWithAgent(prepared.context);
     }
     return await this.fireScriptRun(prepared.context, prepared.mode);
+  }
+
+  private async blockedByGuard(
+    input: FireTriggerInput,
+    instance: TriggerInstanceRow,
+  ): Promise<boolean> {
+    if (this.contentGuard === undefined) {
+      return false;
+    }
+    const text = triggerEventGuardText(input);
+    if (text.trim() === '') {
+      return false;
+    }
+    const target = fireTargetOf(instance);
+    const guard = await this.contentGuard.forInbound({
+      orgId: input.orgId,
+      triggerId: instance.id,
+      ...(typeof target.threadId === 'string' ? { threadId: target.threadId } : {}),
+      ...(typeof target.agentId === 'string' ? { agentId: target.agentId } : {}),
+    });
+    if (guard === undefined) {
+      return false;
+    }
+    const result = await guard.screen({
+      seam: 'trigger_event',
+      text,
+      origin: `${instance.addonId}.${instance.triggerId}`,
+    });
+    return result.action === 'block';
   }
 
   private async fireWorkflow(
@@ -333,4 +369,27 @@ export class FireTriggerUseCase {
     );
     return { outcome: 'suppressed' };
   }
+}
+
+function triggerEventGuardText(input: FireTriggerInput): string {
+  const lines: string[] = [];
+  if (input.title !== undefined && input.title.trim() !== '') {
+    lines.push(input.title);
+  }
+  for (const field of input.fields ?? []) {
+    if (field.label.trim() !== '' || field.value.trim() !== '') {
+      lines.push(`${field.label}: ${field.value}`);
+    }
+  }
+  if (input.text !== undefined && input.text.trim() !== '') {
+    lines.push(input.text);
+  }
+  if (input.payload !== undefined) {
+    const payload =
+      typeof input.payload === 'string' ? input.payload : JSON.stringify(input.payload);
+    if (payload !== undefined && payload !== '') {
+      lines.push(payload);
+    }
+  }
+  return lines.join('\n');
 }

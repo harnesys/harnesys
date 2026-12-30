@@ -18,6 +18,7 @@ export type SendInput =
       mentionedActorIds?: string[];
       attribution?: RunAttribution;
       environmentJson?: string;
+      triggerInstanceId?: string;
       author?: {
         provider: string;
         providerUserId: string;

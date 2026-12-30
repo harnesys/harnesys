@@ -1,6 +1,8 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: run target composition root
 import { type RunEnvironment, type ThreadKind } from '@harnesys/contracts';
 import type {
   CapabilityScope,
+  ContentGuardPort,
   ProcessJobTarget,
   RunToolControl,
   RuntimePromptContainer,
@@ -155,13 +157,7 @@ export function createRunTargetResolver(ctx: RunTargetResolverContext) {
       process,
       environment,
     });
-    const contentGuard = await targetContentGuard({
-      deps,
-      events: ctx.events,
-      threadId,
-      runId: selector?.runId,
-      agentId: agentDef.id,
-    });
+    const contentGuard = await resolveRunContentGuard(ctx, threadId, selector?.runId, agentDef.id);
     const target = {
       state,
       agent: agentDef,
@@ -336,4 +332,32 @@ function delegatedAccessForOf(
       ...(access.environment !== undefined ? { environment: access.environment } : {}),
     },
   );
+}
+
+async function resolveRunContentGuard(
+  ctx: RunTargetResolverContext,
+  threadId: string,
+  runId: string | undefined,
+  agentId: string,
+): Promise<{ contentGuard?: ContentGuardPort }> {
+  const triggerId = await triggerInstanceIdOfRun(ctx.lifecycle, runId);
+  return await targetContentGuard({
+    deps: ctx.deps,
+    events: ctx.events,
+    threadId,
+    ...(runId === undefined ? {} : { runId }),
+    agentId,
+    ...(triggerId === undefined ? {} : { triggerId }),
+  });
+}
+
+async function triggerInstanceIdOfRun(
+  lifecycle: RunLifecycleStore,
+  runId: string | undefined,
+): Promise<string | undefined> {
+  if (runId === undefined) {
+    return undefined;
+  }
+  const record = await lifecycle.get(runId).catch(() => null);
+  return record?.triggerInstanceId;
 }

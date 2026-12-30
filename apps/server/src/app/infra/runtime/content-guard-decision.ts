@@ -17,6 +17,7 @@ import type { ModelCallRecorder } from '../../domain/usage/model-call-ledger.por
 const PURPOSE_BY_SEAM: Record<GuardSeam, UsagePurpose> = {
   tool_output: 'guard.tool_output',
   external_event: 'guard.external_event',
+  trigger_event: 'guard.trigger_event',
   memory_fact: 'guard.memory_fact',
   skill: 'guard.skill',
 };

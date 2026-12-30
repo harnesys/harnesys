@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: thread run dispatch orchestration
 import type {
   AcceptedRunResponse,
   RunAcceptedResponse,
@@ -237,6 +238,9 @@ async function issueWaiting(
       trigger,
       reason: input.reason,
       attribution: attributedRun(input.request.attribution, null),
+      ...(input.request.triggerInstanceId === undefined
+        ? {}
+        : { triggerInstanceId: input.request.triggerInstanceId }),
       candidatesJson: JSON.stringify(decision.candidates),
       configRevision: 0,
       placementEvent: toPlacementEvent(decision),
@@ -300,6 +304,9 @@ export async function dispatchLocalRun(input: {
     clientEventId: request.body.clientEventId,
     origin: request.body.origin,
     correlationId: request.body.correlationId,
+    ...(request.triggerInstanceId === undefined
+      ? {}
+      : { triggerInstanceId: request.triggerInstanceId }),
     ...sharedFields,
     ...(request.branch ? { branch: request.branch } : {}),
   });
@@ -327,6 +334,9 @@ export async function dispatchRemoteRun(input: {
     agent,
     nodeId: decision.nodeId,
     attribution: attributedRun(request.attribution, decision.nodeId),
+    ...(request.triggerInstanceId === undefined
+      ? {}
+      : { triggerInstanceId: request.triggerInstanceId }),
     runId: decision.request.runId,
     placement: decision,
     text: runText,

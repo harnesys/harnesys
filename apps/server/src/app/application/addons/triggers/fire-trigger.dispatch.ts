@@ -1,6 +1,7 @@
 import type { Logger } from '@harnesys/brix';
 import { TRIGGER_HUMAN_ORIGIN } from '@harnesys/studio-shared';
 import type { TriggerFireOutcomeCode } from '../../../domain/addons/run-dispatch.ts';
+import { triggerFireClientEventId } from '../../../domain/addons/trigger-fire-key.ts';
 import type { LocalExecutorPort } from '../../../domain/thread/local-executor.port.ts';
 import type { RunDispatchPort } from '../run-dispatch.port.ts';
 import { type FireScriptContext, scriptContextOf } from './fire-script-context.ts';
@@ -36,6 +37,7 @@ export async function dispatchTriggerAgent(
     origin: TRIGGER_HUMAN_ORIGIN,
     runKey: input.runKey,
     correlationId: input.correlationId,
+    triggerInstanceId: instance.id,
     ...(target.modeId === undefined ? {} : { mode: target.modeId }),
     ...(input.payload === undefined ? {} : { payload: input.payload }),
     actorUserId: instance.createdByUserId,
@@ -55,7 +57,7 @@ export async function dispatchTriggerAgent(
     text,
     targetAgentIds: [target.agentId],
     origin: TRIGGER_HUMAN_ORIGIN,
-    clientEventId: `trigger-fire:${input.instanceId}:${input.runKey}`,
+    clientEventId: triggerFireClientEventId(input.instanceId, input.runKey),
     threadScoped: true,
     ...(target.modeId === undefined ? {} : { mode: target.modeId }),
   });

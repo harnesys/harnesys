@@ -126,6 +126,9 @@ function sendInputEnvironment(input: SendInput): string | undefined {
   }
   return input.environmentJson;
 }
+function sendInputTrigger(input: SendInput): string | undefined {
+  return typeof input === 'string' ? undefined : input.triggerInstanceId;
+}
 export function createSession(
   agent: AgentDefinition | string,
   opts: SessionOpts,
@@ -180,6 +183,9 @@ export function createSession(
         ...(normalized.author === undefined ? {} : { author: normalized.author }),
         clientEventId: sendOpts?.clientEventId,
         correlationId: sendOpts?.correlationId,
+        ...(sendInputTrigger(input) === undefined
+          ? {}
+          : { triggerInstanceId: sendInputTrigger(input) }),
       } as PendingSessionEvent;
       await ctx.lifecycle.create(
         {
@@ -189,6 +195,9 @@ export function createSession(
           agentName: def.name ?? def.id,
           attribution: sendInputAttribution(input),
           environmentJson: sendInputEnvironment(input),
+          ...(sendInputTrigger(input) === undefined
+            ? {}
+            : { triggerInstanceId: sendInputTrigger(input) }),
         },
         sendOpts?.triggerThreadSeq === undefined ? [userEvent] : [],
       );

@@ -40,6 +40,10 @@ export const USAGE_PURPOSE_INFO: Record<string, UsagePurposeInfo> = {
     label: 'Guard · external event',
     description: 'Content guard checks on incoming events and messages',
   },
+  'guard.trigger_event': {
+    label: 'Guard · trigger event',
+    description: 'Content guard checks on incoming trigger events',
+  },
   'guard.memory_fact': {
     label: 'Guard · memory fact',
     description: 'Content guard checks before a memory fact is written',

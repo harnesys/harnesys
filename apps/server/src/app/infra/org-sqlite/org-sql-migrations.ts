@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: org sqlite migration helpers
 export interface ColumnInfo {
   name: string;
   notnull?: number;
@@ -47,6 +48,16 @@ export function migrateRunsPurposeColumn(
   const present = new Set(all('PRAGMA table_info(runs)').map((col) => col.name));
   if (present.size > 0 && !present.has('purpose')) {
     exec('ALTER TABLE runs ADD COLUMN purpose TEXT');
+  }
+}
+
+export function migrateRunsTriggerInstanceColumn(
+  exec: (sql: string) => void,
+  all: (sql: string) => ColumnInfo[],
+): void {
+  const present = new Set(all('PRAGMA table_info(runs)').map((col) => col.name));
+  if (present.size > 0 && !present.has('trigger_instance_id')) {
+    exec('ALTER TABLE runs ADD COLUMN trigger_instance_id TEXT');
   }
 }
 

@@ -16,7 +16,7 @@ Harnesys runs as a self-hosted control plane: one relay per organization, option
 | Secrets (provider keys, SSH credentials, integration secrets) | The relay's secret store; consumers with the right capability/context | AES-GCM encryption at rest with a host master key; secrets are write-only in the UI. |
 | Worker nodes and their tokens | Relay; worker | Per-node bearer token stored only as SHA-256, node action allowlist, ticket-key rotation, short-lived signed tickets. |
 | Agent runs and tool effects | Agents, workflows, automations, workers | Execution profiles and placement, permission rules, approval gates, file access rules, sandboxed/isolated modes, content guard. |
-| Untrusted content | Tool output, inbound messages, memory facts, skill bodies | Optional content guard screening with a Decision model; quarantine or tags; trusted path allowlist. |
+| Untrusted content | Tool output, inbound messages, trigger events, memory facts, skill bodies | Optional content guard screening with a Decision model; organization defaults plus per-agent/trigger/thread overrides; quarantine or tags; trusted path allowlist. |
 
 The source trusts:
 

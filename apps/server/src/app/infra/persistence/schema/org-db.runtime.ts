@@ -24,6 +24,7 @@ export interface RunsTable {
   on_node_id: string | null;
   environment: string | null;
   purpose: string | null;
+  trigger_instance_id: string | null;
   stop_reason: string | null;
   started_at: string | null;
   created_at: string;

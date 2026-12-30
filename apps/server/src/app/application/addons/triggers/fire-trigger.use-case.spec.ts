@@ -8,7 +8,12 @@ describe('FireTriggerUseCase', () => {
     const { useCase, dispatch } = build();
     const result = await fire(useCase, 'k1');
     expect(result.outcome).toBe('fired');
-    expect(dispatch.calls[0]).toMatchObject({ orgId: 'org1', threadId: 'th1', runKey: 'k1' });
+    expect(dispatch.calls[0]).toMatchObject({
+      orgId: 'org1',
+      threadId: 'th1',
+      runKey: 'k1',
+      triggerInstanceId: 'inst1',
+    });
   });
 
   test('deduplicates by runKey', async () => {

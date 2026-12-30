@@ -96,6 +96,7 @@ CREATE TABLE IF NOT EXISTS runs (
   on_node_id TEXT,
   environment TEXT,
   purpose TEXT,
+  trigger_instance_id TEXT,
   stop_reason TEXT,
   started_at TEXT,
   created_at TEXT NOT NULL,

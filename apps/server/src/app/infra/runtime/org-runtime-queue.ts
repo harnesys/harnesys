@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: thread message queue runtime
 import type { Logger } from '@harnesys/brix';
 import type { RunAcceptedResponse, RunEnvironment } from '@harnesys/contracts';
 import {
@@ -7,6 +8,7 @@ import {
   type SessionHandle,
   type SteerMessage,
 } from 'harnesys';
+import { triggerInstanceIdOfClientEventId } from '../../domain/addons/trigger-fire-key.ts';
 import type { ThreadQueueDrainResult } from '../../domain/thread/local-executor.port.ts';
 import { APPROVAL_WAKE_ORIGIN } from '../../domain/thread/local-executor.port.ts';
 import { ThreadValidationException } from '../../domain/thread/thread.error.ts';
@@ -268,6 +270,7 @@ async function deliverQueuedThreadMessage(
     new Date().toISOString(),
   );
   const environment = await deps.environmentFor?.(item.threadId, agentId);
+  const triggerInstanceId = triggerInstanceIdOfClientEventId(item.clientEventId);
   let accepted: RunAcceptedResponse;
   try {
     accepted = await deps.send({
@@ -278,6 +281,7 @@ async function deliverQueuedThreadMessage(
       ...(item.attachments ? { attachments: item.attachments } : {}),
       ...(item.origin ? { origin: item.origin } : {}),
       clientEventId: queuedMessageClientEventId(item),
+      ...(triggerInstanceId === undefined ? {} : { triggerInstanceId }),
       ...(item.mode ? { mode: item.mode } : {}),
       ...(item.quote ? { quote: item.quote } : {}),
       ...(item.mentionedActorIds.length > 0 ? { mentionedActorIds: item.mentionedActorIds } : {}),

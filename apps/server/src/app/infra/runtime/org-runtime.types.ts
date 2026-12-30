@@ -131,6 +131,7 @@ export interface OrgRuntimeSendInput {
   isolation?: RunIsolation;
   branch?: string;
   attribution?: RunAttribution;
+  triggerInstanceId?: string;
   agentId: string;
   triggerThreadSeq?: number;
 }

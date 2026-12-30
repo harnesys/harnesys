@@ -20,6 +20,7 @@ export function sendInputOf(input: SendLocalRunInput): OrgRuntimeSendInput {
     ...(input.isolation ? { isolation: input.isolation } : {}),
     ...(input.branch ? { branch: input.branch } : {}),
     ...(input.attribution ? { attribution: input.attribution } : {}),
+    ...(input.triggerInstanceId ? { triggerInstanceId: input.triggerInstanceId } : {}),
     agentId: input.agentId,
     ...(input.triggerThreadSeq !== undefined ? { triggerThreadSeq: input.triggerThreadSeq } : {}),
   };

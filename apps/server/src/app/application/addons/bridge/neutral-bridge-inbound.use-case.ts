@@ -63,10 +63,6 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
     if (await this.isSelfEcho(request)) {
       return 'echo_suppressed';
     }
-    if (await this.blockedByGuard(request)) {
-      await this.autoReply(request, GUARD_BLOCKED_NOTICE);
-      return 'blocked';
-    }
     const channel = request.message.channel;
     const binding = await this.bindings.find(
       request.orgId,
@@ -99,8 +95,15 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
     await this.outbound.rememberOutbound(orgId, addonId, messageId);
   }
 
-  private async blockedByGuard(request: BridgeInboundRequest): Promise<boolean> {
-    const guard = await this.contentGuard.forInbound({ orgId: request.orgId });
+  private async blockedByGuard(
+    request: BridgeInboundRequest,
+    scope: { threadId?: string; agentId?: string },
+  ): Promise<boolean> {
+    const guard = await this.contentGuard.forInbound({
+      orgId: request.orgId,
+      ...(scope.threadId === undefined ? {} : { threadId: scope.threadId }),
+      ...(scope.agentId === undefined ? {} : { agentId: scope.agentId }),
+    });
     if (guard === undefined) {
       return false;
     }
@@ -137,6 +140,15 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
       thread.id,
     );
     const agentId = agentMembersOf(roster)[0]?.agentId;
+    if (
+      await this.blockedByGuard(request, {
+        threadId: thread.id,
+        ...(agentId === undefined ? {} : { agentId }),
+      })
+    ) {
+      await this.autoReply(request, GUARD_BLOCKED_NOTICE);
+      return 'blocked';
+    }
     if (agentId === undefined) {
       await this.autoReply(request, NO_THREAD_AGENT_NOTICE);
       return 'auto_replied';
@@ -159,6 +171,10 @@ export class NeutralBridgeInboundUseCase extends BridgeInboundPort {
     const agent = (await this.agents.list(request.orgId))
       .filter((entry) => entry.status === 'active')
       .sort((a, b) => a.id.localeCompare(b.id))[0];
+    if (await this.blockedByGuard(request, agent === undefined ? {} : { agentId: agent.id })) {
+      await this.autoReply(request, GUARD_BLOCKED_NOTICE);
+      return 'blocked';
+    }
     if (agent === undefined) {
       await this.autoReply(request, NO_AGENT_NOTICE);
       return 'auto_replied';

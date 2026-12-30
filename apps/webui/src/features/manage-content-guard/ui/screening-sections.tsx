@@ -14,7 +14,7 @@ export function ScreeningSection({
   return (
     <SettingsSection
       label="Screening"
-      description="Tool output, inbound transport messages, memory facts and skill bodies are screened separately."
+      description="Tool output, inbound transport messages, trigger events, memory facts and skill bodies are screened separately."
       testId="content-guard-screening"
     >
       <SettingsToggle
@@ -58,6 +58,14 @@ export function ScreeningSection({
         description="Transport messages that start or continue a thread. A flagged message is always blocked, whatever the reaction above says."
         checked={policy.seams.external_event}
         onCheckedChange={(external_event) => update({ seams: { ...policy.seams, external_event } })}
+      />
+      <SettingsToggle
+        id="content-guard-trigger-event"
+        testId="content-guard-trigger-event"
+        label="Trigger events"
+        description="Incoming trigger events (Gmail message, feeds, and other automations). A flagged event is always blocked before it reaches a thread, workflow, script, or notification, whatever the reaction above says."
+        checked={policy.seams.trigger_event}
+        onCheckedChange={(trigger_event) => update({ seams: { ...policy.seams, trigger_event } })}
       />
       <SettingsToggle
         id="content-guard-memory-fact"

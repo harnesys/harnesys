@@ -1,12 +1,15 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: content guard runtime composition
 import { createHash } from 'node:crypto';
 import type { Logger } from '@harnesys/brix';
 import type {
   GuardInspection,
+  GuardScopeContext,
   GuardScreenRequest,
   GuardScreenResult,
   GuardSkipReason,
   GuardVerdict,
 } from '@harnesys/contracts';
+import { resolveGuardPolicy } from '@harnesys/contracts';
 import {
   type ContentGuardPort,
   clipForScan,
@@ -59,6 +62,7 @@ export interface ContentGuardInput {
   threadId: string;
   runId?: string;
   agentId?: string;
+  scope?: GuardScopeContext;
 }
 
 export async function createContentGuard(
@@ -66,7 +70,9 @@ export async function createContentGuard(
 ): Promise<ContentGuardPort | undefined> {
   const { persistence, logger, orgId } = input.deps;
   const store = new OrgContentGuardStore(persistence);
-  const policy = await store.policy(orgId);
+  const stored = await store.policy(orgId);
+  const resolved = resolveGuardPolicy(stored, input.scope ?? {});
+  const policy = resolved.policy;
   if (!policy.enabled) {
     return undefined;
   }
@@ -76,10 +82,11 @@ export async function createContentGuard(
   const question = guardQuestionOf(policy.rubric);
   const binding = await decisionBindingOf({ orgId, policy, deps: input.deps });
   const gate = input.deps.modelGateFactory?.forOrg(orgId);
+  const agentId = input.agentId ?? input.scope?.agentId;
   const attribution: GuardAttribution = {
     ...(input.runId === undefined ? {} : { runId: input.runId }),
     ...(input.threadId === '' ? {} : { threadId: input.threadId }),
-    ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
+    ...(agentId === undefined ? {} : { agentId }),
   };
   const spend = await store.spendToday(orgId);
   const remainingUsd = Math.max(0, policy.usdPerDay - spend.usd);

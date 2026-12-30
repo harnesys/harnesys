@@ -34,6 +34,7 @@ export interface RunRecordRow extends RunAttributionRow {
   updatedAt: string;
   environment: string | null;
   purpose: string | null;
+  triggerInstanceId: string | null;
   stopReason: string | null;
   startedAt: string | null;
 }
@@ -58,6 +59,7 @@ export const RUN_RECORD_COLUMNS = [
   'on_node_id as onNodeId',
   'environment',
   'purpose',
+  'trigger_instance_id as triggerInstanceId',
   'stop_reason as stopReason',
   'started_at as startedAt',
   'created_at as createdAt',
@@ -86,6 +88,7 @@ export function rowToRecord(row: RunRecordRow): RunRecord {
     attribution: runAttributionOf(row),
     ...(row.environment !== null ? { environmentJson: row.environment } : {}),
     ...(row.purpose !== null ? { purpose: row.purpose as RunPurpose } : {}),
+    ...(row.triggerInstanceId !== null ? { triggerInstanceId: row.triggerInstanceId } : {}),
     ...(row.stopReason !== null ? { stopReason: row.stopReason } : {}),
   };
 }
@@ -312,6 +315,7 @@ async function insertQueuedRun(
         last_seq: 0,
         environment: run.environmentJson ?? null,
         purpose: run.purpose ?? null,
+        trigger_instance_id: run.triggerInstanceId ?? null,
         ...attributionValues(run.attribution),
         created_at: now,
         updated_at: now,

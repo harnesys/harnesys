@@ -43,6 +43,7 @@ export interface IssueWaitingRunInput {
   worktreeId?: string;
   worktreeHostId?: string;
   environment?: RunEnvironment;
+  triggerInstanceId?: string;
   issueRuleProfileId?: string | null;
   profileSource?: 'thread' | 'issue-rule' | 'agent' | 'organization';
 }
@@ -71,6 +72,9 @@ export class IssueWaitingRunUseCase {
         agentName: input.agentName,
         attribution: input.attribution,
         ...(input.environment ? { environmentJson: JSON.stringify(input.environment) } : {}),
+        ...(input.triggerInstanceId === undefined
+          ? {}
+          : { triggerInstanceId: input.triggerInstanceId }),
       },
       [waitingUserEvent(input, clientEventId), input.placementEvent],
     );

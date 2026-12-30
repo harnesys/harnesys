@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: remote run dispatch orchestration
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@harnesys/brix';
 import {
@@ -57,6 +58,7 @@ export interface IssueRemoteRunInput {
   origin?: string;
   correlationId?: string;
   environment?: RunEnvironment;
+  triggerInstanceId?: string;
   trigger?: PlacementTrigger;
   isolation?: RunIsolation;
   expiresAt?: string | null;
@@ -97,6 +99,9 @@ export class IssueRemoteRunUseCase {
         agentName: input.agent.name,
         attribution: input.attribution,
         ...(input.environment ? { environmentJson: JSON.stringify(input.environment) } : {}),
+        ...(input.triggerInstanceId === undefined
+          ? {}
+          : { triggerInstanceId: input.triggerInstanceId }),
       },
       userEvents,
     );
@@ -226,6 +231,9 @@ function deferredWaitingInput(
     ...waitingOriginOf(input),
     reason: context.reason,
     attribution: input.attribution,
+    ...(input.triggerInstanceId === undefined
+      ? {}
+      : { triggerInstanceId: input.triggerInstanceId }),
     candidatesJson: JSON.stringify(context.placement?.candidates ?? []),
     configRevision: context.configRevision,
     placementEvent: toPlacementEvent(

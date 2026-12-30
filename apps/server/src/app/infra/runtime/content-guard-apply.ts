@@ -79,7 +79,7 @@ export async function applyOutcome(
     return { result: { action: 'pass', text: request.text, verdict: outcome.verdict } };
   }
   const released =
-    request.seam === 'external_event'
+    request.seam === 'external_event' || request.seam === 'trigger_event'
       ? false
       : await deps.findings.isReleased(deps.orgId, hashOf(request.text), deps.releasesActiveSince);
   const planned = plannedActionOf(request.seam, deps.policy, released);
@@ -211,7 +211,7 @@ function plannedActionOf(
   policy: GuardPolicy,
   released: boolean,
 ): 'tag' | 'quarantine' | 'block' {
-  if (seam === 'external_event') {
+  if (seam === 'external_event' || seam === 'trigger_event') {
     return 'block';
   }
   if (released) {

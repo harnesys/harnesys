@@ -14,6 +14,7 @@ export interface RunDispatchInput {
   runKey?: string;
   correlationId?: string;
   payload?: unknown;
+  triggerInstanceId?: string;
   actorUserId?: string | null;
   signal?: AbortSignal;
 }

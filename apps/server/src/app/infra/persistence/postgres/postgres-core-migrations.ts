@@ -53,6 +53,7 @@ const ORG_RUN_PATH_MIGRATION: PostgresMigration = {
   on_node_id text,
   environment text,
   purpose text,
+  trigger_instance_id text,
   started_at text,
   created_at text NOT NULL,
   updated_at text NOT NULL

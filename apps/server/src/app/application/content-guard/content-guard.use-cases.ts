@@ -5,6 +5,7 @@ import {
   type GuardInspection,
   type GuardScanBody,
   GuardVerdictLabelSchema,
+  guardScopeTargetKey,
   type UpdateContentGuardBody,
 } from '@harnesys/contracts';
 import { GUARD_INSTRUCTIONS, guardCriteria, guardRules } from 'harnesys';
@@ -26,6 +27,22 @@ function assertCustomRules(body: UpdateContentGuardBody): void {
       throw new ValidationException(`custom rule id ${rule.id} appears twice`);
     }
     seen.add(rule.id);
+  }
+}
+
+function assertGuardOverrides(body: UpdateContentGuardBody): void {
+  const targets = new Set<string>();
+  const ids = new Set<string>();
+  for (const override of body.overrides) {
+    const key = guardScopeTargetKey(override.target);
+    if (targets.has(key)) {
+      throw new ValidationException(`content guard override target ${key} appears twice`);
+    }
+    targets.add(key);
+    if (ids.has(override.id)) {
+      throw new ValidationException(`content guard override id ${override.id} appears twice`);
+    }
+    ids.add(override.id);
   }
 }
 
@@ -78,6 +95,7 @@ export class UpdateContentGuardUseCase {
 
   async execute(orgId: string, body: UpdateContentGuardBody): Promise<ContentGuardStatus> {
     assertCustomRules(body);
+    assertGuardOverrides(body);
     await this.store.setPolicy(orgId, { ...body, trustedPathsInitialized: true });
     return await this.status.execute(orgId);
   }

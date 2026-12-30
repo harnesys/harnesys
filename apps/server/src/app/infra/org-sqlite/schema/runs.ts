@@ -32,6 +32,7 @@ export const runsTable = sqliteTable(
     onNodeId: text('on_node_id'),
     environment: text('environment'),
     purpose: text('purpose'),
+    triggerInstanceId: text('trigger_instance_id'),
     stopReason: text('stop_reason'),
     startedAt: text('started_at'),
     createdAt: text('created_at').notNull(),

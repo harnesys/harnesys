@@ -83,6 +83,7 @@ export interface SendThreadRunRequest {
   branch?: string;
   workspacePrimaryAllows?: boolean;
   runId?: string;
+  triggerInstanceId?: string;
 }
 
 @Injectable()

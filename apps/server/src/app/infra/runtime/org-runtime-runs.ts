@@ -35,6 +35,7 @@ export interface SendThreadMessageInput {
   isolation?: RunIsolation;
   branch?: string;
   attribution?: RunAttribution;
+  triggerInstanceId?: string;
   agentId: string;
   triggerThreadSeq?: number;
 }
@@ -68,6 +69,7 @@ export async function sendThreadMessage(
       ...(input.origin ? { origin: input.origin } : {}),
       ...(input.author ? { author: input.author } : {}),
       ...(input.attribution ? { attribution: input.attribution } : {}),
+      ...(input.triggerInstanceId ? { triggerInstanceId: input.triggerInstanceId } : {}),
     },
     {
       clientEventId,

@@ -20,6 +20,7 @@ import { GuardChecksEditor } from './ui/guard-checks-editor';
 import { GuardFindingsPanel } from './ui/guard-findings-panel';
 import { GuardReleasesPanel } from './ui/guard-releases-panel';
 import { AdvancedSection, LimitsSection } from './ui/limits-sections';
+import { ScopedOverridesSection } from './ui/scoped-overrides-section';
 import { ModelSection, ScreeningSection } from './ui/screening-sections';
 import { ToolsSection } from './ui/tools-section';
 
@@ -91,6 +92,12 @@ export function ContentGuardPage({ orgId }: { orgId: string }) {
       ) : null}
 
       <ScreeningSection policy={policy} update={update} />
+      <ScopedOverridesSection
+        orgId={orgId}
+        policy={policy}
+        update={update}
+        tools={tools.data?.tools ?? []}
+      />
       <ModelSection policy={policy} update={update} providers={providers.data ?? []} />
       <LimitsSection policy={policy} update={update} />
       <ToolsSection

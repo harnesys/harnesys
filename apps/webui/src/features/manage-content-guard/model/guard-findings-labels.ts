@@ -3,6 +3,7 @@ import type { GuardFindingAction, GuardSeam, GuardVerdictLabel } from '@harnesys
 export const SEAM_LABELS: Record<GuardSeam, string> = {
   tool_output: 'Tool output',
   external_event: 'Inbound message',
+  trigger_event: 'Trigger event',
   memory_fact: 'Memory fact',
   skill: 'Skill',
 };
@@ -34,6 +35,7 @@ export const SEAM_OPTIONS: readonly (GuardSeam | '')[] = [
   '',
   'tool_output',
   'external_event',
+  'trigger_event',
   'memory_fact',
   'skill',
 ];

@@ -37,6 +37,7 @@ export interface RunRecord {
   attribution?: RunAttribution;
   environmentJson?: string;
   purpose?: RunPurpose;
+  triggerInstanceId?: string;
   stopReason?: string;
 }
 export interface RunCreateInput {
@@ -48,6 +49,7 @@ export interface RunCreateInput {
   attribution?: RunAttribution;
   environmentJson?: string;
   purpose?: RunPurpose;
+  triggerInstanceId?: string;
 }
 export interface RunTransitionPatch {
   from: RunLifecycleStatus;

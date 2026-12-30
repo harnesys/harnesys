@@ -25,6 +25,7 @@ export type SessionEvent = SessionEventScope &
         quote?: MessageQuote;
         clientEventId?: string;
         correlationId?: string;
+        triggerInstanceId?: string;
         seq?: number;
         runId?: string;
       }
@@ -237,7 +238,7 @@ export type SessionEvent = SessionEventScope &
     | { type: 'done'; text?: string; seq?: number; runId?: string }
     | {
         type: 'guard';
-        seam: 'tool_output' | 'external_event' | 'memory_fact' | 'skill';
+        seam: 'tool_output' | 'external_event' | 'trigger_event' | 'memory_fact' | 'skill';
         action: 'pass' | 'tag' | 'quarantine' | 'block';
         findingId?: string;
         tool?: string;

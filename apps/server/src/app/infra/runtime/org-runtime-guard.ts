@@ -8,6 +8,7 @@ export async function targetContentGuard(input: {
   threadId: string;
   runId?: string;
   agentId?: string;
+  triggerId?: string;
 }): Promise<{ contentGuard?: ContentGuardPort }> {
   const { deps } = input;
   if (deps.persistence === undefined || deps.logger === undefined) {
@@ -27,6 +28,11 @@ export async function targetContentGuard(input: {
     threadId: input.threadId,
     ...(input.runId === undefined ? {} : { runId: input.runId }),
     ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
+    scope: {
+      threadId: input.threadId,
+      ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
+      ...(input.triggerId === undefined ? {} : { triggerId: input.triggerId }),
+    },
   });
   return guard === undefined ? {} : { contentGuard: guard };
 }

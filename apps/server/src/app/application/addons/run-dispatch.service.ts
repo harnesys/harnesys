@@ -35,6 +35,9 @@ export class ThreadRunDispatchService extends RunDispatchPort {
             ...(input.origin === undefined ? {} : { origin: input.origin }),
           },
           attribution: mechanicalRunStart(input.actorUserId ?? null),
+          ...(input.triggerInstanceId === undefined
+            ? {}
+            : { triggerInstanceId: input.triggerInstanceId }),
           trigger: { kind: 'connector', id: triggerId },
           expiresAt: null,
         }),

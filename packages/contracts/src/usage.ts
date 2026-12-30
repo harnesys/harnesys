@@ -25,6 +25,7 @@ export const USAGE_PURPOSES = [
   'workflow.llm',
   'guard.tool_output',
   'guard.external_event',
+  'guard.trigger_event',
   'guard.memory_fact',
   'guard.skill',
   'memory.triage',
