@@ -6,7 +6,7 @@ import { gmailTrigger } from './gmail-trigger.ts';
 import { gmailNotify } from './notify.ts';
 
 const ADDON_ID = 'harnesys.google-gmail';
-const ADDON_VERSION = '1.5.0';
+const ADDON_VERSION = '1.6.0';
 
 export const addon = defineAddon({
   tools: gmailTools,

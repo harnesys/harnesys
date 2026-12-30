@@ -8,6 +8,8 @@ import {
   withAccessExclusions,
 } from './gmail-access.ts';
 import { decodeBase64Url, GMAIL_API, gmailJson } from './gmail-client.ts';
+import { deleteMessage } from './gmail-delete.ts';
+import { accountOf, optionalTextOf, requiredTextOf } from './gmail-input.ts';
 import {
   type GmailMessageMeta,
   type GmailMessageSummary,
@@ -18,6 +20,7 @@ import {
   resolveAttachment,
   threadMessagesOf,
 } from './gmail-message.ts';
+import { createMessageActionTool } from './gmail-message-tool.ts';
 import { absoluteSavePathOf } from './save-path.ts';
 import { sendGmailMessage } from './send.ts';
 
@@ -235,12 +238,16 @@ export const gmailTools: Record<string, ToolHandler> = {
   read_thread: readThread,
   send_message: sendMessage,
   save_attachment: saveAttachment,
+  delete_message: deleteMessage,
+  message: createMessageActionTool({
+    search: searchMessages,
+    read: readMessage,
+    read_thread: readThread,
+    send: sendMessage,
+    delete: deleteMessage,
+    save_attachment: saveAttachment,
+  }),
 };
-
-function accountOf(input: Record<string, unknown>): { accountId?: string } {
-  const accountId = optionalTextOf(input, 'accountId');
-  return accountId === undefined ? {} : { accountId };
-}
 
 function maxResultsOf(input: Record<string, unknown>, fallback: number): number {
   const raw = input.maxResults;
@@ -248,23 +255,4 @@ function maxResultsOf(input: Record<string, unknown>, fallback: number): number 
     return fallback;
   }
   return Math.min(Math.max(1, raw), SEARCH_MAX);
-}
-
-function requiredTextOf(input: Record<string, unknown>, key: string): string {
-  const value = optionalTextOf(input, key);
-  if (value === undefined) {
-    throw new AddonError('invalid_params', { detail: `${key} is required` });
-  }
-  return value;
-}
-
-function optionalTextOf(input: Record<string, unknown>, key: string): string | undefined {
-  const raw = input[key];
-  if (raw === undefined || raw === null) {
-    return undefined;
-  }
-  if (typeof raw !== 'string') {
-    throw new AddonError('invalid_params', { detail: `${key} must be a string` });
-  }
-  return raw === '' ? undefined : raw;
 }

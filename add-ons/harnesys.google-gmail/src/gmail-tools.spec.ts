@@ -264,4 +264,81 @@ describe('gmail tools access filters', () => {
     expect(harness.writes).toEqual([]);
     expect(harness.calls.some((call) => call.url.includes('/attachments/'))).toBe(false);
   });
+
+  test('delete_message moves a message to Trash by default and permanently deletes on request', async () => {
+    const harness = makeHarness({
+      respond: (call) =>
+        call.method === 'DELETE' ? {} : wireOf({ id: 'm1', from: 'alice@ok.com', subject: 'Old' }),
+    });
+    expect(
+      await tool('delete_message')({ messageId: 'm1', accountId: 'acct-1' }, harness.ctx),
+    ).toEqual({ ok: true, messageId: 'm1', permanent: false });
+    expect(harness.calls.at(-1)).toEqual({
+      url: 'https://www.googleapis.com/gmail/v1/users/me/messages/m1/trash',
+      method: 'POST',
+      accountId: 'acct-1',
+    });
+    expect(
+      await tool('delete_message')(
+        { messageId: 'm1', permanent: true, accountId: 'acct-1' },
+        harness.ctx,
+      ),
+    ).toEqual({ ok: true, messageId: 'm1', permanent: true });
+    expect(harness.calls.at(-1)).toEqual({
+      url: 'https://www.googleapis.com/gmail/v1/users/me/messages/m1',
+      method: 'DELETE',
+      accountId: 'acct-1',
+    });
+  });
+
+  test('delete_message denies a blocked message before any mutation', async () => {
+    const harness = makeHarness({
+      config: { blocked_labels: 'acct-1:Label_blocked' },
+      respond: () =>
+        wireOf({
+          id: 'm1',
+          labelIds: ['Label_blocked'],
+          from: 'alice@ok.com',
+          subject: 'Private',
+        }),
+    });
+    await expect(
+      tool('delete_message')({ messageId: 'm1', accountId: 'acct-1' }, harness.ctx),
+    ).rejects.toMatchObject({ reason: 'permission_denied' });
+    expect(harness.calls.filter((call) => call.method === 'DELETE')).toEqual([]);
+    expect(harness.calls.some((call) => call.url.endsWith('/trash'))).toBe(false);
+  });
+
+  test('message action tool routes actions to the same operations', async () => {
+    const harness = makeHarness({
+      respond: (call) => {
+        if (call.url.includes('/messages?')) {
+          return { messages: [{ id: 'm1' }] };
+        }
+        if (call.method === 'DELETE') {
+          return {};
+        }
+        return wireOf({ id: 'm1', from: 'alice@ok.com', subject: 'Hello', body: 'Hi' });
+      },
+    });
+    const search = (await tool('message')(
+      { action: 'search', query: 'from:alice', accountId: 'acct-1' },
+      harness.ctx,
+    )) as { messages: Array<{ id: string }> };
+    expect(search.messages.map((message) => message.id)).toEqual(['m1']);
+    const read = (await tool('message')(
+      { action: 'read', messageId: 'm1', accountId: 'acct-1' },
+      harness.ctx,
+    )) as { message: { id: string } };
+    expect(read.message.id).toBe('m1');
+    expect(
+      await tool('message')(
+        { action: 'delete', messageId: 'm1', permanent: true, accountId: 'acct-1' },
+        harness.ctx,
+      ),
+    ).toEqual({ ok: true, messageId: 'm1', permanent: true });
+    await expect(tool('message')({ action: 'bogus' }, harness.ctx)).rejects.toMatchObject({
+      reason: 'invalid_params',
+    });
+  });
 });

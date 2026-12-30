@@ -1,9 +1,9 @@
 {
   "id": "harnesys.google-gmail",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "platform": 1,
   "title": "Gmail",
-  "description": "Search and read Gmail messages and threads, send mail, save attachments into the organization workspace, and fire the gmail.message trigger when new mail matching the filters arrives. Add-on access filters block accounts, labels and folders, senders and keywords from every tool and trigger. The add-on calls the Gmail API; the token is injected by the host and never enters the add-on process.",
+  "description": "Search and read Gmail messages and threads, send and delete mail, save attachments into the organization workspace, and fire the gmail.message trigger when new mail matching the filters arrives. The gmail pack exposes both standalone action tools and the REST-like message tool. Add-on access filters block accounts, labels and folders, senders and keywords from every tool and trigger. The add-on calls the Gmail API; the token is injected by the host and never enters the add-on process.",
   "runtime": {
     "entry": "dist/index.js",
     "profile": "trusted"
@@ -54,7 +54,8 @@
       ],
       "scopes": [
         "gmail-readonly",
-        "gmail-send"
+        "gmail-send",
+        "gmail-modify"
       ],
       "cardinality": "many"
     }
@@ -297,7 +298,7 @@
       "descriptor": {
         "name": "gmail",
         "title": "Gmail tools",
-        "description": "Search and read Gmail, send mail, and save attachments to the workspace. Accounts, labels, senders and keywords blocked in the add-on configuration are hidden from search and denied on direct access.",
+        "description": "Search and read Gmail, send mail, delete messages, and save attachments to the workspace. Accounts, labels, senders and keywords blocked in the add-on configuration are hidden from search and denied on direct access.",
         "connection": "google",
         "tools": [
           {
@@ -445,6 +446,128 @@
                 "messageId",
                 "path"
               ]
+            }
+          },
+          {
+            "name": "delete_message",
+            "description": "Delete one Gmail message. By default moves it to Trash (recoverable in Gmail); permanent: true deletes it immediately and irreversibly. Messages blocked by the access filters cannot be deleted.",
+            "effect": "destructive",
+            "idempotent": true,
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "messageId": {
+                  "type": "string",
+                  "description": "Message id from search_messages"
+                },
+                "permanent": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "true = permanently delete skipping Trash; false or omitted = move to Trash (default)"
+                },
+                "accountId": {
+                  "type": "string",
+                  "description": "Bound Google account id; required only when several accounts are bound"
+                }
+              },
+              "required": [
+                "messageId"
+              ],
+              "additionalProperties": false
+            }
+          },
+          {
+            "name": "message",
+            "description": "Manage Gmail messages by action (flat schema: action plus action-specific fields). action \"search\" (query required, optional maxResults 1..25 default 10) searches with Gmail search syntax and returns id, threadId, snippet, subject, from and date per match; action \"read\" (messageId) returns headers, text/plain body and attachment list with stable partId and current attachmentId; action \"read_thread\" (threadId) returns every message in the thread; action \"send\" (to, subject, body required; optional cc) sends plain-text mail; action \"delete\" (messageId, optional permanent) moves the message to Trash by default or deletes it permanently when permanent:true (destructive and irreversible; confirm with the user first); action \"save_attachment\" (messageId, path, plus partId or unique filename or attachmentId) downloads the attachment to path and links it in the current thread. search, read and read_thread are reads; send, delete and save_attachment are writes. Blocked accounts, labels, senders and keywords are denied by the access filters.",
+            "effect": "write",
+            "operations": {
+              "search": ["read"],
+              "read": ["read"],
+              "read_thread": ["read"],
+              "send": ["write"],
+              "delete": ["write"],
+              "save_attachment": ["fs.write"]
+            },
+            "pathField": "path",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "search",
+                    "read",
+                    "read_thread",
+                    "send",
+                    "delete",
+                    "save_attachment"
+                  ],
+                  "description": "search = find messages (read); read = one message (read, needs messageId); read_thread = one thread (read, needs threadId); send = send plain-text mail (write, needs to, subject, body); delete = move to Trash or permanently delete (write, destructive, needs messageId; optional permanent); save_attachment = download an attachment to path (write, needs messageId and path plus partId/filename/attachmentId)."
+                },
+                "query": {
+                  "type": "string",
+                  "description": "Gmail search query. Required for action \"search\"."
+                },
+                "maxResults": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 25,
+                  "description": "Maximum number of messages to return for action \"search\" (default 10)."
+                },
+                "messageId": {
+                  "type": "string",
+                  "description": "Message id from action \"search\". Required for read, delete and save_attachment."
+                },
+                "threadId": {
+                  "type": "string",
+                  "description": "Thread id from action \"search\". Required for read_thread."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "Recipient address or comma-separated addresses. Required for send."
+                },
+                "subject": {
+                  "type": "string",
+                  "description": "Subject line. Required for send."
+                },
+                "body": {
+                  "type": "string",
+                  "description": "Plain-text body. Required for send."
+                },
+                "cc": {
+                  "type": "string",
+                  "description": "Cc address or comma-separated addresses for send."
+                },
+                "permanent": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "For action \"delete\": true = permanently delete skipping Trash; false or omitted = move to Trash (default)."
+                },
+                "partId": {
+                  "type": "string",
+                  "description": "Stable part id from the attachments list for save_attachment. Prefer this over attachmentId."
+                },
+                "filename": {
+                  "type": "string",
+                  "description": "Attachment filename for save_attachment. Must match exactly one attachment on the message."
+                },
+                "attachmentId": {
+                  "type": "string",
+                  "description": "attachmentId from the latest read for save_attachment; a value from an earlier read works only when the message has one attachment."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "File path for save_attachment, relative to the current working directory or an absolute path inside that directory or a connected source."
+                },
+                "accountId": {
+                  "type": "string",
+                  "description": "Bound Google account id; required only when several accounts are bound."
+                }
+              },
+              "required": [
+                "action"
+              ],
+              "additionalProperties": false
             }
           }
         ]

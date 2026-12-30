@@ -20,7 +20,7 @@ Each provider descriptor and kind descriptor carries labels, descriptions, field
 
 ### Google scopes and accounts
 
-The Google account scope options are `openid`, `email`, `profile`, `gmail-readonly`, `gmail-send`, `calendar`, `drive`, `youtube`, `youtube-upload`, `youtube-manage`, `yt-analytics`, `spreadsheets`, `documents`, and `webmasters`. Defaults are `openid`, `email`, `profile`. When connecting, scopes already granted to the account are locked in the scope checklist and new requested scopes are unioned with the granted ones; each scope key maps to its Google OAuth scope (`openid`, `email`, `profile`, or an `https://www.googleapis.com/auth/...` URL).
+The Google account scope options are `openid`, `email`, `profile`, `gmail-readonly`, `gmail-send`, `gmail-modify`, `calendar`, `drive`, `youtube`, `youtube-upload`, `youtube-manage`, `yt-analytics`, `spreadsheets`, `documents`, and `webmasters`. Defaults are `openid`, `email`, `profile`. When connecting, scopes already granted to the account are locked in the scope checklist and new requested scopes are unioned with the granted ones; each scope key maps to its Google OAuth scope (`openid`, `email`, `profile`, or an `https://www.googleapis.com/auth/...` URL).
 
 When the `youtube` scope is granted, the Google account is stored under partition `youtube` instead of the empty partition. This keeps a YouTube-authorized account separate from a regular Workspace account for the same Google identity, so add-on tools that address accounts by ID see distinct records. The OAuth request asks for offline access with consent and includes granted scopes so reconnects can expand coverage. A refresh token is required on first connect; the access token is refreshed when the host resolves credentials.
 
@@ -110,7 +110,7 @@ Each bundled add-on consumes accounts through its own connections:
 
 | Add-on | Connection ID | Account kinds | Cardinality | Scopes used |
 | --- | --- | --- | --- | --- |
-| Google Calendar, Gmail, Drive, Docs, Sheets, YouTube, Search Console | `google` | `google-account` | many | calendar; gmail-readonly + gmail-send; drive; documents; spreadsheets; youtube + youtube-upload + youtube-manage + yt-analytics; webmasters |
+| Google Calendar, Gmail, Drive, Docs, Sheets, YouTube, Search Console | `google` | `google-account` | many | calendar; gmail-readonly + gmail-send + gmail-modify; drive; documents; spreadsheets; youtube + youtube-upload + youtube-manage + yt-analytics; webmasters |
 | GitHub | `github` | `github-installation` | many | none (installation permissions apply) |
 | Telegram bot, Telegram groups, Telegram tools | `telegram-bot` | `telegram-bot` | one (bot/groups) or many (tools) | none |
 | Telegram account | `telegram-user` | `telegram-user` | one | none |

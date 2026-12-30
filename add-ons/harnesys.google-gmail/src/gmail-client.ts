@@ -6,7 +6,7 @@ const CONNECTION = 'google';
 
 export interface GmailCall {
   accountId?: string;
-  method?: 'GET' | 'POST';
+  method?: 'GET' | 'POST' | 'DELETE';
   url: string;
   body?: string;
 }
