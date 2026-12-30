@@ -254,7 +254,10 @@ terminal status. `acknowledged` is set by these tools; `scripts: {}` clears both
 - post: `script`, `when` (always | success | failure).
 - script: `command`, optional `args`, `shell` (bash | zsh | sh | powershell),
   `timeoutS` (1..600 before an agent run and for post scripts, 1..3600 for a
-  scripts-only job; default 30), `env`.
+  scripts-only job; default 30), `env`. Script fields are NOT templated:
+  `{{payload.x}}` / `{{issue.statusKey}}` stay literal; the fire payload and event
+  fields arrive as one JSON document on stdin (parse it in the script). Templates
+  exist only in workflow `args` and webhook `textTemplate`.
 - `agent`: `always` (default — the pre script filters, then the agent runs), `conditional`
   (a pre script is required; the agent runs only when `escalate` matches a failure or its
   gate passes), `never` (a pre script is the whole job, no run and no gate applied). A

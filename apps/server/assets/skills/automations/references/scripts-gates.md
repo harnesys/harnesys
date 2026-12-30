@@ -29,6 +29,12 @@ run and for post scripts, 1..3600 for a scripts-only job (`agent: conditional` o
 uppercase variables on top of a minimal allowlist (PATH, HOME, LANG, TMPDIR); host
 secrets are never exported.
 
+Script fields are not templated: `command`, `args` and `env` are passed verbatim
+and `{{payload.x}}` / `{{issue.statusKey}}` placeholders are not substituted. The
+fire payload and context arrive only in the JSON document on stdin below; parse it
+in the script (for example with `jq`). Templates exist only in workflow `args` and
+webhook `textTemplate`.
+
 ## stdin
 
 The script receives one JSON document on stdin:

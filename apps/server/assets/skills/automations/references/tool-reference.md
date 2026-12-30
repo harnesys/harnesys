@@ -112,6 +112,7 @@ a workspace.
 ```
 
 - `script`: `{ command, args?, shell?: bash|zsh|sh|powershell, timeoutS?, env? }`. `timeoutS` is 1..600 before an agent run and for post scripts (default 30), 1..3600 for a scripts-only job.
+- Script fields are **not templated**: `command`, `args` and `env` are passed verbatim and `{{payload.x}}` / `{{issue.statusKey}}` placeholders are not substituted. The fire payload, event name, thread/agent ids and run context arrive as one JSON document on stdin (see `scripts-gates.md`); use `jq`/script parsing there. Templates exist only in workflow `args` and webhook `textTemplate`.
 - `gate` arms: `{ on: "exit-code", pass?: [0] }` | `{ on: "stdout", match: "contains"|"regex", value }` | `{ on: "json", path, op: "truthy"|"exists"|"equals", value? }`.
 - `pre` runs before fire limits and can suppress the run (exit 2, unmatched gate, or failed command under `skip-run`); `post` runs after a terminal run status.
 - `agent`: `always` (default; pre filters then agent runs), `conditional` (requires a pre script and at least one live `escalate` rule; agent runs only when the script fails or its gate passes), `never` (pre script is the whole job, no agent run; post still runs on the script result). Non-`always` pre scripts run detached: the fire returns outcome `script-running` at once, `script_runs` shows the running row and final status/output, and the fire journal settles to `fired`/`script-only`/`failed`.
@@ -139,6 +140,13 @@ you in this chat or the wake thread was deleted. `readback` gives the
 `automation` action `"fires"` and `threads` action `"tail"` calls that verify a fire.
 Read them before concluding a fire was lost. A foreign or deleted wake thread is a
 setup gap, not a lost fire: retarget it to an existing thread or switch to notify.
+
+Stored target normalization: `targetKind: "current"`, `"new"` and `"existing"` are
+request-side choices that all wake a thread, so the stored instance reports
+`targetKind: "thread"` and `target.kind: "thread"` (the storage discriminant); this
+is expected, not a lost target choice. `target.workspace` is omitted when unset
+(inherit/default) rather than returned as `null`; a present workspace is returned as
+the resolved view or `pathUnavailable` when the target host differs.
 
 `kind_list` and `list` are paginated: `{ items, count, total, offset, limit, nextOffset? }`
 (`kind_list` also returns `org { timezone }` for cron kinds). `events` returns the
