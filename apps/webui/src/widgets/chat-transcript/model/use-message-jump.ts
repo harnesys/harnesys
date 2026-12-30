@@ -94,7 +94,7 @@ export function useMessageJump(
       if (cancelled) {
         return;
       }
-      const node = findSeqNode(threadSeq, panel.current);
+      const node = findTargetNode(threadSeq, panel.current, runs);
       if (node !== null) {
         scrollNodeIntoView(node);
         setPending((current) => (current?.token === pending.token ? null : current));
@@ -122,9 +122,42 @@ function windowCoversSeq(threadId: string, threadSeq: number): boolean {
   );
 }
 
-function findSeqNode(threadSeq: number, panel: HTMLElement | null): HTMLElement | null {
+function findTargetNode(
+  threadSeq: number,
+  panel: HTMLElement | null,
+  runs: FeedRun[],
+): HTMLElement | null {
   const root = panel ?? document;
-  return root.querySelector<HTMLElement>(`[data-thread-seq="${threadSeq}"]`);
+  const exact = root.querySelector<HTMLElement>(`[data-thread-seq="${threadSeq}"]`);
+  if (exact !== null) {
+    return exact;
+  }
+  const index = runIndexForSeq(runs, threadSeq);
+  const run = index >= 0 ? runs[index] : undefined;
+  if (run === undefined) {
+    return null;
+  }
+  // Assistant answers are rendered under the run's lastThreadSeq (trailing journal
+  // events such as memory usage can push it past the run.completed seq we matched).
+  for (const candidate of [run.lastThreadSeq, run.firstThreadSeq]) {
+    if (candidate === null || candidate === undefined) {
+      continue;
+    }
+    const node = root.querySelector<HTMLElement>(`[data-thread-seq="${candidate}"]`);
+    if (node !== null) {
+      return node;
+    }
+  }
+  const key = run.key;
+  if (key === undefined) {
+    return null;
+  }
+  for (const item of root.querySelectorAll<HTMLElement>('[data-message-id]')) {
+    if (item.dataset.messageId === key) {
+      return item;
+    }
+  }
+  return null;
 }
 
 function scrollNodeIntoView(node: HTMLElement): void {
