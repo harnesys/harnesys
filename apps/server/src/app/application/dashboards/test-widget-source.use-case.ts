@@ -1,13 +1,9 @@
 import { Injectable } from '@harnesys/brix';
-import type { WidgetSource } from '@harnesys/contracts';
-import {
-  dashboardCatalogResponse,
-  parseOrgApiPathShape,
-  WidgetSourceTestBodySchema,
-  zodIssues,
-} from '@harnesys/contracts';
+import type { DashboardsCatalogResponse, WidgetSource } from '@harnesys/contracts';
+import { parseOrgApiPathShape, WidgetSourceTestBodySchema, zodIssues } from '@harnesys/contracts';
 import type { SourceRunResult } from '../../domain/dashboards/source-runner.port.ts';
 import { SourceRunnerPort } from '../../domain/dashboards/source-runner.port.ts';
+import { GetDashboardsCatalogUseCase } from './get-dashboards-catalog.use-case.ts';
 
 export interface TestWidgetSourceRequest {
   orgId: string;
@@ -16,7 +12,10 @@ export interface TestWidgetSourceRequest {
 
 @Injectable()
 export class TestWidgetSourceUseCase {
-  constructor(private readonly runner: SourceRunnerPort) {}
+  constructor(
+    private readonly runner: SourceRunnerPort,
+    private readonly catalog: GetDashboardsCatalogUseCase,
+  ) {}
 
   execute(request: TestWidgetSourceRequest): Promise<SourceRunResult> {
     const parsed = WidgetSourceTestBodySchema.safeParse(request.body);
@@ -30,7 +29,7 @@ export class TestWidgetSourceUseCase {
     }
     const { source } = parsed.data;
     if (source.kind === 'orgApi') {
-      return Promise.resolve(validateOrgApiSource(source));
+      return Promise.resolve(validateOrgApiSource(source, this.catalog.execute(request.orgId)));
     }
     return this.runner.run(request.orgId, { widgetId: 'source-test', source, cache: false });
   }
@@ -38,12 +37,15 @@ export class TestWidgetSourceUseCase {
 
 type OrgApiSource = Extract<WidgetSource, { kind: 'orgApi' }>;
 
-function validateOrgApiSource(source: OrgApiSource): SourceRunResult {
+function validateOrgApiSource(
+  source: OrgApiSource,
+  catalog: DashboardsCatalogResponse,
+): SourceRunResult {
   const shape = parseOrgApiPathShape(source.path);
   if (!shape.ok) {
     return { ok: false, error: `orgApi path invalid: ${shape.reason}` };
   }
-  const entry = dashboardCatalogResponse().items.find(
+  const entry = catalog.items.find(
     (catalogEntry) =>
       catalogEntry.method === source.method && sameOrgApiPath(catalogEntry.path, source.path),
   );

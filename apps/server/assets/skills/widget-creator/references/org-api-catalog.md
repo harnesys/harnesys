@@ -252,6 +252,87 @@ Query: none
 | `items[].createdAt` | string |
 | `items[].updatedAt` | string |
 
+## feeds — Feeds
+
+GET /orgs/:orgId/feeds
+
+Activity feeds visible to the signed-in user with subscription state, unread counts and last entry time.
+
+Invalidated by: `feeds-changed`
+Query: none
+
+| Response path | Type |
+|---|---|
+| `items` | array of object |
+| `items[].id` | string |
+| `items[].name` | string |
+| `items[].description` | string |
+| `items[].icon` | string |
+| `items[].color` | string \| null |
+| `items[].visibility` | "personal" \| "org" |
+| `items[].ownerActorId` | string \| null |
+| `items[].rules` | object |
+| `items[].rules.include` | object |
+| `items[].rules.include.eventTypes` | array of string |
+| `items[].rules.include.categories` | array of string |
+| `items[].rules.include.severities` | array of "info" \| "success" \| "warning" \| "error" |
+| `items[].rules.include.sourceIds` | array of string |
+| `items[].rules.include.boardIds` | array of string |
+| `items[].rules.include.workflowIds` | array of string |
+| `items[].rules.include.agentIds` | array of string |
+| `items[].rules.include.actorIds` | array of string |
+| `items[].rules.include.tags` | array of string |
+| `items[].rules.exclude` | object |
+| `items[].rules.exclude.eventTypes` | array of string |
+| `items[].rules.exclude.categories` | array of string |
+| `items[].rules.exclude.severities` | array of "info" \| "success" \| "warning" \| "error" |
+| `items[].rules.exclude.sourceIds` | array of string |
+| `items[].rules.exclude.boardIds` | array of string |
+| `items[].rules.exclude.workflowIds` | array of string |
+| `items[].rules.exclude.agentIds` | array of string |
+| `items[].rules.exclude.actorIds` | array of string |
+| `items[].rules.exclude.tags` | array of string |
+| `items[].canEdit` | boolean |
+| `items[].canDelete` | boolean |
+| `items[].subscribed` | boolean |
+| `items[].unreadCount` | integer |
+| `items[].lastEntryAt` | string \| null |
+| `items[].createdAt` | string |
+| `items[].updatedAt` | string |
+| `items[].archivedAt` | string \| null |
+
+## inbox — Inbox
+
+GET /orgs/:orgId/inbox
+
+The signed-in user inbox: unread count, personal notifications, pending approvals and waiting threads.
+
+Invalidated by: `notifications`, `approval`, `feeds-changed`, `desk`
+Query: none
+
+| Response path | Type |
+|---|---|
+| `items` | array of object |
+| `items[].id` | string |
+| `items[].kind` | "system" \| "assignment" \| "mention" \| "escalation" \| "structure" \| "agent" \| "approval" \| "workflow" \| "feed" \| "skill_update" \| "memory_promotion" |
+| `items[].title` | string |
+| `items[].text` | string |
+| `items[].fields` | array of object |
+| `items[].fields[].label` | string |
+| `items[].fields[].value` | string |
+| `items[].fields[].href` | string |
+| `items[].sourceKind` | string \| null |
+| `items[].sourceId` | string \| null |
+| `items[].actorId` | string \| null |
+| `items[].readAt` | string \| null |
+| `items[].deliveredAt` | string \| null |
+| `items[].createdAt` | string |
+| `items[].archivedAt` | string \| null |
+| `items[].readOnly` | boolean |
+| `unread` | integer |
+| `notificationUnread` | integer |
+| `nextCursor` | string \| null |
+
 ## issue-escalation — Issue escalation
 
 POST /orgs/:orgId/issues/:issueId/escalate

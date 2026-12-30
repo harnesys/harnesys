@@ -1,12 +1,12 @@
 ---
 title: "Built-in skills"
 order: 5
-description: "The thirteen system skills bundled with the server, what each covers, and its reference files."
+description: "The fourteen system skills bundled with the server, what each covers, and its reference files."
 ---
 
 ## Overview
 
-Thirteen skills ship in `apps/server/assets/skills/`. On every server start `seedSystemSkills` copies missing bundled skills to `<HARNESYS_HOME>/skills/<name>/` (origin `system`, priority 5) and writes a `.harnesys-seed.json` marker with each directory's bundled hash. New bundled skills are added, names no longer bundled are removed from the system directory, and changed or outdated installed copies are overwritten from the bundle automatically so app updates reach every installation on restart; do not edit system skills in place (create an organization skill instead). They appear in **Settings → Skills → System** ("Bundled with the app, seeded on first start.") and can be loaded by agents with `load_skill`.
+Fourteen skills ship in `apps/server/assets/skills/`. On every server start `seedSystemSkills` copies missing bundled skills to `<HARNESYS_HOME>/skills/<name>/` (origin `system`, priority 5) and writes a `.harnesys-seed.json` marker with each directory's bundled hash. New bundled skills are added, names no longer bundled are removed from the system directory, and changed or outdated installed copies are overwritten from the bundle automatically so app updates reach every installation on restart; do not edit system skills in place (create an organization skill instead). They appear in **Settings → Skills → System** ("Bundled with the app, seeded on first start.") and can be loaded by agents with `load_skill`.
 
 A system skill edited while the server is running is marked `updateAvailable` and can be restored immediately with **Reset to bundled** (`POST /api/host/system-skills/:name/restore`), or use **Reset to bundled** in the System section header; the next server start also overwrites it from the bundle automatically. Edit a bundled skill only by changing `apps/server/assets/skills/`, or create an organization skill instead. Most bundled skills are routers: the `SKILL.md` body is the always-useful summary, and detailed contracts live in `references/*.md` loaded with `load_skill { "name": "<skill>", "file": "references/<file>" }`.
 
@@ -27,6 +27,17 @@ The body explains the platform in one paragraph (single server process hosting m
 | `references/presets.md` | Agent preset archive format (`harnesys.agent-preset` ZIP), system seed layout, Save as preset / Presets import-export, presets-to-agents. |
 | `references/webui.md` | Owner-facing WebUI routes, sidebar sections, boards and issues, dashboards, settings pages, onboarding, assistant panel. |
 | `references/data-layout.md` | On-disk and database layout: `~/.harnesys/`, machine/org databases, skill roots, add-on data, seeds. |
+
+## personal-setup
+
+Frontmatter description: set up Harnesys around the owner with an evidence-first interview and produce compact, maintainable context documents (personal constitution, goals, business or project context). Triggered by "set up Harnesys for me", onboarding, configuring the app around the owner, creating or refreshing context documents, or when the owner says agents do not know them or keep asking the same questions. Genie recommends it and its instructions route owner-setup requests here.
+
+The body requires one `ask_user` question at a time (10–15 answers in a session, 5 on refresh), pushes back on wants and vague claims instead of agreeing, and verifies externally checkable claims with web search/fetch, recording URL, date and `user-stated` / `verified-online` / `unverified` tags. It writes into `context/` of the default workspace source: `README.md` (<= 40 lines), `constitution.md` (<= 120), `goals.md` (<= 80), and `business.md` or `project.md` (<= 120). Files carry `updatedAt`, `reviewBy`, `status` and `confidence`; updates merge instead of rewriting, respect budgets, avoid secrets and warn that workspace files are visible to organization members. Procedures stay in skills, durable facts in memory/pins, and the skill offers (without creating automatically) a briefing automation and the `proactive-pulse` dashboard afterwards. After saving it reports files written, verified/contradicted/unverified claims, open questions and the next review date. References:
+
+| Reference | Contents |
+| --- | --- |
+| `references/question-bank.md` | Questions per phase (constitution, goals, business/project), pushback probes and the claim verification buckets. |
+| `references/templates.md` | Frontmatter and section templates for all four files plus the update/hygiene checklist. |
 
 ## content-guard
 
@@ -114,7 +125,7 @@ The body states a widget is one `WidgetDoc` JSON document (`schemaVersion: 1`) a
 | `references/data-flow.md` | Sources, `derived`, `state`, expression roots, `bindings`, every Expr form and function. |
 | `references/actions-events.md` | Event names per primitive, action types, confirm rules, allowed paths. |
 | `references/primitives.md` | Generated every primitive id, props schema, events, defaults. |
-| `references/org-api-catalog.md` | Generated catalog paths, query fields, response paths, refresh topics. |
+| `references/org-api-catalog.md` | Generated core catalog paths, query fields, response paths, refresh topics. At runtime `dashboard_catalog_get` also returns entries contributed by enabled add-ons (`<addonId>:<entryId>`), paths under `/orgs/:orgId/addons/<addonId>/r/...`. |
 | `references/external-sources.md` | Vault refs, `{{param:name}}`, egress, intervals, cache TTL. |
 | `references/recipes.md` | Valid complete docs for common widgets. |
 | `references/troubleshooting.md` | Validation messages and fixes. |

@@ -13,6 +13,7 @@ import {
   ConfigNotifier,
 } from './config/config.family.ts';
 import { AddonContentRegistry, ContentFamilyModule } from './content/content.family.ts';
+import { AddonDashboardTable, DashboardFamilyModule } from './dashboard/dashboard.family.ts';
 import { EventFamilyModule } from './event/event.family.ts';
 import { type AnyFamilyModule, FamilyModuleList } from './family-module-list.ts';
 import {
@@ -81,6 +82,7 @@ import {
     AddonLspRegistry,
     AddonNotificationChannelRegistry,
     AddonViewerTable,
+    AddonDashboardTable,
     ToolPackFamilyModule,
     TriggerFamilyModule,
     EventFamilyModule,
@@ -97,6 +99,7 @@ import {
     LspFamilyModule,
     NotificationFamilyModule,
     ViewerFamilyModule,
+    DashboardFamilyModule,
     {
       provide: FamilyModuleList,
       useFactory: (...modules: readonly AnyFamilyModule[]) => new FamilyModuleList([...modules]),
@@ -117,6 +120,7 @@ import {
         LspFamilyModule,
         NotificationFamilyModule,
         ViewerFamilyModule,
+        DashboardFamilyModule,
       ],
     },
   ],
@@ -142,6 +146,7 @@ import {
     AddonLspRegistry,
     AddonNotificationChannelRegistry,
     AddonViewerTable,
+    AddonDashboardTable,
     TriggerFamilyModule,
     WorkerFamilyModule,
     TransportFamilyModule,

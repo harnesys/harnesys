@@ -3,6 +3,7 @@ import {
   AddonDataExportPort,
   AddonLogReaderPort,
 } from '../../../domain/addons/ports/addon-read-models.port.ts';
+import { AddonDashboardCatalogPort } from '../../../domain/addons/ports/dashboard-catalog.port.ts';
 import { PermissionDefinitionsPort } from '../../../domain/addons/ports/permission-definitions.port.ts';
 import { AddonRouteTablePort } from '../../../domain/addons/ports/route-table.port.ts';
 import { AddonViewerTablePort } from '../../../domain/addons/ports/viewer-table.port.ts';
@@ -10,6 +11,7 @@ import {
   AddonConfigReadAdapter,
   AddonDataExportAdapter,
   AddonLogReaderAdapter,
+  DashboardCatalogPortAdapter,
   PermissionDefinitionsPortAdapter,
   RouteTablePortAdapter,
   ViewerTablePortAdapter,
@@ -19,6 +21,7 @@ export const ADDON_READ_MODEL_PROVIDERS = [
   RouteTablePortAdapter,
   PermissionDefinitionsPortAdapter,
   ViewerTablePortAdapter,
+  DashboardCatalogPortAdapter,
   AddonLogReaderAdapter,
   AddonDataExportAdapter,
   AddonConfigReadAdapter,
@@ -31,6 +34,11 @@ export const ADDON_READ_MODEL_PROVIDERS = [
     provide: AddonViewerTablePort,
     useFactory: (a: ViewerTablePortAdapter) => a,
     inject: [ViewerTablePortAdapter],
+  },
+  {
+    provide: AddonDashboardCatalogPort,
+    useFactory: (a: DashboardCatalogPortAdapter) => a,
+    inject: [DashboardCatalogPortAdapter],
   },
   {
     provide: PermissionDefinitionsPort,

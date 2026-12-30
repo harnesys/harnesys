@@ -23,6 +23,7 @@ The `family` names the core extension point (authoritative list: `packages/sdk/s
 | `config` | — (`notifications['config.changed']`) | notification on change | `config.read` (baseline) | `harnesys.telegram-tools` |
 | `view` | — (data via `route`) | renders sections | — | `harnesys.webhook` |
 | `viewer` | — (editor doc via `route`) | open file from sources tree | — | `harnesys.drawio` |
+| `dashboard` | — (data via `route`; optional `templates[]`) | dashboard catalog entry + widget templates | — | `harnesys.scheduler` |
 | `source-kind` | `sources` (by descriptor `id`) | `source.*` | `source` | `harnesys.google-drive` |
 | `mcp`, `lsp` | — | **stubs**: descriptors accepted, no consumer | — | — |
 
@@ -197,6 +198,21 @@ const channels = {
 - `create: true` adds a "create file" entry to the sources tree menus. `createLabel` is its full label, rendered verbatim (`L10n`; without it the host falls back to `New <title>`); the created file gets the first entry of `extensions`.
 - `icon` (lucide name or `assets/*.svg`) is rendered for the claimed extensions in the sources tree and in the create entries.
 - The host exposes the table at `GET /api/orgs/:orgId/addon-viewers`. Reference: `harnesys.drawio`.
+
+## dashboard
+
+```json
+{ "id": "schedules-dashboard", "family": "dashboard", "optional": true, "descriptor": {
+  "id": "schedules", "label": "Scheduled runs", "description": "Next and last runs",
+  "method": "GET", "path": "/schedules", "refreshTopics": ["automations-changed"],
+  "responseSchema": { "type": "object", "properties": { "rows": { "type": "array" } } },
+  "templates": [{ "id": "scheduled-runs", "title": "Scheduled runs", "description": "Table",
+    "rect": { "x": 0, "y": 0, "w": 408, "h": 320 }, "doc": { "schemaVersion": 1, "title": "Scheduled runs", "sources": [{ "kind": "orgApi", "id": "schedules", "method": "GET", "path": "/orgs/:orgId/addons/<your.addon>/r/schedules" }], "items": [] } }] } }
+```
+
+- Exposes one of your GET routes as a dashboard widget source. `path` is relative to your add-on route prefix; the host publishes catalog id `<addonId>:<id>`, path `/orgs/:orgId/addons/<addonId>/r<path>` and invalidates with `refreshTopics`.
+- `templates[]` are starter WidgetDocs using `:orgId` placeholders; the host validates them with the shared widget guard at enable time (`dashboard_invalid_template`), publishes ids `<addonId>:<templateId>`, and removes entries and templates when the add-on is disabled. `responseSchema`/`querySchema` use the SDK JSON Schema subset.
+- Mark the contribution `"optional": true` so older hosts skip the unknown family instead of rejecting the package. Reference: `harnesys.scheduler`.
 
 ## source-kind
 

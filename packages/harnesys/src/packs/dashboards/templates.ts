@@ -1,4 +1,4 @@
-import type { WidgetDoc, WidgetRect } from '@harnesys/contracts';
+import type { WidgetDoc, WidgetRect, WidgetTemplate } from '@harnesys/contracts';
 import { materializeWidgetTemplate, WIDGET_TEMPLATES } from '@harnesys/contracts';
 
 export type { WidgetTemplate } from '@harnesys/contracts';
@@ -13,16 +13,21 @@ export interface WidgetTemplateSummary {
   sourceCount: number;
 }
 
-export function widgetTemplateById(id: string) {
-  return WIDGET_TEMPLATES.find((template) => template.id === id);
+export function widgetTemplateById(
+  id: string,
+  templates: readonly WidgetTemplate[] = WIDGET_TEMPLATES,
+) {
+  return templates.find((template) => template.id === id);
 }
 
-export function materializeTemplate(template: (typeof WIDGET_TEMPLATES)[number], orgId: string) {
+export function materializeTemplate(template: WidgetTemplate, orgId: string) {
   return materializeWidgetTemplate(template, orgId) as WidgetDoc;
 }
 
-export function widgetTemplateSummaries(): WidgetTemplateSummary[] {
-  return WIDGET_TEMPLATES.map((template) => ({
+export function widgetTemplateSummaries(
+  templates: readonly WidgetTemplate[] = WIDGET_TEMPLATES,
+): WidgetTemplateSummary[] {
+  return templates.map((template) => ({
     id: template.id,
     title: template.title,
     description: template.description,

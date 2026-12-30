@@ -16,6 +16,7 @@ import type {
   DashboardDetail,
   DashboardListResponse,
   DashboardsCatalogResponse,
+  DashboardTemplatesResponse,
   DashboardWidget,
   ListDashboardsQuery,
   UpdateDashboardBody,
@@ -41,6 +42,7 @@ import { GetDashboardsCatalogUseCase } from '../../application/dashboards/get-da
 import type { WidgetStateSnapshot } from '../../application/dashboards/get-widget-state.use-case.ts';
 import { GetWidgetStateUseCase } from '../../application/dashboards/get-widget-state.use-case.ts';
 import { InvokeWidgetSourceUseCase } from '../../application/dashboards/invoke-widget-source.use-case.ts';
+import { ListDashboardTemplatesUseCase } from '../../application/dashboards/list-dashboard-templates.use-case.ts';
 import { ListDashboardsUseCase } from '../../application/dashboards/list-dashboards.use-case.ts';
 import { PutWidgetStateUseCase } from '../../application/dashboards/put-widget-state.use-case.ts';
 import { SetDashboardArchiveUseCase } from '../../application/dashboards/set-dashboard-archive.use-case.ts';
@@ -68,6 +70,7 @@ export class DashboardsController {
     private readonly createDashboard: CreateDashboardUseCase,
     private readonly getDashboard: GetDashboardUseCase,
     private readonly getDashboardsCatalog: GetDashboardsCatalogUseCase,
+    private readonly listDashboardTemplates: ListDashboardTemplatesUseCase,
     private readonly updateDashboard: UpdateDashboardUseCase,
     private readonly setDashboardArchive: SetDashboardArchiveUseCase,
     private readonly deleteDashboard: DeleteDashboardUseCase,
@@ -111,8 +114,13 @@ export class DashboardsController {
   }
 
   @Get('catalog')
-  catalog(): DashboardsCatalogResponse {
-    return this.getDashboardsCatalog.execute();
+  catalog(@Param('orgId') orgId: string): DashboardsCatalogResponse {
+    return this.getDashboardsCatalog.execute(orgId);
+  }
+
+  @Get('templates')
+  templates(@Param('orgId') orgId: string): DashboardTemplatesResponse {
+    return this.listDashboardTemplates.execute(orgId);
   }
 
   @Get(':dashboardId')

@@ -155,6 +155,90 @@
       }
     },
     {
+      "id": "schedules-dashboard",
+      "family": "dashboard",
+      "optional": true,
+      "descriptor": {
+        "id": "schedules",
+        "label": "Scheduled runs",
+        "description": "Cron schedules with next run, last fired time, status and error.",
+        "method": "GET",
+        "path": "/schedules",
+        "refreshTopics": ["automations-changed"],
+        "responseSchema": {
+          "type": "object",
+          "required": ["rows"],
+          "properties": {
+            "rows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["instanceId", "name", "cron", "status", "nextRunAt", "lastFiredAt", "error"],
+                "properties": {
+                  "instanceId": { "type": "string" },
+                  "name": { "type": "string" },
+                  "cron": { "type": "string" },
+                  "status": { "type": "string", "enum": ["active", "paused", "failed"] },
+                  "nextRunAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "lastFiredAt": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "error": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+                  "threadId": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "templates": [
+          {
+            "id": "scheduled-runs",
+            "title": "Scheduled runs",
+            "description": "Cron schedules with next run, last fired time and status from this add-on.",
+            "rect": { "x": 0, "y": 0, "w": 408, "h": 320 },
+            "doc": {
+              "schemaVersion": 1,
+              "title": "Scheduled runs",
+              "icon": "zap",
+              "primitive": "custom",
+              "state": {},
+              "sources": [
+                {
+                  "kind": "orgApi",
+                  "id": "schedules",
+                  "method": "GET",
+                  "path": "/orgs/:orgId/addons/harnesys.scheduler/r/schedules",
+                  "refresh": { "mode": "onEvent", "topics": ["automations-changed"] }
+                }
+              ],
+              "derived": {},
+              "config": {},
+              "items": [
+                {
+                  "id": "schedules-table",
+                  "primitive": "table",
+                  "title": "Schedules",
+                  "rect": { "x": 0, "y": 0, "w": 384, "h": 320 },
+                  "props": {
+                    "columns": [
+                      { "key": "name", "label": "Schedule", "format": "text" },
+                      { "key": "cron", "label": "Cron", "format": "text" },
+                      { "key": "status", "label": "Status", "format": "badge" },
+                      { "key": "nextRunAt", "label": "Next run", "format": "date" },
+                      { "key": "lastFiredAt", "label": "Last fired", "format": "date" },
+                      { "key": "error", "label": "Error", "format": "text" }
+                    ],
+                    "sortable": true,
+                    "maxRows": 20
+                  },
+                  "bindings": { "rows": { "ref": "sources.schedules.rows" } },
+                  "on": {}
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "main",
       "family": "view",
       "descriptor": {

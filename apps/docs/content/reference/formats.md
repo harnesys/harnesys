@@ -114,7 +114,7 @@ Every add-on has `addon.json` validated by `AddonManifestSchema` and `validateMa
 }
 ```
 
-Known contribution families (`packages/sdk/src/families/registry.ts`): `tool-pack`, `trigger`, `event`, `job`, `worker`, `route`, `transport`, `hook`, `notification`, `content`, `config`, `view`, `source-kind`, `mcp`, `lsp`, `viewer`. Validation reports `unknown_family` (error unless `optional: true`), `duplicate_contribution_id`, `duplicate_id` for entity ids (`id`/`name`/`kind`/`provider` in families with uniqueness), `descriptor_schema` errors, `unknown_connection` references, and `unknown_permission`. Manifest descriptor size is capped at 256 KiB. See [Add-on authoring](/integrations/addons/authoring/).
+Known contribution families (`packages/sdk/src/families/registry.ts`): `tool-pack`, `trigger`, `event`, `job`, `worker`, `route`, `transport`, `hook`, `notification`, `content`, `config`, `view`, `source-kind`, `mcp`, `lsp`, `viewer`, `dashboard`. Validation reports `unknown_family` (error unless `optional: true`), `duplicate_contribution_id`, `duplicate_id` for entity ids (`id`/`name`/`kind`/`provider` in families with uniqueness), `descriptor_schema` errors, `unknown_connection` references, and `unknown_permission`. Manifest descriptor size is capped at 256 KiB. See [Add-on authoring](/integrations/addons/authoring/).
 
 ## Agent graph JSON
 
@@ -298,7 +298,7 @@ Every add-on has `addon.json` validated by `AddonManifestSchema` and `validateMa
 }
 ```
 
-Known contribution families (`packages/sdk/src/families/registry.ts`): `tool-pack`, `trigger`, `event`, `job`, `worker`, `route`, `transport`, `hook`, `notification`, `content`, `config`, `view`, `source-kind`, `mcp`, `lsp`, `viewer`. Validation reports `unknown_family` (error unless `optional: true`), `duplicate_contribution_id`, `duplicate_id` for entity ids (`id`/`name`/`kind`/`provider` in families with uniqueness), `descriptor_schema` errors, `unknown_connection` references, and `unknown_permission`. Manifest descriptor size is capped at 256 KiB. See [Add-on authoring](/integrations/addons/authoring/).
+Known contribution families (`packages/sdk/src/families/registry.ts`): `tool-pack`, `trigger`, `event`, `job`, `worker`, `route`, `transport`, `hook`, `notification`, `content`, `config`, `view`, `source-kind`, `mcp`, `lsp`, `viewer`, `dashboard`. Validation reports `unknown_family` (error unless `optional: true`), `duplicate_contribution_id`, `duplicate_id` for entity ids (`id`/`name`/`kind`/`provider` in families with uniqueness), `descriptor_schema` errors, `unknown_connection` references, and `unknown_permission`. Manifest descriptor size is capped at 256 KiB. See [Add-on authoring](/integrations/addons/authoring/).
 
 ## Agent graph JSON
 

@@ -16,4 +16,5 @@ export const FAMILY_NAMES = [
   'mcp',
   'lsp',
   'viewer',
+  'dashboard',
 ] as const;

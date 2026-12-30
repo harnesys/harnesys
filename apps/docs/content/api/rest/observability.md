@@ -93,7 +93,8 @@ Feeds routes live under `/api/orgs/:orgId/feeds`, guarded by `OrgAccessGuard` + 
 | --- | --- | --- | --- |
 | GET | `/orgs/:orgId/dashboards` | Query `includeArchived?` (`true`/`false`) | `{ items: DashboardSummary[] }` |
 | POST | `/orgs/:orgId/dashboards` | `{ name, color?, icon? }` | `201` `{ id }` |
-| GET | `/orgs/:orgId/dashboards/catalog` | — | `DashboardsCatalogResponse` |
+| GET | `/orgs/:orgId/dashboards/catalog` | — | `DashboardsCatalogResponse` (core entries plus entries contributed by enabled add-ons, id `<addonId>:<entryId>`) |
+| GET | `/orgs/:orgId/dashboards/templates` | — | `DashboardTemplatesResponse` (core templates plus enabled add-on templates, id `<addonId>:<templateId>`) |
 | POST | `/orgs/:orgId/dashboards/source-test` | `{ source: WidgetSource }` | `WidgetInvokeOutcome` (`{ ok, status?, json?, fetchedAt?, cacheHit?, error? }`) |
 | GET | `/orgs/:orgId/dashboards/:dashboardId` | — | `DashboardDetail` |
 | PATCH | `/orgs/:orgId/dashboards/:dashboardId` | Any of `name`, `color`, `icon` | `DashboardDetail` |

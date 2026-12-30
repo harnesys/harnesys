@@ -1,15 +1,11 @@
 import type { DashboardCatalogEntryDto } from '@harnesys/contracts';
-import { dashboardCatalogResponse } from '@harnesys/contracts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import { type ToolDefinition, tool } from '../../ports/tools.ts';
-import {
-  materializeTemplate,
-  WIDGET_TEMPLATES,
-  widgetTemplateById,
-  widgetTemplateSummaries,
-} from './templates.ts';
+import type { DashboardsPackPort } from './port.ts';
+import { materializeTemplate, widgetTemplateById, widgetTemplateSummaries } from './templates.ts';
 
 export interface CatalogToolsDeps {
+  dashboards: DashboardsPackPort;
   resolveScope: () => CapabilityScope;
 }
 
@@ -45,10 +41,12 @@ function isTemplateAction(value: unknown): value is TemplateAction {
   return typeof value === 'string' && (TEMPLATE_ACTIONS as readonly unknown[]).includes(value);
 }
 
-function catalogEntries(id: string | undefined): DashboardCatalogEntryDto[] {
-  const items = dashboardCatalogResponse().items;
+function catalogEntries(
+  items: readonly DashboardCatalogEntryDto[],
+  id: string | undefined,
+): DashboardCatalogEntryDto[] {
   if (id === undefined) {
-    return items;
+    return [...items];
   }
   return items.filter((entry) => entry.id === id);
 }
@@ -113,7 +111,7 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
     tool('dashboard_catalog_get', {
       group: 'dashboards',
       description:
-        'Org API catalog for widget sources: every entry with its method, path template (`:orgId` is your org id), query JSON Schema, response JSON Schema and the events/watch topics that invalidate it. Read this before binding a source so response paths in `bindings` match the real payload. Pass `id` for one entry; `compact: true` omits querySchema and responseSchema; `fields[]` selects only those top-level entry fields (id, label, description, method, path, querySchema, responseSchema, invalidatedBy); `compact` is applied before `fields`. Paginated: limit 1..200 (default 100), offset (default 0); returns { items, count, total, offset, limit, nextOffset? } where total is the matching entry count before pagination.',
+        'Org API catalog for widget sources: every entry with its method, path template (`:orgId` is your org id), query JSON Schema, response JSON Schema and the events/watch topics that invalidate it. Includes sources contributed by installed add-ons; their ids are `<addonId>:<entryId>` and their paths point at that add-on route. Read this before binding a source so response paths in `bindings` match the real payload. Pass `id` for one entry; `compact: true` omits querySchema and responseSchema; `fields[]` selects only those top-level entry fields (id, label, description, method, path, querySchema, responseSchema, invalidatedBy); `compact` is applied before `fields`. Paginated: limit 1..200 (default 100), offset (default 0); returns { items, count, total, offset, limit, nextOffset? } where total is the matching entry count before pagination.',
       input: {
         type: 'object',
         properties: {
@@ -147,15 +145,16 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
         additionalProperties: false,
       },
       sideEffect: 'pure',
-      execute: (raw) => {
+      execute: async (raw) => {
         const parsed = parseCatalogQuery(raw);
         if ('error' in parsed) {
           return parsed;
         }
         const query = parsed.value;
-        let entries: Array<Record<string, unknown>> = catalogEntries(query.id).map((entry) => ({
-          ...entry,
-        }));
+        const catalog = await deps.dashboards.catalog(deps.resolveScope().orgId);
+        let entries: Array<Record<string, unknown>> = catalogEntries(catalog.items, query.id).map(
+          (entry) => ({ ...entry }),
+        );
         if (query.compact) {
           entries = entries.map(compactEntry);
         }
@@ -199,7 +198,7 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
         required: ['action'],
         additionalProperties: false,
       },
-      execute: (raw) => {
+      execute: async (raw) => {
         const input = (raw ?? {}) as Partial<TemplateGetInput>;
         const action = input.action;
         if (!isTemplateAction(action)) {
@@ -208,8 +207,10 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
             error: `unknown action: ${JSON.stringify(action)}; valid actions: ${valid}. Use action "list" to list starter templates, or "get" with id to read one template WidgetDoc.`,
           };
         }
+        const scope = deps.resolveScope();
+        const templates = (await deps.dashboards.widgetTemplates(scope.orgId)).items;
         if (action === 'list') {
-          return { items: widgetTemplateSummaries() };
+          return { items: widgetTemplateSummaries(templates) };
         }
         const id = input.id;
         if (typeof id !== 'string' || id.length === 0) {
@@ -218,9 +219,9 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
               'action "get" requires id (from dashboard_template action "list"); call dashboard_template with action "list" to find a template id, then retry.',
           };
         }
-        const template = widgetTemplateById(id);
+        const template = widgetTemplateById(id, templates);
         if (template === undefined) {
-          const known = WIDGET_TEMPLATES.map((entry) => entry.id).join(', ');
+          const known = templates.map((entry) => entry.id).join(', ');
           return { error: true, message: `unknown template "${id}"; known: ${known}` };
         }
         return {
@@ -228,7 +229,7 @@ export function createCatalogTools(deps: CatalogToolsDeps): ToolDefinition[] {
           title: template.title,
           description: template.description,
           rect: template.rect,
-          doc: materializeTemplate(template, deps.resolveScope().orgId),
+          doc: materializeTemplate(template, scope.orgId),
         };
       },
     }),

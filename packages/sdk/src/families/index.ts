@@ -11,6 +11,14 @@ export {
   contentFamily,
 } from './content.ts';
 export {
+  DASHBOARD_SCHEMA_VERSION,
+  type DashboardCatalogDescriptor,
+  DashboardCatalogDescriptorSchema,
+  type DashboardWidgetTemplateDescriptor,
+  DashboardWidgetTemplateDescriptorSchema,
+  dashboardFamily,
+} from './dashboard.ts';
+export {
   EVENT_SCHEMA_VERSION,
   type EventDedup,
   EventDedupSchema,

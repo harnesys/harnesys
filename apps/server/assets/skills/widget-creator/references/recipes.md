@@ -510,3 +510,44 @@ Terminals answer a bare array; the badge only appears when an approval is pendin
 ```
 
 Fleet nodes have no catalog entry, so a node-by-node board is not expressible from the catalog; `GET /orgs/:orgId/terminals` is the typed health signal available today.
+
+## Proactive desk: inbox, feeds, active automations
+
+The starter template is `proactive-pulse`. It combines four catalog sources: `inbox` (personal unread count and queue), `approvals` (pending), `automations` (active count) and `feeds` (visible feeds with `unreadCount`). Add-on sources such as `harnesys.scheduler:schedules` appear in the catalog only while the add-on is enabled; never place an add-on path in a core recipe.
+
+```json widget
+{
+  "schemaVersion": 1,
+  "title": "Proactive pulse",
+  "state": {},
+  "sources": [
+    { "kind": "orgApi", "id": "inbox", "method": "GET", "path": "/orgs/:orgId/inbox", "query": { "status": "unread", "limit": 20 }, "refresh": { "mode": "onEvent", "topics": ["notifications", "approval", "feeds-changed", "desk"] } },
+    { "kind": "orgApi", "id": "feeds", "method": "GET", "path": "/orgs/:orgId/feeds", "refresh": { "mode": "onEvent", "topics": ["feeds-changed"] } },
+    { "kind": "orgApi", "id": "automations", "method": "GET", "path": "/orgs/:orgId/automations", "refresh": { "mode": "onEvent", "topics": ["automations-changed"] } }
+  ],
+  "derived": {
+    "inboxUnread": { "ref": "sources.inbox.unread" },
+    "unreadFeeds": { "fn": "sum", "args": [{ "fn": "pluck", "args": [{ "ref": "sources.feeds.items" }, "unreadCount"] }] },
+    "activeAutomations": { "fn": "count", "args": [{ "fn": "where", "args": [{ "ref": "sources.automations.items" }, "status", "eq", "active"] }] }
+  },
+  "items": [
+    { "id": "inbox", "primitive": "metric", "rect": { "x": 0, "y": 0, "w": 128, "h": 64 }, "props": { "label": "Inbox unread" }, "bindings": { "value": { "ref": "derived.inboxUnread" } } },
+    { "id": "feeds", "primitive": "metric", "rect": { "x": 128, "y": 0, "w": 128, "h": 64 }, "props": { "label": "Unread feeds" }, "bindings": { "value": { "ref": "derived.unreadFeeds" } } },
+    { "id": "automations", "primitive": "metric", "rect": { "x": 256, "y": 0, "w": 128, "h": 64 }, "props": { "label": "Active automations" }, "bindings": { "value": { "ref": "derived.activeAutomations" } } },
+    {
+      "id": "inbox-queue",
+      "primitive": "table",
+      "rect": { "x": 0, "y": 64, "w": 384, "h": 224 },
+      "props": {
+        "columns": [
+          { "key": "kind", "label": "Kind", "format": "badge" },
+          { "key": "title", "label": "Item", "format": "text" },
+          { "key": "createdAt", "label": "When", "format": "date" }
+        ],
+        "maxRows": 20
+      },
+      "bindings": { "rows": { "ref": "sources.inbox.items" } }
+    }
+  ]
+}
+```

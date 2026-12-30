@@ -168,6 +168,7 @@ describe('descriptor schemas', () => {
       'mcp',
       'lsp',
       'viewer',
+      'dashboard',
     ]);
     for (const name of FAMILY_NAMES) {
       const module = familyRegistry[name];

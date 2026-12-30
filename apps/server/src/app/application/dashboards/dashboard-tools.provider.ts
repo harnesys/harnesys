@@ -7,6 +7,8 @@ import { setDashboardsToolsDeps } from './dashboard-tools.holder.ts';
 import { DeleteDashboardUseCase } from './delete-dashboard.use-case.ts';
 import { DeleteWidgetUseCase } from './delete-widget.use-case.ts';
 import { GetDashboardUseCase } from './get-dashboard.use-case.ts';
+import { GetDashboardsCatalogUseCase } from './get-dashboards-catalog.use-case.ts';
+import { ListDashboardTemplatesUseCase } from './list-dashboard-templates.use-case.ts';
 import { ListDashboardsUseCase } from './list-dashboards.use-case.ts';
 import { TestWidgetSourceUseCase } from './test-widget-source.use-case.ts';
 import { UpdateDashboardUseCase } from './update-dashboard.use-case.ts';
@@ -18,6 +20,8 @@ export class DashboardsToolsProvider {
   constructor(
     private readonly listDashboards: ListDashboardsUseCase,
     private readonly getDashboard: GetDashboardUseCase,
+    private readonly getCatalog: GetDashboardsCatalogUseCase,
+    private readonly listTemplates: ListDashboardTemplatesUseCase,
     private readonly createDashboard: CreateDashboardUseCase,
     private readonly updateDashboard: UpdateDashboardUseCase,
     private readonly deleteDashboard: DeleteDashboardUseCase,
@@ -31,6 +35,8 @@ export class DashboardsToolsProvider {
     const deps: OrgDashboardsDeps = {
       listDashboards: this.listDashboards,
       getDashboard: this.getDashboard,
+      getCatalog: this.getCatalog,
+      listTemplates: this.listTemplates,
       createDashboard: this.createDashboard,
       updateDashboard: this.updateDashboard,
       deleteDashboard: this.deleteDashboard,

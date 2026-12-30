@@ -6,6 +6,7 @@ import type {
 import {
   ContentDescriptorSchema,
   type Contribution,
+  DashboardCatalogDescriptorSchema,
   HookDescriptorSchema,
   JobDescriptorSchema,
   LspDescriptorSchema,
@@ -45,7 +46,32 @@ const TEXT_MAPPERS: Partial<Record<CapabilityFamily, CapabilityMapper>> = {
   'source-kind': (raw) => idTitleText(SourceKindDescriptorSchema.safeParse(raw)),
   mcp: (raw) => idTitleText(McpDescriptorSchema.safeParse(raw)),
   lsp: (raw) => idTitleText(LspDescriptorSchema.safeParse(raw)),
+  dashboard: dashboardText,
 };
+
+function dashboardText(raw: Record<string, unknown>): CapabilityText | null {
+  const parsed = DashboardCatalogDescriptorSchema.safeParse(raw);
+  if (!parsed.success) {
+    return null;
+  }
+  const entry = parsed.data;
+  return {
+    title: entry.label,
+    description: entry.description,
+    items: [
+      {
+        id: entry.id,
+        title: `${entry.method} ${entry.path}`,
+        description: 'Dashboard data source',
+      },
+      ...entry.templates.map((template) => ({
+        id: template.id,
+        title: template.title,
+        description: 'Widget template',
+      })),
+    ],
+  };
+}
 
 function isCapabilityFamily(value: string): value is CapabilityFamily {
   return Object.hasOwn(TEXT_MAPPERS, value);

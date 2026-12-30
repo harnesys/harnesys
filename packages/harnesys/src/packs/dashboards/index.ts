@@ -44,7 +44,10 @@ export const dashboardsCapability = definePack<DashboardsPackPorts, Record<strin
   create: (ctx) => ({
     tools: [
       ...createDashboardTools({ dashboards: ctx.ports.dashboards, resolveScope: () => ctx.scope }),
-      ...createCatalogTools({ resolveScope: () => ctx.scope }),
+      ...createCatalogTools({
+        dashboards: ctx.ports.dashboards,
+        resolveScope: () => ctx.scope,
+      }),
       ...createWidgetTools({ dashboards: ctx.ports.dashboards, resolveScope: () => ctx.scope }),
     ],
     skills: [dashboardWidgetAuthoringSkill],

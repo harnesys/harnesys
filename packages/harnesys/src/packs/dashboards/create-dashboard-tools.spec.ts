@@ -16,6 +16,14 @@ const CTX: ToolContext = { cwd: '/tmp', paths: { allow: [] } };
 
 class FakeDashboards implements DashboardsPackPort {
   calls: Array<Record<string, unknown>> = [];
+  async catalog(orgId: string) {
+    this.calls.push({ method: 'catalog', orgId });
+    return { items: [] };
+  }
+  async widgetTemplates(orgId: string) {
+    this.calls.push({ method: 'widgetTemplates', orgId });
+    return { items: [] };
+  }
   async createDashboard(orgId: string, name: string) {
     this.calls.push({ method: 'create', orgId, name });
     return { id: 'dash-1' };

@@ -1,6 +1,7 @@
 import type {
   CreateDashboardBody,
   DashboardsCatalogResponse,
+  DashboardTemplatesResponse,
   DashboardWidget,
   JsonValue,
   UpdateDashboardBody,
@@ -92,7 +93,16 @@ export function dashboardsCatalogQuery(orgId: string) {
     queryKey: dashboardsCatalogQueryKey(orgId),
     queryFn: () => apiJson<DashboardsCatalogResponse>(`${dashboardsBase(orgId)}/catalog`),
     enabled: Boolean(orgId),
-    staleTime: Infinity,
+    staleTime: 0,
+  });
+}
+
+export function dashboardsTemplatesQuery(orgId: string) {
+  return queryOptions({
+    queryKey: [...DASHBOARDS_ROOT_KEY, 'templates', orgId] as const,
+    queryFn: () => apiJson<DashboardTemplatesResponse>(`${dashboardsBase(orgId)}/templates`),
+    enabled: Boolean(orgId),
+    staleTime: 0,
   });
 }
 

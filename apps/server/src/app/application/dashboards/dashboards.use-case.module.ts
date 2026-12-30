@@ -9,6 +9,7 @@ import { GetDashboardUseCase } from './get-dashboard.use-case.ts';
 import { GetDashboardsCatalogUseCase } from './get-dashboards-catalog.use-case.ts';
 import { GetWidgetStateUseCase } from './get-widget-state.use-case.ts';
 import { InvokeWidgetSourceUseCase } from './invoke-widget-source.use-case.ts';
+import { ListDashboardTemplatesUseCase } from './list-dashboard-templates.use-case.ts';
 import { ListDashboardsUseCase } from './list-dashboards.use-case.ts';
 import { PutWidgetStateUseCase } from './put-widget-state.use-case.ts';
 import { SetDashboardArchiveUseCase } from './set-dashboard-archive.use-case.ts';
@@ -22,6 +23,7 @@ const useCases = [
   CreateDashboardUseCase,
   GetDashboardUseCase,
   GetDashboardsCatalogUseCase,
+  ListDashboardTemplatesUseCase,
   UpdateDashboardUseCase,
   SetDashboardArchiveUseCase,
   DeleteDashboardUseCase,

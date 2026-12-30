@@ -4,6 +4,8 @@ import { automationsCatalogEntry } from './automations.ts';
 import { boardsCatalogEntry } from './boards.ts';
 import { dashboardsCatalogEntry } from './dashboards.ts';
 import type { CatalogEntry } from './define.ts';
+import { feedsCatalogEntry } from './feeds.ts';
+import { inboxCatalogEntry } from './inbox.ts';
 import { issueEscalationCatalogEntry } from './issue-escalation.ts';
 import { issuesCatalogEntry } from './issues.ts';
 import { membersCatalogEntry } from './members.ts';
@@ -20,6 +22,8 @@ export const CATALOG_ENTRIES: readonly CatalogEntry[] = [
   approvalsCatalogEntry,
   agentsCatalogEntry,
   automationsCatalogEntry,
+  inboxCatalogEntry,
+  feedsCatalogEntry,
   boardsCatalogEntry,
   issuesCatalogEntry,
   issueEscalationCatalogEntry,

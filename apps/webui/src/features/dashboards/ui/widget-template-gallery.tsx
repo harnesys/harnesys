@@ -1,5 +1,6 @@
 import type { WidgetTemplate } from '@harnesys/contracts';
 import { WIDGET_TEMPLATES } from '@harnesys/contracts';
+// The gallery appends add-on templates fetched for the current org; core templates are the fallback.
 import {
   Dialog,
   DialogContent,
@@ -13,13 +14,15 @@ interface WidgetTemplateGalleryProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onPick: (template: WidgetTemplate) => void;
+  templates?: readonly WidgetTemplate[];
 }
 
-/** Starter docs offered behind "Add widget"; every template is a shared contract object. */
+/** Starter docs offered behind "Add widget"; core and add-on templates share the contract shape. */
 export function WidgetTemplateGallery({
   open,
   onOpenChange,
   onPick,
+  templates = WIDGET_TEMPLATES,
 }: WidgetTemplateGalleryProps): React.ReactNode {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -35,7 +38,7 @@ export function WidgetTemplateGallery({
           </DialogDescription>
         </DialogHeader>
         <div className="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto">
-          {WIDGET_TEMPLATES.map((template) => {
+          {templates.map((template) => {
             const TemplateIcon = findIcon(template.doc.icon);
             return (
               <button

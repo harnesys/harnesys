@@ -7,6 +7,8 @@ export type { CatalogEntry, CatalogMethod } from './define.ts';
 export { defineCatalogEntry } from './define.ts';
 export type { DashboardCatalogEntryDto, DashboardsCatalogResponse } from './dto.ts';
 export { dashboardCatalogResponse, toCatalogEntryDto } from './dto.ts';
+export { feedsCatalogEntry } from './feeds.ts';
+export { inboxCatalogEntry } from './inbox.ts';
 export { issueEscalationCatalogEntry } from './issue-escalation.ts';
 export { issuesCatalogEntry } from './issues.ts';
 export { type Member, MemberSchema, membersCatalogEntry } from './members.ts';

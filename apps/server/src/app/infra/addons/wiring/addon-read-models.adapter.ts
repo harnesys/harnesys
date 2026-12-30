@@ -7,6 +7,11 @@ import {
   AddonDataExportPort,
   AddonLogReaderPort,
 } from '../../../domain/addons/ports/addon-read-models.port.ts';
+import type {
+  AddonDashboardCatalogEntryView,
+  AddonDashboardTemplateView,
+} from '../../../domain/addons/ports/dashboard-catalog.port.ts';
+import { AddonDashboardCatalogPort } from '../../../domain/addons/ports/dashboard-catalog.port.ts';
 import { PermissionDefinitionsPort } from '../../../domain/addons/ports/permission-definitions.port.ts';
 import type {
   AddonRouteEntryView,
@@ -18,6 +23,8 @@ import { AddonViewerTablePort } from '../../../domain/addons/ports/viewer-table.
 import { resolveAddonIconRef } from '../catalog/addon-icon.ts';
 import { PermissionDefinitionRegistry } from '../dispatcher/permission-definitions.ts';
 import { AddonConfigReadModel } from '../families/config/config.family.ts';
+import type { AddonDashboardEntry } from '../families/dashboard/dashboard.family.ts';
+import { AddonDashboardTable } from '../families/dashboard/dashboard.family.ts';
 import { AddonRouteTable } from '../families/route/route.family.ts';
 import type { AddonViewerEntry } from '../families/viewer/viewer.family.ts';
 import { AddonViewerTable } from '../families/viewer/viewer.family.ts';
@@ -88,6 +95,45 @@ export class ViewerTablePortAdapter extends AddonViewerTablePort {
     }
     return resolveAddonIconRef(pkg.root, entry.icon);
   }
+}
+
+@Injectable()
+export class DashboardCatalogPortAdapter extends AddonDashboardCatalogPort {
+  constructor(private readonly table: AddonDashboardTable) {
+    super();
+  }
+
+  override list(orgId: string): AddonDashboardCatalogEntryView[] {
+    return this.table.list(orgId).map((entry) => {
+      const templates: AddonDashboardTemplateView[] = entry.templates.map((template) => ({
+        addonId: entry.owner.addonId,
+        templateId: template.templateId,
+        title: template.title,
+        description: template.description,
+        rect: { ...template.rect },
+        doc: template.doc,
+      }));
+      return entryView(entry, templates);
+    });
+  }
+}
+
+function entryView(
+  entry: AddonDashboardEntry,
+  templates: readonly AddonDashboardTemplateView[],
+): AddonDashboardCatalogEntryView {
+  return {
+    addonId: entry.owner.addonId,
+    entryId: entry.entryId,
+    label: entry.label,
+    description: entry.description,
+    method: entry.method,
+    path: entry.path,
+    ...(entry.querySchema === undefined ? {} : { querySchema: entry.querySchema }),
+    responseSchema: entry.responseSchema,
+    refreshTopics: [...entry.refreshTopics],
+    templates,
+  };
 }
 
 @Injectable()

@@ -1,6 +1,8 @@
 import type {
   DashboardDetail,
   DashboardListResponse,
+  DashboardsCatalogResponse,
+  DashboardTemplatesResponse,
   UpdateDashboardBody,
   UpdateLayoutBody,
   UpdateWidgetBody,
@@ -15,6 +17,14 @@ import type { SourceRunResult } from '../../../domain/dashboards/source-runner.p
 
 export class OrgDashboardsPackPort implements DashboardsPackPort {
   constructor(private readonly deps: OrgDashboardsDeps) {}
+
+  catalog(orgId: string): Promise<DashboardsCatalogResponse> {
+    return Promise.resolve(this.deps.getCatalog.execute(orgId));
+  }
+
+  widgetTemplates(orgId: string): Promise<DashboardTemplatesResponse> {
+    return Promise.resolve(this.deps.listTemplates.execute(orgId));
+  }
 
   createDashboard(orgId: string, name: string): Promise<{ id: string }> {
     return Promise.resolve(this.deps.createDashboard.execute({ orgId, body: { name } }));

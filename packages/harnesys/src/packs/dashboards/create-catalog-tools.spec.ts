@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
+import { dashboardCatalogResponse, WIDGET_TEMPLATES } from '@harnesys/contracts';
 import { validateToolInput } from '../../application/tool-registry.ts';
 import type { CapabilityScope } from '../../domain/pack.ts';
 import type { ToolContext } from '../../ports/tools.ts';
 import { createCatalogTools } from './create-catalog-tools.ts';
+import type { DashboardsPackPort } from './port.ts';
 
 const SCOPE: CapabilityScope = {
   orgId: 'org-1',
@@ -12,8 +14,52 @@ const SCOPE: CapabilityScope = {
 };
 const CTX: ToolContext = { cwd: '/tmp', paths: { allow: [] } };
 
+class FakeCatalogDashboards implements DashboardsPackPort {
+  catalog() {
+    return Promise.resolve(dashboardCatalogResponse());
+  }
+  widgetTemplates() {
+    return Promise.resolve({ items: [...WIDGET_TEMPLATES] });
+  }
+  createDashboard(): Promise<{ id: string }> {
+    return Promise.reject(new Error('not used'));
+  }
+  listDashboards(): Promise<never> {
+    return Promise.reject(new Error('not used'));
+  }
+  getDashboard(): Promise<never> {
+    return Promise.reject(new Error('not used'));
+  }
+  updateDashboard(): Promise<void> {
+    return Promise.reject(new Error('not used'));
+  }
+  deleteDashboard(): Promise<void> {
+    return Promise.reject(new Error('not used'));
+  }
+  createWidget(): Promise<{ widgetId: string }> {
+    return Promise.reject(new Error('not used'));
+  }
+  updateWidget(): Promise<void> {
+    return Promise.reject(new Error('not used'));
+  }
+  deleteWidget(): Promise<void> {
+    return Promise.reject(new Error('not used'));
+  }
+  updateLayout(): Promise<void> {
+    return Promise.reject(new Error('not used'));
+  }
+  activateWidget(): Promise<void> {
+    return Promise.reject(new Error('not used'));
+  }
+  testSource(): Promise<never> {
+    return Promise.reject(new Error('not used'));
+  }
+}
+
+const DASHBOARDS = new FakeCatalogDashboards();
+
 function catalogTool() {
-  const tool = createCatalogTools({ resolveScope: () => SCOPE }).find(
+  const tool = createCatalogTools({ dashboards: DASHBOARDS, resolveScope: () => SCOPE }).find(
     (entry) => entry.name === 'dashboard_catalog_get',
   );
   if (tool === undefined) {
@@ -137,7 +183,7 @@ describe('dashboard_catalog_get pagination and field projection', () => {
 });
 
 function templateTool() {
-  const tool = createCatalogTools({ resolveScope: () => SCOPE }).find(
+  const tool = createCatalogTools({ dashboards: DASHBOARDS, resolveScope: () => SCOPE }).find(
     (entry) => entry.name === 'dashboard_template',
   );
   if (tool === undefined) {

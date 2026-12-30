@@ -1,6 +1,8 @@
 import type {
   DashboardDetail,
   DashboardListResponse,
+  DashboardsCatalogResponse,
+  DashboardTemplatesResponse,
   UpdateLayoutBody,
   WidgetDoc,
   WidgetRect,
@@ -19,6 +21,8 @@ export interface WidgetSourceTestResult {
  * decoupled from server internals.
  */
 export interface DashboardsPackPort {
+  catalog(orgId: string): Promise<DashboardsCatalogResponse>;
+  widgetTemplates(orgId: string): Promise<DashboardTemplatesResponse>;
   createDashboard(orgId: string, name: string): Promise<{ id: string }>;
   listDashboards(orgId: string): Promise<DashboardListResponse>;
   getDashboard(orgId: string, dashboardId: string): Promise<DashboardDetail>;

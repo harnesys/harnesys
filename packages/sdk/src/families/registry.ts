@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 import { configFamily } from './config.ts';
 import { contentFamily } from './content.ts';
+import { dashboardFamily } from './dashboard.ts';
 import { eventFamily } from './event.ts';
 import { hookFamily } from './hook.ts';
 import { jobFamily } from './job.ts';
@@ -39,6 +40,7 @@ export const familyRegistry: Record<string, FamilyDefinition> = {
   mcp: mcpFamily,
   lsp: lspFamily,
   viewer: viewerFamily,
+  dashboard: dashboardFamily,
 };
 
 export const FAMILY_NAMES = Object.keys(familyRegistry) as Array<keyof typeof familyRegistry>;

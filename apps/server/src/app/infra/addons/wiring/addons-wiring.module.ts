@@ -54,6 +54,7 @@ import { AddonSourcePort } from '../../../domain/addons/ports/addon-source.port.
 import { AddonAuditPort } from '../../../domain/addons/ports/audit.port.ts';
 import { BindingRepositoryPort } from '../../../domain/addons/ports/binding-repository.port.ts';
 import { ContributionRegistryPort } from '../../../domain/addons/ports/contribution-registry.port.ts';
+import { AddonDashboardCatalogPort } from '../../../domain/addons/ports/dashboard-catalog.port.ts';
 import { GrantPolicyPort } from '../../../domain/addons/ports/grant-policy.port.ts';
 import { InstanceSupervisorPort } from '../../../domain/addons/ports/instance-supervisor.port.ts';
 import { JobStateRepositoryPort } from '../../../domain/addons/ports/job-state-repository.port.ts';
@@ -239,6 +240,7 @@ import { WiredSupervisorHooks } from './supervisor-hooks/wired-supervisor-hooks.
     InboundEventPort,
     AddonRouteTablePort,
     AddonViewerTablePort,
+    AddonDashboardCatalogPort,
     PermissionDefinitionsPort,
     AddonLogReaderPort,
     AddonDataExportPort,

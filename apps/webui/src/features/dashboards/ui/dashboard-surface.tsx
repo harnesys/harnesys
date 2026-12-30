@@ -5,6 +5,7 @@ import { CogIcon, PencilIcon, PlusIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   dashboardDetailQuery,
+  dashboardsTemplatesQuery,
   useActivateDashboardWidget,
   useAddDashboardWidget,
   useDashboardsChangedSync,
@@ -30,6 +31,7 @@ import { WidgetTemplateGallery } from './widget-template-gallery';
 export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashboardId: string }) {
   useDashboardsChangedSync(orgId);
   const detailQuery = useQuery(dashboardDetailQuery(orgId, dashboardId));
+  const templatesQuery = useQuery(dashboardsTemplatesQuery(orgId));
   const [refreshTokens, setRefreshTokens] = useState<Record<string, number>>({});
   const updateLayout = useUpdateDashboardLayout(orgId, dashboardId);
   const addWidget = useAddDashboardWidget(orgId, dashboardId);
@@ -245,6 +247,7 @@ export function DashboardSurface({ orgId, dashboardId }: { orgId: string; dashbo
         open={galleryOpen}
         onOpenChange={setGalleryOpen}
         onPick={addTemplate}
+        templates={templatesQuery.data?.items}
       />
     </div>
   );
