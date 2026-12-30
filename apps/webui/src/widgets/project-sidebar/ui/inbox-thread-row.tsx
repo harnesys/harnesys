@@ -3,10 +3,12 @@ import type { Thread } from '@/entities/thread';
 import { useThreadArchiveAction } from '@/features/manage-thread-members';
 import { useOrgTimeZone } from '@/features/switch-org/org-time-zone';
 import { formatDayTime } from '@/shared/lib/format-clock';
+import { cn } from '@/shared/lib/utils';
 import { RowActivityTrailing } from '../model/row-status';
+import { useThreadDisplayIcon } from '../model/use-thread-display-icon';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
-import { ThreadKindIcon } from './thread-kind-icon';
+import { ThreadKindIcon, threadKindTileClass, threadKindTileStyle } from './thread-kind-icon';
 
 export function InboxThreadRow({
   thread,
@@ -21,6 +23,7 @@ export function InboxThreadRow({
 }) {
   const timeZone = useOrgTimeZone();
   const toggleArchive = useThreadArchiveAction();
+  const displayIcon = useThreadDisplayIcon(thread);
   const archived = (thread.archivedAt ?? null) !== null;
   return (
     <SidebarCardRow
@@ -42,13 +45,19 @@ export function InboxThreadRow({
         />
       }
       leading={
-        <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground group-data-[collapsible=icon]:mt-0">
+        <span
+          className={cn(
+            'mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-lg group-data-[collapsible=icon]:mt-0',
+            threadKindTileClass(thread.kind, thread.origin, displayIcon.icon, displayIcon.color),
+          )}
+          style={threadKindTileStyle(thread.origin, displayIcon.icon, displayIcon.color)}
+        >
           <ThreadKindIcon
             kind={thread.kind}
             origin={thread.origin}
             className="size-4"
-            icon={thread.icon}
-            color={thread.color}
+            icon={displayIcon.icon}
+            color={displayIcon.color}
           />
         </span>
       }

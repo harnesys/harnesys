@@ -24,6 +24,7 @@ import {
   SubscriptionNotifyTargetFields,
   SubscriptionTargetKindSelect,
 } from './subscription-target-field';
+import { triggerLimitsSummary } from './trigger-limits-summary';
 import { TriggerScriptsField } from './trigger-scripts-field';
 import { ConnectionMissingBanner, NameAgentBlock } from './trigger-standard-blocks';
 import { ScriptTargetField, TriggerTargetField } from './trigger-target-field';
@@ -237,6 +238,7 @@ export function TriggerSettingsSection({
   onConfig: (key: string, value: FieldValue) => void;
   onOnce: (value: boolean) => void;
 }) {
+  const limits = descriptor.limits === undefined ? [] : triggerLimitsSummary(descriptor.limits);
   return (
     <div className="flex flex-col gap-3 border-border/40 border-t pt-3">
       <p className="font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
@@ -252,6 +254,19 @@ export function TriggerSettingsSection({
         <span>Fire once</span>
         <span className="text-muted-foreground text-xs">archive after the first accepted fire</span>
       </div>
+      {limits.length > 0 ? (
+        <div
+          className="rounded-md border border-border/50 bg-muted/30 px-3 py-2 text-xs"
+          data-testid="addon-trigger-limits"
+        >
+          <p className="font-medium">Fire limits (declared by the add-on, read-only)</p>
+          <p className="text-muted-foreground">{limits.join('; ')}.</p>
+          <p className="text-muted-foreground">
+            Fires over a limit are not dropped silently: they appear in the fire journal as
+            suppressed with reason "limits".
+          </p>
+        </div>
+      ) : null}
       <FieldsRenderer
         fields={fields}
         values={draft.config}

@@ -76,6 +76,8 @@ export class ManageTriggerInstanceUseCase {
       target: input.target,
       label: input.label,
       ...(input.originThreadId === undefined ? {} : { originThreadId: input.originThreadId }),
+      ...(descriptor.icon === undefined ? {} : { icon: descriptor.icon }),
+      ...(descriptor.color === undefined ? {} : { color: descriptor.color }),
     });
     if (target.kind === 'thread') {
       await applyTargetWorkspace(this.triggerWorkspace, input.orgId, target);
@@ -136,6 +138,8 @@ export class ManageTriggerInstanceUseCase {
     label: string;
     originThreadId?: string;
     exceptInstanceId?: string;
+    icon?: string;
+    color?: string;
   }): Promise<TriggerTargetUnion> {
     return await resolveTargetWithDedicatedThread(
       {
@@ -200,9 +204,12 @@ export class ManageTriggerInstanceUseCase {
       patch.configJson === undefined
         ? patch
         : { ...patch, configJson: await this.mergedConfigJson(orgId, current, patch.configJson) };
-    if (effective.targetJson !== undefined) {
-      const descriptor = await this.descriptor(orgId, current.addonId, current.triggerId, false);
-      assertScriptsAllowed(descriptor, parseTarget(effective.targetJson));
+    const descriptor =
+      effective.targetJson === undefined
+        ? undefined
+        : await this.descriptor(orgId, current.addonId, current.triggerId, false);
+    if (descriptor !== undefined) {
+      assertScriptsAllowed(descriptor, parseTarget(effective.targetJson ?? '{}'));
     }
     const patchedTarget =
       effective.targetJson === undefined
@@ -213,6 +220,8 @@ export class ManageTriggerInstanceUseCase {
             label: effective.label ?? current.label,
             ...(originThreadId === undefined ? {} : { originThreadId }),
             exceptInstanceId: current.id,
+            ...(descriptor?.icon === undefined ? {} : { icon: descriptor.icon }),
+            ...(descriptor?.color === undefined ? {} : { color: descriptor.color }),
           });
     if (
       patchedTarget !== undefined &&

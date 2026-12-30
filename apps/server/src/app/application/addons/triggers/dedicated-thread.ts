@@ -19,12 +19,16 @@ export interface DedicatedTargetRequest {
   label: string;
   originThreadId?: string;
   exceptInstanceId?: string;
+  icon?: string;
+  color?: string;
 }
 
 export interface DedicatedThreadRequest {
   orgId: string;
   label: string;
   originThreadId?: string;
+  icon?: string;
+  color?: string;
 }
 
 interface DedicatedAgentTarget {
@@ -59,6 +63,8 @@ export async function resolveTargetWithDedicatedThread(
       orgId: request.orgId,
       label: request.label,
       ...(request.originThreadId === undefined ? {} : { originThreadId: request.originThreadId }),
+      ...(request.icon === undefined ? {} : { icon: request.icon }),
+      ...(request.color === undefined ? {} : { color: request.color }),
     },
     dedicated.agentId,
   );
@@ -80,6 +86,8 @@ export async function createDedicatedThread(
         kind: 'chat',
         title: request.label,
         origin: 'automation',
+        ...(request.icon === undefined ? {} : { icon: request.icon }),
+        ...(request.color === undefined ? {} : { color: request.color }),
         policy: { historyMode: 'none' },
       },
     },

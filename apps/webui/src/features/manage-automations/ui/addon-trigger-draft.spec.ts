@@ -8,6 +8,7 @@ import {
   workflowBodyOf,
   workflowDraftError,
 } from './addon-trigger-draft';
+import { triggerLimitsSummary } from './trigger-limits-summary';
 
 const WORKFLOW_ID = '11111111-1111-4111-8111-111111111111';
 const VERSION_ID = '22222222-2222-4222-8222-222222222222';
@@ -17,6 +18,21 @@ const DESCRIPTOR = {
   title: { default: 'Schedule' },
   configFields: [],
 } as never;
+
+describe('trigger limits summary', () => {
+  test('describes per-day, throttle and burst limits', () => {
+    expect(triggerLimitsSummary({ perDay: 200, throttleSec: 5, maxBurst: 2 })).toEqual([
+      'at most 200 fires per 24 hours',
+      'minimum 5s between fires',
+      'at most 2 fires per second',
+    ]);
+    expect(triggerLimitsSummary({ perDay: 1, maxBurst: 1 })).toEqual([
+      'at most 1 fire per 24 hours',
+      'at most 1 fire per second',
+    ]);
+    expect(triggerLimitsSummary({ throttleSec: 0 })).toEqual([]);
+  });
+});
 
 describe('trigger target capabilities', () => {
   test('notification targets are offered for addon triggers, not only platform subscriptions', () => {

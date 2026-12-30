@@ -236,22 +236,20 @@ export function AddonTriggerForm({
               onChange={(value) => update('modeId', value)}
             />
           )}
-          {fields.length > 0 ? (
-            <TriggerSettingsSection
-              descriptor={descriptor}
-              fields={fields}
-              draft={draft}
-              validation={validation}
-              addon={{
-                orgId,
-                addonId,
-                connections: detail.connections,
-                agents: agents.map((agent) => ({ id: agent.id, name: agent.name })),
-              }}
-              onConfig={setConfig}
-              onOnce={(value) => update('once', value)}
-            />
-          ) : null}
+          <TriggerSettingsSection
+            descriptor={descriptor}
+            fields={fields}
+            draft={draft}
+            validation={validation}
+            addon={{
+              orgId,
+              addonId,
+              connections: detail.connections,
+              agents: agents.map((agent) => ({ id: agent.id, name: agent.name })),
+            }}
+            onConfig={setConfig}
+            onOnce={(value) => update('once', value)}
+          />
           {standard.instructions?.disabled || notify || scriptOnly || workflowOnly ? null : (
             <InstructionsBlock
               standard={standard}

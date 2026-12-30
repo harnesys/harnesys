@@ -105,12 +105,19 @@ export interface TriggerStandardOverrides {
   scripts?: StandardBlockOverride;
 }
 
+export interface AddonTriggerLimits {
+  perDay?: number;
+  throttleSec?: number;
+  maxBurst?: number;
+}
+
 export interface AddonTriggerDescriptor {
   kind: string;
   title: SectionL10n;
   description?: SectionL10n;
   configFields?: FieldSpec[];
   connection?: string;
+  limits?: AddonTriggerLimits;
   standard?: TriggerStandardOverrides;
 }
 
@@ -209,6 +216,28 @@ export function configFieldsFromDetail(detail: OrgAddonDetail): FieldSpec[] {
   return Array.isArray(fields) ? (fields as FieldSpec[]) : [];
 }
 
+function positiveIntOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+}
+
+function nonNegativeIntOf(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
+}
+
+function triggerLimitsOf(raw: unknown): AddonTriggerLimits | undefined {
+  if (!isRecord(raw)) {
+    return undefined;
+  }
+  const limits: AddonTriggerLimits = {
+    ...(positiveIntOf(raw.perDay) === undefined ? {} : { perDay: positiveIntOf(raw.perDay) }),
+    ...(nonNegativeIntOf(raw.throttleSec) === undefined
+      ? {}
+      : { throttleSec: nonNegativeIntOf(raw.throttleSec) }),
+    ...(positiveIntOf(raw.maxBurst) === undefined ? {} : { maxBurst: positiveIntOf(raw.maxBurst) }),
+  };
+  return Object.keys(limits).length > 0 ? limits : undefined;
+}
+
 export function triggerDescriptorsFromDetail(detail: OrgAddonDetail): AddonTriggerDescriptor[] {
   const output: AddonTriggerDescriptor[] = [];
   for (const contribution of contributionsOf(detail)) {
@@ -219,6 +248,7 @@ export function triggerDescriptorsFromDetail(detail: OrgAddonDetail): AddonTrigg
     if (typeof descriptor.kind !== 'string') {
       continue;
     }
+    const limits = triggerLimitsOf(descriptor.limits);
     output.push({
       kind: descriptor.kind,
       title: (descriptor.title as SectionL10n | undefined) ?? descriptor.kind,
@@ -227,6 +257,7 @@ export function triggerDescriptorsFromDetail(detail: OrgAddonDetail): AddonTrigg
         ? (descriptor.configFields as FieldSpec[])
         : [],
       connection: typeof descriptor.connection === 'string' ? descriptor.connection : undefined,
+      ...(limits === undefined ? {} : { limits }),
       standard: isRecord(descriptor.standard)
         ? (descriptor.standard as TriggerStandardOverrides)
         : undefined,

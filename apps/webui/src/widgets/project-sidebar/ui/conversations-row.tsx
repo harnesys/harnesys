@@ -17,9 +17,10 @@ import { UserAvatar } from '@/shared/ui/user-avatar';
 import { threadAgentId } from '../model/all-threads-view';
 import { RowActivityTrailing, threadActivity } from '../model/row-status';
 import { openThreadRecord } from '../model/thread-actions';
+import { useThreadDisplayIcon } from '../model/use-thread-display-icon';
 import { SidebarCardAction } from './sidebar-card-action';
 import { SidebarCardRow } from './sidebar-card-row';
-import { ThreadKindIcon } from './thread-kind-icon';
+import { ThreadKindIcon, threadKindTileClass, threadKindTileStyle } from './thread-kind-icon';
 
 export interface ConversationDepartment {
   id: string;
@@ -85,6 +86,7 @@ export function ConversationRow({
       </span>
     ) : null;
   const member = leadingMemberOf(thread, viewerActorId);
+  const displayIcon = useThreadDisplayIcon(thread);
   const title =
     thread.kind === 'direct' ? (member?.actor.displayName ?? thread.title) : thread.title;
   const open = () => {
@@ -122,9 +124,9 @@ export function ConversationRow({
         <ConversationLeading
           thread={thread}
           member={member}
+          displayIcon={displayIcon}
           badgeAgent={badgeAgent}
           showAgentBadge={agentBadge}
-          selected={selected}
           title={title}
         />
       }
@@ -199,18 +201,18 @@ function leadingMemberOf(thread: Thread, viewerActorId: string | null): ThreadMe
 interface ConversationLeadingProps {
   thread: Thread;
   member: ThreadMemberRef | null;
+  displayIcon: { icon: string | null; color: string | null };
   badgeAgent: { id: string; name: string; color: string | null; avatar: string | null } | null;
   showAgentBadge: boolean;
-  selected: boolean;
   title: string;
 }
 
 function ConversationLeading({
   thread,
   member,
+  displayIcon,
   badgeAgent,
   showAgentBadge,
-  selected,
   title,
 }: ConversationLeadingProps) {
   let leading: ReactNode;
@@ -245,16 +247,17 @@ function ConversationLeading({
     leading = (
       <span
         className={cn(
-          'flex size-7 shrink-0 items-center justify-center',
-          selected ? 'text-sidebar-foreground/90' : 'text-muted-foreground/80',
+          'inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
+          threadKindTileClass(thread.kind, thread.origin, displayIcon.icon, displayIcon.color),
         )}
+        style={threadKindTileStyle(thread.origin, displayIcon.icon, displayIcon.color)}
       >
         <ThreadKindIcon
           kind={thread.kind}
           origin={thread.origin}
           className="size-4"
-          icon={thread.icon}
-          color={thread.color}
+          icon={displayIcon.icon}
+          color={displayIcon.color}
         />
       </span>
     );

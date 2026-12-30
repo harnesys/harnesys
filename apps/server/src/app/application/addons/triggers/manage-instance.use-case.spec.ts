@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { AddonException } from '../../../domain/addons/errors.ts';
+import { createDedicatedThread } from './dedicated-thread.ts';
 import {
   ACTOR,
   AGENT_ID,
@@ -12,6 +13,29 @@ import {
 } from './manage-instance.fakes.ts';
 
 describe('ManageTriggerInstanceUseCase', () => {
+  test('dedicated automation threads inherit the trigger kind icon and color', async () => {
+    const { createThread, threadMembers, actors } = build();
+    await createDedicatedThread(
+      { createThread, threadMembers, actors },
+      { orgId: ORG, label: 'Gmail triage', icon: 'mail', color: '#ea4335' },
+      AGENT_ID,
+    );
+    expect(createThread.requests).toEqual([
+      {
+        orgId: ORG,
+        body: {
+          agentId: AGENT_ID,
+          kind: 'chat',
+          title: 'Gmail triage',
+          origin: 'automation',
+          icon: 'mail',
+          color: '#ea4335',
+          policy: { historyMode: 'none' },
+        },
+      },
+    ]);
+  });
+
   test('creates instance and starts it when enabled', async () => {
     const { useCase, triggers, calls } = build();
     const row = await useCase.create({
