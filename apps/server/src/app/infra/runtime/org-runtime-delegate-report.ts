@@ -99,6 +99,7 @@ export function delegateReportTextOf(input: {
   return threadEventText({
     kind: 'background',
     source: input.agentName ?? input.agentId,
+    code: input.threadId,
     fields: [{ label: 'Thread', value: input.threadId }],
     at: new Date().toISOString(),
     status: input.status,

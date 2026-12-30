@@ -83,6 +83,65 @@ describe('delegated child thread markers', () => {
     expect(done.spawns[0]?.status).toBe('done');
     feedDrop([threadId]);
   });
+
+  test('settles a delegated spawn when completion is replayed before its spawn marker', () => {
+    const fold = createSpawnFold();
+    spawnProcess(
+      fold,
+      {
+        type: 'agent.completed',
+        agentId: 'agent-child',
+        spawnId: 'child-thread',
+        delegated: true,
+        runId: 'parent-run',
+        seq: 3,
+      } as SessionEvent,
+      undefined,
+    );
+    spawnProcess(
+      fold,
+      {
+        type: 'agent.spawned',
+        agentId: 'agent-child',
+        agentName: 'Scout 2',
+        spawnId: 'child-thread',
+        taskInput: 'audit',
+        delegated: true,
+        runId: 'parent-run',
+        seq: 2,
+      } as SessionEvent,
+      undefined,
+    );
+    expect(spawnSnapshot(fold)[0]?.status).toBe('done');
+  });
+
+  test('settles a delegated spawn from a report that identifies the thread in fields', () => {
+    const fold = createSpawnFold();
+    spawnProcess(
+      fold,
+      {
+        type: 'agent.spawned',
+        agentId: 'agent-child',
+        spawnId: 'child-thread',
+        delegated: true,
+      } as SessionEvent,
+      undefined,
+    );
+    const report = {
+      type: 'user',
+      text: [
+        '<event kind="background" source="Scout 2" status="finished">',
+        '<field label="Thread">child-thread</field>',
+        '</event>',
+      ].join('\n'),
+      origin: 'background-agent',
+      runId: 'run-report',
+      seq: 4,
+    } as SessionEvent;
+
+    expect(spawnSettleFromReport(fold, report, undefined)).toBe(true);
+    expect(spawnSnapshot(fold)[0]?.status).toBe('done');
+  });
 });
 
 describe('spawn fold ownership', () => {

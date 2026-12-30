@@ -43,7 +43,11 @@ import {
   delegationOf,
   runOutcomeOf,
 } from './org-runtime-delegate-report.ts';
-import { createChildThread, prepareSpawn } from './org-runtime-delegate-spawn.ts';
+import {
+  createChildThread,
+  prepareSpawn,
+  type SpawnPrepared,
+} from './org-runtime-delegate-spawn.ts';
 import type { PendingThreadReports } from './pending-thread-reports.ts';
 
 export { delegateReportTextOf, delegationOf } from './org-runtime-delegate-report.ts';
@@ -194,6 +198,55 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
     return { ok: true, threadId: found.thread.id, runId: active.runId };
   }
 
+  async function startSpawnedChild(
+    prepared: SpawnPrepared,
+    input: DelegateSpawnInput,
+    threadId: string,
+  ): Promise<{ ok: true; runId: string } | { ok: false; error: string }> {
+    const environment = parseEnvironment(prepared.environmentJson);
+    if (input.runId !== undefined) {
+      // Append the spawn marker before starting the child run so a fast
+      // child settle can never write its completion marker ahead of it.
+      await appendMarker(prepared.parent.id, input.runId, {
+        type: 'agent.spawned',
+        agentId: prepared.target.id,
+        agentName: prepared.target.name,
+        spawnId: threadId,
+        taskInput: input.text,
+        delegated: true,
+      });
+    }
+    try {
+      const accepted = await deps.send({
+        threadId,
+        agentId: prepared.target.id,
+        text: input.text,
+        origin: 'agent',
+        author: {
+          provider: 'agent',
+          providerUserId: input.agentId,
+          displayName: prepared.parentAgentName ?? input.agentId,
+        },
+        ...(input.modeId === undefined ? {} : { mode: input.modeId }),
+        ...(environment === undefined ? {} : { environment }),
+      });
+      return { ok: true, runId: accepted.runId };
+    } catch (error) {
+      if (input.runId !== undefined) {
+        await appendMarker(prepared.parent.id, input.runId, {
+          type: 'agent.failed',
+          agentId: prepared.target.id,
+          agentName: prepared.target.name,
+          spawnId: threadId,
+          delegated: true,
+          code: 'spawn_failed',
+          message: errorText(error).slice(0, 500),
+        });
+      }
+      return { ok: false, error: errorText(error) };
+    }
+  }
+
   return {
     async spawn(input) {
       if (!input.threadId || !input.agentId) {
@@ -204,41 +257,17 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
         return { ok: false, error: prepared.error };
       }
       const threadId = await createChildThread(deps, input, prepared);
-      const environment = parseEnvironment(prepared.environmentJson);
-      try {
-        const accepted = await deps.send({
-          threadId,
-          agentId: prepared.target.id,
-          text: input.text,
-          origin: 'agent',
-          author: {
-            provider: 'agent',
-            providerUserId: input.agentId,
-            displayName: prepared.parentAgentName ?? input.agentId,
-          },
-          ...(input.modeId === undefined ? {} : { mode: input.modeId }),
-          ...(environment === undefined ? {} : { environment }),
-        });
-        if (input.runId !== undefined) {
-          await appendMarker(prepared.parent.id, input.runId, {
-            type: 'agent.spawned',
-            agentId: prepared.target.id,
-            agentName: prepared.target.name,
-            spawnId: threadId,
-            taskInput: input.text,
-            delegated: true,
-          });
-        }
-        return {
-          ok: true,
-          threadId,
-          runId: accepted.runId,
-          agentId: prepared.target.id,
-          agentName: prepared.target.name,
-        };
-      } catch (error) {
-        return { ok: false, error: errorText(error) };
+      const started = await startSpawnedChild(prepared, input, threadId);
+      if (!started.ok) {
+        return started;
       }
+      return {
+        ok: true,
+        threadId,
+        runId: started.runId,
+        agentId: prepared.target.id,
+        agentName: prepared.target.name,
+      };
     },
 
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: idle send vs busy queue fallback and feed marker branches
@@ -255,6 +284,7 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
         return { ok: true, threadId: found.thread.id, queued: true };
       }
       const environment = parseEnvironment(found.meta.environmentJson);
+      await rememberSpawnRun(found.thread, input.runId);
       try {
         const accepted = await deps.send({
           threadId: found.thread.id,
@@ -268,7 +298,6 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
           },
           ...(environment === undefined ? {} : { environment }),
         });
-        await rememberSpawnRun(found.thread, input.runId);
         if (input.runId !== undefined) {
           await appendMarker(input.threadId, input.runId, {
             type: 'agent.spawned',
@@ -353,6 +382,7 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
         return { ok: false, error: errorText(error) };
       }
       const environment = parseEnvironment(found.meta.environmentJson);
+      await rememberSpawnRun(found.thread, input.runId);
       try {
         const accepted = await deps.send({
           threadId: found.thread.id,
@@ -366,7 +396,6 @@ export function createOrgDelegationControl(deps: DelegationControlDeps): Delegat
           },
           ...(environment === undefined ? {} : { environment }),
         });
-        await rememberSpawnRun(found.thread, input.runId);
         if (input.runId !== undefined) {
           await appendMarker(input.threadId, input.runId, {
             type: 'agent.spawned',

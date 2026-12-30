@@ -588,7 +588,7 @@
         "CLA.md",
         "apps/webui/src/shared/**"
       ],
-      "fingerprint": "0a9b35676923d651318658e169038e7ddc5a777ad954d7b29c1ffc0d9ac9fa24"
+      "fingerprint": "d7745d7ed2504b5190d850a26f53c20a876896f16aa2e5a093d13bd8d9210b32"
     },
     {
       "id": "troubleshooting",
@@ -607,7 +607,7 @@
         "apps/webui/src/features/support/**",
         "packages/contracts/src/**"
       ],
-      "fingerprint": "7b08fd7c20463edf64ab8709c1c5b36dac2dd62e9f22e5c602c709c7452d8d8d"
+      "fingerprint": "13622b4bfbbff3fb14bb795cf5ca37be487cfbfd9bb36fa797d50937dafb6083"
     },
     {
       "id": "meta-maintenance",

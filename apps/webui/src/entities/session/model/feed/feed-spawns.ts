@@ -27,11 +27,13 @@ interface SpawnDraft {
 export interface SpawnFold {
   spawnIds: Set<string>;
   drafts: Map<string, SpawnDraft>;
+  /** Statuses seen before their spawn marker; applied once the marker arrives. */
+  settled: Map<string, SpawnStatus>;
   published: SpawnInfo[];
 }
 
 export function createSpawnFold(): SpawnFold {
-  return { spawnIds: new Set(), drafts: new Map(), published: [] };
+  return { spawnIds: new Set(), drafts: new Map(), settled: new Map(), published: [] };
 }
 
 function emptyToolStat(): SpawnToolStat {
@@ -98,6 +100,8 @@ export function spawnProcess(
 ): void {
   if (ev.type === 'agent.spawned') {
     fold.spawnIds.add(ev.spawnId);
+    const settledStatus = fold.settled.get(ev.spawnId);
+    fold.settled.delete(ev.spawnId);
     const taskText = spawnTaskText(ev.taskInput);
     const key = stableEventKey(ev);
     const seen = key === undefined ? undefined : seenAt?.[key];
@@ -106,7 +110,7 @@ export function spawnProcess(
         spawnId: ev.spawnId,
         agentId: ev.agentId,
         ...(ev.agentName !== undefined ? { agentName: ev.agentName } : {}),
-        status: 'running',
+        status: settledStatus ?? 'running',
         lastActivity: '',
         ...(taskText !== undefined ? { taskText } : {}),
         toolStats: {},
@@ -129,11 +133,15 @@ export function spawnProcess(
     return;
   }
   if (ev.type === 'agent.completed' || ev.type === 'agent.failed') {
+    const status = ev.type === 'agent.completed' ? 'done' : 'failed';
     const draft = fold.drafts.get(ev.spawnId);
     if (draft) {
-      draft.info.status = ev.type === 'agent.completed' ? 'done' : 'failed';
+      draft.info.status = status;
       draft.info.lastSeenAt = seenOr(draft.info.lastSeenAt, seenAt, ev);
       draft.dirty = true;
+    } else {
+      // A child may settle before its spawn marker is persisted or replayed.
+      fold.settled.set(ev.spawnId, status);
     }
     return;
   }
@@ -153,6 +161,20 @@ function reportSpawnStatus(status: string): SpawnStatus | undefined {
   return undefined;
 }
 
+function reportSpawnIdOf(
+  code: string,
+  fields: readonly { label: string; value: string }[],
+): string {
+  const trimmed = code.trim();
+  if (trimmed) {
+    return trimmed;
+  }
+  const threadField = fields.find(
+    (field) => field.label.trim().toLowerCase() === 'thread' && field.value.trim() !== '',
+  );
+  return threadField?.value.trim() ?? '';
+}
+
 export function spawnSettleFromReport(
   fold: SpawnFold,
   ev: SessionEvent,
@@ -165,12 +187,20 @@ export function spawnSettleFromReport(
   if (view === null || view.kind !== 'background') {
     return false;
   }
-  const draft = fold.drafts.get(view.code);
-  if (draft === undefined || draft.info.status !== 'running') {
+  const spawnId = reportSpawnIdOf(view.code, view.fields);
+  if (!spawnId) {
     return false;
   }
   const status = reportSpawnStatus(view.status);
   if (status === undefined) {
+    return false;
+  }
+  const draft = fold.drafts.get(spawnId);
+  if (draft === undefined) {
+    fold.settled.set(spawnId, status);
+    return false;
+  }
+  if (draft.info.status !== 'running') {
     return false;
   }
   draft.info.status = status;

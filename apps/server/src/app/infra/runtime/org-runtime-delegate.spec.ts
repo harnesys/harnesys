@@ -162,6 +162,7 @@ function makeHarness() {
   const eventsByThread = new Map<string, SessionEvent[]>();
   const markers: PendingSessionEvent[] = [];
   const markerRuns: Array<{ threadId: string; runId: string; event: PendingSessionEvent }> = [];
+  const order: string[] = [];
   const sent: Array<{
     threadId: string;
     agentId: string;
@@ -242,6 +243,7 @@ function makeHarness() {
       appendForThread: async (threadId, runId, pending) => {
         markers.push(...pending);
         markerRuns.push(...pending.map((event) => ({ threadId, runId, event })));
+        order.push(...pending.map((event) => event.type));
         return [];
       },
     },
@@ -254,6 +256,7 @@ function makeHarness() {
     },
     send: async (input) => {
       sent.push(input);
+      order.push('send');
       return { runId: `run-${sent.length}` };
     },
     enqueueMessage: async (input) => {
@@ -293,6 +296,7 @@ function makeHarness() {
     truncated,
     markers,
     markerRuns,
+    order,
     eventsByThread,
     sqlite,
     setActiveChildRun: (runId: string | null) => {
@@ -368,6 +372,24 @@ describe('org delegation control', () => {
         delegated: true,
       },
     ]);
+    expect(h.order).toEqual(['agent.spawned', 'send']);
+  });
+
+  test('spawn appends a failed marker when starting the child run fails', async () => {
+    const h = makeHarness();
+    const control = createOrgDelegationControl(h.deps);
+    h.deps.send = async () => {
+      throw new Error('cannot start run');
+    };
+    const out = await control.spawn({
+      threadId: PARENT_THREAD,
+      runId: 'parent-run-fail',
+      agentId: PARENT_AGENT,
+      targetAgentId: CHILD_AGENT,
+      text: 'fix the bug',
+    });
+    expect(out).toEqual({ ok: false, error: 'cannot start run' });
+    expect(h.markers.map((event) => event.type)).toEqual(['agent.spawned', 'agent.failed']);
   });
 
   test('spawn rejects unknown agents and another agent delegate', async () => {
@@ -673,6 +695,7 @@ describe('org delegation control', () => {
     });
     const text = String(rows[0]?.text ?? '');
     expect(text).toContain('status="finished"');
+    expect(text).toContain(`code="${spawned.threadId}"`);
     expect(text).toContain('all done');
     expect(text).toContain(spawned.threadId);
     expect(h.drains).toEqual([PARENT_THREAD]);
