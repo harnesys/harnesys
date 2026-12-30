@@ -259,8 +259,7 @@ export function RowSection({
   return (
     <div
       className={cn(
-        ROW_SECTION_DIVIDER,
-        'flex flex-col gap-2 first-of-type:mt-0 first-of-type:border-t-0 first-of-type:pt-1',
+        'mt-5 flex flex-col gap-2 pt-3 first-of-type:mt-0 first-of-type:pt-1',
         className,
       )}
     >

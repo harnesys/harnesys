@@ -2,7 +2,6 @@ import { CopyIcon, Trash2Icon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Badge } from '@/shared/ui/badge';
 import { Button } from '@/shared/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/shared/ui/card';
 import { Input } from '@/shared/ui/input';
 import { toast } from '@/shared/ui/toast';
 
@@ -13,7 +12,7 @@ export function copyToClipboard(value: string, title = 'Copied'): void {
   );
 }
 
-export function IntegrationCard({
+export function IntegrationSection({
   icon,
   title,
   description,
@@ -25,16 +24,16 @@ export function IntegrationCard({
   children: ReactNode;
 }) {
   return (
-    <Card size="sm">
-      <CardHeader>
-        <CardTitle className="flex items-center gap-1.5 text-sm">
-          {icon}
+    <section className="flex flex-col gap-2">
+      <div className="flex flex-col gap-0.5 px-1">
+        <p className="flex items-center gap-1.5 font-medium text-sm">
+          <span className="text-muted-foreground [&_svg]:size-3.5">{icon}</span>
           {title}
-        </CardTitle>
-        <CardDescription className="text-xs">{description}</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">{children}</CardContent>
-    </Card>
+        </p>
+        <p className="text-muted-foreground text-xs leading-4">{description}</p>
+      </div>
+      <div className="flex flex-col gap-3">{children}</div>
+    </section>
   );
 }
 
@@ -159,15 +158,15 @@ export function TokenRow({
 }) {
   return (
     <div
-      className="flex items-start justify-between gap-2 rounded-md border px-2.5 py-2"
+      className="group/row -mx-2 flex items-start justify-between gap-2 rounded-md px-3 py-2 transition-colors hover:bg-muted/40"
       data-testid={testId}
     >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-medium text-xs">{title}</span>
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium text-sm leading-5">{title}</span>
           <Badge variant={status.variant}>{status.label}</Badge>
         </div>
-        <p className="text-[11px] text-muted-foreground leading-snug">{meta}</p>
+        <p className="text-muted-foreground text-xs leading-4">{meta}</p>
       </div>
       {canRevoke ? (
         <Button

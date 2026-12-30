@@ -10,12 +10,13 @@ import {
   revokeMcpToken,
 } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
+import { RowList } from '@/shared/ui/capability-rows';
 import { ErrorNotice, ErrorNoticeAction } from '@/shared/ui/error-notice';
 import { Input } from '@/shared/ui/input';
 import { toast } from '@/shared/ui/toast';
 import {
   CopyField,
-  IntegrationCard,
+  IntegrationSection,
   IssuedTokenNotice,
   TokenRow,
   tokenStatusOf,
@@ -76,22 +77,26 @@ function McpTokenList({ orgId, agentId }: { orgId: string; agentId: string }) {
         />
       ) : null}
       {tokensQuery.isSuccess && ownTokens.length === 0 ? (
-        <p className="rounded-md border border-dashed px-2 py-2 text-muted-foreground text-xs">
+        <p className="px-1 py-1.5 text-muted-foreground text-sm">
           No MCP tokens issued for this agent yet.
         </p>
       ) : null}
-      {ownTokens.map((token) => (
-        <TokenRow
-          key={token.id}
-          title={token.label?.trim() || 'Untitled token'}
-          meta={tokenMeta(token)}
-          status={tokenStatusOf(token)}
-          canRevoke={token.revokedAt === null}
-          revoking={revokeMutation.isPending && revokeMutation.variables === token.id}
-          onRevoke={() => revokeMutation.mutate(token.id)}
-          testId={`agent-mcp-token-${token.id}`}
-        />
-      ))}
+      {ownTokens.length > 0 ? (
+        <RowList>
+          {ownTokens.map((token) => (
+            <TokenRow
+              key={token.id}
+              title={token.label?.trim() || 'Untitled token'}
+              meta={tokenMeta(token)}
+              status={tokenStatusOf(token)}
+              canRevoke={token.revokedAt === null}
+              revoking={revokeMutation.isPending && revokeMutation.variables === token.id}
+              onRevoke={() => revokeMutation.mutate(token.id)}
+              testId={`agent-mcp-token-${token.id}`}
+            />
+          ))}
+        </RowList>
+      ) : null}
       {otherCount > 0 ? (
         <p className="text-[11px] text-muted-foreground leading-snug">
           {otherCount} other {otherCount === 1 ? 'token belongs' : 'tokens belong'} to other agents
@@ -154,7 +159,7 @@ export function AgentMcpIntegration({ orgId, agentId }: { orgId: string; agentId
   });
   const endpoint = `${window.location.origin}/api/mcp/${orgId}`;
   return (
-    <IntegrationCard
+    <IntegrationSection
       icon={<PlugIcon className="size-4" />}
       title="MCP server"
       description="Expose this agent's tools to MCP clients with a scoped bearer token."
@@ -220,6 +225,6 @@ export function AgentMcpIntegration({ orgId, agentId }: { orgId: string; agentId
         />
       ) : null}
       <McpTokenList orgId={orgId} agentId={agentId} />
-    </IntegrationCard>
+    </IntegrationSection>
   );
 }

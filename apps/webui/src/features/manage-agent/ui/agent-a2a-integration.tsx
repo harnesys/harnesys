@@ -10,12 +10,13 @@ import {
   revokeA2AToken,
 } from '@/shared/api';
 import { Button } from '@/shared/ui/button';
+import { RowList } from '@/shared/ui/capability-rows';
 import { ErrorNotice, ErrorNoticeAction } from '@/shared/ui/error-notice';
 import { Input } from '@/shared/ui/input';
 import { toast } from '@/shared/ui/toast';
 import {
   CopyField,
-  IntegrationCard,
+  IntegrationSection,
   IssuedTokenNotice,
   TokenRow,
   tokenStatusOf,
@@ -71,22 +72,26 @@ function A2ATokenList({ orgId, agentId }: { orgId: string; agentId: string }) {
         />
       ) : null}
       {tokensQuery.isSuccess && tokens.length === 0 ? (
-        <p className="rounded-md border border-dashed px-2 py-2 text-muted-foreground text-xs">
+        <p className="px-1 py-1.5 text-muted-foreground text-sm">
           No A2A tokens issued for this agent yet.
         </p>
       ) : null}
-      {tokens.map((token) => (
-        <TokenRow
-          key={token.id}
-          title={token.label?.trim() || 'Untitled token'}
-          meta={tokenMeta(token)}
-          status={tokenStatusOf(token)}
-          canRevoke={token.revokedAt === null}
-          revoking={revokeMutation.isPending && revokeMutation.variables === token.id}
-          onRevoke={() => revokeMutation.mutate(token.id)}
-          testId={`agent-a2a-token-${token.id}`}
-        />
-      ))}
+      {tokens.length > 0 ? (
+        <RowList>
+          {tokens.map((token) => (
+            <TokenRow
+              key={token.id}
+              title={token.label?.trim() || 'Untitled token'}
+              meta={tokenMeta(token)}
+              status={tokenStatusOf(token)}
+              canRevoke={token.revokedAt === null}
+              revoking={revokeMutation.isPending && revokeMutation.variables === token.id}
+              onRevoke={() => revokeMutation.mutate(token.id)}
+              testId={`agent-a2a-token-${token.id}`}
+            />
+          ))}
+        </RowList>
+      ) : null}
     </div>
   );
 }
@@ -114,7 +119,7 @@ export function AgentA2aIntegration({ orgId, agentId }: { orgId: string; agentId
   const cardUrl = `${origin}/api/a2a/${orgId}/agents/${agentId}/.well-known/agent-card.json`;
   const rpcUrl = `${origin}/api/a2a/${orgId}/agents/${agentId}`;
   return (
-    <IntegrationCard
+    <IntegrationSection
       icon={<Share2Icon className="size-4" />}
       title="A2A agent"
       description="Let other agents discover and call this agent over the A2A protocol."
@@ -163,6 +168,6 @@ export function AgentA2aIntegration({ orgId, agentId }: { orgId: string; agentId
         />
       ) : null}
       <A2ATokenList orgId={orgId} agentId={agentId} />
-    </IntegrationCard>
+    </IntegrationSection>
   );
 }
