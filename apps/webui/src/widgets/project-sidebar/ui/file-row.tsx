@@ -86,7 +86,7 @@ function FileRowLabel({
         className={cn(
           'ml-0.5 truncate font-medium text-[14px] leading-[18px]',
           selected ? 'text-sidebar-foreground/95' : 'text-sidebar-foreground/80',
-          git.decorationClass,
+          git.status === 'ignored' ? undefined : git.decorationClass,
         )}
         style={git.color ? { color: git.color } : undefined}
         title={git.status ? `git: ${git.status}` : undefined}
@@ -303,6 +303,7 @@ export const FileRow = memo(function FileRow({
             height={SIDEBAR_FILE_ROW_HEIGHT}
             testId={`file-${fullPath}`}
             className={cn(
+              entry.ignored === true && 'opacity-50',
               dropState === 'valid' && 'bg-live/15 ring-1 ring-live ring-inset',
               dropState === 'invalid' && 'cursor-not-allowed opacity-60',
             )}

@@ -91,6 +91,6 @@ Directory listings always exclude safety names and `.gitignore` matches unless i
 - Safety names are `node_modules`, `.git`, `.harnesys-mirror`, `.next`, `dist`, `build`, `.turbo`, `.cache`, `coverage`, and Harnesys home/legacy data directory names.
 - `.gitignore` files are read per directory, including nested layers along the walked path. Matching entries (files or directories) are ignored.
 - With **Show hidden files** off, the tree hides names starting with `.` on the client and requests the tree without ignored entries.
-- With **Show hidden files** on, the tree includes ignored entries, which appear with the `ignored` decoration, and `.`-prefixed entries become visible. Ignored directories are returned unexpanded; expanding one loads its children lazily in a depth-1 request. Hidden files are remembered per browser.
+- With **Show hidden files** on, the tree includes ignored entries, which render their whole row (chevron, icon, and name) semi-transparent with the `ignored` decoration, and `.`-prefixed entries become visible. Ignored directories are returned unexpanded; expanding one loads its children lazily in a depth-1 request. Hidden files are remembered per browser.
 
 Search and replace always skip ignored and safety-named paths regardless of the show-hidden setting. Knowledge indexing uses its own ignore rules; see [Knowledge indexing](/knowledge/indexing/).
