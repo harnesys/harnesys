@@ -94,6 +94,7 @@ export interface ComposerEditorProps {
   draftKey: string;
   placeholder: string;
   disabled: boolean;
+  readOnly?: boolean;
   fileOptions: FileOption[];
   mentionOptions: MentionOption[];
   onChange(payload: ComposerPayload): void;
@@ -218,7 +219,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     }, []);
     const editor = useEditor({
       extensions,
-      editable: !props.disabled,
+      editable: !props.disabled && !props.readOnly,
       content: readComposerDraft(props.draftKey)?.content ?? undefined,
       editorProps: COMPOSER_EDITOR_PROPS,
       onBlur: () => closePicker(),
@@ -233,14 +234,14 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
       },
     });
     useEffect(() => {
-      editor.setEditable(!props.disabled);
-      if (props.disabled) {
+      editor.setEditable(!props.disabled && !props.readOnly);
+      if (props.disabled || props.readOnly) {
         exitSlashSuggestion(editor.view);
         exitFileSuggestion(editor.view);
         exitMentionSuggestion(editor.view);
         closePicker();
       }
-    }, [props.disabled, editor, closePicker]);
+    }, [props.disabled, props.readOnly, editor, closePicker]);
     useEffect(() => {
       placeholderRef.current = props.placeholder;
       editor.view.dispatch(editor.state.tr);

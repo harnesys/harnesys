@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   buildEnhancePrompt,
   cleanEnhancedPrompt,
+  describePromptEnhanceError,
   PROMPT_ENHANCER_OUTPUT_MAX,
 } from './prompt-enhancer-prompt.ts';
 
@@ -34,5 +35,24 @@ describe('cleanEnhancedPrompt', () => {
 
   test('caps the output length', () => {
     expect(cleanEnhancedPrompt('a'.repeat(30000)).length).toBe(PROMPT_ENHANCER_OUTPUT_MAX);
+  });
+});
+
+describe('describePromptEnhanceError', () => {
+  test('prefers the concise provider response message with its status', () => {
+    const error = Object.assign(new Error('long stack-like message\nsecond line'), {
+      name: 'AI_APICallError',
+      statusCode: 429,
+      responseBody: JSON.stringify({
+        error: { message: 'Your token-plan 1-month quota has been exhausted.' },
+      }),
+    });
+    expect(describePromptEnhanceError(error)).toBe(
+      'Provider error (429): Your token-plan 1-month quota has been exhausted.',
+    );
+  });
+
+  test('falls back to the first error line', () => {
+    expect(describePromptEnhanceError(new Error('network down\nstack'))).toBe('network down');
   });
 });

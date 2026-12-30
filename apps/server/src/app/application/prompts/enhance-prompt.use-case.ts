@@ -8,11 +8,16 @@ import { SecretStorePort } from '../../domain/secret/secret-store.port.ts';
 import { OrgSettingsPort } from '../../domain/skills/org-settings.port.ts';
 import { measuredCall } from '../../domain/usage/measured-call.ts';
 import { ModelCallLedgerPort } from '../../domain/usage/model-call-ledger.port.ts';
-import { buildEnhancePrompt, cleanEnhancedPrompt } from './prompt-enhancer-prompt.ts';
+import {
+  buildEnhancePrompt,
+  cleanEnhancedPrompt,
+  describePromptEnhanceError,
+} from './prompt-enhancer-prompt.ts';
 
 export interface EnhancePromptInput {
   orgId: string;
   text: string;
+  signal?: AbortSignal;
 }
 
 export interface EnhancePromptResult {
@@ -55,17 +60,26 @@ export class EnhancePromptUseCase {
           model: binding.model.name,
           modelId: binding.model.id ?? null,
         },
-        () =>
-          this.text.generateStream(
+        async () => {
+          const generated = await this.text.generateStream(
             binding,
             {
               system,
               prompt,
               effort: PROMPT_ENHANCE_REASONING_EFFORT,
               orgId: input.orgId,
+              providerRetryAttempts: 1,
+              ...(input.signal ? { signal: input.signal } : {}),
             },
             onDelta,
-          ),
+          );
+          if (input.signal?.aborted) {
+            const aborted = new Error('prompt enhancement cancelled');
+            aborted.name = 'AbortError';
+            throw aborted;
+          }
+          return generated;
+        },
         (generated) => generated.usage,
       );
       const enhanced = cleanEnhancedPrompt(result.text);
@@ -79,11 +93,7 @@ export class EnhancePromptUseCase {
       if (err instanceof ValidationException) {
         throw err;
       }
-      if (err instanceof Error) {
-        const message = err.message.trim() || 'prompt enhancement failed';
-        throw new PromptValidationException(message);
-      }
-      throw new PromptValidationException(String(err));
+      throw new PromptValidationException(describePromptEnhanceError(err));
     }
   }
 

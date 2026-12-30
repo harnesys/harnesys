@@ -6,6 +6,8 @@ export interface TextGenerationInput {
   maxOutputTokens?: number;
   effort?: string;
   orgId?: string;
+  signal?: AbortSignal;
+  providerRetryAttempts?: number;
 }
 
 export interface TextGenerationResult {

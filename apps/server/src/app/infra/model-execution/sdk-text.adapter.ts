@@ -31,18 +31,22 @@ export class SdkTextAdapter extends TextGenerationPort {
     onDelta?: (text: string) => void,
   ): Promise<TextGenerationResult> {
     const gate = input.orgId === undefined ? undefined : this.modelGateFactory?.forOrg(input.orgId);
+    const generation = {
+      ...(input.maxOutputTokens === undefined ? {} : { maxTokens: input.maxOutputTokens }),
+      ...(input.providerRetryAttempts === undefined
+        ? {}
+        : { providerRetryAttempts: input.providerRetryAttempts }),
+    };
     const settings = {
       ...(input.effort === undefined ? {} : { effort: input.effort }),
-      ...(input.maxOutputTokens === undefined
-        ? {}
-        : { generation: { maxTokens: input.maxOutputTokens } }),
+      ...(Object.keys(generation).length > 0 ? { generation } : {}),
     };
     const stream = callModel({
       binding,
       prompt: input.system ?? '',
       messages: [{ role: 'user', content: input.prompt }],
       toolNames: [],
-      signalOrRegistry: undefined,
+      signalOrRegistry: input.signal,
       ...(gate ? { gate } : {}),
       ...(Object.keys(settings).length > 0 ? { settings } : {}),
     });

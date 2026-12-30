@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   UseGuards,
 } from '@harnesys/brix';
 import type {
@@ -65,11 +66,15 @@ export class PromptsController {
   enhance(
     @Param('orgId') orgId: string,
     @Body(EnhancePromptBodySchema) body: EnhancePromptBody,
+    @Req() request: CompatRequest,
   ): Response {
     return streamJobSse(PROMPT_ENHANCE_DONE_EVENT, 'Prompt enhancement failed', (emit) =>
-      this.enhancePrompt.execute({ orgId, text: body.text }, (text) => {
-        emit(PROMPT_ENHANCE_DELTA_EVENT, JSON.stringify({ text } satisfies PromptEnhanceDelta));
-      }),
+      this.enhancePrompt.execute(
+        { orgId, text: body.text, signal: request.req.raw.signal },
+        (text) => {
+          emit(PROMPT_ENHANCE_DELTA_EVENT, JSON.stringify({ text } satisfies PromptEnhanceDelta));
+        },
+      ),
     );
   }
 
@@ -99,4 +104,8 @@ export class PromptsController {
   async delete(@Param('orgId') orgId: string, @Param('id') id: string): Promise<void> {
     await this.deletePrompt.execute({ orgId, id });
   }
+}
+
+interface CompatRequest {
+  req: { raw: Request };
 }

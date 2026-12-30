@@ -57,7 +57,7 @@ import {
   WorktreeBindingBanner,
 } from './composer-chrome';
 import { ComposerEditor, type ComposerEditorHandle } from './composer-editor';
-import { ComposerEnhanceButton } from './composer-enhance-button';
+import { ComposerEnhanceButton, ComposerEnhanceError } from './composer-enhance-button';
 import { ComposerModelsButton } from './composer-models-button';
 import { ComposerReplyPreview } from './composer-reply-preview';
 import { ComposerStartControls } from './composer-start-controls';
@@ -132,7 +132,13 @@ function ChatComposerInner({
   const [dropPrompt, setDropPrompt] = useState<ComposerDropPrompt | null>(null);
   const [mode, setMode] = useState<ComposerMode>(DEFAULT_MODE_ID);
   const editorRef = useRef<ComposerEditorHandle>(null);
-  const { enhancing, enhance } = useComposerEnhance(promptScope.orgId, editorRef);
+  const {
+    enhancing,
+    error: enhanceError,
+    enhance,
+    cancel,
+    clearError,
+  } = useComposerEnhance(promptScope.orgId, editorRef);
   const voiceSource = useVoiceSource('transcription', providers);
   const voiceInput = useVoiceInput({
     source: voiceSource.source,
@@ -218,6 +224,7 @@ function ChatComposerInner({
       {retrying && thread ? <RetryBanner threadId={thread.id} /> : null}
       {thread ? <ThreadPlanBanner threadId={thread.id} /> : null}
       {thread ? <ThreadQueueStack threadId={thread.id} /> : null}
+      {enhanceError ? <ComposerEnhanceError message={enhanceError} onDismiss={clearError} /> : null}
       {worktreeBinding && thread ? (
         <WorktreeBindingBanner
           branch={worktreeBinding.branch}
@@ -254,6 +261,7 @@ function ChatComposerInner({
             ref={editorRef}
             draftKey={thread.id}
             disabled={disabled}
+            readOnly={enhancing}
             placeholder={placeholder}
             fileOptions={fileOptions.options}
             mentionOptions={mentionOptions}
@@ -267,7 +275,8 @@ function ChatComposerInner({
                 disabled={disabled}
                 hasText={hasText}
                 pending={enhancing}
-                onClick={enhance}
+                onEnhance={enhance}
+                onCancel={cancel}
               />
             }
           />
@@ -275,7 +284,7 @@ function ChatComposerInner({
             <div className="flex min-w-0 flex-1 items-center gap-0.5">
               <ComposerStartControls
                 allowed={allowed}
-                disabled={disabled}
+                disabled={disabled || enhancing}
                 modeItems={composerModeItems(agentModes)}
                 mode={mode}
                 onModeChange={persistMode}
@@ -290,7 +299,7 @@ function ChatComposerInner({
               contextWindow={contextWindow}
               agentReady={Boolean(agent && thread)}
               modelId={modelId}
-              disabled={disabled}
+              disabled={disabled || enhancing}
               providers={providers}
               modelIncomplete={modelIncomplete}
               streaming={streaming}

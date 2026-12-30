@@ -10,6 +10,57 @@ export interface EnhancePromptPrompt {
 
 export const PROMPT_ENHANCER_OUTPUT_MAX = 20_000;
 
+function errorFieldMessage(value: unknown): string | undefined {
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value) as { error?: { message?: unknown } };
+      return typeof parsed.error?.message === 'string' ? parsed.error.message : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+  if (value !== null && typeof value === 'object') {
+    const error = (value as { error?: unknown }).error;
+    if (error !== null && typeof error === 'object') {
+      const message = (error as { message?: unknown }).message;
+      return typeof message === 'string' ? message : undefined;
+    }
+  }
+  return undefined;
+}
+
+export function describePromptEnhanceError(error: unknown): string {
+  if (!(error instanceof Error)) {
+    return 'prompt enhancement failed';
+  }
+  const record = error as Error & {
+    statusCode?: unknown;
+    responseBody?: unknown;
+    data?: unknown;
+    cause?: unknown;
+  };
+  const cause = record.cause instanceof Error ? record.cause : undefined;
+  const causeRecord = cause as
+    | (Error & { statusCode?: unknown; responseBody?: unknown; data?: unknown })
+    | undefined;
+  let status: number | undefined;
+  if (typeof record.statusCode === 'number') {
+    status = record.statusCode;
+  } else if (typeof causeRecord?.statusCode === 'number') {
+    status = causeRecord.statusCode;
+  }
+  const detail =
+    errorFieldMessage(record.responseBody) ??
+    errorFieldMessage(causeRecord?.responseBody) ??
+    errorFieldMessage(record.data) ??
+    errorFieldMessage(causeRecord?.data) ??
+    (error.message.split('\n')[0]?.trim() || causeRecord?.message.split('\n')[0]?.trim() || '');
+  const body = status === undefined ? detail : `Provider error (${status}): ${detail}`;
+  const compact = body.replace(/\s+/g, ' ').trim();
+  const fallback = compact || 'prompt enhancement failed';
+  return fallback.length > 500 ? `${fallback.slice(0, 497)}…` : fallback;
+}
+
 const ENHANCE_SYSTEM_PROMPT = `Improve the user's raw message into a clear, well-structured prompt for an AI assistant.
 
 Output rules:
