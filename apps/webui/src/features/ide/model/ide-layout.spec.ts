@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import type { IdeTab } from './ide.store';
 import {
+  closeTabState,
+  createHomeWorkspace,
   createWorkspaceWithTab,
   type IdeSplitNode,
   type IdeWorkspaceState,
+  isHomeWorkspace,
   splitGroupState,
   upsertTabState,
 } from './ide-layout';
@@ -86,5 +89,28 @@ describe('upsert tab replacement', () => {
     expect(next?.tabs.map((item) => item.id)).toEqual([tab.id]);
     expect(next?.activeId).toBe(tab.id);
     expect(next?.groups).toHaveLength(1);
+  });
+
+  test('replaces the lone home page automatically when a tab opens', () => {
+    const ws = createHomeWorkspace('p1');
+    expect(isHomeWorkspace(ws)).toBe(true);
+    const next = upsertTabState(ws, tab);
+    expect(next?.tabs.map((item) => item.id)).toEqual([tab.id]);
+    expect(next?.groups[0]?.tabIds).toEqual([tab.id]);
+    expect(next?.activeId).toBe(tab.id);
+    expect(isHomeWorkspace(next ?? ws)).toBe(false);
+  });
+
+  test('closing the last real tab leaves a home page tab', () => {
+    const next = closeTabState(createWorkspaceWithTab(tab), tab.id);
+    expect(next && isHomeWorkspace(next)).toBe(true);
+    expect(next?.tabs[0]?.kind).toBe('page');
+    expect(next?.activeId).toBe(next?.tabs[0]?.id);
+  });
+
+  test('closing the lone home page tab is a no-op', () => {
+    const ws = createHomeWorkspace('p1');
+    const pageId = ws.tabs[0]?.id ?? '';
+    expect(closeTabState(ws, pageId)).toBeNull();
   });
 });

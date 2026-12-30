@@ -1,6 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import type { PersistedIdeWorkspace } from '@harnesys/studio-shared';
+import { isHomeWorkspace } from './ide-layout';
 import { workspaceFromPersisted } from './ide-persist';
+
+describe('home page workspace', () => {
+  test('empty persisted workspace hydrates to a single home page tab', () => {
+    const workspace = workspaceFromPersisted(null);
+    expect(workspace.tabs).toHaveLength(1);
+    expect(workspace.tabs[0]?.kind).toBe('page');
+    expect(workspace.activeId).toBe(workspace.tabs[0]?.id);
+    expect(isHomeWorkspace(workspace)).toBe(true);
+  });
+});
 
 describe('feed attachment tabs persistence', () => {
   test('round-trips a feed attachment file tab target', () => {

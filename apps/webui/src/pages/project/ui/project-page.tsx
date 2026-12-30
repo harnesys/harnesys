@@ -189,7 +189,7 @@ function ProjectShell({
         sidebarLabeled={sidebarLabeled}
         onSidebarResizeStart={onSidebarResizeStart}
         hasTabs={hasTabs}
-        hasActiveTab={Boolean(activeTab)}
+        hasActiveTab={Boolean(activeTab && activeTabSupportsInspector(activeTab))}
         inspectorOpen={inspectorOpen}
         inspectorWidth={inspectorWidth}
         inspector={

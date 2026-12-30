@@ -10,6 +10,7 @@ import {
 import { useDeskStore } from '@/features/desk';
 import {
   type IdeTab,
+  isHomeWorkspace,
   openPageTab,
   useIdeGroup,
   useIdeStore,
@@ -170,7 +171,7 @@ export function IdeGroupTabs({
   }
   function handleCloseGroup() {
     useIdeStore.getState().closeGroup(groupId);
-    if (useIdeStore.getState().workspace.tabs.length === 0) {
+    if (isHomeWorkspace(useIdeStore.getState().workspace)) {
       openDesk();
     }
   }

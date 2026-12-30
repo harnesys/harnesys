@@ -11,6 +11,7 @@ export {
   useIdeTabs,
 } from './model/ide.store';
 export { fileTabFromTarget, fileTabId } from './model/ide-file-tab';
+export { isHomeWorkspace } from './model/ide-layout';
 export { workspaceFromPersisted } from './model/ide-persist';
 export { afterProjectRemoved, useIdeSync } from './model/ide-sync';
 export { ideTabId } from './model/ide-tab-id';

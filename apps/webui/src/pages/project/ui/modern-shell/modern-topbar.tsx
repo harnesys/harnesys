@@ -1,6 +1,7 @@
 import { PanelRightIcon } from 'lucide-react';
 import {
   type IdeSplitNode,
+  isHomeWorkspace,
   lastGroupOfLayout,
   useIdeStore,
   useIdeTabNavigation,
@@ -47,7 +48,7 @@ export function ModernTopbar({
   }
   const closeGroup = (groupId: string) => {
     useIdeStore.getState().closeGroup(groupId);
-    if (useIdeStore.getState().workspace.tabs.length === 0) {
+    if (isHomeWorkspace(useIdeStore.getState().workspace)) {
       openDesk();
     }
   };

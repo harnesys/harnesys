@@ -10,7 +10,7 @@ import type { IdeTab } from './ide.store';
 import { fileTabFromTarget } from './ide-file-tab';
 import {
   collapseLayout,
-  createEmptyWorkspace,
+  createHomeWorkspace,
   type IdeGroup,
   type IdeSplitNode,
   type IdeWorkspaceState,
@@ -347,7 +347,7 @@ function dedupeTabs(tabs: IdeTab[]): IdeTab[] {
 }
 export function workspaceFromPersisted(persisted: PersistedIdeWorkspace | null): IdeWorkspaceState {
   if (!persisted || typeof persisted !== 'object' || !Array.isArray(persisted.tabs)) {
-    return createEmptyWorkspace();
+    return createHomeWorkspace();
   }
   const sanitized = sanitizeWorkspace({
     tabs: persisted.tabs as IdeTab[],
@@ -356,10 +356,10 @@ export function workspaceFromPersisted(persisted: PersistedIdeWorkspace | null):
     groups: Array.isArray(persisted.groups) ? persisted.groups : [],
     layout: (persisted.layout ?? null) as IdeSplitNode | null,
   });
-  return sanitized ?? createEmptyWorkspace();
+  return sanitized ?? createHomeWorkspace();
 }
 export function loadPersisted(): IdeWorkspaceState {
-  return createEmptyWorkspace();
+  return createHomeWorkspace();
 }
 export function persist(_workspace: PersistedIdeWorkspace) {
   schedulePersistDeskChrome();

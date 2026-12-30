@@ -25,6 +25,19 @@ export interface IdeWorkspaceState {
 export function createEmptyWorkspace(): IdeWorkspaceState {
   return { tabs: [], activeId: null, activeGroupId: null, groups: [], layout: null };
 }
+export function createHomeTab(projectId = ''): IdeTab {
+  return {
+    id: `page:${projectId}:${randomUUID()}`,
+    kind: 'page',
+    projectId,
+  };
+}
+export function createHomeWorkspace(projectId = ''): IdeWorkspaceState {
+  return createWorkspaceWithTab(createHomeTab(projectId));
+}
+export function isHomeWorkspace(ws: IdeWorkspaceState): boolean {
+  return ws.tabs.length === 1 && ws.tabs[0]?.kind === 'page';
+}
 export function createWorkspaceWithTab(tab: IdeTab): IdeWorkspaceState {
   const groupId = randomUUID();
   return {
@@ -65,13 +78,27 @@ function replacePageTabState(
     activeId: ws.activeId === pageTabId ? tab.id : ws.activeId,
   };
 }
+function replacementTabId(
+  ws: IdeWorkspaceState,
+  tab: IdeTab,
+  replaceTabId: string | undefined,
+): string | undefined {
+  if (replaceTabId && replaceTabId !== tab.id) {
+    return replaceTabId;
+  }
+  if (isHomeWorkspace(ws) && ws.tabs[0]?.id !== tab.id) {
+    return ws.tabs[0]?.id;
+  }
+  return undefined;
+}
 export function upsertTabState(
   ws: IdeWorkspaceState,
   tab: IdeTab,
   replaceTabId?: string,
 ): IdeWorkspaceState | null {
-  if (replaceTabId && replaceTabId !== tab.id) {
-    const replaced = replacePageTabState(ws, replaceTabId, tab);
+  const effectiveReplaceId = replacementTabId(ws, tab, replaceTabId);
+  if (effectiveReplaceId) {
+    const replaced = replacePageTabState(ws, effectiveReplaceId, tab);
     if (replaced) {
       return replaced;
     }
@@ -146,6 +173,9 @@ export function closeTabState(ws: IdeWorkspaceState, tabId: string): IdeWorkspac
   if (!group) {
     return null;
   }
+  if (isHomeWorkspace(ws)) {
+    return null;
+  }
   const tabs = ws.tabs.filter((t) => t.id !== tabId);
   const tabIds = group.tabIds.filter((id) => id !== tabId);
   let groups = ws.groups;
@@ -163,7 +193,7 @@ export function closeTabState(ws: IdeWorkspaceState, tabId: string): IdeWorkspac
     groups = groups.map((g) => (g.id === group.id ? { ...g, tabIds, activeId: nextActive } : g));
   }
   if (groups.length === 0) {
-    return createEmptyWorkspace();
+    return createHomeWorkspace();
   }
   const activeId =
     ws.activeId === tabId
@@ -292,10 +322,13 @@ export function closeGroupState(ws: IdeWorkspaceState, groupId: string): IdeWork
   if (!group) {
     return null;
   }
+  if (isHomeWorkspace(ws)) {
+    return null;
+  }
   const tabs = ws.tabs.filter((t) => !group.tabIds.includes(t.id));
   const groups = ws.groups.filter((g) => g.id !== groupId);
   if (groups.length === 0) {
-    return createEmptyWorkspace();
+    return createHomeWorkspace();
   }
   const layout = collapseLayout(ws.layout, groupId);
   const activeGroupId = ws.activeGroupId === groupId ? (groups[0]?.id ?? null) : ws.activeGroupId;

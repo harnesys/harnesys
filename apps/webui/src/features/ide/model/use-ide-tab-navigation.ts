@@ -5,6 +5,7 @@ import { useAgentsDisplayStore, useDeskStore } from '@/features/desk';
 import { useOrgId } from '@/shared/config/location';
 import { useStudioNavigation } from '@/shared/config/navigation';
 import { type IdeTab, useIdeStore } from './ide.store';
+import { isHomeWorkspace } from './ide-layout';
 import { pathForIdeTab } from './open-ide';
 
 export function useIdeTabNavigation() {
@@ -41,7 +42,7 @@ export function useIdeTabNavigation() {
       return;
     }
     const after = useIdeStore.getState().workspace;
-    if (after.tabs.length === 0) {
+    if (after.tabs.length === 0 || isHomeWorkspace(after)) {
       if (closing?.kind === 'thread' && closing.agentId) {
         useAgentsDisplayStore.getState().expand(closing.agentId);
       }

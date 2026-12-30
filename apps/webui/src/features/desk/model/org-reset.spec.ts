@@ -141,7 +141,10 @@ describe('resetAllClientStores', () => {
       inspectorOpen: false,
       focusedThreadId: null,
     });
-    expect(useIdeStore.getState().workspace.tabs).toEqual([]);
+    const workspace = useIdeStore.getState().workspace;
+    expect(workspace.tabs).toHaveLength(1);
+    expect(workspace.tabs[0]?.kind).toBe('page');
+    expect(workspace.activeId).toBe(workspace.tabs[0]?.id);
     expect(queryClient.getQueryCache().getAll()).toEqual([]);
     expect(storage.getItem('harnesys.source-tree.v1:["proj-a"]')).toBeNull();
     expect(storage.getItem('unrelated-pref')).toBe('keep');

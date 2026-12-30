@@ -15,6 +15,7 @@ import {
   type IdeGroup,
   type IdeSplitSide,
   type IdeWorkspaceState,
+  isHomeWorkspace,
   moveTabState,
   setSplitRatioState,
   splitGroupState,
@@ -152,6 +153,9 @@ export const useIdeStore = create<IdeStore>((set) => ({
   openPage: (projectId, groupId, afterTabId) =>
     set((state) => {
       const ws = state.workspace;
+      if (isHomeWorkspace(ws)) {
+        return state;
+      }
       const group =
         (groupId ? findGroup(ws, groupId) : null) ??
         findGroup(ws, ws.activeGroupId ?? '') ??
@@ -325,7 +329,8 @@ export const useIdeStore = create<IdeStore>((set) => ({
       return next ? { workspace: next } : state;
     }),
   closeTab: (tabId) => set((state) => withWs(state, closeTabState(state.workspace, tabId))),
-  closeAll: () => set(() => ({ workspace: loadPersisted() })),
+  closeAll: () =>
+    set((state) => (isHomeWorkspace(state.workspace) ? state : { workspace: loadPersisted() })),
   closeProjectTabs: (projectId) =>
     set((state) => {
       let ws = state.workspace;
