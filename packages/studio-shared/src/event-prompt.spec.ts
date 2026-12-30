@@ -183,3 +183,21 @@ describe('thread event prompt', () => {
     expect(parseThreadEventText('<workflow id="x">\n</workflow>')).toBeNull();
   });
 });
+
+test('renders legacy skill update decision text as a structured skill_update event', () => {
+  const rejected = threadWakeView(
+    '[Skill update rejected] agent:19aae — the owner rejected your proposal for skill "test-skill" (proposal ff793536-60d9-4f83-a998-5b3fe240d3e55). Owner comment: сделай короче Do not apply this change. If the feedback points to a better direction, propose a new update with skills action "propose_update"; otherwise acknowledge the decision briefly.',
+  );
+  expect(rejected?.kind).toBe('skill_update');
+  expect(rejected?.status).toBe('rejected');
+  expect(rejected?.badge).toBe('test-skill');
+  expect(rejected?.title).toBe('Skill "test-skill" update rejected');
+  expect(rejected?.fields).toContainEqual({ label: 'Owner comment', value: 'сделай короче' });
+  expect(rejected?.body).not.toContain('Team member');
+  const approved = threadWakeView(
+    '[Skill update approved] agent:19aae — the owner approved your proposal for skill "test-skill" (proposal 2aed6034-b9f7-4343-86ab-5cc7be1ef25b); applied as version 2. The change is live for future runs.',
+  );
+  expect(approved?.kind).toBe('skill_update');
+  expect(approved?.status).toBe('approved');
+  expect(approved?.title).toBe('Skill "test-skill" updated to version 2');
+});

@@ -1,10 +1,14 @@
 import { Injectable } from '@harnesys/brix';
 import type { GetSkillProposalResponse } from '@harnesys/contracts';
+import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { SkillProposalsPort } from '../../domain/skills/skill-proposals.port.ts';
 import {
   SkillConflictException,
   SkillNotFoundException,
 } from '../../domain/skills/skills.error.ts';
+import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { appendSkillAudit } from './skill-audit.ts';
+import { wakeThreadAfterSkillProposalDecision } from './skill-proposal-decision.ts';
 import { UpdateOrgSkillUseCase } from './update-org-skill.use-case.ts';
 
 export interface ApproveSkillProposalRequest {
@@ -18,6 +22,8 @@ export class ApproveSkillProposalUseCase {
   constructor(
     private readonly proposals: SkillProposalsPort,
     private readonly updateSkill: UpdateOrgSkillUseCase,
+    private readonly audit?: OrgAudit,
+    private readonly executor?: LocalExecutorPort,
   ) {}
 
   async execute(request: ApproveSkillProposalRequest): Promise<GetSkillProposalResponse> {
@@ -55,6 +61,19 @@ export class ApproveSkillProposalUseCase {
       decidedBy: request.actor,
       decidedNote: null,
       appliedVersion: updated.version,
+    });
+    await appendSkillAudit(
+      this.audit,
+      request.orgId,
+      request.actor,
+      'skill.proposal.approved',
+      `skill:${proposal.skillName}`,
+    );
+    await wakeThreadAfterSkillProposalDecision({
+      executor: this.executor,
+      orgId: request.orgId,
+      proposal: decided,
+      decision: 'approved',
     });
     return { proposal: decided };
   }

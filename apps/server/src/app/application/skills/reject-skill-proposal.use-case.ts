@@ -1,10 +1,14 @@
 import { Injectable } from '@harnesys/brix';
 import type { GetSkillProposalResponse } from '@harnesys/contracts';
+import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { SkillProposalsPort } from '../../domain/skills/skill-proposals.port.ts';
 import {
   SkillConflictException,
   SkillNotFoundException,
 } from '../../domain/skills/skills.error.ts';
+import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
+import { appendSkillAudit } from './skill-audit.ts';
+import { wakeThreadAfterSkillProposalDecision } from './skill-proposal-decision.ts';
 
 export interface RejectSkillProposalRequest {
   orgId: string;
@@ -15,7 +19,11 @@ export interface RejectSkillProposalRequest {
 
 @Injectable()
 export class RejectSkillProposalUseCase {
-  constructor(private readonly proposals: SkillProposalsPort) {}
+  constructor(
+    private readonly proposals: SkillProposalsPort,
+    private readonly audit?: OrgAudit,
+    private readonly executor?: LocalExecutorPort,
+  ) {}
 
   async execute(request: RejectSkillProposalRequest): Promise<GetSkillProposalResponse> {
     const proposal = await this.proposals.get(request.orgId, request.id);
@@ -33,6 +41,20 @@ export class RejectSkillProposalUseCase {
       decidedBy: request.actor,
       decidedNote: request.note?.trim() || null,
       appliedVersion: null,
+    });
+    await appendSkillAudit(
+      this.audit,
+      request.orgId,
+      request.actor,
+      'skill.proposal.rejected',
+      `skill:${proposal.skillName}`,
+    );
+    await wakeThreadAfterSkillProposalDecision({
+      executor: this.executor,
+      orgId: request.orgId,
+      proposal: decided,
+      decision: 'rejected',
+      ...(request.note === undefined ? {} : { note: request.note }),
     });
     return { proposal: decided };
   }

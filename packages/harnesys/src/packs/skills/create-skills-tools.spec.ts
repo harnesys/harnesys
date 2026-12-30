@@ -34,6 +34,7 @@ describe('skills pack tools', () => {
       'create',
       'list',
       'get',
+      'history',
       'update',
       'propose_update',
       'delete',
@@ -60,6 +61,7 @@ describe('skills pack tools', () => {
     expect(tool.sideEffectFor?.({ action: 'update' })).toBe('write');
     expect(tool.sideEffectFor?.({ action: 'propose_update' })).toBe('write');
     expect(tool.sideEffectFor?.({ action: 'get' })).toBe('read');
+    expect(tool.sideEffectFor?.({ action: 'history' })).toBe('read');
     expect(tool.sideEffectFor?.({ action: 'delete' })).toBe('write');
     expect(tool.sideEffectFor?.({ action: 'install' })).toBe('write');
     expect(tool.sideEffectFor?.({ action: 'list' })).toBe('read');
@@ -71,7 +73,7 @@ describe('skills pack tools', () => {
     expect(result.error).toContain('unknown action');
     expect(result.error).toContain('bogus');
     expect(result.error).toContain(
-      'create, list, get, update, propose_update, delete, install, search',
+      'create, list, get, history, update, propose_update, delete, install, search',
     );
   });
 

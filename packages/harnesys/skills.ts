@@ -1,8 +1,12 @@
 export {
   type SkillsCreateSkillInput,
   type SkillsDeleteSkillInput,
+  type SkillsGetHistoryInput,
+  type SkillsGetHistoryResult,
   type SkillsGetSkillInput,
   type SkillsGetSkillResult,
+  type SkillsHistoryProposal,
+  type SkillsHistoryVersion,
   type SkillsInstallSkillInput,
   type SkillsListEntry,
   type SkillsListOrigin,

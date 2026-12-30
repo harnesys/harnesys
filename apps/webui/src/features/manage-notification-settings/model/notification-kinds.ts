@@ -52,6 +52,11 @@ export const NOTIFICATION_KIND_OPTIONS: readonly NotificationKindOption[] = [
     label: 'Feeds',
     description: 'New entries in feeds you subscribe to, including the daily digest.',
   },
+  {
+    kind: 'skill_update',
+    label: 'Skill updates',
+    description: 'An agent proposes a change to an organization skill for your approval.',
+  },
 ];
 
 export function toggleNotificationKind(

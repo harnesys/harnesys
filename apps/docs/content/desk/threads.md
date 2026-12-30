@@ -46,7 +46,8 @@ Keyboard hints below the composer show `Shift+Enter newline`, `/ commands`, and 
 | --- | --- |
 | `/compact` | Compacts this thread window now. Reports reasons if it cannot, such as a running/parked run, empty history, protected tail, hook block, output-reserve exhaustion, an open failure breaker or rapid-refill guard, or a compaction already in progress. |
 | `/prompt` | Opens the prompt picker to insert an editor prompt. |
-| `/skills` | Opens the skill picker to attach a skill to the message. |
+| `/skills` | Opens the skill picker to attach a skill to the message. Organization skills in the picker show a pencil to edit them without leaving the chat. |
+| `/improve-skill` | Opens the organization skill picker; picking a skill sends the same improve-skill request as **Improve skill…**, and the picker rows also offer a pencil to edit the skill inline. |
 | `/workflow` | Opens the workflow run picker and starts a workflow run with arguments; shows a toast with an **Open run** action. |
 
 Mentions use `@` and list members of the current thread (users and agents), up to 8 suggestions; typing a member's handle inserts a mention chip. Mentioned actors are sent as `mentionedActorIds` (max 20); mentioned user actors are notified, and mentioned agents are addressed for responder routing unless the thread's **Ignore @mentions** policy is on.

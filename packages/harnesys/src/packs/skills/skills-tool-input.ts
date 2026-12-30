@@ -16,6 +16,7 @@ export const SKILL_ACTIONS = [
   'create',
   'list',
   'get',
+  'history',
   'update',
   'propose_update',
   'delete',
@@ -86,7 +87,7 @@ export function isWriteAction(action: unknown): boolean {
 }
 
 export function invalidActionError(action: unknown): string {
-  return `unknown action: ${JSON.stringify(action)}; valid actions: ${SKILL_ACTIONS.join(', ')}. Use action "create" (name, description, whenToUse, instructions), "list" (tier/query/limit/offset), "get" (name), "update" (name + changed fields), "propose_update" (name, rationale + proposed fields), "delete" (name), "install" (source, ref?, skill?, all?) or "search" (query, limit?).`;
+  return `unknown action: ${JSON.stringify(action)}; valid actions: ${SKILL_ACTIONS.join(', ')}. Use action "create" (name, description, whenToUse, instructions), "list" (tier/query/limit/offset), "get" (name), "history" (name), "update" (name + changed fields), "propose_update" (name, rationale + proposed fields), "delete" (name), "install" (source, ref?, skill?, all?) or "search" (query, limit?).`;
 }
 
 export function operationsForAction(action: unknown): string[] {
@@ -102,6 +103,7 @@ export function operationsForAction(action: unknown): string[] {
       return ['network'];
     case 'list':
     case 'get':
+    case 'history':
       return [];
     default:
       return [];

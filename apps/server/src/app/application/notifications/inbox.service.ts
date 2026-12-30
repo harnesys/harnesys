@@ -23,10 +23,10 @@ import type {
 } from '../../domain/notifications/notification.ts';
 import { NOTIFICATION_INBOX_MAX_LIMIT } from '../../domain/notifications/notification.ts';
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
+import { SkillProposalsPort } from '../../domain/skills/skill-proposals.port.ts';
 import { ActorDirectory } from '../actors/actor-directory.ts';
 import { EligibleApprovalsReader } from '../approvals/eligible-approvals.reader.ts';
 import { encodeCreatedAtCursor } from '../cursor.ts';
-import { ListSkillProposalsUseCase } from '../skills/list-skill-proposals.use-case.ts';
 import {
   filterAfterCursor,
   notificationKindOf,
@@ -66,7 +66,7 @@ export class InboxService {
     private readonly actors: ActorDirectory,
     private readonly agents: AgentRegistryPort,
     private readonly promotions: AgentPromotionStorePort,
-    private readonly skillProposals: ListSkillProposalsUseCase,
+    private readonly skillProposals: SkillProposalsPort,
   ) {}
 
   async list(input: InboxListInput): Promise<InboxListResponse> {
@@ -79,7 +79,7 @@ export class InboxService {
     const includeApprovals = kind === undefined || kind === 'approval';
     const includePromotions = promotionItemsIncluded(input.query, archived);
     const includeSkillProposals = skillProposalItemsIncluded(input.query, archived);
-    const notifications = includeNotifications
+    const rawNotifications = includeNotifications
       ? await this.notifications.listForActor(input.orgId, actor.id, {
           limit: limit + 1,
           unread: !archived && input.query.status !== 'history',
@@ -88,6 +88,7 @@ export class InboxService {
           ...(input.cursor === undefined ? {} : { cursor: input.cursor }),
         })
       : [];
+    const notifications = rawNotifications.filter((row) => row.kind !== 'skill_update');
     const approvalSnapshot = includeApprovals ? await this.authority.snapshot(input.orgId) : null;
     const approvals =
       approvalSnapshot === null
@@ -128,7 +129,16 @@ export class InboxService {
             actor,
             () => approvalSnapshot,
           );
-    const notificationUnread = await this.notifications.unreadCountForActor(input.orgId, actor.id);
+    const rawNotificationUnread = await this.notifications.unreadCountForActor(
+      input.orgId,
+      actor.id,
+    );
+    const hiddenSkillNotificationUnread = await this.notifications.unreadCountForActor(
+      input.orgId,
+      actor.id,
+      'skill_update',
+    );
+    const notificationUnread = Math.max(0, rawNotificationUnread - hiddenSkillNotificationUnread);
     const filteredNotificationUnread = await this.filteredNotificationUnread(
       input.orgId,
       actor.id,
@@ -193,8 +203,8 @@ export class InboxService {
     if (!enabled) {
       return [];
     }
-    const result = await this.skillProposals.execute({ orgId, query: { status: 'pending' } });
-    return result.proposals.map(toSkillProposalInboxItem);
+    const proposals = await this.skillProposals.list(orgId, { status: 'pending' });
+    return proposals.map(toSkillProposalInboxItem);
   }
 
   private async promotionItemsIf(enabled: boolean, orgId: string): Promise<InboxItem[]> {

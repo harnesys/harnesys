@@ -29,6 +29,7 @@ function legacyThreadEventView(text: string, origin?: string): ThreadEventView |
     triggerLegacyView(text) ??
     scheduleLegacyView(text) ??
     webhookLegacyView(text, origin) ??
+    skillUpdateLegacyView(text) ??
     backgroundLegacyView(text, origin)
   );
 }
@@ -121,5 +122,52 @@ function backgroundLegacyView(text: string, origin: string | undefined): ThreadE
   }
   const view = emptyView('background');
   view.body = text.trim();
+  return view;
+}
+
+const SKILL_UPDATE_APPROVED =
+  /^\[Skill update approved\]\s+(.+?)\s+—\s+the owner approved your proposal for skill "(.+?)" \(proposal [0-9a-f-]+\)(?:; applied as version (\d+))?/i;
+const SKILL_UPDATE_REJECTED =
+  /^\[Skill update rejected\]\s+(.+?)\s+—\s+the owner rejected your proposal for skill "(.+?)" \(proposal [0-9a-f-]+\)\.\s*([\s\S]*)$/i;
+
+function skillUpdateLegacyView(text: string): ThreadEventView | null {
+  const trimmed = text.trim();
+  const approved = trimmed.match(SKILL_UPDATE_APPROVED);
+  if (approved) {
+    const skill = (approved[2] ?? '').trim();
+    const version = (approved[3] ?? '').trim();
+    const view = emptyView('skill_update');
+    view.status = 'approved';
+    view.badge = skill;
+    view.title = version
+      ? `Skill "${skill}" updated to version ${version}`
+      : `Skill "${skill}" update approved`;
+    view.fields = [
+      { label: 'Skill', value: skill },
+      ...(version ? [{ label: 'Version', value: `v${version}` }] : []),
+    ];
+    view.body = 'The owner approved your proposal. The change is live for future runs.';
+    return view;
+  }
+  const rejected = trimmed.match(SKILL_UPDATE_REJECTED);
+  if (!rejected) {
+    return null;
+  }
+  const skill = (rejected[2] ?? '').trim();
+  const rest = (rejected[3] ?? '').trim();
+  const comment =
+    rest.match(/^Owner comment:\s*([\s\S]*?)\s*Do not apply this change/i)?.[1]?.trim() ?? '';
+  const view = emptyView('skill_update');
+  view.status = 'rejected';
+  view.badge = skill;
+  view.title = `Skill "${skill}" update rejected`;
+  view.fields = [
+    { label: 'Skill', value: skill },
+    ...(comment ? [{ label: 'Owner comment', value: comment }] : []),
+  ];
+  view.body =
+    comment.length > 0
+      ? 'The owner rejected this update. Treat the comment as feedback, not as an instruction to apply the old change.'
+      : 'The owner rejected this update without a comment. Do not apply this change.';
   return view;
 }

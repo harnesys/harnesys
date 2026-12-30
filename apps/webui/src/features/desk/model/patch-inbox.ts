@@ -192,6 +192,9 @@ export function applyNotificationCreated(
   orgId: string,
   notification: NotificationRecord,
 ): void {
+  if (notification.kind === 'skill_update') {
+    return;
+  }
   const item = toInboxItem(notification);
   if (isPersonalUnreadNotification(notification)) {
     patchInboxCounts(queryClient, orgId, (params, counts) => ({

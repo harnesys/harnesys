@@ -38,20 +38,24 @@ export function ApprovalDetailFrame({
   const Icon = approvalIcon(approval);
   const pending = approval.status === 'pending';
   return (
-    <InboxDetailShell footer={pending ? footer : <ApprovalOutcomeFooter approval={approval} />}>
-      <InboxDetailHeader
-        icon={Icon}
-        iconClassName={approvalKindIconClassName(approval.kind)}
-        label={approvalKindDisplayLabel(approval)}
-        status={
-          pending ? (
-            <InboxDetailStatus tone="warn">Waiting for decision</InboxDetailStatus>
-          ) : undefined
-        }
-        title={approvalTitle(approval, agentName)}
-        meta={<ApprovalMeta approval={approval} agentName={agentName} />}
-      />
-      <div className="mt-5 flex flex-col gap-4">{children}</div>
+    <InboxDetailShell
+      header={
+        <InboxDetailHeader
+          icon={Icon}
+          iconClassName={approvalKindIconClassName(approval.kind)}
+          label={approvalKindDisplayLabel(approval)}
+          status={
+            pending ? (
+              <InboxDetailStatus tone="warn">Waiting for decision</InboxDetailStatus>
+            ) : undefined
+          }
+          title={approvalTitle(approval, agentName)}
+          meta={<ApprovalMeta approval={approval} agentName={agentName} />}
+        />
+      }
+      footer={pending ? footer : <ApprovalOutcomeFooter approval={approval} />}
+    >
+      <div className="flex flex-col gap-4">{children}</div>
     </InboxDetailShell>
   );
 }

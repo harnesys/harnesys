@@ -20,6 +20,7 @@ export interface SlashSuggestionOptions {
   onExecute(command: SlashCommand): void;
   onPicker(command: SlashCommand, at: number, editor: Editor, consumed: string): void;
   onPromptPicker(command: SlashCommand, at: number, editor: Editor, consumed: string): void;
+  onSkillImprovePicker(command: SlashCommand, at: number, editor: Editor, consumed: string): void;
 }
 export interface SuggestionMenuHandle {
   onKeyDown(event: KeyboardEvent): boolean;
@@ -51,6 +52,8 @@ export function createSlashSuggestion(options: SlashSuggestionOptions) {
               options.onPicker(props, range.from, editor, consumed);
             } else if (props.outcome.type === 'prompt') {
               options.onPromptPicker(props, range.from, editor, consumed);
+            } else if (props.outcome.type === 'skill-improve') {
+              options.onSkillImprovePicker(props, range.from, editor, consumed);
             } else {
               options.onExecute(props);
             }

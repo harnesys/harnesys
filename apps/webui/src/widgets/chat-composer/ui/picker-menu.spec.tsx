@@ -2,13 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { type PromptPickerOption, promptRowEdit } from '../model/prompt-picker-source';
-import {
-  type PickerAnchor,
-  PickerRow,
-  PickerSearchField,
-  PromptPicker,
-  SkillPicker,
-} from './picker-menu';
+import { type PickerAnchor, PickerRow, PickerSearchField, PromptPicker } from './picker-menu';
+import { SkillPicker } from './skill-picker';
 
 const ANCHOR: PickerAnchor = { left: 16, bottom: 24 };
 

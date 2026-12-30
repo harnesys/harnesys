@@ -169,6 +169,7 @@ const NOTIFICATION_TOAST_COPY: Partial<Record<NotificationKind, NotificationToas
   escalation: { title: 'Escalation alert', type: 'warning' },
   agent: { title: 'Agent run needs attention', type: 'warning' },
   workflow: { title: 'Workflow update', type: 'info' },
+  skill_update: { title: 'Skill update needs approval', type: 'info' },
 };
 
 export function toastNotification(notification: NotificationRecord, nav: RunToastNav): void {

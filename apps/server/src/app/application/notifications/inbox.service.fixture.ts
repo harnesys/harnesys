@@ -15,7 +15,6 @@ import type {
 import { NotificationStorePort } from '../../domain/notifications/notification-store.port.ts';
 import { ApprovalAuthorityService } from '../approvals/approval-authority.service.ts';
 import { EligibleApprovalsReader } from '../approvals/eligible-approvals.reader.ts';
-import { ListSkillProposalsUseCase } from '../skills/list-skill-proposals.use-case.ts';
 import { InboxService } from './inbox.service.ts';
 import { InboxPromotions, InboxSkillProposals } from './inbox-promotions.fixture.ts';
 import {
@@ -331,7 +330,7 @@ export async function setup(): Promise<InboxHarness> {
     harness.directory,
     harness.agents,
     promotions,
-    new ListSkillProposalsUseCase(skillProposals),
+    skillProposals,
   );
   return { harness, store, approvals, promotions, skillProposals, service, alice, bob, carol };
 }

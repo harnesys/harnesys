@@ -7,6 +7,8 @@ describe('skills pack lifecycle actions', () => {
     const tool = skillsTool(ports);
     const got = await tool.execute({ action: 'get', name: 'my-skill' }, ctx);
     expect(got).toMatchObject({ name: 'my-skill', version: 1 });
+    const history = await tool.execute({ action: 'history', name: 'my-skill' }, ctx);
+    expect(history).toEqual({ skillName: 'my-skill', versions: [], proposals: [] });
     const updated = await tool.execute(
       { action: 'update', name: 'my-skill', instructions: 'new body', note: 'clarify' },
       ctx,

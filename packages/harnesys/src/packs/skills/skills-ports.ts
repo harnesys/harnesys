@@ -40,6 +40,45 @@ export interface SkillsUpdateSkillResult {
   warnings?: string[];
 }
 
+export interface SkillsHistoryVersion {
+  version: number;
+  createdAt: string;
+  author: string;
+  source: string;
+  description: string;
+  whenToUse?: string;
+  note?: string;
+  instructionsChars: number;
+  fileCount: number;
+}
+
+export interface SkillsHistoryProposal {
+  id: string;
+  status: 'pending' | 'approved' | 'rejected';
+  rationale: string;
+  author: string;
+  authorKind: 'agent' | 'user' | 'system';
+  createdAt: string;
+  baseVersion: number | null;
+  appliedVersion: number | null;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decidedNote: string | null;
+  threadId: string | null;
+  changedFields: string[];
+}
+
+export interface SkillsGetHistoryInput {
+  orgId: string;
+  name: string;
+}
+
+export interface SkillsGetHistoryResult {
+  skillName: string;
+  versions: SkillsHistoryVersion[];
+  proposals: SkillsHistoryProposal[];
+}
+
 export interface SkillsProposeUpdateInput {
   orgId: string;
   actor: string;
@@ -103,6 +142,7 @@ export interface SkillsPackPorts {
   createSkill(input: SkillsCreateSkillInput): Promise<{ name: string }>;
   listSkills(orgId: string): Promise<{ skills: SkillsListEntry[] }>;
   getSkill(input: SkillsGetSkillInput): Promise<SkillsGetSkillResult>;
+  getSkillHistory(input: SkillsGetHistoryInput): Promise<SkillsGetHistoryResult>;
   updateSkill(input: SkillsUpdateSkillInput): Promise<SkillsUpdateSkillResult>;
   proposeSkillUpdate(input: SkillsProposeUpdateInput): Promise<SkillsProposeUpdateResult>;
   deleteSkill(input: SkillsDeleteSkillInput): Promise<void>;

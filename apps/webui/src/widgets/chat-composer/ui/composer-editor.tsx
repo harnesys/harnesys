@@ -19,7 +19,9 @@ import {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { openSkillEditorDialog } from '@/features/manage-org-skills/model/open-skill-editor';
 import { openPromptEditor } from '@/features/manage-prompts';
+import { getActiveOrgId } from '@/shared/api/active-org';
 import { isValidEntityRef } from '@/shared/lib/entity-kinds';
 import { type DraggedEntity, parseEntityRefDrag } from '@/shared/lib/entity-ref-drag';
 import { parseFileRefDrag } from '@/shared/lib/file-ref-drag';
@@ -33,7 +35,11 @@ import {
   type PromptPickerScope,
   useComposerPromptOptions,
 } from '../model/prompt-picker-source';
-import { type SkillOption, useComposerSkillOptions } from '../model/skill-source';
+import {
+  type SkillOption,
+  useComposerOrgSkillOptions,
+  useComposerSkillOptions,
+} from '../model/skill-source';
 import type { SlashCommand } from '../model/slash-commands';
 import {
   COMPOSER_EDITOR_PROPS,
@@ -60,11 +66,12 @@ import {
   exitMentionSuggestion,
   mentionSuggestionKey,
 } from './mention-suggestion-menu';
-import { type PickerAnchor, PromptPicker, SkillPicker } from './picker-menu';
+import { type PickerAnchor, PromptPicker } from './picker-menu';
+import { SkillPicker } from './skill-picker';
 import { createSlashSuggestion, exitSlashSuggestion, slashSuggestionKey } from './suggestion-menu';
 
 interface PickerTarget {
-  mode: 'skill' | 'prompt';
+  mode: 'skill' | 'prompt' | 'improve-skill';
   anchor: PickerAnchor;
 }
 function pickerAnchorAt(editor: Editor, at: number): PickerAnchor {
@@ -100,6 +107,7 @@ export interface ComposerEditorProps {
   onChange(payload: ComposerPayload): void;
   onSubmit(): void;
   onSlashCommand(command: SlashCommand): void;
+  onImproveSkill?(skillName: string): void;
   promptScope?: PromptPickerScope | null;
   shouldConsumePaste(data: DataTransfer): boolean;
   cornerAction?: ReactNode;
@@ -113,6 +121,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
     const pickerAt = useRef(0);
     const pickerToken = useRef('');
     const skills = useComposerSkillOptions();
+    const orgSkills = useComposerOrgSkillOptions();
     const prompts = useComposerPromptOptions({
       orgId: props.promptScope?.orgId ?? '',
       ...(props.promptScope?.agentId ? { agentId: props.promptScope.agentId } : {}),
@@ -198,6 +207,11 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
             pickerToken.current = consumed;
             setPicker({ mode: 'prompt', anchor: pickerAnchorAt(editor, at) });
           },
+          onSkillImprovePicker: (_command, at, editor, consumed) => {
+            pickerAt.current = at;
+            pickerToken.current = consumed;
+            setPicker({ mode: 'improve-skill', anchor: pickerAnchorAt(editor, at) });
+          },
         }),
         createFileSuggestion({
           isDisabled: () => latest.current.disabled,
@@ -256,6 +270,24 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
         closePicker();
       },
       [editor, closePicker],
+    );
+    const editSkill = useCallback(
+      (option: SkillOption) => {
+        closePicker();
+        const orgId = latest.current.promptScope?.orgId ?? getActiveOrgId();
+        if (!orgId) {
+          return;
+        }
+        void openSkillEditorDialog(orgId, option.name);
+      },
+      [closePicker],
+    );
+    const pickImproveSkill = useCallback(
+      (option: SkillOption) => {
+        closePicker();
+        latest.current.onImproveSkill?.(option.name);
+      },
+      [closePicker],
     );
     const escPicker = useCallback(() => {
       const token = pickerToken.current;
@@ -440,7 +472,30 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, ComposerEditorPro
                 options={skills.options}
                 loading={skills.loading}
                 anchor={picker.anchor}
+                onEdit={editSkill}
                 onPick={pickSkill}
+                onClose={closePicker}
+                onEsc={escPicker}
+              />,
+              document.body,
+            )
+          : null}
+        {picker?.mode === 'improve-skill'
+          ? createPortal(
+              <SkillPicker
+                options={orgSkills.options}
+                loading={orgSkills.loading}
+                anchor={picker.anchor}
+                ariaLabel="Choose a skill to improve"
+                testId="improve-skill-picker"
+                strings={{
+                  placeholder: 'Search skills',
+                  loading: 'Loading skills…',
+                  empty: 'No organization skills yet',
+                  noMatch: (query: string) => `No skills match "${query}"`,
+                }}
+                onEdit={editSkill}
+                onPick={pickImproveSkill}
                 onClose={closePicker}
                 onEsc={escPicker}
               />,

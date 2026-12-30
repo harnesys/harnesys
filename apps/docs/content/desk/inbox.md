@@ -59,7 +59,7 @@ Rows and detail views support the following actions:
 
 - **Mark read** on an unread notification. The Inbox cache updates immediately and the server persists the read state for your actor.
 - **Archive item** / **Restore item** toggles between the List and Archived views. Approvals are archived through the approval archive endpoint; notifications are archived through the notification archive endpoint.
-- **Delete notification** appears on archived non-approval items and in detail views. Memory promotions and skill updates have no archive, mark-read, or delete row actions; they are resolved only by approving or rejecting them. A skill update item opens the proposal diff with **Approve & save version** and **Reject** (optional reject note).
+- **Delete notification** appears on archived non-approval items and in detail views. Memory promotions and skill updates have no archive, mark-read, or delete row actions; they are resolved only by approving or rejecting them. A skill update item opens the proposal diff with **Approve & save version** and **Reject** (optional reject note). New proposals notify organization owners with a toast; approving or rejecting records an audit event, appears in the skill editor's **History → Proposals**, and sends the decision plus reject comment back to the originating thread agent as a wake message.
 - **Mark all read** in the Unread view's actions menu.
 - **Open** the subject (issue, thread, run, feed, or approval).
 

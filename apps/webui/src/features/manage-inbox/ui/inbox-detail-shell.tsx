@@ -17,15 +17,27 @@ import {
 } from '../model/notification-fact';
 
 export function InboxDetailShell({
+  header,
   children,
   footer,
 }: {
+  header?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
 }) {
   return (
     <div className="flex max-h-[min(88vh,860px)] min-h-0 flex-col" data-testid="inbox-detail">
-      <div className="min-h-0 overflow-y-auto px-6 pt-5 pb-6">{children}</div>
+      {header ? (
+        <div className="shrink-0 px-6 pt-5 pb-2" data-testid="inbox-detail-header">
+          {header}
+        </div>
+      ) : null}
+      <div
+        className={cn('min-h-0 flex-1 overflow-y-auto px-6 pb-6', header ? 'pt-2' : 'pt-5')}
+        data-testid="inbox-detail-body"
+      >
+        {children}
+      </div>
       {footer ? (
         <div className="shrink-0 rounded-b-xl border-t bg-muted/50 px-4 py-3 [&_[data-slot=button]]:h-8">
           {footer}

@@ -69,7 +69,7 @@ Live updates: `skills_list` and `load_skill` call `registry.reload()` before rea
 
 There are two distinct "search" surfaces:
 
-- **Agent-side skill discovery** uses `skills_list` (filters over the local merged registry) and `load_skill` (loads one skill and its files). The `skills` management tool has `action: "list"` for a tier-filtered, paginated list of visible skills across org, system, host, source, and plugin origins, `action: "get"` for one skill's full text and files, `action: "create"`/`"update"` for organization skills (versions saved), `action: "propose_update"` to draft a reviewed update, `action: "delete"`, `action: "install"`, and `action: "search"` to query the public `skills.sh` registry. See [Skill search and install](/skills/marketplace/).
+- **Agent-side skill discovery** uses `skills_list` (filters over the local merged registry) and `load_skill` (loads one skill and its files). The `skills` management tool has `action: "list"` for a tier-filtered, paginated list of visible skills across org, system, host, source, and plugin origins, `action: "get"` for one skill's full text and files, `action: "history"` for versions and proposal decisions, `action: "create"`/`"update"` for organization skills (versions saved), `action: "propose_update"` to draft a reviewed update, `action: "delete"`, `action: "install"`, and `action: "search"` to query the public `skills.sh` registry. See [Skill search and install](/skills/marketplace/).
 - **Owner-side discovery** is the Skills settings page: sections list all skills with description, when-to-use, path, install source, and lint warnings; **Install** searches the public registry or scans a git repository, and **New skill** creates an organization skill.
 
 ## Skills vs tools

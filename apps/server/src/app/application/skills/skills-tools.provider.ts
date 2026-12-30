@@ -7,7 +7,9 @@ import { DeleteOrgSkillUseCase } from './delete-org-skill.use-case.ts';
 import { DiscoverRepoSkillsUseCase } from './discover-repo-skills.use-case.ts';
 import { GetOrgSkillUseCase } from './get-org-skill.use-case.ts';
 import { InstallRepoSkillsUseCase } from './install-repo-skills.use-case.ts';
+import { ListOrgSkillVersionsUseCase } from './list-org-skill-versions.use-case.ts';
 import { ListOrgSkillsUseCase } from './list-org-skills.use-case.ts';
+import { ListSkillProposalsUseCase } from './list-skill-proposals.use-case.ts';
 import { SearchSkillsUseCase } from './search-skills.use-case.ts';
 import { UpdateOrgSkillUseCase } from './update-org-skill.use-case.ts';
 
@@ -23,11 +25,15 @@ export class SkillsToolsProvider {
     private readonly getSkill: GetOrgSkillUseCase,
     private readonly updateSkill: UpdateOrgSkillUseCase,
     private readonly proposeSkillUpdate: CreateSkillProposalUseCase,
+    private readonly listVersions: ListOrgSkillVersionsUseCase,
+    private readonly listProposals: ListSkillProposalsUseCase,
   ) {
     const deps: OrgSkillsDeps = {
       createSkill: this.createSkill,
       list: this.list,
       getSkill: this.getSkill,
+      listVersions: this.listVersions,
+      listProposals: this.listProposals,
       updateSkill: this.updateSkill,
       proposeSkillUpdate: this.proposeSkillUpdate,
       remove: this.remove,

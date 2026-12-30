@@ -2,6 +2,8 @@ import type { OrgSkill, SkillCandidate } from '@harnesys/contracts';
 import type {
   SkillsCreateSkillInput,
   SkillsDeleteSkillInput,
+  SkillsGetHistoryInput,
+  SkillsGetHistoryResult,
   SkillsGetSkillInput,
   SkillsGetSkillResult,
   SkillsInstallSkillInput,
@@ -19,7 +21,9 @@ import { DeleteOrgSkillUseCase } from '../../../application/skills/delete-org-sk
 import { DiscoverRepoSkillsUseCase } from '../../../application/skills/discover-repo-skills.use-case.ts';
 import { GetOrgSkillUseCase } from '../../../application/skills/get-org-skill.use-case.ts';
 import { InstallRepoSkillsUseCase } from '../../../application/skills/install-repo-skills.use-case.ts';
+import { ListOrgSkillVersionsUseCase } from '../../../application/skills/list-org-skill-versions.use-case.ts';
 import { ListOrgSkillsUseCase } from '../../../application/skills/list-org-skills.use-case.ts';
+import { ListSkillProposalsUseCase } from '../../../application/skills/list-skill-proposals.use-case.ts';
 import { SearchSkillsUseCase } from '../../../application/skills/search-skills.use-case.ts';
 import {
   resolveSkillSelection,
@@ -33,6 +37,8 @@ export interface OrgSkillsDeps {
   createSkill: CreateOrgSkillUseCase;
   list: ListOrgSkillsUseCase;
   getSkill: GetOrgSkillUseCase;
+  listVersions: ListOrgSkillVersionsUseCase;
+  listProposals: ListSkillProposalsUseCase;
   updateSkill: UpdateOrgSkillUseCase;
   proposeSkillUpdate: CreateSkillProposalUseCase;
   remove: DeleteOrgSkillUseCase;
@@ -67,6 +73,36 @@ export class OrgSkillsPackPort implements SkillsPackPorts {
       instructions: result.instructions,
       files: result.files,
       version: result.version,
+    };
+  }
+
+  async getSkillHistory(input: SkillsGetHistoryInput): Promise<SkillsGetHistoryResult> {
+    const versions = await this.deps.listVersions.execute({
+      orgId: input.orgId,
+      name: input.name,
+    });
+    const proposals = await this.deps.listProposals.execute({
+      orgId: input.orgId,
+      query: { skillName: input.name },
+    });
+    return {
+      skillName: input.name,
+      versions: versions.versions,
+      proposals: proposals.proposals.map((proposal) => ({
+        id: proposal.id,
+        status: proposal.status,
+        rationale: proposal.rationale,
+        author: proposal.author,
+        authorKind: proposal.authorKind,
+        createdAt: proposal.createdAt,
+        baseVersion: proposal.baseVersion,
+        appliedVersion: proposal.appliedVersion,
+        decidedAt: proposal.decidedAt,
+        decidedBy: proposal.decidedBy,
+        decidedNote: proposal.decidedNote,
+        threadId: proposal.threadId,
+        changedFields: changedFieldsOf(proposal.proposed),
+      })),
     };
   }
 
@@ -185,4 +221,26 @@ function listEntryOf(skill: OrgSkill): SkillsListEntry {
     ...(skill.installedFrom === undefined ? {} : { installedFrom: skill.installedFrom }),
     ...(skill.updateAvailable === true ? { updateAvailable: true } : {}),
   };
+}
+
+function changedFieldsOf(proposed: {
+  description?: string;
+  whenToUse?: string;
+  instructions?: string;
+  files?: unknown;
+}): string[] {
+  const fields: string[] = [];
+  if (proposed.description !== undefined) {
+    fields.push('description');
+  }
+  if (proposed.whenToUse !== undefined) {
+    fields.push('whenToUse');
+  }
+  if (proposed.instructions !== undefined) {
+    fields.push('instructions');
+  }
+  if (proposed.files !== undefined) {
+    fields.push('files');
+  }
+  return fields;
 }

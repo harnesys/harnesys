@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { PencilIcon, SearchIcon } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { orgSkillsQuery } from '@/shared/api/org-skills';
 import type { DialogComponentProps } from '@/shared/services/overlay';
 import { Button } from '@/shared/ui/button';
 import { DialogFooter } from '@/shared/ui/dialog';
+import { Input } from '@/shared/ui/input';
+import { openSkillEditorDialog } from '../model/open-skill-editor';
 
 export function ImproveSkillDialog({
   data,
@@ -15,6 +18,18 @@ export function ImproveSkillDialog({
     (skill) => skill.origin.kind === 'org' && skill.loadable,
   );
   const [selected, setSelected] = useState<string>('');
+  const [search, setSearch] = useState('');
+  const filtered = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    if (!needle) {
+      return orgSkills;
+    }
+    return orgSkills.filter((skill) =>
+      [skill.name, skill.description, skill.whenToUse ?? ''].some((value) =>
+        value.toLowerCase().includes(needle),
+      ),
+    );
+  }, [orgSkills, search]);
   if (skillsQuery.isPending) {
     return <p className="text-muted-foreground text-xs">Loading skills…</p>;
   }
@@ -27,25 +42,57 @@ export function ImproveSkillDialog({
   }
   return (
     <div className="flex min-h-0 flex-col gap-3" data-testid="improve-skill-picker">
+      <div className="relative min-w-0">
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search skills"
+          aria-label="Search skills to improve"
+          className="h-8 pl-8"
+          data-testid="improve-skill-search"
+          autoFocus
+        />
+      </div>
       <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-        {orgSkills.map((skill) => (
-          <label
+        {filtered.length === 0 ? (
+          <p className="px-2 py-3 text-muted-foreground text-xs">
+            No skills match &ldquo;{search.trim()}&rdquo;.
+          </p>
+        ) : null}
+        {filtered.map((skill) => (
+          <div
             key={skill.name}
-            className="flex cursor-pointer items-start gap-2 rounded-md border px-2.5 py-2 text-xs"
+            className="flex items-center gap-1 rounded-md border px-2.5 py-2 text-xs"
           >
-            <input
-              type="radio"
-              name="improve-skill"
-              value={skill.name}
-              checked={selected === skill.name}
-              onChange={() => setSelected(skill.name)}
-              className="mt-0.5"
-            />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="font-mono text-foreground">{skill.name}</span>
-              <span className="text-muted-foreground">{skill.description}</span>
-            </span>
-          </label>
+            <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2">
+              <input
+                type="radio"
+                name="improve-skill"
+                value={skill.name}
+                checked={selected === skill.name}
+                onChange={() => setSelected(skill.name)}
+                className="mt-0.5"
+              />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="font-mono text-foreground">{skill.name}</span>
+                <span className="text-muted-foreground">{skill.description}</span>
+              </span>
+            </label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={`Edit skill ${skill.name}`}
+              title="Edit skill"
+              data-testid={`improve-skill-edit-${skill.name}`}
+              onClick={() => {
+                void openSkillEditorDialog(orgId, skill.name);
+              }}
+            >
+              <PencilIcon />
+            </Button>
+          </div>
         ))}
       </div>
       <DialogFooter>

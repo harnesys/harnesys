@@ -8,12 +8,12 @@ import { approvalsQuery, pendingAgentChangeOf } from '@/entities/approval';
 import { useSessionStore } from '@/entities/session';
 import type { Thread } from '@/entities/thread';
 import { useThreadWorktreeStore } from '@/entities/thread';
+import { proposeSkillImprovement } from '@/features/manage-org-skills/model/improve-skill-flow';
 import { mutateThread } from '@/features/manage-thread-members';
 import { ThreadQueueStack } from '@/features/message-queue';
 import { pendingHitl, useRunPhase } from '@/features/send-message';
 import { providersQuery, updateThreadMeta } from '@/shared/api';
 import { getActiveOrgId } from '@/shared/api/active-org';
-
 import { getSourceLocation, sourceLocationQueryKey } from '@/shared/api/source-location';
 import { useStudioLocation } from '@/shared/config/location';
 import { subscribeComposerInsert } from '@/shared/lib/composer-insert';
@@ -69,6 +69,18 @@ import { ThreadPlanBanner } from './thread-plan-banner';
 import { VoiceInputButton } from './voice-input-button';
 import { VoiceInputStatus } from './voice-input-status';
 import { VoiceStatusBar } from './voice-status-bar';
+
+function startSkillImprovement(threadId: string | undefined, skillName: string): void {
+  if (!threadId) {
+    return;
+  }
+  void proposeSkillImprovement(threadId, skillName).catch((error) => {
+    toast.add({
+      title: 'Could not start skill update',
+      description: error instanceof Error ? error.message : 'Request failed',
+    });
+  });
+}
 
 export function ChatComposer(props: { thread: Thread; agent: Agent | null; assistant?: boolean }) {
   if (props.thread.kind === 'workflow') {
@@ -268,6 +280,9 @@ function ChatComposerInner({
             onChange={handleDraftChange}
             onSubmit={submit}
             onSlashCommand={runSlashCommand}
+            onImproveSkill={(skillName) => {
+              startSkillImprovement(thread?.id, skillName);
+            }}
             promptScope={promptScope}
             shouldConsumePaste={(data) => composerPasteIsHandled(data, pendingNames)}
             cornerAction={

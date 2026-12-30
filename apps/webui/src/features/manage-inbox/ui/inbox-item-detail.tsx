@@ -128,24 +128,28 @@ export function InboxItemDetail({
       </div>
     ) : undefined;
   return (
-    <InboxDetailShell footer={footer}>
-      <InboxDetailHeader
-        icon={Icon}
-        iconClassName={tone.icon}
-        label={inboxKindLabel(item.kind)}
-        status={statusNode}
-        title={item.title}
-        meta={
-          <time
-            dateTime={item.createdAt}
-            title={formatDayTime(item.createdAt, timeZone)}
-            className="tabular-nums"
-          >
-            {relativeTimeText(item.createdAt)}
-          </time>
-        }
-      />
-      <div className="mt-5 flex flex-col gap-5">
+    <InboxDetailShell
+      header={
+        <InboxDetailHeader
+          icon={Icon}
+          iconClassName={tone.icon}
+          label={inboxKindLabel(item.kind)}
+          status={statusNode}
+          title={item.title}
+          meta={
+            <time
+              dateTime={item.createdAt}
+              title={formatDayTime(item.createdAt, timeZone)}
+              className="tabular-nums"
+            >
+              {relativeTimeText(item.createdAt)}
+            </time>
+          }
+        />
+      }
+      footer={footer}
+    >
+      <div className="flex flex-col gap-5">
         <WorkflowHumanTaskHost orgId={orgId} item={item} />
         {isMemoryPromotion ? (
           <MemoryPromotionHost orgId={orgId} item={item} onClose={onClose} />

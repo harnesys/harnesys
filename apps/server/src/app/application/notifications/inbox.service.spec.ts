@@ -307,4 +307,42 @@ describe('InboxService', () => {
     });
     expect(history.items).toEqual([]);
   });
+
+  test('hides raw skill_update notification rows and keeps derived proposal items', async () => {
+    const { store, skillProposals, service, alice } = await setup();
+    store.seed({
+      id: 'skill-notice',
+      title: 'Skill update waiting in Inbox: post-writer',
+      kind: 'skill_update',
+      sourceKind: 'skill_proposal',
+      sourceId: 'proposal-1',
+      recipientActorId: alice,
+      createdAt: '2026-12-03T00:00:09.000Z',
+    });
+    skillProposals.rows.push({
+      id: 'proposal-1',
+      skillName: 'post-writer',
+      baseVersion: 1,
+      rationale: 'Sharper instructions',
+      author: 'agent:agent-1',
+      authorKind: 'agent',
+      threadId: 'thread-1',
+      createdAt: '2026-12-03T00:00:09.000Z',
+      base: { description: 'Writes posts', instructions: 'Old.', files: [] },
+      proposed: { instructions: 'New.' },
+      status: 'pending',
+      decidedAt: null,
+      decidedBy: null,
+      decidedNote: null,
+      appliedVersion: null,
+    });
+    const page = await service.list({
+      principal: principal('alice', ['desk.read', 'desk.write']),
+      orgId: ORG,
+      query: { status: 'unread', limit: 50 },
+    });
+    expect(page.items.map((item) => item.id)).toEqual(['skill_update:proposal-1']);
+    expect(page.unread).toBe(1);
+    expect(page.notificationUnread).toBe(0);
+  });
 });

@@ -1,11 +1,15 @@
 import { Injectable } from '@harnesys/brix';
 import type { GetSkillProposalResponse, SkillProposalContent } from '@harnesys/contracts';
+import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { OrgSkillsPort } from '../../domain/skills/org-skills.port.ts';
 import { SkillProposalsPort } from '../../domain/skills/skill-proposals.port.ts';
 import {
   SkillNotFoundException,
   SkillValidationException,
 } from '../../domain/skills/skills.error.ts';
+import { NotificationService } from '../notifications/notification.service.ts';
+import { NotificationTargetResolver } from '../notifications/notification-target.resolver.ts';
+import { appendSkillAudit } from './skill-audit.ts';
 
 export interface CreateSkillProposalRequest {
   orgId: string;
@@ -22,6 +26,9 @@ export class CreateSkillProposalUseCase {
   constructor(
     private readonly skills: OrgSkillsPort,
     private readonly proposals: SkillProposalsPort,
+    private readonly audit?: OrgAudit,
+    private readonly notifications?: NotificationService,
+    private readonly targets?: NotificationTargetResolver,
   ) {}
 
   async execute(request: CreateSkillProposalRequest): Promise<GetSkillProposalResponse> {
@@ -60,7 +67,50 @@ export class CreateSkillProposalUseCase {
       proposed,
       createdAt: new Date().toISOString(),
     });
+    await appendSkillAudit(
+      this.audit,
+      request.orgId,
+      request.author,
+      'skill.proposal.created',
+      `skill:${proposal.skillName}`,
+    );
+    await this.notifyOwners(request.orgId, proposal);
     return { proposal };
+  }
+
+  private async notifyOwners(
+    orgId: string,
+    proposal: {
+      id: string;
+      skillName: string;
+      rationale: string;
+    },
+  ): Promise<void> {
+    if (this.notifications === undefined || this.targets === undefined) {
+      return;
+    }
+    try {
+      const owners = await this.targets.resolve(orgId, {
+        targetKind: 'org-role',
+        role: 'owner',
+      });
+      if (owners.actorIds.length === 0) {
+        return;
+      }
+      await this.notifications.notify({
+        orgId,
+        kind: 'skill_update',
+        sourceKind: 'skill_proposal',
+        sourceId: proposal.id,
+        dedupeKey: `skill-update:${proposal.id}`,
+        title: `Skill update waiting in Inbox: ${proposal.skillName}`,
+        text: proposal.rationale,
+        fields: [{ label: 'Skill', value: proposal.skillName }],
+        recipientActorIds: owners.actorIds,
+      });
+    } catch {
+      // The proposal is stored; a notification failure must not fail the tool call.
+    }
   }
 }
 

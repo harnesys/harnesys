@@ -19,6 +19,9 @@ export type SlashCommandOutcome =
     }
   | {
       type: 'prompt';
+    }
+  | {
+      type: 'skill-improve';
     };
 export interface SlashCommand {
   name: string;
@@ -82,6 +85,11 @@ export const SLASH_COMMANDS: SlashCommand[] = [
     name: 'skills',
     description: 'Attach a skill to this message',
     outcome: { type: 'picker', kind: 'skill' },
+  },
+  {
+    name: 'improve-skill',
+    description: 'Improve a skill from this conversation',
+    outcome: { type: 'skill-improve' },
   },
   {
     name: 'workflow',

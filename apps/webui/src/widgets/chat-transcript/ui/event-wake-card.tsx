@@ -6,6 +6,7 @@ import {
   ExternalLinkIcon,
   MessageSquareTextIcon,
   ShieldCheckIcon,
+  SparklesIcon,
   SquareKanbanIcon,
   WebhookIcon,
   WorkflowIcon,
@@ -41,6 +42,7 @@ const KIND_TONE: Record<ThreadEventKind, FeedNoticeTone> = {
   schedule: 'violet',
   webhook: 'success',
   approval: 'info',
+  skill_update: 'violet',
   workflow: 'violet',
 };
 const KIND_ICON: Record<ThreadEventKind, LucideIcon> = {
@@ -50,6 +52,7 @@ const KIND_ICON: Record<ThreadEventKind, LucideIcon> = {
   schedule: CalendarClockIcon,
   webhook: WebhookIcon,
   approval: ShieldCheckIcon,
+  skill_update: SparklesIcon,
   workflow: WorkflowIcon,
 };
 const KIND_LABEL: Record<ThreadEventKind, string> = {
@@ -59,6 +62,7 @@ const KIND_LABEL: Record<ThreadEventKind, string> = {
   schedule: 'Schedule',
   webhook: 'Webhook',
   approval: 'Approval',
+  skill_update: 'Skill update',
   workflow: 'Workflow',
 };
 

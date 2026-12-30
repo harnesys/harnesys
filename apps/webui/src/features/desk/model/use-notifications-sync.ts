@@ -8,6 +8,7 @@ import {
   showDesktopNotification,
 } from '@/features/manage-notification-settings/model/desktop-notifications';
 import { isTauriShell } from '@/features/pwa/model/pwa';
+import { inboxScopeKey } from '@/shared/api/inbox';
 import { watchNotificationsEvents } from '@/shared/api/inbox-events';
 import { notificationSettingsQuery } from '@/shared/api/notification-settings';
 import { createRunToastNav, toastNotification } from '../model/run-attention-toast';
@@ -31,7 +32,11 @@ export function useNotificationsSync(orgId: string | null): void {
     const enabledKinds = new Set(enabledKindsKey.split(',').filter((kind) => kind !== ''));
     const nav = createRunToastNav(orgId, (to) => void navigate(to));
     return watchNotificationsEvents(orgId, (frame) => {
-      applyNotificationCreated(queryClient, orgId, frame.notification);
+      if (frame.notification.kind === 'skill_update') {
+        void queryClient.invalidateQueries({ queryKey: inboxScopeKey(orgId) });
+      } else {
+        applyNotificationCreated(queryClient, orgId, frame.notification);
+      }
       toastNotification(frame.notification, nav);
       if (
         isTauriShell() &&

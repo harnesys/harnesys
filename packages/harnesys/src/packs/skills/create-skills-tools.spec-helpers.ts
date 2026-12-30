@@ -36,6 +36,10 @@ export function fakePorts(overrides?: Partial<SkillsPackPorts>): SkillsPackPorts
         ],
       });
     },
+    getSkillHistory: (input) => {
+      calls.push({ orgId: input.orgId, name: input.name });
+      return Promise.resolve({ skillName: input.name, versions: [], proposals: [] });
+    },
     getSkill: (input) => {
       calls.push({ orgId: input.orgId, name: input.name });
       return Promise.resolve({

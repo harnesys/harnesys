@@ -50,6 +50,24 @@ function hasUpdatableField(parsed: SkillsToolInput): boolean {
   );
 }
 
+export async function runHistory(
+  ports: SkillsPackPorts,
+  parsed: SkillsToolInput,
+): Promise<unknown> {
+  const orgId = ports.resolveOrgId();
+  if (orgId === undefined) {
+    return { error: 'organization scope is not available' };
+  }
+  if (typeof parsed.name !== 'string' || parsed.name.trim().length === 0) {
+    return { error: 'action "history" requires name; retry with name.' };
+  }
+  try {
+    return await ports.getSkillHistory({ orgId, name: parsed.name.trim() });
+  } catch (err) {
+    return { error: errorMessage(err) };
+  }
+}
+
 export async function runUpdate(
   ports: SkillsPackPorts,
   parsed: SkillsToolInput,

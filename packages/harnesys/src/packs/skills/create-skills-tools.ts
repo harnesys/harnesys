@@ -13,7 +13,7 @@ import {
   sideEffectForAction,
 } from './skills-tool-input.ts';
 import { runCreate, runDelete, runInstall, runList, runSearch } from './skills-tool-runners.ts';
-import { runGet, runProposeUpdate, runUpdate } from './skills-update-runners.ts';
+import { runGet, runHistory, runProposeUpdate, runUpdate } from './skills-update-runners.ts';
 
 export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
   return [
@@ -25,6 +25,7 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
         'action="search" (read, network) searches the public skills.sh registry for query (at least 2 characters); ranked hits with install counts and repository URLs, limit default 10 max 50, trimmed results add `more`, plus optional `degraded`/`hint`; feed a hit into action="install". ' +
         'action="create" (fs.write) creates an org skill from name (kebab-case), description, required whenToUse (primary discovery trigger) and markdown instructions; returns { name, warnings? }. ' +
         'action="get" (read) returns a skill full text: name, description, whenToUse, instructions and supporting files with their content; call it before updating so the new body keeps everything still valid. ' +
+        'action="history" (read) returns version history and all update proposals for an org skill by name: versions (version, createdAt, author, source, note, sizes) and proposals (id, status pending|approved|rejected, rationale, author, createdAt, baseVersion, appliedVersion, decidedAt, decidedBy, decidedNote, threadId, changedFields). Use it to see whether a proposal is still pending, was approved/applied, or was rejected with an owner comment. ' +
         'action="update" (fs.write) edits an org skill by name plus any changed fields: description, whenToUse, instructions, files (full supporting file list as [{ path, content }]) and optional note; saves a new version; returns { name, version, warnings? }. ' +
         'action="propose_update" (fs.write) creates a skill update proposal for owner review instead of applying it: name, rationale, and any changed fields (description, whenToUse, instructions, files). The proposal appears in the owner Inbox with a diff; approve applies a new version. Returns { proposalId, skillName, baseVersion }. ' +
         'action="delete" (fs.write) deletes an org-owned skill by name exactly as returned by action="list"; other tiers are refused and the error names the tier (e.g. "skill is managed outside the organization: system"). ' +
@@ -40,7 +41,7 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
             type: 'string',
             enum: [...SKILL_ACTIONS],
             description:
-              'create = add an org skill; list = list visible skills; get = read one skill full text; update = edit an org skill (new version); propose_update = draft an update for owner review; delete = remove an org-owned skill; install = install from a git repo; search = search the skills.sh registry.',
+              'create = add an org skill; list = list visible skills; get = read one skill full text; history = read versions and proposals for one skill; update = edit an org skill (new version); propose_update = draft an update for owner review; delete = remove an org-owned skill; install = install from a git repo; search = search the skills.sh registry.',
           },
           name: {
             type: 'string',
@@ -144,6 +145,7 @@ export function createSkillsTools(ports: SkillsPackPorts): ToolDefinition[] {
             create: (item, context) => runCreate(ports, item, context),
             list: (item) => runList(ports, item),
             get: (item) => runGet(ports, item),
+            history: (item) => runHistory(ports, item),
             update: (item, context) => runUpdate(ports, item, context),
             propose_update: (item, context) => runProposeUpdate(ports, item, context),
             delete: (item) => runDelete(ports, item),

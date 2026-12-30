@@ -18,6 +18,7 @@ export const NotificationKindSchema = z.enum([
   'approval',
   'workflow',
   'feed',
+  'skill_update',
 ]);
 export type NotificationKind = z.infer<typeof NotificationKindSchema>;
 
@@ -31,6 +32,7 @@ export const NotificationSourceKindSchema = z.enum([
   'system',
   'workflow_run',
   'feed',
+  'skill_proposal',
 ]);
 export type NotificationSourceKind = z.infer<typeof NotificationSourceKindSchema>;
 

@@ -9,7 +9,13 @@ import { DiffOrgSkillVersionsUseCase } from '../../application/skills/diff-org-s
 import { RejectSkillProposalUseCase } from '../../application/skills/reject-skill-proposal.use-case.ts';
 import { RollbackOrgSkillUseCase } from '../../application/skills/rollback-org-skill.use-case.ts';
 import { UpdateOrgSkillUseCase } from '../../application/skills/update-org-skill.use-case.ts';
+import {
+  OrgAudit,
+  type OrgAuditPage,
+  type OrgAuditRow,
+} from '../../domain/fleet/org-audit.port.ts';
 import { SkillValidationException } from '../../domain/skills/skills.error.ts';
+import { LocalExecutorPort } from '../../domain/thread/local-executor.port.ts';
 import { HostFsLayoutAdapter } from '../fs-layout/host-fs-layout.adapter.ts';
 import { FakeEvents, FakePluginRuntime } from './install-repo-skills.fakes.ts';
 import { OrgSkillsAdapter } from './org-skills.adapter.ts';
@@ -30,6 +36,18 @@ let diffVersions: DiffOrgSkillVersionsUseCase;
 let createProposal: CreateSkillProposalUseCase;
 let approveProposal: ApproveSkillProposalUseCase;
 let rejectProposal: RejectSkillProposalUseCase;
+let audit: FakeAudit;
+let enqueued: unknown[];
+
+class FakeAudit extends OrgAudit {
+  rows: OrgAuditRow[] = [];
+  async append(_orgId: string, row: OrgAuditRow): Promise<void> {
+    this.rows.push(row);
+  }
+  async list(): Promise<OrgAuditPage> {
+    return { items: this.rows, total: this.rows.length };
+  }
+}
 
 beforeEach(() => {
   base = mkdtempSync(join(tmpdir(), 'org-skills-versions-'));
@@ -41,9 +59,18 @@ beforeEach(() => {
   updateSkill = new UpdateOrgSkillUseCase(skills, runtime, events);
   rollbackSkill = new RollbackOrgSkillUseCase(skills, runtime, events);
   diffVersions = new DiffOrgSkillVersionsUseCase(skills);
-  createProposal = new CreateSkillProposalUseCase(skills, proposals);
-  approveProposal = new ApproveSkillProposalUseCase(proposals, updateSkill);
-  rejectProposal = new RejectSkillProposalUseCase(proposals);
+  audit = new FakeAudit();
+  enqueued = [];
+  const executor: LocalExecutorPort = Object.assign(Object.create(LocalExecutorPort.prototype), {
+    enqueueThreadMessage: async (_orgId: string, input: unknown) => {
+      enqueued.push(input);
+      return { threadSeq: 1, itemIds: ['item-1'], duplicate: false };
+    },
+    drainMessageQueue: async () => ({ status: 'empty' }),
+  });
+  createProposal = new CreateSkillProposalUseCase(skills, proposals, audit);
+  approveProposal = new ApproveSkillProposalUseCase(proposals, updateSkill, audit, executor);
+  rejectProposal = new RejectSkillProposalUseCase(proposals, audit, executor);
   skills.create(
     ORG,
     {
@@ -148,6 +175,16 @@ describe('org skill versions', () => {
     });
     expect(rejected.proposal.status).toBe('rejected');
     expect(skills.detail(ORG, 'post-writer')?.instructions).toBe('Write a draft.');
+    expect(audit.rows.some((row) => row.action === 'skill.proposal.rejected')).toBe(true);
+    expect(
+      enqueued.some(
+        (entry) =>
+          typeof entry === 'object' &&
+          entry !== null &&
+          'text' in entry &&
+          String((entry as { text: string }).text).includes('not now'),
+      ),
+    ).toBe(true);
 
     const second = await createProposal.execute({
       orgId: ORG,
@@ -164,6 +201,7 @@ describe('org skill versions', () => {
     });
     expect(approved.proposal.status).toBe('approved');
     expect(approved.proposal.appliedVersion).toBe(2);
+    expect(audit.rows.some((row) => row.action === 'skill.proposal.approved')).toBe(true);
     const detail = skills.detail(ORG, 'post-writer');
     expect(detail?.version).toBe(2);
     expect(detail?.instructions).toBe('Write with the agreed tone.');

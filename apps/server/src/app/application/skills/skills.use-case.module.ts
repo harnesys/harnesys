@@ -1,4 +1,5 @@
 import { Module } from '@harnesys/brix';
+import { NotificationsUseCaseModule } from '../notifications/notifications-use-case.module.ts';
 import { ApproveSkillProposalUseCase } from './approve-skill-proposal.use-case.ts';
 import { CreateOrgSkillUseCase } from './create-org-skill.use-case.ts';
 import { CreateSkillProposalUseCase } from './create-skill-proposal.use-case.ts';
@@ -49,6 +50,7 @@ const useCases = [
 ];
 
 @Module({
+  imports: [NotificationsUseCaseModule],
   providers: [...useCases, SkillsToolsProvider],
   exports: [...useCases],
 })

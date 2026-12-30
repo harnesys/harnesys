@@ -10,7 +10,6 @@ import {
   pickerEmptyLine,
 } from '../model/picker-option';
 import { type PromptPickerOption, promptRowEdit } from '../model/prompt-picker-source';
-import type { SkillOption } from '../model/skill-source';
 export interface PickerAnchor {
   left: number;
   bottom: number;
@@ -255,50 +254,6 @@ export function PickerMenu<T extends PickerOption>({
       </ul>
       {footer ? <div className="border-border border-t p-1">{footer}</div> : null}
     </div>
-  );
-}
-export interface SkillPickerProps {
-  options: readonly SkillOption[];
-  loading: boolean;
-  anchor: PickerAnchor;
-  onPick(option: SkillOption): void;
-  onClose(): void;
-  onEsc(): void;
-}
-const SKILL_STRINGS: PickerStrings = {
-  placeholder: 'Search skills',
-  loading: 'Loading skills…',
-  empty: 'The agent has no available skills',
-  noMatch: (query) => `No skills match "${query}"`,
-};
-export function SkillPicker({
-  options,
-  loading,
-  anchor,
-  onPick,
-  onClose,
-  onEsc,
-}: SkillPickerProps) {
-  const items = options.map((option) => ({
-    id: option.name,
-    title: option.name,
-    description: option.description,
-    skill: option,
-  }));
-  return (
-    <PickerMenu
-      options={items}
-      loading={loading}
-      anchor={anchor}
-      testId="skill-picker"
-      searchTestId="skill-picker-search"
-      ariaLabel="Attach a skill"
-      strings={SKILL_STRINGS}
-      titleClassName="font-mono font-medium text-xs"
-      onPick={(item) => onPick(item.skill)}
-      onClose={onClose}
-      onEsc={onEsc}
-    />
   );
 }
 export interface PromptPickerProps {

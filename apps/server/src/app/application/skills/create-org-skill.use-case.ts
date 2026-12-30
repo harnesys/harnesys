@@ -1,8 +1,10 @@
 import { Injectable } from '@harnesys/brix';
 import type { CreateOrgSkillBody, CreateOrgSkillResponse } from '@harnesys/contracts';
+import { OrgAudit } from '../../domain/fleet/org-audit.port.ts';
 import { PluginRuntimePort } from '../../domain/plugin/plugin-runtime.port.ts';
 import { OrgSkillsPort } from '../../domain/skills/org-skills.port.ts';
 import { SkillsEventsPort } from '../../domain/skills/skills-events.port.ts';
+import { appendSkillAudit } from './skill-audit.ts';
 
 export interface CreateOrgSkillRequest {
   orgId: string;
@@ -16,6 +18,7 @@ export class CreateOrgSkillUseCase {
     private readonly skills: OrgSkillsPort,
     private readonly pluginRuntime: PluginRuntimePort,
     private readonly skillsEvents: SkillsEventsPort,
+    private readonly audit?: OrgAudit,
   ) {}
 
   async execute(request: CreateOrgSkillRequest): Promise<CreateOrgSkillResponse> {
@@ -26,6 +29,13 @@ export class CreateOrgSkillUseCase {
     );
     this.pluginRuntime.invalidateSkills(request.orgId);
     this.skillsEvents.publish(request.orgId, { kind: 'changed', name: skill.name });
+    await appendSkillAudit(
+      this.audit,
+      request.orgId,
+      request.actor ?? 'system',
+      'skill.created',
+      `skill:${skill.name}`,
+    );
     return { skill };
   }
 }

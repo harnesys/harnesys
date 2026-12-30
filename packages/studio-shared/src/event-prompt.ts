@@ -16,6 +16,7 @@ export type ThreadEventKind =
   | 'schedule'
   | 'webhook'
   | 'approval'
+  | 'skill_update'
   | 'workflow';
 
 export const THREAD_EVENT_KINDS: readonly ThreadEventKind[] = [
@@ -25,6 +26,7 @@ export const THREAD_EVENT_KINDS: readonly ThreadEventKind[] = [
   'schedule',
   'webhook',
   'approval',
+  'skill_update',
   'workflow',
 ];
 
