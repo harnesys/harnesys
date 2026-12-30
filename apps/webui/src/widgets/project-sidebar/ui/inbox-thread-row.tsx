@@ -45,6 +45,7 @@ export function InboxThreadRow({
         <span className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center text-muted-foreground group-data-[collapsible=icon]:mt-0">
           <ThreadKindIcon
             kind={thread.kind}
+            origin={thread.origin}
             className="size-4"
             icon={thread.icon}
             color={thread.color}

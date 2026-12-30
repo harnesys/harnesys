@@ -156,7 +156,7 @@ export function IssueThreadsSection({
       selected={activeThreadId === thread.id}
       onSelectDone={onSelectDone}
       departments={departmentsOf(thread)}
-      dimmedAvatar={options.dimmedAvatar}
+      agentBadge={options.agentBadge}
       showAgentName={options.showAgentName}
     />
   );
@@ -199,7 +199,9 @@ export function IssueThreadsSection({
       />
     );
   } else if (displayMode === 'flat') {
-    listContent = shownThreads.map((thread) => renderRow(thread, { showAgentName: true }));
+    listContent = shownThreads.map((thread) =>
+      renderRow(thread, { showAgentName: true, agentBadge: true }),
+    );
   } else if (displayMode === 'issue') {
     listContent = groupThreadsByIssue(shownThreads).map((group) => {
       const issue = group.issueId ? issueById.get(group.issueId) : undefined;
@@ -217,7 +219,7 @@ export function IssueThreadsSection({
           expanded={expandedIssues.includes(key)}
           onToggle={() => toggleIssueExpanded(key)}
         >
-          {group.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
+          {group.threads.map((thread) => renderRow(thread))}
         </IssueFoldCard>
       );
     });
@@ -240,7 +242,7 @@ export function IssueThreadsSection({
           expanded={expandedAgents.includes(key)}
           onToggle={() => toggleAgentExpanded(key)}
         >
-          {group.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
+          {group.threads.map((thread) => renderRow(thread))}
         </AgentFoldCard>
       );
     });

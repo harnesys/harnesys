@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Agent } from '@/entities/agent';
-import { AgentRecordAvatar, agentColorTintClass } from '@/entities/agent';
-import { entityColorTintStyle } from '@/shared/lib/entity-colors';
+import { AgentRecordAvatar } from '@/entities/agent';
 import { type FoldStats, FoldStatsTotal, FoldStatsTrailing } from '../model/row-status';
-import { FoldStack } from './fold-stack';
 import { SidebarCardRow } from './sidebar-card-row';
 
 export function AgentFoldCard({
@@ -27,12 +25,7 @@ export function AgentFoldCard({
     <div>
       <SidebarCardRow
         leading={
-          <FoldStack
-            toneClassName={agentColorTintClass(agent.color)}
-            toneStyle={entityColorTintStyle(agent.color)}
-          >
-            <AgentRecordAvatar agent={agent} className="size-7 shrink-0 rounded-lg text-[11px]" />
-          </FoldStack>
+          <AgentRecordAvatar agent={agent} className="size-7 shrink-0 rounded-lg text-[11px]" />
         }
         title={agent.name}
         unread={unread && !expanded}

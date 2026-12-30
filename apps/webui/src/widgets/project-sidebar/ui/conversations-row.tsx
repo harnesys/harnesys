@@ -1,5 +1,6 @@
 import type { ThreadMemberRef } from '@harnesys/studio-shared';
 import { ArchiveIcon, ArchiveRestoreIcon, BellOffIcon, HashIcon, Trash2Icon } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { AgentRefAvatar, useAgentStore } from '@/entities/agent';
 import { useSessionStore } from '@/entities/session';
 import { otherPersonOf, type Thread, threadMembersOfKind, viewerMutedIn } from '@/entities/thread';
@@ -26,7 +27,7 @@ export interface ConversationDepartment {
 }
 
 export interface ConversationRowOptions {
-  dimmedAvatar?: boolean;
+  agentBadge?: boolean;
   showAgentName?: boolean;
 }
 
@@ -36,7 +37,7 @@ interface ConversationRowProps {
   selected: boolean;
   onSelectDone: () => void;
   departments: readonly ConversationDepartment[];
-  dimmedAvatar?: boolean;
+  agentBadge?: boolean;
   showAgentName?: boolean;
 }
 
@@ -46,7 +47,7 @@ export function ConversationRow({
   selected,
   onSelectDone,
   departments,
-  dimmedAvatar = false,
+  agentBadge = false,
   showAgentName = false,
 }: ConversationRowProps) {
   const { openThread } = useStudioNavigation();
@@ -61,6 +62,13 @@ export function ConversationRow({
     }
     const agentId = threadAgentId(thread);
     return agentId ? (state.items.find((item) => item.id === agentId)?.name ?? null) : null;
+  });
+  const badgeAgent = useAgentStore((state) => {
+    if (!agentBadge) {
+      return null;
+    }
+    const agentId = threadAgentId(thread);
+    return agentId ? (state.items.find((item) => item.id === agentId) ?? null) : null;
   });
   const running = useSessionStore((state) => Boolean(state.activeRuns[thread.id]));
   const waiting = useThreadWaiting(thread.id);
@@ -111,9 +119,13 @@ export function ConversationRow({
       archived={archived}
       dataAttributes={{ 'data-archived': archived ? 'true' : 'false' }}
       leading={
-        <span className={cn('inline-flex shrink-0', dimmedAvatar && 'opacity-60')}>
-          <ConversationLeading thread={thread} member={member} title={title} />
-        </span>
+        <ConversationLeading
+          thread={thread}
+          member={member}
+          badgeAgent={badgeAgent}
+          showAgentBadge={agentBadge}
+          title={title}
+        />
       }
       title={title}
       meta={
@@ -185,24 +197,21 @@ function leadingMemberOf(thread: Thread, viewerActorId: string | null): ThreadMe
 interface ConversationLeadingProps {
   thread: Thread;
   member: ThreadMemberRef | null;
+  badgeAgent: { id: string; name: string; color: string | null; avatar: string | null } | null;
+  showAgentBadge: boolean;
   title: string;
 }
 
-function ConversationLeading({ thread, member, title }: ConversationLeadingProps) {
-  if (thread.kind === 'workflow') {
-    return (
-      <span className="flex size-7 shrink-0 items-center justify-center">
-        <ThreadKindIcon
-          kind="workflow"
-          className="size-4"
-          icon={thread.icon}
-          color={thread.color}
-        />
-      </span>
-    );
-  }
+function ConversationLeading({
+  thread,
+  member,
+  badgeAgent,
+  showAgentBadge,
+  title,
+}: ConversationLeadingProps) {
+  let leading: ReactNode;
   if (thread.kind === 'group') {
-    return (
+    leading = (
       <span
         className={cn(
           'relative inline-flex size-7 shrink-0 items-center justify-center rounded-lg',
@@ -217,21 +226,8 @@ function ConversationLeading({ thread, member, title }: ConversationLeadingProps
         )}
       </span>
     );
-  }
-  if (member?.actor.kind === 'agent') {
-    return (
-      <AgentRefAvatar
-        agentId={member.agentId ?? thread.agentId ?? member.actor.agentId ?? member.actor.id}
-        name={member.actor.displayName}
-        color={member.actor.color}
-        avatar={member.actor.avatar}
-        title={title}
-        className="size-7 rounded-lg text-[11px]"
-      />
-    );
-  }
-  if (member) {
-    return (
+  } else if (thread.kind === 'direct' && member) {
+    leading = (
       <UserAvatar
         name={member.actor.displayName}
         seed={member.actor.id}
@@ -241,15 +237,47 @@ function ConversationLeading({ thread, member, title }: ConversationLeadingProps
         title={title}
       />
     );
+  } else {
+    leading = (
+      <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
+        <ThreadKindIcon
+          kind={thread.kind}
+          origin={thread.origin}
+          className="size-4"
+          icon={thread.icon}
+          color={thread.color}
+        />
+      </span>
+    );
   }
+  const badge =
+    badgeAgent ??
+    (member?.actor.kind === 'agent'
+      ? {
+          id: member.agentId ?? thread.agentId ?? member.actor.agentId ?? member.actor.id,
+          name: member.actor.displayName,
+          color: member.actor.color ?? null,
+          avatar: member.actor.avatar ?? null,
+        }
+      : null);
   return (
-    <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
-      <ThreadKindIcon
-        kind={thread.kind}
-        className="size-4"
-        icon={thread.icon}
-        color={thread.color}
-      />
+    <span className="relative inline-flex shrink-0">
+      {leading}
+      {showAgentBadge && badge ? (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute -right-1 -bottom-1 inline-flex rounded-[5px] bg-sidebar p-[1px]"
+        >
+          <AgentRefAvatar
+            agentId={badge.id}
+            name={badge.name}
+            color={badge.color}
+            avatar={badge.avatar}
+            title={badge.name}
+            className="size-3.5 rounded-[4px] text-[7px] leading-none"
+          />
+        </span>
+      ) : null}
     </span>
   );
 }

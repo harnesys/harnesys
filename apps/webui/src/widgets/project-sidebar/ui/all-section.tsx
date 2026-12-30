@@ -251,7 +251,7 @@ export function AllSection({ activeThreadId, onSelectDone, loading = false }: Al
       selected={activeThreadId === thread.id}
       onSelectDone={onSelectDone}
       departments={EMPTY_DEPARTMENTS}
-      dimmedAvatar={options.dimmedAvatar}
+      agentBadge={options.agentBadge}
       showAgentName={options.showAgentName}
     />
   );

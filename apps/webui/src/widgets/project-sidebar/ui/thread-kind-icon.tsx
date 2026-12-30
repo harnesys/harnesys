@@ -1,9 +1,18 @@
-import type { ThreadKind } from '@harnesys/studio-shared';
-import { MessagesSquareIcon, SquareKanbanIcon, UserRoundIcon, WorkflowIcon } from 'lucide-react';
+import type { ThreadKind, ThreadOrigin } from '@harnesys/studio-shared';
+import {
+  CalendarClockIcon,
+  MessagesSquareIcon,
+  SquareKanbanIcon,
+  UserRoundIcon,
+  WorkflowIcon,
+} from 'lucide-react';
 import { cn } from '@/shared/lib/utils';
 import { ChannelIcon } from '@/shared/ui/icon';
 
-export function threadKindInk(kind: ThreadKind): string | null {
+export function threadKindInk(kind: ThreadKind, origin?: ThreadOrigin): string | null {
+  if (origin === 'automation') {
+    return null;
+  }
   switch (kind) {
     case 'issue':
       return 'text-amber-500/90';
@@ -19,16 +28,21 @@ export function threadKindInk(kind: ThreadKind): string | null {
 
 export function ThreadKindIcon({
   kind,
+  origin,
   className,
   icon,
   color,
 }: {
   kind: ThreadKind;
+  origin?: ThreadOrigin;
   className?: string;
   icon?: string | null;
   color?: string | null;
 }) {
-  const ink = threadKindInk(kind);
+  const ink = threadKindInk(kind, origin);
+  if (origin === 'automation') {
+    return <CalendarClockIcon className={cn(className, ink)} aria-hidden />;
+  }
   switch (kind) {
     case 'issue':
       return <SquareKanbanIcon className={cn(className, ink)} aria-hidden />;

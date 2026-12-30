@@ -121,7 +121,7 @@ export function EvalThreadsSection({
       selected={activeThreadId === thread.id}
       onSelectDone={onSelectDone}
       departments={departmentsOf(thread)}
-      dimmedAvatar={options.dimmedAvatar}
+      agentBadge={options.agentBadge}
       showAgentName={options.showAgentName}
     />
   );
@@ -152,7 +152,9 @@ export function EvalThreadsSection({
       />
     );
   } else if (displayMode === 'flat') {
-    listContent = shownThreads.map((thread) => renderRow(thread, { showAgentName: true }));
+    listContent = shownThreads.map((thread) =>
+      renderRow(thread, { showAgentName: true, agentBadge: true }),
+    );
   } else {
     listContent = groupThreadsByEval(shownThreads).map((group) => {
       const bench = group.evalBenchId ? benchById.get(group.evalBenchId) : undefined;
@@ -167,7 +169,9 @@ export function EvalThreadsSection({
           expanded={expandedEvals.includes(key)}
           onToggle={() => toggleEvalExpanded(key)}
         >
-          {group.threads.map((thread) => renderRow(thread, { showAgentName: true }))}
+          {group.threads.map((thread) =>
+            renderRow(thread, { showAgentName: true, agentBadge: true }),
+          )}
         </EvalFoldCard>
       );
     });

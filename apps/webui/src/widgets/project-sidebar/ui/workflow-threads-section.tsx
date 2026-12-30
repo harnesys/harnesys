@@ -94,7 +94,7 @@ export function WorkflowThreadsSection({
       selected={activeThreadId === thread.id}
       onSelectDone={onSelectDone}
       departments={departmentsOf(thread)}
-      dimmedAvatar={options.dimmedAvatar}
+      agentBadge={options.agentBadge}
       showAgentName={options.showAgentName}
     />
   );
@@ -130,7 +130,9 @@ export function WorkflowThreadsSection({
       />
     );
   } else if (displayMode === 'flat') {
-    listContent = shownThreads.map((thread) => renderRow(thread, { showAgentName: true }));
+    listContent = shownThreads.map((thread) =>
+      renderRow(thread, { showAgentName: true, agentBadge: true }),
+    );
   } else {
     listContent = groupThreadsByAgent(shownThreads).map((group) => {
       const agent = group.agentId ? agentById.get(group.agentId) : undefined;
@@ -150,7 +152,7 @@ export function WorkflowThreadsSection({
           expanded={expandedAgents.includes(key)}
           onToggle={() => toggleAgentExpanded(key)}
         >
-          {group.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
+          {group.threads.map((thread) => renderRow(thread))}
         </AgentFoldCard>
       );
     });

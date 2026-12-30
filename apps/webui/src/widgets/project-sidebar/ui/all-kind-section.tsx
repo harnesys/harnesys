@@ -73,7 +73,9 @@ export function AllKindSection({
           expanded={expandedAgents.includes(key)}
           onToggle={() => onToggleAgent(key)}
         >
-          {evalGroup.threads.map((thread) => renderRow(thread, { showAgentName: true }))}
+          {evalGroup.threads.map((thread) =>
+            renderRow(thread, { showAgentName: true, agentBadge: true }),
+          )}
         </EvalFoldCard>
       );
     });
@@ -94,12 +96,14 @@ export function AllKindSection({
           expanded={expandedIssues.includes(key)}
           onToggle={() => onToggleIssue(key)}
         >
-          {issueGroup.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
+          {issueGroup.threads.map((thread) => renderRow(thread))}
         </IssueFoldCard>
       );
     });
   } else if (mode === 'flat' || group.agentGroups.length === 0) {
-    content = group.threads.map((thread) => renderRow(thread, { showAgentName: true }));
+    content = group.threads.map((thread) =>
+      renderRow(thread, { showAgentName: true, agentBadge: true }),
+    );
   } else {
     content = group.agentGroups.map((agentGroup) => {
       if (!agentGroup.agentId) {
@@ -122,7 +126,7 @@ export function AllKindSection({
           expanded={expandedAgents.includes(key)}
           onToggle={() => onToggleAgent(key)}
         >
-          {agentGroup.threads.map((thread) => renderRow(thread, { dimmedAvatar: true }))}
+          {agentGroup.threads.map((thread) => renderRow(thread))}
         </AgentFoldCard>
       );
     });
