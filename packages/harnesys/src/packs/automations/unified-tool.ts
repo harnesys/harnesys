@@ -254,6 +254,22 @@ function unifiedInputSchema(tools: readonly ToolDefinition[]): JsonSchema {
   };
 }
 
+function stripDescriptions(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(stripDescriptions);
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+      if (key !== 'description') {
+        out[key] = stripDescriptions(entry);
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
 export function createAutomationUnifiedTool(tools: readonly ToolDefinition[]): ToolDefinition {
   const fields = actionFieldsOf(tools);
   return tool('automation', {
@@ -262,23 +278,14 @@ export function createAutomationUnifiedTool(tools: readonly ToolDefinition[]): T
     sideEffectFor: (input) =>
       sideEffectForAction((input as { action?: unknown } | undefined)?.action),
     description:
-      'Manage automations through one flat action tool: action selects the operation and the listed fields are its arguments.\n' +
-      'kind_list: installed add-on trigger kinds (addonId?, compact?, limit?, offset?).\n' +
-      'list: trigger instances (archived?, compact?, limit?, offset?).\n' +
-      'get: one instance (instanceId).\n' +
-      'create: trigger instance, or platform subscription when addonId+kind are omitted (label, targetKind, addonId?, kind?, config?, instructions?, workspace?, scripts?, once?, clientKey?, target fields; items batch 1-20). Target kinds: current | new | existing | script | notify | workflow; notify takes channel+recipient, workflow takes workflowId/workflowVersion/args.\n' +
-      'update: patch one instance (instanceId; label?, config?, instructions?, enabled?, once?, target fields; targetKind replaces the target).\n' +
-      'invoke: invoke an add-on kind operation (instanceId, operation, input?).\n' +
-      'set_enabled: pause/resume (instanceId, enabled).\n' +
-      'archive: stop and hide reversibly (instanceId).\n' +
-      'unarchive: restore an archived instance (instanceId).\n' +
-      'delete: permanent removal (instanceId, confirm=true; destructive, also archived rows).\n' +
-      'events: platform event catalog (name? returns payload schema).\n' +
-      'fires: 7-day fire journal (instanceId?, outcome?, since?, limit 1-100).\n' +
-      'script_runs: instance script runs (instanceId, limit 1-100).\n' +
-      'script_test: dry-run pre-script and gate (instanceId, script, gate?).\n' +
-      'Call action "kind_list" before "create" and build config from configFields. Same operations and results as the standalone automation_* tools; both formats remain supported.',
-    input: unifiedInputSchema(tools),
+      'Manage automations by action (fields in parentheses). Load the automations skill before creating or debugging; references/tool-reference.md maps fields, nested objects, enums and limits.\n' +
+      'kind_list(addonId?,compact?,limit?,offset?) list(archived?,compact?,limit?,offset?) get(instanceId)\n' +
+      'create(label,targetKind,addonId?,kind?,config?,instructions?,workspace?,scripts?,enabled?,once?,clientKey?,threadId?,agentId?,modeId?,channel?,recipient?,workflowId?,workflowVersion?,args?,items?)\n' +
+      'update(instanceId,label?,config?,instructions?,enabled?,once?,targetKind?,threadId?,agentId?,modeId?,workspace?,scripts?,channel?,recipient?,workflowId?,workflowVersion?,args?)\n' +
+      'invoke(instanceId,operation,input?) set_enabled(instanceId,enabled) archive(instanceId) unarchive(instanceId) delete(instanceId,confirm=true)\n' +
+      'events(name?) fires(instanceId?,outcome?,since?,limit?) script_runs(instanceId,limit?) script_test(instanceId,script,gate?)\n' +
+      'Call kind_list before create and build config from configFields. Same operations/results as the standalone automation_* tools; both formats stay supported.',
+    input: stripDescriptions(unifiedInputSchema(tools)) as JsonSchema,
     execute: (raw, ctx) =>
       runGuard(async () => {
         const input = (raw ?? {}) as Record<string, unknown>;

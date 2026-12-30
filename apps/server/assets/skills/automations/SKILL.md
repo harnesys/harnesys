@@ -15,7 +15,10 @@ The same operations also exist in one flat action-based `automation` tool
 consistent. The steps below name the standalone tools.
 
 References load with `load_skill` `{ "name": "automations", "file":
-"references/<name>.md" }`: `config-fields`, `scripts-gates`, `actions-and-lifecycle`.
+"references/<name>.md" }`: `tool-reference`, `config-fields`, `scripts-gates`,
+`actions-and-lifecycle`. `tool-reference.md` maps every `automation` action and
+field, nested object form, enum and limit; the tool schema itself keeps only types,
+enums and limits, so load this skill before creating or debugging.
 
 ## Flow
 

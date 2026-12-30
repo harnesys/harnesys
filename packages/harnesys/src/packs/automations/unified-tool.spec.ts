@@ -75,6 +75,44 @@ describe('automation unified tool', () => {
     expect(validateToolInput(unified.input, { action: 'kind_list', unknown: true }).ok).toBe(false);
   });
 
+  test('keeps full schema structure and enums but strips field descriptions and points at the skill', () => {
+    const tool = toolsOf(new FakeAutomations()).get('automation');
+    if (!tool) {
+      throw new Error('automation missing');
+    }
+    const schema = tool.input as {
+      properties?: Record<string, Record<string, unknown>>;
+      description?: unknown;
+    };
+    expect(schema.description).toBeUndefined();
+    const walk = (value: unknown, path: string): void => {
+      if (Array.isArray(value)) {
+        for (let index = 0; index < value.length; index += 1) {
+          walk(value[index], `${path}[${index}]`);
+        }
+        return;
+      }
+      if (value === null || typeof value !== 'object') {
+        return;
+      }
+      for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+        expect(key).not.toBe('description');
+        walk(entry, `${path}.${key}`);
+      }
+    };
+    walk(schema, 'input');
+    expect(schema.properties?.workspace?.oneOf).toBeArray();
+    expect(
+      (schema.properties?.scripts?.properties as Record<string, unknown> | undefined)?.agent,
+    ).toMatchObject({ enum: ['always', 'conditional', 'never'] });
+    expect((schema.properties?.items?.items as Record<string, unknown> | undefined)?.type).toBe(
+      'object',
+    );
+    expect(tool.description).toContain('Load the automations skill');
+    expect(tool.description).toContain('references/tool-reference.md');
+    expect(tool.description.length).toBeLessThan(1200);
+  });
+
   test('read actions allow, writes and deletes ask, delete is destructive', () => {
     const tool = toolsOf(new FakeAutomations()).get('automation');
     if (!tool) {
