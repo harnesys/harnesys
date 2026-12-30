@@ -1,4 +1,6 @@
 import { queryOptions } from '@tanstack/react-query';
+import { appMetaQuery } from './meta';
+import { selfNodeCached } from './self-node';
 import { getSourceDestinationDefault, getSourceHostStatus, listSources } from './sources-fetchers';
 
 export function sourcesListQueryKey(orgId: string) {
@@ -8,7 +10,12 @@ export function sourcesListQueryKey(orgId: string) {
 export function listSourcesQuery(orgId: string) {
   return queryOptions({
     queryKey: sourcesListQueryKey(orgId),
-    queryFn: () => listSources(orgId),
+    queryFn: async ({ client }) => {
+      if (!selfNodeCached()) {
+        await client.fetchQuery(appMetaQuery(orgId));
+      }
+      return listSources(orgId);
+    },
     enabled: Boolean(orgId),
     staleTime: 5 * 60_000,
   });

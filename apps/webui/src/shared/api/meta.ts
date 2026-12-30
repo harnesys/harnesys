@@ -1,6 +1,7 @@
 import { queryOptions } from '@tanstack/react-query';
 import { getActiveOrgId } from './active-org';
 import { apiJson } from './client';
+import { rememberSelfNode } from './self-node';
 
 export interface AppMeta {
   version: string;
@@ -19,7 +20,10 @@ export function getAppMeta(orgId?: string | null): Promise<AppMeta> {
     return Promise.resolve({ version: '0.0.0', nodeId: null });
   }
   return getActiveHost(resolved)
-    .then((response) => ({ version: response.version, nodeId: response.hostId }))
+    .then((response) => {
+      rememberSelfNode(response.hostId);
+      return { version: response.version, nodeId: response.hostId };
+    })
     .catch(() => ({ version: '0.0.0', nodeId: null }));
 }
 
